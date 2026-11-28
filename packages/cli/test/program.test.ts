@@ -1,6 +1,19 @@
 import { Command } from 'commander'
-import { describe, expect, it } from 'vitest'
-import { buildProgram, COMMANDS, commandsFor } from '../src/program.ts'
+import { describe, expect, it, vi } from 'vitest'
+import { buildProgram, COMMANDS, commandsFor, run } from '../src/program.ts'
+
+// The window as an install that never finished leaves it: a package it
+// imports is not there. Only `app` and `serve` load it, inside their actions,
+// so that is where the failure arrives (thrown on reading `App`, because
+// vitest wraps whatever a mock's factory throws in an error of its own).
+vi.mock('@tade/app/app', () => ({
+  get App() {
+    throw Object.assign(
+      new Error("Cannot find package 'marked' imported from /somewhere/pi-tui/dist/index.js"),
+      { code: 'ERR_MODULE_NOT_FOUND' },
+    )
+  },
+}))
 
 // The program loads the command typed and nothing else, so each command's
 // module is only paid for by that command. What that rests on is a table of
@@ -49,5 +62,15 @@ describe('the commands, loaded one at a time', () => {
   it('builds a program with the command typed in it, and not the rest', async () => {
     const program = await buildProgram(io, () => {}, ['status'])
     expect(program.commands.map((one) => one.name())).toEqual(['status'])
+  })
+
+  it('hands a dependency the window could not load back to bin.ts, to say in a sentence', async () => {
+    const said: string[] = []
+    const err = await run(['node', 'tade', 'app'], {
+      out: (s) => said.push(s),
+      err: (s) => said.push(s),
+    }).catch((thrown: unknown) => thrown)
+    expect(err).toMatchObject({ code: 'ERR_MODULE_NOT_FOUND' })
+    expect(said).toEqual([])
   })
 })

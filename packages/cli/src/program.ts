@@ -1,5 +1,6 @@
 import { Command, CommanderError } from 'commander'
 import { defaultIo, Exit, type Io } from './io.ts'
+import { nativeTrouble } from './native.ts'
 import { unsayOpening } from './opening.ts'
 import { version } from './version.ts'
 
@@ -156,6 +157,12 @@ export async function run(argv: string[], io: Io = defaultIo): Promise<number> {
       // --help / --version exit through here with code 0.
       return err.exitCode === 0 ? Exit.ok : Exit.invalidInput
     }
+    // A dependency that did not install is `bin.ts`'s to say, in a sentence,
+    // wherever it was loaded: `app`, `serve`, `config` and `setup` load the
+    // window and its screen inside their actions, so that failure lands here.
+    // Imported, not loaded here: `native.ts` needs nothing but `node:url`, and
+    // an await before the rethrow could replace the error it hands on.
+    if (nativeTrouble(err) !== null) throw err
     io.err(err instanceof Error ? (err.stack ?? err.message) : String(err))
     // A command that ended this way is Tade's own trouble: said here, and
     // sent to whoever is watching Tade itself, when anybody is. Loaded on this
