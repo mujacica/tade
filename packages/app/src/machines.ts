@@ -172,6 +172,7 @@ export interface SeenThere {
 /** A machine that has said nothing beyond its projects, or nothing at all. */
 export const NO_DETAIL: MachineDetail = {
   findings: [],
+  settled: [],
   findingsMore: 0,
   requests: [],
   doors: [],

@@ -1,4 +1,4 @@
-import type { FindingThere } from '../../machine-there.ts'
+import { findingCounts } from '../../machine-there.ts'
 import type { Machine, Machines } from '../../machines.ts'
 import type { Skin } from '../../skin.ts'
 import { blank, type Row } from '../../ui.ts'
@@ -27,21 +27,20 @@ export function judgeElsewhere(
 ): Line[] {
   const lines: Line[] = []
   for (const machine of machines?.remotes ?? []) {
-    const findings = machine.detail.findings
-    if (findings.length === 0 && machine.detail.findingsMore === 0) continue
-    lines.push(blank(0), ...machineFindings(machine, findings, at))
+    const detail = machine.detail
+    if (detail.findings.length === 0 && detail.settled.length === 0 && detail.findingsMore === 0)
+      continue
+    lines.push(blank(0), ...machineFindings(machine, at))
   }
   return lines
 }
 
 function machineFindings(
   machine: Machine,
-  findings: readonly FindingThere[],
   { row, skin, date }: { row: () => Row; skin: Skin; date: (at: number) => string },
 ): Line[] {
-  const confirmed = findings.filter((one) => one.verdict === 'confirmed').length
-  const wrong = findings.filter((one) => one.verdict === 'false positive').length
-  const open = findings.filter((one) => one.verdict === null)
+  // The settled ones are counted there and never sent as rows (`SettledSchema`).
+  const { fired, open, confirmed, falsePositive: wrong, questions } = findingCounts(machine.detail)
   const accounted = open.filter((one) => one.account !== null).length
   const stale =
     machine.link === 'live' || machine.asOf === null ? '' : `as of ${date(machine.asOf)}`
@@ -53,7 +52,7 @@ function machineFindings(
       .build(),
     row()
       .space()
-      .text(`${findings.length} findings`, skin.you)
+      .text(`${fired} findings`, skin.you)
       .text(` · ${open.length} with no verdict`, skin.hint)
       .text(` · ${confirmed} confirmed · ${wrong} false positive`, skin.hint)
       .text(accounted > 0 ? ` · ${accounted} its agent answered` : '', skin.hint)
@@ -79,19 +78,15 @@ function machineFindings(
       .text(padTo('DECIDED', 24), skin.label)
       .build(),
   )
-  const questions = [...new Set(findings.map((one) => one.question))].sort()
-  for (const question of questions) {
-    const mine = findings.filter((one) => one.question === question)
-    const yes = mine.filter((one) => one.verdict === 'confirmed').length
-    const no = mine.filter((one) => one.verdict === 'false positive').length
+  for (const { question, fired: mine, confirmed: yes, falsePositive: no } of questions) {
     lines.push(
       row()
         .space()
         .text(padTo(cap(question, 22), 22))
         .space(2)
-        .text(String(mine.length).padStart(5))
+        .text(String(mine).padStart(5))
         .space(2)
-        .text(String(mine.length - yes - no).padStart(4), skin.hint)
+        .text(String(mine - yes - no).padStart(4), skin.hint)
         .space(2)
         .text(yes + no === 0 ? 'none yet' : `${yes} confirmed, ${no} false`, skin.hint)
         .build(),

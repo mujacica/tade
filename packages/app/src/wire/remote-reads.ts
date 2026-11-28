@@ -1,5 +1,5 @@
 import { WAITING_STATES } from '@tade/core'
-import { lookSaid } from '../machine-there.ts'
+import { findingCounts, lookSaid } from '../machine-there.ts'
 import type { Machine, Machines } from '../machines.ts'
 import type { RemoteMachines } from './remote-machine.ts'
 
@@ -120,7 +120,7 @@ function stale(machine: Machine, clock: (at: number) => string): string {
 export function statusOf(machine: Machine, clock: (at: number) => string): Record<string, unknown> {
   const detail = machine.detail
   const about = detail.about
-  const findings = detail.findings
+  const findings = findingCounts(detail)
   return {
     machine: machine.name,
     ...asOf(machine, clock),
@@ -157,10 +157,10 @@ export function statusOf(machine: Machine, clock: (at: number) => string): Recor
         })),
     })),
     findings: {
-      fired: findings.length,
-      waitingOnAVerdict: findings.filter((one) => one.verdict === null).length,
-      confirmed: findings.filter((one) => one.verdict === 'confirmed').length,
-      falsePositive: findings.filter((one) => one.verdict === 'false positive').length,
+      fired: findings.fired,
+      waitingOnAVerdict: findings.open.length,
+      confirmed: findings.confirmed,
+      falsePositive: findings.falsePositive,
     },
     requests: detail.requests.map((one) => `${one.item}: ${one.state}`),
     schedules: (about?.schedules ?? []).map((one) => ({

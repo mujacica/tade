@@ -236,6 +236,45 @@ describe('the projection', () => {
     expect(snapshot.pages.findings.next).toBe('sentry/a')
   })
 
+  it('sends only the findings with no verdict as rows, and counts the settled ones per question', () => {
+    const decided = (was: 'confirmed' | 'false positive') => ({
+      was,
+      at: '2026-10-08T15:00:00.000Z',
+    })
+    const snapshot = snapshotOf(
+      input({
+        reach: reach(),
+        findings: [
+          finding({ key: 'sentry/a:missing_test', question: 'missing_test' }),
+          finding({
+            key: 'sentry/b:missing_test',
+            question: 'missing_test',
+            verdict: decided('confirmed'),
+          }),
+          finding({
+            key: 'sentry/c:missing_test',
+            question: 'missing_test',
+            verdict: decided('false positive'),
+          }),
+          finding({
+            key: 'sentry/d:missing_test',
+            question: 'missing_test',
+            verdict: decided('false positive'),
+          }),
+          finding({ key: 'sentry/e:path_traversal', verdict: decided('confirmed') }),
+        ],
+      }),
+      NOW,
+    )
+    expect(snapshot.findings.map((one) => one.key)).toEqual(['sentry/a:missing_test'])
+    expect(snapshot.settled).toEqual([
+      { question: 'missing_test', confirmed: 1, falsePositive: 2 },
+      { question: 'path_traversal', confirmed: 1, falsePositive: 0 },
+    ])
+    // Every one is accounted for: a row, or a count an older receiver says was not sent.
+    expect(snapshot.pages.findings).toMatchObject({ total: 5, omitted: 4, next: null })
+  })
+
   it('says a plan window has no reset time rather than placing it at the epoch', () => {
     const snapshot = snapshotOf(
       input({

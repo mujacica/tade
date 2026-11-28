@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { applyDelta, deltaBetween, revise, same, tick } from '../src/delta.ts'
 import { measureDelta, measureOf } from '../src/measure.ts'
 import { snapshotOf } from '../src/snapshot.ts'
-import { input, NOW, reach, task } from './fixtures.ts'
+import { finding, input, NOW, reach, task } from './fixtures.ts'
 
 const at = (ms: number) => NOW + ms
 
@@ -174,6 +174,23 @@ describe('applying a delta', () => {
       expect(applyDelta(held, delta!)).toEqual(next)
       held = next
     }
+  })
+
+  it('moves a finding that got its verdict out of the rows and into the counts', () => {
+    const open = finding({ key: 'sentry/a:missing_test', question: 'missing_test' })
+    const was = snapshotOf(input({ reach: reach(), findings: [open] }), NOW)
+    const decided = finding({
+      ...open,
+      verdict: { was: 'confirmed', at: '2026-10-08T15:00:00.000Z' },
+    })
+    const is = snapshotOf(input({ reach: reach(), findings: [decided] }), at(2_000))
+    const delta = deltaBetween(was, is)
+    expect(delta?.del.findings).toEqual(['sentry/a:missing_test'])
+    expect(delta?.settled).toEqual([{ question: 'missing_test', confirmed: 1, falsePositive: 0 }])
+    expect(applyDelta(was, delta!)).toEqual(is)
+    // An older Tade's snapshot has no counts, which is none rather than missing.
+    const { settled: _none, ...older } = was
+    expect(applyDelta(older as typeof was, { ...delta!, settled: undefined }).settled).toEqual([])
   })
 
   it('refuses a frame from a protocol it does not know, by throwing', () => {

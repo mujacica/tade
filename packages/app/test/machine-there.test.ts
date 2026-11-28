@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import {
   aboutOf,
   detailIn,
+  findingCounts,
   machineThere,
   versusByCommit,
   versusHere,
@@ -202,6 +203,40 @@ describe('everything else another machine says', () => {
       verdict: 'confirmed',
     })
     expect(detail.findingsMore).toBe(3)
+  })
+
+  it('reads the settled findings it counted rather than sent, and does not call them held back', () => {
+    const open = projection().findings[0]
+    const newer = detailIn(
+      {
+        pages: { findings: { total: 6, omitted: 5 } },
+        findings: [{ ...open, verdict: null }],
+        settled: [
+          { question: 'missing_test', confirmed: 1, falsePositive: 2 },
+          { question: `path_traversal${ESCAPES}`, confirmed: 2, falsePositive: 0 },
+          { question: 'swallowed_error', confirmed: -1, falsePositive: 'many' },
+        ],
+      },
+      SKEW,
+      null,
+    )
+    expect(newer.settled.map((one) => [one.confirmed, one.falsePositive])).toEqual([
+      [1, 2],
+      [2, 0],
+    ])
+    expect(newer.findingsMore).toBe(0)
+    const counts = findingCounts(newer)
+    expect(counts).toMatchObject({ fired: 6, confirmed: 3, falsePositive: 2 })
+    expect(counts.open.map((one) => one.key)).toEqual(['k1'])
+    expect(counts.questions[0]).toEqual({
+      question: 'missing_test',
+      fired: 4,
+      confirmed: 1,
+      falsePositive: 2,
+    })
+    // An older Tade sends every finding as a row and counts none: the same counts.
+    expect(findingCounts(detail)).toMatchObject({ fired: 1, confirmed: 1, falsePositive: 0 })
+    expect(detail.settled).toEqual([])
   })
 
   it('reads its requests and doors by the states this Tade knows, and nothing it does not', () => {

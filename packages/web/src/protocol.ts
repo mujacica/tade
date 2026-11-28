@@ -444,6 +444,26 @@ export const FindingRowSchema = z.strictObject({
 })
 export type FindingRow = z.infer<typeof FindingRowSchema>
 
+/**
+ * One question's settled findings, counted: what somebody decided about the
+ * ones that have a verdict.
+ *
+ * A settled finding crosses as a count and never as a row. Nothing at the
+ * other end draws one: another machine's Judge tab and the orchestrator's
+ * remote status only count them. Sent as rows they were almost all of every
+ * snapshot: 3,903 of 3,920 findings here had a verdict, and came to 1.77 MB
+ * against 6 KB for the 17 still open. The open ones still cross as rows
+ * (`findings`), so `pages.findings` counts the settled ones as `omitted`. An
+ * older receiver that does not know this field therefore says they were not
+ * sent, rather than saying there are none.
+ */
+export const SettledSchema = z.strictObject({
+  question: z.string(),
+  confirmed: z.int().nonnegative(),
+  falsePositive: z.int().nonnegative(),
+})
+export type Settled = z.infer<typeof SettledSchema>
+
 export const NoteRowSchema = z.strictObject({
   /**
    * `<at>#<n>`, where `n` tells apart two notes written in the same
@@ -764,6 +784,8 @@ export const SnapshotSchema = z.strictObject({
   tasks: z.array(TaskRowSchema),
   queue: z.array(QueueRowSchema),
   findings: z.array(FindingRowSchema),
+  /** The findings with a verdict, counted per question in question order: none of them is in `findings`. */
+  settled: z.array(SettledSchema),
   notes: z.array(NoteRowSchema),
   plans: z.array(PlanRowSchema),
   chat: z.array(ChatRowSchema),
@@ -839,6 +861,8 @@ export const DeltaSchema = z.strictObject({
   you: YouSchema.optional(),
   /** Every machine, whole, whenever any of them moved. */
   machines: z.array(MachineRowSchema).optional(),
+  /** The settled findings' counts, whole, whenever any of them moved. */
+  settled: z.array(SettledSchema).optional(),
   /** This machine's figures, whole, whenever they moved. */
   host: HostSchema.nullable().optional(),
 })

@@ -36,6 +36,7 @@ import type {
   QueueRow,
   QueueStateOut,
   Said,
+  Settled,
   Snapshot,
   SpendOut,
   TaskRow,
@@ -252,6 +253,23 @@ function findingRow(found: FindingIn): FindingRow {
     account: found.account === null ? null : { did: found.account.did, at: found.account.at },
     verdict: found.verdict === null ? null : { was: found.verdict.was, at: found.verdict.at },
   }
+}
+
+/** The findings with a verdict, counted per question, in question order. */
+function settledOf(findings: readonly FindingIn[]): Settled[] {
+  const by = new Map<string, Settled>()
+  for (const found of findings) {
+    if (found.verdict === null) continue
+    const one = by.get(found.question) ?? {
+      question: found.question,
+      confirmed: 0,
+      falsePositive: 0,
+    }
+    if (found.verdict.was === 'confirmed') one.confirmed += 1
+    else one.falsePositive += 1
+    by.set(found.question, one)
+  }
+  return [...by.values()].sort((a, b) => byText(a.question, b.question))
 }
 
 /**
@@ -545,18 +563,17 @@ export function snapshotOf(
     (row) => row.task,
     cursors.queue ?? null,
   )
-  // Findings are *chosen* unanswered first — no verdict yet, whoever's move it
-  // is — and then by key, so a cut list still holds every one the badge counts
-  // before it holds any that is settled; then sorted by key like everything
-  // else (below).
+  // Only the findings with no verdict yet cross as rows, whoever's move it is.
+  // The settled ones cross as counts per question (`settled`, and
+  // `SettledSchema` says why), and `pages.findings` counts them as omitted.
+  const open = findings.filter((found) => found.verdict === null)
   const findingPage = pageOf(
-    [...findings].sort(
-      (a, b) => Number(a.verdict !== null) - Number(b.verdict !== null) || byText(a.key, b.key),
-    ),
+    [...open].sort((a, b) => byText(a.key, b.key)),
     budget.findings,
     (row) => row.key,
     cursors.findings ?? null,
   )
+  const settledOut = findings.length - open.length
 
   const notePage = pageOf(
     [...noteRows(input.notes, budget)].sort((a, b) => byText(b.id, a.id)),
@@ -642,7 +659,11 @@ export function snapshotOf(
         omitted: tasks.length - taskPage.rows.length,
       },
       queue: info(queuePage),
-      findings: info(findingPage),
+      findings: {
+        ...info(findingPage),
+        total: findings.length,
+        omitted: findingPage.omitted + settledOut,
+      },
       notes: info(notePage),
       plans: info(planPage),
       chat: info(chatPage),
@@ -656,9 +677,8 @@ export function snapshotOf(
     ),
     tasks: taskPage.rows.map((task) => taskRow(task, budget)),
     queue: queuePage.rows.map((item) => queueRow(item, budget)),
-    findings: [...findingPage.rows]
-      .sort((a, b) => byText(a.key, b.key))
-      .map((found) => findingRow(found)),
+    findings: findingPage.rows.map((found) => findingRow(found)),
+    settled: settledOf(findings),
     notes: [...notePage.rows].sort((a, b) => byText(a.id, b.id)),
     plans: planPage.rows.map((one) => planRow(one, budget)),
     // Back into the order they were said in: the budget chose from the end,

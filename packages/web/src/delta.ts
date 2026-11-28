@@ -125,8 +125,9 @@ export function deltaBetween(was: Snapshot, is: Snapshot): Delta | null {
   const fresh = freshMoved(was.fresh, is.fresh)
   const you = !same(was.you, is.you)
   const machines = !same(was.machines, is.machines)
+  const settled = !same(was.settled ?? [], is.settled ?? [])
   const host = !same(was.host ?? null, is.host ?? null)
-  if (!moved && !fresh && !you && !machines && !host) return null
+  if (!moved && !fresh && !you && !machines && !settled && !host) return null
 
   // Six row types, one shape: the maps are built loosely and named once here.
   // The schema is what holds them (`DeltaSchema`), and the test that parses
@@ -148,6 +149,7 @@ export function deltaBetween(was: Snapshot, is: Snapshot): Delta | null {
   if (Object.keys(pages).length > 0) delta.pages = pages
   if (you) delta.you = is.you
   if (machines) delta.machines = is.machines
+  if (settled) delta.settled = is.settled ?? []
   if (host) delta.host = is.host ?? null
   return delta
 }
@@ -217,6 +219,8 @@ export function applyDelta(snapshot: Snapshot, delta: Delta): Snapshot {
     tasks: merge(snapshot.tasks, delta.set.tasks, delta.del.tasks, KEYED.tasks),
     queue: merge(snapshot.queue, delta.set.queue, delta.del.queue, KEYED.queue),
     findings: merge(snapshot.findings, delta.set.findings, delta.del.findings, KEYED.findings),
+    // An older Tade's snapshot sends every finding as a row and counts none.
+    settled: delta.settled ?? snapshot.settled ?? [],
     notes: merge(snapshot.notes, delta.set.notes, delta.del.notes, KEYED.notes),
     plans: merge(snapshot.plans, delta.set.plans, delta.del.plans, KEYED.plans),
     chat: merge(snapshot.chat, delta.set.chat, delta.del.chat, KEYED.chat),

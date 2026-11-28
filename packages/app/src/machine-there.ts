@@ -70,6 +70,13 @@ export interface FindingThere {
   verdict: 'confirmed' | 'false positive' | null
 }
 
+/** One question's findings that have a verdict there, counted: they never cross as rows. */
+export interface SettledThere {
+  question: string
+  confirmed: number
+  falsePositive: number
+}
+
 /** One request handed to that machine from outside, and where it stands there. */
 export interface RequestThere {
   item: string
@@ -260,8 +267,11 @@ export interface ConnectShown {
 }
 
 export interface MachineDetail {
+  /** The findings it sent as rows: since 2026-11-28 only those with no verdict yet. */
   findings: readonly FindingThere[]
-  /** Findings it holds inside its own budget and did not send. */
+  /** The ones with a verdict, counted per question: none where it is an older Tade, which sends them as rows. */
+  settled: readonly SettledThere[]
+  /** Findings it holds and neither sent nor counted. */
   findingsMore: number
   requests: readonly RequestThere[]
   doors: readonly DoorThere[]
@@ -283,6 +293,59 @@ export interface MachineDetail {
   connects: readonly ConnectShown[]
 }
 
+/** What one machine's judge raised, counted out of the rows it sent and the settled ones it counted. */
+export interface FindingCounts {
+  fired: number
+  /** The ones with no verdict yet, which are rows. */
+  open: readonly FindingThere[]
+  confirmed: number
+  falsePositive: number
+  /** Per question, in question order. */
+  questions: readonly {
+    question: string
+    fired: number
+    confirmed: number
+    falsePositive: number
+  }[]
+}
+
+/** The counts the Judge tab and the remote status draw, from an older Tade's rows or a newer one's tally alike. */
+export function findingCounts(detail: Pick<MachineDetail, 'findings' | 'settled'>): FindingCounts {
+  const by = new Map<
+    string,
+    { question: string; fired: number; confirmed: number; falsePositive: number }
+  >()
+  const of = (question: string) => {
+    const one = by.get(question) ?? { question, fired: 0, confirmed: 0, falsePositive: 0 }
+    by.set(question, one)
+    return one
+  }
+  for (const found of detail.findings) {
+    const one = of(found.question)
+    one.fired += 1
+    if (found.verdict === 'confirmed') one.confirmed += 1
+    if (found.verdict === 'false positive') one.falsePositive += 1
+  }
+  for (const counted of detail.settled) {
+    const one = of(counted.question)
+    one.fired += counted.confirmed + counted.falsePositive
+    one.confirmed += counted.confirmed
+    one.falsePositive += counted.falsePositive
+  }
+  const questions = [...by.values()].sort((a, b) =>
+    a.question < b.question ? -1 : a.question > b.question ? 1 : 0,
+  )
+  const sum = (field: 'fired' | 'confirmed' | 'falsePositive') =>
+    questions.reduce((total, one) => total + one[field], 0)
+  return {
+    fired: sum('fired'),
+    open: detail.findings.filter((found) => found.verdict === null),
+    confirmed: sum('confirmed'),
+    falsePositive: sum('falsePositive'),
+    questions,
+  }
+}
+
 /** How long a name may be here; a sentence, a little longer. */
 const NAME_MOST = 80
 const SAID_MOST = 400
@@ -302,9 +365,13 @@ export function detailIn(
   const held = objectIn(projection)
   const at = (value: unknown) => momentIn(value, skew)
   const findings = held === null ? [] : findingsIn(held, at)
+  const settled = held === null ? [] : settledIn(held)
+  const counted = settled.reduce((sum, one) => sum + one.confirmed + one.falsePositive, 0)
+  const omitted = numberIn(objectIn(objectIn(held?.pages)?.findings), 'omitted') ?? 0
   return {
     findings,
-    findingsMore: numberIn(objectIn(objectIn(held?.pages)?.findings), 'omitted') ?? 0,
+    settled,
+    findingsMore: Math.max(0, omitted - counted),
     requests: held === null ? [] : requestsIn(held, at),
     doors: held === null ? [] : doorsIn(held, at),
     plans: held === null ? [] : plansIn(held, at),
@@ -344,6 +411,20 @@ function listOf(value: unknown, most: number): string[] {
   return value.flatMap((one) => {
     const said = text(one, most)
     return said === '' ? [] : [said]
+  })
+}
+
+/** What it counted of its settled findings, per question; nothing that is not a count. */
+function settledIn(projection: Record<string, unknown>): SettledThere[] {
+  return listIn(projection.settled).flatMap((row) => {
+    const question = text(row.question, NAME_MOST)
+    const confirmed = numberIn(row, 'confirmed')
+    const falsePositive = numberIn(row, 'falsePositive')
+    if (question === '' || confirmed === null || falsePositive === null) return []
+    // `numberIn` already refuses a negative or a non-finite one.
+    return [
+      { question, confirmed: Math.floor(confirmed), falsePositive: Math.floor(falsePositive) },
+    ]
   })
 }
 
