@@ -1,4 +1,3 @@
-import { editSettings, runScreen, ScreenCancelled } from '@tade/app'
 import { defaultConfigPath, describeSetting, loadConfig, settingsOf } from '@tade/core'
 import type { Command } from 'commander'
 import { recordFromShell } from '../config-write.ts'
@@ -57,6 +56,13 @@ export function registerConfig(program: Command, io: Io, setExit: (code: number)
         return
       }
 
+      // Loaded here rather than imported: the editor is a screen, and a screen
+      // is pi-tui and the window's drawing, which every other way into this
+      // command, and `tade --help` listing it, would otherwise load for nothing.
+      const [{ runScreen, ScreenCancelled }, { editSettings }] = await Promise.all([
+        import('@tade/app/screen'),
+        import('@tade/app/settings'),
+      ])
       try {
         await runScreen({ title: 'Settings', context: [result.path] }, (ui) =>
           editSettings(ui, opts.config, (before, key, value) =>

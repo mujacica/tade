@@ -92,15 +92,23 @@ export const COMMANDS: readonly { names: readonly string[]; load: () => Promise<
 /** The flags that list every command, which only every command can answer. */
 const LISTING = new Set(['-h', '--help'])
 
+/** The root's own flag that prints a line and needs no command at all. */
+const VERSION = new Set(['-V', '--version'])
+
 /**
  * The commands these arguments need: the one typed, the window where none
- * is, and all of them for help, `help`, or a name that is not one of them —
- * so commander can say so in its own words, as it always has. The root takes
- * no option with a value, so the first word that is not a flag is the command.
+ * is, none for `--version`, and all of them for help, `help`, or a name that
+ * is not one of them — so commander can say so in its own words, as it always
+ * has. `tade status --help` is status's help and loads status alone; help
+ * before any command is the root's listing. The root takes no option with a
+ * value, so the first word that is not a flag is the command.
  */
 export function commandsFor(args: readonly string[]): typeof COMMANDS {
-  if (args.some((arg) => LISTING.has(arg))) return COMMANDS
-  const typed = args.find((arg) => !arg.startsWith('-')) ?? 'app'
+  const at = args.findIndex((arg) => !arg.startsWith('-'))
+  const asked = at === -1 ? args : args.slice(0, at)
+  if (asked.some((arg) => LISTING.has(arg))) return COMMANDS
+  if (at === -1 && args.some((arg) => VERSION.has(arg))) return []
+  const typed = args[at] ?? 'app'
   const found = COMMANDS.find((command) => command.names.includes(typed))
   return found ? [found] : COMMANDS
 }

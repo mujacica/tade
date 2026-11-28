@@ -31,10 +31,17 @@ describe('the commands, loaded one at a time', () => {
     expect(names(['logs', 'app/refunds'])).not.toContain('status')
     expect(names([])).toEqual(['app'])
     expect(names(['--safe'])).toEqual(['app'])
-    // Help lists everything, and a name that is not a command is commander's
-    // to answer, which it can only do knowing every one there is.
+    // A version is the root's own line, and loading the window to print it
+    // was most of what the binary costs to start.
+    expect(names(['--version'])).toEqual([])
+    expect(names(['-V'])).toEqual([])
+    // A command's own help is that command's to answer.
+    expect(names(['status', '-h'])).toEqual(['status'])
+    expect(names(['status', '--json', '--help'])).toEqual(['status'])
+    // The root's help lists everything, and a name that is not a command is
+    // commander's to answer, which it can only do knowing every one there is.
     expect(commandsFor(['--help'])).toBe(COMMANDS)
-    expect(commandsFor(['status', '-h'])).toBe(COMMANDS)
+    expect(commandsFor(['-h', 'status'])).toBe(COMMANDS)
     expect(commandsFor(['help'])).toBe(COMMANDS)
     expect(commandsFor(['nothing-called-this'])).toBe(COMMANDS)
   })

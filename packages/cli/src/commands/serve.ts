@@ -1,6 +1,4 @@
-import { App } from '@tade/app'
-import { saidLine } from '@tade/app/heart'
-import { ownCheckoutOption } from '@tade/app/wire/own-code'
+import type { App } from '@tade/app/app'
 import { defaultConfigPath, keptByService, loadConfig, tadeHome, type Unclosed } from '@tade/core'
 import type { ExtensionWorkbench } from '@tade/extensions-core'
 import {
@@ -76,6 +74,13 @@ export function registerServe(program: Command, io: Io, setExit: (code: number) 
     .action(async (opts: { config: string }) => {
       // First, before anything is started that would inherit it.
       const told = takeNotifySocket()
+      // Loaded when it runs, as `app.ts` loads the window: `tade --help` lists
+      // this command and should not load the window to do it.
+      const [{ App }, { saidLine }, { ownCheckoutOption }] = await Promise.all([
+        import('@tade/app/app'),
+        import('@tade/app/heart'),
+        import('@tade/app/wire/own-code'),
+      ])
       const cfg = await loadConfig(opts.config)
       if (!cfg.ok) {
         io.err(`${cfg.path}: invalid config (run \`tade config --check\`)`)

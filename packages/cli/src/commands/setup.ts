@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 
 import { fileURLToPath } from 'node:url'
-import { runScreen, ScreenCancelled, type Ui } from '@tade/app'
+import type { Ui } from '@tade/app/screen'
 import {
   askAboutWatches,
   defaultConfigPath,
@@ -156,6 +156,9 @@ export function registerSetup(program: Command, io: Io, setExit: (code: number) 
       const offerWatches = askAboutWatches(readiness(facts))
       const todo = readiness(facts).some((step) => !step.done)
       const context = () => render([...readiness(facts), worksStep(proof)])
+      // Loaded here rather than imported, as `config.ts` does: the screen is
+      // pi-tui and the window's drawing, which `tade --help` would load too.
+      const { runScreen, ScreenCancelled } = await import('@tade/app/screen')
       const flow = runScreen({ title: 'Setting up', context: context() }, async (ui) => {
         for (const id of ORDER) {
           const step = readiness(facts).find((one) => one.id === id)

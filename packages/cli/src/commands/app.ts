@@ -2,8 +2,6 @@ import { spawn } from 'node:child_process'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { App } from '@tade/app'
-import { ownCheckoutOption } from '@tade/app/wire/own-code'
 import {
   defaultConfigPath,
   extensionsRoot,
@@ -64,6 +62,13 @@ export function registerApp(program: Command, io: Io, setExit: (code: number) =>
     .option('-c, --config <path>', 'config file path', defaultConfigPath())
     .action(async (opts: { config: string }) => {
       const opened = Date.now()
+      // The window is loaded when it is opened, not when this module is: it is
+      // most of what the binary can load, and `tade --help`, which loads every
+      // command to list it, and `--version` paid for it to print a line.
+      const [{ App }, { ownCheckoutOption }] = await Promise.all([
+        import('@tade/app/app'),
+        import('@tade/app/wire/own-code'),
+      ])
       const cfg = await loadConfig(opts.config)
       if (!cfg.ok) {
         unsayOpening()
