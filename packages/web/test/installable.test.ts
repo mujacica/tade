@@ -339,8 +339,12 @@ describe('the real folder', () => {
     // orchestrator** (§10 T5 of the Duo plan): every other page, its sheet,
     // the menu, the side, the dock, the command bar and the toasts went, each
     // a panel of the window in the full view now, which took it from 477.89
-    // at adb37d4d to 156.46. It goes up again only with an argument.
-    expect(wire).toBeLessThan(160 * 1024)
+    // at adb37d4d to 156.46. It goes up again only with an argument. 162
+    // since the overview grouped each project's agents by state, each group a
+    // fold, with presses on every row (about 2 KB: `overview-acts.js`, the
+    // groups and the presses each offers in `overview-figures.js`, the folds'
+    // rules), which took it from 158.44 at f2ed8580 to 160.50.
+    expect(wire).toBeLessThan(162 * 1024)
     // And the files as they sit, which is what a browser holds once it has
     // them: about a megabyte, with the comments every module carries. 768
     // until the pages were redrawn one at a time, each 40–90 KB as it sits.
@@ -413,7 +417,9 @@ describe('the real folder', () => {
     // the overview showed every agent on every machine (19 KB as it sits:
     // counts per machine and project, each agent's row and the queue's
     // reasons, in `overview.js`, `overview-figures.js` and `overview.css`)
-    // took it from 434.75 at 59999c31 to 453.54, and 454.17 at cc153a04.
-    expect(raw).toBeLessThan(457 * 1024)
+    // took it from 434.75 at 59999c31 to 453.54, and 454.17 at cc153a04. 462
+    // since each project's agents were grouped by state with presses on every
+    // row (6 KB as it sits) took it from 454.70 at f2ed8580 to 460.92.
+    expect(raw).toBeLessThan(462 * 1024)
   })
 })

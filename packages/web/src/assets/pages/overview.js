@@ -10,17 +10,11 @@
 //    figure, a mark per thing and the line that breaks it down.
 // 2. **Waiting on you**, every machine's that is up, each with its question —
 //    the command it would run, whole — and its answers (`quick.js`).
-// 3. **Agents**, every one on every machine whose store this door holds, by
-//    machine and then project, each with its counts — working, waiting on
-//    you, idle, failed, stopped, parked, finished. An agent's row is its mark
-//    and name, how long it has been in its state, its state and why in
-//    `deriveState`'s words, what it is doing now (its newest tool call, as
-//    the window saw it), and the harness and model it runs on. What is
-//    resting — stopped, parked, finished — folds under its count in each
-//    project, one press to open; nothing is cut, and the region scrolls.
-// 4. **Queue**: every machine's queued work, what starts next first, each
-//    with where it stands in the queue's own words and what it waits on, why.
-// 5. **Tade**: the conversation and the box to type in (`talkPart`).
+// 3. **Agents** on every machine, by machine, project and group (`GROUPS`),
+//    each project and group a fold counted in its heading. A row is its mark,
+//    name, age, state and why, what it is doing and what it runs on (queued
+//    work: where it stands and why), and its presses (`overview-acts.js`).
+// 4. **Tade**: the conversation and the box to type in (`talkPart`).
 //
 // **Tapping an agent opens it in the full view** (`agentPath`): the window
 // itself, focused on it, where its screen, its lane to type into, its changes
@@ -48,12 +42,14 @@ import { agentPath } from '../routes.js'
 import { section } from '../rows.js'
 import { talkPart } from '../talk.js'
 import { thereCtx } from '../there.js'
+import { answerIn } from '../ui.js'
+import { rowActs } from './overview-acts.js'
 import {
   agentsOf,
   everyAgentCounted,
   KIND_WORDS,
   kindOf,
-  queueOf,
+  rowActsOf,
   tilesOf,
   waitingOf,
 } from './overview-figures.js'
@@ -79,13 +75,7 @@ export function nowScreen(ctx = null) {
   const none = el('p', { class: 'empty nothing', text: 'No agent on any machine' })
   into(agents.body, everyOne, machineList, none)
 
-  const queue = section('QUEUE')
-  queue.node.setAttribute('id', 'queue')
-  const queueList = el('ol', { class: 'ov-queue ui-panel' })
-  const nothingQueued = el('p', { class: 'empty nothing', text: 'Nothing is queued' })
-  into(queue.body, queueList, nothingQueued)
-
-  into(work, tiles.node, waiting.node, agents.node, queue.node)
+  into(work, tiles.node, waiting.node, agents.node)
   const talk = talkPart(ctx)
   into(node, work, talk.node)
 
@@ -119,27 +109,16 @@ export function nowScreen(ctx = null) {
       everyOne.hidden = machines.filter((one) => one.counts.n > 0).length < 2
       // A machine with nothing on it is still a machine somebody wants to know
       // is up; with only this one and nothing anywhere, the one empty line.
-      const drawn = counted.n === 0 ? [] : machines
+      const queuedAnywhere = machines.reduce((n, one) => n + one.queued, 0)
+      const drawn = counted.n === 0 && queuedAnywhere === 0 ? [] : machines
       keyed(
         machineList,
         drawn,
         (one) => `m${one.machine}`,
-        createMachine,
+        (one) => createMachine(ctxFor(ctx, one.machine)),
         (item, one) => fillMachine(item, one, view),
       )
-      none.hidden = !had || counted.n > 0
-
-      const queued = had ? queueOf(store) : []
-      textIn(queue.figure, queued.length === 0 ? '' : String(queued.length))
-      queue.figure.setAttribute('aria-label', `${queued.length} queued`)
-      keyed(
-        queueList,
-        queued,
-        (one) => `${one.machine}\u0000${one.row.task}`,
-        createQueued,
-        (item, one) => fillQueued(item, one),
-      )
-      nothingQueued.hidden = !had || queued.length > 0
+      none.hidden = !had || drawn.length > 0
 
       talk.update(view)
     },
@@ -155,7 +134,7 @@ export function nowScreen(ctx = null) {
 const TILES = [
   { key: 'working', label: 'Working', href: '#agents', tone: 'working' },
   { key: 'wants', label: 'Waiting on you', href: '#waiting', tone: 'wants' },
-  { key: 'queue', label: 'Queued', href: '#queue', tone: 'queued' },
+  { key: 'queue', label: 'Queued', href: '#agents', tone: 'queued' },
   { key: 'finished', label: 'Finished today', href: '#agents', tone: 'done' },
 ]
 
@@ -269,12 +248,8 @@ function clearLine() {
 
 /* ── every agent, by machine and project ───────────────────────────────────── */
 
-/**
- * One machine: its name and whether it is up — a machine that is not is drawn
- * as of its last word, dimmed, never left out — the counts of its agents, and
- * its projects.
- */
-function createMachine() {
+/** One machine: its name, whether it is up, its counts, its projects; `ctx` presses its rows. */
+function createMachine(ctx) {
   const node = el('li', { class: 'ov-machine' })
   const head = el('div', { class: 'ov-machine-head' })
   into(
@@ -284,6 +259,7 @@ function createMachine() {
     el('p', { class: 'ov-machine-counts' }),
   )
   into(node, head, el('ol', { class: 'ov-projects' }))
+  node.ctx = ctx
   return node
 }
 
@@ -294,58 +270,100 @@ function fillMachine(node, one, view) {
   textIn(state, one.machine === '' && view.standing !== 'live' ? 'not answering' : one.state)
   toneOn(state, one.up ? 't-done' : 't-wants')
   classOn(node, 'is-down', !one.up)
-  textIn(counts, one.counts.n === 0 ? 'no agents' : one.counts.said)
+  const queued = one.queued > 0 ? `${one.queued} queued` : ''
+  const said = [one.counts.said, queued].filter(Boolean).join(' · ')
+  textIn(counts, said === '' ? 'no agents' : said)
   keyed(
     projects,
     one.projects,
     (project) => `p${project.project}`,
-    createProject,
-    (item, project) => fillProject(item, project, one.machine, view),
+    () => createProject(node.ctx),
+    (item, project) => fillProject(item, project, one, view),
   )
 }
 
-/**
- * One project on a machine: its name and counts, the agents to look at, and
- * the resting ones folded under their count — opened by a press, and kept
- * open across every delta, since the node is the same one.
- */
-function createProject() {
+/** A project: a fold headed by its name and counts, the line a press answers on, its groups. */
+function createProject(ctx) {
   const node = el('li', { class: 'ov-project ui-panel' })
-  const head = el('div', { class: 'ov-project-head' })
-  into(head, el('h4', { class: 'ov-project-name' }), el('span', { class: 'ov-project-counts' }))
-  const active = el('ul', { class: 'ov-agents rows' })
-  const rest = el('details', { class: 'ov-rest' })
-  into(rest, el('summary', { class: 'ov-rest-said' }), el('ul', { class: 'ov-agents rows' }))
-  into(node, head, active, rest)
+  const fold = el('details', { class: 'ov-project-fold', attrs: { open: '' } })
+  const head = el('summary', { class: 'ov-project-head' })
+  into(
+    head,
+    el('span', { class: 'ov-fold-mark' }),
+    el('span', { class: 'ov-project-name' }),
+    el('span', { class: 'ov-project-counts' }),
+  )
+  head.firstChild.append(icon('chevron'))
+  const said = el('p', { class: 'ov-said', attrs: { role: 'status' } })
+  into(said, el('strong', { class: 'ov-said-who' }), el('span', { class: 'ov-said-what' }))
+  said.hidden = true
+  const told = (who, came) => {
+    textIn(said.children[0], who)
+    answerIn(said.children[1], came.said, came.trouble)
+    said.hidden = false
+  }
+  into(fold, head, said, el('div', { class: 'ov-groups' }))
+  node.append(fold)
+  node.ctx = ctx
+  node.told = told
   return node
 }
 
 function fillProject(node, project, machine, view) {
-  const [head, active, rest] = node.children
-  const [name, counts] = head.children
+  const [fold] = node.children
+  const [head, , groups] = fold.children
+  const [, name, counts] = head.children
   textIn(name, project.project)
-  textIn(counts, project.counts.said)
-  const row = (list, tasks) =>
-    keyed(
-      list,
-      tasks.map((task) => ({ machine, task })),
-      (one) => one.task.id,
-      createAgent,
-      (item, one) => fillAgent(item, one, view),
-    )
-  row(active, project.active)
-  const [said, resting] = rest.children
-  textIn(said, project.restingSaid)
-  row(resting, project.resting)
-  rest.hidden = project.resting.length === 0
+  textIn(counts, project.said)
+  keyed(
+    groups,
+    project.groups,
+    (group) => `g${group.key}`,
+    (group) => createGroup(group),
+    (item, group) => fillGroup(item, group, node, machine, view),
+  )
 }
 
-/**
- * One agent: its mark, its name and how long it has been in its state; its
- * state and why; what it is doing now; the harness and model it runs on. The
- * whole row is the link to it in the full view.
- */
-function createAgent() {
+/** A group: a fold headed by what it is and how many, kept as somebody left it. */
+function createGroup(group) {
+  const node = el('details', { class: `ov-group is-${group.key}` })
+  if (group.open) node.setAttribute('open', '')
+  const head = el('summary', { class: 'ov-group-head' })
+  into(
+    head,
+    el('span', { class: 'ov-fold-mark' }),
+    el('span', { class: 'ov-group-name' }),
+    el('span', { class: 'ov-group-n' }),
+  )
+  head.firstChild.append(icon('chevron'))
+  into(node, head, el('ul', { class: 'ov-agents rows' }))
+  return node
+}
+
+function fillGroup(node, group, project, machine, view) {
+  const [head, list] = node.children
+  const [, name, n] = head.children
+  textIn(name, group.label)
+  textIn(n, String(group.rows.length))
+  const queued = group.key === 'queued'
+  const there = machine.machine === '' ? null : { up: machine.up }
+  keyed(
+    list,
+    group.rows,
+    (row) => row.id,
+    () => (queued ? createQueued : createAgent)(project.ctx, project.told),
+    (item, row) => {
+      const href = agentPath(row.id, machine.machine)
+      if (queued) fillQueued(item, row, machine.machine)
+      else fillAgent(item, row.task, href, view)
+      const acts = rowActsOf(group.key, row.task, view.may?.acts, there)
+      item.acts.update(row.task ?? { id: row.id }, href, acts)
+    },
+  )
+}
+
+/** One agent: the link to it in the full view, and its presses under it. */
+function createAgent(ctx, told) {
   const node = el('li', { class: 'ov-agent' })
   const link = el('a', { attrs: { href: '/' } })
   const doing = el('span', { class: 'ov-agent-doing' })
@@ -366,15 +384,16 @@ function createAgent() {
     doing,
     el('span', { class: 'ov-agent-ran' }),
   )
-  into(node, link)
+  const acts = rowActs(ctx, told)
+  into(node, link, acts.node)
+  node.acts = acts
   return node
 }
 
-function fillAgent(node, one, view) {
-  const { task, machine } = one
+function fillAgent(node, task, href, view) {
   const [link] = node.children
   const [glyph, name, age, state, doing, ran] = link.children
-  link.setAttribute('href', agentPath(task.id, machine))
+  link.setAttribute('href', href)
   const mark = rowMark(task)
   markIn(glyph, mark)
   stateIn(link, task.state)
@@ -416,18 +435,12 @@ function fillAgent(node, one, view) {
   textIn(ran, `${task.harness ?? '—'} · ${task.model ?? '—'}`)
 }
 
-/* ── the queue ─────────────────────────────────────────────────────────────── */
-
-/**
- * One piece of queued work: where it stands (next, after what, held and why,
- * at what time) in the queue's own words, its name and where it is, and what
- * it waits on with the reason written for each. A link to it in the full view.
- */
-function createQueued() {
+/** Queued work: its name, where it stands and what it waits on, why; its presses under it. */
+function createQueued(ctx, told) {
   const node = el('li', { class: 'ov-queued' })
   const link = el('a', { attrs: { href: '/' } })
   const who = el('span', { class: 'ov-queued-who' })
-  into(who, el('span', { class: 'ov-queued-name' }), el('span', { class: 'ov-queued-where' }))
+  into(who, el('span', { class: 'ov-queued-name' }))
   into(
     link,
     glyphOf(queueMark({ kind: 'ready' }), 'ov-queued-mark'),
@@ -435,20 +448,21 @@ function createQueued() {
     el('span', { class: 'ov-queued-said' }),
     el('span', { class: 'ov-queued-why' }),
   )
-  into(node, link)
+  const acts = rowActs(ctx, told)
+  into(node, link, acts.node)
+  node.acts = acts
   return node
 }
 
-function fillQueued(node, one) {
-  const { row, machine, task } = one
+function fillQueued(node, one, machine) {
+  const { queued: row, task } = one
   const [link] = node.children
   const [glyph, who, said, why] = link.children
-  const [name, where] = who.children
+  const [name] = who.children
   link.setAttribute('href', agentPath(row.task, machine))
   const mark = queueMark(row.state)
   markIn(glyph, mark)
   textIn(name, task?.name ?? row.task.slice(row.project.length + 1))
-  textIn(where, whereSaid(row, machine))
   textIn(said, queueSaid(row.state, shortClockOf))
   toneOn(said, mark.tone)
   const reasons = (row.waitsOn ?? [])

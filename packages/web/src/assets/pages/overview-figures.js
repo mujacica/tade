@@ -18,8 +18,10 @@
 //
 // Nothing here touches the DOM.
 
+import { confirms, controlsFor } from '../acts.js'
 import { machineSaid, storesDrawn } from '../machines.js'
 import { queuedHere, rowsOf, wantsYou } from '../store.js'
+import { THERE_VERBS } from '../there.js'
 
 /** The most marks a tile draws one by one; past it the last place says how many more. */
 export const DOTS = 10
@@ -147,9 +149,6 @@ export const KIND_WORDS = {
   done: 'finished',
 }
 
-/** The marks folded under their count in a project, opened by a press: nothing to look at now. */
-export const RESTING = new Set(['stopped', 'parked', 'done'])
-
 /**
  * `deriveState`'s state as a mark, for a row from a machine whose window
  * predates `mark` — `rowMark`'s own fallback in `glyphs.js`, by state.
@@ -193,39 +192,71 @@ export function sinceAt(task) {
   return null
 }
 
+/** A project's groups in reading order: the marks each holds, its heading, its word in the count line, and whether it opens unfolded. Queued is `queueOf`'s. */
+export const GROUPS = [
+  {
+    key: 'wants',
+    label: 'Waiting on you',
+    word: 'waiting on you',
+    kinds: ['needs-you'],
+    open: true,
+  },
+  { key: 'running', label: 'Running', word: 'running', kinds: ['working', 'idle'], open: true },
+  { key: 'queued', label: 'Queued', word: 'queued', kinds: [], open: true },
+  {
+    key: 'stopped',
+    label: 'Failed, stopped or set aside',
+    word: 'stopped',
+    kinds: ['failed', 'stopped', 'parked'],
+    open: false,
+  },
+  { key: 'done', label: 'Done or in review', word: 'done', kinds: ['done'], open: false },
+]
+
+/** Which group an agent's row is drawn in, by the window's mark. */
+export const groupOf = (task) =>
+  GROUPS.find((group) => group.kinds.includes(kindOf(task)))?.key ?? 'stopped'
+
 /**
- * Every agent on every machine whose store this door holds, this machine's
- * first: per machine its counts and whether it is up (with the window's words
- * for one that is not), and per project, by name, its counts, the agents to
- * look at — waiting on you, working, idle, failed, the longest in that state
- * first — and the resting ones, the newest first.
- *
- * Queued work is not an agent yet: it is `queueOf`'s. A machine that is not up
- * is drawn as of its last word, never left out: its agents are still there.
+ * Every machine's agents, this one first (one not up as of its last word):
+ * per project, by name, its non-empty groups, each row `{ id, task, queued }`
+ * (`queued` the queue's row, `task` null where none is held). Open groups put
+ * the longest in that state first, queued what starts next, the rest newest.
  */
 export function agentsOf(store) {
+  const queue = queueOf(store)
   return everyStore(store).map((one) => {
     const tasks = rowsOf(one.store, 'tasks').filter((task) => task.state !== 'queued')
-    const byProject = new Map()
-    for (const task of tasks) {
-      const list = byProject.get(task.project) ?? []
-      list.push(task)
-      byProject.set(task.project, list)
-    }
-    const projects = [...byProject.keys()].sort(byName).map((project) => {
-      const rows = byProject.get(project)
-      const active = rows
-        .filter((task) => !RESTING.has(kindOf(task)))
-        .sort((a, b) => rank(a) - rank(b) || oldestFirst(a, b))
-      const resting = rows
-        .filter((task) => RESTING.has(kindOf(task)))
-        .sort((a, b) => oldestFirst(b, a))
+    const waiting = queue.filter((item) => item.machine === one.machine)
+    const names = new Set([
+      ...tasks.map((task) => task.project),
+      ...waiting.map((item) => item.row.project),
+    ])
+    const projects = [...names].sort(byName).map((project) => {
+      const rows = tasks.filter((task) => task.project === project)
+      const queued = waiting
+        .filter((item) => item.row.project === project)
+        .map((item) => ({ id: item.row.task, task: item.task, queued: item.row }))
+      const groups = GROUPS.map((group) => {
+        const held =
+          group.key === 'queued'
+            ? queued
+            : rows
+                .filter((task) => groupOf(task) === group.key)
+                .sort(group.open ? (a, b) => rank(a) - rank(b) || oldestFirst(a, b) : newestFirst)
+                .map((task) => ({ id: task.id, task, queued: null }))
+        return { key: group.key, label: group.label, open: group.open, rows: held }
+      }).filter((group) => group.rows.length > 0)
       return {
         project,
         counts: countsOf(rows),
-        active,
-        resting,
-        restingSaid: countsOf(resting).said,
+        groups,
+        said: partsSaid(
+          ...GROUPS.map((group) => [
+            groups.find((held) => held.key === group.key)?.rows.length ?? 0,
+            group.word,
+          ]),
+        ),
       }
     })
     const seen = one.machine === '' ? null : seenOf(store, one.machine)
@@ -234,6 +265,7 @@ export function agentsOf(store) {
       up: one.up,
       state: one.machine === '' ? 'up' : seen === null ? 'not seen' : machineSaid(seen),
       counts: countsOf(tasks),
+      queued: waiting.length,
       projects,
     }
   })
@@ -242,7 +274,13 @@ export function agentsOf(store) {
 /** Every agent on every machine, counted once: the line under the section's heading. */
 export function everyAgentCounted(machines) {
   return countsOf(
-    machines.flatMap((one) => one.projects.flatMap((p) => [...p.active, ...p.resting])),
+    machines
+      .flatMap((one) =>
+        one.projects.flatMap((p) =>
+          p.groups.flatMap((group) => group.rows.filter((row) => row.queued === null)),
+        ),
+      )
+      .map((row) => row.task),
   )
 }
 
@@ -254,8 +292,40 @@ function oldestFirst(a, b) {
   return at(a) - at(b) || byName(a.id, b.id)
 }
 
+/** The newest in its state first; a row with no moment after those with one; then by id. */
+function newestFirst(a, b) {
+  const at = (task) => sinceAt(task) ?? Number.NEGATIVE_INFINITY
+  return at(b) - at(a) || byName(a.id, b.id)
+}
+
 const seenOf = (store, machine) =>
   (Array.isArray(store?.machines) ? store.machines : []).find((row) => row.name === machine) ?? null
+
+/* ── what a row offers ─────────────────────────────────────────────────────── */
+
+/** Each group's presses beside Open. Close is `remove`: it refuses where anything is unmerged. */
+export const GROUP_VERBS = {
+  wants: ['park', 'stop'],
+  running: ['park', 'stop'],
+  queued: ['park'],
+  stopped: ['start', 'park', 'stop'],
+  done: ['remove'],
+}
+
+const WORDS = { start: 'Start', stop: 'Stop', remove: 'Close' }
+
+/** The word on a row's press. */
+export const actWord = (verb, task) =>
+  verb === 'park' ? (task?.parked === true ? 'Resume' : 'Set aside') : (WORDS[verb] ?? '')
+
+/** A row's presses `{ verb, word, asks }`: its group's verbs its `can` allows; another machine's only what its outbox takes, none while down. */
+export function rowActsOf(group, task, acts, there = null) {
+  if (task === null || task === undefined) return []
+  if (there !== null && !there.up) return []
+  return controlsFor(task, acts ?? {}, GROUP_VERBS[group] ?? [])
+    .filter((one) => one.kind === 'yes' && (there === null || THERE_VERBS.includes(one.verb)))
+    .map((one) => ({ verb: one.verb, word: actWord(one.verb, task), asks: confirms(one.verb) }))
+}
 
 /* ── the queue ──────────────────────────────────────────────────────────────── */
 

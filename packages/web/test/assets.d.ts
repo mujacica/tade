@@ -601,23 +601,41 @@ declare module '*/assets/pages/overview-figures.js' {
   ): { working: Tile; wants: Tile; queue: Tile; finished: Tile }
   export function waitingOf(store: Record<string, any>): { machine: string; task: any }[]
   type Counts = { n: number; by: Record<string, number>; said: string }
+  type GroupRow = { id: string; task: any; queued: Record<string, any> | null }
+  type Group = { key: string; label: string; open: boolean; rows: GroupRow[] }
   type ProjectAgents = {
     project: string
     counts: Counts
-    active: any[]
-    resting: any[]
-    restingSaid: string
+    groups: Group[]
+    said: string
   }
   type MachineAgents = {
     machine: string
     up: boolean
     state: string
     counts: Counts
+    queued: number
     projects: ProjectAgents[]
   }
+  type RowAct = { verb: string; word: string; asks: boolean }
   export const KINDS: readonly string[]
   export const KIND_WORDS: Record<string, string>
-  export const RESTING: ReadonlySet<string>
+  export const GROUPS: readonly {
+    key: string
+    label: string
+    word: string
+    kinds: readonly string[]
+    open: boolean
+  }[]
+  export function groupOf(task: Record<string, any>): string
+  export const GROUP_VERBS: Record<string, readonly string[]>
+  export function actWord(verb: string, task: Record<string, any> | null): string
+  export function rowActsOf(
+    group: string,
+    task: Record<string, any> | null,
+    acts: Record<string, boolean> | undefined,
+    there?: { up: boolean } | null,
+  ): RowAct[]
   export function kindOf(task: Record<string, any>): string
   export function countsOf(tasks: readonly Record<string, any>[]): Counts
   export function sinceAt(task: Record<string, any>): number | null

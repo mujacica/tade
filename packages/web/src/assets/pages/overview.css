@@ -287,19 +287,44 @@ contrast — a dimmed row is one the eye skips and axe refuses.
   gap: var(--s3);
 }
 
-/* A project: its name and counts as the panel's head, its agents under it. */
-.page-overview .ov-project-head {
+/* A project's fold and a group's: one press each, a chevron turning as it opens. */
+.page-overview .ov-project-head,
+.page-overview .ov-group-head {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   gap: 0 var(--s2);
+  min-height: var(--tap);
   padding: var(--s2) var(--inset);
+  list-style: none;
+  cursor: pointer;
+}
+
+.page-overview .ov-project-head::-webkit-details-marker,
+.page-overview .ov-group-head::-webkit-details-marker {
+  display: none;
+}
+
+.page-overview .ov-project-fold[open] > .ov-project-head {
   border-block-end: var(--border);
 }
 
-/* An `h4`, which the base sheet's heading reset (`h1`–`h3`) leaves with the browser's margins. */
+.page-overview .ov-fold-mark {
+  display: inline-flex;
+  color: var(--heading);
+  transition: transform var(--ease);
+}
+
+.page-overview .ov-fold-mark .ic {
+  width: 1rem;
+  height: 1rem;
+}
+
+.page-overview details[open] > summary > .ov-fold-mark {
+  transform: rotate(90deg);
+}
+
 .page-overview .ov-project-name {
-  margin: 0;
   line-height: var(--lead-tight);
   min-width: 0;
   overflow-wrap: anywhere;
@@ -314,28 +339,61 @@ contrast — a dimmed row is one the eye skips and axe refuses.
   font-size: var(--step--1);
 }
 
-.page-overview .ov-agents:empty {
-  display: none;
+.page-overview .ov-said {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--s2);
+  padding: var(--s2) var(--inset);
+  border-block-end: var(--border);
+  color: var(--body);
+  font-size: var(--step--1);
 }
 
-/* What is resting — stopped, parked, finished — under its count, one press to open. */
-.page-overview .ov-rest-said {
-  display: flex;
-  align-items: center;
-  min-height: var(--tap);
-  padding-inline: var(--inset);
+.page-overview .ov-said-who {
+  color: var(--bright);
+  overflow-wrap: anywhere;
+}
+
+.page-overview .ov-said-what {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.page-overview .ov-group + .ov-group {
+  border-block-start: var(--border);
+}
+
+.page-overview .ov-group-head {
   color: var(--heading);
   font-size: var(--step--1);
   font-weight: var(--w-label);
-  cursor: pointer;
 }
 
-.page-overview .ov-rest[open] > .ov-rest-said {
+.page-overview .ov-group-n {
+  margin-inline-start: auto;
+  color: var(--body);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.page-overview .ov-group.is-wants > .ov-group-head .ov-group-name {
+  color: var(--violet);
+}
+
+.page-overview .ov-group[open] > .ov-group-head {
   border-block-end: var(--border);
 }
 
-.page-overview .ov-agents:not(:empty) + .ov-rest > .ov-rest-said {
-  border-block-start: var(--border);
+.page-overview .ov-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  padding: 0 var(--inset) var(--s2) calc(var(--inset) + 1.5rem + var(--s3));
+}
+
+.page-overview .ov-acts > a {
+  text-decoration: none;
 }
 
 /*
@@ -364,7 +422,8 @@ the small screen.
   background: var(--surface);
 }
 
-.page-overview .ov-agent + .ov-agent > a {
+.page-overview .ov-agent + .ov-agent,
+.page-overview .ov-queued + .ov-queued {
   border-block-start: var(--border);
 }
 
@@ -449,13 +508,7 @@ the small screen.
   font-size: var(--step--1);
 }
 
-/* ── the queue ─────────────────────────────────────────────────────────────── */
-
-.page-overview .ov-queue:empty {
-  display: none;
-}
-
-/* Queued work: where it stands, its name and where, and what it waits on, why. */
+/* Queued work: where it stands, its name, and what it waits on, why. */
 .page-overview .ov-queued > a {
   display: grid;
   grid-template-columns: 1.5rem minmax(0, 1fr);
@@ -475,10 +528,6 @@ the small screen.
   background: var(--surface);
 }
 
-.page-overview .ov-queued + .ov-queued > a {
-  border-block-start: var(--border);
-}
-
 .page-overview .ov-queued-mark {
   grid-area: mark;
 }
@@ -496,13 +545,6 @@ the small screen.
   min-width: 0;
   overflow-wrap: anywhere;
   font-weight: var(--w-strong);
-}
-
-.page-overview .ov-queued-where {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  color: var(--heading);
-  font-size: var(--step--1);
 }
 
 .page-overview .ov-queued-said {

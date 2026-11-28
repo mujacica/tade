@@ -8,8 +8,11 @@ import {
   DOTS,
   dotsOf,
   everyAgentCounted,
+  GROUPS,
+  groupOf,
   kindOf,
   queueOf,
+  rowActsOf,
   sameDay,
   tilesOf,
   waitingOf,
@@ -223,17 +226,56 @@ describe('every agent, by machine and project', () => {
     expect(kindOf({ state: 'queued' })).toBe('stopped')
   })
 
-  it('groups by machine and project, the ones to look at the longest first, the resting folded', () => {
-    const store = held({ tasks: [late, done, early, stopped, idle], queue: [] })
+  it('groups by machine, project and state, with the count in each group said in the project’s line', () => {
+    const store = held({
+      tasks: [late, done, early, stopped, idle, blocked()],
+      queue: [queued({ task: 'sentry/next', project: 'sentry' })],
+    })
     const here = at(agentsOf(store), 0)
     expect(here.machine).toBe('')
-    expect(here.counts.said).toBe('2 working · 1 idle · 1 stopped · 1 finished')
+    expect(here.counts.said).toBe('1 waiting on you · 2 working · 1 idle · 1 stopped · 1 finished')
+    expect(here.queued).toBe(1)
     expect(here.projects.map((one) => one.project)).toEqual(['sentry', 'tade'])
     const sentry = at(here.projects, 0)
-    expect(sentry.active.map((one) => one.id)).toEqual(['sentry/early', 'sentry/late'])
-    expect(sentry.resting.map((one) => one.id).sort()).toEqual(['sentry/done', 'sentry/stopped'])
-    expect(sentry.restingSaid).toBe('1 stopped · 1 finished')
-    expect(sentry.counts.said).toBe('2 working · 1 stopped · 1 finished')
+    const rows = (key: string) =>
+      sentry.groups.find((group) => group.key === key)?.rows.map((row) => row.id)
+    expect(sentry.groups.map((group) => group.key)).toEqual([
+      'wants',
+      'running',
+      'queued',
+      'stopped',
+      'done',
+    ])
+    expect(rows('wants')).toEqual(['sentry/blocked'])
+    // The longest running first.
+    expect(rows('running')).toEqual(['sentry/early', 'sentry/late'])
+    expect(rows('queued')).toEqual(['sentry/next'])
+    expect(rows('stopped')).toEqual(['sentry/stopped'])
+    expect(rows('done')).toEqual(['sentry/done'])
+    expect(sentry.said).toBe('1 waiting on you · 2 running · 1 queued · 1 stopped · 1 done')
+    // An idle agent has its session open: it runs.
+    const tade = at(here.projects, 1)
+    expect(tade.groups.map((group) => [group.key, group.rows.length])).toEqual([['running', 1]])
+  })
+
+  it('opens what wants looking at and folds what is resting', () => {
+    expect(GROUPS.filter((group) => group.open).map((group) => group.key)).toEqual([
+      'wants',
+      'running',
+      'queued',
+    ])
+    expect(groupOf({ mark: 'failed' })).toBe('stopped')
+    expect(groupOf({ mark: 'parked' })).toBe('stopped')
+    expect(groupOf({ state: 'review', finished: true })).toBe('done')
+  })
+
+  it('draws a project only another machine’s queue has, under the queue alone', () => {
+    const store = held({ tasks: [early], queue: [queued({ task: 'tade/later', project: 'tade' })] })
+    const here = at(agentsOf(store), 0)
+    const tade = here.projects.find((one) => one.project === 'tade')
+    expect(tade?.groups.map((group) => group.key)).toEqual(['queued'])
+    expect(at(tade?.groups ?? [], 0).rows[0]?.task).toBeNull()
+    expect(tade?.said).toBe('1 queued')
   })
 
   it('draws every machine whose copy it holds, one that is not up as of its last word', () => {
@@ -254,6 +296,61 @@ describe('every agent, by machine and project', () => {
     const waiting = task({ id: 'sentry/later', state: 'queued', mark: 'stopped' })
     const here = at(agentsOf(held({ tasks: [early, waiting], queue: [] })), 0)
     expect(here.counts.n).toBe(1)
+  })
+})
+
+describe('what a row offers', () => {
+  const acts = actsOf({ device: 'phone', clear: false })
+  const words = (list: { verb: string; word: string; asks: boolean }[]) =>
+    list.map((one) => `${one.verb}:${one.word}${one.asks ? '?' : ''}`)
+
+  it('offers what runs set aside or stopped, the stop asked twice', () => {
+    expect(words(rowActsOf('running', task(), acts))).toEqual(['park:Set aside', 'stop:Stop?'])
+  })
+
+  it('offers what stopped started again, and set-aside work resumed', () => {
+    const stopped = task({
+      mark: 'parked',
+      parked: true,
+      lane: 'stopped',
+      can: [
+        { verb: 'park', how: 'now' },
+        { verb: 'start', how: 'now' },
+      ],
+      cannot: [{ verb: 'stop', why: 'its agent is already stopped' }],
+    })
+    expect(words(rowActsOf('stopped', stopped, acts))).toEqual(['start:Start', 'park:Resume'])
+  })
+
+  it('offers a finished one closed, asked twice, and nothing the row says cannot be done', () => {
+    const done = task({
+      mark: 'done',
+      finished: true,
+      can: [
+        { verb: 'remove', how: 'now' },
+        { verb: 'stop', how: 'now' },
+      ],
+      cannot: [],
+    })
+    expect(words(rowActsOf('done', done, acts))).toEqual(['remove:Close?'])
+    expect(rowActsOf('running', task({ can: [], cannot: [] }), acts)).toEqual([])
+  })
+
+  it('offers nothing to a device that cannot act, or for queued work with no task row', () => {
+    expect(rowActsOf('running', task(), actsOf({ device: 'phone', clear: true }))).toEqual([])
+    expect(rowActsOf('queued', null, acts)).toEqual([])
+  })
+
+  it('offers another machine’s row what its outbox takes, and nothing while it is not up', () => {
+    const done = task({ mark: 'done', can: [{ verb: 'remove', how: 'now' }], cannot: [] })
+    expect(words(rowActsOf('running', task(), acts, { up: true }))).toEqual([
+      'park:Set aside',
+      'stop:Stop?',
+    ])
+    expect(words(rowActsOf('done', done, acts, { up: true }))).toEqual(['remove:Close?'])
+    const started = task({ lane: 'stopped', can: [{ verb: 'start', how: 'now' }], cannot: [] })
+    expect(rowActsOf('stopped', started, acts, { up: true })).toEqual([])
+    expect(rowActsOf('running', task(), acts, { up: false })).toEqual([])
   })
 })
 
@@ -326,25 +423,40 @@ const ctx = {
   revOf: () => 0,
 }
 
+const viewOf = (store: ReturnType<typeof emptyStore>) => ({
+  store,
+  standing: 'live',
+  asOf: NOW,
+  frozen: false,
+  now: NOW,
+  where: { view: 'now' },
+  may: { acts: actsOf({ device: 'phone', clear: false }) },
+})
+
 function drawn(store: ReturnType<typeof emptyStore>) {
   const screen = nowScreen(ctx)
-  screen.update({
-    store,
-    standing: 'live',
-    asOf: NOW,
-    frozen: false,
-    now: NOW,
-    where: { view: 'now' },
-    may: { acts: actsOf({ device: 'phone', clear: false }) },
-  })
+  screen.update(viewOf(store))
   return screen.node as unknown as StillElement
 }
 
+/** The words on a row's presses that are drawn, in order. */
+const shownWords = (acts: StillElement) =>
+  (acts.children as StillElement[]).filter((one) => !one.hidden).map((one) => one.textContent)
+
+/** The drawn press on a row whose words are `word`. */
+function pressNamed(acts: StillElement, word: string): StillElement {
+  const found = (acts.children as StillElement[]).find(
+    (one) => !one.hidden && one.textContent === word,
+  )
+  if (found === undefined) throw new Error(`no press called ${word}`)
+  return found
+}
+
 describe('the overview, drawn', () => {
-  it('is the tiles, the agents waiting on you, every agent, the queue and Tade, and nothing else', () => {
+  it('is the tiles, the agents waiting on you, every agent and Tade, and nothing else', () => {
     const node = drawn(held())
     const headings = (node.querySelectorAll('h2') as StillElement[]).map((one) => one.textContent)
-    expect(headings).toEqual(['WAITING ON YOU', 'AGENTS', 'QUEUE', 'TADE'])
+    expect(headings).toEqual(['WAITING ON YOU', 'AGENTS', 'TADE'])
     expect(node.querySelectorAll('.ov-tile')).toHaveLength(4)
     expect(node.querySelector('.talk textarea')).not.toBeNull()
   })
@@ -352,7 +464,9 @@ describe('the overview, drawn', () => {
   it('opens every agent in the full view, another machine’s with its machine in front', () => {
     const node = drawn(withCopy(held(), 'mac', [blocked()]))
     const hrefs = (
-      node.querySelectorAll('.ov-want-link, .ov-agent > a, .ov-queued > a') as StillElement[]
+      node.querySelectorAll(
+        '.ov-want-link, .ov-agent > a, .ov-queued > a, .ov-acts > a',
+      ) as StillElement[]
     ).map((one) => one.getAttribute('href'))
     expect(hrefs.length).toBeGreaterThan(2)
     for (const href of hrefs) expect(href).toMatch(/^\/draw\/\?agent=/)
@@ -396,6 +510,7 @@ describe('the overview, drawn', () => {
     expect(text('.ov-agent-ran')).toBe('claude-code · claude-opus-5')
     expect(node.querySelector('.ov-machine-name')?.textContent).toBe('This machine')
     expect(node.querySelector('.ov-project-name')?.textContent).toBe('sentry')
+    expect(node.querySelector('.ov-project-counts')?.textContent).toBe('1 running')
   })
 
   it('says what it does not know as a dash, and draws no doing line for an agent seen doing nothing', () => {
@@ -405,36 +520,134 @@ describe('the overview, drawn', () => {
     expect(row.querySelector('.ov-agent-ran')?.textContent).toBe('— · —')
   })
 
-  it('folds what is resting under its count, and keeps it open across a delta', () => {
+  it('draws each group as a fold with its count, open or folded as it begins, and kept across a delta', () => {
     const done = task({ id: 'sentry/done', state: 'review', finished: true, mark: 'done' })
     const screen = nowScreen(ctx)
-    const view = (store: ReturnType<typeof emptyStore>) => ({
-      store,
-      standing: 'live',
-      asOf: NOW,
-      frozen: false,
-      now: NOW,
-      where: { view: 'now' },
-      may: { acts: actsOf({ device: 'phone', clear: false }) },
-    })
-    screen.update(view(held({ tasks: [task(), done], queue: [] })))
+    screen.update(viewOf(held({ tasks: [task(), done], queue: [] })))
     const node = screen.node as unknown as StillElement
-    const rest = node.querySelector('.ov-rest') as StillElement
-    expect(rest.hidden).toBe(false)
-    expect(rest.querySelector('.ov-rest-said')?.textContent).toBe('1 finished')
-    rest.setAttribute('open', '')
-    screen.update(view(held({ tasks: [task(), done], queue: [] })))
-    expect(node.querySelector('.ov-rest')).toBe(rest)
-    expect(rest.getAttribute('open')).toBe('')
+    const groups = node.querySelectorAll('.ov-group') as StillElement[]
+    expect(
+      groups.map((one) => [
+        one.querySelector('.ov-group-name')?.textContent,
+        one.querySelector('.ov-group-n')?.textContent,
+        one.getAttribute('open'),
+      ]),
+    ).toEqual([
+      ['Running', '1', ''],
+      ['Done or in review', '1', null],
+    ])
+    const project = node.querySelector('.ov-project-fold') as StillElement
+    expect(project.getAttribute('open')).toBe('')
+    const folded = at(groups, 1)
+    folded.setAttribute('open', '')
+    project.removeAttribute('open')
+    screen.update(viewOf(held({ tasks: [task(), done], queue: [] })))
+    expect(node.querySelectorAll('.ov-group')[1]).toBe(folded)
+    expect(folded.getAttribute('open')).toBe('')
+    expect(project.getAttribute('open')).toBeNull()
   })
 
-  it('draws the queue in its own words, and says nothing is queued where nothing is', () => {
+  it('draws queued work in its project’s Queued group, in the queue’s own words', () => {
     const node = drawn(held({ tasks: [task()] }))
-    const row = node.querySelector('.ov-queued') as StillElement
+    const group = node.querySelector('.ov-group.is-queued') as StillElement
+    expect(group.querySelector('.ov-group-name')?.textContent).toBe('Queued')
+    const row = group.querySelector('.ov-queued') as StillElement
     expect(row.querySelector('.ov-queued-said')?.textContent).toBe('after sentry/away-projection')
     expect(row.querySelector('.ov-queued-why')?.textContent).toMatch(/^sentry\/away-projection: /)
-    const empty = drawn(held({ tasks: [task()], queue: [] }))
-    expect((empty.querySelector('#queue .empty') as StillElement).hidden).toBe(false)
+    expect(
+      drawn(held({ tasks: [task()], queue: [] })).querySelector('.ov-group.is-queued'),
+    ).toBeNull()
+  })
+
+  it('puts Open and what the row may be asked under each agent, and nothing it may not', () => {
+    const node = drawn(held({ tasks: [task()], queue: [] }))
+    const presses = node.querySelector('.ov-agent .ov-acts') as StillElement
+    expect(presses.querySelector('a')?.getAttribute('href')).toMatch(/^\/draw\/\?agent=/)
+    expect(shownWords(presses)).toEqual(['Open', 'Set aside', 'Stop'])
+  })
+
+  it('asks twice before stopping, sends the stop with the row’s revision, and says what happened', async () => {
+    const asked: { path: string; body: Record<string, unknown> }[] = []
+    const acting = {
+      ...ctx,
+      ask: (_method: string, path: string, body: Record<string, unknown>) => {
+        asked.push({ path, body })
+        return Promise.resolve({ status: 200, body: { said: 'stopped — its spec is kept' } })
+      },
+    }
+    const screen = nowScreen(acting)
+    screen.update(viewOf(held({ tasks: [task()], queue: [] })))
+    const node = screen.node as unknown as StillElement
+    const stop = pressNamed(node.querySelector('.ov-agent .ov-acts') as StillElement, 'Stop')
+    stop.click()
+    expect(asked).toEqual([])
+    expect(stop.textContent).toBe('Stop?')
+    expect(stop.classList.contains('asked')).toBe(true)
+    stop.click()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(asked.map((one) => one.path)).toEqual(['/api/act/stop'])
+    expect(at(asked, 0).body).toMatchObject({ task: 'sentry/away-projection', confirm: true })
+    const said = node.querySelector('.ov-said') as StillElement
+    expect(said.hidden).toBe(false)
+    expect(said.querySelector('.ov-said-who')?.textContent).toBe('away-projection')
+    expect(said.querySelector('.ov-said-what')?.textContent).toBe('stopped — its spec is kept')
+  })
+
+  it('sets work aside in one tap, and says a refusal as trouble rather than as done', async () => {
+    const asked: string[] = []
+    const acting = {
+      ...ctx,
+      sentence: () => 'it moved',
+      ask: (_method: string, path: string, body: Record<string, unknown>) => {
+        asked.push(`${path} ${JSON.stringify(body.parked)}`)
+        return Promise.resolve({ status: 409, body: { error: 'stale' } })
+      },
+    }
+    const screen = nowScreen(acting)
+    screen.update(viewOf(held({ tasks: [task()], queue: [] })))
+    const node = screen.node as unknown as StillElement
+    pressNamed(node.querySelector('.ov-agent .ov-acts') as StillElement, 'Set aside').click()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(asked).toEqual(['/api/act/park true'])
+    expect(node.querySelector('.ov-said-what')?.textContent).toBe('it moved')
+  })
+
+  it('carries a press on another machine’s agent through this door, and draws none while it is down', async () => {
+    const asked: { path: string; body: Record<string, unknown> }[] = []
+    const acting = {
+      ...ctx,
+      ask: (_method: string, path: string, body: Record<string, unknown>) => {
+        asked.push({ path, body })
+        return Promise.resolve({ status: 200, body: { ok: true, said: 'set aside' } })
+      },
+    }
+    const store = withCopy(held({ tasks: [], queue: [] }), 'mac', [task()])
+    withCopy(store, 'box', [task({ id: 'sentry/far' })], 'closed')
+    const screen = nowScreen(acting)
+    screen.update(viewOf(store))
+    const node = screen.node as unknown as StillElement
+    const machines = node.querySelectorAll('.ov-machine') as StillElement[]
+    const name = (one: StillElement) => one.querySelector('.ov-machine-name')?.textContent
+    const box = machines.find((one) => name(one) === 'box') as StillElement
+    expect(shownWords(box.querySelector('.ov-acts') as StillElement)).toEqual(['Open'])
+    const mac = machines.find((one) => name(one) === 'mac') as StillElement
+    const acts = mac.querySelector('.ov-acts') as StillElement
+    expect(shownWords(acts)).toEqual(['Open', 'Set aside', 'Stop'])
+    pressNamed(acts, 'Set aside').click()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(asked).toEqual([
+      {
+        path: '/api/there/press',
+        body: expect.objectContaining({
+          machine: 'mac',
+          verb: 'park',
+          task: 'sentry/away-projection',
+        }),
+      },
+    ])
   })
 
   it('says no agent is on any machine, in words, where none is', () => {

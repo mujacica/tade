@@ -4,12 +4,15 @@
 // (`pressed-there.ts`) — only the verbs that outbox takes, each refused here
 // with the machine's name where it does not (ONE-AWAY-VIEW §2.4).
 
-// A verb carried to another machine, and its fields there (`pressed-there.ts`):
-// of the overview's presses (`QUICK` in `quick.js`), setting work aside is the
-// one that outbox takes. Allowing a command and marking work finished are that
-// machine's own to do, at its screen or by asking Tade.
+// A verb carried to another machine, as the press its outbox takes
+// (`pressed-there.ts`): setting work aside, stopping its agent, and closing a
+// finished one (the page's `remove`, that machine's `close`: never forced, so
+// what is not merged stays). Allowing a command and marking work finished are
+// that machine's own to do, at its screen or by asking Tade.
 const CARRIED = {
-  park: (b) => ({ parked: b.parked }),
+  park: { verb: 'park', fields: (b) => ({ parked: b.parked }) },
+  stop: { verb: 'stop', fields: () => ({ confirm: true }) },
+  remove: { verb: 'close', fields: () => ({}) },
 }
 
 export const THERE_VERBS = Object.keys(CARRIED)
@@ -18,16 +21,16 @@ export const THERE_VERBS = Object.keys(CARRIED)
 export function thereCtx(ctx, machine) {
   const ask = async (method, path, body) => {
     const verb = path.startsWith('/api/act/') ? path.slice(9) : ''
-    const fields = method === 'POST' ? CARRIED[verb] : undefined
-    if (fields === undefined) {
+    const carried = method === 'POST' ? CARRIED[verb] : undefined
+    if (carried === undefined) {
       return refusedThere(`${machine} takes that only at its own screen: ask Tade`)
     }
     const answer = await ctx.ask('POST', '/api/there/press', {
       machine,
       key: body.key,
-      verb,
+      verb: carried.verb,
       task: body.task,
-      ...fields(body),
+      ...carried.fields(body),
     })
     if (answer.status !== 200 || answer.body?.ok === true) return answer
     return refusedThere(answer.body?.said ?? `${machine} did not do it`)

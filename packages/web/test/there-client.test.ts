@@ -19,8 +19,19 @@ function door(answer: (body: Record<string, unknown>) => { status: number; body:
 }
 
 describe('a press on another machine’s agent', () => {
-  it('takes setting work aside alone: the one of the overview’s presses that outbox carries', () => {
-    expect(THERE_VERBS).toEqual(['park'])
+  it('takes setting work aside, stopping an agent and closing a finished one: what that outbox carries', () => {
+    expect(THERE_VERBS).toEqual(['park', 'stop', 'remove'])
+  })
+
+  it('carries a stop with its literal, and a close as that machine’s close, never forced', async () => {
+    const { ctx, asked } = door(() => ({ status: 200, body: { ok: true, said: 'done' } }))
+    const there = thereCtx(ctx, 'mac')
+    await there.ask('POST', '/api/act/stop', { key: 'k1', task: 'tade/a', confirm: true, was: 'r' })
+    await there.ask('POST', '/api/act/remove', { key: 'k2', task: 'tade/b', confirm: true })
+    expect(asked.map((one) => one.body)).toEqual([
+      { machine: 'mac', key: 'k1', verb: 'stop', task: 'tade/a', confirm: true },
+      { machine: 'mac', key: 'k2', verb: 'close', task: 'tade/b' },
+    ])
   })
 
   it('is carried through this door as the press that machine takes, with its key and task', async () => {
@@ -47,7 +58,7 @@ describe('a press on another machine’s agent', () => {
   it('asks this door nothing for what that machine’s outbox does not take, and says so', async () => {
     const { ctx, asked } = door(() => ({ status: 200, body: { ok: true } }))
     const there = thereCtx(ctx, 'mac')
-    for (const verb of ['answer', 'done', 'steer', 'stop']) {
+    for (const verb of ['answer', 'done', 'steer', 'start', 'rename']) {
       const got = await there.ask('POST', `/api/act/${verb}`, { key: 'k', task: 'tade/window' })
       expect(got.status, verb).toBe(409)
       expect(got.body.said, verb).toBe('mac takes that only at its own screen: ask Tade')
