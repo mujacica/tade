@@ -9,7 +9,6 @@ import type {
 import { workflowFields, workflowPlaces } from '@tade/core'
 import type {
   IntakeIn,
-  Locally,
   RunIn,
   RunStepIn,
   SourceIn,
@@ -33,40 +32,6 @@ import type {
 // decided it. That is the rule `away.ts` keeps for `Task` and the reason is
 // not weaker here: an intake row carries a stranger's words, which the
 // projection frames as material wherever it carries them.
-
-/**
- * The acts an inbox row offers that stay at this machine.
- *
- * **One clause each, and the list is a constant rather than a sentence.** The
- * obligation is to say when a design needs somebody at the keyboard without
- * turning the page into an essay, and the shape that does both is the one
- * `TaskRow.cannot` already has: the act, and one line. The whole argument is
- * said once, where somebody is deciding — `LOCAL_ONLY_ACTS`, on the control
- * in Settings.
- *
- * Three, and each for a different reason: one takes in somebody else's
- * request (for the queue or to start at once — no device approves one), one
- * answers a person outside this machine, and one reaches a service with the
- * owner's credential.
- */
-export const INTAKE_LOCALLY: readonly Locally[] = [
-  {
-    act: 'approve',
-    why: 'approving somebody else’s request, for the queue or to start at once, is done at the machine',
-  },
-  { act: 'refuse', why: 'saying no to somebody else’s request is answered at the machine' },
-  { act: 'retry', why: 'asking the source again reaches it with this machine’s own credential' },
-]
-
-/** The same, for a stored workflow. */
-export const WORKFLOW_LOCALLY: readonly Locally[] = [
-  {
-    act: 'publish',
-    why: 'publishing decides what every future run of it does, and a published version never changes',
-  },
-  { act: 'new', why: 'making a workflow, renaming one or turning one down is done at the machine' },
-  { act: 'persona', why: 'a persona is what an agent is told, and is published at the machine' },
-]
 
 /** What the window knows about one request beyond its row. */
 export interface IntakeBody {
@@ -158,7 +123,6 @@ function one(row: InboxRow, facts: IntakeFacts, body: IntakeBody | null): Intake
     // Nothing here offers approving: only a person at the machine approves a
     // request (the window's Intake panel, `tade intake approve`), and the page
     // says where one stands out of `because`.
-    locally: INTAKE_LOCALLY,
     title: facts.titles.get(row.item) ?? '',
     who: row.requester,
     url: row.url,
@@ -420,7 +384,6 @@ export function workflowsIn(held: readonly WorkflowHeld[]): WorkflowIn[] {
       places: draft === null ? [] : placesIn(workflowPlaces(draft)),
       runs: one.runs,
       editable: one.editable,
-      locally: WORKFLOW_LOCALLY,
     }
   })
 }

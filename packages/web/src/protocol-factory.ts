@@ -122,19 +122,6 @@ export const StampSchema = z.strictObject({
 })
 export type Stamp = z.infer<typeof StampSchema>
 
-/**
- * One act a row offers that stays at this machine, with the clause saying why.
- *
- * **One clause each, never a paragraph.** "Explain when a design requires
- * local confirmation" is a real obligation and the failure mode either side of
- * it is loud: a control that simply is not there leaves somebody tapping at a
- * screen, and a page of prose about authority is a page nobody reads twice. So
- * it is the shape `TaskRow.cannot` already has — the act, and one sentence —
- * and the long form is said once, where somebody is deciding, in Settings.
- */
-export const LocallySchema = z.strictObject({ act: z.string(), why: z.string() })
-export type Locally = z.infer<typeof LocallySchema>
-
 /** What became of one task a request made. */
 export const IntakeWorkSchema = z.strictObject({
   task: z.string(),
@@ -214,10 +201,6 @@ export const IntakeRowSchema = z.strictObject({
   /** The run this request's work is, where a workflow made several tasks. */
   run: z.string().nullable(),
   at: z.string(),
-  // --- what a device may do about it: nothing that approves it, which only a
-  // person at the machine does
-  /** The acts that stay at this machine, each with its one clause. */
-  locally: z.array(LocallySchema),
   // --- outside text
   /** What the source itself calls it. **Outside text**, null where it gave none. */
   title: SaidSchema.nullable(),
@@ -466,7 +449,5 @@ export const WorkflowRowSchema = z.strictObject({
   runs: z.int().nonnegative(),
   /** Whether this device may save a field of its draft, and why not where it may not. */
   editable: z.boolean(),
-  /** The acts that stay at this machine, each with its one clause. */
-  locally: z.array(LocallySchema),
 })
 export type WorkflowRow = z.infer<typeof WorkflowRowSchema>

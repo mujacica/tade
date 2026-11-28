@@ -12,7 +12,6 @@ import { type Budget, textOf } from './page.ts'
 import type { Said } from './protocol.ts'
 import type {
   IntakeRow,
-  Locally,
   RunRow,
   RunStep,
   SourceRow,
@@ -102,8 +101,6 @@ export interface IntakeIn {
   /** The effort its tasks name, where a workflow made several. `''` for none. */
   run: string
   at: number
-  /** The acts that stay at this machine, each with its one clause. */
-  locally: readonly Locally[]
   // --- outside text. Three fields, and each needs a grant.
   /** What the source calls it. */
   title: string
@@ -250,7 +247,6 @@ export interface WorkflowIn {
   runs: number
   /** Whether a draft of it could be saved from away at all, and why not. */
   editable: boolean
-  locally: readonly Locally[]
 }
 
 // --- the projection
@@ -306,7 +302,6 @@ export function intakeRow(one: IntakeIn, budget: Budget): IntakeRow {
     })),
     run: SOME(one.run),
     at: ISO(one.at),
-    locally: one.locally.map((act) => ({ act: act.act, why: act.why })),
     title: textOf(one.title, budget.text),
     who: textOf(one.who, budget.text),
     // An `https` url and nothing else, which is the client's rule
@@ -507,7 +502,6 @@ export function workflowRow(one: WorkflowIn, budget: Budget): WorkflowRow {
     })),
     runs: one.runs,
     editable: one.editable,
-    locally: one.locally.map((act) => ({ act: act.act, why: act.why })),
   }
 }
 

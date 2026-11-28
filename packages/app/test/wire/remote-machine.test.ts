@@ -488,7 +488,6 @@ describe('what is asked of another machine only while somebody here looks', () =
       ],
       run: '',
       at: Date.parse(AT),
-      locally: [],
       title: 'Deliveries dropped under load',
       who: 'kim',
       url: 'https://github.com/acme/far/issues/412',

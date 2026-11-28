@@ -1,7 +1,6 @@
 import type { InboxRow, SourceStanding } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import {
-  INTAKE_LOCALLY,
   type IntakeBody,
   intakeIn,
   intakeTitles,
@@ -9,7 +8,6 @@ import {
   type RunTask,
   runsIn,
   sourcesIn,
-  WORKFLOW_LOCALLY,
   type WorkflowHeld,
   workflowsIn,
 } from '../src/away-factory.ts'
@@ -77,15 +75,6 @@ describe('the requests, as the projection takes them', () => {
     expect(one?.state).toBe('proposed')
     expect(one?.because).toContain('waiting for a person')
     expect(one?.stamp).toEqual({ name: 'reproduce-and-fix', version: 3 })
-    expect(one?.locally).toBe(INTAKE_LOCALLY)
-  })
-
-  it('says approving is done at the machine, and never that a device approves', () => {
-    // 016c770c took approving out of the away view; a clause still saying
-    // "approving here" told a phone it could.
-    const approve = INTAKE_LOCALLY.find((one) => one.act === 'approve')
-    expect(approve?.why).toContain('done at the machine')
-    for (const one of INTAKE_LOCALLY) expect(one.why).not.toMatch(/\bhere\b/)
   })
 
   it('points at the run its tasks name, where they name one', () => {
@@ -411,12 +400,5 @@ describe('the workflows', () => {
     // And the versions and the counts still answer *is this published*.
     expect(one?.versions).toEqual([3, 2, 1])
     expect(one?.runs).toBe(1)
-  })
-
-  it('names the acts that stay at the machine, each with its clause', () => {
-    const [one] = workflowsIn([held()])
-    expect(one?.locally).toBe(WORKFLOW_LOCALLY)
-    expect(one?.locally.map((act) => act.act)).toEqual(['publish', 'new', 'persona'])
-    for (const act of one?.locally ?? []) expect(act.why.length).toBeGreaterThan(20)
   })
 })

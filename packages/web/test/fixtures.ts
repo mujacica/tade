@@ -330,7 +330,6 @@ export function intake(over: Partial<IntakeIn> = {}): IntakeIn {
     ],
     run: 'shop-1402',
     at: Date.parse('2026-10-08T10:00:00.000Z'),
-    locally: [{ act: 'refuse', why: 'saying no is answered at the machine' }],
     title: OUTSIDE.title,
     who: OUTSIDE.who,
     url: 'https://github.invalid/owner/repo/issues/1402',
@@ -527,7 +526,6 @@ export function workflow(over: Partial<WorkflowIn> = {}): WorkflowIn {
     ],
     runs: 2,
     editable: true,
-    locally: [{ act: 'publish', why: 'publishing is done at the machine' }],
     ...over,
   }
 }

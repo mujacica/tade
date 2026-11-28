@@ -337,7 +337,6 @@ describe('the workflows, and what has no route at all', () => {
     // away, and publishing has no route at all.
     expect(mine?.versions).toEqual([])
     expect(mine?.editable).toBe(false)
-    expect(mine?.locally.map((each) => each.act)).toContain('publish')
   })
 
   it('never serves a setting, a grant or a publish', async () => {

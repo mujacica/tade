@@ -627,9 +627,9 @@ which are about another *machine*, never a device.
   and the one thing an edit can reach, a published snapshot is what a run
   points at and never changes, and a row that did not say which would make
   `v3` mean two things on one screen.
-- **An act that stays at this machine is named with one clause**, never left as
-  a hole and never explained in a paragraph: `locally` on a row is the act and
-  a sentence, and the long form is said once where somebody is deciding
+- **No intake row or workflow carries the acts that stay at this machine.** The
+  page draws neither (§10 T5), so a per-row `locally` list went to devices and
+  was never drawn; the long form is said once where somebody is deciding
   (`LOCAL_ONLY_ACTS`, on the control in Settings).
 - **An approval shows the command it is answering.** Saying yes to a command you cannot see is what
   an approval exists to prevent, and on a box with no screen the phone is where the yes comes from.
