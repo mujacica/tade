@@ -190,12 +190,22 @@ const ClaimedLine = GivesNothing({
   from: z.string().max(64),
 })
 
+/** Tade's own words for why a device stopped being one: what this Tade writes. */
+export type Revoking = 'signed out' | 'revoked at the machine' | 'everything disconnected'
+
+/**
+ * A device ended. Its `why` is **read as any bounded word**, not only the ones
+ * this Tade writes (`Revoking`): a newer Tade's word for a revoke an older
+ * window did not know would otherwise fail the parse, the line would be
+ * skipped, and the device would stay live in that window. The word is only
+ * ever shown; the line's kind is what ends the device.
+ */
 const RevokedLine = GivesNothing({
   kind: z.literal('revoked'),
   device: z.string().regex(/^[0-9a-f]{16}$/),
   at: z.string(),
   /** Tade's own word for why, for the list and the journal. */
-  why: z.enum(['signed out', 'revoked at the machine', 'everything disconnected']),
+  why: z.string().min(1).max(120),
 })
 
 /**
@@ -308,7 +318,12 @@ const Line = z.discriminatedUnion('kind', [
   ProvedLine,
   NamedLine,
 ])
-export type DeviceLine = z.infer<typeof Line>
+/** A line as it is read: a `revoked` one's `why` may be a newer Tade's word. */
+type ReadLine = z.infer<typeof Line>
+/** A line as this Tade writes it, with only its own words for a revoke. */
+export type DeviceLine =
+  | Exclude<ReadLine, { kind: 'revoked' }>
+  | (z.infer<typeof RevokedLine> & { why: Revoking })
 export type Paired = z.infer<typeof PairedLine>
 
 /** A code written by the terminal and not yet claimed or revoked, as the fold has it. */
@@ -387,7 +402,7 @@ export function devicesIn(text: string): {
   let skipped = 0
   for (const line of text.split('\n')) {
     if (line.trim() === '') continue
-    let parsed: DeviceLine
+    let parsed: ReadLine
     try {
       parsed = Line.parse(JSON.parse(line))
     } catch {

@@ -126,6 +126,21 @@ describe('the subscriptions, folded out of the lines', () => {
     expect(torn.pushes[0]?.forgotten).toBeNull()
   })
 
+  it('reads a forget whose reason is a word this Tade does not know, and still needs one', () => {
+    // A newer Tade's word for why: skipping the line would keep pushing to it.
+    const forgot = { kind: 'forgot', device: DEVICE, at: new Date(NOW + 1).toISOString() }
+    const read = pushesIn(
+      `${lines(subscribed())}${JSON.stringify({ ...forgot, why: 'lost on a train' })}\n`,
+    )
+    expect(read.skipped).toBe(0)
+    expect(read.pushes[0]?.forgotten).toBe('lost on a train')
+    for (const why of ['', 'x'.repeat(121), 7]) {
+      const bad = pushesIn(`${lines(subscribed())}${JSON.stringify({ ...forgot, why })}\n`)
+      expect(bad.skipped, String(why).slice(0, 10)).toBe(1)
+      expect(bad.pushes[0]?.forgotten).toBeNull()
+    }
+  })
+
   it('refuses a row of another kind rather than making a subscription of it', () => {
     // Strict, like the device list: a row of another kind fails the parse
     // rather than becoming something that cannot be forgotten.

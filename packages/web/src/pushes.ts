@@ -85,20 +85,28 @@ const ForgotLine = z.object({
   kind: z.literal('forgot'),
   device: z.string().regex(/^[0-9a-f]{16}$/),
   at: z.string(),
-  why: z.enum([
-    'taken back on the device',
-    'gone at the push service',
-    'signed out',
-    'turned off here',
-    'the signing key changed',
-  ]),
+  /**
+   * Read as any bounded word, not only the ones this Tade writes
+   * (`Forgetting`), for the same reason: a newer Tade's word would otherwise
+   * skip the line, and the subscription would still be pushed to.
+   */
+  why: z.string().min(1).max(120),
 })
 
 const Line = z.discriminatedUnion('kind', [SubscribedLine, ForgotLine])
-export type PushLine = z.infer<typeof Line>
 
-/** Tade's own words for why a subscription stopped being one. */
-export type Forgetting = z.infer<typeof ForgotLine>['why']
+/** Tade's own words for why a subscription stopped being one: what this Tade writes. */
+export type Forgetting =
+  | 'taken back on the device'
+  | 'gone at the push service'
+  | 'signed out'
+  | 'turned off here'
+  | 'the signing key changed'
+
+/** A line as this Tade writes it, with only its own words for a forget. */
+export type PushLine =
+  | z.infer<typeof SubscribedLine>
+  | (z.infer<typeof ForgotLine> & { why: Forgetting })
 
 /** One device's subscription, as the rest of the program asks about one. */
 export interface Push {
@@ -107,8 +115,8 @@ export interface Push {
   p256dh: string
   auth: string
   at: number
-  /** Null while it is live; Tade's own word for why once it is not. */
-  forgotten: Forgetting | null
+  /** Null while it is live; Tade's own word for why once it is not, perhaps a newer Tade's. */
+  forgotten: string | null
 }
 
 /**
@@ -127,7 +135,7 @@ export function pushesIn(text: string): { pushes: Push[]; skipped: number } {
   let skipped = 0
   for (const line of text.split('\n')) {
     if (line.trim() === '') continue
-    let parsed: PushLine
+    let parsed: z.infer<typeof Line>
     try {
       parsed = Line.parse(JSON.parse(line))
     } catch {

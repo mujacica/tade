@@ -249,12 +249,27 @@ describe('a line a newer Tade wrote', () => {
     expect(read.pending).toEqual([])
   })
 
+  it('ends a device whose revoke gives a reason this Tade does not know', () => {
+    // Skipping it would leave the device live in an older window.
+    const one = pairedLine()
+    const read = fold(one, {
+      kind: 'revoked',
+      device: one.device,
+      at: at(1),
+      why: 'lost on a train',
+    })
+    expect(read.skipped).toBe(0)
+    expect(read.devices[0]?.revoked).toBe('lost on a train')
+  })
+
   it('is still skipped where a key it needs is missing or of the wrong type', () => {
     const one = pairedLine()
     const revoked = { kind: 'revoked', device: one.device, at: at(1), ...newer }
     for (const bad of [
       revoked,
       { ...revoked, why: 7 },
+      { ...revoked, why: '' },
+      { ...revoked, why: 'x'.repeat(121) },
       { kind: 'named', device: one.device, at: at(1), ...newer },
       { kind: 'claimed', device: one.device, at: at(1), from: 7, ...newer },
     ]) {
