@@ -1,7 +1,7 @@
 import { createReadStream, type Stats } from 'node:fs'
 import { open, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { createInterface } from 'node:readline'
-import { isSample, type JournalPolicy, sampledThatFit, type TadeEvent } from '@tade/core'
+import { Cursors, isSample, type JournalPolicy, sampledThatFit, type TadeEvent } from '@tade/core'
 import type { IndexedRow } from './event-index.ts'
 
 // Compacting the journal: dropping the lines that were only ever a sample of
@@ -35,6 +35,13 @@ import type { IndexedRow } from './event-index.ts'
 // has to be worth `LEAST_GAIN` of the file, and the look that decides it is
 // remembered (`events.jsonl.survey`), so that deciding not to costs a `stat`
 // and not a read of every line.
+//
+// One thing it writes rather than drops: a watch's look from before
+// `sinceSaid`, whose cursor is the one the look before it left, is written as
+// a look is written now — `sinceSame` in its place (`Cursors`). Nothing is
+// lost, because every reader takes `sinceSame` as the cursor before, and it
+// was 323 MB of the Mac's 785 MB journal on 28 Nov, which no amount of
+// dropping samples could ever have touched.
 
 /** What a compaction did, for the line that says it happened. */
 export interface Compaction {
@@ -45,6 +52,11 @@ export interface Compaction {
   read: number
   /** Lines dropped: the oldest sampled byte counts, and nothing else. */
   dropped: number
+  /**
+   * Watch looks written again with `sinceSame` in place of a cursor that had
+   * not moved (`Cursors`), as they now are: what the index writes again.
+   */
+  restated: TadeEvent[]
   /**
    * The lines dropped, by number and by the word each was written as: what
    * the index takes out, rather than being thrown away and built again.
@@ -121,10 +133,12 @@ export async function compactJournal(
   // finding that out must not cost a rewrite of it — so the write only
   // happens once there is a reason for one.
   const survey = await weigh(path)
-  const fit = sampledThatFit(survey.recordBytes, survey.sampled, policy.maxBytes)
+  // The record as it will be written, which is what the samples must fit beside.
+  const record = survey.recordBytes - survey.restatedBytes
+  const fit = sampledThatFit(record, survey.sampled, policy.maxBytes)
   const dropped = survey.sampled.length - fit
-  const gain = survey.sampled.slice(0, dropped).reduce((a, b) => a + b, 0)
-  if (dropped === 0 || gain < least) {
+  const gain = survey.sampled.slice(0, dropped).reduce((a, b) => a + b, 0) + survey.restatedBytes
+  if ((dropped === 0 && survey.restated === 0) || gain < least) {
     const looked = weighed(survey, before.size)
     await remember(path, before, looked)
     return declined(looked, before.size, policy)
@@ -146,12 +160,22 @@ export async function compactJournal(
     await remember(
       path,
       after,
-      weighed({ ...survey, sampled: survey.sampled.slice(dropped) }, after.size),
+      weighed(
+        {
+          ...survey,
+          recordBytes: record,
+          sampled: survey.sampled.slice(dropped),
+          restated: 0,
+          restatedBytes: 0,
+        },
+        after.size,
+      ),
     )
   }
   return {
     read: survey.records + survey.sampled.length,
     dropped,
+    restated: wrote.restated,
     gone: wrote.gone,
     bytesBefore: before.size,
     bytesAfter: wrote.bytes,
@@ -175,6 +199,7 @@ function declined(known: Weighed, bytes: number, policy: JournalPolicy): Compact
   return {
     read: known.records + known.samples,
     dropped: 0,
+    restated: [],
     gone: [],
     bytesBefore: bytes,
     bytesAfter: bytes,
@@ -194,9 +219,12 @@ function declined(known: Weighed, bytes: number, policy: JournalPolicy): Compact
  * compaction a few hundred bytes past `LEAST_GAIN`, which the next open does.
  */
 function mostDroppable(known: Weighed, bytes: number, policy: JournalPolicy): number {
-  const samples = known.sampledBytes + (bytes - known.bytes)
+  const grown = bytes - known.bytes
+  const samples = known.sampledBytes + grown
   const fitting = bytes - policy.maxBytes + known.longest
-  return Math.min(samples, Math.max(0, fitting))
+  // What was appended since could as well be looks to restate, which fitting
+  // does not bound.
+  return known.restatedBytes + Math.min(samples, Math.max(0, fitting) + grown)
 }
 
 /**
@@ -239,10 +267,23 @@ interface Survey {
   seqHigh: number
   /** The longest sampled line, which is how far past the ceiling fitting can reach. */
   longest: number
+  /** Watch looks a rewrite writes with `sinceSame` (`Cursors`), all of them records. */
+  restated: number
+  /** What writing them that way takes out of the file. */
+  restatedBytes: number
 }
 
 async function weigh(path: string): Promise<Survey> {
-  const survey: Survey = { records: 0, recordBytes: 0, sampled: [], seqHigh: 0, longest: 0 }
+  const survey: Survey = {
+    records: 0,
+    recordBytes: 0,
+    sampled: [],
+    seqHigh: 0,
+    longest: 0,
+    restated: 0,
+    restatedBytes: 0,
+  }
+  const cursors = new Cursors()
   for await (const line of lines(path)) {
     const bytes = Buffer.byteLength(line) + 1
     const event = parsed(line)
@@ -255,6 +296,11 @@ async function weigh(path: string): Promise<Survey> {
     } else {
       survey.records++
       survey.recordBytes += bytes
+      const restated = event ? cursors.restate(event) : null
+      if (restated) {
+        survey.restated++
+        survey.restatedBytes += bytes - Buffer.byteLength(JSON.stringify(restated)) - 1
+      }
     }
   }
   return survey
@@ -276,6 +322,8 @@ interface Weighed {
   sampledBytes: number
   seqHigh: number
   longest: number
+  restated: number
+  restatedBytes: number
 }
 
 function weighed(survey: Survey, bytes: number): Weighed {
@@ -287,6 +335,8 @@ function weighed(survey: Survey, bytes: number): Weighed {
     sampledBytes: survey.sampled.reduce((a, b) => a + b, 0),
     seqHigh: survey.seqHigh,
     longest: survey.longest,
+    restated: survey.restated,
+    restatedBytes: survey.restatedBytes,
   }
 }
 
@@ -320,6 +370,9 @@ async function recall(path: string, now: Stats): Promise<Remembered | null> {
       'sampledBytes',
       'seqHigh',
       'longest',
+      // A look from before restating was counted has none, and is read again once.
+      'restated',
+      'restatedBytes',
     ]
     if (![...keys, 'dev', 'ino'].every((key) => Number.isFinite(kept[key]))) return null
     if (kept.dev !== now.dev || kept.ino !== now.ino) return null
@@ -346,10 +399,12 @@ async function remember(path: string, at: Stats, looked: Weighed): Promise<void>
 interface Rewritten {
   bytes: number
   gone: IndexedRow[]
+  restated: TadeEvent[]
 }
 
 /**
- * Write the file again without its `drop` oldest samples.
+ * Write the file again without its `drop` oldest samples, and with every
+ * watch look `Cursors` restates written as it restates it.
  *
  * The second pass counts sampled lines the same way the first did and drops
  * the first `drop` of them, so the two agree by construction rather than by
@@ -361,6 +416,8 @@ async function rewrite(path: string, tmp: string, drop: number): Promise<Rewritt
   let written = 0
   let seen = 0
   const gone: IndexedRow[] = []
+  const restated: TadeEvent[] = []
+  const cursors = new Cursors()
   try {
     // Batched rather than a write per line: 38,000 of those is 38,000 syscalls
     // for a file that is read in one.
@@ -375,17 +432,20 @@ async function rewrite(path: string, tmp: string, drop: number): Promise<Rewritt
       written += Buffer.byteLength(text)
     }
     for await (const line of lines(path)) {
-      const sample = sampling(line)
-      if (sample) {
+      const event = parsed(line)
+      if (event && isSample(event)) {
         seen++
         if (seen <= drop) {
           // A line with no number was never indexed under one.
-          if (typeof sample.seq === 'number') gone.push({ seq: sample.seq, type: sample.type })
+          if (typeof event.seq === 'number') gone.push({ seq: event.seq, type: event.type })
           continue
         }
       }
-      batch.push(line, '\n')
-      pending += line.length + 1
+      const again = event ? cursors.restate(event) : null
+      if (again) restated.push(again)
+      const kept = again ? JSON.stringify(again) : line
+      batch.push(kept, '\n')
+      pending += kept.length + 1
       if (pending >= 1_048_576) await flush()
     }
     await flush()
@@ -395,7 +455,7 @@ async function rewrite(path: string, tmp: string, drop: number): Promise<Rewritt
   } finally {
     await fh.close()
   }
-  return { bytes: written, gone }
+  return { bytes: written, gone, restated }
 }
 
 /**
@@ -411,12 +471,6 @@ function parsed(line: string): TadeEvent | null {
   } catch {
     return null
   }
-}
-
-/** One raw line as a sample, and so droppable; null when it is anything else. */
-function sampling(line: string): TadeEvent | null {
-  const event = parsed(line)
-  return event !== null && isSample(event) ? event : null
 }
 
 /** Every non-blank line of the file, as it was written. */

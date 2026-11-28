@@ -16,6 +16,7 @@ import {
   whenProblem,
 } from '../src/schedule.ts'
 import {
+  Cursors,
   describeLook,
   newFindings,
   saysSince,
@@ -355,6 +356,59 @@ describe('what a watch has done', () => {
     const events = [look({ since: 'every-branch' }), stayed, look({ problem: 'down' }), stayed]
     expect(watchedFrom(events, 'branches').since).toBe('every-branch')
     expect(watchedFrom([...events, look({ since: null }), stayed], 'branches').since).toBeNull()
+  })
+
+  it('writes a look from before sinceSame again as one is written now, and folds the same', () => {
+    const look = (schedule: string, detail: Record<string, unknown>) =>
+      event('watch_checked', { schedule, found: 0, fresh: [], left: 0, ...detail })
+    const written = [
+      look('branches', { since: 'every-branch' }),
+      look('branches', { since: 'every-branch' }),
+      look('other', { since: 'every-branch' }),
+      look('branches', { problem: 'down', since: 'every-branch' }),
+      look('branches', { since: 'every-branch', on: 'ipax' }),
+      look('branches', { since: 'every-branch' }),
+      look('branches', { sinceSame: true }),
+      look('branches', { since: 'moved' }),
+      look('branches', { since: null }),
+      look('branches', { since: null }),
+      look('branches', { since: 'moved' }),
+      event('watch_found', { schedule: 'branches', key: 'k' }),
+    ]
+    const cursors = new Cursors()
+    const again = written.map((one) => cursors.restate(one))
+    // The second look, and the one after a look left to another machine — the
+    // only two whose cursor is the one the last look that worked here left.
+    expect(again.map((one) => one !== null)).toEqual([
+      false,
+      true,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+    ])
+    expect(again[1]?.detail).toEqual({
+      schedule: 'branches',
+      found: 0,
+      fresh: [],
+      left: 0,
+      sinceSame: true,
+    })
+    const now = written.map((one, i) => again[i] ?? one)
+    for (const schedule of ['branches', 'other']) {
+      expect(watchedFrom(now, schedule)).toEqual(watchedFrom(written, schedule))
+      for (let end = 1; end <= written.length; end++) {
+        expect(watchedFrom(now.slice(0, end), schedule).since).toBe(
+          watchedFrom(written.slice(0, end), schedule).since,
+        )
+      }
+    }
   })
 
   it('acts on what was never found, as far as one look may, and counts the rest', () => {

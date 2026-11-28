@@ -200,6 +200,40 @@ export function saysSince(event: TadeEvent): boolean {
 }
 
 /**
+ * Looks written before `sinceSaid`, written again the way a look is written now:
+ * `sinceSame` in place of a cursor that is the one the last look of that watch
+ * that worked left. Every line goes through `restate` in the order the journal
+ * holds it, and the fold over what comes out is the fold over what went in.
+ *
+ * **For compaction, which keeps every `watch_checked` and so kept the cursors
+ * written before 27 Nov too**: 81,010 of them, 323 MB of the Mac's 785 MB
+ * journal on 28 Nov, every one the bytes of a line before it. A line naming
+ * another machine (`on`) or carrying what it found (`handed`) is left whole, as
+ * `sinceSaid`'s writers leave it.
+ */
+export class Cursors {
+  private readonly at = new Map<string, string>()
+
+  /** `event` as a look writes it now, or null where it already is. */
+  restate(event: TadeEvent): TadeEvent | null {
+    const schedule = event.detail.schedule
+    if (event.type !== 'watch_checked' || typeof schedule !== 'string' || !saysSince(event)) {
+      return null
+    }
+    if (!('since' in event.detail)) return null
+    const { since, ...rest } = event.detail
+    // A cursor of nothing is not one a look writes as staying where it was.
+    if (typeof since !== 'string') {
+      this.at.delete(schedule)
+      return null
+    }
+    const stayed = this.at.get(schedule) === since && !('on' in rest) && !('handed' in rest)
+    this.at.set(schedule, since)
+    return stayed ? { ...event, detail: { ...rest, sinceSame: true } } : null
+  }
+}
+
+/**
  * The keys a `watch_checked` line says another machine had already found
  * (`handed`), written while the watch was left to it (`wire/watch-where.ts`).
  * Only strings, and only from a line that names the machine it was left to.

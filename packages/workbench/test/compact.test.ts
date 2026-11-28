@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
-import { EventType, type JournalPolicy, type TadeEvent } from '@tade/core'
+import { EventType, type JournalPolicy, type TadeEvent, watchedFrom } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { compactJournal, LEAST_GAIN, weighJournal } from '../src/compact.ts'
@@ -361,6 +361,117 @@ describe('what the fold costs afterwards', () => {
     expect(weight.sampled).toBe(4)
     expect(weight.droppable).toBe(0)
     expect(weight.droppableBytes).toBe(0)
+  })
+})
+
+describe('what compaction writes again', () => {
+  // A watch over every branch has every branch's commit as its cursor, and
+  // before `sinceSaid` every look wrote it whole: 81,010 lines, 323 MB of the
+  // Mac's 785 MB journal on 28 Nov, every one the bytes of the look before.
+  const CURSOR = 'b'.repeat(2_000)
+  const look = (detail: Record<string, unknown>): string =>
+    line({
+      type: 'watch_checked',
+      urgency: 'routine',
+      lane: null,
+      detail: { schedule: 'branches', found: 0, fresh: [], left: 0, ...detail },
+    })
+  const looks = (n: number): string[] => Array.from({ length: n }, () => look({ since: CURSOR }))
+  const read = (path: string): TadeEvent[] =>
+    readFileSync(path, 'utf8')
+      .trim()
+      .split('\n')
+      .map((l) => JSON.parse(l) as TadeEvent)
+
+  it('writes a cursor that had not moved as sinceSame, keeps every look, and folds the same', async () => {
+    const written = [
+      ...looks(20),
+      look({ problem: 'down', since: CURSOR }),
+      look({ since: CURSOR, on: 'ipax' }),
+      look({ since: 'moved' }),
+      ...looks(2),
+    ]
+    const path = journal(written)
+    const before = read(path)
+    const done = await compactJournal(path, POLICY)
+    const after = read(path)
+    // Nothing dropped and nothing added: the same lines, by number.
+    expect(done?.dropped).toBe(0)
+    expect(after.map((e) => e.seq)).toEqual(before.map((e) => e.seq))
+    expect(done?.restated.map((e) => e.seq)).toEqual([
+      ...before.slice(1, 20).map((e) => e.seq),
+      before.at(-1)?.seq,
+    ])
+    // The first look, the one with a problem, the one left to another machine,
+    // the one that moved and the first back at the old cursor keep it whole.
+    expect(after.filter((e) => 'since' in e.detail).length).toBe(5)
+    expect(watchedFrom(after, 'branches')).toEqual(watchedFrom(before, 'branches'))
+    expect(done?.bytesAfter).toBe(statSync(path).size)
+    // Twenty cursors fewer, each less the few bytes `sinceSame` costs.
+    expect(done?.bytesAfter).toBeLessThan((done?.bytesBefore ?? 0) - 20 * (CURSOR.length - 20))
+    // And what is left is as a look is written now, so the next one has nothing to do.
+    expect(await compactJournal(path, { maxBytes: 1_024 })).toMatchObject({
+      dropped: 0,
+      restated: [],
+    })
+  })
+
+  it('counts what it would write again, and declines it under LEAST_GAIN like a sample', async () => {
+    // Two looks of the same cursor in a journal of records: 2 KB of a file
+    // far over the ceiling and far bigger than 2 KB / LEAST_GAIN.
+    const path = journal([...record(2_000), look({ since: CURSOR }), look({ since: CURSOR })])
+    const before = readFileSync(path, 'utf8')
+    expect(statSync(path).size * LEAST_GAIN).toBeGreaterThan(2_100)
+    const done = await compactJournal(path, { maxBytes: 1_024 })
+    expect(done).toMatchObject({ dropped: 0, restated: [] })
+    expect(readFileSync(path, 'utf8')).toBe(before)
+  })
+
+  it('reads again a remembered look that never counted what it would write again', async () => {
+    const path = journal(looks(20))
+    const at = statSync(path)
+    // What a look written before restating was counted says of this file:
+    // nothing droppable, so without reading it again this would decline.
+    writeFileSync(
+      `${path}.survey`,
+      JSON.stringify({
+        bytes: at.size,
+        records: 20,
+        recordBytes: at.size,
+        samples: 0,
+        sampledBytes: 0,
+        seqHigh: seq,
+        longest: 0,
+        dev: at.dev,
+        ino: at.ino,
+      }),
+    )
+    const done = await compactJournal(path, POLICY)
+    expect(done?.restated.length).toBe(19)
+  })
+
+  it('writes the looks it wrote again into the index, and says so in the journal', async () => {
+    const dir = tmp('tade-compact-restate-')
+    const path = join(dir, 'events.jsonl')
+    const indexPath = join(dir, 'events.jsonl.db')
+    const lines = [...looks(10), ...sampled(4)]
+    writeFileSync(path, lines.join(''))
+    const kept = EventIndex.open(indexPath)
+    kept?.insertMany(lines.map((l) => JSON.parse(l) as TadeEvent))
+    kept?.close()
+
+    const log = await EventLog.open({ path, indexPath, journal: POLICY })
+    try {
+      const watched = await log.read({ types: ['watch_checked'] })
+      expect(watched.length).toBe(10)
+      expect(watched.filter((e) => 'since' in e.detail).length).toBe(1)
+      expect(watched.filter((e) => e.detail.sinceSame === true).length).toBe(9)
+      const said = (await log.read({ types: ['journal_compacted'] })).at(-1)
+      expect(said?.detail).toMatchObject({ dropped: 0, restated: 9 })
+      expect(log.index?.count()).toBe(readFileSync(path, 'utf8').trim().split('\n').length)
+    } finally {
+      await log.close()
+    }
   })
 })
 

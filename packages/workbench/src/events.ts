@@ -194,17 +194,18 @@ export class EventLog {
   /**
    * Say what compaction did, in the journal it did it to.
    *
-   * Only when something was actually dropped: a look that found nothing to
-   * drop is not news, and a line per window open saying so is the journal
-   * growing to record that it is not growing. What is still too big is a
+   * Only when something was actually dropped or written again: a look that
+   * found nothing to do is not news, and a line per window open saying so is
+   * the journal growing to record that it is not growing. What is still too big is a
    * warning either way, because that one is a thing to act on.
    */
   private async recordCompaction(done: Compaction): Promise<void> {
-    if (done.dropped > 0) {
+    if (done.dropped > 0 || done.restated.length > 0) {
       await this.append({
         type: 'journal_compacted',
         detail: {
           dropped: done.dropped,
+          restated: done.restated.length,
           kept: done.read - done.dropped,
           was_mb: Number((done.bytesBefore / 1_048_576).toFixed(1)),
           now_mb: Number((done.bytesAfter / 1_048_576).toFixed(1)),
@@ -212,7 +213,9 @@ export class EventLog {
           // record of the compaction is also what the next open reads the
           // numbering on from if this window never gets to append again.
           seq_high: done.seqHigh,
-          what: 'the oldest sampled lane output, to fit the ceiling; nothing else is ever dropped',
+          what:
+            'the oldest sampled lane output, to fit the ceiling, and nothing else is ever dropped;' +
+            " a watch's look whose cursor had not moved is written with sinceSame in its place",
         },
       }).catch(() => {})
     }
@@ -410,8 +413,14 @@ interface Tail {
  */
 function agrees(index: EventIndex, compacted: Compaction | null, tail: Tail): boolean {
   const gone = compacted?.gone ?? []
-  if (gone.length === 0) return index.maxSeq() === tail.lastSeq
+  const restated = compacted?.restated ?? []
+  if (gone.length === 0 && restated.length === 0) return index.maxSeq() === tail.lastSeq
   index.forget(gone)
+  // A look written again is its row written again, taken out by number and
+  // word first like any other: one that took the place of another line's
+  // row under the same number leaves the count short, and the index is built.
+  index.forget(restated.map(({ seq, type }) => ({ seq, type })))
+  index.insertMany(restated)
   return index.maxSeq() === tail.lastSeq && index.count() === tail.parsed
 }
 
