@@ -260,19 +260,25 @@ describe.skipIf(cannot !== null)(
     /**
      * `tade remote add`, the real command, for each box: ssh is the real one,
      * told where this run's sshd and keys are. What it wrote is the remotes.
+     *
+     * Waited on, not run synchronously, and with no deadline of its own: it is
+     * some seven ssh round-trips in a row, each starting a `tade` there and
+     * each with its own deadline in the link, so a flat one here only measured
+     * how loaded the machine was (90 s went at a load of 40–50) — and a
+     * `spawnSync` stops this worker, the stand-in model in it and the test's
+     * own timeout, which is what bounds it now.
      */
-    function pair(sshd: { dir: string; config: string }, boxes: readonly Box[]) {
+    async function pair(sshd: { dir: string; config: string }, boxes: readonly Box[]) {
       const shims = join(wired.home, 'shims')
       mkdirSync(shims, { recursive: true })
       const ssh = spawnSync('sh', ['-c', 'command -v ssh'], { encoding: 'utf8' }).stdout.trim()
       writeFileSync(join(shims, 'ssh'), `#!/bin/sh\nexec '${ssh}' -F '${sshd.config}' "$@"\n`)
       chmodSync(join(shims, 'ssh'), 0o755)
       for (const one of boxes) {
-        const added = spawnSync(
+        const adding = spawn(
           process.execPath,
           [bin, 'remote', 'add', one.name, '--ssh', 'far', '--tade', one.tade, '--json'],
           {
-            encoding: 'utf8',
             env: {
               ...process.env,
               TADE_HOME: wired.home,
@@ -280,9 +286,21 @@ describe.skipIf(cannot !== null)(
               TADE_NO_GH: '1',
               PATH: `${shims}:${process.env.PATH}`,
             },
-            timeout: 90_000,
+            stdio: ['ignore', 'pipe', 'pipe'],
           },
         )
+        started.push(adding)
+        const added = { stdout: '', stderr: '', status: null as number | null }
+        adding.stdout?.setEncoding('utf8').on('data', (chunk: string) => {
+          added.stdout += chunk
+        })
+        adding.stderr?.setEncoding('utf8').on('data', (chunk: string) => {
+          added.stderr += chunk
+        })
+        added.status = await new Promise<number | null>((done, failed) => {
+          adding.once('error', failed)
+          adding.once('close', (code) => done(code))
+        })
         expect(added.status, added.stderr).toBe(0)
         expect(JSON.parse(added.stdout)).toMatchObject({ name: one.name, ssh: 'far' })
       }
@@ -296,7 +314,7 @@ describe.skipIf(cannot !== null)(
       const vps1 = await box('vps1', 'app', sshd.dir)
       const vps2 = await box('vps2', 'site', sshd.dir)
 
-      const remotes = pair(sshd, [vps1, vps2])
+      const remotes = await pair(sshd, [vps1, vps2])
       expect(Object.keys(remotes).sort()).toEqual(['vps1', 'vps2'])
 
       // This Mac's window, holding both links over ssh.
@@ -449,7 +467,7 @@ describe.skipIf(cannot !== null)(
       const vps = await box('vps', 'app', sshd.dir, wired.repo.root, model.url, 'ff')
       const was = runGit(vps.root, 'rev-parse', 'HEAD').trim()
       const mine = wired.repo.commit('only on the Mac', { 'pricing.ts': 'never pushed\n' })
-      const remotes = pair(sshd, [vps])
+      const remotes = await pair(sshd, [vps])
       const before = runGit(wired.repo.root, 'for-each-ref')
 
       const window = await wired.start({
@@ -503,7 +521,7 @@ describe.skipIf(cannot !== null)(
     it('reads what a VPS has over ssh and keeps a copy, and tells that VPS what this Mac has', async () => {
       if (typeof sshd === 'string') return
       const vps = await box('vps', 'app', sshd.dir)
-      const remotes = pair(sshd, [vps])
+      const remotes = await pair(sshd, [vps])
       const window = await wired.start({
         config: ConfigSchema.parse({ projects: { app: { root: wired.repo.root } }, remotes }),
         remoteLinks: { ssh: (options) => makeSshLink({ ...options, args: ['-F', sshd.config] }) },
@@ -557,7 +575,7 @@ describe.skipIf(cannot !== null)(
     it('keeps settings in step both ways: the later of two changes made apart stands on both, and is said', async () => {
       if (typeof sshd === 'string') return
       const vps = await box('vps', 'app', sshd.dir)
-      const remotes = pair(sshd, [vps])
+      const remotes = await pair(sshd, [vps])
       const configOf = (home: string) => {
         const read = parseConfig(readFileSync(join(home, 'config.yaml'), 'utf8'))
         if (!read.ok) throw new Error(`${home}'s config does not read`)
@@ -652,7 +670,7 @@ describe.skipIf(cannot !== null)(
     it('keeps each machine’s journal on the other, line for line, says they are in step, and `tade machines` says so', async () => {
       if (typeof sshd === 'string') return
       const vps = await box('vps', 'app', sshd.dir)
-      const remotes = pair(sshd, [vps])
+      const remotes = await pair(sshd, [vps])
       const window = await wired.start({
         config: ConfigSchema.parse({ projects: { app: { root: wired.repo.root } }, remotes }),
         remoteLinks: { ssh: (options) => makeSshLink({ ...options, args: ['-F', sshd.config] }) },
@@ -731,7 +749,7 @@ describe.skipIf(cannot !== null)(
       const slow = await startStandIn({ workSeconds: 45 })
       try {
         const vps = await box('vps', 'app', sshd.dir, undefined, slow.url)
-        const remotes = pair(sshd, [vps])
+        const remotes = await pair(sshd, [vps])
         // No hub: the box, the one machine linked, would be it, and the hub's
         // tab folds into this strip (`sharesWith`) — A is typed on its own tab.
         // In the file too, which the window reads again.
@@ -865,7 +883,7 @@ describe.skipIf(cannot !== null)(
           )
         },
       )
-      const remotes = pair(sshd, [vps])
+      const remotes = await pair(sshd, [vps])
       const cable = join(wired.home, 'ssh_config')
       copyFileSync(sshd.config, cable)
       const requests = (root: string, ids: readonly string[]) =>
@@ -951,7 +969,7 @@ describe.skipIf(cannot !== null)(
       if (typeof sshd === 'string') return
       runGit(wired.repo.root, 'remote', 'add', 'origin', 'git@github.com:acme/app.git')
       const vps = await box('vps', 'app', sshd.dir)
-      const remotes = pair(sshd, [vps])
+      const remotes = await pair(sshd, [vps])
       const window = await wired.start({
         config: ConfigSchema.parse({ projects: { app: { root: wired.repo.root } }, remotes }),
         remoteLinks: { ssh: (options) => makeSshLink({ ...options, args: ['-F', sshd.config] }) },
@@ -1022,7 +1040,7 @@ describe.skipIf(cannot !== null)(
       if (typeof sshd === 'string') return
       const vps1 = await box('vps1', 'app', sshd.dir)
       const vps2 = await box('vps2', 'site', sshd.dir)
-      const remotes = pair(sshd, [vps1, vps2])
+      const remotes = await pair(sshd, [vps1, vps2])
       terminal.rows = 50
       terminal.columns = 160
       // This window's own reload is the last step, counted rather than re-execed.
