@@ -74,6 +74,17 @@ export function gridOn(host) {
     return { x, y }
   }
 
+  /** The cell nearest a point, inside the grid however far off it the finger went: what a drag reads. */
+  function cellNear(clientX, clientY) {
+    const box = node.getBoundingClientRect()
+    const x = Math.floor((clientX - box.left) / (font * ratio))
+    const y = Math.floor((clientY - box.top) / rowPx)
+    return {
+      x: Math.max(0, Math.min(columns - 1, x)),
+      y: Math.max(0, Math.min(Math.max(0, drawn.length - 1), y)),
+    }
+  }
+
   /** A link drawn as one (OSC 8) under a point, which a tap follows on this phone. */
   function linkAt(clientX, clientY) {
     const under = document.elementFromPoint(clientX, clientY)
@@ -92,6 +103,7 @@ export function gridOn(host) {
     size,
     paint,
     cellAt,
+    cellNear,
     linkAt,
     rowAt,
     rowPx: () => rowPx,

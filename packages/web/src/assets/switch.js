@@ -10,7 +10,7 @@
 // reads the page.
 
 import { el, into } from './dom.js'
-import { keepMode, MODES, modeNow, orientationOf } from './mode.js'
+import { keepMode, MODES, modeNow, orientationOf, turns } from './mode.js'
 
 const NAMES = { overview: 'Overview', full: 'Full view' }
 
@@ -51,7 +51,8 @@ export function typing() {
  * The full view, offered from the overview where the machine draws a window to
  * share: the switch (`switch`) shown, and the page going there when the way up
  * the screen is held says so — sideways, unless somebody chose the overview
- * there (`mode.js`) — now, and whenever the phone is turned. Asked of the
+ * there (`mode.js`) — now, and whenever the phone is turned (a screen that
+ * `turns`: a desk's window resized stays where it is). Asked of the
  * machine rather than assumed: `tade serve` draws no window, and its `/draw/`
  * is a `404`. Never leaving a page somebody is typing in, nor one with no
  * session (`inside`).
@@ -72,6 +73,7 @@ export async function offerFull(switchNode, inside) {
   follow('replace')
   let way = orientationOf(globalThis.innerWidth, globalThis.innerHeight)
   addEventListener('resize', () => {
+    if (!turns()) return
     const now = orientationOf(globalThis.innerWidth, globalThis.innerHeight)
     if (now === way) return
     way = now

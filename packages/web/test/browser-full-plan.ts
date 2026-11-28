@@ -57,7 +57,10 @@ export const FULL_SIZES: readonly FullSize[] = [
     width: 594,
     height: 368,
     insets: NONE,
-    columns: { least: 78, most: 82 },
+    // A Safari tab has no inset for the commands' handle to sit in, so its
+    // gutter (24px, the smallest target WCAG 2.2 allows) costs three columns
+    // here, where the whole screen sideways hides it in the camera's column.
+    columns: { least: 76, most: 82 },
   },
   { name: 'slab-6.1-upright', width: 393, height: 852, insets: { ...NONE, top: 59, bottom: 34 } },
   {

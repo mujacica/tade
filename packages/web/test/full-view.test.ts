@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { fitOf, foldAt, SMALLEST, UPRIGHT_COLUMNS } from '../src/assets/full-fit.js'
+import {
+  fitOf,
+  foldAt,
+  foldUnder,
+  NARROW_COLUMNS,
+  SMALLEST,
+  UPRIGHT_COLUMNS,
+} from '../src/assets/full-fit.js'
 import { safeLink } from '../src/assets/full-grid.js'
 import { BYTES, bytesOf, ROW } from '../src/assets/full-keys.js'
+import { SIDE_MOST, sideFor, sideFrom, sideText, sideWith } from '../src/assets/full-side.js'
 import {
   defaultMode,
   MODES,
@@ -126,6 +134,72 @@ describe('how big the window is drawn', () => {
     expect(foldAt(129)).toBe(64)
     expect(foldAt(130)).toBe(65)
   })
+
+  it('puts the edge under the centre of the glass, wherever the grid sits beside the handle', () => {
+    // The Duo's inner screen sideways: 126 cells of 7.35px from the left edge, the handle on the right.
+    expect(foldUnder({ glass: 951, left: 0, cell: 7.35, columns: 126 })).toBe(64)
+    expect(foldUnder({ glass: 951, left: 24, cell: 7.35, columns: 126 })).toBe(61)
+    expect(foldUnder({ glass: 951, left: 0, cell: 0, columns: 126 }), 'no cell measured').toBe(63)
+  })
+
+  it('never folds a desk: a laptop’s browser is the Duo’s shape and has no fold', () => {
+    const room = { width: 1280, height: 720, screen: { width: 1280, height: 800 }, ...SF }
+    expect(fitOf(room).book, 'a touch screen that shape folds').toBe(true)
+    const desk = fitOf({ ...room, touch: false })
+    expect(desk.book).toBe(false)
+    expect(desk.sidebar, 'the window keeps its own edge').toBeNull()
+  })
+
+  it('is narrow upright and on the small screen, and not on a phone sideways', () => {
+    expect(fitOf({ width: 393, height: 650, ...SF }).narrow).toBe(true)
+    expect(
+      fitOf({ width: 594, height: 300, screen: { width: 678, height: 466 }, ...SF }).narrow,
+    ).toBe(true)
+    const slab = fitOf({ width: 734, height: 297, screen: { width: 852, height: 393 }, ...SF })
+    expect(slab.columns).toBeGreaterThanOrEqual(NARROW_COLUMNS)
+    expect(slab.narrow).toBe(false)
+  })
+})
+
+describe('the sidebar a device keeps', () => {
+  it('is put away on a narrow window and shown on a wide one, until somebody chooses', () => {
+    expect(sideFor({}, 'upright', { narrow: true })).toEqual({ hidden: true, width: null })
+    expect(sideFor({}, 'sideways', { narrow: false, fold: 64 })).toEqual({
+      hidden: false,
+      width: 64,
+    })
+  })
+
+  it('keeps a choice per way up: shown upright leaves sideways as it was', () => {
+    const now = sideFor({}, 'upright', { narrow: true })
+    const side = sideWith({}, 'upright', { hidden: false }, now)
+    expect(sideFor(side, 'upright', { narrow: true }).hidden).toBe(false)
+    expect(sideFor(side, 'sideways', { narrow: true }).hidden).toBe(true)
+  })
+
+  it('keeps a dragged width over the fold, and gives it back on asking', () => {
+    const shown = { hidden: false, width: 64 }
+    const dragged = sideWith({}, 'sideways', { width: 40 }, shown)
+    expect(sideFor(dragged, 'sideways', { narrow: false, fold: 64 })).toEqual({
+      hidden: false,
+      width: 40,
+    })
+    // Put away and shown again, the width it was dragged to stays.
+    const away = sideWith(dragged, 'sideways', { hidden: true }, shown)
+    expect(sideWith(away, 'sideways', { hidden: false }, shown).sideways?.width).toBe(40)
+    const back = sideWith(dragged, 'sideways', { width: null }, shown)
+    expect(sideFor(back, 'sideways', { narrow: false, fold: 64 }).width).toBe(64)
+  })
+
+  it('reads back only its own words, so nothing else rides in on the key', () => {
+    const side = { upright: { hidden: true }, sideways: { hidden: false, width: 34 } }
+    expect(sideText(side)).toBe('upright=hidden;sideways=shown:34')
+    expect(sideFrom(sideText(side))).toEqual(side)
+    expect(sideFrom('upright=gone;sideways=shown:x;diagonal=shown;<b>=hidden')).toEqual({})
+    expect(sideFrom(`sideways=shown:${SIDE_MOST + 1}`)).toEqual({})
+    expect(sideFrom('sideways=shown:0')).toEqual({})
+    expect(sideFrom(null)).toEqual({})
+  })
 })
 
 describe('what a key sends', () => {
@@ -153,6 +227,13 @@ describe('what a key sends', () => {
     }
     expect(ROW.find((one) => one.label === 'esc')?.bytes).toBe(BYTES.Escape)
     expect(ROW.find((one) => one.label === '^/')?.bytes).toBe(bytesOf('/', { ctrl: true }))
+    // Search and talking to Tade, which the window's top row offers a desk's keyboard.
+    expect(ROW.find((one) => one.name === 'Search, ctrl+k')?.bytes).toBe(
+      bytesOf('k', { ctrl: true }),
+    )
+    expect(ROW.find((one) => one.name === 'Talk, ctrl+space')?.bytes).toBe(
+      bytesOf(' ', { ctrl: true }),
+    )
   })
 })
 

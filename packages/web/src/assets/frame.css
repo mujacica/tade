@@ -194,6 +194,18 @@ a.name:hover {
 }
 
 /*
+  And the clock takes what the mark, the switch and the retry leave, its words
+  on two lines if they must be, rather than its own width: at its own width it
+  pushed the retry onto a second row at 360px, a row of every screen spent on
+  one press. Below 340px what is left is too narrow to read, and it wraps.
+*/
+@media (min-width: 340px) and (max-width: 479px) {
+  .top .fresh {
+    flex-basis: 0;
+  }
+}
+
+/*
   The clock, as a pill: a dot and the words. Pushed to the end of the header,
   and whole at every width: at a phone's it wraps rather than being cut.
 */

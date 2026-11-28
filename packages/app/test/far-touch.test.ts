@@ -176,3 +176,91 @@ describe('the sidebar’s edge on the fold', () => {
     expect(own).not.toBe(59)
   })
 })
+
+describe('the sidebar, sized on the phone', () => {
+  const divider = (hits: readonly Hit[]) =>
+    hits.find((one) => one.target.kind === 'divider' && one.target.edge === 'sidebar')?.from
+
+  it('is dragged by its edge, kept where it is let go, and never sent', () => {
+    const { face, hits } = holding()
+    const edge = divider(hits())
+    if (edge === undefined) throw new Error('no edge drawn')
+    const took = face.grab(edge, 6)
+    expect(took?.hold).toBe('sidebar')
+    expect(face.shapeAt(edge, 6)).toBe('ew-resize')
+    expect(face.drag(edge - 5, 6)).toEqual({ intents: [], looked: false, draw: true })
+    expect(divider(hits())).toBe(edge - 5)
+    expect(face.letGo()).toEqual({ intents: [], looked: false, draw: true })
+    expect(face.sidebarDrawn()).toBe(edge - 5)
+    // Let go, a move is a move again and not a drag.
+    expect(face.drag(edge - 9, 6)).toEqual({ intents: [], looked: false, draw: false })
+    expect(divider(hits())).toBe(edge - 5)
+  })
+
+  it('stops where the layout keeps both sides readable, however far it is dragged', () => {
+    const { face, hits } = holding()
+    const edge = divider(hits()) ?? 0
+    face.grab(edge, 6)
+    face.drag(0, 6)
+    face.letGo()
+    // Read off the drawing, as the page reads it once it has drawn.
+    hits()
+    expect(face.sidebarDrawn()).toBe(12)
+  })
+
+  it('is put away, the agent given every column and no edge drawn, and brought back', () => {
+    const { face, hits } = holding()
+    const edge = divider(hits())
+    face.hideSidebar(true)
+    const away = hits()
+    expect(divider(away)).toBeUndefined()
+    expect(face.sidebarDrawn()).toBeNull()
+    expect(away.some((one) => one.target.kind === 'scroll' && one.target.area === 'sidebar')).toBe(
+      false,
+    )
+    const drawn = face.draw({ ...size, now: 0 })
+    expect(drawn?.rows.every((row) => row.length > 0)).toBe(true)
+    face.hideSidebar(false)
+    expect(divider(hits())).toBe(edge)
+  })
+
+  it('takes nothing hold of but an edge or a bar: a press on an agent is a tap', () => {
+    const { face, hits } = holding()
+    const at = cellOf(hits(), (t) => t.kind === 'task' && t.task === 'checkout/refunds')
+    expect(face.grab(at.x, at.y)).toBeNull()
+    expect(face.targetAt(at.x, at.y)).toEqual({ kind: 'task', task: 'checkout/refunds' })
+  })
+
+  it('drags the sidebar’s scrollbar thumb, which moves the list and is the phone’s own look', () => {
+    const { face, hits } = holding()
+    const bar = hits().find(
+      (one) => one.target.kind === 'scrollbar' && one.target.area === 'sidebar',
+    )
+    if (bar === undefined) throw new Error('no bar drawn')
+    const before = face.draw({ ...size, now: 0 })?.rows.join('\n')
+    expect(face.grab(bar.from, bar.row)?.hold).toBe('bar')
+    const dragged = face.drag(bar.from, bar.row + 10)
+    expect(dragged.intents).toEqual([])
+    expect(dragged.looked, 'where the phone looks moved').toBe(true)
+    expect(face.draw({ ...size, now: 0 })?.rows.join('\n')).not.toBe(before)
+    face.letGo()
+    expect(face.state()?.scrolling).toBeNull()
+  })
+})
+
+describe('a mouse over the phone’s window', () => {
+  it('lights what is under it, on the phone alone, and nothing once it leaves', () => {
+    const { face, hits } = holding()
+    const at = cellOf(hits(), (t) => t.kind === 'task' && t.task === 'checkout/refunds')
+    const hovered = face.hover(at.x, at.y)
+    expect(hovered, 'drawn at once, and never a look').toEqual({
+      intents: [],
+      looked: false,
+      draw: true,
+    })
+    expect(face.state()?.hover).toEqual({ kind: 'task', task: 'checkout/refunds' })
+    expect(face.hover(at.x, at.y).draw, 'the same cell again is nothing new').toBe(false)
+    face.hover(null)
+    expect(face.state()?.hover).toBeNull()
+  })
+})

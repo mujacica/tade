@@ -14,18 +14,25 @@
 // *do*, one act each (`POST /api/window/act`) — answered on the stream the
 // overview reads too, as `window` frames.
 //
+// **The sidebar is this phone's to size** (`full-side.js`): its edge dragged
+// by a finger or the mouse, put away behind the panel's List on a narrow
+// screen — where choosing an agent in it puts it away again, as a drawer
+// does — and both kept on this device.
+//
 // **When the machine cannot be reached the last window stays**, marked stale
 // over its foot (`FarFace.lost`), and the page asks again on the same bounded
 // backoff as the overview (`live.js`); a frame it could not build on asks for
 // the window whole.
 
-import { el, into, textIn } from './dom.js'
-import { fitOf } from './full-fit.js'
+import { el, into } from './dom.js'
+import { fitOf, foldUnder } from './full-fit.js'
 import { gridOn, safeLink } from './full-grid.js'
 import { keysOn } from './full-keys.js'
+import { panelOn } from './full-panel.js'
+import { keepSide, keptSide, sideFor, sideWith } from './full-side.js'
 import { touchOn } from './full-touch.js'
 import { backoffAt } from './live.js'
-import { MODES, modeNow, orientationOf } from './mode.js'
+import { MODES, modeNow, orientationOf, turns } from './mode.js'
 import { modeSwitch } from './switch.js'
 
 /** How often a look is renewed while the page is open: well inside the window's `LOOK_MS`. */
@@ -48,6 +55,14 @@ const held = {
    * of the Duo plan), until the first window has arrived to open it in.
    */
   opening: agentAsked(),
+  /** The sidebar as this device keeps it (`full-side.js`), and as it is drawn now. */
+  side: {},
+  drawnSide: { hidden: false, width: null },
+  /** What a finger or the mouse holds down (`FarFace.grab`), and when the edge was last tapped. */
+  holding: null,
+  /** How far from the finger the edge it took hold of was, which a drag keeps. */
+  heldOff: { x: 0, y: 0 },
+  edgeTappedAt: 0,
 }
 
 /** The agent named in the address, taken out of it as it is read so a reload does not open it again. */
@@ -59,28 +74,39 @@ function agentAsked() {
 
 /* ── the page ─────────────────────────────────────────────────────────────── */
 
-const top = el('header', { class: 'fv-top' })
-const said = el('p', { class: 'fv-said', attrs: { role: 'status' } })
+// The window has the whole of the glass: everything else is in the panel
+// pulled out of the right edge (`full-panel.js`), and Copy and Done float over
+// the window only while a selection is being made.
 const copy = el('button', { class: 'fv-tap', text: 'Copy', attrs: { type: 'button' } })
 const done = el('button', { class: 'fv-tap', text: 'Done', attrs: { type: 'button' } })
+const choosing = el('div', {
+  class: 'fv-select',
+  attrs: { role: 'group', 'aria-label': 'Selection' },
+})
+into(choosing, copy, done)
+choosing.hidden = true
 const typeButton = el('button', {
   class: 'fv-tap',
   text: 'Type',
   attrs: { type: 'button', 'aria-label': 'Show the keyboard' },
 })
-copy.hidden = true
-done.hidden = true
-into(top, modeSwitch('full'), said, copy, done, typeButton)
+const listButton = el('button', {
+  class: 'fv-tap fv-list',
+  text: 'List',
+  attrs: { type: 'button', 'aria-pressed': 'true', 'aria-label': 'The projects list' },
+})
+const views = el('div', { class: 'fv-views' })
+into(views, listButton, typeButton)
 const room = el('main', { class: 'fv-room', attrs: { id: 'main' } })
 const grid = gridOn(room)
-const row = el('nav', { class: 'fv-keys', attrs: { 'aria-label': 'Keys' } })
-document.body.replaceChildren(top, room, row)
+document.body.replaceChildren(room, choosing)
 document.body.classList.add('fv')
-const keys = keysOn(row, document.body, (bytes) => key(bytes))
+const panel = panelOn(document.body, [modeSwitch('full'), views])
+const keys = keysOn(panel.keys, document.body, (bytes) => key(bytes), { desk: () => !turns() })
 
-/** A word in the bar: what the page is doing, or what went wrong, in its own sentence. */
+/** What the page is doing, or what went wrong, in its own sentence: in the panel, and briefly over the window. */
 function say(words) {
-  textIn(said, words)
+  panel.say(words)
 }
 
 /* ── talking to the machine ───────────────────────────────────────────────── */
@@ -239,25 +265,122 @@ function paint() {
   )
   if (drawn === null) return
   grid.paint(drawn.rows)
-  copy.hidden = !selecting()
-  done.hidden = !selecting()
+  choosing.hidden = !selecting()
 }
 
 /** Fit the window to the room it has now; a new size is told to the machine. */
 function refit() {
+  handleSide()
   const box = room.getBoundingClientRect()
   if (box.width < 1 || box.height < 1) return
   const measured = grid.measure()
   const screen = { width: globalThis.innerWidth, height: globalThis.innerHeight }
-  const fit = fitOf({ width: box.width, height: box.height, screen, ...measured })
+  const fitted = fitOf({
+    width: box.width,
+    height: box.height,
+    screen,
+    touch: turns(),
+    ...measured,
+  })
+  grid.size(fitted)
+  // The fold is the centre of the glass, and the grid sits beside the handle:
+  // the edge goes on the column the centre is over, read off where it is laid.
+  const fit = fitted.book
+    ? {
+        ...fitted,
+        sidebar: foldUnder({
+          glass: screen.width,
+          left: grid.node.getBoundingClientRect().left,
+          cell: fitted.font * measured.ratio,
+          columns: fitted.columns,
+        }),
+      }
+    : fitted
   const was = held.fit
   held.fit = fit
-  grid.size(fit)
-  held.face?.holdSidebar(fit.sidebar)
+  sideNow()
   document.body.classList.toggle('fv-book', fit.book)
   held.last = held.tade === null ? null : new held.tade.LastFrame()
   if (was === null || was.columns !== fit.columns || was.rows !== fit.rows) void look()
   soon()
+}
+
+/** What the safe area is on each side: a probe the stylesheet pads with it, never seen. */
+const insets = el('div', { class: 'fv-insets', attrs: { 'aria-hidden': 'true' } })
+document.body.append(insets)
+
+/**
+ * The handle on whichever side the phone's own inset is the wider, so the
+ * gutter it needs costs the window nothing there: the right unless the left
+ * is wider (`full.css`'s `fv-start`). Read again at every refit: turning the
+ * phone moves the camera's side.
+ */
+function handleSide() {
+  const style = getComputedStyle(insets)
+  const left = Number.parseFloat(style.paddingLeft) || 0
+  const right = Number.parseFloat(style.paddingRight) || 0
+  document.body.classList.toggle('fv-start', left > right)
+}
+
+/* ── the sidebar ──────────────────────────────────────────────────────────── */
+
+/** The way up this screen is held now, which the sidebar is kept for. */
+function heldWay() {
+  return orientationOf(globalThis.innerWidth, globalThis.innerHeight)
+}
+
+/** The sidebar drawn as this device keeps it for this way up, and the List press saying so. */
+function sideNow() {
+  if (held.fit === null) return
+  const now = sideFor(held.side, heldWay(), { narrow: held.fit.narrow, fold: held.fit.sidebar })
+  held.drawnSide = now
+  held.face?.hideSidebar(now.hidden)
+  held.face?.holdSidebar(now.width)
+  listButton.setAttribute('aria-pressed', now.hidden ? 'false' : 'true')
+  held.last = held.tade === null ? null : new held.tade.LastFrame()
+}
+
+/** A browser that lends the page no store: the sidebar is as it is put until the page closes, and that is said. */
+function sideUnkept(problem) {
+  say(
+    `This browser keeps nothing for the page (${String(problem).slice(0, 80)}): the sidebar is as you put it until this page closes.`,
+  )
+}
+
+/** A choice about the sidebar this way up, kept and drawn. */
+function sideChosen(change) {
+  held.side = sideWith(held.side, heldWay(), change, held.drawnSide)
+  keepSide(held.side, sideUnkept)
+  sideNow()
+  soon()
+}
+
+listButton.addEventListener('click', () => sideChosen({ hidden: !held.drawnSide.hidden }))
+
+/**
+ * What a press at a point takes hold of. A mouse takes what is under it —
+ * an edge or a scrollbar — and a finger an edge within a cell or two of it,
+ * since no finger is one cell wide; a finger on a bar swipes, as everywhere
+ * else on the window, rather than dragging its thumb the other way.
+ */
+function grabAt(clientX, clientY, how) {
+  const face = held.face
+  const cell = grid.cellAt(clientX, clientY)
+  if (face === null || cell === null) return null
+  if (how === 'mouse') return withOff(face.grab(cell.x, cell.y), 0, 0)
+  for (const dy of [0, -1, 1]) {
+    for (const dx of [0, -1, 1, -2, 2]) {
+      const shape = face.shapeAt(cell.x + dx, cell.y + dy)
+      if (shape === 'ew-resize' || shape === 'ns-resize') {
+        return withOff(face.grab(cell.x + dx, cell.y + dy), dx, dy)
+      }
+    }
+  }
+  return null
+
+  function withOff(took, x, y) {
+    return took === null ? null : { ...took, off: { x, y } }
+  }
 }
 
 /* ── what a finger and a key do ───────────────────────────────────────────── */
@@ -287,15 +410,13 @@ function startSelecting(clientX, clientY) {
   document.body.classList.add('fv-selecting')
   const selection = globalThis.getSelection()
   selection?.selectAllChildren(line)
-  copy.hidden = false
-  done.hidden = false
+  choosing.hidden = false
 }
 
 function stopSelecting() {
   document.body.classList.remove('fv-selecting')
   globalThis.getSelection()?.removeAllRanges()
-  copy.hidden = true
-  done.hidden = true
+  choosing.hidden = true
 }
 
 copy.addEventListener('click', async () => {
@@ -317,13 +438,75 @@ typeButton.addEventListener('click', () => {
   else keys.raise()
 })
 
+// On a desk the window is where the keys go: a click on it gives them back to
+// the field, which on a phone would raise the keyboard over it (`full-keys.js`).
+grid.node.addEventListener('pointerup', (event) => {
+  if (event.pointerType === 'mouse' && !turns() && !selecting()) keys.raise()
+})
+
+// What is under a mouse lights, as under the machine's own pointer: the
+// phone's face is told where the mouse is (`FarFace.hover`), and a finger,
+// which never hovers, tells it nothing.
+grid.node.addEventListener('pointermove', (event) => {
+  if (event.pointerType !== 'mouse' || held.face === null || held.holding !== null) return
+  const cell = grid.cellAt(event.clientX, event.clientY)
+  pressed(cell === null ? held.face.hover(null) : held.face.hover(cell.x, cell.y))
+})
+grid.node.addEventListener('pointerleave', (event) => {
+  if (event.pointerType === 'mouse' && held.face !== null) pressed(held.face.hover(null))
+})
+
 touchOn(grid.node, {
   cellAt: (x, y) => grid.cellAt(x, y),
   rowPx: () => grid.rowPx(),
   selecting,
   longPress: startSelecting,
+  grab: (clientX, clientY, how) => {
+    const took = grabAt(clientX, clientY, how)
+    if (took === null) return false
+    held.holding = took.hold
+    held.heldOff = took.off
+    pressed(took.press)
+    return true
+  },
+  drag: (clientX, clientY) => {
+    if (held.face === null || held.holding === null) return
+    const cell = grid.cellNear(clientX, clientY)
+    pressed(held.face.drag(cell.x + held.heldOff.x, cell.y + held.heldOff.y))
+  },
+  letGo: (moved) => {
+    const was = held.holding
+    held.holding = null
+    if (held.face === null || was === null) return
+    pressed(held.face.letGo())
+    if (was !== 'sidebar') return
+    if (moved) {
+      // Kept at the column it was drawn at, which is the layout's clamp of where it was let go.
+      soon()
+      requestAnimationFrame(() => sideChosen({ width: held.face.sidebarDrawn() }))
+      return
+    }
+    // Two taps on the edge give the width back: the window's own, or the fold's.
+    const at = performance.now()
+    if (at - held.edgeTappedAt < 400) {
+      held.edgeTappedAt = 0
+      sideChosen({ width: null })
+    } else held.edgeTappedAt = at
+  },
+  shapeAt: (clientX, clientY) => {
+    const cell = grid.cellAt(clientX, clientY)
+    const shape =
+      cell === null || held.face === null ? 'default' : held.face.shapeAt(cell.x, cell.y)
+    // Nothing on the glass selects under a mouse dragged over it: a caret would promise it.
+    return shape === 'text' ? 'default' : shape
+  },
   tap: (clientX, clientY, cell, clicks) => {
     if (held.face === null) return
+    // The panel out, a tap on the window puts it back and is nothing else.
+    if (panel.isOpen()) {
+      panel.close()
+      return
+    }
     // A link drawn as one is this phone's to open, wherever it is.
     const drawnLink = grid.linkAt(clientX, clientY)
     if (drawnLink !== null) {
@@ -331,12 +514,17 @@ touchOn(grid.node, {
       return
     }
     if (cell === null) return
+    const target = held.face.targetAt(cell.x, cell.y)
     const tapped = held.face.tap(cell.x, cell.y, { clicks })
     if (tapped.link !== undefined) {
       open(tapped.link)
       return
     }
     pressed(tapped)
+    // On a narrow screen the list is a drawer: an agent chosen in it puts it away.
+    if (held.fit?.narrow && !held.drawnSide.hidden && target?.kind === 'task') {
+      sideChosen({ hidden: true })
+    }
   },
   swipe: (x, y, rows) => {
     if (held.face !== null) pressed(held.face.swipe(x, y, rows))
@@ -355,10 +543,12 @@ function open(url) {
 
 /* ── starting ─────────────────────────────────────────────────────────────── */
 
-/** The overview, when the way up the screen is held says so: a phone turned upright. */
+/** The overview, when the way up the screen is held says so: a phone turned upright, never a desk. */
 function followMode() {
   let way = orientationOf(globalThis.innerWidth, globalThis.innerHeight)
   addEventListener('resize', () => {
+    // A desk's window resized is not a phone turned (`turns`): it stays here.
+    if (!turns()) return
     const now = orientationOf(globalThis.innerWidth, globalThis.innerHeight)
     if (now === way) return
     way = now
@@ -380,6 +570,7 @@ async function start() {
     return
   }
   held.csrf = mine.body.you?.csrf ?? null
+  held.side = keptSide(sideUnkept)
   const root = document.querySelector('meta[name="tade-drawing"]')?.getAttribute('content') ?? ''
   held.tade = await import(root)
   held.tade.setCapabilities({ images: null, trueColor: true, hyperlinks: true })
@@ -387,13 +578,18 @@ async function start() {
   followMode()
   new ResizeObserver(() => refit()).observe(room)
   globalThis.visualViewport?.addEventListener('resize', () => {
+    // The room above the keyboard — at the zoom the page is at: a pinch makes
+    // the visual viewport smaller by its scale, which is no room taken away,
+    // and drawing the window that much shorter cut its foot off at every pinch.
+    const view = globalThis.visualViewport
     document.documentElement.style.setProperty(
       '--fv-room',
-      `${Math.round(globalThis.visualViewport.height)}px`,
+      `${Math.round(view.height * Math.max(1, view.scale ?? 1))}px`,
     )
     refit()
   })
   refit()
+  if (!turns()) keys.raise()
   openStream()
   setInterval(() => void look(), RENEW_MS)
   void colours()

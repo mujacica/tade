@@ -28,8 +28,45 @@ declare module '*/assets/full-fit.js' {
     screen?: { width: number; height: number }
     ratio?: number
     lead?: number
-  }): { font: number; columns: number; rows: number; book: boolean; sidebar: number | null }
+    touch?: boolean
+  }): {
+    font: number
+    columns: number
+    rows: number
+    book: boolean
+    narrow: boolean
+    sidebar: number | null
+  }
   export function foldAt(columns: number): number
+  export function foldUnder(at: {
+    glass: number
+    left: number
+    cell: number
+    columns: number
+  }): number
+  export const NARROW_COLUMNS: number
+}
+
+declare module '*/assets/full-side.js' {
+  export interface FullSide {
+    hidden: boolean
+    width?: number
+  }
+  export type FullSides = Partial<Record<FullOrientation, FullSide>>
+  export const SIDE_MOST: number
+  export function sideFrom(text: unknown): FullSides
+  export function sideText(side: FullSides): string
+  export function sideFor(
+    side: FullSides,
+    orientation: FullOrientation,
+    how: { narrow: boolean; fold?: number | null },
+  ): { hidden: boolean; width: number | null }
+  export function sideWith(
+    side: FullSides,
+    orientation: FullOrientation,
+    change: { hidden?: boolean; width?: number | null },
+    now: { hidden: boolean; width: number | null },
+  ): FullSides
 }
 
 declare module '*/assets/full-cells.js' {

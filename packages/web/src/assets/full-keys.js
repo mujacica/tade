@@ -3,17 +3,24 @@
 // window — because the window's own keymap runs on the phone (`FarFace.key`)
 // and reads keys exactly as the machine's terminal hands them over.
 //
-// - **A row of the keys a phone's keyboard does not have**, above it: Esc,
-//   Tab, a ctrl that holds for the next key, the arrows, F1 (the keys sheet),
-//   ctrl+] (the leader, which hands the window a key while an agent has the
-//   keyboard), ctrl+/ (the orchestrator's line) and ctrl+, (Settings).
+// - **The keys a phone's keyboard does not have**, in the panel
+//   (`full-panel.js`): Esc, Tab, a ctrl that holds for the next key, the
+//   arrows, F1 (the keys sheet), ctrl+] (the leader, which hands the window a
+//   key while an agent has the keyboard), ctrl+k (search), ctrl+space (talk
+//   to Tade), ctrl+/ (the orchestrator's line) and ctrl+, (Settings).
 // - **A hidden field at 16 px**, which is what the phone's keyboard types
 //   into: at 16 px or more iOS does not zoom the page to it. It is emptied
 //   after every key, so what it holds is never anybody's words for longer
 //   than one event.
 // - **A desk's keyboard** reaches the same field: a key the field would not
 //   type — Escape, an arrow, ctrl and a letter — is read off `keydown` and
-//   turned into its bytes here (`bytesOf`).
+//   turned into its bytes here (`bytesOf`). On a desk the field is given the
+//   focus back whenever the window is clicked, and a key pressed with the
+//   focus anywhere else on the page goes to the window too (`desk`): before,
+//   nothing typed reached it until Type was pressed, and a click on the
+//   window or the header took the keys away again without a word. Enter and
+//   Space on a focused press, and Tab between the header's, stay the
+//   browser's, so the page is still walked by keyboard.
 
 import { el } from './dom.js'
 
@@ -71,6 +78,8 @@ export const ROW = [
   { label: '→', name: 'Right', bytes: BYTES.ArrowRight },
   { label: '^]', name: 'The leader, ctrl+]', bytes: '\x1d' },
   { label: 'F1', name: 'The keys, F1', bytes: BYTES.F1 },
+  { label: '^K', name: 'Search, ctrl+k', bytes: '\x0b' },
+  { label: '^␣', name: 'Talk, ctrl+space', bytes: '\x00' },
   { label: '^/', name: 'The orchestrator, ctrl+/', bytes: CTRL_CSI['/'] },
   { label: '^,', name: 'Settings, ctrl+,', bytes: CTRL_CSI[','] },
 ]
@@ -79,7 +88,7 @@ export const ROW = [
  * The row in `bar` and the field in `host`; `send(bytes)` is the window's.
  * Returns what the page needs of them: to raise or drop the keyboard.
  */
-export function keysOn(bar, host, send) {
+export function keysOn(bar, host, send, { desk = () => false } = {}) {
   let ctrl = false
   const field = el('textarea', {
     class: 'fv-type',
@@ -182,6 +191,31 @@ export function keysOn(bar, host, send) {
     ctrl = false
     paintCtrl()
     send(bytes)
+  })
+
+  // A key pressed while the focus is on the page rather than the field: the
+  // window's, on a desk, but for what walks and presses the page's own controls.
+  document.addEventListener('keydown', (event) => {
+    if (event.target === field || event.defaultPrevented || event.isComposing || !desk()) return
+    const on = event.target instanceof Element ? event.target : null
+    if (on?.closest('input, textarea, select, [contenteditable="true"]')) return
+    const pressable = on?.closest('button, a, [tabindex]') !== null && on !== null
+    if (pressable && (event.key === 'Enter' || event.key === ' ' || event.key === 'Tab')) return
+    const mods = {
+      ctrl: event.ctrlKey,
+      shift: event.shiftKey,
+      alt: event.altKey,
+      meta: event.metaKey,
+    }
+    const bytes =
+      bytesOf(event.key, mods) ??
+      (event.key.length === 1 && !event.ctrlKey && !event.metaKey ? event.key : null)
+    if (bytes === null) return
+    event.preventDefault()
+    ctrl = false
+    paintCtrl()
+    send(bytes)
+    field.focus({ preventScroll: true })
   })
 
   return {

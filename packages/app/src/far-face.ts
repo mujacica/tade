@@ -9,19 +9,31 @@ import {
   takeFar,
 } from './far.ts'
 import type { Frame } from './frame.ts'
-import { type Hit, hitBoxAt, scrollAt, type Target } from './hits.ts'
+import {
+  extentOf,
+  type Hit,
+  hitBoxAt,
+  type PointerShape,
+  sameTarget,
+  scrollAt,
+  shapeOver,
+  type Target,
+} from './hits.ts'
 import { type Intent, keyOutcome } from './keymap.ts'
 import { appKey, forLane } from './keys.ts'
 import { goElsewhere } from './machines.ts'
 import {
   type AppState,
   focusTask,
+  grabBar,
   keyAction,
   laneWithKeyboard,
   leaveLine,
   ORCHESTRATOR_TAB,
   openLine,
   panelMoved,
+  resizeTo,
+  scrollBarTo,
   scrollBy,
   selectProject,
   setListening,
@@ -96,6 +108,9 @@ export interface FarFaceOptions {
 
 const NOTHING: FarPress = { intents: [], looked: false, draw: false }
 
+/** What a finger or a mouse held down on the window took hold of (`FarFace.grab`). */
+export type FarHold = 'sidebar' | 'bottom' | 'bar'
+
 export class FarFace {
   private readonly options: FarFaceOptions
   private window: FarWindow | null = null
@@ -114,6 +129,12 @@ export class FarFace {
   private drawnAt: number | null = null
   /** Where the page put the sidebar's edge for itself (`holdSidebar`), or null for the window's own. */
   private sidebar: number | null = null
+  /** Whether the page put the sidebar away (`hideSidebar`): the agent gets every column. */
+  private hidden = false
+  /** What is held down on the window now, until it is let go (`grab`). */
+  private holding: FarHold | null = null
+  /** How tall the window was last drawn, which a dragged bottom panel is measured against. */
+  private drawnRows = 0
 
   constructor(options: FarFaceOptions = {}) {
     this.options = options
@@ -202,12 +223,16 @@ export class FarFace {
           }
     // The sidebar's edge where the page put it — on the fold, in book pose —
     // and the hits come from the same drawing, so a tap lands where it looks.
-    const laid =
+    // Put away, it is no columns at all; held, its edge lights as the machine's does.
+    const sized =
       this.sidebar === null
         ? state
         : { ...state, sizes: { ...state.sizes, sidebarWidth: this.sidebar } }
-    const drawn = draw(laid, shown, last)
+    const laid = this.holding === 'sidebar' ? { ...sized, resizing: 'sidebar' as const } : sized
+    const put = this.hidden ? { ...shown, layout: { ...shown.layout, hideSidebar: true } } : shown
+    const drawn = draw(laid, put, last)
     this.hits = drawn.hits
+    this.drawnRows = drawn.rows.length
     return drawn
   }
 
@@ -219,6 +244,111 @@ export class FarFace {
    */
   holdSidebar(width: number | null): void {
     this.sidebar = width
+  }
+
+  /**
+   * Put the sidebar away, or bring it back: the page's alone, like its edge —
+   * a phone held upright has the room for the list or for the agent, and a
+   * press in its header says which. Never sent.
+   */
+  hideSidebar(hidden: boolean): void {
+    this.hidden = hidden
+  }
+
+  /** The column the sidebar's edge was last drawn at, or null where none was (put away). */
+  sidebarDrawn(): number | null {
+    for (const hit of this.hits) {
+      if (hit.target.kind === 'divider' && hit.target.edge === 'sidebar') return hit.from
+    }
+    return null
+  }
+
+  /**
+   * A finger or the mouse put down on the cell at `x`, `y`: what it took hold
+   * of, as the window's own pointer takes hold (`pointer.ts`) — the sidebar's
+   * edge, the bottom panel's, or a scrollbar — or null for a press that is a
+   * tap or a swipe. Every move until it is let go is then a `drag`.
+   */
+  grab(x: number, y: number): { hold: FarHold; press: FarPress } | null {
+    const state = this.state()
+    const hit = state === null ? null : hitBoxAt(this.hits, x, y)
+    if (state === null || hit === null) return null
+    const { target } = hit
+    if (target.kind === 'divider' && target.edge === 'sidebar') {
+      this.holding = 'sidebar'
+      return { hold: 'sidebar', press: { intents: [], looked: false, draw: true } }
+    }
+    if (target.kind === 'divider' && target.edge === 'bottom') {
+      this.holding = 'bottom'
+      const looked = this.become({ ...state, resizing: 'bottom' }, state)
+      return { hold: 'bottom', press: { intents: [], looked, draw: true } }
+    }
+    if (target.kind === 'scrollbar') {
+      const across = target.across === true
+      const bar = { area: target.area, total: target.total, shown: target.shown, across }
+      const moved = grabBar(state, bar, extentOf(this.hits, target, across), across ? x : y)
+      this.holding = 'bar'
+      return { hold: 'bar', press: { intents: [], looked: this.become(moved, state), draw: true } }
+    }
+    return null
+  }
+
+  /**
+   * A mouse over the cell at `x`, `y`, or gone off the window (`null`): what
+   * is under it lights as it does under the machine's own pointer. The
+   * phone's alone and drawn at once — never a look of its own, since a look
+   * a pixel is the machine folding this face for every move of a mouse. A
+   * finger never hovers, so nothing on a touch screen calls this.
+   */
+  hover(x: number | null, y = 0): FarPress {
+    const state = this.state()
+    if (state === null || this.own === null) return NOTHING
+    const target = x === null ? null : (hitBoxAt(this.hits, x, y)?.target ?? null)
+    if (sameTarget(state.hover, target)) return NOTHING
+    this.own = { ...this.own, hover: target }
+    return { intents: [], looked: false, draw: true }
+  }
+
+  /** What was last drawn at the cell at `x`, `y`, or null for nothing a press reaches. */
+  targetAt(x: number, y: number): Target | null {
+    return hitBoxAt(this.hits, x, y)?.target ?? null
+  }
+
+  /** The pointer a mouse over the cell at `x`, `y` shows, as the machine's terminal is asked for it. */
+  shapeAt(x: number, y: number): PointerShape {
+    if (this.holding === 'sidebar') return 'ew-resize'
+    if (this.holding === 'bottom') return 'ns-resize'
+    return shapeOver(hitBoxAt(this.hits, x, y)?.target ?? null)
+  }
+
+  /** What is held, moved to the cell at `x`, `y`. */
+  drag(x: number, y: number): FarPress {
+    const state = this.state()
+    if (state === null || this.holding === null) return NOTHING
+    if (this.holding === 'sidebar') {
+      // The layout keeps it readable on both sides, whatever column it is let go at.
+      const width = Math.max(1, x)
+      if (width === this.sidebar) return NOTHING
+      this.sidebar = width
+      return { intents: [], looked: false, draw: true }
+    }
+    const moved =
+      this.holding === 'bottom'
+        ? resizeTo(state, { x, y }, { height: Math.max(6, this.drawnRows) })
+        : scrollBarTo(state, state.scrolling?.across === true ? x : y)
+    if (moved === state) return NOTHING
+    return { intents: [], looked: this.become(moved, state), draw: true }
+  }
+
+  /** Let go of what was held: it stays where it was put. */
+  letGo(): FarPress {
+    const state = this.state()
+    const was = this.holding
+    this.holding = null
+    if (state === null || was === null) return NOTHING
+    if (was === 'sidebar') return { intents: [], looked: false, draw: true }
+    const moved = { ...state, resizing: null, scrolling: null }
+    return { intents: [], looked: this.become(moved, state), draw: true }
   }
 
   /**

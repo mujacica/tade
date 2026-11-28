@@ -73,6 +73,13 @@ describe('resolveLayout', () => {
     expect(layout.stripHeight).toBeGreaterThanOrEqual(MINIMUM.strip)
   })
 
+  it('puts the sidebar away where a phone asks: no columns for it and no divider', () => {
+    const layout = resolveLayout({ sidebarWidth: 40, hideSidebar: true }, big)
+    expect(layout.sidebarWidth).toBe(0)
+    expect(layout.mainWidth).toBe(big.width)
+    expect(layout.bodyHeight).toBe(resolveLayout({}, big).bodyHeight)
+  })
+
   it('rounds a fractional preference rather than rendering half a column', () => {
     expect(resolveLayout({ sidebarWidth: 25.6 }, big).sidebarWidth).toBe(26)
   })

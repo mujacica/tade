@@ -62,7 +62,9 @@ export function draw(state: AppState, given: Frame, last: LastFrame | null = nul
   )
   // The clamped width, not the asked-for one: a terminal too narrow to hold a
   // readable sidebar and a pane still gets whole rows, just wider than itself.
-  const width = sidebarWidth + mainWidth + 1
+  // A sidebar put away is no columns and no divider.
+  const sided = sidebarWidth > 0
+  const width = sided ? sidebarWidth + mainWidth + 1 : mainWidth
   // Each region with what it is drawn with besides the state and the frame,
   // which is what it is kept against as well as what it reads of those two.
   // Not the pointer: that is the state's, and kept against by where the region
@@ -103,14 +105,6 @@ export function draw(state: AppState, given: Frame, last: LastFrame | null = nul
 
   add(region('top', [width], (s, f) => renderTop(s, f, width, skin, pointer)))
 
-  const left = carry(
-    region(
-      'sidebar',
-      [sidebarWidth, bodyHeight],
-      (s, f) => renderSidebar(s, f, sidebarWidth, bodyHeight, skin, seenPointer),
-      seen,
-    ),
-  )
   const right = carry(
     region(
       'main',
@@ -119,36 +113,9 @@ export function draw(state: AppState, given: Frame, last: LastFrame | null = nul
       seen,
     ),
   )
-  // The line between them is a handle: it lights up under the pointer, and
-  // dragging it moves it.
-  const sidebarEdge: Target = { kind: 'divider', edge: 'sidebar' }
-  const edgeLit = state.resizing === 'sidebar' || sameTarget(state.hover, sidebarEdge)
-  const between = edgeLit ? skin.signal('┃') : skin.chrome('│')
-  const compose = (): Drawn => {
-    // Each side fitted to its columns once per drawing, so a side kept is not
-    // measured again: two widths a row, a row at a time, was most of composing.
-    const lefts =
-      last?.fitted(left, sidebarWidth, bodyHeight) ?? fittedRows(left, sidebarWidth, bodyHeight)
-    const rights =
-      last?.fitted(right, mainWidth, bodyHeight) ?? fittedRows(right, mainWidth, bodyHeight)
-    return {
-      rows: lefts.map((text, i) => `${text}${between}${rights[i]}`),
-      // The two are laid side by side in the same rows, so neither moves down.
-      regions: { ...left.regions, ...right.regions },
-      hits: [
-        ...left.hits,
-        ...(last?.placed(right, 0, sidebarWidth + 1).hits ??
-          shift(right.hits, 0, sidebarWidth + 1)),
-        ...Array.from({ length: bodyHeight }, (_, i) => ({
-          row: i,
-          from: sidebarWidth,
-          to: sidebarWidth,
-          target: sidebarEdge,
-        })),
-      ],
-    }
-  }
-  add(last ? last.composed(left, right, between, compose) : compose())
+  // Put away, the agent's side is the body alone, fitted as composing fits it.
+  if (sided) composeBody(right)
+  else add({ ...right, rows: fittedRows(right, mainWidth, bodyHeight) })
 
   add(
     region('strip', [width, stripHeight], (s, f) =>
@@ -156,6 +123,48 @@ export function draw(state: AppState, given: Frame, last: LastFrame | null = nul
     ),
   )
   add(region('foot', [width], (s, f) => renderFoot(s, f, width, skin, pointer)))
+
+  /** The sidebar, the divider and the agent's side, laid side by side in the same rows. */
+  function composeBody(right: Drawn): void {
+    const left = carry(
+      region(
+        'sidebar',
+        [sidebarWidth, bodyHeight],
+        (s, f) => renderSidebar(s, f, sidebarWidth, bodyHeight, skin, seenPointer),
+        seen,
+      ),
+    )
+    // The line between them is a handle: it lights up under the pointer, and
+    // dragging it moves it.
+    const sidebarEdge: Target = { kind: 'divider', edge: 'sidebar' }
+    const edgeLit = state.resizing === 'sidebar' || sameTarget(state.hover, sidebarEdge)
+    const between = edgeLit ? skin.signal('┃') : skin.chrome('│')
+    const compose = (): Drawn => {
+      // Each side fitted to its columns once per drawing, so a side kept is not
+      // measured again: two widths a row, a row at a time, was most of composing.
+      const lefts =
+        last?.fitted(left, sidebarWidth, bodyHeight) ?? fittedRows(left, sidebarWidth, bodyHeight)
+      const rights =
+        last?.fitted(right, mainWidth, bodyHeight) ?? fittedRows(right, mainWidth, bodyHeight)
+      return {
+        rows: lefts.map((text, i) => `${text}${between}${rights[i]}`),
+        // The two are laid side by side in the same rows, so neither moves down.
+        regions: { ...left.regions, ...right.regions },
+        hits: [
+          ...left.hits,
+          ...(last?.placed(right, 0, sidebarWidth + 1).hits ??
+            shift(right.hits, 0, sidebarWidth + 1)),
+          ...Array.from({ length: bodyHeight }, (_, i) => ({
+            row: i,
+            from: sidebarWidth,
+            to: sidebarWidth,
+            target: sidebarEdge,
+          })),
+        ],
+      }
+    }
+    add(last ? last.composed(left, right, between, compose) : compose())
+  }
 
   let window: Drawn = { rows, hits, regions }
   const toast = toastFor(state, frame, width, skin, pointer)

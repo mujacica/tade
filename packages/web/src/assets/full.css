@@ -3,11 +3,17 @@
   by the phone as a grid of cells, on the terminal's ground and in the window's
   own tones (`tokens.css`, which every colour a row paints is one of).
 
-  Three bands, top to bottom, inside the phone's own insets: the header with
-  the switch back to the overview, the window, and the key row the phone's
-  keyboard has none of. The body is the visual viewport's height
-  (`--fv-room`, set from `visualViewport`), so when the keyboard rises the
-  window draws again in the room above it rather than being slid off the top.
+  **The window has the whole of the glass**, inside the phone's own insets,
+  but for a gutter down the right edge (`--fv-gutter`) where the handle of the
+  commands panel lives (`full-panel.js`) — beside the window, never over it.
+  Where the phone's own inset on that side is wider than the gutter, the
+  handle sits in the inset and the window gives up nothing; and where the
+  left inset is the wider — the Duo's small screen sideways, its camera's
+  column on the left — the handle goes there (`fv-start`, `full.js`), so the
+  window keeps its columns. The body is the
+  visual viewport's height (`--fv-room`, set from `visualViewport`), so when
+  the keyboard rises the window draws again in the room above it rather than
+  being slid off the top, and the panel comes out in that room too.
 
   Its own stylesheet, apart from the overview's: the page at `/draw/` is a
   different document, and none of the overview's frame is in it.
@@ -21,41 +27,120 @@ html {
 }
 
 body.fv {
+  /* Wide enough for a WCAG 2.2 target across, the handle a thumb's height down. */
+  --fv-gutter: 24px;
+  position: relative;
   margin: 0;
   height: var(--fv-room, 100dvh);
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: minmax(0, 1fr);
   overflow: hidden;
   background: var(--ground);
   color: var(--bright);
   font-family: var(--font-ui);
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
-    env(safe-area-inset-left);
+  padding: env(safe-area-inset-top) max(var(--fv-gutter), env(safe-area-inset-right))
+    env(safe-area-inset-bottom) env(safe-area-inset-left);
   box-sizing: border-box;
   overscroll-behavior: none;
 }
 
-/* ── the header ───────────────────────────────────────────────────────── */
+/* ── the handle and the panel ─────────────────────────────────────────── */
 
-.fv-top {
-  display: flex;
-  align-items: center;
-  gap: var(--s2);
-  min-height: var(--tap);
-  padding-inline: var(--s2);
-  border-block-end: var(--border);
+/*
+  Low on the right: above the home indicator and the corner's curve, and below
+  where an iPhone held sideways has its camera in that band.
+*/
+.fv-handle {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-end: max(56px, calc(env(safe-area-inset-bottom) + var(--s4)));
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: var(--fv-gutter);
+  min-height: calc(var(--tap) + var(--s3));
+  padding: 0;
+  border: var(--border);
+  border-inline-end: 0;
+  border-radius: var(--r2) 0 0 var(--r2);
+  background: var(--control);
+  color: var(--heading);
+  cursor: pointer;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
-.fv-top .mode-switch {
+/* What the safe area is on each side, read by the page to choose the handle's side. */
+.fv-insets {
+  position: absolute;
+  visibility: hidden;
+  pointer-events: none;
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+}
+
+/* Three dots down it: something to take hold of, and nothing to read. */
+.fv-grip {
+  width: 4px;
+  height: 18px;
+  background: radial-gradient(circle, currentcolor 1.5px, transparent 2px) 0 0 / 4px 6px repeat-y;
+}
+
+.fv-handle[aria-expanded="true"] {
+  background: var(--hovered);
+  color: var(--bright);
+}
+
+/* The page has said something: a dot on the handle, until it says otherwise. */
+.fv-handle.has-said::after {
+  content: "";
+  position: absolute;
+  inset-block-start: var(--s1);
+  inset-inline-start: var(--s1);
+  width: 6px;
+  height: 6px;
+  border-radius: var(--round);
+  background: var(--amber);
+}
+
+.fv-handle:hover {
+  color: var(--bright);
+}
+
+.fv-panel {
+  position: absolute;
+  inset-inline-end: var(--fv-gutter);
+  inset-block-end: var(--s2);
+  z-index: 4;
   display: flex;
-  flex: none;
+  flex-direction: column;
+  gap: var(--s2);
+  width: min(296px, calc(100% - 2 * var(--fv-gutter)));
+  max-height: calc(100% - 2 * var(--s2));
+  box-sizing: border-box;
+  padding: var(--s2);
+  overflow-y: auto;
+  /* Its own scroll: the end of the panel is never the window moving under it. */
+  overscroll-behavior: contain;
+  border: var(--border);
+  border-radius: var(--r3);
+  background: var(--panel);
+  box-shadow: var(--lift);
+}
+
+.fv-panel[hidden] {
+  display: none;
+}
+
+.fv-panel .mode-switch {
+  display: flex;
   border: var(--border);
   border-radius: var(--r2);
   overflow: hidden;
 }
 
-.fv-top .mode {
+.fv-panel .mode {
   display: grid;
+  flex: 1 1 0;
   place-items: center;
   min-height: var(--tap);
   min-width: var(--tap);
@@ -67,19 +152,88 @@ body.fv {
   white-space: nowrap;
 }
 
-.fv-top .mode[aria-current="page"] {
+.fv-panel .mode[aria-current="page"] {
   background: var(--surface);
   color: var(--bright);
 }
 
+.fv-views {
+  display: flex;
+  gap: var(--s1);
+}
+
 .fv-said {
-  flex: 1 1 auto;
-  min-width: 0;
   margin: 0;
   font-size: var(--step--1);
   color: var(--heading);
-  /* Whole, wrapped onto a second line rather than cut: the window refits under it. */
   overflow-wrap: anywhere;
+}
+
+.fv-said:empty {
+  display: none;
+}
+
+/* What the page says, for a few seconds at the top: no press is under it. */
+.fv-toast {
+  position: absolute;
+  inset-block-start: calc(env(safe-area-inset-top) + var(--s2));
+  inset-inline: var(--s4) calc(var(--fv-gutter) + var(--s4));
+  z-index: 2;
+  margin: 0 auto;
+  width: fit-content;
+  max-width: 36rem;
+  padding: var(--s1) var(--s3);
+  border: var(--border);
+  border-radius: var(--r2);
+  background: var(--panel);
+  color: var(--bright);
+  font-size: var(--step--1);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--ease);
+}
+
+.fv-toast.is-shown {
+  opacity: 1;
+}
+
+/* Copy and Done, over the window while a selection is being made. */
+.fv-select {
+  position: absolute;
+  inset-block-start: calc(env(safe-area-inset-top) + var(--s2));
+  inset-inline-end: calc(var(--fv-gutter) + var(--s2));
+  z-index: 3;
+  display: flex;
+  gap: var(--s1);
+  padding: var(--s1);
+  border: var(--border);
+  border-radius: var(--r2);
+  background: var(--panel);
+}
+
+.fv-select[hidden] {
+  display: none;
+}
+
+/* The handle on the left, where the left inset is the wider. */
+body.fv.fv-start {
+  padding-inline: max(var(--fv-gutter), env(safe-area-inset-left)) env(safe-area-inset-right);
+}
+
+.fv-start .fv-handle {
+  inset-inline: 0 auto;
+  border-inline-end: var(--border);
+  border-inline-start: 0;
+  border-radius: 0 var(--r2) var(--r2) 0;
+}
+
+.fv-start .fv-panel {
+  inset-inline: var(--fv-gutter) auto;
+}
+
+.fv-start .fv-select {
+  inset-inline: calc(var(--fv-gutter) + var(--s2)) auto;
 }
 
 .fv-tap,
@@ -102,19 +256,36 @@ body.fv {
   display: none;
 }
 
+.fv-views .fv-tap {
+  flex: 1 1 0;
+}
+
+/* Lit under a mouse; a finger, which never hovers, sees the press instead. */
+@media (hover: hover) {
+  .fv-tap:hover,
+  .fv-key:hover,
+  .fv-panel .mode:hover {
+    background: var(--hovered);
+    color: var(--bright);
+  }
+}
+
 .fv-tap:active,
 .fv-key:active {
   background: var(--hovered);
 }
 
-.fv-key[aria-pressed="true"] {
+/* The ctrl held for the next key, and the projects list while it is shown. */
+.fv-key[aria-pressed="true"],
+.fv-list[aria-pressed="true"] {
   background: var(--amber);
   color: var(--ink);
 }
 
 .fv-tap:focus-visible,
 .fv-key:focus-visible,
-.fv-top .mode:focus-visible {
+.fv-handle:focus-visible,
+.fv-panel .mode:focus-visible {
   outline: 2px solid var(--amber);
   outline-offset: -2px;
 }
@@ -190,17 +361,11 @@ body.fv-selecting .fv-room {
 
 /* ── the keys ─────────────────────────────────────────────────────────── */
 
+/* Four across in the panel, each a thumb's press. */
 .fv-keys {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(var(--tap), 1fr));
   gap: var(--s1);
-  padding: var(--s1) var(--s2);
-  overflow-x: auto;
-  scrollbar-width: none;
-  border-block-start: var(--border);
-}
-
-.fv-keys::-webkit-scrollbar {
-  display: none;
 }
 
 /*

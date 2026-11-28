@@ -25,9 +25,17 @@ export interface LayoutPrefs {
   grow?: boolean
   /** Filling the window above the buttons, or folded to its row of tabs. */
   bottom?: 'open' | 'max' | 'min'
+  /**
+   * The projects list put away, so the agent has every column: a phone's to
+   * ask for its own copy of the window (`FarFace.hideSidebar`), where a
+   * narrow screen holds the list or the agent and never both readably. Its
+   * width is then nought and there is no divider.
+   */
+  hideSidebar?: boolean
 }
 
 export interface Layout {
+  /** Columns for the projects list: nought where it is put away (`hideSidebar`), with no divider. */
   sidebarWidth: number
   stripHeight: number
   /** What is left for the agent's own screen. */
@@ -120,6 +128,14 @@ export function resolveLayout(
   // Unasked, the sidebar is a share of the window rather than a fixed 24: on a
   // wide terminal that is a thin ribbon beside an ocean, and task names are the
   // one thing in it that must stay readable.
+  if (prefs.hideSidebar === true) {
+    return {
+      sidebarWidth: 0,
+      stripHeight: Math.max(stripHeight, room),
+      mainWidth: width,
+      bodyHeight,
+    }
+  }
   const wanted = prefs.sidebarWidth ?? clamp(Math.round(width / 4), DEFAULTS.sidebarWidth, 36)
   const widest = Math.min(SIDEBAR_MOST, width - MINIMUM.main - 1)
   const sidebarWidth = clamp(wanted, MINIMUM.sidebar, Math.max(MINIMUM.sidebar, widest))

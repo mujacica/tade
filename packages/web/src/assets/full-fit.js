@@ -17,9 +17,16 @@
 // 475.5 of 951 — and the browser cannot tell book pose from flat until WebKit
 // turns Viewport Segments on (the plan's §2). So on that screen the sidebar's
 // edge is put on the centre column always, which is right in either pose:
-// `book` is a screen sideways, at least `BOOK_WIDTH` wide and no wider than
-// `BOOK_ASPECT` times its height — the Duo's inner screen (951 × 669, 1.42),
-// and never a slab phone sideways (932 × 430, 2.2).
+// `book` is a touch screen sideways, at least `BOOK_WIDTH` wide and no wider
+// than `BOOK_ASPECT` times its height — the Duo's inner screen (951 × 669,
+// 1.42), and never a slab phone sideways (932 × 430, 2.2). **Never a desk**: a
+// laptop's browser at 1280 × 800 is that shape too, and its sidebar was put
+// on the centre column, half the window, with no way to make it narrower.
+//
+// **Narrow** is a window of fewer than `NARROW_COLUMNS`: a phone held upright,
+// or the Duo's small screen. There the list and the agent are not both
+// readable side by side, so the sidebar starts put away behind a press in the
+// header (`full-side.js`), as a phone's own apps keep a drawer.
 //
 // Pure: numbers in, numbers out, so the table in `test/full-fit.test.ts` is the
 // whole of it. The page measures what one character of its face is at 1 px of
@@ -44,6 +51,9 @@ export const LARGEST = 16
 export const BOOK_WIDTH = 800
 export const BOOK_ASPECT = 1.6
 
+/** Fewer columns than this and the sidebar starts put away. */
+export const NARROW_COLUMNS = 90
+
 /** The fewest columns and rows the window can be laid out in (`layout.ts`'s minimum and its door's). */
 const LEAST = { columns: 33, rows: 9 }
 
@@ -55,9 +65,17 @@ const LEAST = { columns: 33, rows: 9 }
  * `screen` is the whole of the glass, which says how the phone is held and
  * whether it folds; the room is what is left of it for the window, under the
  * header and above the keys — and above the keyboard, which leaves an upright
- * phone a room wider than it is tall without turning it sideways.
+ * phone a room wider than it is tall without turning it sideways. `touch` is
+ * whether the screen is one a finger is the pointer of: only one can fold.
  */
-export function fitOf({ width, height, screen = { width, height }, ratio = 0.6, lead = 1.2 }) {
+export function fitOf({
+  width,
+  height,
+  screen = { width, height },
+  ratio = 0.6,
+  lead = 1.2,
+  touch = true,
+}) {
   const sideways = screen.width > screen.height
   const cell = sideways ? CELL : Math.min(CELL, width / UPRIGHT_COLUMNS)
   // To the hundredth of a pixel, as the grid is given it, so the columns are counted in that.
@@ -72,14 +90,28 @@ export function fitOf({ width, height, screen = { width, height }, ratio = 0.6, 
   const tall = font * lead
   const columns = Math.max(LEAST.columns, Math.floor(width / across))
   const rows = Math.max(LEAST.rows, Math.floor(height / tall))
-  const book = sideways && screen.width >= BOOK_WIDTH && screen.width / screen.height <= BOOK_ASPECT
+  const book =
+    touch && sideways && screen.width >= BOOK_WIDTH && screen.width / screen.height <= BOOK_ASPECT
   return {
     font,
     columns,
     rows,
     book,
+    narrow: columns < NARROW_COLUMNS,
     sidebar: book ? foldAt(columns) : null,
   }
+}
+
+/**
+ * The column under the centre of the glass, for a grid whose first column is
+ * `left` CSS px from the glass's edge and whose cells are `cell` wide: where
+ * the sidebar's edge goes in book pose. Not always the centre column of the
+ * grid, which sits beside the panel's handle rather than in the middle.
+ */
+export function foldUnder({ glass, left, cell, columns }) {
+  if (!(cell > 0)) return foldAt(columns)
+  const at = Math.floor((glass / 2 - left) / cell)
+  return Math.max(0, Math.min(columns - 1, at))
 }
 
 /**

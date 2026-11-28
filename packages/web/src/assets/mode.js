@@ -87,6 +87,17 @@ export function keepMode(orientation, mode) {
   }
 }
 
+/**
+ * Whether this screen is held, and so turns: one a finger is the pointer of.
+ * Only such a screen follows its way up from one mode to the other — a desk's
+ * window made narrower than it is tall is a window resized, not a phone
+ * turned, and leaving the full view under somebody dragging its corner threw
+ * away where they were.
+ */
+export function turns() {
+  return globalThis.matchMedia?.('(pointer: coarse)')?.matches === true
+}
+
 /** The mode this screen is in now, as this device has it. */
 export function modeNow(width, height) {
   return modeFor(orientationOf(width, height), keptModes())

@@ -9,14 +9,21 @@
 //   through the one move every surface makes (`FarFace.swipe`), over the
 //   region the finger started on, and a flick goes on with momentum, slowing
 //   as a phone's own lists do, until it stops or another finger lands.
+// - **A finger put down on an edge or a scrollbar takes hold of it**
+//   (`FarFace.grab`), and every move until it is lifted drags it: the
+//   sidebar's edge narrower or wider, the bottom panel taller, a bar's thumb.
+//   The edge is one cell wide, which no finger is, so the page looks a cell or
+//   two either side of the finger for it (`full.js`).
 // - **A long press starts a selection**: the page's own, in the DOM, of the row
 //   under the finger, which the phone's handles then widen — the machine is
 //   never asked to copy, because it would copy onto its own clipboard
 //   (`ON_A_PHONE` says so). While a selection is being made the browser has
 //   the finger; the bar's Copy puts it on this phone's clipboard.
 //
-// A mouse on a desk is the same window: a click is a tap and the wheel is the
-// wheel, so the page is usable from a laptop's browser too.
+// A mouse on a desk is the same window: a click is a tap, the wheel is the
+// wheel, and a press on an edge or a bar drags it, under the pointer the
+// machine's terminal would show there — so the page is usable from a
+// laptop's browser too.
 
 /** How far a finger may move and still be a tap, in CSS px. */
 const SLOP = 10
@@ -64,6 +71,11 @@ export function touchOn(node, to) {
         return
       }
       const touch = event.touches[0]
+      clearTimeout(held)
+      if (to.grab(touch.clientX, touch.clientY, 'touch')) {
+        start = { holding: true, x: touch.clientX, y: touch.clientY, moved: false }
+        return
+      }
       const cell = to.cellAt(touch.clientX, touch.clientY)
       start = {
         x: touch.clientX,
@@ -93,6 +105,12 @@ export function touchOn(node, to) {
       if (start === null || to.selecting()) return
       const touch = event.touches[0]
       if (touch === undefined) return
+      if (start.holding) {
+        event.preventDefault()
+        start.moved ||= Math.hypot(touch.clientX - start.x, touch.clientY - start.y) > SLOP / 2
+        to.drag(touch.clientX, touch.clientY)
+        return
+      }
       if (!start.moved && Math.hypot(touch.clientX - start.x, touch.clientY - start.y) > SLOP) {
         start.moved = true
         clearTimeout(held)
@@ -116,6 +134,11 @@ export function touchOn(node, to) {
       clearTimeout(held)
       const was = start
       start = null
+      if (was?.holding) {
+        event.preventDefault()
+        to.letGo(was.moved)
+        return
+      }
       if (was === null || to.selecting() || was.long) return
       if (was.moved) {
         if (was.cell !== null && Math.abs(was.speed) > STILL * 4) coast(was)
@@ -139,6 +162,8 @@ export function touchOn(node, to) {
 
   node.addEventListener('touchcancel', () => {
     clearTimeout(held)
+    // Something held is let go where it is; a lift nobody made is no tap on it.
+    if (start?.holding) to.letGo(true)
     start = null
   })
 
@@ -160,8 +185,46 @@ export function touchOn(node, to) {
     flick = { frame: requestAnimationFrame(step) }
   }
 
-  // A mouse on a desk: a click is a tap, the wheel is the wheel.
+  // A mouse on a desk: a press on an edge or a bar takes hold of it, captured
+  // so a drag off the grid keeps going, and the click that follows the lift is
+  // not also a tap. A finger is the touch events' above, never these.
+  let mouse = null
+  /** Until when a click is the lift of something held, and not a tap: one may not follow at all. */
+  let swallowUntil = 0
+  const isMouse = (event) => event.pointerType === 'mouse' || event.pointerType === 'pen'
+  node.addEventListener('pointerdown', (event) => {
+    if (!isMouse(event) || event.button !== 0 || to.selecting()) return
+    if (!to.grab(event.clientX, event.clientY, 'mouse')) return
+    event.preventDefault()
+    mouse = { x: event.clientX, y: event.clientY, moved: false }
+    node.setPointerCapture?.(event.pointerId)
+    node.style.cursor = to.shapeAt(event.clientX, event.clientY)
+  })
+  node.addEventListener('pointermove', (event) => {
+    if (!isMouse(event)) return
+    if (mouse === null) {
+      node.style.cursor = to.shapeAt(event.clientX, event.clientY)
+      return
+    }
+    mouse.moved ||= Math.hypot(event.clientX - mouse.x, event.clientY - mouse.y) > 2
+    to.drag(event.clientX, event.clientY)
+  })
+  const lift = (event) => {
+    if (!isMouse(event) || mouse === null) return
+    const was = mouse
+    mouse = null
+    swallowUntil = event.timeStamp + 500
+    to.letGo(was.moved)
+    node.style.cursor = to.shapeAt(event.clientX, event.clientY)
+  }
+  node.addEventListener('pointerup', lift)
+  node.addEventListener('pointercancel', lift)
+
   node.addEventListener('click', (event) => {
+    if (event.timeStamp < swallowUntil) {
+      swallowUntil = 0
+      return
+    }
     if (to.selecting()) return
     const cell = to.cellAt(event.clientX, event.clientY)
     to.tap(event.clientX, event.clientY, cell, Math.min(3, Math.max(1, event.detail)))
