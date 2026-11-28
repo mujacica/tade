@@ -116,7 +116,6 @@ function collections(over: Partial<Parameters<typeof awayCollections>[0]> = {}) 
     intake: [],
     sources: [],
     runs: [],
-    workflows: [],
     projectLines: new Map(),
     queued: [],
     queueFacts: facts(),

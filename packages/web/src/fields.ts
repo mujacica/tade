@@ -74,16 +74,6 @@ export const AUTHORED: readonly string[] = [
   'notes[].text.words',
   'notes[].summary.words',
   'plans[].account.words',
-  // The workflows, which the owner wrote: a step's prompt, a template's title
-  // and what it is about, the reason beside a wait, and the value in a form
-  // field — which is one of the others seen through the designer.
-  'workflows[].title.words',
-  'workflows[].about.words',
-  'workflows[].inputs[].about.words',
-  'workflows[].steps[].prompt.words',
-  'workflows[].steps[].after[].why.words',
-  'workflows[].steps[].fields[].value.words',
-  'workflows[].fields[].value.words',
   'runs[].steps[].waits[].why.words',
 ]
 

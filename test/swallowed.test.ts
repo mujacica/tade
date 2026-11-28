@@ -174,7 +174,6 @@ const ALLOWED: Record<string, number> = {
   'packages/app/src/wire/web-asking.ts': 1,
   'packages/app/src/wire/web-beat.ts': 1,
   'packages/app/src/wire/web-checks.ts': 1,
-  'packages/app/src/wire/web-factory.ts': 1,
   'packages/app/src/wire/web-push.ts': 2,
   'packages/app/src/wire/web-sessions.ts': 1,
   'packages/app/src/wire/window.ts': 2,

@@ -59,7 +59,6 @@ describe('a beat on which only the clock moved', () => {
         intake: 120,
         sources: 20,
         runs: 60,
-        workflows: 40,
         text: 600,
         material: 8_000,
         warnings: 10,
@@ -191,6 +190,12 @@ describe('applying a delta', () => {
     // An older Tade's snapshot has no counts, which is none rather than missing.
     const { settled: _none, ...older } = was
     expect(applyDelta(older as typeof was, { ...delta!, settled: undefined }).settled).toEqual([])
+  })
+
+  it('holds an older Tade’s stored workflows as none, as this Tade sends them', () => {
+    const was = snapshotOf(input({ reach: reach() }), NOW)
+    const older = { ...tick(was, NOW), set: { workflows: { fix: { name: 'fix' } as never } } }
+    expect(applyDelta(was, older).workflows).toEqual([])
   })
 
   it('refuses a frame from a protocol it does not know, by throwing', () => {

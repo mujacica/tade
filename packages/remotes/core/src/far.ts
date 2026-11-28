@@ -660,7 +660,6 @@ class Far implements FarEnd {
       intake: this.intake,
       sources: [],
       runs: [],
-      workflows: [],
       talk: this.talk.input(),
       plans: [],
       warnings: [],

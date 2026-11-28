@@ -1,29 +1,11 @@
-import type {
-  InboxState,
-  InputKind,
-  IntakeMode,
-  LookTrouble,
-  SourceState,
-  TaskState,
-} from '@tade/core'
+import type { InboxState, IntakeMode, LookTrouble, SourceState, TaskState } from '@tade/core'
 import { MATERIAL_LABEL } from '@tade/core'
 import { withoutPaths } from './fields.ts'
 import { type Budget, textOf } from './page.ts'
-import type { Said } from './protocol.ts'
-import type {
-  IntakeRow,
-  RunRow,
-  RunStep,
-  SourceRow,
-  Stamp,
-  WorkflowField,
-  WorkflowRow,
-  WorkflowStep,
-  Would,
-} from './protocol-factory.ts'
+import type { IntakeRow, RunRow, RunStep, SourceRow, Stamp, Would } from './protocol-factory.ts'
 
 // The factory floor, projected: what was handed to this machine, the doors it
-// came through, what a run of a workflow is doing, and the workflows.
+// came through, and what a run of a workflow is doing.
 //
 // **The same two halves `input.ts` and `snapshot.ts` are**, in one file
 // because they are one subject and neither half is long: the hand-written
@@ -187,66 +169,6 @@ export interface RunIn {
   from: { item: string; source: string } | null
   stamp: Stamp | null
   retries: number
-}
-
-/** One field of the designer's form, as `workflowFields` says it. */
-export interface WorkflowFieldIn {
-  id: string
-  label: string
-  value: string
-  kind: 'text' | 'choice' | 'check'
-  options: readonly string[]
-  means: string
-  off: string
-}
-
-/** One step of a stored workflow. */
-export interface WorkflowStepIn {
-  name: string
-  persona: string
-  model: string
-  done: string
-  produces: string
-  leaves: 'green' | 'red'
-  touches: readonly string[]
-  after: readonly { agent: string; why: string }[]
-  prompt: string
-  fields: readonly WorkflowFieldIn[]
-}
-
-/** One stored workflow, as the window folded it. */
-export interface WorkflowIn {
-  name: string
-  builtIn: boolean
-  versions: readonly number[]
-  draft: number | null
-  /** Whether the steps below are a draft's, a published snapshot's, or absent. */
-  shows: 'draft' | 'published' | 'nothing'
-  /** The draft's content hash: the revision an edit echoes back. `''` for no draft. */
-  rev: string
-  title: string
-  about: string
-  projectInput: string
-  saidInput: string
-  nameSuffix: string
-  inputs: readonly { name: string; kind: InputKind; required: boolean; about: string }[]
-  steps: readonly WorkflowStepIn[]
-  fields: readonly WorkflowFieldIn[]
-  problems: readonly string[]
-  warnings: readonly string[]
-  /** The shape the steps resolve to, as `workflowPlaces` answers it. */
-  places: readonly {
-    at: number
-    name: string
-    depth: number
-    /** The step it hangs off, by name; `''` for one that hangs off nothing. */
-    parent: string
-    why: readonly { on: string; why: string }[]
-    circular: boolean
-  }[]
-  runs: number
-  /** Whether a draft of it could be saved from away at all, and why not. */
-  editable: boolean
 }
 
 // --- the projection
@@ -459,78 +381,4 @@ export function rollup(
   if (steps.some((step) => step.checks === 'fail')) return 'fail'
   if (steps.length === 0 || steps.some((step) => step.checks === 'unknown')) return 'unknown'
   return 'pass'
-}
-
-/** One stored workflow, its steps' prompts in the words they were written in. */
-export function workflowRow(one: WorkflowIn, budget: Budget): WorkflowRow {
-  const said = (text: string): Said | null => textOf(text, budget.text)
-  return {
-    name: one.name,
-    builtIn: one.builtIn,
-    versions: [...one.versions],
-    published: one.versions[0] ?? null,
-    draft: one.draft,
-    shows: one.shows,
-    rev: SOME(one.rev),
-    title: said(one.title),
-    about: said(one.about),
-    projectInput: SOME(one.projectInput),
-    saidInput: SOME(one.saidInput),
-    nameSuffix: SOME(one.nameSuffix),
-    inputs: one.inputs.map((input) => ({
-      name: input.name,
-      kind: input.kind,
-      required: input.required,
-      about: textOf(input.about, budget.text),
-    })),
-    steps: one.steps.map((step) => workflowStep(step, budget)),
-    fields: one.fields.map((field) => workflowField(field, budget)),
-    // Tade's own sentences about what publishing would refuse.
-    problems: [...one.problems],
-    warnings: [...one.warnings],
-    // The shape: a step's name, its column, and the reason beside a wait.
-    places: one.places.map((place) => ({
-      at: place.at,
-      name: place.name,
-      depth: place.depth,
-      parent: place.parent === '' ? null : place.parent,
-      why: place.why.map((wait) => ({
-        on: wait.on,
-        why: textOf(wait.why, budget.text),
-      })),
-      circular: place.circular,
-    })),
-    runs: one.runs,
-    editable: one.editable,
-  }
-}
-
-function workflowStep(step: WorkflowStepIn, budget: Budget): WorkflowStep {
-  return {
-    name: step.name,
-    persona: SOME(step.persona),
-    model: SOME(step.model),
-    done: SOME(step.done),
-    produces: SOME(step.produces),
-    leaves: step.leaves,
-    touches: [...step.touches],
-    after: step.after.map((wait) => ({
-      agent: wait.agent,
-      why: textOf(wait.why, budget.text),
-    })),
-    prompt: textOf(step.prompt, budget.material),
-    fields: step.fields.map((field) => workflowField(field, budget)),
-  }
-}
-
-function workflowField(field: WorkflowFieldIn, budget: Budget): WorkflowField {
-  return {
-    id: field.id,
-    label: field.label,
-    value: textOf(field.value, budget.material),
-    kind: field.kind,
-    options: [...field.options],
-    means: SOME(field.means),
-    off: SOME(field.off),
-  }
 }

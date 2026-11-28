@@ -2,7 +2,7 @@ import type { PlanStanding, Spend } from '@tade/core'
 import { projectRev, taskRev } from './acting.ts'
 import { commandShown } from './command.ts'
 import { callFor } from './conversation.ts'
-import { intakeRow, runRow, sourceRow, workflowRow } from './factory.ts'
+import { intakeRow, runRow, sourceRow } from './factory.ts'
 import { withoutPaths } from './fields.ts'
 import type { MachineIn } from './input.ts'
 import {
@@ -601,12 +601,6 @@ export function snapshotOf(
     (row) => row.run,
     cursors.runs ?? null,
   )
-  const workflowPage = pageOf(
-    [...input.workflows].sort((a, b) => byText(a.name, b.name)),
-    budget.workflows,
-    (row) => row.name,
-    cursors.workflows ?? null,
-  )
   const planPage = pageOf(
     plansKeyed(input.plans),
     budget.plans,
@@ -670,7 +664,8 @@ export function snapshotOf(
       intake: info(intakePage),
       sources: info(sourcePage),
       runs: info(runPage),
-      workflows: info(workflowPage),
+      // Always empty (`COLLECTIONS` in `protocol.ts` says why it is still sent).
+      workflows: { total: 0, omitted: 0, next: null, restarted: false },
     },
     projects: projectPage.rows.map((project) =>
       projectRow(project, budget, tasks, shownPerProject.get(project.name) ?? 0, input.checks),
@@ -694,7 +689,7 @@ export function snapshotOf(
       .sort((a, b) => byText(a.item, b.item)),
     sources: sourcePage.rows.map((one) => sourceRow(one)),
     runs: runPage.rows.map((one) => runRow(one, budget)),
-    workflows: workflowPage.rows.map((one) => workflowRow(one, budget)),
+    workflows: [],
     machines: machineRows(input.machines ?? []),
     host: input.host ?? null,
   }

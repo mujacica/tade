@@ -1,33 +1,18 @@
 import {
   type Config,
-  contentHash,
-  draftYaml,
   INTAKE_SOURCES,
   type InboxRow,
   type IntakeSource,
-  type Persona,
-  readPersonas,
-  readPublished,
-  readTemplates,
   type Schedule,
   type SourceStanding,
   type SourceWatch,
   sourcesStanding,
-  type Template,
-  templateProblems,
   type Watched,
 } from '@tade/core'
 import type { WatchOffer } from '@tade/extensions-core'
-import type { IntakeIn, SourceIn, WorkflowIn, WouldIn } from '@tade/web'
+import type { IntakeIn, SourceIn, WouldIn } from '@tade/web'
 import { intakeGrant, intakeWouldRun, materialOf, type TemplateDeps } from '@tade/workbench'
-import {
-  type IntakeBody,
-  intakeIn,
-  intakeTitles,
-  sourcesIn,
-  type WorkflowHeld,
-  workflowsIn,
-} from '../away-factory.ts'
+import { type IntakeBody, intakeIn, intakeTitles, sourcesIn } from '../away-factory.ts'
 import type { FactoryHeld, RunFrom } from './web-beat.ts'
 
 // The factory floor, folded once and handed to the away view.
@@ -47,19 +32,12 @@ import type { FactoryHeld, RunFrom } from './web-beat.ts'
 //    of the extension host, and that watch's own looks out of the journal.
 //    Together they are the difference between *nothing has been handed over*
 //    and *this connector has been answering 429 since Tuesday*.
-// 3. **The workflows and what approving would start.** The workflows are the
-//    files plus `templateProblems` and `workflowPlaces`, both pure; what
-//    approving would start is `intakeWouldRun`, which **describes the work that
-//    exists** rather than simulating work that does not.
+// 3. **What approving would start.** `intakeWouldRun`, which **describes the
+//    work that exists** rather than simulating work that does not.
 //
-// **Two clocks, because the two things change on two clocks.** The inbox
-// refolds on a journal line; a template changes when somebody edits a *file*,
-// which writes no line at all. So the templates are read again at most every
-// `TEMPLATES_EVERY` — rather than a watcher on a directory, which is a second
-// lifetime to get wrong.
-
-/** How often the templates are read again, at most. */
-export const TEMPLATES_EVERY = 30_000
+// The stored workflows are not among them: nothing a device or another machine
+// draws reads one, so they are not read off disk for away at all
+// (`COLLECTIONS` in `@tade/web`'s `protocol.ts`).
 
 /**
  * The doors, folded out of the config, the watches and the journal.
@@ -231,82 +209,6 @@ export async function wouldOf(
 }
 
 /**
- * Every workflow there is, read off disk, with its draft validated.
- *
- * **No dry run of a template here**, and that is a decision rather than a gap:
- * a dry run needs the inputs somebody filled in, nobody has asked for a run
- * yet, and one filled with invented values would say a run would happen
- * somewhere it would not. What a template can honestly preview is its *shape*
- * — `workflowPlaces`, pure, taken in `workflowsIn` — and the dry run proper
- * belongs to a request, where the inputs are real.
- */
-export async function workflowsRead(
-  home: string,
-  runs: ReadonlyMap<string, number>,
-): Promise<WorkflowHeld[]> {
-  const { templates } = await readTemplates(home)
-  // The personas publishing would fold in — Tade's own and yours — read once,
-  // so a step naming `implementer` is not refused here for a persona every
-  // home has.
-  const { personas } = await readPersonas(home)
-  const held: WorkflowHeld[] = []
-  for (const one of templates) {
-    // **Which template the steps are of is said rather than left to be
-    // guessed.** A draft is a file nothing runs and is the one thing an edit
-    // can reach; a published snapshot is what a run points at and never
-    // changes. Where there is a draft the steps are its, and where there is
-    // only a published version they are that version's — and `shows` is how a
-    // reader is told which, because *v3* meaning two different things on one
-    // screen is the one ambiguity this row must not have.
-    const draft = one.draft
-    const published =
-      draft === null && one.versions.length > 0
-        ? await readPublished(home, one.name).catch(() => null)
-        : null
-    const snapshot = published !== null && 'template' in published ? published.template : null
-    const template = draft?.ok === true ? draft.template : snapshot
-    const shows: WorkflowHeld['shows'] =
-      draft?.ok === true ? 'draft' : template === null ? 'nothing' : 'published'
-    held.push({
-      name: one.name,
-      builtIn: one.builtIn,
-      versions: [...one.versions],
-      draft: template,
-      shows,
-      // A revision only where there is something to save against: a published
-      // snapshot has none here, so there is nothing for an edit to echo and
-      // the control is absent rather than refused.
-      rev: shows === 'draft' && template !== null ? contentHash(draftYaml(template)) : '',
-      // A draft that will not parse is not a draft with no problems: what
-      // `readTemplates` said about it is what a reader needs, rather than an
-      // empty list that reads as *it would publish as it stands*.
-      ...(draft !== null && !draft.ok
-        ? { problems: [...draft.problems], warnings: [] }
-        : checkedOf(template, personas)),
-      runs: runs.get(one.name) ?? 0,
-      // No route saves a draft from away: a workflow is edited at the machine,
-      // or in the window's own panel drawn in the full view.
-      editable: false,
-    })
-  }
-  return held
-}
-
-/** What the validator said about one draft. */
-function checkedOf(
-  template: Template | null,
-  personas: ReadonlyMap<string, Persona>,
-): { problems: string[]; warnings: string[] } {
-  if (template === null) return { problems: [], warnings: [] }
-  // Against the personas there are, which is what `publishTemplate` checks
-  // against: what a phone is told is then never softer than what publishing
-  // would say — and never harsher either. Checking against none refused every
-  // workflow Tade ships, for naming personas Tade ships.
-  const checked = templateProblems(template, { personas })
-  return { problems: [...checked.problems], warnings: [...checked.warnings] }
-}
-
-/**
  * Which request each run came from, and what it was stamped from.
  *
  * Out of the inbox rather than out of the task files, because the task files do
@@ -340,7 +242,6 @@ export function factoryHeld(parts: {
   efforts: ReadonlyMap<string, string>
   would: ReadonlyMap<string, WouldIn>
   doors: readonly SourceStanding[]
-  workflows: readonly WorkflowHeld[]
 }): FactoryHeld {
   const intake: readonly IntakeIn[] = intakeIn(parts.rows, {
     bodies: parts.bodies,
@@ -349,6 +250,5 @@ export function factoryHeld(parts: {
     would: parts.would,
   })
   const sources: readonly SourceIn[] = sourcesIn(parts.doors)
-  const workflows: readonly WorkflowIn[] = workflowsIn(parts.workflows)
-  return { intake, sources, workflows, runFrom: runsFromOf(parts.rows, parts.efforts) }
+  return { intake, sources, runFrom: runsFromOf(parts.rows, parts.efforts) }
 }

@@ -41,7 +41,6 @@ import type {
   SourceIn,
   TalkIn,
   TaskIn,
-  WorkflowIn,
 } from '@tade/web'
 import { chatRev } from '@tade/web'
 import { checksIn } from './away-checks.ts'
@@ -574,7 +573,7 @@ export interface AwayParts {
    * **Already projected, unlike everything else here**, and that is the one
    * asymmetry in this file worth explaining. Every collection above is built
    * out of a `Workspace` this function is handed, field by field, because the
-   * domain value it comes from carries paths. These four come from folds the
+   * domain value it comes from carries paths. These three come from folds the
    * window keeps for its own drawing — the inbox (`wire/intake.ts`) and the
    * runs (`wire/web-beat.ts`) — and are mapped field by field *there*, by
    * `away-factory.ts`, which is this file's rule applied in the place that
@@ -584,7 +583,6 @@ export interface AwayParts {
   intake: readonly IntakeIn[]
   sources: readonly SourceIn[]
   runs: readonly RunIn[]
-  workflows: readonly WorkflowIn[]
   /** What the journal says about where each project lives (`projectLines`). */
   projectLines: ReadonlyMap<string, ProjectLine>
   /** Every tree's run record as last read (`wire/web-checks.ts`), or null before the first read. */
@@ -609,7 +607,6 @@ export interface AwayCollections {
   intake: readonly IntakeIn[]
   sources: readonly SourceIn[]
   runs: readonly RunIn[]
-  workflows: readonly WorkflowIn[]
   warnings: readonly string[]
   machineUpSince: number | null
   spendSince: number | null
@@ -676,7 +673,6 @@ export function awayCollections(parts: AwayParts): AwayCollections {
     intake: parts.intake,
     sources: parts.sources,
     runs: parts.runs,
-    workflows: parts.workflows,
     // Status's own words, handed over as it wrote them — and **they are not
     // all path-free**: `collectStatus` writes a project's own checkout into a
     // warning when git will not answer there. They are the one metadata field

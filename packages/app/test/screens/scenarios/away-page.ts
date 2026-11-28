@@ -14,7 +14,6 @@ import type {
   SnapshotInput,
   SourceIn,
   TaskIn,
-  WorkflowIn,
 } from '@tade/web'
 import type { World } from '../../../../web/scripts/still.ts'
 import { ableOn } from '../../../src/away.ts'
@@ -584,8 +583,6 @@ const SOURCES: SourceIn[] = [
   },
 ]
 
-const WORKFLOWS: WorkflowIn[] = []
-
 /** What the window holds of the agent waiting on you: its screen, and what it has done. */
 const STRIPE: AgentIn = {
   activity: [
@@ -764,7 +761,6 @@ function input(reach: Reach): SnapshotInput {
     intake: INTAKE,
     sources: SOURCES,
     runs: RUNS,
-    workflows: WORKFLOWS,
     warnings: [],
     machineUpSince: ago(300),
     spendSince: MIDNIGHT,

@@ -1,6 +1,6 @@
 import { markOf, noSpend, type PlanStanding, type Spend } from '@tade/core'
 import type { ActivityIn, AgentIn } from '../src/agent.ts'
-import type { IntakeIn, RunIn, SourceIn, WorkflowIn } from '../src/factory.ts'
+import type { IntakeIn, RunIn, SourceIn } from '../src/factory.ts'
 import type {
   ChatIn,
   CheckRunIn,
@@ -432,104 +432,6 @@ export function run(over: Partial<RunIn> = {}): RunIn {
   }
 }
 
-/** One stored workflow, with the owner's own words in its prompt. */
-export function workflow(over: Partial<WorkflowIn> = {}): WorkflowIn {
-  return {
-    name: 'reproduce-and-fix',
-    builtIn: false,
-    versions: [3, 2, 1],
-    draft: 4,
-    shows: 'draft',
-    rev: 'sha256:9f8e7d6c5b4a',
-    title: 'Reproduce a bug, then fix it',
-    about: 'two steps, and the second waits for the first',
-    projectInput: 'repo',
-    saidInput: 'about',
-    nameSuffix: 'slug',
-    inputs: [
-      { name: 'repo', kind: 'project', required: true, about: 'which repository' },
-      { name: 'about', kind: 'text', required: true, about: 'what this one run is' },
-      { name: 'slug', kind: 'slug', required: true, about: 'the name tail' },
-      { name: 'body', kind: 'document', required: false, about: 'what arrived' },
-    ],
-    steps: [
-      {
-        name: 'reproduce',
-        persona: 'tester',
-        model: 'claude-sonnet-5',
-        done: 'said',
-        produces: '',
-        leaves: 'red',
-        touches: ['test/'],
-        after: [],
-        prompt: `Write a failing test. The notes are in ${PRIVATE.home}/memory.jsonl`,
-        fields: [
-          {
-            id: 'prompt',
-            label: 'Prompt',
-            value: 'Write a failing test.',
-            kind: 'text',
-            options: [],
-            means: 'what its agent is told, after the persona',
-            off: '',
-          },
-        ],
-      },
-      {
-        name: 'fix',
-        persona: '',
-        model: '',
-        done: 'merged',
-        produces: '',
-        leaves: 'green',
-        touches: [],
-        // The reason beside a wait, which is the owner's own words: **a wait
-        // with no reason given is the one thing `checkPlan` cannot tell you
-        // anything useful about**, so the fixture has one.
-        after: [{ agent: 'reproduce', why: 'the fix needs the failing test first' }],
-        prompt: 'Make the failing test pass.',
-        fields: [],
-      },
-    ],
-    fields: [
-      {
-        id: 'title',
-        label: 'Title',
-        value: 'Reproduce a bug, then fix it',
-        kind: 'text',
-        options: [],
-        means: 'what this template is for, in a line',
-        off: '',
-      },
-      {
-        id: 'project_input',
-        label: 'Project input',
-        value: 'repo',
-        kind: 'choice',
-        options: ['repo'],
-        means: '',
-        off: '',
-      },
-    ],
-    problems: [],
-    warnings: ['reproduce leaves the checks red, and nothing after it says why that is expected'],
-    places: [
-      { at: 0, name: 'reproduce', depth: 0, parent: '', why: [], circular: false },
-      {
-        at: 1,
-        name: 'fix',
-        depth: 1,
-        parent: 'reproduce',
-        why: [{ on: 'reproduce', why: 'the fix needs the failing test first' }],
-        circular: false,
-      },
-    ],
-    runs: 2,
-    editable: true,
-    ...over,
-  }
-}
-
 export function input(over: Partial<SnapshotInput> = {}): SnapshotInput {
   return {
     lifetime: { epoch: '7f3a9c21-0000-4000-8000-000000000000', rev: 12, openedAt: 1_000_000 },
@@ -546,7 +448,6 @@ export function input(over: Partial<SnapshotInput> = {}): SnapshotInput {
       source({ source: 'cli', state: 'off', watch: '', schedule: '', every: '' }),
     ],
     runs: [run()],
-    workflows: [workflow()],
     warnings: [
       'tmux is not installed, so no lane could be looked at',
       // **The shapes `collectStatus` actually writes**, not a tidy one. A

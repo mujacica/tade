@@ -163,7 +163,6 @@ export function inputFrom(home: string, reach: Reach, now: number): SnapshotInpu
     intake: [],
     sources: [],
     runs: [],
-    workflows: [],
     queue: tasks
       .filter((task) => task.state === 'queued')
       .map((task) => ({

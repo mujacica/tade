@@ -4,9 +4,9 @@ import { watchedFrom } from '@tade/core'
 import type { WatchOffer } from '@tade/extensions-core'
 import { inboxFrom, readTaskFile } from '@tade/workbench'
 import { afterEach, describe, expect, it } from 'vitest'
-import { intakeIn, type RunTask, runsIn, sourcesIn, workflowsIn } from '../../src/away-factory.ts'
+import { intakeIn, type RunTask, runsIn, sourcesIn } from '../../src/away-factory.ts'
 import type { FactoryHeld } from '../../src/wire/web-beat.ts'
-import { Bodies, doorsOf, titlesOf, workflowsRead, wouldOf } from '../../src/wire/web-factory.ts'
+import { Bodies, doorsOf, titlesOf, wouldOf } from '../../src/wire/web-factory.ts'
 import {
   act,
   closeAll,
@@ -79,7 +79,7 @@ async function floorMachine(): Promise<{
   one: Machine
   fold: () => Promise<FactoryHeld>
 }> {
-  let held: FactoryHeld = { intake: [], sources: [], workflows: [], runFrom: new Map() }
+  let held: FactoryHeld = { intake: [], sources: [], runFrom: new Map() }
   const one = await machine({ intake: true, factory: () => held })
   // The listener comes up here rather than in `machine`, exactly as the other
   // away tests do it: a test that reads the projection needs no socket, and a
@@ -123,7 +123,6 @@ async function foldOf(one: Machine): Promise<FactoryHeld> {
         watches: [CLI_WATCH],
       }),
     ),
-    workflows: workflowsIn(await workflowsRead(one.home, new Map())),
     runFrom: new Map(),
   }
 }
@@ -295,50 +294,7 @@ describe('the work it became, once it is going', () => {
   })
 })
 
-describe('the workflows, and what has no route at all', () => {
-  it('reads a draft somebody wrote, with its shape and its waits', async () => {
-    const { one } = await floorMachine()
-    await mkdir(join(one.home, 'templates', 'drafts'), { recursive: true })
-    await writeFile(
-      join(one.home, 'templates', 'drafts', 'reproduce-and-fix.yaml'),
-      [
-        'template: reproduce-and-fix',
-        'version: 1',
-        'title: Reproduce a bug, then fix it',
-        'project_input: repo',
-        'said_input: about',
-        'inputs:',
-        '  repo:',
-        '    kind: project',
-        '  about:',
-        '    kind: text',
-        'agents:',
-        '  - name: reproduce',
-        '    prompt: Write a failing test.',
-        '    leaves_checks: red',
-        '  - name: fix',
-        '    prompt: Make it pass.',
-        '    after:',
-        '      - agent: reproduce',
-        '        why: the fix needs the failing test first',
-      ].join('\n'),
-      'utf8',
-    )
-    const held = await foldOf(one)
-    const mine = held.workflows.find((each) => each.name === 'reproduce-and-fix')
-    expect(mine?.shows).toBe('draft')
-    expect(mine?.steps.map((step) => step.name)).toEqual(['reproduce', 'fix'])
-    // The shape: the columns, and the wait with the reason somebody gave for
-    // it — because a wait with no reason is the one thing `checkPlan` cannot
-    // tell you anything useful about.
-    expect(mine?.places.map((place) => place.depth)).toEqual([0, 1])
-    expect(mine?.places[1]?.why[0]?.why).toContain('failing test first')
-    // Never published here, and never editable: no route saves a draft from
-    // away, and publishing has no route at all.
-    expect(mine?.versions).toEqual([])
-    expect(mine?.editable).toBe(false)
-  })
-
+describe('what has no route at all', () => {
   it('never serves a setting, a grant or a publish', async () => {
     // The absences, asked of a running listener rather than of the table: each
     // is an act at the machine, and a path that is not in the table is a `404`

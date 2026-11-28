@@ -29,7 +29,6 @@ import {
   type SnapshotInput,
   type SourceIn,
   type TalkIn,
-  type WorkflowIn,
 } from '@tade/web'
 import {
   type awayCollections,
@@ -179,7 +178,6 @@ export function nothingYet(): AwayHeld {
     intake: [],
     sources: [],
     runs: [],
-    workflows: [],
     warnings: [],
     machineUpSince: null,
     // Nothing folded yet, so there is no period to name: `unknown`, which the
@@ -411,7 +409,6 @@ export function beatParts(
     pending,
     intake: factory.intake,
     sources: factory.sources,
-    workflows: factory.workflows,
     // **The runs are folded here and the provenance is handed in**, because
     // the two halves come from different places: which tasks name one effort
     // is the world's answer (`world.projects[].tasks`, with `start.after` for
@@ -516,14 +513,13 @@ export interface Beatable {
 /**
  * The factory floor as the inbox subject hands it over.
  *
- * Three already-projected collections and one map. The map is the half the
+ * Two already-projected collections and one map. The map is the half the
  * runs fold cannot answer: which request an effort came from, and which
  * published version it was stamped from.
  */
 export interface FactoryHeld {
   intake: readonly IntakeIn[]
   sources: readonly SourceIn[]
-  workflows: readonly WorkflowIn[]
   /** Effort → the request it came from. Empty for a run nobody asked for from outside. */
   runFrom: ReadonlyMap<string, RunFrom>
 }
@@ -539,7 +535,7 @@ export interface RunFrom {
 
 /** Nothing handed over yet: a window with no inbox fold still answers. */
 export function nothingHandedOver(): FactoryHeld {
-  return { intake: [], sources: [], workflows: [], runFrom: new Map() }
+  return { intake: [], sources: [], runFrom: new Map() }
 }
 
 /**

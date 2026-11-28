@@ -274,6 +274,17 @@ describe('reading a frame for its shape', () => {
     expect(read).toContain(says)
   })
 
+  it('holds an older Tade’s stored workflows as none, as this Tade sends them', () => {
+    const older = snapshot(1, []).replace(
+      '"workflows":[]',
+      '"workflows":[{"name":"reproduce-and-fix"}]',
+    )
+    expect(older).toContain('reproduce-and-fix')
+    const read = readSnapshot(older)
+    expect(typeof read).toBe('object')
+    expect(typeof read === 'object' ? read.workflows : null).toEqual([])
+  })
+
   it('says to update the older machine when the versions differ', () => {
     expect(readSnapshot(JSON.stringify({ v: 2 }))).toContain('update the older of the two')
   })

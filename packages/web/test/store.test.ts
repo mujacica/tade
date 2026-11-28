@@ -322,11 +322,8 @@ const rowAt = (store: ReturnType<typeof emptyStore>, collection: string, key: st
 const intakeAt = (store: ReturnType<typeof emptyStore>, item: string) =>
   rowAt(store, 'intake', item)
 const runAt = (store: ReturnType<typeof emptyStore>, run: string) => rowAt(store, 'runs', run)
-const workflowAt = (store: ReturnType<typeof emptyStore>, name: string) =>
-  rowAt(store, 'workflows', name)
 const sourcesOf = (store: ReturnType<typeof emptyStore>) => rowsOf(store, 'sources')
 const runsOf = (store: ReturnType<typeof emptyStore>) => rowsOf(store, 'runs')
-const workflowsOf = (store: ReturnType<typeof emptyStore>) => rowsOf(store, 'workflows')
 
 describe('the factory floor, as the page holds it', () => {
   const held = () => {
@@ -335,7 +332,7 @@ describe('the factory floor, as the page holds it', () => {
     return store
   }
 
-  it('keys every one of the four by the id the protocol decides', () => {
+  it('keys every one of the three by the id the protocol decides', () => {
     // A key that drifted from `KEYED` would make a delta merge one row's text
     // into another's, which is the one failure a shallow merge has.
     const store = held()
@@ -343,10 +340,11 @@ describe('the factory floor, as the page holds it', () => {
       ['intake', 'github:1402'],
       ['sources', 'github'],
       ['runs', 'shop-1402'],
-      ['workflows', 'reproduce-and-fix'],
     ] as const) {
       expect([...store.rows[collection].keys()], collection).toContain(id)
     }
+    // The stored workflows are sent as none (`COLLECTIONS` in `protocol.ts`).
+    expect(store.rows.workflows.size).toBe(0)
   })
 
   it('reads the requests newest first, which is how an inbox is read', () => {
@@ -375,7 +373,7 @@ describe('the factory floor, as the page holds it', () => {
   })
 
   it('merges a delta into each of them rather than replacing the row', () => {
-    // The shallow merge the protocol describes, over the four new collections:
+    // The shallow merge the protocol describes, over the factory floor's collections:
     // a changed field lands and everything else on the row stays.
     const store = held()
     applyDelta(store, {
@@ -387,7 +385,6 @@ describe('the factory floor, as the page holds it', () => {
         intake: { 'github:1402': { state: 'accepted' } },
         sources: { github: { state: 'quiet' } },
         runs: { 'shop-1402': { finished: 2 } },
-        workflows: { 'reproduce-and-fix': { runs: 9 } },
       },
       del: {},
     })
@@ -396,7 +393,6 @@ describe('the factory floor, as the page holds it', () => {
     expect(intakeAt(store, 'github:1402')?.source).toBe('github')
     expect(sourcesOf(store).find((one) => one.source === 'github')?.state).toBe('quiet')
     expect(runAt(store, 'shop-1402')?.finished).toBe(2)
-    expect(workflowAt(store, 'reproduce-and-fix')?.runs).toBe(9)
   })
 
   it('drops a row a delta deleted, out of each of them', () => {
@@ -410,11 +406,9 @@ describe('the factory floor, as the page holds it', () => {
       del: {
         intake: ['github:1402'],
         runs: ['shop-1402'],
-        workflows: ['reproduce-and-fix'],
       },
     })
     expect(intakeOf(store)).toEqual([])
     expect(runsOf(store)).toEqual([])
-    expect(workflowsOf(store)).toEqual([])
   })
 })

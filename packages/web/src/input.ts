@@ -10,7 +10,7 @@ import type {
 } from '@tade/core'
 import type { AgentLane, Can, Cannot, ProjectFacts, TaskFacts } from './acting.ts'
 import type { Places } from './command.ts'
-import type { IntakeIn, RunIn, SourceIn, WorkflowIn } from './factory.ts'
+import type { IntakeIn, RunIn, SourceIn } from './factory.ts'
 import type { CHAT_LINE_KINDS, Host } from './protocol.ts'
 import type { Reach } from './reach.ts'
 
@@ -666,7 +666,6 @@ export interface SnapshotInput {
   intake: readonly IntakeIn[]
   sources: readonly SourceIn[]
   runs: readonly RunIn[]
-  workflows: readonly WorkflowIn[]
   /** The conversation with Tade, or null where talking is turned off. */
   talk: TalkIn | null
   /** What each account's plan standing is. Already pathless in `@tade/core`. */

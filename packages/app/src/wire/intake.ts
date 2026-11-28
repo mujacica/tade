@@ -24,7 +24,6 @@ import {
   refuseIntake,
   retryIntake,
 } from '@tade/workbench'
-import type { WorkflowHeld } from '../away-factory.ts'
 import type { Frame, IntakeOpenView } from '../frame.ts'
 import { inboxEmptyMeans, inboxEmptySays } from '../intake-view.ts'
 import { withTranscript } from '../model.ts'
@@ -34,15 +33,7 @@ import { problem, tadeDid } from '../transcript.ts'
 import { type Actions, notify, type Subject, type Submits, type Wiring, why } from './context.ts'
 import { sayDue } from './intake-reply.ts'
 import { type FactoryHeld, nothingHandedOver } from './web-beat.ts'
-import {
-  Bodies,
-  doorsOf,
-  factoryHeld,
-  TEMPLATES_EVERY,
-  titlesOf,
-  workflowsRead,
-  wouldOf,
-} from './web-factory.ts'
+import { Bodies, doorsOf, factoryHeld, titlesOf, wouldOf } from './web-factory.ts'
 import { Workflows } from './workflows.ts'
 
 // What has been handed to this machine from outside, in the window.
@@ -158,17 +149,12 @@ export class Intake implements Subject {
    *
    * **Held here because this is what already folds the inbox.** The away view
    * may start no work to answer a request, so everything it reads has to be a
-   * value the window keeps — and the inbox, the bodies and the workflows are
-   * three reads this subject is already the right place for. `web.ts` asks for
-   * it through one method (`AwayDeps.factory`) and knows nothing about any of
-   * the three.
+   * value the window keeps — and the inbox and the bodies are two reads this
+   * subject is already the right place for. `web.ts` asks for it through one
+   * method (`AwayDeps.factory`) and knows nothing about either.
    */
   private floor: FactoryHeld = nothingHandedOver()
   private readonly bodies = new Bodies()
-  /** The stored workflows for away, read on a clock of their own: a file edit writes no line. */
-  private stored: readonly WorkflowHeld[] = []
-  private readAt = 0
-  private reading: Promise<void> | null = null
 
   /**
    * The stored workflows, which this subject owns rather than being a subject
@@ -295,7 +281,6 @@ export class Intake implements Subject {
   private async rebuild(rows: readonly InboxRow[], events: readonly TadeEvent[]): Promise<void> {
     const home = this.wire.opts.client.home
     await this.bodies.fill(home, rows)
-    await this.readWorkflows()
     const efforts = this.efforts()
     this.floor = factoryHeld({
       rows,
@@ -309,7 +294,6 @@ export class Intake implements Subject {
         schedules: this.wire.opts.client.schedules(),
         watches: this.wire.opts.extensions?.watches() ?? null,
       }),
-      workflows: this.stored,
     })
     this.wire.draw()
   }
@@ -332,55 +316,6 @@ export class Intake implements Subject {
     const out = new Map<string, string>()
     for (const project of this.wire.live?.world?.projects ?? []) {
       for (const task of project.tasks) if (task.effort) out.set(task.id, task.effort)
-    }
-    return out
-  }
-
-  /**
-   * The workflows, read again at most every `TEMPLATES_EVERY`.
-   *
-   * **Its own clock, because a template changes when somebody edits a file**
-   * and a file edit writes no journal line — so there is no signal to refold
-   * on. A slow clock rather than a watcher on a directory, which would be a
-   * second lifetime to get wrong for a page that is already a few seconds
-   * behind by design.
-   */
-  private async readWorkflows(): Promise<void> {
-    const now = this.wire.now()
-    if (this.reading !== null) return this.reading
-    if (this.readAt > 0 && now - this.readAt < TEMPLATES_EVERY) return
-    this.readAt = now
-    this.reading = workflowsRead(this.wire.opts.client.home, this.runsPerWorkflow())
-      .then((held) => {
-        this.stored = held
-      })
-      .catch((err: unknown) => {
-        // Said once, like the inbox's own fold: the last answer stands, and a
-        // reason repeated every half minute is a reason nobody reads.
-        this.wire.put(
-          withTranscript(
-            this.wire.state,
-            problem(
-              this.wire.state.transcript,
-              `the stored workflows could not be read: ${why(err)}`,
-              this.wire.now(),
-            ),
-          ),
-        )
-      })
-      .finally(() => {
-        this.reading = null
-      })
-    return this.reading
-  }
-
-  /** How many runs point at each published workflow, out of the inbox's own rows. */
-  private runsPerWorkflow(): Map<string, number> {
-    const out = new Map<string, number>()
-    for (const row of this.rows) {
-      const name = row.template?.name
-      if (name === undefined) continue
-      out.set(name, (out.get(name) ?? 0) + 1)
     }
     return out
   }

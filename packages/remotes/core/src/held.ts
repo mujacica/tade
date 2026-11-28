@@ -331,8 +331,12 @@ export function readSnapshot(data: string): Snapshot | string {
   // than refused. Figures that do not read as figures are none too
   // (`hostFigures`): another machine's numbers are bounded before anything
   // here draws or passes one on.
+  //
+  // An older Tade still sends its stored workflows, which nothing reads: held
+  // as none, as this Tade sends them (`COLLECTIONS` in `@tade/web`).
   return {
     ...value,
+    workflows: [],
     machines: Array.isArray(value.machines) ? value.machines : [],
     host: hostFigures(value.host ?? null),
   } as unknown as Snapshot

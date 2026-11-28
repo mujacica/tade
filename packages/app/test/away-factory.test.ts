@@ -8,8 +8,6 @@ import {
   type RunTask,
   runsIn,
   sourcesIn,
-  type WorkflowHeld,
-  workflowsIn,
 } from '../src/away-factory.ts'
 
 // What the window hands the away view about the factory floor.
@@ -319,86 +317,5 @@ describe('a cycle in a task file somebody edited by hand', () => {
     const depth = layersOf(cycle)
     expect([...depth.values()].every((one) => Number.isFinite(one))).toBe(true)
     expect(runsIn(cycle, new Map())[0]?.steps).toHaveLength(2)
-  })
-})
-
-describe('the workflows', () => {
-  const held = (over: Partial<WorkflowHeld> = {}): WorkflowHeld => ({
-    name: 'reproduce-and-fix',
-    builtIn: false,
-    versions: [3, 2, 1],
-    draft: {
-      template: 'reproduce-and-fix',
-      version: 4,
-      title: 'Reproduce, then fix',
-      about: 'two steps',
-      project_input: 'repo',
-      said_input: 'about',
-      inputs: {
-        repo: { kind: 'project', required: true, about: 'which repository' },
-        about: { kind: 'text', required: true, about: 'what this run is' },
-      },
-      agents: [
-        {
-          name: 'reproduce',
-          prompt: 'Write a failing test.',
-          touches: [],
-          after: [],
-          reads: [],
-          leaves_checks: 'red',
-        },
-        {
-          name: 'fix',
-          prompt: 'Make it pass.',
-          touches: [],
-          after: [{ agent: 'reproduce', why: 'the fix needs the failing test' }],
-          reads: [],
-          leaves_checks: 'green',
-        },
-      ],
-    },
-    shows: 'draft',
-    rev: 'sha256:aaaa',
-    problems: [],
-    warnings: [],
-    runs: 1,
-    editable: true,
-    ...over,
-  })
-
-  it('carries the steps, the inputs and the shape, with the form for each', () => {
-    const [one] = workflowsIn([held()])
-    expect(one?.steps.map((step) => step.name)).toEqual(['reproduce', 'fix'])
-    expect(one?.inputs.map((input) => input.name)).toEqual(['repo', 'about'])
-    // The shape: the columns `workflowPlaces` works out, with the parent by
-    // **name** rather than by position.
-    expect(one?.places.map((place) => [place.name, place.depth, place.parent])).toEqual([
-      ['reproduce', 0, ''],
-      ['fix', 1, 'reproduce'],
-    ])
-    // And the form, which is the window's own `workflowFields` — so neither
-    // surface can offer a field the validator would refuse.
-    expect(one?.fields.some((field) => field.id === 'title')).toBe(true)
-    expect(one?.steps[0]?.fields.some((field) => field.id === 'prompt')).toBe(true)
-  })
-
-  it('says which template the steps are of, rather than leaving it to be guessed', () => {
-    expect(workflowsIn([held()])[0]?.shows).toBe('draft')
-    expect(workflowsIn([held({ shows: 'published' })])[0]?.shows).toBe('published')
-    // A draft version only where the steps are a draft's: `v3` meaning two
-    // things on one screen is the ambiguity this field exists to remove.
-    expect(workflowsIn([held({ shows: 'published' })])[0]?.draft).toBeNull()
-  })
-
-  it('carries nothing of a workflow nothing could read, and says so', () => {
-    const [one] = workflowsIn([held({ draft: null, shows: 'nothing', rev: '', editable: false })])
-    expect(one?.steps).toEqual([])
-    expect(one?.fields).toEqual([])
-    expect(one?.places).toEqual([])
-    expect(one?.rev).toBe('')
-    expect(one?.editable).toBe(false)
-    // And the versions and the counts still answer *is this published*.
-    expect(one?.versions).toEqual([3, 2, 1])
-    expect(one?.runs).toBe(1)
   })
 })

@@ -115,9 +115,9 @@ export interface AwayDeps {
    * The factory floor, as the subject that folds the inbox already holds it.
    *
    * Handed in because the away view may start no work to answer a request, so everything it reads has to be a value the
-   * window keeps — and the inbox, the request bodies and the stored workflows
-   * are three reads that belong to the subject which already does them. This
-   * file knows nothing about any of the three.
+   * window keeps — and the inbox and the request bodies are two reads that
+   * belong to the subject which already does them. This file knows nothing
+   * about either.
    */
   factory(): FactoryHeld
   /** Three methods of `Settings`, never the subject: the generated key, and the rows and the

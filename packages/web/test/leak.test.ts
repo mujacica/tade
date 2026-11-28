@@ -214,7 +214,6 @@ describe('what a person wrote', () => {
         intake: 9,
         sources: 9,
         runs: 9,
-        workflows: 9,
         warnings: 9,
         text: 4,
         material: 4,

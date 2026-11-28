@@ -15,8 +15,6 @@ import {
   RunRowSchema,
   type SourceRow,
   SourceRowSchema,
-  type WorkflowRow,
-  WorkflowRowSchema,
 } from './protocol-factory.ts'
 import { type Said, SaidSchema } from './said.ts'
 
@@ -96,13 +94,20 @@ export const COLLECTIONS = [
   'plans',
   'chat',
   // The factory floor: what was handed to this machine, the doors it came
-  // through, what a run of a workflow is doing, and the workflows themselves.
-  // Their row schemas are `protocol-factory.ts`'s, for the reason that file
-  // gives — this one is the allow-list somebody reads, and four more
-  // collections in the middle of it is a reader who skims.
+  // through and what a run of a workflow is doing. Their row schemas are
+  // `protocol-factory.ts`'s, for the reason that file gives — this one is the
+  // allow-list somebody reads, and more collections in the middle of it is a
+  // reader who skims.
   'intake',
   'sources',
   'runs',
+  // **Always empty, and still here.** The stored workflows went out whole to
+  // every device and machine while no page and no other machine's window read
+  // a row of them (the page's workflows screen went with 053ea9c4, and
+  // `machine-there.ts` never read them), so nothing builds them any more. The
+  // key stays because an older Tade refuses a snapshot that lacks any of its
+  // collections (`readSnapshot` in `@tade/remotes-core`), and an empty list is
+  // what it already reads as "none".
   'workflows',
 ] as const
 export type Collection = (typeof COLLECTIONS)[number]
@@ -792,7 +797,8 @@ export const SnapshotSchema = z.strictObject({
   intake: z.array(IntakeRowSchema),
   sources: z.array(SourceRowSchema),
   runs: z.array(RunRowSchema),
-  workflows: z.array(WorkflowRowSchema),
+  /** Always empty (`COLLECTIONS` says why it is still here). */
+  workflows: z.array(z.never()),
   machines: z.array(MachineRowSchema),
   /** This machine's own figures, or null before its first look or where it cannot look. */
   host: HostSchema.nullable(),
@@ -828,7 +834,7 @@ export const DeltaSchema = z.strictObject({
     intake: z.record(z.string(), IntakeRowSchema.partial()).optional(),
     sources: z.record(z.string(), SourceRowSchema.partial()).optional(),
     runs: z.record(z.string(), RunRowSchema.partial()).optional(),
-    workflows: z.record(z.string(), WorkflowRowSchema.partial()).optional(),
+    workflows: z.record(z.string(), z.never()).optional(),
   }),
   del: z.strictObject({
     projects: z.array(z.string()).optional(),
@@ -880,7 +886,8 @@ export interface Rows {
   intake: IntakeRow
   sources: SourceRow
   runs: RunRow
-  workflows: WorkflowRow
+  /** Never a row: the collection is always empty. */
+  workflows: never
 }
 
 /**
@@ -908,7 +915,9 @@ export const KEYED: { [C in Collection]: (row: Rows[C]) => string } = {
   // The effort's own slug. A run is the fold of the task files naming it, so
   // its id is the name they name and nothing derived from its members.
   runs: (row) => row.run,
-  workflows: (row) => row.name,
+  // Nothing to key: no row is ever held, an older Tade's included
+  // (`applyDelta`, and `readSnapshot` in `@tade/remotes-core`, drop them).
+  workflows: () => '',
 }
 
 /**

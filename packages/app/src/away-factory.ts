@@ -1,21 +1,5 @@
-import type {
-  InboxRow,
-  SourceStanding,
-  TaskState,
-  Template,
-  WorkflowField,
-  WorkflowPlace,
-} from '@tade/core'
-import { workflowFields, workflowPlaces } from '@tade/core'
-import type {
-  IntakeIn,
-  RunIn,
-  RunStepIn,
-  SourceIn,
-  WorkflowFieldIn,
-  WorkflowIn,
-  WouldIn,
-} from '@tade/web'
+import type { InboxRow, SourceStanding, TaskState } from '@tade/core'
+import type { IntakeIn, RunIn, RunStepIn, SourceIn, WouldIn } from '@tade/web'
 
 // What the away view is handed about the factory floor, built out of what the
 // window already holds.
@@ -121,8 +105,10 @@ function one(row: InboxRow, facts: IntakeFacts, body: IntakeBody | null): Intake
     run: row.tasks.map((task) => facts.efforts.get(task) ?? '').find((name) => name !== '') ?? '',
     at: row.at,
     // Nothing here offers approving: only a person at the machine approves a
-    // request (the window's Intake panel, `tade intake approve`), and the page
-    // says where one stands out of `because`.
+    // request (the window's Intake panel, `tade intake approve`). Where one
+    // stands is said out of `because` by another machine's window, whose Intake
+    // panel draws this row (`machine-there.ts`); a page only counts the
+    // waiting ones.
     title: facts.titles.get(row.item) ?? '',
     who: row.requester,
     url: row.url,
@@ -293,122 +279,4 @@ export function layersOf(tasks: readonly RunTask[]): Map<string, number> {
   }
   for (const task of tasks) walk(task.id, new Set())
   return depth
-}
-
-/**
- * One stored workflow as the window holds it: its draft, its published
- * versions, and what the validator and the dry run said.
- *
- * Named rather than taking `Template` plus four loose values, so what the
- * away view is handed about a workflow is one list a reviewer reads — and so
- * the caller cannot hand over a template it has not validated, which is the
- * mistake that would put a draft on a phone with no sign that publishing
- * would refuse it.
- */
-export interface WorkflowHeld {
-  name: string
-  builtIn: boolean
-  /** Published versions, newest first. */
-  versions: readonly number[]
-  /**
-   * The template whose steps are shown, or null where there is none to show.
-   *
-   * It is a draft or a published snapshot, and `shows` says which: the two
-   * are the same shape and completely different things, and a row that did
-   * not say which would make `v3` mean two things on one screen.
-   */
-  draft: Template | null
-  shows: 'draft' | 'published' | 'nothing'
-  /** The draft's content hash: the revision an edit echoes back. */
-  rev: string
-  problems: readonly string[]
-  warnings: readonly string[]
-  /** How many runs point at a published version of it. */
-  runs: number
-  /** Whether a draft of it could be saved from away at all. */
-  editable: boolean
-}
-
-/**
- * The workflows, field by field, with the form the designer walks.
- *
- * **The form is the window's own**: `workflowFields` is the one function that
- * says what a workflow's fields are, what each one means and which cannot be
- * changed, and it is asked here for the template and for every step — so the
- * page a phone draws and the page the window draws are the same form, and
- * neither can offer a field the validator would refuse.
- *
- * A template with no draft carries no steps and no form, which is the honest
- * answer: there is nothing to edit, and what is published is a snapshot
- * nothing may change.
- */
-export function workflowsIn(held: readonly WorkflowHeld[]): WorkflowIn[] {
-  return held.map((one) => {
-    const draft = one.draft
-    return {
-      name: one.name,
-      builtIn: one.builtIn,
-      versions: [...one.versions],
-      draft: one.shows === 'draft' ? (draft?.version ?? null) : null,
-      shows: one.shows,
-      rev: one.rev,
-      title: draft?.title ?? '',
-      about: draft?.about ?? '',
-      projectInput: draft?.project_input ?? '',
-      saidInput: draft?.said_input ?? '',
-      nameSuffix: draft?.name_suffix ?? '',
-      inputs: Object.entries(draft?.inputs ?? {}).map(([name, input]) => ({
-        name,
-        kind: input.kind,
-        required: input.required,
-        about: input.about,
-      })),
-      steps: (draft?.agents ?? []).map((step, at) => ({
-        name: step.name,
-        persona: step.persona ?? step.from_persona ?? '',
-        model: step.model ?? '',
-        done: typeof step.done === 'string' ? step.done : (step.done?.worktree ?? ''),
-        produces: step.produces ?? '',
-        leaves: step.leaves_checks,
-        touches: [...step.touches],
-        after: step.after.map((wait) => ({ agent: wait.agent, why: wait.why })),
-        prompt: step.prompt,
-        fields: draft === null ? [] : fieldsIn(workflowFields(draft, { kind: 'step', at })),
-      })),
-      fields: draft === null ? [] : fieldsIn(workflowFields(draft, { kind: 'template' })),
-      problems: [...one.problems],
-      warnings: [...one.warnings],
-      // The shape, out of the one function that works it out
-      // (`workflowPlaces`): the same preview the window's own page draws, so
-      // neither surface is a second layout of a different graph.
-      places: draft === null ? [] : placesIn(workflowPlaces(draft)),
-      runs: one.runs,
-      editable: one.editable,
-    }
-  })
-}
-
-/** One form's fields, with `undefined` spelled as the empty string the wire uses. */
-function fieldsIn(fields: readonly WorkflowField[]): WorkflowFieldIn[] {
-  return fields.map((field) => ({
-    id: field.id,
-    label: field.label,
-    value: field.value,
-    kind: field.kind,
-    options: [...(field.options ?? [])],
-    means: field.means ?? '',
-    off: field.off ?? '',
-  }))
-}
-
-/** The shape, with `-1` for *hangs off nothing* spelled as the wire spells it. */
-function placesIn(places: readonly WorkflowPlace[]): WorkflowIn['places'] {
-  return places.map((place) => ({
-    at: place.at,
-    name: place.name,
-    depth: place.depth,
-    parent: places[place.parent]?.name ?? '',
-    why: place.why.map((wait) => ({ on: wait.on, why: wait.why })),
-    circular: place.circular,
-  }))
 }

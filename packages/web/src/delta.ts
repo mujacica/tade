@@ -227,7 +227,9 @@ export function applyDelta(snapshot: Snapshot, delta: Delta): Snapshot {
     intake: merge(snapshot.intake, delta.set.intake, delta.del.intake, KEYED.intake),
     sources: merge(snapshot.sources, delta.set.sources, delta.del.sources, KEYED.sources),
     runs: merge(snapshot.runs, delta.set.runs, delta.del.runs, KEYED.runs),
-    workflows: merge(snapshot.workflows, delta.set.workflows, delta.del.workflows, KEYED.workflows),
+    // Always empty: an older Tade still sends its stored workflows, and nothing
+    // here reads them (`COLLECTIONS` in `protocol.ts`).
+    workflows: [],
     machines: delta.machines ?? snapshot.machines,
     // An older Tade's snapshot has no figures, which is none rather than missing.
     host: delta.host === undefined ? (snapshot.host ?? null) : delta.host,

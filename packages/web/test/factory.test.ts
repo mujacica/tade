@@ -1,16 +1,11 @@
 import { MATERIAL_LABEL } from '@tade/core'
 import { describe, expect, it } from 'vitest'
-import { intakeRow, rollup, runRow, sourceRow, workflowRow } from '../src/factory.ts'
+import { intakeRow, rollup, runRow, sourceRow } from '../src/factory.ts'
 import { OUTSIDE, outside } from '../src/fields.ts'
 import { BUDGET } from '../src/page.ts'
-import {
-  IntakeRowSchema,
-  RunRowSchema,
-  SourceRowSchema,
-  WorkflowRowSchema,
-} from '../src/protocol-factory.ts'
+import { IntakeRowSchema, RunRowSchema, SourceRowSchema } from '../src/protocol-factory.ts'
 import { snapshotOf } from '../src/snapshot.ts'
-import { input, intake, reach, run, OUTSIDE as SAID, source, workflow } from './fixtures.ts'
+import { input, intake, reach, run, OUTSIDE as SAID, source } from './fixtures.ts'
 
 // The factory floor, as a paired device reads it.
 //
@@ -219,37 +214,14 @@ describe('a run’s checks, as one answer', () => {
   })
 })
 
-describe('one workflow', () => {
-  it('parses, and carries the versions, the draft and the shape', () => {
-    const row = workflowRow(workflow(), BUDGET)
-    expect(WorkflowRowSchema.parse(row)).toEqual(row)
-    expect(row.versions).toEqual([3, 2, 1])
-    expect(row.published).toBe(3)
-    expect(row.draft).toBe(4)
-    expect(row.shows).toBe('draft')
-    expect(row.places[1]?.parent).toBe('reproduce')
-  })
-
-  it('carries the steps, the prompts and the form', () => {
-    const row = workflowRow(workflow(), BUDGET)
-    expect(row.name).toBe('reproduce-and-fix')
-    expect(row.runs).toBe(2)
-    expect(row.steps.length).toBeGreaterThan(0)
-    expect(row.title).not.toBeNull()
-    expect(JSON.stringify(row)).toContain('failing test')
-  })
-
-  it('carries what publishing would refuse', () => {
-    const bare = workflowRow(workflow({ problems: ['no title'] }), BUDGET)
-    expect(bare.problems).toEqual(['no title'])
-    expect(bare.warnings).toHaveLength(1)
-  })
-
-  it('sends a step’s prompt whole, like a request’s body', () => {
-    const long = `${'y'.repeat(12_000)}\nthe last line`
-    const one = workflow()
-    const row = workflowRow(workflow({ steps: [{ ...one.steps[0]!, prompt: long }] }), BUDGET)
-    expect(row.steps[0]?.prompt).toEqual({ words: long, more: false })
+describe('the stored workflows', () => {
+  it('are sent as none, under the key an older Tade refuses a snapshot without', () => {
+    // Nothing draws a stored workflow from away — no page, and no other
+    // machine's window — so none is built. The key stays, empty, because an
+    // older Tade's `readSnapshot` refuses a snapshot missing any collection.
+    const whole = snapshotOf(input({ reach: reach() }), NOW)
+    expect(whole.workflows).toEqual([])
+    expect(whole.pages.workflows).toEqual({ total: 0, omitted: 0, next: null, restarted: false })
   })
 })
 

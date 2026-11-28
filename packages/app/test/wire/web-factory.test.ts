@@ -19,22 +19,18 @@ import {
   factoryHeld,
   runsFromOf,
   titlesOf,
-  workflowsRead,
   wouldOf,
 } from '../../src/wire/web-factory.ts'
 
-// The window's own fold of the factory floor: the doors, the bodies and the
-// workflows.
+// The window's own fold of the factory floor: the doors and the bodies.
 //
-// Three things are worth asking of it, and each is a thing a surface would be
+// Two things are worth asking of it, and each is a thing a surface would be
 // silent about if the fold got it wrong:
 //
 // 1. **Is a door with no schedule said as unwatched**, rather than drawn as one
 //    waiting for a look that is never coming?
 // 2. **Is a body read once per request and once per edit**, so a request
 //    somebody rewrote is read again and one that has not moved is not?
-// 3. **Is a draft that will not parse said as a problem**, rather than as a
-//    workflow with nothing wrong with it?
 
 const offer = (over: Partial<WatchOffer> = {}): WatchOffer => ({
   id: 'intake.github',
@@ -354,86 +350,6 @@ describe('which request each run came from', () => {
   })
 })
 
-describe('the workflows, read off disk', () => {
-  const draft: Template = {
-    template: 'reproduce-and-fix',
-    version: 4,
-    title: 'Reproduce, then fix',
-    about: 'two steps',
-    project_input: 'repo',
-    said_input: 'about',
-    inputs: {
-      repo: { kind: 'project', required: true, about: '' },
-      about: { kind: 'text', required: true, about: '' },
-    },
-    agents: [
-      {
-        name: 'reproduce',
-        prompt: 'Write a failing test.',
-        touches: [],
-        after: [],
-        reads: [],
-        leaves_checks: 'red',
-      },
-    ],
-  }
-
-  async function homeWith(text: string | null): Promise<string> {
-    const home = await mkdtemp(join(tmpdir(), 'tade-workflows-'))
-    if (text !== null) {
-      const dirs = templateDirs(home)
-      await mkdir(dirs.drafts, { recursive: true })
-      await writeFile(join(dirs.drafts, 'reproduce-and-fix.yaml'), text, 'utf8')
-    }
-    return home
-  }
-
-  it('carries the draft, its hash, and what the validator said', async () => {
-    const home = await homeWith(draftYaml(draft))
-    const held = await workflowsRead(home, new Map([['reproduce-and-fix', 2]]))
-    const one = held.find((each) => each.name === 'reproduce-and-fix')
-    expect(one?.shows).toBe('draft')
-    expect(one?.draft?.version).toBe(4)
-    expect(one?.rev).toMatch(/^sha256:/)
-    expect(one?.runs).toBe(2)
-    // No route saves a draft from away, so none is offered for saving.
-    expect(one?.editable).toBe(false)
-  })
-
-  it('says a draft that will not parse as a problem, not as one with none', async () => {
-    // The failure this prevents: a broken file drawn as a workflow that would
-    // publish as it stands.
-    const home = await homeWith('this: [is not, a template')
-    const held = await workflowsRead(home, new Map())
-    const one = held.find((each) => each.name === 'reproduce-and-fix')
-    expect(one?.problems.length).toBeGreaterThan(0)
-    expect(one?.shows).toBe('nothing')
-    expect(one?.editable).toBe(false)
-  })
-
-  // What a phone showed under "Before it publishes" for both workflows Tade
-  // ships: `fix wants the persona implementer, which is not one here`. They
-  // were checked against no personas at all, and Tade ships the ones they name.
-  it('finds nothing wrong with a workflow Tade ships, in a home with nothing in it', async () => {
-    const held = await workflowsRead(await homeWith(null), new Map())
-    const shipped = held.filter((each) => each.builtIn)
-    expect(shipped.length).toBeGreaterThan(0)
-    for (const one of shipped) {
-      expect(one.shows, one.name).toBe('published')
-      expect(one.problems, one.name).toEqual([])
-    }
-  })
-
-  it('names a persona there is not, and says which there are and where one goes', async () => {
-    const naming = { ...draft, agents: [{ ...draft.agents[0], persona: 'wizard' }] }
-    const held = await workflowsRead(await homeWith(draftYaml(naming as Template)), new Map())
-    const said = held.find((each) => each.name === 'reproduce-and-fix')?.problems.join('\n')
-    expect(said).toContain('the reproduce step names the persona wizard')
-    expect(said).toContain('implementer')
-    expect(said).toContain('personas/active/wizard.md')
-  })
-})
-
 describe('the whole fold, as the away view takes it', () => {
   it('is empty and answers, with nothing handed over yet', () => {
     const floor = factoryHeld({
@@ -443,10 +359,8 @@ describe('the whole fold, as the away view takes it', () => {
       efforts: new Map(),
       would: new Map(),
       doors: doorsOf({ config: config(), watched: watchedIn([]), schedules: [], watches: null }),
-      workflows: [],
     })
     expect(floor.intake).toEqual([])
-    expect(floor.workflows).toEqual([])
     expect(floor.runFrom.size).toBe(0)
     // And the doors are there, which is the whole point: an empty inbox with
     // four rows saying why is not an empty screen.

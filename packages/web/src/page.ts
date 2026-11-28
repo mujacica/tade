@@ -40,8 +40,6 @@ export interface Budget {
   sources: number
   /** Runs of a workflow, newest first. */
   runs: number
-  /** Stored workflows. */
-  workflows: number
   /**
    * Code points of one piece of free text somebody wrote: a title, a note, a
    * reason, an account.
@@ -53,9 +51,9 @@ export interface Budget {
    */
   text: number
   /**
-   * Code points of one *long* piece of text: a request's own body, a
-   * workflow step's prompt, and the command an approval asks about. `WHOLE`
-   * too, framed as material on the page and never cut.
+   * Code points of one *long* piece of text: a request's own body and the
+   * command an approval asks about. `WHOLE` too, framed as material on the
+   * page and never cut.
    *
    * Whole costs the first snapshot and nothing after: a row that moved is
    * sent as the top-level fields that moved (`delta.ts`), so a body nobody
@@ -85,7 +83,7 @@ const WHOLE = Number.POSITIVE_INFINITY
  * `packages/web/scripts/measure.ts` measures what that costs.
  *
  * Every piece of text goes out whole too — a note, a title, a request's body,
- * a step's prompt, a command — and the page wraps it and scrolls a long one in
+ * a command — and the page wraps it and scrolls a long one in
  * its own box (`proseOf`). `chat` is the conversation's newest stretch, the
  * rest read back on scroll; `warnings` bounds the freshness that rides on
  * every frame, not anything somebody reads whole.
@@ -102,7 +100,6 @@ export const BUDGET: Budget = {
   intake: WHOLE,
   sources: WHOLE,
   runs: WHOLE,
-  workflows: WHOLE,
   text: WHOLE,
   material: WHOLE,
   warnings: 10,

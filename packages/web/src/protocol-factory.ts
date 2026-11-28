@@ -1,18 +1,11 @@
-import {
-  INBOX_STATES,
-  INPUT_KINDS,
-  INTAKE_MODES,
-  LEAVES_CHECKS,
-  LOOK_TROUBLES,
-  SOURCE_STATES,
-  TaskState,
-} from '@tade/core'
+import { INBOX_STATES, INTAKE_MODES, LOOK_TROUBLES, SOURCE_STATES, TaskState } from '@tade/core'
 import { z } from 'zod'
 import { SaidSchema } from './said.ts'
 
-// The four collections that make the away view a factory floor rather than a
-// list of agents: what has been handed to this machine, the doors it came
-// through, what a run of a workflow is doing, and the workflows themselves.
+// The collections that make the away view a factory floor rather than a list
+// of agents: what has been handed to this machine, the doors it came through,
+// and what a run of a workflow is doing. The stored workflows are no longer
+// among them — `protocol.ts` says why their collection stays, always empty.
 //
 // **A second file and not a longer `protocol.ts`**, for the reason that file
 // gives about itself: it is the allow-list somebody reads, and a reader who
@@ -79,30 +72,6 @@ export const WouldSchema = z.strictObject({
   warnings: z.array(z.string()),
 })
 export type Would = z.infer<typeof WouldSchema>
-
-/**
- * One step of a stored workflow's shape: its column, and what it hangs off.
- *
- * `workflowPlaces`' own answer, which is the **preview a template can
- * honestly give**: nobody has asked for a run, so there are no inputs, and a
- * dry run filled with invented values would say a run would happen somewhere
- * it would not. What a reader learns from the shape is how many steps, in what
- * order, with what waits — which is the question the shape answers.
- *
- * `circular` is named rather than drawn at some depth: a cycle has no column,
- * `templateProblems` is what refuses it, and this says which steps it is
- * about.
- */
-export const PlaceSchema = z.strictObject({
-  at: z.int().nonnegative(),
-  name: z.string(),
-  depth: z.int().nonnegative(),
-  /** The step it hangs off, by name, or null where it hangs off nothing. */
-  parent: z.string().nullable(),
-  why: z.array(z.strictObject({ on: z.string(), why: SaidSchema.nullable() })),
-  circular: z.boolean(),
-})
-export type Place = z.infer<typeof PlaceSchema>
 
 /** How many times carrying a request out may fail before Tade gives up. */
 export const IntakeStateSchema = z.enum(INBOX_STATES)
@@ -353,101 +322,3 @@ export const RunRowSchema = z.strictObject({
   usd: z.number().nullable(),
 })
 export type RunRow = z.infer<typeof RunRowSchema>
-
-/** One field of the designer's form, as `workflowFields` says it. */
-export const WorkflowFieldSchema = z.strictObject({
-  id: z.string(),
-  label: z.string(),
-  /** What it holds. **Authored free text**: the owner wrote every workflow. */
-  value: SaidSchema.nullable(),
-  kind: z.enum(['text', 'choice', 'check']),
-  options: z.array(z.string()),
-  /** Said under the one the keyboard is on, where the consequence is not in the name. */
-  means: z.string().nullable(),
-  /** Why it cannot be changed here, where it cannot. */
-  off: z.string().nullable(),
-})
-export type WorkflowField = z.infer<typeof WorkflowFieldSchema>
-
-/** One step of a stored workflow, as the list draws it. */
-export const WorkflowStepSchema = z.strictObject({
-  name: z.string(),
-  persona: z.string().nullable(),
-  model: z.string().nullable(),
-  done: z.string().nullable(),
-  produces: z.string().nullable(),
-  leaves: z.enum(LEAVES_CHECKS),
-  /** Repository-relative, the way the template spells them. */
-  touches: z.array(z.string()),
-  after: z.array(z.strictObject({ agent: z.string(), why: SaidSchema.nullable() })),
-  /** What its agent is told. **Authored free text**, and the longest string here. */
-  prompt: SaidSchema.nullable(),
-  /** The form for this step: the same fields the window's own page walks. */
-  fields: z.array(WorkflowFieldSchema),
-})
-export type WorkflowStep = z.infer<typeof WorkflowStepSchema>
-
-/**
- * One stored workflow: its published versions, its draft, and the form.
- *
- * **The designer is a list, a form and a dry run, and never a canvas**, which
- * is `templates-edit.ts`'s decision carried onto a phone rather than a new
- * one: a template has three to five steps with one shape, a canvas is for a
- * graph you do not already know, and positions are noise in every diff. On 360
- * pixels it is not even a choice.
- *
- * **A published version is a snapshot and never changes** — `versions` is the
- * list of them and `draft` is the one thing an edit can reach. A run points at
- * `name@version` for ever, so what is published here cannot move under a run
- * that is going.
- */
-export const WorkflowRowSchema = z.strictObject({
-  name: z.string(),
-  /** Whether Tade ships it, in which case its bytes are in Tade's own source. */
-  builtIn: z.boolean(),
-  /** Every published version, newest first. Empty for a draft nobody published. */
-  versions: z.array(z.int().nonnegative()),
-  /** The newest published version, or null for none. */
-  published: z.int().nonnegative().nullable(),
-  /** The draft's own version, which publishing refuses where it is behind. */
-  draft: z.int().nonnegative().nullable(),
-  /**
-   * Whether the steps below are a draft's, a published snapshot's, or absent.
-   *
-   * **Said rather than inferred from `draft`.** The two are the same shape and
-   * completely different things — one is a file nothing runs and the only
-   * thing an edit can reach, the other is what a run points at and never
-   * changes — and a row that did not say which would make `v3` mean two things
-   * on one screen.
-   */
-  shows: z.enum(['draft', 'published', 'nothing']),
-  /** The draft's content hash, which is also the revision an edit echoes back. */
-  rev: z.string().nullable(),
-  title: SaidSchema.nullable(),
-  about: SaidSchema.nullable(),
-  /** Which input names the repository, which becomes the sentence, which the suffix. */
-  projectInput: z.string().nullable(),
-  saidInput: z.string().nullable(),
-  nameSuffix: z.string().nullable(),
-  inputs: z.array(
-    z.strictObject({
-      name: z.string(),
-      kind: z.enum(INPUT_KINDS),
-      required: z.boolean(),
-      about: SaidSchema.nullable(),
-    }),
-  ),
-  steps: z.array(WorkflowStepSchema),
-  /** The form for the template itself, beside each step's own. */
-  fields: z.array(WorkflowFieldSchema),
-  /** What publishing would refuse, and what it would warn about. */
-  problems: z.array(z.string()),
-  warnings: z.array(z.string()),
-  /** The shape the steps resolve to: the columns, and what each one hangs off. */
-  places: z.array(PlaceSchema),
-  /** How many runs point at a published version of it. */
-  runs: z.int().nonnegative(),
-  /** Whether this device may save a field of its draft, and why not where it may not. */
-  editable: z.boolean(),
-})
-export type WorkflowRow = z.infer<typeof WorkflowRowSchema>

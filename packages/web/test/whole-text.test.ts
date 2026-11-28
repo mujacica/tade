@@ -14,12 +14,11 @@ import {
   reach,
   run,
   task,
-  workflow,
 } from './fixtures.ts'
 
 // **Every text a device reads goes out whole**: the person asked to read every
 // answer in full on a phone, so a note, a title, a reason, an account, a
-// request's body, a step's prompt and a command each cross as they were
+// request's body and a command each cross as they were
 // written, however long — and a beat that changed something else does not send
 // them again.
 
@@ -36,15 +35,12 @@ const TEXTS = {
   summary: long('SUMMARY'),
   plan: long('PLAN'),
   body: long('BODY'),
-  prompt: long('PROMPT'),
-  about: long('ABOUT'),
   stepWhy: long('STEP-WHY'),
   command: long('COMMAND'),
   project: long('PROJECT'),
 }
 
 function whole() {
-  const one = workflow()
   const ran = run()
   const waiting = blocked()
   return input({
@@ -65,12 +61,6 @@ function whole() {
             ? step
             : { ...step, waits: step.waits.map((wait) => ({ ...wait, why: TEXTS.stepWhy })) },
         ),
-      }),
-    ],
-    workflows: [
-      workflow({
-        about: TEXTS.about,
-        steps: one.steps.map((step) => ({ ...step, prompt: TEXTS.prompt })),
       }),
     ],
   })
