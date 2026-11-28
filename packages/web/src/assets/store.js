@@ -156,6 +156,20 @@ export function copiesBehind(store) {
   return behind
 }
 
+/**
+ * A machine frame taken, and whether the page must open its stream again.
+ *
+ * Only a stream opened again, whose address leaves a copy that fell behind out
+ * of what it holds (`streamPath`), is sent that copy whole: kept open, it stays
+ * frozen. So `reopen` is one more copy behind than before the frame — never a
+ * copy already behind falling further, which would reopen on every change.
+ */
+export function takeCopy(store, frame) {
+  const was = copiesBehind(store)
+  const refused = applyCopy(store, frame)
+  return { refused, reopen: copiesBehind(store) > was }
+}
+
 /** Every other machine's copy the page holds, by name, in the order they were first heard. */
 export function copiesOf(store) {
   return [...store.copies].map(([machine, copy]) => ({ machine, copy }))

@@ -54,13 +54,12 @@ import {
 } from './shell.js'
 import { shellBars } from './shell-bars.js'
 import {
-  applyCopy,
   applyDelta,
   applySnapshot,
   asOf,
-  copiesBehind,
   emptyStore,
   streamPath,
+  takeCopy,
   wantingIds,
 } from './store.js'
 import { offerFull, typing } from './switch.js'
@@ -449,11 +448,14 @@ function openStream() {
   source.addEventListener('delta', (event) => took(event, applyDelta))
   // Another machine of the person's, as this door holds it: only ever sent to their own device.
   source.addEventListener('machine', (event) => {
-    const was = copiesBehind(held.store)
-    took(event, applyCopy)
-    // A change its copy is not at: only a stream opened again, which leaves that copy
-    // out of what it says it holds, is sent it whole. Kept open, the copy stays frozen.
-    if (copiesBehind(held.store) <= was) return
+    let reopen = false
+    took(event, (store, frame) => {
+      const taken = takeCopy(store, frame)
+      reopen = taken.reopen
+      return taken.refused
+    })
+    // A copy that fell behind is sent whole only to a stream opened again (`takeCopy`).
+    if (!reopen) return
     source?.close()
     setTimeout(() => void again(), backoffAt(tries))
   })

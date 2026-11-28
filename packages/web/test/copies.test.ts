@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
   applyCopy,
@@ -6,6 +7,7 @@ import {
   emptyStore,
   rowsOf,
   streamPath,
+  takeCopy,
 } from '../src/assets/store.js'
 import { Copies, copiesHeldOf, copyOf } from '../src/copies.ts'
 import { applyDelta } from '../src/delta.ts'
@@ -165,6 +167,49 @@ describe('what the page holds of each, frame by frame', () => {
     expect(copiesBehind(store)).toBe(0)
     const ipax = copiesOf(store).find((one) => one.machine === 'ipax')
     expect(rowsOf(ipax?.copy ?? emptyStore(), 'tasks')).toEqual(copyOf(latest).tasks)
+  })
+
+  it('says to open the stream again once per copy that falls behind, and never for one already behind', () => {
+    const store = emptyStore()
+    const copies = new Copies()
+    for (const frame of wire(copies.beat([{ name: 'ipax', projection: snapshot() }]))) {
+      expect(takeCopy(store, frame)).toEqual({ refused: null, reopen: false })
+    }
+    const [level] = wire(
+      copies.beat([{ name: 'ipax', projection: snapshot({ rev: 13, title: 'one' }) }]),
+    )
+    expect(takeCopy(store, level)).toEqual({ refused: null, reopen: false })
+    const [missed] = wire(
+      copies.beat([{ name: 'ipax', projection: snapshot({ rev: 14, title: 'two' }) }]),
+    )
+    expect(takeCopy(store, { ...missed, from: 3 })).toEqual({ refused: null, reopen: true })
+    // Still behind for the next change too: reopening for it would reopen on every beat.
+    const [later] = wire(
+      copies.beat([{ name: 'ipax', projection: snapshot({ rev: 15, title: 'three' }) }]),
+    )
+    expect(takeCopy(store, later)).toEqual({ refused: null, reopen: false })
+    const opening = wire(copies.resumed(copiesHeldOf(streamPath(store))))
+    for (const frame of opening) {
+      expect(takeCopy(store, frame)).toEqual({ refused: null, reopen: false })
+    }
+    expect(copiesBehind(store)).toBe(0)
+    expect(takeCopy(store, { v: 99, machine: 'ipax', kind: 'gone' })).toEqual({
+      refused: expect.stringMatching(/version/),
+      reopen: false,
+    })
+  })
+
+  it('is what the machine listener on the page acts on, closing its stream and opening it again', () => {
+    // `boot.js` runs the page when imported, so the listener is read as text:
+    // the decision is `takeCopy`'s, and the listener only acts on it.
+    const boot = readFileSync(new URL('../src/assets/boot.js', import.meta.url), 'utf8')
+    const at = boot.indexOf("source.addEventListener('machine'")
+    const listener = boot.slice(at, boot.indexOf('source.addEventListener(', at + 1))
+    expect(at).toBeGreaterThan(-1)
+    expect(listener).toContain('takeCopy(store, frame)')
+    expect(listener).toMatch(
+      /if \(!reopen\) return\s+source\?\.close\(\)\s+setTimeout\(\(\) => void again\(\), backoffAt\(tries\)\)/,
+    )
   })
 
   it('lets go of a machine that is gone, and refuses a version it does not speak', () => {
