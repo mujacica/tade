@@ -330,7 +330,6 @@ export function intake(over: Partial<IntakeIn> = {}): IntakeIn {
     ],
     run: 'shop-1402',
     at: Date.parse('2026-10-08T10:00:00.000Z'),
-    approve: 'sentry/github-1402',
     locally: [{ act: 'refuse', why: 'saying no is answered at the machine' }],
     title: OUTSIDE.title,
     who: OUTSIDE.who,

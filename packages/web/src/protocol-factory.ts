@@ -214,18 +214,8 @@ export const IntakeRowSchema = z.strictObject({
   /** The run this request's work is, where a workflow made several tasks. */
   run: z.string().nullable(),
   at: z.string(),
-  // --- what a device may do about it
-  /**
-   * The parked task approving this would be asked about, or null.
-   *
-   * **An existing verb's target and not a new verb.** Approving from away is
-   * `intake` on that task (`verbs.ts`), which already re-asks the local grant
-   * and the source at the moment of the act. Carrying the task id is what lets
-   * the page offer the control it already has rather than needing a route of
-   * its own — and a row with none is a row with nothing to approve, which the
-   * page says instead of drawing a dead button.
-   */
-  approve: z.string().nullable(),
+  // --- what a device may do about it: nothing that approves it, which only a
+  // person at the machine does
   /** The acts that stay at this machine, each with its one clause. */
   locally: z.array(LocallySchema),
   // --- outside text

@@ -53,7 +53,6 @@ const REQUEST: IntakeIn = {
   ],
   run: '',
   at: Date.now() - 60_000,
-  approve: 'tade/webhook-load',
   locally: [],
   // Short, so the side's narrow column draws it whole.
   title: 'Dropped',

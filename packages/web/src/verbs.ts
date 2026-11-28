@@ -527,7 +527,7 @@ function onTaskOf(
  * what its task already said at the machine — so the text an agent acts on is
  * never a device's. Refused where it is running, for work that is queued (the
  * queue's own Start now is its door) and for work that came from outside until
- * it is approved (`intake`).
+ * a person at the machine approves it.
  */
 export const START: Verb = {
   name: 'start',

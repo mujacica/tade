@@ -80,39 +80,6 @@ describe('the requests, as the projection takes them', () => {
     expect(one?.locally).toBe(INTAKE_LOCALLY)
   })
 
-  it('names the parked task approving would be about, and nothing else', () => {
-    // An existing verb's target: `intake` on that task, which already re-asks
-    // the local grant and the source at the moment of the act.
-    const [one] = intakeIn([row()], facts())
-    expect(one?.approve).toBe('sentry/github-1402')
-  })
-
-  it('names none for a request nobody can approve', () => {
-    // A refusal is a final answer about this revision, a request nothing has
-    // been made for has nothing to approve, and work already picked up is not
-    // a proposal. The page says the reason out of `because` rather than
-    // drawing a control that can only be refused.
-    for (const state of ['refused', 'noticed', 'failure', 'started', 'accepted'] as const) {
-      expect(intakeIn([row({ state })], facts())[0]?.approve, state).toBe('')
-    }
-  })
-
-  it('names none where the work was approved under it, however the state reads', () => {
-    const picked = row({
-      work: [
-        {
-          task: 'sentry/github-1402',
-          parked: false,
-          started: true,
-          finished: false,
-          held: null,
-          state: 'working',
-        },
-      ],
-    })
-    expect(intakeIn([picked], facts())[0]?.approve).toBe('')
-  })
-
   it('points at the run its tasks name, where they name one', () => {
     const efforts = new Map([['sentry/github-1402', 'shop-1402']])
     expect(intakeIn([row()], facts({ efforts }))[0]?.run).toBe('shop-1402')

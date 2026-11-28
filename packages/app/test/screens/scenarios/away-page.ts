@@ -530,7 +530,6 @@ const INTAKE: IntakeIn[] = [
     ],
     run: 'github-1402',
     at: ago(34),
-    approve: 'search/github-1402',
     locally: [{ act: 'refuse', why: 'saying no is answered at the machine' }],
     title: 'Search returns nothing for quoted phrases',
     who: 'octocat',

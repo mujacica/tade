@@ -102,14 +102,6 @@ export interface IntakeIn {
   /** The effort its tasks name, where a workflow made several. `''` for none. */
   run: string
   at: number
-  /**
-   * The parked task approving this would be asked about, or `''`.
-   *
-   * The window's answer and not this file's: whether a task is parked, came
-   * from outside and is not finished is `ableOn`'s question, asked once, and a
-   * second reading of it here could offer what the verb refuses.
-   */
-  approve: string
   /** The acts that stay at this machine, each with its one clause. */
   locally: readonly Locally[]
   // --- outside text. Three fields, and each needs a grant.
@@ -314,7 +306,6 @@ export function intakeRow(one: IntakeIn, budget: Budget): IntakeRow {
     })),
     run: SOME(one.run),
     at: ISO(one.at),
-    approve: SOME(one.approve),
     locally: one.locally.map((act) => ({ act: act.act, why: act.why })),
     title: textOf(one.title, budget.text),
     who: textOf(one.who, budget.text),

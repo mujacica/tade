@@ -92,9 +92,9 @@ export interface ParkedBy {
  * and approving one is `parkTask(id, false)`. So a device that could lift any
  * park could approve a stranger's ticket into an agent on this machine, which
  * is *accept work from an outside source* by a longer route.
- * That act is an `answer`-tier one with two re-checks of its own — the grant
- * must still allow it, and **the source must still say what it said** — and it
- * is not built by any phase. Until it is, the verb does not reach it.
+ * Only a person at the machine approves one — the window's Intake panel or
+ * `tade intake approve`, which reads the grant again at the press — and no
+ * verb from away reaches it.
  *
  * Only ever the **lift**: adding a hold is always safe, and a device parking
  * one of these is a person saying *not this one yet*.

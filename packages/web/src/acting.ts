@@ -363,7 +363,7 @@ export class NotThere extends Error {
  *
  * The one refusal a verb can raise that the gate could not: the gate knows the
  * project and the origin, and this is about what the target **is** — work that
- * came from outside the machine, which a request from away may not approve
+ * came from outside the machine, which only a person at the machine approves
  * (`parked.ts`'s `NotYours`). `out_of_scope` and not a `404`, because the task
  * is one this device can see and the honest answer is that it may not do that
  * rather than that there is nothing there.

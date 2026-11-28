@@ -154,13 +154,9 @@ function one(row: InboxRow, facts: IntakeFacts, body: IntakeBody | null): Intake
     })),
     run: row.tasks.map((task) => facts.efforts.get(task) ?? '').find((name) => name !== '') ?? '',
     at: row.at,
-    // **The parked task, and nothing about permission.** Approving from away
-    // is the `intake` verb on this task, which re-asks the local grant and the
-    // source at the moment of the act; what this says is only that there is
-    // something to approve. A request whose work has all been picked up has
-    // none, and the page says so out of `because` rather than offering a
-    // control that would be refused.
-    approve: approvable(row),
+    // Nothing here offers approving: only a person at the machine approves a
+    // request (the window's Intake panel, `tade intake approve`), and the page
+    // says where one stands out of `because`.
     locally: INTAKE_LOCALLY,
     title: facts.titles.get(row.item) ?? '',
     who: row.requester,
@@ -169,20 +165,6 @@ function one(row: InboxRow, facts: IntakeFacts, body: IntakeBody | null): Intake
     materialProblem: body?.problem ?? (body === null ? 'nothing here has read it yet' : ''),
     would: facts.would.get(row.item) ?? null,
   }
-}
-
-/**
- * The one parked task approving this request would be asked about, or `''`.
- *
- * The first parked one, and not every one: `intake` is a verb about one task,
- * so a request whose template made three tasks is approved one at a time —
- * which is the honest shape rather than a control that silently means three
- * acts. A refused, noticed or given-up request has nothing to approve, and
- * that is `whyNotAct`'s answer, read here as an absence.
- */
-function approvable(row: InboxRow): string {
-  if (row.state !== 'proposed') return ''
-  return row.work.find((task) => task.parked && !task.finished)?.task ?? ''
 }
 
 /**

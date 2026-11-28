@@ -244,8 +244,8 @@ export function park(deps: ActingDeps, call: ParkCall, from: From): Promise<Outc
       }
       if (err instanceof NoTaskFile) throw new NotThere(err.message)
       // Work that came from outside this machine: picking it up again is
-      // approving somebody else's request, which is the `intake` verb and its
-      // two re-checks (`parked.ts`'s `NotYours`) rather than this one.
+      // approving somebody else's request, which only a person at the machine
+      // does (`parked.ts`'s `NotYours`), never a device.
       // `out_of_scope` and not a `404`, because the task is one this device
       // can see and the honest answer is that it may not do *that* from away.
       if (err instanceof NotYours) throw new OutOfScope(err.message)
@@ -413,7 +413,8 @@ export function queued(deps: ActingDeps, call: QueueCall, from: From): Promise<O
     }
     await deps.tade.changeQueued({ task: call.task, change: call.change, by }).catch((err) => {
       // Picking up work that came from outside this machine is approving
-      // somebody else's request: the `intake` verb's, as with `park`.
+      // somebody else's request, which only a person at the machine does, as
+      // with `park`.
       if (err instanceof NotYours) throw new OutOfScope(err.message)
       throw err
     })

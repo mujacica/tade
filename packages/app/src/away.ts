@@ -190,9 +190,9 @@ export function ableOn(task: AbleFacts): { can: Can[]; cannot: Cannot[] } {
 
   // Setting work aside is always safe; picking it up again is not, for work
   // that came from outside the machine — that is approving somebody else's
-  // request, which is the `intake` verb and its two re-checks (`parked.ts`'s
+  // request, which only a person at the machine does (`parked.ts`'s
   // `NotYours`). So the park control is offered in one direction only there,
-  // with the other verb named rather than a dead end.
+  // with the reason said rather than a dead end.
   if (task.parked && task.origin === 'intake') {
     no(
       'park',

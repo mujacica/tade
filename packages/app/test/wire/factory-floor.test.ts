@@ -18,23 +18,21 @@ import {
 } from './away-harness.ts'
 import { delivered } from './away-intake.ts'
 
-// A request from outside, all the way to a review, read and answered from a
-// phone.
+// A request from outside, all the way to a review, read from a phone.
 //
 // **Everything here is real but the browser.** A real git repository, a real
 // workbench writing real task files, the real delivery door a watch uses, the
 // real folds the window keeps, a real `node:http` listener, and the act made
 // with a real request. What that buys is the thing a per-function test cannot
 // say: that the chain holds — that the revision the projection put on a row is
-// the one the workbench compares against, that approving from a phone lifts
-// the park the delivery wrote, and that what a device is told about somebody
-// else's request is exactly what the grants allow.
+// the one the workbench compares against, and that what a device is told about
+// somebody else's request is exactly what the grants allow.
 //
 // The chain, in the order a person lives it:
 //
 //   a source hands something over  →  a proposal, parked
 //   a phone reads it, with its provenance and its words
-//   a phone approves it            →  the park lifts, and the queue has it
+//   approved at the machine, never from the phone (not driven here)
 //   the run, its checks, its review
 //
 // What it asserts hardest is what a surface is silent about when it is wrong:
@@ -170,7 +168,6 @@ describe('a request from outside, as a phone reads it', () => {
     expect(held.intake).toHaveLength(1)
     const row = held.intake[0]
     expect(row?.state).toBe('proposed')
-    expect(row?.approve).toBe(task)
     expect(parkedIn(one.home, task)).toBe(true)
 
     // The provenance: which source, whose handle, which key allowed it, which
