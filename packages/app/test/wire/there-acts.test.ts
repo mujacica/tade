@@ -32,6 +32,16 @@ const WORKING: FarAgent = {
   lane: 'running',
 }
 
+/** A file's text, or null in the moment a git restore has unlinked it. */
+function readIfThere(path: string): string | null {
+  try {
+    return readFileSync(path, 'utf8')
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
+    throw error
+  }
+}
+
 describe('a project on another machine, pressed as a project here', () => {
   let terminal: FakeTerminal
   let client: Workbench
@@ -320,9 +330,11 @@ describe('a project on another machine, pressed as a project here', () => {
     const go = wired.find('Discard ')
     const button = rows()[go.row]?.lastIndexOf('Discard') ?? -1
     wired.click(button + 1, go.row)
+    // git restore unlinks the file before it writes HEAD's copy, so a look
+    // between the two finds nothing: that is not yet, not a failure.
     await until(
       said('the change thrown away there'),
-      () => readFileSync(hook, 'utf8') === 'export const ring = 1\n',
+      () => readIfThere(hook) === 'export const ring = 1\n',
       20_000,
     )
     expect(far.diskAsked.at(-1)).toMatchObject({ what: 'discard', path: 'hook.ts' })
