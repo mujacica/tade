@@ -153,6 +153,13 @@ const SERVER = [
  * only then starts the TUI on it; one it could not make is said in the lane,
  * and Tade's plugin makes it instead.
  *
+ * That private server is asked three times, a second apart: two of OpenCode's
+ * standalone servers starting at once on an account's new database — this one
+ * and the `auth list` that `supervise` asks — sometimes end one of them before
+ * it is ready ("Standalone server exited before reporting readiness"; 2 in 15
+ * on a new account in OpenCode 2.4.1, none in 55 alone or 25 on a used one),
+ * and the TUI would then open blank on a session the plugin made too late.
+ *
  * The opening instruction arrives last on the first launch only
  * (`--tade-opening <text>`), and is handed to the plugin rather than to the
  * TUI's `--prompt`: the TUI sends a prompt with whatever model it has chosen
@@ -174,8 +181,14 @@ const LAUNCHER = [
   'if [ -n "$opening" ]; then TADE_OPENCODE_OPENING="$opening"; export TADE_OPENCODE_OPENING; fi',
   KEY_LINE,
   'if [ -f "$create" ]; then',
-  '  said="$(unset OPENCODE_CONFIG_CONTENT TADE_RUN_SOCKET TADE_OPENCODE_OPENING; "$bin" api session.create --standalone -d "$(cat "$create")" 2>&1)" ||',
-  '    printf "%s\\n" "Tade could not make this agent’s OpenCode session first, so its plugin will: $said" >&2',
+  '  tries=1',
+  '  until said="$(unset OPENCODE_CONFIG_CONTENT TADE_RUN_SOCKET TADE_OPENCODE_OPENING; "$bin" api session.create --standalone -d "$(cat "$create")" 2>&1)"; do',
+  '    if [ "$tries" -ge 3 ]; then',
+  '      printf "%s\\n" "Tade could not make this agent’s OpenCode session first, so its plugin will: $said" >&2',
+  '      break',
+  '    fi',
+  '    tries=$((tries + 1)); sleep 1',
+  '  done',
   'fi',
   'exec "$bin" --standalone "$@"',
 ].join('\n')

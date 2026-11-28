@@ -116,7 +116,10 @@ case "$1 $2" in
   "--version "*) cat "$here/version" 2>/dev/null || echo "opencode v2.4.1"; exit 0 ;;
   "auth list") cat "$here/auth.json" 2>/dev/null || echo "[]"; exit 0 ;;
   "auth logout") exit 0 ;;
-  "api session.create") [ -f "$here/refuse" ] && { echo "the database is locked" >&2; exit 1; }; exit 0 ;;
+  "api session.create")
+    [ -f "$here/refuse" ] && { echo "the database is locked" >&2; exit 1; }
+    [ -f "$here/refuse-once" ] && { rm "$here/refuse-once"; echo "Standalone server exited before reporting readiness" >&2; exit 1; }
+    exit 0 ;;
   "session export") [ -f "$here/sessions/$3.json" ] && { cat "$here/sessions/$3.json"; exit 0; }; echo "Session not found: $3" >&2; exit 1 ;;
   "session list") cat "$here/list.json" 2>/dev/null || echo "[]"; exit 0 ;;
   "session import") id=$(node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).info.id)' "$3"); cp "$3" "$here/sessions/$id.json"; exit 0 ;;
@@ -238,10 +241,29 @@ describe('the OpenCode adapter', () => {
         env: { ...process.env, ...launch.env },
       })
       expect(said.stderr).toContain('so its plugin will: the database is locked')
+      // Asked three times before the plugin is left to make it, and said once.
+      expect(stand.ran().filter((line) => line.startsWith('api session.create'))).toHaveLength(3)
+      expect(said.stderr.match(/could not make/g)).toHaveLength(1)
       const tui = stand.ran().at(-1)
       // Under approvals nothing is approved for it: Tade's plugin answers each one.
       expect(tui).toContain(`--standalone -s ${sessionIdFor('app/fix')} |`)
       expect(tui).toContain('opening= ')
+    })
+
+    it('asks again where OpenCode’s private server ended before it was ready, and opens the TUI on the session that made', async () => {
+      const stand = standIn()
+      writeFileSync(join(stand.dir, 'refuse-once'), '')
+      const one = adapter(stand.bin, { approvals: 'policy' })
+      const cwd = tmp('tade-opencode-cwd-')
+      const launch = one.launchSpec(spec(cwd, { prompt: '' }))
+      const said = await run(launch.command, launch.args, {
+        cwd,
+        env: { ...process.env, ...launch.env },
+      })
+      expect(said.stderr).not.toContain('could not make')
+      const ran = stand.ran()
+      expect(ran.filter((line) => line.startsWith('api session.create'))).toHaveLength(2)
+      expect(ran.at(-1)).toContain(`--standalone -s ${sessionIdFor('app/fix')} |`)
     })
 
     it('hands the run Tade’s plugin, tool server and instructions, and the account’s folders only to OpenCode', () => {
