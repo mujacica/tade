@@ -42,7 +42,7 @@ import {
   webServer,
   withoutCredentials,
 } from '@tade/web'
-import { lastUpdates } from '@tade/workbench/programs'
+import { keptHere, lastUpdates } from '@tade/workbench/programs'
 import { awayCollections, chatLines } from '../away.ts'
 import { activityIn } from '../away-activity.ts'
 import type { Frame } from '../frame.ts'
@@ -183,7 +183,7 @@ export class Away implements Subject {
     this.presences = new Presences(wire, (said) => deps.news(said))
     this.health = new PublicHealth({
       look: () => wire.opts.certificate ?? null,
-      newer: async () => (await lastUpdates(wire.opts.home))?.tade.newer ?? null,
+      newer: async () => keptHere(await lastUpdates(wire.opts.home))?.tade.newer ?? null,
       news: (said) => deps.news(said),
       draw: () => wire.draw(),
       now: () => wire.now(),

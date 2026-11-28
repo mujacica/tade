@@ -755,3 +755,29 @@ export async function lastUpdates(home: string): Promise<UpdateLook | null> {
     return null
   }
 }
+
+/**
+ * The kept answer, only where it was about the Tade running now: the commit it
+ * started on for a checkout, its version for an install — or null, the same as
+ * nobody having asked. A box moved by `git pull` and restarted still holds the
+ * answer its old commit got, which is no claim about what runs here, so it
+ * must not say *this Tade is out of date* until the next check asks again.
+ */
+export function keptHere(
+  kept: UpdateLook | null,
+  running: { version: string; checkout: CheckoutRunning | null } = {
+    version: runningVersion(),
+    checkout: runningCheckout(),
+  },
+): UpdateLook | null {
+  if (kept === null) return null
+  const { tade } = kept
+  const same =
+    running.checkout === null
+      ? tade.from === 'install' && tade.version === running.version
+      : tade.from === 'checkout' &&
+        tade.commit !== null &&
+        tade.commit.length > 0 &&
+        running.checkout.commit.startsWith(tade.commit)
+  return same ? kept : null
+}

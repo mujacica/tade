@@ -31,7 +31,7 @@ import {
   systemdHere,
   unattendedHere,
 } from '@tade/workbench/machine'
-import { lastUpdates, lookAtTade, runningVersion } from '@tade/workbench/programs'
+import { keptHere, lastUpdates, lookAtTade, runningVersion } from '@tade/workbench/programs'
 import { openedAs, startsAs } from '@tade/workbench/upgrade'
 import type { Command } from 'commander'
 import { Exit, type Io } from '../io.ts'
@@ -132,7 +132,7 @@ export function registerHost(program: Command, io: Io, setExit: (code: number) =
         },
         adminOpen: () => tcpAnswers(CADDY_ADMIN_DEFAULT.host, CADDY_ADMIN_DEFAULT.port),
         newer: async () => {
-          const kept = await lastUpdates(tadeHome())
+          const kept = keptHere(await lastUpdates(tadeHome()))
           return kept === null ? null : { newer: kept.tade.newer }
         },
         now: Date.now(),

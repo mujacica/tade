@@ -2,7 +2,13 @@ import { mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { lastUpdates, rememberUpdates, UPDATES_FILE, type UpdateLook } from '../src/programs.ts'
+import {
+  keptHere,
+  lastUpdates,
+  rememberUpdates,
+  UPDATES_FILE,
+  type UpdateLook,
+} from '../src/programs.ts'
 
 // The last answer about what is current, kept in Tade's home so a window that
 // opens knows what the last one found without asking the network again.
@@ -53,5 +59,51 @@ describe('the last answer about what is current', () => {
     expect(await lastUpdates(at)).toBeNull()
     writeFileSync(join(at, UPDATES_FILE), JSON.stringify({ at: 1, asked: true, programs: [] }))
     expect(await lastUpdates(at)).toBeNull()
+  })
+})
+
+// The kept answer is about the Tade that asked. A box moved by `git pull` and
+// restarted runs another commit, and the old answer's *newer* is no claim about
+// it: read as one, the public listener told the person this Tade was out of
+// date while it ran the very commit the remote was on.
+describe('the kept answer, only where it is about the Tade running now', () => {
+  const checkout = (commit: string) => ({
+    version: '0.1.0',
+    checkout: { root: '/src/tade', commit },
+  })
+
+  it('stands for the commit that asked', () => {
+    const kept = look(true)
+    expect(keptHere(kept, checkout(`f8d73e1${'0'.repeat(33)}`))).toBe(kept)
+  })
+
+  it('is nobody having asked once the checkout runs another commit', () => {
+    expect(keptHere(look(true), checkout(`1a2b3c4${'0'.repeat(33)}`))).toBeNull()
+  })
+
+  it('stands for nothing when it could not say which commit asked', () => {
+    const kept = look(true)
+    expect(
+      keptHere({ ...kept, tade: { ...kept.tade, commit: null } }, checkout('f8d73e1')),
+    ).toBeNull()
+    expect(
+      keptHere({ ...kept, tade: { ...kept.tade, commit: '' } }, checkout('f8d73e1')),
+    ).toBeNull()
+  })
+
+  it('is about an install only at the version that asked, and never about a checkout', () => {
+    const kept = look(true)
+    const installed: UpdateLook = {
+      ...kept,
+      tade: { ...kept.tade, from: 'install', commit: null, newer: '0.2.0 is out' },
+    }
+    expect(keptHere(installed, { version: '0.1.0', checkout: null })).toBe(installed)
+    expect(keptHere(installed, { version: '0.2.0', checkout: null })).toBeNull()
+    expect(keptHere(installed, checkout('f8d73e1'))).toBeNull()
+    expect(keptHere(kept, { version: '0.1.0', checkout: null })).toBeNull()
+  })
+
+  it('reads nothing kept as nothing', () => {
+    expect(keptHere(null, checkout('f8d73e1'))).toBeNull()
   })
 })
