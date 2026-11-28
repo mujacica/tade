@@ -75,6 +75,17 @@ describe('quitting', () => {
     }
   })
 
+  it('still closes the workbench when the closes before it hang on nothing holding the process open', async () => {
+    const ran = await run('idle', () => false)
+    await ran.ended
+    // Ended by Node with 13 instead, when the deadline held nothing open: the
+    // await of it unsettled, and the workbench and the home's lock never closed.
+    expect({ code: ran.code, said: ran.said }).toEqual({
+      code: 0,
+      said: ['let go', 'late the orchestrator,the reporter'],
+    })
+  })
+
   it('closes on the first signal and ends at once on the second', async () => {
     const ran = await run('signals', (said) => said.includes('ready'))
     ran.signal('SIGINT')

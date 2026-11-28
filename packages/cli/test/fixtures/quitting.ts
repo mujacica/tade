@@ -8,6 +8,7 @@ import { closeAll, endSoon, hangingUp, onSignals } from '../../src/quitting.ts'
 // from outside: the only place "the process ended" can be seen.
 //
 //   node quitting.ts hung      every close hangs, and a child holds the loop open
+//   node quitting.ts idle      the first closes hang on nothing that holds the loop open
 //   node quitting.ts signals   closing never finishes; the second signal must end it
 //   node quitting.ts hangup <log> <folder>
 //                              in a terminal, drawing, until the terminal closes
@@ -27,6 +28,18 @@ if (process.argv[2] === 'hung') {
   })
   say(`late ${late.map((one) => one.name).join(',')}`)
   endSoon()
+}
+
+if (process.argv[2] === 'idle') {
+  // A close awaiting a promise nothing holds open — an unref'd child's answer —
+  // leaves the deadline as the one thing between the loop draining and the
+  // workbench, which is still closed after it.
+  const late = await closeAll({
+    together: [{ name: 'the orchestrator', close: never }],
+    last: { name: 'the workbench', close: () => say('let go') },
+    meanwhile: [{ name: 'the reporter', close: never }],
+  })
+  say(`late ${late.map((one) => one.name).join(',')}`)
 }
 
 if (process.argv[2] === 'signals') {

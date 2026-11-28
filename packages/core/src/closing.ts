@@ -38,9 +38,12 @@ export async function closeBy(
   const unclosed = new Map<Closing, Unclosed>()
   let timer: ReturnType<typeof setTimeout> | undefined
   const out = new Promise<'late'>((done) => {
+    // Held open, never unref'd: a close may await a promise nothing else holds
+    // open (an unref'd child's answer), and with the deadline unref'd too the
+    // loop drains, Node ends with 13 on the await it left unsettled, and
+    // whatever was to close after this never does. It is cleared below the
+    // moment everything has closed, so it keeps nothing open past `by`.
     timer = setTimeout(() => done('late'), Math.max(0, by - now()))
-    // The deadline is not something to stay open for.
-    timer.unref?.()
   })
   try {
     await Promise.all(
