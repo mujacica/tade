@@ -35,7 +35,7 @@ const PULL = 16
  */
 export function panelOn(host, parts) {
   const panel = el('aside', {
-    class: 'fv-panel',
+    class: 'fv-panel ui-panel',
     attrs: { id: 'fv-panel', 'aria-label': 'Commands' },
   })
   panel.hidden = true
@@ -53,7 +53,7 @@ export function panelOn(host, parts) {
     },
   })
   into(handle, el('span', { class: 'fv-grip', attrs: { 'aria-hidden': 'true' } }))
-  const toast = el('p', { class: 'fv-toast', attrs: { 'aria-hidden': 'true' } })
+  const toast = el('p', { class: 'fv-toast ui-panel', attrs: { 'aria-hidden': 'true' } })
   into(host, panel, handle, toast)
 
   let toastTimer = 0

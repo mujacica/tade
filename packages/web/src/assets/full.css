@@ -121,9 +121,8 @@ body.fv {
   overflow-y: auto;
   /* Its own scroll: the end of the panel is never the window moving under it. */
   overscroll-behavior: contain;
-  border: var(--border);
+  /* The ground and hairline are the panel's (`ui-panel`); only the corner is wider. */
   border-radius: var(--r3);
-  background: var(--panel);
   box-shadow: var(--lift);
 }
 
@@ -183,9 +182,8 @@ body.fv {
   width: fit-content;
   max-width: 36rem;
   padding: var(--s1) var(--s3);
-  border: var(--border);
-  border-radius: var(--r2);
-  background: var(--panel);
+  /* A panel (`ui-panel`) whose long words wrap rather than clip. */
+  overflow: visible;
   color: var(--bright);
   font-size: var(--step--1);
   overflow-wrap: anywhere;
@@ -207,9 +205,8 @@ body.fv {
   display: flex;
   gap: var(--s1);
   padding: var(--s1);
-  border: var(--border);
-  border-radius: var(--r2);
-  background: var(--panel);
+  /* A panel (`ui-panel`) that does not clip its buttons' focus rings. */
+  overflow: visible;
 }
 
 .fv-select[hidden] {

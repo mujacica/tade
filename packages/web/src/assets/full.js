@@ -80,7 +80,7 @@ function agentAsked() {
 const copy = el('button', { class: 'fv-tap', text: 'Copy', attrs: { type: 'button' } })
 const done = el('button', { class: 'fv-tap', text: 'Done', attrs: { type: 'button' } })
 const choosing = el('div', {
-  class: 'fv-select',
+  class: 'fv-select ui-panel',
   attrs: { role: 'group', 'aria-label': 'Selection' },
 })
 into(choosing, copy, done)
