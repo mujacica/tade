@@ -64,8 +64,8 @@ export interface FindingThere {
   probability: number
   file: string
   stillThere: boolean
-  /** What the agent said about it, where it accounted for it. */
-  account: { did: 'fixed' | 'not real'; said: string | null } | null
+  /** Which way its agent answered, where it accounted for it: never the agent's sentence, which does not cross (`snapshot.ts`). */
+  account: { did: 'fixed' | 'not real' } | null
   /** What somebody there decided about it. */
   verdict: 'confirmed' | 'false positive' | null
 }
@@ -436,8 +436,7 @@ function findingsIn(
     const key = text(row.key, 200)
     const probability = numberIn(row, 'probability')
     if (key === '' || probability === null) return []
-    const account = objectIn(row.account)
-    const did = stringIn(account, 'did')
+    const did = stringIn(objectIn(row.account), 'did')
     const was = stringIn(objectIn(row.verdict), 'was')
     return [
       {
@@ -449,10 +448,7 @@ function findingsIn(
         probability: Math.min(1, probability),
         file: text(row.file, 400),
         stillThere: row.stillThere === true,
-        account:
-          did === 'fixed' || did === 'not real'
-            ? { did, said: saidIn(account?.said, SAID_MOST) }
-            : null,
+        account: did === 'fixed' || did === 'not real' ? { did } : null,
         verdict: was === 'confirmed' || was === 'false positive' ? was : null,
       },
     ]

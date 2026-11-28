@@ -41,7 +41,7 @@ const vpsFindings: FindingThere[] = [
     probability: 0.71,
     file: 'packages/extensions/intake/src/slack.ts',
     stillThere: true,
-    account: { did: 'not real', said: 'the catch rethrows after logging' },
+    account: { did: 'not real' },
     verdict: null,
   },
   {
@@ -53,7 +53,7 @@ const vpsFindings: FindingThere[] = [
     probability: 0.64,
     file: 'packages/extensions/intake/src/linear.ts',
     stillThere: false,
-    account: { did: 'fixed', said: null },
+    account: { did: 'fixed' },
     verdict: 'confirmed',
   },
   {
@@ -65,7 +65,7 @@ const vpsFindings: FindingThere[] = [
     probability: 0.52,
     file: 'test/fixtures/linear.json',
     stillThere: true,
-    account: { did: 'not real', said: 'a fixture token, revoked' },
+    account: { did: 'not real' },
     verdict: 'false positive',
   },
 ]

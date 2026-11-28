@@ -70,11 +70,7 @@ function projection(): Snapshot {
         file: `src/a.ts${ESCAPES}`,
         stillThere: true,
         accounted: true,
-        account: {
-          did: 'not real',
-          said: { words: `a fixture ${ESCAPES}`, more: false },
-          at: THERE(0),
-        },
+        account: { did: 'not real', at: THERE(0) },
         verdict: { was: 'confirmed', at: THERE(0) },
       },
       { key: '', probability: 0.5 },
@@ -192,7 +188,7 @@ describe('everything else another machine says', () => {
     said: null,
   })
 
-  it('reads its findings with what its agents said and what somebody decided, and counts what it held back', () => {
+  it('reads its findings with which way its agents answered and what somebody decided, and counts what it held back', () => {
     expect(detail.findings).toHaveLength(1)
     expect(detail.findings[0]).toMatchObject({
       key: 'k1',
@@ -202,6 +198,7 @@ describe('everything else another machine says', () => {
       account: { did: 'not real' },
       verdict: 'confirmed',
     })
+    expect(detail.findings[0]?.account).toEqual({ did: 'not real' })
     expect(detail.findingsMore).toBe(3)
   })
 
