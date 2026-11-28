@@ -10,6 +10,7 @@ import {
 } from '@tade/core'
 import type { Workbench } from '@tade/workbench'
 import { aboutRoot } from './away-lifecycle.ts'
+import { SCHEDULE_LINES, ScheduleFold } from './schedule-fold.ts'
 
 // The whole-history lists the window keeps, read once when it opens — and
 // never on the way to its first frame.
@@ -24,6 +25,12 @@ import { aboutRoot } from './away-lifecycle.ts'
 // turn of the event loop, so a key or a frame is answered between any two of
 // them, and the first look at status waits on them rather than the first
 // frame (`Live.start`).
+//
+// What every schedule did is folded as it is read, a page a turn, and never
+// held as a list (`ScheduleFold` keeps the newest few looks of each). It was
+// one query too: on 28 Nov the Mac's 278,648 schedule lines held 953 MB of the
+// window's heap and blocked it for 22 s, and ipax's 7.87M looks ran Node out of
+// heap at every start. Paged, the same read peaked at 43 MB, 184 ms a page.
 
 /** How much of the journal to keep for working out what recently moved. */
 export const JOURNAL = 500
@@ -94,6 +101,14 @@ export const INBOX_READS = [
 const INBOX: ReadonlySet<string> = new Set(INBOX_READS)
 const QUEUED: ReadonlySet<string> = new Set(QUEUE_READS)
 
+/** The queue's lines that are a schedule's, folded as they are read rather than kept. */
+const SCHEDULED = QUEUE_READS.filter((type) => SCHEDULE_LINES.includes(type))
+/** The rest of the queue's lines, kept whole. */
+const UNSCHEDULED = QUEUE_READS.filter((type) => !SCHEDULE_LINES.includes(type))
+
+/** How many schedule lines one turn of the event loop reads. */
+export const SCHEDULE_PAGE = 500
+
 /** The inbox's lines out of the queue's and finishing's, in the journal's order: `run_started` is in both. */
 function inboxOf(queue: readonly TadeEvent[], told: readonly TadeEvent[]): TadeEvent[] {
   const lines = [...queue, ...told.filter((event) => !QUEUED.has(event.type))]
@@ -120,7 +135,10 @@ export interface Histories {
   usage: TadeEvent[]
   told: TadeEvent[]
   runs: TadeEvent[]
+  /** Every line the queue reads (`QUEUE_READS`) but a schedule's, which `schedules` folded. */
   queue: TadeEvent[]
+  /** What every schedule did (`SCHEDULE_LINES`), folded as it was read and never held as a list. */
+  schedules: ScheduleFold
   /** Every line that wrote where a project lives: a project closed last month can still be opened again. */
   roots: TadeEvent[]
   /** Every line the inbox folds (`INBOX_READS`), the same events as `queue` and `told` hold. */
@@ -145,7 +163,9 @@ const aTurn = () => new Promise<void>((resolve) => setImmediate(resolve))
  * sentence in `failed`: the window opening is never what a journal that could
  * not be read stops, and never what it stops in silence either.
  */
-export async function readHistories(client: Pick<Workbench, 'events'>): Promise<Histories> {
+export async function readHistories(
+  client: Pick<Workbench, 'events' | 'eventPages'>,
+): Promise<Histories> {
   const failed: string[] = []
   const read = async (what: string, filter: Parameters<Workbench['events']>[0]) => {
     await aTurn()
@@ -165,7 +185,8 @@ export async function readHistories(client: Pick<Workbench, 'events'>): Promise<
   const usage = cut(await read('what was spent', { types: ['usage'] }))
   const told = cut(await read('which tasks finished', { types: [...TOLD_READS] }))
   const runs = cut(await read('how long agents ran', { types: [...RUNTIME_READS] }))
-  const queue = cut(await read('what the queue decided', { types: [...QUEUE_READS] }))
+  const queue = cut(await read('what the queue decided', { types: UNSCHEDULED }))
+  const { schedules, found, folded } = await foldSchedules(client, upTo, failed)
   const roots = cut(await read('where projects live', { types: ['config_changed'] })).filter(
     aboutRoot,
   )
@@ -176,6 +197,7 @@ export async function readHistories(client: Pick<Workbench, 'events'>): Promise<
   const newest = Math.max(
     0,
     ...[usage, told, runs, queue, roots, overrides].map((one) => one.at(-1)?.seq ?? 0),
+    folded,
   )
   return {
     recent,
@@ -183,10 +205,46 @@ export async function readHistories(client: Pick<Workbench, 'events'>): Promise<
     told,
     runs,
     queue,
+    schedules,
     roots,
-    inbox: inboxOf(queue, told),
+    inbox: inboxOf([...queue, ...found], told),
     overrides,
     upTo: Number.isFinite(upTo) ? upTo : newest,
     failed,
+  }
+}
+
+/**
+ * Fold every schedule line up to `upTo`, a page a turn, keeping the findings
+ * apart for the inbox. A read that fails part way is an empty fold and a
+ * sentence, as a list that could not be read is: half a fold could hold a
+ * watch's cursor from a week ago as where its next look starts.
+ */
+async function foldSchedules(
+  client: Pick<Workbench, 'eventPages'>,
+  upTo: number,
+  failed: string[],
+): Promise<{ schedules: ScheduleFold; found: TadeEvent[]; folded: number }> {
+  const schedules = new ScheduleFold()
+  const found: TadeEvent[] = []
+  let folded = 0
+  try {
+    await aTurn()
+    pages: for await (const page of client.eventPages({ types: SCHEDULED }, SCHEDULE_PAGE)) {
+      for (const event of page) {
+        if (event.seq > upTo) break pages
+        schedules.add(event)
+        folded = event.seq
+        if (event.type === 'watch_found') found.push(event)
+      }
+      await aTurn()
+    }
+    return { schedules, found, folded }
+  } catch (err) {
+    const why = err instanceof Error ? err.message : String(err)
+    failed.push(
+      `could not read what the schedules did from the journal, so the window goes without it: ${why}`,
+    )
+    return { schedules: new ScheduleFold(), found: [], folded: 0 }
   }
 }

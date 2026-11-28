@@ -2653,6 +2653,11 @@ export class Workbench {
     return this.log.read(filter)
   }
 
+  /** What `events` answers, oldest first, a page at a time (`EventLog.pages`). */
+  eventPages(filter: EventFilter = {}, size?: number): AsyncIterable<TadeEvent[]> {
+    return this.log.pages(filter, size)
+  }
+
   subscribe(handler: (event: TadeEvent) => void, filter: EventFilter = {}): Unsubscribe {
     return this.log.subscribe(handler, filter)
   }

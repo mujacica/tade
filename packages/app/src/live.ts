@@ -275,7 +275,7 @@ export class Live {
   /** What the queue reads: removals, runs and their ends, failures, every choice about queued work. */
   private readonly queueEvents: TadeEvent[] = []
   /** What each schedule and watch has done, kept as a tally and its newest (`schedule-fold.ts`). */
-  private readonly schedules = new ScheduleFold()
+  private schedules = new ScheduleFold()
   /** Every line that wrote where a project lives, from the whole journal: what reopening reads. */
   private roots: TadeEvent[] = []
   /** Every line the inbox folds, from the whole journal: a request outlives the last 500 lines. */
@@ -368,9 +368,10 @@ export class Live {
       this.runtime.add(event)
       this.began.add(event)
     }
+    // Folded as it was read, before anything heard meanwhile is counted into it.
+    this.schedules = read.schedules
     for (const event of read.queue) {
-      if (SCHEDULE_LINES.includes(event.type)) this.schedules.add(event)
-      else this.queueEvents.push(event)
+      this.queueEvents.push(event)
       if (event.type === 'run_started' && event.task) this.started.add(event.task)
     }
     this.roots = read.roots

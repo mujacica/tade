@@ -285,6 +285,35 @@ export class EventLog {
     return readMatching(this.path, filter)
   }
 
+  /**
+   * What `read` answers, oldest first, at most `size` events at a time and
+   * whatever the filter's `limit` says: for a history too long to hold whole,
+   * folded a page at a time by a reader that keeps less than it reads. Paged
+   * by `seq` in the index, and in one pass over the file without one.
+   */
+  async *pages(filter: EventFilter = {}, size = 500): AsyncGenerator<TadeEvent[]> {
+    const index = this.index
+    if (index) {
+      let since = filter.since
+      for (;;) {
+        const page = index.page({ ...filter, since }, size)
+        if (page.length > 0) yield page
+        const last = page.at(-1)
+        if (last === undefined || page.length < size) return
+        since = last.seq
+      }
+    }
+    let page: TadeEvent[] = []
+    for await (const e of iterate(this.path)) {
+      if (e === null || !matchesFilter(e, filter)) continue
+      page.push(e)
+      if (page.length < size) continue
+      yield page
+      page = []
+    }
+    if (page.length > 0) yield page
+  }
+
   async close(): Promise<void> {
     // Before the drain, not after: an append that arrives while the queue is
     // being emptied must be refused rather than joining the queue behind the

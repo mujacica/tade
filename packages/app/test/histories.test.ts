@@ -1,6 +1,8 @@
 import { matchesFilter, type TadeEvent } from '@tade/core'
 import { describe, expect, it } from 'vitest'
-import { readHistories } from '../src/histories.ts'
+import { readHistories, SCHEDULE_PAGE } from '../src/histories.ts'
+import type { ScheduleFold } from '../src/schedule-fold.ts'
+import { KEPT } from '../src/schedule-fold.ts'
 
 // The whole-history lists the window reads once it is up. What they are held
 // to: every list is cut at the moment the tail was read, so a line appended
@@ -39,8 +41,32 @@ function journal(
       then(filter)
       return filter.limit ? matched.slice(-filter.limit) : matched
     },
+    // Like `EventLog.pages`: oldest first, `size` at a time, the next page
+    // matched at the moment it is asked for.
+    eventPages: async function* (filter: Filter = {}, size = SCHEDULE_PAGE) {
+      let since = 0
+      for (;;) {
+        if (fail(filter)) throw new Error('database disk image is malformed')
+        const page = lines
+          .filter((one) => one.seq > since && matchesFilter(one, filter as never))
+          .slice(0, size)
+        then(filter)
+        if (page.length === 0) return
+        yield page
+        since = page.at(-1)?.seq ?? since
+      }
+    },
   }
 }
+
+/** A watch's quiet look, as a watch writes one every few minutes, marked with its `seq` as `left`. */
+const look = (seq: number, detail: Record<string, unknown> = {}): TadeEvent => ({
+  ...event(seq, 'watch_checked', null),
+  detail: { schedule: 'review-branch-checks', found: 0, left: seq, ...detail },
+})
+
+const looksOf = (read: { schedules: ScheduleFold }) =>
+  read.schedules.watchedOf('review-branch-checks').looks.map((one) => one.left)
 
 describe('reading the journal once the window is up', () => {
   it('cuts every list at the tail, so a line appended meanwhile is not counted here', async () => {
@@ -111,5 +137,63 @@ describe('reading the journal once the window is up', () => {
     expect(read.usage.map((one) => one.seq)).toEqual([1])
     expect(read.upTo).toBe(5)
     expect(read.failed[0]).toContain('what happened lately')
+  })
+
+  it('folds what every schedule did as it reads it, a page at a time, and keeps none of it as a list', async () => {
+    // The first look says where the next starts; every one after says it stayed there.
+    const looks = Array.from({ length: SCHEDULE_PAGE * 3 + 7 }, (_, i) =>
+      look(i + 2, i === 0 ? { since: 'abc123' } : { sinceSame: true }),
+    )
+    const lines = [event(1, 'queue_held'), ...looks, event(looks.length + 2, 'queue_changed')]
+    let pages = 0
+    const client = journal(lines, undefined, (filter) => {
+      if (filter.types?.includes('watch_checked')) pages++
+    })
+    const read = await readHistories(client as never)
+    // Nothing a schedule wrote is in the queue's list: it went into the fold.
+    expect(read.queue.map((one) => one.type)).toEqual(['queue_held', 'queue_changed'])
+    expect(pages).toBeGreaterThanOrEqual(4)
+    // The fold's newest looks, newest first, and the cursor from a page long gone.
+    const newest = looks.length + 1
+    expect(looksOf(read)).toEqual(Array.from({ length: KEPT }, (_, i) => newest - i))
+    expect(read.schedules.watchedOf('review-branch-checks').since).toBe('abc123')
+    expect(read.failed).toEqual([])
+  })
+
+  it('folds no schedule line written after the tail, which the subscription counts', async () => {
+    const lines = [look(1), event(2, 'queue_held')]
+    const client = journal(lines, undefined, (filter) => {
+      if (filter.limit !== undefined) lines.push(look(3))
+    })
+    const read = await readHistories(client as never)
+    expect(read.upTo).toBe(2)
+    expect(looksOf(read)).toEqual([1])
+  })
+
+  it('hands a finding to the inbox out of the fold, in the journal’s order', async () => {
+    const found: TadeEvent = {
+      ...event(3, 'watch_found', null),
+      detail: { schedule: 'review-branch-checks', key: 'a1' },
+    }
+    const lines = [event(1, 'intake_received'), look(2), found, event(4, 'queue_changed')]
+    const read = await readHistories(journal(lines) as never)
+    expect(read.inbox.map((one) => [one.seq, one.type])).toEqual([
+      [1, 'intake_received'],
+      [3, 'watch_found'],
+      [4, 'queue_changed'],
+    ])
+    const watched = read.schedules.watchedOf('review-branch-checks')
+    expect(watched.findings.map((one) => one.key)).toEqual(['a1'])
+  })
+
+  it('reads schedules it cannot read as none, and says so, rather than half a fold', async () => {
+    const lines = [look(1), event(2, 'queue_held'), look(3)]
+    const read = await readHistories(
+      journal(lines, (filter) => filter.types?.includes('watch_checked') === true) as never,
+    )
+    expect(looksOf(read)).toEqual([])
+    expect(read.queue.map((one) => one.seq)).toEqual([2])
+    expect(read.failed).toHaveLength(1)
+    expect(read.failed[0]).toContain('what the schedules did')
   })
 })

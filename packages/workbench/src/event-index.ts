@@ -185,6 +185,19 @@ export class EventIndex {
   }
 
   query(filter: EventFilter): TadeEvent[] {
+    return this.select(filter, filter.limit ? { newest: filter.limit } : {})
+  }
+
+  /**
+   * The oldest `size` events the filter matches after its `since`, whatever
+   * its `limit` says: one page of a long history, read forward a page at a
+   * time (`EventLog.pages`) rather than held whole.
+   */
+  page(filter: EventFilter, size: number): TadeEvent[] {
+    return this.select(filter, { oldest: size })
+  }
+
+  private select(filter: EventFilter, cut: { newest?: number; oldest?: number }): TadeEvent[] {
     const where: string[] = []
     const params: unknown[] = []
     if (filter.since !== undefined) {
@@ -211,13 +224,14 @@ export class EventIndex {
       where.push('rank <= ?')
       params.push(URGENCY_RANK[filter.minUrgency])
     }
+    const order = cut.newest ? ' DESC LIMIT ?' : cut.oldest ? ' LIMIT ?' : ''
     const sql =
       `SELECT json FROM events${where.length ? ` WHERE ${where.join(' AND ')}` : ''}` +
-      ` ORDER BY seq${filter.limit ? ' DESC LIMIT ?' : ''}`
-    if (filter.limit) params.push(filter.limit)
+      ` ORDER BY seq${order}`
+    if (cut.newest || cut.oldest) params.push(cut.newest ?? cut.oldest)
     const rows = this.db.prepare(sql).all(...params) as Array<{ json: string }>
     const events = rows.map((r) => JSON.parse(r.json) as TadeEvent)
-    return filter.limit ? events.reverse() : events
+    return cut.newest ? events.reverse() : events
   }
 
   close(): void {

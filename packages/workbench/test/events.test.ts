@@ -85,6 +85,30 @@ describe('EventLog', () => {
     await scanning.close()
   })
 
+  it('pages what a read answers, oldest first, alike with and without the index', async () => {
+    const p = paths()
+    const indexed = await EventLog.open(p)
+    for (let i = 0; i < 11; i++) {
+      await indexed.append({ type: i % 3 === 0 ? 'tool_call' : 'output', task: 'app/x' })
+    }
+    const seqs = async (log: EventLog) => {
+      const pages: number[][] = []
+      for await (const page of log.pages({ types: ['output'], limit: 1 }, 3)) {
+        pages.push(page.map((one) => one.seq))
+      }
+      return pages
+    }
+    const viaIndex = await seqs(indexed)
+    const whole = (await indexed.read({ types: ['output'] })).map((one) => one.seq)
+    await indexed.close()
+    expect(viaIndex.flat()).toEqual(whole)
+    expect(viaIndex.map((page) => page.length)).toEqual([3, 3, 1])
+
+    const scanning = await EventLog.open({ ...p, indexPath: null })
+    expect(await seqs(scanning)).toEqual(viaIndex)
+    await scanning.close()
+  })
+
   it('refuses an append once it is closed, rather than writing to a shut file', async () => {
     // A lane that ends while the window is closing appends from a driver's
     // own callback, with nobody holding the promise — so the file descriptor
@@ -297,6 +321,24 @@ describe('EventIndex', () => {
     expect(index.count()).toBe(0)
     index.insertMany(events)
     expect(index.query({ task: 'app/x', minUrgency: 'notable' })).toEqual(before)
+    index.close()
+  })
+
+  it('pages forward from `since`, the oldest first, whatever the filter’s limit says', () => {
+    const p = paths()
+    const index = EventIndex.open(p.indexPath)!
+    index.insertMany(
+      Array.from({ length: 30 }, (_, i) => ({
+        ...event('routine', i + 1),
+        task: i % 2 === 0 ? 'app/x' : 'app/y',
+      })),
+    )
+    const seqs = (events: TadeEvent[]) => events.map((one) => one.seq)
+    expect(seqs(index.page({ task: 'app/x' }, 4))).toEqual([1, 3, 5, 7])
+    expect(seqs(index.page({ task: 'app/x', since: 7, limit: 1 }, 4))).toEqual([9, 11, 13, 15])
+    expect(seqs(index.page({ task: 'app/x', since: 27 }, 4))).toEqual([29])
+    // A limit still means the newest, oldest first, as it did.
+    expect(seqs(index.query({ task: 'app/x', limit: 2 }))).toEqual([27, 29])
     index.close()
   })
 
