@@ -59,7 +59,7 @@ describe('tade accounts', () => {
     ])
     for (const view of views)
       expect(typeof (view.status as { signedIn: unknown }).signedIn).toBe('boolean')
-  }, 30_000)
+  })
 
   it('adds one, has a project’s new agents run as it, and takes it away again', async () => {
     const repo = mkrepo()
@@ -88,7 +88,7 @@ describe('tade accounts', () => {
     expect(removed.code).toBe(0)
     expect(config().accounts ?? {}).toEqual({})
     expect(config().workers?.accounts?.['claude-code']).toBeUndefined()
-  }, 60_000)
+  })
 
   it('names a harness’s own sign-in, lists it by that name, and takes it as that sign-in', async () => {
     const repo = mkrepo()
@@ -113,7 +113,7 @@ describe('tade accounts', () => {
     expect(bad.stderr).toContain('cannot name a sign-in')
     expect((await tade('accounts', 'name', 'claude-code')).stdout).toContain('has no name')
     expect(config().workers.default_names?.['claude-code']).toBeUndefined()
-  }, 60_000)
+  })
 
   it('hands add, use, name and remove to the window holding the home — `tade serve` — which does them and answers', async () => {
     const repo = mkrepo()
@@ -171,7 +171,7 @@ describe('tade accounts', () => {
     } finally {
       await window.close()
     }
-  }, 60_000)
+  })
 
   it('says which account it does not know, rather than signing in to another', async () => {
     const result = await tade(
