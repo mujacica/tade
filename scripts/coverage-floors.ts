@@ -313,7 +313,10 @@ export const LOADED: Record<string, number> = {
   'packages/cli/src/attach.ts': 0,
   // Imported by `commands/app.ts` and `commands/serve.ts`: its top level.
   'packages/cli/src/orchestrating.ts': 0,
-  'packages/cli/src/commands/app.ts': 1,
+  // Its handler too, as far as its first statement: `program.test.ts` runs
+  // `tade app` with the window's module made to fail as it loads, to hold that
+  // failure to `bin.ts`'s sentence, and nothing past that import runs.
+  'packages/cli/src/commands/app.ts': 2,
   'packages/cli/src/commands/brief.ts': 1,
   'packages/cli/src/commands/chat.ts': 1,
   'packages/cli/src/commands/check.ts': 1,
