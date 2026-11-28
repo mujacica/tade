@@ -24,6 +24,12 @@ import { FakeTerminal, screenOf, until, windowUnderTest } from './harness.ts'
  */
 const A_FACE_FRAME_MS = 80
 
+/**
+ * What pi-tui writes for a frame in which no row changed: synchronised output
+ * begun, the cursor hidden, synchronised output ended — 22 bytes and no row.
+ */
+const AN_UNCHANGED_FRAME = '\x1b[?2026h\x1b[?25l\x1b[?2026l'
+
 describe('what a second face costs', () => {
   let terminal: FakeTerminal
   let client: Workbench
@@ -91,8 +97,11 @@ describe('what a second face costs', () => {
         drew,
         `${drew} frames of the second face over two beats that found nothing`,
       ).toBeLessThanOrEqual(1)
-      // A frame it did draw was the same rows, so pi-tui wrote none of them.
-      expect(second.written.length - bytes).toBe(0)
+      // A frame it did draw was the same rows, so pi-tui wrote none of them:
+      // only the frame's own wrapper, which it writes whatever changed — and a
+      // loaded machine is what puts that one frame inside the two beats.
+      const rows = second.written.slice(bytes).replaceAll(AN_UNCHANGED_FRAME, '')
+      expect(rows, 'rows written to the second face on beats that found nothing').toBe('')
       attached.detach()
     } finally {
       stop()

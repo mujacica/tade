@@ -11,10 +11,18 @@ import { tmp } from '../../../test/fixtures/mkrepo.ts'
 
 const bin = fileURLToPath(new URL('../src/bin.ts', import.meta.url))
 
+/**
+ * How long a cold `tade attach` may take to say it attached: a fresh node
+ * stripping the CLI's types, opening the home and reaching tmux. At a load
+ * of 44–60 that was past `until`'s own five seconds with the terminal still
+ * showing nothing, so each test's own timeout leaves room for this and more.
+ */
+const BANNER_MS = 20_000
+
 /** Wait for the attach banner, reporting what the terminal actually showed. */
 async function awaitBanner(output: string[]): Promise<void> {
   try {
-    await until(() => output.join('').includes('[attached'))
+    await until(() => output.join('').includes('[attached'), { timeout: BANNER_MS })
   } catch {
     throw new Error(`never attached. Terminal showed: ${JSON.stringify(output.join(''))}`)
   }
@@ -95,7 +103,7 @@ describe('tade attach', () => {
     await until(() => existsSync(after) && readFileSync(after, 'utf8').trim().length > 0)
     expect(readFileSync(after, 'utf8')).toBe(readFileSync(before, 'utf8'))
     term.kill()
-  }, 30_000)
+  }, 45_000)
 
   it('passes input through to the lane and detaches on Ctrl-\\ twice', async () => {
     const output: string[] = []
@@ -130,5 +138,5 @@ describe('tade attach', () => {
     } finally {
       await tade.close()
     }
-  }, 30_000)
+  }, 45_000)
 })
