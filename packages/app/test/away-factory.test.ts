@@ -80,6 +80,14 @@ describe('the requests, as the projection takes them', () => {
     expect(one?.locally).toBe(INTAKE_LOCALLY)
   })
 
+  it('says approving is done at the machine, and never that a device approves', () => {
+    // 016c770c took approving out of the away view; a clause still saying
+    // "approving here" told a phone it could.
+    const approve = INTAKE_LOCALLY.find((one) => one.act === 'approve')
+    expect(approve?.why).toContain('done at the machine')
+    for (const one of INTAKE_LOCALLY) expect(one.why).not.toMatch(/\bhere\b/)
+  })
+
   it('points at the run its tasks name, where they name one', () => {
     const efforts = new Map([['sentry/github-1402', 'shop-1402']])
     expect(intakeIn([row()], facts({ efforts }))[0]?.run).toBe('shop-1402')

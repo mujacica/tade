@@ -44,14 +44,15 @@ import type {
  * said once, where somebody is deciding — `LOCAL_ONLY_ACTS`, on the control
  * in Settings.
  *
- * Three, and each for a different reason: one starts agents now, one answers
- * a person outside this machine, and one reaches a service with the owner's
- * credential.
+ * Three, and each for a different reason: one takes in somebody else's
+ * request (for the queue or to start at once — no device approves one), one
+ * answers a person outside this machine, and one reaches a service with the
+ * owner's credential.
  */
 export const INTAKE_LOCALLY: readonly Locally[] = [
   {
-    act: 'start',
-    why: 'approving here leaves the work for the queue; starting agents at once is done at the machine',
+    act: 'approve',
+    why: 'approving somebody else’s request, for the queue or to start at once, is done at the machine',
   },
   { act: 'refuse', why: 'saying no to somebody else’s request is answered at the machine' },
   { act: 'retry', why: 'asking the source again reaches it with this machine’s own credential' },
