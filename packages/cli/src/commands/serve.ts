@@ -172,7 +172,7 @@ export function registerServe(program: Command, io: Io, setExit: (code: number) 
           without: WITHOUT,
         })
         thinking = tools
-        const restart = restartAsService(ownUnit())
+        const restart = await restartAsService(ownUnit())
         app = await App.start(
           {
             client,
