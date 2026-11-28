@@ -2,10 +2,10 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { spawn } from '@lydell/node-pty'
+import { type IPty, spawn } from '@lydell/node-pty'
 import type { LaneId } from '@tade/core'
 import { ECHO_CHILD, until } from '@tade/drivers-core/conformance'
-import { Workbench } from '@tade/workbench'
+import { heldBy, Workbench } from '@tade/workbench'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 
@@ -28,6 +28,20 @@ async function awaitBanner(output: string[]): Promise<void> {
   }
 }
 
+/**
+ * Wait for whoever has `home` open to let go of it, and end it if it will not.
+ * A test that failed before its `tade attach` exited leaves that process
+ * holding the home's lock, and then the window that would stop the lanes is
+ * refused — so the lane's tmux server ran on after the test.
+ */
+async function letGo(home: string): Promise<void> {
+  const free = async () => (await heldBy(home)) === null
+  if (await until(free, { timeout: 5_000 }).catch(() => false)) return
+  const holder = await heldBy(home)
+  if (holder !== null && holder !== process.pid) process.kill(holder, 'SIGKILL')
+  await until(free)
+}
+
 // `tade attach` puts the user's terminal in raw mode. If it ever fails to put
 // it back, people are left with a broken terminal, so this runs the real
 // command inside a real pty and compares `stty -g` before and after.
@@ -38,6 +52,8 @@ async function awaitBanner(output: string[]): Promise<void> {
 
 describe('tade attach', () => {
   let home: string
+  /** The terminal a test runs `tade attach` in, ended whether the test passed or not. */
+  let term: IPty | undefined
   const lane = 'app/t/shell' as LaneId
 
   beforeEach(async () => {
@@ -61,8 +77,14 @@ describe('tade attach', () => {
 
   afterEach(async () => {
     // Whatever is left, stop it: these are real processes in a real session.
-    const tade = await Workbench.open({ home }).catch(() => null)
-    await tade?.stopEverything().catch(() => {})
+    // The terminal first, since the attach in it holds the home, and then a
+    // window that cannot open is said rather than passed over: it is the
+    // lane's tmux server left running.
+    term?.kill()
+    term = undefined
+    await letGo(home)
+    const tade = await Workbench.open({ home })
+    await tade.stopEverything()
   })
 
   it('restores terminal settings when the client is killed', async () => {
@@ -70,7 +92,7 @@ describe('tade attach', () => {
     const after = join(home, 'stty-after')
     const output: string[] = []
     // The attach runs in the foreground of this pty, so it may touch the tty.
-    const term = spawn(
+    term = spawn(
       '/bin/sh',
       ['-c', `stty -g > ${before}; ${process.execPath} ${bin} attach ${lane}; stty -g > ${after}`],
       {
@@ -102,12 +124,11 @@ describe('tade attach', () => {
     // written into it, so wait for content rather than existence.
     await until(() => existsSync(after) && readFileSync(after, 'utf8').trim().length > 0)
     expect(readFileSync(after, 'utf8')).toBe(readFileSync(before, 'utf8'))
-    term.kill()
   }, 45_000)
 
   it('passes input through to the lane and detaches on Ctrl-\\ twice', async () => {
     const output: string[] = []
-    const term = spawn('/bin/sh', ['-c', `${process.execPath} ${bin} attach ${lane}`], {
+    term = spawn('/bin/sh', ['-c', `${process.execPath} ${bin} attach ${lane}`], {
       name: 'xterm-256color',
       cols: 80,
       rows: 24,
