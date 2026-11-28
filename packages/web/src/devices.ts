@@ -30,9 +30,21 @@ import { type Algorithm, CREDENTIAL_ID_MOST } from './webauthn.ts'
 //
 // **One kind of row.** A session credential identifies a person's browser and
 // nothing else may be one. A machine credential — an intake token, or anything
-// like it — is its own kind, in its own file, with its own revocation. The
-// schema below is strict, so a row of another kind fails the parse rather than
-// becoming a device that cannot be disconnected.
+// like it — is its own kind, in its own file, with its own revocation. Every
+// line that **gives** something — a session (`paired`), a code (`pending`), a
+// later expiry (`renewed`), a passkey (`passkey`) or a proof of one (`proved`)
+// — is strict, so a row of another kind fails the parse rather than becoming a
+// device that cannot be disconnected, and so does a key this Tade does not
+// know: it may be a newer Tade narrowing what the line gives, as `clear` once
+// did, and a reader that dropped it would hand out more than was written.
+//
+// **A line that gives nothing reads past a key it does not know**
+// (`GivesNothing`): `revoked` and `claimed` take away, `named` only renames.
+// A window keeps the code it opened with for days, while `tade web revoke`
+// runs what is installed now, so a newer revoke that an older strict window
+// skipped would leave the device it disconnects a session — the one direction
+// a skip must never fail in. What such a line *needs* is still required and
+// still typed, so a torn or foreign one is skipped and counted as before.
 
 /** What the file is called, under the home. */
 export const DEVICES_FILE = 'web-devices.jsonl'
@@ -157,11 +169,20 @@ const PendingLine = z.strictObject({
 })
 
 /**
+ * A line that gives nothing — it takes away, or only renames — read past keys
+ * this Tade does not know: they are dropped, and the line is read for what it
+ * does say. A key it needs that is missing or of the wrong type still fails
+ * the parse. Never for a line that gives a session, a code, an expiry or a
+ * passkey: the head of this file has why.
+ */
+const GivesNothing = z.object
+
+/**
  * A written code, claimed: **the burn, on the disk**. Appended before the
  * device it becomes is, so a code that was presented is spent whatever
  * happens after — the in-memory ticket's ordering, kept across a restart.
  */
-const ClaimedLine = z.strictObject({
+const ClaimedLine = GivesNothing({
   kind: z.literal('claimed'),
   device: z.string().regex(/^[0-9a-f]{16}$/),
   at: z.string(),
@@ -169,7 +190,7 @@ const ClaimedLine = z.strictObject({
   from: z.string().max(64),
 })
 
-const RevokedLine = z.strictObject({
+const RevokedLine = GivesNothing({
   kind: z.literal('revoked'),
   device: z.string().regex(/^[0-9a-f]{16}$/),
   at: z.string(),
@@ -268,7 +289,7 @@ export const DEVICE_NAME = /^[A-Za-z0-9._ -]{1,60}$/
  * paired. Only the device itself writes one, about itself; nothing else
  * about it moves.
  */
-const NamedLine = z.strictObject({
+const NamedLine = GivesNothing({
   kind: z.literal('named'),
   device: z.string().regex(/^[0-9a-f]{16}$/),
   at: z.string(),

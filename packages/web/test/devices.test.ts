@@ -221,6 +221,88 @@ describe('the fold', () => {
   })
 })
 
+describe('a line a newer Tade wrote', () => {
+  // A window keeps the code it opened with for days, while `tade web revoke`
+  // runs what is installed now. A line that gives nothing reads past a key it
+  // does not know; one that gives something does not, because the key may be
+  // a newer Tade narrowing what it gives.
+  const at = (ms: number) => new Date(NOW + ms).toISOString()
+  const fold = (...lines: unknown[]) =>
+    devicesIn(lines.map((line) => `${JSON.stringify(line)}\n`).join(''))
+  const newer = { reason: 'lost on a train' }
+
+  it('is read where it takes away or renames, its known keys kept', () => {
+    const one = pairedLine()
+    const two = pairedLine()
+    const code = { kind: 'pending', device: '00112233445566cc', at: at(0), until: at(HOUR) }
+    const read = fold(
+      one,
+      two,
+      { ...code, digest: 'c'.repeat(64), host: 'tade.example.com', label: '' },
+      { kind: 'revoked', device: one.device, at: at(1), why: 'revoked at the machine', ...newer },
+      { kind: 'named', device: two.device, at: at(2), label: 'laptop', ...newer },
+      { kind: 'claimed', device: code.device, at: at(3), from: '10.0.0.2', ...newer },
+    )
+    expect(read.skipped).toBe(0)
+    expect(read.devices.find((d) => d.id === one.device)?.revoked).toBe('revoked at the machine')
+    expect(read.devices.find((d) => d.id === two.device)?.label).toBe('laptop')
+    expect(read.pending).toEqual([])
+  })
+
+  it('is still skipped where a key it needs is missing or of the wrong type', () => {
+    const one = pairedLine()
+    const revoked = { kind: 'revoked', device: one.device, at: at(1), ...newer }
+    for (const bad of [
+      revoked,
+      { ...revoked, why: 7 },
+      { kind: 'named', device: one.device, at: at(1), ...newer },
+      { kind: 'claimed', device: one.device, at: at(1), from: 7, ...newer },
+    ]) {
+      const read = fold(one, bad)
+      expect(read.skipped, JSON.stringify(bad)).toBe(1)
+      expect(read.devices[0]?.revoked).toBeNull()
+      expect(read.devices[0]?.label).toBe('iPhone')
+    }
+  })
+
+  it('is skipped where it gives a session, a code, an expiry or a passkey', () => {
+    const one = pairedLine()
+    const passkey = {
+      kind: 'passkey',
+      device: one.device,
+      at: at(1),
+      id: 'a'.repeat(43),
+      key: 'b'.repeat(120),
+      alg: -7,
+      counter: 0,
+      synced: true,
+      transports: ['internal'],
+    }
+    for (const giving of [
+      { kind: 'renewed', device: one.device, at: at(1), until: at(HOUR * 48), ...newer },
+      { ...passkey, ...newer },
+      { kind: 'proved', device: one.device, at: at(2), counter: 1, ...newer },
+      {
+        kind: 'pending',
+        device: '00112233445566cc',
+        at: at(0),
+        until: at(HOUR),
+        digest: 'c'.repeat(64),
+        host: 'tade.example.com',
+        label: '',
+        ...newer,
+      },
+    ]) {
+      const read = fold(one, giving)
+      expect(read.skipped, giving.kind).toBe(1)
+      expect(read.devices[0]?.until).toBe(Date.parse(String(one.until)))
+      expect(read.devices[0]?.passkey).toBeNull()
+      expect(read.pending).toEqual([])
+    }
+    expect(fold(pairedLine(newer)).skipped).toBe(1)
+  })
+})
+
 describe('a passkey, in the file', () => {
   const at = (ms: number) => new Date(NOW + ms).toISOString()
   const passkeyLine = (device: string, over: Record<string, unknown> = {}) => ({

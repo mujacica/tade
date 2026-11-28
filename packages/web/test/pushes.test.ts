@@ -112,6 +112,20 @@ describe('the subscriptions, folded out of the lines', () => {
     expect(skipped).toBe(0)
   })
 
+  it('reads a forget a newer Tade wrote past a key it does not know, and needs its reason', () => {
+    // Reading a `forgot` only ever stops pushes, so an older window reads one
+    // `tade` wrote with a newer key rather than pushing to what was taken back.
+    const forgot = { kind: 'forgot', device: DEVICE, at: new Date(NOW + 1).toISOString() }
+    const read = pushesIn(
+      `${lines(subscribed())}${JSON.stringify({ ...forgot, why: 'signed out', newer: 1 })}\n`,
+    )
+    expect(read.skipped).toBe(0)
+    expect(read.pushes[0]?.forgotten).toBe('signed out')
+    const torn = pushesIn(`${lines(subscribed())}${JSON.stringify({ ...forgot, newer: 1 })}\n`)
+    expect(torn.skipped).toBe(1)
+    expect(torn.pushes[0]?.forgotten).toBeNull()
+  })
+
   it('refuses a row of another kind rather than making a subscription of it', () => {
     // Strict, like the device list: a row of another kind fails the parse
     // rather than becoming something that cannot be forgotten.

@@ -40,6 +40,7 @@ import { keptByServiceHere } from '@tade/workbench/machine'
 import type { Command } from 'commander'
 import { writeFromShell } from '../config-write.ts'
 import { Exit, type Io } from '../io.ts'
+import { olderWindow } from '../older-window.ts'
 
 // `tade web` — what the away view is, who is paired, and turning it off.
 //
@@ -108,6 +109,7 @@ export function registerWeb(program: Command, io: Io, setExit: (code: number) =>
       io.out(listening(said))
       if (said.bind === 'lan') io.out(LAN)
       io.out(await takesEffect())
+      await sayIfOlder(io)
     })
 
   web
@@ -135,6 +137,7 @@ export function registerWeb(program: Command, io: Io, setExit: (code: number) =>
       // somebody to discover a page still opening on a phone they revoked.
       if (gone.length > 0) io.out(INSTALLED_IS_NOT_REVOCABLE)
       io.out(await takesEffect())
+      await sayIfOlder(io)
     })
 
   web
@@ -170,8 +173,11 @@ export function registerWeb(program: Command, io: Io, setExit: (code: number) =>
       }
       const window = (await heldBy(tadeHome())) !== null
       const pairing = { label, json: opts.json === true, window }
-      if (opts.owner === true) await pairOwner(io, setExit, surface, pairing)
-      else await pairCode(io, setExit, surface, pairing)
+      const wrote =
+        opts.owner === true
+          ? await pairOwner(io, setExit, surface, pairing)
+          : await pairCode(io, setExit, surface, pairing)
+      if (wrote) await sayIfOlder(io)
     })
 
   web
@@ -227,6 +233,7 @@ export function registerWeb(program: Command, io: Io, setExit: (code: number) =>
       if (opts.all === true) {
         const gone = await revokeAll(home, new Date())
         io.out(gone.length === 0 ? 'no device was paired' : `${gone.length} device(s) disconnected`)
+        await sayIfOlder(io)
         return
       }
       if (device === undefined) {
@@ -247,6 +254,7 @@ export function registerWeb(program: Command, io: Io, setExit: (code: number) =>
           why: 'revoked at the machine',
         })
         io.out('that code can no longer be used')
+        await sayIfOlder(io)
         return
       }
       if (found === undefined) {
@@ -266,6 +274,7 @@ export function registerWeb(program: Command, io: Io, setExit: (code: number) =>
       // closes it on its next beat, which is two seconds away — and with no
       // window open there is no stream to close, because there is no listener.
       io.out('its credential is no longer a session, and any open page stops within a beat')
+      await sayIfOlder(io)
     })
 
   web
@@ -548,12 +557,12 @@ async function pairCode(
   setExit: (code: number) => void,
   surface: Surface,
   pairing: Pairing,
-): Promise<void> {
+): Promise<boolean> {
   const base = pairingUrl(surface)
   if (base === null) {
     io.err('no network: nothing could reach this machine, so a code would go nowhere')
     setExit(Exit.error)
-    return
+    return false
   }
   const host = new URL(base).host
   const written = await writeCode(
@@ -582,7 +591,7 @@ async function pairCode(
       ),
     )
     if (!pairing.window) io.err(NOTHING_ANSWERS)
-    return
+    return true
   }
   const phone = base.startsWith('https://') || surface.bind === 'lan'
   const code = phone ? codeFor(url) : null
@@ -605,6 +614,7 @@ async function pairCode(
   if (surface.bind === 'lan') io.out(LAN)
   io.out(`\`tade web revoke ${written.device}\` takes the code back before anybody uses it`)
   if (!pairing.window) io.err(NOTHING_ANSWERS)
+  return true
 }
 
 /**
@@ -620,12 +630,12 @@ async function pairOwner(
   setExit: (code: number) => void,
   surface: Surface,
   pairing: Pairing,
-): Promise<void> {
+): Promise<boolean> {
   if (surface.bind === 'lan') {
     io.err('the away view listens on the network (`bind: lan`), where nothing is this machine,')
     io.err('so an owner session could never be used: `tade web on` without --lan first')
     setExit(Exit.error)
-    return
+    return false
   }
   const owner = await mintOwner(
     tadeHome(),
@@ -660,6 +670,7 @@ async function pairOwner(
     )
   }
   if (!pairing.window) io.err(NOTHING_ANSWERS)
+  return true
 }
 
 /** The address an SSH connection came from, or empty for a shell on this machine. */
@@ -671,6 +682,21 @@ function sshClient(connection: string | undefined): string {
 /** Said wherever something was minted with no window to answer it. */
 const NOTHING_ANSWERS =
   'no window is open on this home, so nothing answers until one is: the away view lives in the window'
+
+/**
+ * Said after anything written for the window to read, where the window open on
+ * this home runs older code than this (`older-window.ts`). On standard error,
+ * so `--json` stays the answer alone.
+ */
+async function sayIfOlder(io: Io): Promise<void> {
+  // What the command wrote stands either way, so a journal that could not be
+  // read is said beside it rather than failing the command after the fact.
+  const said = await olderWindow(tadeHome()).catch(
+    (err: unknown) =>
+      `which Tade the open window runs could not be read, so a reload may be needed before this takes effect: ${err instanceof Error ? err.message : String(err)}`,
+  )
+  if (said !== null) io.err(said)
+}
 
 /** When a setting written now is a listener: a window open on this home takes it, and none is. */
 async function takesEffect(): Promise<string> {

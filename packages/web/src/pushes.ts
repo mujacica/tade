@@ -74,8 +74,14 @@ const SubscribedLine = z.strictObject({
  * or the key was rotated. The one that matters most is `gone at the push
  * service`, which is a `404` or `410` written down rather than retried for
  * ever.
+ *
+ * **Read past a key it does not know**, where `subscribed` is strict: reading
+ * a `forgot` only ever stops pushes, so one a newer Tade wrote is read by an
+ * older window rather than skipped into pushing to a subscription that was
+ * taken back. A `subscribed` line carries a secret and a place this machine
+ * connects to, and a key it does not know may be a newer Tade narrowing that.
  */
-const ForgotLine = z.strictObject({
+const ForgotLine = z.object({
   kind: z.literal('forgot'),
   device: z.string().regex(/^[0-9a-f]{16}$/),
   at: z.string(),
