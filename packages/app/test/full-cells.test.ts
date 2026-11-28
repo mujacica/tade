@@ -3,8 +3,8 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { colour256, glyphAt, runsOf, THEME } from '../../web/src/assets/full-cells.js'
-import { JOINED, WIDTHS } from '../../web/src/assets/full-widths.js'
-import { joinedTable, points, widthTable } from '../scripts/full-widths.ts'
+import { JOINED, UNICODE, WIDTHS } from '../../web/src/assets/full-widths.js'
+import { joinedTable, points, restrict, widthTable } from '../scripts/full-widths.ts'
 import { THEME as PICTURES, paintOf, colour256 as pictured, toCells } from '../scripts/terminal.ts'
 
 // The full view paints a row as the README's pictures do (§10 T4 of the Duo
@@ -14,6 +14,17 @@ import { THEME as PICTURES, paintOf, colour256 as pictured, toCells } from '../s
 // window draws — the rows a phone is handed are exactly these.
 
 const SCREENS = fileURLToPath(new URL('./screens/__screens__/', import.meta.url))
+
+// pi-tui reads marks and emoji out of the runtime's own Unicode data, and the
+// tables were measured on the Node whose Unicode version they name. A Node with
+// older data — CI's Node 22 has 17.0 where the table was written on 18.0 — has
+// not been told of the code points assigned since, and measures them as it
+// measures any unassigned one. So under any other version the tables are held
+// to pi-tui over the code points this runtime knows, and over every one under
+// the version that wrote them.
+const ASSIGNED = /^\P{Cn}$/u
+const known: (c: number) => boolean =
+  process.versions.unicode === UNICODE ? () => true : (c) => ASSIGNED.test(String.fromCodePoint(c))
 
 /** A row as one paint a code point: what the page would draw, and what a picture is. */
 function pageOf(row: string): string[] {
@@ -52,11 +63,12 @@ function pictureCells(row: string): string[] {
   return toCells(row).flatMap((cell) => (cell.width === 0 ? [] : [`${cell.ch}|${cell.width}`]))
 }
 
-/** Every code point the width table is made over, sixty-four to a row. */
+/** Every code point the width table is made over that this runtime knows, sixty-four to a row. */
 function everyPoint(): string[] {
   const rows: string[] = []
   let row = ''
   for (const c of points()) {
+    if (!known(c)) continue
     row += String.fromCodePoint(c)
     if (row.length >= 64) {
       rows.push(row)
@@ -69,8 +81,8 @@ function everyPoint(): string[] {
 /** Emoji spelled in several code points, and marks on a wide letter. */
 function joined(): string[] {
   const bases = ['#', '*', ...'0123456789']
-  for (let c = 0x2000; c <= 0x2bff; c++) bases.push(String.fromCodePoint(c))
-  for (let c = 0x1f000; c <= 0x1fbff; c++) bases.push(String.fromCodePoint(c))
+  for (let c = 0x2000; c <= 0x2bff; c++) if (known(c)) bases.push(String.fromCodePoint(c))
+  for (let c = 0x1f000; c <= 0x1fbff; c++) if (known(c)) bases.push(String.fromCodePoint(c))
   const rows = bases.map((base) =>
     ['\ufe0f', '\ufe0e', '\ufe0f\u20e3', '\u{1f3fb}', '\u{1f3fd}\u200d']
       .map((tail) => `${base}${tail}x`)
@@ -88,9 +100,9 @@ describe('a row as the full view lays it out', () => {
   it('has pi-tui’s width tables, as `scripts/full-widths.ts` writes them', () => {
     // Red here means pi-tui measures differently now: run
     // `node packages/app/scripts/full-widths.ts` and commit what it writes.
-    const widths = widthTable()
-    expect(WIDTHS).toEqual(widths)
-    expect(JOINED).toEqual(joinedTable(widths))
+    const widths = widthTable(known)
+    expect(restrict(WIDTHS, known)).toEqual(widths)
+    expect(restrict(JOINED, known)).toEqual(joinedTable(widths))
   })
 
   it('gives every glyph the cells the picture of it gives, every code point and joined emoji', () => {

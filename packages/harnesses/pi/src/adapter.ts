@@ -740,10 +740,7 @@ export class PiAdapter implements WorkerAdapter {
       // why now rather than time out saying nothing: a model name pi could not
       // resolve ends the process before it reads a single command.
       const reason = exitReason(code, run.stderr)
-      for (const [id, resolve] of run.pendingRpc) {
-        run.pendingRpc.delete(id)
-        resolve({ type: 'response', command: 'exit', success: false, error: reason })
-      }
+      answerPending(run, reason)
       if (code !== 0 && code !== null) {
         this.dispatch(spec.run, { type: 'failed', run: spec.run, at: Date.now(), error: reason })
       }
@@ -884,6 +881,12 @@ export class PiAdapter implements WorkerAdapter {
     // lane is what ends it. Killing it from here would leave the lane holding
     // a corpse.
     if (entry.child) endHeadless(entry.child)
+    // Answered here and not left to its exit: `endHeadless` lets go of the
+    // child, so nothing holds this process open until it says it exited, and
+    // a `start()` still waiting on `get_state` never settled — the window that
+    // closed while the orchestrator was starting then waited on it with an
+    // empty event loop, and Node ended it with 13 halfway through closing.
+    answerPending(entry, 'it was stopped')
     await entry.channel?.close()
     this.runs.delete(run)
   }
@@ -916,7 +919,9 @@ export class PiAdapter implements WorkerAdapter {
       // its pipes would hold this process open (`endHeadless`).
       if (run.child) endHeadless(run.child)
       await run.channel?.close()
-      run.pendingRpc.clear()
+      // Answered, never dropped: a promise nobody will ever settle is a caller
+      // waiting forever (`stop`).
+      answerPending(run, 'the window let go of it')
     }
     this.runs.clear()
   }
@@ -1160,6 +1165,14 @@ export class PiAdapter implements WorkerAdapter {
     const entry = this.runs.get(run)
     if (!entry) throw new WorkerNotFoundError(run)
     return entry
+  }
+}
+
+/** Every answer a run is still waiting on, given now as a refusal saying `reason`. */
+function answerPending(run: Run, reason: string): void {
+  for (const [id, resolve] of run.pendingRpc) {
+    run.pendingRpc.delete(id)
+    resolve({ type: 'response', command: 'exit', success: false, error: reason })
   }
 }
 

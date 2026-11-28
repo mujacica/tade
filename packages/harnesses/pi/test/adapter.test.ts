@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { WorkerSignal } from '@tade/harnesses-core'
@@ -234,6 +234,45 @@ describe('a character cut between two pieces of what pi writes', () => {
       prompt: '',
     })
     expect(handle.sessionId).toBe('café-1')
+  })
+
+  // A window that closes while the orchestrator is still starting stops it
+  // under its start. `stop` lets go of the child, so its exit may never be
+  // heard — here it outlives the SIGTERM, as a pi busy loading can — and the
+  // `get_state` the start waits on has to be answered by the stop itself.
+  it('settles a start that is stopped before pi answered, whether or not pi has exited', async () => {
+    const dir = tmp('tade-pi-deaf-')
+    const pidFile = join(dir, 'pid')
+    const bin = fakePi([
+      `require('node:fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid))`,
+      "process.on('SIGTERM', () => {})",
+      "process.stdin.on('data', () => {})",
+      'setInterval(() => {}, 1_000)',
+    ])
+    adapter = new PiAdapter({ runDir: tmp('tade-pi-'), supervise: false, bin })
+    const starting = adapter.start({ run: 'r1', task: 'app/t', cwd: dir, prompt: '' })
+    try {
+      await until(() => existsSync(pidFile))
+      await adapter.stop('r1')
+      // Inside this worker the RPC's own 15 s deadline would answer it at last;
+      // in a closing Tade nothing is left to keep the process open until then.
+      // So the stop has to have answered it, long before that deadline.
+      const deadline = new Promise<'still waiting'>((done) => {
+        setTimeout(() => done('still waiting'), 5_000).unref()
+      })
+      expect(await Promise.race([starting.then(() => 'settled' as const), deadline])).toBe(
+        'settled',
+      )
+      await expect(starting).resolves.toMatchObject({ run: 'r1', sessionId: null })
+    } finally {
+      if (existsSync(pidFile)) {
+        try {
+          process.kill(Number(readFileSync(pidFile, 'utf8')), 'SIGKILL')
+        } catch {
+          // already gone
+        }
+      }
+    }
   })
 
   it('is one character in why it ended', async () => {

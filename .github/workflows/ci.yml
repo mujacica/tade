@@ -122,10 +122,14 @@ jobs:
       - name: tests
         timeout-minutes: 40
         run: pnpm exec node scripts/coverage.ts
+      # `.vitest-reports` is a dot-folder, and upload-artifact leaves out hidden
+      # files unless told otherwise — so every shard that passed found nothing
+      # to upload and went red, and `coverage` never ran.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: blob-${{ matrix.os }}-${{ matrix.shard }}
           path: .vitest-reports/
+          include-hidden-files: true
           retention-days: 1
           if-no-files-found: error
 

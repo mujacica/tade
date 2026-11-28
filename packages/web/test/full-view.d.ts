@@ -64,6 +64,7 @@ declare module '*/assets/full-cells.js' {
 }
 
 declare module '*/assets/full-widths.js' {
+  export const UNICODE: string
   export const WIDTHS: readonly number[]
   export const JOINED: readonly number[]
 }
