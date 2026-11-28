@@ -241,8 +241,11 @@ export class Live {
    * Every `usage` line there has ever been, merged where nothing could tell two
    * apart (`UsageFold`): the Spend page offers the whole journal as a range,
    * and a list cut to a week is a range that quietly answers a different question.
+   * Empty until the lists are read, which fold it a page at a time (`readHistories`).
    */
-  private readonly usage: UsageFold
+  private usage: UsageFold
+  /** The moment the window opened, which the usage fold splits "this window" on. */
+  private readonly opened: number
   /** The last spend fold, and the day and the event count it was of. */
   private spent: { since: number; of: number; report: SpendReport } | null = null
   /** The last runtime fold: the day, the run events and the moment it was of. */
@@ -316,7 +319,8 @@ export class Live {
 
   private constructor(opts: LiveOptions) {
     this.opts = opts
-    this.usage = new UsageFold(opts.openedAt ?? this.now())
+    this.opened = opts.openedAt ?? this.now()
+    this.usage = new UsageFold(this.opened)
     this.looker = opts.status ?? makeCollector('here')
     this.fleetWaits = new FleetWaits(opts.tadeHome)
     this.looked = new Promise((resolve) => {
@@ -336,7 +340,7 @@ export class Live {
     // Heard from before the lists are read, so nothing appended meanwhile is
     // missed, and held until they have been, so nothing is counted twice.
     opts.client.subscribe((event) => live.hear(event))
-    live.reading = readHistories(opts.client).then((read) => live.use(read))
+    live.reading = readHistories(opts.client, live.opened).then((read) => live.use(read))
     // Opening the workbench has just looked at what landed while Tade was
     // shut, so the window's own beat starts a minute from here.
     live.lookedAtLanded = live.now()
@@ -360,7 +364,7 @@ export class Live {
   /** The whole-history lists, read: kept, and what was heard meanwhile counted after them. */
   private use(read: Histories): void {
     this.journal.push(...read.recent)
-    for (const event of read.usage) this.usage.add(event)
+    this.usage = read.usage
     this.finished = finishedFrom(read.told)
     this.closes = closeFactsFrom(read.told)
     this.worked = workedFrom(read.told)

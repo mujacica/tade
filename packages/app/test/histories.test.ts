@@ -1,6 +1,6 @@
 import { matchesFilter, type TadeEvent } from '@tade/core'
 import { describe, expect, it } from 'vitest'
-import { readHistories, SCHEDULE_PAGE } from '../src/histories.ts'
+import { PAGE, readHistories as readAll } from '../src/histories.ts'
 import type { ScheduleFold } from '../src/schedule-fold.ts'
 import { KEPT } from '../src/schedule-fold.ts'
 
@@ -24,6 +24,10 @@ const event = (seq: number, type: string, task: string | null = 'app/refunds'): 
 
 type Filter = { limit?: number; types?: readonly string[] }
 
+/** When the window opened, which the usage fold splits on: before every line here. */
+const OPENED = Date.parse('2026-10-01T00:00:00.000Z')
+const readHistories = (client: never) => readAll(client, OPENED)
+
 /**
  * A journal that answers like the workbench does, over `lines`, failing the
  * reads `fail` picks — and `then` run after each read, which is how a line is
@@ -43,7 +47,7 @@ function journal(
     },
     // Like `EventLog.pages`: oldest first, `size` at a time, the next page
     // matched at the moment it is asked for.
-    eventPages: async function* (filter: Filter = {}, size = SCHEDULE_PAGE) {
+    eventPages: async function* (filter: Filter = {}, size = PAGE) {
       let since = 0
       for (;;) {
         if (fail(filter)) throw new Error('database disk image is malformed')
@@ -78,7 +82,7 @@ describe('reading the journal once the window is up', () => {
     const read = await readHistories(client as never)
     expect(read.upTo).toBe(3)
     expect(read.recent.map((one) => one.seq)).toEqual([1, 2, 3])
-    expect(read.usage.map((one) => one.seq)).toEqual([1])
+    expect(read.usage.events.map((one) => one.seq)).toEqual([1])
     expect(read.told.map((one) => one.seq)).toEqual([2, 3])
     expect(read.failed).toEqual([])
   })
@@ -120,7 +124,7 @@ describe('reading the journal once the window is up', () => {
       (filter) => filter.types?.includes('usage') === true,
     )
     const read = await readHistories(client as never)
-    expect(read.usage).toEqual([])
+    expect(read.usage.events).toEqual([])
     expect(read.told.map((one) => one.seq)).toEqual([2])
     expect(read.failed).toHaveLength(1)
     expect(read.failed[0]).toContain('what was spent')
@@ -134,14 +138,14 @@ describe('reading the journal once the window is up', () => {
     )
     const read = await readHistories(client as never)
     expect(read.recent).toEqual([])
-    expect(read.usage.map((one) => one.seq)).toEqual([1])
+    expect(read.usage.events.map((one) => one.seq)).toEqual([1])
     expect(read.upTo).toBe(5)
     expect(read.failed[0]).toContain('what happened lately')
   })
 
   it('folds what every schedule did as it reads it, a page at a time, and keeps none of it as a list', async () => {
     // The first look says where the next starts; every one after says it stayed there.
-    const looks = Array.from({ length: SCHEDULE_PAGE * 3 + 7 }, (_, i) =>
+    const looks = Array.from({ length: PAGE * 3 + 7 }, (_, i) =>
       look(i + 2, i === 0 ? { since: 'abc123' } : { sinceSame: true }),
     )
     const lines = [event(1, 'queue_held'), ...looks, event(looks.length + 2, 'queue_changed')]
@@ -195,5 +199,39 @@ describe('reading the journal once the window is up', () => {
     expect(read.queue.map((one) => one.seq)).toEqual([2])
     expect(read.failed).toHaveLength(1)
     expect(read.failed[0]).toContain('what the schedules did')
+  })
+
+  it('folds what was spent as it reads it, a page at a time, and adds up every page', async () => {
+    // A line a minute, so the fold merges each quarter hour's into one.
+    const spend = Array.from({ length: PAGE * 2 + 3 }, (_, i) => ({
+      ...event(i + 1, 'usage'),
+      ts: new Date(Date.parse('2026-10-11T09:00:00.000Z') + i * 60_000).toISOString(),
+    }))
+    let pages = 0
+    const client = journal(spend, undefined, (filter) => {
+      if (filter.types?.includes('usage') && filter.limit === undefined) pages++
+    })
+    const read = await readHistories(client as never)
+    expect(pages).toBeGreaterThanOrEqual(3)
+    expect(read.usage.size).toBe(spend.length)
+    const tokens = read.usage.events.reduce((sum, one) => sum + Number(one.detail.tokens), 0)
+    expect(tokens).toBe(spend.length)
+    expect(read.usage.events.length).toBeLessThan(spend.length)
+    expect(read.upTo).toBe(spend.length)
+  })
+
+  it('reads what was spent as nothing when a page fails part way, rather than half of it', async () => {
+    const spend = Array.from({ length: PAGE + 3 }, (_, i) => event(i + 1, 'usage'))
+    let asked = 0
+    const client = journal(spend, (filter) => {
+      if (!filter.types?.includes('usage') || filter.limit !== undefined) return false
+      return ++asked > 1
+    })
+    const read = await readHistories(client as never)
+    expect(asked).toBeGreaterThan(1)
+    expect(read.usage.size).toBe(0)
+    expect(read.usage.events).toEqual([])
+    expect(read.failed).toHaveLength(1)
+    expect(read.failed[0]).toContain('what was spent')
   })
 })

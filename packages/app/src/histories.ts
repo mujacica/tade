@@ -5,8 +5,10 @@ import {
   INTAKE_EVENTS,
   OVERRIDE_TOOL,
   REPLAY_EVENTS,
+  type ReadableEventType,
   RUNTIME_EVENTS,
   type TadeEvent,
+  UsageFold,
 } from '@tade/core'
 import type { Workbench } from '@tade/workbench'
 import { aboutRoot } from './away-lifecycle.ts'
@@ -31,6 +33,12 @@ import { SCHEDULE_LINES, ScheduleFold } from './schedule-fold.ts'
 // one query too: on 28 Nov the Mac's 278,648 schedule lines held 953 MB of the
 // window's heap and blocked it for 22 s, and ipax's 7.87M looks ran Node out of
 // heap at every start. Paged, the same read peaked at 43 MB, 184 ms a page.
+//
+// What was spent is folded the same way, into the `UsageFold` the window keeps
+// anyway. Read whole, the Mac's 542,960 usage lines on 28 Nov were one query
+// that blocked 5.5–13.4 s at load 26 and peaked at 556 MB of heap, for a list
+// the fold then merged to 27,109 lines. Paged, the same read peaked at 96 MB,
+// 187 ms a page at most.
 
 /** How much of the journal to keep for working out what recently moved. */
 export const JOURNAL = 500
@@ -106,8 +114,8 @@ const SCHEDULED = QUEUE_READS.filter((type) => SCHEDULE_LINES.includes(type))
 /** The rest of the queue's lines, kept whole. */
 const UNSCHEDULED = QUEUE_READS.filter((type) => !SCHEDULE_LINES.includes(type))
 
-/** How many schedule lines one turn of the event loop reads. */
-export const SCHEDULE_PAGE = 500
+/** How many lines one turn of the event loop reads of a history folded as it is read. */
+export const PAGE = 500
 
 /** The inbox's lines out of the queue's and finishing's, in the journal's order: `run_started` is in both. */
 function inboxOf(queue: readonly TadeEvent[], told: readonly TadeEvent[]): TadeEvent[] {
@@ -131,8 +139,11 @@ export const overrideLine = (event: Pick<TadeEvent, 'type' | 'detail'>): boolean
 export interface Histories {
   /** The last `JOURNAL` events. */
   recent: TadeEvent[]
-  /** Every `usage` event: the Spend page's longest range is the journal itself. */
-  usage: TadeEvent[]
+  /**
+   * Every `usage` event, folded as it was read (`UsageFold`): the Spend page's
+   * longest range is the journal itself.
+   */
+  usage: UsageFold
   told: TadeEvent[]
   runs: TadeEvent[]
   /** Every line the queue reads (`QUEUE_READS`) but a schedule's, which `schedules` folded. */
@@ -161,10 +172,12 @@ const aTurn = () => new Promise<void>((resolve) => setImmediate(resolve))
 /**
  * Read every list, a query a turn. A query that fails is an empty list and a
  * sentence in `failed`: the window opening is never what a journal that could
- * not be read stops, and never what it stops in silence either.
+ * not be read stops, and never what it stops in silence either. `opened` is
+ * the moment the window opened, which the usage fold splits "this window" on.
  */
 export async function readHistories(
   client: Pick<Workbench, 'events' | 'eventPages'>,
+  opened: number,
 ): Promise<Histories> {
   const failed: string[] = []
   const read = async (what: string, filter: Parameters<Workbench['events']>[0]) => {
@@ -182,7 +195,7 @@ export async function readHistories(
   const tail = await read('what happened lately', { limit: JOURNAL })
   const upTo = tail ? (tail.at(-1)?.seq ?? 0) : Number.POSITIVE_INFINITY
   const cut = (events: TadeEvent[] | null) => (events ?? []).filter((event) => event.seq <= upTo)
-  const usage = cut(await read('what was spent', { types: ['usage'] }))
+  const spent = await foldUsage(client, upTo, opened, failed)
   const told = cut(await read('which tasks finished', { types: [...TOLD_READS] }))
   const runs = cut(await read('how long agents ran', { types: [...RUNTIME_READS] }))
   const queue = cut(await read('what the queue decided', { types: UNSCHEDULED }))
@@ -196,12 +209,13 @@ export async function readHistories(
   const recent = tail ?? []
   const newest = Math.max(
     0,
-    ...[usage, told, runs, queue, roots, overrides].map((one) => one.at(-1)?.seq ?? 0),
+    ...[told, runs, queue, roots, overrides].map((one) => one.at(-1)?.seq ?? 0),
     folded,
+    spent.folded,
   )
   return {
     recent,
-    usage,
+    usage: spent.usage,
     told,
     runs,
     queue,
@@ -211,6 +225,56 @@ export async function readHistories(
     overrides,
     upTo: Number.isFinite(upTo) ? upTo : newest,
     failed,
+  }
+}
+
+/**
+ * Hand every line of `types` up to `upTo` to `each`, a page a turn, and say
+ * the newest it handed over. A read that fails throws, part way or not.
+ */
+async function foldPages(
+  client: Pick<Workbench, 'eventPages'>,
+  types: readonly ReadableEventType[],
+  upTo: number,
+  each: (event: TadeEvent) => void,
+): Promise<number> {
+  let folded = 0
+  await aTurn()
+  pages: for await (const page of client.eventPages({ types: [...types] }, PAGE)) {
+    for (const event of page) {
+      if (event.seq > upTo) break pages
+      each(event)
+      folded = event.seq
+    }
+    await aTurn()
+  }
+  return folded
+}
+
+/** Why a history folded as it was read could not be, said as a list that could not be read is. */
+const couldNotFold = (what: string, err: unknown): string => {
+  const why = err instanceof Error ? err.message : String(err)
+  return `could not read ${what} from the journal, so the window goes without it: ${why}`
+}
+
+/**
+ * Fold every usage line up to `upTo`, a page a turn. A read that fails part
+ * way is an empty fold and a sentence: half of what was spent, drawn as all of
+ * it, is a total that is wrong without a word.
+ */
+async function foldUsage(
+  client: Pick<Workbench, 'eventPages'>,
+  upTo: number,
+  opened: number,
+  failed: string[],
+): Promise<{ usage: UsageFold; folded: number }> {
+  const usage = new UsageFold(opened)
+  try {
+    const folded = await foldPages(client, ['usage'], upTo, (event) => usage.add(event))
+    return { usage, folded }
+  } catch (err) {
+    failed.push(couldNotFold('what was spent', err))
+    return { usage: new UsageFold(opened), folded: 0 }
   }
 }
 
@@ -227,24 +291,14 @@ async function foldSchedules(
 ): Promise<{ schedules: ScheduleFold; found: TadeEvent[]; folded: number }> {
   const schedules = new ScheduleFold()
   const found: TadeEvent[] = []
-  let folded = 0
   try {
-    await aTurn()
-    pages: for await (const page of client.eventPages({ types: SCHEDULED }, SCHEDULE_PAGE)) {
-      for (const event of page) {
-        if (event.seq > upTo) break pages
-        schedules.add(event)
-        folded = event.seq
-        if (event.type === 'watch_found') found.push(event)
-      }
-      await aTurn()
-    }
+    const folded = await foldPages(client, SCHEDULED, upTo, (event) => {
+      schedules.add(event)
+      if (event.type === 'watch_found') found.push(event)
+    })
     return { schedules, found, folded }
   } catch (err) {
-    const why = err instanceof Error ? err.message : String(err)
-    failed.push(
-      `could not read what the schedules did from the journal, so the window goes without it: ${why}`,
-    )
+    failed.push(couldNotFold('what the schedules did', err))
     return { schedules: new ScheduleFold(), found: [], folded: 0 }
   }
 }
