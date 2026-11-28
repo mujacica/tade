@@ -1,4 +1,6 @@
-import { appliesTo, type Note, printable, scopesOf, tadeHome } from '@tade/core'
+import { tadeHome } from '@tade/core/home'
+import { appliesTo, type Note, scopesOf } from '@tade/core/memory'
+import { printable } from '@tade/core/printable'
 import { Memory } from '@tade/workbench/memory'
 import type { Command } from 'commander'
 import type { Io } from '../io.ts'

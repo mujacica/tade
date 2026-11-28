@@ -13,7 +13,7 @@ import {
   scopeList,
   scopesOf,
   unnoted,
-} from '@tade/core'
+} from '@tade/core/memory'
 import { z } from 'zod'
 
 // Things you told Tade, kept next to the journal and in the same shape:

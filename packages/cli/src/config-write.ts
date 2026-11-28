@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
-import { tadeHome, writeSetting } from '@tade/core'
+import { writeSetting } from '@tade/core/config-file'
+import { tadeHome } from '@tade/core/home'
 import { changeOf, heldIn, recordConfigChanges } from '@tade/workbench/config-changes'
 
 export { heldIn }

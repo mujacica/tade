@@ -1,16 +1,15 @@
+import { type CarryLine, pathsMeet } from '@tade/core/carry'
 import {
-  type CarryLine,
   compareStamps,
   laterOf,
   lineStamp,
-  pathsMeet,
   type Stamp,
   StampAhead,
   stampAhead,
   stampOf,
   stampText,
   tick,
-} from '@tade/core'
+} from '@tade/core/hlc'
 
 // Every `config_changed` line is stamped by the journal that writes it — the
 // one writer per home — with a hybrid-clock stamp (`@tade/core`'s `hlc.ts`)

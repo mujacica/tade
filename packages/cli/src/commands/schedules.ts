@@ -1,14 +1,8 @@
-import {
-  defaultClock,
-  describeLook,
-  describeWhen,
-  printable,
-  runsOf,
-  scheduleEnded,
-  tadeHome,
-  taskOrigin,
-  watchedFrom,
-} from '@tade/core'
+import { tadeHome } from '@tade/core/home'
+import { taskOrigin } from '@tade/core/model'
+import { printable } from '@tade/core/printable'
+import { defaultClock, describeWhen, runsOf, scheduleEnded } from '@tade/core/schedule'
+import { describeLook, watchedFrom } from '@tade/core/watch-looks'
 import { readJournal } from '@tade/workbench/events'
 import { readSchedules } from '@tade/workbench/schedules'
 import type { Command } from 'commander'

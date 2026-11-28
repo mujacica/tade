@@ -6,7 +6,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./pure": "./src/pure.ts"
+    "./pure": "./src/pure.ts",
+    "./*": "./src/*.ts"
   },
   "dependencies": {
     "yaml": "^2.9.1",

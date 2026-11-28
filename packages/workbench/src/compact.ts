@@ -1,7 +1,9 @@
 import { createReadStream, type Stats } from 'node:fs'
 import { open, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { createInterface } from 'node:readline'
-import { Cursors, isSample, type JournalPolicy, sampledThatFit, type TadeEvent } from '@tade/core'
+import type { TadeEvent } from '@tade/core/events'
+import { isSample, type JournalPolicy, sampledThatFit } from '@tade/core/journal'
+import { Cursors } from '@tade/core/watch-looks'
 import type { IndexedRow } from './event-index.ts'
 
 // Compacting the journal: dropping the lines that were only ever a sample of

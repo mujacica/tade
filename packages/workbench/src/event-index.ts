@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module'
-import { type EventFilter, type TadeEvent, typeNames, URGENCY_RANK } from '@tade/core'
+import { type EventFilter, type TadeEvent, typeNames, URGENCY_RANK } from '@tade/core/events'
 
 // A SQLite index over the event log. It is derived state: every row can be
 // rebuilt from events.jsonl, so losing or corrupting the database is never

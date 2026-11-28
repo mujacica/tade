@@ -6,13 +6,13 @@ import {
   DEFAULT_URGENCY,
   type EventFilter,
   type EventInput,
-  type JournalPolicy,
-  machineLabel,
   matchesFilter,
   type TadeEvent,
   URGENCY_RANK,
   type Urgency,
-} from '@tade/core'
+} from '@tade/core/events'
+import type { JournalPolicy } from '@tade/core/journal'
+import { machineLabel } from '@tade/core/remotes'
 import { type Compaction, compactJournal } from './compact.ts'
 import { EventIndex } from './event-index.ts'
 import { SettingStamps } from './setting-stamps.ts'

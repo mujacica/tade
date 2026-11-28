@@ -1,4 +1,6 @@
-import { describeWork, printable, summariseWork, tadeHome } from '@tade/core'
+import { tadeHome } from '@tade/core/home'
+import { printable } from '@tade/core/printable'
+import { describeWork, summariseWork } from '@tade/core/summary'
 import { readJournal } from '@tade/workbench/events'
 import type { Command } from 'commander'
 import type { Io } from '../io.ts'

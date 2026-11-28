@@ -1,4 +1,6 @@
-import { defaultConfigPath, describeSetting, loadConfig, settingsOf } from '@tade/core'
+import { loadConfig } from '@tade/core/config-file'
+import { defaultConfigPath } from '@tade/core/home'
+import { describeSetting, settingsOf } from '@tade/core/settings'
 import type { Command } from 'commander'
 import { recordFromShell } from '../config-write.ts'
 import { Exit, type Io } from '../io.ts'

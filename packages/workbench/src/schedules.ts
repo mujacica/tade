@@ -1,6 +1,6 @@
 import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { Schedule, whenProblem } from '@tade/core'
+import { Schedule, whenProblem } from '@tade/core/schedule'
 import { z } from 'zod'
 
 // Schedules, as they were told to Tade: kept the way notes are, next to the
