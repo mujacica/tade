@@ -33,6 +33,11 @@ import type { Ui } from '../screen.ts'
 // window holds changed — a setting written here, or the file edited by hand —
 // and once an hour while a link is up, which is what picks up a persona or a
 // template made in the meantime. Only what is `kept`: keys go only on a press.
+// A carry that could not reach a remote whose link stayed up — its call timed
+// out, or its own connection failed while the held one did not — is tried
+// again soon, and later each time it fails again (`againAfter`): waiting the
+// hour for a link that never went down would leave both machines apart, and
+// nothing said. One the remote answered and refused waits the hour, said.
 //
 // **Both ways.** What comes back newer is settled here as that machine settled
 // what it was sent (`takeBack`) and written through this window's own door
@@ -60,6 +65,19 @@ import type { Ui } from '../screen.ts'
 
 /** How long a remote kept in step goes before it is carried to again anyway. */
 const AGAIN_MS = 60 * 60_000
+
+/** How soon a carry that did not reach a remote whose link is up is tried again, the first time. */
+export const UNREACHED_AGAIN_MS = 15_000
+
+/**
+ * How long after a carry the next one is due by itself: the hour, or for one
+ * that did not reach a remote — and was not its answer refusing — 15 s, then
+ * twice as long each time it fails again, never longer than the hour.
+ */
+export function againAfter(misses: number): number {
+  if (misses === 0) return AGAIN_MS
+  return Math.min(AGAIN_MS, UNREACHED_AGAIN_MS * 2 ** (misses - 1))
+}
 
 export interface CarriesDeps {
   home: string
@@ -100,6 +118,8 @@ export interface CarriesDeps {
 interface Kept {
   list: Checklist
   at: number
+  /** Carries in a row that did not reach that remote, its answer refusing not among them. */
+  misses: number
 }
 
 export class Carries {
@@ -146,7 +166,7 @@ export class Carries {
       const held = this.deps.reach(name)
       if (held === null || !held.live || this.running.has(name)) continue
       const kept = this.kept.get(name)
-      const due = kept === undefined || now - kept.at >= AGAIN_MS
+      const due = kept === undefined || now - kept.at >= againAfter(kept.misses)
       if (!changed && !due && !this.owed.has(name)) continue
       this.owed.delete(name)
       void this.carry(name, { keys: false })
@@ -200,7 +220,9 @@ export class Carries {
     }
     const setup = await setupOf(this.deps.home, this.deps.configPath, secrets, lines)
     const { list, refused } = await this.answer(name, held, setup, opts)
-    this.kept.set(name, { list, at: this.deps.now() })
+    const missed = list.unreached !== null && !refused
+    const misses = missed ? (this.kept.get(name)?.misses ?? 0) + 1 : 0
+    this.kept.set(name, { list, at: this.deps.now(), misses })
     this.troubles(name, refused ? list.unreached : null)
     const pressed = opts.keys || opts.talk === true
     if (list.unreached === null && (list.written > 0 || pressed || changedAny(list))) {
@@ -227,8 +249,9 @@ export class Carries {
       return { list: checklistOf({ ...base, answer, unreached: null, me, took }), refused: false }
     } catch (err) {
       const said = err instanceof Error ? err.message : String(err)
-      // Not reaching it is the link's news, said as the link goes down; a
-      // remote that answered and said no is this carry's, and is said here.
+      // Not reaching it is the link's news, said as the link goes down, and
+      // tried again soon where it does not (`againAfter`); a remote that
+      // answered and said no is this carry's, and is said here.
       return {
         list: checklistOf({ ...base, answer: null, unreached: said }),
         refused: err instanceof CarryRefused,
