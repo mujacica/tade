@@ -52,7 +52,7 @@ import { pasteGoes } from '../pasting.ts'
 import { hovered, type Reach, scrollable } from '../scroll.ts'
 import type { Skin } from '../skin.ts'
 import type { Subject, Wiring } from './context.ts'
-import { doIntent, type IntentTargets } from './intents.ts'
+import { doIntent, type IntentTargets, type SearchOr } from './intents.ts'
 
 // Where a keystroke goes, and what it does when it gets there.
 //
@@ -291,6 +291,12 @@ export class Keyboard implements Subject {
       case 'lead-through':
         this.wire.draw()
         return this.intoLane(laneWithKeyboard(this.wire.state), forLane(data), false)
+      case 'search-or-lane':
+        // Through the intent a phone's ctrl+k sends too, with the bytes the
+        // lane would get if the key turns out to be its program's.
+        if (led) this.wire.draw()
+        doIntent({ kind: 'search', or: { when: action.when, keys: forLane(data) } }, this.targets())
+        return { consume: true }
       case 'complete': {
         // Tab on a command being typed finishes it, as a shell would.
         const [best] = matchActions(this.wire.state, this.wire.state.dictation ?? '')
@@ -320,7 +326,7 @@ export class Keyboard implements Subject {
       return { consume: true }
     }
     // A lane with the keyboard gets every key the window did not keep, as
-    // legacy bytes (`forLane`): `keyAction` kept only the leader and talking.
+    // legacy bytes (`forLane`): `keyAction` kept only the leader, talking and Search.
     const lanes = forLane(data)
     if (lanes === '') return { consume: true }
     if (lane !== null) return this.intoLane(lane, lanes, false)
@@ -371,7 +377,7 @@ export class Keyboard implements Subject {
       run: (name) => deps.run(name),
       decide: (allow) => deps.decide(allow),
       interrupt: () => deps.interrupt(),
-      openSearch: () => deps.openSearch(),
+      openSearch: (or) => (or === undefined ? deps.openSearch() : this.searchOr(or)),
       talkStart: () => deps.talkStart(),
       talkStop: () => deps.talkStop(),
       quit: () => deps.quit(),
@@ -380,6 +386,23 @@ export class Keyboard implements Subject {
       say: (said) => deps.say(said),
       applyPanel: (outcome) => deps.applyPanel(outcome),
     }
+  }
+
+  /**
+   * ctrl+k in a shell's lane: Search while its program is `or.when`, and the
+   * key into the lane otherwise. Asked of the driver in the key's place in the
+   * line (`Outbox.ask`), so what is typed after it still arrives after it.
+   */
+  private searchOr(or: SearchOr): void {
+    const lane = laneWithKeyboard(this.wire.state)
+    if (lane === null) {
+      this.deps.openSearch()
+      return
+    }
+    this.wire.outbox.ask(lane as LaneId, (fullScreen) => {
+      if (fullScreen === (or.when === 'full-screen')) this.deps.openSearch()
+      else this.intoLane(lane, or.keys, false)
+    })
   }
 
   /**

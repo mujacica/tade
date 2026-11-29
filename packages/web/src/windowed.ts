@@ -70,7 +70,15 @@ const IntentBody = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('run'), action: z.string().min(1).max(512) }),
   z.strictObject({ kind: z.literal('decide'), allow: z.boolean() }),
   z.strictObject({ kind: z.literal('interrupt') }),
-  z.strictObject({ kind: z.literal('search') }),
+  z.strictObject({
+    kind: z.literal('search'),
+    or: z
+      .strictObject({
+        when: z.enum(['at-prompt', 'full-screen']),
+        keys: z.string().min(1).max(TYPE_BOUND),
+      })
+      .optional(),
+  }),
   z.strictObject({ kind: z.literal('talk'), down: z.boolean() }),
   z.strictObject({ kind: z.literal('quit') }),
   z.strictObject({

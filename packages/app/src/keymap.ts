@@ -44,8 +44,12 @@ export type Intent =
   | { kind: 'decide'; allow: boolean }
   /** Stop the turn that is thinking, and nothing else (`escapeMeans`). */
   | { kind: 'interrupt' }
-  /** Open the box that finds anything. */
-  | { kind: 'search' }
+  /**
+   * Open the box that finds anything — or, in a shell's lane, only while its
+   * program is `or.when` (at its prompt, or full screen), and type `or.keys`
+   * into the lane otherwise (`search-or-lane`).
+   */
+  | { kind: 'search'; or?: { when: 'at-prompt' | 'full-screen'; keys: string } }
   /** Push-to-talk pressed or let go: the machine's own microphone. */
   | { kind: 'talk'; down: boolean }
   /** Close the window: only ever the machine's own keyboard's to ask. */
@@ -145,6 +149,7 @@ export function keyOutcome(action: KeyAction, state: AppState, now: number): Key
     case 'quit':
       return { does: { kind: 'quit' }, draw: false }
     case 'lead-through':
+    case 'search-or-lane':
     case 'complete':
     case 'leave-line':
     case 'discard':

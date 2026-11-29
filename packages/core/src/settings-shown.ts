@@ -36,7 +36,14 @@ export const KEY_BINDINGS: readonly {
     means: 'in a terminal or an agent, then a key here',
     fallback: 'ctrl+]',
   },
-  { key: 'search', title: 'Search', means: 'agents, files, lines, commands', fallback: 'ctrl+k' },
+  // From a shell at its prompt and from an agent too; a full-screen program
+  // keeps ctrl+k (nano's cut), and the leader first is Search there.
+  {
+    key: 'search',
+    title: 'Search',
+    means: 'agents, files · leader first in nano, vim',
+    fallback: 'ctrl+k',
+  },
   {
     key: 'next_agent',
     title: 'Next agent',

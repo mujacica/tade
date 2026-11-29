@@ -480,6 +480,12 @@ export class FarFace {
           draw: true,
         }
       }
+      case 'search-or-lane': {
+        // Whose ctrl+k is in a shell's lane is the machine's to ask its driver.
+        const looked = this.become(from, state)
+        const or = { when: action.when, keys: forLane(data) }
+        return { intents: [{ kind: 'search', or }], looked, draw: looked }
+      }
       case 'leave-line':
         this.line = null
         return {

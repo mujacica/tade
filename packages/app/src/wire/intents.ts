@@ -1,5 +1,9 @@
 import type { Target } from '../hits.ts'
 import type { ClickAt, Intent } from '../keymap.ts'
+
+/** When ctrl+k in a shell's lane is Search, and the keys it is for the lane otherwise. */
+export type SearchOr = NonNullable<Extract<Intent, { kind: 'search' }>['or']>
+
 import type { PanelOutcome } from '../panels/outcome.ts'
 
 // Where an intent is carried out (`keymap.ts`): the one path from what a key
@@ -20,8 +24,11 @@ export interface IntentTargets {
   decide(allow: boolean): void
   /** Escape with a turn in flight: stop it, and nothing else. */
   interrupt(): void
-  /** ctrl+k: the box that finds anything. */
-  openSearch(): void
+  /**
+   * ctrl+k: the box that finds anything — or, with `or`, only where the lane
+   * with the keyboard's program is `or.when`, and `or.keys` into it otherwise.
+   */
+  openSearch(or?: SearchOr): void
   /** Push-to-talk, held or toggled. */
   talkStart(): void
   talkStop(): void
@@ -56,7 +63,7 @@ export function doIntent(intent: Intent, to: IntentTargets): void {
       to.interrupt()
       break
     case 'search':
-      to.openSearch()
+      to.openSearch(intent.or)
       break
     case 'talk':
       if (intent.down) to.talkStart()

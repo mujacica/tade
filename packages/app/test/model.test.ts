@@ -4,6 +4,7 @@ import {
   type AgentPane,
   type AppState,
   acrossOf,
+  agentHasKeyboard,
   doneTasks,
   dragAgent,
   dropAgent,
@@ -563,22 +564,16 @@ describe('the bottom panel', () => {
     expect(current).toMatchObject({ bottom: 'orchestrator', keyboard: 'pane' })
   })
 
-  it('gives a terminal with the keyboard every key but talking and the leader', () => {
+  it('gives a terminal with the keyboard every key but talking, the leader and Search', () => {
     const inTerminal = showTerminal(withTerminals(state(), tabs), 'checkout/terminals/1')
     expect(laneWithKeyboard(inTerminal)).toBe('checkout/terminals/1')
-    // nano's ctrl+k cuts a line, and a shell's ctrl+t swaps two letters.
-    for (const key of [
-      'tab',
-      'shift+tab',
-      'ctrl+c',
-      'a',
-      'd',
-      'search',
-      'new-terminal',
-      'agent-1',
-    ]) {
+    expect(agentHasKeyboard(inTerminal)).toBe(false)
+    // A shell's ctrl+t swaps two letters, and tab completes.
+    for (const key of ['tab', 'shift+tab', 'ctrl+c', 'a', 'd', 'new-terminal', 'agent-1']) {
       expect(keyAction(key, inTerminal).kind).toBe('none')
     }
+    // ctrl+k is Search at its prompt, and nano's cut in nano: the driver says which.
+    expect(keyAction('search', inTerminal)).toEqual({ kind: 'search-or-lane', when: 'at-prompt' })
     expect(keyAction('talk-down', inTerminal).kind).toBe('talk-start')
     expect(keyAction('leader', inTerminal).kind).toBe('lead')
     expect(keyAction('reload', state())).toEqual({ kind: 'run', action: 'reload' })
@@ -590,7 +585,8 @@ describe('the bottom panel', () => {
       ...showTerminal(withTerminals(state(), tabs), 'checkout/terminals/1'),
       leading: true,
     }
-    expect(keyAction('search', led).kind).toBe('search')
+    // After the leader, ctrl+k is Search only where the program would have kept it.
+    expect(keyAction('search', led)).toEqual({ kind: 'search-or-lane', when: 'full-screen' })
     expect(keyAction('tab', led).kind).toBe('focus-next')
     expect(keyAction('agent-1', led)).toEqual({ kind: 'agent-number', n: 1 })
     expect(keyAction('ctrl+c', led).kind).toBe('quit')
@@ -603,9 +599,18 @@ describe('the bottom panel', () => {
     const atRefunds = focusTask(state(), 'checkout/refunds')
     expect(laneWithKeyboard(atRefunds)).toBe('checkout/refunds/agent')
     // Claude Code changes its mode on shift+tab, and pi completes a path on tab.
-    for (const key of ['tab', 'shift+tab', 'ctrl+c', 'search', 'a']) {
+    for (const key of ['tab', 'shift+tab', 'ctrl+c', 'a']) {
       expect(keyAction(key, atRefunds).kind).toBe('none')
     }
+    // ctrl+k is Search from an agent, whatever it draws; the leader first, its own.
+    expect(agentHasKeyboard(atRefunds)).toBe(true)
+    expect(keyAction('search', atRefunds).kind).toBe('search')
+    expect(keyAction('search', { ...atRefunds, leading: true }).kind).toBe('lead-through')
+    // A chat below is an agent too.
+    const chat = { id: 'chats/1/agent', project: '', name: 'pi 1' }
+    const chatting = showTerminal(withTerminals(state(), [chat]), 'chats/1/agent')
+    expect(agentHasKeyboard(chatting)).toBe(true)
+    expect(keyAction('search', chatting).kind).toBe('search')
     // A card Tade drew over the agent has the keyboard while it asks: `a` answers it.
     const asking = focusTask(state(), 'checkout/stripe-v15')
     expect(laneWithKeyboard(asking)).toBeNull()

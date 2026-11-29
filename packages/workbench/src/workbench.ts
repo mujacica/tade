@@ -1027,6 +1027,11 @@ export class Workbench {
     return this.registry.paste(lane, text)
   }
 
+  /** Whether a lane's program has taken the whole screen — nano, vim, less — rather than sitting at a prompt. */
+  fullScreen(lane: LaneId): Promise<boolean> {
+    return this.registry.fullScreen(lane)
+  }
+
   resize(lane: LaneId, cols: number, rows: number): Promise<void> {
     return this.registry.resize(lane, cols, rows)
   }

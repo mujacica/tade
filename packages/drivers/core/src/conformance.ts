@@ -668,6 +668,23 @@ export function testWorkspaceDriver(
       expect(said.split('got:unbracketed')[1]).not.toContain('paste')
     })
 
+    // ctrl+k is Search at a shell's prompt and nano's cut inside nano, and
+    // what tells the two apart is the alternate screen: so a driver says
+    // whether the program in a lane is on it, as it is now, both ways.
+    it('says whether the program has taken the whole screen', async () => {
+      const s = spec()
+      await driver.open(s)
+      await waitFor(s.id, 'ready')
+      expect(await driver.fullScreen(s.id)).toBe(false)
+      await driver.write(s.id, line('quiet'))
+      await waitFor(s.id, 'got:quiet')
+      // The mode is written before the line that says so, so it is on by now.
+      expect(await driver.fullScreen(s.id)).toBe(true)
+      await driver.write(s.id, line('normal'))
+      await waitFor(s.id, 'got:normal')
+      expect(await driver.fullScreen(s.id)).toBe(false)
+    })
+
     // Closing Tade and opening it again is the ordinary case, not the
     // exceptional one, so a driver whose lanes outlive us has to be able to
     // walk back into them: finding a lane is worth nothing if the handle it

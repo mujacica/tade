@@ -437,6 +437,19 @@ export class TmuxDriver implements WorkspaceDriver {
   }
 
   /**
+   * tmux's `#{alternate_on}`, asked in the lane's turn so a key written just
+   * before the question has reached the pane before it is answered.
+   */
+  async fullScreen(id: LaneId): Promise<boolean> {
+    const lane = this.live(id)
+    let own = false
+    await this.inTurn(lane, async () => {
+      own = (await this.paneNow(id)).own
+    })
+    return own
+  }
+
+  /**
    * What the pane is like right now, for the calls that answer the pointer.
    * Asked again rather than remembered from the last look: a program
    * that has just let go of the mouse would otherwise be typed at, and what

@@ -217,6 +217,15 @@ export interface WorkspaceDriver {
    * it on at its prompt and off for the editor it starts.
    */
   paste(lane: LaneId, text: string): Promise<void>
+  /**
+   * Whether the program in a lane has taken the whole screen — switched to
+   * the alternate screen (DECSET 1049, 1047 or 47), as nano, vim, less and
+   * htop do and a shell at its prompt never does. Read off the lane at the
+   * moment of asking, as `paste` reads bracketed paste, never off what was
+   * launched into it: a shell is the same lane before and after it starts an
+   * editor. The window asks it to decide whose ctrl+k is.
+   */
+  fullScreen(lane: LaneId): Promise<boolean>
   resize(lane: LaneId, cols: number, rows: number): Promise<void>
   focus(lane: LaneId): Promise<void>
   setTitle(lane: LaneId, title: string): Promise<void>

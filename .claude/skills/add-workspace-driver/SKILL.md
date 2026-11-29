@@ -118,6 +118,11 @@ The port is `packages/drivers/core/src/port.ts`; the reference implementation is
   the moment of the paste, never off what was launched — a shell turns it on at its prompt and off for
   the editor it starts: tmux `#{bracket_paste_flag}`, the pty driver `bracketedAfter` on the output
   going past. Markers sent to a program that never asked are keys to it (`~text~` in nano).
+- **`fullScreen()` says whether the program in a lane is on the alternate screen** (DECSET 1049,
+  1047, 47), read at the moment of asking as `paste` reads its mode: tmux `#{alternate_on}` in the
+  lane's turn, the pty driver `fullScreenAfter` on the output going past. The window asks it as
+  ctrl+k arrives in a shell's lane, so it decides whether a key is Search or nano's cut — a stale or
+  guessed answer types a key into a program that did not want it.
 - **`attachCommand` must always return something that works.** It is the escape hatch that lets a
   human see a lane whatever the backend is — and, with `remoteAttach`, the far half of a lane on
   another machine drawn as a pane of this one's window (`embedded`: nothing of the backend's own

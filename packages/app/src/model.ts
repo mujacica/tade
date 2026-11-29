@@ -10,7 +10,7 @@ import type {
   WatchFinding,
   WatchLook,
 } from '@tade/core'
-import { markOf, printable } from '@tade/core/pure'
+import { isChatLane, markOf, printable } from '@tade/core/pure'
 import type { Turn } from '@tade/voice-core'
 import { parseCommand } from './commands.ts'
 import type { ScrollArea, Target } from './hits.ts'
@@ -2002,8 +2002,15 @@ export type KeyAction =
   | { kind: 'project-number'; n: number }
   /** The leader, in a lane with the keyboard: the next key is the window's. */
   | { kind: 'lead' }
-  /** The leader pressed twice: the lane is sent the key itself. */
+  /** The leader pressed twice, or before a key the lane has after it: the lane is sent the key itself. */
   | { kind: 'lead-through' }
+  /**
+   * Search in a shell's lane, where whose the key is turns on its program:
+   * Search when the program is `when` — at its prompt, or full screen — and
+   * the key itself into the lane otherwise. Asked of the driver as the key
+   * arrives (`WorkspaceDriver.fullScreen`), because nothing here can know.
+   */
+  | { kind: 'search-or-lane'; when: 'at-prompt' | 'full-screen' }
   | { kind: 'none' }
 
 /**
@@ -2092,12 +2099,23 @@ export function somethingTyped(state: AppState): boolean {
 export function keyAction(key: string, state: AppState): KeyAction {
   // A lane with the keyboard gets every key: nano's ctrl+k cuts a line, a
   // shell's tab completes, Claude Code's shift+tab changes its mode. The window
-  // keeps two — talking, which nothing in a pane may ever swallow, and the
-  // leader, after which one key means what it means everywhere else — and
-  // that is the whole of the rule, rather than a list of what a lane may have.
+  // keeps three — talking, which nothing in a pane may ever swallow; the
+  // leader, after which one key means what it means everywhere else; and
+  // Search, which is how anybody gets anywhere, except where a full-screen
+  // program has the lane — and that is the whole of the rule, rather than a
+  // list of what a lane may have.
   if (laneWithKeyboard(state) !== null) {
     if (key === 'talk-down') return { kind: 'talk-start' }
     if (key === 'talk-up') return state.listening ? { kind: 'talk-stop' } : { kind: 'none' }
+    // An agent is never a full-screen program somebody is editing in, so its
+    // ctrl+k is Search, and the leader first is its own. A shell's turns on
+    // what is running in it, which only the driver can say: Search at its
+    // prompt and nano's cut inside nano, the leader first the other way round.
+    if (key === 'search') {
+      if (agentHasKeyboard(state))
+        return state.leading ? { kind: 'lead-through' } : { kind: 'search' }
+      return { kind: 'search-or-lane', when: state.leading ? 'full-screen' : 'at-prompt' }
+    }
     if (!state.leading) return key === 'leader' ? { kind: 'lead' } : { kind: 'none' }
     if (key === 'leader') return { kind: 'lead-through' }
     // Escape after the leader is the way out of the lane: to Tade's own line.
@@ -2141,7 +2159,8 @@ export function keyAction(key: string, state: AppState): KeyAction {
  * panel open, the orchestrator's line, an approval card in front of the agent
  * (a card Tade drew, answered with `a` and `d`), or a pane with no lane in it.
  * The one reading of it: `keyAction` gives such a lane every key but the
- * leader and talking, and the strip says how to reach the window from it.
+ * leader, talking and — outside a full-screen program — Search, and the strip
+ * says how to reach the window from it.
  */
 export function laneWithKeyboard(state: AppState): string | null {
   if (state.panel !== null || state.dictation !== null) return null
@@ -2154,6 +2173,20 @@ export function laneWithKeyboard(state: AppState): string | null {
   const pane = state.panes.find((one) => one.task === state.focused)
   if (pane) return typingLane(state, pane)
   return state.keyboard === 'pane' ? laneThere(state) : null
+}
+
+/**
+ * Whether the lane with the keyboard is an agent's own — the agent you are
+ * watching, a chat in the panel below, an agent on another machine — rather
+ * than a shell, which may have a full-screen program in it. Another lane of an
+ * agent's (a shell its pane has a tab for, a split's half) is a shell.
+ */
+export function agentHasKeyboard(state: AppState): boolean {
+  const lane = laneWithKeyboard(state)
+  if (lane === null) return false
+  if (lane === laneThere(state)) return state.elsewhere?.tab === undefined
+  if (isChatLane(lane)) return true
+  return state.panes.some((pane) => pane.lane === lane && pane.task === state.focused)
 }
 
 /**

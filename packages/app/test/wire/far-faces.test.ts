@@ -263,8 +263,8 @@ describe('the window, drawn by a phone from the state the machine sends', () => 
     expect(Math.max(...one.rows().map((row) => row.length))).toBeLessThanOrEqual(COLUMNS)
 
     // **It opens a panel**: Search, which the machine opens on the phone's face
-    // and nobody else's.
-    await one.press(LEADER, '\x0b')
+    // and nobody else's — ctrl+k from an agent, with no leader before it.
+    await one.press('\x0b')
     await until('Search open on the phone', () => one.face.state()?.panel?.kind === 'search')
     expect(macState().panel, 'and not on the Mac').toBeNull()
     // Closed on the phone alone, at once: escape in a panel is the panel's.

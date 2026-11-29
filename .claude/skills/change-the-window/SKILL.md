@@ -164,12 +164,18 @@ regions in a cycle now.
   focused agent, so its own keybindings keep working. **Never claim a printable character** — that
   is why push-to-talk is `ctrl+space` and not `space`: you have to be able to type a space.
 - **A lane with the keyboard gets every key** — a terminal below, a split's half, the agent you
-  are watching (`laneWithKeyboard`, the one reading of it). `keyAction` keeps exactly two there:
-  talking, and the **leader** (`surfaces.window.keys.leader`, `ctrl+]`), after which one key means
+  are watching (`laneWithKeyboard`, the one reading of it). `keyAction` keeps three there:
+  talking, the **leader** (`surfaces.window.keys.leader`, `ctrl+]`), after which one key means
   what it means anywhere else (`state.leading`) — escape is back to Tade's line, the leader again is
-  the lane's. ctrl+k used to be Search inside nano, which cuts a line with it; a list of what a lane
-  may have is how that happened, so never add a key to the lane's side of that branch. While a lane
-  has the keyboard the strip's search chip says the leader instead (`view/top.ts`). Not a lane: a
+  the lane's — and **Search**, decided by what is running in the lane. An agent's (`agentHasKeyboard`:
+  the agent on top, a chat, one on another machine) is always Search, however it draws. A shell's is
+  `search-or-lane`: Search at its prompt and the program's own in a full-screen one — nano cuts a line
+  with ctrl+k — asked of the driver as the key arrives (`WorkspaceDriver.fullScreen`, through
+  `Outbox.ask`, which holds every key typed after it until it is answered, so nothing overtakes it).
+  The leader then ctrl+k is the other one in each case. A list of what a lane may have is how ctrl+k
+  once opened Search inside nano, so never add another key to the lane's side of that branch. The
+  strip's search chip says `search` where ctrl+k is Search and the leader where the program keeps it
+  (`searchIsTheLanes`, `view/top.ts`, from the last look's `LaneView.scrolling`). Not a lane: a
   panel, Tade's line, a pane with no lane, and an approval card in front, which is Tade's to answer.
 - **A paste reaches a lane as its program asked for one** (`WorkspaceDriver.paste`, `pasteBytes`):
   wrapped in `ESC[200~`/`ESC[201~` only while it has DECSET 2004 on, read off its own output by the

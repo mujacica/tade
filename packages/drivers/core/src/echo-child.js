@@ -70,6 +70,8 @@ process.stdin.on('data', (chunk) => {
     // around the program it starts.
     if (line === 'bracketed') process.stdout.write('\x1b[?2004h')
     if (line === 'unbracketed') process.stdout.write('\x1b[?2004l')
+    // Give the screen back, as a full-screen program does when it ends.
+    if (line === 'normal') process.stdout.write('\x1b[?1049l')
     // The same, without asking for the mouse: nobody can scroll this at all.
     if (line === 'quiet') {
       process.stdout.write('\x1b[?1049h\x1b[2J\x1b[Hown screen, no mouse\r\n')

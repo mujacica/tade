@@ -1,9 +1,9 @@
 import type { LaneId } from '@tade/core'
 import type { PointerReport, WheelTurn } from '@tade/drivers-core'
 import type { Workbench } from '@tade/workbench'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { probing, Timings } from '../../src/timing.ts'
-import { type LaneDoor, Outbox } from '../../src/wire/outbox.ts'
+import { ASK_MS, type LaneDoor, Outbox } from '../../src/wire/outbox.ts'
 import { type FakeTerminal, screenOf, until, windowUnderTest } from './harness.ts'
 
 // What the window sends a lane, in the order it was sent — and what arrives in
@@ -15,10 +15,14 @@ import { type FakeTerminal, screenOf, until, windowUnderTest } from './harness.t
 // the thing that may never change for it, so that is asserted first and on its
 // own: every write, press and notch, in exactly the order it was sent.
 
-/** A door that writes down what came through it, and when it was asked. */
-function recorded() {
+/** A door that writes down what came through it, and when it was asked; `full` is what its lanes answer. */
+function recorded(full: (lane: LaneId) => Promise<boolean> = async () => false) {
   const went: string[] = []
   const door: LaneDoor = {
+    fullScreen: (lane: LaneId) => {
+      went.push(`ask ${lane}`)
+      return full(lane)
+    },
     write: async (lane: LaneId, data: Uint8Array | string) => {
       went.push(`write ${lane} ${String(data)}`)
     },
@@ -109,11 +113,76 @@ describe('what the window sends a lane', () => {
       paste: async () => {},
       point: async () => {},
       wheel: async () => {},
+      fullScreen: async () => false,
     })
     outbox.write(a, 'lost')
     outbox.write(b, 'kept')
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(went).toEqual(['kept'])
+  })
+})
+
+// ctrl+k in a shell's lane is Search at its prompt and the program's in nano,
+// and only the driver can say which: so the question is asked in the key's
+// place in the line, and what is typed after the key never overtakes it.
+describe('a question about a lane', () => {
+  const a = 'app/t/1' as LaneId
+
+  it('is asked after what went before it, and holds what comes after it until it is answered', async () => {
+    let answer: (full: boolean) => void = () => {}
+    const { went, outbox } = recorded(() => new Promise((resolve) => (answer = resolve)))
+    const told: boolean[] = []
+    outbox.write(a, 'before')
+    outbox.ask(a, (full) => {
+      told.push(full)
+      // What the answer sends goes ahead of what waited behind the question.
+      if (full) outbox.write(a, '\x0b')
+    })
+    outbox.write(a, 'after')
+    await Promise.resolve()
+    expect(went).toEqual(['write app/t/1 before', 'ask app/t/1'])
+    // Typed while the question is out: it waits too.
+    outbox.write(a, ' still')
+    await Promise.resolve()
+    expect(went).toEqual(['write app/t/1 before', 'ask app/t/1'])
+    answer(true)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(told).toEqual([true])
+    expect(went).toEqual([
+      'write app/t/1 before',
+      'ask app/t/1',
+      'write app/t/1 \x0b',
+      'write app/t/1 after still',
+    ])
+  })
+
+  it('answers false for a lane that could not say, and goes on', async () => {
+    const { went, outbox } = recorded(async () => {
+      throw new Error('gone')
+    })
+    const told: boolean[] = []
+    outbox.ask(a, (full) => told.push(full))
+    outbox.write(a, 'next')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(told).toEqual([false])
+    expect(went).toEqual(['ask app/t/1', 'write app/t/1 next'])
+  })
+
+  it('answers false for a lane that does not answer in time, rather than holding the line', async () => {
+    vi.useFakeTimers()
+    try {
+      const { went, outbox } = recorded(() => new Promise(() => {}))
+      const told: boolean[] = []
+      outbox.ask(a, (full) => told.push(full))
+      outbox.write(a, 'next')
+      await vi.advanceTimersByTimeAsync(ASK_MS - 1)
+      expect(told).toEqual([])
+      await vi.advanceTimersByTimeAsync(1)
+      expect(told).toEqual([false])
+      expect(went).toEqual(['ask app/t/1', 'write app/t/1 next'])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

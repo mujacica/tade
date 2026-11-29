@@ -25,15 +25,31 @@ import type { Workbench } from '@tade/workbench'
 // Nothing here is awaited and nothing here fails out loud, which is what every
 // keystroke already did: a lane that went away while somebody typed at it is
 // not news, and the next look says it has gone.
+//
+// The one thing that waits is a question (`ask`): whose a key is depends on
+// the lane as it is when the key arrives — ctrl+k is Search at a shell's
+// prompt and a cut in nano — so it is asked of the driver in its place in the
+// line, and everything sent after it waits behind the answer. What the answer
+// sends goes first, so the bytes a lane gets are still in the order they were
+// typed.
 
-/** The four ways the window reaches into a lane. */
-export type LaneDoor = Pick<Workbench, 'write' | 'paste' | 'point' | 'wheel'>
+/** The four ways the window reaches into a lane, and the question it asks of one. */
+export type LaneDoor = Pick<Workbench, 'write' | 'paste' | 'point' | 'wheel' | 'fullScreen'>
+
+/**
+ * How long a question may hold everything behind it. A lane that has not
+ * answered by then is taken as one at its prompt: a question nobody answered
+ * opens Search, which is the window's own, rather than typing a key into a
+ * program that never said it wanted it.
+ */
+export const ASK_MS = 1_000
 
 type Sent =
   | { kind: 'write'; lane: LaneId; data: string }
   | { kind: 'paste'; lane: LaneId; text: string }
   | { kind: 'point'; lane: LaneId; report: PointerReport }
   | { kind: 'wheel'; lane: LaneId; turn: WheelTurn }
+  | { kind: 'ask'; lane: LaneId; answer: (fullScreen: boolean) => void }
 
 export class Outbox {
   private readonly door: LaneDoor
@@ -42,6 +58,8 @@ export class Outbox {
   private sent: Sent[] = []
   /** The end of this turn is already asked for. */
   private due = false
+  /** A question is out: everything queued waits for its answer. */
+  private asking = false
 
   constructor(door: LaneDoor, typed: () => void = () => {}) {
     this.door = door
@@ -76,11 +94,27 @@ export class Outbox {
     this.queue({ kind: 'wheel', lane, turn })
   }
 
+  /**
+   * Whether a lane's program has taken the whole screen, asked in its place in
+   * the line: `answer` is told once everything sent before it has gone, and
+   * nothing sent after it goes until it has been. What `answer` sends itself
+   * goes ahead of that. A lane that cannot say, or does not within `ASK_MS`,
+   * is answered false.
+   */
+  ask(lane: LaneId, answer: (fullScreen: boolean) => void): void {
+    this.queue({ kind: 'ask', lane, answer })
+  }
+
   /** Send everything waiting, now and in order. The end of the turn is when. */
   flush(): void {
-    const sent = this.sent
-    this.sent = []
-    for (const one of sent) {
+    if (this.asking) return
+    while (this.sent.length > 0) {
+      const one = this.sent.shift() as Sent
+      if (one.kind === 'ask') {
+        this.asking = true
+        void answered(this.door.fullScreen(one.lane)).then((full) => this.answered(one, full))
+        return
+      }
       const went =
         one.kind === 'write'
           ? this.door.write(one.lane, one.data)
@@ -93,6 +127,19 @@ export class Outbox {
     }
   }
 
+  /** A question answered: what the answer sends, then what waited behind it. */
+  private answered(one: Extract<Sent, { kind: 'ask' }>, full: boolean): void {
+    const behind = this.sent
+    this.sent = []
+    try {
+      one.answer(full)
+    } finally {
+      this.sent.push(...behind)
+      this.asking = false
+      this.flush()
+    }
+  }
+
   private queue(one: Sent): void {
     this.sent.push(one)
     if (this.due) return
@@ -102,4 +149,22 @@ export class Outbox {
       this.flush()
     })
   }
+}
+
+/** A lane's answer, or false where it could not give one in time. */
+function answered(asked: Promise<boolean>): Promise<boolean> {
+  return new Promise((resolve) => {
+    const late = setTimeout(() => resolve(false), ASK_MS)
+    late.unref?.()
+    asked.then(
+      (full) => {
+        clearTimeout(late)
+        resolve(full)
+      },
+      () => {
+        clearTimeout(late)
+        resolve(false)
+      },
+    )
+  })
 }

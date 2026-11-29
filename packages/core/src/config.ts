@@ -596,7 +596,8 @@ export const ConfigSchema = z
             /**
              * The keys the window keeps for itself, by what they do. Anything
              * not here goes to the agent or terminal you are typing at, and
-             * while one has the keyboard only `leader` and talking reach Tade. A key
+             * while one has the keyboard only `leader`, talking and `search`
+             * reach Tade — `search` not in a full-screen program. A key
              * with shift, or ctrl with a digit or m, reaches Tade only where
              * the terminal speaks the Kitty keyboard protocol.
              */
@@ -621,7 +622,8 @@ export const ConfigSchema = z
                 deny: z.string().min(1).default('d'),
                 /**
                  * In a terminal or an agent with the keyboard every key is its
-                 * program's; this one, then any key here, is the window's.
+                 * program's; this one, then any key here, is the window's — and
+                 * then `search` is the program's where it would have been Search.
                  * Pressed twice, the lane gets it.
                  */
                 leader: z.string().min(1).default('ctrl+]'),

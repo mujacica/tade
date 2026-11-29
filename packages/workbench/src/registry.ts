@@ -498,6 +498,12 @@ export class LaneRegistry {
     await this.driver.paste(id, text)
   }
 
+  /** Whether a lane's program has taken the whole screen (the alternate screen), as it is now. */
+  async fullScreen(id: LaneId): Promise<boolean> {
+    this.requireAlive(id)
+    return this.driver.fullScreen(id)
+  }
+
   async resize(id: LaneId, cols: number, rows: number): Promise<void> {
     this.requireAlive(id)
     await this.driver.resize(id, cols, rows)

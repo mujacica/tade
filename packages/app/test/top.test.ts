@@ -4,16 +4,25 @@ import type { Frame } from '../src/frame.ts'
 import { hitAt } from '../src/hits.ts'
 import {
   type AppState,
+  focusTask,
   initialState,
   selectProject,
+  showTerminal,
   type TaskSnapshot,
   withProjectOrder,
   withProjects,
   withTasks,
+  withTerminals,
 } from '../src/model.ts'
 import { COLOUR, MARK, PLAIN } from '../src/skin.ts'
 import { NO_POINTER } from '../src/ui.ts'
-import { projectSays, projectStandings, renderTop, tabsShown } from '../src/view/top.ts'
+import {
+  projectSays,
+  projectStandings,
+  renderTop,
+  searchIsTheLanes,
+  tabsShown,
+} from '../src/view/top.ts'
 
 // What the row along the top says about the projects you are not looking at.
 //
@@ -537,5 +546,41 @@ describe('the corner', () => {
     const painted = renderTop(state, frame(), 160, COLOUR, NO_POINTER)
     expect(painted.rows[0]).toContain(COLOUR.brand(MARK))
     for (let x = 0; x < corner.length; x++) expect(hitAt(painted.hits, x, 0)).toBeNull()
+  })
+})
+
+// ctrl+k from a lane: Search from an agent and from a shell at its prompt, the
+// program's own in a full-screen one — and the strip says which, from the last
+// look at the lane, naming the leader where the program keeps the key.
+describe('the search chip with a lane at the keyboard', () => {
+  const terminal = { id: 'checkout/terminals/1', project: 'checkout', name: 'shell' }
+  const inShell = showTerminal(
+    withTerminals(world([working], ['checkout']), [terminal]),
+    terminal.id,
+  )
+  const chip = (state: AppState, over: Partial<Frame>) =>
+    stripTerminalSequences(renderTop(state, frame(over), 160, COLOUR, NO_POINTER).rows[0] ?? '')
+  const screen = (scrolling: 'window' | 'lane' | 'nobody') => ({
+    terminal: { screen: '', view: { lines: 24, cursor: { back: 0, column: 0 }, scrolling } },
+  })
+
+  it('says search at a prompt, and the leader where a full-screen program has it', () => {
+    expect(searchIsTheLanes(inShell, frame(screen('window')))).toBe(false)
+    expect(chip(inShell, screen('window'))).toMatch(/k\W+search/)
+    for (const scrolling of ['lane', 'nobody'] as const) {
+      expect(searchIsTheLanes(inShell, frame(screen(scrolling)))).toBe(true)
+      expect(chip(inShell, screen(scrolling))).toContain('to Tade')
+    }
+    // Lit once the leader is pressed, either way: the next key is the window's.
+    expect(chip({ ...inShell, leading: true }, screen('window'))).toContain('now a key')
+  })
+
+  it('says search over an agent, whatever it draws', () => {
+    const atAgent = focusTask(world([working], ['checkout']), 'checkout/refunds')
+    const own = {
+      paneScreen: { lines: 24, cursor: { back: 0, column: 0 }, scrolling: 'nobody' as const },
+    }
+    expect(searchIsTheLanes(atAgent, frame(own))).toBe(false)
+    expect(chip(atAgent, own)).toMatch(/k\W+search/)
   })
 })

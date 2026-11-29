@@ -7,6 +7,7 @@ import {
   type Availability,
   bracketedAfter,
   type CaptureOptions,
+  fullScreenAfter,
   LaneClosedError,
   type LaneExitListener,
   type LaneHandle,
@@ -126,6 +127,13 @@ interface Lane {
    * never asked as keys.
    */
   bracketed: boolean
+  /**
+   * Whether the program is on the alternate screen (DECSET 1049, 1047, 47),
+   * read off the stream as `bracketed` is, so the window's question about a
+   * key is answered here and now rather than by the emulators' thread, which
+   * may be a frame behind what the program last said.
+   */
+  fullScreen: boolean
   /**
    * The tail of the last chunk, so a sequence cut in half by where the read
    * happened to end is still read. Missing one is not a scroll that goes
@@ -312,6 +320,7 @@ export class PtyDriver implements WorkspaceDriver {
       closed: false,
       encoding: 'legacy',
       bracketed: false,
+      fullScreen: false,
       tail: '',
       sent: 0,
       frame: null,
@@ -347,6 +356,7 @@ export class PtyDriver implements WorkspaceDriver {
       lane.handle.lastOutputAt = at
       lane.encoding = encodingAfter(lane.tail + data, lane.encoding)
       lane.bracketed = bracketedAfter(lane.tail + data, lane.bracketed)
+      lane.fullScreen = fullScreenAfter(lane.tail + data, lane.fullScreen)
       lane.tail = data.slice(-TAIL)
       // To the emulators first, and as the string node-pty handed over: a
       // `Buffer` made from it comes out of Node's shared pool, and posting one
@@ -524,6 +534,10 @@ export class PtyDriver implements WorkspaceDriver {
     const lane = this.live(id)
     const bytes = pasteBytes(text, lane.bracketed)
     if (bytes.length > 0) await this.write(id, bytes)
+  }
+
+  async fullScreen(id: LaneId): Promise<boolean> {
+    return this.live(id).fullScreen
   }
 
   async resize(id: LaneId, cols: number, rows: number): Promise<void> {

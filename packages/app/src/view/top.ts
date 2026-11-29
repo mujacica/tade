@@ -1,13 +1,16 @@
-import type { Frame, McpState } from '../frame.ts'
+import type { Frame, LaneView, McpState } from '../frame.ts'
 import { pointingIn, sameTarget, type Target } from '../hits.ts'
 import { keyCaps } from '../keys.ts'
 import { elsewhereOf, type Machine, machineMark, type Place } from '../machines.ts'
 import {
   type AgentPane,
   type AppState,
+  activeTerminal,
+  agentHasKeyboard,
   laneWithKeyboard,
   markGlyph,
   markOf,
+  paneLane,
   projects,
   shownName,
   shownProject,
@@ -589,10 +592,11 @@ export function renderTop(
     const said = many && show.counts !== 'none' ? whose(standings, countedBy(show.counts)) : null
     if (said !== null) r.text(said, skin.hint).space(3)
     // Search, beside talking: the two keys that work from anywhere. Where a
-    // lane has the keyboard and every other key is its program's, the one way
-    // back to the window is said instead, and lit once it has been pressed;
-    // pressed, it is the sheet of every key the window keeps.
-    if (show.search && laneWithKeyboard(state) !== null) {
+    // full-screen program has the keyboard and ctrl+k is its own, the one way
+    // back to the window is said instead, and lit once it has been pressed —
+    // as it is in any lane, since after it ctrl+k is the other thing; pressed,
+    // it is the sheet of every key the window keeps.
+    if (show.search && (state.leading || searchIsTheLanes(state, frame))) {
       const keys: Target = { kind: 'action', name: 'keys' }
       const look = state.leading
         ? skin.waiting
@@ -818,4 +822,23 @@ function talkChip(r: Row, state: AppState, frame: Frame, skin: Skin, word = true
   if (!word) return void r.keys(voice.keys, target)
   r.keys(voice.keys).space()
   r.text('talk', skin.hint, target)
+}
+
+/**
+ * Whether ctrl+k in the lane with the keyboard is its program's rather than
+ * Search, as the last look found the lane: a full-screen program's, on the
+ * alternate screen. An agent's never is, and a lane the window draws no
+ * screen of here — a split's other half — is taken to be, so the strip names
+ * the leader, which reaches the window from either. The key itself asks the
+ * driver as it arrives (`search-or-lane`); this is only what the strip says.
+ */
+export function searchIsTheLanes(state: AppState, frame: Frame): boolean {
+  const lane = laneWithKeyboard(state)
+  if (lane === null || agentHasKeyboard(state)) return false
+  let view: LaneView | null | undefined
+  if (lane === activeTerminal(state)?.id) view = frame.terminal?.view
+  else if (lane === paneLane(state)) view = frame.paneScreen
+  else return true
+  // Nothing read yet reads as the window's scrolling, as it does in the pane.
+  return (view?.scrolling ?? 'window') !== 'window'
 }

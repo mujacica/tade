@@ -851,7 +851,7 @@ export function settingsOf(
       id: 'shortcuts',
       title: 'Shortcuts',
       about:
-        'The keys Tade keeps for itself; everything else goes to your agent. In a terminal or an agent with the keyboard every key is its own but talking and Tade from a lane, then one of these. Keys with shift, and ctrl with a number or m, need a terminal with the Kitty keyboard protocol.',
+        'The keys Tade keeps for itself; everything else goes to your agent. In a terminal or an agent with the keyboard every key is its own but talking, Search and Tade from a lane, then one of these. A full-screen program such as nano keeps Search’s key for itself; there, Tade from a lane then that key is Search. Keys with shift, and ctrl with a number or m, need a terminal with the Kitty keyboard protocol.',
       // “Keys” is what a person types to find this, and what the panel used to
       // be called — but it is also what an API key is, one group above.
       keywords: ['key', 'keys', 'keyboard', 'shortcut', 'binding', 'hotkey', 'sheet'],
