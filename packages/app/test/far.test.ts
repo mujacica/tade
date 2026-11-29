@@ -13,7 +13,7 @@ import {
 import { FarFace, lineRows } from '../src/far-face.ts'
 import type { Frame } from '../src/frame.ts'
 import { keyOutcome } from '../src/keymap.ts'
-import { initialState } from '../src/model.ts'
+import { initialState, showTerminal, withProjects, withTerminals } from '../src/model.ts'
 import { PLAIN } from '../src/skin.ts'
 
 // The window's state as it crosses to a phone (`far.ts`), and the phone's
@@ -152,6 +152,22 @@ describe('the phone’s face', () => {
     expect(pressed.intents).toEqual([{ kind: 'run', action: 'keys' }])
   })
 
+  // Whose ctrl+k is in a shell's lane is the machine's driver's to say, so
+  // the phone sends the question with the bytes the lane would get.
+  it('asks the machine whose ctrl+k is in a shell’s lane, the other way round after the leader', () => {
+    const face = new FarFace({ machine: 'the Mac' })
+    const tab = { id: 'app/terminals/1', project: 'app', name: 'shell' }
+    const state = showTerminal(withTerminals(withProjects(initialState(), ['app']), [tab]), tab.id)
+    face.take(farWhole(1, farHeart(state), farFrame(folded()), ownOf(state)).message)
+    expect(face.key('\x0b').intents).toEqual([
+      { kind: 'search', or: { when: 'at-prompt', keys: '\x0b' } },
+    ])
+    expect(face.key('\x1d').intents).toEqual([])
+    expect(face.key('\x0b').intents).toEqual([
+      { kind: 'search', or: { when: 'full-screen', keys: '\x0b' } },
+    ])
+  })
+
   it('types on its own line, and Enter sends what is on it', () => {
     const face = holding()
     // Nothing in front: the orchestrator is, and typing opens the line.
@@ -200,5 +216,6 @@ describe('the keymap', () => {
     for (const kind of ['lead-through', 'complete', 'leave-line', 'discard', 'none'] as const) {
       expect(keyOutcome({ kind }, state, 0), kind).toBeNull()
     }
+    expect(keyOutcome({ kind: 'search-or-lane', when: 'at-prompt' }, state, 0)).toBeNull()
   })
 })

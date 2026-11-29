@@ -114,6 +114,16 @@ describe('the one act', () => {
     expect(made.acts).toHaveLength(1)
   })
 
+  // ctrl+k in a shell's lane on a phone: Search at its prompt, the key into
+  // the lane in a full-screen program, which only the machine's driver can say.
+  it('carries ctrl+k from a shell’s lane with what to type if the program keeps it', async () => {
+    const made = door()
+    const intent = { kind: 'search', or: { when: 'at-prompt', keys: '\x0b' } }
+    const answered = await carryWindow({ key: KEY, intent }, await context(made.window))
+    expect(answered.refusal).toBeNull()
+    expect(made.acts.map((act) => act.intent)).toEqual([intent])
+  })
+
   it('refuses with acting off now, from an origin that is not trusted, and what does not parse', async () => {
     const made = door()
     const body = { key: KEY, intent: { kind: 'interrupt' } }
@@ -131,6 +141,8 @@ describe('the one act', () => {
       { key: KEY, intent: { kind: 'run', action: 'settings', extra: 1 } },
       { key: KEY, intent: { kind: 'say', said: '   ' } },
       { key: KEY, intent: { kind: 'type', data: 'x'.repeat(TYPE_BOUND + 1), pasted: false } },
+      { key: KEY, intent: { kind: 'search', or: { when: 'sometimes', keys: '\x0b' } } },
+      { key: KEY, intent: { kind: 'search', or: { when: 'at-prompt', keys: '' } } },
       { key: 'short', intent: { kind: 'interrupt' } },
     ]) {
       const answered = await carryWindow(odd, await context(made.window))
