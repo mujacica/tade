@@ -1,0 +1,327 @@
+$ bun test --timeout=500
+bun test v1.3.14 (0d9b296a)
+
+load/throwing.test.ts:
+(pass) async leak [0.04ms]
+1 | import { expect, test } from 'bun:test'
+2 | test('async leak', () => { setTimeout(() => { throw new Error('later boom') }, 0); expect(1).toBe(1) })
+                                                                              ^
+error: later boom
+      at <anonymous> (/home/dev/proj/load/throwing.test.ts:2:75)
+(fail) after leak [1.30ms]
+
+load/broken.test.ts:
+
+# Unhandled error between tests
+-------------------------------
+error: Cannot find module './nowhere.ts' from '/home/dev/proj/load/broken.test.ts'
+-------------------------------
+
+
+other/g15.test.ts:
+(pass) g15 [0.01ms]
+
+other/g58.test.ts:
+(pass) g58
+(pass) h58
+
+other/g7.test.ts:
+(pass) g7
+
+other/g48.test.ts:
+(pass) g48
+(pass) h48
+
+other/after.test.ts:
+1 | import { afterEach, expect, test } from 'bun:test'
+2 | afterEach(() => { throw new Error('after each broke') })
+                                                        ^
+error: after each broke
+      at <anonymous> (/home/dev/proj/other/after.test.ts:2:53)
+(fail) fine itself [0.06ms]
+
+other/g41.test.ts:
+(pass) g41
+(pass) h41
+
+other/g51.test.ts:
+(pass) g51
+(pass) h51
+
+other/g23.test.ts:
+(pass) g23
+
+other/g33.test.ts:
+(pass) g33
+(pass) h33
+
+other/g50.test.ts:
+(pass) g50
+(pass) h50
+
+other/g40.test.ts:
+(pass) g40
+(pass) h40
+
+other/g32.test.ts:
+(pass) g32 [0.01ms]
+(pass) h32
+
+other/g22.test.ts:
+(pass) g22
+
+other/g14.test.ts:
+(pass) g14
+
+other/g49.test.ts:
+(pass) g49
+(pass) h49
+
+other/g6.test.ts:
+(pass) g6
+
+other/g59.test.ts:
+(pass) g59
+(pass) h59
+
+other/g20.test.ts:
+(pass) g20
+
+other/g30.test.ts:
+(pass) g30
+(pass) h30
+
+other/g42.test.ts:
+(pass) g42
+(pass) h42
+
+other/g52.test.ts:
+(pass) g52
+(pass) h52
+
+other/g16.test.ts:
+(pass) g16
+
+other/g4.test.ts:
+(pass) g4
+
+other/g39.test.ts:
+(pass) g39
+(pass) h39
+
+other/g29.test.ts:
+(pass) g29 [0.01ms]
+(pass) h29
+
+other/g17.test.ts:
+(pass) g17
+
+other/g5.test.ts:
+(pass) g5
+
+other/g28.test.ts:
+(pass) g28
+(pass) h28
+
+other/g38.test.ts:
+(pass) g38
+(pass) h38
+
+other/afterallslow.test.ts:
+(pass) ok2
+(fail) (unnamed) [502.15ms]
+  ^ a beforeEach/afterEach hook timed out for this test.
+
+other/g31.test.ts:
+(pass) g31 [0.01ms]
+(pass) h31 [0.02ms]
+
+other/g21.test.ts:
+(pass) g21
+
+other/g53.test.ts:
+(pass) g53
+(pass) h53
+
+other/g43.test.ts:
+(pass) g43
+(pass) h43
+
+other/g24.test.ts:
+(pass) g24
+
+other/green.test.ts:
+(pass) green
+(skip) skipped one
+
+other/g34.test.ts:
+(pass) g34
+(pass) h34
+
+other/g9.test.ts:
+(pass) g9
+
+other/g46.test.ts:
+(pass) g46
+(pass) h46
+
+other/g56.test.ts:
+(pass) g56
+(pass) h56
+
+other/afterall.test.ts:
+(pass) ok [0.01ms]
+1 | import { afterAll, expect, test } from 'bun:test'
+2 | afterAll(() => { throw new Error('after all broke') })
+                                                      ^
+error: after all broke
+      at <anonymous> (/home/dev/proj/other/afterall.test.ts:2:51)
+(fail) (unnamed) [0.16ms]
+
+other/g60.test.ts:
+(pass) g60
+(pass) h60
+
+other/g12.test.ts:
+(pass) g12
+
+other/all.test.ts:
+(fail) group > (unnamed) [502.13ms]
+  ^ a beforeEach/afterEach hook timed out for this test.
+
+other/g1.test.ts:
+(pass) g1 [0.02ms]
+
+other/g13.test.ts:
+(pass) g13
+
+other/g35.test.ts:
+(pass) g35 [0.01ms]
+(pass) h35
+
+other/g25.test.ts:
+(pass) g25 [0.01ms]
+
+other/g57.test.ts:
+(pass) g57
+(pass) h57
+
+other/g47.test.ts:
+(pass) g47
+(pass) h47
+
+other/g8.test.ts:
+(pass) g8
+
+other/g3.test.ts:
+(pass) g3
+
+other/g11.test.ts:
+(pass) g11
+
+other/g45.test.ts:
+(pass) g45 [0.01ms]
+(pass) h45
+
+other/g55.test.ts:
+(pass) g55
+(pass) h55
+
+other/g27.test.ts:
+(pass) g27
+(pass) h27
+
+other/g37.test.ts:
+(pass) g37
+(pass) h37
+
+other/g18.test.ts:
+(pass) g18
+
+other/g54.test.ts:
+(pass) g54
+(pass) h54
+
+other/g44.test.ts:
+(pass) g44 [0.01ms]
+(pass) h44
+
+other/g36.test.ts:
+(pass) g36
+(pass) h36
+
+other/g26.test.ts:
+(pass) g26 [0.01ms]
+(pass) h26
+
+other/g19.test.ts:
+(pass) g19
+
+other/g2.test.ts:
+(pass) g2 [0.01ms]
+
+other/g10.test.ts:
+(pass) g10
+
+pkg/test/a.test.ts:
+(pass) adds > one and one
+1 | import { describe, expect, test } from 'bun:test'
+2 | describe('adds', () => {
+3 |   test('one and one', () => { expect(1 + 1).toBe(2) })
+4 |   test('two and two', () => { expect({ a: 2 + 2, b: [1,2] }).toEqual({ a: 5, b: [1,2] }) })
+                                                                 ^
+error: expect(received).toEqual(expected)
+
+  {
+-   "a": 5,
++   "a": 4,
+    "b": [
+      1,
+      2,
+    ],
+  }
+
+- Expected  - 1
++ Received  + 1
+
+      at <anonymous> (/home/dev/proj/pkg/test/a.test.ts:4:62)
+(fail) adds > two and two [0.15ms]
+1 | import { describe, expect, test } from 'bun:test'
+2 | describe('adds', () => {
+3 |   test('one and one', () => { expect(1 + 1).toBe(2) })
+4 |   test('two and two', () => { expect({ a: 2 + 2, b: [1,2] }).toEqual({ a: 5, b: [1,2] }) })
+5 | })
+6 | test('top level throws', () => { throw new Error('boom here') })
+                                                                ^
+error: boom here
+      at <anonymous> (/home/dev/proj/pkg/test/a.test.ts:6:61)
+(fail) top level throws [0.06ms]
+
+pkg/test/hook.test.ts:
+(fail) never gets to run [500.74ms]
+  ^ a beforeEach/afterEach hook timed out for this test.
+
+1 tests skipped:
+(skip) skipped one
+
+
+9 tests failed:
+(fail) after leak [1.30ms]
+(fail) fine itself [0.06ms]
+(fail) (unnamed) [502.15ms]
+  ^ a beforeEach/afterEach hook timed out for this test.
+(fail) (unnamed) [0.16ms]
+(fail) group > (unnamed) [502.13ms]
+  ^ a beforeEach/afterEach hook timed out for this test.
+(fail) adds > two and two [0.15ms]
+(fail) top level throws [0.06ms]
+(fail) never gets to run [500.74ms]
+  ^ a beforeEach/afterEach hook timed out for this test.
+
+ 100 pass
+ 1 skip
+ 9 fail
+ 1 error
+ 102 expect() calls
+Ran 110 tests across 69 files. [1.54s]
+error: script "test" exited with code 1

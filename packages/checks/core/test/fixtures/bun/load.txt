@@ -1,0 +1,24 @@
+bun test v1.3.14 (0d9b296a)
+
+load/throwing.test.ts:
+(pass) async leak [0.04ms]
+1 | import { expect, test } from 'bun:test'
+2 | test('async leak', () => { setTimeout(() => { throw new Error('later boom') }, 0); expect(1).toBe(1) })
+                                                                              ^
+error: later boom
+      at <anonymous> (/home/dev/proj/load/throwing.test.ts:2:75)
+(fail) after leak [1.32ms]
+
+load/broken.test.ts:
+
+# Unhandled error between tests
+-------------------------------
+error: Cannot find module './nowhere.ts' from '/home/dev/proj/load/broken.test.ts'
+-------------------------------
+
+
+ 1 pass
+ 2 fail
+ 1 error
+ 1 expect() calls
+Ran 3 tests across 2 files. [8.00ms]

@@ -10,6 +10,8 @@ import {
   latestAt,
   pendingWords,
   RunnerError,
+  readOutcome,
+  splitKept,
 } from '@tade/checks-core'
 import {
   type ChecksConfig,
@@ -348,13 +350,25 @@ export const checksExtension: TadeExtension = {
           run.commit !== where.commit
             ? ` (at ${run.commit.slice(0, 8)}, not what is checked out)`
             : ''
+        // The failures kept at the front of a cut tail are shown whatever
+        // `lines` asks for: the last lines of a bun run are its recap, which
+        // names no file, and the block above them is where the files are.
+        const kept = splitKept(run.tail)
+        const end = kept.end.split('\n').slice(-lines).join('\n').trimEnd()
+        const named = run.failing !== undefined || readOutcome(run.tail).places.length > 0
         return {
           text: [
             `### ${run.check} — ${run.state}${stale}`,
             '',
             '```',
-            run.tail.split('\n').slice(-lines).join('\n').trimEnd() || '(it printed nothing)',
+            [kept.named, end].filter(Boolean).join('\n\n') || '(it printed nothing)',
             '```',
+            ...((run.state === 'failed' || run.state === 'timed out') && !named
+              ? [
+                  '',
+                  'It named no failing file in a shape Tade reads, so this is only the end of what it printed.',
+                ]
+              : []),
             // Every file it named as failing, read from all it printed: the
             // tail above is its end, and a red suite names more than fit there.
             ...(run.failing

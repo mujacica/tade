@@ -5,14 +5,13 @@ import {
   type Check,
   type CheckLog,
   type CheckRun,
-  failingFileIn,
+  failingFilesIn,
   followRenames,
   HELD_MS,
   type Holders,
   heldBy,
   holdKept,
   type LockHolder,
-  plain,
   planFor,
   queueDir,
   RunnerError,
@@ -493,11 +492,7 @@ function testsIn(paths: readonly string[]): string[] {
 
 /** The test files a run's output names as failing, read from all of it. */
 export function failingTestsIn(output: string): string[] {
-  return testsIn(
-    plain(output)
-      .split('\n')
-      .flatMap((line) => failingFileIn(line) ?? []),
-  )
+  return testsIn(failingFilesIn(output))
 }
 
 /** A narrowed red batch: what each commit said, whose it is, and every step taken. */

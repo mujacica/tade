@@ -144,7 +144,215 @@ function saidAfter(tail: string): string | null {
 
 /** Every reader, tried in turn: an output can be two tools' at once (`pnpm check`). */
 const READERS: ((lines: readonly string[], counts: CheckCount[], places: CheckPlace[]) => void)[] =
-  [readVitest, readJest, readBiome, readTsc]
+  [readVitest, readJest, readBun, readBiome, readTsc]
+
+/**
+ * `bun test`: ` 2925 pass`, ` 1 skip`, ` 1 fail`, ` 1 error`, counted only
+ * under the `Ran 2927 tests across 222 files.` that closes them, so a stray
+ * indented ` 3 pass` elsewhere is not a count. Its failures are the places, each
+ * in the file whose header it was under (`failureReader`).
+ */
+function readBun(lines: readonly string[], counts: CheckCount[], places: CheckPlace[]): void {
+  const ran = lines.findLastIndex((line) => /^Ran \d+ tests? across \d+ files?\./.test(line))
+  if (ran !== -1) {
+    let start = ran
+    while (start > 0 && BUN_COUNT.test(lines[start - 1] ?? '')) start -= 1
+    for (const line of lines.slice(start, ran)) {
+      const one = BUN_COUNT.exec(line)
+      const word = one?.[2] ? BUN_WORDS[one[2]] : undefined
+      if (one?.[1] && word) counts.push({ label: word, count: Number(one[1]), tone: toneOf(word) })
+    }
+  }
+  const reader = failureReader()
+  for (const [i, line] of lines.entries()) {
+    const failure = reader.read(line, i)?.failure
+    if (failure?.file && failure.test !== null) {
+      places.push({ path: failure.file, at: failure.where, note: failure.test })
+    }
+  }
+}
+
+const BUN_COUNT = /^\s+(\d+) (pass|fail|skip|todo|error|snapshots?|expect\(\) calls)\b/
+const BUN_WORDS: Record<string, string> = {
+  pass: 'passed',
+  fail: 'failed',
+  skip: 'skipped',
+  todo: 'todo',
+  error: 'errors',
+}
+
+/**
+ * One failure as the output named it, wherever in the run it was printed, in
+ * the output's own shape so that what keeps it (`keepTail`) can write it back
+ * and every reader here still reads it.
+ */
+export interface NamedFailure {
+  /** The file it was in, where the output said; null where it named none. */
+  file: string | null
+  /** The test, as printed: `adds > two and two`, `(unnamed)`. Null for vitest's line, which is its own name. */
+  test: string | null
+  /** Where in the file, from bun's stack: `4:62`. */
+  where: string | null
+  /** The lines that say it, in the output's shape: the header, what it said, the `(fail)`. */
+  lines: string[]
+  /** The same, as short as still names it: the header and the `(fail)`. */
+  short: string[]
+  /** The position the caller gave for its first line: where its file was named. */
+  at: number
+}
+
+/** What one line said: a file named as failing, and a failure whose last line it was. */
+export interface FailureRead {
+  file: string | null
+  failure: NamedFailure | null
+}
+
+/** How many of bun's lines a failure keeps of what it said, and how long each. */
+const SAID_LINES = 8
+const SAID_CHARS = 160
+/** How long one kept name may be: its file and test, never a page of it. */
+const NAME_CHARS = 200
+
+/** A test file's header in bun's run: `packages/judge/test/key.test.ts:`, alone on its line. */
+const BUN_HEADER = /^(\S+?(?:[._](?:test|spec))\.[cm]?[jt]sx?):$/
+/** `(fail) adds > two and two [0.14ms]`, the time optional. */
+const BUN_FAIL = /^\(fail\) (.*?)(?: \[[\d.]+m?s\])?\s*$/
+/** A recap at the end: `7 tests failed:`, `1 tests skipped:`. Its lines repeat ones named above. */
+const BUN_RECAP = /^\d+ tests? (?:failed|skipped|todo):$/
+/**
+ * A line naming a failure the vitest and jest way: the `FAIL` that heads one,
+ * and vitest's listing as each file finishes — `❯ file (8 tests | 1 failed)`
+ * and the `× test` under it. A run stopped before its summary (timed out,
+ * killed) only ever printed the listing.
+ */
+const NAMES_FAILURE = /^\s*(?:FAIL\s+\S|[×✗]\s+\S|❯\s+\S.*\(\d+ tests?\b.*\b\d+ failed\))/
+
+/**
+ * Read a run's failures line by line, in order, holding what a line cannot say
+ * alone. Vitest names a failure on one line, file and all (`failingFileIn`);
+ * bun names the file once, as a header, prints what went wrong, and then
+ * `(fail) test` — or `(fail) (unnamed)` for a hook that failed, the header the
+ * only place its file is said. And a bun run that ends prints its failures
+ * again with no file at all, so that recap is passed over: what it names was
+ * read where it was first printed.
+ *
+ * `at` is the caller's position for the line, handed back as the failure's
+ * start, so a keeper can tell whether the start is still in what it kept.
+ * Given plain text (`plain`); never throws.
+ */
+export function failureReader(): { read(line: string, at: number): FailureRead | null } {
+  let file: string | null = null
+  let fileAt = 0
+  let said: string[] = []
+  let where: string | null = null
+  // Collecting what it said: from an `error:` to the stack under it.
+  let saying = false
+  let unhandled = 0
+  let recap = false
+  let last: NamedFailure | null = null
+  const reset = () => {
+    said = []
+    where = null
+    saying = false
+  }
+  const failed = (test: string, at: number): NamedFailure => {
+    const header = file ? [`${file}:`] : []
+    const close = `(fail) ${test}`.slice(0, NAME_CHARS)
+    last = {
+      file,
+      test,
+      where,
+      lines: [...header, ...said, close],
+      short: [...header, close],
+      at: file ? fileAt : at,
+    }
+    reset()
+    return last
+  }
+  return {
+    read(line, at) {
+      const text = line.replace(/\s+$/, '')
+      const vitest = failingFileIn(text)
+      if (NAMES_FAILURE.test(text)) {
+        const name = text.slice(0, NAME_CHARS)
+        return {
+          file: vitest,
+          failure: { file: vitest, test: null, where: null, lines: [name], short: [name], at },
+        }
+      }
+      if (vitest) return { file: vitest, failure: null }
+      const header = BUN_HEADER.exec(text)?.[1]
+      if (header) {
+        file = header
+        fileAt = at
+        recap = false
+        unhandled = 0
+        last = null
+        reset()
+        return null
+      }
+      if (BUN_RECAP.test(text) || /^Ran \d+ tests? across /.test(text)) {
+        recap = true
+        file = null
+        last = null
+        reset()
+        return null
+      }
+      if (recap) return null
+      const fail = BUN_FAIL.exec(text)
+      if (fail) return { file, failure: failed(fail[1] || '(unnamed)', at) }
+      // `  ^ a beforeEach/afterEach hook timed out for this test.` belongs to
+      // the `(fail)` just above it, which has been handed out already.
+      const note = /^\s+\^ (\S.*)$/.exec(text)?.[1]
+      if (note && last) {
+        const said = `  ^ ${note}`.slice(0, SAID_CHARS)
+        last.lines.push(said)
+        last.short.push(said)
+        last = null
+        return null
+      }
+      last = null
+      if (/^\((?:pass|skip|todo)\) /.test(text)) {
+        reset()
+        return null
+      }
+      if (text === '# Unhandled error between tests') {
+        reset()
+        unhandled = 1
+        saying = true
+        return null
+      }
+      if (unhandled > 0 && /^-{5,}$/.test(text)) {
+        if (said.length === 0) return null
+        unhandled = 0
+        return { file, failure: failed('(unhandled error between tests)', at) }
+      }
+      if (/^error: /.test(text)) saying = true
+      if (!saying) return null
+      const stack = /^\s+at .*?:(\d+:\d+)\)?$/.exec(text)
+      if (stack) {
+        if (!where && file && text.includes(file)) where = stack[1] ?? null
+        if (unhandled === 0) saying = false
+        return null
+      }
+      if (text.trim() === '' || /^@@ /.test(text) || said.length >= SAID_LINES) return null
+      said.push(text.slice(0, SAID_CHARS))
+      return null
+    },
+  }
+}
+
+/** Every file `text` names as failing, each once, in the order first named. */
+export function failingFilesIn(text: string): string[] {
+  const reader = failureReader()
+  const out: string[] = []
+  for (const [i, line] of plain(text).split('\n').entries()) {
+    const read = reader.read(line, i)
+    const file = read?.failure?.file ?? read?.file
+    if (file && !out.includes(file)) out.push(file)
+  }
+  return out
+}
 
 /**
  * Vitest, which says it twice — files and tests — and is read for the tests,

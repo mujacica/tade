@@ -167,6 +167,10 @@ and that record.
   pid is gone), so a window killed mid-suite leaves nothing claiming anything is running. What a run
   *printed* is read back the same way (`readOutcome`): the counts and the files are in the tail
   already, and a shape nothing recognises reads as **no** counts rather than as an invented one.
+  The tail is the end, so each failure is kept at its front once that is cut (`keepTail`), read by
+  one line reader (`failureReader`) that holds what a line cannot say alone: bun names a file once,
+  as a header, prints the error and diff, then `(fail) test` — `(fail) (unnamed)` for a hook — and
+  its closing recap names no file at all, so the recap is passed over and the header is the answer.
 - **A related run is a quicker look, never the suite.** A project that says how to run the tests a
   change touches (`test:related`, read by `readRelated` as a fact the manifest states) gets a
   `related` check: never required, never in a full run (`planFor` leaves it out unless asked for by

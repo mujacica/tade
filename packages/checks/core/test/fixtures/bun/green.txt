@@ -1,0 +1,44 @@
+bun test v1.3.14 (0d9b296a)
+
+test/g15.test.ts:
+(pass) g15 [0.03ms]
+
+test/g14.test.ts:
+(pass) g14 [0.01ms]
+
+test/g16.test.ts:
+(pass) g16
+
+test/g17.test.ts:
+(pass) g17
+
+test/green.test.ts:
+(pass) green
+(skip) skipped one
+
+test/g12.test.ts:
+(pass) g12
+
+test/g1.test.ts:
+(pass) g1
+
+test/g13.test.ts:
+(pass) g13
+
+test/g11.test.ts:
+(pass) g11
+
+test/g18.test.ts:
+(pass) g18
+
+test/g19.test.ts:
+(pass) g19
+
+test/g10.test.ts:
+(pass) g10
+
+ 12 pass
+ 1 skip
+ 0 fail
+ 12 expect() calls
+Ran 13 tests across 12 files. [11.00ms]
