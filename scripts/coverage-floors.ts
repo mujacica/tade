@@ -86,8 +86,10 @@ export const FLOOR: Record<string, number> = {
   'packages/extensions/sentry': 84,
   // Went up when `checks_propose` went: what a project checks is read from its
   // own CI and its own hook, so the tool that wrote it down had nothing left to
-  // write, and the branchy half of this extension left with it.
-  'packages/extensions/checks': 89,
+  // write, and the branchy half of this extension left with it. 89 -> 92 when
+  // `checks_log` learnt to show a red bun run's kept failures and
+  // bun-log.test.ts drove it: 96 of 103 lines, 93.2% on both OSes (54e67435).
+  'packages/extensions/checks': 92,
   // Up with the tickets capability: the table answers about the things people
   // file as well as the branches they offer, and it is the second
   // implementation the conformance suite needs to stay honest about either.
