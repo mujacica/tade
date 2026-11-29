@@ -124,9 +124,11 @@ describe('another machine’s rows, answering as rows here do', () => {
       documents: [],
     } as never
     await linkedTo(far)
-    await until(screen('its schedule down the side'), () => shown('Nightly'), 20_000)
+    // `Nightl`, not `Nightly`: past 23:00 an hour on is tomorrow, drawn with its
+    // day (`Sun 00:25`), and the name is cut to `Nightl…` to make room for it.
+    await until(screen('its schedule down the side'), () => shown('Nightl'), 20_000)
     // Pressed, its card is drawn as a schedule's here is, with its own controls.
-    pressRow(wired, 'Nightly')
+    pressRow(wired, 'Nightl')
     await until(screen('its card'), () => shown('Run now'), 20_000)
     const pause = wired.find('‖ Pause')
     wired.click(pause.col + 1, pause.row)
