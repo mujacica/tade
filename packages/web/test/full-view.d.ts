@@ -128,7 +128,11 @@ declare module '*/assets/full-face.js' {
     tade: Record<string, unknown> | null | undefined,
     make: (tade: Record<string, unknown>) => Face,
   ): { face: Face | null; missing: string[]; cannot: string[] }
-  export function epochAgain(mine: string, told: unknown): { epoch: string; reload: boolean }
+  export function epochAgain(
+    mine: string,
+    told: unknown,
+    unsaid?: boolean,
+  ): { epoch: string; reload: boolean }
   export function olderBar(drawn: { missing: readonly string[]; cannot: readonly string[] }): string
   export function olderSaid(drawn: {
     missing: readonly string[]

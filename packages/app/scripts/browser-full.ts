@@ -858,6 +858,78 @@ async function epochs(
   }
 }
 
+/**
+ * The first load as a Tade from before the epoch drew it: no `tade-epoch` in
+ * its document (stripped from the first `/draw/` answer) and none on its
+ * first stream. That is a window started before 30 Nov 2026, as Amir's was,
+ * and restarting it onto this code must draw the page again, once.
+ */
+const FROM_BEFORE = `(() => {
+  const Real = globalThis.EventSource
+  const loads = Number(sessionStorage.getItem('loads') ?? '0') + 1
+  sessionStorage.setItem('loads', String(loads))
+  let made = 0
+  globalThis.EventSource = class extends Real {
+    constructor(...args) { super(...args); made += 1; this.first = loads === 1 && made === 1 }
+    addEventListener(name, ...rest) {
+      if (name === 'epoch' && this.first) return
+      super.addEventListener(name, ...rest)
+    }
+  }
+})()`
+
+async function fromBefore(
+  engine: Engine,
+  origin: string,
+  state: object,
+  restart: () => Promise<unknown>,
+  found: Finding[],
+) {
+  const size = FULL_SIZES.find((one) => one.name === 'duo-outer-sideways')
+  if (size === undefined) return
+  const say = (check: string, pass: boolean, words: string) =>
+    found.push({ check, where: size.name, verdict: pass ? 'pass' : 'fail', said: words })
+  const context = await phoneAt(engine, { ...size, keyboard: 0 }, state)
+  await context.addInitScript({ content: FROM_BEFORE })
+  let documents = 0
+  await context.route('**/draw/', async (route) => {
+    const answer = await route.fetch()
+    documents += 1
+    const { 'content-encoding': _packed, 'content-length': _length, ...headers } = answer.headers()
+    const body = await answer.text()
+    await route.fulfill({
+      status: 200,
+      headers,
+      body: documents === 1 ? body.replace(/<meta name="tade-epoch"[^>]*>\n?/, '') : body,
+    })
+  })
+  const loads = async (page: FullPage) =>
+    Number(await page.evaluate(`sessionStorage.getItem('loads')`).catch(() => 0))
+  try {
+    const page = (await context.newPage()) as FullPage
+    await page.goto(`${origin}/draw/`, { waitUntil: 'load' })
+    await drawnOn(page)
+    await page.waitForTimeout(500)
+    const before = await loads(page)
+    await restart()
+    for (let tries = 0; tries < 100 && (await loads(page)) < 2; tries++) {
+      await page.waitForTimeout(100)
+    }
+    await drawnOn(page)
+    await page.waitForTimeout(2_500)
+    const after = await loads(page)
+    say(
+      'from before',
+      before === 1 && after === 2,
+      `drawn by a Tade with no epoch and restarted onto one: ${before} load${before === 1 ? '' : 's'} before, ${after} after`,
+    )
+  } catch (problem) {
+    say('from before', false, said(problem))
+  } finally {
+    await context.close()
+  }
+}
+
 export async function full(playwright: Playwright | null, why = ''): Promise<Finding[]> {
   if (playwright === null) return [{ check: 'full', where: '—', verdict: 'unrun', said: why }]
   let engine: Engine
@@ -911,6 +983,7 @@ export async function full(playwright: Playwright | null, why = ''): Promise<Fin
         return server
       }
       await epochs(engine, origin, state, restart, found)
+      await fromBefore(engine, origin, state, restart, found)
     } finally {
       await server.close()
     }

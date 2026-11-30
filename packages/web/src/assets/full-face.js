@@ -91,11 +91,16 @@ export function olderSaid(drawn) {
  * A connection that blinked is the same start, and loses nothing. Another
  * start is a Tade that went and came back, however it went (a restart
  * pressed here, one at the machine, a crash), and what this page imported is
- * the drawing of the one that went. A page whose document said nothing
- * (`''`: a Tade from before the epoch was written in) takes the first it is told.
+ * the drawing of the one that went.
+ *
+ * A page whose document said nothing (`''`: drawn by a Tade from before the
+ * epoch was written in) takes the first it is told, unless an earlier stream
+ * of this page opened and said none (`unsaid`): then that earlier Tade had no
+ * epoch, and one that tells one is another start — the way a window started
+ * before 30 Nov 2026 is restarted onto this code.
  */
-export function epochAgain(mine, told) {
+export function epochAgain(mine, told, unsaid = false) {
   if (typeof told !== 'string' || told === '') return { epoch: mine, reload: false }
-  if (mine === '') return { epoch: told, reload: false }
+  if (mine === '') return { epoch: told, reload: unsaid }
   return { epoch: mine, reload: told !== mine }
 }

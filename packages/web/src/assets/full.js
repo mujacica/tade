@@ -62,6 +62,8 @@ const held = {
   epoch: document.querySelector('meta[name="tade-epoch"]')?.getAttribute('content') ?? '',
   /** The page's own files changed while a selection was being made: reloaded when it is done. */
   reloadOwed: false,
+  /** How many of this page's streams have opened: `epochAgain`'s `unsaid` is an earlier one with no epoch. */
+  opens: 0,
   /** The window's own drawing, once it has loaded: `browser.ts`'s namespace. */
   tade: null,
   face: null,
@@ -261,6 +263,7 @@ function openStream() {
   const source = new EventSource('/api/stream?only=window')
   held.source = source
   source.addEventListener('open', () => {
+    held.opens += 1
     held.tries = 0
     if (held.older === '') say('')
     // What arrived while the stream was down is not here: the window whole.
@@ -294,7 +297,8 @@ function openStream() {
       say(`Which Tade answered could not be read: ${String(problem).slice(0, 120)}`)
       return
     }
-    const now = epochAgain(held.epoch, told)
+    // `open` is heard before this on the same stream, so an earlier one is `opens > 1`.
+    const now = epochAgain(held.epoch, told, held.opens > 1)
     held.epoch = now.epoch
     if (now.reload) location.reload()
   })

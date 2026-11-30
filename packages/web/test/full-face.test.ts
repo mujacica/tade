@@ -161,6 +161,12 @@ describe('a Tade that went and came back', () => {
     expect(epochAgain(first.epoch, MINE).reload).toBe(true)
   })
 
+  it('is another start where the page’s earlier stream said none, as a window from before the epoch is restarted', () => {
+    // Drawn by a Tade with no epoch, whose stream said none: the first Tade
+    // that tells one is the one it was restarted onto.
+    expect(epochAgain('', NEXT, true)).toEqual({ epoch: NEXT, reload: true })
+  })
+
   it('is never read out of a frame that said nothing', () => {
     for (const told of ['', null, undefined, 42, { epoch: NEXT }]) {
       expect(epochAgain(MINE, told), String(told)).toEqual({ epoch: MINE, reload: false })
