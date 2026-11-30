@@ -25,6 +25,7 @@
 // the window whole.
 
 import { el, into } from './dom.js'
+import { drawingOf, olderBar, olderSaid } from './full-face.js'
 import { fitOf, foldUnder } from './full-fit.js'
 import { gridOn, safeLink } from './full-grid.js'
 import { keysOn } from './full-keys.js'
@@ -33,6 +34,8 @@ import { keepSide, keptSide, sideFor, sideWith } from './full-side.js'
 import { touchOn } from './full-touch.js'
 import { backoffAt } from './live.js'
 import { MODES, modeNow, orientationOf, turns } from './mode.js'
+import { restarter } from './restart.js'
+import { shellBars } from './shell-bars.js'
 import { modeSwitch } from './switch.js'
 
 /** How often a look is renewed while the page is open: well inside the window's `LOOK_MS`. */
@@ -40,6 +43,20 @@ const RENEW_MS = 8_000
 
 const held = {
   csrf: null,
+  /** This device's session, as `/api/devices` answered it: whether it may ask for a restart. */
+  session: null,
+  /**
+   * Whether Tade must start again before this page can be trusted: said by the
+   * machine (`restart` on the stream, `own-code.ts`), or found here, a drawing
+   * older than this page (`full-face.js`).
+   */
+  restart: false,
+  /** What an older drawing costs here, in the page's words, or `''`. */
+  older: '',
+  /** The restart bar's line for it, or `''`. */
+  olderLine: '',
+  /** Whether the machine said Tade is closing: the Tade that answers next serves a new drawing. */
+  closed: false,
   /** The window's own drawing, once it has loaded: `browser.ts`'s namespace. */
   tade: null,
   face: null,
@@ -99,7 +116,11 @@ const views = el('div', { class: 'fv-views' })
 into(views, listButton, typeButton)
 const room = el('main', { class: 'fv-room', attrs: { id: 'main' } })
 const grid = gridOn(room)
-document.body.replaceChildren(room, choosing)
+// The restart bar, above the window and never over it: a window drawn under it
+// would lose its top rows to a sentence. Hidden, it takes no room at all.
+const bar = el('div', { class: 'fv-bar', attrs: { role: 'status' } })
+bar.hidden = true
+document.body.replaceChildren(bar, room, choosing)
 document.body.classList.add('fv')
 const panel = panelOn(document.body, [modeSwitch('full'), views])
 const keys = keysOn(panel.keys, document.body, (bytes) => key(bytes), { desk: () => !turns() })
@@ -107,6 +128,55 @@ const keys = keysOn(panel.keys, document.body, (bytes) => key(bytes), { desk: ()
 /** What the page is doing, or what went wrong, in its own sentence: in the panel, and briefly over the window. */
 function say(words) {
   panel.say(words)
+}
+
+/* ── the restart bar ──────────────────────────────────────────────────────── */
+
+// The overview's restart bar (`shell-bars.js`), in this page: the same words
+// and the same press (`restart.js`), so restarting Tade from the full view is
+// what it is from the overview. What an older drawing costs here is said in
+// place of the bar's general line, because that is the line somebody needs.
+const restarting = restarter({ ask, session: () => held.session }, () => paintBar())
+
+function paintBar() {
+  const [said] = shellBars(
+    {
+      refused: null,
+      restart: held.restart,
+      restarting: restarting.standing(),
+      changed: false,
+      newer: false,
+    },
+    { restart: () => restarting.press(), reload: () => {}, update: () => {} },
+  )
+  const was = bar.hidden
+  bar.hidden = said === undefined
+  if (was !== bar.hidden) refit()
+  if (said === undefined) return
+  const under =
+    said.key === 'restart' && held.olderLine !== '' ? held.olderLine : (said.under ?? '')
+  const wanted = `${said.key}|${said.lead}|${under}`
+  if (bar.dataset.said === wanted) return
+  bar.dataset.said = wanted
+  bar.dataset.bar = said.key
+  const words = el('p', { class: 'fv-bar-words' })
+  into(words, el('strong', { text: said.lead }))
+  if (under !== '') words.append(' ', under)
+  const glyph = el('span', {
+    class: 'fv-bar-glyph',
+    text: said.glyph,
+    attrs: { 'aria-hidden': 'true' },
+  })
+  bar.replaceChildren(glyph, words)
+  if (said.press !== undefined) {
+    const press = el('button', {
+      class: 'fv-tap fv-bar-press',
+      text: said.press.said,
+      attrs: { type: 'button' },
+    })
+    press.addEventListener('click', said.press.does)
+    bar.append(press)
+  }
 }
 
 /* ── talking to the machine ───────────────────────────────────────────────── */
@@ -186,8 +256,14 @@ function openStream() {
   const source = new EventSource('/api/stream?only=window')
   held.source = source
   source.addEventListener('open', () => {
+    // Back from a Tade that started again: what this page imported is the
+    // drawing of the one that went, so the page is drawn again from the new.
+    if (restarting.going() || held.closed) {
+      location.reload()
+      return
+    }
     held.tries = 0
-    say('')
+    if (held.older === '') say('')
     // What arrived while the stream was down is not here: the window whole.
     void look(true)
   })
@@ -208,6 +284,12 @@ function openStream() {
     source.close()
     location.replace('/pair')
   })
+  // Tade's code changed since it started (`own-code.ts`, `reloading.ts`): sent
+  // to every stream as it opens and as it happens, this page's included.
+  source.addEventListener('restart', () => {
+    held.restart = true
+    paintBar()
+  })
   const lost = (words) => {
     held.face?.lost(Date.now())
     say(words)
@@ -215,6 +297,7 @@ function openStream() {
   }
   source.addEventListener('notice', () => {
     source.close()
+    held.closed = true
     lost('Tade is closing on the machine.')
     setTimeout(openAgain, backoffAt(held.tries))
   })
@@ -223,6 +306,7 @@ function openStream() {
     lost('This device has too many pages of Tade open.')
   })
   source.addEventListener('error', () => {
+    if (restarting.going()) restarting.ended()
     if (source.readyState !== 2) return
     source.close()
     lost('Reconnecting…')
@@ -272,6 +356,8 @@ function paint() {
 function refit() {
   handleSide()
   const box = room.getBoundingClientRect()
+  // What floats over the window starts at its top, under the restart bar.
+  document.body.style.setProperty('--fv-top', `${Math.round(box.top)}px`)
   if (box.width < 1 || box.height < 1) return
   const measured = grid.measure()
   const screen = { width: globalThis.innerWidth, height: globalThis.innerHeight }
@@ -569,12 +655,32 @@ async function start() {
     say('The machine is not answering. Reload this page to try again.')
     return
   }
-  held.csrf = mine.body.you?.csrf ?? null
+  held.session = mine.body.you ?? null
+  held.csrf = held.session?.csrf ?? null
   held.side = keptSide(sideUnkept)
   const root = document.querySelector('meta[name="tade-drawing"]')?.getAttribute('content') ?? ''
-  held.tade = await import(root)
-  held.tade.setCapabilities({ images: null, trueColor: true, hyperlinks: true })
-  held.face = new held.tade.FarFace({ machine: 'the machine' })
+  const tade = await import(root)
+  // The drawing is the running window's and this page is the checkout's: where
+  // the drawing is older, what it lacks is said and Tade is asked to restart,
+  // never a TypeError in place of the window (`full-face.js`).
+  const drawn = drawingOf(tade, (from) => {
+    from.setCapabilities({ images: null, trueColor: true, hyperlinks: true })
+    return new from.FarFace({ machine: 'the machine' })
+  })
+  held.older = olderSaid(drawn)
+  held.olderLine = olderBar(drawn)
+  if (held.older !== '') {
+    held.restart = true
+    say(held.older)
+    paintBar()
+  }
+  if (drawn.face === null) {
+    // Nothing to draw with, but the stream still says when Tade is back.
+    openStream()
+    return
+  }
+  held.tade = tade
+  held.face = drawn.face
   followMode()
   new ResizeObserver(() => refit()).observe(room)
   globalThis.visualViewport?.addEventListener('resize', () => {

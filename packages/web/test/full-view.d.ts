@@ -118,3 +118,19 @@ declare module '*/assets/full-keys.js' {
 declare module '*/assets/full-grid.js' {
   export function safeLink(url: unknown): string | null
 }
+
+declare module '*/assets/full-face.js' {
+  export const NEEDED: { module: readonly string[]; face: readonly string[] }
+  export const OPTIONAL: Readonly<Record<string, { stands: () => unknown; costs: string }>>
+  // biome-ignore lint/suspicious/noExplicitAny: a face is whatever the drawing made, of any age.
+  type Face = any
+  export function drawingOf(
+    tade: Record<string, unknown> | null | undefined,
+    make: (tade: Record<string, unknown>) => Face,
+  ): { face: Face | null; missing: string[]; cannot: string[] }
+  export function olderBar(drawn: { missing: readonly string[]; cannot: readonly string[] }): string
+  export function olderSaid(drawn: {
+    missing: readonly string[]
+    cannot: readonly string[]
+  }): string
+}

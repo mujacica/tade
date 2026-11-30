@@ -33,7 +33,8 @@ body.fv {
   margin: 0;
   height: var(--fv-room, 100dvh);
   display: grid;
-  grid-template-rows: minmax(0, 1fr);
+  /* The restart bar's row (`fv-bar`), nothing while it is hidden, then the window's. */
+  grid-template-rows: auto minmax(0, 1fr);
   overflow: hidden;
   background: var(--ground);
   color: var(--bright);
@@ -44,7 +45,61 @@ body.fv {
   overscroll-behavior: none;
 }
 
+/*
+  Tade must start again before this page can be trusted (`full.js`'s
+  `paintBar`, the overview's words from `shell-bars.js`): a row above the
+  window, which is drawn again in what is left, never under it.
+*/
+.fv-bar {
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin: var(--s1) 0;
+  padding: var(--s1) var(--s2);
+  border: var(--border);
+  border-color: var(--amber-dark);
+  border-radius: var(--r2);
+  background: var(--panel);
+}
+
+.fv-bar[hidden] {
+  display: none;
+}
+
+.fv-bar-glyph {
+  flex: none;
+  color: var(--amber);
+}
+
+.fv-bar-words {
+  flex: 1 1 auto;
+  margin: 0;
+  font-size: var(--step--1);
+  color: var(--heading);
+  overflow-wrap: anywhere;
+}
+
+.fv-bar-words strong {
+  color: var(--bright);
+  font-weight: var(--w-label);
+}
+
 /* ── the handle and the panel ─────────────────────────────────────────── */
+
+/*
+  The ground and hairline of what floats over the window. They are
+  `ui-panel`'s on the overview, and `ui.css` is not one of this document's
+  sheets (`drawn.ts`), so until 30 Nov 2026 the panel, the toast and Copy and
+  Done were drawn with the window showing through them.
+*/
+.fv-panel,
+.fv-toast,
+.fv-select {
+  border: var(--border);
+  border-radius: var(--r2);
+  background: var(--panel);
+}
 
 /*
   Low on the right: above the home indicator and the corner's curve, and below
@@ -175,7 +230,8 @@ body.fv {
 /* What the page says, for a few seconds at the top: no press is under it. */
 .fv-toast {
   position: absolute;
-  inset-block-start: calc(env(safe-area-inset-top) + var(--s2));
+  /* The window's top (`--fv-top`, `full.js`), which is under the restart bar when it is up. */
+  inset-block-start: calc(var(--fv-top, env(safe-area-inset-top)) + var(--s2));
   inset-inline: var(--s4) calc(var(--fv-gutter) + var(--s4));
   z-index: 2;
   margin: 0 auto;
@@ -199,7 +255,8 @@ body.fv {
 /* Copy and Done, over the window while a selection is being made. */
 .fv-select {
   position: absolute;
-  inset-block-start: calc(env(safe-area-inset-top) + var(--s2));
+  /* The window's top (`--fv-top`, `full.js`), which is under the restart bar when it is up. */
+  inset-block-start: calc(var(--fv-top, env(safe-area-inset-top)) + var(--s2));
   inset-inline-end: calc(var(--fv-gutter) + var(--s2));
   z-index: 3;
   display: flex;
@@ -290,6 +347,8 @@ body.fv.fv-start {
 /* ── the window ───────────────────────────────────────────────────────── */
 
 .fv-room {
+  /* Under the restart bar's row, which is nothing while it is hidden. */
+  grid-row: 2;
   position: relative;
   min-height: 0;
   overflow: hidden;

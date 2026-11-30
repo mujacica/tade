@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { realpath } from 'node:fs/promises'
 import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { git } from '@tade/status'
 import {
   DRAWING_CEILING,
   type Drawing,
@@ -13,7 +14,10 @@ import {
 // (`test/dead-keys.test.ts` says why the 6 compatibility package is the one).
 import ts from '@typescript/typescript6'
 import { beforeAll, describe, expect, it } from 'vitest'
+import { drawingOf } from '../../web/src/assets/full-face.js'
+import * as tade from '../src/browser.ts'
 import { BROWSER_ENTRY, drawing, drawingPlan } from '../src/wire/drawing.ts'
+import { CODE } from '../src/wire/own-code.ts'
 
 // The window's drawing runs in a browser, and this is what holds it there.
 //
@@ -180,6 +184,33 @@ describe("the window's drawing, in a browser", () => {
       expect(url.startsWith(`/draw/${built.version}/pkg/`), url).toBe(true)
       expect(built.files.has(url.slice(`/draw/${built.version}/`.length)), url).toBe(true)
     }
+  })
+})
+
+describe('the full view and the drawing it imports, at one age', () => {
+  // The page (`full.js`) is live-reloaded from the checkout and the drawing is
+  // the running window's, built once (`full-face.js` has 30 Nov 2026's
+  // TypeError). Two things hold them together: the face this checkout serves
+  // is stood in for nowhere, and a window serving an older one is a window
+  // owing a restart — which the stream tells the page as it opens.
+
+  it('is a face the page needs no stand-in for', () => {
+    const drawn = drawingOf(tade, (from) => new (from.FarFace as typeof tade.FarFace)())
+    expect(drawn).toMatchObject({ missing: [], cannot: [] })
+  })
+
+  it('is built from nothing of the checkout that a change to leaves no restart owed', async () => {
+    const root = await realpath(ROOT)
+    // What `own-code.ts` would count as changed: tracked or not, as it asks.
+    const watched = await git(root, ['ls-files', '-z', '--cached', '--others', '--', ...CODE])
+    expect(watched.ok, watched.stderr).toBe(true)
+    const code = new Set(watched.stdout.split('\0').filter((one) => one !== ''))
+    // A dependency's files are under node_modules, and it moves with the lockfile, which is in CODE.
+    const ours = [...built.files.values()]
+      .map((one) => relative(root, one.file))
+      .filter((path) => !path.startsWith('..') && !path.includes('node_modules/'))
+    expect(ours.length).toBeGreaterThan(100)
+    expect(ours.filter((path) => !code.has(path))).toEqual([])
   })
 })
 

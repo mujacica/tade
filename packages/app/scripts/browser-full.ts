@@ -595,6 +595,162 @@ async function switched(engine: Engine, origin: string, state: object, found: Fi
   }
 }
 
+/**
+ * The methods `FarFace` gained after 28 Nov 2026 08:10, when the window whose
+ * full view was a TypeError on 30 Nov started: taken off the face this page is
+ * served, so the page meets the face that window had (`full-face.js`).
+ */
+const NEWER_THAN_28_NOV = [
+  'hideSidebar',
+  'sidebarDrawn',
+  'grab',
+  'drag',
+  'letGo',
+  'shapeAt',
+  'hover',
+  'targetAt',
+]
+
+/** The restart bar as drawn: what it says, where it ends, and its press. */
+const BAR = `(() => {
+  const bar = document.querySelector('.fv-bar')
+  if (!bar || bar.hidden) return null
+  const box = bar.getBoundingClientRect()
+  const press = bar.querySelector('button')?.getBoundingClientRect()
+  return { key: bar.dataset.bar, said: bar.textContent ?? '', bottom: box.bottom,
+    right: box.right, press: press ? { width: press.width, height: press.height } : null,
+    panel: document.querySelector('.fv-said')?.textContent ?? '',
+    toast: document.querySelector('.fv-toast')?.getBoundingClientRect().top ?? 0 }
+})()`
+
+interface Bar {
+  key: string
+  said: string
+  bottom: number
+  right: number
+  press: { width: number; height: number } | null
+  /** What the panel says, where the whole of what an older face costs is. */
+  panel: string
+  /** Where the toast starts, which is under the bar. */
+  toast: number
+}
+
+/**
+ * A Tade older than its page: the full view over a face without what it was
+ * given since (`NEWER_THAN_28_NOV`), and then a window whose stream says Tade
+ * must restart (`restart`). Either way the window is drawn, under the restart
+ * bar and never under a TypeError, and the bar's press is a thumb's.
+ *
+ * Last, because the restart it tells the streams stays told for every page
+ * that opens after (`Streams.restartAll`).
+ */
+async function older(
+  engine: Engine,
+  origin: string,
+  state: object,
+  server: { streams: { restartAll: () => void } },
+  found: Finding[],
+) {
+  const size = FULL_SIZES.find((one) => one.name === 'duo-outer-sideways')
+  if (size === undefined) return
+  const say = (check: string, pass: boolean, words: string) =>
+    found.push({ check, where: size.name, verdict: pass ? 'pass' : 'fail', said: words })
+  const barOf = async (page: FullPage): Promise<Bar | null> => {
+    for (let tries = 0; tries < 50; tries++) {
+      const bar = (await page.evaluate(BAR)) as Bar | null
+      if (bar !== null) return bar
+      await page.waitForTimeout(100)
+    }
+    return null
+  }
+  const older = await phoneAt(engine, { ...size, keyboard: 0 }, state)
+  try {
+    await older.route('**/far-face.ts', async (route) => {
+      const answer = await route.fetch()
+      const {
+        'content-encoding': _packed,
+        'content-length': _length,
+        ...headers
+      } = answer.headers()
+      const off = `\nfor (const name of ${JSON.stringify(NEWER_THAN_28_NOV)}) delete FarFace.prototype[name]\n`
+      await route.fulfill({ status: 200, headers, body: (await answer.text()) + off })
+    })
+    const page = (await older.newPage()) as FullPage
+    const errors: string[] = []
+    page.on('pageerror', (problem) => errors.push(said(problem)))
+    await page.goto(`${origin}/draw/`, { waitUntil: 'load' })
+    const drawn = await drawnOn(page)
+    const bar = await barOf(page)
+    say(
+      'older face',
+      errors.length === 0 && drawn.rows.length > 5,
+      errors.length === 0
+        ? `the window drawn in ${drawn.rows.length} rows over a 28 Nov face`
+        : `threw: ${errors.join('; ')}`,
+    )
+    say(
+      'older bar',
+      bar?.said.includes('newer than the window') === true &&
+        bar.panel.includes('the projects list cannot be put away') &&
+        bar.bottom <= drawn.grid.top + 1 &&
+        bar.toast >= bar.bottom,
+      bar === null
+        ? 'no restart bar over a face older than the page'
+        : `“${bar.said}” ending at ${bar.bottom.toFixed(0)} px, the window from ${drawn.grid.top.toFixed(0)} px, the toast from ${bar.toast.toFixed(0)} px; the panel: “${bar.panel}”`,
+    )
+    // Tapping List, which calls the face's missing `hideSidebar`, throws nothing.
+    await inPanel(page, '.fv-list')
+    say(
+      'older list',
+      errors.length === 0,
+      errors.length === 0 ? 'List pressed, nothing thrown' : `threw: ${errors.join('; ')}`,
+    )
+    if (shots !== null) await page.screenshot({ path: join(shots, 'full-older.png') })
+  } catch (problem) {
+    say('older face', false, said(problem))
+  } finally {
+    await older.close()
+  }
+  const told = await phoneAt(engine, { ...size, keyboard: 0 }, state)
+  try {
+    const page = (await told.newPage()) as FullPage
+    await page.goto(`${origin}/draw/`, { waitUntil: 'load' })
+    const before = await drawnOn(page)
+    const unasked = (await page.evaluate(BAR)) as Bar | null
+    server.streams.restartAll()
+    const bar = await barOf(page)
+    await page.waitForTimeout(300)
+    const after = await read(page)
+    say(
+      'restart told',
+      unasked === null && bar?.key === 'restart' && after.rows.length > 5,
+      bar === null
+        ? 'the stream said restart and no bar came'
+        : `“${bar.said}” over ${after.rows.length} rows (${before.rows.length} before)`,
+    )
+    const press = bar?.press ?? null
+    say(
+      'restart press',
+      press !== null && press.width >= 43.5 && press.height >= 43.5,
+      press === null
+        ? 'the bar has no press'
+        : `${press.width.toFixed(0)} × ${press.height.toFixed(0)} px`,
+    )
+    say(
+      'restart room',
+      bar !== null && bar.bottom <= after.grid.top + 1 && bar.right <= after.view.width,
+      bar === null
+        ? 'no bar'
+        : `bar ends at ${bar.bottom.toFixed(0)} px, the window starts at ${after.grid.top.toFixed(0)} px`,
+    )
+    if (shots !== null) await page.screenshot({ path: join(shots, 'full-restart.png') })
+  } catch (problem) {
+    say('restart told', false, said(problem))
+  } finally {
+    await told.close()
+  }
+}
+
 export async function full(playwright: Playwright | null, why = ''): Promise<Finding[]> {
   if (playwright === null) return [{ check: 'full', where: '—', verdict: 'unrun', said: why }]
   let engine: Engine
@@ -637,6 +793,7 @@ export async function full(playwright: Playwright | null, why = ''): Promise<Fin
       }
       await switched(engine, origin, state, found)
       await desk(engine, origin, state, asked, found)
+      await older(engine, origin, state, server, found)
     } finally {
       await server.close()
     }
