@@ -40,10 +40,11 @@ afterEach(async () => {
 /** The door behind a listener that says 404 where it answered false and 500 where it threw. */
 async function serve(
   door: DrawingDoor,
+  epoch: () => string = () => '',
 ): Promise<(path: string, headers?: Record<string, string>) => Promise<Got>> {
   const server = createServer((req, res) => {
     const rest = (req.url ?? '').slice('/draw/'.length)
-    door.answer(req, res, rest).then(
+    door.answer(req, res, rest, epoch()).then(
       (answered) => {
         if (!answered) res.writeHead(404).end()
       },
@@ -80,6 +81,37 @@ describe('the drawing door', () => {
     const hash = createHash('sha256').update(map).digest('base64')
     expect(got.headers['content-security-policy']).toContain(`script-src 'self' 'sha256-${hash}'`)
     expect(got.headers['content-length']).toBe(String(got.body.length))
+  })
+
+  it('says in the document which start of the server built it, and a new start is a new document', async () => {
+    let epoch = '7f3a9c21-0000-4000-8000-000000000000'
+    let builds = 0
+    const ask = await serve(
+      drawingDoor(async () => {
+        builds++
+        return DRAWING
+      }),
+      () => epoch,
+    )
+    const first = await ask('/draw/')
+    expect(first.body.toString()).toContain(
+      '<meta name="tade-epoch" content="7f3a9c21-0000-4000-8000-000000000000">',
+    )
+    expect((await ask('/draw/')).headers.etag).toBe(first.headers.etag)
+    epoch = '0b1c2d3e-0000-4000-8000-000000000000'
+    const second = await ask('/draw/')
+    expect(second.body.toString()).toContain(
+      '<meta name="tade-epoch" content="0b1c2d3e-0000-4000-8000-000000000000">',
+    )
+    // Revalidated by a browser that kept the first, it is not the first.
+    expect(second.headers.etag).not.toBe(first.headers.etag)
+    // The drawing itself is the same build: only the document says another start.
+    expect(builds).toBe(1)
+    // An epoch is only ever this server's `randomUUID`, and held to its alphabet anyway.
+    epoch = '"><script>x</script>'
+    const hostile = (await ask('/draw/')).body.toString()
+    expect(hostile).not.toContain('<script>x')
+    expect(hostile).toMatch(/<meta name="tade-epoch" content="[0-9a-fA-F-]*">/)
   })
 
   it('builds once for every ask, and again on the ask after a build that failed', async () => {

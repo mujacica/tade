@@ -320,7 +320,7 @@ export function webServer(opts: ServerOptions): WebServer {
     // The window's drawing, where this listener has one to serve; a `404`
     // like any file that is not here where it does not.
     if (found.route.name === 'drawing') {
-      const served = await opts.drawing?.answer(req, res, found.params.rest ?? '')
+      const served = await opts.drawing?.answer(req, res, found.params.rest ?? '', epoch)
       if (served !== true) answer(res, refuse('no_such'))
       return
     }

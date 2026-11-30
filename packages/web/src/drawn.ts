@@ -14,7 +14,9 @@ import { header } from './request.ts'
 //   added to `script-src` — the map is allowed and nothing else inline is.
 //   The full view's own stylesheet and module (`assets/full.css`,
 //   `assets/full.js`) are the away page's files, linked like any; where the
-//   drawing starts is in a `<meta>`, so the page decides when to import it.
+//   drawing starts is in a `<meta>`, so the page decides when to import it,
+//   and so is which start of this server built it (`tade-epoch`): the page
+//   reloads when its stream is from another one, and only then.
 // - `/draw/<version>/<path>` is **a module**, `immutable`: its URL changes
 //   with any byte of what is served, so a phone that has it never asks again,
 //   and a version that is not this one's is a `404` rather than a guess.
@@ -28,15 +30,18 @@ import { header } from './request.ts'
 // **Never minified, and its own ceiling** — `change-the-window` says why: what
 // a phone pays is the brotli of it, once per Tade version.
 
-/** What answers `/draw`. `true` where it wrote an answer, `false` for no such file. */
+/**
+ * What answers `/draw`. `true` where it wrote an answer, `false` for no such
+ * file. `epoch` is the server's start (`server.ts`), written into the document.
+ */
 export interface DrawingDoor {
-  answer(req: IncomingMessage, res: ServerResponse, rest: string): Promise<boolean>
+  answer(req: IncomingMessage, res: ServerResponse, rest: string, epoch?: string): Promise<boolean>
 }
 
 /** The door, over a drawing built when it is first asked for. */
 export function drawingDoor(build: () => Promise<Drawing>): DrawingDoor {
   let built: Promise<Drawing> | null = null
-  let page: { html: Buffer; csp: string; etag: string } | null = null
+  let page: { html: Buffer; csp: string; etag: string; epoch: string } | null = null
   const packed = packing()
   const drawing = (): Promise<Drawing> => {
     // A failed build is forgotten, so the next ask tries again, and still
@@ -49,10 +54,10 @@ export function drawingDoor(build: () => Promise<Drawing>): DrawingDoor {
     return built
   }
   return {
-    async answer(req, res, rest) {
+    async answer(req, res, rest, epoch = '') {
       const made = await drawing()
       if (rest === '') {
-        page ??= documentOf(made)
+        if (page === null || page.epoch !== epoch) page = { ...documentOf(made, epoch), epoch }
         res.writeHead(200, {
           ...headersFor('asset', 'text/html; charset=utf-8', page.etag),
           'content-security-policy': page.csp,
@@ -113,7 +118,7 @@ function immutable(type: string): Record<string, string> {
  * The document: the map inline, and the policy that allows exactly it. The
  * page's own policy, `script-src` widened by the map's hash and by nothing else.
  */
-export function documentOf(made: Drawing): { html: Buffer; csp: string; etag: string } {
+export function documentOf(made: Drawing, epoch = ''): { html: Buffer; csp: string; etag: string } {
   const map = JSON.stringify(made.importMap)
   const hash = createHash('sha256').update(map).digest('base64')
   const html = Buffer.from(
@@ -132,6 +137,8 @@ export function documentOf(made: Drawing): { html: Buffer; csp: string; etag: st
       '<link rel="stylesheet" href="/assets/tokens.css">',
       '<link rel="stylesheet" href="/assets/full.css">',
       `<meta name="tade-drawing" content="${made.roots[0] ?? ''}">`,
+      // A `randomUUID`, and held to its alphabet anyway: it goes in an attribute.
+      `<meta name="tade-epoch" content="${epoch.replace(/[^0-9a-fA-F-]/g, '')}">`,
       `<script type="importmap">${map}</script>`,
       // The full view (`assets/full.js`): after the map, which a module needs
       // in place before it loads, and it imports the drawing when it is ready.

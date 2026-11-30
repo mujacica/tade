@@ -259,7 +259,7 @@ describe('the document the full view is drawn in', () => {
   }
 
   it('loads the full view’s own sheet and module after the map, and allows only the map inline', () => {
-    const { html, csp } = documentOf(made)
+    const { html, csp } = documentOf(made, '7f3a9c21-0000-4000-8000-000000000000')
     const text = html.toString('utf8')
     const map = text.indexOf('<script type="importmap">')
     const page = text.indexOf('<script type="module" src="/assets/full.js">')
@@ -269,6 +269,9 @@ describe('the document the full view is drawn in', () => {
     expect(text).toContain('<link rel="stylesheet" href="/assets/tokens.css">')
     expect(text).toContain(
       '<meta name="tade-drawing" content="/draw/v1/pkg/@tade/app/src/browser.js">',
+    )
+    expect(text).toContain(
+      '<meta name="tade-epoch" content="7f3a9c21-0000-4000-8000-000000000000">',
     )
     // The page's own policy, widened by the map's hash and nothing else.
     expect(csp).not.toBe(CSP)

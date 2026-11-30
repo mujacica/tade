@@ -94,6 +94,10 @@ export const STREAM_EVENTS = [
   // The window's state, whole or what moved, for a device with the full view
   // open (`windowed.ts`, `Streams.window`): only ever to the device that looked.
   'window',
+  // Which start of this server the stream is from, first on the full view's
+  // stream: the page reloads when it is not the one its drawing came from
+  // (`drawn.ts`'s `tade-epoch`), and never for a connection that only blinked.
+  'epoch',
 ] as const
 export type StreamEvent = (typeof STREAM_EVENTS)[number]
 
@@ -379,6 +383,11 @@ export function snapshotFrame(snapshot: Snapshot): Frame {
 }
 
 /** A `delta` frame, stamped the same way. */
+/** Which start of the server a stream is from (`Streams.open`, for the full view). */
+export function epochFrame(epoch: string): string {
+  return sseFrame({ event: 'epoch', data: { epoch } })
+}
+
 export function deltaFrame(epoch: string, delta: Delta): Frame {
   return { event: 'delta', data: delta, id: idFor(epoch, delta.rev) }
 }

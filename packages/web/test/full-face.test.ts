@@ -1,6 +1,14 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { drawingOf, NEEDED, OPTIONAL, olderBar, olderSaid } from '../src/assets/full-face.js'
+import {
+  drawingOf,
+  epochAgain,
+  NEEDED,
+  OPTIONAL,
+  olderBar,
+  olderSaid,
+} from '../src/assets/full-face.js'
+import { STREAM_EVENTS } from '../src/stream.ts'
 
 // The full view and the drawing it imports are two ages of the same code
 // (`full-face.js` says how): the page is the checkout's, live-reloaded, and the
@@ -133,6 +141,33 @@ describe('a drawing older than the page', () => {
   })
 })
 
+describe('a Tade that went and came back', () => {
+  const MINE = '7f3a9c21-0000-4000-8000-000000000000'
+  const NEXT = '0b1c2d3e-0000-4000-8000-000000000000'
+
+  it('is another start: the page is drawn again from its drawing', () => {
+    expect(epochAgain(MINE, NEXT)).toEqual({ epoch: MINE, reload: true })
+  })
+
+  it('is not a connection that blinked, which loses nothing', () => {
+    expect(epochAgain(MINE, MINE)).toEqual({ epoch: MINE, reload: false })
+  })
+
+  it('is learnt from the first stream by a page whose document said nothing', () => {
+    // A document from a Tade before the epoch was written in: the first start
+    // it hears is its own, and the next one after is another.
+    const first = epochAgain('', NEXT)
+    expect(first).toEqual({ epoch: NEXT, reload: false })
+    expect(epochAgain(first.epoch, MINE).reload).toBe(true)
+  })
+
+  it('is never read out of a frame that said nothing', () => {
+    for (const told of ['', null, undefined, 42, { epoch: NEXT }]) {
+      expect(epochAgain(MINE, told), String(told)).toEqual({ epoch: MINE, reload: false })
+    }
+  })
+})
+
 describe('what the page asks of the drawing', () => {
   const page = readFileSync(new URL('../src/assets/full.js', import.meta.url), 'utf8')
 
@@ -146,6 +181,19 @@ describe('what the page asks of the drawing', () => {
     // A new call goes in `NEEDED.face` if nothing can be drawn without it, and
     // in `OPTIONAL` with its stand-in and what it costs otherwise.
     expect(unlisted, 'called in full.js and missing from full-face.js').toEqual([])
+  })
+
+  it('hears every event the full view’s stream is sent', () => {
+    // What `Streams` sends a stream that asked for the window alone (`peers.ts`):
+    // a page that does not listen for one goes on as though it was never said,
+    // which is how the full view missed `restart` and `reload` until 30 Nov 2026.
+    const heard = ['window', 'epoch', 'restart', 'reload', 'notice', 'revoked', 'too_many']
+    // The projection's and the overview's alone: `outbox` reaches every stream
+    // of a device and is the overview's to collect.
+    const notForIt = ['snapshot', 'delta', 'resync', 'machine', 'outbox']
+    expect([...STREAM_EVENTS].sort()).toEqual([...heard, ...notForIt].sort())
+    const listened = [...page.matchAll(/addEventListener\('([a-z_]+)'/g)].map((one) => one[1])
+    expect(heard.filter((event) => !listened.includes(event))).toEqual([])
   })
 
   it('reads nothing of the module but what is needed, and the colours it catches', () => {

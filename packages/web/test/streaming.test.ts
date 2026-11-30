@@ -225,7 +225,9 @@ describe('what arrives while it is open', () => {
     streams.push(device, moved(9), Date.now())
     streams.window(device, { kind: 'whole' }, Date.now())
     await live.until('window')
-    expect(live.events()).toEqual(['window'])
+    expect(live.events()).toEqual(['epoch', 'window'])
+    // Which start of this server it is, as the document it was drawn in says (`drawn.ts`).
+    expect(live.text()).toContain(`event: epoch\ndata: {"epoch":"${epochOf(one)}"}`)
     live.close()
   })
 

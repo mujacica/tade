@@ -164,3 +164,64 @@ describe('a device whose only stream is the full view', () => {
     full.close()
   })
 })
+
+/** The document the full view is drawn in, as the window's listener answers it. */
+function documentAt(port: number): Promise<string> {
+  return new Promise((done, failed) => {
+    const req = request(
+      {
+        host: '127.0.0.1',
+        port,
+        path: '/draw/',
+        method: 'GET',
+        headers: { host: `127.0.0.1:${port}`, cookie: COOKIE, 'sec-fetch-site': 'same-origin' },
+      },
+      (res) => {
+        let said = ''
+        res.on('data', (chunk: Buffer) => {
+          said += chunk.toString('utf8')
+        })
+        res.on('end', () => done(said))
+      },
+    )
+    req.on('error', failed)
+    req.end()
+  })
+}
+
+const epochIn = (page: string) => /<meta name="tade-epoch" content="([^"]*)">/.exec(page)?.[1]
+
+describe('which start of the window a full view is from', () => {
+  // The page reloads when its stream is from another start than its drawing
+  // (`full-face.js`'s `epochAgain`): so the document and the stream must say
+  // the same start, and the next listener another — however the last one went.
+  it('is said alike by the document and the stream, and is another once the listener starts again', async () => {
+    const one = await machine()
+    await paired(one.home, one.port)
+    await one.away.open()
+
+    const drawn = epochIn(await documentAt(one.port))
+    const full = await listen(one.port, '/api/stream?only=window')
+    await until('the epoch', () => named(full, 'epoch').length === 1)
+    expect(drawn).toMatch(/^[0-9a-f-]{36}$/)
+    expect(named(full, 'epoch')[0]?.data).toEqual({ epoch: drawn })
+    full.close()
+
+    // The same start, asked again — a connection that blinked: the same answer.
+    const blinked = await listen(one.port, '/api/stream?only=window')
+    await until('the epoch again', () => named(blinked, 'epoch').length === 1)
+    expect(named(blinked, 'epoch')[0]?.data).toEqual({ epoch: drawn })
+    blinked.close()
+
+    // Another start of the listener: another epoch, in both.
+    await one.away.stop()
+    await one.away.open()
+    const next = epochIn(await documentAt(one.port))
+    expect(next).toMatch(/^[0-9a-f-]{36}$/)
+    expect(next).not.toBe(drawn)
+    const after = await listen(one.port, '/api/stream?only=window')
+    await until('the new epoch', () => named(after, 'epoch').length === 1)
+    expect(named(after, 'epoch')[0]?.data).toEqual({ epoch: next })
+    after.close()
+  })
+})

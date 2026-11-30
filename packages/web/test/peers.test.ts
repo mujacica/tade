@@ -585,7 +585,7 @@ describe('the full view’s stream, which asks for the window alone', () => {
     const live = streams()
     const page = full(live)
     expect(page.opened.kind).toBe('open')
-    expect(events(page.sink)).toEqual([])
+    expect(events(page.sink)).toEqual(['epoch'])
     expect(page.sink.wrote[0]?.startsWith('retry: 2000')).toBe(true)
     expect(page.built()).toBe(0)
     expect(page.copied()).toBe(0)
@@ -593,7 +593,19 @@ describe('the full view’s stream, which asks for the window alone', () => {
 
   it('is sent no resync for a cursor the ring cannot answer', () => {
     const page = full(streams(), { epoch: EPOCH, rev: 1 })
-    expect(events(page.sink)).toEqual([])
+    expect(events(page.sink)).toEqual(['epoch'])
+  })
+
+  it('is told first which start of the server it is from, and the overview is not', () => {
+    const live = streams()
+    const page = full(live)
+    expect(page.sink.wrote.join('')).toContain(`event: epoch\ndata: {"epoch":"${EPOCH}"}\n\n`)
+    const overview = open(live, { device: 'cccc2222dddd3333' })
+    expect(events(overview.sink)).not.toContain('epoch')
+    // A restart owed is told after it, so the page knows whose restart it is.
+    live.restartAll()
+    const later = full(live)
+    expect(events(later.sink)).toEqual(['epoch', 'restart'])
   })
 
   it('is sent the window, and none of the deltas or copies the overview of the same device is', () => {
@@ -607,7 +619,7 @@ describe('the full view’s stream, which asks for the window alone', () => {
       NOW,
     )
     live.window(DEVICE, { kind: 'whole' }, NOW)
-    expect(events(page.sink)).toEqual(['window'])
+    expect(events(page.sink)).toEqual(['epoch', 'window'])
     // The overview reads no `window` frame, so it is handed none: each one
     // would only use up its budget beside an open full view.
     expect(events(overview.sink)).toEqual(['snapshot', 'delta', 'machine'])
@@ -635,7 +647,7 @@ describe('the full view’s stream, which asks for the window alone', () => {
     const page = full(live)
     live.reloadAll()
     live.revoke(DEVICE)
-    expect(events(page.sink)).toEqual(['restart', 'reload', 'revoked'])
+    expect(events(page.sink)).toEqual(['epoch', 'restart', 'reload', 'revoked'])
     expect(page.sink.ended).toBe(true)
   })
 
@@ -647,7 +659,7 @@ describe('the full view’s stream, which asks for the window alone', () => {
     for (let one = 0; one < 200; one++) live.window(DEVICE, { kind: 'change', one }, NOW)
     page.sink.keeping = true
     live.drained(page.opened.peer, NOW)
-    expect(events(page.sink).filter((name) => name !== 'window')).toEqual([])
+    expect(events(page.sink).filter((name) => name !== 'window')).toEqual(['epoch'])
     expect(page.built()).toBe(0)
     // And it is written to again once it keeps up.
     live.window(DEVICE, { kind: 'whole' }, NOW)

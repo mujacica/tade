@@ -25,7 +25,7 @@
 // the window whole.
 
 import { el, into } from './dom.js'
-import { drawingOf, olderBar, olderSaid } from './full-face.js'
+import { drawingOf, epochAgain, olderBar, olderSaid } from './full-face.js'
 import { fitOf, foldUnder } from './full-fit.js'
 import { gridOn, safeLink } from './full-grid.js'
 import { keysOn } from './full-keys.js'
@@ -55,8 +55,13 @@ const held = {
   older: '',
   /** The restart bar's line for it, or `''`. */
   olderLine: '',
-  /** Whether the machine said Tade is closing: the Tade that answers next serves a new drawing. */
-  closed: false,
+  /**
+   * Which start of the machine's Tade this page's drawing came from
+   * (`tade-epoch`, `drawn.ts`), or `''` until a stream says.
+   */
+  epoch: document.querySelector('meta[name="tade-epoch"]')?.getAttribute('content') ?? '',
+  /** The page's own files changed while a selection was being made: reloaded when it is done. */
+  reloadOwed: false,
   /** The window's own drawing, once it has loaded: `browser.ts`'s namespace. */
   tade: null,
   face: null,
@@ -256,12 +261,6 @@ function openStream() {
   const source = new EventSource('/api/stream?only=window')
   held.source = source
   source.addEventListener('open', () => {
-    // Back from a Tade that started again: what this page imported is the
-    // drawing of the one that went, so the page is drawn again from the new.
-    if (restarting.going() || held.closed) {
-      location.reload()
-      return
-    }
     held.tries = 0
     if (held.older === '') say('')
     // What arrived while the stream was down is not here: the window whole.
@@ -284,6 +283,29 @@ function openStream() {
     source.close()
     location.replace('/pair')
   })
+  // Which start of Tade this stream is from, first on it: another than the
+  // drawing's is a Tade that went and came back, however it went, and the page
+  // is drawn again from the new one's drawing. A blink is the same start.
+  source.addEventListener('epoch', (event) => {
+    let told = ''
+    try {
+      told = JSON.parse(event.data)?.epoch ?? ''
+    } catch (problem) {
+      say(`Which Tade answered could not be read: ${String(problem).slice(0, 120)}`)
+      return
+    }
+    const now = epochAgain(held.epoch, told)
+    held.epoch = now.epoch
+    if (now.reload) location.reload()
+  })
+  // The page's own files changed on the machine (`reloading.ts`, from the
+  // repository only), as `boot.js` hears it. Nothing typed is held here — a
+  // key goes to the window as it is pressed — so the page reloads at once,
+  // unless a selection is being made: then when it is done.
+  source.addEventListener('reload', () => {
+    if (selecting()) held.reloadOwed = true
+    else location.reload()
+  })
   // Tade's code changed since it started (`own-code.ts`, `reloading.ts`): sent
   // to every stream as it opens and as it happens, this page's included.
   source.addEventListener('restart', () => {
@@ -297,7 +319,6 @@ function openStream() {
   }
   source.addEventListener('notice', () => {
     source.close()
-    held.closed = true
     lost('Tade is closing on the machine.')
     setTimeout(openAgain, backoffAt(held.tries))
   })
@@ -503,6 +524,7 @@ function stopSelecting() {
   document.body.classList.remove('fv-selecting')
   globalThis.getSelection()?.removeAllRanges()
   choosing.hidden = true
+  if (held.reloadOwed) location.reload()
 }
 
 copy.addEventListener('click', async () => {

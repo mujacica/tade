@@ -73,7 +73,7 @@ interface Asked {
   acts: WindowIntent[]
 }
 
-async function serve(home: string, asked: Asked) {
+async function serve(home: string, asked: Asked, port = 0) {
   const tickets = new Tickets()
   const plan = await drawingPlan()
   // The scenarios' window, with agents enough that the sidebar scrolls on every
@@ -108,7 +108,7 @@ async function serve(home: string, asked: Asked) {
   }
   server = webServer({
     home,
-    surface: { ...OFF, enabled: true, port: 0, acting: true },
+    surface: { ...OFF, enabled: true, port, acting: true },
     readingFor: (reach: Reach) => {
       const mine = held.get(reach.device)
       if (mine !== undefined) return mine
@@ -751,6 +751,113 @@ async function older(
   }
 }
 
+/**
+ * Every stream this page opens, kept where a check can reach it, and a
+ * `notice` never heard — which is how a Tade that crashed, or was killed at
+ * the machine, goes: its streams end with nothing said.
+ */
+const STREAMS_HELD = `(() => {
+  const Real = globalThis.EventSource
+  globalThis.__streams = []
+  globalThis.EventSource = class extends Real {
+    constructor(...args) { super(...args); globalThis.__streams.push(this) }
+    addEventListener(name, ...rest) { if (name !== 'notice') super.addEventListener(name, ...rest) }
+  }
+  const loads = Number(sessionStorage.getItem('loads') ?? '0') + 1
+  sessionStorage.setItem('loads', String(loads))
+})()`
+
+/**
+ * Which start of Tade the page is drawn from (`epochAgain`): a connection that
+ * blinks loses nothing, the page's own files changing draws it again, and a
+ * Tade that went with nothing said and came back draws it again — once — from
+ * the new one. `restart` ends the listener and starts another on its port.
+ */
+async function epochs(
+  engine: Engine,
+  origin: string,
+  state: object,
+  restart: () => Promise<{ streams: { reloadAll: () => void } }>,
+  found: Finding[],
+) {
+  const size = FULL_SIZES.find((one) => one.name === 'duo-outer-sideways')
+  if (size === undefined) return
+  const say = (check: string, pass: boolean, words: string) =>
+    found.push({ check, where: size.name, verdict: pass ? 'pass' : 'fail', said: words })
+  const context = await phoneAt(engine, { ...size, keyboard: 0 }, state)
+  await context.addInitScript({ content: STREAMS_HELD })
+  /** Whether the page is the one marked, and how many times it has loaded. */
+  const standing = async (page: FullPage) =>
+    (await page.evaluate(
+      `({ kept: globalThis.__kept === true, loads: Number(sessionStorage.getItem('loads')), streams: globalThis.__streams.length })`,
+    )) as { kept: boolean; loads: number; streams: number }
+  const settled = async (page: FullPage, streams: number) => {
+    for (let tries = 0; tries < 100; tries++) {
+      const now = await standing(page)
+      if (now.streams >= streams) return now
+      await page.waitForTimeout(100)
+    }
+    return standing(page)
+  }
+  try {
+    const page = (await context.newPage()) as FullPage
+    await page.goto(`${origin}/draw/`, { waitUntil: 'load' })
+    await drawnOn(page)
+    await page.evaluate('globalThis.__kept = true')
+
+    // A blink: the stream drops with nothing said, and the page asks again.
+    await page.evaluate(
+      `(() => { const one = globalThis.__streams.at(-1); one.close(); one.dispatchEvent(new Event('error')) })()`,
+    )
+    const blinked = await settled(page, 2)
+    await page.waitForTimeout(500)
+    const after = await standing(page)
+    say(
+      'blink',
+      blinked.streams >= 2 && after.kept && after.loads === 1,
+      `${after.streams} streams, ${after.loads} load${after.loads === 1 ? '' : 's'}, the page ${after.kept ? 'kept' : 'lost'}`,
+    )
+
+    // Tade went with nothing said — killed, or crashed — and another started.
+    const live = await restart()
+    const gone = await (async () => {
+      for (let tries = 0; tries < 100; tries++) {
+        const now = await standing(page).catch(() => null)
+        if (now !== null && !now.kept && now.loads >= 2) return now
+        await page.waitForTimeout(100)
+      }
+      return standing(page)
+    })()
+    await drawnOn(page)
+    await page.waitForTimeout(2_500)
+    const once = await standing(page)
+    say(
+      'gone and back',
+      !gone.kept && once.loads === 2,
+      `after a Tade that went with nothing said: ${once.loads} loads, the page ${gone.kept ? 'kept its old drawing' : 'drawn again'}`,
+    )
+    // The page's own files changed (`reloading.ts`): drawn again from them.
+    await page.evaluate('globalThis.__kept = true')
+    live.streams.reloadAll()
+    for (let tries = 0; tries < 100; tries++) {
+      const now = await standing(page).catch(() => null)
+      if (now !== null && !now.kept) break
+      await page.waitForTimeout(100)
+    }
+    await drawnOn(page)
+    const reloaded = await standing(page)
+    say(
+      'reload',
+      !reloaded.kept && reloaded.loads === 3,
+      `the page's files changed: ${reloaded.loads} loads, the page ${reloaded.kept ? 'kept' : 'drawn again'}`,
+    )
+  } catch (problem) {
+    say('epoch', false, said(problem))
+  } finally {
+    await context.close()
+  }
+}
+
 export async function full(playwright: Playwright | null, why = ''): Promise<Finding[]> {
   if (playwright === null) return [{ check: 'full', where: '—', verdict: 'unrun', said: why }]
   let engine: Engine
@@ -772,7 +879,9 @@ export async function full(playwright: Playwright | null, why = ''): Promise<Fin
   const home = await mkdtemp(join(SCRATCH, 'tade-away-full-'))
   const asked: Asked = { looks: [], acts: [] }
   try {
-    const { server, origin, tickets } = await serve(home, asked)
+    const served = await serve(home, asked)
+    const { origin, tickets } = served
+    let server = served.server
     try {
       const first = FULL_SIZES[0]
       if (first === undefined) return found
@@ -794,6 +903,14 @@ export async function full(playwright: Playwright | null, why = ''): Promise<Fin
       await switched(engine, origin, state, found)
       await desk(engine, origin, state, asked, found)
       await older(engine, origin, state, server, found)
+      // Last: it ends the listener and starts another on the same port.
+      const port = Number(new URL(origin).port)
+      const restart = async () => {
+        await server.close()
+        server = (await serve(home, asked, port)).server
+        return server
+      }
+      await epochs(engine, origin, state, restart, found)
     } finally {
       await server.close()
     }

@@ -4,6 +4,7 @@ import type { Told } from './serving.ts'
 import {
   type Cursor,
   deltaFrame,
+  epochFrame,
   HEARTBEAT_MS,
   KEEP_ALIVE,
   NOTICES,
@@ -239,6 +240,9 @@ export class Streams {
     })
     this.peers.push(held)
     held.send(STREAM_OPENING, req.now)
+    // The full view's first word: which start of this server it is talking
+    // to, which its drawing was built by or was not (`full.js`).
+    if (!held.projection) held.send(epochFrame(this.epoch), req.now)
     // A page that opens after the code changed is told too: it is the one
     // most likely to be the new screen asking for the new route.
     if (this.restart !== null) held.send(this.restart, req.now)

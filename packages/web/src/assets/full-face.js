@@ -82,3 +82,20 @@ export function olderSaid(drawn) {
   const costs = [...new Set(drawn.missing.map((name) => OPTIONAL[name].costs))]
   return `The machine’s Tade serves a drawing older than this page, so here ${costs.join('; ')}.`
 }
+
+/**
+ * What the stream's `epoch` means for a page whose drawing came from `mine`:
+ * which start of the server it is talking to now (`told`), and whether the
+ * page must be drawn again from that one's drawing.
+ *
+ * A connection that blinked is the same start, and loses nothing. Another
+ * start is a Tade that went and came back, however it went (a restart
+ * pressed here, one at the machine, a crash), and what this page imported is
+ * the drawing of the one that went. A page whose document said nothing
+ * (`''`: a Tade from before the epoch was written in) takes the first it is told.
+ */
+export function epochAgain(mine, told) {
+  if (typeof told !== 'string' || told === '') return { epoch: mine, reload: false }
+  if (mine === '') return { epoch: told, reload: false }
+  return { epoch: mine, reload: told !== mine }
+}
