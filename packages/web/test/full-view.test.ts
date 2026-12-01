@@ -267,6 +267,8 @@ describe('the document the full view is drawn in', () => {
     expect(page, 'the module after the map it needs').toBeGreaterThan(map)
     expect(text).toContain('<link rel="stylesheet" href="/assets/full.css">')
     expect(text).toContain('<link rel="stylesheet" href="/assets/tokens.css">')
+    // What floats over the window is `ui-panel`, which draws nothing without its sheet.
+    expect(text).toContain('<link rel="stylesheet" href="/assets/ui.css">')
     expect(text).toContain(
       '<meta name="tade-drawing" content="/draw/v1/pkg/@tade/app/src/browser.js">',
     )

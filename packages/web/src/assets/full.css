@@ -57,10 +57,9 @@ body.fv {
   gap: var(--s2);
   margin: var(--s1) 0;
   padding: var(--s1) var(--s2);
-  border: var(--border);
+  /* A `ui-panel` in the restart bar's tone, and its press's focus ring unclipped. */
   border-color: var(--amber-dark);
-  border-radius: var(--r2);
-  background: var(--panel);
+  overflow: visible;
 }
 
 .fv-bar[hidden] {
@@ -86,20 +85,6 @@ body.fv {
 }
 
 /* ── the handle and the panel ─────────────────────────────────────────── */
-
-/*
-  The ground and hairline of what floats over the window. They are
-  `ui-panel`'s on the overview, and `ui.css` is not one of this document's
-  sheets (`drawn.ts`), so until 30 Nov 2026 the panel, the toast and Copy and
-  Done were drawn with the window showing through them.
-*/
-.fv-panel,
-.fv-toast,
-.fv-select {
-  border: var(--border);
-  border-radius: var(--r2);
-  background: var(--panel);
-}
 
 /*
   Low on the right: above the home indicator and the corner's curve, and below

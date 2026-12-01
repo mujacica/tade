@@ -135,6 +135,8 @@ export function documentOf(made: Drawing, epoch = ''): { html: Buffer; csp: stri
       '<link rel="icon" href="/assets/icon-192.png">',
       '<link rel="apple-touch-icon" href="/assets/icon-180.png">',
       '<link rel="stylesheet" href="/assets/tokens.css">',
+      // The components, so a panel here is `ui-panel` as it is on the overview.
+      '<link rel="stylesheet" href="/assets/ui.css">',
       '<link rel="stylesheet" href="/assets/full.css">',
       `<meta name="tade-drawing" content="${made.roots[0] ?? ''}">`,
       // A `randomUUID`, and held to its alphabet anyway: it goes in an attribute.
