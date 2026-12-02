@@ -42,6 +42,8 @@ export interface CameThere {
   said: string
   /** That machine is still being asked: the same press asked again says what came of it. */
   asking?: true
+  /** Another press already answered it, so this one sent nothing and no other will be. */
+  already?: true
 }
 
 /** One answer, as it goes to the machine that holds the approval. */
@@ -98,6 +100,8 @@ interface Press {
 
 /** That what came of it is not known, so no outcome is written down for its key. */
 class NotKnownThere extends Error {}
+/** That another press was already sent, so this one was not. */
+class AlreadyThere extends Error {}
 
 const notKnown = (machine: string) =>
   `Sent to ${machine}, which has not said what came of it. It may have been done there, so it is not sent again.`
@@ -151,6 +155,7 @@ export class AnswersThere {
         ? claim.outcome
         : ctx.receipts.while(key, () => this.carry(press, ctx))
     const truth = going.then(cameOf, (error: unknown): CameThere => {
+      if (error instanceof AlreadyThere) return { came: 'not', said: error.message, already: true }
       if (error instanceof NotKnownThere) return { came: 'unknown', said: error.message }
       return { came: 'unknown', said: notKnown(press.machine) }
     })
@@ -190,7 +195,7 @@ export class AnswersThere {
     const at = `${machine}\n${approval}`
     const was = this.held.get(at)
     if (was !== undefined && was.came !== 'not') {
-      return refused(
+      throw new AlreadyThere(
         was.came === 'done'
           ? `It was already answered from here, so nothing more was sent to ${machine}.`
           : `An answer was already sent to ${machine} and may have arrived, so no second one was sent.`,

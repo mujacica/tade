@@ -17,6 +17,7 @@ import {
   drawingDoor,
   factsOf,
   type Host,
+  type MachineIn,
   nameDevice,
   type OrchestratorStanding,
   PARTS_EVERY_MS,
@@ -56,6 +57,7 @@ import { ASKING_FIRST, AWAY_CONTROLS, awayPanel, BEHIND_THE_PANEL } from '../pan
 import type { AwayView } from '../panels/away/view.ts'
 import type { PanelInputs } from '../panels.ts'
 import type { ActAnswer } from './acts.ts'
+import { answerableIn } from './answer-there.ts'
 import { type Actions, notify, type Subject, type Submits, type Wiring, why } from './context.ts'
 import { hooksFor } from './doorbell.ts'
 import { drawing } from './drawing.ts'
@@ -411,6 +413,7 @@ export class Away implements Subject {
           },
         },
       }),
+      ...(this.deps.answersThere && { answersThere: this.deps.answersThere }),
       // The guided pages that connect GitHub, Slack and Linear (`web-connect.ts`):
       // this machine's own door and an owner's, and the callbacks where each
       // sends a browser — Linear's tokens handed to the window's holder.
@@ -1109,6 +1112,18 @@ export class Away implements Subject {
     return row === undefined ? null : factsOf(row)
   }
 
+  /**
+   * The person's other machines, each marked where this device may answer there.
+   * Never for another machine's link: it may not, and an older Tade reading the
+   * row would refuse a word it does not know.
+   */
+  private machinesFor(device: string): readonly MachineIn[] {
+    const rows = this.deps.machines?.rows() ?? []
+    const there = this.deps.answersThere
+    if (there === undefined || !this.sentCopies(device)) return rows
+    return answerableIn(rows, there)
+  }
+
   /** The collections, with this device's reach and the server's own lifetime. */
   private inputFor(reach: Reach): SnapshotInput {
     const parts = this.collections()
@@ -1122,7 +1137,7 @@ export class Away implements Subject {
       talk: parts.talk === null ? null : { ...parts.talk, mine: this.mayAsk(reach.device) },
       // The person's other machines as this one has seen them: a phone looking at the VPS is told
       // the Mac is closed.
-      machines: this.deps.machines?.rows() ?? [],
+      machines: this.machinesFor(reach.device),
       // And this machine's own figures: its processors, memory and disk, and Tade's share of them.
       host: this.deps.machines?.host() ?? null,
       // Whether its agents outlive this window, for another machine's page once this one goes quiet.

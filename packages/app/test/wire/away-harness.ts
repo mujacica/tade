@@ -233,6 +233,8 @@ export interface MachineOptions {
   agentHistory?: (task: string, ask: HistoryAsk) => Promise<HistoryPage>
   /** The person's other machines, where a test has one link here (`/api/seen`). */
   machines?: AwayDeps['machines']
+  /** A command on another machine answered from a page here, where a test links to one. */
+  answersThere?: AwayDeps['answersThere']
   /** Every other machine's projection as this one holds it, where a test has some. */
   copies?: AwayDeps['copies']
 }
@@ -445,6 +447,7 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
     ...(over.history === undefined ? {} : { earlier: () => earlier.more() }),
     ...(over.machines === undefined ? {} : { machines: over.machines }),
     ...(over.copies === undefined ? {} : { copies: over.copies }),
+    ...(over.answersThere === undefined ? {} : { answersThere: over.answersThere }),
     decided: () => {},
     news: (one) => news.push(one),
     talk: {
@@ -688,6 +691,14 @@ export function act(
   body: Record<string, unknown>,
 ): Promise<{ status: number; body: Record<string, unknown> }> {
   return send(port, `/api/act/${verb}`, body)
+}
+
+/** One answer to what an agent on another machine waits on, as the Desk sends it. */
+export function answerThere(
+  port: number,
+  body: Record<string, unknown>,
+): Promise<{ status: number; body: Record<string, unknown> }> {
+  return send(port, '/api/there/answer', body)
 }
 
 /** One `POST` with everything the guard asks of a mutation on it. */

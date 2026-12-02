@@ -278,6 +278,7 @@ describe('one approval is answered once', () => {
       expect(saidOf(await at.post(bodyOf(over)))).toEqual({
         came: 'not',
         said: 'An answer was already sent to vps and may have arrived, so no second one was sent.',
+        already: true,
       })
     }
     expect(at.sent).toHaveLength(1)

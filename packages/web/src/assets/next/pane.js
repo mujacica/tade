@@ -15,6 +15,7 @@ import { checkMark, originSaid, queueSaid, reviewMark, toolNamed } from '../glyp
 import { icon } from '../icons.js'
 import { agentPath } from '../routes.js'
 import { headActs, press, standing } from './acts.js'
+import { answeredThere } from './answer-there.js'
 import { GROUPS, MARK_WORDS } from './folds.js'
 import { button, foldable, markIn, markOf, sureButton } from './make.js'
 import { machineNamed } from './place.js'
@@ -238,7 +239,20 @@ export function paneOf(ctx) {
     const came = el('p', { class: 'came', attrs: { role: 'status' } })
     came.hidden = true
     const allow = (ok) => {
-      if (row?.task?.approval) void does('answer', { allow: ok }, came)
+      if (row?.task?.approval && !line.hidden) void answers(ok)
+    }
+    /** An answer there may be known minutes later, with another row open by then. */
+    async function answers(ok) {
+      if (row.machine === '') return does('answer', { allow: ok }, came)
+      const key = row.key
+      const here = (said) => {
+        if (row?.key !== key) return
+        textIn(came, said.said)
+        classOn(came, 'is-bad', !said.ok)
+        came.hidden = false
+        draw()
+      }
+      here(await press(ctx, row, 'answer', { allow: ok }, here))
     }
     const yes = button('Allow once', { kind: 'main', key: 'Y', does: () => allow(true) })
     const no = button('Deny', { key: 'N', does: () => allow(false) })
@@ -257,33 +271,42 @@ export function paneOf(ctx) {
       reset() {
         came.hidden = true
       },
-      update() {
-        const task = row?.task ?? null
-        const approval = task?.approval ?? null
-        box.hidden = row === null || row.group !== 'need'
-        if (box.hidden) return
-        const can = standing(row, 'answer', ctx.session())
-        const command = approval?.command ?? null
-        const whole = shownWhole(task)
-        textIn(asks, askedSaid(row))
-        cmd.hidden = command === null
-        textIn(cmd, command?.text ?? '')
-        const notes = []
-        if (approval !== null && command === null)
-          notes.push(`Tade was told the tool, ${approval.tool}, and not what it would do.`)
-        if (command !== null && command.notShown > 0)
-          notes.push(`${command.notShown} more characters were not sent here.`)
-        if (approval !== null && can.kind !== 'yes' && can.why !== '') notes.push(`${can.why}.`)
-        else if (approval !== null && !whole) notes.push('You can allow it only at the machine.')
-        if (row.kind === 'ask') {
-          notes.push('What it says is somebody else’s words.')
-          notes.push('Approve it at the machine, or ask Tade to.')
-        }
-        textIn(cut, notes.join(' '))
-        cut.hidden = notes.length === 0
-        line.hidden = approval === null || can.kind !== 'yes'
-        yes.hidden = !whole
-      },
+      update: () => draw(),
+    }
+
+    function draw() {
+      const task = row?.task ?? null
+      const approval = task?.approval ?? null
+      box.hidden = row === null || row.group !== 'need'
+      if (box.hidden) return
+      const can = standing(row, 'answer', ctx.session())
+      const command = approval?.command ?? null
+      const whole = shownWhole(task)
+      textIn(asks, askedSaid(row))
+      cmd.hidden = command === null
+      textIn(cmd, command?.text ?? '')
+      const notes = []
+      if (approval !== null && command === null)
+        notes.push(`Tade was told the tool, ${approval.tool}, and not what it would do.`)
+      if (command !== null && command.notShown > 0)
+        notes.push(`${command.notShown} more characters were not sent here.`)
+      if (approval !== null && can.kind !== 'yes' && can.why !== '') notes.push(`${can.why}.`)
+      else if (approval !== null && !whole) notes.push('You can allow it only at the machine.')
+      if (row.kind === 'ask') {
+        notes.push('What it says is somebody else’s words.')
+        notes.push('Approve it at the machine, or ask Tade to.')
+      }
+      textIn(cut, notes.join(' '))
+      cut.hidden = notes.length === 0
+      // One answered from this page already says so, and has no press beside it.
+      const answered = answeredThere(row)
+      if (answered !== null) {
+        textIn(came, answered.said)
+        classOn(came, 'is-bad', !answered.ok)
+        came.hidden = false
+      }
+      line.hidden = approval === null || can.kind !== 'yes' || answered !== null
+      yes.hidden = !whole
     }
   }
 
@@ -490,7 +513,8 @@ function askedSaid(row) {
   if (row.kind === 'ask') return 'A request from outside'
   if (row.task?.approval) {
     const { tool } = row.task.approval
-    return tool === 'Bash' ? 'Run this command?' : `Allow ${toolNamed(tool)}?`
+    const on = row.machine === '' ? '' : ` on ${row.machine}`
+    return tool === 'Bash' ? `Run this command${on}?` : `Allow ${toolNamed(tool)}${on}?`
   }
   return row.what
 }
