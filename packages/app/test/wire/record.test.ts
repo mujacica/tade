@@ -222,6 +222,62 @@ describe('a place in the record', () => {
   })
 })
 
+describe('the lines before one', () => {
+  const before = async (read: Read, id: string, from = 'end', over: Partial<typeof ON> = {}) =>
+    ChatPlaceSchema.parse(
+      await runRecordJob({ kind: 'before', before: id, from, ...ON, ...over }, read, () => false),
+    )
+
+  it('are a page of them, looked for from a place back, and the place carries on to the first', async () => {
+    const { read } = await record(300)
+    const said: string[] = []
+    let id = 'z'
+    let from: string | null = 'end'
+    while (from !== null) {
+      const got: Awaited<ReturnType<typeof before>> = await before(read, id, from)
+      expect(got.rows.length).toBeLessThanOrEqual(120)
+      said.unshift(...got.rows.map((row) => row.text?.words ?? ''))
+      id = got.rows[0]?.id ?? ''
+      from = got.older
+    }
+    expect(said).toHaveLength(600)
+    expect(new Set(said).size).toBe(600)
+    expect(said.at(-1)).toBe('answer 299')
+  })
+
+  it('are found however far back, with no place to start from', async () => {
+    const { read, asked } = await record(400)
+    const id = `${new Date(AT + 60_000).toISOString()}#0`
+    const got = await before(read, id)
+    expect(got.rows.map((row) => row.text?.words)).toEqual([
+      'told the orchestrator: question 0 about apples',
+      'answer 0',
+    ])
+    expect(got.older).toBeNull()
+    expect(asked.length).toBeGreaterThan(5)
+  })
+
+  it('say how far back it got where nobody is waiting', async () => {
+    const { read } = await record(400)
+    const id = `${new Date(AT + 60_000).toISOString()}#0`
+    const got = ChatPlaceSchema.parse(
+      await runRecordJob({ kind: 'before', before: id, from: 'end', ...ON }, read, () => true),
+    )
+    expect(got.rows).toEqual([])
+    expect(got.older).not.toBeNull()
+  })
+
+  it('are none before the first, and never what the window holds', async () => {
+    const { read } = await record(50)
+    expect(await before(read, `${new Date(AT).toISOString()}#0`)).toMatchObject({
+      rows: [],
+      older: null,
+    })
+    const got = await before(read, 'z', 'end', { first: (AT + 10 * 60_000) as never })
+    expect(got.rows.at(-1)?.text?.words).toBe('answer 9')
+  })
+})
+
 describe('what the window holds', () => {
   const line = (n: number, over: Partial<ChatIn> = {}): ChatIn => ({
     id: `${new Date(AT + n).toISOString()}#0`,

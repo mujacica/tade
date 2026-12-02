@@ -65,6 +65,7 @@ import { hooksFor } from './doorbell.ts'
 import { drawing } from './drawing.ts'
 import { evaluationsAnswer } from './evaluations.ts'
 import { seenName } from './machines-seen.ts'
+import type { RecordDoor } from './record-door.ts'
 import { armingFor, seenFrom } from './web-asking.ts'
 import { awayThereFrom } from './web-away-there.ts'
 import { type AwayHeld, nothingYet, partsFrom, talkFor, upSinceOf } from './web-beat.ts'
@@ -74,8 +75,9 @@ import { CheckRecords } from './web-checks.ts'
 import { connectingFor } from './web-connect.ts'
 import type { AwayDeps } from './web-deps.ts'
 import { diskFrom } from './web-disk.ts'
+import { pagesBack } from './web-earlier.ts'
 import { pictureSaid } from './web-files.ts'
-import { findingFor } from './web-finding.ts'
+import { type Finding, findingFor } from './web-finding.ts'
 import { builtFrom, turnTo } from './web-follow.ts'
 import { halvesFor } from './web-halves.ts'
 import { knownHere, Lanes } from './web-lanes.ts'
@@ -1057,6 +1059,28 @@ export class Away implements Subject {
         return true
       },
       ready: () => this.calls.ready(),
+      ...this.pagesBack(),
+    }
+  }
+
+  /** What is further back than is held, where only the newest of it is (`earlierHeld`). */
+  private pagesBack(): Pick<WebEarlier, 'page'> {
+    const { record: door, earlierHeld } = this.wire.opts
+    if (door === undefined || earlierHeld !== 'newest') return {}
+    return { page: pagesBack(this.onRecord(door)) }
+  }
+
+  /** What reading the record for a device needs of this window, searching it or going back in it. */
+  private onRecord(door: RecordDoor): Finding {
+    return {
+      door,
+      on: () => this.talking(),
+      transcript: () => this.wire.state.transcript,
+      reads: this.wire.opts.history !== undefined,
+      theirs: this.deps.theirs ?? (async () => new Set()),
+      known: () => this.lanes.keys(() => knownHere(this.wire, this.config())),
+      places: { work: null, tade: this.wire.opts.home, home: homedir() },
+      trouble: (err) => this.wire.note(err),
     }
   }
 
@@ -1064,18 +1088,7 @@ export class Away implements Subject {
   private findingHalf(): { finding?: WebFinding } {
     const door = this.wire.opts.record
     if (door === undefined) return {}
-    return {
-      finding: findingFor({
-        door,
-        on: () => this.talking(),
-        transcript: () => this.wire.state.transcript,
-        reads: this.wire.opts.history !== undefined,
-        theirs: this.deps.theirs ?? (async () => new Set()),
-        known: () => this.lanes.keys(() => knownHere(this.wire, this.config())),
-        places: { work: null, tade: this.wire.opts.home, home: homedir() },
-        trouble: (err) => this.wire.note(err),
-      }),
-    }
+    return { finding: findingFor(this.onRecord(door)) }
   }
 
   /**

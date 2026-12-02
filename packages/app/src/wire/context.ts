@@ -232,6 +232,13 @@ export interface AppOptions {
    */
   history?: (ask: HistoryAsk) => Promise<HistoryPage>
   /**
+   * How much of that is held. `all`, the default, keeps every page somebody
+   * scrolled back to. `newest` keeps the first one read, for a window nobody
+   * sees that stays open: a page further back is read for the one who asked,
+   * out of `record`, and let go (`web-earlier.ts`).
+   */
+  earlierHeld?: 'all' | 'newest'
+  /**
    * The whole of what one of the orchestrator's calls answered, out of the
    * same record (`WorkerAdapter.callAnswer`): what the away view reads when a
    * call of the conversation with Tade is opened. Without it, none was kept.

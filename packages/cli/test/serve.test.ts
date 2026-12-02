@@ -4,6 +4,8 @@ import { connect, createServer } from 'node:net'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { WHILE_STARTING } from '@tade/app/heart'
+import { sessionIdFor } from '@tade/harnesses-claude'
+import { ORCHESTRATOR_TASK } from '@tade/orchestrator'
 import { Workbench } from '@tade/workbench'
 import { afterEach, expect, it } from 'vitest'
 import {
@@ -267,4 +269,95 @@ it('tells its service manager it is ready once its away view listens, and that i
   expect(await serving.exited).toBe(0)
   expect(said().trim().split('\n').at(-1)).toBe(`${socket} STOPPING=1`)
   expect(serving.err()).not.toContain('systemd was not told')
+}, 120_000)
+
+// Started again, what was said before is still in the harness's own record: the
+// Talk page is sent its newest page, and reads back to the first line of it.
+it('serves the conversation from before it started, a page at a time, to a paired device', async () => {
+  const repo = mkrepo()
+  repo.commit('first')
+  const home = repo.home
+  const port = await freePort()
+  writeFileSync(
+    join(home, 'config.yaml'),
+    [
+      'orchestrator:',
+      '  harness: claude-code',
+      'projects:',
+      '  app:',
+      `    root: ${repo.root}`,
+      'surfaces:',
+      '  web:',
+      '    enabled: true',
+      '    talking: true',
+      `    port: ${port}`,
+      '',
+    ].join('\n'),
+  )
+  const folder = join(home, '.claude', 'projects', 'somewhere')
+  mkdirSync(folder, { recursive: true })
+  const began = Date.parse('2026-10-01T10:00:00.000Z')
+  const line = (type: string, content: unknown, at: number) =>
+    JSON.stringify({
+      type,
+      timestamp: new Date(at).toISOString(),
+      message: { role: type, content },
+    })
+  const lines = Array.from({ length: 200 }, (_, n) => [
+    line('user', `What they said:\nquestion ${n}`, began + n * 60_000),
+    line('assistant', [{ type: 'text', text: `answer ${n}` }], began + n * 60_000 + 1_000),
+  ]).flat()
+  writeFileSync(join(folder, `${sessionIdFor(ORCHESTRATOR_TASK)}.jsonl`), `${lines.join('\n')}\n`)
+  // No Claude Code is started: the record is read whether or not one could be.
+  const none = join(home, 'no-claude')
+  mkdirSync(none)
+  for (const program of ['claude']) {
+    writeFileSync(join(none, program), '#!/bin/sh\nexit 1\n')
+    chmodSync(join(none, program), 0o755)
+  }
+  const serving = tade(['serve'], home, { PATH: `${none}:${process.env.PATH ?? ''}` })
+  await until('it says what it runs', () => serving.err().includes(`${SERVES}, with no screen.`))
+  await until('its away view answers', () => answers(port))
+  const pairing = tade(['web', 'pair', '--owner', '--json', '--label', 'phone'], home)
+  expect(await pairing.exited).toBe(0)
+  const owner = JSON.parse(pairing.out()) as { cookie: string; host: string }
+  const read = async (path: string) => {
+    const got = await fetch(`http://${owner.host}${path}`, {
+      headers: { cookie: owner.cookie, 'sec-fetch-site': 'same-origin' },
+    })
+    expect(got.status).toBe(200)
+    return (await got.json()) as {
+      chat: { id: string; text: { words: string } | null }[]
+      rows: { id: string; text: { words: string } | null }[]
+      earlier: boolean
+      why: string | null
+    }
+  }
+  let newest = await read('/api/snapshot')
+  await until('its newest page is there', async () => {
+    newest = await read('/api/snapshot')
+    return newest.chat.some((row) => row.text?.words === 'answer 199')
+  })
+  // Only lines of the conversation: what Tade says of starting is not in the record.
+  const recorded = newest.chat.filter((row) => /^(question|answer) \d/.test(row.text?.words ?? ''))
+  const said = recorded.map((row) => row.text?.words ?? '')
+  expect(said.length).toBeLessThan(400)
+  let before = recorded[0]?.id ?? ''
+  for (let more = true, pages = 0; more; pages += 1) {
+    expect(pages).toBeLessThan(40)
+    const page = await read(`/api/chat?before=${encodeURIComponent(before)}`)
+    expect(page.why).toBeNull()
+    said.unshift(...page.rows.map((row) => row.text?.words ?? ''))
+    before = page.rows[0]?.id ?? before
+    more = page.earlier
+  }
+  expect(said).toEqual(
+    Array.from({ length: 200 }, (_, n) => [`question ${n}`, `answer ${n}`]).flat(),
+  )
+  // And nobody else: no session is no conversation.
+  const stranger = await fetch(`http://${owner.host}/api/chat?before=z`)
+  expect(stranger.status).toBe(401)
+
+  serving.child.kill('SIGTERM')
+  expect(await serving.exited).toBe(0)
 }, 120_000)

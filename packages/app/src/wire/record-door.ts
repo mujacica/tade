@@ -1,6 +1,6 @@
 import { Worker } from 'node:worker_threads'
-import type { ChatPlace, FoundPage } from '@tade/web'
-import type { RecordJob } from './record.ts'
+import type { HistoryAsk, HistoryPage } from '@tade/harnesses-core'
+import type { RecordAnswer, RecordJob } from './record.ts'
 
 // The thread the orchestrator's record is searched on, as the window holds it.
 //
@@ -10,7 +10,13 @@ import type { RecordJob } from './record.ts'
 
 /** What the window asks. `signal` ends an ask nobody is waiting for. */
 export interface RecordDoor {
-  ask(job: RecordJob, signal: AbortSignal): Promise<FoundPage | ChatPlace>
+  ask(job: RecordJob, signal: AbortSignal): Promise<RecordAnswer>
+}
+
+/** The record read through that thread, as a window reads its own scrollback (`AppOptions.history`). */
+export function historyThrough(door: RecordDoor): (ask: HistoryAsk) => Promise<HistoryPage> {
+  const whole = new AbortController().signal
+  return (ask) => door.ask({ kind: 'history', ask }, whole) as Promise<HistoryPage>
 }
 
 /** Too many searches at once: worth asking again. */
@@ -18,9 +24,7 @@ export class RecordBusy extends Error {}
 
 /** What goes to the thread, and what comes back. */
 export type ToThread = { id: number; job: RecordJob } | { id: number; stop: true }
-export type FromThread =
-  | { id: number; answer: FoundPage | ChatPlace }
-  | { id: number; failed: string }
+export type FromThread = { id: number; answer: RecordAnswer } | { id: number; failed: string }
 
 /** How many asks are taken at once. */
 const MOST = 6
@@ -32,7 +36,7 @@ const IDLE_MS = 60_000
 const HEAP_MB = 512
 
 interface Asked {
-  resolve(answer: FoundPage | ChatPlace): void
+  resolve(answer: RecordAnswer): void
   reject(err: Error): void
 }
 

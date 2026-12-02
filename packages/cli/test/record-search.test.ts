@@ -5,7 +5,7 @@ import { sessionIdFor } from '@tade/harnesses-claude'
 import { ORCHESTRATOR_TASK } from '@tade/orchestrator'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
-import { recordSearch } from '../src/record-search.ts'
+import { historyThrough, recordSearch } from '../src/record-search.ts'
 
 // The real thread, started as the window starts it, over a record Claude Code
 // would have written.
@@ -52,6 +52,12 @@ describe('searching the orchestrator’s record', () => {
     expect(got).toMatchObject({
       found: [{ kind: 'reply', said: 'The pears are ripe.', page: 'end' }],
       next: null,
+    })
+    // And the same record read back as the window reads its own scrollback.
+    const page = await historyThrough(door)({ limit: 60 })
+    expect(page).toMatchObject({
+      items: [{ kind: 'sent' }, { kind: 'reply', text: 'The pears are ripe.' }],
+      earlier: null,
     })
   }, 30_000)
 })

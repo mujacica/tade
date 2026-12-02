@@ -400,6 +400,23 @@ describe('a conversation read further back than a page holds', () => {
     expect(got.rows).toHaveLength(1)
   })
 
+  it('asks the record for a page only where nothing held is before the line and there is more', async () => {
+    const pages: string[] = []
+    const earlier: WebEarlier = {
+      talk: async () => true,
+      page: async (before) => {
+        pages.push(before)
+        return null
+      },
+    }
+    const held = await opened(`/api/chat?before=${encodeURIComponent(FOURTH)}`, earlier)
+    expect(held.rows).toHaveLength(3)
+    // The first line of all, with nothing before it in the record either.
+    const none = await opened('/api/chat?before=2026-10-08T14:00:00.000Z%230', earlier)
+    expect(none).toMatchObject({ rows: [], earlier: false, why: null })
+    expect(pages).toEqual([])
+  })
+
   it('reads nothing for a cursor that is not a line’s', async () => {
     const { asked, earlier } = made()
     expect(await opened('/api/chat?before=../../etc/passwd', earlier)).toMatchObject({

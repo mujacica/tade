@@ -63,15 +63,22 @@ export type RecordJob =
   | ({ kind: 'held'; lines: readonly ChatIn[]; words: readonly string[] } & Cleaning)
   | ({ kind: 'find'; words: readonly string[]; from: string } & OnRecord)
   | ({ kind: 'place'; page: string; around: string | null } & OnRecord)
+  | ({ kind: 'before'; before: string; from: string } & OnRecord)
+  | { kind: 'history'; ask: HistoryAsk }
+
+/** What a job is answered with: `find` and `held`, `place` and `before`, and `history`. */
+export type RecordAnswer = FoundPage | ChatPlace | HistoryPage
 
 /** Run one job. `stopped` says nobody is waiting for it any more. */
 export async function runRecordJob(
   job: RecordJob,
   read: ReadRecord,
   stopped: () => boolean,
-): Promise<FoundPage | ChatPlace> {
+): Promise<RecordAnswer> {
+  if (job.kind === 'history') return read(job.ask)
   if (job.kind === 'held') return foundHeld(job)
   if (job.kind === 'find') return foundIn(job, read, stopped)
+  if (job.kind === 'before') return beforeIn(job, read, stopped)
   return placeIn(job, read)
 }
 
@@ -187,6 +194,26 @@ async function placeIn(
     older: start > 0 ? `${page}~${shown[0]?.id ?? lines[start]?.id ?? ''}` : earlier,
     newer: end < lines.length ? `${page}^${shown.at(-1)?.id ?? ''}` : null,
     why: null,
+  }
+}
+
+/**
+ * The lines before one, looked for from a place back. Where it took too long to
+ * get there, `older` is how far it got: none of it is the line's yet.
+ */
+async function beforeIn(
+  { before, from, ...job }: Extract<RecordJob, { kind: 'before' }>,
+  read: ReadRecord,
+  stopped: () => boolean,
+): Promise<ChatPlace> {
+  const until = Date.now() + LOOK_MS
+  for (let { page } = spotOf(from); ; ) {
+    const { lines, earlier } = await pageOf(page, job, read)
+    if (lines.some((line) => line.id < before))
+      return placeIn({ ...job, kind: 'place', page: `${page}~${before}`, around: null }, read)
+    if (earlier === null) return NO_PLACE(null)
+    page = earlier
+    if (Date.now() > until || stopped()) return { ...NO_PLACE(null), older: page }
   }
 }
 

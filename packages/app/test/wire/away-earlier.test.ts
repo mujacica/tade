@@ -3,6 +3,8 @@ import type { HistoryAsk, HistoryItem, HistoryPage } from '@tade/harnesses-core'
 import { AGENT, AgentOutSchema, ChatPageSchema, SnapshotSchema } from '@tade/web'
 import { afterEach, describe, expect, it } from 'vitest'
 import { type Entry, emptyTranscript, type Transcript } from '../../src/transcript.ts'
+import { runRecordJob } from '../../src/wire/record.ts'
+import type { RecordDoor } from '../../src/wire/record-door.ts'
 import { COOKIE, closeAll, machine, paired } from './away-harness.ts'
 
 // The conversation with Tade read back to its beginning from away: everything
@@ -105,6 +107,124 @@ describe('the conversation with Tade, further back than a page holds', () => {
     )
     expect(none).toMatchObject({ rows: [], earlier: false, why: null })
     expect(asked).toEqual(['4096'])
+  })
+})
+
+describe('the conversation with Tade, at a window nobody sees that holds only the newest of it', () => {
+  const SECRET = `sk-ant-${'a1B2c3D4'.repeat(6)}`
+  /** Five pages of a record of 300 replies, each place in it the first reply that is not on it. */
+  const pages = async (ask: HistoryAsk): Promise<HistoryPage> => {
+    const end = ask.before === undefined || ask.before === null ? 300 : Number(ask.before)
+    const start = end - 60
+    const items: HistoryItem[] = Array.from({ length: 60 }, (_, n) => ({
+      kind: 'reply',
+      text: start + n === 100 ? `reply 100, and ${SECRET}` : `reply ${start + n}`,
+      at: AT + (start + n) * 1000,
+    }))
+    return { items, earlier: start === 0 ? null : String(start) }
+  }
+  const door = (jobs: string[] = []): RecordDoor => ({
+    ask: (job) => {
+      jobs.push(job.kind)
+      return runRecordJob(job, pages, () => false)
+    },
+  })
+  const opened = async (over: Parameters<typeof machine>[0] = {}) => {
+    const one = await machine({
+      talking: true,
+      transcript: emptyTranscript(),
+      history: pages,
+      record: door(),
+      earlierHeld: 'newest',
+      ...over,
+    })
+    await paired(one.home, one.port)
+    await one.away.open()
+    return one
+  }
+  const before = async (port: number, id: string) =>
+    ChatPageSchema.parse((await get(port, `/api/chat?before=${encodeURIComponent(id)}`)).body)
+
+  it('is read back to its first line, page by page, and none of it is kept', async () => {
+    const one = await opened()
+    const snapshot = SnapshotSchema.parse((await get(one.port, '/api/snapshot')).body)
+    // The newest page, as a window opened again shows it, and more before it.
+    expect(snapshot.chat).toHaveLength(60)
+    expect(snapshot.you.talk?.earlier).toBe(true)
+    const said = snapshot.chat.map((row) => row.text?.words ?? '')
+    let id = snapshot.chat[0]?.id ?? ''
+    let reads = 0
+    for (let more = true; more && reads < 20; reads += 1) {
+      const page = await before(one.port, id)
+      expect(page.why).toBeNull()
+      said.unshift(...page.rows.map((row) => row.text?.words ?? ''))
+      id = page.rows[0]?.id ?? id
+      more = page.earlier
+    }
+    expect(said.map((words) => Number(/reply (\d+)/.exec(words)?.[1]))).toEqual(
+      Array.from({ length: 300 }, (_, n) => n),
+    )
+    // Cleaned as every other line sent out.
+    expect(JSON.stringify(said)).not.toContain('a1B2c3D4')
+    // The window still holds only the newest page.
+    expect(one.transcript().entries).toHaveLength(60)
+  })
+
+  it('reads the page before one it sent from where that one ended', async () => {
+    const jobs: string[] = []
+    const asked: (string | null)[] = []
+    const record: RecordDoor = {
+      ask: (job) => {
+        jobs.push(job.kind)
+        if (job.kind === 'before') asked.push(job.from)
+        return runRecordJob(job, pages, () => false)
+      },
+    }
+    const one = await opened({ record })
+    const snapshot = SnapshotSchema.parse((await get(one.port, '/api/snapshot')).body)
+    let id = snapshot.chat[0]?.id ?? ''
+    for (let n = 0; n < 3; n += 1) id = (await before(one.port, id)).rows[0]?.id ?? id
+    expect(asked).toEqual(['240', '180', '120'])
+  })
+
+  it('finds a page it was never asked for, as after Tade started again', async () => {
+    const one = await opened()
+    const page = await before(one.port, `${new Date(AT + 150_000).toISOString()}#0`)
+    expect(page.rows.at(-1)?.text?.words).toBe('reply 149')
+    expect(page.earlier).toBe(true)
+  })
+
+  it('serves none of it where talking is off, and says where it could not be read', async () => {
+    const off = await opened({ talking: false })
+    expect(await before(off.port, `${new Date(AT).toISOString()}#0`)).toMatchObject({
+      rows: [],
+      why: 'off',
+    })
+    const one = await opened({ record: { ask: () => Promise.reject(new Error('gone')) } })
+    const snapshot = SnapshotSchema.parse((await get(one.port, '/api/snapshot')).body)
+    expect(await before(one.port, snapshot.chat[0]?.id ?? '')).toMatchObject({
+      rows: [],
+      earlier: true,
+      why: 'unread',
+    })
+  })
+
+  it('reads nothing back into itself, however often it is asked to', async () => {
+    const jobs: string[] = []
+    const one = await opened({ record: door(jobs) })
+    expect(jobs).toEqual([])
+    const snapshot = SnapshotSchema.parse((await get(one.port, '/api/snapshot')).body)
+    for (let n = 0; n < 3; n += 1) await before(one.port, snapshot.chat[0]?.id ?? '')
+    expect(one.transcript().entries).toHaveLength(60)
+    expect(jobs).toEqual(['before', 'before', 'before'])
+  })
+
+  it('is not read that way by a window somebody sees', async () => {
+    const jobs: string[] = []
+    const one = await opened({ record: door(jobs), earlierHeld: 'all', transcript: held() })
+    const snapshot = SnapshotSchema.parse((await get(one.port, '/api/snapshot')).body)
+    await before(one.port, snapshot.chat[0]?.id ?? '')
+    expect(jobs).toEqual([])
   })
 })
 

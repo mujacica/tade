@@ -16,7 +16,7 @@ import { Exit, type Io } from '../io.ts'
 import { notifier, takeNotifySocket } from '../notify.ts'
 import { type Orchestrating, orchestrating } from '../orchestrating.ts'
 import { closeAll, endSoon, hangingUp, leftBehind, onSignals } from '../quitting.ts'
-import { recordSearch } from '../record-search.ts'
+import { historyThrough, recordSearch } from '../record-search.ts'
 import { reporterLater, reportJournal } from '../telemetry.ts'
 import { ownUnit, restartAsService } from './serve-restart.ts'
 
@@ -200,8 +200,11 @@ export function registerServe(program: Command, io: Io, setExit: (code: number) 
             // the window keeps it (`Keeping`).
             restartThinker: () => tools.restart(),
             toldNow: (since) => tools.toldNow(since),
-            // Its conversation searched, for the away view's Find.
+            // Its conversation searched, for the away view's Find, and read
+            // back a page at a time: one page held, as nobody here scrolls.
             record,
+            history: historyThrough(record),
+            earlierHeld: 'newest',
             // The public name's certificate, looked at on the away view's
             // clock: a real window's, and this is one.
             certificate: (name) => lookAtCertificate(name),

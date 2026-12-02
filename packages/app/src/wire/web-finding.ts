@@ -107,7 +107,7 @@ export function findingFor(one: Finding): WebFinding {
 }
 
 /** Where the record is read from: just before what the window holds. Null where there is no more. */
-function recordStart(one: Finding): string | null {
+export function recordStart(one: Finding): string | null {
   const { earlier } = one.transcript()
   if (earlier === null) return one.reads ? null : NEWEST
   return earlier.cursor === READ_FROM_END ? NEWEST : earlier.cursor

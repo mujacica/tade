@@ -232,6 +232,8 @@ export interface MachineOptions {
   history?: (ask: HistoryAsk) => Promise<HistoryPage>
   /** The thread that record is searched on, where a test looks for something in it. */
   record?: RecordDoor
+  /** What of the record is held, where a test is of a window nobody sees. */
+  earlierHeld?: 'all' | 'newest'
   /** An agent's record, a page at a time, where a test reads its conversation. */
   agentHistory?: (task: string, ask: HistoryAsk) => Promise<HistoryPage>
   /** The person's other machines, where a test has one link here (`/api/seen`). */
@@ -381,6 +383,7 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
       home,
       ...(over.history === undefined ? {} : { history: over.history }),
       ...(over.record === undefined ? {} : { record: over.record }),
+      ...(over.earlierHeld === undefined ? {} : { earlierHeld: over.earlierHeld }),
       get config() {
         return held
       },
@@ -447,6 +450,7 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
   const sentWith: Sent[] = []
   const theirs: string[] = []
   const earlier = new Earlier(wire)
+  if (over.earlierHeld === 'newest') await earlier.load()
   const away = new Away(wire, {
     ...(over.history === undefined ? {} : { earlier: () => earlier.more() }),
     ...(over.machines === undefined ? {} : { machines: over.machines }),

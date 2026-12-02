@@ -64,6 +64,7 @@ export class Earlier implements Subject {
    * record that could not be read, which has been said where it happened.
    */
   more(): Promise<boolean> {
+    if (this.wire.opts.earlierHeld === 'newest') return Promise.resolve(true)
     if (this.reading !== null) return this.reading
     const earlier = this.wire.state.transcript.earlier
     if (!earlier) return Promise.resolve(true)
