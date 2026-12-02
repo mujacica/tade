@@ -449,7 +449,12 @@ export class RemoteMachines {
       throw new Error(`${name} is not linked, so its documents cannot be read now`)
     }
     const path = remoteDocumentPath(this.deps.home, name, task, file)
-    const answer = await reach.link.request(name, DOCUMENT_DOOR, { task, name: file })
+    const answer = await reach.link.request(
+      name,
+      DOCUMENT_DOOR,
+      { task, name: file },
+      { again: true },
+    )
     if (answer.status === 404) {
       throw new Error(`${name} has no document of ${task} called ${file} to read`)
     }
@@ -476,7 +481,7 @@ export class RemoteMachines {
     if (reach === null || !reach.live) {
       throw new Error(`${name} is not linked, so nothing can be asked of it now`)
     }
-    const answer = await reach.link.request(name, TOOL_DOOR, { tool, input })
+    const answer = await reach.link.request(name, TOOL_DOOR, { tool, input }, { again: true })
     if (answer.status === 404) {
       throw new Error(
         `${name} has no ${tool} that only reads: it may not have that extension on, or runs an older Tade`,

@@ -181,7 +181,15 @@ describe('another machine’s orchestrator, from this window', () => {
   })
 
   it('passes the orchestrator’s sentence on only where a line of the person’s names that machine', async () => {
-    const { far, app } = await linkedTo()
+    const told: string[] = []
+    const { far, app } = await linkedTo(() => {}, {
+      thinker: {
+        ask: async () => 'ok',
+        tell: async (text) => {
+          told.push(text)
+        },
+      },
+    })
     // What a message there needs, in one frame: the link up and what that
     // machine holds heard — its project folded into its name along the top,
     // out of the same projection that carries its conversation.
@@ -200,21 +208,25 @@ describe('another machine’s orchestrator, from this window', () => {
     expect(far.talk.said).toEqual([])
 
     await client.log.append({ type: 'said', detail: { text: 'ask the vps to start the release' } })
-    const told = tools.tell({
+    // Answered at once, with a turn in flight there: nothing here waits for it.
+    const answer = await tools.tell({
       machine: 'vps',
       said: 'start the release',
       asked: 'ask the vps to start the release',
     })
-    // It waits for that orchestrator to answer, and hands back its words.
-    await until('it to reach vps', () => far.talk.said.length === 1, 20_000)
-    far.talk.reply('Release 1.4 is building on vps; the deploy agent is running.')
-    const answer = await told
-    expect(answer).toContain('The orchestrator on vps answered')
-    expect(answer).toContain('Release 1.4 is building on vps; the deploy agent is running.')
+    expect(answer).toContain('Passed on to the orchestrator on vps')
     expect(far.talk.said).toHaveLength(1)
+    // And what it says comes to this machine's orchestrator as a message of its own.
+    far.talk.reply('Release 1.4 is building on vps; the deploy agent is running.')
+    await until(
+      'its answer, told',
+      () => told.some((text) => text.includes('on vps answered')),
+      20_000,
+    )
+    expect(told.at(-1)).toContain('Release 1.4 is building on vps; the deploy agent is running.')
     // Said there as this machine's orchestrator's words, never as the person's.
     expect(far.talk.said[0]?.said).toMatch(
-      /^The orchestrator on .+ passes this on:\n\nstart the release$/,
+      /^The orchestrator on .+ passes this on \(message [0-9a-f]+\):\n\nstart the release$/,
     )
     expect(far.talk.said[0]?.typed).toBeUndefined()
   })

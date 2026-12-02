@@ -125,7 +125,7 @@ const room = el('main', { class: 'fv-room', attrs: { id: 'main' } })
 const grid = gridOn(room)
 // The restart bar, above the window and never over it: a window drawn under it
 // would lose its top rows to a sentence. Hidden, it takes no room at all.
-const bar = el('div', { class: 'fv-bar', attrs: { role: 'status' } })
+const bar = el('div', { class: 'fv-bar ui-panel', attrs: { role: 'status' } })
 bar.hidden = true
 document.body.replaceChildren(bar, room, choosing)
 document.body.classList.add('fv')

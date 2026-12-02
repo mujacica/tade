@@ -1,8 +1,16 @@
 import { createHash } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
-import { expandHome, printable, runProgram, type TaskFile } from '@tade/core'
+import { readdir, readFile, stat } from 'node:fs/promises'
+import { join } from 'node:path'
+import { expandHome, printable, runProgram, type TaskFile, taskDir } from '@tade/core'
 import type { Answer, Remote, RemoteLink } from '@tade/remotes-core'
-import { TAKE_CONTEXT_MOST, type Take, type TakeAnswer, TakeAnswerSchema } from '@tade/web'
+import {
+  TAKE_CONTEXT_MOST,
+  TAKE_FILES,
+  TAKE_FILES_MOST,
+  type Take,
+  type TakeAnswer,
+  TakeAnswerSchema,
+} from '@tade/web'
 import { contextDocument, taskContextPath } from '@tade/workbench/tasks'
 import { type Wiring, why } from './context.ts'
 
@@ -18,7 +26,7 @@ export async function askThere(
   machine: string,
   take: Take,
 ): Promise<TakeAnswer> {
-  return answerOf(machine, await call(reach, machine, take))
+  return answerOf(machine, waitsRead(machine, take, await call(reach, machine, take)))
 }
 
 /**
@@ -43,6 +51,73 @@ export function queuedTakeId(machine: string, task: string, created: Date): stri
 }
 
 /**
+ * What a task says about itself that goes with it, beside its words: read off
+ * its own file, so a field added there is added here in one place. Not its
+ * model, harness or account — each is the machine's it ran on.
+ */
+export function carriedOf(
+  file: TaskFile,
+): Pick<Take, 'done' | 'produces' | 'effort' | 'touches' | 'title'> {
+  const touches = file.start?.touches ?? []
+  return {
+    ...(file.done ? { done: file.done } : {}),
+    ...(file.produces ? { produces: file.produces } : {}),
+    ...(file.effort ? { effort: file.effort } : {}),
+    ...(touches.length > 0 ? { touches } : {}),
+    ...(file.title && file.title_named ? { title: file.title } : {}),
+  }
+}
+
+/**
+ * The files attached to a task, as far as one request carries, and the names
+ * of those it does not. A folder that is not there is a task with none.
+ */
+export async function filesOf(
+  wire: Wiring,
+  task: string,
+): Promise<{ files: NonNullable<Take['files']>; left: string[] }> {
+  const dir = join(taskDir(wire.opts.home, task), 'attachments')
+  let names: string[]
+  try {
+    names = (await readdir(dir)).sort()
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { files: [], left: [] }
+    throw new Error(`${task}'s attached files could not be read: ${why(err)}`)
+  }
+  const files: NonNullable<Take['files']> = []
+  const left: string[] = []
+  let room = TAKE_FILES_MOST
+  for (const name of names) {
+    const path = join(dir, name)
+    const about = await stat(path)
+    if (!about.isFile()) continue
+    if (files.length >= TAKE_FILES || about.size > room) {
+      left.push(name)
+      continue
+    }
+    room -= about.size
+    files.push({ name, data: (await readFile(path)).toString('base64') })
+  }
+  return { files, left }
+}
+
+/** What a Tade older than these reads as a field it has not got. */
+const NEWER = ['produces', 'effort', 'touches', 'title', 'files', 'start'] as const
+
+/** What of those a take carries, by what a person calls each. */
+function newerIn(take: Take): string[] {
+  const called: Record<(typeof NEWER)[number], string> = {
+    produces: `the document it produces (${take.produces})`,
+    effort: `its effort (${take.effort})`,
+    touches: 'what it says it will change',
+    title: 'its title',
+    files: 'its attached files',
+    start: 'that it is to start now',
+  }
+  return NEWER.filter((field) => take[field] !== undefined).map((field) => called[field])
+}
+
+/**
  * A hand-over's take, with its id — asked again without it of a machine too
  * old to read one, whose strict reading refuses a field it does not know as
  * a request that made no sense, having made nothing. Whether the id was read.
@@ -52,12 +127,44 @@ export async function askHanding(
   machine: string,
   take: Take,
 ): Promise<{ answer: TakeAnswer; readId: boolean }> {
-  const { handOver, ...without } = take
   const answer = await call(reach, machine, take)
-  if (handOver === undefined || answer.status !== 400) {
-    return { answer: answerOf(machine, answer), readId: handOver !== undefined }
+  if (!older(answer)) {
+    return {
+      answer: answerOf(machine, waitsRead(machine, take, answer)),
+      readId: take.handOver !== undefined,
+    }
+  }
+  // Read strictly by a Tade that has not got a field: it made nothing. Asked
+  // again without the newest of them, and what did not go is said.
+  const left = newerIn(take)
+  if (left.length > 0) {
+    const bare = { ...take }
+    for (const field of NEWER) delete bare[field]
+    const came = await askHanding(reach, machine, bare)
+    if (!came.answer.took) return came
+    const said = `${came.answer.said} Its Tade is older than this one and could not be told ${left.join(', ')}: update Tade on ${machine}.`
+    return { ...came, answer: { ...came.answer, said } }
+  }
+  const { handOver, ...without } = take
+  if (handOver === undefined) {
+    return { answer: answerOf(machine, waitsRead(machine, take, answer)), readId: false }
   }
   return { answer: await askThere(reach, machine, without), readId: false }
+}
+
+/** Refused for its shape: a field it does not know, or more than it reads. */
+function older(answer: Answer): boolean {
+  return answer.status === 400 || answer.status === 413
+}
+
+/** An answer, or why a refusal of its shape is about what the work waits on. */
+function waitsRead(machine: string, take: Take, answer: Answer): Answer {
+  if (answer.status === 400 && take.after.length > 0) {
+    throw new Error(
+      `${machine}'s Tade could not read what this work waits on: it is older than waits across machines. Update it there (tade update), then try again.`,
+    )
+  }
+  return answer
 }
 
 /**
@@ -84,11 +191,6 @@ async function call(
   if (answer.status === 404) {
     throw new Error(
       `${machine}'s Tade cannot take work from another machine: it is older than this one. Update it there (tade update), then try again.`,
-    )
-  }
-  if (answer.status === 400 && after.length > 0) {
-    throw new Error(
-      `${machine}'s Tade could not read what this work waits on: it is older than waits across machines. Update it there (tade update), then try again.`,
     )
   }
   return answer
@@ -133,7 +235,9 @@ export async function contextOf(
       `${task}'s context file is ${Math.round(own.length / 1000)} kB, more than one request to another machine carries (${TAKE_CONTEXT_MOST / 1000} kB): shorten it first.`,
     )
   }
-  return { context: own, links: block !== '' && own !== text ? links : [] }
+  // Written to since it was made, the file no longer ends in its links, and its
+  // links are the task's all the same: listed twice there rather than lost.
+  return { context: own, links }
 }
 
 /** Work that begins on a review's branch begins there on the same branch, as origin has it. */

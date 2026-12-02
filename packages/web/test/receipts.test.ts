@@ -36,6 +36,17 @@ async function store(home: string, epoch = 'one'): Promise<Receipts> {
 }
 
 describe('claiming a key', () => {
+  it('answers a repeat with what happened while that is still being written down', async () => {
+    const home = await homeFor('receipts-writing')
+    const kept = await store(home)
+    expect(await kept.claim(asking())).toEqual({ kind: 'fresh' })
+    await kept.while('abcdefgh12345678', async () => DONE)
+    const written = kept.came('abcdefgh12345678', BOUND, DONE, 1)
+    // The answer was lost and it is asked again at once, before the line has landed.
+    expect(await kept.claim(asking())).toEqual({ kind: 'again', outcome: DONE })
+    await written
+  })
+
   it('is fresh the first time, and the same answer every time after', async () => {
     const home = await homeFor('receipts-again')
     const kept = await store(home)

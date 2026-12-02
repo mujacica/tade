@@ -17,14 +17,23 @@ import { screenOf, until, type Wired } from './harness.ts'
 // it ran out of time.
 
 /** What a test may ask of the scripted link besides where its remotes are. */
-export type LinkAs = Pick<ScriptedOptions, 'terminals' | 'hesitant'>
+export type LinkAs = Pick<ScriptedOptions, 'terminals' | 'hesitant'> & {
+  /** The port it is reached by, where a test stands in the way of it. */
+  through?: number
+}
 
 /** The row the menu draws with the keyboard on the project: `▌ tade`, then what it says of it. */
 const CHOSEN = /▌ tade(\s|$)/
 
 export async function standingThere(wired: Wired, far: FarEnd, link: LinkAs = {}): Promise<void> {
   const rows = () => screenOf(wired.terminal.written)
-  const table = new Map<string, ScriptedRemote>([['vps', far]])
+  const { through, ...as } = link
+  const reached: ScriptedRemote = {
+    port: through ?? far.port,
+    pair: (label) => far.pair(label),
+    revoke: (device) => far.revoke(device),
+  }
+  const table = new Map<string, ScriptedRemote>([['vps', reached]])
   const session = await far.pair('mac')
   const vps = {
     ssh: 'vps',
@@ -48,7 +57,7 @@ export async function standingThere(wired: Wired, far: FarEnd, link: LinkAs = {}
   await wired.start({
     config: ConfigSchema.parse({ projects: { app: { root } }, remotes: { vps } }),
     remoteLinks: {
-      ssh: (options) => makeScriptedLink({ ...options, remotes: table, ...link }),
+      ssh: (options) => makeScriptedLink({ ...options, remotes: table, ...as }),
     },
   })
   // Eighty columns fold a machine's projects into its chip: its menu is them.

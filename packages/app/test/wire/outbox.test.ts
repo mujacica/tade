@@ -53,6 +53,28 @@ describe('what the window sends a lane', () => {
   const a = 'app/a/agent' as LaneId
   const b = 'app/b/agent' as LaneId
 
+  it('says which lane was used by every way of reaching into one, and by no question', () => {
+    const used: string[] = []
+    const outbox = new Outbox(
+      {
+        fullScreen: async () => false,
+        write: async () => {},
+        paste: async () => {},
+        point: async () => {},
+        wheel: async () => {},
+      } as LaneDoor,
+      () => {},
+      (lane) => used.push(lane),
+    )
+    outbox.ask(a, () => {})
+    expect(used).toEqual([])
+    outbox.write(a, 'l')
+    outbox.paste(b, 'pasted')
+    outbox.point(a, press)
+    outbox.wheel(b, { rows: -3, column: 1, row: 1 })
+    expect(used).toEqual([a, b, a, b])
+  })
+
   it('sends a turn’s typing as one write, once the turn is over', async () => {
     const { went, outbox } = recorded()
     for (const char of 'echo hello\r') outbox.write(a, char)

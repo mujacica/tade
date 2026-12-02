@@ -80,11 +80,19 @@ export interface Thinker {
    * reason, because a harness that cannot be narrowed and a conversation that
    * is already busy are different refusals with different sentences.
    *
+   * `began` is called as their turn begins, which may be long after the words
+   * were taken: they wait for a turn in flight, here or on another machine.
+   *
    * Absent on a thinker that has no notion of one, which is every one but the
    * real orchestrator: a window given such a thinker serves nothing from away
    * and says so.
    */
-  askFrom?(text: string, arm: Arm, images?: readonly WorkerImageFile[]): Promise<void>
+  askFrom?(
+    text: string,
+    arm: Arm,
+    images?: readonly WorkerImageFile[],
+    began?: () => void,
+  ): Promise<void>
   /** How far the turn in flight reaches: what the `ToolHost` asks at every call. */
   arm?(): Arm
   /** Whether a turn is in flight, so a surface says *still answering* rather than guessing. */
@@ -127,7 +135,18 @@ export function wiringFor(
     face: () => FaceCapabilities
   },
 ): Wiring {
-  const outbox = new Outbox(opts.client, () => window.typed())
+  const outbox = new Outbox(
+    opts.client,
+    () => window.typed(),
+    (lane) => {
+      // Only where somebody sits at this window, which is the size it is drawn
+      // at: never for a phone, which draws at its own, nor with nobody looking.
+      if (!window.face().fronts) return
+      void opts.client
+        .used(lane)
+        .catch((err) => window.put(notice(window.state(), why(err), window.now())))
+    },
+  )
   return {
     get opts() {
       return opts

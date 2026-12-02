@@ -98,7 +98,7 @@ export class RemoteSide {
     this.askedAt = this.wire.now()
     const was = this.shown !== null && keyOf(this.shown) === key ? this.shown.there : null
     try {
-      const answer = await reach.link.request(place.machine, '/api/side', ask)
+      const answer = await reach.link.request(place.machine, '/api/side', ask, { again: true })
       const now = elsewhereOf(this.wire.state)
       if (now === null || keyOf(now) !== key) return
       if (answer.status !== 200) {

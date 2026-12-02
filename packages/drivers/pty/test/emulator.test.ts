@@ -104,6 +104,7 @@ describe('the emulators', () => {
     expect(frame.alternate).toBe(false)
     expect(frame.view).toEqual({
       lines: 1,
+      rows: 24,
       cursor: { back: -1, column: 0 },
       scrolling: 'window',
       pointing: 'nobody',

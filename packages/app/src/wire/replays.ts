@@ -28,7 +28,7 @@ import { checksIn } from '../away-checks.ts'
 import type { ActionsView } from '../frame.ts'
 import { planBusyOf } from '../queue.ts'
 import { lookAtWork } from '../work-look.ts'
-import { type Wiring, why } from './context.ts'
+import { saidLately, type Wiring, why } from './context.ts'
 import { heldFindings } from './findings.ts'
 import { usdByTask } from './races.ts'
 
@@ -355,9 +355,7 @@ export function replayTools(wire: Wiring, advance: () => Promise<string[]>): Rep
           'A replay is started when somebody asks for an eval. Pass what they said, word for word.',
         )
       }
-      const lines = (
-        await wire.opts.client.events({ types: ['said'], limit: LINES_LOOKED_BACK }).catch(() => [])
-      ).flatMap((event) => (typeof event.detail.text === 'string' ? [event.detail.text] : []))
+      const lines = await saidLately(wire, LINES_LOOKED_BACK)
       if (!replayNamedBy(lines)) {
         throw new Error(
           `Nothing they have said lately asks for an eval, so I will not start one: ${REPLAY_START.because}. Ask them plainly — with how many tasks, on what, and the most it may cost.`,

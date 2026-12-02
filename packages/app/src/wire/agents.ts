@@ -464,14 +464,36 @@ export class Agents implements Subject {
   }
 
   async removeTask(panel: ConfirmRemovePanel): Promise<void> {
-    const error = await this.removeOne(panel.task)
+    // The question this is the answer to, while it is still the one open: put
+    // away with escape, what came of it is said in the strip instead.
+    const asked = () => {
+      const open = this.wire.state.panel
+      return open?.kind === 'confirm-remove' && open.task === panel.task
+    }
+    const opened = asked()
+    const error = await this.removeOne(panel.task, (checking) => {
+      if (asked()) this.wire.put({ ...this.wire.state, panel: { ...panel, busy: true, checking } })
+      else notify(this.wire, checking)
+      this.wire.draw()
+    })
+    const gone = opened && !asked()
     if (error) {
-      this.wire.put({ ...this.wire.state, panel: { ...panel, busy: false, error } })
+      if (gone) notify(this.wire, error)
+      else {
+        this.wire.put({
+          ...this.wire.state,
+          panel: { ...panel, busy: false, checking: null, error },
+        })
+      }
       return
     }
     await this.wire.live?.refresh()
     this.wire.put(
-      acknowledge({ ...this.wire.state, panel: null }, `removed ${panel.task}`, this.wire.now()),
+      acknowledge(
+        gone ? this.wire.state : { ...this.wire.state, panel: null },
+        `removed ${panel.task}`,
+        this.wire.now(),
+      ),
     )
   }
 
@@ -509,9 +531,9 @@ export class Agents implements Subject {
    * Stop one agent and take its task off the list, its worktree and branch
    * with it. Says what stopped it from happening, or nothing when it did.
    */
-  private async removeOne(task: string): Promise<string | null> {
+  private async removeOne(task: string, checking?: (said: string) => void): Promise<string | null> {
     const door = this.doorFor(task)
-    if (door) return door.remove(task)
+    if (door) return door.remove(task, checking)
     const facts = this.wire.live?.factsOf(task)
     const worktree = this.wire.live?.worktreeOf(task)
     const root = facts ? this.wire.opts.config.projects[facts.project]?.root : undefined

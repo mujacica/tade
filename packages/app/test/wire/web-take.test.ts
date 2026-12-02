@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ConfigSchema, type TadeEvent } from '@tade/core'
+import { ConfigSchema, type TadeEvent, taskDir } from '@tade/core'
 import { type Take, TakeSchema } from '@tade/web'
 import { Workbench } from '@tade/workbench'
 import { readTaskFile, taskContextPath } from '@tade/workbench/tasks'
@@ -92,6 +92,123 @@ async function lines(client: Workbench, type: string): Promise<TadeEvent[]> {
 }
 
 describe('work handed to this machine, as its window makes it', () => {
+  it('keeps everything the task says about itself: its document, its effort, its files', async () => {
+    const one = await machines()
+    const answer = await takingFrom(one.wire)(
+      take({
+        produces: 'PI-DURABLE.md',
+        effort: 'pi-durable',
+        touches: ['packages/harnesses/pi/**'],
+        title: 'Could pi be simpler',
+        done: 'idle',
+        links: [{ title: 'the issue', url: 'https://github.com/acme/app/issues/7' }],
+        files: [
+          { name: 'shot.png', data: Buffer.from('a picture').toString('base64') },
+          { name: '../../config.yaml', data: Buffer.from('not here').toString('base64') },
+        ],
+      }),
+      'ab12cd34ab12cd34',
+    )
+    expect(answer).toMatchObject({ took: true, task: 'tade/fix-it' })
+    const file = await readTaskFile(one.home, 'tade/fix-it')
+    expect(file).toMatchObject({
+      produces: 'PI-DURABLE.md',
+      effort: 'pi-durable',
+      title: 'Could pi be simpler',
+      done: 'idle',
+      links: [{ title: 'the issue', url: 'https://github.com/acme/app/issues/7' }],
+      start: { touches: ['packages/harnesses/pi/**'] },
+    })
+    const made = await lines(one.client, 'task_created')
+    expect(made[0]?.detail).toMatchObject({ produces: 'PI-DURABLE.md' })
+    // Its files are in its own folder here, under their own names and nowhere else.
+    const attached = join(taskDir(one.home, 'tade/fix-it'), 'attachments')
+    expect(readFileSync(join(attached, 'shot.png'), 'utf8')).toBe('a picture')
+    expect(readFileSync(join(attached, 'config.yaml'), 'utf8')).toBe('not here')
+    expect(readFileSync(join(one.home, 'config.yaml'), 'utf8')).toContain('projects:')
+    expect(readFileSync(taskContextPath(one.home, 'tade/fix-it'), 'utf8')).toContain(
+      `Attachments are in ${attached}/: shot.png, config.yaml.`,
+    )
+  })
+
+  it('says it does not start where the queue here is paused, and starts it where the person asked for that', async () => {
+    const one = await machines()
+    await one.client.changeQueued({ change: 'pause', project: 'tade', by: 'you' })
+    const waits = await takingFrom(one.wire)(take(), 'ab12cd34ab12cd34')
+    expect(waits).toMatchObject({ took: true, waits: 'paused' })
+    if (waits.took) {
+      expect(waits.said).toContain("tade's queue is paused here")
+      expect(waits.said).not.toContain('as soon as there is room')
+    }
+    const starts = await takingFrom(one.wire)(
+      take({ name: 'fix-that', was: 'tade/fix-that', start: true }),
+      'ab12cd34ab12cd34',
+    )
+    expect(starts).toMatchObject({ took: true, waits: null })
+    if (starts.took) expect(starts.said).toContain('past its paused queue, as they asked')
+    const changed = await lines(one.client, 'queue_changed')
+    expect(changed.at(-1)).toMatchObject({
+      task: 'tade/fix-that',
+      detail: { change: 'start', by: 'you', past: true },
+    })
+  })
+
+  it('says what it waits for, rather than that it starts as soon as there is room', async () => {
+    const one = await machines()
+    const first = await takingFrom(one.wire)(take(), 'ab12cd34ab12cd34')
+    expect(first.took && first.said).toContain('as soon as there is room')
+    const after = [{ task: 'tade/fix-it', why: 'it builds on it' }]
+    const next = await takingFrom(one.wire)(
+      take({ name: 'fix-more', was: 'tade/fix-more', after }),
+      'ab12cd34ab12cd34',
+    )
+    expect(next.took && next.said).toBe(
+      'tade/fix-more is queued and starts here after tade/fix-it.',
+    )
+    // Asked to start: never ahead of what it waits on, paused or not, and both are said.
+    await one.client.changeQueued({ change: 'pause', project: 'tade', by: 'you' })
+    const third = await takingFrom(one.wire)(
+      take({
+        name: 'fix-most',
+        was: 'tade/fix-most',
+        start: true,
+        after: [...after, { task: 'mac:app/refunds', why: '' }],
+      }),
+      'ab12cd34ab12cd34',
+    )
+    expect(third).toMatchObject({ took: true, waits: 'paused' })
+    if (third.took) {
+      expect(third.said).toContain("tade's queue is paused here")
+      expect(third.said).toContain('after tade/fix-it and app/refunds on mac')
+    }
+  })
+
+  it('says it waits for room where as many agents run here as may', async () => {
+    const one = await machines()
+    const full = {
+      ...one.wire,
+      opts: {
+        ...one.wire.opts,
+        config: ConfigSchema.parse({
+          projects: { tade: { root: one.vps.root, max_parallel: 1 } },
+        }),
+        client: new Proxy(one.client, {
+          get: (client, name) => {
+            if (name === 'runs') return () => [{ task: 'tade/busy' }]
+            const found = Reflect.get(client, name, client)
+            return typeof found === 'function' ? found.bind(client) : found
+          },
+        }),
+      },
+      live: one.wire.live,
+      state: one.wire.state,
+      now: () => Date.now(),
+    } as unknown as Wiring
+    const answer = await takingFrom(full)(take(), 'ab12cd34ab12cd34')
+    expect(answer).toMatchObject({ took: true, waits: 'full' })
+    if (answer.took) expect(answer.said).toContain('1 of 1 agents')
+  })
+
   it('makes queued work in the project, the person’s, with its words and context kept', async () => {
     const one = await machines()
     const answer = await takingFrom(one.wire)(take(), 'ab12cd34ab12cd34')

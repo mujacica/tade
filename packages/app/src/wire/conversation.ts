@@ -1,5 +1,6 @@
 import { type ConversationAsk, hubOf, machineLabel, printable } from '@tade/core'
 import {
+  ConversationRecords,
   HubAway,
   type HubLink,
   HubStarting,
@@ -54,6 +55,8 @@ export interface ConversationPlace {
   took(settled: readonly Settled[]): void
   clock(at: number): string
   now(): number
+  /** What this process has read of the records, kept while an orchestrator is started again. */
+  records?: ConversationRecords
   /**
    * The orchestrator's, once it is up on a harness that keeps one conversation
    * everywhere; `'starting'` while it is coming up again; null where it runs on
@@ -110,6 +113,7 @@ export class FleetConversation {
     said: null,
   }
   private readonly downAt = new Map<string, number>()
+  private readonly records = new ConversationRecords()
   private lastAt = 0
   private busy = false
   /**
@@ -144,6 +148,7 @@ export class FleetConversation {
       took: (settled) => this.deps.later(saidOnIn(settled)),
       clock: (at) => clockOf(at),
       now: () => this.wire.now(),
+      records: this.records,
       use: (one) => {
         this.starting = one === 'starting'
         this.one = one === 'starting' ? null : one

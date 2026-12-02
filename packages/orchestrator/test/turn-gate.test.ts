@@ -217,6 +217,34 @@ describe('the gate around a turn of its own', () => {
     expect(one.arm).toEqual(LOCAL)
   })
 
+  it('takes a paired device’s words while its turn is still being readied, and says when it began', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const adapter = harness()
+      const one = await start(adapter)
+      let ready = () => {}
+      const readied = new Promise<void>((resolve) => {
+        ready = resolve
+      })
+      // The hub is slow: readying the turn takes as long as it takes.
+      one.useTurns({ before: () => readied, after: async () => {} })
+      let began = 0
+      const asked = one.askFrom('stop the api agent', phone, [], () => {
+        began += 1
+      })
+      await vi.advanceTimersByTimeAsync(3_000)
+      await asked
+      expect(adapter.prompted).toHaveLength(0)
+      expect(began).toBe(0)
+      ready()
+      await vi.waitFor(() => expect(adapter.prompted).toHaveLength(1))
+      expect(adapter.prompted[0]?.message).toContain('stop the api agent')
+      expect(began).toBe(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('takes a paired device’s words while a turn of this machine’s own is running, and sends them as a turn of their own after it', async () => {
     const adapter = harness()
     const one = await start(adapter)

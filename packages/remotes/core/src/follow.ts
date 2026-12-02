@@ -4,6 +4,8 @@ import { COOKIE, idFor } from '@tade/web'
 import { FRAME_MOST, framesIn } from './frames.ts'
 import {
   answered,
+  BUSY_MOST_MS,
+  busy,
   DIAL_MS,
   dialDue,
   dialling,
@@ -11,6 +13,7 @@ import {
   type Heard,
   heard,
   heldFor,
+  LOOK_EVERY_MS,
   lost,
   presenceDue,
   quiet,
@@ -57,6 +60,9 @@ const POST_MS = 10_000
  */
 export const GOODBYE_MS = 2_000
 
+/** How long a remote whose stream went quiet is given to answer one small request. */
+const LOOK_MS = 4_000
+
 /** What a follower is told by whoever holds it. */
 export interface FollowOptions {
   now: () => number
@@ -101,6 +107,11 @@ export class Follower {
   private figuresRefused = false
   /** Whether the remote refused this machine's name with its word, for `figuresRefused`'s reason. */
   private nameRefused = false
+  /** A look at a quiet stream under way, and when the last one began. */
+  private looking = false
+  private lookedAt: number | null = null
+  /** When this link was last live, in this machine's clock; null for never. */
+  private wasLive: number | null = null
   /** When this machine went to sleep, where it woke from one: told once the link is back. */
   private went: number | null = null
 
@@ -129,19 +140,68 @@ export class Follower {
     return this.held.link.kind === 'live' ? this.door : null
   }
 
+  /** When it was last live, which is what a link lost a moment ago is told by. */
+  get liveAt(): number | null {
+    return this.held.link.kind === 'live' ? this.opts.now() : this.wasLive
+  }
+
   /** The beat: a dial past its deadline or a stream gone quiet is given up on, then whatever is due. */
   beat(now: number): void {
     if (this.closed) return
     if (dialStuck(this.held, now)) {
       this.giveUp('timed out', `it did not answer within ${DIAL_MS / 1000}s`, now)
     } else if (quiet(this.held, now)) {
-      this.giveUp('timed out', 'its stream went quiet, as a connection that dropped does', now)
+      void this.look(now)
     }
     if (dialDue(this.held, now)) void this.dialNow(false)
     if (this.held.link.kind === 'live' && presenceDue(this.pressedAt, this.sent, now)) {
       void this.carryPresence(now)
     }
     if (this.held.link.kind === 'live' && this.seenDue(now)) void this.carrySeen(now)
+  }
+
+  /**
+   * A stream gone quiet, looked at before anything is called lost: one small
+   * request, over a connection of its own through the same door. Answered, the
+   * remote is fine and only its stream is stale, so it is read again from the
+   * cursor. Taken and not answered, its Tade is running and busy — the door is
+   * a forward held by a connection that is itself checked (ssh's own alive
+   * messages), so one that takes nothing any more is what `gone` is. Never
+   * waited on, and one at a time.
+   */
+  private async look(now: number): Promise<void> {
+    const door = this.door
+    if (this.looking || door === null) return
+    if (this.lookedAt !== null && now - this.lookedAt < LOOK_EVERY_MS) return
+    const heardAt = this.held.heardAt ?? now
+    if (now - heardAt > BUSY_MOST_MS) {
+      const minutes = BUSY_MOST_MS / 60_000
+      this.giveUp(
+        'timed out',
+        `its Tade is running and has answered nothing for ${minutes} minutes`,
+        now,
+      )
+      return
+    }
+    const mine = this.dial
+    this.looking = true
+    this.lookedAt = now
+    try {
+      const came = await knock(door, this.remote, this.word())
+      // Heard from, dialled or closed meanwhile: there is nothing to decide.
+      if (mine !== this.dial || this.closed || this.held.heardAt !== heardAt) return
+      if (came === 'answered') void this.dialNow(false)
+      else if (came === 'silent') this.set(busy(this.held, this.opts.now()))
+      else {
+        this.giveUp(
+          'timed out',
+          'its stream went quiet, as a connection that dropped does',
+          this.opts.now(),
+        )
+      }
+    } finally {
+      this.looking = false
+    }
   }
 
   /**
@@ -154,6 +214,16 @@ export class Follower {
     if (this.seenPosting || this.seenRefused) return false
     if (this.seenAt === null) return true
     return now - this.seenAt >= SEEN_EVERY_MS
+  }
+
+  /** This machine's word that it is up, with what the remote last took beside it. */
+  private word(): Record<string, unknown> {
+    const figures = this.figuresRefused ? null : (this.opts.figures?.() ?? null)
+    return {
+      state: 'up',
+      ...(figures === null ? {} : { host: figures }),
+      ...(this.nameRefused ? {} : { name: (this.opts.name ?? machineLabel)() }),
+    }
   }
 
   /**
@@ -251,6 +321,7 @@ export class Follower {
 
   private set(held: Held): void {
     if (this.closed) return
+    if (this.held.link.kind === 'live') this.wasLive = this.opts.now()
     this.held = held
     this.opts.changed(held)
   }
@@ -451,6 +522,58 @@ function post(
   })
 }
 
+/**
+ * One small request, for what it says of the remote rather than for an answer:
+ * `answered` with anything at all, `silent` where its connection was taken and
+ * nothing came back in time, `gone` where none was taken or it was cut.
+ */
+function knock(
+  door: Door,
+  remote: Remote,
+  word: Record<string, unknown>,
+): Promise<'answered' | 'silent' | 'gone'> {
+  const text = JSON.stringify(word)
+  const session = remote.session
+  return new Promise((done) => {
+    let taken = false
+    const timer = setTimeout(() => {
+      done(taken ? 'silent' : 'gone')
+      req.destroy()
+    }, LOOK_MS)
+    const came = (what: 'answered' | 'gone') => {
+      clearTimeout(timer)
+      done(what)
+    }
+    const req = request(
+      {
+        ...doorOf(door),
+        path: '/api/seen',
+        method: 'POST',
+        agent: false,
+        headers: {
+          host: session.host,
+          origin: `http://${session.host}`,
+          cookie: `${COOKIE}=${session.cookie}`,
+          'content-type': 'application/json',
+          'content-length': String(Buffer.byteLength(text)),
+          'x-tade-csrf': session.csrf,
+        },
+      },
+      (res) => {
+        res.resume()
+        came('answered')
+      },
+    )
+    req.on('socket', (socket) => {
+      socket.once('connect', () => {
+        taken = true
+      })
+    })
+    req.on('error', () => came('gone'))
+    req.end(text)
+  })
+}
+
 /** A connection that failed, in words: what answered, or what did not. */
 function connectionSaid(err: NodeJS.ErrnoException, remote: Remote): string {
   const code = err.code ?? ''
@@ -458,7 +581,7 @@ function connectionSaid(err: NodeJS.ErrnoException, remote: Remote): string {
     return 'the connection to it had gone; it is dialled again'
   }
   if (code === 'ECONNRESET' || code === 'EPIPE' || /hang up/.test(err.message)) {
-    return `nothing answers on ${remote.session.host} there: its Tade is not open, or its away view is off`
+    return `nothing answered on ${remote.session.host} there: its Tade may not be open, its away view may be off, or the connection dropped`
   }
   return `the stream could not be opened: ${err.message}`
 }

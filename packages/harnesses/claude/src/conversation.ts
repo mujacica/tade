@@ -290,9 +290,17 @@ export async function takeInto(
   const record = await recordFor(task, cwd, configDir)
   const here = await realpath(cwd).catch(ifMissing(cwd))
   const beside = CLAUDE_CONVERSATION.besideOf?.(record)
-  const written = lines.map((line) =>
-    CLAUDE_CONVERSATION.localised(line, { cwd: here, ...(beside ? { beside } : {}) }),
-  )
+  const written: string[] = []
+  let since = 0
+  for (const line of lines) {
+    written.push(CLAUDE_CONVERSATION.localised(line, { cwd: here, ...(beside ? { beside } : {}) }))
+    // Each line is parsed and written out again: the window draws between every
+    // few hundred kilobytes of them.
+    since += line.length
+    if (since < 256 * 1024) continue
+    since = 0
+    await new Promise((resolve) => setImmediate(resolve))
+  }
   const like = lines.at(-1) as string
   const point = leaf
     ? CLAUDE_CONVERSATION.pointer(leaf, 'what happened on another machine', like)

@@ -131,6 +131,12 @@ export interface Machine {
   said: string | null
   /** When what is held was last known to be current, in this machine's clock. Null before anything. */
   asOf: number | null
+  /**
+   * Since when it has said nothing though its link is up (`Held.busy`): its
+   * Tade is running and too busy to answer, so what is drawn is as of then.
+   * Null or absent while it is heard from.
+   */
+  busy?: number | null
   /** Whether it has ever said anything: rows to draw, link up or not. */
   heard: boolean
   projects: readonly RemoteProject[]
@@ -215,6 +221,8 @@ export interface RemoteLine {
   read: boolean
   /** A tool's call id in the record, where that machine sent one. */
   call: string | null
+  /** Its turn there has not begun, so nothing yet answers it; absent where it has. */
+  waits?: boolean
 }
 
 /** A machine's conversation with its orchestrator, and whether a message may be sent to it now. */
@@ -290,6 +298,7 @@ export function machineOf(held: Held, skew: number): Machine {
     rev: numberIn(objectIn(projection?.fresh), 'rev'),
     said: said === '' ? null : said,
     asOf: held.heardAt,
+    ...(link.kind === 'live' && held.busy !== null ? { busy: held.busy } : {}),
     heard: projection !== null,
     projects: projection === null ? [] : projectsIn(projection, skew),
     spend: projection === null ? null : spendIn(projection),
@@ -549,6 +558,7 @@ export function talkIn(projection: Record<string, unknown>, skew: number): Remot
         there: there === '' ? null : there,
         read: row.read === true,
         call: tokenIn(objectIn(row.call), 'id'),
+        ...(row.waits === true ? { waits: true } : {}),
       },
     ]
   })
@@ -803,6 +813,10 @@ export function linkWords(
   machine: Machine,
   clock: (at: number) => string,
 ): { note: string; brief: string } {
+  if (machine.link === 'live' && machine.busy != null) {
+    const at = clock(machine.busy)
+    return { note: `◌ ${machine.name} · busy · as of ${at}`, brief: `◌ busy ${at}` }
+  }
   if (machine.link === 'live') return { note: `on ${machine.name}`, brief: machine.name }
   if (machine.link === 'ended')
     return { note: `✕ ${machine.name} · signed out`, brief: '✕ signed out' }
@@ -820,11 +834,12 @@ export function linkWords(
 
 /**
  * The mark a machine wears where its name is drawn: nothing while it is up,
- * because there is nothing to say; `◌` while it is first linking, `○` down
+ * because there is nothing to say; `◌` while it is first linking or too busy
+ * to say anything, `○` down
  * and `✕` signed out — each a shape of its own, for the reason every mark is.
  */
 export function machineMark(machine: Machine): string {
-  if (machine.link === 'live') return ''
+  if (machine.link === 'live') return machine.busy == null ? '' : '◌'
   if (machine.link === 'linking') return '◌'
   return machine.link === 'down' ? '○' : '✕'
 }
@@ -847,7 +862,7 @@ export function awayOn(machine: Machine): boolean | null {
  */
 export function ageThere(agent: RemoteAgent, machine: Machine, now: number): number | null {
   if (agent.movedAt === null) return null
-  const at = machine.link === 'live' ? now : (machine.asOf ?? now)
+  const at = machine.link === 'live' && machine.busy == null ? now : (machine.asOf ?? now)
   return Math.max(0, at - agent.movedAt)
 }
 

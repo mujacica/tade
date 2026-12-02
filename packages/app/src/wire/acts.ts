@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import {
   type Arm,
   LINES_LOOKED_BACK,
@@ -7,8 +8,9 @@ import {
   type RemoteGrant,
   remoteNamedBy,
 } from '@tade/core'
-import { type Answer, LinkError, type Remote, type RemoteLink } from '@tade/remotes-core'
-import { type ActBody, readOutboxAnswer } from '@tade/web'
+import { type Answer, LinkError, RELINK_MS, type Remote, type RemoteLink } from '@tade/remotes-core'
+import { type ActBody, type ActState, readOutboxAnswer } from '@tade/web'
+import { type ActReceipts, boundOf, stable } from './act-receipts.ts'
 import { actingFor } from './acting.ts'
 import { clockOf, saidLately, type Wiring, why } from './context.ts'
 import { seenName } from './machines-seen.ts'
@@ -21,8 +23,20 @@ import { seenName } from './machines-seen.ts'
 // the method and its parameters (`remote/act`) and run there by its own
 // `ToolHost` under an owner's arm — so what the setting reach, the queue's
 // rules and every refusal say there is what decides, as if its own
-// orchestrator had made the call. Each act carries an idempotency key, so one
-// sent twice over a link that dropped is done once and answered twice.
+// orchestrator had made the call.
+//
+// **One act is one key, and a key is safe to ask with again.** Over a link that
+// dropped, a Tade that was busy, or one that restarted, the same key is sent
+// again until there is an answer or the act's time is up (`ACT_WAITS_MS`), and
+// the far side answers what really happened: what came of it, that it is still
+// going, or — where it closed half way — that it cannot tell. Done once, kept
+// on disk there (`act-receipts.ts`). An act nobody got an answer to keeps its
+// key here (`unresolved`), so the same thing asked for again — by a model that
+// knows nothing of keys — is that act asked again and never a second one.
+//
+// **"Nothing was done" is said only where nothing can have been**: no
+// connection was made, the machine never took it, or it answered no. Anything
+// else is *may have been done*, said as that.
 //
 // **Two ways there**, because only one machine of a pair can dial:
 // - a machine this window links to is asked at once (`/api/acts`), over the
@@ -56,8 +70,56 @@ import { seenName } from './machines-seen.ts'
 // **A machine that is down is said, with since when** (`machine_seen`), and
 // the act refused rather than queued for a machine that may never come back.
 
-/** How long an act waits for a machine that links here to take it from the outbox. */
-export const OUTBOX_WAITS_MS = 5 * 60_000
+/**
+ * How long an act may take to be answered, end to end: every try, a link
+ * coming back, a Tade too busy to answer. The orchestrator's turn is open the
+ * whole time, so past it what is known is said rather than waited on.
+ */
+export const ACT_WAITS_MS = 60_000
+
+/** How long an act waits for a machine that links here to take it from the outbox, and answer. */
+export const OUTBOX_WAITS_MS = ACT_WAITS_MS
+
+/** How long one try may take: the far side answers what it knows well inside it. */
+const TRY_MS = 20_000
+/** How long between two tries of one act. */
+const AGAIN_MS = 500
+
+/** How long an act here is waited for before it is answered as still going. */
+export const STILL_GOING_MS = 8_000
+/** The same for one taken from a hub's outbox, where the next waits behind it. */
+const OUTBOX_STILL_MS = 3_000
+
+/** How often an act has the tasks here looked at again. */
+const LOOK_EVERY_MS = 1_000
+
+/** How long an act whose answer never came keeps its key, for asking again: well under what is kept there. */
+const UNRESOLVED_KEPT_MS = 60 * 60_000
+
+/**
+ * Methods that only read, which are run again rather than remembered: a
+ * status is of the moment it is asked, and keeping every one of them on disk
+ * would be keeping the same tree over and over. A read not named here is
+ * remembered, which is harmless.
+ */
+const READS: ReadonlySet<string> = new Set([
+  'status/read',
+  'queue/list',
+  'documents/list',
+  'worker/list',
+  'worker/pending',
+  'events/read',
+  'config/settings',
+  'watch/list',
+  'intake/list',
+  'chat/list',
+])
+
+/** The most of one act's request, under the 64 KB a body may be. */
+const ACT_MOST = 60_000
+/** The most of one line of the person's that travels, and of all of them. */
+const LINE_MOST = 4_000
+const LINES_MOST = 24_000
 
 /** How much of one answer goes back through an outbox ask, which is one request of 64 KB at most. */
 const ANSWER_MOST = 8_000
@@ -114,13 +176,20 @@ export interface ActAnswer {
   key: string
   ok: boolean
   text: string
+  /** Where the act stands, where that is not `ok`'s to say; absent from an older Tade. */
+  state?: ActState
 }
+
+/** An act nobody can say the end of: it may have been done there. */
+class Unresolved extends Error {}
 
 export type ActsReach = (name: string) => { link: RemoteLink; remote: Remote; live: boolean } | null
 
 export interface MachineActsDeps {
   /** Said in the strip, once per trouble. */
   say: (said: string) => void
+  /** What was done here for other machines, kept across restarts; absent, only as long as this is open. */
+  receipts?: ActReceipts
   /** How each of the person's other machines last stood (`machines-seen.ts`). */
   seen: () => readonly {
     machine: string
@@ -147,11 +216,19 @@ export class MachineActs {
   private readonly waiting = new Map<string, (answer: ActAnswer) => void>()
   /** Each act in an outbox, by key: one pressed again while it waits waits on the same answer. */
   private readonly inBox = new Map<string, Promise<ActAnswer>>()
+  /** Acts a machine that links here was handed: what it has may have been done. */
+  private readonly handed = new Set<string>()
+  /** Answers that came after nobody was waiting any more, by key, for who asks again. */
+  private readonly late = new Map<string, { answer: ActAnswer; at: number }>()
+  /** The key of each act whose answer never came, by what it asked for and of whom. */
+  private readonly unresolved = new Map<string, { key: string; at: number }>()
   /** Told the name of a machine that links here whenever an act goes in its outbox (`wakes`). */
   private woke: ((name: string) => void) | null = null
   /** Acts done here, by key, so one sent again is answered again and not done again. */
-  private readonly answered = new Map<string, { answer: ActAnswer; at: number }>()
+  private readonly answered = new Map<string, { answer: ActAnswer; bound: string; at: number }>()
   private readonly running = new Map<string, Promise<ActAnswer>>()
+  /** When the tasks here were last looked at because of an act. */
+  private lookedAt = 0
   /** This machine's own gate, once its orchestrator's tools are up: until then an act is refused, said. */
   private runner: ActRunner | null = null
   private reach: ActsReach | null = null
@@ -203,10 +280,12 @@ export class MachineActs {
       )
     }
     return this.send(machine, {
-      key: req.key,
+      // A key of its own, never the call's: a call's id may be one another
+      // conversation used, and a key used twice is answered with the first.
+      key: randomBytes(12).toString('base64url'),
       method: req.method,
       params: req.params,
-      quoted: said.slice().reverse(),
+      quoted: quotedFor(said, req.params),
       from: machineLabel(),
     })
   }
@@ -234,46 +313,136 @@ export class MachineActs {
     return typeof answer === 'string' ? answer : JSON.stringify(answer)
   }
 
-  /** An act, sent to the machine it is for, and its answer handed back — a refusal there thrown here. */
-  private async send(machine: string, act: Act): Promise<unknown> {
-    this.refuseDown(machine)
-    const held = this.reach?.(machine)
-    let answer: ActAnswer
-    if (held) {
-      if (!held.live) throw new Error(`${machine} is not linked now, so nothing was done there`)
-      const asked = await held.link.request(machine, '/api/acts', act)
-      if (asked.status === 404) {
-        throw new Error(
-          `${machine} runs a Tade that cannot be acted on from here: upgrade Tade there`,
-        )
-      }
-      if (asked.status !== 200) {
-        const said = (asked.body as { said?: unknown } | null)?.said
-        throw new Error(
-          `${machine} would not take it (${asked.status})${typeof said === 'string' ? `: ${printable(said)}` : ''}`,
-        )
-      }
-      answer = asked.body as ActAnswer
-    } else if (this.linksHere(machine)) {
-      answer = await this.queued(seenName(machine), act)
-    } else {
-      throw new Error(`${machine} is not a machine this one links to, or one that links here`)
+  /**
+   * An act, sent to the machine it is for, and its answer handed back — a
+   * refusal there thrown here. The same thing asked for again after an answer
+   * that never came is that act, by its key.
+   */
+  private async send(machine: string, fresh: Act): Promise<unknown> {
+    const what = `${machine}\0${fresh.method}\0${stable(fresh.params)}`
+    const now = this.wire.now()
+    for (const [key, one] of this.unresolved)
+      if (now - one.at > UNRESOLVED_KEPT_MS) this.unresolved.delete(key)
+    const act = { ...fresh, key: this.unresolved.get(what)?.key ?? fresh.key }
+    const size = Buffer.byteLength(JSON.stringify(act))
+    if (size > ACT_MOST) {
+      throw new Error(
+        `that is ${Math.ceil(size / 1000)} KB, and one act to ${machine} carries ${ACT_MOST / 1000} KB, so nothing was sent: say it shorter`,
+      )
     }
+    this.refuseDown(machine)
+    let answer: ActAnswer
+    try {
+      answer = await this.carried(machine, act)
+    } catch (err) {
+      if (err instanceof Unresolved) this.unresolved.set(what, { key: act.key, at: now })
+      throw err
+    }
+    this.unresolved.delete(what)
     if (!answer.ok) throw new Error(`${machine}: ${answer.text}`)
     return answer.text
   }
 
-  /** Throws with its state and since when, for a machine that is down. */
+  /** By whichever way there is: its own door, or the outbox it asks. */
+  private async carried(machine: string, act: Act): Promise<ActAnswer> {
+    const held = this.reach?.(machine)
+    if (held) return this.asked(machine, act)
+    if (this.linksHere(machine)) return this.queued(seenName(machine), act)
+    throw new Error(`${machine} is not a machine this one links to, or one that links here`)
+  }
+
+  /**
+   * An act asked of a machine this one links to, again with its key until it
+   * says what came of it or `ACT_WAITS_MS` is up.
+   */
+  private async asked(machine: string, act: Act): Promise<ActAnswer> {
+    const until = Date.now() + ACT_WAITS_MS
+    const seconds = ACT_WAITS_MS / 1000
+    // Whether any try may have reached it, and that it said it has it.
+    let sent = false
+    let going = false
+    let last = ''
+    for (let tries = 0; ; tries++) {
+      if (tries > 0) await pause(Math.min(AGAIN_MS * tries, 3_000))
+      const left = until - Date.now()
+      if (left <= 0) break
+      const held = this.reach?.(machine)
+      if (!held) throw this.unknown(machine, sent, 'it is not linked from here any more', seconds)
+      let came: Answer
+      try {
+        came = await held.link.request(machine, '/api/acts', act, {
+          within: Math.min(left, TRY_MS),
+          again: true,
+        })
+      } catch (err) {
+        if (!(err instanceof LinkError)) throw err
+        sent ||= err.sent
+        last = printable(err.message)
+        // Nothing can have arrived and it is not on its way back: said now, not waited on.
+        if (!err.sent && !sent && this.reach?.(machine)?.live !== true) {
+          throw new Error(`${last}, so nothing was done there: ask again once it is back`)
+        }
+        continue
+      }
+      sent = true
+      const said = (came.body as { said?: unknown } | null)?.said
+      const words = typeof said === 'string' ? `: ${printable(said)}` : ''
+      if (came.status === 200) {
+        const answer = came.body as ActAnswer
+        if (answer.state !== 'going' && answer.state !== 'starting') return answer
+        going = answer.state === 'going'
+        last = printable(answer.text)
+        continue
+      }
+      if (came.status === 404) {
+        throw new Error(
+          `${machine} runs a Tade that cannot be acted on from here: upgrade Tade there`,
+        )
+      }
+      // Its own trouble: asked again, since what it did before that is not known.
+      if (came.status >= 500 || came.status === 429) {
+        last = `it answered ${came.status}${words}`
+        continue
+      }
+      throw new Error(`${machine} would not take it (${came.status})${words}`)
+    }
+    if (going) {
+      throw new Unresolved(
+        `${machine} has it and is still doing it after ${seconds}s. Ask for exactly the same again to hear what came of it: it is one act, and is not done twice.`,
+      )
+    }
+    throw this.unknown(machine, sent, last, seconds)
+  }
+
+  /** Why there is no answer: nothing was done, only where nothing can have been. */
+  private unknown(machine: string, sent: boolean, last: string, seconds: number): Error {
+    const why = last === '' ? '' : ` (${last})`
+    if (!sent) {
+      return new Error(
+        `${machine} could not be reached within ${seconds}s${why}, so nothing was done there: ask again once it is back`,
+      )
+    }
+    return new Unresolved(
+      `${machine} was asked, and did not say what came of it within ${seconds}s${why}: it may have been done there. Ask for exactly the same again to hear what came of it: it is one act, and is not done twice.`,
+    )
+  }
+
+  /**
+   * Throws with its state and since when, for a machine that is down — not for
+   * one whose link dropped a moment ago, which is most likely on its way back.
+   */
   private refuseDown(machine: string): void {
+    if (this.reach?.(machine)?.live === true) return
     const name = seenName(machine)
     const seen = this.deps
       .seen()
       .filter((one) => one.machine === machine || one.machine === name)
       .sort((a, b) => b.at - a.at)[0]
     if (!seen || seen.state === 'up') return
-    const since = clockOf(seen.since ?? seen.at)
+    const at = seen.since ?? seen.at
+    if (seen.state === 'lost' && this.wire.now() - at < RELINK_MS) return
     throw new Error(
-      `${machine} is ${seen.state} since ${since}, so nothing was done there: ask again once it is back`,
+      `${machine} is ${seen.state} since ${clockOf(at)}, so nothing was done there: ask again once it is back`,
     )
   }
 
@@ -282,10 +451,19 @@ export class MachineActs {
     return this.deps.seen().some((one) => one.way === 'from' && one.machine === name)
   }
 
-  /** Into the outbox for a machine that links here, answered when it asks, or refused when it never does. */
+  /**
+   * Into the outbox for a machine that links here, answered when it asks. Not
+   * taken within `OUTBOX_WAITS_MS`, nothing was done; taken and not answered,
+   * it may have been, and its answer is kept for who asks again.
+   */
   private queued(name: string, act: Act): Promise<ActAnswer> {
     const was = this.inBox.get(act.key)
     if (was) return was
+    const late = this.late.get(act.key)
+    if (late) {
+      this.late.delete(act.key)
+      return Promise.resolve(late.answer)
+    }
     const box = this.outbox.get(name) ?? []
     if (!box.some((one) => one.key === act.key)) box.push(act)
     this.outbox.set(name, box)
@@ -294,15 +472,19 @@ export class MachineActs {
         this.waiting.delete(act.key)
         const left = (this.outbox.get(name) ?? []).filter((one) => one.key !== act.key)
         this.outbox.set(name, left)
+        const seconds = OUTBOX_WAITS_MS / 1000
         reject(
-          new Error(
-            `${name} did not take it within ${OUTBOX_WAITS_MS / 60_000} minutes: its window may be closed or not linked here, and nothing was done there`,
-          ),
+          this.handed.has(act.key)
+            ? this.unknown(name, true, '', seconds)
+            : new Error(
+                `${name} did not take it within ${seconds}s: its window may be closed or not linked here, and nothing was done there`,
+              ),
         )
       }, OUTBOX_WAITS_MS)
       timer.unref?.()
       this.waiting.set(act.key, (answer) => {
         clearTimeout(timer)
+        this.handed.delete(act.key)
         resolve(answer)
       })
     })
@@ -328,51 +510,113 @@ export class MachineActs {
       if (now - one.at > ANSWERS_KEPT_MS) this.answered.delete(key)
     // By door as well as key, so an outbox can never be handed what an owner's act was answered.
     const kept = `${door}:${act.key}`
-    const done = this.answered.get(kept)
-    if (done) return done.answer
-    const going = this.running.get(kept)
-    if (going) return going
+    let going = this.running.get(kept)
+    if (going === undefined) {
+      going = this.done(act, door, kept).finally(() => this.running.delete(kept))
+      this.running.set(kept, going)
+    }
+    // Answered in time to be heard, whatever it is doing: who asked asks again.
+    const still: ActAnswer = {
+      key: act.key,
+      ok: false,
+      state: 'going',
+      text: 'it is still being done here: ask again with the same key to hear what came of it',
+    }
+    return soonOr(going, door === 'outbox' ? OUTBOX_STILL_MS : STILL_GOING_MS, still)
+  }
+
+  /** An act run here once, or what came of it when it was. */
+  private async done(act: Act, door: ActDoor, kept: string): Promise<ActAnswer> {
+    const no = (text: string, state?: ActState): ActAnswer => ({
+      key: act.key,
+      ok: false,
+      text,
+      ...(state ? { state } : {}),
+    })
+    const bound = boundOf(act.method, act.params)
+    const used = 'that key was used here for something else, so this was not done'
+    const was = this.answered.get(kept)
+    if (was) return was.bound === bound ? was.answer : no(used)
+    const reads = READS.has(act.method)
+    const receipts = reads ? undefined : this.deps.receipts
+    try {
+      const before = await receipts?.find(kept)
+      if (before) {
+        if (before.bound !== bound) return no(used)
+        if (before.came) return { key: act.key, ...before.came }
+        return no(
+          'Tade here was closed while it was being done, so whether it was finished cannot be told, and it is not done again: look at where things stand here',
+          'unsure',
+        )
+      }
+      // Not refused and not written down: asked again in a moment, it is done.
+      if (!this.runner) {
+        return no(
+          'the orchestrator here is still starting, so nothing it can do is open yet',
+          'starting',
+        )
+      }
+      await receipts?.asked(kept, bound)
+    } catch (err) {
+      return no(`it could not be written down here first (${why(err)}), so nothing was done`)
+    }
+    const runner = this.runner
     const from = seenName(act.from)
     const arm: Arm =
       door === 'outbox'
         ? outboxArm(from)
         : { how: 'owner', device: `machine ${from}`, theirs: true, typed: true }
     const quoted = door === 'outbox' ? [] : act.quoted
-    const run = actingFor(quoted, from, async (): Promise<ActAnswer> => {
+    const answer = await actingFor(quoted, from, async (): Promise<ActAnswer> => {
       try {
-        const runner = this.runner
-        if (!runner)
-          throw new Error(
-            'the orchestrator here is still starting, so nothing it can do is open yet',
-          )
         const result = await runner(act.method, act.params, arm)
         const text =
           typeof result === 'string' ? result : JSON.stringify(result ?? { ok: true }, null, 2)
         return { key: act.key, ok: true, text }
       } catch (err) {
-        return { key: act.key, ok: false, text: err instanceof Error ? err.message : String(err) }
+        return no(err instanceof Error ? err.message : String(err))
       }
     })
-    this.running.set(kept, run)
-    try {
-      const answer = await run
-      this.answered.set(kept, { answer, at: this.wire.now() })
-      return answer
-    } finally {
-      this.running.delete(kept)
-    }
+    if (reads) return answer
+    this.answered.set(kept, { answer, bound, at: this.wire.now() })
+    await receipts?.came(kept, { ok: answer.ok, text: answer.text }).catch((err: unknown) => {
+      this.deps.say(`what came of an act for ${from} could not be written down: ${why(err)}`)
+    })
+    this.look()
+    return answer
+  }
+
+  /**
+   * What an act changed is looked at now, so whoever asked sees it in the next
+   * frame rather than at the next look — once a second at most, since the
+   * window looks by itself every two.
+   */
+  private look(): void {
+    const now = this.wire.now()
+    if (now - this.lookedAt < LOOK_EVERY_MS) return
+    this.lookedAt = now
+    void this.wire.live?.refresh().catch((err: unknown) => {
+      this.deps.say(`the tasks here could not be looked at again: ${why(err)}`)
+    })
   }
 
   /** The outbox door: a machine that links here hands in its answers and takes what waits for it. */
   outboxFor(label: string, answers: readonly ActAnswer[]): Act[] {
+    const now = this.wire.now()
+    for (const [key, one] of this.late) if (now - one.at > UNRESOLVED_KEPT_MS) this.late.delete(key)
     for (const answer of answers) {
-      this.waiting.get(answer.key)?.(answer)
+      const waiting = this.waiting.get(answer.key)
       this.waiting.delete(answer.key)
+      if (waiting) waiting(answer)
+      // Nobody waits any more: kept for the same thing asked again — only for
+      // an act this machine handed out, which is the only kind it may answer.
+      else if (this.handed.delete(answer.key)) this.late.set(answer.key, { answer, at: now })
     }
     const name = seenName(label)
     const answeredKeys = new Set(answers.map((one) => one.key))
     const box = (this.outbox.get(name) ?? []).filter((one) => !answeredKeys.has(one.key))
     this.outbox.set(name, box)
+    for (const act of box) this.handed.add(act.key)
     return box
   }
 
@@ -426,7 +670,11 @@ export class MachineActs {
     const acts = await this.handIn(name, link)
     if (acts === null) return
     for (const act of acts.slice(0, ACTS_AT_ONCE)) {
-      const done = await this.take({ ...act, from: name }, 'outbox')
+      // Handed in already, and not heard of there yet: its answer is owed, not it done.
+      if (this.owed.get(name)?.some((one) => one.key === act.key)) continue
+      const { state, ...done } = await this.take({ ...act, from: name }, 'outbox')
+      // Still going, or not open yet: it waits in the hub's outbox, and is asked about again.
+      if (state === 'going' || state === 'starting') continue
       this.owed.set(name, [...(this.owed.get(name) ?? []), done])
     }
     // Each ask that is answered hands in at least one and adds none, so this ends.
@@ -472,4 +720,66 @@ export class MachineActs {
     this.malformed.delete(name)
     return acts
   }
+}
+
+/**
+ * The person's own lines that go with an act, newest last: what the act itself
+ * quotes first — a line of theirs passed as `said` or `asked` — and then the
+ * newest, as far as one request carries. A line too long to carry whole goes as
+ * the part that is quoted, word for word: still theirs, and never a summary.
+ */
+export function quotedFor(said: readonly string[], params: unknown): string[] {
+  const quotes = wordsIn(params)
+    .map(plain)
+    .filter((one) => one !== '')
+  const named = (line: string) => quotes.some((quote) => plain(line).includes(quote))
+  const out = new Map<number, string>()
+  let room = LINES_MOST
+  const take = (line: string, at: number) => {
+    if (out.has(at)) return
+    const cut = line.length <= LINE_MOST ? line : partOf(line, quotes)
+    const size = Buffer.byteLength(cut)
+    if (size > room) return
+    room -= size
+    out.set(at, cut)
+  }
+  for (const [at, line] of said.entries()) if (named(line)) take(line, at)
+  for (const [at, line] of said.entries()) take(line, at)
+  // `said` is newest first, as it is read; what travels is newest last.
+  return [...out].sort(([one], [other]) => other - one).map(([, line]) => line)
+}
+
+/** The stretch of a long line that holds what is quoted of it, or its start. */
+function partOf(line: string, quotes: readonly string[]): string {
+  // Read with case aside and spacing kept, so the places are the line's own.
+  const lower = line.toLowerCase()
+  const at = quotes.map((quote) => lower.indexOf(quote)).find((found) => found >= 0) ?? 0
+  const from = Math.max(0, Math.min(at, line.length - LINE_MOST))
+  return line.slice(from, from + LINE_MOST)
+}
+
+const plain = (text: string) => text.toLowerCase().replace(/\s+/g, ' ').trim()
+
+/** Every `said` and `asked` in a call's parameters, however deep. */
+function wordsIn(value: unknown): string[] {
+  if (typeof value !== 'object' || value === null) return []
+  return Object.entries(value).flatMap(([name, field]) =>
+    typeof field === 'string'
+      ? name === 'said' || name === 'asked'
+        ? [field]
+        : []
+      : wordsIn(field),
+  )
+}
+
+/** `going`'s answer, or `late` where it takes longer than `ms`. */
+function soonOr<T>(going: Promise<T>, ms: number, late: T): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => resolve(late), ms)
+    going.then(resolve, reject).finally(() => clearTimeout(timer))
+  })
+}
+
+function pause(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
 }

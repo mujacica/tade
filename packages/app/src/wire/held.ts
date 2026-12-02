@@ -108,7 +108,7 @@ export class Held {
     const since = this.since[area]
     // A look: the next notch may tell the driver again (`keepWatching`).
     since.told = false
-    const held = keeping(view) && this.settled(lane, back) ? this.kept.get(area) : undefined
+    const held = keeping(view) && this.settled(lane, back, view) ? this.kept.get(area) : undefined
     if (held?.lane === lane && at >= held.at) {
       const cut = cutFrom(held, rows, back, at)
       if (cut !== null) {
@@ -166,14 +166,14 @@ export class Held {
     const held = this.kept.get(area)
     if (!held || held.lane !== shown.lane) return null
     const back = this.wire.state[SCROLL_OF[area]]
-    const whole = this.settled(held.lane, back)
+    const whole = this.settled(held.lane, back, shown.view)
     // Never live rows older than the last look: a lane that printed while the
     // looks answered from above them has rewritten rows nobody has read since.
     const since = this.since[area]
     if (!whole && since.printed && since.skipped) return null
     const screen = cutFrom(held, this.fitting.laneRows(area), back, shown.view?.lines ?? held.at)
     if (screen === null) return null
-    if (whole) this.keepWatching(area, held.lane)
+    if (whole) this.keepWatching(area, held.lane, shown.view)
     return { screen, whole }
   }
 
@@ -191,18 +191,27 @@ export class Held {
    * up from the newest line, never the lines held: a frame of those made on
    * every print would cost what holding them saved. Nobody waits for it.
    */
-  private keepWatching(area: Scrolled, lane: string): void {
+  private keepWatching(area: Scrolled, lane: string, view: LaneView | null): void {
     const since = this.since[area]
     if (since.told || !since.printed) return
     since.told = true
     const rows = this.fitting.laneRows(area)
-    const live = this.fitting.rows(lane) ?? rows
+    const live = this.tall(lane, view) ?? rows
     void this.wire.live?.capture(lane, asking(rows, live - 1), this.skin.colour)
   }
 
-  /** `settledAbove`, against the screen this lane was actually made. */
-  private settled(lane: string, back: number): boolean {
-    const live = this.fitting.rows(lane)
+  /**
+   * How tall a lane's live screen is: what its driver last said, since another
+   * screen on it may have made it taller than this window did, and only where
+   * nothing has said, the height this window made it.
+   */
+  private tall(lane: string, view: LaneView | null): number | undefined {
+    return view?.rows ?? this.fitting.rows(lane)
+  }
+
+  /** `settledAbove`, against the screen this lane really has. */
+  private settled(lane: string, back: number, view: LaneView | null): boolean {
+    const live = this.tall(lane, view)
     return live === undefined ? false : settledAbove(back, live)
   }
 }

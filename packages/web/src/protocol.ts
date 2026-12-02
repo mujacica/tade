@@ -583,6 +583,12 @@ export const ChatRowSchema = z.strictObject({
   files: z
     .array(z.strictObject({ id: z.string(), name: z.string(), picture: z.boolean() }))
     .optional(),
+  /**
+   * Said from away while another turn was in flight: its own turn has not
+   * begun, and nothing in the conversation answers it yet. Absent once it has,
+   * and from an older Tade.
+   */
+  waits: z.boolean().optional(),
 })
 export type ChatRow = z.infer<typeof ChatRowSchema>
 

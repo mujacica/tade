@@ -19,6 +19,7 @@ import {
   taskDocumentsDir,
   type Wait,
 } from '@tade/core'
+import { quotedWords } from './carried-words.ts'
 import { producedDetail, readTaskFile } from './tasks.ts'
 
 // Reading what tasks produced, and writing down what somebody decided.
@@ -161,6 +162,8 @@ export async function theirLine(
   const theirs = lines.flatMap((event) =>
     typeof event.detail.text === 'string' ? [event.detail.text] : [],
   )
+  // And, for an act another machine of theirs sent here, what they said there (`carried-words.ts`).
+  theirs.push(...quotedWords())
   const line = theirs.find((one) => plain(one).includes(want))
   if (!line) {
     throw new Error(

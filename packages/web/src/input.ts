@@ -605,6 +605,8 @@ export interface ChatIn {
   key?: string
   /** The pictures and files that went with it: a name each, and an id to ask for it by, never a path. */
   files?: readonly SaidFileIn[]
+  /** Said from away while another turn is in flight: its own has not begun, so nothing yet answers it. */
+  waits?: boolean
 }
 
 /** One picture or file said with a message. The id is looked up and never part of a path. */

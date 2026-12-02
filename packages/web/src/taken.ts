@@ -49,6 +49,17 @@ export const TAKE_CONTEXT_MOST = 40_000
 /** The most of the person's words, and of what its agent is told. */
 export const TAKE_WORDS_MOST = 8_000
 
+/**
+ * The most of its attached files one take carries, and of how many: a few
+ * screenshots. More than that is left behind and named in the answer, never
+ * dropped in silence.
+ */
+export const TAKE_FILES_MOST = 8 * 1024 * 1024
+export const TAKE_FILES = 20
+
+/** The largest body this one route reads: its files as base64, and the rest of it. */
+export const TAKE_BODY_MAX = Math.ceil((TAKE_FILES_MOST * 4) / 3) + 128 * 1024
+
 /** A branch name as git allows it and no shell or git option could be made of. */
 const BRANCH = /^(?!-)(?!.*\.\.)(?!.*\/\/)[A-Za-z0-9._/@+-]{1,250}$/
 /** A commit id, in either of git's hashes. */
@@ -80,6 +91,29 @@ export const TakeSchema = z.strictObject({
     .max(40)
     .default([]),
   done: z.enum(DONE_RULES).optional(),
+  // What else the task says about itself. Every field of a task file that is
+  // the work's own rather than the machine's is here, or it is lost on the way:
+  // a plan sent to a machine without `produces` wrote its document and was told
+  // to nobody (2 December). `test/wire/take-fields.test.ts` holds the list.
+  /** The document it produces, by its name in the task's documents folder. */
+  produces: z.string().min(1).max(200).optional(),
+  /** The change it is one repository's share of. */
+  effort: z.string().min(1).max(120).optional(),
+  /** What it says it will change, as paths in the repository. */
+  touches: z.array(z.string().max(500)).max(200).optional(),
+  /** Its title, where a person chose it. */
+  title: z.string().min(1).max(300).optional(),
+  /** The files attached to it, each under its own name. */
+  files: z
+    .array(z.strictObject({ name: z.string().min(1).max(255), data: z.base64() }))
+    .max(TAKE_FILES)
+    .optional(),
+  /**
+   * The person asked for it to start there, rather than to be queued there: it
+   * goes past a paused queue and a full one, as their own start here does —
+   * never before its time or ahead of what it waits on.
+   */
+  start: z.literal(true).optional(),
   /** Not before this moment, as an ISO time: absolute, so the same on both clocks. */
   at: z.iso.datetime({ offset: true }).optional(),
   /**
@@ -127,6 +161,12 @@ export const TakeAnswerSchema = z.union([
      * refused — its agent can still work, and somebody can give it a key.
      */
     pushes: z.boolean().nullable().default(null),
+    /**
+     * Why it is not about to start here, where it is not: its project's queue
+     * is paused, or as many agents run in it as may. Absent from an older Tade,
+     * which did not say.
+     */
+    waits: z.enum(['paused', 'full']).nullable().optional(),
     /** Made here already, by an earlier asking of the same hand-over. */
     already: z.boolean().optional(),
   }),
@@ -144,7 +184,7 @@ export async function takeHere(
   taking: WebTaking | undefined,
 ): Promise<{ body: TakeAnswer } | { refusal: Refusal }> {
   if (taking === undefined) return { refusal: refuse('no_such') }
-  const got = await readBody(req)
+  const got = await readBody(req, TAKE_BODY_MAX)
   if (!got.read) return { refusal: got.refusal }
   const asked = TakeSchema.safeParse(got.body)
   if (!asked.success) return { refusal: refuse('malformed') }

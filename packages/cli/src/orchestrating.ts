@@ -6,7 +6,6 @@ import { clockOf } from '@tade/app/wire/context'
 import {
   activityFrom,
   type Config,
-  type EventType,
   effortsIn,
   finishedFrom,
   fleetOfFeeds,
@@ -16,7 +15,6 @@ import {
   machineLabel,
   modelDetail,
   ORCHESTRATOR_SAID,
-  QUEUED_THERE_READS,
   queuedElsewhereSays,
   type ThinkingLevel,
   TOLD_EVENTS,
@@ -35,7 +33,7 @@ import {
 } from '@tade/orchestrator'
 import type { StatusCollector } from '@tade/status'
 import type { Workbench } from '@tade/workbench'
-import { readFeeds } from '@tade/workbench/feeds'
+import { copyLines, linesLeft } from '@tade/workbench/copy-lines'
 import { livenessTableFrom } from '@tade/workbench/lane-liveness'
 import { shareConversation } from './one-conversation.ts'
 import { againForToolsAt, TOOLS_AGAIN } from './tools-again.ts'
@@ -208,7 +206,7 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
       describe: async () => {
         const here = await queue().describe()
         const there = queuedElsewhereSays(
-          fleetOfFeeds(machineLabel(), await feedsHere(QUEUED_THERE_READS)),
+          fleetOfFeeds(machineLabel(), await feedsHere()),
           Date.now(),
           clockOf,
         )
@@ -311,20 +309,24 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
   })
 
   // Every other machine's journal as the copies under this home have it, each
-  // labelled; what could not be read is written down and left out.
-  const feedsHere = async (types?: readonly string[]) =>
+  // labelled; what could not be read is written down and left out. The
+  // window's one reader of them, which keeps its place: a start here reads
+  // what each copy grew by and parses none of it twice.
+  const feedsHere = async () =>
     (
-      await readFeeds(home, types ? { types: types as EventType[] } : {}).catch((err: unknown) => {
-        void client.log.append({
-          type: 'warning',
-          task: null,
-          detail: {
-            message: `${ORCHESTRATOR_SAID}other machines' journals could not be read for it: ${err instanceof Error ? err.message : String(err)}`,
-          },
+      await copyLines(home)
+        .all()
+        .catch((err: unknown) => {
+          void client.log.append({
+            type: 'warning',
+            task: null,
+            detail: {
+              message: `${ORCHESTRATOR_SAID}other machines' journals could not be read for it: ${err instanceof Error ? err.message : String(err)}`,
+            },
+          })
+          return []
         })
-        return []
-      })
-    ).map((feed) => ({ name: feed.name, events: feed.events }))
+    ).map((feed) => ({ name: feed.name, events: linesLeft(feed.events), lastAt: feed.lastAt }))
 
   // Everything it is started with, read again at every start: also what
   // `toldNow` composes, so the two can only differ by what really moved.
@@ -431,7 +433,7 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
             // anything outside the window asks about one. All four are the
             // orchestrator's own, so there is no second answer to *whose turn
             // is this* anywhere.
-            askFrom: (text, arm, images) => started.askFrom(text, arm, images),
+            askFrom: (text, arm, images, began) => started.askFrom(text, arm, images, began),
             arm: () => started.arm,
             busy: () => started.busy,
             unarmed: () => started.unarmed,

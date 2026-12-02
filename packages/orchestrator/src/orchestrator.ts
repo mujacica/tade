@@ -41,6 +41,7 @@ import {
 import { sessionIdFor } from '@tade/harnesses-pi'
 import { harnessAccount } from '@tade/workbench/accounts'
 import { HARNESS_ADAPTERS } from '@tade/workbench/harnesses'
+import type { FleetFeed } from './briefing.ts'
 import { enabledTools } from './extensions.ts'
 import { TOOLS_MCP, TOOLS_SERVER, toolEnv, writeToolServer } from './launch.ts'
 import { modelNamed, startingModel } from './model.ts'
@@ -56,6 +57,9 @@ export { TOOLS_MCP, writeToolServer }
 // Tade's own and nobody supervises it: it is the interface, not the work.
 
 export const TOOLS_EXTENSION = fileURLToPath(new URL('./tools-extension.ts', import.meta.url))
+
+/** How long a device's request waits for its turn to be readied before its words are taken and it is answered. */
+const READY_MS = 3_000
 
 export const ORCHESTRATOR_RUN = 'orchestrator'
 export const ORCHESTRATOR_TASK = 'tade/orchestrator'
@@ -112,7 +116,7 @@ export interface OrchestratorOptions {
    * labelled with what that machine calls itself: a section each in the
    * briefing, capped per machine and with what was left out counted.
    */
-  fleet?: readonly { name: string; events: readonly TadeEvent[] }[]
+  fleet?: readonly FleetFeed[]
   /**
    * What is queued and scheduled, in the queue's own words — the same answer
    * `tade_queue` gives. Only a window has a queue, so only a window has this.
@@ -504,6 +508,11 @@ export class Orchestrator {
     if (instructions) mine.instructions = instructions
 
     const orchestrator = new Orchestrator(adapter)
+    // Taken out of the options, which nothing below may hold on to: they name
+    // the orchestrator this one is started after and the journals it was told
+    // of, and a listener that kept them kept every one before it too — half a
+    // gigabyte a start, on the hub this was found on.
+    const { onToolsMissing, onWarning, onUsage, signal: closing } = opts
     orchestrator.unarmable = armed.ok ? null : armed.why
     const emit = (event: OrchestratorEvent) => {
       for (const listener of orchestrator.eventListeners) listener(event)
@@ -553,14 +562,14 @@ export class Orchestrator {
         const missing = ours
           ? `Tade's own tools did not connect (${harness} says their server ${signal.why}), so this conversation is running without them: no tade_status, no tade_run_start, nothing of Tade's.`
           : `The tool server ${signal.server} did not connect (${harness} says it ${signal.why}), so its tools are missing from this conversation.`
-        const next = ours ? opts.onToolsMissing?.() : undefined
+        const next = ours ? onToolsMissing?.() : undefined
         emit({ type: 'problem', text: next ? `${missing} ${next}` : missing })
         // And written down — which is where Tade's own trouble is reported
         // from — for Tade's own server alone. Any other is the account's: a
         // server in the person's own Claude Code config is theirs to fix, and
         // its name is theirs too (TADE-7).
         if (ours) {
-          opts.onWarning?.(
+          onWarning?.(
             `its tools server did not connect (${signal.why}), so it started without Tade's own tools`,
           )
         }
@@ -601,7 +610,7 @@ export class Orchestrator {
         orchestrator.full = signal.percent ?? orchestrator.full
       } else if (signal.type === 'usage') {
         const { type: _type, run: _run, at: _at, ...usage } = signal
-        opts.onUsage?.({
+        onUsage?.({
           ...usage,
           harness: adapter.id,
           priced: adapter.capabilities.spend.usd,
@@ -612,9 +621,9 @@ export class Orchestrator {
     // Shut down under the start if the window closes meanwhile: the harness's
     // process goes, so the start settles at once rather than finishing first.
     const stopped = () => new Error('the window closed while the orchestrator was starting')
-    if (opts.signal?.aborted) throw stopped()
+    if (closing?.aborted) throw stopped()
     const stopping = () => void adapter.shutdown().catch(() => {})
-    opts.signal?.addEventListener('abort', stopping, { once: true })
+    closing?.addEventListener('abort', stopping, { once: true })
     await adapter
       .start({
         run: ORCHESTRATOR_RUN,
@@ -630,7 +639,7 @@ export class Orchestrator {
         // they are loaded into.
         env: toolEnv(opts),
       })
-      .finally(() => opts.signal?.removeEventListener('abort', stopping))
+      .finally(() => closing?.removeEventListener('abort', stopping))
     // Closed just as it came up, before anything could shut it down.
     if (opts.signal?.aborted) {
       await adapter.shutdown().catch(() => {})
@@ -861,7 +870,12 @@ export class Orchestrator {
    * for minutes is one it gives up on — and its line is in the transcript
    * already.
    */
-  async askFrom(text: string, arm: Arm, images: readonly WorkerImage[] = []): Promise<void> {
+  async askFrom(
+    text: string,
+    arm: Arm,
+    images: readonly WorkerImage[] = [],
+    began?: () => void,
+  ): Promise<void> {
     if (this.gone) throw new Error(`The orchestrator is not running: ${this.gone}`)
     if (this.unarmable && arm.how === 'remote') {
       throw new Error(
@@ -869,17 +883,22 @@ export class Orchestrator {
       )
     }
     if (arm.how === 'local') throw new Error('a turn asked for from away is never a local arm')
-    if (this.inFlight || this.waiting) return this.queued(text, arm, images)
+    if (this.inFlight || this.waiting) return this.queued(text, arm, images, began)
     try {
-      await this.opened(false)
+      // Readying it asks the hub, which may be slow to answer: past a few
+      // seconds the words are taken and the request is answered, as they are
+      // where the lease is another machine's.
+      if ((await inTime(this.opened(false), READY_MS)) === 'late') {
+        return this.queued(text, arm, images, began)
+      }
     } catch (err) {
       if (!(err instanceof TurnHeld)) throw err
-      return this.queued(text, arm, images)
+      return this.queued(text, arm, images, began)
     }
     // Something here started while the turn was being readied.
-    if (this.inFlight) return this.queued(text, arm, images)
+    if (this.inFlight) return this.queued(text, arm, images, began)
     try {
-      await this.sendFrom(text, arm, images)
+      await this.sendFrom(text, arm, images, began)
     } catch (err) {
       // The turn readied above never started, so no `idle` will close it: the
       // gate's lease is let go here, or it stays held on every machine until
@@ -897,11 +916,11 @@ export class Orchestrator {
   }
 
   /** A device's words put behind the ones already waiting (`waiting`). */
-  private queued(text: string, arm: Arm, images: readonly WorkerImage[]): void {
+  private queued(text: string, arm: Arm, images: readonly WorkerImage[], began?: () => void): void {
     const ahead = this.waiting
     const going = (async () => {
       if (ahead) await Promise.allSettled([ahead])
-      await this.behind(text, arm, images)
+      await this.behind(text, arm, images, began)
     })()
     this.waiting = going
     void going.finally(() => {
@@ -916,7 +935,12 @@ export class Orchestrator {
    * send that fails is said where the conversation is drawn, and the turn it
    * never started is closed.
    */
-  private async behind(text: string, arm: Arm, images: readonly WorkerImage[]): Promise<void> {
+  private async behind(
+    text: string,
+    arm: Arm,
+    images: readonly WorkerImage[],
+    began?: () => void,
+  ): Promise<void> {
     let opened = false
     try {
       for (;;) {
@@ -929,7 +953,7 @@ export class Orchestrator {
       }
       opened = true
       if (this.gone) throw new Error(`The orchestrator is not running: ${this.gone}`)
-      await this.sendFrom(text, arm, images)
+      await this.sendFrom(text, arm, images, began)
     } catch (err) {
       if (opened && !this.working) this.closed()
       const reason = `what ${byOf(whoOf(arm))} said waited for the turn before it and could not be sent: ${err instanceof Error ? err.message : String(err)}`
@@ -939,7 +963,12 @@ export class Orchestrator {
   }
 
   /** A device's words into a turn of their own, under their arm. */
-  private async sendFrom(text: string, arm: Arm, images: readonly WorkerImage[]): Promise<void> {
+  private async sendFrom(
+    text: string,
+    arm: Arm,
+    images: readonly WorkerImage[],
+    began?: () => void,
+  ): Promise<void> {
     if (this.leased !== null || this.working) {
       throw new Error('Tade is still answering the last thing it was asked')
     }
@@ -948,6 +977,7 @@ export class Orchestrator {
     // turn's first tool call is judged as the person's.
     this.leased = arm
     this.working = true
+    began?.()
     try {
       await this.adapter.prompt(
         ORCHESTRATOR_RUN,
@@ -1123,5 +1153,18 @@ export class Orchestrator {
 
   async stop(): Promise<void> {
     await this.adapter.shutdown()
+  }
+}
+
+/** `late` where it has not settled within `ms`; what it threw is thrown. */
+async function inTime(work: Promise<unknown>, ms: number): Promise<'done' | 'late'> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<'late'>((resolve) => {
+    timer = setTimeout(() => resolve('late'), ms)
+  })
+  try {
+    return await Promise.race([work.then(() => 'done' as const), late])
+  } finally {
+    clearTimeout(timer)
   }
 }

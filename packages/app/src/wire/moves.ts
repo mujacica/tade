@@ -39,7 +39,9 @@ import {
   askHanding,
   askThere,
   beginsOf,
+  carriedOf,
   contextOf,
+  filesOf,
   NoAnswer,
   queuedTakeId,
   removeHere,
@@ -171,11 +173,18 @@ export interface Placing {
   placed?: string
   /** It was made parked so it could not start here first: nothing to set aside, and nothing to pick up. */
   madeParked?: boolean
+  /** The person asked for it to start there now, past a paused or a full queue there. */
+  start?: boolean
 }
 
 /** What the orchestrator's `tade_task_move` is answered with. */
 export interface MoveTools {
-  move(req: { task: string; machine: string; asked: string }): Promise<string>
+  move(req: { task: string; machine: string; asked: string; start?: boolean }): Promise<string>
+}
+
+/** Files too big to go, said beside what went. */
+function leftSays(left: readonly string[]): string {
+  return `too big to send with it, so still only here: ${left.join(', ')}`
 }
 
 /** Who asked: the keyboard, the orchestrator, or a device from away (`byOf`). */
@@ -260,7 +269,7 @@ export class Moves {
         const running = this.wire.opts.client.runs().some((run) => run.task === req.task)
         return running
           ? this.handOver(req.task, machine, 'orchestrator')
-          : this.startThere(req.task, machine, 'orchestrator')
+          : this.startThere(req.task, machine, 'orchestrator', req.start ? { start: true } : {})
       },
     }
   }
@@ -619,6 +628,7 @@ export class Moves {
     if (file === null) throw new Error('its task file is gone')
     const context = await contextOf(this.wire, task, file)
     const here = machineLabel()
+    const { files, left } = await filesOf(this.wire, task)
     const note = handedNote({ machine: here, task, branch, head, told: file.start?.prompt ?? '' })
     const take: Take = {
       from: here,
@@ -629,7 +639,8 @@ export class Moves {
       prompt: carryOnSays({ machine: here, branch }),
       context: [context.context.trim(), note].filter((part) => part !== '').join('\n\n'),
       links: context.links,
-      ...(file.done ? { done: file.done } : {}),
+      ...carriedOf(file),
+      ...(files.length > 0 ? { files } : {}),
       // Under way already: what it waited on has been waited for.
       after: [],
       begins: { branch, head },
@@ -653,7 +664,7 @@ export class Moves {
       }
     }
     const as = printable(answer.task)
-    const after: string[] = []
+    const after: string[] = left.length > 0 ? [leftSays(left)] : []
     try {
       await client.stopAgent(task)
     } catch (err) {
@@ -712,9 +723,20 @@ export class Moves {
       ? await this.wire.live?.readFleet()
       : undefined
     const target = machineNamed(fleet, machine)
+    // What went to that machine already, as its own answer called it: a wait on
+    // it is a wait on the task there. Written as this machine's, it is met only
+    // once this machine's journal has reached that one to follow it by, which
+    // is never where this one closes first.
+    const gone = new Map<string, string>()
+    for (const line of await this.wire.opts.client.log.read({ types: ['task_moved'] })) {
+      const { to, as } = line.detail
+      if (line.task === null) continue
+      if (to === machine && typeof as === 'string') gone.set(line.task, as)
+      else gone.delete(line.task)
+    }
     return after.map((dep) => {
       const { machine: on, task } = parseWait(dep.task)
-      if (on === null) return { task: waitOn(self, task), why: dep.why }
+      if (on === null) return { task: gone.get(task) ?? waitOn(self, task), why: dep.why }
       const named = machineNamed(fleet, on)
       if (on === machine || (target !== null && named === target)) return { task, why: dep.why }
       return { task: waitOn(named?.name ?? on, task), why: dep.why }
@@ -756,6 +778,7 @@ export class Moves {
     const reach = this.deps.reach(machine)
     if (reach === null || !reach.live)
       throw new Error(`${machine} is not linked now, so nothing was moved.`)
+    const { files, left } = await filesOf(this.wire, task)
     const take: Take = {
       from: machineLabel(),
       was: task,
@@ -764,7 +787,9 @@ export class Moves {
       intent: file.intent_spoken,
       prompt: file.start.prompt,
       ...(await contextOf(this.wire, task, file)),
-      ...(file.done ? { done: file.done } : {}),
+      ...carriedOf(file),
+      ...(files.length > 0 ? { files } : {}),
+      ...(how.start || (by === 'you' && !how.madeParked) ? { start: true as const } : {}),
       ...(file.start.at ? { at: file.start.at } : {}),
       after: await this.waitsThere(file.start.after, machine),
       ...(how.placed ? { placed: how.placed } : {}),
@@ -816,7 +841,8 @@ export class Moves {
     })
     const removed = await removeHere(this.wire, task, project)
     void this.wire.live?.refresh()
-    const went = `${task} went to ${machine} as ${as}: ${printable(answer.said)}`
+    const behind = left.length > 0 ? ` ${leftSays(left)}.` : ''
+    const went = `${task} went to ${machine} as ${as}: ${printable(answer.said)}${behind}`
     return removed === null
       ? `${went} It is no longer queued here.`
       : `${went} It could not be removed here (${removed}), so it stays parked here: remove it.`

@@ -17,10 +17,13 @@ function talking(busy = false) {
   const asked: { text: string; images: readonly WorkerImageFile[] }[] = []
   let heard: (event: ThinkerEvent) => void = () => {}
   const moved: number[] = []
+  const waiting: (() => void)[] = []
   const thinker: Thinker = {
     ask: async () => '',
-    askFrom: async (text, _arm, images = []) => {
+    askFrom: async (text, _arm, images = [], began = () => {}) => {
       asked.push({ text, images })
+      if (busy) waiting.push(began)
+      else began()
     },
     busy: () => busy,
     onEvent: (listener) => {
@@ -50,7 +53,17 @@ function talking(busy = false) {
   } as unknown as OrchestratorDeps
   const one = new Orchestrator(wire, deps)
   one.attach(thinker)
-  return { one, asked, moved, say: (event: ThinkerEvent) => heard(event) }
+  return {
+    one,
+    asked,
+    moved,
+    say: (event: ThinkerEvent) => heard(event),
+    /** The turn before the one that waited is over, and the waiting one begins. */
+    begin: () => {
+      for (const began of waiting.splice(0)) began()
+    },
+    entries: () => state.transcript.entries,
+  }
 }
 
 function files() {
@@ -91,6 +104,32 @@ describe('a message from a device', () => {
     const { picture } = files()
     await one.askRemote('after that', ARM, [picture])
     expect(one.attached()).toEqual([])
+  })
+
+  it('has its files there once the turn it waited for is over and its own begins', async () => {
+    const { one, say, begin } = talking(true)
+    const { picture } = files()
+    await one.askRemote('after that', ARM, [picture])
+    say({ type: 'idle' })
+    begin()
+    expect(one.attached()).toEqual([picture])
+    say({ type: 'idle' })
+    expect(one.attached()).toEqual([])
+  })
+
+  it('keeps its key and its pictures when its line moves down to where its turn begins', async () => {
+    const { one, say, begin, entries } = talking(true)
+    const { picture } = files()
+    const key = 'k'.repeat(16)
+    one.remoteSaid('after that', 'phone', { key, images: [picture] })
+    expect(entries().at(-1)).toMatchObject({ waits: true, key, images: [picture] })
+    await one.askRemote('after that', ARM, [picture])
+    say({ type: 'delta', text: 'the answer before it' })
+    say({ type: 'idle' })
+    begin()
+    expect(entries().filter((entry) => entry.kind === 'you')).toHaveLength(1)
+    expect(entries().at(-1)).toMatchObject({ kind: 'you', key, images: [picture] })
+    expect(entries().at(-1)).not.toHaveProperty('waits')
   })
 
   it('tells what draws it as it is written that it moved, for its line and for each piece', () => {

@@ -473,7 +473,10 @@ socket.on('close', () => process.exit(0))
       PATH: quiet.path,
     })
     expect(gone.code).toBe(1)
-    expect(gone.err).toMatch(/^mac could not be asked \(nothing answers on localhost:\d+ there/)
+    // Through ssh a closed Tade and a busy one drop the connection alike, so neither is claimed.
+    expect(gone.err).toContain(
+      'mac could not be asked (the connection to mac dropped before it answered: its Tade may be busy or closed',
+    )
   }, 120_000)
 
   it('falls back to what an unreachable remote told this machine, and checks each origin with a dry-run push', async () => {

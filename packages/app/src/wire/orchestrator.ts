@@ -42,6 +42,7 @@ import {
 } from '../model.ts'
 import {
   deviceSaid,
+  deviceTurn,
   fromThinker,
   interrupted,
   problem,
@@ -590,13 +591,6 @@ export class Orchestrator implements Subject {
       withTranscript(this.wire.state, thinking(this.wire.state.transcript, this.wire.now())),
     )
     this.wire.draw()
-    // For an agent this turn starts, as files attached at the keyboard are. Only
-    // where the turn is about to run: words waiting behind another turn would
-    // have their files handed to that one's agents.
-    if (files.length > 0 && !this.busy()) {
-      this.answering = files
-      this.answeringDevice = true
-    }
     const images = files.flatMap((path) => readImage(path) ?? [])
     // A file the model cannot be handed as a picture is named by its path, which
     // it reads with its own tools.
@@ -604,7 +598,21 @@ export class Orchestrator implements Subject {
     const words = [text, ...named.map((path) => `[file: ${path}]`)].join(
       named.length > 0 ? '\n\n' : '',
     )
-    await askFrom.call(thinker, words, arm, images)
+    await askFrom.call(thinker, words, arm, images, () => {
+      // For an agent this turn starts, as files attached at the keyboard are. Only
+      // as the turn begins: words waiting behind another turn would have their
+      // files handed to that one's agents.
+      if (files.length > 0) {
+        this.answering = files
+        this.answeringDevice = true
+      }
+      if (arm.how === 'local') return
+      const now = this.wire.now()
+      const begun = deviceTurn(this.wire.state.transcript, text, now, arm.device)
+      this.wire.put(withTranscript(this.wire.state, thinking(begun, now)))
+      this.deps.moved?.()
+      this.wire.draw()
+    })
   }
 
   /**

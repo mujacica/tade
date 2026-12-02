@@ -55,20 +55,28 @@ export class Outbox {
   private readonly door: LaneDoor
   /** Told of every write, as it is asked for: something was typed into a lane, and its echo is owed. */
   private readonly typed: () => void
+  /** Told which lane somebody typed into, pasted into or pointed in, as they did. */
+  private readonly used: (lane: LaneId) => void
   private sent: Sent[] = []
   /** The end of this turn is already asked for. */
   private due = false
   /** A question is out: everything queued waits for its answer. */
   private asking = false
 
-  constructor(door: LaneDoor, typed: () => void = () => {}) {
+  constructor(
+    door: LaneDoor,
+    typed: () => void = () => {},
+    used: (lane: LaneId) => void = () => {},
+  ) {
     this.door = door
     this.typed = typed
+    this.used = used
   }
 
   /** Type into a lane: joined to the write in front of it where that went to the same lane. */
   write(lane: LaneId, data: string): void {
     this.typed()
+    this.used(lane)
     const last = this.sent[this.sent.length - 1]
     if (last?.kind === 'write' && last.lane === lane) last.data += data
     else this.queue({ kind: 'write', lane, data })
@@ -81,16 +89,19 @@ export class Outbox {
    */
   paste(lane: LaneId, text: string): void {
     this.typed()
+    this.used(lane)
     this.queue({ kind: 'paste', lane, text })
   }
 
   /** What the pointer did, for a program that answers it itself. */
   point(lane: LaneId, report: PointerReport): void {
+    this.used(lane)
     this.queue({ kind: 'point', lane, report })
   }
 
   /** The wheel, for a program that scrolls itself. */
   wheel(lane: LaneId, turn: WheelTurn): void {
+    this.used(lane)
     this.queue({ kind: 'wheel', lane, turn })
   }
 

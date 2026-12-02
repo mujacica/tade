@@ -22,7 +22,7 @@ type Handler = (params: Record<string, unknown>) => Promise<string>
 export interface RemoteHost {
   tell(req: { machine: string; said: string; asked: string }): Promise<string>
   /** Work moved to it: queued work started there instead of here (`tade_task_move`). */
-  move(req: { task: string; machine: string; asked: string }): Promise<string>
+  move(req: { task: string; machine: string; asked: string; start?: boolean }): Promise<string>
   /** What one machine last said of itself and its work, as of when: `tade_status` there. */
   status(machine: string): Promise<string>
   /** Its documents, or — with a task and a name — one read into a copy here, by its path. */
@@ -98,6 +98,7 @@ export function remoteMethods(host: () => RemoteHost | undefined): Record<string
         task: String(p.task ?? ''),
         machine: String(p.machine ?? ''),
         asked: String(p.asked ?? ''),
+        ...(p.start === true ? { start: true } : {}),
       }),
     'remote/status': async (p) => window().status(String(p.machine ?? '')),
     'remote/documents': async (p) => {

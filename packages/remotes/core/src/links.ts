@@ -7,6 +7,7 @@ import { readKept, writeKept } from './kept.ts'
 import { pagesOver } from './pages.ts'
 import {
   type Answer,
+  type AskHow,
   type Held,
   type Identity,
   type LinkCapabilities,
@@ -61,6 +62,12 @@ export interface Transport {
 
 /** How long a request over a held link may take: a read, or a verb carried out there. */
 export const REQUEST_MS = 20_000
+
+/** How long between two tries of a request that is safe to ask again. */
+const AGAIN_MS = 250
+
+/** How long after a link was live a request may wait for it to come back. */
+export const RELINK_MS = 30_000
 
 /**
  * A remote's line for a terminal there, as it may be handed back to it: one
@@ -198,14 +205,77 @@ class Links implements RemoteLink {
     return this.transport.repository(remote, root)
   }
 
-  request(name: string, path: string, body?: unknown): Promise<Answer> {
-    const follower = this.followers.get(name)
-    if (follower === undefined) {
-      return Promise.reject(new LinkError('failed', `${name} is not linked from this window`))
+  async request(name: string, path: string, body?: unknown, how: AskHow = {}): Promise<Answer> {
+    const within = how.within ?? REQUEST_MS
+    const again = how.again ?? body === undefined
+    const until = Date.now() + within
+    // Whether any try may have reached the remote: one that did is said of all of them.
+    let sent = false
+    for (;;) {
+      const follower = this.followers.get(name)
+      if (follower === undefined) {
+        throw new LinkError('failed', `${name} is not linked from this window`, sent)
+      }
+      const door = follower.reached ?? (again ? await this.comingBack(name, until) : null)
+      if (door === null) throw notLive(this.followers.get(name)?.value ?? follower.value, sent)
+      try {
+        const left = Math.max(1, until - Date.now())
+        return await callOver(() => through(door), follower.spec, path, body, left)
+      } catch (err) {
+        if (!(err instanceof LinkError)) throw err
+        sent ||= err.sent
+        if (!again || err.problem === 'timed out' || Date.now() + AGAIN_MS >= until) {
+          throw this.unanswered(name, err, sent)
+        }
+        // The connection dropped under it: asked again once there is one.
+        await new Promise((resolve) => setTimeout(resolve, AGAIN_MS))
+      }
     }
-    const door = follower.reached
-    if (door === null) return Promise.reject(notLive(follower.value))
-    return callOver(() => through(door), follower.spec, path, body, REQUEST_MS)
+  }
+
+  /** A request that failed, with what the link itself says of the remote beside it. */
+  private unanswered(name: string, err: LinkError, sent: boolean): LinkError {
+    const held = this.followers.get(name)?.value ?? null
+    const since = held?.link.kind === 'live' ? held.busy : null
+    const said =
+      since === null
+        ? err.message
+        : `${err.message}: its Tade is running and too busy to answer, nothing heard from it for ${Math.max(1, Math.round((this.now() - since) / 1000))}s`
+    return new LinkError(err.problem, said, sent)
+  }
+
+  /**
+   * The door of a link being brought back, once it is: waited for where it was
+   * live a moment ago or is being dialled, until `until`. Null at once for one
+   * that is down for longer, or ended — that is said rather than waited on.
+   */
+  private comingBack(name: string, until: number): Promise<Door | null> {
+    return new Promise((done) => {
+      const look = (): Door | null | undefined => {
+        const follower = this.followers.get(name)
+        if (follower === undefined || follower.value.link.kind === 'ended') return null
+        const door = follower.reached
+        if (door !== null) return door
+        if (Date.now() >= until) return null
+        const at = follower.liveAt
+        const lately = at !== null && this.now() - at < RELINK_MS
+        return lately || follower.value.link.kind === 'dialling' ? undefined : null
+      }
+      const first = look()
+      if (first !== undefined) return done(first)
+      const settle = (door: Door | null) => {
+        clearTimeout(timer)
+        unwatch()
+        done(door)
+      }
+      const unwatch = this.watch((moved) => {
+        if (moved !== name) return
+        const now = look()
+        if (now !== undefined) settle(now)
+      })
+      const timer = setTimeout(() => settle(look() ?? null), Math.max(0, until - Date.now()))
+      timer.unref?.()
+    })
   }
 
   open(remote: Remote): void {
@@ -378,13 +448,13 @@ class Links implements RemoteLink {
 }
 
 /** Why a link that is not live cannot be asked anything, in the words its state already has. */
-function notLive(held: Held): LinkError {
+function notLive(held: Held, sent: boolean): LinkError {
   const link = held.link
   if (link.kind === 'down')
-    return new LinkError(link.problem, `${held.remote} is down: ${link.said}`)
+    return new LinkError(link.problem, `${held.remote} is down: ${link.said}`, sent)
   if (link.kind === 'ended')
-    return new LinkError('failed', `${held.remote} signed this machine out`)
-  return new LinkError('timed out', `${held.remote} is still being linked`)
+    return new LinkError('failed', `${held.remote} signed this machine out`, sent)
+  return new LinkError('timed out', `${held.remote} is still being linked`, sent)
 }
 
 /** A stream to the remote's listener through the door a held link came in by. */

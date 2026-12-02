@@ -66,3 +66,74 @@ describe('a look the wheel moved under', () => {
     expect(await look).toBe(screenAt(2000, 3))
   })
 })
+
+// An agent's height is set by the screen a person last used, which may be a
+// taller terminal on another machine. Its program rewrites all of its own rows,
+// so how far up they go is the agent's height, never the one asked for here.
+describe('a lane taller than this window made it', () => {
+  const TALL = 30
+
+  /** A lane `TALL` rows tall, in a window that asked for `ROWS`, whose program repaints in place. */
+  function repainting() {
+    const depth = 400
+    let painted = 0
+    let reads = 0
+    const wire = {
+      state: { paneScroll: 0, terminalScroll: 0 },
+      put(state: Wiring['state']) {
+        wire.state = state as typeof wire.state
+      },
+      live: {
+        async capture(_lane: string, lines: number) {
+          reads++
+          const first = Math.max(1, depth - lines + 1)
+          return Array.from({ length: depth - first + 1 }, (_, i) => {
+            const at = first + i
+            return at > depth - TALL ? `live ${at} painted ${painted}` : `line ${at}`
+          }).join('\n')
+        },
+      },
+    }
+    const fitting = { rows: () => ROWS, laneRows: () => ROWS } as unknown as Fitting
+    const held = new Held(wire as unknown as Wiring, fitting, { colour: false } as Skin)
+    const look = () =>
+      held.read('pane', 'app/a/agent', ROWS, {
+        lines: depth,
+        cursor: { back: 0, column: 0 },
+        rows: TALL,
+      })
+    return { wire, held, look, paint: () => painted++, reads: () => reads }
+  }
+
+  it('is read again where its program can still rewrite, scrolled back past what was asked for', async () => {
+    const lane = repainting()
+    lane.wire.state.paneScroll = 15
+    expect(await lane.look()).toContain('painted 0')
+    lane.paint()
+    const again = await lane.look()
+    expect(again).toContain('painted 1')
+    expect(again).not.toContain('painted 0')
+  })
+
+  it('is cut out of the lines held above its own height, which nothing can rewrite', async () => {
+    const lane = repainting()
+    lane.wire.state.paneScroll = TALL
+    await lane.look()
+    const reads = lane.reads()
+    lane.paint()
+    expect(await lane.look()).toContain(`line ${400 - TALL}`)
+    expect(lane.reads()).toBe(reads)
+  })
+
+  it('asks for a look after a notch over rows its program can still rewrite', async () => {
+    const lane = repainting()
+    lane.wire.state.paneScroll = 12
+    await lane.look()
+    lane.wire.state.paneScroll = 15
+    const shown = {
+      lane: 'app/a/agent',
+      view: { lines: 400, cursor: { back: 0, column: 0 }, rows: TALL },
+    }
+    expect(lane.held.cut('pane', shown)?.whole).toBe(false)
+  })
+})

@@ -1,8 +1,21 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { type Arm, ConfigSchema, namedBy, type RemoteGrant } from '@tade/core'
-import type { Answer } from '@tade/remotes-core'
-import { describe, expect, it } from 'vitest'
+import { type Answer, LinkError } from '@tade/remotes-core'
+import { theirLine } from '@tade/workbench/documents'
+import { describe, expect, it, vi } from 'vitest'
+import { tmp } from '../../../../test/fixtures/mkrepo.ts'
+import { ACTS_FILE, ActReceipts } from '../../src/wire/act-receipts.ts'
 import { byActing, quotedWords } from '../../src/wire/acting.ts'
-import { type ActRunner, MachineActs, outboxArm } from '../../src/wire/acts.ts'
+import {
+  ACT_WAITS_MS,
+  type ActRunner,
+  MachineActs,
+  OUTBOX_WAITS_MS,
+  outboxArm,
+  quotedFor,
+  STILL_GOING_MS,
+} from '../../src/wire/acts.ts'
 import { saidLately, type Wiring } from '../../src/wire/context.ts'
 
 // One orchestrator on every machine, acting on any of them (`acts.ts`): an act
@@ -40,7 +53,12 @@ const TIERS: Record<string, 'read' | RemoteGrant> = {
 type Seen = { machine: string; way: 'to' | 'from'; state: string; at: number; since: number | null }
 
 /** One machine: what the person said there, its own gate, and its half of the acts. */
-function machine(name: string, said: string[], remotes: Record<string, unknown> = {}) {
+function machine(
+  name: string,
+  said: string[],
+  remotes: Record<string, unknown> = {},
+  receipts?: ActReceipts,
+) {
   const ran: {
     method: string
     arm: Arm
@@ -66,7 +84,11 @@ function machine(name: string, said: string[], remotes: Record<string, unknown> 
     now: () => Date.now(),
   } as unknown as Wiring
   const told: string[] = []
-  const acts = new MachineActs(wire, { say: (text) => told.push(text), seen: () => seen })
+  const acts = new MachineActs(wire, {
+    say: (text) => told.push(text),
+    seen: () => seen,
+    ...(receipts && { receipts }),
+  })
   const runner: ActRunner = async (method, _params, arm) => {
     // What this machine's own gate would ask: the person's words that name the setting.
     const named = namedBy(HOLDS, await saidLately(wire, 40))
@@ -493,8 +515,319 @@ describe('acting on another machine through its own gate', () => {
     expect(answer).toEqual({
       key: 'early',
       ok: false,
+      state: 'starting',
       text: 'the orchestrator here is still starting, so nothing it can do is open yet',
     })
+  })
+})
+
+// An act whose answer is lost, whose link drops, whose machine is busy or
+// restarts: one key, asked again, done once — and never called not done where
+// nobody can know that.
+describe('an act asked again', () => {
+  const park = (asked = 'park it on the vps') => ({
+    machine: 'vps',
+    asked,
+    key: 'the call',
+    method: 'task/park',
+    params: { task: 'api/one', parked: true },
+  })
+  const lines = ['park it on the vps']
+
+  /** The mac's link to the vps, where `on` decides what becomes of each request once the vps has it or not. */
+  function over(
+    mac: Side,
+    vps: Side,
+    on: (n: number) => 'through' | 'lost before' | 'answer lost' | 'down' | { status: number },
+  ) {
+    let n = 0
+    const asks: { key: string }[] = []
+    mac.acts.withReach((name) =>
+      name !== 'vps'
+        ? null
+        : {
+            live: true,
+            remote: { name } as never,
+            link: {
+              request: async (_name: string, _path: string, body: unknown): Promise<Answer> => {
+                n += 1
+                asks.push(body as { key: string })
+                const what = on(n)
+                if (what === 'down') throw new LinkError('failed', 'vps is down: no route', false)
+                if (what === 'lost before') {
+                  throw new LinkError('timed out', 'vps did not answer within 20s')
+                }
+                if (typeof what === 'object') return { status: what.status, body: null }
+                const answer = await vps.acts.take(JSON.parse(JSON.stringify(body)))
+                if (what === 'answer lost') {
+                  throw new LinkError('failed', 'the call could not be made: socket hang up')
+                }
+                return { status: 200, body: JSON.parse(JSON.stringify(answer)) }
+              },
+            } as never,
+          },
+    )
+    return asks
+  }
+
+  it('is done once and answered with what happened, where the first answer was lost', async () => {
+    const mac = machine('mac', lines, { vps: REMOTE })
+    const vps = machine('vps', [])
+    const asks = over(mac, vps, (n) => (n === 1 ? 'answer lost' : 'through'))
+    expect(await mac.acts.act(park())).toBe('task/park done on vps')
+    expect(vps.ran).toHaveLength(1)
+    // Both tries with one key, which is the act's own and not the call's.
+    expect(new Set(asks.map((one) => one.key)).size).toBe(1)
+    expect(asks[0]?.key).not.toBe('the call')
+    // The same thing asked for later is another act.
+    await mac.acts.act(park())
+    expect(vps.ran).toHaveLength(2)
+  })
+
+  it('hears a refusal there as a refusal, after a lost answer too', async () => {
+    const mac = machine('mac', ['ask the vps something'], { vps: REMOTE })
+    const vps = machine('vps', [])
+    over(mac, vps, (n) => (n === 1 ? 'answer lost' : 'through'))
+    await expect(mac.acts.act(asked('vps', 'ask the vps something', 'k'))).rejects.toThrow(
+      'vps: Nothing they have said names Holds',
+    )
+    expect(vps.ran).toHaveLength(1)
+  })
+
+  it('says it may have been done where nobody knows, and the same asked again is that act', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    try {
+      const mac = machine('mac', lines, { vps: REMOTE })
+      const vps = machine('vps', [])
+      let lost = true
+      const asks = over(mac, vps, () => (lost ? 'answer lost' : 'through'))
+      const first = mac.acts.act(park()).then(
+        () => 'done',
+        (err: Error) => err.message,
+      )
+      await vi.advanceTimersByTimeAsync(ACT_WAITS_MS + 5_000)
+      const said = await first
+      expect(said).toContain('it may have been done there')
+      expect(said).not.toContain('nothing was done')
+      expect(vps.ran).toHaveLength(1)
+      lost = false
+      expect(await mac.acts.act(park())).toBe('task/park done on vps')
+      expect(vps.ran).toHaveLength(1)
+      expect(new Set(asks.map((one) => one.key)).size).toBe(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('says nothing was done only where nothing can have reached it', async () => {
+    const mac = machine('mac', lines, { vps: REMOTE })
+    const vps = machine('vps', [])
+    over(mac, vps, () => 'down')
+    const reach = (name: string) =>
+      name === 'vps'
+        ? {
+            live: false,
+            remote: { name } as never,
+            link: {
+              request: async () => {
+                throw new LinkError('failed', 'vps is down: no route', false)
+              },
+            } as never,
+          }
+        : null
+    mac.acts.withReach(reach)
+    await expect(mac.acts.act(park())).rejects.toThrow('so nothing was done there')
+    expect(vps.ran).toHaveLength(0)
+  })
+
+  it('asks again of a machine in trouble, and never of one that says no', async () => {
+    const mac = machine('mac', lines, { vps: REMOTE })
+    const vps = machine('vps', [])
+    over(mac, vps, (n) => (n === 1 ? { status: 503 } : 'through'))
+    expect(await mac.acts.act(park())).toBe('task/park done on vps')
+    const no = over(mac, vps, () => ({ status: 403 }))
+    await expect(mac.acts.act(park())).rejects.toThrow('would not take it (403)')
+    expect(no).toHaveLength(1)
+  })
+
+  it('waits for an orchestrator that is coming up, rather than taking its not-yet for a no', async () => {
+    const mac = machine('mac', lines, { vps: REMOTE })
+    const vps = machine('vps', [])
+    const runner: ActRunner = async () => 'up now'
+    vps.acts.useRunner(null)
+    over(mac, vps, (n) => {
+      if (n === 2) vps.acts.useRunner(runner)
+      return 'through'
+    })
+    expect(await mac.acts.act(park())).toBe('up now')
+  })
+
+  it('is answered as still going, and then with what came of it, without being done twice', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    try {
+      const mac = machine('mac', lines, { vps: REMOTE })
+      const vps = machine('vps', [])
+      let ran = 0
+      vps.acts.useRunner(async () => {
+        ran += 1
+        await new Promise((resolve) => setTimeout(resolve, STILL_GOING_MS * 2))
+        return 'done slowly'
+      })
+      const asks = over(mac, vps, () => 'through')
+      const done = mac.acts.act(park())
+      await vi.advanceTimersByTimeAsync(STILL_GOING_MS * 3)
+      expect(await done).toBe('done slowly')
+      expect(ran).toBe(1)
+      expect(asks.length).toBeGreaterThan(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('is remembered across a restart there: answered again, or said as not known — never done again', async () => {
+    const home = tmp('tade-acts-')
+    const receipts = () => new ActReceipts(home)
+    const act = {
+      key: 'one',
+      method: 'task/park',
+      params: { task: 'api/one' },
+      quoted: [],
+      from: 'mac',
+    }
+    const first = machine('vps', [], {}, receipts())
+    expect(await first.acts.take(act)).toMatchObject({ ok: true, text: 'task/park done on vps' })
+    // Closed half way through another.
+    first.acts.useRunner(() => new Promise(() => {}))
+    void first.acts.take({ ...act, key: 'two' })
+    await waitFor(async () => readFileSync(join(home, ACTS_FILE), 'utf8').includes('asked:two'))
+    // The next Tade there.
+    const again = machine('vps', [], {}, receipts())
+    expect(await again.acts.take(act)).toMatchObject({ ok: true, text: 'task/park done on vps' })
+    const half = await again.acts.take({ ...act, key: 'two' })
+    expect(half).toMatchObject({ ok: false, state: 'unsure' })
+    expect(half.text).toContain('cannot be told, and it is not done again')
+    expect(again.ran).toEqual([])
+    // A key is one act: the same one for something else is done as neither.
+    const other = await again.acts.take({ ...act, params: { task: 'api/two' } })
+    expect(other.text).toContain('used here for something else')
+    expect(again.ran).toEqual([])
+  })
+
+  it('runs nothing it could not write down first, and says so', async () => {
+    const vps = machine('vps', [], {}, {
+      find: async () => null,
+      asked: async () => {
+        throw new Error('no space left')
+      },
+      came: async () => {},
+    } as unknown as ActReceipts)
+    const answer = await vps.acts.take({
+      key: 'x',
+      method: 'task/park',
+      params: {},
+      quoted: [],
+      from: 'mac',
+    })
+    expect(answer.text).toContain('no space left')
+    expect(answer.text).toContain('nothing was done')
+    expect(vps.ran).toEqual([])
+  })
+
+  it('is kept for whoever asks again, where a machine that links here answered too late', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    try {
+      const vps = machine('vps', ['park it on the mac'])
+      vps.seen.push({ machine: 'mac', way: 'from', state: 'up', at: Date.now(), since: null })
+      const ask = () =>
+        vps.acts.act({ ...park('park it on the mac'), machine: 'mac' }).then(
+          (done) => String(done),
+          (err: Error) => err.message,
+        )
+      // Never taken: nothing was done, and that is known.
+      const never = ask()
+      await vi.advanceTimersByTimeAsync(OUTBOX_WAITS_MS + 1)
+      expect(await never).toContain('nothing was done there')
+      // Taken, and its answer late.
+      const late = ask()
+      await vi.advanceTimersByTimeAsync(10)
+      const [act] = vps.acts.outboxFor('mac', [])
+      await vi.advanceTimersByTimeAsync(OUTBOX_WAITS_MS + 1)
+      expect(await late).toContain('it may have been done there')
+      vps.acts.outboxFor('mac', [{ key: act?.key ?? '', ok: true, text: 'parked' }])
+      expect(await ask()).toBe('parked')
+      expect(vps.acts.outboxFor('mac', [])).toEqual([])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+})
+
+// The person's words go with an act, and count on the machine it runs on,
+// however deep in the call they are quoted.
+describe('what the person said, sent with an act', () => {
+  it('counts for a line quoted in the call itself, which this machine’s journal has and that one’s does not', async () => {
+    const mac = machine('mac', ['just start it on the vps now'], { vps: REMOTE })
+    const vps = machine('vps', [])
+    const log = { read: async () => [] }
+    vps.acts.useRunner(async (_method, params) =>
+      theirLine({ log } as never, String((params as { said?: unknown }).said), 'start'),
+    )
+    mac.acts.withReach(link(mac, vps))
+    const start = {
+      machine: 'vps',
+      asked: 'just start it on the vps now',
+      key: 'k',
+      method: 'queue/change',
+      params: { task: 'api/one', change: 'start', said: 'Just start it' },
+    }
+    expect(await mac.acts.act(start)).toBe('just start it on the vps now')
+    // Words nobody typed are no more theirs there than here.
+    await expect(
+      mac.acts.act({ ...start, params: { ...start.params, said: 'start everything' } }),
+    ).rejects.toThrow('nothing the person has said lately is "start everything"')
+    // And once the act is over that machine has none of them.
+    await expect(theirLine({ log } as never, 'just start it', 'start')).rejects.toThrow(
+      'nothing the person has said lately',
+    )
+  })
+
+  it('never counts for an act taken from a hub’s outbox, whatever it quotes', async () => {
+    const mac = machine('mac', [], { vps: REMOTE })
+    const log = { read: async () => [] }
+    mac.acts.useRunner(async () => theirLine({ log } as never, 'run it', 'start'))
+    const answer = await mac.acts.take(
+      { key: 'k', method: 'queue/change', params: {}, quoted: ['run it'], from: 'vps' },
+      'outbox',
+    )
+    expect(answer.ok).toBe(false)
+    expect(answer.text).toContain('nothing the person has said lately')
+  })
+
+  it('fits in one request: what the call quotes first, then the newest, each line bounded', () => {
+    const long = `${'x'.repeat(9_000)} start the release on the vps`
+    const said = [...Array.from({ length: 40 }, (_, n) => `${n} ${'y'.repeat(1_500)}`), long]
+    const quoted = quotedFor(said, { input: { said: 'start the release on the vps' } })
+    expect(Buffer.byteLength(JSON.stringify(quoted))).toBeLessThan(40_000)
+    expect(quoted.every((line) => line.length <= 4_000)).toBe(true)
+    expect(quoted.some((line) => line.includes('start the release on the vps'))).toBe(true)
+    // Newest last, as they were said.
+    expect(quoted.at(-1)?.startsWith('0 ')).toBe(true)
+  })
+
+  it('says one too long to send was not sent', async () => {
+    const mac = machine('mac', ['tell the vps all of it'], { vps: REMOTE })
+    const vps = machine('vps', [])
+    mac.acts.withReach(link(mac, vps))
+    await expect(
+      mac.acts.act({
+        machine: 'vps',
+        asked: 'tell the vps all of it',
+        key: 'k',
+        method: 'worker/steer',
+        params: { task: 'api/one', message: 'z'.repeat(70_000) },
+      }),
+    ).rejects.toThrow('so nothing was sent')
+    expect(vps.ran).toEqual([])
   })
 })
 

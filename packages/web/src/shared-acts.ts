@@ -33,10 +33,23 @@ const ActText = z.strictObject({
   from: z.string().max(120),
 })
 
+/**
+ * Where an act stands, where `ok` and its text alone would not say: still being
+ * done here (`going`), not begun because the orchestrator here is coming up
+ * (`starting`) — both asked again with the same key — or begun by a Tade here
+ * that closed before it said what came of it (`unsure`). Absent: it is over,
+ * and `ok` is what came of it.
+ */
+export const ACT_STATES = ['going', 'starting', 'unsure'] as const
+export type ActState = (typeof ACT_STATES)[number]
+
 const AnswerText = z.strictObject({
   key: z.string().min(1).max(200),
   ok: z.boolean(),
   text: z.string().max(256 * 1024),
+  // Answered to a machine that asked; never handed in to an outbox, where an
+  // older Tade reads the body strictly and has no such field.
+  state: z.enum(ACT_STATES).optional(),
 })
 
 const OutboxText = z.strictObject({ answers: z.array(AnswerText).max(64) })

@@ -229,6 +229,48 @@ describe('words as they are written', () => {
     beatOver(at.store, { set: {} }, false)
     expect(chatOf(at.store)).toHaveLength(base.length + 1)
   })
+
+  it('of a line that waited, moved to the end as its turn begins, take the waiting one down', () => {
+    parts.clear()
+    const key = 'k'.repeat(16)
+    const waited = said('asked', 3, 'after that', { key, waits: true })
+    const base = [...deskLines(), waited]
+    const at = page(base)
+    const begun = { ...said('asked', 0.1, 'after that', { key }), at: NOW }
+    expect(partsIn(at.store, parts.of(chatRows([begun], [])))).toBe(true)
+    const mine = chatOf(at.store).filter((row) => row.key === key)
+    expect(mine.map((row) => row.id)).toEqual([begun.id])
+    at.beat([...deskLines(), begun])
+    expect(chatOf(at.store).filter((row) => row.key === key)).toHaveLength(1)
+  })
+})
+
+describe('a line that waited for another turn', () => {
+  it('is held once when it moves to the end, even where it had left the newest stretch', () => {
+    const key = 'k'.repeat(16)
+    const all = manyLines(400)
+    const waited = { ...said('asked', 399.5, 'after that', { key, waits: true }) }
+    const before = [...all.slice(0, 1), waited, ...all.slice(1, 50)]
+    const at = page(before)
+    const lines = linesOf()
+    take(lines, at)
+    expect(ids(lines)).toContain(waited.id)
+    for (let n = 60; n <= 400; n += 10) {
+      at.beat([...all.slice(0, 1), waited, ...all.slice(1, n)])
+      take(lines, at)
+    }
+    expect(chatOf(at.store).map((row) => row.id)).not.toContain(waited.id)
+    expect(ids(lines)).toContain(waited.id)
+    const begun = said('asked', 0.1, 'after that', { key })
+    at.beat([...all, begun])
+    take(lines, at)
+    expect(
+      lines
+        .all()
+        .filter((row) => row.key === key)
+        .map((row) => row.id),
+    ).toEqual([begun.id])
+  })
 })
 
 describe('what is drawn', () => {

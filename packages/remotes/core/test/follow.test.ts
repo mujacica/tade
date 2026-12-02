@@ -279,3 +279,153 @@ describe('this machine telling a remote it is up', () => {
     expect(link.held('vps')?.kept).toContain('could not be kept')
   })
 })
+
+// A Tade too busy to answer is not one that went: its connection is up and
+// something there takes one. It is kept, drawn as of when it was last heard,
+// and not let go of and dialled again (five times in two minutes on 2
+// December, each time with everything a link coming up sets going).
+describe('a remote whose stream has gone quiet', () => {
+  /** A remote that answers while `up`, and takes connections and answers nothing while not. */
+  async function busyRemote() {
+    const held: (() => void)[] = []
+    let up = true
+    let streams = 0
+    const port = await remote((res, path) => {
+      if (path === '/api/stream') {
+        streams += 1
+        return
+      }
+      const answer = () => {
+        res.writeHead(200, { 'content-type': 'application/json' })
+        res.end('{"answered":true}')
+      }
+      if (up) answer()
+      else held.push(answer)
+    })
+    return {
+      port,
+      streams: () => streams,
+      stop: () => {
+        up = false
+      },
+      go: () => {
+        up = true
+        for (const answer of held.splice(0)) answer()
+      },
+    }
+  }
+
+  /** A link whose clock a test moves, and every kind it has been. */
+  function clocked(port: number) {
+    let ahead = 0
+    const kinds: string[] = []
+    const now = () => Date.now() + ahead
+    const link = linkOver(
+      {
+        id: 'test',
+        capabilities: { pairs: false, identifies: false, terminals: false, fetches: false },
+        programs: [],
+        pair: () => Promise.reject(new Error('not here')),
+        unpair: () => Promise.reject(new Error('not here')),
+        reaching: () => ({
+          reach: async () => ({ host: '127.0.0.1', port }),
+          drop: async () => {},
+        }),
+        connect: () => Promise.reject(new Error('not here')),
+      },
+      { home: '/nonexistent/home', name: () => NAME, now },
+    )
+    links.push(link)
+    link.watch(() => kinds.push(link.held('vps')?.link.kind ?? 'none'))
+    const beatUntil = async (what: string, holds: () => boolean) => {
+      const deadline = Date.now() + 20_000
+      while (!holds()) {
+        if (Date.now() > deadline) throw new Error(`waited for ${what}`)
+        link.beat(now())
+        await new Promise((done) => setTimeout(done, 20))
+      }
+    }
+    return {
+      link,
+      kinds,
+      beatUntil,
+      move: (ms: number) => {
+        ahead += ms
+      },
+    }
+  }
+
+  it('is busy, and kept, while it takes a connection and answers nothing', {
+    timeout: 30_000,
+  }, async () => {
+    const far = await busyRemote()
+    const { link, kinds, beatUntil, move } = clocked(far.port)
+    link.open(REMOTE)
+    await beatUntil('the snapshot', () => link.held('vps')?.projection != null)
+    const heardAt = link.held('vps')?.heardAt
+    far.stop()
+    move(25_000)
+    await beatUntil('it busy', () => link.held('vps')?.busy != null)
+    expect(link.held('vps')?.busy).toBe(heardAt)
+    // Looked at again and again, and still the same link.
+    for (let n = 0; n < 5; n++) {
+      move(25_000)
+      link.beat(Date.now())
+    }
+    expect(link.held('vps')?.link.kind).toBe('live')
+    expect(kinds).not.toContain('down')
+    expect(far.streams()).toBe(1)
+    // What is asked of it meanwhile says so, rather than that it is gone.
+    await expect(link.request('vps', '/api/since', { back: 0 }, { within: 300 })).rejects.toThrow(
+      /did not answer within 0\.3s: its Tade is running and too busy to answer/,
+    )
+    // It answers again: read from its cursor, and no longer busy.
+    far.go()
+    move(25_000)
+    await beatUntil('it heard again', () => link.held('vps')?.busy === null && far.streams() > 1)
+    expect(kinds).not.toContain('down')
+  })
+
+  it('is lost once nothing there takes a connection any more', async () => {
+    const far = await busyRemote()
+    const { link, beatUntil, move } = clocked(far.port)
+    link.open(REMOTE)
+    await beatUntil('the snapshot', () => link.held('vps')?.projection != null)
+    const server = servers.at(-1)
+    // No more connections are taken, and the stream stays open: a cable pulled.
+    server?.close()
+    move(25_000)
+    await beatUntil('it lost', () => link.held('vps')?.link.kind === 'down')
+    const lost = link.held('vps')?.link
+    expect(lost?.kind === 'down' && lost.said).toContain('went quiet')
+    servers.pop()
+    server?.closeAllConnections()
+  })
+
+  it('answers a read across a connection cut under it, within its time', async () => {
+    let cuts = 0
+    const port = await remote((res, path) => {
+      if (path !== '/api/agent/api/one') return
+      cuts += 1
+      if (cuts <= 2) res.socket?.destroy()
+      else {
+        res.writeHead(200, { 'content-type': 'application/json' })
+        res.end('{"lines":[]}')
+      }
+    })
+    const link = linkTo(port)
+    link.open(REMOTE)
+    await until(link, 'the link up', () => link.held('vps')?.link.kind === 'live')
+    expect(await link.request('vps', '/api/agent/api/one')).toEqual({
+      status: 200,
+      body: { lines: [] },
+    })
+    expect(cuts).toBe(3)
+    // A change is not a read: asked once, and what is not known is not called a no.
+    cuts = 0
+    await expect(link.request('vps', '/api/agent/api/one', {})).rejects.toMatchObject({
+      sent: true,
+    })
+    expect(cuts).toBe(1)
+  })
+})

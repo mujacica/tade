@@ -80,7 +80,11 @@ export function linesOf() {
         }
       }
       const kept = new Set(rows.map((row) => row.id))
-      for (const id of held.keys()) if (id >= first && !kept.has(id)) held.delete(id)
+      // A line that waited is moved to the end as its turn begins, under an id of
+      // its new moment: its key is what says the one held is that same line.
+      const keys = new Set(rows.flatMap((row) => row.key ?? []))
+      for (const [id, row] of held)
+        if (!kept.has(id) && (id >= first || keys.has(row.key))) held.delete(id)
       for (const row of rows) held.set(row.id, row)
       settle()
       return true
@@ -131,7 +135,12 @@ export function partsIn(store, parts) {
     const rows = PLACES[part?.in]?.(store)
     if (rows === undefined || typeof part.id !== 'string') continue
     if (part.row !== undefined) {
-      if (!rows.has(part.id)) early(store).set(part.id, 0)
+      if (!rows.has(part.id)) {
+        early(store).set(part.id, 0)
+        // Its turn began: the same line, moved to the end under a new id.
+        const { key } = part.row
+        if (key !== undefined) for (const [id, row] of rows) if (row.key === key) rows.delete(id)
+      }
       rows.set(part.id, part.row)
       moved = true
       continue

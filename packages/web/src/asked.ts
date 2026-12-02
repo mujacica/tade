@@ -1,6 +1,14 @@
 import { z } from 'zod'
 import type { Did } from './acted.ts'
-import { type From, Moved, NotOffered, NotThere, type Outcome, TooMuch } from './acting.ts'
+import {
+  type From,
+  Moved,
+  NotOffered,
+  NotThere,
+  type Outcome,
+  OutOfScope,
+  TooMuch,
+} from './acting.ts'
 import { type Admitted, REVISIONS_BEHIND, type Standing } from './acts.ts'
 import { ASK_BOUND, FILE_ID, FILES_BOUND, type WebAsking } from './asking.ts'
 import { type Refusal, refuse } from './errors.ts'
@@ -293,6 +301,8 @@ export async function carryAsk(verb: string, body: unknown, ctx: Telling): Promi
     // too long. None of them is a retry.
     if (error instanceof Moved) return refused(ctx, saying, refuse('gone', { rev: error.rev }))
     if (error instanceof NotThere) return refused(ctx, saying, refuse('no_such'))
+    // A device that is not paired, or not any more: a no, and never Tade's own trouble.
+    if (error instanceof OutOfScope) return refused(ctx, saying, refuse('out_of_scope'))
     if (error instanceof NotOffered) return refused(ctx, saying, refuse('not_offered'))
     if (error instanceof TooMuch) return refused(ctx, saying, refuse('too_big'))
     return {

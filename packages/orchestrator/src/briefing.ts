@@ -67,7 +67,16 @@ export interface BriefingInput {
    * one machine's worth of lines without a word. Its times are its own clock's,
    * marked `~`. Its queued work is its own section's too: only it starts any.
    */
-  fleet?: readonly { name: string; events: readonly TadeEvent[] }[]
+  fleet?: readonly FleetFeed[]
+}
+
+/** One other machine's journal, as the copy kept here last had it. */
+export interface FleetFeed {
+  name: string
+  /** Its lines of the kinds its section reads, oldest first. */
+  events: readonly TadeEvent[]
+  /** When its newest line of any kind was written, where `events` leaves kinds out. */
+  lastAt?: number | null
 }
 
 /** Enough to recognise the thread, few enough that nobody skips the section. */
@@ -338,15 +347,16 @@ function fleetSections(input: BriefingInput, most: number): string[] {
     const shown = lines.slice(0, PER_MACHINE)
     const over = lines.length - shown.length
     const queued = queuedElsewhereSays(
-      fleetOfFeeds('', [{ name: feed.name, events }]),
+      fleetOfFeeds('', [{ name: feed.name, events, lastAt: feed.lastAt ?? null }]),
       input.now,
       (at) => there(at),
       QUEUED_PER_MACHINE,
     )
     const last = events.at(-1)
+    const lastAt = feed.lastAt ?? (last ? when(last.ts) : null)
     out.push(
       [
-        `On ${feed.name}, from the copy of its journal kept here (it last wrote something down ${last ? there(when(last.ts)) : 'never'}, by its own clock; its agents and queue are its own to run — tade_status with machine: ${feed.name} says how it stands now):`,
+        `On ${feed.name}, from the copy of its journal kept here (it last wrote something down ${lastAt === null ? 'never' : there(lastAt)}, by its own clock; its agents and queue are its own to run — tade_status with machine: ${feed.name} says how it stands now):`,
         ...(shown.length > 0 ? shown : ['- nothing about work in what it has written down']),
         ...leftOut(rest.left),
         ...(over > 0 ? [`- ${over} more on ${feed.name} not listed`] : []),

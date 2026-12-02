@@ -307,14 +307,7 @@ export function prompt(panel: PromptPanel, ctx: PanelContext): Drawn {
     )
     rows.push(row().space().text('Kept word for word.', skin.hint).build())
   }
-  rows.push(
-    panel.error
-      ? row()
-          .space()
-          .text(`▲ ${printable(panel.error)}`, skin.waiting)
-          .build()
-      : blank(inner),
-  )
+  rows.push(...saidRows(panel.error, inner, row, skin))
   const buttons = row()
   // Taking it back sits apart from saving it, at the other end of the row:
   // nothing can recover a note, so its press is never the one beside ⏎.
@@ -405,12 +398,7 @@ export function branches(panel: BranchPanel, ctx: PanelContext): Drawn {
         chosen: panel.following ? { from: panel.index, to: panel.index } : null,
       },
       foot: [
-        panel.error
-          ? new Row(inner, skin)
-              .space()
-              .text(`▲ ${printable(panel.error)}`, skin.waiting)
-              .build()
-          : blank(inner),
+        ...saidRows(panel.error, inner, () => new Row(inner, skin), skin),
         new Row(inner, skin, ctx.pointer)
           .space()
           .text(
@@ -467,12 +455,7 @@ export function confirm(panel: ConfirmPanel, ctx: PanelContext): Drawn {
     row().space().text(printable(panel.path), skin.you).build(),
     blank(inner),
     row().space().text('Back to the last commit — a new file is deleted.').build(),
-    panel.error
-      ? row()
-          .space()
-          .text(`▲ ${printable(panel.error)}`, skin.waiting)
-          .build()
-      : blank(inner),
+    ...saidRows(panel.error, inner, row, skin),
     row()
       .right((r) =>
         r
@@ -551,14 +534,7 @@ export function confirmRemove(panel: ConfirmRemovePanel, ctx: PanelContext): Dra
   }
   rows.push(blank(inner))
   rows.push(row().space().text('Deletes the worktree and branch; the conversation stays.').build())
-  rows.push(
-    panel.error
-      ? row()
-          .space()
-          .text(`▲ ${printable(panel.error)}`, skin.waiting)
-          .build()
-      : blank(inner),
-  )
+  rows.push(...saidRows(panel.error, inner, row, skin, panel.checking ?? null))
   rows.push(
     row()
       .right((r) =>
@@ -566,7 +542,13 @@ export function confirmRemove(panel: ConfirmRemovePanel, ctx: PanelContext): Dra
           .button('Keep it', { kind: 'control', id: 'keep' })
           .space()
           .button(
-            panel.busy ? 'Removing…' : unmerged ? 'Remove anyway' : 'Remove',
+            panel.checking
+              ? 'Checking…'
+              : panel.busy
+                ? 'Removing…'
+                : unmerged
+                  ? 'Remove anyway'
+                  : 'Remove',
             { kind: 'control', id: 'remove' },
             panel.busy ? 'off' : 'danger',
           )
@@ -630,14 +612,7 @@ export function closeDone(panel: CloseDonePanel, ctx: PanelContext): Drawn {
   rows.push(
     row().space().text('Each stops, with its worktree and branch; conversations stay.').build(),
   )
-  rows.push(
-    panel.error
-      ? row()
-          .space()
-          .text(`▲ ${printable(panel.error)}`, skin.waiting)
-          .build()
-      : blank(inner),
-  )
+  rows.push(...saidRows(panel.error, inner, row, skin))
   rows.push(
     row()
       .right((r) =>
@@ -656,4 +631,27 @@ export function closeDone(panel: CloseDonePanel, ctx: PanelContext): Drawn {
   return box(`Close ${count} finished agent${count === 1 ? '' : 's'}?`, rows, width, skin, {
     corner: 'esc',
   })
+}
+
+/**
+ * Why it did not happen, or what is being checked, over as many rows as it
+ * takes: a sentence cut at the edge of a box lost the half that said what to
+ * do. One empty row where there is nothing to say.
+ */
+function saidRows(
+  error: string | null,
+  inner: number,
+  row: () => Row,
+  skin: PanelContext['skin'],
+  checking: string | null = null,
+): ReturnType<Row['build']>[] {
+  const said = error ?? checking
+  if (said === null) return [blank(inner)]
+  const mark = error === null ? '· ' : '▲ '
+  return wrapTo(printable(said), inner - 4, 8).map((line, at) =>
+    row()
+      .space()
+      .text(`${at === 0 ? mark : '  '}${line}`, skin.waiting)
+      .build(),
+  )
 }

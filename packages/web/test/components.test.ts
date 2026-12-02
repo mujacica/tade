@@ -34,14 +34,11 @@ const DEFINED = new Set([...UI.matchAll(/^\.(ui-[a-z-]+)\s*\{/gm)].map((one) => 
 /**
  * Rules outside `ui.css` allowed to build a panel's ground and hairline.
  *
- * The first two are a state's wash over the panel ground — the status pill and the
+ * Both are a state's wash over the panel ground — the status pill and the
  * page-wide bars — whose border and background are rewritten per tone in the
  * rules after them, so the panel is where they start and not what they are.
- *
- * The full view's are on a page that does not load `ui.css` (`drawn.ts`):
- * without a ground of their own, the window shows through them.
  */
-const OWN_GROUND = ['.fresh', '.bar', '.fv-bar', '.fv-panel,\n.fv-toast,\n.fv-select']
+const OWN_GROUND = ['.fresh', '.bar']
 
 describe('the components', () => {
   it('are loaded right after the tokens, so a screen’s own rule always wins', () => {

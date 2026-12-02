@@ -23,6 +23,7 @@ import {
   type PointerReport,
   pastedText,
   pointerBytes,
+  type ResizeOptions,
   type WheelTurn,
   type WorkspaceCapabilities,
   type WorkspaceDriver,
@@ -32,6 +33,7 @@ import { attachLine, availableAs, OLDEST, windowName } from './attach.ts'
 import { exitStatus, lookAgain, serverPid, signalNumber } from './ended.ts'
 import { drawn, PANE_FORMAT, type Pane, pointingOf, readPane, scrollingOf } from './pane.ts'
 import { literal, OutputFolder, piping, quote, written } from './pipe.ts'
+import { Screens, type Size, sameSize, VIEWER_FORMAT, type Viewer, viewerFrom } from './screens.ts'
 import { makeSession, sessionExists } from './session.ts'
 
 // tmux is invoked with an argument array and no shell. The one place a shell
@@ -86,6 +88,10 @@ interface Lane {
   signal: number | null
   /** When its pane was first seen dead, while tmux had yet to say how. */
   deadAt: number | null
+  /** Every screen it is on, and which sets its size. */
+  screens: Screens
+  /** The size it was told, and from which, until it is seen to be it: never told twice for nothing. */
+  told: string | null
 }
 
 const DEFAULTS = {
@@ -175,8 +181,7 @@ export class TmuxDriver implements WorkspaceDriver {
       attachCommand:
         opts.attachCommand ??
         // By the window's id, which a retitled lane keeps and its name does not.
-        ((lane, how) =>
-          attachLine(this.opts.socket, this.opts.session, this.live(lane).window, how)),
+        ((lane, how) => attachLine(this.opts.socket, this.live(lane).window, how)),
       env: opts.env ?? process.env,
       cgroup: opts.cgroup ?? '/proc/self/cgroup',
       trouble: opts.trouble ?? (() => {}),
@@ -274,6 +279,8 @@ export class TmuxDriver implements WorkspaceDriver {
       exited: false,
       signal: null,
       deadAt: null,
+      screens: new Screens(),
+      told: null,
     }
     this.lanes.set(spec.id, lane)
 
@@ -378,13 +385,20 @@ export class TmuxDriver implements WorkspaceDriver {
     const pointing = pointingOf(pane)
     const { x, y, height } = pane
     if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(height) || height <= 0) {
-      return { lines: rows.length, cursor: { back: 0, column: 0 }, scrolling, pointing }
+      return {
+        lines: rows.length,
+        rows: lane.handle.rows,
+        cursor: { back: 0, column: 0 },
+        scrolling,
+        pointing,
+      }
     }
     // Where the visible screen starts in what was captured: everything above
     // it is scrollback, and the cursor's row is counted from there.
     const top = captured - height
     return {
       lines: rows.length,
+      rows: height,
       cursor: { back: rows.length - 1 - (top + y), column: x },
       scrolling,
       pointing,
@@ -460,16 +474,65 @@ export class TmuxDriver implements WorkspaceDriver {
     return readPane(await this.tmux(['display-message', '-p', '-t', lane.window, PANE_FORMAT]))
   }
 
-  async resize(id: LaneId, cols: number, rows: number): Promise<void> {
+  async resize(id: LaneId, cols: number, rows: number, options: ResizeOptions = {}): Promise<void> {
     const lane = this.live(id)
+    const size = { cols, rows }
+    // Whoever else is looking is asked for now rather than taken from the last
+    // poll: the first size a lane is told, after a Tade started again, comes
+    // before any poll has.
+    const out = await this.tmux([
+      'display-message',
+      '-p',
+      '-t',
+      lane.window,
+      ['size', '#{window_width}', '#{window_height}'].join(FIELD),
+      ';',
+      'list-clients',
+      '-F',
+      VIEWER_FORMAT,
+    ])
+    const [said = '', ...clients] = out.split('\n')
+    const [, width, height] = said.split(FIELD)
+    const actual = { cols: Number(width), rows: Number(height) }
+    lane.screens.drawnAt(size, options.used === true, Date.now())
+    const viewers = viewersIn(clients).filter((one) => one.window === lane.window)
+    const want = lane.screens.look(viewers, actual, Date.now())
+    await this.make(lane, want ?? size)
+  }
+
+  /** Make a lane's window this size. */
+  private async make(lane: Lane, size: Size): Promise<void> {
+    const { cols, rows } = size
     await this.tmux(['resize-window', '-t', lane.window, '-x', String(cols), '-y', String(rows)])
     lane.handle.cols = cols
     lane.handle.rows = rows
   }
 
+  /**
+   * The lane as a look found it, made the size the screens on it say. Told once
+   * for each size it is found at, so one that will not be made it is not asked
+   * forty times a second.
+   */
+  private async sized(lane: Lane, viewers: readonly Viewer[], actual: Size): Promise<void> {
+    const want = lane.screens.look(viewers, actual, Date.now())
+    if (want === null || sameSize(want, actual)) {
+      lane.told = null
+      lane.handle.cols = actual.cols
+      lane.handle.rows = actual.rows
+      return
+    }
+    const told = `${want.cols}x${want.rows} from ${actual.cols}x${actual.rows}`
+    if (lane.told === told) return
+    lane.told = told
+    await this.make(lane, want)
+  }
+
   async focus(id: LaneId): Promise<void> {
     const lane = this.live(id)
-    await this.tmux(['select-window', '-t', lane.window])
+    // In Tade's own session, by name. Told only the window, tmux picks any
+    // session that has it — and every attached terminal's does, so the terminal
+    // somebody was reading one agent in was moved to another.
+    await this.tmux(['select-window', '-t', `=${this.opts.session}:${lane.window}`])
   }
 
   async setTitle(id: LaneId, title: string): Promise<void> {
@@ -548,6 +611,8 @@ export class TmuxDriver implements WorkspaceDriver {
         exited: dead === '1',
         signal: null,
         deadAt: null,
+        screens: new Screens(),
+        told: null,
       })
       await this.tmux(piping(window, pipe)).catch(() => {})
       found.push({ ...handle })
@@ -610,6 +675,16 @@ export class TmuxDriver implements WorkspaceDriver {
   async detach(): Promise<void> {
     if (this.timer) clearInterval(this.timer)
     this.timer = null
+    // Closing is this window going: a lane it was setting the size of is the
+    // terminal's that is left.
+    for (const lane of this.lanes.values()) {
+      const left = lane.closed || lane.exited ? null : lane.screens.left()
+      if (left)
+        await this.make(lane, left).catch((err: unknown) => {
+          // Closing goes on: the lane keeps the size it was.
+          this.opts.trouble(err instanceof Error ? err : new Error(String(err)))
+        })
+    }
     for (const lane of this.lanes.values()) {
       lane.outputs.clear()
       lane.exits.clear()
@@ -666,7 +741,7 @@ export class TmuxDriver implements WorkspaceDriver {
     return Number.isFinite(pid) && pid > 0 ? pid : null
   }
 
-  /** One pass: hand out new output, then notice anything that has died. */
+  /** One pass: hand out new output, then notice anything that has died, or is the wrong size. */
   private async poll(): Promise<void> {
     if (this.polling) return
     this.polling = true
@@ -733,18 +808,30 @@ export class TmuxDriver implements WorkspaceDriver {
         '#{pane_dead_signal}',
         '#{pane_pipe}',
         '#{pid}',
+        '#{window_width}',
+        '#{window_height}',
       ].join(FIELD),
+      // In the same process, as everything here must be: who is looking.
+      ';',
+      'list-clients',
+      '-F',
+      VIEWER_FORMAT,
     ]).catch(() => '')
+    const listed = rows.split('\n')
+    const viewers = viewersIn(listed)
+    const sizes = new Map<string, Size>()
 
     const dead = new Map<
       string,
       { told: boolean; code: number | null; signal: number | null; piped: boolean }
     >()
     let server: number | null = null
-    for (const row of rows.split('\n')) {
-      const [window, isDead, status = '', signal = '', piped = '', pid = ''] = row.split(FIELD)
-      if (!window) continue
+    for (const row of listed) {
+      const fields = row.split(FIELD)
+      const [window, isDead, status = '', signal = '', piped = '', pid = ''] = fields
+      if (!window?.startsWith('@')) continue
       server ??= serverPid(pid)
+      sizes.set(window, { cols: Number(fields[6]), rows: Number(fields[7]) })
       if (isDead !== '1') continue
       // One of the two is how tmux says it: a command that exited has a
       // status and no signal, one that was killed has a signal and no status,
@@ -791,6 +878,18 @@ export class TmuxDriver implements WorkspaceDriver {
       for (const listener of lane.exits) safely(() => listener(event))
     }
     if (unsaid && server !== null) lookAgain(server)
+
+    for (const lane of live) {
+      const actual = sizes.get(lane.window)
+      if (!actual || lane.closed || lane.exited) continue
+      // Let go of while this look was on its way: its size is settled (`detach`).
+      if (this.timer === null) return
+      const looking = viewers.filter((one) => one.window === lane.window)
+      // One closed as it was told is no trouble, and no lane stops the rest.
+      await this.sized(lane, looking, actual).catch((err: unknown) => {
+        if (!lane.closed) this.opts.trouble(err instanceof Error ? err : new Error(String(err)))
+      })
+    }
   }
 
   /** Read a lane's output file between two offsets. Missing is not an error. */
@@ -833,6 +932,11 @@ export class TmuxDriver implements WorkspaceDriver {
     if (lane.closed) throw new LaneClosedError(id)
     return lane
   }
+}
+
+/** The terminals among the rows tmux printed. */
+function viewersIn(rows: readonly string[]): Viewer[] {
+  return rows.flatMap((row) => viewerFrom(row) ?? [])
 }
 
 /** tmux window names cannot hold everything a lane id can. */

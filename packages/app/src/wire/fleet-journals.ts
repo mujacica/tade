@@ -1,5 +1,5 @@
 import { type FleetEvent, summariseWork } from '@tade/core'
-import { readFeeds } from '@tade/workbench/feeds'
+import { CopyLines } from '@tade/workbench/copy-lines'
 import { happeningThere } from '../happening.ts'
 
 // The other machines' journals, as the copies under this home have them, for
@@ -7,7 +7,8 @@ import { happeningThere } from '../happening.ts'
 // machine's own journal is folded into its rows: a finished task on the hub is
 // found by its name from the Mac, labelled with the machine it is on.
 //
-// **Read in the background, and never waited for.** At most every `EVERY_MS`,
+// **Read in the background, and never waited for** — whole the first time, and
+// then only what each copy grew by (`CopyLines`). At most every `EVERY_MS`,
 // when search asks; what was read last answers meanwhile, and what could not
 // be read is said once and the last answer kept — a look that could not read
 // a copy is not a copy with nothing in it.
@@ -17,6 +18,9 @@ const EVERY_MS = 60_000
 
 /** How many of a machine's tasks its project rows carry, newest first. */
 const TASKS_PER_PROJECT = 12
+
+/** Kinds no row is searched by: most of a busy machine's journal, by lines and by bytes. */
+const UNASKED: ReadonlySet<string> = new Set(['usage', 'schedule_fired', 'plan_said'])
 
 /** A copy's lines, by the id of the machine it came from. */
 type Held = Map<string, readonly FleetEvent[]>
@@ -37,10 +41,12 @@ export class FleetJournals {
   private held: Held = new Map()
   private at = Number.NEGATIVE_INFINITY
   private reading = false
+  private readonly lines: CopyLines
   private troubled: string | null = null
 
   constructor(deps: FleetJournalsDeps) {
     this.deps = deps
+    this.lines = new CopyLines(deps.home, (type) => !UNASKED.has(type))
   }
 
   /** Read the copies again where the last reading is old. Returns at once. */
@@ -49,7 +55,8 @@ export class FleetJournals {
     if (this.reading || now - this.at < EVERY_MS) return
     this.reading = true
     this.at = now
-    void readFeeds(this.deps.home)
+    void this.lines
+      .all()
       .then((feeds) => {
         this.held = new Map(feeds.map((feed) => [feed.machine, feed.events]))
         this.troubled = null

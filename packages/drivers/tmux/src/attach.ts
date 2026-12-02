@@ -1,29 +1,39 @@
 import { compareVersions, parseVersion } from '@tade/core'
 import type { AttachOptions, Availability } from '@tade/drivers-core'
 import { quote } from './pipe.ts'
+import { ROOM } from './screens.ts'
 
 // What a terminal somewhere else runs to be shown one lane: a session of its
-// own, grouped with the one every lane is a window of.
+// own, with that lane's window linked into it and no other.
 //
 // **Not `tmux attach`.** A session has one current window for every client on
 // it, so a second terminal attached to another lane moved the first one there
-// too: two agents opened at once were the same agent twice. A session made
-// with `new-session -t` shares the windows and keeps a current window of its
-// own (the conformance suite opens two at once to hold this).
+// too: two agents opened at once were the same agent twice (the conformance
+// suite opens two at once to hold this).
 //
-// **It goes to the lane's window by its id** (`:@3`, the `@3` in the session
-// just made), never by a name. A window's name is whatever `setTitle` last
-// made it, and a lane retitled was not found by the name it opened with — or
-// was found by its first letters in another lane's — and the terminal was
-// left on the session's current window: another agent. A bare `@3` would let
-// tmux pick any session that has it.
+// **No other window, so there is nowhere to move to.** A session grouped with
+// the one every lane is in (`new-session -t`) has every lane: when its own was
+// closed the terminal did not end, it was moved to another window, which took
+// the person's next key. With one window the session goes when the lane does,
+// and the terminal with it (`detach-on-destroy`, set here because a person's
+// own `tmux.conf` may have turned it off).
+//
+// **The window it is made with is gone in the same breath**: `link-window -k`
+// puts the lane's in its place. Where the lane went before the line was run
+// there is none to link, and that window ends by itself a second later, the
+// session and the terminal with it. Nothing shows another lane meanwhile.
+//
+// **The lane's window is named by its id** (`@3`), never by a name. A window's
+// name is whatever `setTitle` last made it, and a lane retitled was not found
+// by the name it opened with, or was found by its first letters in another's.
 //
 // **It goes when its terminal does**, by a `client-detached` hook on it, so
 // nothing is left for `adopt` or a person to find. **Never by
 // `destroy-unattached`**, which is what the option is for and which ends the
 // whole tmux server — every agent on it — in three runs of eight on 3.4, the
 // tmux Ubuntu 24.04 ships (built in a container and measured). The hook ended
-// none in ninety rounds of three clients hung up or killed, 3.4 and 3.3a.
+// none in ninety rounds of three clients hung up or killed, 3.4 and 3.3a. It
+// ends its session only where nobody is on it any more.
 //
 // **The lane takes the size of the terminal looking at it**, set as a size —
 // `resize-window -x -y` at attach and from a `client-resized` hook — because a
@@ -32,6 +42,9 @@ import { quote } from './pipe.ts'
 // Never by `window-size latest` or `resize-window -A`, which make the window
 // follow its clients and, with the session ending under them, crash 3.4 the
 // same way. The size stays the window's own (`manual`), as `resize` leaves it.
+// That is a terminal attached and a terminal resized, with no Tade there. Which
+// of several screens sets it, and putting back what something else made it, is
+// the driver's on its poll (`screens.ts`).
 //
 // **Embedded, it brings nothing of tmux's own**: no status line, no prefix
 // key (every key is the agent's; the window it is drawn in is how you leave),
@@ -43,23 +56,20 @@ import { quote } from './pipe.ts'
 // login shell is when `ssh` hands it over.
 
 /** The lane's size made the terminal's, as tmux runs it once its client is attached. */
-const FITTED = 'resize-window -x #{client_width} -y #{client_height}'
+const FITTED = `resize-window -x #{client_width} -y ${ROOM}`
 
-/** The line for the lane in `window` (`@3`), on the server `socket`, whose lanes are windows of `session`. */
-export function attachLine(
-  socket: string,
-  session: string,
-  window: string,
-  options: AttachOptions = {},
-): string {
+/** What the session's first window runs: gone at once where the lane is there, and soon where it is not. */
+const STANDING_IN = 'sleep 1'
+
+/** The line for the lane in `window` (`@3`), on the server `socket`. */
+export function attachLine(socket: string, window: string, options: AttachOptions = {}): string {
   const then = (...words: string[]) => [';', ...words]
   return quote([
     'tmux',
     '-L',
     socket,
     'new-session',
-    '-t',
-    session,
+    STANDING_IN,
     ...(options.embedded
       ? [
           ...then('set-option', 'status', 'off'),
@@ -67,9 +77,11 @@ export function attachLine(
           ...then('set-option', 'mouse', 'on'),
         ]
       : []),
-    ...then('set-hook', 'client-detached', 'kill-session'),
+    ...then('set-option', 'detach-on-destroy', 'on'),
+    ...then('set-option', '-w', 'remain-on-exit', 'off'),
+    ...then('set-hook', 'client-detached', "if-shell -F '#{session_attached}' '' kill-session"),
     ...then('set-hook', 'client-resized', `run-shell -C '${FITTED}'`),
-    ...then('select-window', '-t', `:${window}`),
+    ...then('link-window', '-k', '-s', window, '-t', ':^'),
     ...then('run-shell', '-C', FITTED),
   ])
 }

@@ -361,6 +361,7 @@ export function chatRows(lines: readonly ChatIn[], known: readonly string[] = []
             picture: one.picture,
           })),
         }),
+    ...(line.waits === true ? { waits: true } : {}),
   }))
 }
 

@@ -2,7 +2,7 @@ import { spawn as openPty } from '@lydell/node-pty'
 import type { LaneId } from '@tade/core'
 import { expect, it } from 'vitest'
 import type { AttachOptions, LaneSpec, WorkspaceDriver } from './port.ts'
-import { until } from './waiting.ts'
+import { kill, until } from './waiting.ts'
 
 // What the suite asks of `attachCommand`: the escape hatch that makes the rest
 // safe to rely on — whatever else is broken, a human can still see the lane —
@@ -17,13 +17,15 @@ export interface Attaching {
   driver(): WorkspaceDriver
   spec(): LaneSpec
   waitFor(id: LaneId, text: string): Promise<unknown>
+  /** A second driver onto the same lanes: Tade started again. */
+  reopen(): WorkspaceDriver | Promise<WorkspaceDriver>
 }
 
 const utf8 = new TextEncoder()
 const line = (s: string) => utf8.encode(`${s}\n`)
 
 /** A terminal of its own running `command`, and everything it has shown so far. */
-function terminal(command: string, cols = 80, rows = 24) {
+export function terminal(command: string, cols = 80, rows = 24) {
   const seen: string[] = []
   const term = openPty('/bin/sh', ['-c', command], {
     name: 'xterm-256color',
@@ -165,6 +167,297 @@ export function testAttaching(at: Attaching): void {
       await at.waitFor(s.id, 'got:typed')
     } finally {
       pane.term.kill()
+    }
+  })
+
+  // A lane with several screens on it is the size of the one a person last
+  // used, and the next one's when that one goes. What sized it wrong was a
+  // Tade nobody sits at: started again behind a terminal already attached, it
+  // told the agent its own made-up size, the terminal never changed size, and
+  // the agent stayed a small box in the corner of somebody's pane.
+  const apart = { timeout: 15_000 }
+
+  /** The size the lane's program says it is drawing for, as it last said. */
+  const sizeOf = async (id: LaneId) =>
+    [...(await at.driver().capture(id, { lines: 200 })).matchAll(/(?:size|ready) (\d+x\d+)/g)].at(
+      -1,
+    )?.[1]
+  const becomes = (id: LaneId, size: string) =>
+    until(async () => (await sizeOf(id)) === size, apart)
+
+  /** A size that must not move, asked again after every one of `looks` answers from the lane. */
+  const stays = async (id: LaneId, size: string, looks = 10) => {
+    for (let n = 0; n < looks; n++) {
+      await at.driver().write(id, line(`look${n}`))
+      await at.waitFor(id, `got:look${n}`)
+      expect(await sizeOf(id)).toBe(size)
+    }
+  }
+
+  const opened = async () => {
+    const s = at.spec()
+    await at.driver().open(s)
+    await at.waitFor(s.id, 'ready')
+    return s.id
+  }
+  const pane = (id: LaneId, cols: number, rows: number) =>
+    terminal(attach(id, { embedded: true }), cols, rows)
+
+  it('a lane stays the size of the terminal showing it, whatever size its Tade draws it at', async () => {
+    if (!at.driver().capabilities.remoteAttach) return
+    const id = await opened()
+    const far = pane(id, 110, 31)
+    try {
+      await becomes(id, '110x31')
+      await at.driver().resize(id, 90, 20)
+      await stays(id, '110x31')
+      expect(await at.driver().get(id)).toMatchObject({ cols: 110, rows: 31 })
+      // Its real height, which is how far up its program can still rewrite.
+      expect((await at.driver().screen(id)).rows).toBe(31)
+    } finally {
+      far.term.kill()
+    }
+    // Nobody else looking: the size its Tade draws it at comes back.
+    await becomes(id, '90x20')
+  })
+
+  it('a Tade started again leaves a lane the size of the terminal showing it', async () => {
+    if (!at.driver().capabilities.remoteAttach || !at.driver().capabilities.adopt) return
+    const id = await opened()
+    const far = pane(id, 110, 31)
+    const next = await at.reopen()
+    try {
+      await becomes(id, '110x31')
+      await at.driver().detach()
+      expect((await next.adopt({})).map((one) => one.id)).toContain(id)
+      // Every lane is sized as the window is laid out, and again as it changes.
+      await next.resize(id, 90, 20)
+      await next.resize(id, 91, 21)
+      const size = async () =>
+        [...(await next.capture(id, { lines: 200 })).matchAll(/(?:size|ready) (\d+x\d+)/g)].at(
+          -1,
+        )?.[1]
+      for (let n = 0; n < 10; n++) {
+        await next.write(id, line(`again${n}`))
+        await until(async () => (await next.capture(id, { lines: 50 })).includes(`got:again${n}`))
+        expect(await size()).toBe('110x31')
+      }
+      far.term.kill()
+      await until(async () => (await size()) === '91x21', apart)
+    } finally {
+      far.term.kill()
+      await next.shutdown()
+    }
+  })
+
+  it('a lane follows the terminal showing it as that grows and shrinks', async () => {
+    if (!at.driver().capabilities.remoteAttach) return
+    const id = await opened()
+    await at.driver().resize(id, 90, 20)
+    const far = pane(id, 110, 31)
+    try {
+      await becomes(id, '110x31')
+      far.term.resize(70, 18)
+      await becomes(id, '70x18')
+      await stays(id, '70x18', 4)
+      far.term.resize(140, 45)
+      await becomes(id, '140x45')
+      await stays(id, '140x45', 4)
+    } finally {
+      far.term.kill()
+    }
+  })
+
+  it('of two terminals on one lane the last used sets its size, and the other’s comes back when it goes', async () => {
+    if (!at.driver().capabilities.remoteAttach) return
+    const id = await opened()
+    await at.driver().resize(id, 90, 20)
+    const a = pane(id, 110, 31)
+    await becomes(id, '110x31')
+    const b = pane(id, 70, 18)
+    try {
+      // Opened last is used last.
+      await becomes(id, '70x18')
+      // When it was used is only told to the second, so typed until it counts.
+      await until(
+        async () => {
+          a.term.write('a\r')
+          return (await sizeOf(id)) === '110x31'
+        },
+        { ...apart, interval: 200 },
+      )
+      await until(
+        async () => {
+          b.term.write('b\r')
+          return (await sizeOf(id)) === '70x18'
+        },
+        { ...apart, interval: 200 },
+      )
+      await stays(id, '70x18', 4)
+      b.term.kill()
+      await becomes(id, '110x31')
+      await stays(id, '110x31', 4)
+      a.term.kill()
+      await becomes(id, '90x20')
+    } finally {
+      a.term.kill()
+      b.term.kill()
+    }
+  })
+
+  it('a lane a person uses in its own window is that window’s size, until the terminal is used', async () => {
+    if (!at.driver().capabilities.remoteAttach) return
+    const id = await opened()
+    const far = pane(id, 110, 31)
+    try {
+      await becomes(id, '110x31')
+      await at.driver().resize(id, 90, 20)
+      await stays(id, '110x31', 4)
+      await at.driver().resize(id, 90, 20, { used: true })
+      await becomes(id, '90x20')
+      await stays(id, '90x20', 4)
+      // The window grew while it was the one used: that is its size.
+      await at.driver().resize(id, 95, 25)
+      await becomes(id, '95x25')
+      await until(
+        async () => {
+          far.term.write('far\r')
+          return (await sizeOf(id)) === '110x31'
+        },
+        { ...apart, interval: 200 },
+      )
+      // Used again, and then its Tade closes: the terminal is who is left.
+      await at.driver().resize(id, 95, 25, { used: true })
+      await becomes(id, '95x25')
+      if (!at.driver().capabilities.detach) return
+      await at.driver().detach()
+      const next = await at.reopen()
+      await next.adopt({})
+      await until(
+        async () =>
+          [...(await next.capture(id, { lines: 200 })).matchAll(/(?:size|ready) (\d+x\d+)/g)].at(
+            -1,
+          )?.[1] === '110x31',
+        apart,
+      )
+      await next.shutdown()
+    } finally {
+      far.term.kill()
+    }
+  })
+
+  it('a lane nobody ever looked at fills the first terminal that does', async () => {
+    if (!at.driver().capabilities.remoteAttach) return
+    const id = await opened()
+    const far = pane(id, 133, 44)
+    try {
+      await becomes(id, '133x44')
+      await stays(id, '133x44', 4)
+    } finally {
+      far.term.kill()
+    }
+  })
+
+  it('bringing another lane to the front moves no terminal off its own, nor either lane’s size', async () => {
+    if (!at.driver().capabilities.remoteAttach || !at.driver().capabilities.focus) return
+    const one = await opened()
+    const two = await opened()
+    const far = pane(one, 110, 31)
+    try {
+      await becomes(one, '110x31')
+      await at.driver().resize(two, 90, 20)
+      await at.driver().focus(two)
+      await at.driver().focus(one)
+      await at.driver().focus(two)
+      await at.driver().write(two, line('other'))
+      await at.waitFor(two, 'got:other')
+      await stays(one, '110x31', 4)
+      expect(far.shown()).not.toContain('got:other')
+      expect(await sizeOf(two)).toBe('90x20')
+    } finally {
+      far.term.kill()
+    }
+  })
+
+  // A terminal is on one agent and never on another: a person's next key would
+  // be typed to an agent they are not looking at, or to nobody.
+  it('a lane closed ends the terminals on it, however long they were there, and no other', async () => {
+    if (!at.driver().capabilities.remoteAttach) return
+    const one = await opened()
+    const two = await opened()
+    if (at.driver().capabilities.focus) await at.driver().focus(two)
+    const mine = [pane(one, 110, 31), terminal(attach(one), 100, 30)]
+    const other = pane(two, 90, 20)
+    let left = mine.length
+    let others = 0
+    for (const each of mine) each.term.onExit(() => left--)
+    other.term.onExit(() => others++)
+    try {
+      for (const each of mine) await until(() => each.shown().includes('ready'), apart)
+      await becomes(two, '90x20')
+      await at.driver().close(one)
+      await until(() => left === 0, apart)
+      // The one on another lane is still there, and still that lane's.
+      other.term.write('still\r')
+      await at.waitFor(two, 'got:still')
+      expect(others).toBe(0)
+      expect(await at.driver().get(two)).toMatchObject({ alive: true, cols: 90, rows: 20 })
+    } finally {
+      for (const each of [...mine, other]) each.term.kill()
+    }
+  })
+
+  it.each(['killed', 'ended by itself'])(
+    'a lane whose program was %s takes its terminal to no other lane, and ends it when closed',
+    async (how) => {
+      if (!at.driver().capabilities.remoteAttach) return
+      const one = await opened()
+      const two = await opened()
+      if (at.driver().capabilities.focus) await at.driver().focus(two)
+      const mine = pane(one, 110, 31)
+      let ended = false
+      mine.term.onExit(() => {
+        ended = true
+      })
+      try {
+        await becomes(one, '110x31')
+        const { pid } = (await at.driver().get(one)) ?? {}
+        if (how === 'killed') kill(pid ?? 0)
+        else await at.driver().write(one, line('exit'))
+        await until(async () => (await at.driver().get(one))?.alive === false, apart)
+        if (!ended) mine.term.write('astray\r')
+        await at.driver().write(two, line('after'))
+        await at.waitFor(two, 'got:after')
+        expect(await at.driver().capture(two, { lines: 50 })).not.toContain('astray')
+        await at.driver().close(one)
+        await until(() => ended, apart)
+        expect(await at.driver().capture(two, { lines: 50 })).not.toContain('astray')
+      } finally {
+        mine.term.kill()
+      }
+    },
+  )
+
+  it('a terminal asked for on a lane that has gone by then ends, and shows no other lane', async () => {
+    if (!at.driver().capabilities.remoteAttach) return
+    const one = await opened()
+    const two = await opened()
+    if (at.driver().capabilities.focus) await at.driver().focus(two)
+    const command = attach(one, { embedded: true })
+    await at.driver().close(one)
+    const late = terminal(command, 90, 20)
+    let ended = false
+    late.term.onExit(() => {
+      ended = true
+    })
+    try {
+      await at.driver().write(two, line('theirs'))
+      await at.waitFor(two, 'got:theirs')
+      await until(() => ended, apart)
+      expect(late.shown()).not.toContain('got:theirs')
+      expect(await at.driver().get(two)).toMatchObject({ alive: true })
+    } finally {
+      late.term.kill()
     }
   })
 }

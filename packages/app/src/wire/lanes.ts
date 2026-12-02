@@ -63,6 +63,7 @@ function same(a: LaneView | null, b: LaneView | null): boolean {
   if (!a || !b) return a === b
   return (
     a.lines === b.lines &&
+    a.rows === b.rows &&
     a.cursor.back === b.cursor.back &&
     a.cursor.column === b.cursor.column &&
     a.scrolling === b.scrolling &&

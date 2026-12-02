@@ -78,6 +78,7 @@ import {
 import type { FleetFeeds, FleetSync } from './feeds.ts'
 import { checkoutAt } from './fleet-checkout.ts'
 import type { CheckoutHere } from './fleet-reload.ts'
+import type { Tellable } from './handed.ts'
 import type { InventoryThere } from './inventory.ts'
 import { type Mirrors, mirrorsFor } from './mirrors.ts'
 import { Moves, type MoveTools } from './moves.ts'
@@ -951,6 +952,7 @@ export class Remotes implements Subject {
    * twice.
    */
   async stop(): Promise<void> {
+    this.talks?.closing()
     if (!this.stopped) await Promise.all([...this.links.values()].map((link) => link.goodbye()))
     this.stopped = true
     await Promise.all([...this.links.values()].map((link) => link.shutdown()))
@@ -1109,6 +1111,9 @@ export class Remotes implements Subject {
 function linkSaid(held: Held | null): string {
   if (held === null) return 'not linked'
   const link = held.link
+  if (link.kind === 'live' && held.busy !== null) {
+    return `◌ linked · its Tade is too busy to answer, as of ${clockOf(held.busy)}`
+  }
   if (link.kind === 'live') return '● linked'
   if (link.kind === 'down') return `○ down · ${printable(link.said)}`
   if (link.kind === 'ended') return `○ signed out there · ${printable(link.said)}`
@@ -1158,6 +1163,8 @@ export function remotesFor(
     oneWith?: () => string | null
     /** The hub whose turns are this conversation's, link up or not: its tab folds into the strip (`sharesWith`). */
     sharesWith?: () => string | null
+    /** This machine's orchestrator, told what another's answered to something passed on. */
+    orchestrator?: () => Tellable
     /** Another machine's own tool calls, through its gate (`acts.ts`): what a press on a schedule there is. */
     acts?: () => Pick<MachineActs, 'pressed'>
     /** This machine's own projection, told every machine it links to so a page there draws it. */
@@ -1265,6 +1272,7 @@ export function remotesFor(
           ...reachingOf(remotes),
           oneWith: subjects.oneWith,
           sharesWith: subjects.sharesWith,
+          ...(subjects.orchestrator && { orchestrator: subjects.orchestrator }),
         }),
     )
     .withNotes((remotes) =>

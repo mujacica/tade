@@ -31,11 +31,17 @@ import {
 export type { LeaseAnswer, MachineNamed } from '@tade/core'
 export { LEASE_MS, RENEW_MS } from '@tade/core'
 
-import { appendixFor, type ConversationFormat, mergeConversations } from './conversation.ts'
+import {
+  type ConversationEntry,
+  type ConversationFormat,
+  clashSays,
+  mergeOwn,
+} from './conversation.ts'
 import {
   appendLines,
   CONVERSATION_CHAIN_START,
-  ConversationRecord,
+  type ConversationRecord,
+  ConversationRecords,
   writeLines,
 } from './conversation-file.ts'
 import { ifMissing } from './sessions.ts'
@@ -61,9 +67,14 @@ import { ifMissing } from './sessions.ts'
 // record, and only at a turn boundary: a copy that holds everything this
 // record does and more is *adopted* — its extra entries appended in its order,
 // no marker — and a copy and a record that each hold entries the other lacks
-// are a fork, *merged* (`mergeConversations`), which only ever happens with
+// are a fork, *merged* (`mergeOwn`), which only ever happens with
 // the turn lease held, so two machines never merge one fork twice. A line of a
 // shape nobody knows stops it, said in words, and both stay as they are.
+//
+// **Neither record is ever read whole to settle one.** Which entries only one
+// side holds is counted as entries arrive (`Pairing`), and only those lines
+// are read back from disk. Reading both records to merge one turn took 3 GB
+// and froze the window 15 s on the conversation of 600 MB this was found on.
 //
 // **The files beside a record travel with it** (`ConversationFormat.besideOf`,
 // Claude Code's large tool results): an entry names one by its name there,
@@ -194,11 +205,80 @@ export interface SharedConversationOptions {
    * One of its own under `home` where none is handed over.
    */
   room?: PeerRoom
+  /**
+   * The records already read in this process, so an orchestrator started again
+   * does not read a conversation of hundreds of megabytes again. Its own
+   * where none is handed over.
+   */
+  records?: ConversationRecords
+}
+
+/** How much of what a copy adds is taken into the record at a time, in bytes of lines. */
+const ADOPT_BYTES = 1024 * 1024
+
+/**
+ * Two records paired by id: what only one of them holds, kept up as each
+ * grows, so asking costs what arrived since it was last asked.
+ */
+class Pairing {
+  private readonly a: ConversationRecord
+  private readonly b: ConversationRecord
+  private atA = 0
+  private atB = 0
+  private begunA = 0
+  private begunB = 0
+  /** Ids only the first holds, and only the second, each in its record's order. */
+  onlyA = new Set<string>()
+  onlyB = new Set<string>()
+  /** An id the two hold different entries under, where there is one. */
+  clash: string | null = null
+
+  constructor(a: ConversationRecord, b: ConversationRecord) {
+    this.a = a
+    this.b = b
+  }
+
+  /** Counted up to what both hold now. */
+  async look(): Promise<void> {
+    if (this.begunA !== this.a.begun || this.begunB !== this.b.begun) {
+      this.begunA = this.a.begun
+      this.begunB = this.b.begun
+      this.atA = 0
+      this.atB = 0
+      this.onlyA = new Set()
+      this.onlyB = new Set()
+      this.clash = null
+    }
+    this.atA = await this.pair(this.a, this.atA, this.b, this.onlyA, this.onlyB)
+    this.atB = await this.pair(this.b, this.atB, this.a, this.onlyB, this.onlyA)
+  }
+
+  private async pair(
+    from: ConversationRecord,
+    at: number,
+    with_: ConversationRecord,
+    onlyFrom: Set<string>,
+    onlyWith: Set<string>,
+  ): Promise<number> {
+    for (let place = at; ; place++) {
+      const entry = from.entryAt(place)
+      if (!entry) return place
+      const there = with_.digestOf(entry.id)
+      if (there === null) onlyFrom.add(entry.id)
+      else {
+        onlyWith.delete(entry.id)
+        if (there !== entry.digest) this.clash ??= entry.id
+      }
+      if (place % 10_000 === 9_999) await new Promise((resolve) => setImmediate(resolve))
+    }
+  }
 }
 
 interface Copy {
   name: string
   record: ConversationRecord
+  /** This machine's record paired with it. */
+  pairing: Pairing
   /** A line given in pieces, held until its last. */
   piece: string
   /** Where the files its entries name are kept (`conversationFilesPath`). */
@@ -271,6 +351,7 @@ export class SharedConversation {
   private readonly warned = new Set<string>()
   /** How much more of what other machines give fits here. */
   private readonly room: PeerRoom
+  private readonly records: ConversationRecords
   /**
    * The end of what changes the copies, so each change starts after the last
    * has finished (`serially`). Requests from one machine overlap — a turn's
@@ -293,7 +374,8 @@ export class SharedConversation {
     this.room = opts.room ?? new PeerRoom(opts.home)
     this.me = opts.me
     this.harness = opts.harness
-    this.own = new ConversationRecord(opts.record, opts.format)
+    this.records = opts.records ?? new ConversationRecords()
+    this.own = this.records.own(opts.record, opts.format)
     this.beside = opts.format.besideOf?.(opts.record) ?? null
   }
 
@@ -312,13 +394,14 @@ export class SharedConversation {
   private async copyOf(machine: MachineNamed): Promise<Copy> {
     let copy = this.copies.get(machine.id)
     if (!copy) {
-      const record = new ConversationRecord(
+      const record = this.records.copy(
         conversationCopyPath(this.opts.home, machine.id),
         this.opts.format,
       )
       copy = {
         name: machine.name,
         record,
+        pairing: new Pairing(this.own, record),
         piece: '',
         dir: conversationFilesPath(this.opts.home, machine.id),
         have: new Set(),
@@ -900,36 +983,75 @@ export class SharedConversation {
         refused: `a line of a shape Tade does not know is in the conversation (${strange}), so what ${copy.name} said is not taken in: it does not guess at it`,
       }
     }
-    const own = this.own.ids
-    const theirs = copy.record.ids
-    let onlyTheirs = 0
-    for (const id of theirs) if (!own.has(id)) onlyTheirs++
-    if (onlyTheirs === 0) return { from: copy.name, took: 0 }
-    let onlyOwn = 0
-    for (const id of own) if (!theirs.has(id)) onlyOwn++
-    if (onlyOwn === 0) {
-      const lines = await copy.record.only((id) => !own.has(id))
-      const said = this.saidIn(copy, lines)
-      await this.opts.take(lines, lastOnPath(this.opts.format, lines))
-      return { from: copy.name, took: lines.length, merged: null, said }
-    }
+    const pairing = copy.pairing
+    await pairing.look()
+    if (pairing.onlyB.size === 0) return { from: copy.name, took: 0 }
+    if (pairing.onlyA.size === 0) return this.adopt(copy)
     if (!merging) return { from: copy.name, took: 0 }
-    const local = await this.own.all()
-    const merged = mergeConversations(
+    if (pairing.clash !== null) {
+      return {
+        from: copy.name,
+        took: 0,
+        refused: clashSays(this.me.name, copy.name, pairing.clash),
+      }
+    }
+    const mine = await this.entriesOf(this.own, pairing.onlyA)
+    const theirs = await this.entriesOf(copy.record, pairing.onlyB)
+    const merged = mergeOwn(
       this.opts.format,
-      { name: this.me.name, lines: local },
-      { name: copy.name, lines: await copy.record.all() },
+      { name: this.me.name, own: mine },
+      { name: copy.name, own: theirs },
+      (id) => this.own.has(id) || copy.record.has(id),
     )
     if (!merged.ok) return { from: copy.name, took: 0, refused: merged.why }
-    const appendix = appendixFor(this.opts.format, local, merged.lines)
+    const appendix = [...theirs.map((entry) => entry.text), ...merged.added]
     const said = this.saidIn(copy, appendix)
-    await this.opts.take(appendix, merged.fork?.leaf ?? lastOnPath(this.opts.format, appendix))
+    await this.opts.take(appendix, merged.fork.leaf)
     return {
       from: copy.name,
       took: appendix.length,
-      merged: merged.fork ? { trunk: merged.fork.trunk, other: merged.fork.other } : null,
+      merged: { trunk: merged.fork.trunk, other: merged.fork.other },
       said,
     }
+  }
+
+  /**
+   * A copy that holds all of this record and more: what it adds, appended in
+   * its order, a piece at a time — the first time two machines meet, it is
+   * the whole conversation. Stopped partway, what was not taken yet is taken
+   * the next time.
+   */
+  private async adopt(copy: Copy): Promise<Settled> {
+    const said = new Map<string, string>()
+    const wanted = new Set(copy.pairing.onlyB)
+    let took = 0
+    while (wanted.size > 0) {
+      const { ids, lines } = await copy.record.only(wanted, ADOPT_BYTES)
+      if (lines.length === 0) break
+      for (const one of this.saidIn(copy, lines)) said.set(one.at, one.on)
+      await this.opts.take(lines, lastOnPath(this.opts.format, lines))
+      took += lines.length
+      for (const id of ids) wanted.delete(id)
+    }
+    return {
+      from: copy.name,
+      took,
+      merged: null,
+      said: [...said].map(([at, on]) => ({ at, on })),
+    }
+  }
+
+  /** A record's entries of these ids, read back, in its order. */
+  private async entriesOf(
+    record: ConversationRecord,
+    ids: ReadonlySet<string>,
+  ): Promise<ConversationEntry[]> {
+    const out: ConversationEntry[] = []
+    for (const line of (await record.only(ids)).lines) {
+      const read = this.opts.format.read(line)
+      if (read.kind === 'entry') out.push(read)
+    }
+    return out
   }
 
   /**

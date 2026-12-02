@@ -446,6 +446,7 @@ function viewOf(term: XTerm, last = lastWritten(term.buffer.active, term.rows)):
   const buffer = term.buffer.active
   return {
     lines: last + 1,
+    rows: term.rows,
     cursor: { back: last - (buffer.baseY + buffer.cursorY), column: buffer.cursorX },
     scrolling: scrollingOf(buffer.type, term.modes.mouseTrackingMode),
     pointing: pointingOf(term.modes.mouseTrackingMode),

@@ -1,13 +1,14 @@
+import { LinkError } from '@tade/remotes-core'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { type Machine, NO_DETAIL, type RemoteLine, type RemoteTalk } from '../../src/machines.ts'
 import { initialState } from '../../src/model.ts'
 import type { Wiring } from '../../src/wire/context.ts'
 import { ANSWER_MOST, answerIn, RemoteTalks, TELL_WAIT_MS } from '../../src/wire/remote-talk.ts'
 
-// `tade_remote_tell` hands back what the other machine's orchestrator said:
-// the replies after the line this machine asked, a problem there said as one,
-// cut to a reply's length — and past the wait, where the answer will be
-// instead of a tool call that never comes back.
+// `tade_remote_tell` answers at once, so a turn that holds the one
+// conversation's lease never waits on a turn that needs it; what the other
+// machine's orchestrator said comes to this one's as a message of its own —
+// the replies to this very message, whatever else was asked there meanwhile.
 
 const NOW = Date.UTC(2026, 10, 22, 9, 0)
 /** This machine, as vps's conversation names who asked. */
@@ -36,19 +37,37 @@ function talk(lines: readonly RemoteLine[], busy = false): RemoteTalk {
   return { lines, rev: 'b0', busy, whose: busy ? OWN : null, mine: true, more: 0 }
 }
 
-describe('the answer to what this machine asked', () => {
-  it('is nothing before this machine’s own line is there', () => {
+describe('the answer to what this machine passed on', () => {
+  it('is nothing until that line’s own turn has begun', () => {
+    const REF = '(message abc)'
     const earlier = [line('asked', 'how is it going'), line('reply', 'fine')]
-    const before = new Set(earlier.map((one) => one.id))
-    expect(answerIn(talk(earlier), before, OWN)).toBeNull()
-    // Somebody else's question since is not this machine's.
-    const theirs = [...earlier, line('asked', 'deploy it', { from: 'device b2' })]
-    expect(answerIn(talk(theirs), before, OWN)).toBeNull()
+    expect(answerIn(talk(earlier), REF)).toBeNull()
+    // Taken, and waiting for the turn in flight: what that turn says is not the answer.
+    const waits = [
+      ...earlier,
+      line('asked', `passed on ${REF}`, { waits: true }),
+      line('reply', 'still on the other thing'),
+    ]
+    expect(answerIn(talk(waits, true), REF)).toBeNull()
+  })
+
+  it('ends where the next turn begins', () => {
+    const REF = '(message abc)'
+    const lines = [
+      line('asked', `passed on ${REF}`),
+      line('reply', 'for this'),
+      line('asked', 'and then?', { from: 'device b2' }),
+      line('reply', 'for b2'),
+    ]
+    expect(answerIn(talk(lines, true), REF)).toMatchObject({ text: 'for this', over: true })
   })
 
   it('says a problem there as one', () => {
-    const lines = [line('asked', 'run the tests'), line('problem', 'the model refused')]
-    expect(answerIn(talk(lines), new Set(), OWN)).toEqual({
+    const lines = [
+      line('asked', 'run the tests (message abc)'),
+      line('problem', 'the model refused'),
+    ]
+    expect(answerIn(talk(lines), '(message abc)')).toMatchObject({
       text: '(problem there: the model refused)',
       replied: true,
       streaming: false,
@@ -56,8 +75,8 @@ describe('the answer to what this machine asked', () => {
   })
 
   it('is cut at a reply’s length', () => {
-    const lines = [line('asked', 'tell me everything'), line('reply', 'x'.repeat(ANSWER_MOST * 2))]
-    const came = answerIn(talk(lines), new Set(), OWN)
+    const lines = [line('asked', '(message abc)'), line('reply', 'x'.repeat(ANSWER_MOST * 2))]
+    const came = answerIn(talk(lines), '(message abc)')
     expect(came?.text).toHaveLength(ANSWER_MOST)
     expect(came?.text.endsWith('…')).toBe(true)
   })
@@ -65,9 +84,10 @@ describe('the answer to what this machine asked', () => {
 
 /**
  * A window linked to vps, whose conversation is `vps.talk`: what it asks is
- * resolved into `sent`, and `move` is vps's link saying its projection moved.
+ * kept in `sent`, `move` is vps's link saying its projection moved, and
+ * `told` is what this machine's orchestrator was told.
  */
-function linkedToVps() {
+function linkedToVps(answers: (n: number) => Promise<{ status: number; body: unknown }> = ok) {
   let vps: Machine = {
     name: 'vps',
     link: 'live',
@@ -99,16 +119,19 @@ function linkedToVps() {
     draw: () => {},
   } as unknown as Wiring
   const listeners: Array<(name: string) => void> = []
-  let sent: (said: string) => void = () => {}
-  const asked = new Promise<string>((resolve) => {
-    sent = resolve
-  })
+  const sent: { said: string; key: string; rev: number }[] = []
+  const told: string[] = []
   const talks = new RemoteTalks(wire, {
     reach: () => ({
       link: {
-        request: async (_name: string, path: string, body: { said: string }) => {
-          if (path === '/api/ask/ask') sent(body.said)
-          return { status: 200, body: {} }
+        request: async (
+          _name: string,
+          path: string,
+          body: { said: string; key: string; rev: number },
+        ) => {
+          if (path !== '/api/ask/ask') return ok()
+          sent.push({ said: body.said, key: body.key, rev: body.rev })
+          return answers(sent.length)
         },
         watch: (listener: (name: string) => void) => {
           listeners.push(listener)
@@ -120,59 +143,156 @@ function linkedToVps() {
     }),
     machines: () => ({ here: 'this Mac', remotes: [vps] }),
     skew: () => 0,
+    orchestrator: () => ({
+      started: true,
+      note: (text) => told.push(text),
+      tell: async (text) => {
+        told.push(text)
+      },
+    }),
   })
-  /** vps's conversation moved to `next`, as its link says. */
-  const move = (next: RemoteTalk) => {
-    vps = { ...vps, talk: next }
+  /** vps moved to this, as its link says. */
+  const move = (next: Partial<Machine>) => {
+    vps = { ...vps, ...next }
     for (const listener of [...listeners]) listener('vps')
   }
-  return { talks, asked, move, lines: () => vps.talk?.lines ?? [] }
+  /** The words there of the nth message, as they arrived. */
+  const asked = (n: number) => sent[n]?.said ?? ''
+  return {
+    talks,
+    sent,
+    told,
+    asked,
+    move,
+    lines: () => vps.talk?.lines ?? [],
+    watching: () => listeners.length,
+  }
 }
+
+async function ok(): Promise<{ status: number; body: unknown }> {
+  return { status: 200, body: {} }
+}
+
+const ASK = { machine: 'vps', said: 'what is running?', asked: 'ask the vps' }
 
 describe('passing something on to another machine', () => {
   afterEach(() => {
     vi.useRealTimers()
   })
 
-  it('comes back with the replies after this machine’s own line, once that turn is over', async () => {
-    const { talks, asked, move, lines } = linkedToVps()
-    const told = talks.tell({ machine: 'vps', said: 'what is running?', asked: 'ask the vps' })
-    expect(await asked).toContain('what is running?')
+  it('is answered at once, though the turn there cannot begin until this one ends', async () => {
+    // The laptop and the hub on 2 December: the hub is on a turn, or waits for
+    // the lease this very turn holds. The tool call is over all the same.
+    const { talks, told, move, asked, lines } = linkedToVps()
+    move({ talk: talk(lines(), true) })
+    const said = await talks.tell(ASK)
+    expect(said).toContain('Passed on to the orchestrator on vps')
+    expect(told).toEqual([])
 
-    const theirs = [
-      line('asked', 'deploy it', { from: 'device b2' }),
-      line('reply', 'deploying, for b2'),
-    ]
-    const ours = line('asked', 'what is running?')
-    move(talk([...lines(), ...theirs, ours], true))
-    move(talk([...lines(), line('reply', 'refunds and', { streaming: true })], true))
-    move(talk([...lines().slice(0, -1), line('reply', 'refunds and the docs site')]))
-
-    const answer = await told
-    expect(answer).toContain('in its words')
-    expect(answer.endsWith('\n\nrefunds and the docs site')).toBe(true)
-    expect(answer).not.toContain('an old answer')
-    expect(answer).not.toContain('for b2')
+    // This turn ends, the hub's begins, and its answer comes as a message.
+    const ours = line('asked', asked(0))
+    move({ talk: talk([...lines(), line('reply', 'the turn before'), ours], true) })
+    move({ talk: talk([...lines(), line('reply', 'refunds and', { streaming: true })], true) })
+    expect(told).toEqual([])
+    move({ talk: talk([...lines().slice(0, -1), line('reply', 'refunds and the docs site')]) })
+    await vi.waitFor(() => expect(told).toHaveLength(1))
+    expect(told[0]).toContain('in its words')
+    expect(told[0]?.endsWith('\n\nrefunds and the docs site')).toBe(true)
+    expect(told[0]).not.toContain('the turn before')
   })
 
-  it('says where the answer will be once the wait is over, rather than waiting on', async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    const { talks, asked, move, lines } = linkedToVps()
-    let answer: string | null = null
-    void talks
-      .tell({ machine: 'vps', said: 'rebuild everything', asked: 'ask the vps' })
-      .then((said) => {
-        answer = said
-      })
-    await asked
-    // Its turn starts, and is still going when the wait runs out.
-    move(talk([...lines(), line('asked', 'rebuild everything')], true))
+  it('gives each of two messages its own answer, in whatever order they are answered', async () => {
+    const { talks, told, move, asked, lines, watching } = linkedToVps()
+    await talks.tell(ASK)
+    await talks.tell({ ...ASK, said: 'and what is failing?' })
+    const [one, two] = [asked(0), asked(1)]
+    move({
+      talk: talk(
+        [
+          ...lines(),
+          line('asked', two),
+          line('reply', 'the tests'),
+          line('asked', one, { waits: true }),
+        ],
+        true,
+      ),
+    })
+    move({
+      talk: talk([...lines().slice(0, -1), line('asked', one), line('reply', 'two agents')]),
+    })
+    await vi.waitFor(() => expect(told).toHaveLength(2))
+    const failing = told.find((text) => text.includes('and what is failing?'))
+    const running = told.find((text) => text.includes('what is running?'))
+    expect(failing?.endsWith('the tests')).toBe(true)
+    expect(running?.endsWith('two agents')).toBe(true)
+    expect(watching()).toBe(0)
+  })
 
-    await vi.advanceTimersByTimeAsync(TELL_WAIT_MS - 1)
-    expect(answer).toBeNull()
-    await vi.advanceTimersByTimeAsync(1)
-    expect(answer).toBe(
-      `Passed on to the orchestrator on vps, which had not finished answering within ${TELL_WAIT_MS / 60_000} minutes: it answers in its own conversation, and they can read it on vps's tab in this window.`,
+  it('is still told the answer after the link went and came back', async () => {
+    const { talks, told, move, asked, lines } = linkedToVps()
+    await talks.tell(ASK)
+    move({ talk: talk([...lines(), line('asked', asked(0))], true) })
+    move({ link: 'down', said: 'its stream went quiet' })
+    move({ link: 'live', said: null, talk: talk([...lines(), line('reply', 'two agents')]) })
+    await vi.waitFor(() => expect(told).toHaveLength(1))
+    expect(told[0]?.endsWith('two agents')).toBe(true)
+  })
+
+  it('says it may have arrived where nobody knows, and the same again is the same message', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    let lost = true
+    const { talks, sent } = linkedToVps(async () => {
+      if (lost) throw new LinkError('timed out', 'vps did not answer within 15s')
+      return ok()
+    })
+    const first = talks.tell(ASK).then(
+      () => 'passed on',
+      (err: Error) => err.message,
     )
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(await first).toContain('may or may not have been said there')
+    const tries = sent.length
+    expect(tries).toBeGreaterThan(1)
+    lost = false
+    await talks.tell(ASK)
+    expect(new Set(sent.map((one) => `${one.key} ${one.said}`)).size).toBe(1)
+    // Known to have arrived: the same words later are another message.
+    await talks.tell(ASK)
+    expect(sent.at(-1)?.key).not.toBe(sent[0]?.key)
+  })
+
+  it('never calls words not sent because its picture had grown old, where a try before may have arrived', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const world = linkedToVps(async (n) => {
+      // The first try was heard and its answer lost; a later one is refused for an old picture.
+      if (n > 1) return ok()
+      world.move({ rev: 40 })
+      return { status: 409, body: { error: 'stale', said: 'that was an old screen' } }
+    })
+    const told = world.talks.tell(ASK)
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(await told).toContain('Passed on to the orchestrator on vps')
+    // One message, asked again with what vps has now.
+    expect(world.sent.map((one) => one.key)).toEqual([world.sent[0]?.key, world.sent[0]?.key])
+    expect(world.sent.map((one) => one.rev)).toEqual([3, 40])
+  })
+
+  it('says nothing was sent only where nothing can have been', async () => {
+    const { talks } = linkedToVps(async () => {
+      throw new LinkError('failed', 'vps is down: its stream went quiet', false)
+    })
+    await expect(talks.tell(ASK)).rejects.toThrow('so nothing was sent')
+  })
+
+  it('says where the answer will be once it is no longer watched for', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const { talks, told, asked, move, lines } = linkedToVps()
+    await talks.tell({ ...ASK, said: 'rebuild everything' })
+    move({ talk: talk([...lines(), line('asked', asked(0))], true) })
+    await vi.advanceTimersByTimeAsync(TELL_WAIT_MS - 1)
+    expect(told).toEqual([])
+    await vi.advanceTimersByTimeAsync(1)
+    expect(told[0]).toContain(`within ${TELL_WAIT_MS / 60_000} minutes`)
+    expect(told[0]).toContain("vps's tab")
   })
 })

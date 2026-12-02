@@ -48,6 +48,7 @@ import {
   type Wiring,
   why,
 } from './context.ts'
+import { NotKnown, pressed } from './press-there.ts'
 import { RemoteDisk, type RemoteDiskDeps } from './remote-disk.ts'
 import { RemoteSide } from './remote-side.ts'
 import { RemoteTerminals } from './remote-terminals.ts'
@@ -135,7 +136,7 @@ export interface ThereDoor {
   /** Pressed: looked at, as an agent here is focused by a press. */
   look(id: string): void
   /** Removed there, once asked: an error to put back in the panel, or null. */
-  remove(id: string): Promise<string | null>
+  remove(id: string, checking?: (said: string) => void): Promise<string | null>
   /** Renamed there (`rename-agent`'s prompt). */
   rename(id: string, title: string): Promise<string>
   /** Told what to do when it starts, there (`queue-retell`'s prompt). */
@@ -620,12 +621,22 @@ export class RemoteAgents implements Subject, ThereDoor {
     }
   }
 
-  async remove(id: string): Promise<string | null> {
+  async remove(id: string, checking?: (said: string) => void): Promise<string | null> {
     try {
-      flash(this.wire, await this.carryTo(id, 'remove', { confirm: true }))
+      flash(this.wire, await this.carryTo(id, 'remove', { confirm: true }, checking))
       this.wire.draw()
       return null
     } catch (err) {
+      // It never said, and its row says: gone from a machine heard from since is removed.
+      const there = this.found(id)
+      if (
+        err instanceof NotKnown &&
+        there?.machine.link === 'live' &&
+        there.machine.busy == null &&
+        there.agent === null
+      ) {
+        return null
+      }
       return why(err)
     }
   }
@@ -995,7 +1006,12 @@ export class RemoteAgents implements Subject, ThereDoor {
   }
 
   /** The same, for an agent there named by the id its row carries (`there.ts`). */
-  private async carryTo(id: string, verb: string, extra: Record<string, unknown>): Promise<string> {
+  private async carryTo(
+    id: string,
+    verb: string,
+    extra: Record<string, unknown>,
+    checking: (said: string) => void = (said) => this.say(said),
+  ): Promise<string> {
     const found = this.found(id)
     const { machine: name, id: task } = refOf(id)
     if (found === null) throw new Error(`${name ?? 'that machine'} is not a remote here any more`)
@@ -1008,12 +1024,21 @@ export class RemoteAgents implements Subject, ThereDoor {
     if (agent.rev === null || looked.machine.rev === null) {
       throw new Error(`${machine} has not said enough about ${agent.name} to act on it yet`)
     }
-    const answer = await reach.link.request(machine, `/api/act/${verb}`, {
-      task: agent.id,
-      was: agent.rev,
-      key: randomBytes(12).toString('base64url'),
-      rev: looked.machine.rev,
-      ...extra,
+    const key = randomBytes(12).toString('base64url')
+    const rev = looked.machine.rev
+    const answer = await pressed({
+      machine,
+      reach: (name) => this.deps.reach(name),
+      path: `/api/act/${verb}`,
+      body: () => ({
+        task: agent.id,
+        was: agent.rev,
+        key,
+        // How far that machine had got as last heard: what it compares an old picture by.
+        rev: this.found(id)?.machine.rev ?? rev,
+        ...extra,
+      }),
+      checking,
     })
     return saidOf(answer, machine, verb)
   }
