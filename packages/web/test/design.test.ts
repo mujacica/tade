@@ -181,11 +181,14 @@ describe('what can be read, with the arithmetic', () => {
     }
   })
 
-  it('can read the pairing card’s other press, at rest and under the pointer', () => {
+  it('can read the quiet presses, the pairing card’s and the quick panel’s, at rest and under the pointer', () => {
     // It wore a class no sheet has, so it was drawn on the primary's amber with
     // grey words of its own. It is a quiet press, in its colours.
     const pair = read('pair.js')
     expect(pair).toContain("class: 'press quietly pair-other'")
+    // And the card's `Tell`, beside quiet presses and the one that counts.
+    expect(read('quick.js')).toContain("el('a', { class: 'press small quietly'")
+    expect(scripts(DIR).map(read).join('\n')).not.toMatch(/class: '[^']*\bghost\b/)
     const own = /\n\.press\.pair-other \{([^}]*)\}/.exec(AWAY)?.[1] ?? 'color: none'
     expect(own, 'it sets no colour over them').not.toMatch(/color|background/)
     const rule = (selector: string) =>

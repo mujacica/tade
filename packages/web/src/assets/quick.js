@@ -94,7 +94,7 @@ export function quickActs(ctx, opts = {}) {
   const deny = pressOf('answer', 'deny', 'quietly', { allow: false }, 'close')
   const done = pressOf('done', 'done', 'quietly', { summary: '' }, 'flag')
   const park = pressOf('park', 'park', 'quietly', {}, 'pause')
-  const tell = el('a', { class: 'press small ghost', attrs: { href: '/' } })
+  const tell = el('a', { class: 'press small quietly', attrs: { href: '/' } })
   into(tell, icon('talk'), el('span', { text: 'Tell' }))
   into(node, toRun, allow, deny, done, park, tell, said)
 
