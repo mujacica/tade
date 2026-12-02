@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { shortClockOf } from '../src/assets/figures.js'
 import {
   countOf,
   crossed,
@@ -164,6 +165,14 @@ describe('the sidebar', () => {
     const list = machinesIn(store, rows, false)
     expect(list[0]).toMatchObject({ machine: '', up: false, said: 'not answering' })
     expect(list.find((one) => one.name === 'attic')).toMatchObject({ up: false })
+    // Beside its name, in every state, in a few words: the sentence is for where there is room.
+    const since = NOW - 3_600_000
+    const said = (['up', 'asleep', 'closed', 'lost'] as const).map((state) => {
+      const machines = [{ name: 'mac', way: 'from' as const, state, since }]
+      return machinesIn(storeOf({ machines }), rows, true)[1]?.said ?? ''
+    })
+    const at = shortClockOf(new Date(since).toISOString())
+    expect(said).toEqual(['up', `asleep ${at}`, `closed ${at}`, `lost ${at}`])
     expect(list.find((one) => one.name === 'cellar')).toMatchObject({ up: true, need: 1 })
   })
 

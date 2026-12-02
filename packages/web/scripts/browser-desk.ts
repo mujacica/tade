@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Outcome, WebActing } from '../src/acting.ts'
 import { copyFrame } from '../src/copies.ts'
+import type { MachineIn } from '../src/input.ts'
 import { PROTOCOL_VERSION } from '../src/protocol.ts'
 import type { Reach } from '../src/reach.ts'
 import { projector } from '../src/reading.ts'
@@ -12,6 +13,7 @@ import { Tickets } from '../src/tickets.ts'
 import { exitFor, said, sayReport, worstOf } from '../test/browser-plan.ts'
 import { deskAgent, deskCopies, deskInput } from '../test/desk-world.ts'
 import { NOW } from '../test/fixtures.ts'
+import { DUO_SHAPE } from './browser-snippets.ts'
 import {
   contextOf,
   type Engine,
@@ -23,6 +25,7 @@ import {
   paired,
   SCRATCH,
   SIZES,
+  type Size,
   shots,
   uncut,
 } from './desk-harness.ts'
@@ -57,6 +60,15 @@ const LOOKS = [
   { name: 'working', path: '/next?t=parcel-api/refill-limiter' },
   { name: 'find', path: '/next', key: 'Control+k' },
   { name: 'filter', path: '/next?p=harbor-web&m=~', key: 'f' },
+  {
+    name: 'filter-machines',
+    path: '/next',
+    key: 'f',
+    last: '.filter .picks:last-child .pick:last-child',
+  },
+  { name: 'find-machine', path: '/next', key: 'Control+k', type: 'show only this machine' },
+  { name: 'very-long', path: '/next?t=lumen-cli/very-long' },
+  { name: 'very-long-end', path: '/next?t=lumen-cli/very-long', last: '.cmdline' },
   { name: 'gone', path: '/next?t=parcel-api/not-here' },
 ] as const
 
@@ -86,6 +98,35 @@ const acting: WebActing = {
   clock: (call) => did('clock', call),
 }
 
+/** A machine in each state one can have, beside those of the world, and a name as long as one may be. */
+const MACHINES: MachineIn[] = [
+  { name: 'loft', way: 'to', state: 'lost', since: NOW - 40 * 60_000 },
+  { name: 'garage-workstation', way: 'from', state: 'lost', since: NOW - 3_600_000 },
+  { name: 'porch', way: 'from', state: 'closed', since: NOW - 7_200_000 },
+  { name: 'office-mac-mini', way: 'from', state: 'asleep', since: NOW - 7_200_000 },
+]
+
+/** The world, with those machines and a command of many screens. */
+function worldIn(reach: Reach) {
+  const world = deskInput({ reach })
+  const held = world.tasks.find((one) => one.approval !== null)
+  if (held?.approval == null) throw new Error('no agent waits in the world')
+  const command = Array.from({ length: 160 }, (_, at) => `echo "line ${at + 1}" >> notes.txt`)
+  return {
+    ...world,
+    machines: [...(world.machines ?? []), ...MACHINES],
+    tasks: [
+      ...world.tasks,
+      {
+        ...held,
+        id: 'lumen-cli/very-long',
+        project: 'lumen-cli',
+        approval: { ...held.approval, id: 'req_very-long', command: command.join('\n') },
+      },
+    ],
+  }
+}
+
 async function serve(home: string) {
   const tickets = new Tickets()
   const held = new Map<string, ReturnType<typeof projector>>()
@@ -95,7 +136,7 @@ async function serve(home: string) {
     acting,
     readingFor: (reach: Reach) => {
       const made =
-        held.get(reach.device) ?? projector(deskInput({ reach }), NOW, { agent: () => deskAgent() })
+        held.get(reach.device) ?? projector(worldIn(reach), NOW, { agent: () => deskAgent() })
       held.set(reach.device, made)
       return Object.assign(Object.create(made) as typeof made, {
         copies: () =>
@@ -153,6 +194,16 @@ async function run(): Promise<void> {
               await page.keyboard.press(look.key)
               await page.waitForTimeout(200)
             }
+            if ('type' in look) {
+              await page.keyboard.type(look.type)
+              await page.waitForTimeout(200)
+            }
+            if ('last' in look) {
+              await page.evaluate(
+                `{ const one = document.querySelector(${JSON.stringify(look.last)}); one.scrollTop = 1e6; one.scrollIntoView({ block: 'nearest' }) }`,
+              )
+              await page.waitForTimeout(100)
+            }
             if (shots !== null) {
               await mkdir(shots, { recursive: true })
               await page.screenshot({
@@ -160,6 +211,8 @@ async function run(): Promise<void> {
               })
             }
             await uncut(page, where)
+            await named(page, where)
+            if (look.name === 'very-long-end') await scrolledUp(page, size, where)
             if (dark) await measured(page, size, where)
           } catch (problem) {
             note('drawn', where, false, said(problem))
@@ -174,6 +227,7 @@ async function run(): Promise<void> {
         await context.close()
       }
     }
+    await judged(made, origin, state)
     await pressed(made, origin, state)
     await timed(made, origin, state)
   } finally {
@@ -181,6 +235,81 @@ async function run(): Promise<void> {
     await server.close()
     await rm(home, { recursive: true, force: true })
   }
+}
+
+/** Every machine's name in one piece, unless it is wider than the whole of its row. */
+async function named(page: Page, where: string): Promise<void> {
+  const broken =
+    (await page.evaluate(`[...document.querySelectorAll('.picks-side .pick-name, .pick .pick-name')]
+    .filter((one) => one.getClientRects().length > 0 && one.checkVisibility())
+    .filter((one) => {
+      const range = document.createRange()
+      range.selectNodeContents(one)
+      const lines = new Set([...range.getClientRects()].map((box) => Math.round(box.top)))
+      const wide = document.createElement('canvas').getContext('2d')
+      wide.font = getComputedStyle(one).font
+      return lines.size > 1 && wide.measureText(one.textContent).width < one.parentElement.clientWidth - 20
+    })
+    .map((one) => one.textContent)`)) as string[]
+  note('names', where, broken.length === 0, broken.join(', ') || 'no name broken over lines')
+}
+
+/** A command scrolled to its end: its last line is in its own box, above the phone's own bands. */
+async function scrolledUp(page: Page, size: Size, where: string): Promise<void> {
+  const at = (await page.evaluate(`(() => {
+    const one = document.querySelector('.cmdline')
+    const range = document.createRange()
+    range.selectNodeContents(one)
+    const last = [...range.getClientRects()].at(-1)
+    const box = one.getBoundingClientRect()
+    return { last: last.bottom, top: last.top, foot: box.bottom, head: box.top, room: innerHeight - ${size.insets[2]} }
+  })()`)) as { last: number; top: number; foot: number; head: number; room: number }
+  note(
+    'scrolled',
+    where,
+    at.top >= at.head && at.last <= at.foot + 0.5 && at.last <= at.room,
+    `the last line ends at ${Math.round(at.last)}, its box at ${Math.round(at.foot)}, the band begins at ${at.room}`,
+  )
+}
+
+/** The insets check itself: what is drawn under a band is said, and what nobody sees is not. */
+async function judged(made: Engine, origin: string, state: object): Promise<void> {
+  const size = SIZES[0]
+  const context = await contextOf(made, size, true, state)
+  const page = await context.newPage()
+  await page.goto(`${origin}/next`)
+  await page.waitForSelector('.row')
+  const cases = [
+    { words: 'seen at the foot', css: 'bottom:4px', told: true },
+    { words: 'scrolled at the foot', css: 'bottom:4px;height:20px;overflow:auto', told: true },
+    {
+      words: 'scrolled above it',
+      css: 'bottom:60px;height:20px;overflow:auto',
+      told: false,
+      long: true,
+    },
+    {
+      words: 'for a reader',
+      css: 'top:0;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap',
+      told: false,
+    },
+    { words: 'small but seen', css: 'top:0;font-size:2px', told: true },
+    { words: 'half clipped', css: 'top:0;clip-path:inset(0 20% 0 0)', told: true },
+  ]
+  for (const one of cases) {
+    const words = one.long === true ? `${one.words} `.repeat(60) : one.words
+    await page.evaluate(
+      `{ const one = document.createElement('p'); one.id = 'put'; one.textContent = ${JSON.stringify(words)}; one.style.cssText = ${JSON.stringify(`position:fixed;left:20px;width:200px;z-index:99;margin:0;${one.css}`)}; document.body.append(one) }`,
+    )
+    const [top, right, bottom, left] = size.insets
+    const { under } = (await page.evaluate(DUO_SHAPE({ top, right, bottom, left }, null))) as {
+      under: string[]
+    }
+    const told = under.some((line) => line.includes(one.words.slice(0, 10)))
+    note('judges', one.words, told === one.told, told ? 'said to be under a band' : 'not said')
+    await page.evaluate(`document.getElementById('put').remove()`)
+  }
+  await context.close()
 }
 
 /** The presses, on a desktop by key and on a phone by thumb. */

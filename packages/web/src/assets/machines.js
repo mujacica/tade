@@ -29,6 +29,12 @@ export function machineSaid(row) {
   return `lost ${at} — no goodbye: asleep, or off the network`
 }
 
+/** The same in the few words there is room for beside its name: `lost 14:02`. */
+export function machineShort(row) {
+  if (row.way === 'here' || row.state === 'up') return 'up'
+  return `${row.state} ${shortClockOf(row.since)}`
+}
+
 /** The tone a state is drawn in: up is calm, a goodbye is quiet, a silence is a warning. */
 export function machineTone(row) {
   if (row.state === 'up') return 't-done'
@@ -60,7 +66,7 @@ export function machinesUpOf(store, live) {
       name: row.name,
       up: row.state === 'up',
       said: row.state === 'up' ? 'up' : machineSaid(row),
-      short: row.state === 'up' ? 'up' : `${row.state} ${shortClockOf(row.since)}`,
+      short: machineShort(row),
       tone: machineTone(row),
     })),
   ]
