@@ -34,6 +34,7 @@ import { lookAtCertificate } from '@tade/workbench/certificate'
 import { lookAtDomain } from '@tade/workbench/domain'
 import { lookAtUpdates } from '@tade/workbench/programs'
 import type { Command } from 'commander'
+import { agentsWork } from '../agents-work.ts'
 import { Exit, type Io } from '../io.ts'
 import { handOverOpening, unsayOpening } from '../opening.ts'
 import { orchestrating } from '../orchestrating.ts'
@@ -230,6 +231,7 @@ export function registerApp(program: Command, io: Io, setExit: (code: number) =>
       // Asked for by the window, and done once everything below has closed.
       let shouldReload = false
       const record = recordSearch(home, cfg.config)
+      const work = agentsWork()
       try {
         const app = await App.start({
           client,
@@ -257,6 +259,8 @@ export function registerApp(program: Command, io: Io, setExit: (code: number) =>
           callAnswer: callAnswers(home, cfg.config),
           // The same record searched, for the away view's Find.
           record,
+          // And agents' own records read, for the pages that follow one.
+          work,
           // The orchestrator's own harness may offer other models than agents'.
           // Before it is up there is nobody to ask, which is said rather than
           // answered with somebody else's list.
@@ -360,6 +364,7 @@ export function registerApp(program: Command, io: Io, setExit: (code: number) =>
               { name: 'the MCP servers', close: () => mcp.close() },
               { name: 'the status child', close: () => looking.close() },
               { name: 'the record search', close: async () => record.close() },
+              { name: 'the reading of agents’ records', close: async () => work.close() },
             ],
             between: stopWatching,
             // Last, and alone: lets go of the lanes; under tmux the agents carry on working.

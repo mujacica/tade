@@ -12,6 +12,7 @@ import { watchProcess } from '@tade/telemetry'
 import { HomeBusyError, Workbench } from '@tade/workbench'
 import { lookAtCertificate } from '@tade/workbench/certificate'
 import type { Command } from 'commander'
+import { agentsWork } from '../agents-work.ts'
 import { Exit, type Io } from '../io.ts'
 import { notifier, takeNotifySocket } from '../notify.ts'
 import { type Orchestrating, orchestrating } from '../orchestrating.ts'
@@ -166,6 +167,7 @@ export function registerServe(program: Command, io: Io, setExit: (code: number) 
       })
       let app: App | null = null
       const record = recordSearch(home, cfg.config)
+      const work = agentsWork()
       try {
         const tools = await orchestrating({
           client,
@@ -206,6 +208,8 @@ export function registerServe(program: Command, io: Io, setExit: (code: number) 
             history: historyThrough(record),
             earlierHeld: 'newest',
             callAnswer: callAnswers(home, cfg.config),
+            // And agents' own records read, for the pages that follow one.
+            work,
             // The public name's certificate, looked at on the away view's
             // clock: a real window's, and this is one.
             certificate: (name) => lookAtCertificate(name),
@@ -251,6 +255,7 @@ export function registerServe(program: Command, io: Io, setExit: (code: number) 
               { name: 'the MCP servers', close: () => mcp.close() },
               { name: 'the status child', close: () => looking.close() },
               { name: 'the record search', close: async () => record.close() },
+              { name: 'the reading of agents’ records', close: async () => work.close() },
             ],
             between: stopWatching,
             // Last, and alone: lets go of the lanes; under tmux the agents carry on working.
