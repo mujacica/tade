@@ -188,6 +188,10 @@ export const CUT_ALLOWED: readonly Cut[] = [
   // The Desk's: what an agent was asked, over 420 characters, with `Show all`
   // under it that opens every character in place (`foldable`, next/make.js).
   { selector: '.fold-text.is-folded', how: 'clamp', mark: 'button.more' },
+  // A command waiting to be allowed, in the Desk's list, at two lines: the row
+  // only names it and has no press to allow it, and the whole of it is shown
+  // where it is approved (`decideOf`, next/pane.js; held by `desk-acts.test.ts`).
+  { selector: '.row.is-command .s', how: 'clamp', mark: null },
 ]
 
 /**

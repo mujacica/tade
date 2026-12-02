@@ -5,7 +5,7 @@
 // harness's own record (`/api/agent`), asked for while somebody is looking and
 // sent again only when it moved. A command waiting to be allowed is drawn whole
 // above its presses, and where the machine left any of it out the page says how
-// much and asks twice.
+// much and only offers Deny.
 
 import { callIn, callRow, wordsIn } from '../conversation.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
@@ -13,7 +13,7 @@ import { money, shortClockOf } from '../figures.js'
 import { checkMark, originSaid, queueSaid, reviewMark, toolNamed } from '../glyphs.js'
 import { icon } from '../icons.js'
 import { agentPath } from '../routes.js'
-import { headActs, press, standing } from './acts.js'
+import { headActs, press, shownWhole, standing } from './acts.js'
 import { GROUPS, MARK_WORDS } from './folds.js'
 import { button, foldable, markIn, markOf, sureButton } from './make.js'
 import { machineNamed } from './place.js'
@@ -236,17 +236,12 @@ export function paneOf(ctx) {
     const line = el('div', { class: 'row-btn' })
     const came = el('p', { class: 'came', attrs: { role: 'status' } })
     came.hidden = true
-    let whole = true
     const allow = (ok) => {
       if (row?.task?.approval) void does('answer', { allow: ok }, came)
     }
     const yes = button('Allow once', { kind: 'main', key: 'Y', does: () => allow(true) })
-    const blind = sureButton('Allow once', () => allow(true), {
-      kind: 'main',
-      sure: 'Allow without seeing all of it?',
-    })
     const no = button('Deny', { key: 'N', does: () => allow(false) })
-    into(line, yes, blind, no)
+    into(line, yes, no)
     into(inner, asks, cmd, cut, line, came)
     into(box, inner)
     return {
@@ -268,7 +263,7 @@ export function paneOf(ctx) {
         if (box.hidden) return
         const can = standing(row, 'answer', ctx.session())
         const command = approval?.command ?? null
-        whole = command !== null && command.notShown === 0
+        const whole = shownWhole(task)
         textIn(asks, askedSaid(row))
         cmd.hidden = command === null
         textIn(cmd, command?.text ?? '')
@@ -278,6 +273,7 @@ export function paneOf(ctx) {
         if (command !== null && command.notShown > 0)
           notes.push(`${command.notShown} more characters were not sent here.`)
         if (approval !== null && can.kind !== 'yes' && can.why !== '') notes.push(`${can.why}.`)
+        else if (approval !== null && !whole) notes.push('You can allow it only at the machine.')
         if (row.kind === 'ask') {
           notes.push('What it says is somebody else’s words.')
           notes.push('Approve it at the machine, or ask Tade to.')
@@ -286,7 +282,6 @@ export function paneOf(ctx) {
         cut.hidden = notes.length === 0
         line.hidden = approval === null || can.kind !== 'yes'
         yes.hidden = !whole
-        blind.hidden = whole
       },
     }
   }

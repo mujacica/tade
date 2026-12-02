@@ -61,8 +61,19 @@ function wordOf(verb, task) {
   }
 }
 
-/** Press one, and say what came of it: `{ ok, said }`. */
+/** Whether the whole of what a task wants to run is here to be read. */
+export function shownWhole(task) {
+  const command = task?.approval?.command ?? null
+  return command !== null && command.text !== '' && command.notShown === 0
+}
+
+/**
+ * Press one, and say what came of it: `{ ok, said }`. Every button and key that
+ * allows a command comes through here, and one not shown whole is never allowed.
+ */
 export async function press(ctx, row, verb, typed = {}) {
+  if (verb === 'answer' && typed.allow === true && !shownWhole(row.task))
+    return { ok: false, said: 'Not all of it is shown here. Allow it at the machine.' }
   const asks = row.machine === '' ? ctx : thereCtx(ctx, row.machine)
   const body = bodyFor(verb, row.task, keyOf(), ctx.revOf(), typed)
   const answer = await asks.ask('POST', `/api/act/${verb}`, body)

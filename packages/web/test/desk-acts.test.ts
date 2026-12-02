@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { headActs, press, standing } from '../src/assets/next/acts.js'
 import { everyRow } from '../src/assets/next/folds.js'
@@ -25,7 +27,7 @@ function rowNamed(name: string) {
 }
 
 /** What a press sent, and what the page said of it. */
-async function pressed(name: string, verb: string, typed = {}, status = 200) {
+async function pressed(name: string, verb: string, typed = {}, status = 200, command?: unknown) {
   const sent: { path: string; body: Record<string, unknown> }[] = []
   const ctx = {
     ask: async (_method: string, path: string, body: Record<string, unknown>) => {
@@ -35,7 +37,13 @@ async function pressed(name: string, verb: string, typed = {}, status = 200) {
     revOf: () => 7,
     sentence: () => 'said by the machine',
   }
-  const came = await press(ctx, rowNamed(name), verb, typed)
+  const row = rowNamed(name)
+  const { task } = row
+  const asked =
+    command === undefined || task === null
+      ? row
+      : { ...row, task: { ...task, approval: { ...task.approval, command } } }
+  const came = await press(ctx, asked, verb, typed)
   return { sent, came }
 }
 
@@ -108,5 +116,58 @@ describe('a press', () => {
     const { came } = await pressed('webhook-retries', 'stop', {}, 409)
     expect(came.ok).toBe(false)
     expect(came.said).not.toBe('')
+  })
+})
+
+describe('a command that is not shown whole', () => {
+  const PARTS = {
+    'cut short': { text: 'npm install und', notShown: 4 },
+    'not sent': null,
+    empty: { text: '', notShown: 0 },
+  }
+
+  it('is never allowed, whichever button or key asks', async () => {
+    for (const [why, command] of Object.entries(PARTS)) {
+      const { sent, came } = await pressed(
+        'webhook-retries',
+        'answer',
+        { allow: true },
+        200,
+        command,
+      )
+      expect(sent, why).toEqual([])
+      expect(came, why).toEqual({
+        ok: false,
+        said: 'Not all of it is shown here. Allow it at the machine.',
+      })
+    }
+  })
+
+  it('may still be denied', async () => {
+    for (const command of Object.values(PARTS)) {
+      const { sent } = await pressed('webhook-retries', 'answer', { allow: false }, 200, command)
+      expect(sent[0]?.body.allow).toBe(false)
+    }
+  })
+
+  // A list row has no press of its own, so the two-line cut has none beside it.
+  it('has its presses in the pane alone, sent by the one press that asks', () => {
+    const desk = join(import.meta.dirname, '..', 'src', 'assets', 'next')
+    const files = readdirSync(desk).filter((name) => name.endsWith('.js'))
+    const holding = (words: RegExp) =>
+      files.filter((name) => words.test(readFileSync(join(desk, name), 'utf8')))
+    expect(holding(/does\('answer'|Allow once/)).toEqual(['pane.js'])
+    // The queue's own presses go their own way, and an answer is not one of them.
+    expect(holding(/\/api\/act\//)).toEqual(['acts.js', 'work-acts.js'])
+    expect(readFileSync(join(desk, 'work-acts.js'), 'utf8')).not.toContain("answer'")
+  })
+
+  it('is cut in the list only where the row is a link, with no button on it', () => {
+    const list = readFileSync(
+      join(import.meta.dirname, '..', 'src', 'assets', 'next', 'list.js'),
+      'utf8',
+    )
+    expect(list).toContain("'is-command'")
+    expect(list).not.toMatch(/acts\.js|sureButton|pane\.allow/)
   })
 })
