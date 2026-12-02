@@ -10,7 +10,7 @@ import {
   shrinks,
 } from '../src/assets/next/attach.js'
 import { sendSaid, WORDS_MOST } from '../src/assets/next/composer.js'
-import { AGAIN_MOST_MS, AGAIN_MS, outboxOf } from '../src/assets/next/outbox.js'
+import { AGAIN_MOST_MS, AGAIN_MS, lostSaid, outboxOf } from '../src/assets/next/outbox.js'
 
 // A message from the press to the conversation: sent once whatever the signal
 // does, in order, and never without its words.
@@ -21,17 +21,51 @@ interface Answer {
   status: number
   body: Record<string, unknown> | null
 }
-const yes: Answer = { status: 200, body: { said: 'asked' } }
+const yes: Answer = { status: 200, body: { did: true, said: 'asked' } }
 const none: Answer = { status: 0, body: null }
 const no = (error: string, status = 409): Answer => ({ status, body: { error, said: error } })
 
+interface Kept {
+  key: string
+  words: string
+  at: number
+  files: number
+  maybe: boolean
+  state: string
+  said: string
+}
+
+/** What a browser keeps, shared by every page opened on it. `broken` keeps nothing. */
+function browser(broken = false) {
+  let held: Kept[] = []
+  return {
+    draft: () => ({ words: '', files: 0 }),
+    setDraft: () => !broken,
+    waiting: () => [...held],
+    keys: () => (broken ? null : new Set(held.map((one) => one.key))),
+    add: (one: Kept) => {
+      if (!broken) held.push(one)
+      return !broken
+    },
+    mark: (one: Kept) => {
+      held = held.map((each) => (each.key === one.key ? one : each))
+      return true
+    },
+    drop: (key: string) => {
+      held = held.filter((each) => each.key !== key)
+      return true
+    },
+  }
+}
+
 /** An outbox with a machine that answers as told, and a clock nobody waits for. */
-function world(answers: (Answer | ((path: string) => Answer))[] = []) {
+function world(answers: (Answer | ((path: string) => Answer))[] = [], kept = browser()) {
   const asked: { path: string; body: Record<string, unknown> }[] = []
   const timers: { does: () => void; ms: number }[] = []
   let keys = 0
   let rev = 7
   const box = outboxOf({
+    kept,
     ask: (_method, path, body) => {
       asked.push({ path, body })
       const next = answers.shift() ?? yes
@@ -54,6 +88,7 @@ function world(answers: (Answer | ((path: string) => Answer))[] = []) {
   })
   return {
     box,
+    kept,
     asked,
     timers,
     moveTo: (to: number) => {
@@ -86,7 +121,7 @@ describe('a message', () => {
     expect(at.asked).toEqual([
       { path: '/api/ask/ask', body: { was: 'b0', key: 'key1', rev: 7, said: 'hello' } },
     ])
-    expect(at.box.unsent()).toBe(false)
+    expect(at.kept.waiting()).toEqual([])
     expect(at.box.seen([line({ key: 'other' })], DEVICE)).toBe(false)
     expect(at.box.seen([line({ key: 'key1' })], DEVICE)).toBe(true)
     expect(at.box.all()).toEqual([])
@@ -97,7 +132,7 @@ describe('a message', () => {
     at.box.send('hello')
     await at.settled()
     expect(at.states()).toEqual(['hello:waiting'])
-    expect(at.box.unsent()).toBe(true)
+    expect(at.kept.waiting()).toMatchObject([{ key: 'key1', maybe: true }])
     at.moveTo(9)
     at.box.back()
     await at.settled()
@@ -279,3 +314,217 @@ describe('the box', () => {
     })
   })
 })
+
+describe('what is kept past the page', () => {
+  const file = (name: string) => ({ name, data: 'aGk=', picture: false, shown: null, id: null })
+
+  it('comes back and goes by itself once there is a connection, where it never reached Tade', async () => {
+    const first = world([no('stale')])
+    first.box.send('hello')
+    await first.settled()
+    const next = world([yes], first.kept)
+    next.box.restore()
+    expect(next.states()).toEqual(['hello:waiting'])
+    expect(next.asked).toEqual([])
+    next.box.back()
+    await next.settled()
+    expect(next.asked.map((one) => [one.body.key, one.body.said])).toEqual([['key1', 'hello']])
+    expect(next.states()).toEqual(['hello:sent'])
+    expect(next.kept.waiting()).toEqual([])
+    // Asked again, it brings back nothing that is already here.
+    first.kept.add({ ...RECORD, key: 'key9' })
+    next.box.restore()
+    next.box.restore()
+    expect(next.box.all().map((one) => one.key)).toEqual(['key9', 'key1'])
+  })
+
+  it('that may have been sent is shown as that, and goes only on a press, as the same message', async () => {
+    const first = world([none])
+    first.box.send('hello')
+    await first.settled()
+    const next = world([yes], first.kept)
+    next.box.restore()
+    next.box.back()
+    await next.settled()
+    expect(next.states()).toEqual(['hello:maybe'])
+    // It is not tried again now, so nothing says it is.
+    expect(next.box.all()[0]?.said).toBe('')
+    expect(next.asked).toEqual([])
+    next.box.again('key1')
+    await next.settled()
+    expect(next.asked.map((one) => one.body.key)).toEqual(['key1'])
+    expect(next.states()).toEqual(['hello:sent'])
+  })
+
+  it('in the air as the page closed may have been sent too', async () => {
+    const kept = browser()
+    const first = world([() => ({ status: 200, body: null })], kept)
+    // Closed before any answer: what is kept is what was written before it was asked.
+    let seen: Kept[] = []
+    first.box.send('hello')
+    seen = kept.waiting()
+    expect(seen).toMatchObject([{ state: 'waiting', maybe: true }])
+    await first.settled()
+    const next = world([], browser())
+    for (const one of seen) next.kept.add(one)
+    next.box.restore()
+    expect(next.states()).toEqual(['hello:maybe'])
+  })
+
+  it('is taken down, here and there, when the conversation has it', async () => {
+    const first = world([none])
+    first.box.send('hello')
+    await first.settled()
+    const next = world([], first.kept)
+    next.box.restore()
+    expect(next.box.seen([line({ key: 'key1' })], DEVICE)).toBe(true)
+    expect(next.box.all()).toEqual([])
+    expect(next.kept.waiting()).toEqual([])
+  })
+
+  it('has no picture or file, says so, and waits for them', async () => {
+    const at = world([no('stale')])
+    at.box.send('look', [file('a.txt'), file('b.txt')])
+    await at.settled()
+    expect(at.box.losing()).toBe(true)
+    expect(JSON.stringify(at.kept.waiting())).not.toMatch(/aGk=|a\.txt/)
+    const next = world([], at.kept)
+    next.box.restore()
+    next.box.back()
+    next.box.again('key1')
+    await next.settled()
+    expect(next.asked).toEqual([])
+    expect(next.box.all()[0]).toMatchObject({ state: 'refused', lost: 2, files: [] })
+    expect(next.box.losing()).toBe(false)
+    expect(next.kept.waiting()[0]?.files).toBe(2)
+    expect(next.box.take('key1')).toMatchObject({ words: 'look', lost: 2 })
+    expect(next.kept.waiting()).toEqual([])
+    expect(lostSaid(2)).toContain('2 pictures or files')
+  })
+
+  it('goes when it is cleared, changed or sent again as another, and never from under one in the air', async () => {
+    const at = world([no('locked', 403), no('locked', 403), yes])
+    at.box.send('one')
+    at.box.clear('key1')
+    expect(at.box.all()).toHaveLength(1)
+    await at.settled()
+    at.box.send('two')
+    await at.settled()
+    expect(at.kept.waiting().map((one) => [one.key, one.state])).toEqual([
+      ['key1', 'refused'],
+      ['key2', 'refused'],
+    ])
+    at.box.clear('key1')
+    at.box.clear('nobody')
+    expect(at.states()).toEqual(['two:refused'])
+    at.box.again('key2')
+    expect(at.kept.waiting().map((one) => one.key)).toEqual(['key3'])
+    await at.settled()
+    expect(at.kept.waiting()).toEqual([])
+  })
+
+  it('cleared or sent in another tab does not go from this one', async () => {
+    const kept = browser()
+    kept.add({ ...RECORD })
+    const one = world([], kept)
+    const two = world([], kept)
+    one.box.restore()
+    two.box.restore()
+    two.box.sync()
+    expect(two.states()).toEqual(['hello:waiting'])
+    one.box.clear('key1')
+    two.box.back()
+    await two.settled()
+    expect(two.asked).toEqual([])
+    expect(two.box.all()).toEqual([])
+  })
+
+  it('is asked about on closing where this browser keeps nothing, and is still sent', async () => {
+    const at = world([none, yes], browser(true))
+    at.box.send('hello')
+    await at.settled()
+    expect(at.box.losing()).toBe(true)
+    at.box.back()
+    await at.settled()
+    expect(at.states()).toEqual(['hello:sent'])
+    expect(at.box.losing()).toBe(false)
+    const keeps = world([none])
+    keeps.box.send('hello')
+    await keeps.settled()
+    expect(keeps.box.losing()).toBe(false)
+  })
+})
+
+describe('an answer that is not a yes', () => {
+  it('from Tade itself, as to /settings, is shown, is not sent, and is kept until it is changed', async () => {
+    const said = 'Settings is a panel of the window.'
+    const at = world([{ status: 200, body: { did: false, rev: 'b0', said } }, yes])
+    at.box.send('/settings')
+    at.box.send('next')
+    await at.settled()
+    expect(at.states()).toEqual(['/settings:answered', 'next:sent'])
+    expect(at.box.all()[0]).toMatchObject({ said, maybe: false })
+    expect(at.kept.waiting()).toMatchObject([{ words: '/settings', state: 'answered', said }])
+    const next = world([], at.kept)
+    next.box.restore()
+    next.box.back()
+    next.box.again('key1')
+    await next.settled()
+    expect(next.states()).toEqual(['/settings:answered'])
+    expect(next.asked).toEqual([])
+    expect(next.box.take('key1')?.words).toBe('/settings')
+    expect(next.kept.waiting()).toEqual([])
+    const wordless = world([{ status: 200, body: { did: false } }])
+    wordless.box.send('/quit')
+    await wordless.settled()
+    expect(wordless.box.all()[0]).toMatchObject({ state: 'answered', said: '' })
+  })
+
+  it('that was cut short, or came from something in between, is tried as the same message', async () => {
+    const at = world([{ status: 200, body: null }, { status: 502, body: null }, yes])
+    at.box.send('hello')
+    await at.settled()
+    expect(at.box.all()[0]).toMatchObject({ state: 'waiting', maybe: true })
+    at.box.back()
+    await at.settled()
+    expect(at.box.all()[0]).toMatchObject({ state: 'waiting', maybe: true })
+    at.box.back()
+    await at.settled()
+    expect(at.asked.map((one) => one.body.key)).toEqual(['key1', 'key1', 'key1'])
+    expect(at.states()).toEqual(['hello:sent'])
+  })
+
+  it('that says Tade cannot tell is not called unsent, and is another message only on a press', async () => {
+    const at = world([none, no('unsure'), yes])
+    at.box.send('hello')
+    await at.settled()
+    at.box.back()
+    await at.settled()
+    expect(at.states()).toEqual(['hello:maybe'])
+    at.box.again('key1')
+    await at.settled()
+    expect(at.asked.map((one) => one.body.key)).toEqual(['key1', 'key1', 'key2'])
+  })
+
+  it('that refuses one whose first answer was lost is not called unsent either', async () => {
+    const at = world([none, no('locked', 403), yes])
+    at.box.send('hello')
+    await at.settled()
+    at.box.back()
+    await at.settled()
+    expect(at.box.all()[0]).toMatchObject({ state: 'maybe', said: 'locked' })
+    at.box.again('key1')
+    await at.settled()
+    expect(at.asked.map((one) => one.body.key)).toEqual(['key1', 'key1', 'key1'])
+  })
+})
+
+const RECORD: Kept = {
+  key: 'key1',
+  words: 'hello',
+  at: 1_000_000,
+  files: 0,
+  maybe: false,
+  state: 'waiting',
+  said: '',
+}

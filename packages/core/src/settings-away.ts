@@ -24,6 +24,7 @@ import {
   PUSH_SAYS_NOTHING,
   PUSH_SAYS_NOTHING_SHORT,
   passkeyHoursOf,
+  UNSENT_IS_KEPT,
 } from './away.ts'
 import type { Config } from './config.ts'
 import { TALKING_IS_NOT_YOU, TALKING_IS_NOT_YOU_SHORT } from './origin.ts'
@@ -283,7 +284,7 @@ export function awayGroup(config: Config, keptBy: string | null = null): Setting
         title: 'Keep its last view',
         section: DEVICE_MAY,
         short: `opens offline on ${LAST_VIEW_IS_A_COPY_SHORT}`,
-        means: `on: an installed device keeps a few counts and the moment they were true, so opening it with nothing to ask says what it last knew; off: it opens with nothing. ${LAST_VIEW_IS_A_COPY}`,
+        means: `on: an installed device keeps a few counts and the moment they were true, so opening it with nothing to ask says what it last knew; off: it opens with nothing. ${LAST_VIEW_IS_A_COPY} ${UNSENT_IS_KEPT}`,
         value: String(web.offline),
         fallback: 'true',
         type: { kind: 'flag' },

@@ -9,7 +9,7 @@ import { beatOver, partsIn } from './talk-lines.js'
 /**
  * Ask, with this session's own word against a page elsewhere asking for you.
  * `status` 0 is nothing came back at all. `held.unproven` is told when the
- * machine wants the passkey again.
+ * machine wants the passkey again, and `held.ended` when this session is over.
  */
 export function asker(held) {
   return async function ask(method, path, body, signal) {
@@ -37,6 +37,7 @@ export function asker(held) {
       said = null
     }
     if (said?.error === 'unproven') held.unproven?.()
+    if (said?.error === 'no_session') held.ended?.()
     return { status: answer.status, body: said }
   }
 }

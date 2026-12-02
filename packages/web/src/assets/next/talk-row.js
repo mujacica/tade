@@ -4,7 +4,8 @@
 import { callIn, callRow, wordsIn } from '../conversation.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { icon } from '../icons.js'
-import { button, foldable, markIn, markOf } from './make.js'
+import { button, foldable, markIn, markOf, sureButton } from './make.js'
+import { lostSaid } from './outbox.js'
 import { HOME, pathOf } from './place.js'
 import { briefSaid, callSaid, daySaid, fromSaid, refsIn, runOf, runSaid } from './talk-items.js'
 
@@ -31,7 +32,7 @@ const KINDS = {
 
 /**
  * The items' own making and filling. `on`: `ask(words)`, `again(key)`,
- * `change(key)`, `retry()`.
+ * `change(key)`, `clear(key)`, `retry()`.
  */
 export function rowsOf(on) {
   return {
@@ -283,6 +284,22 @@ const WAITS = {
   waiting: 'Not sent yet',
   sent: 'Sent. Tade reads it next.',
   refused: 'Not sent',
+  answered: 'Not sent. Tade answered it here',
+  maybe: 'It may have been sent already',
+}
+
+/** Where one that is not in the conversation stands, in words. */
+export function waitSaid(one) {
+  const lead = one.state === 'waiting' && one.maybe ? WAITS.maybe : WAITS[one.state]
+  const rest = [
+    one.said,
+    one.state === 'maybe' ? 'Look in the conversation before you send it again.' : '',
+    one.lost > 0 ? lostSaid(one.lost) : '',
+  ]
+    .filter((words) => words !== '')
+    .map((words) => (/[.!?]$/.test(words) ? words : `${words}.`))
+  if (rest.length === 0) return lead
+  return `${lead}${one.state === 'answered' ? ':' : '.'} ${rest.join(' ')}`
 }
 
 function waitingOf(on) {
@@ -297,6 +314,7 @@ function waitingOf(on) {
     said,
     button('Send again', { does: () => on.again(key()) }),
     button('Change it', { does: () => on.change(key()) }),
+    sureButton('Delete it', () => on.clear(key()), { sure: 'Delete it? Press again' }),
   )
   node.tadeBubble = bubble
   return into(node, el('div', { class: 'files' }), bubble.node, line)
@@ -305,7 +323,7 @@ function waitingOf(on) {
 function waitingIn(node, item) {
   const one = item.waiting
   const [files, , line] = node.children
-  const [said, again, change] = line.children
+  const [said, again, change, clear] = line.children
   node.tadeKey = one.key
   filesIn(
     files,
@@ -318,10 +336,12 @@ function waitingIn(node, item) {
     })),
   )
   node.tadeBubble.say(one.words)
-  textIn(said, one.said === '' ? WAITS[one.state] : `${WAITS[one.state]}. ${one.said}`)
+  textIn(said, waitSaid(one))
   classOn(said, 'is-bad', one.state === 'refused')
-  again.hidden = one.state !== 'refused'
-  change.hidden = one.state !== 'refused' && (one.state !== 'waiting' || one.maybe)
+  const inAir = one.state === 'sending' || one.state === 'sent'
+  again.hidden = (one.state !== 'refused' && one.state !== 'maybe') || one.lost > 0
+  change.hidden = inAir || (one.state === 'waiting' && one.maybe)
+  clear.hidden = inAir
 }
 
 function topOf(on) {

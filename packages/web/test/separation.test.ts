@@ -16,6 +16,7 @@ import {
   PUBLIC_IS_THE_INTERNET_SHORT,
   TALKING_IS_NOT_YOU,
   TALKING_IS_NOT_YOU_SHORT,
+  UNSENT_IS_KEPT,
 } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import { PUSHINGS, readSubscribe } from '../src/pushed.ts'
@@ -524,6 +525,18 @@ describe('the sentences', () => {
     expect(LAST_VIEW_IS_A_COPY).toContain('nothing can be acted on')
     expect(LAST_VIEW_IS_A_COPY).toContain('cannot be taken back')
     expect(LAST_VIEW_IS_A_COPY_SHORT).toContain('no text')
+  })
+
+  it('say the Desk keeps unsent words, who could read them, and when they go', () => {
+    // *No text at all* is true of the view and not of the device, so the one
+    // exception is said beside it, with the half nobody likes first.
+    expect(UNSENT_IS_KEPT).toContain('anyone who can open that browser can read')
+    expect(UNSENT_IS_KEPT).toContain('when it is sent or you clear it')
+    expect(UNSENT_IS_KEPT).toContain('unpaired or its session ends')
+    expect(UNSENT_IS_KEPT).toContain('the next time it reaches this machine')
+    expect(UNSENT_IS_KEPT).toContain('Pictures and files are never kept')
+    for (const comfortable of ['encrypted', 'secure', 'private', 'safe'])
+      expect(UNSENT_IS_KEPT.toLowerCase(), comfortable).not.toContain(comfortable)
   })
 
   it('narrow what HttpOnly does, rather than calling it an answer to XSS', () => {

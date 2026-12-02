@@ -1,8 +1,9 @@
 import { randomBytes } from 'node:crypto'
-import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { appendFile, mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { deflateSync } from 'node:zlib'
 import type { WebAsking } from '../src/asking.ts'
+import { devicesPath } from '../src/devices.ts'
 import { NO_PLACE, NOT_FOUND, type WebFinding } from '../src/finding.ts'
 import type { ChatIn, TalkIn } from '../src/input.ts'
 import { Parts } from '../src/parts.ts'
@@ -49,6 +50,8 @@ const asked: { verb: string; said?: string; key?: string; files?: readonly strin
 const kept: string[] = []
 /** What a message comes to: in the conversation, at once, unless told otherwise. */
 let answering = true
+/** What Tade answers itself instead, as it does a slash command. */
+let instead: string | null = null
 
 const streams = new Streams()
 const parts = new Parts()
@@ -85,6 +88,7 @@ const asking: WebAsking = {
   unlocked: () => true,
   ask: (call) => {
     asked.push({ verb: 'ask', ...call })
+    if (instead !== null) return Promise.resolve({ did: false, rev: talk.rev, said: instead })
     if (answering) {
       put(
         said('asked', -0.001 * asked.length, call.said, {
@@ -240,6 +244,7 @@ function world(lines: ChatIn[], over: Partial<TalkIn> = {}): void {
   asked.length = 0
   kept.length = 0
   answering = true
+  instead = null
   parts.clear()
   beat()
 }
@@ -298,6 +303,7 @@ async function run(): Promise<void> {
   await mkdir(SCRATCH, { recursive: true })
   const home = await mkdtemp(join(SCRATCH, 'tade-away-talk-'))
   const { server, origin, tickets } = await serve(home)
+  homeIs = home
   try {
     const state = await paired(made, origin, tickets)
     for (const size of SIZES) {
@@ -308,14 +314,144 @@ async function run(): Promise<void> {
     await found(made, origin, state)
     await swiped(made, origin, state)
     await sent(made, origin, state)
+    for (const at of [0, 3, 6]) await closed(made, origin, state, at)
     await pictured(made, origin, state)
     await wide(made, origin, state)
     await timed(made, origin, state)
+    // The last: it signs the device out.
+    await signedOut(made, origin, state)
   } finally {
     await made.close()
     await server.close()
     await rm(home, { recursive: true, force: true })
   }
+}
+
+let homeIs = ''
+const KEPT = `(localStorage.getItem('tade.next.unsent') ?? 'nothing')`
+const BOX = `document.querySelector('.talk-dock textarea').value`
+const CAME = `document.querySelector('.talk-dock .came').textContent`
+const WAITS = `[...document.querySelectorAll('.is-waiting .waits > .came')].map((one) => one.textContent).join(' | ')`
+/** Whether closing the page now would ask first. */
+const WARNS = `(() => { const one = new Event('beforeunload', { cancelable: true }); dispatchEvent(one); return one.defaultPrevented })()`
+
+/** The page closed and opened again: what was typed, what waits, and what Tade answered itself. */
+async function closed(made: Engine, origin: string, state: object, at: number): Promise<void> {
+  world(deskLines())
+  const { context, page, noise } = await open(made, origin, state, at)
+  const size = SIZES[at] as (typeof SIZES)[number]
+  const where = `closed ${size.name}`
+  const says = async (check: string, body: string, ok: (said: string) => boolean) => {
+    const said = String(await page.evaluate(body))
+    note(check, where, ok(said), said.slice(0, 160))
+  }
+  const again = async () => {
+    await page.goto(origin + OPEN)
+    await ready(page)
+    await page.waitForTimeout(600)
+  }
+  const shaped = async (name: string) => {
+    await measured(page, size, `${where} ${name}`)
+    await uncut(page, `${where} ${name}`)
+    if (shots !== null) await page.screenshot({ path: join(shots, `${name}-${size.name}.png`) })
+  }
+  await page.fill('.talk-dock textarea', 'half a thought')
+  await says('no warning for words', WARNS, (said) => said === 'false')
+  await page.setInputFiles('.talk-dock input[type=file]', [
+    { name: 'a-name-of-mine.txt', mimeType: 'text/plain', buffer: Buffer.from('hi') },
+  ])
+  await page.waitForSelector('.chip')
+  await page.waitForTimeout(300)
+  await says('a warning for a file', WARNS, (said) => said === 'true')
+  await says(
+    'no file is kept',
+    KEPT,
+    (said) => said.includes('half a thought') && !said.includes('a-name-of-mine'),
+  )
+  await again()
+  await says('the draft is back', BOX, (said) => said === 'half a thought')
+  await says('its file is asked for', CAME, (said) => said.includes('was not kept'))
+  await shaped('closed-draft')
+  // Cleared, it is gone; then one with no answer: it may have been sent.
+  await page.fill('.talk-dock textarea', '')
+  await says('cleared', KEPT, (said) => said === 'nothing')
+  let cut = true
+  await context.route('**/api/ask/ask', async (route) => {
+    if (cut) await route.fulfill({ status: 502, body: 'no' })
+    else await (route as unknown as { continue(): Promise<void> }).continue()
+  })
+  await page.fill('.talk-dock textarea', 'was this sent?')
+  await page.click('.talk-dock .send')
+  await page.waitForTimeout(400)
+  await again()
+  await page.waitForTimeout(3_000)
+  await says(
+    'may have been sent',
+    WAITS,
+    (said) => said.startsWith('It may have been sent') && !said.includes('tried'),
+  )
+  note('not by itself', where, asked.length === 0, `${asked.length} asked`)
+  await shaped('closed-maybe')
+  cut = false
+  await page.click('.is-waiting .waits .btn:not([hidden])')
+  await page.waitForTimeout(700)
+  note('on a press', where, asked.length === 1, `${asked.length} asked`)
+  await says('and is gone', KEPT, (said) => said === 'nothing')
+  // What Tade answers itself is said, is not sent, and is kept until it is deleted.
+  instead =
+    'Settings is a panel of the window: open Full view in the header, then ctrl+, on its key row.'
+  await page.fill('.talk-dock textarea', '/settings')
+  await page.click('.talk-dock .send')
+  await page.waitForTimeout(400)
+  await says(
+    'Tade’s answer',
+    WAITS,
+    (said) => said.startsWith('Not sent.') && said.includes('Settings is a panel'),
+  )
+  await shaped('closed-answered')
+  await again()
+  await says('is still there', WAITS, (said) => said.includes('Settings is a panel'))
+  await page.click('.is-waiting .waits .btn:last-child')
+  await says('asked once more', WAITS, (said) => said.includes('Settings is a panel'))
+  await shaped('closed-deleting')
+  await page.click('.is-waiting .waits .btn:last-child')
+  await page.waitForTimeout(200)
+  await says('deleted', `${WAITS} + ${KEPT}`, (said) => said === 'nothing')
+  const real = noise.filter((one) => !one.includes('Failed to load'))
+  note('quiet', where, real.length === 0, real.join('; ') || 'nothing thrown')
+  await context.close()
+}
+
+/** A device signed out at the machine keeps nothing, with its page open and with it closed. */
+async function signedOut(made: Engine, origin: string, state: object): Promise<void> {
+  world(deskLines())
+  const first = await open(made, origin, state)
+  await first.page.fill('.talk-dock textarea', 'closed with this')
+  const context = first.context
+  const kept = async () => {
+    const page = await context.newPage()
+    await page.goto(`${origin}/pair`)
+    await page.waitForTimeout(800)
+    return String(await page.evaluate(KEPT))
+  }
+  await appendFile(
+    devicesPath(homeIs),
+    `${JSON.stringify({ kind: 'revoked', device: mine, at: new Date().toISOString(), why: 'revoked at the machine' })}\n`,
+  )
+  await first.page.keyboard.press('Enter')
+  await first.page.waitForURL((url) => url.pathname === '/pair', { timeout: 10_000 })
+  note('signed out', 'open', (await kept()) === 'nothing', await kept())
+  const page = await context.newPage()
+  await page.goto(`${origin}/pair`)
+  await page.evaluate(
+    `localStorage.setItem('tade.next.unsent', JSON.stringify({ v: 1, device: 'x', talks: {} }))`,
+  )
+  await page.goto(origin + OPEN)
+  await page.waitForTimeout(800)
+  note('signed out', 'the Desk opened after', (await kept()) === 'nothing', await kept())
+  await page.evaluate(`localStorage.setItem('tade.next.unsent', 'left')`)
+  note('signed out', 'today’s page opened after', (await kept()) === 'nothing', await kept())
+  await context.close()
 }
 
 const OPEN = '/next?v=tade'

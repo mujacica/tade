@@ -52,7 +52,7 @@ afterEach(() => {
   Reflect.set(globalThis, 'matchMedia', was.match)
 })
 
-const on = { ask: vi.fn(), again: vi.fn(), change: vi.fn(), retry: vi.fn() }
+const on = { ask: vi.fn(), again: vi.fn(), change: vi.fn(), clear: vi.fn(), retry: vi.fn() }
 
 /** The conversation drawn: every item's node, by what kind it is. */
 function drawn(lines: ChatIn[], waiting: unknown[] = []) {
@@ -77,6 +77,7 @@ function drawn(lines: ChatIn[], waiting: unknown[] = []) {
     return { item, node: node as StillElement, rows, view }
   })
 }
+const saidOf = (node: StillElement) => node.querySelector('.waits .came')?.textContent
 const one = (lines: ChatIn[], waiting: unknown[] = []) => {
   const found = drawn(lines, waiting).at(-1)
   if (found === undefined) throw new Error('nothing was drawn')
@@ -161,7 +162,8 @@ describe('a line of the conversation', () => {
 
   it('that has not been sent says why, with the presses it can take', () => {
     const waiting = (over: object) =>
-      one([], [{ key: 'k', words: 'hello', files: [], said: '', maybe: false, ...over }]).node
+      one([], [{ key: 'k', words: 'hello', files: [], said: '', maybe: false, lost: 0, ...over }])
+        .node
     const presses = (node: StillElement) =>
       node
         .querySelectorAll('.waits .btn')
@@ -169,16 +171,50 @@ describe('a line of the conversation', () => {
         .map((press) => press.textContent)
     expect(presses(waiting({ state: 'sending' }))).toEqual([])
     expect(presses(waiting({ state: 'sent' }))).toEqual([])
-    expect(presses(waiting({ state: 'waiting' }))).toEqual(['Change it'])
+    expect(presses(waiting({ state: 'waiting' }))).toEqual(['Change it', 'Delete it'])
     // Its answer was lost: the machine may have it, so it is not changed.
-    expect(presses(waiting({ state: 'waiting', maybe: true }))).toEqual([])
+    const lost = waiting({ state: 'waiting', maybe: true })
+    expect(presses(lost)).toEqual(['Delete it'])
+    expect(saidOf(lost)).toBe('It may have been sent already')
     const refused = waiting({ state: 'refused', said: 'it was too long' })
-    expect(presses(refused)).toEqual(['Send again', 'Change it'])
-    expect(refused.querySelector('.came')?.textContent).toBe('Not sent. it was too long')
-    for (const press of refused.querySelectorAll('.waits .btn'))
-      press.dispatchEvent(new StillEvent('click'))
+    expect(presses(refused)).toEqual(['Send again', 'Change it', 'Delete it'])
+    expect(saidOf(refused)).toBe('Not sent. it was too long.')
+    const clicks = refused.querySelectorAll('.waits .btn')
+    for (const press of clicks) press.dispatchEvent(new StillEvent('click'))
     expect(on.again).toHaveBeenCalledWith('k')
     expect(on.change).toHaveBeenCalledWith('k')
+    // Words thrown away are asked about once more first.
+    expect(on.clear).not.toHaveBeenCalled()
+    clicks.at(-1)?.dispatchEvent(new StillEvent('click'))
+    expect(on.clear).toHaveBeenCalledWith('k')
+  })
+
+  it('that may have been sent, that Tade answered, or that lost its files, says which', () => {
+    const waiting = (over: object) =>
+      one([], [{ key: 'k', words: 'hello', files: [], said: '', maybe: false, lost: 0, ...over }])
+        .node
+    const presses = (node: StillElement) =>
+      node
+        .querySelectorAll('.waits .btn')
+        .filter((press) => !press.hidden)
+        .map((press) => press.textContent)
+    const maybe = waiting({ state: 'maybe', maybe: true })
+    expect(saidOf(maybe)).toBe(
+      'It may have been sent already. Look in the conversation before you send it again.',
+    )
+    expect(presses(maybe)).toEqual(['Send again', 'Change it', 'Delete it'])
+    const answered = waiting({ state: 'answered', said: 'Settings is a panel of the window.' })
+    expect(saidOf(answered)).toBe(
+      'Not sent. Tade answered it here: Settings is a panel of the window.',
+    )
+    expect(presses(answered)).toEqual(['Change it', 'Delete it'])
+    const filed = waiting({ state: 'refused', lost: 2 })
+    expect(saidOf(filed)).toBe(
+      'Not sent. The 2 pictures or files with it were not kept. Add them again.',
+    )
+    // Sent without them it would be another message.
+    expect(presses(filed)).toEqual(['Change it', 'Delete it'])
+    expect(saidOf(waiting({ state: 'refused', lost: 1 }))).toContain('Add it again.')
   })
 })
 
@@ -186,10 +222,11 @@ describe('the box', () => {
   const ctx = { ask: () => Promise.resolve({ status: 200, body: {} }), sentence: () => '' }
   const talk = { rev: 'b0', busy: false, whose: null, since: null, mine: true, earlier: false }
 
-  function box() {
+  function box(keeps = true) {
     const sent: string[] = []
+    const keep = vi.fn((_words: string, _files: number) => keeps)
     const stopped = vi.fn(() => Promise.resolve({ ok: true, said: 'Stopped.' }))
-    const made = composerOf(ctx, { send: (words) => sent.push(words), stop: stopped })
+    const made = composerOf(ctx, { keep, send: (words) => sent.push(words), stop: stopped })
     made.update(talk)
     const node = made.node as StillElement
     const input = node.querySelector('textarea') as StillElement
@@ -199,7 +236,7 @@ describe('the box', () => {
     }
     const enter = (over: object = {}) =>
       input.dispatchEvent(Object.assign(new StillEvent('keydown'), { key: 'Enter', ...over }))
-    return { made, node, input, type, enter, sent, stopped }
+    return { made, node, input, type, enter, sent, stopped, keep }
   }
 
   it('sends on Enter at a keyboard, and is empty after', () => {
@@ -232,12 +269,63 @@ describe('the box', () => {
     at.made.update(null)
     at.made.update(talk)
     expect(at.input.value).toBe('half a thought')
-    expect(at.made.typed()).toBe(true)
+    expect(at.keep).toHaveBeenLastCalledWith('half a thought', 0)
     at.type('x'.repeat(4_001))
     at.enter()
     expect(at.sent).toEqual([])
     expect(at.input.value).toHaveLength(4_001)
     expect(at.node.querySelector('.came')?.textContent).toContain('1 characters too long')
+  })
+
+  it('keeps its words as they are typed, and nothing once they are sent or cleared', () => {
+    const at = box()
+    // Nothing is written over what an earlier page kept before it is read back.
+    expect(at.keep).not.toHaveBeenCalled()
+    at.made.restore('from before', 0)
+    expect(at.input.value).toBe('from before')
+    expect(at.keep).not.toHaveBeenCalled()
+    at.type('')
+    expect(at.keep).toHaveBeenLastCalledWith('', 0)
+    at.type('hello')
+    at.enter()
+    expect(at.keep).toHaveBeenLastCalledWith('', 0)
+  })
+
+  it('never writes an earlier draft over what is typed here', () => {
+    const at = box()
+    at.made.restore('', 0)
+    expect(at.node.querySelector('.came')?.hidden).toBe(true)
+    at.type('mine')
+    at.made.restore('theirs', 1)
+    expect(at.input.value).toBe('mine')
+  })
+
+  it('says the pictures and files of a draft have to be added again, until they are', () => {
+    const at = box()
+    at.made.restore('look at these', 2)
+    const said = () => at.node.querySelector('.came')?.textContent
+    expect(said()).toBe('The 2 pictures or files with it were not kept. Add them again.')
+    at.type('look at these two')
+    expect(at.keep).toHaveBeenLastCalledWith('look at these two', 2)
+    at.type('')
+    expect(at.keep).toHaveBeenLastCalledWith('', 0)
+    at.made.put('one taken back', [], 1)
+    expect(said()).toBe('The picture or file with it was not kept. Add it again.')
+    expect(at.keep).toHaveBeenLastCalledWith('one taken back', 1)
+  })
+
+  it('is asked about on closing only where a file, or words nothing keeps, would go', () => {
+    const at = box()
+    at.type('kept')
+    expect(at.made.losing()).toBe(false)
+    const file = { name: 'a.txt', data: 'aGk=', picture: false, shown: null, id: null }
+    at.made.put('with a file', [file])
+    expect(at.made.losing()).toBe(true)
+    expect(at.keep).toHaveBeenLastCalledWith('kept\n\nwith a file', 1)
+    const full = box(false)
+    expect(full.made.losing()).toBe(false)
+    full.type('not kept')
+    expect(full.made.losing()).toBe(true)
   })
 
   it('puts an offer under what is half typed, and loses neither', () => {

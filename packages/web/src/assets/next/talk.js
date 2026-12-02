@@ -14,6 +14,7 @@ import { outboxOf } from './outbox.js'
 import { briefSaid, callSaid, itemsOf, wordsOf } from './talk-items.js'
 import { linesOf } from './talk-lines.js'
 import { rowsOf } from './talk-row.js'
+import { unsentOf } from './unsent.js'
 import { vlistOf } from './vlist.js'
 
 /** How near the top reads further back, in pixels. */
@@ -67,7 +68,9 @@ export function talkScreen(ctx) {
   /** What the machine's clock last said, and when that was here. */
   let heard = { at: '', machine: 0, here: 0 }
 
+  const unsent = unsentOf('tade', () => ctx.session()?.device ?? null)
   const outbox = outboxOf({
+    kept: unsent,
     ask: ctx.ask,
     sentence: ctx.sentence,
     rev: ctx.revOf,
@@ -80,6 +83,7 @@ export function talkScreen(ctx) {
   })
 
   const composer = composerOf(ctx, {
+    keep: unsent.setDraft,
     send(words, files) {
       outbox.send(words, files)
       items.toFoot()
@@ -97,8 +101,9 @@ export function talkScreen(ctx) {
     again: (key) => outbox.again(key),
     change(key) {
       const one = outbox.take(key)
-      if (one !== null) composer.put(one.words, one.files)
+      if (one !== null) composer.put(one.words, one.files, one.lost)
     },
+    clear: (key) => outbox.clear(key),
     retry() {
       failed = false
       draw()
@@ -363,14 +368,22 @@ export function talkScreen(ctx) {
     event.preventDefault()
     composer.take([...event.dataTransfer.files])
   })
-  // A message that is still only here would go with the page.
+  // Words are kept past the page. A picture or a file never is, and nor are
+  // words in a browser that keeps nothing.
   globalThis.addEventListener('beforeunload', (event) => {
-    if (outbox.unsent() || composer.typed()) event.preventDefault()
+    if (outbox.losing() || composer.losing()) event.preventDefault()
   })
+  globalThis.addEventListener('storage', () => outbox.sync())
 
   return {
     node,
     type: () => composer.focus(),
+    /** What was kept when the page was last closed, once it is known whose this device is. */
+    restore() {
+      const { words, files } = unsent.draft()
+      composer.restore(words, files)
+      outbox.restore()
+    },
     /** The stream is back, or the page is looked at again. */
     back: () => {
       outbox.back()
