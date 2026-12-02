@@ -43,7 +43,7 @@ export function line(look: ProgramLook, asked: boolean): string {
   return `${look.need.command.padEnd(10)} ${(look.version ?? '—').padEnd(12)} ${mark.padEnd(30)} ${said}`
 }
 
-function saidAbout(look: UpdateLook): string[] {
+export function saidAbout(look: UpdateLook): string[] {
   const out: string[] = []
   const tade = look.tade
   const where =
@@ -56,6 +56,7 @@ function saidAbout(look: UpdateLook): string[] {
   out.push('')
   for (const program of look.programs) {
     out.push(line(program, look.asked))
+    if (program.caution) out.push(`           ${program.caution}`)
     if ('command' in program.update) out.push(`           ${program.update.command}`)
     if (!program.need.inUse) out.push('           nothing Tade is set up to use needs it')
   }

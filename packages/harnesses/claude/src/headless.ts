@@ -58,6 +58,8 @@ export interface HeadlessLaunch {
   plugin: string | null
   /** Whether the Claude Code here takes `SNAPSHOT_OPTION` (`optionsOf`). */
   snapshot: boolean
+  /** What keeps it from running bare, where the Claude Code here offers it (`notBare`). */
+  notBare: readonly string[]
   /** Whatever the adapter was configured to pass every launch. */
   extra: readonly string[]
 }
@@ -95,6 +97,8 @@ export function headlessArgs(launch: HeadlessLaunch): string[] {
     // not know, and an orchestrator that never starts is worse than one that
     // remembers its first prompt.
     ...(launch.snapshot ? [SNAPSHOT_OPTION, 'off'] : []),
+    // Only where it is offered too. Never over one somebody asked for.
+    ...launch.notBare,
     '--permission-mode',
     'bypassPermissions',
     ...(launch.model ? ['--model', launch.model] : []),

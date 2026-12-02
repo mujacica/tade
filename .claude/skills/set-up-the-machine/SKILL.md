@@ -73,7 +73,12 @@ and setting up ends by actually opening a lane — because every other check is 
 5. Add `oldest` where an older version does not work, and make it **the same constant** the
    implementation refuses below — the tmux driver declares `OLDEST`, which its `available()` reads.
    Without it the Programs list ticked `✓ tmux 3.1` beside a workspace step calling it too old.
-6. Run that implementation's conformance suite. `declarationProblems` is asserted by every port's
+6. Add `breaks` where its makers have announced a change that would stop Tade using it: the changelog
+   to read and the words one line of the change has. `askWhatIsCurrent` looks between the version here
+   and the newest (`changeIn`) and puts a `caution` on the row. The chip and a run of everything leave
+   that program out (`behindIn`, `heldBack`), because neither shows the page first; its own button and
+   its name still run it. A changelog that could not be read is a caution too.
+7. Run that implementation's conformance suite. `declarationProblems` is asserted by every port's
    (`drivers/core`, `harnesses/core`, `forges/core`, `voice/core`), so a program nobody can look up
    or ask — or one with a Homebrew line and nothing for Linux — is caught there.
 

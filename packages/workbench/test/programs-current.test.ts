@@ -1,9 +1,10 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { ConfigSchema } from '@tade/core'
 import type { ProgramLook } from '@tade/workbench/programs'
 import { afterAll, describe, expect, it } from 'vitest'
-import { askWhatIsCurrent, lookAtTade } from '../src/programs.ts'
+import { askWhatIsCurrent, lookAtTade, programsNeeded } from '../src/programs.ts'
 
 // Asking the world what is current — the half of Updates that reaches the
 // network, and the half nothing had run.
@@ -188,6 +189,77 @@ describe('what Homebrew says', () => {
       exec: garbage.exec as never,
     })
     expect(second?.cannotTell).toContain('a shape Tade does not recognise')
+  })
+})
+
+describe('a newer version that announces a change Tade could not live with', () => {
+  // Claude Code's own: `claude -p` in bare mode by default (`bare.ts`).
+  const LOG = 'https://example.com/CHANGELOG.md'
+  const wary = () => {
+    const one = look({ version: '2.1.326' })
+    one.need.breaks = {
+      log: LOG,
+      words: [['--bare', 'bare mode'], ['default']],
+      what: 'running bare',
+    }
+    return one
+  }
+  /** A registry whose newest is this, and a changelog that answers with that. */
+  const world = (latest: string, log: string, status = 200) =>
+    (async (at: string) =>
+      at === LOG
+        ? new Response(log, { status })
+        : new Response(JSON.stringify({ version: latest }), {
+            status: 200,
+          })) as unknown as typeof fetch
+  const log = (line: string) =>
+    ['# Changelog', '## 2.2.1', '- A', '## 2.2.0', line, '## 2.1.326', '- B'].join('\n')
+  const cautionOf = async (fetch: typeof globalThis.fetch, one = wary()) =>
+    (await askWhatIsCurrent([one], { fetch }))[0]?.caution
+
+  it('is said with the version that brings it and the one here now', async () => {
+    const said = await cautionOf(world('2.2.1', log('- `-p` now defaults to `--bare`')))
+    expect(said).toContain('Claude Code 2.2.0 may bring running bare')
+    expect(said).toContain('2.1.326, here now, is the version to keep')
+    expect(said).toContain(LOG)
+  })
+
+  it('is nothing where no line between the two is it', async () => {
+    // A real line of 2.1.334's: a bare git repository is another thing.
+    const git = "- Fixed `--worktree` in bare repositories whose default branch isn't `main`"
+    expect(await cautionOf(world('2.2.1', log(git)))).toBeUndefined()
+    // Beyond the newest on offer, or in the one already here.
+    const bare = '- Bare mode is the default'
+    expect(await cautionOf(world('2.1.400', log(bare)))).toBeUndefined()
+    const here = ['## 2.2.0', '- A', '## 2.1.326', bare].join('\n')
+    expect(await cautionOf(world('2.2.0', here))).toBeUndefined()
+  })
+
+  it('says it could not look rather than that there is nothing', async () => {
+    expect(await cautionOf(world('2.2.1', '', 404))).toContain('it answered 404')
+    expect(await cautionOf(world('2.2.1', '## 2.2.1\n- A'))).toContain(
+      'does not go back to 2.1.326',
+    )
+    const gone = (async (at: string) => {
+      if (at === LOG) throw new Error('no network')
+      return new Response(JSON.stringify({ version: '2.2.1' }), { status: 200 })
+    }) as unknown as typeof fetch
+    expect(await cautionOf(gone)).toContain('no network')
+  })
+
+  it('is not looked for where nothing is behind, or nothing declares one', async () => {
+    expect(await cautionOf(world('2.1.326', '', 404))).toBeUndefined()
+    expect(
+      await cautionOf(world('9.9.9', '', 404), look({ need: { ...look().need } })),
+    ).toBeUndefined()
+  })
+
+  it('is declared by Claude Code itself', async () => {
+    const needs = await programsNeeded(
+      ConfigSchema.parse({}),
+      mkdtempSync(join(tmpdir(), 'tade-needs-')),
+    )
+    expect(needs.find((one) => one.command === 'claude')?.breaks?.what).toContain('bare mode')
   })
 })
 

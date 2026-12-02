@@ -421,6 +421,26 @@ describe('the orchestrator’s tools', () => {
     expect(said).toBe('Updated gh to 1.1.0.')
   })
 
+  it('says what a run of everything left out for its caution, and runs the rest', async () => {
+    const claude = { ...program('claude', { behind: true }), caution: 'It may run bare.' }
+    const left = 'claude was left out until it is named. It may run bare.'
+    const req = { which: [], said: 'install the updates' }
+    const both = world({
+      asking: true,
+      said: ['install the updates'],
+      looks: [lookWith({ programs: [claude, program('gh', { behind: true })] })],
+    })
+    expect(await both.subject.tools().run(req)).toBe(`Updated gh to 1.1.0. ${left}`)
+    expect(typed(both.did)).toEqual(['brew upgrade gh'])
+    const alone = world({
+      asking: true,
+      said: ['install the updates'],
+      looks: [lookWith({ programs: [claude] })],
+    })
+    expect(await alone.subject.tools().run(req)).toBe(left)
+    expect(typed(alone.did)).toEqual([])
+  })
+
   it('says there is nothing to do where nothing is behind', async () => {
     const one = world({ asking: true, said: ['install the updates'] })
     expect(await one.subject.tools().run({ which: [], said: 'install the updates' })).toContain(

@@ -28,6 +28,7 @@ const launch = (over: Partial<HeadlessLaunch> = {}): HeadlessLaunch => ({
   instructions: null,
   plugin: null,
   snapshot: true,
+  notBare: [],
   extra: [],
   ...over,
 })
@@ -43,6 +44,16 @@ describe('the line', () => {
 
   it('leaves the option off a Claude Code that does not take it, which would refuse to start', () => {
     expect(headlessArgs(launch({ snapshot: false }))).not.toContain(SNAPSHOT_OPTION)
+  })
+
+  it('turns bare mode off only with what it was handed, before what was configured', () => {
+    expect(headlessArgs(launch({ notBare: ['--no-bare'], extra: ['--x'] })).slice(-4)).toEqual([
+      '--no-bare',
+      '--permission-mode',
+      'bypassPermissions',
+      '--x',
+    ])
+    expect(headlessArgs(launch()).join(' ')).not.toContain('bare')
   })
 
   it('puts the MCP configs first, where they cannot swallow what follows', () => {
