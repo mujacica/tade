@@ -1,0 +1,265 @@
+import { mkdtemp, rm } from 'node:fs/promises'
+import type { IncomingMessage } from 'node:http'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { Readable } from 'node:stream'
+import { ConfigSchema } from '@tade/core'
+import { afterEach, describe, expect, it } from 'vitest'
+import { appendDevice, type Device, readDevices } from '../src/devices.ts'
+import { type Answered, Passkeys } from '../src/passkeyed.ts'
+import { CHALLENGE_MS, ENROL_MS, PROVE_TRIES, PROVE_WINDOW_MS } from '../src/passkeys.ts'
+import type { Told } from '../src/serving.ts'
+import { type Origin, type Surface, surfaceOf } from '../src/surface.ts'
+import { userIdOf } from '../src/webauthn.ts'
+import { type Ceremony, SoftAuthenticator } from './authenticator.ts'
+
+// The passkey's two routes by themselves, with real keys, real signatures and
+// the real device file. `passkey.test.ts` holds them behind Caddy's socket, the
+// guard and the sessions, which takes a setgid folder that not every machine
+// allows (`setgid.ts`); these need none, so they are held wherever the suite
+// runs.
+
+const NAME = 'tade.example.com'
+const STATED = `https://${NAME}`
+const HOURS = 12
+const HOUR = 3_600_000
+const DEVICE = '00112233445566aa'
+const PUBLIC: Origin = { scheme: 'https', host: NAME, listener: 'public' }
+
+const homes: string[] = []
+afterEach(async () => {
+  for (const home of homes.splice(0)) await rm(home, { recursive: true, force: true })
+})
+
+function surface(): Surface {
+  return surfaceOf(
+    ConfigSchema.parse({ surfaces: { web: { enabled: true, public: NAME, passkey_hours: HOURS } } })
+      .surfaces.web,
+  )
+}
+
+interface Phone {
+  home: string
+  clock: { at: number }
+  told: Told[]
+  keys: Passkeys
+  /** The device as the file has it now. */
+  device(): Promise<Device>
+  send(name: string, body: string, origin?: Origin): Promise<Answered>
+  challenge(): Promise<{ ceremony: string; options: { challenge: string } }>
+  answer(body: unknown): Promise<Answered>
+}
+
+/** A phone that paired at the public name a moment ago. */
+async function phone(host = NAME): Promise<Phone> {
+  const home = await mkdtemp(join(tmpdir(), 'tade-passkey-'))
+  homes.push(home)
+  const clock = { at: Date.now() }
+  await pairedAgain(home, clock.at, host)
+  const told: Told[] = []
+  const keys = new Passkeys({
+    home,
+    surface: surface(),
+    now: () => clock.at,
+    tell: (said) => told.push(said),
+  })
+  const device = async () => {
+    const one = (await readDevices(home)).devices.find((each) => each.id === DEVICE)
+    if (one === undefined) throw new Error('the device was paired above')
+    return one
+  }
+  const send = async (name: string, body: string, origin = PUBLIC) => {
+    const req = Object.assign(Readable.from([Buffer.from(body)]), {
+      headers: { 'content-length': String(Buffer.byteLength(body)) },
+    }) as unknown as IncomingMessage
+    return keys.carry(name, { req, origin }, await device(), STATED)
+  }
+  return {
+    home,
+    clock,
+    told,
+    keys,
+    device,
+    send,
+    challenge: async () => {
+      const got = await send('passkey challenge', '{}')
+      if ('refusal' in got) throw new Error(`no challenge: ${got.refusal.error}`)
+      return got.body as Awaited<ReturnType<Phone['challenge']>>
+    },
+    answer: (body) => send('passkey answer', JSON.stringify(body)),
+  }
+}
+
+function pairedAgain(home: string, at: number, host = NAME): Promise<unknown> {
+  return appendDevice(home, {
+    kind: 'paired',
+    device: DEVICE,
+    at: new Date(at).toISOString(),
+    label: 'iPhone',
+    digest: 'd'.repeat(64),
+    host,
+    csrf: 'c'.repeat(43),
+    until: new Date(at + 30 * 24 * HOUR).toISOString(),
+    from: '203.0.113.7',
+  })
+}
+
+const about = (options: { challenge: string }, over: Partial<Ceremony> = {}): Ceremony => ({
+  challenge: options.challenge,
+  origin: STATED,
+  rpId: NAME,
+  ...over,
+})
+
+/** What a refusal was, or that it was none. */
+const refusal = (got: Answered) => ('refusal' in got ? got.refusal.error : 'answered')
+
+async function enrolled(): Promise<{ p: Phone; box: SoftAuthenticator }> {
+  const p = await phone()
+  const box = new SoftAuthenticator()
+  const { options } = await p.challenge()
+  expect(refusal(await p.answer(box.make(about(options))))).toBe('answered')
+  return { p, box }
+}
+
+const lines = (p: Phone) => p.told.flatMap((one) => (one.type === 'web_proved' ? [one.detail] : []))
+
+describe('making a passkey', () => {
+  it('is offered in the minutes after pairing, kept, and good for the hours set', async () => {
+    const p = await phone()
+    const set = await p.challenge()
+    expect(set.ceremony).toBe('create')
+    const box = new SoftAuthenticator()
+    expect(await p.answer(box.make(about(set.options)))).toEqual({
+      body: { made: true, until: new Date(p.clock.at + HOURS * HOUR).toISOString() },
+    })
+    const kept = (await p.device()).passkey
+    expect(kept?.id).toBe(Buffer.from(box.id).toString('base64url'))
+    expect(kept).toMatchObject({ alg: -7, counter: 0, transports: ['internal', 'hybrid'] })
+    expect(lines(p)).toEqual([{ device: DEVICE, ceremony: 'create', state: 'made', synced: false }])
+  })
+
+  it('is not offered once those minutes are up', async () => {
+    const p = await phone()
+    p.clock.at += ENROL_MS
+    expect(refusal(await p.send('passkey challenge', '{}'))).toBe('not_offered')
+  })
+
+  it('is refused over one another tab made between the challenge and the answer', async () => {
+    const p = await phone()
+    const { options } = await p.challenge()
+    const first = { id: 'a'.repeat(43), key: 'k'.repeat(120) }
+    await appendDevice(p.home, {
+      kind: 'passkey',
+      device: DEVICE,
+      at: new Date(p.clock.at).toISOString(),
+      ...first,
+      alg: -7,
+      counter: 0,
+      synced: true,
+      transports: [],
+    })
+    const late = await p.answer(new SoftAuthenticator().make(about(options)))
+    expect(refusal(late)).toBe('unproven')
+    expect(lines(p)).toEqual([
+      { device: DEVICE, ceremony: 'create', state: 'refused', why: 'it already has one' },
+    ])
+    expect((await p.device()).passkey?.id).toBe(first.id)
+  })
+
+  it('is refused for another site’s answer, which spends the challenge it answered', async () => {
+    const p = await phone()
+    const { options } = await p.challenge()
+    const box = new SoftAuthenticator()
+    const forged = box.make(about(options, { origin: 'https://evil.example' }))
+    expect(refusal(await p.answer(forged))).toBe('unproven')
+    expect(String(lines(p)[0]?.why)).toContain('origin')
+    // Answered properly now, it is a challenge nobody set.
+    expect(refusal(await p.answer(box.make(about(options))))).toBe('stale')
+    expect((await p.device()).passkey).toBeNull()
+  })
+})
+
+describe('using it', () => {
+  it('proves the device again, for the hours set from then', async () => {
+    const { p, box } = await enrolled()
+    p.clock.at += 13 * HOUR
+    const set = await p.challenge()
+    expect(set.ceremony).toBe('get')
+    const answer = box.prove(about(set.options), { userHandle: userIdOf(DEVICE) })
+    expect(await p.answer(answer)).toEqual({
+      body: { proved: true, until: new Date(p.clock.at + HOURS * HOUR).toISOString() },
+    })
+    expect((await p.device()).passkey?.proved).toBe(p.clock.at)
+    expect(lines(p).at(-1)).toEqual({ device: DEVICE, ceremony: 'get', state: 'proved' })
+
+    // That answer again, to the next challenge, proves nothing.
+    p.clock.at += 13 * HOUR
+    await p.challenge()
+    expect(refusal(await p.answer(answer))).toBe('unproven')
+  })
+
+  it('is refused for another box’s signature, and for a device whose passkey went', async () => {
+    const { p, box } = await enrolled()
+    const other = await p.challenge()
+    const signed = box.prove(about(other.options), { signer: new SoftAuthenticator() })
+    expect(refusal(await p.answer(signed))).toBe('unproven')
+    expect(lines(p).at(-1)).toMatchObject({ ceremony: 'get', state: 'refused' })
+
+    const set = await p.challenge()
+    // Paired again, it is a device with no passkey.
+    await pairedAgain(p.home, p.clock.at)
+    expect(refusal(await p.answer(box.prove(about(set.options))))).toBe('unproven')
+    expect(lines(p).at(-1)).toMatchObject({ state: 'refused', why: 'it has none' })
+  })
+
+  it('slows a device that keeps failing, a right answer included, and only for a while', async () => {
+    const { p, box } = await enrolled()
+    for (let n = 0; n < PROVE_TRIES; n++) {
+      const { options } = await p.challenge()
+      const wrong = box.prove(about(options, { hashedRpId: 'evil.example' }))
+      expect(refusal(await p.answer(wrong))).toBe('unproven')
+    }
+    const { options } = await p.challenge()
+    const slowed = await p.answer(box.prove(about(options)))
+    expect(refusal(slowed)).toBe('slow_down')
+    expect('refusal' in slowed && slowed.refusal.after).toBeGreaterThan(0)
+    p.clock.at += PROVE_WINDOW_MS
+    const again = await p.challenge()
+    expect(refusal(await p.answer(box.prove(about(again.options))))).toBe('answered')
+  })
+})
+
+describe('a request that asks for neither', () => {
+  it('is nothing to answer: no challenge, one that ran out, one forgotten', async () => {
+    const p = await phone()
+    const box = new SoftAuthenticator()
+    const none = box.make(about({ challenge: 'x'.repeat(43) }))
+    expect(refusal(await p.answer(none))).toBe('stale')
+    const late = await p.challenge()
+    p.clock.at += CHALLENGE_MS
+    expect(refusal(await p.answer(box.make(about(late.options))))).toBe('stale')
+    const forgotten = await p.challenge()
+    p.keys.clear()
+    expect(refusal(await p.answer(box.make(about(forgotten.options))))).toBe('stale')
+    expect((await p.device()).passkey).toBeNull()
+  })
+
+  it('names nothing: a body with a field in it, a list, and one that is not JSON', async () => {
+    const p = await phone()
+    for (const body of ['{"device":"ffeeddccbbaa9988"}', '[]', 'null', '"x"', '{not json']) {
+      expect(refusal(await p.send('passkey challenge', body)), body).toBe('malformed')
+    }
+  })
+
+  it('is not from here: this machine’s own listener, another name, a page in the clear', async () => {
+    const p = await phone()
+    const from = (over: Partial<Origin>) =>
+      p.send('passkey challenge', '{}', { ...PUBLIC, ...over })
+    expect(refusal(await from({ listener: 'loopback' }))).toBe('not_offered')
+    expect(refusal(await from({ host: 'other.example.com' }))).toBe('not_offered')
+    expect(refusal(await from({ scheme: 'http' }))).toBe('locked')
+    const elsewhere = await phone('old.example.com')
+    expect(refusal(await elsewhere.send('passkey challenge', '{}'))).toBe('not_offered')
+  })
+})
