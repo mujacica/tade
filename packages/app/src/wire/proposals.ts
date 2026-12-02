@@ -16,6 +16,7 @@ import {
 } from '@tade/core'
 import type { ExtensionHost, Finding } from '@tade/extensions-core'
 import { addToContext, readTaskFile, taskContextPath } from '@tade/workbench'
+import { oneAtATime } from '@tade/workbench/one-at-a-time'
 import { withTranscript } from '../model.ts'
 import { nowSays } from '../queue.ts'
 import { problem, tadeDid } from '../transcript.ts'
@@ -316,8 +317,22 @@ export interface ProposalQueue {
  * is still parked, so it is never ready without it; a steer is checked to
  * have an agent to reach before anything is changed; and the decision is
  * written down after it happened, never before.
+ *
+ * **One decision of one task at a time** (`oneAtATime`): a decision takes a
+ * while to carry out and is written down at its end, so a second one that
+ * arrived meanwhile — another machine's orchestrator, 439 ms later, on 2
+ * December — read it as undecided too, and both were carried out. The second
+ * waits for the first, and then reads what became of it.
  */
 export async function decideProposal(
+  wire: Wiring,
+  queue: ProposalQueue,
+  req: ProposalRequest,
+): Promise<string> {
+  return oneAtATime(wire.opts.client, `decide ${req.task}`, () => decideAlone(wire, queue, req))
+}
+
+async function decideAlone(
   wire: Wiring,
   queue: ProposalQueue,
   req: ProposalRequest,

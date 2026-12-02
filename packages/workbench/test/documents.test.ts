@@ -17,6 +17,7 @@ import {
   documentOf,
   documentsFolder,
   settleDocuments,
+  triageDocument,
 } from '../src/documents.ts'
 
 // Letting a document go, and putting the documents folder in order.
@@ -66,6 +67,21 @@ describe('the documents folder', () => {
       log: { read: async () => [...lines], append },
       now: () => new Date(now),
     }
+  })
+
+  it('refuses a second decision that arrives while the first is being written down', async () => {
+    const path = producesPath(home, 'app/audit', 'notes/AUDIT.md')
+    await produced('app/audit', path)
+    const about = { task: 'app/audit', path, by: 'orchestrator' as const }
+    const came = await Promise.allSettled([
+      triageDocument(deps, { ...about, decided: 'nothing follows' }),
+      triageDocument(deps, { ...about, decided: 'queue the fix' }),
+    ])
+    expect(came.map((one) => one.status)).toEqual(['fulfilled', 'rejected'])
+    expect(String((came[1] as PromiseRejectedResult).reason)).toContain(
+      'already decided about by orchestrator: nothing follows',
+    )
+    expect(lines.filter((line) => line.type === 'document_triaged')).toHaveLength(1)
   })
 
   it('deletes one somebody asked for, undecided or not, and writes down who and why', async () => {

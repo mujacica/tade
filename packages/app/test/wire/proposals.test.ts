@@ -380,6 +380,69 @@ describe('the window, and what a schedule or a watch puts to the orchestrator', 
     ])
   })
 
+  /** A proposal of the orchestrator's own, parked for a decision. */
+  const parked = async (name: string): Promise<string> => {
+    const made = await client.createTask({
+      project: 'app',
+      slug: `check-${name}`,
+      intent: `Add a check for ${name}.`,
+      by: 'orchestrator',
+      start: { after: [], prompt: `Add a check for ${name}.`, touches: [] },
+      proposed: { title: `check for ${name}` },
+    })
+    await client.parkTask(made.id, true, { by: 'orchestrator' })
+    return made.id
+  }
+
+  // 2 December, 15:08: one proposal was decided "leave" and, 439 ms later,
+  // "steer" from another machine. Both read "not settled" before either had
+  // been written down, and both were carried out.
+  it('refuses a second decision that arrives while the first is being carried out, every time', async () => {
+    const window = await start({ thinker: { ask: async () => 'ok', tell: async () => {} } })
+    await until('the first frame', () => terminal.written.includes('refunds'))
+    const tools = window.queueTools()
+    const proposed: string[] = []
+    for (const name of ['one', 'two', 'three']) {
+      proposed.push(await parked(name))
+    }
+    for (const [at, task] of proposed.entries()) {
+      const first = tools.decide({ task, decision: 'leave', because: 'not worth it' })
+      // At once, a moment later, and part way through.
+      if (at > 0) await new Promise((resolve) => setTimeout(resolve, at * 15))
+      const second = tools.decide({ task, decision: 'start', because: 'worth it' })
+      const came = await Promise.allSettled([first, second])
+      expect(came.map((one) => one.status)).toEqual(['fulfilled', 'rejected'])
+      expect(String((came[1] as PromiseRejectedResult).reason)).toMatch(/already settled/)
+      // And once more, long after.
+      await expect(tools.decide({ task, decision: 'start', because: 'worth it' })).rejects.toThrow(
+        /already settled/,
+      )
+    }
+    const decided = await client.events({ types: ['proposal_decided'] })
+    expect(decided.map((event) => [event.task, event.detail.decision])).toEqual(
+      proposed.map((task) => [task, 'leave']),
+    )
+    expect(client.runs()).toEqual([])
+  })
+
+  it('lets a second decision through where the first could not be carried out', async () => {
+    const window = await start({ thinker: { ask: async () => 'ok', tell: async () => {} } })
+    await until('the first frame', () => terminal.written.includes('refunds'))
+    const tools = window.queueTools()
+    const task = await parked('one')
+    const came = await Promise.allSettled([
+      tools.decide({
+        task,
+        decision: 'steer',
+        on: 'app/nobody',
+        message: 'take this',
+        because: 'it is there already',
+      }),
+      tools.decide({ task, decision: 'leave', because: 'not worth it' }),
+    ])
+    expect(came.map((one) => one.status)).toEqual(['rejected', 'fulfilled'])
+  })
+
   it('leaves work from outside this machine parked for the person, and never puts it to the orchestrator', async () => {
     const config = ConfigSchema.parse({
       projects: { app: { root: repo.root } },

@@ -20,6 +20,7 @@ import {
   type Wait,
 } from '@tade/core'
 import { quotedWords } from './carried-words.ts'
+import { oneAtATime } from './one-at-a-time.ts'
 import { producedDetail, readTaskFile } from './tasks.ts'
 
 // Reading what tasks produced, and writing down what somebody decided.
@@ -107,7 +108,13 @@ export interface TriageRequest {
  * `said` line. It can follow a decision that was not one — "asked them which"
  * is usually what comes before it — but never another approval.
  */
-export async function triageDocument(deps: DocumentDeps, req: TriageRequest): Promise<Document> {
+export function triageDocument(deps: DocumentDeps, req: TriageRequest): Promise<Document> {
+  // Two machines' orchestrators may decide about one document in the same
+  // second: the second reads what the first decided, and is refused.
+  return oneAtATime(deps.log, `triage ${req.task} ${req.path.trim()}`, () => triageAlone(deps, req))
+}
+
+async function triageAlone(deps: DocumentDeps, req: TriageRequest): Promise<Document> {
   const decided = req.decided.trim()
   if (!decided) throw new Error('say what you decided: a record with no sentence says nothing')
   const path = req.path.trim()
