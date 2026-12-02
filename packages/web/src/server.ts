@@ -4,6 +4,7 @@ import { networkInterfaces } from 'node:os'
 import { AWAY_REQUEST_SAID, publicSocket, routesOf } from '@tade/core'
 import { carryOut, type Did } from './acted.ts'
 import { type MenuStanding, menuHere } from './agent-menu.ts'
+import { AnswersThere } from './answer-there.ts'
 import { answerHere } from './answering.ts'
 import { carryAsk } from './asked.ts'
 import { assetsDir, readAssets } from './assets.ts'
@@ -165,6 +166,7 @@ export function webServer(opts: ServerOptions): WebServer {
   const hooks = new HookDoor({ hooks: opts.hooks, now, tell, answer, json })
   // The one-time words a connect press mints, in this window's memory alone.
   const states = new ConnectStates()
+  const answersThere = new AnswersThere()
 
   async function handle(req: IncomingMessage, res: Res, listener: Listener): Promise<void> {
     const request = randomUUID()
@@ -454,6 +456,7 @@ export function webServer(opts: ServerOptions): WebServer {
           const said = await carryOwned(found.route.name, req, device, now(), opts, res)
           return 'refusal' in said ? answer(res, said.refusal) : json(res, said.body)
         }
+        if (found.route.answersThere === true) return answerThere(res, device, at)
         if (found.route.verb !== undefined) return act(res, found.route, device, at)
         if (found.route.says !== undefined) return say(res, found.route.says, device, at)
         if (found.route.notifies !== undefined) {
@@ -561,6 +564,31 @@ export function webServer(opts: ServerOptions): WebServer {
       at,
       (body) => carryOut(route, body, { acting, ...standing(device, at, () => acting.unlocked()) }),
       ({ task, ...detail }) => ({ type: 'web_did', ...(task === '' ? {} : { task }), detail }),
+    )
+  }
+
+  /** One answer to what an agent on another machine waits on: `AnswersThere`, through `door`. */
+  async function answerThere(res: Res, device: Device, at: At): Promise<void> {
+    const there = opts.answersThere
+    const acting = opts.acting
+    if (there === undefined || acting === undefined) return answer(res, refuse('no_such'))
+    await readReceipts()
+    const didLine = ({ task: _task, ...detail }: Did): Told => ({ type: 'web_did', detail })
+    return door(
+      res,
+      at,
+      (body) =>
+        answersThere.answer(body, {
+          there,
+          ...standing(device, at, () => acting.unlocked()),
+          later: (did, warning) => {
+            if (warning !== null) {
+              tell({ type: 'warning', detail: { message: warning, request: at.request } })
+            }
+            tell(didLine(did))
+          },
+        }),
+      didLine,
     )
   }
 
@@ -680,6 +708,7 @@ export function webServer(opts: ServerOptions): WebServer {
       origin: at.origin,
       clear: device.clear,
       device: device.id,
+      owner: device.owner,
       now: now(),
       request: at.request,
     }

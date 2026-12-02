@@ -192,6 +192,8 @@ export async function start(
     confirmMs?: number
     streams?: Streams
     acting?: WebActing
+    /** The window's half of an answer sent to another machine (`answer-there.ts`). */
+    answersThere?: ServerOptions['answersThere']
     home?: string
     /** Where the public listener's socket goes, for a test that sets a public name. */
     publicSocket?: string
@@ -282,6 +284,7 @@ export async function start(
     // with no `acting` there is no verb to reach, whatever the route table
     // says.
     ...(opts.acting === undefined ? {} : { acting: opts.acting }),
+    ...(opts.answersThere === undefined ? {} : { answersThere: opts.answersThere }),
     ...(opts.confirmMs === undefined ? {} : { confirmMs: opts.confirmMs }),
     ...(opts.publicSocket === undefined ? {} : { publicSocket: opts.publicSocket }),
     ...(opts.now === undefined ? {} : { now: opts.now }),

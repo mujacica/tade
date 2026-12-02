@@ -773,4 +773,6 @@ export interface MachineIn {
    * when they are projected (`hostFigures`), so a figure out of bounds is none.
    */
   host?: unknown
+  /** This page may answer what its agents wait on: linked to as its owner, the link up (`answer-there.ts`). */
+  answers?: boolean
 }

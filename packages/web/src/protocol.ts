@@ -764,6 +764,11 @@ export const MachineRowSchema = z.strictObject({
   since: z.string(),
   /** Its figures as it last told this machine, or null where it never has. */
   host: HostSchema.nullable(),
+  /**
+   * This page may answer what its agents wait on (`answer-there.ts`): this
+   * machine links to it as its owner and the link is up. Absent where it may not.
+   */
+  answers: z.literal(true).optional(),
 })
 export type MachineRow = z.infer<typeof MachineRowSchema>
 

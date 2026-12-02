@@ -3,6 +3,7 @@ import type { HookRung, NetworkAddress } from '@tade/core'
 import type { WebAccounts } from './accounts.ts'
 import type { WebActing } from './acting.ts'
 import type { WebMenus } from './agent-menu.ts'
+import type { WebAnswersThere } from './answer-there.ts'
 import type { WebAnswers } from './answered.ts'
 import type { WebAsking } from './asking.ts'
 import type { WebAttaching } from './attached.ts'
@@ -156,6 +157,12 @@ export interface ServerOptions {
    * every act so that turning the setting off takes effect now.
    */
   acting?: WebActing
+  /**
+   * A command an agent on another machine waits on, answered from this page
+   * over the owner link this machine holds (`answer-there.ts`). Absent, the
+   * route is the `404` of a path nobody wired.
+   */
+  answersThere?: WebAnswersThere
   /**
    * What a paired device may *say to Tade*, where a person turned talking on.
    *
