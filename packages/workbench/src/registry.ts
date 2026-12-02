@@ -20,6 +20,7 @@ import {
   type LaneScreen,
   type LaneSpec,
   type PointerReport,
+  type ResizeOptions,
   type WheelTurn,
   type WorkspaceDriver,
 } from '@tade/drivers-core'
@@ -82,6 +83,9 @@ export function tmuxSession(home: string): string {
  * of activity are unchanged.
  */
 export const DEFAULT_OUTPUT_SAMPLE_MS = 30_000
+
+/** The least time between two times a lane's driver is told it was used here (`used`). */
+export const USED_MS = 1_000
 
 export const LaneRecord = z.object({
   id: z.string(),
@@ -185,6 +189,8 @@ export interface LaneRegistryOptions {
 
 export class LaneRegistry {
   private readonly lanes = new Map<string, LaneRecord>()
+  /** When each lane's driver was last told somebody used it here. */
+  private readonly usedAt = new Map<string, number>()
   private readonly unsubscribes = new Map<string, Array<() => void>>()
   private readonly pending = new Map<string, { bytes: number; timer: NodeJS.Timeout }>()
   private readonly driver: WorkspaceDriver
@@ -504,12 +510,29 @@ export class LaneRegistry {
     return this.driver.fullScreen(id)
   }
 
-  async resize(id: LaneId, cols: number, rows: number): Promise<void> {
+  async resize(id: LaneId, cols: number, rows: number, options: ResizeOptions = {}): Promise<void> {
     this.requireAlive(id)
-    await this.driver.resize(id, cols, rows)
+    await this.driver.resize(id, cols, rows, options)
     const record = this.require(id)
     record.spec = { ...record.spec, cols, rows }
     await this.save()
+  }
+
+  /**
+   * Somebody used this lane where Tade draws it, so it is the size it is drawn
+   * at here (`ResizeOptions.used`). Only where another terminal can be on it at
+   * all, and at most once every `USED_MS`, because it is asked on every key.
+   */
+  async used(id: LaneId): Promise<void> {
+    if (!this.driver.capabilities.remoteAttach) return
+    // Typed at as it ended: no size to be, and no trouble.
+    const record = this.lanes.get(id)
+    if (!record?.alive) return
+    const { cols, rows } = record.spec
+    const now = Date.now()
+    if (!cols || !rows || now - (this.usedAt.get(id) ?? 0) < USED_MS) return
+    this.usedAt.set(id, now)
+    await this.driver.resize(id, cols, rows, { used: true })
   }
 
   /** Raise this lane on screen, for a driver whose lanes are real windows. */

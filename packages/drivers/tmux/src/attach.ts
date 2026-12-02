@@ -1,6 +1,7 @@
 import { compareVersions, parseVersion } from '@tade/core'
 import type { AttachOptions, Availability } from '@tade/drivers-core'
 import { quote } from './pipe.ts'
+import { ROOM } from './screens.ts'
 
 // What a terminal somewhere else runs to be shown one lane: a session of its
 // own, grouped with the one every lane is a window of.
@@ -32,6 +33,9 @@ import { quote } from './pipe.ts'
 // Never by `window-size latest` or `resize-window -A`, which make the window
 // follow its clients and, with the session ending under them, crash 3.4 the
 // same way. The size stays the window's own (`manual`), as `resize` leaves it.
+// That is a terminal attached and a terminal resized, with no Tade there. Which
+// of several screens sets it, and putting back what something else made it, is
+// the driver's on its poll (`screens.ts`).
 //
 // **Embedded, it brings nothing of tmux's own**: no status line, no prefix
 // key (every key is the agent's; the window it is drawn in is how you leave),
@@ -43,7 +47,7 @@ import { quote } from './pipe.ts'
 // login shell is when `ssh` hands it over.
 
 /** The lane's size made the terminal's, as tmux runs it once its client is attached. */
-const FITTED = 'resize-window -x #{client_width} -y #{client_height}'
+const FITTED = `resize-window -x #{client_width} -y ${ROOM}`
 
 /** The line for the lane in `window` (`@3`), on the server `socket`, whose lanes are windows of `session`. */
 export function attachLine(

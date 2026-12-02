@@ -62,6 +62,7 @@ import {
 import type {
   LaneScreen,
   PointerReport,
+  ResizeOptions,
   WheelTurn,
   WorkspaceCapabilities,
   WorkspaceDriver,
@@ -1032,8 +1033,13 @@ export class Workbench {
     return this.registry.fullScreen(lane)
   }
 
-  resize(lane: LaneId, cols: number, rows: number): Promise<void> {
-    return this.registry.resize(lane, cols, rows)
+  resize(lane: LaneId, cols: number, rows: number, options?: ResizeOptions): Promise<void> {
+    return this.registry.resize(lane, cols, rows, options)
+  }
+
+  /** Somebody used this lane in the window here: its size is this window's, until another screen on it is used. */
+  used(lane: LaneId): Promise<void> {
+    return this.registry.used(lane)
   }
 
   setTitle(lane: LaneId, title: string): Promise<void> {

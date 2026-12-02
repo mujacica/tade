@@ -137,6 +137,12 @@ The port is `packages/drivers/core/src/port.ts`; the reference implementation is
   size while that session ends. It needs `run-shell -C`, so **tmux 3.2 is the floor**, and
   `available()` says so (`OLDEST`, declared as tmux's `oldest` too), which is what setup shows. Check a tmux change on 3.2a, 3.3a
   and 3.4 built in a `node:22` container, not only on the laptop's newer one.
+- **A lane is the size of the screen a person last used**, and when that screen goes, of the one used
+  before it (the suite's cases, `conformance-attaching.ts`; tmux's rule is `drivers/tmux/src/screens.ts`).
+  A terminal is used by attaching, by a key and by being resized. Tade's own window is used only where
+  somebody typed or pointed in it (`ResizeOptions.used`), so `resize` alone never takes a lane from a
+  terminal: a `tade serve` nobody sits at, started again, made an agent a small box in a laptop's pane.
+  A phone draws at its own size and never sets a lane's.
 - **`detach()` lets go, `shutdown()` ends it.** Closing Tade calls `detach`, and under a driver
   claiming `detach: true` that must leave every lane running. If lanes cannot outlive us and cannot
   be found again, `detach` ends them — leaving processes nobody can see, drive or stop is worse

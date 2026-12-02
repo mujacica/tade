@@ -130,7 +130,18 @@ export function wiringFor(
     face: () => FaceCapabilities
   },
 ): Wiring {
-  const outbox = new Outbox(opts.client, () => window.typed())
+  const outbox = new Outbox(
+    opts.client,
+    () => window.typed(),
+    (lane) => {
+      // Only where somebody sits at this window, which is the size it is drawn
+      // at: never for a phone, which draws at its own, nor with nobody looking.
+      if (!window.face().fronts) return
+      void opts.client
+        .used(lane)
+        .catch((err) => window.put(notice(window.state(), why(err), window.now())))
+    },
+  )
   return {
     get opts() {
       return opts

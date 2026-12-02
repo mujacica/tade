@@ -1,11 +1,11 @@
 import { fileURLToPath } from 'node:url'
 import { declarationProblems, type LaneId } from '@tade/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { testAttaching } from './conformance-attaching.ts'
+import { terminal, testAttaching } from './conformance-attaching.ts'
 import { LaneClosedError, LaneNotFoundError, type LaneSpec, type WorkspaceDriver } from './port.ts'
 import { isRunning, kill, until } from './waiting.ts'
 
-export { isRunning, until }
+export { isRunning, terminal, until }
 
 // The shared suite every WorkspaceDriver must pass. It exists before the
 // second driver does: writing a new driver means importing this, running it,
@@ -329,7 +329,7 @@ export function testWorkspaceDriver(
       expect(await driver.get(s.id)).toMatchObject({ alive: false, exitCode: 7 })
     })
 
-    testAttaching({ driver: () => driver, spec: () => spec(), waitFor })
+    testAttaching({ driver: () => driver, spec: () => spec(), waitFor, reopen })
 
     // A lane closed is a lane that ended, and whoever waits on its exit — the
     // run of an agent stopped by closing its lane — is told, or the run stays

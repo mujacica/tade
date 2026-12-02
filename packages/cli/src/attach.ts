@@ -42,8 +42,11 @@ export async function attachToLane(
   }
 
   const onResize = () => {
+    // Somebody is at this terminal, so it sets the size over any other screen on the lane.
     if (interactive)
-      void client.resize(lane, stdout.columns ?? 80, stdout.rows ?? 24).catch(() => {})
+      void client
+        .resize(lane, stdout.columns ?? 80, stdout.rows ?? 24, { used: true })
+        .catch(() => {})
   }
 
   const restore = () => {

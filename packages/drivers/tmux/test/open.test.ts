@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { LaneId } from '@tade/core'
-import { until } from '@tade/drivers-core/conformance'
+import { terminal, until } from '@tade/drivers-core/conformance'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { TmuxDriver } from '../src/index.ts'
@@ -73,5 +73,35 @@ describe('opening lanes on tmux', () => {
     driver.onOutput(id, (c) => (heard += Buffer.from(c).toString()), { replay: true })
     await driver.paste(id, 'a;b;')
     await until(() => heard.includes('a;b;'))
+  })
+
+  // tmux keeps a status line for a person at a terminal of their own, so a lane
+  // as tall as that terminal had its last row, the agent's, below the bottom.
+  it('a lane in a terminal of a person’s own leaves tmux’s status line its row', async () => {
+    const { driver, socket } = fresh('status')
+    const id = 'status/l' as LaneId
+    await driver.open({ id, cwd: tmp('tade-tmux-status-'), command: 'cat', args: [] })
+    const size = () =>
+      spawnSync(
+        'tmux',
+        [
+          '-L',
+          socket,
+          'list-windows',
+          '-a',
+          '-F',
+          '#{window_name} #{window_width}x#{window_height}',
+        ],
+        { encoding: 'utf8' },
+      ).stdout
+    const person = terminal(driver.attachCommand(id), 100, 30)
+    try {
+      await until(() => size().includes('status-l 100x29'))
+      // And the driver's own look agrees with what tmux was told.
+      await until(async () => (await driver.get(id))?.rows === 29)
+      expect(size()).toContain('status-l 100x29')
+    } finally {
+      person.term.kill()
+    }
   })
 })

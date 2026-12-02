@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { chmodSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { type LaneId, taskDir } from '@tade/core'
+import type { ResizeOptions } from '@tade/drivers-core'
 import { ECHO_CHILD, isRunning, until } from '@tade/drivers-core/conformance'
 import { PtyDriver } from '@tade/drivers-pty'
 import { TmuxDriver } from '@tade/drivers-tmux'
@@ -155,6 +156,47 @@ describe('the lane registry, across a restart', () => {
 
       const second = await session(tmux())
       expect(second.get('remotes/vps/1' as LaneId)).toMatchObject({ alive: true, openedAt: 1 })
+    })
+  })
+
+  describe('somebody using a lane in the window here', () => {
+    const socket = `tade-used-${process.pid}`
+    afterAll(() => {
+      spawnSync('tmux', ['-L', socket, 'kill-server'], { stdio: 'ignore', timeout: 10_000 })
+    })
+
+    /** Every size the driver was told, and whether somebody using the lane was why. */
+    const told = (driver: PtyDriver | TmuxDriver) => {
+      const sizes: string[] = []
+      driver.resize = async (
+        _lane: LaneId,
+        cols: number,
+        rows: number,
+        options: ResizeOptions = {},
+      ) => {
+        sizes.push(`${cols}x${rows}${options.used ? ' used' : ''}`)
+      }
+      return sizes
+    }
+
+    it('makes the lane the size it is drawn at here, once for a burst of keys', async () => {
+      const driver = new TmuxDriver({ socket, session: 'used' })
+      const registry = await session(driver)
+      await lane(registry, 'app/used/agent')
+      const sizes = told(driver)
+      const id = 'app/used/agent' as LaneId
+      await registry.resize(id, 100, 30)
+      for (let key = 0; key < 20; key++) await registry.used(id)
+      expect(sizes).toEqual(['100x30', '100x30 used'])
+    })
+
+    it('says nothing to a driver no other terminal can show a lane of', async () => {
+      const driver = new PtyDriver({ scrollback: 200 })
+      const registry = await session(driver)
+      await lane(registry, 'app/alone/agent')
+      const sizes = told(driver)
+      await registry.used('app/alone/agent' as LaneId)
+      expect(sizes).toEqual([])
     })
   })
 
