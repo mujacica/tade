@@ -16,7 +16,7 @@ import {
   type When,
   type Workspace,
 } from '@tade/core'
-import type { PermissionDecision, RunId, WorkerImage } from '@tade/harnesses-core'
+import type { WorkerImage } from '@tade/harnesses-core'
 import {
   chatSessions,
   chatsFrom,
@@ -32,6 +32,7 @@ import {
   type Workbench,
   wouldRunSays,
 } from '@tade/workbench'
+import { approvalMethods } from './host-approvals.ts'
 import { documentMethods } from './host-documents.ts'
 import { lessonMethods } from './host-lessons.ts'
 import {
@@ -532,14 +533,8 @@ export class ToolHost {
         return { ok: true }
       },
       'worker/close': async (p) => closeFinished(tade, opts, String(p.task)),
-      'worker/decide': async (p) => {
-        await tade.decideApproval(
-          String(p.run) as RunId,
-          String(p.requestId),
-          p.decision as PermissionDecision,
-        )
-        return { ok: true }
-      },
+      // Allowing a hard command takes the person's phrase: `host-approvals.ts`.
+      ...approvalMethods(tade),
       // Notes: `host-notes.ts`, where the boundary is.
       ...noteMethods(tade),
       'events/read': (p) => tade.events(p as never),

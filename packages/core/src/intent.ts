@@ -136,6 +136,20 @@ export function normalise(text: string): string {
   return out.replace(/[,;]+$/, '')
 }
 
+/**
+ * Whether what was said after "confirm" names this command: every word of it
+ * longer than two letters is in what the command is. The one rule for what a
+ * hard command's phrase is, by voice and in the orchestrator's tools alike.
+ */
+export function phraseNames(phrase: string, summary: string): boolean {
+  const held = summary.toLowerCase()
+  const words = phrase
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((word) => word.length > 2)
+  return words.length > 0 && words.every((word) => held.includes(word))
+}
+
 export function parseUtterance(text: string, vocabulary: Vocabulary): Intent {
   const said = normalise(text)
   /** Lowercased only: keeps spans lined up with what was actually said. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { answersAnything, bothAreOpen, couldMeanEither } from '../src/either.ts'
-import { type Intent, parseUtterance, type Vocabulary } from '../src/intent.ts'
+import { type Intent, parseUtterance, phraseNames, type Vocabulary } from '../src/intent.ts'
 
 const vocabulary: Vocabulary = {
   tasks: ['checkout/stripe-v15', 'checkout/refunds', 'search/pagination', 'app/migration'],
@@ -412,6 +412,18 @@ describe('a sentence about a terminal', () => {
 // A yes that could answer either of two things is never guessed at (`either.ts`).
 
 const command = (at: number, tier = 'soft') => ({ summary: 'bash: npm test', tier, at })
+
+describe('the phrase that names a command', () => {
+  it('has every longer word of it in the command, and at least one', () => {
+    const command = 'bash: git push --force origin main'
+    for (const phrase of ['force push', 'Push --Force', 'git push to main']) {
+      expect(phraseNames(phrase, command), phrase).toBe(true)
+    }
+    for (const phrase of ['', 'it', 'to it', 'force delete', 'the force push']) {
+      expect(phraseNames(phrase, command), phrase).toBe(false)
+    }
+  })
+})
 
 describe('which words answer anything', () => {
   it('a yes and a no do, and the words for a command do not', () => {

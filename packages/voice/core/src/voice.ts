@@ -14,6 +14,7 @@ import {
   type PastLimit,
   parseUtterance,
   pastLimitSays,
+  phraseNames,
   REST_ON_SCREEN,
   type ResolveOptions,
   resolveAnswer,
@@ -563,14 +564,7 @@ export class VoiceSurface {
   /** The distinct phrase a destructive command requires. */
   private async confirm(phrase: string, said: string): Promise<string> {
     const pending = await this.opts.tade.pendingApprovals()
-    const words = phrase
-      .toLowerCase()
-      .split(/\s+/)
-      .filter((w) => w.length > 2)
-    const matches = pending.filter((p) => {
-      const summary = p.summary.toLowerCase()
-      return words.length > 0 && words.every((word) => summary.includes(word))
-    })
+    const matches = pending.filter((one) => phraseNames(phrase, one.summary))
     if (matches.length === 0) {
       // Not an approval: perhaps the command voice typed into a terminal.
       const sent = await this.opts.terminals?.confirm(phrase)
