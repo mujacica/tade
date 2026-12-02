@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { PAGE_OF } from '../src/assets/routes.js'
 import { assetsDir } from '../src/assets.ts'
 import { scripts, sheets } from './asset-files.ts'
+import { importsIn } from './imports.ts'
 
 // Every page is its own files, and a page's files are about that page alone.
 //
@@ -32,9 +33,7 @@ const pageOf = (name: string) =>
 
 /** The relative imports of a module, resolved to the paths they name. */
 function importsOf(name: string): string[] {
-  return [...read(name).matchAll(/(?:\bfrom|\bimport)\s*\(?\s*['"]([^'"]+)['"]/g)].map((one) =>
-    posix.join(posix.dirname(name), one[1] ?? ''),
-  )
+  return importsIn(read(name)).map((one) => posix.join(posix.dirname(name), one))
 }
 
 /** The classes a selector names, without what is inside an attribute test. */

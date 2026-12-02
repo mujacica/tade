@@ -14,6 +14,7 @@ import {
   WORKER_FILE,
 } from '../src/assets.ts'
 import { CSP } from '../src/headers.ts'
+import { importsIn } from './imports.ts'
 
 // The rules about what may be in `src/assets/`, each one a bug that would
 // otherwise appear only on somebody else's machine or only in a browser.
@@ -166,10 +167,7 @@ describe('what the client may never do', () => {
     // with the policy refusing to tell anybody why.
     for (const name of TEXT.filter((one) => one.endsWith('.js'))) {
       const text = readFileSync(join(DIR, name), 'utf8')
-      const specs = [...text.matchAll(/(?:\bfrom|\bimport)\s*\(?\s*['"]([^'"]+)['"]/g)].map(
-        (found) => found[1] ?? '',
-      )
-      for (const spec of specs) {
+      for (const spec of importsIn(text)) {
         // A bare specifier has no importmap behind it and would be a network
         // request the policy refuses: relative, always.
         expect(spec, `${name} imports ${spec}`).toMatch(/^\.\.?\//)
@@ -181,6 +179,49 @@ describe('what the client may never do', () => {
         expect(ALL, `${name} imports ${spec}`).toContain(resolved)
       }
     }
+  })
+
+  it('reads every way an import is written, and never a string that says from', () => {
+    for (const written of [
+      "import { a } from './x.js'",
+      'import { a } from "./x.js"',
+      "import a from './x.js'",
+      "import a, { b as c } from './x.js'",
+      "import * as a from './x.js'",
+      "import{a}from'./x.js'",
+      "import './x.js'",
+      "import'./x.js'",
+      "import {\n  a,\n  b, // what b is\n} from './x.js'",
+      "import { 'a-b' as c } from './x.js'",
+      "import /* why */ a from './x.js'",
+      "import { from } from './x.js'",
+      "export { a } from './x.js'",
+      "export * from './x.js'",
+      "export * as a from './x.js'",
+      "const a = 1; import './x.js'",
+      "const a = await import('./x.js')",
+      "const a = () => import( './x.js' )",
+    ]) {
+      expect(importsIn(written), written).toEqual(['./x.js'])
+    }
+    for (const said of [
+      "    row.linked?.way === 'from'\n      ? `${row.machine} links here`\n      : 'no'",
+      "export const WAYS = ['to', 'from']",
+      "export const way = 'from'\nexport const other = './x.js'",
+      "const said = 'taken from' + './x.js'",
+      'const said = "it came from \'./x.js\'"',
+      "const important = 'x'",
+      "Array.from('abc')",
+      "export function from() {\n  return 'x'\n}",
+      "const from = 'x'",
+      "// the words come from './x.js'",
+    ]) {
+      expect(importsIn(said), said).toEqual([])
+    }
+    // One after the other, each found once.
+    expect(
+      importsIn("import a from './a.js'\nimport './b.js'\nexport { c } from './c.js'"),
+    ).toEqual(['./a.js', './b.js', './c.js'])
   })
 
   it('names the credential nowhere, because the page never reads it', () => {
