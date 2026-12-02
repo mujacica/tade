@@ -14,8 +14,13 @@ export type Intent =
   | { kind: 'steer'; task: string; message: string }
   /** Switch the model an agent runs on. `task` may be empty: the one being talked about. */
   | { kind: 'model'; task: string; model: string }
-  | { kind: 'approve' }
-  | { kind: 'deny' }
+  /**
+   * `command`: the word means a command and nothing else (`approve`, `deny`).
+   * Without it, it is a yes or a no, which answers whatever was asked — so it
+   * is a command's only while one is waiting (`either.ts`).
+   */
+  | { kind: 'approve'; command: boolean }
+  | { kind: 'deny'; command: boolean }
   /** The distinct phrase a destructive command requires. Never a bare yes. */
   | { kind: 'confirm'; phrase: string }
   | { kind: 'start'; project: string; intent: string }
@@ -97,6 +102,8 @@ const MODEL_ONTO =
 
 const APPROVE = /^(yes|yep|yeah|go ahead|do it|approve|approved|sure|please do)[.!]?$/
 const DENY = /^(no|nope|don'?t|deny|denied|stop|cancel|refuse)[.!]?$/
+/** Said of a command and of nothing else. `approved` is not one: it is what people say of a plan. */
+const OF_A_COMMAND = /^(approve|deny)[.!]?$/
 const CONFIRM = /^confirm\s+(?<phrase>.+?)[.!]?$/
 
 /** Words a transcriber reliably mangles, mapped to what was meant. */
@@ -129,6 +136,20 @@ export function normalise(text: string): string {
   return out.replace(/[,;]+$/, '')
 }
 
+/**
+ * Whether what was said after "confirm" names this command: every word of it
+ * longer than two letters is in what the command is. The one rule for what a
+ * hard command's phrase is, by voice and in the orchestrator's tools alike.
+ */
+export function phraseNames(phrase: string, summary: string): boolean {
+  const held = summary.toLowerCase()
+  const words = phrase
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((word) => word.length > 2)
+  return words.length > 0 && words.every((word) => held.includes(word))
+}
+
 export function parseUtterance(text: string, vocabulary: Vocabulary): Intent {
   const said = normalise(text)
   /** Lowercased only: keeps spans lined up with what was actually said. */
@@ -140,8 +161,9 @@ export function parseUtterance(text: string, vocabulary: Vocabulary): Intent {
   const confirm = CONFIRM.exec(said)
   if (confirm?.groups?.phrase) return { kind: 'confirm', phrase: confirm.groups.phrase }
 
-  if (APPROVE.test(said)) return { kind: 'approve' }
-  if (DENY.test(said)) return { kind: 'deny' }
+  const command = OF_A_COMMAND.test(said)
+  if (APPROVE.test(said)) return { kind: 'approve', command }
+  if (DENY.test(said)) return { kind: 'deny', command }
 
   if (SETTINGS.test(said)) return { kind: 'settings' }
   if (BRIEF.test(said)) return { kind: 'brief' }

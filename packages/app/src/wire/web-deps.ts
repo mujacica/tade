@@ -124,6 +124,8 @@ export interface AwayDeps {
    * reads only what the window holds.
    */
   earlier?: () => Promise<boolean>
+  /** What the person is known to have said (`Earlier.said`), to tell their lines from Tade's. */
+  theirs?: () => Promise<ReadonlySet<string>>
   /**
    * The factory floor, as the subject that folds the inbox already holds it.
    *

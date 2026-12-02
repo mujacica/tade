@@ -168,16 +168,19 @@ export function draw(state: AppState, given: Frame, last: LastFrame | null = nul
 
   let window: Drawn = { rows, hits, regions }
   const toast = toastFor(state, frame, width, skin, pointer)
-  if (toast) {
-    const toastWidth = Math.max(0, ...toast.rows.map((row) => widthOf(row)))
-    window = overlay(
-      window,
-      toast,
-      { row: 2, col: Math.max(0, width - toastWidth - 1) },
-      width,
-      skin,
-      false,
-    )
+  const toastWidth = Math.max(0, ...(toast?.rows ?? []).map((row) => widthOf(row)))
+  const toastAt = { row: 2, col: Math.max(0, width - toastWidth - 1) }
+  // Never over a command that is being read: the agent in front is answered
+  // first, and the other goes on waiting where the top row counts it.
+  const covers = window.hits.some(
+    ({ row, to, reads }) =>
+      reads &&
+      to >= toastAt.col &&
+      row >= toastAt.row &&
+      row < toastAt.row + (toast?.rows.length ?? 0),
+  )
+  if (toast && !covers) {
+    window = overlay(window, toast, toastAt, width, skin, false)
   }
   if (!state.panel) return window
   const extra = frame.panel ?? {}

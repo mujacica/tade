@@ -27,6 +27,7 @@ import type { SideShown } from './side.ts'
 import type { Skin } from './skin.ts'
 import type { SpendView } from './spend.ts'
 import type { TalkShown, TalkTab } from './talk-tab.ts'
+import type { CardRead } from './view/approval.ts'
 
 // What the window is handed, as data.
 //
@@ -357,6 +358,11 @@ export interface Frame {
   paneScreen?: LaneView | null
   /** Drawn on a phone: no card offers Allow beside a command it does not draw whole. */
   wholeOnly?: boolean
+  /**
+   * How much of the command on the card in front the window's earlier frames
+   * drew (`Painted`): its Allow is offered once that and this frame are all of it.
+   */
+  cardRead?: CardRead | null
   /** The orchestrator's own screen, when it is running where you can see it. */
   orchestrator?: string
   /**

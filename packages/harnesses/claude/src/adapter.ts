@@ -17,6 +17,7 @@ import {
   type AccountStatus,
   type ConversationReplica,
   endHeadless,
+  Found,
   forgetRunFiles,
   type HarnessAccount,
   type HarnessModel,
@@ -39,6 +40,7 @@ import {
   signInHere,
   type ToolAnswer,
   WORKER_ENV,
+  type WorkAsk,
   type WorkerAdapter,
   type WorkerCapabilities,
   type WorkerHandle,
@@ -48,6 +50,9 @@ import {
   type WorkerSignal,
   type WorkerSignalListener,
   type WorkerSpec,
+  type WorkPage,
+  type WorkThread,
+  workIn,
 } from '@tade/harnesses-core'
 import { UNHEARD } from './ask.ts'
 import { BACKGROUNDED } from './background.ts'
@@ -97,6 +102,7 @@ import {
   turnIn,
 } from './transcript.ts'
 import { trustFolder } from './trust.ts'
+import { threadFile, threadsOf, workReader } from './work.ts'
 
 // Drives Claude Code as a Tade worker: the official `claude`, unmodified, in a
 // lane you can watch, signed in however its owner signed it in.
@@ -336,6 +342,7 @@ export class ClaudeAdapter implements WorkerAdapter {
    */
   private readonly arriving = new Map<string, Promise<void>>()
   private readonly listeners = new Map<string, Set<WorkerSignalListener>>()
+  private readonly transcripts = new Found()
   private readonly opts: Required<Omit<ClaudeAdapterOptions, 'type' | 'home' | 'account'>> & {
     type: ClaudeAdapterOptions['type']
     home: string
@@ -441,6 +448,23 @@ export class ClaudeAdapter implements WorkerAdapter {
 
   callAnswer(task: string, _cwd: string, call: string): Promise<ToolAnswer | null> {
     return answerOn(task, this.opts.configDir, call)
+  }
+
+  async work(task: string, _cwd: string, ask: WorkAsk): Promise<WorkPage> {
+    const transcript = await this.transcriptOf(task)
+    const thread = ask.thread ?? null
+    const file =
+      transcript === null || thread === null ? transcript : threadFile(transcript, thread)
+    return workIn(file, ask, workReader(toolName, thread !== null))
+  }
+
+  async workThreads(task: string, _cwd: string): Promise<WorkThread[]> {
+    const transcript = await this.transcriptOf(task)
+    return transcript === null ? [] : threadsOf(transcript)
+  }
+
+  private transcriptOf(task: string): Promise<string | null> {
+    return this.transcripts.at(task, () => transcriptFor(task, this.opts.configDir))
   }
 
   sessions(cwd: string, tasks: readonly TaskId[]): Promise<HarnessSession[]> {
@@ -630,6 +654,11 @@ export class ClaudeAdapter implements WorkerAdapter {
   /** Each run's folder of what launches it (`filesFor`): never its transcript, which is the task's. */
   forgetRuns(runs: readonly RunId[]): Promise<RunId[]> {
     return forgetRunFiles(join(this.opts.runDir, 'claude'), runs, (run) => [runFolderName(run)])
+  }
+
+  /** Its transcript is Claude Code's own: nothing of Tade's to take away. */
+  async forgetRecord(_task: string): Promise<boolean> {
+    return false
   }
 
   scratch(task: string, cwd: string): Promise<string | null> {

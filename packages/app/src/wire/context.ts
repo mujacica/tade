@@ -29,6 +29,8 @@ import { quotedWords } from './acting.ts'
 import type { Hold } from './awake.ts'
 import type { MachineNetwork } from './network.ts'
 import { Outbox } from './outbox.ts'
+import type { RecordDoor } from './record-door.ts'
+import type { WorkDoor } from './work-door.ts'
 
 // What a subject of the window may reach, and nothing more.
 //
@@ -254,11 +256,29 @@ export interface AppOptions {
    */
   history?: (ask: HistoryAsk) => Promise<HistoryPage>
   /**
+   * How much of that is held. `all`, the default, keeps every page somebody
+   * scrolled back to. `newest` keeps the first one read, for a window nobody
+   * sees that stays open: a page further back is read for the one who asked,
+   * out of `record`, and let go (`web-earlier.ts`).
+   */
+  earlierHeld?: 'all' | 'newest'
+  /**
    * The whole of what one of the orchestrator's calls answered, out of the
    * same record (`WorkerAdapter.callAnswer`): what the away view reads when a
    * call of the conversation with Tade is opened. Without it, none was kept.
    */
   callAnswer?: (call: string) => Promise<ToolAnswer | null>
+  /**
+   * Searches that same record, on a thread of its own (`record-door.ts`): what
+   * the away view's Find looks through. Without it, only what a page holds can
+   * be searched.
+   */
+  record?: RecordDoor
+  /**
+   * Reads agents' own records, on a thread of its own (`work-door.ts`): what a
+   * paired device reads of an agent's words and work. Without it, that is said.
+   */
+  work?: WorkDoor
   /**
    * What one harness offers to run, asked of that harness: never a list
    * gathered across them, because no harness could run one. The workbench

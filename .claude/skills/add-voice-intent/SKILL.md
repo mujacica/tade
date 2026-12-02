@@ -38,6 +38,10 @@ Four files, in this order. The first two are pure and hold the judgement; the la
 - **A bare "yes" can never do something destructive.** Anything irreversible needs its own distinct
   phrase, and there is a generative test asserting no ordinary sentence can reach one. If you add a
   destructive verb, it belongs in that set.
+- **A yes or a no answers whatever was asked, so it is a command's only while one waits.** With none
+  waiting it goes to the orchestrator. With one waiting and the orchestrator having spoken since (or
+  still owed an answer) it goes to neither, and both are said (`core/src/either.ts`, for the line,
+  the voice and the away view alike). Only `approve` and `deny` mean a command and nothing else.
 - **Say back what it decided and why** (`→ park · checkout/stripe-v15 · "you mentioned it last"`).
   A wrong guess you can see is a wrong guess you can correct.
 - **Never claim an effect you did not have.** If the window cannot show you something and the driver

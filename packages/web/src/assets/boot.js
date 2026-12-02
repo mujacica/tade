@@ -63,6 +63,7 @@ import {
   wantingIds,
 } from './store.js'
 import { offerFull, typing } from './switch.js'
+import { forgetUnsent } from './unsent.js'
 
 /** The ticket out of the fragment, taken out of the address bar as it is read. */
 function ticketIn() {
@@ -665,6 +666,7 @@ function tookDevices(body) {
  */
 async function signedOut() {
   held.session = null
+  forgetUnsent()
   await forgetView()
   await forget()
   go('/pair', { replace: true, reload: true })
@@ -715,6 +717,8 @@ async function start() {
   // No session: the pairing screen, whatever path was asked for. Replacing the
   // address rather than keeping it, so a reload after pairing lands on a real
   // screen rather than back here.
+  // What the Desk kept for the pairing that is over goes now too.
+  forgetUnsent()
   outside = { standing: outsideOf(mine.status), view: 'pair' }
   draw({ view: 'pair' })
   if (location.pathname !== '/pair') history.replaceState(null, '', '/pair')

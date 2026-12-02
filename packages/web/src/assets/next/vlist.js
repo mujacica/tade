@@ -172,7 +172,10 @@ export function vlistOf(opts) {
 
   function anchorNow() {
     if (pinned || items.length === 0) return null
-    const at = itemAt(tops, scroll.scrollTop)
+    let at = itemAt(tops, scroll.scrollTop)
+    // A line that only says more is coming stays where it is while what it
+    // says is put in: the line after it is the one being read.
+    if (items[at].loose === true && at + 1 < items.length) at += 1
     return { at, off: scroll.scrollTop - tops[at] }
   }
 

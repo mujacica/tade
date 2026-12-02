@@ -522,7 +522,8 @@ export class Mouse {
   private dragRegion(area: ScrollArea, rows: number, reach: Reach): void {
     const moved = this.deps.stopped()
       ? this.wire.state
-      : scrollBy(this.wire.state, area, rows, reach)
+      : // A card's is asked again: what it was last drawn at moves with each step.
+        scrollBy(this.wire.state, area, rows, area === 'card' ? this.reach(area) : reach)
     if (moved === this.wire.state) {
       // Nowhere left to go: a timer redrawing the same screen twelve times a
       // second for the rest of the drag is a spinner nobody asked for.

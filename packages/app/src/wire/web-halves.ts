@@ -101,6 +101,8 @@ export function halvesFor(surface: Surface, deps: Halving): Partial<ServerOption
             said: (text, device, sent) => deps.talk.remoteSaid(text, device, sent),
             files: keptFiles(deps.home),
             theirs: (text) => deps.talk.theirSaid(text),
+            heldBack: async (text, device, sent) =>
+              (await deps.talk.heldBack?.(text, device, sent)) ?? null,
             now: () => deps.now(),
           }),
         }

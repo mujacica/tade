@@ -14,7 +14,7 @@ export const RUN_FOLDS = 3
 export function itemsOf(lines, waiting = [], gap = null) {
   const items = []
   for (const line of lines) {
-    if (line.id === gap) items.push({ key: 'gap', kind: 'gap' })
+    if (line.id === gap) items.push({ key: 'gap', kind: 'gap', loose: true })
     if (line.kind !== 'tool') {
       const kind = KINDS[line.kind] ?? 'note'
       if (kind === 'answer' && line.text === null && line.streaming !== true) continue
@@ -136,7 +136,9 @@ export function fromSaid(line, device) {
   if (from === 'you') return there === null ? 'At the machine' : `At ${there}`
   if (from === '' || from === device || from === `device ${device}`)
     return there === null ? '' : `On ${there}`
-  return there === null ? 'From another device' : `From another device, on ${there}`
+  // The name the person gave it, where this machine knows which device it was.
+  const name = line.device ?? 'another device'
+  return there === null ? `From ${name}` : `From ${name}, on ${there}`
 }
 
 /**

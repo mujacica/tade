@@ -120,7 +120,8 @@ export const FLOOR: Record<string, number> = {
   'packages/extensions/intake': 95,
   'packages/extensions/deps': 94,
   'packages/mcp/stdio': 91,
-  'packages/drivers/tmux': 92,
+  // 92 -> 95 when CI's own merged reports read 96.1 on Linux and 96.6 on macOS.
+  'packages/drivers/tmux': 95,
   // 94.9 when it came in, driven over both links by the conformance suite: what
   // is uncovered is the follower's rarer failures (a presence refused, a frame
   // past every bound), which a far end that behaves never sends.
@@ -287,6 +288,12 @@ export const UNSEEN: Record<string, string> = {
   // Started for real by `cleaning.test.ts`, which holds what it says back to
   // `cleanText` run in place; its three lines are that call.
   'packages/web/src/cleaning-thread.ts': 'the thread a long answer is cleaned on',
+  // Started for real by `cli/test/record-search.test.ts`, which searches a record
+  // on disk through it; what it answers with is `record-serve.ts`, in `app`.
+  'packages/cli/src/record-thread.ts': "the thread the orchestrator's record is searched on",
+  // Started for real by `cli/test/agents-work.test.ts`, which reads and follows
+  // records on disk through it; what it answers with is `work-serve.ts`, in `app`.
+  'packages/cli/src/work-thread.ts': "the thread agents' own records are read on",
 }
 
 /**

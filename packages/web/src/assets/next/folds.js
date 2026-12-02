@@ -8,7 +8,7 @@
 
 import { shortClockOf, signInLabel } from '../figures.js'
 import { queueSaid } from '../glyphs.js'
-import { machineSaid, machinesOf, storesDrawn } from '../machines.js'
+import { machineShort, machinesOf, storesDrawn } from '../machines.js'
 import { intakeWaiting, projectsOf, queuedHere, rowsOf } from '../store.js'
 import { inFilter } from './place.js'
 import { agentDoing } from './words.js'
@@ -241,7 +241,7 @@ export function projectsIn(store, rows, machines = []) {
     .sort((a, b) => byText(a.name, b.name))
 }
 
-/** Every machine: the one answering this page, then the others, each with how it is. */
+/** Every machine: the one answering this page, then the others, each with how it is in a few words. */
 export function machinesIn(store, rows, live) {
   const of = (machine) => ({
     need: rows.filter((row) => row.machine === machine && row.group === 'need').length,
@@ -254,7 +254,7 @@ export function machinesIn(store, rows, live) {
       machine: row.name,
       name: row.name,
       up: row.state === 'up',
-      said: row.state === 'up' ? 'up' : machineSaid(row),
+      said: machineShort(row),
       ...of(row.name),
     })),
   ]

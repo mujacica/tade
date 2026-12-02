@@ -42,8 +42,10 @@ import {
   turnsAway,
   type WebAnswers,
   type WebEarlier,
+  type WebFinding,
   type WebReading,
   type WebServer,
+  type WebWork,
   type WindowDoor,
   webServer,
   withCalls,
@@ -57,6 +59,7 @@ import { approvalInFront } from '../model.ts'
 import { ASKING_FIRST, AWAY_CONTROLS, awayPanel, BEHIND_THE_PANEL } from '../panels/away/state.ts'
 import type { AwayView } from '../panels/away/view.ts'
 import type { PanelInputs } from '../panels.ts'
+import { shortModel } from '../view/text.ts'
 import type { ActAnswer } from './acts.ts'
 import { answerableIn } from './answer-there.ts'
 import { type Actions, notify, type Subject, type Submits, type Wiring, why } from './context.ts'
@@ -64,6 +67,7 @@ import { hooksFor } from './doorbell.ts'
 import { drawing } from './drawing.ts'
 import { evaluationsAnswer } from './evaluations.ts'
 import { seenName } from './machines-seen.ts'
+import type { RecordDoor } from './record-door.ts'
 import { armingFor, seenFrom } from './web-asking.ts'
 import { awayThereFrom } from './web-away-there.ts'
 import { type AwayHeld, nothingYet, partsFrom, talkFor, upSinceOf } from './web-beat.ts'
@@ -73,7 +77,9 @@ import { CheckRecords } from './web-checks.ts'
 import { connectingFor } from './web-connect.ts'
 import type { AwayDeps } from './web-deps.ts'
 import { diskFrom } from './web-disk.ts'
+import { pagesBack } from './web-earlier.ts'
 import { pictureSaid } from './web-files.ts'
+import { type Finding, findingFor } from './web-finding.ts'
 import { builtFrom, turnTo } from './web-follow.ts'
 import { halvesFor } from './web-halves.ts'
 import { knownHere, Lanes } from './web-lanes.ts'
@@ -88,6 +94,7 @@ import { letGoOfRevoked, revokeEvery, revokeOne, type Sessions } from './web-ses
 import { sideFrom } from './web-side.ts'
 import { OrchestratorSignIn } from './web-sign-in.ts'
 import { heard, toldTo } from './web-told.ts'
+import { workFor } from './web-work.ts'
 
 /**
  * How many pages of the orchestrator's record one ask for earlier lines may
@@ -352,6 +359,8 @@ export class Away implements Subject {
       }),
       answers: this.answers(),
       earlier: this.earlierHalf(),
+      ...this.findingHalf(),
+      ...this.workHalf(),
       saidPicture: (id) =>
         this.talking() ? pictureSaid(this.wire.state.transcript, id) : Promise.resolve(null),
       present: (device, at) => this.presences.seen(device, at),
@@ -625,7 +634,7 @@ export class Away implements Subject {
       const talk = this.talkNow()
       if (talk === null) return
       const lines = talk.lines.slice(-PARTS_OF)
-      const rows = withCalls(chatRows(lines, talk.known), { ...talk, lines })
+      const rows = withCalls(chatRows(lines, talk.known, talk.devices), { ...talk, lines })
       this.streams.part(this.parts.of(rows), this.wire.now())
     }, PARTS_EVERY_MS)
     this.partsDue.unref()
@@ -1058,6 +1067,51 @@ export class Away implements Subject {
         return true
       },
       ready: () => this.calls.ready(),
+      ...this.pagesBack(),
+    }
+  }
+
+  /** What is further back than is held, where only the newest of it is (`earlierHeld`). */
+  private pagesBack(): Pick<WebEarlier, 'page'> {
+    const { record: door, earlierHeld } = this.wire.opts
+    if (door === undefined || earlierHeld !== 'newest') return {}
+    return { page: pagesBack(this.onRecord(door)) }
+  }
+
+  /** What reading the record for a device needs of this window, searching it or going back in it. */
+  private onRecord(door: RecordDoor): Finding {
+    return {
+      door,
+      on: () => this.talking(),
+      transcript: () => this.wire.state.transcript,
+      reads: this.wire.opts.history !== undefined,
+      theirs: this.deps.theirs ?? (async () => new Set()),
+      known: () => this.lanes.keys(() => knownHere(this.wire, this.config())),
+      places: { work: null, tade: this.wire.opts.home, home: homedir() },
+      trouble: (err) => this.wire.note(err),
+    }
+  }
+
+  /** Finding something in the whole of the conversation, where its record can be searched. */
+  private findingHalf(): { finding?: WebFinding } {
+    const door = this.wire.opts.record
+    if (door === undefined) return {}
+    return { finding: findingFor(this.onRecord(door)) }
+  }
+
+  /** Agents' own words and work, where their records can be read. */
+  private workHalf(): { work?: WebWork } {
+    const door = this.wire.opts.work
+    if (door === undefined) return {}
+    return {
+      work: workFor({
+        door,
+        source: (task) => this.wire.opts.client.agentWork(task),
+        known: () => this.lanes.keys(() => knownHere(this.wire, this.config())),
+        places: (task) => this.placesOf(task),
+        trouble: (task, err) =>
+          this.wire.note(new Error(`the away view could not read ${task}'s work: ${err.message}`)),
+      }),
     }
   }
 
@@ -1188,7 +1242,14 @@ export class Away implements Subject {
       () => this.lanes.keys(() => knownHere(this.wire, this.config())),
       { tade: this.wire.opts.home, home: homedir() },
     )
-    return talk === null ? null : { ...talk, later: (calls) => this.calls.take(calls) }
+    if (talk === null) return null
+    const { provider, model } = this.config().orchestrator
+    return {
+      ...talk,
+      model: model ? shortModel(provider ? `${provider}/${model}` : model) : null,
+      devices: new Map(this.devices.map((one) => [one.id, one.label])),
+      later: (calls) => this.calls.take(calls),
+    }
   }
 
   private talking(): boolean {

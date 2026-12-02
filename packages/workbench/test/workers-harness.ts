@@ -12,7 +12,7 @@ import type {
   WorkerSignalListener,
   WorkerSpec,
 } from '@tade/harnesses-core'
-import { NO_HISTORY, noHarnessSpend } from '@tade/harnesses-core'
+import { NO_HISTORY, NO_WORK, noHarnessSpend } from '@tade/harnesses-core'
 import type { Reporter } from '@tade/telemetry'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { EventLog } from '../src/events.ts'
@@ -60,6 +60,17 @@ export class FakeAdapter implements WorkerAdapter {
     pins: false,
     conversation: { replicate: false },
     scratch: false,
+    work: {
+      messages: true,
+      calls: true,
+      thinking: false,
+      helpers: false,
+      todo: false,
+      progress: false,
+      questions: false,
+      parts: false,
+      everyMs: 500,
+    },
     why: {},
   }
   readonly decisions: Array<{ run: string; requestId: string; decision: PermissionDecision }> = []
@@ -109,6 +120,22 @@ export class FakeAdapter implements WorkerAdapter {
 
   async callAnswer() {
     return null
+  }
+
+  async work() {
+    return NO_WORK
+  }
+
+  async workThreads() {
+    return []
+  }
+
+  /** The tasks whose own record was taken away, in order. */
+  readonly forgotten: string[] = []
+
+  async forgetRecord(task: string) {
+    this.forgotten.push(task)
+    return true
   }
 
   async sessions() {

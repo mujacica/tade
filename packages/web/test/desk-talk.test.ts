@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { everyRow } from '../src/assets/next/folds.js'
-import { findIn, passageOf } from '../src/assets/next/over.js'
+import { dateSaid, findIn, lookedSaid, passageOf } from '../src/assets/next/over.js'
 import {
   callSaid,
   daySaid,
@@ -175,6 +175,143 @@ describe('the whole conversation', () => {
     const moves = lines.moves()
     expect(take(lines, at)).toBe(false)
     expect(lines.moves()).toBe(moves)
+  })
+})
+
+describe('a line found far back', () => {
+  const all = manyLines(600)
+  const rowsOf = (from: number, to: number) => chatRows(all.slice(from, to), [])
+  /** A page holding the newest, and the stretch around line 200 opened on it. */
+  function opened() {
+    const at = page(all)
+    const lines = linesOf()
+    take(lines, at)
+    const first = all.findIndex((one) => one.id === ids(lines)[0])
+    lines.stretch({ rows: rowsOf(180, 240), older: 'p3', newer: 'p2^x' }, ['p0', 'p1'])
+    return { at, lines, first }
+  }
+
+  it('is searched for before the newest lines, which the page looks through itself', () => {
+    const { at, lines, first } = opened()
+    expect(lines.from()).toBe(all[first]?.id)
+    expect(linesOf().from()).toBeNull()
+    expect(take(lines, at)).toBe(false)
+  })
+
+  it('opens as a stretch of its own, with the gap after it', () => {
+    const { lines, first } = opened()
+    expect(lines.has(all[200]?.id ?? '')).toBe(true)
+    expect(ids(lines)[0]).toBe(all[180]?.id)
+    expect(lines.gap()).toBe(all[first]?.id)
+    expect(lines.further(true)).toBe('p3')
+    expect(lines.further(false)).toBe('p2^x')
+  })
+
+  it('is read on from both ways by places in the record, and never by what the window holds', () => {
+    const { lines } = opened()
+    lines.on({ rows: rowsOf(100, 180), older: 'p4', newer: null }, true)
+    expect(ids(lines)[0]).toBe(all[100]?.id)
+    expect(lines.further(true)).toBe('p4')
+    lines.on({ rows: rowsOf(240, 260), older: null, newer: null }, false)
+    // The rest of its own page, then each newer one from its start.
+    expect(lines.further(false)).toBe('p1^')
+    lines.on({ rows: rowsOf(260, 300), older: null, newer: 'p1^y' }, false)
+    expect(lines.further(false)).toBe('p1^y')
+    lines.on({ rows: rowsOf(300, 320), older: null, newer: null }, false)
+    expect(lines.further(false)).toBe('p0^')
+    lines.on({ rows: [], older: null, newer: null }, false)
+    expect(lines.further(false)).toBeNull()
+    lines.on({ rows: rowsOf(0, 100), older: null, newer: null }, true)
+    expect(lines.further(true)).toBeNull()
+    expect(lines.earlier()).toBe(false)
+    // What is left between is the window's, read back from the newest lines.
+    expect(lines.next()).toMatchObject({ gap: true })
+  })
+
+  it('joins up with the newest lines, none lost and none twice', () => {
+    const { at, lines } = opened()
+    lines.on({ rows: rowsOf(0, 180), older: null, newer: null }, true)
+    for (let n = 0; lines.next() !== null && n < 50; n += 1)
+      lines.older(at.before(lines.next()?.before ?? ''))
+    expect(lines.gap()).toBeNull()
+    expect(lines.next()).toBeNull()
+    expect(ids(lines)).toEqual(all.map((one) => one.id))
+  })
+
+  it('gives its place to the next one that is opened', () => {
+    const { lines, first } = opened()
+    lines.stretch({ rows: rowsOf(20, 40), older: null, newer: null }, ['p0'])
+    expect(ids(lines)[0]).toBe(all[20]?.id)
+    expect(lines.has(all[200]?.id ?? '')).toBe(false)
+    expect(lines.gap()).toBe(all[first]?.id)
+  })
+
+  it('stays where it is when the page was away, and is let go when Tade restarts', () => {
+    const { at, lines } = opened()
+    const more = manyLines(300).map((one) => ({ ...one, id: `2027${one.id.slice(4)}` }))
+    at.whole([...all, ...more])
+    take(lines, at)
+    expect(lines.has(all[200]?.id ?? '')).toBe(true)
+    expect(lines.gap()).toBe(chatOf(at.store)[0]?.id)
+    expect(lines.has(all[599]?.id ?? '')).toBe(false)
+    take(lines, at, 'e2')
+    expect(lines.has(all[200]?.id ?? '')).toBe(false)
+    expect(lines.further(true)).toBeNull()
+  })
+
+  it('says how far back it has looked, and when that is everything', () => {
+    const now = Date.parse('2026-12-02T12:00:00Z')
+    expect(dateSaid('2026-10-03T12:00:00Z', now)).toBe('3 Oct')
+    expect(dateSaid('2025-10-03T12:00:00Z', now)).toBe('3 Oct 2025')
+    expect(dateSaid('never')).toBe('')
+    const at = { going: false, done: false, failed: false, to: null }
+    expect(lookedSaid(null)).toBe('')
+    expect(lookedSaid({ ...at, going: true })).toBe('Looking through the conversation…')
+    expect(lookedSaid(at)).toBe('There is more of the conversation.')
+    expect(lookedSaid({ ...at, done: true })).toBe('That is the whole conversation.')
+    expect(lookedSaid({ ...at, failed: true })).toContain('could not be read')
+    expect(lookedSaid({ ...at, going: true, to: '2025-10-03T12:00:00Z' })).toContain('3 Oct 2025')
+  })
+})
+
+describe('who said it, and what Tade runs on', () => {
+  const asked = (over: Partial<ChatIn> = {}) => said('asked', 5, 'Hello', over)
+
+  const rowFor = (line: ChatIn, devices?: Map<string, string>) =>
+    chatRows([line], [], devices)[0] as ReturnType<typeof chatRows>[number]
+
+  it('names the device as the person named it, and sends nothing else about it', () => {
+    const devices = new Map([
+      ['0123456789abcdef', 'Kitchen iPad'],
+      ['fedcba9876543210', ' '],
+    ])
+    const row = rowFor(asked({ from: 'device 0123456789abcdef' }), devices)
+    expect(row.device).toBe('Kitchen iPad')
+    expect(fromSaid(row, 'another')).toBe('From Kitchen iPad')
+    expect(fromSaid({ ...row, there: 'studio' }, 'another')).toBe('From Kitchen iPad, on studio')
+    // This device's own line is nobody else's.
+    expect(fromSaid(row, '0123456789abcdef')).toBe('')
+    const bare = rowFor(asked({ from: 'device 0123456789abcdef' }))
+    expect(Object.keys(row).filter((key) => !(key in bare))).toEqual(['device'])
+  })
+
+  it('stays another device where it has no name, and the machine is no device', () => {
+    const devices = new Map([['fedcba9876543210', ' ']])
+    for (const from of ['device fedcba9876543210', 'device 1111111111111111', 'a paired device']) {
+      const row = rowFor(asked({ from }), devices)
+      expect(row.device).toBeUndefined()
+      expect(fromSaid(row, 'another')).toBe('From another device')
+    }
+    expect(
+      chatRows([asked({ from: 'you' })], [], new Map([['you', 'x']]))[0]?.device,
+    ).toBeUndefined()
+  })
+
+  it('says the model with the conversation, and null where none was chosen', () => {
+    expect(talkOf(page(deskLines(), { model: 'claude-opus-5-5' }).store)?.model).toBe(
+      'claude-opus-5-5',
+    )
+    expect(talkOf(page(deskLines()).store)?.model).toBeNull()
   })
 })
 

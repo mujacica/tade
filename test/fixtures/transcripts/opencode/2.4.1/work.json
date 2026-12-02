@@ -1,0 +1,169 @@
+{
+ "info": {
+  "id": "ses_work",
+  "title": "Refunds"
+ },
+ "messages": [
+  {
+   "id": "msg_1",
+   "time": {
+    "created": 1795589253000
+   },
+   "type": "user",
+   "text": "make refunds work",
+   "files": [
+    {
+     "mime": "image/png"
+    },
+    {
+     "path": "a.png",
+     "mime": "image/png"
+    },
+    {
+     "name": ""
+    }
+   ]
+  },
+  {
+   "id": "msg_2",
+   "time": {
+    "created": 1795589254000,
+    "completed": 1795589254500
+   },
+   "type": "assistant",
+   "content": [
+    {
+     "type": "reasoning",
+     "text": "Look first."
+    },
+    {
+     "type": "text",
+     "text": "Looking."
+    },
+    {
+     "type": "text",
+     "text": " "
+    },
+    {
+     "type": "tool",
+     "id": "call_1",
+     "name": "tade_tasks",
+     "state": {
+      "status": "error",
+      "input": {},
+      "error": {
+       "message": "not today"
+      }
+     },
+     "time": {
+      "created": 1795589254100,
+      "completed": 1795589254200
+     }
+    },
+    {
+     "type": "tool",
+     "id": "call_2",
+     "name": "shell",
+     "state": {
+      "status": "completed",
+      "input": {
+       "command": "pnpm test"
+      },
+      "content": [
+       {
+        "type": "text",
+        "text": "1 failed"
+       }
+      ]
+     },
+     "time": {
+      "created": 1795589254300
+     }
+    }
+   ]
+  },
+  {
+   "id": "msg_3",
+   "time": {
+    "created": 1795589255000
+   },
+   "type": "compaction",
+   "status": "completed"
+  },
+  {
+   "id": "msg_4",
+   "time": {
+    "created": 1795589256000,
+    "completed": 1795589256500
+   },
+   "type": "assistant",
+   "content": [],
+   "finish": "error",
+   "error": {
+    "type": "provider",
+    "message": "overloaded"
+   }
+  },
+  {
+   "id": "msg_5",
+   "time": {
+    "created": 1795589257000,
+    "completed": 1795589257500
+   },
+   "type": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "Refunds work."
+    }
+   ]
+  },
+  {
+   "id": "msg_6",
+   "time": {
+    "created": 1795589258000
+   },
+   "type": "idle",
+   "outcome": "succeeded"
+  },
+  {
+   "id": "msg_7",
+   "time": {
+    "created": 1795589259000
+   },
+   "type": "user",
+   "text": "and partial ones"
+  },
+  {
+   "id": "msg_8",
+   "time": {
+    "created": 1795589260000
+   },
+   "type": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "Star"
+    },
+    {
+     "type": "tool",
+     "id": "call_3",
+     "name": "shell",
+     "state": {
+      "status": "running",
+      "input": {
+       "command": "x"
+      }
+     },
+     "time": {
+      "created": 1795589260100
+     }
+    },
+    {
+     "type": "text",
+     "text": "not yet"
+    }
+   ]
+  }
+ ]
+}

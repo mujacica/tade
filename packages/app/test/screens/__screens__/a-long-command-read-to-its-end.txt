@@ -1,0 +1,34 @@
+ ▄▀   T A D E      checkout !⠋   ×  ≡   search ✓    infra      +    ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ▾ AGENTS  2            +    █│ stripe-v15    agent    shell    actions     +        claude-opus-5 ▾     high ▾     ×   
+                             █│─────────────────────────────────────────────────────────────────────────────────────────
+ ▌ ! stripe-v15   880k tok   █│  ▸ bash npm i stripe@15                                                                 
+ ▌   wants you to approve…   █│  ╭─ wants approval ─────────────────────────────────────────────╮                       
+                             █│  │         packages/billing/src/webhooks/handler-28.ts \       ▕│                       
+   ⠋ refunds         $0.62   █│  │         packages/billing/src/webhooks/handler-29.ts \       ▕│                       
+     working                 █│  │         packages/billing/src/webhooks/handler-30.ts \       ▕│                       
+                             █│  │         packages/billing/src/webhooks/handler-31.ts \       ▕│                       
+ ▸ SMART QUEUE          none █│  │         packages/billing/src/webhooks/handler-32.ts \       ▕│                       
+ ▸ SCHEDULES            none █│  │         packages/billing/src/webhooks/handler-33.ts \       ▕│                       
+ ▸ INTAKE                off █│  │         packages/billing/src/webhooks/handler-34.ts \       ▕│                       
+ ▾ CHANGES  3        vs main █│  │         packages/billing/src/webhooks/handler-35.ts \       ▕│                       
+  M package.json       +2 −1 █│  │         packages/billing/src/webhooks/handler-36.ts \       ▕│                       
+  A …/webhooks.test.ts   +48 ▕│  │         packages/billing/src/webhooks/handler-37.ts \       █│                       
+  M src/webhooks.ts   +12 −4 ▕│  │         packages/billing/src/webhooks/handler-38.ts \       █│                       
+                             ▕│  │         packages/billing/src/webhooks/handler-39.ts; do sed █│                       
+ ▾ FILES                     ▕│  │       -i 's/constructEvent/constructEventAsync/' "$path";   █│                       
+   ▾ src/                    ▕│  │       done                                                  █│                       
+       webhooks.test.ts      ▕│  │   Allow once     Deny                                        │                       
+       webhooks.ts           ▕│  ╰──────────────────────────────────────────────────────────────╯                       
+   ▸ test/                   ▕│                                                                                         
+━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
+                                                                                                                        
+                                                                                                                       ▕
+                                                                                                                       ▕
+                                                                                                                       ▕
+                                                                                                                       ▕
+ ❯ what you say   ◆ the orchestrator   ● what Tade did   ✓✗ its tools                                                  ▕
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Ask Tade anything                                                                  type, or hold    ctrl   +   space   
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   Extensions     Settings     Mute     Keep awake          claude-opus-5 ▾ │ high ▾ │ 1.9M tok │ 2h 5m │ $1.40 today ▾ 

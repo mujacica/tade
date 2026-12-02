@@ -280,6 +280,11 @@ export const ROUTES: readonly Route[] = [
   // of it can be read here. Asking may make the window read its record further back, which
   // is the window's own scrollback and changes nothing about the work.
   { method: 'GET', path: '/api/chat', name: 'chat', needs: 'read', mutates: false },
+  // **Something found in the whole of it, and the record read around what was
+  // found** (`finding.ts`): the same lines, cleaned the same way, for the same
+  // devices. Nothing is held and nothing about the work changes.
+  { method: 'GET', path: '/api/chat/find', name: 'chat find', needs: 'read', mutates: false },
+  { method: 'GET', path: '/api/chat/page', name: 'chat page', needs: 'read', mutates: false },
   // **One agent, read while somebody is looking at it.** A `GET`, like every
   // other read, and it changes nothing about the work: what asking does is
   // tell the window that a device is still looking, which is what keeps it
@@ -301,6 +306,31 @@ export const ROUTES: readonly Route[] = [
     method: 'GET',
     path: '/api/agent/:project/:task/menu',
     name: 'agent menu',
+    needs: 'read',
+    mutates: false,
+  },
+  // **One agent's own words and work** (`work.ts`): a page of events before or
+  // after a number, what comes after one as a stream, and a piece of one long
+  // text. Out of its harness's own record, read by position on a thread of its
+  // own and cleaned there; nothing is kept, and nothing about the work changes.
+  {
+    method: 'GET',
+    path: '/api/agent/:project/:task/work',
+    name: 'agent work',
+    needs: 'read',
+    mutates: false,
+  },
+  {
+    method: 'GET',
+    path: '/api/agent/:project/:task/work/stream',
+    name: 'agent work stream',
+    needs: 'read',
+    mutates: false,
+  },
+  {
+    method: 'GET',
+    path: '/api/agent/:project/:task/work/at/:n',
+    name: 'agent work text',
     needs: 'read',
     mutates: false,
   },

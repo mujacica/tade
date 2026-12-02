@@ -80,6 +80,7 @@ export class Earlier implements Subject {
    * record that could not be read, which has been said where it happened.
    */
   more(): Promise<boolean> {
+    if (this.wire.opts.earlierHeld === 'newest') return Promise.resolve(true)
     if (this.reading !== null) return this.reading
     const earlier = this.wire.state.transcript.earlier
     if (!earlier) return Promise.resolve(true)
@@ -205,7 +206,8 @@ export class Earlier implements Subject {
     this.wire.draw()
   }
 
-  private async said(): Promise<Set<string>> {
+  /** What the person is recorded as having said, read once. */
+  async said(): Promise<Set<string>> {
     if (this.theirs) return this.theirs
     // Unread, nothing under no heading is drawn as theirs: the safe way to
     // be wrong, since a sentence of Tade's shown as somebody's is the one

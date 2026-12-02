@@ -1,11 +1,19 @@
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
-import { createServer } from 'node:http'
+import { createServer, request } from 'node:http'
 import { join, relative } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { callKey } from '../src/answered.ts'
 import type { WebEarlier } from '../src/earlier.ts'
+import {
+  FIND_WORDS,
+  type FindAsk,
+  NO_PLACE,
+  NOT_FOUND,
+  type PlaceAsk,
+  type WebFinding,
+} from '../src/finding.ts'
 import { COMPANIONS, CSP } from '../src/headers.ts'
-import { ChatPageSchema } from '../src/protocol.ts'
+import { ChatPageSchema, ChatPlaceSchema, FoundPageSchema } from '../src/protocol.ts'
 import { BODY_MAX, CSRF_HEADER, pathOf, queryOf } from '../src/request.ts'
 import type { Told } from '../src/server.ts'
 import { webServer } from '../src/server.ts'
@@ -392,6 +400,23 @@ describe('a conversation read further back than a page holds', () => {
     expect(got.rows).toHaveLength(1)
   })
 
+  it('asks the record for a page only where nothing held is before the line and there is more', async () => {
+    const pages: string[] = []
+    const earlier: WebEarlier = {
+      talk: async () => true,
+      page: async (before) => {
+        pages.push(before)
+        return null
+      },
+    }
+    const held = await opened(`/api/chat?before=${encodeURIComponent(FOURTH)}`, earlier)
+    expect(held.rows).toHaveLength(3)
+    // The first line of all, with nothing before it in the record either.
+    const none = await opened('/api/chat?before=2026-10-08T14:00:00.000Z%230', earlier)
+    expect(none).toMatchObject({ rows: [], earlier: false, why: null })
+    expect(pages).toEqual([])
+  })
+
   it('reads nothing for a cursor that is not a line’s', async () => {
     const { asked, earlier } = made()
     expect(await opened('/api/chat?before=../../etc/passwd', earlier)).toMatchObject({
@@ -399,6 +424,113 @@ describe('a conversation read further back than a page holds', () => {
       earlier: false,
     })
     expect(asked.talk).toEqual([])
+  })
+})
+
+describe('finding something in the conversation', () => {
+  const BEFORE = encodeURIComponent('2026-10-08T14:00:03.000Z#0')
+  const made = () => {
+    const finds: FindAsk[] = []
+    const places: PlaceAsk[] = []
+    const finding: WebFinding = {
+      find: async (ask) => {
+        finds.push(ask)
+        return { ...NOT_FOUND(null), next: '4096~2026-10-08T14:00:01.000Z#0' }
+      },
+      place: async (ask) => {
+        places.push(ask)
+        return NO_PLACE(null)
+      },
+    }
+    return { finds, places, finding }
+  }
+  const opened = async (path: string, finding?: WebFinding) => {
+    const one = await start({}, finding === undefined ? {} : { owned: { finding } })
+    const paired = await pair(one)
+    return said(await ask(one, path, { headers: { cookie: paired.cookie } }))
+  }
+
+  it('hands the window the words, each once, and where to carry on from', async () => {
+    const { finds, finding } = made()
+    const got = await opened(
+      `/api/chat/find?q=${encodeURIComponent(' Disk  SPACE disk ')}&before=${BEFORE}`,
+      finding,
+    )
+    expect(FoundPageSchema.parse(got).next).toBe('4096~2026-10-08T14:00:01.000Z#0')
+    expect(finds).toEqual([
+      { words: ['disk', 'space'], before: '2026-10-08T14:00:03.000Z#0', from: null },
+    ])
+  })
+
+  it('asks the window nothing for no words, too many, or a place that is not one', async () => {
+    const { finds, places, finding } = made()
+    for (const query of [
+      `q=&before=${BEFORE}`,
+      `q=${'x'.repeat(FIND_WORDS + 1)}&before=${BEFORE}`,
+      'q=disk',
+      'q=disk&before=../../etc/passwd',
+      `q=disk&before=${BEFORE}&from=../../etc/passwd`,
+    ]) {
+      const got = await opened(`/api/chat/find?${query}`, finding)
+      expect(got, query).toMatchObject({ found: [], next: null, why: null })
+    }
+    expect(finds).toEqual([])
+    for (const query of ['', 'page=../../x%20y', `page=4096&around=${'a'.repeat(65)}`]) {
+      expect(await opened(`/api/chat/page?${query}`, finding)).toMatchObject({ rows: [] })
+    }
+    expect(places).toEqual([])
+  })
+
+  it('reads a place in the record, and the lines around one found there', async () => {
+    const { places, finding } = made()
+    ChatPlaceSchema.parse(await opened(`/api/chat/page?page=4096&around=${BEFORE}`, finding))
+    await opened('/api/chat/page?page=4096%5E', finding)
+    expect(places).toEqual([
+      { page: '4096', around: '2026-10-08T14:00:03.000Z#0' },
+      { page: '4096^', around: null },
+    ])
+  })
+
+  it('answers that it is off where the window has no record to search', async () => {
+    expect(await opened(`/api/chat/find?q=disk&before=${BEFORE}`)).toMatchObject({ why: 'off' })
+    expect(await opened('/api/chat/page?page=4096')).toMatchObject({ why: 'off' })
+  })
+
+  it('tells the window when the page has stopped asking', async () => {
+    const seen = { here: () => {}, gone: () => {} }
+    const here = new Promise<void>((done) => {
+      seen.here = done
+    })
+    const gone = new Promise<void>((done) => {
+      seen.gone = done
+    })
+    const one = await start(
+      {},
+      {
+        owned: {
+          finding: {
+            find: (_ask, signal) => {
+              signal.addEventListener('abort', () => seen.gone())
+              seen.here()
+              return new Promise(() => {})
+            },
+            place: async () => NO_PLACE(null),
+          },
+        },
+      },
+    )
+    const paired = await pair(one)
+    const req = request({
+      host: '127.0.0.1',
+      port: Number(one.host.split(':')[1]),
+      path: `/api/chat/find?q=disk&before=${BEFORE}`,
+      headers: { host: one.host, cookie: paired.cookie, 'sec-fetch-site': 'same-origin' },
+    })
+    req.on('error', () => {})
+    req.end()
+    await here
+    req.destroy()
+    await gone
   })
 })
 

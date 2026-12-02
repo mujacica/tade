@@ -76,10 +76,11 @@ export function toastFor(
         .right((r) => r.text(`${seconds}s`, skin.hint).space())
         .build(),
       // The whole command, as the pane's card draws it, in fewer rows: what
-      // does not fit is counted, and Show is the card that has the room.
+      // does not fit is counted and not allowed from here, and Show is the
+      // card it is read on.
       ...approvalRows(approval, inner, TOAST_ROWS, skin),
       blank(inner),
-      (offersAllow(approval, inner, TOAST_ROWS, frame.wholeOnly)
+      (offersAllow(approval, inner, TOAST_ROWS)
         ? new Row(inner, skin, pointer)
             .space()
             .button('Allow once', { kind: 'action', name: `toast-allow:${pane.task}` }, 'attention')

@@ -16,6 +16,7 @@ import {
 import {
   type AccountStatus,
   endHeadless,
+  Found,
   forgetRunFiles,
   type HarnessAccount,
   type HarnessModel,
@@ -26,6 +27,7 @@ import {
   type HistoryPage,
   type LaunchSpec,
   type ModelFound,
+  NO_WORK,
   noHarnessSpend,
   type PermissionDecision,
   PermissionNotPendingError,
@@ -39,6 +41,7 @@ import {
   signInHere,
   type ToolAnswer,
   WORKER_ENV,
+  type WorkAsk,
   type WorkerAdapter,
   type WorkerCapabilities,
   type WorkerHandle,
@@ -48,6 +51,9 @@ import {
   type WorkerSignal,
   type WorkerSignalListener,
   type WorkerSpec,
+  type WorkPage,
+  type WorkThread,
+  workIn,
 } from '@tade/harnesses-core'
 import { UNHEARD } from './ask.ts'
 import { EFFORTS, grokCapabilities } from './capabilities.ts'
@@ -67,6 +73,7 @@ import {
   turnIn,
 } from './record.ts'
 import { carryAcross, carryInto, sessionsIn } from './sessions.ts'
+import { GROK_WORK } from './work.ts'
 
 // Drives Grok Build — xAI's official `grok`, unmodified — as a Tade worker, in
 // a lane you can watch, signed in however its owner signed it in.
@@ -255,6 +262,7 @@ export class GrokAdapter implements WorkerAdapter {
   /** Runs being taken in, until whoever asked has them: what reaches one meanwhile waits. */
   private readonly arriving = new Map<string, Promise<void>>()
   private readonly listeners = new Map<string, Set<WorkerSignalListener>>()
+  private readonly recordFiles = new Found()
   private readonly opts: Required<Omit<GrokAdapterOptions, 'type' | 'home' | 'account'>> & {
     type: GrokAdapterOptions['type']
     home: string
@@ -361,6 +369,17 @@ export class GrokAdapter implements WorkerAdapter {
 
   callAnswer(task: string, _cwd: string, call: string): Promise<ToolAnswer | null> {
     return answerOn(task, this.opts.grokHome, call)
+  }
+
+  async work(task: string, _cwd: string, ask: WorkAsk): Promise<WorkPage> {
+    if ((ask.thread ?? null) !== null) return NO_WORK
+    const file = await this.recordFiles.at(task, () => recordFor(task, this.opts.grokHome))
+    return workIn(file, ask, GROK_WORK)
+  }
+
+  /** None: `why['work.helpers']`. */
+  async workThreads(): Promise<WorkThread[]> {
+    return []
   }
 
   sessions(cwd: string, tasks: readonly TaskId[]): Promise<HarnessSession[]> {
@@ -508,6 +527,11 @@ export class GrokAdapter implements WorkerAdapter {
   async carryConversation(task: string, _cwd: string, to: WorkerAdapter): Promise<boolean> {
     if (!(to instanceof GrokAdapter) || to.opts.grokHome === this.opts.grokHome) return false
     return carryAcross(task, this.opts.grokHome, to.opts.grokHome)
+  }
+
+  /** Its record is the harness's own: nothing of Tade's to take away. */
+  async forgetRecord(_task: string): Promise<boolean> {
+    return false
   }
 
   /** None: `why.scratch`. */

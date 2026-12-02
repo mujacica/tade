@@ -50,6 +50,7 @@ export const FACE_OWN = [
   'across',
   'planAcross',
   'page',
+  'card',
   'panel',
   'viewing',
   'paneTab',

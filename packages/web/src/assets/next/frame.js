@@ -267,7 +267,7 @@ function picksOf(word, does) {
         rows,
         (one) => one.key,
         () => {
-          const press = el('button', { attrs: { type: 'button' } })
+          const press = el('button', { class: 'side-pick', attrs: { type: 'button' } })
           into(press, el('span', { class: 'pick-name' }), el('span', { class: 'n' }))
           press.addEventListener('click', (event) =>
             does(press.getAttribute('data-key'), event.ctrlKey || event.metaKey || event.shiftKey),

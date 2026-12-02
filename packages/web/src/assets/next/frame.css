@@ -77,6 +77,12 @@ body:has(> .outside) {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+/* A name is never broken to make room: what is said of it takes a line of its own. */
+.nav .side-pick,
+.filter .pick {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
 .nav .n:empty {
   display: none;
 }

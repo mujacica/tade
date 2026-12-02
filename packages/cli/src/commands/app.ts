@@ -1,6 +1,5 @@
 import { spawn } from 'node:child_process'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   defaultConfigPath,
@@ -23,7 +22,6 @@ import {
   brokerFor,
   extensionWorkbench,
   loadExtensions,
-  orchestratorAnswer,
   orchestratorHistory,
   workbenchExtensions,
   writtenTools,
@@ -36,10 +34,12 @@ import { lookAtCertificate } from '@tade/workbench/certificate'
 import { lookAtDomain } from '@tade/workbench/domain'
 import { lookAtUpdates } from '@tade/workbench/programs'
 import type { Command } from 'commander'
+import { agentsWork } from '../agents-work.ts'
 import { Exit, type Io } from '../io.ts'
 import { handOverOpening, unsayOpening } from '../opening.ts'
 import { orchestrating } from '../orchestrating.ts'
 import { closeAll, endSoon, hangingUp, leftBehind, onSignals } from '../quitting.ts'
+import { callAnswers, recordAt, recordSearch } from '../record-search.ts'
 import { startAgain } from '../reloading.ts'
 import { reporterLater, reportJournal } from '../telemetry.ts'
 import { gather } from './setup-facts.ts'
@@ -230,6 +230,8 @@ export function registerApp(program: Command, io: Io, setExit: (code: number) =>
       const late: Unclosed[] = []
       // Asked for by the window, and done once everything below has closed.
       let shouldReload = false
+      const record = recordSearch(home, cfg.config)
+      const work = agentsWork()
       try {
         const app = await App.start({
           client,
@@ -253,19 +255,12 @@ export function registerApp(program: Command, io: Io, setExit: (code: number) =>
           toldNow: (since) => thinking.toldNow(since),
           // What was said to it before this window, out of its harness's own
           // record: shown before it has started, and if it never does.
-          history: orchestratorHistory({
-            config: cfg.config,
-            home,
-            runDir: join(home, 'orchestrator'),
-            cwd: process.cwd(),
-          }),
-          // One of its calls' whole answer, out of the same record, when the away view opens it.
-          callAnswer: orchestratorAnswer({
-            config: cfg.config,
-            home,
-            runDir: join(home, 'orchestrator'),
-            cwd: process.cwd(),
-          }),
+          history: orchestratorHistory(recordAt(home, cfg.config)),
+          callAnswer: callAnswers(home, cfg.config),
+          // The same record searched, for the away view's Find.
+          record,
+          // And agents' own records read, for the pages that follow one.
+          work,
           // The orchestrator's own harness may offer other models than agents'.
           // Before it is up there is nobody to ask, which is said rather than
           // answered with somebody else's list.
@@ -368,6 +363,8 @@ export function registerApp(program: Command, io: Io, setExit: (code: number) =>
               // window with no MCP client in it.
               { name: 'the MCP servers', close: () => mcp.close() },
               { name: 'the status child', close: () => looking.close() },
+              { name: 'the record search', close: async () => record.close() },
+              { name: 'the reading of agents’ records', close: async () => work.close() },
             ],
             between: stopWatching,
             // Last, and alone: lets go of the lanes; under tmux the agents carry on working.

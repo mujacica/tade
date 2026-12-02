@@ -32,16 +32,22 @@ function taskFile(home: string, task: string): void {
 }
 
 /** A harness that takes away every run it is asked about, and says which it was asked. */
-function recording(): WorkerAdapter & { asked: RunId[][] } {
+function recording(): WorkerAdapter & { asked: RunId[][]; forgotten: string[] } {
   const asked: RunId[][] = []
+  const forgotten: string[] = []
   return {
     id: 'recording',
     asked,
+    forgotten,
+    forgetRecord: async (task: string) => {
+      forgotten.push(task)
+      return true
+    },
     forgetRuns: async (runs: readonly RunId[]) => {
       asked.push([...runs])
       return [...runs]
     },
-  } as unknown as WorkerAdapter & { asked: RunId[][] }
+  } as unknown as WorkerAdapter & { asked: RunId[][]; forgotten: string[] }
 }
 
 function homeWith(
@@ -87,6 +93,8 @@ describe('a run’s files', () => {
 
     expect(await settleRuns(deps)).toEqual(['shop/gone/agent'])
     expect(harness.asked).toEqual([['shop/gone/agent']])
+    // And what was kept of its conversation, with it.
+    expect(harness.forgotten).toEqual(['shop/gone'])
   })
 
   it('go for the one task named, when one is', async () => {
@@ -118,12 +126,16 @@ describe('a run’s files', () => {
       forgetRuns: async () => {
         throw new Error('EACCES: permission denied')
       },
+      forgetRecord: async () => {
+        throw new Error('EROFS: read-only file system')
+      },
     } as unknown as WorkerAdapter
     const deps = homeWith(ran('shop/gone'), [], [failing, after])
     expect(await settleRuns(deps)).toEqual(['shop/gone/agent'])
     expect(after.asked).toEqual([['shop/gone/agent']])
     expect(deps.warnings).toEqual([
       "could not take away broken's files for runs that are over: Error: EACCES: permission denied",
+      'could not take away what broken kept of shop/gone, which is gone: Error: EROFS: read-only file system',
     ])
   })
 })

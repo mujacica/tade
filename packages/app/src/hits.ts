@@ -56,6 +56,8 @@ export type Target =
       shown: number
       across?: true
       at?: number
+      /** What its scrolling is kept for, where that is one thing of several (a card's request). */
+      of?: string
     }
   /**
    * A line of the orchestrator's input, by the visual line the editor drew:
@@ -123,6 +125,7 @@ export type Said = { here?: true; there?: never } | { here?: never; there?: stri
  * conversation. `plan` is the picture of a chain where an agent's screen
  * would be, which only ever moves sideways; `page` is what that picture is
  * drawn on — queued work, the plan, a schedule — which moves up and down.
+ * `card` is the command an approval in the agent's pane is for.
  */
 export type ScrollArea =
   | 'sidebar'
@@ -135,6 +138,17 @@ export type ScrollArea =
   | 'plan'
   | 'actions'
   | 'page'
+  | 'card'
+
+/** The part of a command one row of an approval card draws (`view/approval.ts`). */
+export interface Reads {
+  /** The request and its command. */
+  of: string
+  from: number
+  to: number
+  /** How wide the row is: a hit narrower than that has something laid over it. */
+  wide: number
+}
 
 export interface Hit {
   /** Inclusive row, zero-based from the top of the window. */
@@ -149,6 +163,8 @@ export interface Hit {
    * place to type, and the pointer says so (`shapeOver`).
    */
   typed?: true
+  /** A row of a command somebody is asked to allow, and which part of it that row is. */
+  reads?: Reads
 }
 
 /** The scrollable area under this cell, whatever is drawn over it. */

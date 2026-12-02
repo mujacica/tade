@@ -141,6 +141,23 @@ async function prompt(sessionId: string, blocks: { text?: string }[]) {
       update(sessionId, { sessionUpdate: 'usage_update', used: 1200, size: 10000 })
       return { stopReason: 'end_turn' }
     }
+    case 'think': {
+      const think = (words: string) =>
+        update(sessionId, {
+          sessionUpdate: 'agent_thought_chunk',
+          content: { type: 'text', text: words },
+        })
+      think('Look ')
+      think('first.')
+      update(sessionId, {
+        sessionUpdate: 'plan',
+        entries: [{ content: 'Read', status: 'in_progress', priority: 'high' }],
+      })
+      think('Now write.')
+      say('Written.')
+      think('Was it?')
+      return { stopReason: 'end_turn' }
+    }
     case 'run': {
       const call = {
         toolCallId: 'call-1',

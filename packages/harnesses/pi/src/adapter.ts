@@ -19,6 +19,7 @@ import {
   type AccountStatus,
   type ConversationReplica,
   endHeadless,
+  Found,
   type HarnessModel,
   type HarnessProbe,
   type HarnessSession,
@@ -27,6 +28,7 @@ import {
   type HistoryPage,
   type LaunchSpec,
   type ModelFound,
+  NO_WORK,
   type PermissionDecision,
   type PlanLimits,
   type RunId,
@@ -37,6 +39,7 @@ import {
   signInHere,
   type ToolAnswer,
   WORKER_ENV,
+  type WorkAsk,
   type WorkerAdapter,
   type WorkerCapabilities,
   type WorkerHandle,
@@ -46,6 +49,9 @@ import {
   type WorkerSignal,
   type WorkerSignalListener,
   type WorkerSpec,
+  type WorkPage,
+  type WorkThread,
+  workIn,
 } from '@tade/harnesses-core'
 import { PI_CONVERSATION, piRecordFor, piTakeInto } from './conversation.ts'
 import { carryHere, folderOf, sessionsHere } from './folder.ts'
@@ -58,6 +64,7 @@ import {
 } from './models.ts'
 import {
   answerOfTask,
+  conversationFileOf,
   historyOfTask,
   type SessionsAt,
   sessionFileFor,
@@ -65,6 +72,7 @@ import {
   usageOfTask,
 } from './sessions.ts'
 import { type Spent, spentBy, spentByMessage } from './usage.ts'
+import { PI_WORK } from './work.ts'
 
 // Drives pi as a Tade worker: pi runs the agent, Tade supervises it through
 // the extension channel. Model and provider are pi's business, which is how
@@ -301,7 +309,25 @@ export class PiAdapter implements WorkerAdapter {
     // machine (`conversation.ts`).
     conversation: { replicate: true },
     scratch: false,
+    work: {
+      messages: true,
+      calls: true,
+      thinking: true,
+      helpers: false,
+      todo: false,
+      progress: false,
+      questions: false,
+      parts: false,
+      everyMs: 500,
+    },
     why: {
+      'work.helpers': 'starts no helpers of its own',
+      'work.todo': 'keeps no list of what there is to do',
+      'work.progress':
+        'writes down what a command printed only once the command is finished, so there is nothing to show while it runs',
+      'work.questions': 'has no question with answers to choose from: it asks in words',
+      'work.parts':
+        'writes a message down once it is whole, so its words arrive together rather than as they are typed',
       scratch:
         'gives a session no temporary folder of its own: what its agents leave in the machine’s is not one task’s to delete',
       compact:
@@ -334,6 +360,7 @@ export class PiAdapter implements WorkerAdapter {
   // Keyed by run rather than held on the run itself, so a caller can subscribe
   // before `start()` returns: the first signals arrive while it is still running.
   private readonly listeners = new Map<string, Set<WorkerSignalListener>>()
+  private readonly sessionFiles = new Found()
 
   /**
    * The orchestrator's conversation, one on every machine (`conversation.ts`):
@@ -429,6 +456,18 @@ export class PiAdapter implements WorkerAdapter {
     })
   }
 
+  async work(task: string, cwd: string, ask: WorkAsk): Promise<WorkPage> {
+    if ((ask.thread ?? null) !== null) return NO_WORK
+    const at = { ...this.recordsAt(), headless: join(this.opts.runDir, 'sessions') }
+    const look = () => conversationFileOf(task, cwd, at)
+    return workIn(await this.sessionFiles.at(`${task}\n${cwd}`, look), ask, PI_WORK)
+  }
+
+  /** None: `why['work.helpers']`. */
+  async workThreads(): Promise<WorkThread[]> {
+    return []
+  }
+
   async account(): Promise<AccountStatus> {
     try {
       const providers = await loggedInProviders(homedir(), this.opts.env)
@@ -493,6 +532,11 @@ export class PiAdapter implements WorkerAdapter {
   }
 
   async carryConversation(): Promise<boolean> {
+    return false
+  }
+
+  /** Its record is the harness's own: nothing of Tade's to take away. */
+  async forgetRecord(_task: string): Promise<boolean> {
     return false
   }
 

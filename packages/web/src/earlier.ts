@@ -34,6 +34,12 @@ export interface WebEarlier {
    */
   talk(before: string, want: number): Promise<boolean>
   /**
+   * The lines before one that a window which holds only its newest lines does
+   * not hold, read out of the record and kept by nobody. Null is a record that
+   * could not be read. Absent, what is held is all there is.
+   */
+  page?(before: string, signal: AbortSignal): Promise<ChatPage | null>
+  /**
    * When the calls left off their rows have been cleaned (`TalkIn.later`); null
    * where none is being. A page reads a stretch once, so unlike the newest one
    * its rows are answered with them.
@@ -61,6 +67,13 @@ export async function chatHere(
   if (ready !== null) {
     await inTime(ready, EARLIER_MS, undefined)
     page = reading.chat(at)
+  }
+  // Nothing held is before it, and there is more in the record.
+  if (page.rows.length === 0 && page.earlier && opts.earlier.page !== undefined) {
+    const gone = new AbortController()
+    const back = await inTime(opts.earlier.page(at, gone.signal), EARLIER_MS, null)
+    gone.abort()
+    return back ?? { ...page, why: 'unread', earlier: true }
   }
   // What was held is answered all the same, and the page asks again.
   return read || page.why !== null ? page : { ...page, why: 'unread', earlier: true }

@@ -19,6 +19,11 @@ body.on-talk .tade {
   padding: 0 24px;
   overflow-anchor: none;
 }
+.talk-opening {
+  color: var(--dim);
+  padding: 8px 24px;
+  text-align: center;
+}
 .tlist {
   max-width: 720px;
   margin: 0 auto;

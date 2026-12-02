@@ -299,7 +299,10 @@ export function CUT(allowed: readonly { selector: string; mark: string | null }[
  * while its words are clear), each press, each drawing — clipped by every
  * region that scrolls or clips it, so a row scrolled below the screen's foot is
  * not under the home indicator, and the screen itself ending above the band is
- * what holds it. Grounds and rules are not content and may reach the edge.
+ * what holds it. Words are clipped by their own element too, where it scrolls: a
+ * long command's last line is brought up by scrolling it, into the box it is in.
+ * What only a screen reader is given is drawn nowhere, so no band is over it.
+ * Grounds and rules are not content and may reach the edge.
  */
 export function DUO_SHAPE(
   insets: { top: number; right: number; bottom: number; left: number },
@@ -334,6 +337,23 @@ export function DUO_SHAPE(
     const out = { l: Math.max(r.left, box.l), t: Math.max(r.top, box.t), r: Math.min(r.right, box.r), b: Math.min(r.bottom, box.b) }
     return out.r - out.l > 0.5 && out.b - out.t > 0.5 ? out : null
   }
+  // A box of its own that hides or scrolls what is in it.
+  const ownBox = (one) => {
+    const style = getComputedStyle(one)
+    if (style.overflowX === 'visible' && style.overflowY === 'visible') return null
+    const r = one.getBoundingClientRect()
+    return { l: r.left, t: r.top, r: r.right, b: r.bottom }
+  }
+  // Kept for a screen reader alone, by what is drawn and never by a class: a pixel, or all clipped away.
+  const unseen = (one) => {
+    for (let up = one; up !== null && up !== document.body; up = up.parentElement) {
+      const style = getComputedStyle(up)
+      if (style.clipPath === 'inset(50%)') return true
+      const r = up.getBoundingClientRect()
+      if (r.width <= 1 && r.height <= 1 && style.overflowX !== 'visible' && style.overflowY !== 'visible') return true
+    }
+    return false
+  }
   const bands = (box) => [
     box.t < I.top - 0.5 ? 'the status bar' : '',
     box.b > H - I.bottom + 0.5 ? 'the home indicator' : '',
@@ -346,8 +366,10 @@ export function DUO_SHAPE(
   const covered = []
   const squeezed = []
   const note = (list, line) => { if (!list.includes(line) && list.length < 12) list.push(line) }
-  const look = (owner, rects) => {
+  const look = (owner, rects, words) => {
     const page = clipOf(owner, true)
+    const own = words ? ownBox(owner) : null
+    const drawn = !unseen(owner)
     const free = clipOf(owner, false)
     for (const r of rects) {
       if (r.width < 0.5 || r.height < 0.5) continue
@@ -355,9 +377,11 @@ export function DUO_SHAPE(
       if (unclipped !== null && (unclipped.l < -1 || unclipped.r > W + 1)) {
         note(off, named(owner) + ' reaches ' + Math.round(unclipped.l) + '…' + Math.round(unclipped.r))
       }
+      if (!drawn) continue
       const shown = within(r, page)
-      if (shown === null) continue
-      for (const band of bands(shown)) note(under, named(owner) + ' under ' + band)
+      const inOwn = shown === null || own === null ? shown : within({ left: shown.l, top: shown.t, right: shown.r, bottom: shown.b }, own)
+      if (inOwn === null) continue
+      for (const band of bands(inOwn)) note(under, named(owner) + ' under ' + band)
     }
   }
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
@@ -368,7 +392,7 @@ export function DUO_SHAPE(
     const range = document.createRange()
     range.selectNodeContents(text)
     const boxes = range.getClientRects()
-    look(owner, boxes)
+    look(owner, boxes, true)
     // A word given no room breaks a letter or two to a line: four lines and
     // more, none of them wider than two letters, is a column too narrow to read.
     const word = text.nodeValue.trim()
@@ -379,7 +403,7 @@ export function DUO_SHAPE(
   const PRESSES = 'a[href], button, input:not([type="hidden"]), textarea, select, summary, [role="button"], [role="tab"], [role="option"]'
   for (const one of document.querySelectorAll(PRESSES + ', main svg, header svg, nav svg, img, canvas')) {
     if (!seen(one) || one.closest('svg.sprite') !== null) continue
-    look(one, [one.getBoundingClientRect()])
+    look(one, [one.getBoundingClientRect()], false)
   }
   // A drawer or a sheet open over its scrim is the one layer a tap reaches;
   // what is under it is meant to be.

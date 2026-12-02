@@ -216,9 +216,12 @@ export function barBeside(
   width: number,
   state: AppState,
   skin: Skin,
+  /** What the bar's hits say besides: where it was drawn, and what its scrolling is kept for. */
+  said: { at?: number; of?: string } = {},
 ): { text: string; hits: Hit[] }[] {
   const bar = barRows(view, skin, isScrolling(state, area))
-  const target: Target = { kind: 'scrollbar', area, total: view.total, shown: view.shown }
+  const { total, shown } = view
+  const target: Target = { kind: 'scrollbar', area, total, shown, ...said }
   return Array.from({ length: view.rows }, (_, i) => ({
     text: `${fit(rows[i]?.text ?? '', width)}${bar[i] ?? ' '}`,
     hits: [...(rows[i]?.hits ?? []), { row: 0, from: width, to: width, target }],

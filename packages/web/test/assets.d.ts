@@ -941,6 +941,14 @@ declare module '*/assets/next/over.js' {
     words?: string
   }
   export function passageOf(words: string, found: string): string
+  export interface Looked {
+    going: boolean
+    done: boolean
+    failed: boolean
+    to: string | null
+  }
+  export function lookedSaid(far: Looked | null): string
+  export function dateSaid(at: string, now?: number): string
   export function findIn<T extends Found>(items: readonly T[], typed: string): readonly T[]
 }
 
@@ -991,6 +999,17 @@ declare module '*/assets/next/talk-lines.js' {
   export function linesOf(): {
     newest(rows: readonly any[], epoch: string | null, more: boolean): boolean
     older(page: { rows: readonly any[]; earlier: boolean }): void
+    stretch(
+      page: { rows: readonly any[]; older: string | null; newer: string | null },
+      newer: readonly string[],
+    ): void
+    on(
+      page: { rows: readonly any[]; older: string | null; newer: string | null },
+      older: boolean,
+    ): void
+    further(older: boolean): string | null
+    has(id: string): boolean
+    from(): string | null
     all(): any[]
     next(): { before: string; gap: boolean } | null
     gap(): string | null
@@ -1036,10 +1055,12 @@ declare module '*/assets/next/outbox.js' {
     words: string
     files: readonly any[]
     at: number
-    state: 'waiting' | 'sending' | 'sent' | 'refused'
+    state: 'waiting' | 'sending' | 'sent' | 'refused' | 'answered' | 'maybe'
     said: string
     maybe: boolean
+    lost: number
   }
+  export function lostSaid(n: number): string
   export function outboxOf(deps: {
     ask(
       method: string,
@@ -1054,14 +1075,76 @@ declare module '*/assets/next/outbox.js' {
     later(does: () => void, ms: number): unknown
     unlater(timer: unknown): void
     changed(): void
+    kept: {
+      waiting(): any[]
+      keys(): Set<string> | null
+      add(one: any): boolean
+      mark(one: any): boolean
+      drop(key: string): boolean
+    }
   }): {
     all(): Waiting[]
-    unsent(): boolean
+    losing(): boolean
     send(words: string, files?: readonly any[]): void
+    restore(): void
+    sync(): void
     back(): void
     again(key: string): void
+    clear(key: string): void
     take(key: string): Waiting | null
     seen(lines: readonly any[], device: string | null): boolean
+  }
+}
+
+declare module '*/assets/next/ask.js' {
+  export function asker(held: {
+    session: { csrf: string } | null
+    unproven?(): void
+    ended?(): void
+  }): (
+    method: string,
+    path: string,
+    body?: unknown,
+    signal?: AbortSignal,
+  ) => Promise<{ status: number; body: any }>
+}
+
+declare module '*/assets/unsent.js' {
+  export const UNSENT_KEY: string
+  export function isOver(): boolean
+  export function forgetUnsent(): void
+  export function removeUnsent(): void
+}
+
+declare module '*/assets/next/unsent.js' {
+  export interface Kept {
+    key: string
+    words: string
+    at: number
+    files: number
+    maybe: boolean
+    state: string
+    said: string
+  }
+  interface Draft {
+    words: string
+    files: number
+  }
+  export function keptIn(
+    text: string,
+    device: string,
+  ): Map<string, { draft: Draft; waiting: Kept[] }> | null
+  export function unsentOf(
+    name: string,
+    device: () => string | null,
+  ): {
+    draft(): Draft
+    setDraft(words: string, files: number): boolean
+    waiting(): Kept[]
+    keys(): Set<string> | null
+    add(one: Kept): boolean
+    mark(one: Kept): boolean
+    drop(key: string): boolean
   }
 }
 
@@ -1121,12 +1204,14 @@ declare module '*/assets/next/composer.js' {
     on: {
       send(words: string, files: readonly any[]): void
       stop(): Promise<{ ok: boolean; said: string }>
+      keep(words: string, files: number): boolean
     },
   ): {
     node: any
     focus(): void
-    put(words: string, given?: readonly any[]): void
-    typed(): boolean
+    put(words: string, given?: readonly any[], gone?: number): void
+    restore(words: string, gone: number): void
+    losing(): boolean
     update(talk: unknown): void
   }
 }
@@ -1136,6 +1221,7 @@ declare module '*/assets/next/talk-row.js' {
     ask(words: string): void
     again(key: string): void
     change(key: string): void
+    clear(key: string): void
     retry(): void
   }): {
     create(item: unknown): any

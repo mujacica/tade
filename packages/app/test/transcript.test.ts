@@ -4,10 +4,13 @@ import { describe, expect, it } from 'vitest'
 import { PLAIN } from '../src/skin.ts'
 import {
   askingEarlier,
+  deviceSaid,
+  deviceTurn,
   emptyTranscript,
   fromThinker,
   fromTurn,
   interrupted,
+  lastWords,
   problem,
   READ_FROM_END,
   REPEAT_MS,
@@ -504,5 +507,61 @@ describe('what was said before the window opened', () => {
     // next look back reads from its end, past what is still here.
     expect(next.earlier).toEqual({ cursor: READ_FROM_END, asking: false })
     expect(said(emptyTranscript(), 'x', 1).earlier).toBeNull()
+  })
+})
+
+describe('what the orchestrator last said, as far as a yes is concerned', () => {
+  const reply = (transcript: Transcript, text: string, at: number) =>
+    fromThinker(transcript, { type: 'message', text }, at)
+  const asked = () => reply(youSaid(emptyTranscript(), 'plan it', 1), 'Shall I queue both?', 5)
+
+  it('is nothing when it has said nothing, whatever Tade said', () => {
+    expect(lastWords(said(emptyTranscript(), 'Are you there?', 1), 9)).toBeNull()
+  })
+
+  it('is when, and whether it asked; the line being answered is not yet an answer', () => {
+    expect(lastWords(asked(), 9)).toEqual({ at: 5, asked: true })
+    expect(lastWords(youSaid(asked(), 'yes', 6), 9)).toEqual({ at: 5, asked: true })
+    expect(lastWords(reply(emptyTranscript(), 'Both are queued.', 5), 9)).toEqual({
+      at: 5,
+      asked: false,
+    })
+  })
+
+  it('is still asked when it said something else after, and not once answered', () => {
+    expect(lastWords(reply(asked(), 'The build is green.', 7), 9)).toEqual({ at: 7, asked: true })
+    const answered = youSaid(youSaid(asked(), 'yes, both', 6), 'yes', 8)
+    expect(lastWords(answered, 9)).toEqual({ at: 5, asked: false })
+    expect(lastWords(reply(youSaid(asked(), 'yes', 6), 'Done.', 7), 9)).toEqual({
+      at: 7,
+      asked: false,
+    })
+  })
+
+  it('is not answered by a line Tade took itself, nor by one it held back', () => {
+    for (const intent of ['status', 'either'] as const) {
+      const took = fromTurn(youSaid(asked(), 'yes', 6), {
+        utterance: 'yes',
+        intent,
+        reply: 'nothing was done',
+        at: 6,
+      })
+      expect(lastWords(youSaid(took, 'yes', 8), 9)).toEqual({ at: 5, asked: true })
+    }
+    const phone = deviceTurn(deviceSaid(asked(), 'yes', 6, 'p'), 'yes', 6, 'p')
+    const held = fromTurn(phone, { utterance: 'yes', intent: 'either', reply: 'no', at: 6 })
+    expect(lastWords(youSaid(held, 'yes', 8), 9)?.asked).toBe(true)
+  })
+
+  it('is now while words are still arriving', () => {
+    const arriving = fromThinker(emptyTranscript(), { type: 'delta', text: 'I will' }, 2)
+    expect(lastWords(arriving, 9)).toEqual({ at: 9, asked: false })
+  })
+
+  it('reads a question mark that ends a word, and not one inside code', () => {
+    const is = (text: string) => lastWords(reply(emptyTranscript(), text, 1), 2)?.asked
+    expect(is('Shall I? I would start now.')).toBe(true)
+    expect(is('**Queue both?**')).toBe(true)
+    expect(is('It reads `a?.b` at /x?y=1.')).toBe(false)
   })
 })

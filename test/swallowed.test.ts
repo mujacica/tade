@@ -359,6 +359,8 @@ const ALLOWED: Record<string, number> = {
   'packages/web/src/assets/next/boot.js': 2,
   // A browser that keeps nothing (a private window) follows the system's colours.
   'packages/web/src/assets/next/theme.js': 2,
+  // A browser that keeps nothing: the answer says so, and closing the page asks first.
+  'packages/web/src/assets/next/unsent.js': 2,
   'packages/web/src/assets/offline.js': 3,
   // Two of these are still the finding on tade/away-push-notifications:
   // `pushState` and the `registered()` it reads both turn a browser that would
@@ -368,6 +370,8 @@ const ALLOWED: Record<string, number> = {
   // and it is what says the machine could not be reached.
   'packages/web/src/assets/sw.js': 2,
   'packages/web/src/assets/switch.js': 1,
+  // A browser that will not delete what is kept lets nobody write it either.
+  'packages/web/src/assets/unsent.js': 1,
   // `held`: a line that is not JSON is skipped, as a journal's bad line is —
   // a ticket lost to it is refused like a run-out one, and a new link mints another.
   'packages/web/src/connect-tickets.ts': 1,

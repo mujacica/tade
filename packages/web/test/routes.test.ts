@@ -454,6 +454,12 @@ describe('reading a conversation further back', () => {
     expect(routeFor('GET', '/api/chat')?.route.name).toBe('chat')
     // Nothing else reads a conversation, and nothing writes one.
     expect(routeFor('POST', '/api/chat')).toBeNull()
+    for (const name of ['chat find', 'chat page']) {
+      const one = ROUTES.find((route) => route.name === name)
+      expect(one).toMatchObject({ method: 'GET', needs: 'read', mutates: false })
+      expect(one?.public).toBeUndefined()
+      expect(one?.here).toBeUndefined()
+    }
     expect(routeFor('GET', '/api/agent/sentry/away-projection/earlier')).toBeNull()
     expect(routeFor('GET', '/api/agent/sentry/away-projection/moments')).toBeNull()
   })

@@ -1,8 +1,23 @@
-import { chmodSync, writeFileSync } from 'node:fs'
+import { chmodSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { testHarness } from '@tade/harnesses-core/conformance'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { OpenCodeAdapter } from '../src/adapter.ts'
+import { sessionIdFor } from '../src/record.ts'
+
+/** Where a stand-in `opencode` finds the sessions it is asked to export. */
+const exported = tmp('tade-opencode-exported-')
+
+/** A stand-in `opencode` that exports those sessions, and says it has not got any other. */
+function exporter(): string {
+  const bin = join(tmp('tade-opencode-bin-'), 'opencode')
+  writeFileSync(
+    bin,
+    `#!/bin/sh\nif [ "$1" = session ] && [ "$2" = list ]; then echo '[]'; exit 0; fi\nif [ "$1" = session ] && [ "$2" = export ]; then\n  if [ -f "${exported}/$3" ]; then cat "${exported}/$3"; exit 0; fi\n  echo "Session not found: $3" >&2\nfi\nexit 1\n`,
+  )
+  chmodSync(bin, 0o755)
+  return bin
+}
 
 /**
  * A stand-in `opencode` that answers only the question of a plan, the way
@@ -40,9 +55,17 @@ const adapter = (bin: string) =>
   })
 
 testHarness('opencode', {
-  // No `opencode` to run and a home of its own: the suite asks nothing of a
-  // real one, and must not read anybody's sessions.
-  make: () => adapter('/nonexistent/opencode'),
+  // A stand-in `opencode` that only exports, and a home of its own: the suite
+  // asks nothing of a real one, and must not read anybody's sessions.
+  make: () => adapter(exporter()),
   cwd: () => tmp('tade-opencode-cwd-'),
+  worked: async (task) => {
+    const kept = join(import.meta.dirname, '../../../../test/fixtures/transcripts/opencode/2.4.1')
+    const doc = JSON.parse(readFileSync(join(kept, 'work.json'), 'utf8'))
+    const write = (messages: unknown[]) =>
+      writeFileSync(join(exported, sessionIdFor(task)), JSON.stringify({ ...doc, messages }))
+    write(doc.messages.slice(0, 6))
+    return { grow: async () => write(doc.messages) }
+  },
   asked: () => adapter(onGo()),
 })

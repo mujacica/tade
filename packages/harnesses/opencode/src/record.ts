@@ -201,7 +201,7 @@ export function lastOutcome(exported: Exported | null): string | null {
 }
 
 /** A tool call's answer as its step recorded it: every text it gave back, whole. */
-function answerOfPart(part: Json): ToolAnswer | null {
+export function answerOfPart(part: Json): ToolAnswer | null {
   const state = obj(part.state)
   const status = str(state?.status)
   if (!state || !status || status === 'pending' || status === 'running') return null

@@ -671,6 +671,10 @@ export interface TalkIn {
    * the newest of it, and its record the rest (`WebEarlier`). Absent is no.
    */
   earlier?: boolean
+  /** The model it runs on (`orchestrator.model`). Absent or null where none was chosen. */
+  model?: string | null
+  /** What the person calls each paired device, by its id. Absent names none. */
+  devices?: ReadonlyMap<string, string>
   /**
    * Where a path in a call's brief may be shortened to (`briefOut`): Tade's
    * home and the home directory, as the window knows them. Absent where it

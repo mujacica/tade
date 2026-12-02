@@ -94,6 +94,8 @@ export class AcpClient {
   private readonly queued: string[] = []
   /** What it is saying right now, until something else happens. */
   private saying = ''
+  /** What it is thinking right now, the same way: only one of the two is ever being written. */
+  private thinking = ''
   /** Tools that started and have not answered, so each answer is said once. */
   private readonly running = new Map<string, string>()
   /** Permission requests waiting on a decision, answered `cancelled` if the turn is stopped. */
@@ -500,6 +502,10 @@ export class AcpClient {
 
   /** Whatever it was saying is finished: said whole, and written down. */
   private flush(): void {
+    if (this.thinking) {
+      this.write({ type: 'thought', at: this.now(), text: this.thinking })
+      this.thinking = ''
+    }
     if (!this.saying) return
     const text = this.saying
     this.saying = ''
@@ -514,6 +520,7 @@ export class AcpClient {
     const { update } = read
     switch (update.kind) {
       case 'said':
+        if (this.thinking) this.flush()
         this.saying += update.text
         this.signal({ type: 'message_delta', text: update.text })
         return
@@ -521,10 +528,15 @@ export class AcpClient {
         this.options = update.options
         return
       case 'thought':
-      case 'you':
+        if (this.saying) this.flush()
+        this.thinking += update.text
+        return
       case 'plan':
-        // Its thinking, an echo of what was sent and its plan are the
-        // agent's own to draw; the record and the window keep what it said.
+        this.flush()
+        this.write({ type: 'plan', at: this.now(), entries: update.entries })
+        return
+      case 'you':
+        // An echo of what was sent, which is written down as it is sent.
         return
       case 'tool':
         this.flush()

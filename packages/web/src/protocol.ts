@@ -562,6 +562,8 @@ export const ChatRowSchema = z.strictObject({
   kind: z.enum(CHAT_LINE_KINDS),
   /** `you` or `device <id>`. Null for Tade's own lines and the model's. */
   from: z.string().nullable(),
+  /** What the person calls the device it was said on. Its name and nothing else about it. */
+  device: z.string().max(120).optional(),
   /** The words. A person's verbatim; a model's with anything path-shaped taken out. */
   text: SaidSchema.nullable(),
   /** The tool's **name**. */
@@ -615,6 +617,48 @@ export const ChatPageSchema = z.strictObject({
   why: z.enum(['off', 'unread']).nullable(),
 })
 export type ChatPage = z.infer<typeof ChatPageSchema>
+
+/** One line found in the conversation with Tade, shown by the passage that was found. */
+export const FoundRowSchema = z.strictObject({
+  id: z.string(),
+  at: z.string(),
+  kind: z.enum(CHAT_LINE_KINDS),
+  /** Words around what was found, cleaned as the line itself is. */
+  said: z.string(),
+  /** The tool's name, and how it went. Null on every other line. */
+  tool: z.string().nullable(),
+  outcome: z.enum(['running', 'ok', 'failed', 'unknown']).nullable(),
+  /** Where in the record it is (`ChatPlaceSchema`). Null for one the window holds. */
+  page: z.string().nullable(),
+})
+export type FoundRow = z.infer<typeof FoundRowSchema>
+
+/** What one ask found, newest first, and where to carry on from (`finding.ts`). */
+export const FoundPageSchema = z.strictObject({
+  v: z.literal(PROTOCOL_VERSION),
+  found: z.array(FoundRowSchema),
+  /** The places in the record this ask read, newest first: the way on from a line that is opened. */
+  pages: z.array(z.string()),
+  /** What to ask with for more. Null where everything has been looked through. */
+  next: z.string().nullable(),
+  /** How far back it has looked. Null where it read nothing. */
+  to: z.string().nullable(),
+  /** `busy` is others being looked for now; `unread` a record that could not be read. Both are worth asking again. */
+  why: z.enum(['off', 'unread', 'busy']).nullable(),
+})
+export type FoundPage = z.infer<typeof FoundPageSchema>
+
+/** A stretch of the record, oldest first, and the places just before and after it. */
+export const ChatPlaceSchema = z.strictObject({
+  v: z.literal(PROTOCOL_VERSION),
+  rows: z.array(ChatRowSchema),
+  /** Null at the beginning of the conversation. */
+  older: z.string().nullable(),
+  /** Null where this is the end of its page of the record. */
+  newer: z.string().nullable(),
+  why: z.enum(['off', 'unread', 'busy']).nullable(),
+})
+export type ChatPlace = z.infer<typeof ChatPlaceSchema>
 
 export const PlanRowSchema = z.strictObject({
   /**
@@ -695,6 +739,8 @@ export const YouSchema = z.strictObject({
        * record does, and a page scrolled to the top asks for it (`ChatPageSchema`).
        */
       earlier: z.boolean(),
+      /** The model Tade runs on, as the window's strip names it. Null where none was chosen. */
+      model: z.string().max(120).nullable(),
     })
     .nullable(),
 })

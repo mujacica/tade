@@ -15,6 +15,7 @@ import type { WebDocument } from './document.ts'
 import type { DrawingDoor } from './drawn.ts'
 import type { WebDuties } from './duties.ts'
 import type { WebEarlier } from './earlier.ts'
+import type { WebFinding } from './finding.ts'
 import type { WebSaidPicture } from './handed.ts'
 import type { WebHooks } from './hooked.ts'
 import type { WebHubWords } from './hub-words.ts'
@@ -44,6 +45,7 @@ import type { Tickets } from './tickets.ts'
 import type { WebToolRead } from './tool-read.ts'
 import type { WebWatchSeen } from './watch-seen.ts'
 import type { WindowDoor } from './windowed.ts'
+import type { WebWork } from './work.ts'
 
 // What the window hands the away view, and what it hands back.
 //
@@ -360,6 +362,16 @@ export interface ServerOptions {
    * (`earlier.ts`). Absent, it is paged through what the window holds.
    */
   earlier?: WebEarlier
+  /**
+   * Finding something in the whole of it, and reading the record around what
+   * was found (`finding.ts`). Absent, only what a page holds can be searched.
+   */
+  finding?: WebFinding
+  /**
+   * One agent's own words and work, read out of its record on a thread of its
+   * own (`work.ts`). Absent, every answer says this Tade does not read them.
+   */
+  work?: WebWork
   /**
    * One agent's menu as the window's own row offers it, built when a device
    * opens it (`agent-menu.ts`). Absent, the route answers with no items and

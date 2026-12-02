@@ -130,6 +130,27 @@ describe('an ACP agent driven by Tade', () => {
     expect(h.said.filter((s) => s.type === 'turn_started')).toHaveLength(2)
   })
 
+  it('writes down what it thought and its list, each in its place and whole', async () => {
+    const h = client()
+    await h.client.start()
+    h.client.send('think about it')
+    await until(h, (s) => idles(s) === 2)
+    const lines = readFileSync(h.record, 'utf8')
+      .trimEnd()
+      .split('\n')
+      .map((line) => JSON.parse(line) as Record<string, unknown>)
+      .filter((line) => ['sent', 'thought', 'plan', 'reply', 'turn'].includes(String(line.type)))
+    expect(lines).toMatchObject([
+      { type: 'sent', text: 'think about it' },
+      { type: 'thought', text: 'Look first.' },
+      { type: 'plan', entries: [{ content: 'Read', status: 'in_progress' }] },
+      { type: 'thought', text: 'Now write.' },
+      { type: 'reply', text: 'Written.' },
+      { type: 'thought', text: 'Was it?' },
+      { type: 'turn' },
+    ])
+  })
+
   it('asks its gate before a command runs, with the command itself to read back', async () => {
     const h = client()
     await h.client.start()

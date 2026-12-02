@@ -1,4 +1,4 @@
-import { byOf, printable, wentQuiet } from '@tade/core/pure'
+import { byOf, type LastWords, printable, wentQuiet } from '@tade/core/pure'
 import type { HistoryItem } from '@tade/harnesses-core'
 import type { Turn } from '@tade/voice-core'
 import { unwrapped } from './headings.ts'
@@ -580,6 +580,38 @@ export function askingEarlier(transcript: Transcript): Transcript {
     : transcript
 }
 
+/**
+ * What the orchestrator last said, as far as a yes is concerned: when, and
+ * whether it asked something nobody has answered since. Null when it has said
+ * nothing.
+ *
+ * An answer is a line of the person's that went to it. One Tade's own grammar
+ * took (a `routed` line follows it) is not, and neither is the line at the very
+ * end, which is the one being answered now. A reply from another machine is
+ * dated when it began, and one still arriving is being said now.
+ *
+ * A question is a question mark that ends a word: read generously, because
+ * what it decides is only whether a bare yes is held back.
+ */
+export function lastWords(transcript: Transcript, now: number): LastWords | null {
+  const { entries } = transcript
+  let at: number | null = null
+  let asked = false
+  let answered = false
+  for (let n = entries.length - 1; n >= 0; n -= 1) {
+    const entry = entries[n]
+    if (entry?.kind === 'said' && entry.by === 'orchestrator') {
+      at = Math.max(at ?? 0, entry.streaming ? now : entry.at)
+      if (!answered && /\?(?=[\s"')\]*_`]|$)/.test(entry.text)) asked = true
+    } else if (entry?.kind === 'you' && n < entries.length - 1) {
+      const next = entries.slice(n + 1).find((one) => one.kind !== 'tade')
+      if (next?.kind !== 'routed') answered = true
+    }
+    if (answered && at !== null) break
+  }
+  return at === null ? null : { at, asked }
+}
+
 /** You said something: shown at once, before anything has answered. */
 export function youSaid(
   transcript: Transcript,
@@ -730,7 +762,7 @@ export function fromTurn(transcript: Transcript, turn: Turn): Transcript {
       at: turn.at,
     })
   }
-  const parts: string[] = [turn.intent]
+  const parts: string[] = [turn.intent === 'either' ? 'yes or no' : turn.intent]
   if (turn.task) parts.push(turn.task)
   if (turn.why) parts.push(`"${turn.why}"`)
   let next = push(transcript, { kind: 'routed', text: parts.join(' · '), at: turn.at })

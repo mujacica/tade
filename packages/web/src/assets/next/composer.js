@@ -3,19 +3,24 @@
 //
 // **What was typed stays until it is sent.** The draft is this page's and not a
 // screen's, so going to an agent and back keeps it, and nothing the machine
-// sends touches it. Nothing is written into the browser's own storage.
+// sends touches it. Its words are kept in this browser past the page
+// (`unsent.js`), and its pictures and files never are.
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { isLogin, signInSheet } from '../sign-in.js'
 import { draftStore, reasonFor } from '../talk.js'
 import { isPicture, readFile, refusedFor } from './attach.js'
 import { button } from './make.js'
+import { lostSaid } from './outbox.js'
 
 /** How long a message may be (`ASK_BOUND`). Longer is said, and never cut. */
 export const WORDS_MOST = 4_000
 
 /** The longest the box grows before it scrolls, in pixels. */
 const TALLEST = 200
+
+/** Said under the box where the browser keeps nothing. */
+export const NOT_KEPT = 'This browser is not keeping this. Closing the page loses it.'
 
 /** What the send press says about what is typed: whether it goes, and why not. */
 export function sendSaid(words, files) {
@@ -30,8 +35,9 @@ export function sendSaid(words, files) {
 }
 
 /**
- * `on`: `send(words, files)`, `stop()` which answers what came of it. The box is
- * made once: the wide column and the screen are the same one.
+ * `on`: `send(words, files)`, `stop()` which answers what came of it, and
+ * `keep(words, files)`, which keeps the draft and answers whether it is kept.
+ * The box is made once: the wide column and the screen are the same one.
  */
 export function composerOf(ctx, on) {
   const draft = draftStore()
@@ -39,6 +45,9 @@ export function composerOf(ctx, on) {
   let pasted = 0
   let signing = null
   let mine = false
+  /** Whether the words are kept past the page, and how many files an earlier page had with them. */
+  let kept = true
+  let lost = 0
 
   const node = el('form', { class: 'dock talk-dock' })
   const field = el('div', { class: 'composer talk-field' })
@@ -66,9 +75,12 @@ export function composerOf(ctx, on) {
   const came = el('p', { class: 'came', attrs: { role: 'status' } })
   came.hidden = true
   const why = el('p', { class: 'quiet' })
+  // Said here too: a phone may close a page without asking anything first.
+  const loose = el('p', { class: 'quiet talk-loose', text: NOT_KEPT, attrs: { role: 'status' } })
+  loose.hidden = true
   into(row, attach, input, stop, send)
   into(field, chips, row)
-  into(node, field, came, why, picker)
+  into(node, field, came, why, loose, picker)
 
   const say = (words, bad = false) => {
     came.hidden = words === ''
@@ -86,9 +98,15 @@ export function composerOf(ctx, on) {
     if (input.value.length > WORDS_MOST) say(now.said, true)
     else if (came.classList.contains('is-bad') && now.goes) say('')
   }
+  const keep = () => {
+    draft.set(input.value)
+    if (input.value === '') lost = 0
+    kept = on.keep(input.value, files.length + lost)
+    loose.hidden = kept || input.value.trim() === ''
+  }
   const put = (words) => {
     input.value = words
-    draft.set(words)
+    keep()
     fit()
     settle()
   }
@@ -128,6 +146,8 @@ export function composerOf(ctx, on) {
         continue
       }
       pasted += 1
+      if (lost > 0) say('')
+      lost = 0
       const key = `f${pasted}`
       files = [
         ...files,
@@ -147,6 +167,7 @@ export function composerOf(ctx, on) {
 
   function chipsIn() {
     chips.hidden = files.length === 0
+    keep()
     keyed(
       chips,
       files,
@@ -181,7 +202,7 @@ export function composerOf(ctx, on) {
     go()
   })
   input.addEventListener('input', () => {
-    draft.set(input.value)
+    keep()
     fit()
     settle()
   })
@@ -211,7 +232,9 @@ export function composerOf(ctx, on) {
     stop.disabled = false
     say(done.said, !done.ok)
   })
-  chipsIn()
+  // Nothing to draw, and nothing is kept yet: what an earlier page kept is still there.
+  chips.hidden = true
+  settle()
 
   return {
     node,
@@ -219,9 +242,11 @@ export function composerOf(ctx, on) {
     /** Files dropped anywhere on the conversation. */
     take: (list) => void take(list),
     /** Put words in the box for Send to send: what a suggestion offers, or a message taken back. */
-    put(words, given = []) {
+    put(words, given = [], gone = 0) {
       // What is half typed is kept, above.
       put(input.value.trim() === '' ? words : `${input.value}\n\n${words}`)
+      lost += gone
+      if (lost > 0) say(lostSaid(lost))
       for (const one of given) {
         pasted += 1
         files = [...files, { ...one, key: `f${pasted}`, reading: false }]
@@ -229,8 +254,18 @@ export function composerOf(ctx, on) {
       chipsIn()
       input.focus()
     },
-    /** Whether leaving the page would lose something typed. */
-    typed: () => input.value.trim() !== '' || files.length > 0,
+    /** The draft an earlier page kept, back in the box. Nothing typed here is written over. */
+    restore(words, gone) {
+      if (input.value !== '' || (words === '' && gone === 0)) return
+      lost = gone
+      input.value = words
+      draft.set(words)
+      if (gone > 0) say(lostSaid(gone))
+      fit()
+      settle()
+    },
+    /** Whether leaving the page would lose something: a file, or words this browser would not keep. */
+    losing: () => files.length > 0 || (input.value.trim() !== '' && !kept),
     /** `talk` as the store says it: undefined before anything was read. */
     update(talk) {
       mine = talk?.mine === true

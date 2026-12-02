@@ -121,6 +121,11 @@ describe('the key that allows, and the card the last frame drew', () => {
     expect(notSeen(waiting(), drawn)).toBeNull()
   })
 
+  it('says to read on where its card is drawn and not all of its command has been', () => {
+    const unread = drawn && { ...drawn, unread: true as const }
+    expect(notSeen(waiting(), unread)).toContain('until you have seen all of it')
+  })
+
   it('says why where no card was drawn, or another agent’s or request’s was', () => {
     const others = [null, { task: 'app/search', request: 'run-1:req-1' }]
     for (const other of [...others, { task: TASK, request: 'run-1:req-0' }]) {

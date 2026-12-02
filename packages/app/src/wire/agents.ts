@@ -14,7 +14,15 @@ import { slugify } from '@tade/voice-core'
 import { type LaneRecord, lostChats, reopenChat, type Workbench } from '@tade/workbench'
 import { acknowledge } from '../flash.ts'
 import type { Frame } from '../frame.ts'
-import { doneTasks, focusTask, nextWaiting, notice, shownName, whichProject } from '../model.ts'
+import {
+  doneTasks,
+  focusTask,
+  nextWaiting,
+  notice,
+  openCard,
+  shownName,
+  whichProject,
+} from '../model.ts'
 import { type AgentOffers, type MenuItem, menuItems, queueMenuItems } from '../panels/menu/state.ts'
 import {
   type CloseDonePanel,
@@ -245,7 +253,8 @@ export class Agents implements Subject {
 
   /**
    * A toast is answered from the toast: whichever button was pressed, it goes.
-   * Show also puts the agent in front, and allow and deny answer it.
+   * Show puts the agent's card in front, where all of it can be read, and allow
+   * and deny answer it.
    */
   private toastActions(): Actions {
     const dismiss = (task: string) => {
@@ -260,8 +269,7 @@ export class Agents implements Subject {
         this.wire.draw()
       },
       'toast-show:': (task) => {
-        dismiss(task)
-        this.wire.put(focusTask(this.wire.state, task))
+        this.wire.put(openCard(this.wire.state, task))
         this.wire.draw()
       },
       'toast-allow:': async (task) => {

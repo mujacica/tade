@@ -25,6 +25,7 @@ import {
   thinking,
   youSaid,
 } from '../../../src/transcript.ts'
+import { readKey, scrollKey } from '../../../src/view/approval.ts'
 import { agentScreen, base, frame, NOW, type Scenario, tasks, utcDate } from './fixtures.ts'
 
 /**
@@ -162,6 +163,28 @@ const inTwelveProjects = () =>
     ],
   )
 
+/** An agent, and a command of it that no card shows at once. */
+const LONG_ASK = [
+  'checkout/stripe-v15',
+  {
+    tool: 'bash',
+    summary: `for path in \\\n${Array.from(
+      { length: 40 },
+      (_, n) => `  packages/billing/src/webhooks/handler-${n}.ts`,
+    ).join(' \\\n')}; do sed -i 's/constructEvent/constructEventAsync/' "$path"; done`,
+    id: 'req-40',
+  },
+] as const
+
+const askingAtLength = () => {
+  const state = base()
+  const [task, approval] = LONG_ASK
+  return {
+    ...state,
+    panes: state.panes.map((pane) => (pane.task === task ? { ...pane, approval } : pane)),
+  }
+}
+
 export const WINDOW_SCREENS: Scenario[] = [
   {
     name: 'watching-an-agent',
@@ -169,6 +192,20 @@ export const WINDOW_SCREENS: Scenario[] = [
       'The window with an agent waiting on an approval, its changes, spend and the talk key. The bar down the right of the sidebar and of the agent says where in each you are, and the block on the agent’s screen is where what you type would land.',
     state: base(),
     frame: frame({ paneScreen: { lines: 180, cursor: { back: 0, column: 25 } } }),
+  },
+  {
+    name: 'a-long-command-to-approve',
+    about:
+      'An agent waiting on a command longer than its card: the card scrolls, says how much is left ' +
+      'to read and how, and offers only Deny until all of it has been on the screen.',
+    state: askingAtLength(),
+    frame: frame(),
+  },
+  {
+    name: 'a-long-command-read-to-its-end',
+    about: 'The same card, scrolled to its end with everything before it read: Allow is there.',
+    state: { ...askingAtLength(), card: { of: scrollKey(...LONG_ASK), offset: 9_999 } },
+    frame: frame({ cardRead: { of: readKey(...LONG_ASK), upto: LONG_ASK[1].summary.length } }),
   },
   {
     name: 'pointing-at-a-button',

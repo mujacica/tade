@@ -15,6 +15,7 @@ import { appendDevice, type Device, listing, readDevices } from './devices.ts'
 import { chatHere } from './earlier.ts'
 import { bodyOf, type Refusal, refuse } from './errors.ts'
 import { filesFor } from './files.ts'
+import { findHere, placeHere } from './finding.ts'
 import {
   type Asking,
   allowed,
@@ -40,7 +41,7 @@ import { type Sink, Streams } from './peers.ts'
 import { carryPush } from './pushed.ts'
 import { Receipts } from './receipts.ts'
 import { fromSource, isServerCode, SETTLE_MS, serverDir, watchFolder } from './reloading.ts'
-import { askingOf, header, pathOf, queryOf, readBody, wentAway } from './request.ts'
+import { askingOf, goneSignal, header, pathOf, queryOf, readBody, wentAway } from './request.ts'
 import { type Route, routeFor, routesFor } from './routes.ts'
 import {
   CONFIRM_MS,
@@ -62,6 +63,8 @@ import { cursorOf, windowOnlyOf } from './stream.ts'
 import { type Listener, type Origin, reachOf, sameHost } from './surface.ts'
 import { wholeOnly } from './whole.ts'
 import { carryLook, carryWindow } from './windowed.ts'
+import { noPiece, noWork, workCursor, workTextWanted, workWanted } from './work.ts'
+import { followWork } from './work-follow.ts'
 
 // The away view's own HTTP server: `node:http`, one handler, the table in
 // `routes.ts`, and nothing else listening.
@@ -102,6 +105,13 @@ export {
   type Told,
   type WebServer,
 }
+
+/** The routes whose answer stays open, for which a session that is gone is a `204`. */
+const STREAMS = new Set(['stream', 'agent work stream'])
+
+/** The task two segments of a path name. Looked up in what the window holds, never a path. */
+const taskIn = (params: Record<string, string>): string =>
+  `${params.project ?? ''}/${params.task ?? ''}`
 
 export function webServer(opts: ServerOptions): WebServer {
   const now = opts.now ?? (() => Date.now())
@@ -291,7 +301,7 @@ export function webServer(opts: ServerOptions): WebServer {
       // session went while the tab was closed gets one `204` and shows the
       // pairing screen, instead of reopening a `401` every two seconds for as
       // long as the phone is awake. Every other route answers `401` normally.
-      if (found.route.name === 'stream' && verdict.refusal.error === 'no_session') {
+      if (STREAMS.has(found.route.name) && verdict.refusal.error === 'no_session') {
         res.writeHead(204, headersFor('api', 'application/json; charset=utf-8'))
         res.end()
         return
@@ -392,16 +402,34 @@ export function webServer(opts: ServerOptions): WebServer {
       case 'stream':
         return stream(req, res, device)
       case 'agent': {
-        const task = `${found.params.project ?? ''}/${found.params.task ?? ''}`
+        const task = taskIn(found.params)
         // The conversation this page already holds, so an unmoved one is not sent again.
         const seen = queryOf(req.url ?? '/').get('seen')
         return json(res, opts.readingFor(reachOf(device)).agent(task, seen))
       }
+      case 'agent work': {
+        const wanted = workWanted(queryOf(req.url ?? '/'))
+        if (wanted === null) return answer(res, refuse('malformed'))
+        const read = opts.work?.page(taskIn(found.params), wanted, goneSignal(res))
+        return jsonText(res, await (read ?? JSON.stringify(noWork('off'))))
+      }
+      case 'agent work text': {
+        const wanted = workTextWanted(found.params.n ?? '', queryOf(req.url ?? '/'))
+        if (wanted === null) return answer(res, refuse('malformed'))
+        const read = opts.work?.piece(taskIn(found.params), wanted, goneSignal(res))
+        return jsonText(res, await (read ?? JSON.stringify(noPiece('off'))))
+      }
+      case 'agent work stream':
+        return workStream(req, res, device, taskIn(found.params))
       case 'chat':
         return json(
           res,
           await chatHere(queryOf(req.url ?? '/').get('before'), reachOf(device), opts),
         )
+      case 'chat find':
+        return json(res, await findHere(queryOf(req.url ?? '/'), opts.finding, goneSignal(res)))
+      case 'chat page':
+        return json(res, await placeHere(queryOf(req.url ?? '/'), opts.finding, goneSignal(res)))
       case 'agent menu':
         return json(res, await menuHere(found.params, reachOf(device), menuStanding(), opts))
       case 'talk answer':
@@ -542,6 +570,48 @@ export function webServer(opts: ServerOptions): WebServer {
     const gone = (): void => streams.gone(peer)
     res.on('close', gone)
     res.on('error', gone)
+  }
+
+  /**
+   * One agent's own work, followed: an answer that stays open like `stream`'s,
+   * with the same caps, expiry and end (`Streams.work`), which carries on from
+   * the number the page says it got to (`work-follow.ts`).
+   */
+  async function workStream(
+    req: IncomingMessage,
+    res: Res,
+    device: Device,
+    task: string,
+  ): Promise<void> {
+    const query = queryOf(req.url ?? '/')
+    const wanted = workWanted(query)
+    if (wanted === null) return answer(res, refuse('malformed'))
+    const work = opts.work
+    if (work === undefined) return answer(res, refuse('no_such'))
+    if (streams.work.full) return answer(res, refuse('busy', { after: 5 }))
+    res.writeHead(200, headersFor('stream', 'text/event-stream; charset=utf-8'))
+    req.socket.setNoDelay(true)
+    req.resume()
+    const peer = streams.work.open({
+      device: device.id,
+      until: device.until,
+      sink: { write: (text) => res.write(text), end: () => res.end() },
+      now: now(),
+    })
+    if (peer === null) return
+    res.on('drain', () => peer.drained())
+    const gone = (): void => streams.work.gone(peer)
+    res.on('close', gone)
+    res.on('error', gone)
+    const asked =
+      wanted.after === null ? null : { record: wanted.record ?? '', after: wanted.after }
+    void followWork({
+      peer,
+      streams: streams.work,
+      from: workCursor(header(req, 'last-event-id')) ?? asked,
+      next: (cursor, signal) => work.follow(task, wanted.thread, cursor, signal),
+      now,
+    })
   }
 
   /**
@@ -817,8 +887,13 @@ export function webServer(opts: ServerOptions): WebServer {
   }
 
   function json(res: ServerResponse, body: unknown, status = 200): void {
+    jsonText(res, JSON.stringify(body), status)
+  }
+
+  /** JSON somebody already made: a thread's, so a large answer costs this one nothing. */
+  function jsonText(res: ServerResponse, body: string, status = 200): void {
     res.writeHead(status, headersFor('api', 'application/json; charset=utf-8'))
-    res.end(JSON.stringify(body))
+    res.end(body)
   }
 
   return {

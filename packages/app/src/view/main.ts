@@ -6,6 +6,7 @@ import {
   type AgentPane,
   type AppState,
   laneShown,
+  offsetOf,
   showingActions,
   shownName,
   shownProject,
@@ -17,14 +18,7 @@ import { splitShown } from '../split.ts'
 import { blank, box, type Drawn, overlay, type Pointer, Row, stack } from '../ui.ts'
 import { widthOf } from '../width.ts'
 import { actionRows } from './actions.ts'
-import {
-  type Approval,
-  AT_MACHINE,
-  approvalRows,
-  cardWidth,
-  mostOver,
-  offersAllow,
-} from './approval.ts'
+import { AT_MACHINE, cardOf, cardWidth, mostOver, type Offer, scrollKey } from './approval.ts'
 import { renderEmpty } from './empty.ts'
 import {
   carded,
@@ -38,7 +32,7 @@ import {
 } from './lane.ts'
 import { renderPlans } from './plans.ts'
 import { renderPlan, renderQueued } from './queue.ts'
-import { gutterBeside, paged } from './rows.ts'
+import { barBeside, gutterBeside, paged } from './rows.ts'
 import { renderSchedule } from './schedule.ts'
 import { belowFirst, besideFirst, splitView } from './split.ts'
 import { shortened, shortModel } from './text.ts'
@@ -403,13 +397,11 @@ export function renderMain(
   // The approval card belongs to the agent's screen: over the ACTIONS tab it
   // would cover what somebody opened the tab to read.
   if (pane.approval && !work) {
+    const waiting = { ...pane, approval: pane.approval }
     // The region goes through unchanged: the card's rows were taken off the
     // screen before it was drawn (`rowsRead`), so none of them is a row the
     // region says holds a line of the lane.
-    return {
-      ...withApproval(drawn, pane.approval, half, width, height, skin, pointer, frame.wholeOnly),
-      regions,
-    }
+    return withApproval(drawn, waiting, half, width, height, state, frame, skin, pointer)
   }
   return drawn
 }
@@ -435,55 +427,92 @@ function underTargets(
 
 /**
  * A waiting approval, where the agent asked for it, answerable by click — and
- * the whole of what it wants to run, every character of it (`approvalRows`).
+ * the whole of what it wants to run, every character of it (`cardOf`): scrolled
+ * where it does not fit, and Allow on it only once all of it has been drawn.
  */
 function withApproval(
-  pane: Drawn,
-  approval: Approval,
+  under: Drawn,
+  pane: AgentPane & { approval: NonNullable<AgentPane['approval']> },
   /** The agent's own screen: where the card has to fit, and sit at the bottom of. */
   half: { width: number; height: number },
   width: number,
   height: number,
+  state: AppState,
+  frame: Frame,
   skin: Skin,
   pointer: Pointer,
-  wholeOnly?: boolean,
 ): Drawn {
   const across = cardWidth(half.width)
-  if (across === null) return pane
+  if (across === null) return under
+  const { approval } = pane
   const inner = across - 2
-  const most = mostOver(Math.min(half.height, height) - 2)
-  const card = box(
+  const of = scrollKey(pane.task, approval)
+  const card = cardOf(pane.task, approval, {
+    inner,
+    most: mostOver(Math.min(half.height, height) - 2),
+    offset: (total, shown) => offsetOf(state, 'card', total, shown, undefined, of),
+    read: frame.cardRead,
+    wholeOnly: frame.wholeOnly === true,
+    skin,
+  })
+  const { rows, lines, offset, shown, scrolls } = card
+  const said = { total: lines.length, shown, offset, rows: shown }
+  const boxed = box(
     'wants approval',
     [
-      ...approvalRows(approval, inner, most, skin),
-      offersAllow(approval, inner, most, wholeOnly)
-        ? new Row(inner, skin, pointer)
-            .space()
-            .button('Allow once', { kind: 'action', name: 'approve' }, 'attention')
-            .space()
-            .button('Deny', { kind: 'action', name: 'deny' })
-            .build()
-        : new Row(inner, skin, pointer)
-            .space()
-            .button('Deny', { kind: 'action', name: 'deny' })
-            .space()
-            .text(AT_MACHINE, skin.hint)
-            .build(),
+      ...(scrolls
+        ? barBeside(rows, said, 'card', card.width, state, skin, { at: offset, of })
+        : rows),
+      answers(card.offer, inner, skin, pointer),
     ],
     across,
     skin,
     { tone: skin.chrome, title: skin.waiting, surface: false },
   )
+  const at = { row: Math.max(2, Math.min(half.height, height) - boxed.rows.length - 1), col: 2 }
   // Not modal: the agent's screen stays readable around it.
-  return overlay(
-    pane,
-    card,
-    { row: Math.max(2, Math.min(half.height, height) - card.rows.length - 1), col: 2 },
-    width,
-    skin,
-    false,
-  )
+  const drawn = overlay(under, boxed, at, width, skin, false)
+  return {
+    ...drawn,
+    // In a pane too short for the card, a button that is not drawn is not pressed.
+    hits: drawn.hits.filter((hit) => hit.row < height),
+    // Copying it takes the rows of it that are out of view too.
+    regions: scrolls
+      ? { ...under.regions, card: { lines, first: 0, offset, row: at.row + 1, rows: shown } }
+      : under.regions,
+  }
 }
+
+/**
+ * The card's answers. While it has rows nobody has seen, how to read on stands
+ * where Allow will, so Deny is in one place and Allow never appears under it.
+ */
+function answers(offer: Offer, inner: number, skin: Skin, pointer: Pointer) {
+  const row = new Row(inner, skin, pointer).space()
+  const deny = { kind: 'action', name: 'deny' } as const
+  switch (offer.kind) {
+    case 'allow':
+      return row
+        .button('Allow once', { kind: 'action', name: 'approve' }, 'attention')
+        .space()
+        .button('Deny', deny)
+        .build()
+    case 'machine':
+      return row.button('Deny', deny).space().text(AT_MACHINE, skin.hint).build()
+    case 'unread': {
+      const left = `${offer.left} character${offer.left === 1 ? '' : 's'} left to read`
+      row
+        .text(offer.above ? 'scroll back up' : 'scroll to read', skin.waiting)
+        .space()
+        .button('Deny', deny)
+      if (inner - UNREAD_WIDTH > widthOf(left)) row.space().text(left, skin.hint)
+      return row.build()
+    }
+  }
+}
+
+/** The columns the card's buttons take where it says to read on: the hint's are Allow's. */
+const UNREAD_WIDTH = 1 + 'Allow once'.length + 4 + 1 + 'Deny'.length + 4 + 1
 
 function describeState(pane: AgentPane): string {
   switch (pane.state) {

@@ -55,10 +55,12 @@ export function stillAnswered(
   return kept
 }
 
-/** The request a frame drew an Allow button for, and whose it is. */
+/** The request a frame drew a card for, and whose it is. */
 export interface Offered {
   task: string
   request: string
+  /** Its card is drawn, and not all of its command has been: Allow is not on it yet. */
+  unread?: true
 }
 
 /** The request of the agent in front, for a frame that drew its Allow button. */

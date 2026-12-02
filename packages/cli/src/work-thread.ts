@@ -1,0 +1,16 @@
+import { parentPort } from 'node:worker_threads'
+import { serveWork } from '@tade/app/wire/work-serve'
+import { adapterOf } from '@tade/workbench/agent-work'
+
+// The thread agents' records are read on (`work-door.ts`). Each is read through
+// its harness's own adapter, made here from plain data and never running anything.
+
+if (parentPort !== null) {
+  serveWork(parentPort, (source) => {
+    const adapter = adapterOf(source)
+    return {
+      work: (task, cwd, ask) => adapter.work(task as never, cwd, ask),
+      workThreads: (task, cwd) => adapter.workThreads(task as never, cwd),
+    }
+  })
+}

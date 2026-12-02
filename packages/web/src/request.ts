@@ -186,6 +186,15 @@ export function wentAway(error: unknown, req: IncomingMessage): boolean {
   )
 }
 
+/** Says when the one asking went away before it was answered, so work for it can stop. */
+export function goneSignal(res: ServerResponse): AbortSignal {
+  const gone = new AbortController()
+  res.once('close', () => {
+    if (!res.writableFinished) gone.abort()
+  })
+  return gone.signal
+}
+
 /**
  * A promise with a deadline, and the deadline is an answer rather than a hang.
  *

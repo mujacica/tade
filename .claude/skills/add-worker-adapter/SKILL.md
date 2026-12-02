@@ -94,6 +94,20 @@ closes, which is the thing this design exists to avoid.
   exchanges so a tool is never cut from its answer; the adapter only says what one line of its
   record holds (`HistoryLine`), returning null for anything that is not the conversation as it
   was had — bookkeeping, a subagent's side conversation, its own slash commands.
+- Give an agent's own words and work as numbered events (`work`, `workThreads`, `core/src/work.ts`):
+  declare each kind in `capabilities.work`, and for each it cannot give write the sentence
+  (`why['work.<kind>']`) a page shows instead. For a record of one JSON object per line, write only
+  the reader — what one line holds, null for a line that is nothing — and hand it to `workIn`
+  (`core/src/work-read.ts`), which does the paging, the numbers, the limits and the resets. A number
+  is the place of a line in the record, so nothing is counted or kept. `skip` looks at a line's first
+  256 characters: skip only what is certainly nothing. A message written in pieces is put together by
+  `workIn`, so that a key cut in two by a piece ending is still found and taken out. A harness that is
+  asked for its record instead (OpenCode) numbers only what can no longer change. The conformance
+  suite needs a record it can make longer (`worked`): put a made-up one in
+  `test/fixtures/transcripts/<harness>/`, holding one of every kind you declare. It runs off the
+  window's thread, in an adapter made again from plain data (`adapterOf`), so it may use nothing but
+  its options and the disk. Where **Tade itself** writes the record (ACP), it has a size limit, and
+  `forgetRecord` takes it away with its task.
 - List what it keeps for a folder (`sessions(cwd, tasks)`) and carry one into a task's
   (`carrySession`): what bringing back a closed chat, and the window's "Bring a chat back…", ask
   (`workbench/src/chats.ts`). Only the adapter knows how a task's conversation is named, so it says
@@ -114,7 +128,7 @@ closes, which is the thing this design exists to avoid.
   session's alone (`capabilities.scratch`, with `why.scratch` where it is not). **What it names is
   deleted** when the task is removed, so it is worked out and never searched for: each step down is
   looked at as it is, a link or somebody else's folder throws, and a folder sessions share is `false`.
-  Claude Code's is `<CLAUDE_CODE_TMPDIR or /tmp>/claude-<uid>/<folder>/<session id>`
+  Claude Code's is `<CLAUDE_CODE_TMPDIR or $TMPDIR>/claude-<uid>/<folder>/<session id>`
   (`claude/src/scratch.ts`), held against the real binary in `live-lane.test.ts`. Saving what is
   unfinished and deleting are the workbench's (`add-workbench-operation`).
 

@@ -3,7 +3,7 @@
  ▾ AGENTS  4         H  X     +    █│ tade › Webhooks ring the doorbell    agent    actions     +        agent ▾     its default model ▾     thinking ▾     ×   
                                    ▕│───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  ▌ ! Webhooks ring the d…          ▕│  ╭─ wants approval ─────────────────────────────────────────────╮                                                         
- ▌   wants you to approve repos…   ▕│  │ gh api  … 142 characters not shown                           │                                                         
+ ▌   wants you to approve repos…   ▕│  │ gh api  repos/acme/checkout/hooks --method POST -f name=web ▕│                                                         
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↓     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕

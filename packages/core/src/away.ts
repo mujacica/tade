@@ -216,11 +216,23 @@ export const INSTALLED_IS_NOT_REVOCABLE_SHORT =
  * it.
  */
 export const LAST_VIEW_IS_A_COPY =
-  'What a device may keep is counts and the moment they were true — how many are working, how ' +
+  'What a device may keep of the work is counts and the moment they were true — how many are working, how ' +
   'many want you, how many are queued — and no text at all: no title, no intent, no note, no ' +
   'request, no name. It is drawn with its age on it and nothing can be acted on from it. It is ' +
   'still a copy on a phone: signing that device out clears it the next time it reaches this ' +
   'machine, and what was already downloaded cannot be taken back.'
+
+/**
+ * The other thing a device keeps, which no setting decides: what was typed to
+ * Tade on the Desk and is not sent (`assets/unsent.js`). The person's own yes
+ * (2 Dec), to exactly what the first sentence says. Said beside the list above,
+ * whose *no text at all* would otherwise read as the whole of it.
+ */
+export const UNSENT_IS_KEPT =
+  'The Desk keeps one more thing on a device, whatever this is set to: what you typed to Tade ' +
+  'there and have not sent, as text anyone who can open that browser can read. Each message goes ' +
+  'from it when it is sent or you clear it, and all of it goes when that device is unpaired or ' +
+  'its session ends, the next time it reaches this machine. Pictures and files are never kept.'
 
 /** The short clause, for the one line a control gets. */
 export const LAST_VIEW_IS_A_COPY_SHORT = 'counts and a timestamp on that device’s disk, no text'

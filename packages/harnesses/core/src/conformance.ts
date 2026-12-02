@@ -19,6 +19,7 @@ import {
   WorkerNotFoundError,
   type WorkerSpec,
 } from './port.ts'
+import { isThread, NO_WORK, WORK_CAN, type WorkCan, type WorkEvent, type WorkPage } from './work.ts'
 
 // The shared suite every WorkerAdapter must pass, pi included.
 //
@@ -51,6 +52,29 @@ export interface HarnessConformanceOptions {
    * `make` looks, and say where that is.
    */
   scratched?(task: TaskId, cwd: string): string | Promise<string>
+  /**
+   * Write a record of this task's agent where an adapter from `make` looks: one
+   * of everything it declares (`capabilities.work`) — something sent, something
+   * said, a call with its answer — and, when asked, more of it after that, the
+   * way the harness writes it down.
+   */
+  worked(task: TaskId, cwd: string): Promise<{ grow(): Promise<void> }>
+}
+
+/** Which kinds of event each thing a harness may declare is. */
+const WORK_KINDS: Readonly<Record<WorkEvent['kind'], WorkCan | null>> = {
+  sent: 'messages',
+  reply: 'messages',
+  thought: 'thinking',
+  call: 'calls',
+  result: 'calls',
+  progress: 'progress',
+  helper: 'helpers',
+  todo: 'todo',
+  question: 'questions',
+  answered: 'questions',
+  turn: null,
+  note: null,
 }
 
 /** How much of a plan is used: only percentages of windows, each by its length, shortest first. */
@@ -105,6 +129,11 @@ const PARTIAL: Array<[HarnessFeature, (adapter: WorkerAdapter) => boolean]> = [
   ['conversation', (a) => !a.capabilities.conversation.replicate],
   // Why nothing temporary goes when one of its tasks is removed.
   ['scratch', (a) => !a.capabilities.scratch],
+  // What a page says in place of a list, a thought or a helper it cannot draw.
+  ...WORK_CAN.map((can): [HarnessFeature, (adapter: WorkerAdapter) => boolean] => [
+    `work.${can}`,
+    (a) => !a.capabilities.work[can],
+  ]),
 ]
 
 let counter = 0
@@ -364,6 +393,10 @@ export function testHarness(name: string, options: HarnessConformanceOptions): v
           earlier: null,
         })
         expect(await one.callAnswer(fresh.task, fresh.cwd, 'call_1')).toBeNull()
+        expect(await one.work(fresh.task, fresh.cwd, { limit: 20 })).toEqual(NO_WORK)
+        expect(await one.work(fresh.task, fresh.cwd, { limit: 20, after: -1 })).toEqual(NO_WORK)
+        expect(await one.workThreads(fresh.task, fresh.cwd)).toEqual([])
+        expect(await one.forgetRecord(fresh.task)).toBe(false)
       })
 
       it('keeps no conversation for a folder nothing ran in, and carries none it does not have', async () => {
@@ -430,6 +463,169 @@ export function testHarness(name: string, options: HarnessConformanceOptions): v
         const offered = resumeOffer(one.capabilities)
         expect(offered.shown).toBe(one.capabilities.resume)
         if (!offered.shown) expect(offered.note).toBe(one.capabilities.why.resume)
+      })
+    })
+
+    describe('an agent’s own words and work', () => {
+      /** Everything there is, from the beginning, a few at a time. */
+      const all = async (one: WorkerAdapter, task: TaskId, cwd: string, limit: number) => {
+        const events: WorkEvent[] = []
+        let after = -1
+        let record: string | null = null
+        for (let turn = 0; turn < 10_000; turn++) {
+          const page: WorkPage = await one.work(task, cwd, { limit, after, record })
+          expect(page.reset).toBe(false)
+          events.push(...page.events)
+          expect(page.next).toBeGreaterThanOrEqual(after)
+          after = page.next
+          record = page.record
+          if (!page.more) return { events, next: after, record }
+        }
+        throw new Error('it never came to the end')
+      }
+
+      it('holds what it was told, what it said and what it did, each kind declared', async () => {
+        const told = await spec()
+        await options.worked(told.task, told.cwd)
+        const one = await adapter()
+        const { events } = await all(one, told.task, told.cwd, 100)
+        const kinds = new Set(events.map((event) => event.kind))
+        for (const kind of kinds) {
+          const can = WORK_KINDS[kind]
+          if (can) expect(one.capabilities.work[can], `${kind}, not declared`).toBe(true)
+        }
+        // And nothing declared that the record handed over here does not hold.
+        for (const can of WORK_CAN) {
+          if (!one.capabilities.work[can]) continue
+          if (can === 'parts') {
+            const part = events.some((event) => event.kind === 'reply' && event.part !== null)
+            expect(part, 'parts are declared, and no message comes in any').toBe(true)
+            continue
+          }
+          const seen = [...kinds].some((kind) => WORK_KINDS[kind] === can)
+          expect(seen, `${can} is declared, and nothing here is any`).toBe(true)
+        }
+        if (!one.capabilities.work.parts) {
+          for (const event of events) {
+            if (event.kind === 'reply' || event.kind === 'thought') expect(event.part).toBeNull()
+          }
+        }
+        if (one.capabilities.work.calls) {
+          const calls = events.flatMap((event) => (event.kind === 'call' ? [event.call] : []))
+          const results = events.flatMap((event) => (event.kind === 'result' ? [event.call] : []))
+          expect(results.length).toBeGreaterThan(0)
+          for (const result of results) expect(calls).toContain(result)
+        }
+        expect(one.capabilities.work.everyMs).toBeGreaterThanOrEqual(250)
+      })
+
+      it('numbers every event once, in order, the same for everybody who asks', async () => {
+        const told = await spec()
+        await options.worked(told.task, told.cwd)
+        const one = await adapter()
+        const { events } = await all(one, told.task, told.cwd, 100)
+        const numbers = events.map((event) => event.n)
+        expect(numbers.length).toBeGreaterThan(3)
+        expect(numbers.every((n) => Number.isSafeInteger(n) && n >= 0)).toBe(true)
+        expect(numbers).toEqual([...new Set(numbers)].sort((a, b) => a - b))
+        // Asked another way, and by another adapter, as after a restart.
+        expect((await all(await adapter(), told.task, told.cwd, 1)).events).toEqual(events)
+        const newest = await one.work(told.task, told.cwd, { limit: 1000 })
+        expect(newest.events).toEqual(events)
+        expect(newest.earlier).toBeNull()
+      })
+
+      it('pages back to the beginning with nothing lost and nothing twice', async () => {
+        const told = await spec()
+        await options.worked(told.task, told.cwd)
+        const one = await adapter()
+        const { events, record } = await all(one, told.task, told.cwd, 100)
+        const back: WorkEvent[] = []
+        let before: number | null = null
+        for (let turn = 0; turn < 10_000; turn++) {
+          const page: WorkPage = await one.work(told.task, told.cwd, { limit: 2, before, record })
+          expect(page.reset).toBe(false)
+          back.unshift(...page.events)
+          before = page.earlier
+          if (before === null) break
+        }
+        expect(back).toEqual(events)
+        // Before any one event is everything up to it, and after it the rest.
+        for (const [at, event] of events.entries()) {
+          const earlier = await one.work(told.task, told.cwd, {
+            limit: 1000,
+            before: event.n,
+            record,
+          })
+          expect(earlier.events).toEqual(events.slice(0, at))
+          const later = await one.work(told.task, told.cwd, { limit: 1000, after: event.n, record })
+          expect(later.events).toEqual(events.slice(at + 1))
+        }
+      })
+
+      it('carries on by number when there is more, with nothing lost and nothing twice', async () => {
+        const told = await spec()
+        const record = await options.worked(told.task, told.cwd)
+        const one = await adapter()
+        const was = await all(one, told.task, told.cwd, 100)
+        const quiet = await one.work(told.task, told.cwd, {
+          limit: 10,
+          after: was.next,
+          record: was.record,
+        })
+        expect(quiet).toMatchObject({ events: [], more: false, reset: false, next: was.next })
+        await record.grow()
+        const more: WorkEvent[] = []
+        let after = was.next
+        for (let turn = 0; turn < 100; turn++) {
+          const page: WorkPage = await (await adapter()).work(told.task, told.cwd, {
+            limit: 1,
+            after,
+            record: was.record,
+          })
+          expect(page.reset).toBe(false)
+          more.push(...page.events)
+          after = page.next
+          if (!page.more) break
+        }
+        expect(more.length).toBeGreaterThan(0)
+        expect([...was.events, ...more]).toEqual(
+          (await all(await adapter(), told.task, told.cwd, 100)).events,
+        )
+      })
+
+      it('says a number that is not this record’s is not, rather than guessing a place', async () => {
+        const told = await spec()
+        await options.worked(told.task, told.cwd)
+        const one = await adapter()
+        const { next, record } = await all(one, told.task, told.cwd, 100)
+        const refused = { reset: true, events: [], record, next }
+        for (const ask of [
+          { after: 3, record: 'another' },
+          { before: 3, record: 'another' },
+          { after: Number.MAX_SAFE_INTEGER, record },
+          { before: Number.MAX_SAFE_INTEGER, record },
+          { after: 1.5, record },
+          { after: -7, record },
+        ]) {
+          expect(await one.work(told.task, told.cwd, { limit: 5, ...ask })).toMatchObject(refused)
+        }
+      })
+
+      it('reads the work of each helper it lists, and of nothing else by that name', async () => {
+        const told = await spec()
+        await options.worked(told.task, told.cwd)
+        const one = await adapter()
+        const threads = await one.workThreads(told.task, told.cwd)
+        if (!one.capabilities.work.helpers) expect(threads).toEqual([])
+        for (const thread of threads) {
+          expect(isThread(thread.id)).toBe(true)
+          const page = await one.work(told.task, told.cwd, { limit: 50, thread: thread.id })
+          expect(page.events.length).toBeGreaterThan(0)
+        }
+        for (const id of ['nobody', '../../x', '/etc/passwd', '.']) {
+          expect(await one.work(told.task, told.cwd, { limit: 5, thread: id })).toEqual(NO_WORK)
+        }
       })
     })
 

@@ -19,6 +19,7 @@ import { barsFor, endingBar } from '../shell.js'
 import { shellBars } from '../shell-bars.js'
 import { emptyStore } from '../store.js'
 import { typing } from '../switch.js'
+import { forgetUnsent } from '../unsent.js'
 import { headActs, press } from './acts.js'
 import { asker, sentence, stream } from './ask.js'
 import {
@@ -89,6 +90,11 @@ const ctx = {
     if (!narrow()) go(placeOf(new URL(link.href).search), 'replace')
   },
   findable: () => findable(),
+  deep: (typed, heard) => talk.search(typed, heard),
+  openSaid: (one) => {
+    ctx.screen('tade')
+    void one.open()
+  },
 }
 
 const proving = passkeys({
@@ -481,6 +487,8 @@ async function freshen() {
 
 async function signedOut() {
   held.session = null
+  held.ended = undefined
+  forgetUnsent()
   await forgetView()
   await forget()
   location.replace('/pair')
@@ -526,6 +534,7 @@ async function start() {
   const mine = await ask('GET', '/api/devices')
   if (mine.status !== 200 || mine.body === null) {
     if (outsideOf(mine.status) === 'unpaired') {
+      forgetUnsent()
       outside(
         'Pair this device first',
         'It is the same pairing as today’s page. Come back here after it.',
@@ -544,6 +553,8 @@ async function start() {
     return
   }
   tookDevices(mine.body)
+  held.ended = () => void signedOut()
+  talk.restore()
   const sprite = document.querySelector('svg.sprite')
   document.body.replaceChildren(
     sprite,

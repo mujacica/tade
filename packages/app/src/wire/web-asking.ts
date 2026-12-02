@@ -138,6 +138,12 @@ export interface Talking {
    * type here is. Never called for a machine link's words it did not say were typed.
    */
   theirSaid(text: string): void
+  /**
+   * A bare yes or no that could be for a waiting command or for the
+   * orchestrator: written down and answered with how to answer each, and
+   * handed to neither. Null where it goes on to the orchestrator.
+   */
+  heldBack?(text: string, device: string, sent?: Sent): Promise<string | null>
 }
 
 /**
@@ -159,6 +165,7 @@ export function talkingThrough(held: () => Talking): Talking {
     stopTurn: () => held().stopTurn(),
     remoteSaid: (text, device, sent) => held().remoteSaid(text, device, sent),
     theirSaid: (text) => held().theirSaid(text),
+    heldBack: async (text, device, sent) => (await held().heldBack?.(text, device, sent)) ?? null,
   }
 }
 
@@ -304,6 +311,8 @@ export interface AskingDeps {
    * `namedBy` reads. Called only for an owner arm that is `theirs`.
    */
   theirs: (text: string) => void
+  /** `Talking.heldBack`: what a yes that fits two things is answered with, or null. */
+  heldBack?: (text: string, device: string, sent: Sent) => Promise<string | null>
   now: () => number
 }
 
@@ -340,6 +349,17 @@ export function webAsking(deps: AskingDeps): WebAsking {
         const path = (await deps.files?.path(id)) ?? null
         if (path === null) throw new NotThere('a file that came with it is not here')
         files.push(path)
+      }
+      // A bare yes while a command waits and the orchestrator has spoken is for
+      // neither, whichever page it was typed on: the person is told how to
+      // answer each. Only their own words, and only words — one with a file is
+      // plainly for the orchestrator.
+      if (arm.how === 'owner' && arm.theirs === true && files.length === 0) {
+        const both = await deps.heldBack?.(call.said, arm.device, {
+          ...(call.key === undefined ? {} : { key: call.key }),
+          images: [],
+        })
+        if (both) return { did: true, rev: chatRev({ busy: deps.seen().busy }), said: both }
       }
       // Written down *before* the words are handed over, so a line nobody can
       // see is not the first thing a person reads about a turn Tade is already

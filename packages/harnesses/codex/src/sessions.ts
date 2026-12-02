@@ -447,7 +447,7 @@ export function historyLine(text: string): HistoryLine | null {
  * read there, in the header alone, so a file that happens to say `Exit code: 1`
  * in what it printed is not taken for the command's own.
  */
-function outputOf(output: unknown): { text: string; code: number | null } {
+export function outputOf(output: unknown): { text: string; code: number | null } {
   if (Array.isArray(output)) {
     const text = output
       .map((part) => {

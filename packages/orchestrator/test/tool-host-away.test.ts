@@ -28,7 +28,8 @@ describe('what a call from away may reach, over the socket', () => {
   const waitingOn = (over: { run: string; task: string; requestId: string }) => ({
     tool: 'bash',
     summary: 'bash: rm -rf /Users/testperson/work',
-    tier: 'hard' as const,
+    // Ordinary, so nothing but the arm is under test: `host-approvals.test.ts` has the rest.
+    tier: 'soft' as const,
     rule: 'force',
     reason: 'deletes a folder',
     at: 1,

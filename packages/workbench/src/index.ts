@@ -1,4 +1,5 @@
 export * from './accounts.ts'
+export * from './agent-work.ts'
 export * from './authored.ts'
 export * from './batch.ts'
 export * from './bring-together.ts'

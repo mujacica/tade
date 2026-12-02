@@ -6,6 +6,10 @@
 // page that was away so long that the two no longer touch has a gap, and the
 // gap is read (`/api/chat?before=`) until they do.
 //
+// A line found far back opens as a **stretch** of the record (`stretch`), held
+// before the newest lines with the gap between them. From there it is read
+// both ways, by places in the record (`/api/chat/page`): `far` is those places.
+//
 // Nothing here touches the page or a clock (`test/desk-talk.test.ts`).
 
 const byId = (a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
@@ -20,6 +24,8 @@ export function linesOf() {
   let gap = null
   /** The last line before that gap. */
   let edge = null
+  /** The stretch's places: before it, and after it (the nearest last). Null for none held. */
+  let far = null
   /** Whether there is more before the first line, as the last page read back said. */
   let earlier = null
   /** The same as the machine says it of its newest stretch, until one was read. */
@@ -48,6 +54,7 @@ export function linesOf() {
         gap = null
         edge = null
         earlier = null
+        far = null
         was = null
       }
       const same =
@@ -60,6 +67,7 @@ export function linesOf() {
         held = new Map()
         gap = null
         edge = null
+        far = null
         if (had || fresh) settle()
         return had || fresh
       }
@@ -70,6 +78,10 @@ export function linesOf() {
         if (gap === null) {
           gap = first
           edge = last
+        } else if (far !== null) {
+          // Somebody is reading the stretch: what was between is read again.
+          for (const id of [...held.keys()]) if (id > edge) held.delete(id)
+          gap = first
         } else {
           // Away twice before the first gap was read: what came before this
           // stretch is read again as somebody scrolls to it.
@@ -102,16 +114,61 @@ export function linesOf() {
       } else earlier = page.earlier === true
       settle()
     },
+    /**
+     * A stretch of the record around a line that was found. `newer` is the
+     * places between it and the newest lines, the newest of them first. What was
+     * held before a gap goes: there is one gap at a time.
+     */
+    stretch(page, newer) {
+      if (gap !== null) for (const id of [...held.keys()]) if (id < gap) held.delete(id)
+      const after = [...held.keys()].sort()[0] ?? null
+      for (const row of page.rows) if (!held.has(row.id)) held.set(row.id, row)
+      const last = page.rows.at(-1)?.id ?? null
+      const apart = after !== null && last !== null && last < after
+      gap = apart ? after : null
+      edge = apart ? last : null
+      far = { older: page.older, newer: [...newer, ...(page.newer === null ? [] : [page.newer])] }
+      settle()
+    },
+    /** A page read on from the stretch: `older` before it, or after it into the gap. */
+    on(page, older) {
+      for (const row of page.rows) if (!held.has(row.id)) held.set(row.id, row)
+      if (older) far.older = page.older
+      else {
+        far.newer.pop()
+        if (page.newer !== null) far.newer.push(page.newer)
+        const last = page.rows.at(-1)?.id
+        if (last !== undefined && last > edge) edge = last
+        if (edge >= gap) {
+          gap = null
+          edge = null
+        }
+      }
+      settle()
+    },
+    /** The place to read on from the stretch, or null. `older` is before it. */
+    further(older) {
+      if (far === null) return null
+      if (older) return far.older === null ? null : far.older
+      if (gap === null || far.newer.length === 0) return null
+      // A page is read from its start, where the place names no line in it.
+      const place = far.newer.at(-1)
+      return /[~^]/.test(place) ? place : `${place}^`
+    },
     all: () => sorted,
+    has: (id) => held.has(id),
+    /** The first line of the newest lines there is no gap in. */
+    from: () => gap ?? sorted[0]?.id ?? null,
     /** What a page further back is asked by, and whether it is the gap that is being read. */
     next() {
       if (gap !== null) return { before: gap, gap: true }
+      if (far !== null) return null
       if ((earlier ?? before) && sorted.length > 0) return { before: sorted[0].id, gap: false }
       return null
     },
     /** The line the gap comes before, or null. */
     gap: () => gap,
-    earlier: () => earlier ?? before,
+    earlier: () => (far === null ? (earlier ?? before) : far.older !== null),
     /** A number that moves whenever anything above does. */
     moves: () => moves,
   }

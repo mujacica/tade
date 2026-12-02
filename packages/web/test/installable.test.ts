@@ -368,7 +368,10 @@ describe('the real folder', () => {
     // fold, with presses on every row (about 2 KB: `overview-acts.js`, the
     // groups and the presses each offers in `overview-figures.js`, the folds'
     // rules), which took it from 158.44 at f2ed8580 to 160.50.
-    expect(wire).toBeLessThan(162 * 1024)
+    // 163 since this page deletes what the Desk kept of unsent messages when a
+    // pairing is over (about 0.4 KB: `unsent.js` and its two calls), which
+    // took it past 161.82. Reading and writing them is the Desk's alone.
+    expect(wire).toBeLessThan(163 * 1024)
     // And the files as they sit, which is what a browser holds once it has
     // them: about a megabyte, with the comments every module carries. 768
     // until the pages were redrawn one at a time, each 40–90 KB as it sits.
@@ -448,6 +451,8 @@ describe('the real folder', () => {
     // its document (0.8 KB as it sits) took it from 461.88 at 6135f3cc to 462.68.
     // 465 since no card allows a command not shown whole (1.2 KB as it sits:
     // `answersFor` and what is said instead) took it from 463.26 at 29ed5c2e to 464.44.
-    expect(raw).toBeLessThan(465 * 1024)
+    // 466 since this page deletes the Desk's unsent messages when a pairing is
+    // over (about 1 KB as it sits, `unsent.js`), which took it to 465.47.
+    expect(raw).toBeLessThan(466 * 1024)
   })
 })
