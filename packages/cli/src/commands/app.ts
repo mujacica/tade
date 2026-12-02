@@ -1,6 +1,5 @@
 import { spawn } from 'node:child_process'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   defaultConfigPath,
@@ -23,7 +22,6 @@ import {
   brokerFor,
   extensionWorkbench,
   loadExtensions,
-  orchestratorAnswer,
   orchestratorHistory,
   workbenchExtensions,
   writtenTools,
@@ -40,7 +38,7 @@ import { Exit, type Io } from '../io.ts'
 import { handOverOpening, unsayOpening } from '../opening.ts'
 import { orchestrating } from '../orchestrating.ts'
 import { closeAll, endSoon, hangingUp, leftBehind, onSignals } from '../quitting.ts'
-import { recordSearch } from '../record-search.ts'
+import { callAnswers, recordAt, recordSearch } from '../record-search.ts'
 import { startAgain } from '../reloading.ts'
 import { reporterLater, reportJournal } from '../telemetry.ts'
 import { gather } from './setup-facts.ts'
@@ -255,19 +253,8 @@ export function registerApp(program: Command, io: Io, setExit: (code: number) =>
           toldNow: (since) => thinking.toldNow(since),
           // What was said to it before this window, out of its harness's own
           // record: shown before it has started, and if it never does.
-          history: orchestratorHistory({
-            config: cfg.config,
-            home,
-            runDir: join(home, 'orchestrator'),
-            cwd: process.cwd(),
-          }),
-          // One of its calls' whole answer, out of the same record, when the away view opens it.
-          callAnswer: orchestratorAnswer({
-            config: cfg.config,
-            home,
-            runDir: join(home, 'orchestrator'),
-            cwd: process.cwd(),
-          }),
+          history: orchestratorHistory(recordAt(home, cfg.config)),
+          callAnswer: callAnswers(home, cfg.config),
           // The same record searched, for the away view's Find.
           record,
           // The orchestrator's own harness may offer other models than agents'.

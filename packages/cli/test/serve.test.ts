@@ -307,6 +307,24 @@ it('serves the conversation from before it started, a page at a time, to a paire
     line('user', `What they said:\nquestion ${n}`, began + n * 60_000),
     line('assistant', [{ type: 'text', text: `answer ${n}` }], began + n * 60_000 + 1_000),
   ]).flat()
+  // And one tool call, whose answer is longer than a page of the record keeps of it.
+  const key = `sk-ant-${'a1B2c3D4'.repeat(6)}`
+  const long = Array.from({ length: 3_000 }, (_, n) => `row ${n} at /srv/deep/vault/file`)
+  const used = began + 300 * 60_000
+  const result = [`the key is ${key}`, ...long, 'the last row'].join('\n')
+  lines.push(
+    line('user', 'What they said:\nlook at the disk', used),
+    line(
+      'assistant',
+      [{ type: 'tool_use', id: 'toolu_disk', name: 'Bash', input: { command: 'du' } }],
+      used + 1_000,
+    ),
+    line(
+      'user',
+      [{ type: 'tool_result', tool_use_id: 'toolu_disk', content: result }],
+      used + 2_000,
+    ),
+  )
   writeFileSync(join(folder, `${sessionIdFor(ORCHESTRATOR_TASK)}.jsonl`), `${lines.join('\n')}\n`)
   // No Claude Code is started: the record is read whether or not one could be.
   const none = join(home, 'no-claude')
@@ -354,7 +372,19 @@ it('serves the conversation from before it started, a page at a time, to a paire
   expect(said).toEqual(
     Array.from({ length: 200 }, (_, n) => [`question ${n}`, `answer ${n}`]).flat(),
   )
+  // A call that is opened is answered whole, with keys and paths taken out.
+  const opened = (await read('/api/talk/answer/toolu_disk')) as unknown as {
+    says: string
+    text: string
+  }
+  expect(opened.says).toBe('words')
+  expect(opened.text.split('\n')).toHaveLength(3_002)
+  expect(opened.text).toContain('the last row')
+  expect(opened.text).not.toContain('a1B2c3D4')
+  expect(opened.text).not.toContain('/srv/deep')
+  expect(await read('/api/talk/answer/toolu_none')).toMatchObject({ says: 'unrecorded' })
   // And nobody else: no session is no conversation.
+  expect((await fetch(`http://${owner.host}/api/talk/answer/toolu_disk`)).status).toBe(401)
   const stranger = await fetch(`http://${owner.host}/api/chat?before=z`)
   expect(stranger.status).toBe(401)
 

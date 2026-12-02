@@ -16,7 +16,7 @@ import { Exit, type Io } from '../io.ts'
 import { notifier, takeNotifySocket } from '../notify.ts'
 import { type Orchestrating, orchestrating } from '../orchestrating.ts'
 import { closeAll, endSoon, hangingUp, leftBehind, onSignals } from '../quitting.ts'
-import { historyThrough, recordSearch } from '../record-search.ts'
+import { callAnswers, historyThrough, recordSearch } from '../record-search.ts'
 import { reporterLater, reportJournal } from '../telemetry.ts'
 import { ownUnit, restartAsService } from './serve-restart.ts'
 
@@ -205,6 +205,7 @@ export function registerServe(program: Command, io: Io, setExit: (code: number) 
             record,
             history: historyThrough(record),
             earlierHeld: 'newest',
+            callAnswer: callAnswers(home, cfg.config),
             // The public name's certificate, looked at on the away view's
             // clock: a real window's, and this is one.
             certificate: (name) => lookAtCertificate(name),
