@@ -36,6 +36,7 @@ import {
   SIZES,
   type Size,
   shots,
+  spoken,
   uncut,
 } from './desk-harness.ts'
 
@@ -398,6 +399,7 @@ async function looked(
         })
       }
       await uncut(page, where)
+      await spoken(page, where)
       await named(page, where)
       await measured(page, size, where)
     } catch (problem) {

@@ -406,10 +406,11 @@ function draw() {
   const screen = onScreen()
   screens.node.hidden = !screen
   pane.node.hidden = screen || onTalk()
-  if (screen) screens.update({ store: held.store, rows, place, now })
-  else if (!onTalk()) pane.update({ row: open, now, none: noPaneSaid() })
+  const alone = narrow()
+  if (screen) screens.update({ store: held.store, rows, place, now, alone })
+  else if (!onTalk()) pane.update({ row: open, now, none: noPaneSaid(), alone })
   if (screen || onTalk()) pane.rest()
-  talk.update({ store: held.store, rows, now, on: onTalk() })
+  talk.update({ store: held.store, rows, now, on: onTalk(), alone })
   titleIn()
 }
 

@@ -9,7 +9,7 @@ import { ageSaid } from '../figures.js'
 import { chatOf, omitted, talkOf } from '../store.js'
 import { doingOf } from '../talk.js'
 import { composerOf } from './composer.js'
-import { button } from './make.js'
+import { button, topHeading } from './make.js'
 import { outboxOf } from './outbox.js'
 import { briefSaid, callSaid, itemsOf, wordsOf } from './talk-items.js'
 import { linesOf } from './talk-lines.js'
@@ -40,8 +40,9 @@ export function talkScreen(ctx) {
     label: 'Back to For you',
     does: () => ctx.screen('you'),
   })
+  const title = el('h2', { text: 'Tade' })
   const sub = el('span', { class: 'sub' })
-  into(head, back, el('h2', { text: 'Tade' }), sub)
+  into(head, back, title, sub)
   const scroll = el('div', {
     class: 'scroll talk-scroll',
     attrs: { tabindex: '0', role: 'region', 'aria-label': 'The conversation with Tade' },
@@ -415,6 +416,7 @@ export function talkScreen(ctx) {
     update(next) {
       view = next
       node.setAttribute('role', next.on ? 'main' : 'complementary')
+      topHeading(title, next.on && next.alone)
       const talk = talkOf(next.store)
       const at = next.store.fresh?.at ?? ''
       if (at !== heard.at) heard = { at, machine: Date.parse(at) || next.now, here: Date.now() }

@@ -952,12 +952,31 @@ declare module '*/assets/next/over.js' {
   export function findIn<T extends Found>(items: readonly T[], typed: string): readonly T[]
 }
 
+declare module '*/assets/next/frame.js' {
+  export function frameOf(ctx: unknown): {
+    side: { node: any }
+    tabs: { node: any }
+    list: any
+    announce: any
+    update(view: unknown): void
+  }
+}
+
+declare module '*/assets/next/talk.js' {
+  export function talkScreen(ctx: unknown): { node: any; update(view: unknown): void }
+}
+
+declare module '*/assets/next/screens.js' {
+  export const PANE_VIEWS: readonly string[]
+  export function screensOf(ctx: unknown): { node: any; update(view: unknown): void }
+}
+
 declare module '*/assets/next/pane.js' {
   export const STEER_MOST: number
   export function steerSaid(words: string): { goes: boolean; said: string }
   export function paneOf(ctx: unknown): {
     node: any
-    update(next: { row: unknown; now: number; none: string }): void
+    update(next: { row: unknown; now: number; none: string; alone?: boolean }): void
     rest(): void
     allow(): void
     deny(): void

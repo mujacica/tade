@@ -27,6 +27,7 @@ import {
   SIZES,
   type Size,
   shots,
+  spoken,
   uncut,
 } from './desk-harness.ts'
 
@@ -213,6 +214,7 @@ async function run(): Promise<void> {
             }
             await uncut(page, where)
             await named(page, where)
+            await spoken(page, where)
             if (look.name === 'very-long-end') await scrolledUp(page, size, where)
             if (dark) await measured(page, size, where)
           } catch (problem) {

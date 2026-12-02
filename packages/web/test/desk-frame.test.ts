@@ -1,0 +1,153 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { StillDocument, type StillElement } from '../scripts/still-dom.ts'
+import { everyRow, projectsIn } from '../src/assets/next/folds.js'
+import { frameOf } from '../src/assets/next/frame.js'
+import { paneOf } from '../src/assets/next/pane.js'
+import { HOME } from '../src/assets/next/place.js'
+import { screensOf } from '../src/assets/next/screens.js'
+import { talkScreen } from '../src/assets/next/talk.js'
+import { applySnapshot, emptyStore } from '../src/assets/store.js'
+import { projector } from '../src/reading.ts'
+import { deskTalk } from './desk-talk-world.ts'
+import { deskInput } from './desk-world.ts'
+import { NOW, reach } from './fixtures.ts'
+
+// What the Desk says to somebody who listens to it: one top heading on each
+// screen, and names that are the words shown. `spoken` in `scripts/desk-harness.ts`
+// asks the same of a real browser.
+
+const KEPT = [
+  'document',
+  'requestAnimationFrame',
+  'matchMedia',
+  'EventSource',
+  'addEventListener',
+  'ResizeObserver',
+] as const
+const was = KEPT.map((name) => [name, Reflect.get(globalThis, name)] as const)
+
+beforeEach(() => {
+  const doc = new StillDocument()
+  const make = doc.createElement.bind(doc)
+  Object.assign(doc, {
+    createElement: (tag: string) =>
+      Object.assign(make(tag), { select: () => {}, getBoundingClientRect: () => ({ height: 40 }) }),
+  })
+  Object.defineProperty(globalThis, 'document', { value: doc, configurable: true, writable: true })
+  Reflect.set(globalThis, 'requestAnimationFrame', () => 0)
+  Reflect.set(globalThis, 'addEventListener', () => {})
+  Reflect.set(globalThis, 'matchMedia', () => ({ matches: true }))
+  Reflect.set(
+    globalThis,
+    'EventSource',
+    class {
+      addEventListener() {}
+      close() {}
+    },
+  )
+})
+
+afterEach(() => {
+  for (const [name, value] of was)
+    Object.defineProperty(globalThis, name, { value, configurable: true, writable: true })
+})
+
+const store = emptyStore()
+applySnapshot(
+  store,
+  projector(deskInput({ reach: reach(), talk: deskTalk({ lines: [] }) }), NOW).snapshot(),
+)
+const rows = everyRow(store)
+const ctx = {
+  ask: async () => ({ status: 404, body: null }),
+  session: () => ({ device: 'dev_7f3a9c21' }),
+  store: () => store,
+  revOf: () => 7,
+  sentence: () => '',
+  announce: () => {},
+  place: () => HOME,
+  paint: () => {},
+  now: () => NOW,
+}
+
+/** Its top headings: what is hidden is not found by anybody. */
+function tops(node: StillElement): string[] {
+  const hidden = (one: StillElement): boolean =>
+    one.hidden === true || (one.parentNode !== null && one !== node && hidden(one.parentNode))
+  return [...node.querySelectorAll('h1'), ...node.querySelectorAll('[aria-level="1"]')]
+    .filter((one) => !hidden(one))
+    .map((one) => one.textContent)
+}
+
+describe('the top heading, on a phone and beside the list', () => {
+  const frame = () => {
+    const made = frameOf(ctx)
+    made.update({
+      place: HOME,
+      counts: { need: 0, queue: 0 },
+      all: { need: 0, queue: 0 },
+      limits: [],
+      machines: [],
+      projects: projectsIn(store, rows),
+      now: NOW,
+      bars: [],
+      live: 'Live',
+      outside: 0,
+    })
+    return made
+  }
+
+  it('is the list’s own where the list is', () => {
+    expect(tops(frame().list)).toEqual(['For you'])
+  })
+
+  it.each([
+    ['queue', 'Queue'],
+    ['projects', 'Projects'],
+    ['project', 'parcel-api'],
+  ])('is the screen’s name on %s, where the list is not', (view, words) => {
+    const screens = screensOf(ctx)
+    const place = { ...HOME, view, project: view === 'project' ? 'parcel-api' : null }
+    screens.update({ store, rows, place, now: NOW, alone: true })
+    expect(tops(screens.node)).toEqual([words])
+    screens.update({ store, rows, place, now: NOW, alone: false })
+    expect(tops(screens.node)).toEqual([])
+  })
+
+  it('is the agent’s name, or that it is not here', () => {
+    const pane = paneOf(ctx)
+    const row = rows.find((one) => one.name === 'refill-limiter')
+    pane.update({ row, now: NOW, none: '', alone: true })
+    expect(tops(pane.node)).toEqual(['refill-limiter'])
+    pane.update({ row: null, now: NOW, none: 'It is not here now.', alone: true })
+    expect(tops(pane.node)).toEqual(['It is not here now.'])
+    pane.update({ row: null, now: NOW, none: 'Pick something.', alone: false })
+    expect(tops(pane.node)).toEqual([])
+    pane.update({ row, now: NOW, none: '', alone: false })
+    expect(tops(pane.node)).toEqual([])
+  })
+
+  it('is Tade, where the conversation is the screen', () => {
+    const talk = talkScreen(ctx)
+    const at = (on: boolean, alone: boolean) => {
+      talk.update({ store, rows, now: NOW, on, alone })
+      return tops(talk.node)
+    }
+    expect(at(true, true)).toEqual(['Tade'])
+    expect(at(true, false)).toEqual([])
+    expect(at(false, true)).toEqual([])
+  })
+
+  it('is followed by names that start with what is shown', () => {
+    const all = frame().side.node as StillElement
+    const links = all.querySelectorAll('.side-project a')
+    expect(links.length).toBeGreaterThan(3)
+    for (const link of links) {
+      // Nothing speaks over the words that are there.
+      expect(link.getAttribute('aria-label')).toBeNull()
+    }
+    const said = links.map((one) => one.textContent.trim().replace(/\s+/g, ' '))
+    expect(said).toContain('parcel-api 1 needs you')
+    expect(said.filter((one) => /\d (working)$/.test(one)).length).toBeGreaterThan(0)
+  })
+})

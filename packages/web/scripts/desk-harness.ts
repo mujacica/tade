@@ -138,6 +138,40 @@ export async function uncut(page: Page, where: string): Promise<void> {
   note('cut', where, verdict === 'pass', said)
 }
 
+/**
+ * One top heading for a screen reader on what is drawn now, and nothing spoken
+ * that is not what is shown. Two of axe's rules (`page-has-heading-one`,
+ * `label-content-name-mismatch`) asked without it: axe-core is not in this
+ * repository's lockfile.
+ */
+export async function spoken(page: Page, where: string): Promise<void> {
+  const { tops, other } = (await page.evaluate(SPOKEN)) as { tops: string[]; other: string[] }
+  note('headings', where, tops.length === 1, `${tops.length} top headings: ${tops.join(', ')}`)
+  note(
+    'labels',
+    where,
+    other.length === 0,
+    other.slice(0, 4).join('; ') || 'what is spoken holds what is shown',
+  )
+}
+
+const SPOKEN = `(() => {
+  const seen = (one) => one.checkVisibility({ checkVisibilityCSS: true })
+  const tops = [...document.querySelectorAll('h1, [aria-level="1"]')].filter(seen)
+  const plain = (said) => said.toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, ' ').trim()
+  const shown = (node) => [...node.childNodes].map((one) => {
+    if (one.nodeType === 3) return one.textContent
+    if (one.nodeType !== 1 || !seen(one)) return ''
+    return one.matches('.sr-only, [aria-hidden="true"]') ? '' : ' ' + shown(one) + ' '
+  }).join('')
+  const other = [...document.querySelectorAll('a[aria-label], button[aria-label], summary[aria-label]')]
+    .filter(seen)
+    .map((one) => ({ shows: plain(shown(one)), says: plain(one.getAttribute('aria-label')) }))
+    .filter((one) => one.shows !== '' && !one.says.startsWith(one.shows))
+    .map((one) => one.shows + ' is spoken as ' + one.says)
+  return { tops: tops.map((one) => one.textContent), other }
+})()`
+
 /** The page's shape at one size: what runs off, what is too small to press. */
 export async function measured(page: Page, size: Size, where: string): Promise<void> {
   const [top, right, bottom, left] = size.insets

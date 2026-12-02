@@ -18,7 +18,7 @@ import { askedIn, askedOf } from './agent-row.js'
 import { agentWork } from './agent-work.js'
 import { answeredThere } from './answer-there.js'
 import { GROUPS, MARK_WORDS } from './folds.js'
-import { button, foldable, markIn, markOf, sureButton } from './make.js'
+import { button, foldable, markIn, markOf, sureButton, topHeading } from './make.js'
 import { machineNamed } from './place.js'
 import { agoSaid } from './words.js'
 
@@ -443,6 +443,11 @@ export function paneOf(ctx) {
       scroll.hidden = row === null || agent
       empty.hidden = row !== null
       textIn(empty, next.none)
+      topHeading(title, next.alone)
+      // Nothing to title the page by but that it is not here.
+      if (next.alone && row === null && next.none !== '') empty.setAttribute('role', 'heading')
+      else empty.removeAttribute('role')
+      topHeading(empty, next.alone && row === null && next.none !== '')
       if (key !== was) {
         headSaid.hidden = true
         about.open = false

@@ -20,6 +20,15 @@ export function markIn(node, group) {
   textIn(node.firstChild, MARK_WORDS[group] ?? '')
 }
 
+/**
+ * A screen's own title as the page's one top heading where nothing beside it is
+ * (`alone`): a phone hides the list, and the list's title with it.
+ */
+export function topHeading(node, alone) {
+  if (alone) node.setAttribute('aria-level', '1')
+  else node.removeAttribute('aria-level')
+}
+
 /** A button with words, and a key beside them where one does the same. */
 export function button(words, opts = {}) {
   const node = el('button', {

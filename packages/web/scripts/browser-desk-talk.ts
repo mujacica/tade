@@ -31,6 +31,7 @@ import {
   SCRATCH,
   SIZES,
   shots,
+  spoken,
   uncut,
 } from './desk-harness.ts'
 
@@ -522,6 +523,7 @@ async function looked(
         })
       }
       await uncut(page, where)
+      await spoken(page, where)
       if (dark) await measured(page, size, where)
       if (look.name === 'talk-long') await foldsWhole(page, where)
       // Only what is near the screen is on the page, so the rest is scrolled to and asked too.

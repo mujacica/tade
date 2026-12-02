@@ -216,7 +216,7 @@ function projectsOf(ctx) {
         () => {
           const row = el('div', { class: 'side-project' })
           const link = el('a')
-          into(link, el('span', { class: 'pick-name' }), el('span', { class: 'n' }))
+          saidOf(link)
           const only = el('button', { attrs: { type: 'button' } })
           only.append(icon('filter'))
           only.addEventListener('click', (event) => {
@@ -230,11 +230,7 @@ function projectsOf(ctx) {
         },
         (row, one) => {
           const [link, only] = row.children
-          textIn(link.firstChild, one.name)
-          classOn(link, 'hot', one.need > 0)
-          textIn(link.lastChild, one.need > 0 ? String(one.need) : one.said)
-          const said = one.need > 0 ? `${one.need} need you` : one.said
-          link.setAttribute('aria-label', [one.name, said].filter((x) => x !== '').join(', '))
+          saidIn(link, one)
           link.setAttribute('href', PROJECT_AT(place, one.name))
           const here = place.view === 'project' && place.project === one.name
           classOn(link, 'on', here)
@@ -248,6 +244,23 @@ function projectsOf(ctx) {
       )
     },
   }
+}
+
+/**
+ * A name in the sidebar and what is said of it. What is spoken is what is shown,
+ * with the words a figure alone leaves out after it.
+ */
+function saidOf(node) {
+  const more = el('span', { class: 'sr-only' })
+  return into(node, el('span', { class: 'pick-name' }), ' ', el('span', { class: 'n' }), ' ', more)
+}
+
+function saidIn(node, one) {
+  const [name, n, more] = node.children
+  textIn(name, one.name)
+  classOn(node, 'hot', one.need > 0)
+  textIn(n, one.need > 0 ? String(one.need) : one.said)
+  textIn(more, one.need === 0 ? '' : one.need === 1 ? 'needs you' : 'need you')
 }
 
 /** Where a project's screen is, with the filter as it is. */
@@ -268,25 +281,17 @@ function picksOf(word, does) {
         (one) => one.key,
         () => {
           const press = el('button', { class: 'side-pick', attrs: { type: 'button' } })
-          into(press, el('span', { class: 'pick-name' }), el('span', { class: 'n' }))
+          saidOf(press)
           press.addEventListener('click', (event) =>
             does(press.getAttribute('data-key'), event.ctrlKey || event.metaKey || event.shiftKey),
           )
           return press
         },
         (press, one) => {
-          textIn(press.firstChild, one.name)
-          classOn(press, 'hot', one.need > 0)
-          textIn(press.lastChild, one.need > 0 ? String(one.need) : one.said)
+          saidIn(press, one)
           const on = picked.includes(one.key)
           classOn(press, 'on', on)
           press.setAttribute('aria-pressed', on ? 'true' : 'false')
-          press.setAttribute(
-            'aria-label',
-            [one.name, one.need > 0 ? `${one.need} need you` : one.said]
-              .filter((x) => x !== '')
-              .join(', '),
-          )
         },
       )
     },
