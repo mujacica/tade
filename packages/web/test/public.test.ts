@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { chmod, chown, mkdtemp, rm, stat, writeFile } from 'node:fs/promises'
+import { chmod, rm, stat, writeFile } from 'node:fs/promises'
 import { request } from 'node:http'
 import { connect, createServer, type Server as NetServer } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -18,6 +18,7 @@ import { listenAll } from '../src/listeners.ts'
 import { CSRF_HEADER } from '../src/request.ts'
 import { listenOn, surfaceOf } from '../src/surface.ts'
 import { type Answer, ask, BASE, closeAll, pair, type Running, start } from './harness.ts'
+import { itSetgid, PUBLIC_OR_PLAIN, publicDir } from './setgid.ts'
 
 // The public listener over a real Unix socket, the way Caddy reaches it: a
 // PROXY header in front of each connection, then HTTP. What the guard decides
@@ -29,18 +30,8 @@ const NAME = 'tade.example.com'
 
 afterEach(closeAll)
 
-/** A directory like the one `publicDirCommand` makes: this user's, `2750`. */
-async function dirFor(mode = 0o2750): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), 'tade-pub-'))
-  // This user's own group first: a folder in `/tmp` is `wheel`'s, and a setgid
-  // bit on a group its owner is not in is dropped without a word.
-  await chown(dir, process.getuid?.() ?? 0, process.getgid?.() ?? 0)
-  await chmod(dir, mode)
-  return dir
-}
-
 async function up(dir?: string): Promise<{ one: Running; socket: string }> {
-  const socket = join(dir ?? (await dirFor()), 'away.sock')
+  const socket = join(dir ?? (await publicDir()), 'away.sock')
   const one = await start({ publicName: NAME, trustedHosts: [NAME] }, { publicSocket: socket })
   return { one, socket }
 }
@@ -116,16 +107,19 @@ const warnings = (one: Running) =>
   )
 
 describe('the socket Caddy connects to', () => {
-  it('comes up beside the loopback listener, which stays as it was, group-writable and no more', async () => {
-    const { one, socket } = await up()
-    expect(one.server.public).toBe(socket)
-    expect(one.server.bound.some((at) => at.startsWith('127.0.0.1:'))).toBe(true)
-    expect((await stat(socket)).mode & 0o777).toBe(0o660)
-    expect((await ask(one, '/')).status).toBe(200)
-    expect((await viaCaddy(socket, '203.0.113.7', '/')).status).toBe(200)
-  })
+  itSetgid(
+    'comes up beside the loopback listener, which stays as it was, group-writable and no more',
+    async () => {
+      const { one, socket } = await up()
+      expect(one.server.public).toBe(socket)
+      expect(one.server.bound.some((at) => at.startsWith('127.0.0.1:'))).toBe(true)
+      expect((await stat(socket)).mode & 0o777).toBe(0o660)
+      expect((await ask(one, '/')).status).toBe(200)
+      expect((await viaCaddy(socket, '203.0.113.7', '/')).status).toBe(200)
+    },
+  )
 
-  it('pairs a phone under the address its header carries, never the socket’s', async () => {
+  itSetgid('pairs a phone under the address its header carries, never the socket’s', async () => {
     const { one, socket } = await up()
     const paired = await claim(one, socket, '203.0.113.7')
     expect(paired.status).toBe(201)
@@ -134,7 +128,7 @@ describe('the socket Caddy connects to', () => {
     expect(paired.headers['set-cookie']).toMatch(/^__Host-tade_away=.*Secure/)
   })
 
-  it('counts the pairing limit per phone, so one phone cannot spend another’s', async () => {
+  itSetgid('counts the pairing limit per phone, so one phone cannot spend another’s', async () => {
     const { one, socket } = await up()
     for (let n = 0; n < 5; n++) {
       expect((await claim(one, socket, '203.0.113.7', 'x'.repeat(27))).status).not.toBe(429)
@@ -143,7 +137,7 @@ describe('the socket Caddy connects to', () => {
     expect((await claim(one, socket, '198.51.100.9')).status).toBe(201)
   })
 
-  it('refuses this machine’s names, whatever the request says about itself', async () => {
+  itSetgid('refuses this machine’s names, whatever the request says about itself', async () => {
     const { socket } = await up()
     for (const host of ['localhost', 'localhost:7654', '127.0.0.1', '[::1]']) {
       const answer = await viaCaddy(socket, '203.0.113.7', '/', { headers: { host } })
@@ -154,7 +148,7 @@ describe('the socket Caddy connects to', () => {
     ).toBe(403)
   })
 
-  it('never takes a session paired on this machine', async () => {
+  itSetgid('never takes a session paired on this machine', async () => {
     const { one, socket } = await up()
     const mine = await pair(one)
     expect(mine.answer.status).toBe(201)
@@ -171,17 +165,20 @@ describe('the socket Caddy connects to', () => {
     expect(mimic.status).toBe(403)
   })
 
-  it('answers a Caddy that sends no header, under one address, and says so once', async () => {
-    const { one, socket } = await up()
-    expect((await viaCaddy(socket, null, '/')).status).toBe(200)
-    expect((await viaCaddy(socket, null, '/')).status).toBe(200)
-    expect(
-      warnings(one).filter((said) => said.includes('not sending the PROXY header')),
-    ).toHaveLength(1)
-    expect((await claim(one, socket, '203.0.113.7')).status).toBe(201)
-  })
+  itSetgid(
+    'answers a Caddy that sends no header, under one address, and says so once',
+    async () => {
+      const { one, socket } = await up()
+      expect((await viaCaddy(socket, null, '/')).status).toBe(200)
+      expect((await viaCaddy(socket, null, '/')).status).toBe(200)
+      expect(
+        warnings(one).filter((said) => said.includes('not sending the PROXY header')),
+      ).toHaveLength(1)
+      expect((await claim(one, socket, '203.0.113.7')).status).toBe(201)
+    },
+  )
 
-  it('closes a connection whose header is not one, and says so', async () => {
+  itSetgid('closes a connection whose header is not one, and says so', async () => {
     const { one, socket } = await up()
     const heard = await new Promise<string>((done) => {
       const made = connect(socket)
@@ -202,7 +199,7 @@ describe('a paired phone at the public name', () => {
   // nobody without a session meets anything but the `404` of a path nobody
   // built. `theirs.test.ts` has the guard's cross-product.
   async function upWith(heard: string[]): Promise<{ one: Running; socket: string }> {
-    const socket = join(await dirFor(), 'away.sock')
+    const socket = join(await publicDir(), 'away.sock')
     const one = await start(
       { publicName: NAME, trustedHosts: [NAME] },
       {
@@ -243,7 +240,7 @@ describe('a paired phone at the public name', () => {
       body: JSON.stringify(body),
     })
 
-  it('says the person is at a screen of theirs, where nobody is a 404', async () => {
+  itSetgid('says the person is at a screen of theirs, where nobody is a 404', async () => {
     const heard: string[] = []
     const { one, socket } = await upWith(heard)
     const mine = await phone(one, socket, '203.0.113.7')
@@ -255,7 +252,7 @@ describe('a paired phone at the public name', () => {
     expect(heard).toEqual([mine.device])
   })
 
-  it('hands this machine work to start, where nobody is a 404', async () => {
+  itSetgid('hands this machine work to start, where nobody is a 404', async () => {
     const heard: string[] = []
     const { one, socket } = await upWith(heard)
     const mine = await phone(one, socket, '203.0.113.7')
@@ -274,52 +271,55 @@ describe('a paired phone at the public name', () => {
     expect(heard).toHaveLength(1)
   })
 
-  it('draws the connect page for its session and takes its presses, with its token', async () => {
-    const heard: string[] = []
-    const { one, socket } = await upWith(heard)
-    const mine = await phone(one, socket, '203.0.113.7')
-    const nobody = { cookie: '', csrf: '' }
-    // A typed address: a navigation, no `Origin`, Caddy's socket in the clear.
-    const open = (cookie: string | null) =>
-      viaCaddy(socket, '203.0.113.7', '/connect', {
-        headers: { 'sec-fetch-site': 'none', ...(cookie === null ? {} : { cookie }) },
+  itSetgid(
+    'draws the connect page for its session and takes its presses, with its token',
+    async () => {
+      const heard: string[] = []
+      const { one, socket } = await upWith(heard)
+      const mine = await phone(one, socket, '203.0.113.7')
+      const nobody = { cookie: '', csrf: '' }
+      // A typed address: a navigation, no `Origin`, Caddy's socket in the clear.
+      const open = (cookie: string | null) =>
+        viaCaddy(socket, '203.0.113.7', '/connect', {
+          headers: { 'sec-fetch-site': 'none', ...(cookie === null ? {} : { cookie }) },
+        })
+      const page = await open(mine.cookie)
+      expect(page.status, page.text).toBe(200)
+      // Its presses carry the session's token, which is in the page and nowhere else.
+      expect(page.text).toContain(`<meta name="tade-csrf" content="${mine.csrf}">`)
+      expect(page.text).toContain('data-press="/connect/github/make"')
+      expect((await open(null)).status).toBe(404)
+
+      const made = await post(socket, mine, '/connect/github/make', {})
+      expect(made.status, made.text).toBe(200)
+      expect(heard).toEqual([`make https://${NAME}/connect/github/made`])
+      // With no token, it is any other mutation without one.
+      const bare = await viaCaddy(socket, '203.0.113.7', '/connect/github/make', {
+        method: 'POST',
+        headers: {
+          origin: `https://${NAME}`,
+          'sec-fetch-site': 'same-origin',
+          'content-type': 'application/json',
+          cookie: mine.cookie,
+        },
+        body: '{}',
       })
-    const page = await open(mine.cookie)
-    expect(page.status, page.text).toBe(200)
-    // Its presses carry the session's token, which is in the page and nowhere else.
-    expect(page.text).toContain(`<meta name="tade-csrf" content="${mine.csrf}">`)
-    expect(page.text).toContain('data-press="/connect/github/make"')
-    expect((await open(null)).status).toBe(404)
+      expect(bare.status).toBe(403)
+      expect((await post(socket, nobody, '/connect/github/make', {})).status).toBe(404)
+      expect(heard).toHaveLength(1)
 
-    const made = await post(socket, mine, '/connect/github/make', {})
-    expect(made.status, made.text).toBe(200)
-    expect(heard).toEqual([`make https://${NAME}/connect/github/made`])
-    // With no token, it is any other mutation without one.
-    const bare = await viaCaddy(socket, '203.0.113.7', '/connect/github/make', {
-      method: 'POST',
-      headers: {
-        origin: `https://${NAME}`,
-        'sec-fetch-site': 'same-origin',
-        'content-type': 'application/json',
-        cookie: mine.cookie,
-      },
-      body: '{}',
-    })
-    expect(bare.status).toBe(403)
-    expect((await post(socket, nobody, '/connect/github/make', {})).status).toBe(404)
-    expect(heard).toHaveLength(1)
-
-    // Revoked, and it is nothing at the next request.
-    await appendDevice(one.home, {
-      kind: 'revoked',
-      device: mine.device,
-      at: new Date().toISOString(),
-      why: 'revoked at the machine',
-    })
-    expect((await open(mine.cookie)).status).toBe(404)
-    expect((await post(socket, mine, '/connect/github/make', {})).status).toBe(404)
-    expect(heard).toHaveLength(1)
-  })
+      // Revoked, and it is nothing at the next request.
+      await appendDevice(one.home, {
+        kind: 'revoked',
+        device: mine.device,
+        at: new Date().toISOString(),
+        why: 'revoked at the machine',
+      })
+      expect((await open(mine.cookie)).status).toBe(404)
+      expect((await post(socket, mine, '/connect/github/make', {})).status).toBe(404)
+      expect(heard).toHaveLength(1)
+    },
+  )
 })
 
 /** A window's half of the connect pages that says which press made what. */
@@ -358,7 +358,7 @@ describe('the public listener never comes up alone', () => {
   it('stays down, and says why, where nothing listens on this machine', async () => {
     // A window says whether anything listens by what is bound here; a public
     // socket beside nothing would be a panel saying *off* to the internet.
-    const dir = await dirFor()
+    const dir = await publicDir(PUBLIC_OR_PLAIN)
     const said: string[] = []
     const up = await listenAll(
       { ...BASE, enabled: false, publicName: NAME },
@@ -382,35 +382,46 @@ describe('the directory decides whether anything listens for Caddy', () => {
     expect(warnings(one).some((said) => said.includes('`tade host caddy`'))).toBe(true)
   })
 
-  it('comes up when tried again once root has made it, and says a new reason once', async () => {
-    // On a box being set up the directory is made after the away view is
-    // turned on: found rehearsing a fresh Debian box, where it then stayed
-    // down until a restart nobody was told about.
-    const dir = await dirFor(0o755)
-    const { one, socket } = await up(dir)
-    expect(one.server.public).toBeNull()
-    const before = warnings(one).length
-    expect(await one.server.listenPublicAgain()).toBe(false)
-    expect(warnings(one)).toHaveLength(before)
-    await chmod(dir, 0o2750)
-    expect(await one.server.listenPublicAgain()).toBe(true)
-    expect(one.server.public).toBe(socket)
-    expect(one.server.publicTrouble).toBeNull()
-    expect(await one.server.listenPublicAgain()).toBe(true)
-  })
+  itSetgid(
+    'comes up when tried again once root has made it, and says a new reason once',
+    async () => {
+      // On a box being set up the directory is made after the away view is
+      // turned on: found rehearsing a fresh Debian box, where it then stayed
+      // down until a restart nobody was told about.
+      const dir = await publicDir(0o755)
+      const { one, socket } = await up(dir)
+      expect(one.server.public).toBeNull()
+      const before = warnings(one).length
+      expect(await one.server.listenPublicAgain()).toBe(false)
+      expect(warnings(one)).toHaveLength(before)
+      await chmod(dir, 0o2750)
+      expect(await one.server.listenPublicAgain()).toBe(true)
+      expect(one.server.public).toBe(socket)
+      expect(one.server.publicTrouble).toBeNull()
+      expect(await one.server.listenPublicAgain()).toBe(true)
+    },
+  )
 
-  it('refuses one open to everybody, or with no setgid, and leaves it as it was', async () => {
-    for (const mode of [0o2755, 0o750, 0o2700]) {
-      const dir = await dirFor(mode)
-      const { one } = await up(dir)
-      expect(one.server.public, mode.toString(8)).toBeNull()
-      expect((await stat(dir)).mode & 0o7777).toBe(mode)
-      await rm(dir, { recursive: true })
-    }
-  })
+  /** What a listener does about a folder of this mode: nothing, and it stays as it was. */
+  async function refuses(mode: number): Promise<void> {
+    const dir = await publicDir(mode)
+    const { one } = await up(dir)
+    expect(one.server.public, mode.toString(8)).toBeNull()
+    expect((await stat(dir)).mode & 0o7777).toBe(mode)
+    await rm(dir, { recursive: true })
+  }
 
-  it('takes over a socket a Tade that did not close left behind', async () => {
-    const dir = await dirFor()
+  it('refuses one with no setgid, and leaves it as it was', () => refuses(0o750))
+
+  itSetgid(
+    'refuses one open to everybody, or shut to its group, and leaves it as it was',
+    async () => {
+      for (const mode of [0o2755, 0o2700]) await refuses(mode)
+    },
+  )
+
+  itSetgid('takes over a socket a Tade that did not close left behind', async () => {
+    const dir = await publicDir()
     const socket = join(dir, 'away.sock')
     // A process that listens and is killed: nothing unlinks what it left.
     await new Promise<void>((done) => {
@@ -426,41 +437,47 @@ describe('the directory decides whether anything listens for Caddy', () => {
     expect((await viaCaddy(socket, '203.0.113.7', '/')).status).toBe(200)
   })
 
-  it('never takes one something still answers on, and never removes what is not a socket', async () => {
-    const dir = await dirFor()
-    const socket = join(dir, 'away.sock')
-    // Linux says the probe's reset to this side as `ECONNRESET`; a Tade's own
-    // socket has a listener for it (`proxied.ts`), and so does this stand-in.
-    const other: NetServer = createServer((made) => {
-      made.on('error', () => {})
-      made.end('mine')
-    })
-    await new Promise<void>((done) => other.listen(socket, done))
-    try {
+  itSetgid(
+    'never takes one something still answers on, and never removes what is not a socket',
+    async () => {
+      const dir = await publicDir()
+      const socket = join(dir, 'away.sock')
+      // Linux says the probe's reset to this side as `ECONNRESET`; a Tade's own
+      // socket has a listener for it (`proxied.ts`), and so does this stand-in.
+      const other: NetServer = createServer((made) => {
+        made.on('error', () => {})
+        made.end('mine')
+      })
+      await new Promise<void>((done) => other.listen(socket, done))
+      try {
+        const { one } = await up(dir)
+        expect(one.server.public).toBeNull()
+        expect(warnings(one).some((said) => said.includes('already listens'))).toBe(true)
+      } finally {
+        await new Promise<void>((done) => other.close(() => done()))
+      }
+      await writeFile(socket, 'somebody’s file')
       const { one } = await up(dir)
       expect(one.server.public).toBeNull()
-      expect(warnings(one).some((said) => said.includes('already listens'))).toBe(true)
-    } finally {
-      await new Promise<void>((done) => other.close(() => done()))
-    }
-    await writeFile(socket, 'somebody’s file')
-    const { one } = await up(dir)
-    expect(one.server.public).toBeNull()
-    expect((await stat(socket)).isFile()).toBe(true)
-  })
+      expect((await stat(socket)).isFile()).toBe(true)
+    },
+  )
 
-  it('takes the socket away on close, a connection still saying who it is for included', async () => {
-    const { one, socket } = await up()
-    const made = connect(socket)
-    made.on('error', () => {})
-    await new Promise<void>((done) => made.on('connect', () => done()))
-    made.write('PRO')
-    const started = Date.now()
-    await one.server.close()
-    expect(Date.now() - started).toBeLessThan(2000)
-    expect(one.server.public).toBeNull()
-    await expect(stat(socket)).rejects.toThrow()
-  })
+  itSetgid(
+    'takes the socket away on close, a connection still saying who it is for included',
+    async () => {
+      const { one, socket } = await up()
+      const made = connect(socket)
+      made.on('error', () => {})
+      await new Promise<void>((done) => made.on('connect', () => done()))
+      made.write('PRO')
+      const started = Date.now()
+      await one.server.close()
+      expect(Date.now() - started).toBeLessThan(2000)
+      expect(one.server.public).toBeNull()
+      await expect(stat(socket)).rejects.toThrow()
+    },
+  )
 })
 
 describe('what a public name is turned on as', () => {

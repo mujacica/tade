@@ -1,7 +1,5 @@
-import { chmod, chown, mkdtemp } from 'node:fs/promises'
 import { request } from 'node:http'
 import { connect } from 'node:net'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PASSKEY_BEFORE_ACTING, PASSKEY_BEFORE_ACTING_SHORT } from '@tade/core'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -10,6 +8,7 @@ import { ENROL_MS, PROVE_TRIES } from '../src/passkeys.ts'
 import { userIdOf } from '../src/webauthn.ts'
 import { type Ceremony, SoftAuthenticator } from './authenticator.ts'
 import { type Answer, actingStub, ask, closeAll, pair, type Running, start } from './harness.ts'
+import { itSetgid, publicDir } from './setgid.ts'
 
 // A passkey per device and the proof before acting from the public name,
 // end to end: through the socket Caddy connects to,
@@ -34,11 +33,7 @@ interface Phone {
 
 /** A machine with a public name, and a phone paired through it that may steer — or do everything. */
 async function phone(hours = 12, full = false): Promise<Phone> {
-  const dir = await mkdtemp(join(tmpdir(), 'tade-pk-'))
-  // This user's own group first: a folder in `/tmp` is `wheel`'s, and a setgid
-  // bit on a group its owner is not in is dropped without a word.
-  await chown(dir, process.getuid?.() ?? 0, process.getgid?.() ?? 0)
-  await chmod(dir, 0o2750)
+  const dir = await publicDir()
   const socket = join(dir, 'away.sock')
   const clock = { at: Date.now() }
   const one = await start(
@@ -177,35 +172,38 @@ const proved = (p: Phone) =>
   p.one.told.flatMap((line) => (line.type === 'web_proved' ? [line.detail] : []))
 
 describe('a passkey, made in the minutes after pairing', () => {
-  it('is offered at once, asked before acting, and lets the phone act once made', async () => {
-    const p = await phone()
-    expect(await standing(p)).toMatchObject({ asks: true, made: false, until: null, hours: 12 })
-    expect((await standing(p)).makeBy).toBe(new Date(p.clock.at + ENROL_MS).toISOString())
-    // Reading never asks; acting does, before anything about the act is read.
-    expect((await as(p, '/api/snapshot')).status).toBe(200)
-    expect(await park(p)).toEqual({ status: 403, error: 'unproven' })
-    expect(
-      p.one.told.some((line) => line.type === 'web_did' && line.detail.why === 'unproven'),
-    ).toBe(true)
+  itSetgid(
+    'is offered at once, asked before acting, and lets the phone act once made',
+    async () => {
+      const p = await phone()
+      expect(await standing(p)).toMatchObject({ asks: true, made: false, until: null, hours: 12 })
+      expect((await standing(p)).makeBy).toBe(new Date(p.clock.at + ENROL_MS).toISOString())
+      // Reading never asks; acting does, before anything about the act is read.
+      expect((await as(p, '/api/snapshot')).status).toBe(200)
+      expect(await park(p)).toEqual({ status: 403, error: 'unproven' })
+      expect(
+        p.one.told.some((line) => line.type === 'web_did' && line.detail.why === 'unproven'),
+      ).toBe(true)
 
-    const made = await enrol(p)
-    expect(made.status).toBe(200)
-    expect(JSON.parse(made.text)).toEqual({
-      made: true,
-      until: new Date(p.clock.at + 12 * HOUR).toISOString(),
-    })
-    expect(await standing(p)).toMatchObject({ made: true, proven: true, makeBy: null })
-    // Past the gate: the act is now refused for being an empty act, not for the passkey.
-    expect(await park(p)).toEqual({ status: 400, error: 'malformed' })
-    expect(proved(p)).toEqual([
-      { device: p.device, ceremony: 'create', state: 'made', synced: false },
-    ])
-    // Written down, and public: the key and never anything to sign with.
-    const kept = (await readDevices(p.one.home)).devices.find((one) => one.id === p.device)
-    expect(kept?.passkey?.alg).toBe(-7)
-  })
+      const made = await enrol(p)
+      expect(made.status).toBe(200)
+      expect(JSON.parse(made.text)).toEqual({
+        made: true,
+        until: new Date(p.clock.at + 12 * HOUR).toISOString(),
+      })
+      expect(await standing(p)).toMatchObject({ made: true, proven: true, makeBy: null })
+      // Past the gate: the act is now refused for being an empty act, not for the passkey.
+      expect(await park(p)).toEqual({ status: 400, error: 'malformed' })
+      expect(proved(p)).toEqual([
+        { device: p.device, ceremony: 'create', state: 'made', synced: false },
+      ])
+      // Written down, and public: the key and never anything to sign with.
+      const kept = (await readDevices(p.one.home)).devices.find((one) => one.id === p.device)
+      expect(kept?.passkey?.alg).toBe(-7)
+    },
+  )
 
-  it('asks again once the hours are up, and the same passkey answers', async () => {
+  itSetgid('asks again once the hours are up, and the same passkey answers', async () => {
     const p = await phone()
     const box = new SoftAuthenticator()
     expect((await enrol(p, box)).status).toBe(200)
@@ -221,32 +219,38 @@ describe('a passkey, made in the minutes after pairing', () => {
     expect(proved(p).at(-1)).toEqual({ device: p.device, ceremony: 'get', state: 'proved' })
   })
 
-  it('is never made later: past the minutes after pairing, the phone reads and does not act', async () => {
-    const p = await phone()
-    p.clock.at += ENROL_MS
-    expect(await standing(p)).toMatchObject({ asks: true, made: false, makeBy: null })
-    const set = await challenge(p)
-    expect(set.status).toBe(404)
-    expect(await park(p)).toEqual({ status: 403, error: 'unproven' })
-    expect((await as(p, '/api/snapshot')).status).toBe(200)
-  })
+  itSetgid(
+    'is never made later: past the minutes after pairing, the phone reads and does not act',
+    async () => {
+      const p = await phone()
+      p.clock.at += ENROL_MS
+      expect(await standing(p)).toMatchObject({ asks: true, made: false, makeBy: null })
+      const set = await challenge(p)
+      expect(set.status).toBe(404)
+      expect(await park(p)).toEqual({ status: 403, error: 'unproven' })
+      expect((await as(p, '/api/snapshot')).status).toBe(200)
+    },
+  )
 
-  it('stands in front of the person’s own phone talking to Tade, which reaches what the Mac does', async () => {
-    // Full access answers a phone's message with the keyboard's reach, so the
-    // public name asks the same proof of it as of any act: a session copied
-    // off the phone reads and cannot start, sync or change anything.
-    const p = await phone(12, true)
-    const ask = async () => {
-      const got = await as(p, '/api/ask/ask', { said: 'sync sentry', was: 'idle' })
-      return (JSON.parse(got.text) as { error?: string }).error ?? ''
-    }
-    expect(await ask()).toBe('unproven')
-    expect((await enrol(p)).status).toBe(200)
-    // Past the gate: refused now only because no window was handed this server to answer it.
-    expect(await ask()).toBe('no_such')
-  })
+  itSetgid(
+    'stands in front of the person’s own phone talking to Tade, which reaches what the Mac does',
+    async () => {
+      // Full access answers a phone's message with the keyboard's reach, so the
+      // public name asks the same proof of it as of any act: a session copied
+      // off the phone reads and cannot start, sync or change anything.
+      const p = await phone(12, true)
+      const ask = async () => {
+        const got = await as(p, '/api/ask/ask', { said: 'sync sentry', was: 'idle' })
+        return (JSON.parse(got.text) as { error?: string }).error ?? ''
+      }
+      expect(await ask()).toBe('unproven')
+      expect((await enrol(p)).status).toBe(200)
+      // Past the gate: refused now only because no window was handed this server to answer it.
+      expect(await ask()).toBe('no_such')
+    },
+  )
 
-  it('is one per device: a second is never made over the first', async () => {
+  itSetgid('is one per device: a second is never made over the first', async () => {
     const p = await phone()
     const box = new SoftAuthenticator()
     expect((await enrol(p, box)).status).toBe(200)
@@ -256,100 +260,109 @@ describe('a passkey, made in the minutes after pairing', () => {
 })
 
 describe('a request no page of Tade’s sends', () => {
-  it('refuses a challenge from a plaintext page, a body that is not JSON, and one that names anything', async () => {
-    const p = await phone()
-    const plain = await viaCaddy(p.socket, '/api/passkey/challenge', {
-      method: 'POST',
-      body: {},
-      cookie: p.cookie,
-      csrf: p.csrf,
-      origin: `http://${NAME}`,
-    })
-    // Refused at the origin layer, before the route's own `https` ask: on the
-    // public listener the public name is `https` alone (security audit S9).
-    expect(plain.status).toBe(403)
-    expect(JSON.parse(plain.text).error).toBe('bad_origin')
-    const named = await as(p, '/api/passkey/challenge', { device: 'ffeeddccbbaa9988' })
-    expect(named.status).toBe(400)
-    const headers = {
-      host: NAME,
-      origin: ORIGIN,
-      cookie: p.cookie,
-      'x-tade-csrf': p.csrf,
-      'content-type': 'application/json',
-      'sec-fetch-site': 'same-origin',
-    }
-    const broken = await new Promise<number>((done, failed) => {
-      const req = request(
-        {
-          path: '/api/passkey/answer',
-          method: 'POST',
-          headers: { ...headers, 'content-length': '9' },
-          createConnection: () => connect(p.socket),
-        },
-        (res) => {
-          res.resume()
-          done(res.statusCode ?? 0)
-        },
+  itSetgid(
+    'refuses a challenge from a plaintext page, a body that is not JSON, and one that names anything',
+    async () => {
+      const p = await phone()
+      const plain = await viaCaddy(p.socket, '/api/passkey/challenge', {
+        method: 'POST',
+        body: {},
+        cookie: p.cookie,
+        csrf: p.csrf,
+        origin: `http://${NAME}`,
+      })
+      // Refused at the origin layer, before the route's own `https` ask: on the
+      // public listener the public name is `https` alone (security audit S9).
+      expect(plain.status).toBe(403)
+      expect(JSON.parse(plain.text).error).toBe('bad_origin')
+      const named = await as(p, '/api/passkey/challenge', { device: 'ffeeddccbbaa9988' })
+      expect(named.status).toBe(400)
+      const headers = {
+        host: NAME,
+        origin: ORIGIN,
+        cookie: p.cookie,
+        'x-tade-csrf': p.csrf,
+        'content-type': 'application/json',
+        'sec-fetch-site': 'same-origin',
+      }
+      const broken = await new Promise<number>((done, failed) => {
+        const req = request(
+          {
+            path: '/api/passkey/answer',
+            method: 'POST',
+            headers: { ...headers, 'content-length': '9' },
+            createConnection: () => connect(p.socket),
+          },
+          (res) => {
+            res.resume()
+            done(res.statusCode ?? 0)
+          },
+        )
+        req.on('error', failed)
+        req.end('{not json')
+      })
+      expect(broken).toBe(400)
+    },
+  )
+
+  itSetgid(
+    'makes no second passkey over one another window wrote between the challenge and the answer',
+    async () => {
+      const p = await phone()
+      const set = await challenge(p)
+      await appendDevice(p.one.home, {
+        kind: 'passkey',
+        device: p.device,
+        at: new Date(p.clock.at).toISOString(),
+        id: 'c'.repeat(43),
+        key: 'k'.repeat(120),
+        alg: -7,
+        counter: 0,
+        synced: true,
+        transports: [],
+      })
+      const late = await as(
+        p,
+        '/api/passkey/answer',
+        new SoftAuthenticator().make(ceremonyOf(set.body.options)),
       )
-      req.on('error', failed)
-      req.end('{not json')
-    })
-    expect(broken).toBe(400)
-  })
+      expect(late.status).toBe(403)
+      expect(proved(p).at(-1)).toMatchObject({ state: 'refused', why: 'it already has one' })
+    },
+  )
 
-  it('makes no second passkey over one another window wrote between the challenge and the answer', async () => {
-    const p = await phone()
-    const set = await challenge(p)
-    await appendDevice(p.one.home, {
-      kind: 'passkey',
-      device: p.device,
-      at: new Date(p.clock.at).toISOString(),
-      id: 'c'.repeat(43),
-      key: 'k'.repeat(120),
-      alg: -7,
-      counter: 0,
-      synced: true,
-      transports: [],
-    })
-    const late = await as(
-      p,
-      '/api/passkey/answer',
-      new SoftAuthenticator().make(ceremonyOf(set.body.options)),
-    )
-    expect(late.status).toBe(403)
-    expect(proved(p).at(-1)).toMatchObject({ state: 'refused', why: 'it already has one' })
-  })
-
-  it('proves nothing for a device whose passkey went between the challenge and the answer', async () => {
-    // Pairing the same id again — a written code claimed twice by hand — is a
-    // device with no passkey, and the fold says so.
-    const p = await phone()
-    const box = new SoftAuthenticator()
-    expect((await enrol(p, box)).status).toBe(200)
-    p.clock.at += 13 * HOUR
-    const set = await challenge(p)
-    const was = (await readDevices(p.one.home)).devices.find((one) => one.id === p.device)
-    if (was === undefined) throw new Error('paired')
-    await appendDevice(p.one.home, {
-      kind: 'paired',
-      device: was.id,
-      at: new Date(p.clock.at).toISOString(),
-      label: was.label,
-      digest: was.digest,
-      host: was.host,
-      csrf: was.csrf,
-      until: new Date(was.until).toISOString(),
-      from: was.from,
-    })
-    const got = await as(p, '/api/passkey/answer', box.prove(ceremonyOf(set.body.options)))
-    expect(got.status).toBe(403)
-    expect(proved(p).at(-1)).toMatchObject({ state: 'refused', why: 'it has none' })
-  })
+  itSetgid(
+    'proves nothing for a device whose passkey went between the challenge and the answer',
+    async () => {
+      // Pairing the same id again — a written code claimed twice by hand — is a
+      // device with no passkey, and the fold says so.
+      const p = await phone()
+      const box = new SoftAuthenticator()
+      expect((await enrol(p, box)).status).toBe(200)
+      p.clock.at += 13 * HOUR
+      const set = await challenge(p)
+      const was = (await readDevices(p.one.home)).devices.find((one) => one.id === p.device)
+      if (was === undefined) throw new Error('paired')
+      await appendDevice(p.one.home, {
+        kind: 'paired',
+        device: was.id,
+        at: new Date(p.clock.at).toISOString(),
+        label: was.label,
+        digest: was.digest,
+        host: was.host,
+        csrf: was.csrf,
+        until: new Date(was.until).toISOString(),
+        from: was.from,
+      })
+      const got = await as(p, '/api/passkey/answer', box.prove(ceremonyOf(set.body.options)))
+      expect(got.status).toBe(403)
+      expect(proved(p).at(-1)).toMatchObject({ state: 'refused', why: 'it has none' })
+    },
+  )
 })
 
 describe('an answer that does not hold', () => {
-  it('is refused, written down with its reason, and spends the challenge', async () => {
+  itSetgid('is refused, written down with its reason, and spends the challenge', async () => {
     const p = await phone()
     const set = await challenge(p)
     const box = new SoftAuthenticator()
@@ -364,7 +377,7 @@ describe('an answer that does not hold', () => {
     expect(late.status).toBe(409)
   })
 
-  it('cannot be replayed', async () => {
+  itSetgid('cannot be replayed', async () => {
     const p = await phone()
     const box = new SoftAuthenticator()
     expect((await enrol(p, box)).status).toBe(200)
@@ -379,7 +392,7 @@ describe('an answer that does not hold', () => {
     expect(await park(p)).toEqual({ status: 403, error: 'unproven' })
   })
 
-  it('slows a device that keeps failing', async () => {
+  itSetgid('slows a device that keeps failing', async () => {
     const p = await phone()
     const box = new SoftAuthenticator()
     expect((await enrol(p, box)).status).toBe(200)
@@ -392,7 +405,7 @@ describe('an answer that does not hold', () => {
     expect(slowed.status).toBe(429)
   })
 
-  it('is a refusal for a challenge that ran out', async () => {
+  itSetgid('is a refusal for a challenge that ran out', async () => {
     const p = await phone()
     const set = await challenge(p)
     p.clock.at += 5 * 60_000
@@ -428,7 +441,7 @@ describe('what is said where the hours are set', () => {
 describe('where nothing is asked', () => {
   // A surface asking nothing is one whose away view is off (`surfaceOf`): no
   // number of hours in the file makes one any more. The guard still answers it.
-  it('asks nothing and offers nothing with the hours at nought', async () => {
+  itSetgid('asks nothing and offers nothing with the hours at nought', async () => {
     const p = await phone(0)
     expect(await standing(p)).toMatchObject({ asks: false, makeBy: null })
     expect((await challenge(p)).status).toBe(404)

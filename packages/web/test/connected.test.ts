@@ -1,8 +1,6 @@
 import { createHash } from 'node:crypto'
-import { chmod, chown, mkdtemp } from 'node:fs/promises'
 import { request } from 'node:http'
 import { connect } from 'node:net'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { CONNECT_STATE_MS, CONNECT_UNTICKETED, type ConnectPage } from '@tade/core'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -20,6 +18,7 @@ import {
 import { mintOwner } from '../src/owner.ts'
 import { CSRF_HEADER } from '../src/request.ts'
 import { type Answer, ask, closeAll, pair, type Running, start } from './harness.ts'
+import { itSetgid, publicDir } from './setgid.ts'
 
 // The guided pages that connect a source, over a real listener:
 // the page and its presses answer on this machine's own door with no
@@ -483,11 +482,7 @@ describe('Slack, on the same pages', () => {
 
   /** A listener with a public name and the socket Caddy would reach it through. */
   async function withPublic(half: WebConnecting): Promise<{ one: Running; socket: string }> {
-    const dir = await mkdtemp(join(tmpdir(), 'tade-connect-'))
-    // This user's own group first: a folder in `/tmp` is `wheel`'s, and a
-    // setgid bit on a group its owner is not in is dropped without a word.
-    await chown(dir, process.getuid?.() ?? 0, process.getgid?.() ?? 0)
-    await chmod(dir, 0o2750)
+    const dir = await publicDir()
     const socket = join(dir, 'away.sock')
     const one = await start(
       { publicName: NAME, trustedHosts: [NAME] },
@@ -601,7 +596,7 @@ describe('Slack, on the same pages', () => {
     expect(asked.homes).toEqual([])
   })
 
-  it('exchanges the code the word came back with, at the public name, once', async () => {
+  itSetgid('exchanges the code the word came back with, at the public name, once', async () => {
     const { half, asked } = connecting()
     const { one, socket } = await withPublic(half)
     const pressed = await press(one, '/connect/slack/install')
@@ -625,7 +620,7 @@ describe('Slack, on the same pages', () => {
     expect(asked.installed).toBe(1)
   })
 
-  it('says why nothing was kept where Slack said no', async () => {
+  itSetgid('says why nothing was kept where Slack said no', async () => {
     const { half, asked } = connecting({
       installed: async (_source, back) => ({ problem: `Slack did not install it (${back.error})` }),
     })
