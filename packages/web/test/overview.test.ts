@@ -474,7 +474,7 @@ describe('the overview, drawn', () => {
     // Nothing on it leads to a page that went.
     for (const link of node.querySelectorAll('a[href]') as StillElement[]) {
       const href = link.getAttribute('href') ?? ''
-      expect(href, href).toMatch(/^(\/draw\/|#)/)
+      expect(href, href).toMatch(/^(\/draw\/|\/next$|#)/)
     }
   })
 

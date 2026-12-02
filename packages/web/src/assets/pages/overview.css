@@ -32,6 +32,19 @@ the fold runs down the gap, never through a line of either.
   min-width: 0;
 }
 
+/* Drawn only where the page is installed: everywhere else `/next` can be typed. */
+.page-overview .ov-desk {
+  display: none;
+}
+
+@media (display-mode: standalone) {
+  .page-overview .ov-desk {
+    display: flex;
+    justify-self: start;
+    margin-block-end: var(--s3);
+  }
+}
+
 /* ── the tiles ─────────────────────────────────────────────────────────────── */
 
 /* Two by two on the small screen; four across where a column has the room. */

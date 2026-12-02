@@ -198,6 +198,9 @@ export function mediaAt(prelude: string, size: Size): boolean | null {
       else if (name === 'pointer') truth = truth === false ? false : truth && value === size.pointer
       else if (name === 'hover')
         truth = truth === false ? false : truth && (value === 'hover') === (size.pointer === 'fine')
+      // The pictures are of a page in a browser's tab, never of the installed one.
+      else if (name === 'display-mode')
+        truth = truth === false ? false : truth && value === 'browser'
       else if (name === 'prefers-reduced-motion' || name === 'prefers-color-scheme')
         truth = truth === false ? false : null
       else throw new Error(`the pictures cannot answer (${feature}) in ${prelude}`)

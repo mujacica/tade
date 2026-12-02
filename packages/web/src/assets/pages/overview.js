@@ -75,7 +75,10 @@ export function nowScreen(ctx = null) {
   const none = el('p', { class: 'empty nothing', text: 'No agent on any machine' })
   into(agents.body, everyOne, machineList, none)
 
-  into(work, tiles.node, waiting.node, agents.node)
+  // The way to the Desk (`/next`) from the installed page, which has no address bar.
+  const desk = el('a', { class: 'press quietly ov-desk', attrs: { href: '/next' } })
+  into(desk, el('span', { text: 'Try the new page' }))
+  into(work, desk, tiles.node, waiting.node, agents.node)
   const talk = talkPart(ctx)
   into(node, work, talk.node)
 
