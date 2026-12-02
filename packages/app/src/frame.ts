@@ -353,6 +353,8 @@ export interface Frame {
    * nothing has been read yet, and the pane draws neither.
    */
   paneScreen?: LaneView | null
+  /** Drawn on a phone: no card offers Allow beside a command it does not draw whole. */
+  wholeOnly?: boolean
   /** The orchestrator's own screen, when it is running where you can see it. */
   orchestrator?: string
   /**

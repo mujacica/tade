@@ -1,6 +1,14 @@
 import { z } from 'zod'
 import type { Did } from './acted.ts'
-import { type From, Moved, NotOffered, NotThere, type Outcome, TooMuch } from './acting.ts'
+import {
+  type From,
+  Moved,
+  NotOffered,
+  NotThere,
+  NotWhole,
+  type Outcome,
+  TooMuch,
+} from './acting.ts'
 import type { Admitted, Standing } from './acts.ts'
 import { ASK_BOUND } from './asking.ts'
 import { type Refusal, refuse } from './errors.ts'
@@ -261,6 +269,7 @@ export async function carryWindow(body: unknown, ctx: Windowing): Promise<Window
   } catch (error) {
     if (error instanceof Moved) return answered(ctx, tool, null, refuse('gone', { rev: error.rev }))
     if (error instanceof NotThere) return answered(ctx, tool, null, refuse('no_such'))
+    if (error instanceof NotWhole) return answered(ctx, tool, null, refuse('not_whole'))
     if (error instanceof NotOffered) return answered(ctx, tool, null, refuse('not_offered'))
     if (error instanceof TooMuch) return answered(ctx, tool, null, refuse('too_big'))
     return {

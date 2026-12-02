@@ -88,6 +88,11 @@ export function paneOf(agent: RemoteAgent, project: RemoteProject): AgentPane {
           tool: agent.approval.tool,
           summary: agent.approval.command?.text ?? agent.approval.tool,
           id: agent.approval.id,
+          ...(agent.approval.command === null
+            ? { notSent: true }
+            : agent.approval.command.notShown > 0 && {
+                notShown: agent.approval.command.notShown,
+              }),
         }
       : null,
     lanes: [],

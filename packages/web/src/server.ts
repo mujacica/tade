@@ -59,6 +59,7 @@ import {
 } from './sessions.ts'
 import { cursorOf, windowOnlyOf } from './stream.ts'
 import { type Listener, type Origin, reachOf, sameHost } from './surface.ts'
+import { wholeOnly } from './whole.ts'
 import { carryLook, carryWindow } from './windowed.ts'
 
 // The away view's own HTTP server: `node:http`, one handler, the table in
@@ -551,8 +552,9 @@ export function webServer(opts: ServerOptions): WebServer {
    * door below and its own half.
    */
   async function act(res: Res, route: Route, device: Device, at: At): Promise<void> {
-    const acting = opts.acting
-    if (acting === undefined) return answer(res, refuse('no_such'))
+    const half = opts.acting
+    if (half === undefined) return answer(res, refuse('no_such'))
+    const acting = wholeOnly(half, () => opts.readingFor(reachOf(device)).snapshot())
     await readReceipts()
     return door(
       res,

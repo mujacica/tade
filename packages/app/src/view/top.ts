@@ -18,7 +18,7 @@ import {
 } from '../model.ts'
 import { MARK, type Skin } from '../skin.ts'
 import { blank, box, type Drawn, type Pointer, Row, stack } from '../ui.ts'
-import { approvalRows } from './approval.ts'
+import { approvalRows, offersAllow } from './approval.ts'
 import {
   MARKS,
   noneYet,
@@ -79,10 +79,13 @@ export function toastFor(
       // does not fit is counted, and Show is the card that has the room.
       ...approvalRows(approval, inner, TOAST_ROWS, skin),
       blank(inner),
-      new Row(inner, skin, pointer)
-        .space()
-        .button('Allow once', { kind: 'action', name: `toast-allow:${pane.task}` }, 'attention')
-        .space()
+      (offersAllow(approval, inner, TOAST_ROWS, frame.wholeOnly)
+        ? new Row(inner, skin, pointer)
+            .space()
+            .button('Allow once', { kind: 'action', name: `toast-allow:${pane.task}` }, 'attention')
+            .space()
+        : new Row(inner, skin, pointer).space()
+      )
         .button('Deny', { kind: 'action', name: `toast-deny:${pane.task}` })
         .space()
         .button('Show', { kind: 'action', name: `toast-show:${pane.task}` })

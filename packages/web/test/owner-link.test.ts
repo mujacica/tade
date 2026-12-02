@@ -4,12 +4,14 @@ import { appendDevice, readDevices } from '../src/devices.ts'
 import { mintOwner, type Owner } from '../src/owner.ts'
 import { CSRF_HEADER } from '../src/request.ts'
 import { VERBS } from '../src/verbs.ts'
+import { blocked, input, NOW } from './fixtures.ts'
 import {
   type Answer,
   actingStub,
   ask,
   closeAll,
   pair,
+  projectorFor,
   type Running,
   said,
   start,
@@ -133,6 +135,22 @@ describe('a machine the person paired as owner', () => {
   it('reaches every verb a device may ask, remove and run as account included', async () => {
     const { one, asked, port } = await listening()
     const owner = await mintOwner(one.home, { port, label: 'mac', from: '' }, Date.now())
+    // Allowing is for a command this machine was shown, so one waits here.
+    const reach = { device: owner.device }
+    const held = blocked()
+    const first = input({
+      reach,
+      tasks: [
+        {
+          ...held,
+          id: TASK,
+          project: PROJECT,
+          approval: { id: 'req-1', tool: 'Bash', sinceAt: NOW, command: 'npm install' },
+        },
+      ],
+    })
+    const made = projectorFor(reach)
+    made.beat({ ...first, lifetime: { ...first.lifetime, epoch: one.epoch } }, NOW)
     let n = 0
     for (const verb of VERBS) {
       const answer = await actAs(one, owner, verb.name, n++)

@@ -121,7 +121,9 @@ const PANE: Rule<AgentPane> = {
     state: 'kept',
     reason: 'kept',
     waiting: 'kept',
-    approval: { fields: { tool: 'kept', summary: 'text', id: 'kept' } },
+    approval: {
+      fields: { tool: 'kept', summary: 'text', id: 'kept', notShown: 'kept', notSent: 'kept' },
+    },
     // A lane's title is the program's in it to set.
     lanes: { each: { fields: { id: 'kept', kind: 'kept', title: 'text' } } },
     finished: 'kept',
@@ -186,6 +188,7 @@ const FRAME: Rule<Frame & FarExtras> = {
     width: 'kept',
     height: 'kept',
     skin: 'kept',
+    wholeOnly: 'kept',
     clock: 'kept',
     date: 'kept',
     now: 'kept',

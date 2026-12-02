@@ -2,6 +2,7 @@ import {
   Moved,
   NotOffered,
   NotThere,
+  NotWhole,
   type Outcome,
   OutOfScope,
   TooMuch,
@@ -170,7 +171,7 @@ export async function carryOut(route: Route, body: unknown, ctx: Acted): Promise
       asked.run(ctx.acting, { how: 'remote', device: ctx.device }),
     )
   } catch (error) {
-    // **Five failures, five answers, and none of them is a retry.** The
+    // **Six failures, six answers, and none of them is a retry.** The
     // state moved under the caller, the thing is not there, the device may
     // not do that to it, nothing here can do it, what was sent was too long — or
     // the window itself broke — and in that last case the `asked` line stands with
@@ -179,6 +180,7 @@ export async function carryOut(route: Route, body: unknown, ctx: Acted): Promise
     // written before the act rather than after it.
     if (error instanceof Moved) return no(ctx, asked, refuse('gone', { rev: error.rev }))
     if (error instanceof NotThere) return no(ctx, asked, refuse('no_such'))
+    if (error instanceof NotWhole) return no(ctx, asked, refuse('not_whole'))
     if (error instanceof OutOfScope) return no(ctx, asked, refuse('out_of_scope'))
     // **The harness cannot do it, or there is nothing there to do it to.** A
     // `404` with the sentence a path nobody built gets: the page is not

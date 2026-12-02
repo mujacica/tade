@@ -7,13 +7,14 @@
 // above its presses, and where the machine left any of it out the page says how
 // much and only offers Deny.
 
+import { shownWhole } from '../acts.js'
 import { callIn, callRow, wordsIn } from '../conversation.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { money, shortClockOf } from '../figures.js'
 import { checkMark, originSaid, queueSaid, reviewMark, toolNamed } from '../glyphs.js'
 import { icon } from '../icons.js'
 import { agentPath } from '../routes.js'
-import { headActs, press, shownWhole, standing } from './acts.js'
+import { headActs, press, standing } from './acts.js'
 import { GROUPS, MARK_WORDS } from './folds.js'
 import { button, foldable, markIn, markOf, sureButton } from './make.js'
 import { machineNamed } from './place.js'

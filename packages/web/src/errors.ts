@@ -24,6 +24,7 @@ export const ERRORS = [
   'unproven',
   'stale',
   'gone',
+  'not_whole',
   'reused',
   'unsure',
   'no_such',
@@ -76,6 +77,9 @@ export interface Refusal {
   needs?: readonly string[]
 }
 
+/** What is said where a command was not sent whole, the page's own words too (`acts.js`). */
+export const NOT_WHOLE = 'Not all of it is shown here. Allow it at the machine.'
+
 const SAID: Readonly<Record<ErrorKind, { status: number; said: string }>> = {
   malformed: { status: 400, said: 'that request did not make sense' },
   no_session: { status: 401, said: 'this device is not signed in' },
@@ -97,6 +101,9 @@ const SAID: Readonly<Record<ErrorKind, { status: number; said: string }>> = {
   // frame: the act answers with the entity's own revision, and the page draws
   // the truth rather than a toast about it.
   gone: { status: 409, said: 'something changed while you were looking' },
+  // Allowing a command this device was not sent the whole of (`whole.ts`).
+  // Denying one is never refused for it.
+  not_whole: { status: 403, said: NOT_WHOLE },
   // A key is not a licence. Said plainly rather than as a conflict, because
   // the only two ways to get here are a client bug and somebody editing a
   // request they captured, and both want the same answer.

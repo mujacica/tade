@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { type LaneId, printable, TaskId } from '@tade/core'
 import type { Answer, Held, Remote, RemoteLink } from '@tade/remotes-core'
-import type { AgentMenuOut } from '@tade/web'
+import { type AgentMenuOut, NOT_WHOLE } from '@tade/web'
 import { attachedFrom, attachedTo } from '@tade/workbench/attached'
 import type { Frame } from '../frame.ts'
 import {
@@ -962,6 +962,11 @@ export class RemoteAgents implements Subject, ThereDoor {
   private async answer(allow: boolean): Promise<void> {
     const approval = this.looked()?.agent?.approval
     if (!approval) return this.say('nothing there is waiting on an answer any more')
+    // That machine allows it at its own screen, where all of it is drawn.
+    const { command } = approval
+    if (allow && (command === null || command.text.trim() === '' || command.notShown > 0)) {
+      return this.say(NOT_WHOLE)
+    }
     await this.act('answer', { approval: approval.id, allow })
   }
 

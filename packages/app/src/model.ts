@@ -63,7 +63,15 @@ export interface AgentPane {
   /** Something is waiting on a human here. */
   waiting: boolean
   /** What it is waiting for, when that is an approval; `id` is the request, where the look knew it. */
-  approval: { tool: string; summary: string; id?: string } | null
+  approval: {
+    tool: string
+    summary: string
+    id?: string
+    /** Characters of it another machine did not send here. */
+    notShown?: number
+    /** Another machine did not send what it would run: `summary` is only the tool. */
+    notSent?: boolean
+  } | null
   /** Every live lane the task has: its agent, and any shells beside it. */
   lanes: { id: string; kind: string; title?: string }[]
   /** It finished, as the journal says: who said so, and what was done. */

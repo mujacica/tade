@@ -197,7 +197,10 @@ export class FarFace {
       this.line === null
         ? undefined
         : { lines: lineRows(this.line, base.width, base.skin ?? PLAIN) }
-    return frameFrom(this.window, { ...base, ...(input && { input }) })
+    return {
+      ...frameFrom(this.window, { ...base, ...(input && { input }) }),
+      wholeOnly: true,
+    }
   }
 
   /**
@@ -469,6 +472,9 @@ export class FarFace {
     if (outcome) {
       const moved = outcome.state ?? from
       const looked = this.become(moved, state)
+      // The key allows only what the card on the screen offers to (`offersAllow`).
+      const allows = outcome.does?.kind === 'decide' && outcome.does.allow
+      if (allows && !this.offers('approve')) return { intents: [], looked, draw: true }
       return { intents: outcome.does ? [outcome.does] : [], looked, draw: outcome.draw || looked }
     }
     switch (action.kind) {
@@ -593,6 +599,11 @@ export class FarFace {
       return NOTHING
     }
     return { intents: [], looked: false, draw: true }
+  }
+
+  /** Whether what was last drawn has a button that does `name`. */
+  private offers(name: string): boolean {
+    return this.hits.some(({ target }) => target.kind === 'action' && target.name === name)
   }
 
   /** What the machine added for a face that answers its own keys. */

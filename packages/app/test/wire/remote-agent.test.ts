@@ -104,6 +104,19 @@ describe('an agent on another machine, from this window', () => {
     await until('the project again', () => !header('Linking'), 20_000)
   })
 
+  it('offers no Allow where that machine did not send the command, and still denies', async () => {
+    const far = await linkedTo([{ ...INTAKE, approval: { id: 'call-8', tool: 'Bash' } }])
+    row('Doorbell')
+    await until('its card', () => shown('Allow at the machine'), 20_000)
+    expect(shown('Allow once')).toBe(false)
+    await press('Deny')
+    await until('the answer there', () => far.acted.some((one) => one.verb === 'answer'), 20_000)
+    expect(far.acted.find((one) => one.verb === 'answer')?.call).toMatchObject({
+      approval: 'call-8',
+      allow: false,
+    })
+  })
+
   it('carries a park from its menu and an answer from its card there, each with what this window last saw', async () => {
     const far = await linkedTo([INTAKE])
     row('Doorbell')

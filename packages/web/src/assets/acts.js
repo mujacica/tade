@@ -135,6 +135,21 @@ export function standingOf(verb, row, acts) {
   return { kind: 'no', why: cannot?.why ?? '' }
 }
 
+/** What is said where a command cannot be allowed from here (`NOT_WHOLE`, `errors.ts`). */
+export const NOT_WHOLE = 'Not all of it is shown here. Allow it at the machine.'
+
+/** Whether the whole of what a task wants to run is here to be read (`sentWhole`, `whole.ts`). */
+export function shownWhole(task) {
+  const command = task?.approval?.command ?? null
+  return command !== null && command.text.trim() !== '' && command.notShown === 0
+}
+
+/** The answers one card draws, where `may` says it may be answered at all. */
+export function answersFor(task, may) {
+  const allow = may && shownWhole(task)
+  return { allow, deny: may, said: may && !allow ? NOT_WHOLE : '' }
+}
+
 /**
  * Every verb's standing on one row, in the order the page draws them.
  *

@@ -3,19 +3,24 @@ import { HOWS } from '../src/acting.ts'
 import {
   actsOf,
   afterAnswer,
+  answersFor,
   bodyFor,
   confirms,
   controlsFor,
   howSaid,
   MENU_SHOWN,
   NEEDS,
+  NOT_WHOLE,
   PROJECT_SHOWN,
   SHOWN,
+  shownWhole,
   standingOf,
 } from '../src/assets/acts.js'
 import { draftStore, reasonFor, saidOn, whoSaid } from '../src/assets/talk.js'
+import * as errors from '../src/errors.ts'
 import { ERRORS } from '../src/errors.ts'
 import { VERBS, verbFor } from '../src/verbs.ts'
+import { sentWhole } from '../src/whole.ts'
 import { task } from './fixtures.ts'
 
 // The page's own rules about what it offers, and the two copies held equal.
@@ -222,6 +227,47 @@ describe('what a press sends', () => {
         expect(name in body, `${verb} sent ${name}`).toBe(false)
       }
     }
+  })
+})
+
+describe('a command that is not shown whole', () => {
+  const asking = (command: { text: string; notShown: number } | null) => ({
+    approval: { id: 'req-1', tool: 'Bash', since: '2026-10-09T00:00:00.000Z', command },
+  })
+  const COMMANDS = [
+    { command: { text: 'npm install', notShown: 0 }, whole: true },
+    { command: { text: 'npm inst', notShown: 3 }, whole: false },
+    { command: { text: '', notShown: 0 }, whole: false },
+    { command: { text: ' \n', notShown: 0 }, whole: false },
+    { command: null, whole: false },
+  ]
+
+  it('may be denied and never allowed, and says where it can be', () => {
+    for (const { command, whole } of COMMANDS) {
+      const why = JSON.stringify(command)
+      expect(answersFor(asking(command), true), why).toEqual({
+        allow: whole,
+        deny: true,
+        said: whole ? '' : NOT_WHOLE,
+      })
+      // Where it may not be answered from here at all, as another machine's, nothing is drawn.
+      expect(answersFor(asking(command), false), why).toEqual({
+        allow: false,
+        deny: false,
+        said: '',
+      })
+    }
+    expect(shownWhole(null)).toBe(false)
+    expect(shownWhole({ approval: null })).toBe(false)
+  })
+
+  it('is decided the same by the page and by the machine, in the same words', () => {
+    for (const { command, whole } of COMMANDS) {
+      expect(shownWhole(asking(command))).toBe(whole)
+      expect(sentWhole(asking(command))).toBe(whole)
+    }
+    expect(NOT_WHOLE).toBe(errors.NOT_WHOLE)
+    expect(errors.refuse('not_whole').said).toBe(NOT_WHOLE)
   })
 })
 

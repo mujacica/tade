@@ -1,4 +1,4 @@
-import { NotOffered, type Outcome } from '@tade/web'
+import { NOT_WHOLE, NotOffered, NotWhole, type Outcome } from '@tade/web'
 import { FACE_OWN, type FaceCapabilities, type FaceOwn, ownOf } from '../faces.ts'
 import {
   type FarExtras,
@@ -18,6 +18,7 @@ import { type AppState, paneLane } from '../model.ts'
 import type { Panel } from '../panels.ts'
 import type { Skin } from '../skin.ts'
 import { timing } from '../timing.ts'
+import { heldWhole } from '../view/approval.ts'
 import type { Subject } from './context.ts'
 import { frameOf, panelInputsOf } from './frame.ts'
 import { doIntent, type IntentTargets } from './intents.ts'
@@ -197,7 +198,18 @@ export class FarFaces {
     far.until = this.deps.now() + LOOK_MS
     if (own) this.place(far, own)
     const targets = this.deps.targets()
-    far.face.as(() => doIntent(intent, targets))
+    // Search lists a command on one line, so from a phone it opens its card instead.
+    const listed = searchAllows(intent)
+    if (listed !== null) {
+      far.face.as(() => {
+        doIntent({ kind: 'panel', outcome: { panel: null, submit: false } }, targets)
+        doIntent({ kind: 'run', action: `toast-show:${listed}` }, targets)
+      })
+    } else {
+      const task = allowed(intent, far.face.state)
+      if (task !== null && !mayAllow(far.face.state, task)) throw new NotWhole(NOT_WHOLE)
+      far.face.as(() => doIntent(intent, targets))
+    }
     this.soon()
     // Tade's own words about what was done, never the words or bytes carried.
     return { did: true, rev: String(far.rev), said: `window ${intent.kind}` }
@@ -341,6 +353,37 @@ export class FarFaces {
     this.deps.watch(device, task)
     return this.deps.screen(task)
   }
+}
+
+/** The agent whose command a phone's intent would allow, or null for one that allows nothing. */
+function allowed(intent: Intent, state: AppState): string | null {
+  if (intent.kind === 'decide') return intent.allow ? (state.focused ?? '') : null
+  const name =
+    intent.kind === 'run'
+      ? intent.action
+      : intent.kind === 'click' && intent.target.kind === 'action'
+        ? intent.target.name
+        : ''
+  if (name === 'approve') return state.focused ?? ''
+  return name.startsWith('toast-allow:') ? name.slice('toast-allow:'.length) : null
+}
+
+/**
+ * Whether that command was sent to the phone whole. One answered a moment ago
+ * has no card left and is let through, to be told it was answered. Another
+ * machine's (`remote-allow`) is asked where it is carried (`RemoteAgents`).
+ */
+function mayAllow(state: AppState, task: string): boolean {
+  if (task in state.answered) return true
+  const approval = state.panes.find((one) => one.task === task)?.approval ?? null
+  return approval !== null && heldWhole(approval)
+}
+
+/** The agent whose command a press in Search would allow, or null. */
+function searchAllows(intent: Intent): string | null {
+  if (intent.kind !== 'panel' || intent.outcome.panel?.kind !== 'search') return null
+  const { choice } = intent.outcome
+  return choice?.startsWith('approve:') === true ? choice.slice('approve:'.length) : null
 }
 
 /** The same value: the same object, or the same as text. */

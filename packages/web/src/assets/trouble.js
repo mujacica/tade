@@ -95,6 +95,12 @@ export const TROUBLES = {
     fix: 'Look again, then retry',
     steps: ['Look again, then retry'],
   },
+  not_whole: {
+    title: 'Not all shown',
+    why: 'Tade did not send the whole command here.',
+    fix: 'Allow it at the machine',
+    steps: ['Allow it at the machine, where all of it is shown', 'Deny works from here'],
+  },
   reused: {
     title: 'Already used',
     why: 'That press was already used for something else.',

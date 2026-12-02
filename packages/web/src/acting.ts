@@ -423,6 +423,14 @@ export class OutOfScope extends Error {
   }
 }
 
+/** That the command an answer allows was not sent whole to this device. Thrown by an act. */
+export class NotWhole extends Error {
+  constructor(said: string) {
+    super(said)
+    this.name = 'NotWhole'
+  }
+}
+
 /**
  * That what was sent is longer than one act may carry.
  *
