@@ -24,6 +24,7 @@ import {
   SCRATCH,
   SIZES,
   shots,
+  uncut,
 } from './desk-harness.ts'
 
 // The Desk at `/next`, in a real browser, at every size it is for: a phone,
@@ -158,6 +159,7 @@ async function run(): Promise<void> {
                 path: join(shots, `${look.name}-${size.name}-${dark ? 'dark' : 'light'}.png`),
               })
             }
+            await uncut(page, where)
             if (dark) await measured(page, size, where)
           } catch (problem) {
             note('drawn', where, false, said(problem))

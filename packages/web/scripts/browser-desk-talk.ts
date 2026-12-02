@@ -29,6 +29,7 @@ import {
   SCRATCH,
   SIZES,
   shots,
+  uncut,
 } from './desk-harness.ts'
 
 // The conversation with Tade at `/next?v=tade`, in a real browser: looked at
@@ -226,6 +227,20 @@ const LOOKS = [
     type: 'Merge refund-emails once its checks are green, and tell `camera-crash` to support iOS 17 and later.\n\nThen look at why the nightly export takes forty minutes.',
     files: true,
   },
+  {
+    // Everything that folds, folded, and a line with nowhere to break.
+    name: 'talk-long',
+    lines: () => [
+      said('asked', 9, 'Please look at each of these, one after the other. '.repeat(40)),
+      said(
+        'tade',
+        8,
+        `told the orchestrator: ${'harbor-web/checkout-form says it is done. '.repeat(30)}`,
+      ),
+      used('Bash', 7, { command: `node scripts/run.mjs ${'--only-this-one '.repeat(40)}` }),
+      said('reply', 6, `It is in \`${'packages/web/src/assets/'.repeat(9)}talk.js\`, whole.`),
+    ],
+  },
   { name: 'talk-none', lines: () => [] },
   { name: 'talk-off', lines: () => deskLines(), mine: false },
 ] as const
@@ -322,7 +337,10 @@ async function looked(
           path: join(shots, `${look.name}-${size.name}-${dark ? 'dark' : 'light'}.png`),
         })
       }
+      await uncut(page, where)
       if (dark) await measured(page, size, where)
+      // Only what is near the screen is on the page, so the rest is scrolled to and asked too.
+      if (look.name === 'talk' || look.name === 'talk-long') await uncutUp(page, where)
     } catch (problem) {
       note('drawn', where, false, problemSaid(problem))
     }
@@ -334,6 +352,19 @@ async function looked(
     noise.slice(0, 3).join('; ') || 'nothing thrown or logged',
   )
   await context.close()
+}
+
+/** The `cut` check on every screenful of the conversation, up to its first line. */
+async function uncutUp(page: Page, where: string): Promise<void> {
+  for (let up = 1; up <= 60; up += 1) {
+    const moved = await page.evaluate(
+      `(() => { const one = document.querySelector('.talk-scroll'); const was = one.scrollTop; one.scrollTop -= one.clientHeight * 0.8; return was - one.scrollTop })()`,
+    )
+    if (Number(moved) < 1) return
+    await page.waitForTimeout(60)
+    await uncut(page, `${where}, ${up} up`)
+  }
+  note('cut', where, false, 'sixty screenfuls up was not the top of it')
 }
 
 /** An answer being written: drawn as it comes, at the foot, the same once over. */
@@ -662,6 +693,7 @@ async function wide(made: Engine, origin: string, state: object): Promise<void> 
   )
   note('always there', 'wide', at === '1500,1920,true', String(at))
   if (shots !== null) await page.screenshot({ path: join(shots, 'talk-column-wide-dark.png') })
+  await uncut(page, 'the column @ wide dark')
   await page.fill('.talk-dock textarea', 'typed in the column')
   await page.keyboard.press('Escape')
   await page.keyboard.press('g')
@@ -697,6 +729,13 @@ async function timed(made: Engine, origin: string, state: object): Promise<void>
     `new Promise((done) => { const one = document.querySelector('.talk-scroll'); const took = []; let was = performance.now(); let n = 0; const go = () => { const now = performance.now(); took.push(now - was); was = now; one.scrollTop -= 60; n += 1; if (n < 90) requestAnimationFrame(go); else done(took.slice(5).sort((a, b) => a - b)) }; requestAnimationFrame(go) })`,
   )) as number[]
   const p95 = frames[Math.floor(frames.length * 0.95)] ?? 0
+  const back = Number(
+    await page.evaluate(
+      `(() => { const one = document.querySelector('.talk-scroll'); return one.scrollHeight - one.scrollTop - one.clientHeight })()`,
+    ),
+  )
+  // Or what was timed was a list that went back to its foot each frame.
+  note('and it was read back', 'phone, 4x slower', back > 3_000, `${back} px from the foot after`)
   note(
     'scrolling',
     'phone, 4x slower',
