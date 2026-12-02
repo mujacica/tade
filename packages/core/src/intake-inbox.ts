@@ -1,8 +1,8 @@
-import { OUTSIDE_IS_MATERIAL } from './compose.ts'
 import type { IntakeMode } from './intake.ts'
 import type { IntakeItem } from './intake-journal.ts'
 import { INTAKE_ATTEMPTS } from './intake-journal.ts'
 import type { TaskState } from './model.ts'
+import { OUTSIDE_IS_MATERIAL } from './outside.ts'
 
 // The inbox: everything that has been handed to this machine, and where each
 // one of them stands.

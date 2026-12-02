@@ -1,7 +1,7 @@
 import { z } from 'zod'
-import { fenceFor, OUTSIDE_IS_MATERIAL } from './compose.ts'
 import { THINKING_LEVELS, type ThinkingLevel } from './config.ts'
 import { DONE_RULES } from './model.ts'
+import { fenceFor, OUTSIDE_IS_MATERIAL } from './outside.ts'
 import { doneFor, type Persona, PersonaDone } from './personas.ts'
 import type { Plan, PlannedAgent } from './plan.ts'
 import { producesProblem } from './produces.ts'

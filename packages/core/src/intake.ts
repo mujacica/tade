@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { fenceFor, OUTSIDE_IS_MATERIAL } from './compose.ts'
+import { fenceFor, OUTSIDE_IS_MATERIAL } from './outside.ts'
 import type { Template } from './templates.ts'
 
 // Work that arrives from outside this machine: a ticket somebody filed, a
