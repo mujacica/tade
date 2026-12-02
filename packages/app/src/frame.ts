@@ -56,6 +56,8 @@ export type { AgentOffers, ThinkerOffers }
  */
 export interface LaneView {
   lines: number
+  /** How tall the lane really is, as its driver says. Absent where nothing has said yet. */
+  rows?: number
   cursor: { back: number; column: number }
   /**
    * Who the wheel over it belongs to, as the driver found the program in it

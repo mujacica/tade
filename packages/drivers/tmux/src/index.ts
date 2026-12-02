@@ -385,13 +385,20 @@ export class TmuxDriver implements WorkspaceDriver {
     const pointing = pointingOf(pane)
     const { x, y, height } = pane
     if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(height) || height <= 0) {
-      return { lines: rows.length, cursor: { back: 0, column: 0 }, scrolling, pointing }
+      return {
+        lines: rows.length,
+        rows: lane.handle.rows,
+        cursor: { back: 0, column: 0 },
+        scrolling,
+        pointing,
+      }
     }
     // Where the visible screen starts in what was captured: everything above
     // it is scrollback, and the cursor's row is counted from there.
     const top = captured - height
     return {
       lines: rows.length,
+      rows: height,
       cursor: { back: rows.length - 1 - (top + y), column: x },
       scrolling,
       pointing,

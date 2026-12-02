@@ -212,6 +212,7 @@ export function testWorkspaceDriver(
       await driver.resize(s.id, 120, 40)
       const handle = await driver.get(s.id)
       expect(handle).toMatchObject({ cols: 120, rows: 40 })
+      await until(async () => (await driver.screen(s.id)).rows === 40)
       expect(await capture(s.id)).toContain('got:keepme')
       await driver.write(s.id, line('after'))
       await waitFor(s.id, 'got:after')

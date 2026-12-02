@@ -126,6 +126,12 @@ export interface LaneScreen {
   /** Lines the screen and everything kept above it hold together: the most `capture` can return. */
   lines: number
   /**
+   * How tall the lane is: the rows its program can still rewrite, which is
+   * what has not scrolled off. Its real height, which another screen on it may
+   * have set (`resize`), never the one this Tade asked for.
+   */
+  rows: number
+  /**
    * Where what you type appears: the column, and how many lines above the last
    * line `capture` returns it sits — 0 on that line. Negative where the cursor
    * is below it, on the empty rows a capture leaves out, which is where a

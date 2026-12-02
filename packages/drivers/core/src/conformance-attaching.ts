@@ -212,6 +212,8 @@ export function testAttaching(at: Attaching): void {
       await at.driver().resize(id, 90, 20)
       await stays(id, '110x31')
       expect(await at.driver().get(id)).toMatchObject({ cols: 110, rows: 31 })
+      // Its real height, which is how far up its program can still rewrite.
+      expect((await at.driver().screen(id)).rows).toBe(31)
     } finally {
       far.term.kill()
     }
