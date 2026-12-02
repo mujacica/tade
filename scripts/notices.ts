@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { type Installed, type Kept, pageOf } from './notices-page.ts'
 import { NOTICES, stampFor } from './notices-stamp.ts'
 
 // Writes THIRD_PARTY_NOTICES.md: every package Tade installs, with its licence
@@ -9,11 +10,11 @@ import { NOTICES, stampFor } from './notices-stamp.ts'
 //
 //   pnpm notices
 //
-// Generated from what is actually installed, so it cannot drift from the
-// lockfile the way a hand-kept list would — and stamped with what it was
-// generated from, so a test can say when somebody changed a dependency and
-// did not run this. `notices-stamp.ts` says what that holds and what it does
-// not.
+// This reads the machine: what pnpm has installed, and the licence texts in it.
+// `notices-page.ts` makes the list, the same one on every machine. The page is
+// stamped with what it was generated from, so a test can say when somebody
+// changed a dependency and did not run this. `notices-stamp.ts` says what that
+// holds and what it does not.
 
 interface Licensed {
   name: string
@@ -41,17 +42,24 @@ function listed(prodOnly: boolean): Licensed[] {
   return Object.values(JSON.parse(out) as Record<string, Licensed[]>).flat()
 }
 
-/** The licence text a package ships, if it ships one. */
+/** The one file most packages ship, and the ones a package under two licences ships. */
+const LICENCE = /^(licen[cs]e|copying)(\.(md|txt|markdown))?$/i
+const EACH = /^([\w]+-)?(licen[cs]e|copying)-[\w.-]+$/i
+
+/** The licence text a package ships, if it ships one: every file, where it ships one for each licence. */
 function licenceText(paths: readonly string[]): string | null {
   for (const dir of paths) {
-    let names: string[]
-    try {
-      names = readdirSync(dir)
-    } catch {
-      continue
-    }
-    const file = names.find((name) => /^(licen[cs]e|copying)(\.(md|txt|markdown))?$/i.test(name))
-    if (file && existsSync(join(dir, file))) return readFileSync(join(dir, file), 'utf8').trim()
+    if (!existsSync(dir)) continue
+    const names = readdirSync(dir).sort()
+    const one = names.find((name) => LICENCE.test(name))
+    const files = one === undefined ? names.filter((name) => EACH.test(name)) : [one]
+    if (files.length === 0) continue
+    return files
+      .map((file) => {
+        const text = readFileSync(join(dir, file), 'utf8').replaceAll('\r\n', '\n').trim()
+        return files.length === 1 ? text : `${file}\n\n${text}`
+      })
+      .join('\n\n')
   }
   return null
 }
@@ -77,16 +85,60 @@ function optionalOf(one: Licensed): string[] {
 // package — so those are counted as running with whatever declares them.
 const prod = listed(true)
 const running = new Set([...prod.map((one) => one.name), ...prod.flatMap(optionalOf)])
-const packages = new Map<string, Licensed & { dev: boolean }>()
+const packages = new Map<string, Licensed>()
 for (const one of listed(false)) {
   const known = packages.get(one.name)
-  if (known) known.versions = [...new Set([...known.versions, ...one.versions])]
-  else packages.set(one.name, { ...one, dev: !running.has(one.name) })
+  if (known) {
+    known.versions = [...new Set([...known.versions, ...one.versions])]
+    known.paths = [...known.paths, ...one.paths]
+  } else packages.set(one.name, { ...one })
 }
 
-const sorted = [...packages.values()].sort((a, b) => a.name.localeCompare(b.name))
-const counts = new Map<string, number>()
-for (const one of sorted) counts.set(one.license, (counts.get(one.license) ?? 0) + 1)
+const installed: Installed[] = [...packages.values()].map((one) => ({
+  name: one.name,
+  versions: one.versions,
+  license: one.license,
+  author: one.author ?? '',
+  homepage: one.homepage ?? '',
+  text: licenceText(one.paths),
+  dev: !running.has(one.name),
+}))
+
+const licence = (file: string) => readFileSync(join(root, 'scripts/licences', file), 'utf8').trim()
+
+/** The texts kept here, because the package a family belongs to does not ship them. */
+const KEPT = new Map<string, Kept>([
+  [
+    '@lydell/node-pty',
+    {
+      text: licence('node-pty-platforms.txt'),
+      from: [
+        '@lydell/node-pty-darwin-arm64@1.2.0-beta.18',
+        '@lydell/node-pty-linux-x64@1.2.0-beta.18',
+      ],
+      why: 'The text @lydell/node-pty ships leaves out people this one names.',
+    },
+  ],
+  [
+    'fsevents',
+    {
+      text: licence('fsevents.txt'),
+      from: ['fsevents@2.3.3'],
+      why: 'It belongs to no other package listed here.',
+      declares: {
+        license: 'MIT',
+        author: '',
+        homepage: 'https://github.com/fsevents/fsevents',
+      },
+    },
+  ],
+])
+
+const page = pageOf({
+  lock: readFileSync(join(root, 'pnpm-lock.yaml'), 'utf8'),
+  installed,
+  kept: KEPT,
+})
 
 /** The typefaces in `packages/web/src/assets/next/fonts`, each with its licence in `scripts/licences`. */
 const TYPE = [
@@ -161,44 +213,18 @@ const lines: string[] = [
   '',
   '## Packages',
   '',
-  `${sorted.length} packages are installed to develop Tade, and every one of them is listed here.`,
-  'What `tade-sh` installs is a subset: the *dev* marker is pnpm’s own production/development',
-  'split, which reads wider than what ships, because a package carrying a conformance suite',
-  'declares `vitest` as a dependency (R4) and its whole tree then counts as production. So this',
-  'credits more than Tade distributes, never less. Their licences:',
-  [...counts.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .map(([license, n]) => `${n} ${license}`)
-    .join(', '),
-  '',
-  '| Package | Version | Licence | Author |',
-  '|---|---|---|---|',
-  ...sorted.map(
-    (one) =>
-      `| ${one.homepage ? `[${one.name}](${one.homepage})` : one.name}${one.dev ? ' *dev*' : ''} | ${one.versions.join(', ')} | ${one.license} | ${(one.author ?? '').replace(/\|/g, '\\|')} |`,
-  ),
+  ...page.table,
   '',
   '## Licence texts',
   '',
-  'As each package ships it.',
+  'As each package ships it, but where it says otherwise.',
   '',
+  ...page.texts,
 ]
 
-for (const one of sorted) {
-  const text = licenceText(one.paths)
-  lines.push(`### ${one.name} ${one.versions.join(', ')}`, '', `Licence: ${one.license}`, '')
-  if (text) lines.push('```', text.replace(/```/g, "'''"), '```', '')
-  else
-    lines.push(
-      'The package ships no licence file; its package.json declares the licence above.',
-      '',
-    )
-}
-
 for (const one of TYPE) {
-  const text = readFileSync(join(root, 'scripts/licences', one.file), 'utf8').trim()
-  lines.push(`### ${one.name}`, '', 'Licence: OFL-1.1', '', '```', text, '```', '')
+  lines.push(`### ${one.name}`, '', 'Licence: OFL-1.1', '', '```', licence(one.file), '```', '')
 }
 
 writeFileSync(join(root, NOTICES), `${lines.join('\n')}\n`)
-console.log(`${NOTICES}: ${sorted.length} packages`)
+console.log(`${NOTICES}: ${page.count} packages`)

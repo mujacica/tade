@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { describe, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
+import { type Installed, type Kept, packagesIn, pageOf } from '../scripts/notices-page.ts'
 import { INPUTS, NOTICES, stampFor, stampIn } from '../scripts/notices-stamp.ts'
 
 // The licence page, held to the dependencies it is about.
@@ -13,11 +14,11 @@ import { INPUTS, NOTICES, stampFor, stampIn } from '../scripts/notices-stamp.ts'
 // no longer has, and is answered the same way: by the thing that fails.
 //
 // What it can hold is in `notices-stamp.ts`, and it is narrower than the
-// pictures' rule next door. The pictures are regenerated and compared byte for
-// byte; these cannot be, because the package list is a reading of what is
-// installed on the machine that read it. So this asks the question that was
-// being got wrong — were the notices made after their inputs last moved? — and
-// says so rather than implying more.
+// pictures' rule next door, which are regenerated and compared byte for byte:
+// making these runs pnpm over the whole install. So this asks the question that
+// was being got wrong — were the notices made after their inputs last moved? —
+// and says so rather than implying more. That the page is the same on every
+// machine is held below, on a Mac install and a Linux install made up.
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 
@@ -37,5 +38,221 @@ describe('the third-party notices', () => {
           'wrong about what Tade ships or about what it runs. Run `pnpm notices` and commit it\n' +
           'with the change that moved them.\n',
       )
+  })
+})
+
+/** A lockfile made up, as pnpm writes one: its own packages first, then the project's. */
+const LOCK = `---
+lockfileVersion: '9.0'
+
+packages:
+
+  '@pnpm/exe.darwin-arm64@12.14.0':
+    resolution: {integrity: sha512-a==}
+    os: [darwin]
+
+snapshots:
+
+  '@pnpm/exe.darwin-arm64@12.14.0': {}
+
+---
+lockfileVersion: '9.0'
+
+packages:
+
+  '@quick/cli-darwin-arm64@1.0.0':
+    resolution: {integrity: sha512-b==}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@quick/cli-linux-x64@1.0.0':
+    resolution: {integrity: sha512-c==}
+    cpu: [x64]
+    os: [linux]
+    libc: [glibc]
+
+  '@quick/cli@1.0.0':
+    resolution: {integrity: sha512-d==}
+    hasBin: true
+
+  macwatch@2.0.0:
+    resolution: {integrity: sha512-e==}
+    os: [darwin]
+
+  plain@1.2.0:
+    resolution: {integrity: sha512-f==}
+
+  plain@1.10.0:
+    resolution: {integrity: sha512-g==}
+
+  term-darwin-arm64@3.0.0:
+    resolution: {integrity: sha512-h==}
+    os: [darwin]
+
+  term-linux-x64@3.0.0:
+    resolution: {integrity: sha512-i==}
+    os: [linux]
+
+  term@3.0.0:
+    resolution: {integrity: sha512-j==}
+
+snapshots:
+
+  '@quick/cli-darwin-arm64@1.0.0':
+    optional: true
+
+  '@quick/cli-linux-x64@1.0.0':
+    optional: true
+
+  '@quick/cli@1.0.0':
+    optionalDependencies:
+      '@quick/cli-darwin-arm64': 1.0.0
+      '@quick/cli-linux-x64': 1.0.0
+
+  macwatch@2.0.0:
+    optional: true
+
+  plain@1.2.0: {}
+
+  plain@1.10.0(peer@1.0.0):
+    optionalDependencies:
+      macwatch: 2.0.0
+
+  term-darwin-arm64@3.0.0:
+    optional: true
+
+  term-linux-x64@3.0.0:
+    optional: true
+
+  term@3.0.0:
+    optionalDependencies:
+      term-darwin-arm64: 3.0.0
+      term-linux-x64: 3.0.0
+`
+
+function has(name: string, version: string, over: Partial<Installed> = {}): Installed {
+  return {
+    name,
+    versions: [version],
+    license: 'MIT',
+    author: 'Somebody',
+    homepage: 'https://example.invalid',
+    text: `The licence of ${name}`,
+    dev: false,
+    ...over,
+  }
+}
+
+const EVERYWHERE = [
+  has('@quick/cli', '1.0.0', { dev: true }),
+  has('plain', '1.2.0', { versions: ['1.2.0', '1.10.0'] }),
+  has('term', '3.0.0'),
+]
+// What a machine’s own packages say of themselves is not what their families’ do.
+const own = (name: string, version: string, text: string | null) =>
+  has(name, version, { author: '', homepage: '', text })
+const MAC = [
+  ...EVERYWHERE,
+  own('@quick/cli-darwin-arm64', '1.0.0', null),
+  own('macwatch', '2.0.0', 'Copyright the watcher'),
+  own('term-darwin-arm64', '3.0.0', 'Copyright three people'),
+]
+const LINUX = [
+  // In another order, too: nothing may hang on the order pnpm lists them in.
+  own('term-linux-x64', '3.0.0', 'Copyright three people'),
+  own('@quick/cli-linux-x64', '1.0.0', 'The licence of @quick/cli'),
+  ...[...EVERYWHERE].reverse().map((one) => ({ ...one, versions: [...one.versions].reverse() })),
+]
+const KEPT = new Map<string, Kept>([
+  ['term', { text: 'Copyright three people', from: ['term-linux-x64@3.0.0'], why: 'Because.' }],
+  [
+    'macwatch',
+    {
+      text: 'Copyright the watcher',
+      from: ['macwatch@2.0.0'],
+      why: 'Because.',
+      declares: { license: 'MIT', author: '', homepage: '' },
+    },
+  ],
+])
+
+const written = (installed: readonly Installed[], kept = KEPT) => {
+  const { table, texts } = pageOf({ lock: LOCK, installed, kept })
+  return [...table, ...texts].join('\n')
+}
+
+/** What is under one heading of the page. */
+const under = (page: string, heading: string) =>
+  page
+    .split(/^### /m)
+    .find((one) => one.startsWith(heading))
+    ?.trim() ?? ''
+
+describe('the page', () => {
+  it('is the same from a Mac install and from a Linux install', () => {
+    expect(written(MAC)).toBe(written(LINUX))
+  })
+
+  it('is the same where a package is for no machine anybody here has', () => {
+    expect(written(EVERYWHERE)).toBe(written(MAC))
+  })
+
+  it('names every package of the lockfile, and counts each once', () => {
+    const page = written(LINUX)
+    const { everywhere, made } = packagesIn(LOCK)
+    for (const key of everywhere) expect(page).toContain(key.slice(0, key.lastIndexOf('@')))
+    for (const one of made) expect(page).toContain(one.name)
+    expect(made).toHaveLength(5)
+    expect(pageOf({ lock: LOCK, installed: LINUX, kept: KEPT }).count).toBe(8)
+    // pnpm's own packages are not the project's.
+    expect(page).not.toContain('@pnpm/exe')
+  })
+
+  it('gives each family a text and says whose it is', () => {
+    const page = written(LINUX)
+    const quick = under(page, '@quick/cli, 2 packages')
+    expect(quick).toContain('those of @quick/cli, the package they belong to')
+    expect(quick).toContain('The licence of @quick/cli')
+    const term = under(page, 'term, 2 packages')
+    expect(term).toContain('kept in Tade, taken from term-linux-x64@3.0.0')
+    expect(term).toContain('Copyright three people')
+    expect(under(page, 'macwatch')).toContain('Copyright the watcher')
+  })
+
+  it('refuses a text on this machine that is not the one it would write', () => {
+    // A family's, left out: its package does not name the same people.
+    expect(() => written(LINUX, new Map([...KEPT].filter(([name]) => name !== 'term')))).toThrow(
+      /term-linux-x64 ships another licence text/,
+    )
+    const gone = LINUX.map((one) => (one.name === 'term-linux-x64' ? { ...one, text: null } : one))
+    expect(() => written(gone)).toThrow(/term-linux-x64 ships no licence text/)
+  })
+
+  it('refuses a licence on this machine that is not the one it would write', () => {
+    const other = MAC.map((one) =>
+      one.name === '@quick/cli-darwin-arm64' ? { ...one, license: 'GPL-3.0' } : one,
+    )
+    expect(() => written(other)).toThrow(/declares GPL-3.0/)
+  })
+
+  it('refuses one that belongs to nothing and is kept nowhere, rather than guessing', () => {
+    const kept = new Map([...KEPT].filter(([name]) => name !== 'macwatch'))
+    // On both: a Mac could read it, and Linux would have left it out.
+    for (const machine of [MAC, LINUX]) {
+      expect(() => written(machine, kept)).toThrow(/macwatch is made for one kind of machine/)
+    }
+  })
+
+  it('refuses an install that is not the lockfile’s', () => {
+    const short = LINUX.filter((one) => one.name !== 'plain')
+    expect(() => written(short)).toThrow(/plain@1\.2\.0.*Run pnpm install/)
+    expect(() => written([...LINUX, has('more', '1.0.0')])).toThrow(/more@1\.0\.0/)
+  })
+
+  it('on the disk names every machine’s package the real lockfile has', () => {
+    const { made } = packagesIn(readFileSync(join(ROOT, 'pnpm-lock.yaml'), 'utf8'))
+    const onDisk = readFileSync(join(ROOT, NOTICES), 'utf8')
+    expect(made.length).toBeGreaterThan(50)
+    expect(made.filter((one) => !onDisk.includes(one.name)).map((one) => one.name)).toEqual([])
   })
 })
