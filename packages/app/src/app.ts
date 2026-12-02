@@ -608,6 +608,7 @@ export class App {
       watch: (device, task) => this.away.watchLane(device, task),
       screen: (task) => this.away.laneScreen(task),
       scrub: (text) => this.away.scrub(text),
+      known: () => this.away.known(),
       keys: () => ({
         bindings: this.wire.opts.config.surfaces.window.keys,
         talk: this.wire.opts.config.surfaces.voice.talk.key,

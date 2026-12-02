@@ -202,6 +202,5 @@
 /* On the other kind of device: a quiet press under everything, centred. */
 .press.pair-other {
   justify-self: center;
-  color: var(--heading);
   font-size: var(--step--1);
 }

@@ -264,10 +264,12 @@ export class Away implements Subject {
    * taken out (`screen.ts`, kept by §10 T1): what a full view is sent of a lane.
    */
   scrub(text: string): string {
-    return withoutCredentials(
-      text,
-      this.lanes.keys(() => knownHere(this.wire, this.config())),
-    )
+    return withoutCredentials(text, this.known())
+  }
+
+  /** The keys that rule knows of, worked out at most once a beat. */
+  known(): readonly string[] {
+    return this.lanes.keys(() => knownHere(this.wire, this.config()))
   }
 
   /** "Nobody is here", for a turn Tade starts, or null where somebody has been (`web-presence.ts`). */

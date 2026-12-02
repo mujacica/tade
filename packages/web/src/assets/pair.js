@@ -196,7 +196,7 @@ export function pairScreen(ctx) {
   into(paired, tick, el('span', { text: 'Paired' }))
 
   // A guess about a device is wrong for somebody: one press says otherwise.
-  const other = el('button', { class: 'press ghost pair-other', attrs: { type: 'button' } })
+  const other = el('button', { class: 'press quietly pair-other', attrs: { type: 'button' } })
   const otherIcon = icon('laptop')
   const otherWord = el('span')
   into(other, otherIcon, otherWord)

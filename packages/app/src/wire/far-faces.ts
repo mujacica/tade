@@ -10,6 +10,7 @@ import {
   farHeart,
   farWhole,
 } from '../far.ts'
+import { FarClean } from '../far-clean.ts'
 import type { Frame } from '../frame.ts'
 import type { AttachedFace, FaceSpec } from '../heart.ts'
 import type { Intent } from '../keymap.ts'
@@ -81,6 +82,8 @@ export interface FarFacesDeps {
   screen(task: string): string | null
   /** A screen's keys and credentials taken out, as the overview's are (`screen.ts`). */
   scrub(text: string): string
+  /** The keys Tade knows of: once they change, what was cleaned before is cleaned again. */
+  known(): readonly string[]
   /** The window's keys as the person set them, for a phone that answers its own. */
   keys(): FarExtras['keys']
   now(): number
@@ -116,12 +119,17 @@ interface Far {
 
 export class FarFaces {
   private readonly deps: FarFacesDeps
+  private readonly clean: FarClean
   private readonly fars = new Map<string, Far>()
   private timer: ReturnType<typeof setTimeout> | null = null
   private madeAt = Number.NEGATIVE_INFINITY
 
   constructor(deps: FarFacesDeps) {
     this.deps = deps
+    this.clean = new FarClean(
+      (text) => deps.scrub(text),
+      () => deps.known(),
+    )
   }
 
   /** How many phones have the full view open. */
@@ -239,6 +247,7 @@ export class FarFaces {
     this.madeAt = this.deps.now()
     const timings = timing()
     const at = timings.start()
+    this.clean.begin()
     const folded = new Map<string, { frame: FarFrame; heart: ReturnType<typeof farHeart> }>()
     for (const [device, far] of this.fars) {
       const state = far.face.state
@@ -304,21 +313,19 @@ export class FarFaces {
       inputs: state.panel ? panelInputsOf(this.deps.subjects(), state.panel) : undefined,
     }))
     // The lane's screen this phone looks at: read for it where the window is
-    // not reading it, and either way with the keys taken out, as every screen
-    // that leaves the machine is — the bottom terminal's too.
+    // not reading it. Everything that crosses has its keys taken out in one
+    // place, on the way (`FarClean`).
     const screen = this.watch(device, state)
-    const scrub = (text: string) => this.deps.scrub(text)
     const watched: Frame = {
       ...frame,
-      ...(screen === null ? { screen: scrub(frame.screen) } : { screen, paneScreen: null }),
-      ...(frame.terminal && {
-        terminal: { ...frame.terminal, screen: scrub(frame.terminal.screen) },
-      }),
+      ...(screen !== null && { screen, paneScreen: null }),
     }
     const keys = this.deps.keys()
     return {
-      frame: { ...farFrame(watched), ...(inputs && { inputs }), ...(keys && { keys }) },
-      heart: farHeart(state),
+      frame: farFrame(
+        this.clean.frame({ ...watched, ...(inputs && { inputs }), ...(keys && { keys }) }),
+      ),
+      heart: this.clean.heart(farHeart(state)),
     }
   }
 

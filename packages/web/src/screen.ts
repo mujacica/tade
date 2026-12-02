@@ -326,15 +326,18 @@ function runs(mask: Uint8Array): number {
   return n
 }
 
-/** One row with every marked run in it replaced by one `…`. */
+/**
+ * One row with every marked run in it replaced by one `…`. A line end in one
+ * stays, with a `…` either side of it, so as many lines come out as went in.
+ */
 function masked(row: string, mask: Uint8Array, offset: number): string {
   let out = ''
   for (let at = 0; at < row.length; at += 1) {
-    if (mask[offset + at] !== 1) {
+    if (mask[offset + at] !== 1 || row[at] === '\n') {
       out += row[at]
       continue
     }
-    if (at === 0 || mask[offset + at - 1] !== 1) out += ELIDED
+    if (at === 0 || mask[offset + at - 1] !== 1 || row[at - 1] === '\n') out += ELIDED
   }
   return out
 }

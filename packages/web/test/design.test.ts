@@ -181,6 +181,26 @@ describe('what can be read, with the arithmetic', () => {
     }
   })
 
+  it('can read the pairing card’s other press, at rest and under the pointer', () => {
+    // It wore a class no sheet has, so it was drawn on the primary's amber with
+    // grey words of its own. It is a quiet press, in its colours.
+    const pair = read('pair.js')
+    expect(pair).toContain("class: 'press quietly pair-other'")
+    const own = /\n\.press\.pair-other \{([^}]*)\}/.exec(AWAY)?.[1] ?? 'color: none'
+    expect(own, 'it sets no colour over them').not.toMatch(/color|background/)
+    const rule = (selector: string) =>
+      new RegExp(`\\n\\.press\\.quietly${selector} \\{([^}]*)\\}`).exec(AWAY)?.[1] ?? ''
+    const set = (from: string, name: string) =>
+      new RegExp(`(?:^|\\s)${name}:\\s*var\\((--[\\w-]+)\\)`).exec(from)?.[1] ?? 'none'
+    const words = set(rule(''), 'color')
+    for (const ground of [
+      set(rule(''), 'background'),
+      set(rule(':hover:not\\(:disabled\\)'), 'background'),
+    ]) {
+      expect(contrast(hex(words), hex(ground)), `${words} on ${ground}`).toBeGreaterThanOrEqual(7)
+    }
+  })
+
   it('holds the one colour that only passes AA to a size where it does', () => {
     // `--quiet` is 5.62:1: AA for normal text and **not** AAA. So it is used at
     // 16px and above, only for figures and hints, and never as the only
