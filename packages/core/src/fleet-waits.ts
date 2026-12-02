@@ -1,5 +1,5 @@
 import type { EventType, TadeEvent } from './events.ts'
-import { linesOf } from './lines-index.ts'
+import { foldOf, linesOf } from './lines-index.ts'
 import { DOCUMENT_EVENTS } from './produces.ts'
 
 // Queued work waiting on work on another of the person's machines: the rules,
@@ -264,8 +264,7 @@ export function followWait(
     let finished = false
     let removed = false
     let known = false
-    for (const line of machine.lines) {
-      if (line.task !== at.task) continue
+    for (const line of linesOf(machine.lines, at.task)) {
       if (line.type === 'task_created' || line.type === 'task_taken') known = true
       else if (line.type === 'task_done') finished = true
       else if (line.type === 'task_removed') removed = true
@@ -408,8 +407,7 @@ function waitedOn(after: unknown): string[] {
  */
 export function waitsThere(machine: FleetMachine, task: string): string[] {
   let waits: string[] = []
-  for (const line of machine.lines) {
-    if (line.task !== task) continue
+  for (const line of linesOf(machine.lines, task)) {
     if (line.type === 'task_created' || line.type === 'task_taken') {
       waits = waitedOn(line.detail.after)
     } else if (line.type === 'queue_changed' && line.detail.change === 'after') {
@@ -515,6 +513,38 @@ function undecided(one: StandsThere): boolean {
 }
 
 /**
+ * How one machine's queued work stands by its lines, kept with them and added
+ * to as they grow: every look at the queue asks, and went through every line
+ * kept of that machine to answer.
+ */
+const standsIn = foldOf(
+  () => new Map<string, StandsThere>(),
+  (queued, line) => {
+    const task = line.task
+    if (typeof task !== 'string') return
+    if (line.type === 'task_created' && Array.isArray(line.detail.after)) {
+      const proposed = line.detail.proposed === true
+      queued.set(task, { parkedBy: null, proposed, taken: false })
+    } else if (line.type === 'state_change') {
+      const one = queued.get(task)
+      if (one === undefined) return
+      if (line.detail.state === 'parked') one.parkedBy = String(line.detail.by ?? '')
+      else if (line.detail.state === 'resumed') {
+        one.parkedBy = null
+        one.taken = true
+      }
+    } else if (
+      line.type === 'queue_started' ||
+      line.type === 'task_done' ||
+      line.type === 'task_removed' ||
+      line.type === 'task_moved'
+    ) {
+      queued.delete(task)
+    }
+  },
+)
+
+/**
  * Every other machine's queued work: made with a `start` (`task_created`
  * carries its `after`, empty or not, only then — a take writes one too), and
  * not yet started, finished, removed or moved away, nor waiting for somebody
@@ -530,32 +560,8 @@ export function queuedThere(
 ): QueuedThere[] {
   const out: QueuedThere[] = []
   for (const machine of fleet?.machines ?? []) {
-    const queued = new Map<string, StandsThere>()
-    for (const line of machine.lines) {
-      const task = line.task
-      if (typeof task !== 'string') continue
-      if (line.type === 'task_created' && Array.isArray(line.detail.after)) {
-        const proposed = line.detail.proposed === true
-        queued.set(task, { parkedBy: null, proposed, taken: false })
-      } else if (line.type === 'state_change') {
-        const one = queued.get(task)
-        if (one === undefined) continue
-        if (line.detail.state === 'parked') one.parkedBy = String(line.detail.by ?? '')
-        else if (line.detail.state === 'resumed') {
-          one.parkedBy = null
-          one.taken = true
-        }
-      } else if (
-        line.type === 'queue_started' ||
-        line.type === 'task_done' ||
-        line.type === 'task_removed' ||
-        line.type === 'task_moved'
-      ) {
-        queued.delete(task)
-      }
-    }
     const days = machine.heardAt === null ? null : Math.floor((now - machine.heardAt) / DAY_MS)
-    for (const [task, stands] of queued) {
+    for (const [task, stands] of standsIn(machine.lines)) {
       if (undecided(stands)) continue
       const parked = stands.parkedBy !== null
       out.push({

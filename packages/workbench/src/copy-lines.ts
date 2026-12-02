@@ -31,13 +31,20 @@ export interface CopyHeldLines {
   machine: string
   /** What that machine calls itself. */
   name: string
-  /** Oldest first. The same list until a line it keeps is added. */
+  /**
+   * Oldest first. The same list for as long as it is the same copy, with each
+   * line that arrives added at its end — so what is folded over it is folded
+   * over the new ones alone (`@tade/core`'s `lines-index.ts`), where a list
+   * made again for each new line was read whole for each. Another list where
+   * the copy was rewritten, is of another life or is called something else.
+   */
   events: readonly FleetEvent[]
   /** When its newest line of any kind was written, by its own clock; null for none. */
   lastAt: number | null
 }
 
 interface Held extends CopyHeldLines {
+  events: FleetEvent[]
   stamp: string
   epoch: string
   /** Where the last whole line read ended, and the bytes before it (`tailOf`). */
@@ -138,8 +145,11 @@ export class CopyLines {
         const event = parsed(line)
         if (event !== null) fresh.push({ ...event, machine: meta.name })
       })
-      const events =
-        was === undefined ? fresh : fresh.length > 0 ? was.events.concat(fresh) : was.events
+      const tail = await tailOf(handle, at)
+      // Added to only now, with nothing left that can fail: a read that threw
+      // part way is made again, and would add the same lines a second time.
+      const events = was?.events ?? []
+      for (const event of fresh) events.push(event)
       const now: Held = {
         machine: meta.machine,
         name: meta.name,
@@ -148,7 +158,7 @@ export class CopyLines {
         events,
         lastAt,
         at,
-        tail: await tailOf(handle, at),
+        tail,
       }
       this.held.set(meta.machine, now)
       return now

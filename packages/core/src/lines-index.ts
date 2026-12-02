@@ -69,6 +69,39 @@ function indexed(events: readonly TadeEvent[]): Index {
   return index
 }
 
+/**
+ * A fold over a journal array, kept with it as the index above is: the first
+ * ask reads every line, and every later one only the lines added since. Begun
+ * again wherever the index would be. What it answers is the fold's own state,
+ * which goes on being added to — read it, never change it or keep it.
+ */
+export function foldOf<S>(
+  begin: () => S,
+  step: (state: S, line: TadeEvent) => void,
+): (events: readonly TadeEvent[]) => S {
+  const folds = new WeakMap<
+    readonly TadeEvent[],
+    { length: number; last: TadeEvent | undefined; state: S }
+  >()
+  return (events) => {
+    let fold = folds.get(events)
+    const kept =
+      fold !== undefined &&
+      events.length >= fold.length &&
+      (fold.length === 0 || events[fold.length - 1] === fold.last)
+    if (!fold || !kept) {
+      fold = { length: 0, last: undefined, state: begin() }
+      folds.set(events, fold)
+    }
+    for (let i = fold.length; i < events.length; i++) step(fold.state, events[i] as TadeEvent)
+    if (events.length > fold.length) {
+      fold.length = events.length
+      fold.last = events[events.length - 1]
+    }
+    return fold.state
+  }
+}
+
 /** Every line of `events` about `task`, in the journal's order. */
 export function linesOf(events: readonly TadeEvent[], task: string): readonly TadeEvent[] {
   return indexed(events).byTask.get(task) ?? NONE

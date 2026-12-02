@@ -28,8 +28,11 @@ type Stamp = string
 interface Read {
   stamp: Stamp
   machine: FleetMachine
-  /** Every line the shared reader held then: the same list where none it keeps came since. */
+  /** The list the shared reader holds of it, and how many of its lines `lines` was made from. */
   of: readonly FleetEvent[]
+  upTo: number
+  /** `machine.lines`, as what is added to while `of` is the same list. */
+  lines: FleetEvent[]
 }
 
 const READS: ReadonlySet<string> = new Set(FLEET_WAIT_READS)
@@ -78,8 +81,13 @@ export class FleetWaits {
     }
     const held = await copyLines(this.home).one(meta)
     const of = held?.events ?? []
-    const lines =
-      was && was.of === of ? was.machine.lines : of.filter((one) => READS.has(typeNow(one.type)))
+    // The same list as it grows, so the rules read what is new of it and no more.
+    const same = was?.of === of ? was : null
+    const lines = same?.lines ?? []
+    for (let i = same?.upTo ?? 0; i < of.length; i++) {
+      const one = of[i] as FleetEvent
+      if (READS.has(typeNow(one.type))) lines.push(one)
+    }
     // Heard: the last exchange with it, or the newest line of its own that
     // reached here — relayed through a third machine, a line is all there is.
     const heard = Math.max(held?.lastAt ?? 0, sync?.state.at ?? 0)
@@ -90,7 +98,7 @@ export class FleetWaits {
       heardAt: heard > 0 ? heard : null,
       lines,
     }
-    this.kept.set(id, { stamp, machine, of })
+    this.kept.set(id, { stamp, machine, of, upTo: of.length, lines })
     return machine
   }
 }

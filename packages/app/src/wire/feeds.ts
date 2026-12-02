@@ -81,10 +81,11 @@ export interface FleetFeedsDeps {
   notes: () => readonly string[]
   /** Paths the loaded extensions declared as keys. */
   secrets: () => ReadonlySet<string>
-  /** Every line of some kinds in this machine's journal, oldest first. */
+  /** Every line of some kinds in this machine's journal, oldest first: all, or those numbered past `since`. */
   lines: (
     types: ('config_changed' | 'settings_conflict' | 'remote_synced')[],
-  ) => Promise<readonly CarryLine[]>
+    since?: number,
+  ) => Promise<readonly (CarryLine & { seq: number })[]>
   log: (line: {
     type: 'feed_forked' | 'remote_synced'
     detail: Record<string, string | number>
@@ -114,7 +115,11 @@ export class FleetFeeds {
   private readonly stood = new Map<string, FleetSync>()
   /** The word last written down per machine id, so a line goes only on a change. */
   private readonly words = new Map<string, string>()
-  private wordsRead: Promise<void> | null = null
+  private wordsRead = false
+  /** Settings both machines changed apart since the two were last in step, by the other's name. */
+  private readonly conflicts = new Map<string, number>()
+  /** The newest line of this machine's own journal those two were read up to. */
+  private readTo = 0
   /** Forks already said, so each is said once. */
   private readonly told = new Set<string>()
   /** This machine's own journal's length, as the last share saw it. */
@@ -304,8 +309,8 @@ export class FleetFeeds {
       gave?: number
     },
   ): Promise<SyncState> {
-    const lines = await this.deps.lines(['settings_conflict', 'remote_synced'])
-    const conflicts = conflictsSince(lines, how.name)
+    await this.readStood()
+    const conflicts = this.conflicts.get(how.name) ?? 0
     const state = syncStateOf(here, there, { forks: how.forks, conflicts, at: this.deps.now() })
     const said = syncSaid(state)
     this.stood.set(peer.id, { name: how.name, id: peer.id, way: how.way, state, said })
@@ -327,7 +332,6 @@ export class FleetFeeds {
           `Where this machine and ${how.name} stand could not be kept for \`tade machines\`: ${why(err)}`,
         ),
       )
-    await this.readWords(lines)
     if (this.words.get(peer.id) !== state.word || how.forks > 0) {
       this.words.set(peer.id, state.word)
       await this.deps
@@ -357,18 +361,26 @@ export class FleetFeeds {
     return state
   }
 
-  /** The word each machine was last written down as, read from the journal once a window. */
-  private readWords(lines: readonly CarryLine[]): Promise<void> {
-    if (this.wordsRead === null) {
-      for (const line of lines) {
-        if (line.type !== 'remote_synced') continue
-        const id = line.detail?.id
-        const word = line.detail?.word
-        if (typeof id === 'string' && typeof word === 'string') this.words.set(id, word)
-      }
-      this.wordsRead = Promise.resolve()
+  /**
+   * What this machine's journal says of where it stood with each other one,
+   * read once a window and then only the lines written since: an exchange
+   * every quarter of a minute read every one ever written.
+   */
+  private async readStood(): Promise<void> {
+    const lines = await this.deps.lines(['settings_conflict', 'remote_synced'], this.readTo)
+    const first = !this.wordsRead
+    this.wordsRead = true
+    for (const line of lines) {
+      // Two exchanges at once may both have been handed it.
+      if (line.seq <= this.readTo) continue
+      this.readTo = line.seq
+      countConflict(this.conflicts, line)
+      // The words only at the start: after it, each is what this window wrote last.
+      if (!first || line.type !== 'remote_synced') continue
+      const id = line.detail?.id
+      const word = line.detail?.word
+      if (typeof id === 'string' && typeof word === 'string') this.words.set(id, word)
     }
-    return this.wordsRead
   }
 
   /** A fork found here, written down and said once. */
@@ -415,15 +427,21 @@ export function forkSays(fork: Forked): string {
     : `${fork.name}'s journal and the copy here disagree: the copy is kept at ${fork.kept}, and ${fork.name}'s own is taken from the start.`
 }
 
-/** Settings both machines changed apart, settled since the two were last in step. */
-export function conflictsSince(lines: readonly CarryLine[], name: string): number {
-  let n = 0
-  for (const line of lines) {
-    if (line.detail?.with !== name) continue
-    if (line.type === 'remote_synced' && line.detail.word === 'in step') n = 0
-    else if (line.type === 'settings_conflict') n++
-  }
-  return n
+/**
+ * One line more into the settings each machine and this one changed apart,
+ * settled since the two were last in step.
+ *
+ * It is why an exchange that moved nothing still writes the word when it
+ * changed: `in step` written down is what starts this count again, here and in
+ * the window opened next, and it is written only after another word was.
+ * Leaving out `ahead` and `behind` would leave out the `in step` after them,
+ * and a conflict long settled would go on being counted.
+ */
+function countConflict(counts: Map<string, number>, line: CarryLine): void {
+  const name = line.detail?.with
+  if (typeof name !== 'string') return
+  if (line.type === 'remote_synced' && line.detail?.word === 'in step') counts.delete(name)
+  else if (line.type === 'settings_conflict') counts.set(name, (counts.get(name) ?? 0) + 1)
 }
 
 /** What lines left unshared come to, in words: null for none. */
@@ -455,7 +473,7 @@ export function fleetFeedsFor(wire: Wiring, say: (said: string) => void): FleetF
     name: () => machineLabel(),
     notes: () => wire.opts.client.memory.shared().map((one) => one.digest),
     secrets: () => new Set((wire.opts.extensions?.secrets() ?? []).map((one) => one.path)),
-    lines: (types) => wire.opts.client.events({ types }),
+    lines: (types, since) => wire.opts.client.events({ types, since }),
     log: async (line) => {
       await wire.opts.client.log.append(line)
     },
