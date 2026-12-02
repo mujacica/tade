@@ -913,7 +913,7 @@ describe('the window, and the work waiting in it', () => {
     )
   })
 
-  it('draws another machine’s queued work in its project’s queue, waiting for that machine', async () => {
+  it('draws another machine’s queued work under that machine’s own heading, folded, and counts none of it as this one’s', async () => {
     // The copy of a laptop's journal this home keeps: one piece queued there,
     // and one that was queued and has started since.
     const dir = join(home, 'machines', '44444444-4444-4444-8444-444444444444')
@@ -946,14 +946,25 @@ describe('the window, and the work waiting in it', () => {
         line(3, 'queue_started', 'app/begun', {}),
       ].join('\n')}\n`,
     )
+    // Room for what the heading opens to, and for the whole of what it says.
+    terminal.resize(140, 40)
     await start()
-    await until(
-      'the laptop’s queued work in the side',
-      () => screenOf(terminal.written).some((row) => row.includes('◌ laptop:schema')),
-      SPAWNING_MS,
+    const side = () => screenOf(terminal.written)
+    const heading = (mark: string) => side().findIndex((row) => row.includes(`${mark} on laptop`))
+    await until('the laptop’s own heading in the side', () => heading('▸') >= 0, SPAWNING_MS)
+    // Folded, with how many on it: none of them drawn, and none counted as this machine's.
+    expect(side()[heading('▸')]).toMatch(/▸ on laptop +\(?1\)?/)
+    expect(side().some((row) => row.includes('◌ schema'))).toBe(false)
+    const queue = side().find((row) => row.includes('SMART QUEUE')) ?? ''
+    expect(queue.slice(queue.indexOf('SMART QUEUE'), 30)).not.toMatch(/\d/)
+    // Pressed, it opens: the work queued there and what it waits for, and not what has started.
+    const at = find('on laptop')
+    click(at.col, at.row)
+    await until('what is queued on the laptop', () =>
+      side().some((row) => row.includes('◌ schema')),
     )
-    const rows = screenOf(terminal.written)
-    expect(rows.some((row) => row.includes('waits for laptop'))).toBe(true)
-    expect(rows.some((row) => row.includes('laptop:begun'))).toBe(false)
+    const row = side().findIndex((one) => one.includes('◌ schema'))
+    expect(side()[row + 1]).toContain('waiting for room')
+    expect(side().some((one) => one.includes('begun'))).toBe(false)
   })
 })

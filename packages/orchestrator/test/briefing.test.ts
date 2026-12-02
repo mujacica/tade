@@ -484,9 +484,9 @@ describe('what it opens knowing about the other machines', () => {
       fleet: [{ name: 'vps', events: [...queued, event('queue_started', 'api/q0', {}, 10)] }],
     }) as string
     expect(said).toContain(
-      'Queued on vps (last heard ~10m ago, by its own clock; only vps starts it):',
+      'Queued or parked on vps, and not on this machine (last heard ~10m ago, by its own clock; only vps starts it):',
     )
-    expect(said).toContain('- vps:api/q1')
+    expect(said).toContain('- vps:api/q1: waiting for room')
     expect(said).not.toContain('- vps:api/q0')
     expect(said).toContain('- 1 more on vps not listed')
   })
