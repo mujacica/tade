@@ -288,6 +288,12 @@ export const UNSEEN: Record<string, string> = {
   // Started for real by `cleaning.test.ts`, which holds what it says back to
   // `cleanText` run in place; its three lines are that call.
   'packages/web/src/cleaning-thread.ts': 'the thread a long answer is cleaned on',
+  // Started for real by `cli/test/record-search.test.ts`, which searches a record
+  // on disk through it; what it answers with is `record-serve.ts`, in `app`.
+  'packages/cli/src/record-thread.ts': "the thread the orchestrator's record is searched on",
+  // Started for real by `cli/test/agents-work.test.ts`, which reads and follows
+  // records on disk through it; what it answers with is `work-serve.ts`, in `app`.
+  'packages/cli/src/work-thread.ts': "the thread agents' own records are read on",
 }
 
 /**
