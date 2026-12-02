@@ -192,7 +192,8 @@ describe('closing a project', () => {
     const root = projectsIn(one).app?.root
     expect(root).toBeDefined()
     const row = projectRow(one)
-    expect(row).toMatchObject({ open: true, can: [{ verb: 'close', how: 'now' }] })
+    expect(row.open).toBe(true)
+    expect(row.can).toContainEqual({ verb: 'close', how: 'now' })
 
     const closed = await act(one.port, 'close', {
       project: 'app',
@@ -226,7 +227,7 @@ describe('closing a project', () => {
     await one.refresh()
     const shut = projectRow(one)
     expect(shut).toMatchObject({ open: false, can: [] })
-    expect(shut.cannot.map((each) => each.verb)).toEqual(['close'])
+    expect(shut.cannot.map((each) => each.verb)).toEqual(['close', 'add', 'queues', 'clock'])
     expect(projectionOf(one).tasks.filter((task) => task.project === 'app')).toEqual([])
   })
 

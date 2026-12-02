@@ -94,9 +94,20 @@ export function agentLaneOf(task: {
  * scope and the setting are asked at the act.
  */
 export function projectAble(open: boolean): { can: Can[]; cannot: Cannot[] } {
+  // Its queue and its schedules are there whenever the project is: which of
+  // them a press finds is asked at the act (`web-queue.ts`).
   return open
-    ? { can: [{ verb: 'close', how: 'now' }], cannot: [] }
-    : { can: [], cannot: [{ verb: 'close', why: 'it is already closed' }] }
+    ? {
+        can: ['close', 'add', 'queues', 'clock'].map((verb) => ({ verb, how: 'now' })),
+        cannot: [],
+      }
+    : {
+        can: [],
+        cannot: [
+          { verb: 'close', why: 'it is already closed' },
+          ...['add', 'queues', 'clock'].map((verb) => ({ verb, why: 'the project is closed' })),
+        ],
+      }
 }
 
 /**

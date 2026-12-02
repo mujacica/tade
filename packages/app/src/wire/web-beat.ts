@@ -24,6 +24,7 @@ import { type Offer, offer, type WorkerCapabilities } from '@tade/harnesses-core
 import {
   type CheckTreeIn,
   commandOut,
+  type DeskIn,
   type DoingIn,
   type IntakeIn,
   type SnapshotInput,
@@ -48,6 +49,7 @@ import type { Transcript } from '../transcript.ts'
 import type { Wiring } from './context.ts'
 import { heldFindings } from './findings.ts'
 import type { CheckRecords } from './web-checks.ts'
+import { type DeskRead, desksHeld } from './web-desk.ts'
 import { knownHere } from './web-lanes.ts'
 
 // What the window hands the away view on a beat, and what it reads to build it.
@@ -237,6 +239,7 @@ export function partsFrom(
         wire.opts.extensions?.watches() ?? [],
         (schedule) => live.watchedOf(schedule).looks[0]?.on ?? null,
       ),
+      desks: desksHeld(wire, live, world),
     },
     world,
     (task) => steeringFor(wire.opts.client, task),
@@ -433,6 +436,7 @@ export function beatParts(
     checks: live.checks,
     findings: live.findings ? live.findings.map(findingIn) : null,
     watching: live.watching ?? new Map(),
+    desks: live.desks ?? new Map(),
   }
 }
 
@@ -443,7 +447,7 @@ export function beatParts(
  * leaves the machine can be read against a list of nine accessors instead of
  * against a thousand-line class — and so a tenth cannot arrive by accident.
  */
-export interface Held {
+export interface Held extends DeskRead {
   /** Every line that wrote where a project lives, from the whole journal. */
   rootLines: readonly TadeEvent[]
   /** Every line that overruled the checks, from the whole journal (`overrideLine`). */
@@ -452,9 +456,7 @@ export interface Held {
   pending: readonly { requestId: string; task: string; tool: string; summary: string; at: number }[]
   world: Workspace | null
   seenActions(task: string): ActionsView | null
-  spendToday(): { byTask: Record<string, Spend> } | null
   queued: readonly Queued[]
-  queueFacts(): QueueFacts
   notes(project: string | null): readonly NoteShown[]
   tasks: readonly { task: string; waiting?: boolean }[]
   /** What each watch did: whose newest look left it to another machine (`watchingIn`). */
@@ -508,6 +510,8 @@ export interface Beatable {
   findings?: readonly JudgeFinding[] | null
   /** The outside watches this machine looks with, by project (`watchingIn`); none where unsaid. */
   watching?: ReadonlyMap<string, readonly string[]>
+  /** What the Desk draws of each project past its tasks (`desksHeld`). */
+  desks?: ReadonlyMap<string, DeskIn>
 }
 
 /**

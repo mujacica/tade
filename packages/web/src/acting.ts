@@ -17,12 +17,15 @@ import type { Scope } from './surface.ts'
 // diff as the argument for them. The `never remote` lines are
 // kept by this file having no shape they could arrive in:
 //
-// - no opening instruction, which is the one thing that turns text into
-//   execution. `steer` is a message into a conversation that is **already**
-//   running and the window refuses it where no agent is, and `start` is the
-//   window's own Start agent — it says **nothing** to it, so what an agent started from
-//   away works on is what its task already said at the machine, and no field
-//   here could carry anything else;
+// - no opening instruction to an agent that starts *now*: `steer` is a message
+//   into a conversation that is **already** running and the window refuses it
+//   where no agent is, and `start` is the window's own Start agent — it says
+//   **nothing** to it. The one verb that carries what an agent will be asked is
+//   `add`, and it starts nothing: it makes **queued work** in the person's own
+//   words, as work planned at the machine is made, and the queue's own rule
+//   decides whether and when an agent begins it — behind a pause, a full
+//   project and every hold. Every paired device is the person's own, and one
+//   could already ask Tade for the same work or hand it over (`taken.ts`);
 // - no file path: every verb names a **task id** or a project's name, and the
 //   window works out where that task's own files are, so there is no path on
 //   the wire to contain, no `..` to refuse and no symlink to resolve;
@@ -110,6 +113,20 @@ export interface SteerCall extends Target {
   said: string
 }
 
+/**
+ * Where one piece of queued work goes in its project's queue.
+ *
+ * **Never a list.** It names the piece, the place it was seen at and the one it
+ * goes before; the order itself is computed at the machine out of the queue as
+ * it stands. `from` is what makes a replay safe: moved, it is not there any
+ * more, and neither is it once anything before it has started or been moved.
+ */
+export interface PlaceCall extends Target {
+  from: number
+  /** The piece it goes before, in the same project, or `''` for the end. */
+  before: string
+}
+
 /** One choice about queued work: the queue's own words, for one task. */
 export interface QueueCall extends Target {
   change: QueueAsk
@@ -126,12 +143,10 @@ export interface QueueCall extends Target {
  * task ids in a body is the one shape that could reorder work in a project
  * this device may not see.
  *
- * What is **not** here: pausing or resuming a whole project. Those name no
- * task, and every verb is a target plus the state it expects — a
- * project-wide hold has no entity revision to echo back, so a replay of one
- * could not be told from a fresh ask. `projectRev` is a project's revision for
- * whether it is open at all and says nothing about its queue, so it is not
- * that one. Outstanding, not decided against.
+ * Pausing or resuming a whole project's queue is a verb of its own (`queues`),
+ * because it names no task: what it echoes is the queue's own revision
+ * (`queueRev`), which counts every time the whole of it was paused or resumed —
+ * so a replay of one is told from a fresh ask, as `projectRev` tells a close.
  */
 export const QUEUE_ASKS = ['pause', 'resume', 'start', 'wait', 'first', 'drop'] as const
 export type QueueAsk = (typeof QUEUE_ASKS)[number]
@@ -239,6 +254,35 @@ export interface CloseProjectCall extends ProjectTarget {
 }
 
 /**
+ * Put work in a project's queue, in the person's own words.
+ *
+ * What it assumes is that the project is still the one on the screen (`was`,
+ * `projectRev`), and that this press has not made work already: `asked` is the
+ * press's own key, written on the task's line in the journal, so the same press
+ * sent again after its receipt is gone finds its work made and makes no second.
+ */
+export interface AddCall extends ProjectTarget {
+  /** Verbatim and bounded: what the agent is asked, and the task's own words. */
+  words: string
+  asked: string
+}
+
+/**
+ * Pause a project's whole queue, or run it again: nothing new starts by itself,
+ * and whoever is working keeps working. `was` is the queue's own revision.
+ */
+export interface QueuesCall extends ProjectTarget {
+  change: 'pause' | 'resume'
+}
+
+/** Pause one schedule or watch, or turn it back on. `was` is its own revision. */
+export interface ClockCall extends ProjectTarget {
+  /** The schedule, by the id its row carries. */
+  clock: string
+  change: 'pause' | 'resume'
+}
+
+/**
  * Where one task's agent stands, as its lane says.
  *
  * `stopped` is a lane the registry kept with its spec — closed on purpose,
@@ -336,6 +380,10 @@ export interface WebActing {
   rename(call: RenameAgentCall, from: From): Promise<Outcome>
   model(call: ModelAgentCall, from: From): Promise<Outcome>
   account(call: AccountAgentCall, from: From): Promise<Outcome>
+  place(call: PlaceCall, from: From): Promise<Outcome>
+  add(call: AddCall, from: From): Promise<Outcome>
+  queues(call: QueuesCall, from: From): Promise<Outcome>
+  clock(call: ClockCall, from: From): Promise<Outcome>
 }
 
 /** That the thing moved on since the caller looked. Thrown by a verb. */
@@ -463,6 +511,8 @@ export const BOUNDS = {
   summary: 500,
   /** What an agent is called. A name, not a description. */
   title: 200,
+  /** Work put in a queue: a brief, as long as one handed over may be (`TAKE_WORDS_MOST`). */
+  words: 8_000,
 } as const
 
 /**

@@ -33,6 +33,7 @@ import type { ActionsView } from '../../src/frame.ts'
 import type { Live } from '../../src/live.ts'
 import { type AppState, initialState, withTasks } from '../../src/model.ts'
 import { awayPanel } from '../../src/panels/away/state.ts'
+import { NEVER_RAN } from '../../src/schedule-fold.ts'
 import type { Transcript } from '../../src/transcript.ts'
 import type { Wiring } from '../../src/wire/context.ts'
 import { Earlier } from '../../src/wire/earlier.ts'
@@ -319,6 +320,9 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
       return Object.hasOwn(held.projects, 'app') ? world : { ...world, projects: [] }
     },
     seenActions: (task: string) => looked.get(task) ?? null,
+    // No schedule here has come due yet, which is what `Live` answers for one.
+    runsOf: () => NEVER_RAN,
+    watchedOf: () => ({ since: null, seen: new Set<string>(), looks: [], findings: [] }),
     spendToday: () => ({ byTask: {} }),
     // The usage lines, folded, as the scorecards read each task's cost from them.
     spending: { size: 0, events: [] },

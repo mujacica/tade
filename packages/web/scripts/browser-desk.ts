@@ -84,6 +84,10 @@ const acting: WebActing = {
   rename: (call) => did('rename', call),
   model: (call) => did('model', call),
   account: (call) => did('account', call),
+  place: (call) => did('place', call),
+  add: (call) => did('add', call),
+  queues: (call) => did('queues', call),
+  clock: (call) => did('clock', call),
 }
 
 // The browser's own shapes, as far as this uses them.

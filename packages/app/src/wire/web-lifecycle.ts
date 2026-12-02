@@ -221,7 +221,7 @@ function closedSaid(working: number): string {
  * A project the projection does not have is a `404`: outside this device's
  * reach, or gone from the journal and the config both.
  */
-async function onProject<T>(
+export async function onProject<T>(
   deps: ActingDeps,
   call: { project: string; was: string },
   work: (facts: ProjectFacts) => Promise<T>,

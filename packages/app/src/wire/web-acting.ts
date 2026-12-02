@@ -20,6 +20,7 @@ import { type IntakeDoors, NoTaskFile, NotYours, ParkMovedOn } from '@tade/workb
 import type { Steering } from '../away.ts'
 import type { AgentActing } from './web-agent.ts'
 import type { LifecycleActing, LifecycleDeps } from './web-lifecycle.ts'
+import type { QueueActing } from './web-queue.ts'
 
 // The window's end of acting: what a verb actually does.
 //
@@ -147,7 +148,7 @@ export interface ActingDoors extends IntakeDoors {
  */
 export function webActing(
   deps: ActingDeps,
-): Omit<WebActing, keyof LifecycleActing | keyof AgentActing> {
+): Omit<WebActing, keyof LifecycleActing | keyof AgentActing | keyof QueueActing> {
   return {
     // Read out of the live config at every act. **This is the half of the
     // setting that can only ever take authority away**, which is why it is a

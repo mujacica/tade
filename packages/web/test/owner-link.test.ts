@@ -45,6 +45,10 @@ const BODIES: Readonly<Record<string, Record<string, unknown>>> = {
   rename: { title: 'the migration agent' },
   model: { model: 'anthropic/claude-opus-5' },
   account: { account: 'work' },
+  place: { from: 0, before: '' },
+  add: { words: 'write the migration notes' },
+  queues: { change: 'pause' },
+  clock: { clock: 'nightly', change: 'pause' },
 }
 
 function bodyOf(verb: string, n: number): Record<string, unknown> {

@@ -100,7 +100,12 @@ describe('the projects that may be opened again', () => {
         // A closed project is looked at by no watch here.
         watching: [],
         can: [],
-        cannot: [{ verb: 'close', why: 'it is already closed' }],
+        cannot: [
+          { verb: 'close', why: 'it is already closed' },
+          { verb: 'add', why: 'the project is closed' },
+          { verb: 'queues', why: 'the project is closed' },
+          { verb: 'clock', why: 'the project is closed' },
+        ],
       },
     ])
     expect(JSON.stringify(rows)).not.toContain('~/src/app')
@@ -108,11 +113,11 @@ describe('the projects that may be opened again', () => {
     expect(closedIn(lines, new Set(['app']))).toEqual([])
   })
 
-  it('says on every project whether it may be closed, with the reason where not', () => {
+  it('says on every project what may be asked of it, each verb once, with the reason where not', () => {
     for (const open of [true, false]) {
       const made = projectAble(open)
       const named = [...made.can, ...made.cannot].map((one) => one.verb).sort()
-      expect(named).toEqual(['close'])
+      expect(named).toEqual(['add', 'clock', 'close', 'queues'])
       for (const one of made.cannot) expect(one.why.length).toBeGreaterThan(5)
     }
   })

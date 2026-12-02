@@ -27,7 +27,7 @@
 import { troubleOf } from './trouble.js'
 
 /** The verbs a task's page draws a control for, in the order they are drawn. */
-export const SHOWN = ['answer', 'steer', 'queue', 'done', 'park', 'stop']
+export const SHOWN = ['answer', 'steer', 'queue', 'place', 'done', 'park', 'stop']
 
 /**
  * The verbs an agent's menu carries (`agent-menu.js`) rather than a block of
@@ -37,11 +37,11 @@ export const SHOWN = ['answer', 'steer', 'queue', 'done', 'park', 'stop']
 export const MENU_SHOWN = ['start', 'remove', 'rename', 'model', 'account']
 
 /**
- * The verb a project's page draws a control for: the one about the whole of
+ * The verbs a project's screen draws a control for: the ones about the whole of
  * it. A project row carries `can` and `cannot` over exactly these, as a task
  * row does over `SHOWN`.
  */
-export const PROJECT_SHOWN = ['close']
+export const PROJECT_SHOWN = ['close', 'add', 'queues', 'clock']
 
 /**
  * What kind of act each verb is (`SCOPES`), as the page's copy of `VERBS`.
@@ -67,6 +67,11 @@ export const NEEDS = {
   rename: 'agents',
   model: 'agents',
   account: 'agents',
+  // The Desk's project screen and Queue.
+  place: 'steer',
+  add: 'agents',
+  queues: 'steer',
+  clock: 'steer',
 }
 
 /**
@@ -152,6 +157,12 @@ export function controlsFor(row, acts, verbs = SHOWN) {
 export function bodyFor(verb, row, key, rev, typed) {
   // A project verb's target is the project, and its revision the project's own.
   if (verb === 'close') return { project: row.name, was: row.rev, key, rev, confirm: true }
+  const whole = { project: row.name, key, rev }
+  if (verb === 'add') return { ...whole, was: row.rev, words: typed.words ?? '' }
+  if (verb === 'queues') return { ...whole, was: row.desk?.queue?.rev ?? '', change: typed.change }
+  if (verb === 'clock') {
+    return { ...whole, was: typed.clock.rev, clock: typed.clock.id, change: typed.change }
+  }
   const every = { task: row.id, was: row.rev, key, rev }
   switch (verb) {
     case 'park':
@@ -162,6 +173,8 @@ export function bodyFor(verb, row, key, rev, typed) {
       return { ...every, said: typed.said ?? '' }
     case 'queue':
       return { ...every, change: typed.change ?? 'pause' }
+    case 'place':
+      return { ...every, from: typed.from, before: typed.before }
     case 'done':
       return { ...every, confirm: true, summary: typed.summary ?? '' }
     case 'stop':

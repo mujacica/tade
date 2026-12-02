@@ -204,6 +204,10 @@ const recording: WebActing = {
   rename: (call) => did('rename', call),
   model: (call) => did('model', call),
   account: (call) => did('account', call),
+  place: (call) => did('place', call),
+  add: (call) => did('add', { task: call.project, was: call.was }),
+  queues: (call) => did('queues', { task: call.project, was: call.was }),
+  clock: (call) => did('clock', { task: call.project, was: call.was }),
 }
 
 function did(verb: string, call: { task: string; was: string }): Promise<Outcome> {

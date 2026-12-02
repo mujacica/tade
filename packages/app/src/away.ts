@@ -29,6 +29,7 @@ import type {
   Cannot,
   ChatIn,
   CheckTreeIn,
+  DeskIn,
   DoingIn,
   FindingIn,
   How,
@@ -208,6 +209,10 @@ export function ableOn(task: AbleFacts): { can: Can[]; cannot: Cannot[] } {
 
   if (task.queue === '') no('queue', 'it is not queued work')
   else yes('queue')
+  // Parked work has a place to come back to and takes no turn: putting it back is the act.
+  if (task.queue === '') no('place', 'it is not queued work')
+  else if (task.parked) no('place', 'it is parked: put it back in the queue first')
+  else yes('place')
 
   if (task.finished) no('done', 'the journal already says it is finished')
   else yes('done')
@@ -303,6 +308,7 @@ export function projectIn(
   titles: Readonly<Record<string, string>>,
   line: ProjectLine | undefined = undefined,
   watching: readonly string[] = [],
+  desk: DeskIn | null = null,
 ): ProjectIn {
   // `root` is deliberately not read at all, rather than read and dropped.
   const title = titles[project.name] ?? ''
@@ -312,6 +318,7 @@ export function projectIn(
     open: true,
     changes: line?.changes ?? 0,
     watching,
+    desk,
     ...projectAble(true),
   }
 }
@@ -478,8 +485,22 @@ function queueHere(
   facts: QueueFacts,
   order: readonly string[],
 ): QueueIn[] {
+  // Where each stands in its project's queue: `inWrittenOrder`'s own sort, over
+  // the order the beat read once, so the place a page sends back is the one the
+  // act finds it at.
+  const written = new Map(order.map((task, at) => [task, at]))
+  const behind = order.length
+  const places = new Map<string, number>()
+  const counted = new Map<string, number>()
+  for (const item of [...items].sort(
+    (one, other) => (written.get(one.task) ?? behind) - (written.get(other.task) ?? behind),
+  )) {
+    const at = counted.get(item.project) ?? 0
+    places.set(item.task, at)
+    counted.set(item.project, at + 1)
+  }
   return items.map((item) => {
-    const at = order.indexOf(item.task)
+    const at = written.get(item.task) ?? -1
     return {
       task: item.task,
       project: item.project,
@@ -489,6 +510,7 @@ function queueHere(
       // window starts work by `readyToStart`, and an order is only ever a
       // tie-break inside it.
       order: at === -1 ? null : at,
+      place: places.get(item.task) ?? 0,
       waitsOn: (item.start.after ?? []).map((one) => ({ task: one.task, why: one.why ?? '' })),
     }
   })
@@ -500,6 +522,7 @@ function queueStateIn(state: QueueState): QueueStateIn {
       return {
         kind: 'waiting',
         on: [...state.on],
+        ...(state.approval && state.approval.length > 0 ? { approval: [...state.approval] } : {}),
         ...(state.there && state.there.length > 0
           ? {
               there: state.there.map((one) => ({
@@ -589,6 +612,8 @@ export interface AwayParts {
   checks: readonly CheckTreeIn[] | null
   /** The outside watches this machine looks with, by project (`watchingIn`); none where unsaid. */
   watching?: ReadonlyMap<string, readonly string[]>
+  /** What the Desk draws of each project past its tasks (`away-desk.ts`); none where not looked. */
+  desks?: ReadonlyMap<string, DeskIn>
 }
 
 /** Every collection one projection is built from, as one value. */
@@ -658,6 +683,7 @@ export function awayCollections(parts: AwayParts): AwayCollections {
           parts.titles,
           parts.projectLines.get(project.name),
           parts.watching?.get(project.name),
+          parts.desks?.get(project.name) ?? null,
         ),
       ),
       ...closedIn(parts.projectLines, open),

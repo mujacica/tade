@@ -67,6 +67,7 @@ export function keysIn(value: unknown, into: Set<string> = new Set()): Set<strin
  */
 export const AUTHORED: readonly string[] = [
   'projects[].title.words',
+  'projects[].desk.clocks[].name.words',
   'tasks[].title.words',
   'tasks[].intent.words',
   'tasks[].account.words',

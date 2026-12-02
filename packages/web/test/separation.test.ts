@@ -555,6 +555,11 @@ describe('the sentences', () => {
     expect(ACTING_IS_NOT_YOU).toContain('https origin you named')
     expect(ACTING_IS_NOT_YOU).toContain('paired over a network in the clear only ever reads')
     expect(ACTING_IS_NOT_YOU).toContain('journal under the device')
+    // **Words a device typed do reach an agent, by the one way there is**: the
+    // queue. Said, because a sentence that only listed what never happens
+    // would leave somebody thinking they could not.
+    expect(ACTING_IS_NOT_YOU).toContain('An agent starts on the words you put in a queue')
+    expect(ACTING_IS_NOT_YOU).toContain('start an agent on your words any other way')
   })
 
   it('names what every verb there is actually does, so the sentence cannot fall behind', () => {
@@ -578,6 +583,10 @@ describe('the sentences', () => {
       rename: 'rename it',
       model: 'switch its model',
       account: 'another account',
+      place: 'move it up or down',
+      add: 'put work in a queue in your own words',
+      queues: 'pause a whole queue',
+      clock: 'a schedule or a watch',
     }
     expect(Object.keys(names).sort()).toEqual(VERBS.map((verb) => verb.name).sort())
     for (const [verb, clause] of Object.entries(names)) {

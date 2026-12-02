@@ -210,5 +210,9 @@ export function farActing(acted: FarAct[]): WebActing {
     rename: did('rename'),
     model: did('model'),
     account: did('account'),
+    place: did('place'),
+    add: did('add'),
+    queues: did('queues'),
+    clock: did('clock'),
   }
 }

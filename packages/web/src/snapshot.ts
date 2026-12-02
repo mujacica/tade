@@ -2,6 +2,7 @@ import type { PlanStanding, Spend } from '@tade/core'
 import { projectRev, taskRev } from './acting.ts'
 import { commandShown } from './command.ts'
 import { type CallWaiting, callFor } from './conversation.ts'
+import { deskRow } from './desk.ts'
 import { intakeRow, runRow, sourceRow } from './factory.ts'
 import { withoutPaths } from './fields.ts'
 import type { MachineIn } from './input.ts'
@@ -117,6 +118,7 @@ function queueStateOf(state: QueueStateIn): QueueStateOut {
       return {
         kind: 'waiting',
         on: [...state.on],
+        ...(state.approval && state.approval.length > 0 ? { approval: [...state.approval] } : {}),
         ...(state.there && state.there.length > 0
           ? { there: state.there.map((one) => ({ ...one, heardAt: ISO_OR(one.heardAt) })) }
           : {}),
@@ -232,6 +234,7 @@ function queueRow(item: QueueIn, budget: Budget): QueueRow {
     project: item.project,
     state: queueStateOf(item.state),
     order: item.order,
+    ...(item.place === undefined ? {} : { place: item.place }),
     waitsOn: item.waitsOn.map((one) => ({
       task: one.task,
       why: textOf(one.why, budget.text),
@@ -745,6 +748,7 @@ function projectRow(
     },
     checks: project.open ? checkTreesOf(trees, project.name) : null,
     watching: [...project.watching],
+    desk: project.desk ? deskRow(project.desk, budget, spendOf) : null,
   }
 }
 

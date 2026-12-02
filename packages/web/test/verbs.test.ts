@@ -1,17 +1,22 @@
 import { describe, expect, it } from 'vitest'
 import type { From, Outcome, ParkCall, WebActing } from '../src/acting.ts'
 import { BOUNDS, projectRev, taskRev } from '../src/acting.ts'
+import { clockRev, queueRev } from '../src/desk.ts'
 import { ACTS, CONNECTS, OWNED, ROUTES, routeFor, routesFor, WINDOW } from '../src/routes.ts'
 import {
   ACCOUNT,
+  ADD,
   ANSWER,
   boundTo,
+  CLOCK,
   CLOSE,
   DONE,
   KEY,
   MODEL,
   PARK,
+  PLACE,
   QUEUE,
+  QUEUES,
   REMOVE,
   RENAME,
   START,
@@ -73,6 +78,10 @@ const BODIES: Readonly<Record<string, Record<string, unknown>>> = {
   rename: { ...EVERY, title: 'the migration agent' },
   model: { ...EVERY, model: 'anthropic/claude-opus-5' },
   account: { ...EVERY, account: 'work' },
+  place: { ...EVERY, from: 3, before: 'tade/away-projection' },
+  add: { ...PROJECT, words: 'write the migration notes' },
+  queues: { ...PROJECT, change: 'pause' },
+  clock: { ...PROJECT, clock: 'tade-nightly', change: 'pause' },
 }
 
 /** That verb's own valid body, with whatever a test wants changed. */
@@ -83,7 +92,12 @@ function bodyFor(verb: Verb, over: Record<string, unknown> = {}): Record<string,
 }
 
 /** Every word of free text any body above carries, for the leakage check. */
-const TYPED = ['try the other migration', 'the migration runs', 'the migration agent']
+const TYPED = [
+  'try the other migration',
+  'the migration runs',
+  'the migration agent',
+  'write the migration notes',
+]
 
 function asked(over: Record<string, unknown> = {}) {
   const got = PARK.read({ ...BODY, ...over })
@@ -144,6 +158,13 @@ describe('the verb table', () => {
         ['rename', 'agents'],
         ['model', 'agents'],
         ['account', 'agents'],
+        // The Desk's project screen and Queue. Putting work in is the agents
+        // scope's, because an agent is started on it in the end; the rest
+        // change only what starts first and what starts by itself.
+        ['place', 'steer'],
+        ['add', 'agents'],
+        ['queues', 'steer'],
+        ['clock', 'steer'],
       ]),
     )
     // And none of them is `read`, which would skip what an act is asked.
@@ -392,6 +413,9 @@ describe('the lifecycle verbs', () => {
   it('is about a task or a whole project, and says which', () => {
     expect(VERBS.filter((verb) => verb.on === 'project').map((verb) => verb.name)).toEqual([
       'close',
+      'add',
+      'queues',
+      'clock',
     ])
     const got = CLOSE.read({ ...PROJECT, confirm: true })
     if (!got.ok) throw new Error('that body did not parse')
@@ -431,6 +455,83 @@ describe('the lifecycle verbs', () => {
     expect(calls).toEqual([
       { verb: 'stop', call: { task: EVERY.task, was: 'p0', confirm: true }, from },
       { verb: 'close', call: { project: 'tade', was: 'o1.c0', confirm: true }, from },
+    ])
+  })
+})
+
+describe('the Desk\u2019s verbs', () => {
+  it('moves one piece to before another of the same project, and never names a list', () => {
+    expect(PLACE.read({ ...EVERY, from: 0, before: '' }).ok).toBe(true)
+    // Another project's queue is another order; itself is nowhere to go.
+    for (const before of ['shop/away-projection', EVERY.task, 'tade', '../tade/x', null]) {
+      expect(PLACE.read({ ...EVERY, from: 0, before }).ok, String(before)).toBe(false)
+    }
+    for (const from of [-1, 1.5, '3', null, undefined, 1e6]) {
+      expect(PLACE.read({ ...EVERY, from, before: '' }).ok, String(from)).toBe(false)
+    }
+    expect(PLACE.read({ ...EVERY, from: 0, before: '', order: ['tade/x'] }).ok).toBe(false)
+  })
+
+  it('takes work to do whole, in the sender\u2019s words, and nothing beside them', () => {
+    const words = '  first line\n\n    indented  '
+    const got = ADD.read({ ...PROJECT, words })
+    expect(got.ok && got.asked.payload).toBe(`words=${words}`)
+    expect(ADD.read({ ...PROJECT, words: 'x'.repeat(BOUNDS.words) }).ok).toBe(true)
+    for (const wrong of ['', ' \n ', 'x'.repeat(BOUNDS.words + 1), null, 4]) {
+      expect(ADD.read({ ...PROJECT, words: wrong }).ok, String(wrong).slice(0, 20)).toBe(false)
+    }
+    // What its agent is started with is the project's own answer, never a body's.
+    for (const name of ['harness', 'model', 'effort', 'done', 'produces', 'after', 'slug', 'by']) {
+      expect(ADD.read({ ...PROJECT, words: 'do it', [name]: 'x' }).ok, name).toBe(false)
+    }
+  })
+
+  it('pauses or resumes, and has no third word', () => {
+    for (const change of ['start', 'remove', 'order', 'Pause', '', null]) {
+      expect(QUEUES.read({ ...PROJECT, change }).ok, String(change)).toBe(false)
+      expect(CLOCK.read({ ...PROJECT, clock: 'a', change }).ok, String(change)).toBe(false)
+    }
+    expect(QUEUES.read({ ...PROJECT, change: 'resume' }).ok).toBe(true)
+    expect(CLOCK.read({ ...PROJECT, clock: '', change: 'pause' }).ok).toBe(false)
+    expect(CLOCK.read({ ...PROJECT, clock: 'x'.repeat(201), change: 'pause' }).ok).toBe(false)
+  })
+
+  it('reaches its own method, with the press\u2019s key where the machine writes it down', async () => {
+    const calls: { verb: string; call: unknown }[] = []
+    const record = (verb: string) => (call: unknown) => {
+      calls.push({ verb, call })
+      return Promise.resolve<Outcome>({ did: true, rev: 'x', said: verb })
+    }
+    const acting = actingStub({
+      place: record('place'),
+      add: record('add'),
+      queues: record('queues'),
+      clock: record('clock'),
+    })
+    for (const verb of [PLACE, ADD, QUEUES, CLOCK]) {
+      const got = verb.read(bodyFor(verb))
+      if (!got.ok) throw new Error(`${verb.name} did not parse`)
+      await got.asked.run(acting, { how: 'remote', device: '00112233445566aa' })
+    }
+    expect(calls).toEqual([
+      {
+        verb: 'place',
+        call: { task: EVERY.task, was: 'p0', from: 3, before: 'tade/away-projection' },
+      },
+      {
+        verb: 'add',
+        call: {
+          project: 'tade',
+          was: 'o1.c0',
+          words: 'write the migration notes',
+          asked: PROJECT.key,
+        },
+      },
+      { verb: 'queues', call: { project: 'tade', was: 'o1.c0', change: 'pause' } },
+      {
+        verb: 'clock',
+        call: { project: 'tade', was: 'o1.c0', clock: 'tade-nightly', change: 'pause' },
+      },
     ])
   })
 })
@@ -511,6 +612,10 @@ describe('the route table', () => {
       '/api/act/rename',
       '/api/act/model',
       '/api/act/account',
+      '/api/act/place',
+      '/api/act/add',
+      '/api/act/queues',
+      '/api/act/clock',
     ])
     for (const route of ACTS) {
       expect(route.method).toBe('POST')
@@ -602,6 +707,21 @@ describe('a task’s own revision', () => {
     )
     expect(longest.length).toBeLessThanOrEqual(64)
     expect(projectRev({ open: true, changes: 1e9 }).length).toBeLessThanOrEqual(64)
+  })
+})
+
+describe('a queue\u2019s revision and a schedule\u2019s', () => {
+  it('moves with each pause and resume, so a replayed one is told from a fresh ask', () => {
+    for (const rev of [
+      (paused: boolean, n: number) => queueRev({ paused, changes: n }),
+      (paused: boolean, n: number) => clockRev({ paused, times: n }),
+    ]) {
+      expect(rev(true, 1)).not.toBe(rev(false, 1))
+      // Paused, resumed and paused again: paused as it was, and not the same.
+      expect(rev(true, 3)).not.toBe(rev(true, 1))
+      expect(rev(false, 0)).toBe(rev(false, 0))
+      expect(rev(true, 1e9).length).toBeLessThanOrEqual(64)
+    }
   })
 })
 

@@ -11,6 +11,7 @@ import type {
 import type { AgentLane, Can, Cannot, ProjectFacts, TaskFacts } from './acting.ts'
 import type { Places } from './command.ts'
 import type { CallWaiting } from './conversation.ts'
+import type { DeskIn } from './desk.ts'
 import type { IntakeIn, RunIn, SourceIn } from './factory.ts'
 import type { CHAT_LINE_KINDS, Host } from './protocol.ts'
 import type { Reach } from './reach.ts'
@@ -397,6 +398,8 @@ export interface ProjectIn {
   cannot: readonly Cannot[]
   /** The watches on outside sources this machine looks with in it (`watchingIn`). Tade's names. */
   watching: readonly string[]
+  /** What the Desk draws of it past its tasks (`desk.ts`). Null or absent is not looked yet. */
+  desk?: DeskIn | null
 }
 
 /** The facts a project's revision is built from, out of its projected row: `factsOf`'s rule. */
@@ -417,6 +420,8 @@ export type QueueStateIn =
   | {
       kind: 'waiting'
       on: readonly string[]
+      /** Those that wait on the person to approve what they produced. Task ids. */
+      approval?: readonly string[]
       /**
        * Those it waits on that are on another of the person's machines: where
        * each stands there, when that machine was last heard, and — silent for
@@ -460,6 +465,8 @@ export interface QueueIn {
   state: QueueStateIn
   /** The written preference among the ready, when one was written. Metadata. */
   order: number | null
+  /** Where it stands in its project's queue (`inWrittenOrder`); absent for another machine's. */
+  place?: number
   /** What it waits on, and why, as its task file says. `why` is AUTHORED. */
   waitsOn: readonly { task: string; why: string }[]
 }

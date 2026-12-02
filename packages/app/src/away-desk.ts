@@ -1,0 +1,127 @@
+import {
+  atOnceIn,
+  type Finished,
+  noSpend,
+  type Project,
+  type Spend,
+  startOfToday,
+  type TadeEvent,
+  wholeQueue,
+} from '@tade/core'
+import type { ClockIn, DeskBranchIn, DeskIn } from '@tade/web'
+import type { ScheduleView } from './model.ts'
+
+// What the Desk draws of each project past its tasks, out of what the window
+// already holds: its last look's git, the journal's folds, the kept spend.
+//
+// **Pure, and it starts nothing**: the branch is read off work in the checkout
+// that the last look already ran git in, so a project nothing works in has
+// none — `unknown`, never a look started for a page.
+
+/** What the window holds that a project's facts are made from. */
+export interface DeskHeld {
+  projects: readonly Project[]
+  /** How many agents may run at once in each, where it says (`max_parallel`). */
+  limits: ReadonlyMap<string, number>
+  /** The tasks an agent is running on, and the ones that have finished (`atOnceIn`). */
+  running: readonly string[]
+  finished: ReadonlyMap<string, Finished>
+  /** What each project cost today and over seven days; null where not folded yet. */
+  today: Readonly<Record<string, Spend>> | null
+  week: Readonly<Record<string, Spend>> | null
+  /** The whole journal's queue lines. */
+  events: readonly TadeEvent[]
+  clocks: readonly (ScheduleView & { turned?: { by: string; at: string; times: number } })[]
+  now: number
+}
+
+/** Each project's facts, by name. */
+export function desksIn(held: DeskHeld): Map<string, DeskIn> {
+  const since = startOfToday(held.now)
+  const done = new Map<string, { task: string; at: number; by: string }[]>()
+  for (const [task, one] of held.finished) {
+    const at = Date.parse(one.at)
+    // Out of the whole journal, so nearly all of it is another day's.
+    if (!(at >= since)) continue
+    const project = task.slice(0, Math.max(0, task.indexOf('/')))
+    const list = done.get(project) ?? []
+    list.push({ task, at, by: doneBy(one.by) })
+    done.set(project, list)
+  }
+  const out = new Map<string, DeskIn>()
+  for (const { name, tasks } of held.projects) {
+    const whole = wholeQueue(held.events, name)
+    out.set(name, {
+      branch: branchIn(tasks),
+      limit: held.limits.get(name) ?? null,
+      running: atOnceIn(name, held.running, held.finished),
+      today: held.today === null ? null : (held.today[name] ?? noSpend()),
+      week: held.week === null ? null : (held.week[name] ?? noSpend()),
+      finished: (done.get(name) ?? []).sort((a, b) => b.at - a.at || (a.task < b.task ? -1 : 1)),
+      queue: {
+        paused:
+          whole.paused === null
+            ? null
+            : {
+                by: bySaid(whole.paused.by),
+                at: Date.parse(whole.paused.at),
+                everywhere: whole.paused.everywhere,
+              },
+        changes: whole.changes,
+      },
+      clocks: held.clocks.filter((one) => one.project === name).map(clockIn),
+    })
+  }
+  return out
+}
+
+/** The checkout's branch, off the last look's work in it that git answered for. */
+function branchIn(tasks: Project['tasks']): DeskBranchIn | null {
+  for (const { workspace, git } of tasks) {
+    if (workspace !== 'checkout' || !git?.branch) continue
+    return {
+      name: git.branch,
+      head: git.head?.slice(0, 7) ?? null,
+      dirty: git.dirty.length,
+      ahead: git.ahead,
+      base: git.baseRef,
+    }
+  }
+  return null
+}
+
+function clockIn(one: DeskHeld['clocks'][number]): ClockIn {
+  const look = one.watch?.looks[0]
+  const ran = one.runs.find((run) => run.ran)
+  return {
+    id: one.id,
+    name: one.name,
+    kind: one.kind === 'watch' ? 'watch' : 'schedule',
+    when: one.when,
+    does: one.does,
+    paused: one.paused,
+    turned: one.turned ? { by: bySaid(one.turned.by), at: Date.parse(one.turned.at) } : null,
+    times: one.turned?.times ?? 0,
+    next: one.next[0] ?? null,
+    last: look
+      ? { at: look.at, failed: look.problem !== null }
+      : ran
+        ? { at: ran.due, failed: false }
+        : null,
+  }
+}
+
+/** Who did something to a queue or a schedule, in words: never a device's id. */
+function bySaid(by: string): string {
+  if (by === 'you') return 'you'
+  if (by === 'orchestrator') return 'Tade'
+  if (by.startsWith('device ')) return 'you, from another device'
+  return by === '' ? 'somebody' : 'something Tade runs'
+}
+
+/** Who said a task is finished: `Finished.by`'s four words, for a reader. */
+function doneBy(by: string): string {
+  if (by === 'agent') return 'its agent'
+  if (by === 'rule') return 'its own rule'
+  return bySaid(by)
+}

@@ -180,6 +180,8 @@ describe('what a press sends', () => {
       said: 'try the other migration',
       change: 'pause',
       summary: 'it runs',
+      from: 2,
+      before: '',
     }
     for (const verb of SHOWN) {
       const body = bodyFor(verb, ROW, 'abcdefgh12345678', 7, typed)
@@ -330,6 +332,37 @@ describe('the lifecycle, on a phone', () => {
     ] as const) {
       expect(verbFor(verb)?.read(made).ok, verb).toBe(true)
     }
+  })
+})
+
+describe('the Desk\u2019s presses on a project', () => {
+  const project = {
+    name: 'tade',
+    rev: 'o1.c3',
+    desk: { queue: { rev: 'q0.n2' }, clocks: [{ id: 'nightly', rev: 's0.n1' }] },
+  }
+
+  it('echoes the revision of the thing each is about, and sends what its verb parses', () => {
+    const key = 'k'.repeat(16)
+    const made = {
+      add: bodyFor('add', project, key, 7, { words: 'write the notes' }),
+      queues: bodyFor('queues', project, key, 7, { change: 'pause' }),
+      clock: bodyFor('clock', project, key, 7, { clock: project.desk.clocks[0], change: 'pause' }),
+    }
+    const every = { project: 'tade', key, rev: 7 }
+    expect(made.add).toEqual({ ...every, was: 'o1.c3', words: 'write the notes' })
+    // The queue's own and the schedule's own: a project that opened since has neither moved.
+    expect(made.queues).toEqual({ ...every, was: 'q0.n2', change: 'pause' })
+    expect(made.clock).toEqual({ ...every, was: 's0.n1', clock: 'nightly', change: 'pause' })
+    for (const [verb, body] of Object.entries(made))
+      expect(verbFor(verb)?.read(body).ok, verb).toBe(true)
+    expect(PROJECT_SHOWN).toEqual(['close', ...Object.keys(made)])
+  })
+
+  it('sends a revision no machine can agree with where an older one sent none', () => {
+    const { desk: _, ...older } = project
+    const body = bodyFor('queues', older, 'k'.repeat(16), 7, { change: 'pause' })
+    expect(verbFor('queues')?.read(body).ok).toBe(false)
   })
 })
 

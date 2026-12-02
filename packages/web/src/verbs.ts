@@ -105,6 +105,16 @@ const SteerBody = z.strictObject({ ...Every, said: authored(BOUNDS.said) })
 
 const QueueBody = z.strictObject({ ...Every, change: z.enum(QUEUE_ASKS) })
 
+const PlaceBody = z
+  .strictObject({
+    ...Every,
+    from: z.int().nonnegative().max(99_999),
+    before: z.union([z.literal(''), TaskId]),
+  })
+  // Another project's queue is another order, and one never reaches across.
+  .refine((body) => body.before === '' || projectOf(body.before) === projectOf(body.task))
+  .refine((body) => body.before !== body.task)
+
 const DoneBody = z.strictObject({
   ...Every,
   /** `true` and nothing else: there is no shape of this body that means *do not*. */
@@ -156,6 +166,19 @@ const OnProject = {
 }
 
 const CloseBody = z.strictObject({ ...OnProject, confirm: z.literal(true) })
+
+const AddBody = z.strictObject({ ...OnProject, words: authored(BOUNDS.words) })
+
+const Turned = z.enum(['pause', 'resume'])
+
+const QueuesBody = z.strictObject({ ...OnProject, change: Turned })
+
+const ClockBody = z.strictObject({
+  ...OnProject,
+  /** Compared with the ids this machine's own schedules have, and never parsed. */
+  clock: z.string().min(1).max(200),
+  change: Turned,
+})
 
 /**
  * One asked-for act, parsed, bound and ready.
@@ -495,6 +518,30 @@ export const CLOSE: Verb = {
   },
 }
 
+/** One whole project's own act, built the same way for every verb about one below. */
+function onProjectOf(
+  verb: string,
+  call: { project: string; was: string; key: string; rev: number },
+  payload: string,
+  said: string,
+  run: Asked['run'],
+): Reading {
+  return {
+    ok: true,
+    asked: {
+      verb,
+      task: '',
+      project: call.project,
+      was: call.was,
+      key: call.key,
+      rev: call.rev,
+      payload,
+      said,
+      run,
+    },
+  }
+}
+
 /** One task's own act, built the same way for every agent verb below. */
 function onTaskOf(
   verb: string,
@@ -622,36 +669,143 @@ export const ACCOUNT: Verb = {
 }
 
 /**
+ * Move one piece of queued work in its project's queue.
+ *
+ * `steer`, as `queue` is: an order is only ever a preference among what is
+ * ready, so this decides which starts first and never whether one may.
+ */
+export const PLACE: Verb = {
+  name: 'place',
+  needs: 'steer',
+  about: 'move queued work up or down in its project’s queue',
+  on: 'task',
+  read(body) {
+    const got = PlaceBody.safeParse(body)
+    if (!got.success) return { ok: false }
+    const call = got.data
+    return onTaskOf(
+      'place',
+      call,
+      `from=${call.from}\nbefore=${call.before}`,
+      'moved in the queue',
+      (acting, from) =>
+        acting.place(
+          { task: call.task, was: call.was, from: call.from, before: call.before },
+          from,
+        ),
+    )
+  },
+}
+
+/**
+ * Put work in a project's queue, in the person's own words.
+ *
+ * `agents`: an agent will be started on these words, by the queue's own rule
+ * and not by this. **It carries words and nothing else** — no path, no branch,
+ * no harness, no model, no done rule: the project's own answers are what it is
+ * made with, as work planned at the machine with none said is.
+ */
+export const ADD: Verb = {
+  name: 'add',
+  needs: 'agents',
+  about: 'put work in a project’s queue, in your own words',
+  on: 'project',
+  read(body) {
+    const got = AddBody.safeParse(body)
+    if (!got.success) return { ok: false }
+    const call = got.data
+    // The words are the payload, so a key is bound to them; the journal's line
+    // says only that work was put in, and the words are the task's.
+    return onProjectOf(
+      'add',
+      call,
+      `words=${call.words}`,
+      'put work in the queue',
+      (acting, from) =>
+        acting.add(
+          { project: call.project, was: call.was, words: call.words, asked: call.key },
+          from,
+        ),
+    )
+  },
+}
+
+/** Pause a project's whole queue, or run it again. `steer`: it changes what Tade starts by itself. */
+export const QUEUES: Verb = {
+  name: 'queues',
+  needs: 'steer',
+  about: 'pause or resume a project’s whole queue, stopping no agent',
+  on: 'project',
+  read(body) {
+    const got = QueuesBody.safeParse(body)
+    if (!got.success) return { ok: false }
+    const call = got.data
+    return onProjectOf(
+      'queues',
+      call,
+      `change=${call.change}`,
+      call.change === 'pause' ? 'paused its queue' : 'resumed its queue',
+      (acting, from) =>
+        acting.queues({ project: call.project, was: call.was, change: call.change }, from),
+    )
+  },
+}
+
+/** Pause one schedule or watch, or turn it back on: never made, changed or removed from away. */
+export const CLOCK: Verb = {
+  name: 'clock',
+  needs: 'steer',
+  about: 'pause a schedule or a watch, or turn it back on',
+  on: 'project',
+  read(body) {
+    const got = ClockBody.safeParse(body)
+    if (!got.success) return { ok: false }
+    const call = got.data
+    return onProjectOf(
+      'clock',
+      call,
+      `clock=${call.clock}\nchange=${call.change}`,
+      call.change === 'pause' ? 'paused a schedule' : 'turned a schedule back on',
+      (acting, from) =>
+        acting.clock(
+          { project: call.project, was: call.was, clock: call.clock, change: call.change },
+          from,
+        ),
+    )
+  },
+}
+
+/**
  * The verbs there are, and the whole of what a paired device may ever do.
  *
- * Twelve, and the order is the order they arrived in rather than a ranking:
+ * Sixteen, and the order is the order they arrived in rather than a ranking:
  * park went first because it was the smallest act that proved the path, the
  * next four are the scope matrix filled in, then an agent stopped and a
- * project closed, and the last five are the rest of the window's own agent
+ * project closed, the next five are the rest of the window's own agent
  * menu that another machine's window presses there (`remote-agent.ts`,
- * `remote-project.ts`) and the overview's cards press here. The rest a phone
+ * `remote-project.ts`) and the overview's cards press here, and the last four
+ * are the Desk's project screen and Queue: work put in and moved, a whole queue
+ * and a schedule paused. The rest a phone
  * does in the window's own panels, in the full view. What they have in common is
  * the shape the first one established — a target, the state it expects, and a
  * method on `WebActing` — and what they have in common is also the limit:
- * **none of them takes a path, a command, a credential, a setting or a
- * prompt**. A model or an account is a *name* out of
+ * **none of them takes a path, a command, a credential or a setting**, and
+ * none starts an agent on words a device sent: `add` makes queued work of them,
+ * which the queue's own rule starts. A model or an account is a *name* out of
  * what the machine itself offered, asked again at the act. There is no push, no merge, no check
- * override, no grant and no opening instruction, because there is no method
+ * override and no grant, because there is no method
  * here one could be called through.
  *
- * Two in the matrix are deliberately not here, each for a reason that is not
+ * One in the matrix is deliberately not here, for a reason that is not
  * "nobody got to it":
  *
- * - **a whole project's queue, paused or resumed.** It names no task, so it
- *   has no entity revision to echo and no replay could be told from a fresh
- *   ask — `projectRev` is about whether a project is open, not its queue.
  * - **a diff, a review's text, a lane's output.** Each ships source or an
  *   agent's bytes to a phone and to a browser cache; that is a *reading*
  *   with its own threat model (`fields.ts`'s `NEVER_A_FIELD`), not a verb:
  *   nothing writes a file or types into a lane from away, and what a person
  *   says to an agent goes through `steer` or through Tade.
  *
- * **Stopping an agent used to be the third**, because it was not a hold and
+ * **Stopping an agent used to be another**, because it was not a hold and
  * not undoable by the same verb. It is here now beside `start`, which
  * undoes it, and the act names *which* run it stops (`TaskFacts.starts`) so a
  * replay cannot stop the agent somebody opened since, it takes two presses,
@@ -670,6 +824,10 @@ export const VERBS: readonly Verb[] = [
   RENAME,
   MODEL,
   ACCOUNT,
+  PLACE,
+  ADD,
+  QUEUES,
+  CLOCK,
 ]
 
 /** The verb of that name, or null. The one lookup, and it is closed. */

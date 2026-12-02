@@ -1,5 +1,6 @@
 import { markOf, noSpend, type PlanStanding, type Spend } from '@tade/core'
 import type { ActivityIn, AgentIn } from '../src/agent.ts'
+import type { ClockIn, DeskIn } from '../src/desk.ts'
 import type { IntakeIn, RunIn, SourceIn } from '../src/factory.ts'
 import type {
   ChatIn,
@@ -177,9 +178,64 @@ export function project(over: Partial<ProjectIn> = {}): ProjectIn {
     title: 'Sentry',
     open: true,
     changes: 1,
-    can: [{ verb: 'close', how: 'now' }],
+    can: ['close', 'add', 'queues', 'clock'].map((verb) => ({ verb, how: 'now' as const })),
     cannot: [{ verb: 'open', why: 'it is open' }],
     watching: [],
+    desk: desk(),
+    ...over,
+  }
+}
+
+/** What the Desk draws of a project past its tasks: a paused queue, a schedule and a watch. */
+export function desk(over: Partial<DeskIn> = {}): DeskIn {
+  return {
+    branch: { name: 'main', head: 'a1b2c3d', dirty: 3, ahead: 2, base: 'origin/main' },
+    limit: 3,
+    running: 1,
+    today: spend(4.5),
+    week: spend(31),
+    finished: [
+      {
+        task: 'sentry/pairing-words',
+        at: Date.parse('2026-10-08T11:20:00.000Z'),
+        by: 'its agent',
+      },
+    ],
+    queue: {
+      paused: { by: 'you', at: Date.parse('2026-10-08T12:00:00.000Z'), everywhere: false },
+      changes: 3,
+    },
+    clocks: [
+      clock(),
+      clock({
+        id: 'sentry-errors',
+        kind: 'watch',
+        name: 'New Sentry errors',
+        when: 'every hour',
+        does: 'looks with sentry.errors, and proposes work on what it finds to the orchestrator',
+        paused: true,
+        turned: { by: 'you', at: Date.parse('2026-10-08T10:00:00.000Z') },
+        times: 1,
+        last: { at: Date.parse('2026-10-08T09:40:00.000Z'), failed: true },
+      }),
+    ],
+    ...over,
+  }
+}
+
+/** One schedule. Its name is the person's words, so it holds what a note could. */
+export function clock(over: Partial<ClockIn> = {}): ClockIn {
+  return {
+    id: 'sentry-nightly',
+    name: `Nightly, over ${PRIVATE.root}`,
+    kind: 'schedule',
+    when: 'every day at 03:00',
+    does: 'proposes an agent to the orchestrator',
+    paused: false,
+    turned: null,
+    times: 0,
+    next: Date.parse('2026-10-09T03:00:00.000Z'),
+    last: { at: Date.parse('2026-10-08T03:00:00.000Z'), failed: false },
     ...over,
   }
 }

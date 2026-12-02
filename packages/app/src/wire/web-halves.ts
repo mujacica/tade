@@ -16,6 +16,7 @@ import { agentActing } from './web-agent.ts'
 import { type Talking, webAsking } from './web-asking.ts'
 import { steeringFor } from './web-beat.ts'
 import { type Lifecycle, lifecycleActing, projectSeen } from './web-lifecycle.ts'
+import { queueActing } from './web-queue.ts'
 
 // The halves of the away view the window hands over, and the one rule they
 // share.
@@ -121,10 +122,10 @@ export function halvesFor(surface: Surface, deps: Halving): Partial<ServerOption
 }
 
 /**
- * The acting half: the eight verbs about a task's work and the four about its
- * lifecycle, as one `WebActing` over the same doors.
+ * The acting half: the verbs about a task's work, about its lifecycle, and about
+ * the queue it is in, as one `WebActing` over the same doors.
  *
- * Two functions rather than one because the lifecycle's re-checks lean on the
+ * Several functions rather than one because the lifecycle's re-checks lean on the
  * first check every verb makes (`onTask`), and putting both in one file would
  * make it the size of a conversation. What the server is handed is one object
  * with a method per verb, which is the guarantee: nothing else is on it.
@@ -158,6 +159,7 @@ function actingFor(deps: Halving): ServerOptions['acting'] {
     ...webActing(doors),
     ...lifecycleActing(doors),
     ...agentActing({ ...doors, menus: () => menusOf(deps.lifecycle) }),
+    ...queueActing({ ...doors, work: deps.tade }),
   }
 }
 

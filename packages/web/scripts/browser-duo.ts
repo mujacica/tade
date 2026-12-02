@@ -160,6 +160,10 @@ const answering: WebActing = {
   rename: (call) => did(call),
   model: (call) => did(call),
   account: (call) => did(call),
+  place: (call) => did(call),
+  add: (call) => did({ was: call.was }),
+  queues: (call) => did({ was: call.was }),
+  clock: (call) => did({ was: call.was }),
 }
 
 function did(call: { was: string }): Promise<Outcome> {

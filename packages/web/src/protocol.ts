@@ -8,6 +8,7 @@ import {
 } from '@tade/core'
 import { z } from 'zod'
 import { AGENT_LANES, HOWS } from './acting.ts'
+import { DeskOutSchema } from './desk.ts'
 import {
   type IntakeRow,
   IntakeRowSchema,
@@ -17,6 +18,7 @@ import {
   SourceRowSchema,
 } from './protocol-factory.ts'
 import { type Said, SaidSchema } from './said.ts'
+import { type SpendOut, SpendOutSchema } from './spend-out.ts'
 
 // What goes on the wire, declared as an allow-list. Nothing is inherited.
 //
@@ -126,28 +128,8 @@ export const PageInfoSchema = z.strictObject({
 })
 export type PageInfo = z.infer<typeof PageInfoSchema>
 
-/**
- * The money and the tokens, never collapsed to one figure.
- *
- * The three kinds of dollar claim stay apart because adding them in silence is
- * the thing `pricedOf` exists to stop, and `usdOnPlan` is in **no** total: a
- * subscription pays a flat fee, so nobody is charged it.
- */
-export const SpendOutSchema = z.strictObject({
-  usd: z.number(),
-  usdExact: z.number(),
-  usdEstimated: z.number(),
-  usdListed: z.number(),
-  /** What a plan's turns would have cost at list. In no total here. */
-  usdOnPlan: z.number(),
-  tokens: z.int().nonnegative(),
-  /** Of `tokens`, what no dollar figure here covers. */
-  tokensUnpriced: z.int().nonnegative(),
-  tokensOnPlanUnrated: z.int().nonnegative(),
-  /** Whether anything reported money at all: free told apart from unpriced. */
-  hasCost: z.boolean(),
-})
-export type SpendOut = z.infer<typeof SpendOutSchema>
+// The money's own shape is `spend-out.ts`, a leaf for `said.ts`'s reason.
+export { type SpendOut, SpendOutSchema }
 
 export const ChecksOutSchema = z.strictObject({
   state: z.enum(['pass', 'fail', 'unknown']),
@@ -371,6 +353,11 @@ export const ProjectRowSchema = z.strictObject({
    * repository reads so that only one of them watches it (`watchWhere`).
    */
   watching: z.array(z.string()),
+  /**
+   * What the Desk's project screen draws past the tasks (`desk.ts`). Null for a
+   * closed project, or where the window has not looked yet.
+   */
+  desk: DeskOutSchema.nullable().optional(),
 })
 export type ProjectRow = z.infer<typeof ProjectRowSchema>
 
@@ -393,6 +380,8 @@ export const QueueStateOutSchema = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('waiting'),
     on: z.array(z.string()),
+    /** Those of `on` that wait on the person to approve what they produced. */
+    approval: z.array(z.string()).optional(),
     there: z.array(ThereOutSchema).optional(),
   }),
   z.strictObject({
@@ -423,6 +412,11 @@ export const QueueRowSchema = z.strictObject({
   state: QueueStateOutSchema,
   /** A written preference among the ready, and only ever a preference. */
   order: z.int().nullable(),
+  /**
+   * Where it stands in its project's queue, first to last, as the window looks
+   * at it: what `place` moves it from. Absent for another machine's.
+   */
+  place: z.int().nonnegative().optional(),
   waitsOn: z.array(z.strictObject({ task: z.string(), why: SaidSchema.nullable() })),
 })
 export type QueueRow = z.infer<typeof QueueRowSchema>
