@@ -157,7 +157,9 @@ committed_smoke() {
   git ls-files -s -z > "$tree/.git/entries" || return 1
   in_tree git update-index -z --index-info < "$tree/.git/entries" || return 1
   if [ -n "$head" ]; then in_tree git update-ref HEAD "$head" || return 1; fi
-  in_tree pnpm run --silent test:smoke
+  # Run and never installed for: pnpm installs what it thinks is missing before
+  # it runs a script, and node_modules in there is a link to this checkout's.
+  in_tree env pnpm_config_verify_deps_before_run=false pnpm run --silent test:smoke
 }
 if [ -n "${GIT_INDEX_FILE:-}" ]; then
   step "smoke tests" committed_smoke

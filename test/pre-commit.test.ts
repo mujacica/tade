@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, symlinkSync } from 'node:fs'
+import { mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
@@ -48,9 +48,19 @@ function repo(): Repo {
   return repo
 }
 
-/** What `args` wrote to stderr, run in `repo` as a person at a terminal would. */
+/** What `args` wrote to stderr, run in `repo`. */
 function run(repo: Repo, ...args: string[]): string {
-  const env = gitEnv()
+  return runWith({ pnpm_config_verify_deps_before_run: 'false' }, repo, ...args)
+}
+
+/**
+ * The same, with `more` in the environment. **`run` turns off pnpm's install of
+ * what it thinks is missing, however this suite was started**: these
+ * repositories' node_modules is a link to this checkout's own, and that install
+ * writes through it, over the packages every agent here is using.
+ */
+function runWith(more: NodeJS.ProcessEnv, repo: Repo, ...args: string[]): string {
+  const env = { ...gitEnv(), ...more }
   // When this suite itself runs inside a commit hook, the outer commit's index
   // must not leak into these.
   delete env.GIT_INDEX_FILE
@@ -292,5 +302,43 @@ describe('the commit hook’s smoke tests', () => {
     const failed = run(r, 'git', 'commit', '-q', '-m', 'Half', '--only', '--', BROKEN)
     expect(failed).toContain(SMOKE)
     expect(commits(r)).toBe(before)
+  }, 60_000)
+
+  // pnpm installs what it thinks is missing before it runs a script. In the
+  // tree the packages are lent by a link, so an install there is one into the
+  // checkout's own node_modules: it failed on every commit and said so, and
+  // where it did not fail it wrote.
+  it('install nothing into the packages lent to the tree', () => {
+    const r = smoked()
+    // Packages of its own and no link to this checkout's: what an install
+    // writes must land somewhere that is this test's.
+    const modules = join(r.root, 'node_modules')
+    rmSync(modules)
+    mkdirSync(join(modules, '.bin'), { recursive: true })
+    for (const name of ['biome', 'tsc']) {
+      const real = join(ROOT, 'node_modules', '.bin', name)
+      writeFileSync(join(modules, '.bin', name), `#!/bin/sh\nexec "${real}" "$@"\n`, {
+        mode: 0o755,
+      })
+    }
+    r.write({
+      'package.json':
+        '{ "private": true, "type": "module", "scripts": { "test:smoke": "node --test \'test/*.test.mjs\'" }, "devDependencies": { "x": "link:./x" } }\n',
+    })
+    const before = commits(r)
+    // As a person at a terminal has it: pnpm, which runs this suite, hands what
+    // it runs the same check turned off.
+    const on = { pnpm_config_verify_deps_before_run: 'install' }
+    const said = runWith(on, r, 'git', 'commit', '-q', '-m', 'A', '--only', '--', 'package.json')
+    expect(said).not.toContain('installing dependencies')
+    expect(readdirSync(modules)).toEqual(['.bin'])
+    expect(commits(r)).toBe(before + 1)
+
+    // And a smoke test that fails still fails the commit.
+    r.write({ [BROKEN]: HALF })
+    r.git('add', BROKEN)
+    const failed = run(r, 'git', 'commit', '-q', '-m', 'Half', '--only', '--', BROKEN)
+    expect(failed).toContain(SMOKE)
+    expect(commits(r)).toBe(before + 1)
   }, 60_000)
 })
