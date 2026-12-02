@@ -6,6 +6,7 @@ import {
   BACKUP_PROGRAMS,
   belowOldest,
   type Config,
+  changeIn,
   type Declared,
   type Install,
   installOf,
@@ -87,6 +88,12 @@ export interface ProgramLook {
    * asked, it could not be asked, or it answered anything else.
    */
   lacks?: string
+  /**
+   * Why its update should be read about first, in words: the newest has a
+   * change that would stop Tade using it (`need.breaks`), or its changelog
+   * could not be read for one. Absent where neither, or nothing was asked.
+   */
+  caution?: string
 }
 
 /** Tade itself: which one is running, whether there is a newer, and how to get it. */
@@ -454,14 +461,46 @@ export async function askWhatIsCurrent(
       // `claude --version` and the package version are the same number, but a
       // program that will not say its version still has a package that does.
       const have = look.version ?? install.version ?? null
+      const behind = isBehind(have, answer.version)
+      const caution =
+        behind && have ? await cautionOn(look.need, have, answer.version, options) : null
       return {
         ...look,
         latest: answer.version,
         cannotTell: null,
-        behind: isBehind(have, answer.version),
+        behind,
+        ...(caution ? { caution } : {}),
       }
     }),
   )
+}
+
+/**
+ * What to read before moving a program from `have` to `latest`, out of its own
+ * changelog, where its declaration names a change to look for. Null where
+ * nothing there is it.
+ */
+async function cautionOn(
+  need: ProgramNeed,
+  have: string,
+  latest: string,
+  options: AskOptions,
+): Promise<string | null> {
+  const breaks = need.breaks
+  if (!breaks) return null
+  const unread = (why: string) =>
+    `Tade could not check ${need.title}'s changelog (${why}), so it cannot tell whether ${latest} brings a change announced for a later version: ${breaks.what}. ${have}, here now, is the version to keep or go back to.`
+  const doFetch = options.fetch ?? globalThis.fetch.bind(globalThis)
+  try {
+    const answer = await doFetch(breaks.log, { signal: AbortSignal.timeout(10_000) })
+    if (!answer.ok) return unread(`it answered ${answer.status}`)
+    const found = changeIn(await answer.text(), have, latest, breaks.words)
+    if (found === 'unread') return unread(`it does not go back to ${have}`)
+    if (found.version === null) return null
+    return `${need.title} ${found.version} may bring ${breaks.what}. ${have}, here now, is the version to keep or go back to. Its changelog: ${breaks.log}`
+  } catch (err) {
+    return unread((err as Error).message)
+  }
 }
 
 /**

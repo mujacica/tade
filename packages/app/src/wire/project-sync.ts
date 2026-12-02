@@ -1,15 +1,31 @@
+import { homedir } from 'node:os'
 import { runningIn, takeRunLock } from '@tade/checks-core'
 import {
+  BRING_LATEST_MS,
+  BRING_QUIET_MS,
+  BRING_RETRY_MS,
+  type BringTrouble,
+  bringToldSays,
+  bringTroubleSays,
   type Config,
   FILES_TOLD,
   formerMergeStem,
   joinedNames,
   LINES_LOOKED_BACK,
+  MERGE_READS,
+  type MergeKnown,
+  type MergesOf,
+  mergeHad,
+  mergeMessage,
+  mergeNamed,
   mergeProposal,
-  mergeSlugStem,
+  mergeStems,
+  mergesKnown,
   mirrorDir,
   namedBy,
   ORIGIN,
+  openMerge,
+  ownLines,
   printable,
   recordsDir,
   type SyncFacts,
@@ -20,9 +36,16 @@ import {
   syncFor,
   syncToldSays,
   syncVerdict,
-  type TadeEvent,
 } from '@tade/core'
-import { lookSync, moveSync, type SyncLooked, type SyncLookOptions } from '@tade/status'
+import {
+  git,
+  isAncestor,
+  lookSync,
+  moveSync,
+  type SyncLooked,
+  type SyncLookOptions,
+} from '@tade/status'
+import { type Brought, bringTogether, tasksTouching } from '@tade/workbench'
 import { withTranscript } from '../model.ts'
 import { problem, tadeDid } from '../transcript.ts'
 import { saidLately, type Wiring } from './context.ts'
@@ -49,13 +72,24 @@ import { putToOrchestrator } from './proposals.ts'
 // **Said once.** A refusal, a parted branch and a fetch that failed are each
 // said in the strip once for as long as they stay the same, and a refusal or a
 // parted branch is written once as `project_sync_held`. A parted branch is one
-// proposal at a time: while the last merge proposed for that branch is neither
-// finished nor removed, no other is made. **And one per far head**: a merge
-// proposed of that head there — and finished, declined or still open — is
-// never proposed again until it moves, which the journal answers
-// (`proposedIn`), so a window opened again does not propose it again either.
-// This head is not in the key: agents here commit to it all the time, and a
-// declined merge of the same far commits would come back after every one.
+// proposal at a time **on all the person's machines together**: while a merge
+// of that branch waits, is parked or is worked on any of them, as this
+// machine's journal and the copies of theirs say (core's `merges.ts`), no
+// other is made — and whose it is to make one is the hub's word (`duties.ts`),
+// which no commit moves. **And one per parting**: one finished, declined or
+// taken away is not proposed again for a commit on either side, only once the
+// two came together and parted again, or the person asks (`merges.ts` has
+// both). **Another machine that cannot be asked now is never a reason to
+// propose**: it may have a merge nobody here has heard of.
+//
+// **Under `merge`, the hub brings two machines together itself** (core's
+// `sync.ts` has the rules): once neither side has had a commit for a while, the
+// merge is made and checked in a tree of Tade's own (`bringTogether`), off this
+// subject's turn, since it takes minutes. What it came to is kept here until
+// the next look acts on it: green, the merge is landed by the same move as any
+// other, however often a refusal puts that off and without checking it again;
+// a conflict or a red check is the one proposal. Kept in memory alone, so a
+// Tade that went halfway begins again from the two branches as they are then.
 //
 // **Looked at again before proposing.** What another machine's branch is, is
 // what this home's mirror last fetched (`mirrors.ts`), which a far branch
@@ -104,13 +138,12 @@ export interface ProjectSyncDeps {
   }): Promise<void>
   /** Said to a running agent, into its turn; throws where none is running. */
   steer(task: string, message: string): Promise<void>
-  /** A merge for this branch already proposed under any of these names and still open, by its task id, or null. */
-  openProposal(project: string, stems: readonly string[]): Promise<string | null>
-  /**
-   * The merge already proposed for this branch of this far head, open or not,
-   * by its task id, or null: the journal's `project_sync_held` (`proposedIn`).
-   */
-  proposedFor?(merge: ProposedMerge): Promise<string | null>
+  /** Every merge proposed of this branch, here or on another machine, and what became of it (`mergesKnown`). */
+  known(of: Omit<MergesOf, 'repository'>): Promise<readonly MergeKnown[]>
+  /** What names the project's repository on every machine, where it is known: written down with a proposal. */
+  repository?(project: string): string | null
+  /** Why another machine cannot be asked now, or null where it can (`FleetDuties.away`). */
+  away?(machine: string): string | null
   /** Whether agents in the project may push at all: its `push`, or `agents.push`, is not `never`. */
   pushes(project: string): boolean
   /** The merge a parted branch needs, made parked and put to the orchestrator: the task's id. */
@@ -129,9 +162,23 @@ export interface ProjectSyncDeps {
    * where one repository is a project on several (`duties.ts`): null where
    * nothing is asked, and it is this machine's.
    */
-  merge?(project: string, branch: string, head: string, target: string): DutyVerdict | null
-  /** That merge was proposed: done for good. */
-  merged?(duty: string): void
+  merge?(project: string, branch: string): DutyVerdict | null
+  /** A merge proposed here is open: the duty is held for as long as it is. */
+  holding?(duty: string): void
+  /** This machine proposes nothing for it now: whose it is, is somebody else's to be given. */
+  letGo?(duty: string): void
+  /** Where two machines' branches are brought together (`FleetDuties.bringsOn`); absent, nowhere. */
+  bringsOn?(): { here: boolean; on: string | null }
+  /** The two merged and checked in a tree of Tade's own (`bringTogether`). */
+  bring?(req: {
+    project: string
+    root: string
+    head: string
+    target: string
+    message: string
+  }): Promise<Brought>
+  /** The agents already told of one merge's files: the journal's `told`, or null for none. */
+  toldOf?(merge: string): Promise<readonly string[] | null>
   /** Told the orchestrator with the next thing somebody says. */
   news(text: string): void
   /** Told the orchestrator now, after its turn. */
@@ -153,16 +200,38 @@ export interface ProjectSyncDeps {
   lookAgain?: (project: string, machines: readonly string[]) => Promise<void>
 }
 
-/** One merge proposed, by what it would bring in: the branch, the source, and the source's head. */
-export interface ProposedMerge {
-  project: string
-  branch: string
-  from: string
-  target: string
-}
-
 /** How a run looks again before it proposes: origin fetched too where it was not, or not at all. */
 type Again = { origin: boolean } | null
+
+/** How the rules are run: what is read, as which mode, and for whom. */
+interface RunHow {
+  fetchOrigin: boolean
+  mode: SyncMode
+  /** Somebody asked for it, rather than the beat. */
+  asked: boolean
+  /** The person named the project: a merge declined before may be proposed again. */
+  again?: boolean
+  only?: readonly string[]
+}
+
+/** Two branches being brought together, or what that came to. */
+interface Bringing {
+  head: string
+  target: string
+  from: string
+  /** Null while it goes on. */
+  came: Brought | null
+  at: number
+}
+
+/** The part of a run a branch that parted is decided on. */
+interface Parting {
+  project: SyncProject
+  branch: string
+  head: string
+  target: string
+  from: string
+}
 
 /** What one run of the rules came to, in a sentence somebody can act on. */
 export interface SyncOutcome {
@@ -189,6 +258,10 @@ export class ProjectSync {
   /** What each project's look could not do, said once. */
   private readonly troubled = new Map<string, string>()
   private readonly busy = new Set<string>()
+  /** Two branches being brought together, or brought and not landed, by project. */
+  private readonly bringing = new Map<string, Bringing>()
+  /** The two heads of a parting as last seen, since when, and since when there has been one. */
+  private readonly quiet = new Map<string, { key: string; since: number; first: number }>()
   private lookingAgain: ProjectSyncDeps['lookAgain'] | null
 
   constructor(deps: ProjectSyncDeps) {
@@ -261,13 +334,17 @@ export class ProjectSync {
       })
       return outcome.said
     }
-    if (mode !== 'ff') {
+    // On a line of theirs, a merge declined before is proposed again (`merges.ts`).
+    const named =
+      said !== '' &&
+      namedBy({ path: req.project, title: req.project }, await this.deps.saidLately()) !== null
+    if (mode !== 'ff' && mode !== 'merge') {
       if (said === '') {
         throw new Error(
           `projects.${req.project}.sync is ${mode}, so ${req.project} is moved only when somebody asks for it. Pass what they said, word for word.`,
         )
       }
-      if (!namedBy({ path: req.project, title: req.project }, await this.deps.saidLately())) {
+      if (!named) {
         throw new Error(
           `Nothing they have said names ${req.project}, and projects.${req.project}.sync is ${mode}, so I will not move it. Ask them plainly, naming the project.`,
         )
@@ -275,18 +352,16 @@ export class ProjectSync {
     }
     const outcome = await this.run(req.project, {
       fetchOrigin: true,
-      mode: 'ff',
+      mode: mode === 'merge' ? 'merge' : 'ff',
       asked: true,
+      again: named,
       ...(req.machine ? { only: [req.machine] } : {}),
     })
     return outcome.said
   }
 
   /** The rules over one project, after any run already going on it. */
-  run(
-    name: string,
-    how: { fetchOrigin: boolean; mode: SyncMode; asked: boolean; only?: readonly string[] },
-  ): Promise<SyncOutcome> {
+  run(name: string, how: RunHow): Promise<SyncOutcome> {
     const next = (this.turns.get(name) ?? Promise.resolve()).then(() => this.once(name, how))
     // The next run goes after this one however it ended; a failure is told to
     // whoever asked for this one, and said in the strip whoever that was.
@@ -304,16 +379,13 @@ export class ProjectSync {
     return next
   }
 
-  private async once(
-    name: string,
-    how: { fetchOrigin: boolean; mode: SyncMode; asked: boolean; only?: readonly string[] },
-  ): Promise<SyncOutcome> {
+  private async once(name: string, how: RunHow): Promise<SyncOutcome> {
     const project = (this.deps.projects() ?? []).find((one) => one.name === name)
     if (!project) return { verdict: null, said: `${name} is not open here.` }
     this.busy.add(name)
     try {
       if (how.fetchOrigin) this.fetched.set(name, this.deps.now())
-      const opts: SyncLookOptions = {
+      let opts: SyncLookOptions = {
         project: name,
         root: project.root,
         mirror: mirrorDir(this.deps.home, name),
@@ -329,6 +401,13 @@ export class ProjectSync {
         const first = await look({ ...opts, fetchOrigin })
         this.troubles(name, first.troubles.length === 0 ? null : first.troubles.join('; '))
         const verdict = syncVerdict(first.facts, how.mode)
+        // Two other machines parted from each other: brought together one at a time.
+        const one = verdict.kind === 'apart' ? this.oneOf(first.facts, how, opts) : null
+        if (one !== null) {
+          opts = { ...opts, only: [one] }
+          fetchOrigin = false
+          continue
+        }
         if (verdict.kind !== 'move') {
           const outcome = await this.decided(project, first.facts, verdict, how, again)
           if (outcome !== null) return outcome
@@ -355,7 +434,8 @@ export class ProjectSync {
   private async underLock(
     project: SyncProject,
     opts: SyncLookOptions,
-    how: { mode: SyncMode; asked: boolean },
+    how: RunHow,
+    landing: Extract<Brought, { kind: 'merged' }> | null = null,
   ): Promise<SyncOutcome> {
     const records = recordsDir(this.deps.home, project.name)
     const lock = await takeRunLock(records, `keeping ${project.name}'s branch in step`)
@@ -376,13 +456,21 @@ export class ProjectSync {
       }
       const again = await (this.deps.look ?? lookSync)(opts)
       const verdict = syncVerdict(again.facts, how.mode)
+      // A merge is landed on the very branch it was made from, or made again.
+      if (landing !== null && (verdict.kind === 'diverged' || verdict.kind === 'still')) {
+        this.bringing.delete(project.name)
+        return this.waited(
+          project.name,
+          `${again.facts.branch ?? 'the branch'} moved while the two were brought together, so they are brought together again`,
+        )
+      }
       if (verdict.kind !== 'move') {
         // Never null with nothing to look again with.
         return (
           (await this.decided(project, again.facts, verdict, how, null)) ?? { verdict, said: '' }
         )
       }
-      return await this.moved(project, again.facts, verdict)
+      return await this.moved(project, again.facts, verdict, landing)
     } finally {
       await lock.release()
     }
@@ -393,6 +481,7 @@ export class ProjectSync {
     project: SyncProject,
     facts: SyncFacts,
     verdict: Extract<SyncVerdict, { kind: 'move' }>,
+    landing: Extract<Brought, { kind: 'merged' }> | null = null,
   ): Promise<SyncOutcome> {
     const branch = facts.branch ?? ''
     const was = facts.head ?? ''
@@ -404,6 +493,10 @@ export class ProjectSync {
     }
     this.held.delete(project.name)
     this.asked.delete(project.name)
+    this.bringing.delete(project.name)
+    this.quiet.delete(project.name)
+    // Landed, the other sources are looked at again: a third machine's may have parted from it.
+    if (landing !== null) this.poke(project.name)
     const files = facts.incoming.map((one) => one.path)
     const told: string[] = []
     // Each one that could not be told, and why: most often no agent is running
@@ -411,7 +504,14 @@ export class ProjectSync {
     const untold: string[] = []
     if (!verdict.byRef && facts.at.kind === 'checkout') {
       const dir = facts.at.dir
-      const message = syncToldSays({ branch, from: verdict.from, was, now: verdict.target, files })
+      const message = syncToldSays({
+        branch,
+        from: verdict.from,
+        was,
+        now: verdict.target,
+        files,
+        merged: landing !== null,
+      })
       for (const task of project.tasks.filter((one) => one.dir === dir)) {
         await this.deps.steer(task.id, message).then(
           () => told.push(task.id),
@@ -433,6 +533,7 @@ export class ProjectSync {
         told,
         ...(untold.length > 0 ? { untold } : {}),
         byRef: verdict.byRef,
+        ...(landing === null ? {} : { merged: landing.checks }),
       },
     })
     const news = syncedNews({
@@ -444,6 +545,7 @@ export class ProjectSync {
       files: files.length,
       told,
       byRef: verdict.byRef,
+      ...(landing === null ? {} : { merged: landing.checks }),
     })
     this.deps.news(news)
     return { verdict, said: news }
@@ -458,13 +560,15 @@ export class ProjectSync {
     project: SyncProject,
     facts: SyncFacts,
     verdict: SyncVerdict,
-    how: { asked: boolean },
+    how: RunHow,
     again: Again,
   ): Promise<SyncOutcome | null> {
     const name = project.name
     switch (verdict.kind) {
       case 'still':
         this.held.delete(name)
+        this.bringing.delete(name)
+        this.quiet.delete(name)
         return { verdict, said: `${name} was not moved: ${verdict.why}.` }
       case 'wait':
         return this.waited(name, verdict.why)
@@ -498,7 +602,7 @@ export class ProjectSync {
         return { verdict, said }
       }
       case 'diverged':
-        return this.parted(project, facts, verdict, again)
+        return this.parted(project, facts, verdict, how, again)
       case 'move':
         return { verdict, said: '' }
     }
@@ -513,82 +617,313 @@ export class ProjectSync {
     project: SyncProject,
     facts: SyncFacts,
     verdict: Extract<SyncVerdict, { kind: 'diverged' }>,
+    how: RunHow,
     again: Again,
   ): Promise<SyncOutcome | null> {
     const name = project.name
     const branch = facts.branch ?? ''
     // A machine's own branch is the one to merge where it and origin agree: it is the newer word.
     const from = verdict.from.find((one) => one !== ORIGIN) ?? verdict.from[0] ?? ORIGIN
-    const open = await this.deps.openProposal(name, [
-      mergeSlugStem(branch),
-      formerMergeStem(from, branch),
-    ])
-    // Parted from another machine's branch, both machines see the parting: one proposes it.
-    const duty =
-      from === ORIGIN || open !== null
-        ? null
-        : (this.deps.merge?.(name, branch, facts.head ?? '', verdict.target) ?? null)
     const parted = `${name}'s ${branch} has parted from ${joinedNames(verdict.from)}'s: ${verdict.why}`
-    if (duty !== null && !duty.mine) {
-      const said = `${parted}. The merge is not proposed here: ${duty.said}.`
-      await this.holdOnce(name, `diverged:${branch}:${from}:elsewhere:${duty.on ?? ''}`, said, {
-        project: name,
-        branch,
-        held: 'diverged',
-        why: verdict.why,
-        from: joinedNames(verdict.from),
-        ...(duty.on ? { elsewhere: duty.on } : {}),
-      })
-      return { verdict, said }
-    }
-    let proposal = open
-    if (open === null) {
-      const merge: ProposedMerge = { project: name, branch, from, target: verdict.target }
-      const before = (await this.deps.proposedFor?.(merge)) ?? null
-      if (before !== null) {
-        const said = `${parted}. ${before} was proposed for ${from}'s ${shortSha(merge.target)} already, so no other merge is proposed until ${from}'s ${branch} moves.`
-        await this.holdOnce(name, `diverged:${branch}:${from}:had:${before}`, said, {
-          project: name,
-          branch,
-          held: 'diverged',
-          why: verdict.why,
-          from: joinedNames(verdict.from),
-          proposed: before,
-        })
-        return { verdict, said }
-      }
-      // What another machine's branch is, is what the mirror last fetched: fetched afresh first.
-      const machines = verdict.from.filter((one) => one !== ORIGIN)
-      const origin = again?.origin === true && verdict.from.includes(ORIGIN)
-      if (again !== null && ((machines.length > 0 && this.lookingAgain) || origin)) {
-        if (machines.length > 0) await this.lookingAgain?.(name, machines)
-        return null
-      }
-      const made = mergeProposal({
-        project: name,
-        branch,
-        from,
-        head: facts.head ?? '',
-        target: verdict.target,
-        ahead: verdict.ahead,
-        behind: verdict.behind,
-        pushes: this.deps.pushes(name),
-      })
-      proposal = await this.deps.propose({ project: name, ...made, base: branch, merges: branch })
-      if (duty !== null) this.deps.merged?.(duty.duty)
-    }
-    const said = `${parted}. ${open === null ? `Proposed ${proposal} to merge them and push the merge onto ${branch}, parked for the orchestrator.` : `${proposal} is already proposed for it.`}`
-    await this.holdOnce(name, `diverged:${branch}:${from}:${proposal ?? ''}`, said, {
+    const held = {
       project: name,
       branch,
       held: 'diverged',
       why: verdict.why,
       from: joinedNames(verdict.from),
-      ...(proposal ? { proposal } : {}),
-      // What a merge was made for, read back by `proposedIn` (by source and target; head is a record).
-      ...(open === null ? { source: from, head: facts.head ?? '', target: verdict.target } : {}),
+    }
+    const known = await this.deps.known({
+      project: name,
+      branch,
+      stems: mergeStems(branch, formerMergeStem(from, branch)),
+    })
+    const open = openMerge(known)
+    // Whose it is, asked whenever this one could be: both machines see the parting, and one proposes it.
+    const asks = from !== ORIGIN && (open === null || open.machine === null)
+    const duty = asks ? (this.deps.merge?.(name, branch) ?? null) : null
+    if (open !== null) {
+      // Held for as long as it is open here, so nobody else is given it.
+      if (duty !== null && duty.duty !== '') this.deps.holding?.(duty.duty)
+      const said = `${parted}. ${mergeNamed(open)} is already proposed for it.`
+      const told = await this.tellInvolved(project, facts, open, from)
+      await this.holdOnce(name, `diverged:${branch}:${mergeNamed(open)}`, said, {
+        ...held,
+        ...told,
+        ...(open.machine === null
+          ? { proposal: open.task }
+          : { elsewhere: open.machine, open: open.task }),
+      })
+      return { verdict, said }
+    }
+    let had = mergeHad(known, { fork: verdict.fork, from, target: verdict.target })
+    let tried: BringTrouble | null = null
+    // Not answered yet is not an answer: asked again soon, and nothing is written down.
+    if (duty?.pending && had === null) {
+      this.again.set(name, this.deps.now() + SOON_MS)
+      return { verdict, said: `${parted}. The merge is not proposed here: ${duty.said}.` }
+    }
+    const bringsHere = how.mode === 'merge' && this.deps.bringsOn?.().here === true
+    if (bringsHere && from !== ORIGIN && this.deps.bring && (duty === null || duty.mine)) {
+      const parting: Parting = {
+        project,
+        branch,
+        head: facts.head ?? '',
+        target: verdict.target,
+        from,
+      }
+      const came = await this.together(parting, had, how, parted)
+      if ('said' in came) return came
+      tried = came
+      // Finished and still not in both, because main moved under it: what is left is new work.
+      if (had?.state === 'finished') had = null
+    }
+    if (how.again) had = null
+    if (had !== null) {
+      if (duty !== null && duty.duty !== '') this.deps.letGo?.(duty.duty)
+      const became = had.state === 'finished' ? 'is finished, and not in both yet' : 'was declined'
+      const said = `${parted}. ${mergeNamed(had)} was proposed for this and ${became}, so no other merge is proposed until they come together and part again, or you ask for one.`
+      await this.holdOnce(name, `diverged:${branch}:had:${mergeNamed(had)}`, said, {
+        ...held,
+        proposed: had.task,
+        ...(had.machine === null ? {} : { elsewhere: had.machine }),
+      })
+      return { verdict, said }
+    }
+    // Brought together on the hub by itself: what it waits for is no news until it is a proposal.
+    if (duty !== null && !duty.mine && how.mode === 'merge' && this.deps.bringsOn?.().on) {
+      return { verdict, said: `${parted}. ${duty.said}.` }
+    }
+    if (duty !== null && !duty.mine) {
+      const said = `${parted}. The merge is not proposed here: ${duty.said}.`
+      await this.holdOnce(name, `diverged:${branch}:${from}:elsewhere`, said, {
+        ...held,
+        ...(duty.on ? { elsewhere: duty.on } : {}),
+      })
+      return { verdict, said }
+    }
+    const machines = verdict.from.filter((one) => one !== ORIGIN)
+    const away = machines.flatMap((one) => this.deps.away?.(one) ?? [])
+    if (away.length > 0) {
+      const said = `${parted}. The merge is not proposed here: ${away.join(', ')}, and one may be waiting there.`
+      await this.holdOnce(name, `diverged:${branch}:${from}:away`, said, {
+        ...held,
+        elsewhere: machines.join(' '),
+      })
+      return { verdict, said }
+    }
+    // What another machine's branch is, is what the mirror last fetched: fetched afresh first.
+    const origin = again?.origin === true && verdict.from.includes(ORIGIN)
+    if (again !== null && ((machines.length > 0 && this.lookingAgain) || origin)) {
+      if (machines.length > 0) await this.lookingAgain?.(name, machines)
+      return null
+    }
+    const made = mergeProposal({
+      project: name,
+      branch,
+      from,
+      head: facts.head ?? '',
+      target: verdict.target,
+      ahead: verdict.ahead,
+      behind: verdict.behind,
+      pushes: this.deps.pushes(name),
+      ...(tried === null ? {} : { tried }),
+    })
+    const proposal = await this.deps.propose({
+      project: name,
+      ...made,
+      base: branch,
+      merges: branch,
+    })
+    if (duty !== null && duty.duty !== '') this.deps.holding?.(duty.duty)
+    const repository = this.deps.repository?.(name) ?? null
+    const said = `${parted}.${tried === null ? '' : ` ${bringTroubleSays(tried)}`} Proposed ${proposal} to merge them${tried === null ? ` and push the merge onto ${branch}` : ''}, parked for the orchestrator.`
+    const told =
+      tried === null
+        ? {}
+        : await this.tellInvolved(
+            project,
+            facts,
+            { machine: null, task: proposal, tried: tried.kind, files: tried.files },
+            from,
+          )
+    await this.holdOnce(name, `diverged:${branch}:${proposal}`, said, {
+      ...held,
+      proposal,
+      // What a merge was made for, read back on every machine (`mergesKnown`).
+      source: from,
+      head: facts.head ?? '',
+      target: verdict.target,
+      ...(verdict.fork ? { fork: verdict.fork } : {}),
+      ...(repository ? { repository } : {}),
+      ...(tried === null ? {} : { tried: tried.kind, files: tried.files.slice(0, FILES_TOLD) }),
+      ...told,
     })
     return { verdict, said }
+  }
+
+  /** Of two machines parted from each other, the one brought in first; null where that is not done here. */
+  private oneOf(facts: SyncFacts, how: RunHow, opts: SyncLookOptions): string | null {
+    if (how.mode !== 'merge' || opts.only !== undefined || !this.deps.bring) return null
+    if (this.deps.bringsOn?.().here !== true || facts.target.kind !== 'apart') return null
+    const two = [facts.target.a.from, facts.target.b.from].filter((from) => from !== ORIGIN)
+    return two.sort()[0] ?? null
+  }
+
+  /**
+   * Two machines' branches brought together (core's `sync.ts`): what this look
+   * came to, or why it is a proposal's instead.
+   */
+  private async together(
+    parting: Parting,
+    had: MergeKnown | null,
+    how: RunHow,
+    parted: string,
+  ): Promise<SyncOutcome | BringTrouble> {
+    const { project, branch, head, from } = parting
+    const name = project.name
+    const now = this.deps.now()
+    const still = (why: string, soon = SOON_MS): SyncOutcome => {
+      this.again.set(name, now + soon)
+      return { verdict: { kind: 'wait', why }, said: `${parted}. ${why}.` }
+    }
+    const going = this.bringing.get(name)
+    if (going !== undefined && going.came === null) {
+      return still(`The two are being brought together, in a tree of Tade's own`)
+    }
+    // A merge of the two that somebody finished here is what is brought in: it has what the conflict needed.
+    const target = (await this.finished(parting, had)) ?? parting.target
+    const came = going?.came ?? null
+    if (going && came?.kind === 'merged' && going.head === head) {
+      // What the other side had then is still of what it has: one taken back since is not landed.
+      if (await isAncestor(project.root, going.target, target)) {
+        return await this.underLock(
+          project,
+          {
+            project: name,
+            root: project.root,
+            mirror: mirrorDir(this.deps.home, name),
+            fetchOrigin: false,
+            tasks: project.tasks,
+            only: [],
+            also: [{ from, sha: came.sha }],
+          },
+          how,
+          came,
+        )
+      }
+    }
+    const same = going !== undefined && going.head === head && going.target === target
+    if (going && same && came !== null) {
+      if (came.kind === 'conflict') return { kind: 'conflict', files: came.files, failed: [] }
+      if (came.kind === 'red') {
+        return {
+          kind: 'red',
+          files: came.files,
+          failed: came.failed.map((run) => ({ check: run.check, tail: run.tail })),
+        }
+      }
+      if (came.kind === 'unchecked') return { kind: 'unchecked', files: [], failed: [] }
+      if (came.kind === 'cannot' && now - going.at < (came.busy ? SOON_MS * 3 : BRING_RETRY_MS)) {
+        return still(`The two could not be brought together yet: ${came.problem}`, SOON_MS * 3)
+      }
+    }
+    const key = `${head} ${target}`
+    const seen = this.quiet.get(name)
+    const first = seen?.first ?? now
+    const since = seen?.key === key ? seen.since : now
+    this.quiet.set(name, { key, since, first })
+    if (!how.again && now - since < BRING_QUIET_MS && now - first < BRING_LATEST_MS) {
+      return still('They are brought together once neither has had a commit for a while')
+    }
+    // The next one waits for quiet again, whatever this one comes to.
+    this.quiet.set(name, { key, since, first: now })
+    const begun: Bringing = { head, target, from, came: null, at: now }
+    this.bringing.set(name, begun)
+    const ended = (result: Brought): void => {
+      // Given up meanwhile — it landed another way, or the project's branch was moved by hand.
+      if (this.bringing.get(name) !== begun) return
+      begun.came = result
+      begun.at = this.deps.now()
+      this.troubles(
+        name,
+        result.kind === 'cannot' && !result.busy
+          ? `${name}'s ${branch} and ${from}'s could not be brought together: ${result.problem}`
+          : null,
+      )
+      this.poke(name)
+    }
+    void this.deps
+      .bring?.({
+        project: name,
+        root: project.root,
+        head,
+        target,
+        message: mergeMessage(from, branch),
+      })
+      .then(ended, (err: unknown) =>
+        ended({
+          kind: 'cannot',
+          problem: err instanceof Error ? err.message : String(err),
+          busy: false,
+        }),
+      )
+    return still(`The two are being brought together, in a tree of Tade's own`)
+  }
+
+  /**
+   * The branch of a merge of this parting finished here that is not in this
+   * branch yet, and has what this parting was about: or null.
+   */
+  private async finished(parting: Parting, had: MergeKnown | null): Promise<string | null> {
+    if (had?.state !== 'finished' || had.machine !== null || had.ref === null) return null
+    const { root } = parting.project
+    const read = await git(root, [
+      'rev-parse',
+      '--verify',
+      '--quiet',
+      `refs/heads/${had.ref}^{commit}`,
+    ])
+    const sha = read.ok ? read.stdout.trim() : ''
+    if (sha === '' || had.target === null) return null
+    if (!(await isAncestor(root, had.target, sha))) return null
+    return (await isAncestor(root, sha, parting.head)) ? null : sha
+  }
+
+  /**
+   * Every agent here whose commits touch the files a merge waits for, told
+   * once by name of the merge: what the journal line says of it, or nothing.
+   */
+  private async tellInvolved(
+    project: SyncProject,
+    facts: SyncFacts,
+    merge: Pick<MergeKnown, 'machine' | 'task' | 'tried' | 'files'>,
+    from: string,
+  ): Promise<Record<string, unknown>> {
+    if (merge.tried === null || merge.files.length === 0 || facts.fork === null) return {}
+    const about = mergeNamed(merge)
+    if (((await this.deps.toldOf?.(about)) ?? null) !== null) return {}
+    const whose = await tasksTouching(
+      project.root,
+      `${facts.fork}..${facts.head ?? 'HEAD'}`,
+      merge.files,
+    )
+    const message = bringToldSays({
+      branch: facts.branch ?? '',
+      from,
+      files: merge.files,
+      merge: about,
+      kind: merge.tried,
+    })
+    const told: string[] = []
+    const untold: string[] = []
+    for (const task of project.tasks.filter((one) => whose.includes(one.id))) {
+      await this.deps.steer(task.id, message).then(
+        () => told.push(task.id),
+        (err: unknown) =>
+          untold.push(`${task.id}: ${err instanceof Error ? err.message : String(err)}`),
+      )
+    }
+    return { about, told, ...(untold.length > 0 ? { untold } : {}) }
   }
 
   /** A wait: nothing written, looked at again soon. */
@@ -638,62 +973,25 @@ function targetKey(facts: SyncFacts): string {
   return `${facts.head ?? ''}..${target}`
 }
 
-/**
- * Whether a merge proposed for one branch from one source is still open: the
- * newest task made under its name that has neither finished nor been removed.
- */
-export function openProposalIn(
-  events: readonly TadeEvent[],
-  project: string,
-  stems: readonly string[],
-): string | null {
-  const prefixes = stems.map((stem) => `${project}/${stem}-`)
-  const open = new Set<string>()
-  for (const event of events) {
-    const task = event.task
-    if (!task || !prefixes.some((prefix) => task.startsWith(prefix))) continue
-    if (event.type === 'task_created') open.add(task)
-    else if (event.type === 'task_removed' || event.type === 'task_done') open.delete(task)
-  }
-  return [...open].at(-1) ?? null
-}
-
-/**
- * The merge proposed of one far head onto one branch, by its task id — the
- * newest, whatever became of it — or null: out of the `project_sync_held`
- * lines written when one was made. This side's head is not compared, so a
- * commit here does not bring a declined merge back.
- */
-export function proposedIn(events: readonly TadeEvent[], merge: ProposedMerge): string | null {
-  let found: string | null = null
-  for (const event of events) {
-    if (event.type !== 'project_sync_held') continue
-    const detail = event.detail as Record<string, unknown>
-    if (
-      typeof detail.proposal === 'string' &&
-      detail.project === merge.project &&
-      detail.branch === merge.branch &&
-      detail.source === merge.from &&
-      detail.target === merge.target
-    ) {
-      found = detail.proposal
-    }
-  }
-  return found
-}
-
 /** The heart's half: the world status last looked at, the journal, the agents and the orchestrator. */
 export function projectSyncFor(
   wire: Wiring,
   orchestrator: () => Tellable,
-  duties: Pick<FleetDuties, 'merge' | 'done'> | null = null,
+  duties: Pick<
+    FleetDuties,
+    'merge' | 'began' | 'letGo' | 'away' | 'repositoryNamed' | 'bringsOn'
+  > | null = null,
 ): ProjectSync {
   const client = wire.opts.client
   return new ProjectSync({
     home: wire.opts.home,
     ...(duties && {
-      merge: (project, branch, head, target) => duties.merge(project, branch, head, target),
-      merged: (duty) => duties.done(duty),
+      merge: (project, branch) => duties.merge(project, branch),
+      holding: (duty) => duties.began(duty),
+      letGo: (duty) => duties.letGo(duty),
+      away: (machine) => duties.away(machine),
+      repository: (project) => duties.repositoryNamed(project),
+      bringsOn: () => duties.bringsOn(),
     }),
     projects: () => {
       const world = wire.live?.world
@@ -710,14 +1008,29 @@ export function projectSyncFor(
       await client.log.append({ type: line.type, task: null, detail: line.detail })
     },
     steer: (task, message) => client.steerAgent(task, message),
-    openProposal: async (project, stems) =>
-      openProposalIn(
-        await client.log.read({ types: ['task_created', 'task_removed', 'task_done'] }),
-        project,
-        stems,
-      ),
-    proposedFor: async (merge) =>
-      proposedIn(await client.log.read({ types: ['project_sync_held'] }), merge),
+    known: async (of) => {
+      const own = await client.log.read({ types: [...MERGE_READS] })
+      // Unreadable throws, and nothing is proposed: the run says why.
+      const fleet = await wire.live?.readFleet()
+      return mergesKnown(ownLines(own), fleet?.machines ?? [], {
+        ...of,
+        repository: duties?.repositoryNamed(of.project) ?? null,
+      })
+    },
+    bring: (req) =>
+      bringTogether({
+        ...req,
+        config: wire.opts.config,
+        home: wire.opts.home,
+        userHome: homedir(),
+      }),
+    toldOf: async (about) => {
+      for (const line of await client.log.read({ types: ['project_sync_held'] })) {
+        const { about: was, told } = line.detail
+        if (was === about && Array.isArray(told)) return told as string[]
+      }
+      return null
+    },
     pushes: (project) => mergePushes(wire.opts.config, project),
     propose: async (req) => {
       const task = await freshName(req.slug, (slug) =>
@@ -739,7 +1052,7 @@ export function projectSyncFor(
       putToOrchestrator(
         wire,
         orchestrator(),
-        `${req.title}: ${req.prompt}\n\nProposed as ${task.id}, parked: decide it with tade_proposal_decide, with a sentence why — start it, or leave it if the branches are already being brought together. Its agent merges and pushes the merge onto ${req.merges}; never open a review or a pull request for it.`,
+        `${req.title}: ${req.prompt}\n\nProposed as ${task.id}, parked: decide it with tade_proposal_decide, with a sentence why — start it, or leave it if the branches are already being brought together. ${mergePushes(wire.opts.config, req.project) ? `Its agent merges and pushes the merge onto ${req.merges}; never` : 'Its agent merges and pushes nothing; never'} open a review or a pull request for it.`,
         [task.id],
       )
       return task.id

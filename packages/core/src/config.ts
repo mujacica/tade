@@ -232,7 +232,7 @@ export const ProjectConfigSchema = z.strictObject({
   /**
    * Whether this checkout is kept in step with origin and the person's other
    * machines (`sync.ts`): fast-forwarded by itself when every rule passes,
-   * asked first, or never. This checkout's own answer, so never carried.
+   * the machines' own branches merged too, asked first, or never. This checkout's own answer, so never carried.
    */
   sync: z.enum(PROJECT_SYNC).optional(),
   /**

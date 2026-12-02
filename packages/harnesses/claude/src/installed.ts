@@ -53,8 +53,9 @@ export function installedServers(home = homedir(), project?: string): HarnessPie
 }
 
 /**
- * Every long option the installed Claude Code lists in `--help`, or null when
- * it could not be asked — which is not the same as it offering none.
+ * Every long option the installed Claude Code lists in `--help`, each with
+ * what it says of it from its own name on, or null when it could not be asked
+ * — which is not the same as it offering none.
  *
  * Asked rather than worked out from a version, because a flag is a promise of
  * the binary that is actually here: Claude Code refuses an option it does not
@@ -63,13 +64,24 @@ export function installedServers(home = homedir(), project?: string): HarnessPie
  * two spaces in: one named inside another's description, forty spaces in on
  * a line of its own, is not one it takes.
  */
-export async function optionsOf(bin: string, env: NodeJS.ProcessEnv): Promise<Set<string> | null> {
+export async function optionsOf(
+  bin: string,
+  env: NodeJS.ProcessEnv,
+): Promise<Map<string, string> | null> {
   const said = await runProgram(bin, ['--help'], { timeoutMs: 10_000, env })
   if (said.code !== 0) return null
-  const options = new Set<string>()
+  const options = new Map<string, string>()
+  let last: string | null = null
   for (const line of said.stdout.split('\n')) {
-    const option = /^ {2}(?:-\w, )?(--[a-z][\w-]*)/.exec(line)?.[1]
-    if (option) options.add(option)
+    const found = /^ {2}(?:-\w, )?((--[a-z][\w-]*).*)/.exec(line)
+    if (found?.[1] && found[2]) {
+      last = found[2]
+      options.set(last, found[1].trim())
+    } else if (last && /^ {10,}\S/.test(line)) {
+      options.set(last, `${options.get(last)} ${line.trim()}`)
+    } else {
+      last = null
+    }
   }
   return options
 }

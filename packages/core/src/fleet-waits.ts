@@ -50,6 +50,10 @@ export const FLEET_WAIT_READS = [
   // What its queued work waits on in turn, for the loop check (`waitsThere`).
   'queue_changed',
   'queue_started',
+  // Parked there, and by whom: work nobody has decided about is not queued (`queuedThere`).
+  'state_change',
+  // Which merges of a parted branch were proposed there (`merges.ts`).
+  'project_sync_held',
   // Whether the person approved a document a wait is for (`approvedFrom`).
   ...DOCUMENT_EVENTS,
 ] as const satisfies readonly EventType[]
@@ -485,24 +489,63 @@ export interface QueuedThere {
   heardAt: number | null
   /** Whole days unheard, where that is `SILENT_DAYS` or more. */
   silentDays: number | null
+  /** Put aside there, by a person or the orchestrator: it starts only once somebody takes it up. */
+  parked: boolean
+  /** What it waits for there, in words: `after web-desk-2`, `waiting for room`, `parked`. */
+  why: string
+}
+
+/** How one piece of another machine's queued work stands, as its journal's lines are read. */
+interface StandsThere {
+  parkedBy: string | null
+  /** Made to be decided on, rather than asked for. */
+  proposed: boolean
+  /** Taken up at least once since it was made. */
+  taken: boolean
+}
+
+/**
+ * Parked for a decision nobody has made: what an agent left, a watch found or
+ * a rule proposed, put to that machine's orchestrator. It is not queued — most
+ * of it never will be — so it is never among that machine's queued work.
+ */
+function undecided(one: StandsThere): boolean {
+  if (one.parkedBy === null || one.taken) return false
+  return one.proposed || !['you', 'orchestrator'].includes(one.parkedBy)
 }
 
 /**
  * Every other machine's queued work: made with a `start` (`task_created`
  * carries its `after`, empty or not, only then — a take writes one too), and
- * not yet started, finished, removed or moved away. Work moved here from there
+ * not yet started, finished, removed or moved away, nor waiting for somebody
+ * to decide whether it is work at all (`undecided`). Work moved here from there
  * is this machine's own queue, and work moved on to a third machine is that
- * one's. Oldest first, machine by machine.
+ * one's. Oldest first, machine by machine. `own` is this machine's journal,
+ * where it is at hand: a wait there on work finished here waits no more.
  */
-export function queuedThere(fleet: Fleet | undefined, now: number): QueuedThere[] {
+export function queuedThere(
+  fleet: Fleet | undefined,
+  now: number,
+  own: readonly TadeEvent[] = [],
+): QueuedThere[] {
   const out: QueuedThere[] = []
   for (const machine of fleet?.machines ?? []) {
-    const queued = new Set<string>()
+    const queued = new Map<string, StandsThere>()
     for (const line of machine.lines) {
       const task = line.task
       if (typeof task !== 'string') continue
-      if (line.type === 'task_created' && Array.isArray(line.detail.after)) queued.add(task)
-      else if (
+      if (line.type === 'task_created' && Array.isArray(line.detail.after)) {
+        const proposed = line.detail.proposed === true
+        queued.set(task, { parkedBy: null, proposed, taken: false })
+      } else if (line.type === 'state_change') {
+        const one = queued.get(task)
+        if (one === undefined) continue
+        if (line.detail.state === 'parked') one.parkedBy = String(line.detail.by ?? '')
+        else if (line.detail.state === 'resumed') {
+          one.parkedBy = null
+          one.taken = true
+        }
+      } else if (
         line.type === 'queue_started' ||
         line.type === 'task_done' ||
         line.type === 'task_removed' ||
@@ -512,22 +555,77 @@ export function queuedThere(fleet: Fleet | undefined, now: number): QueuedThere[
       }
     }
     const days = machine.heardAt === null ? null : Math.floor((now - machine.heardAt) / DAY_MS)
-    for (const task of queued) {
+    for (const [task, stands] of queued) {
+      if (undecided(stands)) continue
+      const parked = stands.parkedBy !== null
       out.push({
         machine: calledHere(machine),
         task,
         project: task.split('/')[0] ?? task,
         heardAt: machine.heardAt,
         silentDays: days !== null && days >= SILENT_DAYS ? days : null,
+        parked,
+        why: parked ? 'parked' : waitsSaid(fleet, machine, task, own),
       })
     }
   }
   return out
 }
 
-/** Another machine's queued work, in the words its card gets: `waits for mac (mac last heard 14:02)`. */
+/**
+ * What a task of another machine's waits for, as a row says it: its own
+ * machine's work by name, and any other machine's counted — `after web-desk-2`,
+ * `after 2 laptop agents`, `after web-desk-2 +1, 1 laptop agent` — and
+ * only what has not finished, as far as the journals here say.
+ */
+function waitsSaid(
+  fleet: Fleet | undefined,
+  machine: FleetMachine,
+  task: string,
+  own: readonly TadeEvent[],
+): string {
+  const project = `${task.split('/')[0] ?? ''}/`
+  const there: string[] = []
+  const elsewhere = new Map<string, number>()
+  const named = (id: string) => (id.startsWith(project) ? id.slice(project.length) : id)
+  for (const id of waitsThere(machine, task)) {
+    // Its own, by a bare id, and still where it was: read in its journal, whatever it is called here.
+    if (parseWait(id).machine === null && movedIn(machine.lines, id) === null) {
+      if (!linesOf(machine.lines, id).some(isDone)) there.push(named(id))
+      continue
+    }
+    const spelled = spelledHere(fleet, machine, id)
+    const followed = followWait(spelled, fleet, own)
+    if (followed.kind === 'there' && (followed.finished || followed.removed)) continue
+    if (followed.kind === 'here' && linesOf(own, followed.task).some(isDone)) continue
+    if (followed.kind === 'there' && followed.machine === machine) {
+      there.push(named(followed.task))
+      continue
+    }
+    const on =
+      followed.kind === 'here'
+        ? (fleet?.self ?? 'this machine')
+        : followed.kind === 'there'
+          ? calledHere(followed.machine)
+          : followed.machine
+    elsewhere.set(on, (elsewhere.get(on) ?? 0) + 1)
+  }
+  const [first, ...rest] = there
+  const parts = [
+    ...(first === undefined ? [] : [`${first}${rest.length > 0 ? ` +${rest.length}` : ''}`]),
+    ...[...elsewhere].map(([on, n]) => `${n} ${on} ${n === 1 ? 'agent' : 'agents'}`),
+  ]
+  return parts.length === 0 ? 'waiting for room' : `after ${parts.join(', ')}`
+}
+
+/** Whether a line says its task is over: finished, or taken away. */
+function isDone(line: TadeEvent): boolean {
+  return line.type === 'task_done' || line.type === 'task_removed'
+}
+
+/** Another machine's queued work, in the words its card gets: `on mac, after schema (mac last heard 14:02)`. */
 export function queuedThereSays(
-  one: Pick<QueuedThere, 'machine' | 'heardAt' | 'silentDays'>,
+  one: Pick<QueuedThere, 'machine' | 'heardAt' | 'silentDays' | 'why'>,
   clock: (at: number) => string,
 ): string {
   const heard =
@@ -536,5 +634,5 @@ export function queuedThereSays(
       : one.heardAt === null
         ? `${one.machine} not heard from here yet`
         : `${one.machine} last heard ${clock(one.heardAt)}`
-  return `waits for ${one.machine} (${heard})`
+  return `on ${one.machine}, ${one.why} (${heard})`
 }

@@ -609,6 +609,15 @@ describe('the Updates page', () => {
     expect(shownAt({ updates: { ...LOOK, programs: [able, tmux, pi] } })).toContain('✓ current')
   })
 
+  it('says a caution above the command it is about, whichever row you are on', () => {
+    const [git, tmux, pi] = LOOK.programs
+    if (!git || !tmux || !pi) throw new Error('the fixture has three programs')
+    const wary = { ...pi, caution: 'pi 0.9.2 may run bare.' }
+    const shown = shownAt({ updates: { ...LOOK, programs: [wary, git, tmux] } })
+    expect(shown).toContain('▲ pi 0.9.2 may run bare.')
+    expect(shown.indexOf('may run bare')).toBeLessThan(shown.indexOf('pnpm add --global'))
+  })
+
   it('offers a button only where there is an exact command behind it', () => {
     const drawn = drawPanel(
       panelFor('updates', { focus: 'form', row: 5 }),

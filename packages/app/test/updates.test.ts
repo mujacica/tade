@@ -3,6 +3,7 @@ import {
   behindIn,
   endedIn,
   failureLines,
+  heldBack,
   mayOffer,
   type Outcome,
   outcomeSays,
@@ -39,6 +40,17 @@ describe('what can move forward', () => {
     // Behind is a claim about what is current, and nobody asked.
     expect(behindIn(lookWith({ asked: false, tadeNewer: true }))).toEqual([])
     expect(behindIn(null)).toEqual([])
+  })
+
+  it('leaves one with a caution out of everything, and runs it when it is named', () => {
+    // The chip runs everything without the page: nobody would have read it first.
+    const claude = { ...program('claude', { behind: true }), caution: 'It may run bare.' }
+    const look = lookWith({ programs: [claude, program('gh', { behind: true })] })
+    expect(behindIn(look).map((step) => step.about)).toEqual(['gh'])
+    expect(stepsNamed(look, ['claude']).map((step) => step.about)).toEqual(['claude'])
+    expect(heldBack(look)).toBe('claude was left out until it is named. It may run bare.')
+    expect(heldBack(lookWith({ programs: [program('gh', { behind: true })] }))).toBe('')
+    expect(heldBack(null)).toBe('')
   })
 
   it('takes what somebody named, by command, title or tade, behind or not', () => {

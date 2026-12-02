@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   CHAIN_START,
@@ -24,6 +24,7 @@ import {
   readFeeds,
   shareFeeds,
 } from '../src/feeds.ts'
+import { FleetWaits } from '../src/fleet-waits.ts'
 import { ensureMachine, type MachineFile, mintEpoch, readMachine } from '../src/machine-file.ts'
 
 // Every machine's journal on every other machine of the person's: real homes
@@ -479,56 +480,99 @@ describe('who this machine is', () => {
 })
 
 describe('what it costs', () => {
-  // Paced by the work and not a clock where the work can be counted: a quiet
-  // exchange is two requests whatever the journals weigh, and a fold over
-  // every feed reads each line once. The ceilings are for the one thing that
-  // is time — reading journals of 20,000 lines — and are twenty times what
-  // this laptop takes (about 20 ms to open one, 100 ms to open and fold all
-  // four), so a regression shows and a busy machine does not.
-  it('opens a journal of 20,000 lines in under half a second, folds four in two, and a quiet exchange is two requests', async () => {
+  // **Processor time and never the clock**: a machine at a load of fifty takes
+  // ten times as long over the same work, and the two tests that measured the
+  // clock failed there on code that had not changed. What is left of the
+  // machine in it is how fast its processor is, so the ceilings are ten times
+  // what a laptop takes (about 35 ms to open one journal of 20,000 lines, 200 ms
+  // to open and fold four).
+  //
+  // **A cost that must go by what is new is held against the cost of the whole,
+  // in the same run**, so no ceiling has to guess at either: the hub's looks as
+  // a line arrives read that line. Reading each copy again at every look is ten
+  // times the whole for ten looks, whatever the journals weigh; a hub did that,
+  // and answered nothing while it did.
+  const LINES = 20_000
+  const LOOKS = 10
+
+  /** What `work` costs, in milliseconds of this process's processor time. */
+  async function cpu(work: () => Promise<unknown>): Promise<number> {
+    const from = process.cpuUsage()
+    await work()
+    const used = process.cpuUsage(from)
+    return (used.user + used.system) / 1_000
+  }
+
+  it(`opens a journal of ${LINES} lines, folds four, and looks at a line that arrived for less than the whole costs once`, async () => {
     const hub = await machine('hub')
     const others = [await machine('a'), await machine('b'), await machine('c'), await machine('d')]
+    const text = `${Array.from({ length: LINES }, (_, at) =>
+      JSON.stringify({
+        seq: at + 1,
+        ts: '2026-11-22T10:00:00.000Z',
+        type: 'turn_done',
+        urgency: 'notable',
+        task: 'p/t',
+        lane: null,
+        run: null,
+        detail: { n: at + 1 },
+      }),
+    ).join('\n')}\n`
     for (const one of others) {
-      const lines: string[] = []
-      for (let seq = 1; seq <= 20_000; seq++) {
-        lines.push(
-          JSON.stringify({
-            seq,
-            ts: '2026-11-22T10:00:00.000Z',
-            type: 'turn_done',
-            urgency: 'notable',
-            task: 'p/t',
-            lane: null,
-            run: null,
-            detail: { n: seq },
-          }),
-        )
-      }
       await one.log.close()
-      writeFileSync(join(one.home, 'events.jsonl'), `${lines.join('\n')}\n`)
+      writeFileSync(join(one.home, 'events.jsonl'), text)
       one.log = await EventLog.open({ path: join(one.home, 'events.jsonl'), indexPath: null })
-      const started = performance.now()
-      one.feeds = await Feeds.open(one.home, { ...one.file, name: one.name })
-      expect(performance.now() - started).toBeLessThan(500)
-      for (let round = 0; round < 40; round++) {
-        const shared = await exchange(one, hub).done
-        if (shared.left === 0) break
-      }
+      const opened = await cpu(async () => {
+        one.feeds = await Feeds.open(one.home, { ...one.file, name: one.name })
+      })
+      expect(opened).toBeLessThan(500)
+      // The hub's copy, as an exchange would leave it: the exchanges below
+      // find every chain the same, which they would not where it were not.
+      const dir = feedDir(hub.home, one.file.id)
+      mkdirSync(dir, { recursive: true })
+      writeFileSync(join(dir, 'events.jsonl'), text)
+      writeFileSync(
+        join(dir, 'feed.json'),
+        JSON.stringify({
+          machine: one.file.id,
+          name: one.name,
+          epoch: one.file.epoch,
+          forks: [],
+        }),
+      )
     }
-    const started = performance.now()
-    const reopened = await Feeds.open(hub.home, { ...hub.file, name: 'hub' })
-    const folded = await readFeeds(hub.home, { types: ['task_created'] })
-    expect(performance.now() - started).toBeLessThan(2_000)
-    expect((await reopened.summaries()).filter((one) => one.n === 20_000)).toHaveLength(4)
-    expect(folded.map((one) => one.events.length)).toEqual([0, 0, 0, 0])
-    // The first machine takes the other three from the hub, and then nothing moves.
+
+    const whole = await cpu(async () => {
+      hub.feeds = await Feeds.open(hub.home, { ...hub.file, name: 'hub' })
+      const folded = await readFeeds(hub.home, { types: ['task_created'] })
+      expect(folded.map((one) => one.events.length)).toEqual([0, 0, 0, 0])
+    })
+    expect(whole).toBeLessThan(2_000)
+    expect((await hub.feeds.summaries()).filter((one) => one.n === LINES)).toHaveLength(4)
+
+    // Nothing moves: two requests, whatever the journals weigh.
+    const first = others[0] as Machine
+    const waits = new FleetWaits(hub.home)
+    await waits.read('hub')
+    // The first machine has none of the other three: it takes those once.
     for (let round = 0; round < 40; round++) {
-      const shared = await exchange(others[0] as Machine, hub).done
+      const shared = await exchange(first, hub).done
       if (shared.left === 0 && shared.took === 0) break
     }
-    const quiet = exchange(others[0] as Machine, hub)
+    const quiet = exchange(first, hub)
     expect(await quiet.done).toMatchObject({ took: 0, gave: 0 })
     expect(quiet.link.asked()).toBe(2)
+
+    // A line at a time, and the look that reads the copy it landed in.
+    const looks = await cpu(async () => {
+      for (let n = 0; n < LOOKS; n++) {
+        await write(first, 1, () => 0)
+        expect(await exchange(first, hub).done).toMatchObject({ gave: 1 })
+        const { machines } = await waits.read('hub')
+        expect(machines.flatMap((one) => one.lines)).toHaveLength(n + 1)
+      }
+    })
+    expect(looks).toBeLessThan(whole)
     for (const one of [hub, ...others]) await one.log.close()
   }, 120_000)
 })

@@ -366,4 +366,74 @@ describe('whose each duty is, between a Mac and its hub', () => {
     await beat(clock, 1, mac)
     expect(mac.duties.batch('app', head)?.mine).toBe(true)
   })
+
+  it('gives the merge of a branch to one of them whatever is committed, and nobody does it without the hub', async () => {
+    const clock = { now: 6_000_000 }
+    const hub = side(clock, {})
+    hub.seen.push({
+      machine: seenName(machineLabel()),
+      way: 'from',
+      state: 'up',
+      at: 0,
+      since: null,
+    })
+    const mac = side(clock, { ipax: REMOTE }, 'here')
+    const link = cable(hub)
+    mac.duties.withReach(link.reach)
+    // Which repository it is has not been read: not this machine's to propose, rather than its own.
+    expect(mac.duties.merge('app', 'main')).toMatchObject({ mine: false, pending: true })
+    await named(hub, mac)
+    clock.now += GRACE_MS
+    expect(mac.duties.merge('app', 'main')).toMatchObject({ mine: false, pending: true })
+    await beat(clock, 1, mac)
+    const given = mac.duties.merge('app', 'main')
+    expect(given?.mine).toBe(true)
+    expect(hub.duties.merge('app', 'main')?.mine).toBe(false)
+    mac.duties.began(given?.duty ?? '')
+    await beat(clock, 1, mac)
+
+    // The Mac away, with or without a goodbye, for an hour: the hub never takes it.
+    link.cut(true)
+    hub.seen.push({
+      machine: seenName(machineLabel()),
+      way: 'from',
+      state: 'closed',
+      at: clock.now,
+      since: null,
+    })
+    for (let n = 0; n < 60; n++) {
+      await beat(clock, 60_000, hub)
+      expect(hub.duties.merge('app', 'main')?.mine).toBe(false)
+    }
+    // And the Mac does not stand in for a hub it cannot ask, however long.
+    expect(mac.duties.merge('app', 'main')).toMatchObject({ mine: false, on: 'ipax' })
+    clock.now += STAND_IN_MS * 2
+    expect(mac.duties.merge('app', 'main')?.said).toContain('cannot be asked now')
+  })
+
+  it('leaves a merge to the machines it links to where none of them is the hub', async () => {
+    const clock = { now: 7_000_000 }
+    const mac = side(clock, { ipax: REMOTE, north: { ...REMOTE, ssh: 'other' } })
+    await named(mac)
+    expect(mac.duties.merge('app', 'main')).toMatchObject({ mine: false })
+    expect(mac.duties.merge('app', 'main')?.said).toContain('machine.hub names one')
+    // Alone, with nobody linked either way: its own, and nothing is asked.
+    const alone = side(clock, {})
+    await named(alone)
+    expect(alone.duties.merge('app', 'main')).toBeNull()
+  })
+
+  it('says which machines cannot be asked now', () => {
+    const clock = { now: 8_000_000 }
+    const hub = side(clock, {})
+    hub.seen.push({ machine: 'Laptop', way: 'from', state: 'lost', at: 0, since: null })
+    expect(hub.duties.away('laptop')).toContain('not linked now')
+    expect(hub.duties.away('never-seen')).toBeNull()
+    const mac = side(clock, { ipax: REMOTE })
+    const link = cable(hub)
+    mac.duties.withReach(link.reach)
+    expect(mac.duties.away('ipax')).toBeNull()
+    link.cut(true)
+    expect(mac.duties.away('ipax')).toContain('not linked now')
+  })
 })

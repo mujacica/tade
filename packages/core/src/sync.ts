@@ -31,11 +31,35 @@ import type { ProjectConfig } from './config.ts'
 // A branch no worktree has checked out moves by its ref alone, which
 // disturbs nobody: rules 1 and 2 are the whole of it.
 //
+// **Bringing two machines together** (`sync: merge`, which nothing but a
+// person's setting turns on). Where two machines' own branches have parted,
+// the machines make them one again with no agent and no person, whenever all
+// of this holds, and otherwise leave everything where it is:
+//   1. one machine does it, the hub — the one the others link to
+//      (`FleetDuties.bringsOn`) — and only while the branch's merge is its
+//      duty and no merge of it is open on any machine (`merges.ts`);
+//   2. it waits for `BRING_QUIET_MS` without a commit on either side, and at
+//      the longest `BRING_LATEST_MS`, so many commits are one merge;
+//   3. the merge is made in a tree of Tade's own (`workbench`'s
+//      `bring-together.ts`), never in a checkout, and only where git itself
+//      reports no conflict;
+//   4. the result passes the commit hook and the tests either side's changes
+//      touch — and a project that says nothing to run is never landed unchecked;
+//   5. it reaches a checkout only as the fast-forward above: the six rules,
+//      unchanged, on this machine first, and on every other by its own look,
+//      which moves it only if its own branch is an ancestor. A branch that
+//      moved meanwhile is no ancestor, so nothing moves and it is looked at
+//      again — as it is after a crash, which leaves nothing but that tree;
+//   6. a conflict or a red check is **one** proposal, on this machine, naming
+//      the files, and it waits: the agents whose commits touch them are told.
+// Nothing is ever rebased, forced or pushed to origin: what `projects.<name>.push`
+// says is an agent's to keep, and all of this works where it says `never`.
+//
 // Pure: facts in, a verdict and its sentences out. The git is status's
 // `sync.ts`, the lock, the journal and the telling are the window's.
 
 /** What `projects.<name>.sync` may say. */
-export const PROJECT_SYNC = ['ff', 'origin', 'ask', 'off'] as const
+export const PROJECT_SYNC = ['ff', 'merge', 'origin', 'ask', 'off'] as const
 export type ProjectSync = (typeof PROJECT_SYNC)[number]
 
 /**
@@ -51,7 +75,7 @@ export const SYNC_BY_DEFAULT: ProjectSync = 'origin'
 
 /** Each answer, as the Settings row and the tool say it. */
 export const SYNC_MEANS =
-  "ff: fast-forwarded by itself whenever every safety rule passes, to origin's or another machine's branch, and a merge proposed when the branches have parted; origin: the same, but a commit only another machine has is asked about, like ask; ask: the orchestrator is told it could move and moves it when you say so; off: never moved"
+  "ff: fast-forwarded by itself whenever every safety rule passes, to origin's or another machine's branch, and a merge proposed when the branches have parted; merge: the same as ff, and machines whose branches have parted are brought together by the hub — merged where git finds no conflict and the commit hook and related tests pass, one proposal otherwise, and nothing pushed — so set it on every machine; origin: the same, but a commit only another machine has is asked about, like ask; ask: the orchestrator is told it could move and moves it when you say so; off: never moved"
 
 /** How a project keeps its branch in step: its own answer, or the default. */
 export function syncFor(
@@ -60,6 +84,15 @@ export function syncFor(
 ): ProjectSync {
   return projects[project]?.sync ?? SYNC_BY_DEFAULT
 }
+
+/** How long neither side has had a commit before the two are brought together. */
+export const BRING_QUIET_MS = 2 * 60_000
+
+/** How long commits that keep arriving may put that off. */
+export const BRING_LATEST_MS = 30 * 60_000
+
+/** How soon bringing two together that could not be tried — the machine busy, its disk full — is tried again. */
+export const BRING_RETRY_MS = 5 * 60_000
 
 /** What origin is called among the sources: never a machine's name (`mirrorMachine`). */
 export const ORIGIN = 'origin'
@@ -130,6 +163,8 @@ export interface SyncFacts {
   target: SyncTarget
   /** Rule 2: the branch here is the target or one of its ancestors. */
   forward: boolean
+  /** Where the branch here and the target parted (`merges.ts`): the commit both have. Null unless they have. */
+  fork: string | null
   /** Commits here the target lacks, and commits the target has that are not here. */
   ahead: number
   behind: number
@@ -161,6 +196,7 @@ export type SyncVerdict =
       why: string
       target: string
       from: readonly string[]
+      fork: string | null
       ahead: number
       behind: number
     }
@@ -208,6 +244,7 @@ export function syncVerdict(facts: SyncFacts, mode: ProjectSync): SyncVerdict {
       why: `${branch} here has ${commits(facts.ahead)} ${theirs} lacks, and ${theirs} has ${commits(facts.behind)} it lacks: a shared checkout is never merged or rebased by Tade, so the merge is proposed, to be worked in a worktree of its own`,
       target: target.sha,
       from,
+      fork: facts.fork,
       ahead: facts.ahead,
       behind: facts.behind,
     }
@@ -308,6 +345,8 @@ export function syncToldSays(req: {
   was: string
   now: string
   files: readonly string[]
+  /** What was moved to is a merge Tade made of the two. */
+  merged?: boolean
 }): string {
   const shown = req.files.slice(0, FILES_TOLD)
   const more = req.files.length - shown.length
@@ -315,7 +354,7 @@ export function syncToldSays(req: {
     req.files.length === 0
       ? 'No file changed.'
       : `These files changed: ${shown.join(', ')}${more > 0 ? ` and ${more} more` : ''}.`
-  return `HEAD moved from ${shortSha(req.was)} to ${shortSha(req.now)}: Tade fast-forwarded ${req.branch} in this checkout to ${sourceSays(joinedNames(req.from), req.branch)}. ${changed} Read a file again before you edit it — what you read before this may be out of date. Your own uncommitted changes were not touched.`
+  return `HEAD moved from ${shortSha(req.was)} to ${shortSha(req.now)}: Tade ${req.merged ? `merged ${sourceSays(joinedNames(req.from), req.branch)} into ${req.branch} and fast-forwarded this checkout to the merge` : `fast-forwarded ${req.branch} in this checkout to ${sourceSays(joinedNames(req.from), req.branch)}`}. ${changed} Read a file again before you edit it — what you read before this may be out of date. Your own uncommitted changes were not touched.`
 }
 
 /** What the orchestrator hears of a move: the news, with who was told. */
@@ -328,13 +367,15 @@ export function syncedNews(req: {
   files: number
   told: readonly string[]
   byRef: boolean
+  /** What was moved to is a merge Tade made of the two, and what it was checked with. */
+  merged?: readonly string[]
 }): string {
   const told = req.byRef
     ? 'nothing had it checked out, so only the branch moved'
     : req.told.length === 0
       ? 'no agent was working in that checkout'
       : `${joinedNames(req.told)} ${req.told.length === 1 ? 'was' : 'were'} told to read again before editing`
-  return `${req.project}'s ${req.branch} was fast-forwarded from ${shortSha(req.was)} to ${shortSha(req.now)}, to ${sourceSays(joinedNames(req.from), req.branch)} (${files(req.files)} changed); ${told}.`
+  return `${req.project}'s ${req.branch} was fast-forwarded from ${shortSha(req.was)} to ${shortSha(req.now)}, to ${req.merged ? `the merge of ${sourceSays(joinedNames(req.from), req.branch)} into it, green on ${joinedNames(req.merged)}` : sourceSays(joinedNames(req.from), req.branch)} (${files(req.files)} changed); ${told}.`
 }
 
 /**
@@ -387,19 +428,23 @@ export function mergeProposal(req: {
   behind: number
   /** Whether agents here may push at all (`pushFor` is not `never`). */
   pushes: boolean
+  /** Tade tried to bring the two together itself, and why it did not (`sync: merge`). */
+  tried?: BringTrouble
 }): { slug: string; title: string; prompt: string; context: string } {
   const { branch, from, head, target } = req
   const theirs = sourceSays(from, branch)
   const ref = from === ORIGIN ? `origin/${branch}` : target
   const merge = `git merge --no-ff -m ${JSON.stringify(mergeMessage(from, branch))} ${ref}`
-  const offer = req.pushes
-    ? `Then push the merge to ${branch} on origin itself — \`git push origin HEAD:${branch}\` — and nothing else: that is the whole of offering it, whatever this project says about finished work. If origin's ${branch} moved meanwhile, fetch it, merge it the same way and push again; never force-push. Once origin's ${branch} has both sides, every machine fast-forwards to it by itself, this one's checkout included.`
-    : `This project says agents never push, so push nothing: say in your last message the merge's commit and the line that pushes it, \`git push origin <commit>:${branch}\`, for the person to run.`
+  const offer = req.tried
+    ? `Commit the merge on this worktree's own branch and push nothing: once you are done, Tade brings that branch onto ${branch} here itself, checked again, and every other machine fast-forwards to it. Say the merge's commit in your last message.`
+    : req.pushes
+      ? `Then push the merge to ${branch} on origin itself — \`git push origin HEAD:${branch}\` — and nothing else: that is the whole of offering it, whatever this project says about finished work. If origin's ${branch} moved meanwhile, fetch it, merge it the same way and push again; never force-push. Once origin's ${branch} has both sides, every machine fast-forwards to it by itself, this one's checkout included.`
+      : `This project says agents never push, so push nothing: say in your last message the merge's commit and the line that pushes it, \`git push origin <commit>:${branch}\`, for the person to run.`
   return {
     slug: `${mergeSlugStem(branch)}-${shortSha(target)}`,
     title: `Merge ${theirs} into ${branch} here`,
     prompt: [
-      `${req.project}'s ${branch} on this machine and ${theirs} have parted: ${branch} here has ${commits(req.ahead)} ${theirs} lacks, and ${theirs} has ${commits(req.behind)} this machine lacks. Tade only ever fast-forwards a branch, so it moved nothing.`,
+      `${req.project}'s ${branch} on this machine and ${theirs} have parted: ${branch} here has ${commits(req.ahead)} ${theirs} lacks, and ${theirs} has ${commits(req.behind)} this machine lacks. Tade only ever fast-forwards a branch, so it moved nothing.${req.tried ? ` ${bringTroubleSays(req.tried)}` : ''}`,
       `In your own worktree, which starts from ${branch} as it is here (${shortSha(head)}), merge ${theirs} (${shortSha(target)}) with \`${merge}\`, resolve what conflicts, and run the checks. ${offer}`,
       `Never open a review or a pull request for this merge, and never push this worktree's own branch: two copies of one branch are brought together by a merge on ${branch}, not offered for review. Name a machine only as it is named here, never by its host name.`,
     ].join('\n\n'),
@@ -408,9 +453,64 @@ export function mergeProposal(req: {
       '',
       `- Here: ${branch} at ${head}.`,
       `- ${theirs}: ${target}. Its commits are already in this repository's objects, so \`git merge ${ref}\` works in your worktree; \`git log --oneline ${shortSha(head)}..${shortSha(target)}\` lists them.`,
+      ...(req.tried ? ['', ...bringTroubleLines(req.tried)] : []),
       '- Nothing was merged or rebased in the shared checkout, and nothing there is yours to change: your worktree is.',
     ].join('\n'),
   }
+}
+
+/** Why two machines' branches were not brought together by themselves. */
+export interface BringTrouble {
+  kind: 'conflict' | 'red' | 'unchecked'
+  /** The files git says conflict, or the red checks named; none for neither. */
+  files: readonly string[]
+  /** Each red check, and the end of what it printed. */
+  failed: readonly { check: string; tail: string }[]
+}
+
+/** Why, in one sentence, with the files. */
+export function bringTroubleSays(trouble: BringTrouble): string {
+  const files = trouble.files.length > 0 ? ` (${named(trouble.files)})` : ''
+  if (trouble.kind === 'conflict') {
+    return `Tade tried the merge in a tree of its own, and git reports conflicts in ${named(trouble.files)}.`
+  }
+  if (trouble.kind === 'red') {
+    return `Tade tried the merge in a tree of its own: it merges cleanly, and ${joinedNames(trouble.failed.map((one) => one.check))} failed on the result${files}.`
+  }
+  return 'Tade tried the merge in a tree of its own: it merges cleanly, and this project says nothing Tade can check it with, so it was not landed.'
+}
+
+/** How much of a red check's end the merge's context carries. */
+const TAIL_LINES = 40
+
+function bringTroubleLines(trouble: BringTrouble): string[] {
+  return [
+    `- ${bringTroubleSays(trouble)}`,
+    ...trouble.failed.flatMap((one) => [
+      '',
+      `### ${one.check}`,
+      '',
+      '```',
+      one.tail.split('\n').slice(-TAIL_LINES).join('\n').trimEnd(),
+      '```',
+      '',
+    ]),
+  ]
+}
+
+/** What an agent whose commits touch the files a merge waits for is told, once. */
+export function bringToldSays(req: {
+  branch: string
+  from: string
+  files: readonly string[]
+  merge: string
+  kind: BringTrouble['kind']
+}): string {
+  const why =
+    req.kind === 'conflict'
+      ? `the two change the same lines in ${named(req.files)}`
+      : `the tests fail with both in, in ${named(req.files)}`
+  return `${req.branch} here and ${sourceSays(req.from, req.branch)} could not be brought together: ${why}, which your commits touch. ${req.merge} is proposed to merge them and waits to be decided. Do not merge, rebase or reset anything for it yourself; where you can keep out of those files until it lands, do.`
 }
 
 /**

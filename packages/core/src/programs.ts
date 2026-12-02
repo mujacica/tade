@@ -56,6 +56,22 @@ export interface RequiredProgram {
    * command that installs the wrong thing.
    */
   install?: HowToInstall
+  /**
+   * A change its makers have announced that would stop Tade using it, looked
+   * for in the changelog between the version here and the newest before
+   * anybody runs the update.
+   */
+  breaks?: BreakingChange
+}
+
+/** A change to look for in a program's own changelog (`changeIn`). */
+export interface BreakingChange {
+  /** The changelog: markdown, `## <version>` over each version's lines. */
+  log: string
+  /** One of each group, in one line, is the change. Any case. */
+  words: readonly (readonly string[])[]
+  /** What it is and what it does to Tade, as a clause after "may bring". */
+  what: string
 }
 
 /**
@@ -205,6 +221,8 @@ export interface ProgramNeed {
   at?: string
   /** How to install it, as whoever needs it declared. */
   install?: HowToInstall
+  /** The change that would stop Tade using it, as declared. */
+  breaks?: BreakingChange
   /** What needs it, what for, and whether that is what Tade is set up to use. */
   needed: readonly { what: string; why: string; inUse: boolean }[]
   /** Whether anything Tade is actually set up to use needs it. */
@@ -245,6 +263,7 @@ export function neededPrograms(declarations: readonly Declared[]): ProgramNeed[]
           ...(program.can ? { can: program.can } : {}),
           ...(program.at ? { at: program.at } : {}),
           ...(program.install ? { install: program.install } : {}),
+          ...(program.breaks ? { breaks: program.breaks } : {}),
           needed: [reason],
           inUse: declaration.inUse,
         })
@@ -263,6 +282,7 @@ export function neededPrograms(declarations: readonly Declared[]): ProgramNeed[]
         ...(floor ? { oldest: floor } : {}),
         // Like the install line: the first to declare one asks it.
         ...((had.can ?? program.can) ? { can: had.can ?? program.can } : {}),
+        ...((had.breaks ?? program.breaks) ? { breaks: had.breaks ?? program.breaks } : {}),
         // What actually asks it its version is whichever declaration wins the
         // row, and they must agree: two ports asking `git` two different ways
         // would be two versions of one program.
@@ -697,6 +717,36 @@ export function compareVersions(a: string, b: string): number {
 export function isBehind(have: string | null, latest: string | null): boolean {
   if (!have || !latest) return false
   return compareVersions(have, latest) < 0
+}
+
+/**
+ * The first version after `have`, up to `latest`, whose changelog has the
+ * change, or null where none has. `unread` where the log does not reach back
+ * to `have`: what it does not hold was never looked at.
+ */
+export function changeIn(
+  log: string,
+  have: string,
+  latest: string,
+  words: BreakingChange['words'],
+): { version: string | null } | 'unread' {
+  let at: string | null = null
+  let reached = false
+  let found: string | null = null
+  for (const line of log.split('\n')) {
+    const heading = /^## (.*)/.exec(line)?.[1]
+    if (heading !== undefined) {
+      at = parseVersion(heading)
+      if (at && compareVersions(at, have) <= 0) reached = true
+      continue
+    }
+    if (!at || !isBehind(have, at) || isBehind(latest, at)) continue
+    const said = line.toLowerCase()
+    if (!words.every((group) => group.some((word) => said.includes(word.toLowerCase())))) continue
+    if (!found || isBehind(at, found)) found = at
+  }
+  if (found) return { version: found }
+  return reached ? { version: null } : 'unread'
 }
 
 /**

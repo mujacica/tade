@@ -102,6 +102,18 @@ export async function treeAt(opts: {
   root: string
   commit: string
 }): Promise<BatchTree> {
+  const at = await checkedOutAt(opts)
+  if ('problem' in at) return at
+  return (await prepared(opts, at.dir)) ?? at
+}
+
+/** The batch tree at `commit` with nothing left over by a run in it, and not prepared yet. */
+export async function checkedOutAt(opts: {
+  home: string
+  project: string
+  root: string
+  commit: string
+}): Promise<BatchTree> {
   const dir = batchDir(opts.home, opts.project)
   // Never the checkout, and never outside Tade's own folder for the project:
   // what follows checks out over and cleans whatever is here.
@@ -132,12 +144,11 @@ export async function treeAt(opts: {
     if (!moved.ok)
       return { problem: `git ${args[0]} in the batch tree failed: ${firstLine(moved.stderr)}` }
   }
-  const prepared = await prepare(opts, dir)
-  return prepared ?? { dir }
+  return { dir }
 }
 
 /** Run the project's setup in the batch tree where its inputs changed. Null when it is ready. */
-async function prepare(
+export async function prepared(
   opts: { config: Config; project: string; root: string; commit: string },
   dir: string,
 ): Promise<{ problem: string } | null> {
@@ -271,7 +282,7 @@ function treeTurn(home: string, project: string): string {
  * shell's suite in the checkout — is not who it waits for, and waits its turn
  * (`holdKept`).
  */
-async function takeTree(
+export async function takeTree(
   opts: { home: string; project: string; root: string; by?: string; signal?: AbortSignal },
   what: string,
   waitMs: number,
@@ -311,7 +322,7 @@ async function checkoutFor(
   return held ? [held] : []
 }
 
-function treeBusy(held: LockHolder, project: string): string {
+export function treeBusy(held: LockHolder, project: string): string {
   const since = held.at ? ` (since ${held.at})` : ''
   return `the full checks of ${project} are already running in its own tree: ${held.what || 'something'}${since}. Wait for them rather than starting a second run.`
 }

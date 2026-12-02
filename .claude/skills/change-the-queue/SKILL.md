@@ -533,7 +533,10 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
   (`core/src/duties.ts`, `app/src/wire/duties.ts`, the door `/api/duties`). A duty is a
   repository's watch (`about: 'repository'`), a batch of the full checks at one commit, or the
   merge of a branch parted between two machines (`dutyOf`, `mergeDuty`), named by the repository
-  `origin` gives, so both machines name it alike. Every machine with the project claims each duty
+  `origin` gives, so both machines name it alike. **A merge is named by its branch and never by a
+  head** (a head is another one after every commit, and so was the duty), its holder keeps it while
+  it cannot be heard, and nobody stands in for it (`isMerge`); which ones are open, or were declined,
+  is read out of every machine's journal (`core/src/merges.ts`, where what brings one back is). Every machine with the project claims each duty
   it would do on every beat — `Schedules.claimWatches` keeps an hourly watch's claim fresh — and the
   hub's `DutyBoard` (in memory, beside the turn lease, which is the same `Lease`) grants it to one:
   ranked by `projects.<name>.watches` (`here` › unsaid › a remote), then the machine the project

@@ -443,9 +443,17 @@ export type QueueStateIn =
   /**
    * Another machine's queued work, which only that machine starts
    * (`@tade/core`'s `QueuedThere`): when it was last heard, or that it has
-   * been silent for days. Machine names and moments; nothing an agent wrote.
+   * been silent for days, and what it waits for there in Tade's words. Names
+   * of machines and tasks, and moments; nothing an agent wrote.
    */
-  | { kind: 'there'; machine: string; heardAt: number | null; silentDays: number | null }
+  | {
+      kind: 'there'
+      machine: string
+      heardAt: number | null
+      silentDays: number | null
+      parked: boolean
+      why: string
+    }
 
 /** A wait on another machine, as the away view is told it (`@tade/core`'s `WaitThere`). */
 export interface ThereIn {

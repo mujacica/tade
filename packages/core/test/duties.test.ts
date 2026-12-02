@@ -11,6 +11,7 @@ import {
   GRACE_MS,
   grantedUntil,
   LEASE_MS,
+  LET_GO_MS,
   Lease,
   type MachineNamed,
   mergeDuty,
@@ -67,10 +68,8 @@ describe('the rank every machine computes alike', () => {
     expect(watchesSaid('ipax', 'here')).toBe('elsewhere')
   })
 
-  it('names a parting the same from either side', () => {
-    expect(mergeDuty('github.com/acme/app', 'main', 'bbb', 'aaa')).toBe(
-      mergeDuty('github.com/acme/app', 'main', 'aaa', 'bbb'),
-    )
+  it('names a merge by its branch, so no commit on either side makes it another duty', () => {
+    expect(mergeDuty('github.com/acme/app', 'main')).toBe('merge github.com/acme/app main')
   })
 })
 
@@ -155,6 +154,43 @@ describe('the hub’s board', () => {
       board.ask(hub, [{ duty: batch, rank: unsaid, doing: false }], [], now + DONE_MS + 2)[0]
         ?.yours,
     ).toBe(true)
+  })
+
+  it('keeps a merge with the machine it gave it to, asleep or gone with a goodbye, until that one lets go', () => {
+    const { board, now } = settled()
+    const merge = mergeDuty('github.com/acme/app', 'main')
+    const asked = (over: Partial<DutyClaim> = {}) => ({
+      duty: merge,
+      rank: unsaid,
+      doing: false,
+      ...over,
+    })
+    expect(board.ask(mac, [asked({ rank: here })], [], now)[0]?.yours).toBe(true)
+    // Asleep for a day, and the hub wanting it all the while: still the Mac's.
+    const day = now + 24 * 3_600_000
+    expect(board.ask(hub, [asked()], [], day)[0]?.yours).toBe(false)
+    board.gone(mac.id)
+    expect(board.ask(hub, [asked()], [], day + 1)[0]?.yours).toBe(false)
+    expect(board.holderOf(merge, day + 1)?.id).toBe(mac.id)
+    // Back, and letting go of it: the hub's.
+    board.ask(mac, [], [merge], day + 2)
+    expect(board.ask(hub, [asked()], [], day + 3)[0]?.yours).toBe(true)
+  })
+
+  it('takes a merge from a machine heard without claiming it for LET_GO_MS, and no sooner', () => {
+    const { board, now } = settled()
+    const merge = mergeDuty('github.com/acme/app', 'main')
+    const asked = { duty: merge, rank: unsaid, doing: false }
+    board.ask(mac, [{ ...asked, rank: here }], [], now)
+    // Opened again: it asks about its watch before its first look finds the parting.
+    board.ask(mac, [claim(here)], [], now + LEASE_MS)
+    expect(board.ask(hub, [asked], [], now + LEASE_MS + 1)[0]?.yours).toBe(false)
+    board.ask(mac, [claim(here), { ...asked, doing: true }], [], now + LEASE_MS + 2)
+    board.ask(mac, [claim(here)], [], now + 2 * LEASE_MS)
+    board.ask(mac, [claim(here)], [], now + 2 * LEASE_MS + LET_GO_MS - 1)
+    expect(board.holderOf(merge, now)?.id).toBe(mac.id)
+    board.ask(mac, [claim(here)], [], now + 2 * LEASE_MS + LET_GO_MS)
+    expect(board.ask(hub, [asked], [], now + 2 * LEASE_MS + LET_GO_MS + 1)[0]?.yours).toBe(true)
   })
 
   it('gives a batch to the hub where it has the commit, and to another machine only after BATCH_WAIT_MS', () => {

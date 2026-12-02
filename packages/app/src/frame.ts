@@ -504,8 +504,9 @@ export interface Frame {
   startsOn?: Readonly<Record<string, readonly string[]>>
   /**
    * Every other machine's queued work, out of the copies of their journals kept
-   * here (`queuedThere`): drawn in the SMART QUEUE as waiting for that machine,
-   * with nothing to press, since only that machine starts it.
+   * here (`queuedThere`): drawn in the SMART QUEUE under that machine's own
+   * folded heading and never counted as this one's, with nothing to press on
+   * the rows, since only that machine starts it.
    */
   queuedThere?: readonly QueuedThere[]
   /** Each other machine's orchestrator, a tab beside this one's (`talk-tab.ts`). */

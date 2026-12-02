@@ -464,7 +464,7 @@ export function queueIn(
   facts: QueueFacts,
   order: readonly string[] = [],
 ): QueueIn[] {
-  const there = queuedThere(facts.elsewhere, facts.now).map(
+  const there = queuedThere(facts.elsewhere, facts.now, facts.events).map(
     (one): QueueIn => ({
       task: `${one.machine}:${one.task}`,
       project: one.project,
@@ -473,6 +473,8 @@ export function queueIn(
         machine: one.machine,
         heardAt: one.heardAt,
         silentDays: one.silentDays,
+        parked: one.parked,
+        why: one.why,
       },
       order: null,
       waitsOn: [],

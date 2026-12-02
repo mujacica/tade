@@ -51,6 +51,14 @@ import {
 } from '@tade/harnesses-core'
 import { UNHEARD } from './ask.ts'
 import { BACKGROUNDED } from './background.ts'
+import {
+  askedBare,
+  BARE_NOT_SIGNED_IN,
+  bareSays,
+  isBare,
+  lastThatAnswered,
+  notBare,
+} from './bare.ts'
 import { claudeCapabilities, EFFORTS } from './capabilities.ts'
 import { type ChannelRequest, ClaudeChannel } from './channel.ts'
 import {
@@ -228,6 +236,12 @@ interface Run {
   stderr?: string
   /** The tool servers already said to be down, so each is said once until it is up again. */
   serversDown?: Set<string>
+  /**
+   * Whether Claude Code runs this one bare (`bare.ts`): null where somebody
+   * asked for that themselves, `no` until it begins one that way. `tried` is
+   * whether the line turned it off; `unsigned`, that it found no sign-in.
+   */
+  bare?: { seen: boolean; tried: boolean; unsigned: boolean } | null
   /** Tade asked for the turn to stop, so the end of it is not a failure. */
   aborting?: boolean
   /**
@@ -304,6 +318,12 @@ export class ClaudeAdapter implements WorkerAdapter {
       // Homebrew casks called `claude` and `claude-code` are not the same
       // thing as each other, let alone reliably this.
       install: { npm: '@anthropic-ai/claude-code' },
+      // Why it would stop it: `bare.ts`.
+      breaks: {
+        log: 'https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md',
+        words: [['--bare', 'bare mode'], ['default']],
+        what: 'running `claude -p` in bare mode by default, which does not use your plan sign-in, so the orchestrator may stop working',
+      },
     },
   ]
 
@@ -321,7 +341,7 @@ export class ClaudeAdapter implements WorkerAdapter {
     account: HarnessAccount | undefined
   }
   private planLimits: PlanLimits | null = null
-  private offered: Set<string> | null = null
+  private offered: Map<string, string> | null = null
   /** What each headless run was started with, so it can be started again on its record (`reload`). */
   private readonly started = new Map<string, WorkerSpec>()
 
@@ -787,6 +807,10 @@ export class ClaudeAdapter implements WorkerAdapter {
     const files = this.filesFor(spec, { hooks: false })
     const going = await transcriptFor(spec.task, this.opts.configDir)
     const session = sessionIdFor(spec.task)
+    const offered = await this.options()
+    const env = headlessEnv(this.accountEnv(), spec)
+    const asked = askedBare(this.opts.args, env)
+    const off = asked ? [] : notBare(offered)
     const launch = {
       command: this.opts.bin,
       args: headlessArgs({
@@ -802,7 +826,8 @@ export class ClaudeAdapter implements WorkerAdapter {
         effort: spec.thinking ? effortOf(spec.thinking) : null,
         instructions: files.instructions,
         plugin: files.plugin,
-        snapshot: (await this.options())?.has(SNAPSHOT_OPTION) ?? false,
+        snapshot: offered?.has(SNAPSHOT_OPTION) ?? false,
+        notBare: off,
         extra: this.opts.args,
       }),
     }
@@ -811,7 +836,7 @@ export class ClaudeAdapter implements WorkerAdapter {
     const watched = reaped(launch)
     const child = spawn(watched.command, watched.args, {
       cwd: spec.cwd,
-      env: headlessEnv(this.accountEnv(), spec),
+      env,
       stdio: ['pipe', 'pipe', 'pipe'],
       // Its own process group, like everything Tade starts: a long-lived model
       // process in the terminal's foreground group is what the terminal names
@@ -844,6 +869,7 @@ export class ClaudeAdapter implements WorkerAdapter {
       counting: null,
       typing: Promise.resolve(),
       stderr: '',
+      bare: asked ? null : { seen: false, tried: off.length > 0, unsigned: false },
     }
     this.runs.set(spec.run, run)
     let rest = ''
@@ -903,6 +929,7 @@ export class ClaudeAdapter implements WorkerAdapter {
         if (event.subtype !== 'init') return
         if (typeof event.model === 'string') run.model = event.model
         this.sayServers(run, event)
+        this.sayBare(run, event)
         // A compaction begins with an init line too, and is not a turn: said
         // as one, it ended as a turn that said nothing — the very next thing
         // anybody asked was answered by its silence.
@@ -929,6 +956,12 @@ export class ClaudeAdapter implements WorkerAdapter {
         return
       }
       case 'assistant': {
+        // Its sign-in error, worded as something to fix by signing in: said by
+        // the end of the turn instead, as what it is.
+        if (run.bare?.seen && event.error === 'authentication_failed') {
+          run.bare.unsigned = true
+          return
+        }
         if (typeof message?.model === 'string') run.model = message.model
         run.tokens = tokensIn(message) ?? run.tokens ?? null
         for (const block of Array.isArray(message?.content) ? message.content : []) {
@@ -986,11 +1019,17 @@ export class ClaudeAdapter implements WorkerAdapter {
         const aborted = run.aborting === true
         run.aborting = false
         const failed = event.is_error === true || event.subtype !== 'success'
+        const unsigned = run.bare?.unsigned === true
+        if (run.bare) run.bare.unsigned = false
         this.say(run, {
           type: 'turn_done',
           status: aborted ? 'aborted' : failed ? 'error' : 'ok',
           ...(failed && !aborted
-            ? { reason: String(event.result ?? event.subtype ?? 'the model returned an error') }
+            ? {
+                reason: unsigned
+                  ? BARE_NOT_SIGNED_IN
+                  : String(event.result ?? event.subtype ?? 'the model returned an error'),
+              }
             : {}),
         })
         run.turn = 'idle'
@@ -1034,6 +1073,30 @@ export class ClaudeAdapter implements WorkerAdapter {
     }
   }
 
+  /**
+   * A run Claude Code began bare though nobody asked for that, said once. Said
+   * when the record has been read for the version that worked last, so a
+   * moment after the turn begins.
+   */
+  private sayBare(run: Run, event: Record<string, unknown>): void {
+    const bare = run.bare
+    if (!bare || bare.seen || !isBare(event)) return
+    bare.seen = true
+    const version = typeof event.claude_code_version === 'string' ? event.claude_code_version : null
+    const last =
+      run.transcript && version
+        ? lastThatAnswered(run.transcript, version).catch((err: unknown) => {
+            this.opts.onWarning(`could not read which Claude Code answered last: ${String(err)}`)
+            return null
+          })
+        : Promise.resolve(null)
+    void last.then((found) => {
+      // Stopped meanwhile: whoever listens under its id now listens to another.
+      if (this.runs.get(run.handle.run) !== run) return
+      this.say(run, { type: 'problem', text: bareSays(version, found, bare.tried) })
+    })
+  }
+
   /** What a turn cost, as the protocol reports it when the turn ends. */
   private sayResultUsage(run: Run, event: Record<string, unknown>): void {
     const usage = (event.usage ?? {}) as Record<string, unknown>
@@ -1061,9 +1124,12 @@ export class ClaudeAdapter implements WorkerAdapter {
     })
   }
 
-  /** What `claude --help` lists: kept once it answers, and asked again after a look that failed. */
-  private async options(): Promise<Set<string> | null> {
-    this.offered ??= await optionsOf(this.opts.bin, this.accountEnv())
+  /**
+   * What `claude --help` lists, asked at every headless start because Claude
+   * Code updates itself under an open window; the last answer where a look failed.
+   */
+  private async options(): Promise<Map<string, string> | null> {
+    this.offered = (await optionsOf(this.opts.bin, this.accountEnv())) ?? this.offered
     return this.offered
   }
 

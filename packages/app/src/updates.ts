@@ -28,7 +28,9 @@ export interface Step {
  * because it is the one a reload follows.
  *
  * Behind with no command is not a step — Tade cannot type what it does not
- * know — and stays a row on the Updates page, which says why.
+ * know — and stays a row on the Updates page, which says why. Nor is one with
+ * a caution: the chip runs without showing the page, so nobody would have read
+ * it first. Its own button there, and its name, still run it.
  */
 export function behindIn(look: UpdateLook | null): Step[] {
   if (!look?.asked) return []
@@ -44,10 +46,21 @@ export function behindIn(look: UpdateLook | null): Step[] {
     })
   }
   for (const program of look.programs) {
-    if (!program.behind || !('command' in program.update)) continue
+    if (!program.behind || program.caution || !('command' in program.update)) continue
     steps.push(stepOf(program, program.update.command))
   }
   return steps
+}
+
+/** What a run of everything leaves out for its caution, in words, or nothing. */
+export function heldBack(look: UpdateLook | null): string {
+  return (look?.asked ? look.programs : [])
+    .flatMap((one) =>
+      one.behind && one.caution
+        ? [`${one.need.title} was left out until it is named. ${one.caution}`]
+        : [],
+    )
+    .join(' ')
 }
 
 /**

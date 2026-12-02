@@ -458,15 +458,16 @@ export const QUEUE_SCREENS: Scenario[] = [
   {
     name: 'waiting-for-another-machine',
     about:
-      'Work queued on another machine, in this project’s SMART QUEUE after this machine’s own: on a hub with the laptop’s lid shut, the laptop’s journal kept here is the only place it can be seen. Each is named as a wait would name it, `mac:migrations`, grey and with nothing to press — only that machine starts it — and says it waits for that machine and when it was last heard, or that it has gone silent for days.',
+      'Work queued on other machines, in this project’s SMART QUEUE after this machine’s own and never counted with it: each machine under its own heading, with how many and when it was last heard, or that it has gone silent for days. A heading is folded until it is pressed; the mac’s is open here. Its rows are grey with nothing to press — only that machine starts them — and each says what it waits for there, or that it is parked, under another mark. What nobody there has decided about yet is in none of them.',
     state: {
       ...withTasks(withProjects(initialState(), ['checkout']), chainTasks),
       project: 'checkout',
       folded: ['changes', 'files', 'notes', 'where'],
+      opened: ['queue-on:mac'],
     },
     frame: frame({
       screen: '',
-      height: 40,
+      height: 46,
       clock: utcClock,
       queuedThere: [
         {
@@ -475,6 +476,17 @@ export const QUEUE_SCREENS: Scenario[] = [
           project: 'checkout',
           heardAt: NOW - 3_600_000,
           silentDays: null,
+          parked: false,
+          why: 'after schema, 2 vps agents',
+        },
+        {
+          machine: 'mac',
+          task: 'checkout/new-logo',
+          project: 'checkout',
+          heardAt: NOW - 3_600_000,
+          silentDays: null,
+          parked: true,
+          why: 'parked',
         },
         {
           machine: 'laptop',
@@ -482,6 +494,8 @@ export const QUEUE_SCREENS: Scenario[] = [
           project: 'checkout',
           heardAt: NOW - 9 * 86_400_000,
           silentDays: 9,
+          parked: false,
+          why: 'waiting for room',
         },
       ],
     }),

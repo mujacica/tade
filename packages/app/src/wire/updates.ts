@@ -24,6 +24,7 @@ import {
   behindIn,
   endedIn,
   failureLines,
+  heldBack,
   mayOffer,
   type Outcome,
   outcomeSays,
@@ -473,10 +474,11 @@ export class Updates implements Subject {
         }
         if (!this.look?.asked) await this.ask()
         const steps = stepsNamed(this.look, req.which)
+        const held = req.which.length === 0 ? heldBack(this.look) : ''
         if (steps.length === 0) {
           return req.which.length > 0
             ? `Nothing called ${req.which.join(', ')} has a command Tade can run: tade_updates lists what does.`
-            : 'Nothing is behind as of the last check, so there is nothing to update.'
+            : held || 'Nothing is behind as of the last check, so there is nothing to update.'
         }
         // Boxed, because a run that never started is an answer and not a wait.
         const done = await within(
@@ -487,9 +489,9 @@ export class Updates implements Subject {
           throw new Error('Nothing ran: there is no project to open a terminal in.')
         }
         if (done === null) {
-          return `Updating ${steps.map((step) => step.title).join(', ')} in the ${UPDATES_TERMINAL} terminal, in front of them. It is still going: what it comes to is said in the conversation when it ends, and reaches you with the next thing they say — or ask tade_updates.`
+          return `Updating ${steps.map((step) => step.title).join(', ')} in the ${UPDATES_TERMINAL} terminal, in front of them. It is still going: what it comes to is said in the conversation when it ends, and reaches you with the next thing they say — or ask tade_updates.${held && ` ${held}`}`
         }
-        return this.ran?.said ?? 'Nothing ran.'
+        return `${this.ran?.said ?? 'Nothing ran.'}${held && ` ${held}`}`
       },
       reload: async (req) => {
         await this.asked(req.said, reloadNamedBy, RELOAD_REACH.because, 'a reload')

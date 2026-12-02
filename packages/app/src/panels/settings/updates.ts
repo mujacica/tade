@@ -183,6 +183,9 @@ export function drawUpdates(
       }
     }
     if (!program.need.inUse) say('nothing here needs it', skin.hint, under, 1)
+    // Under every row that has one, not only the one you are on: its button can
+    // be pressed from anywhere on the page, and this is read before it is.
+    if (program.caution) say(`▲ ${program.caution}`, skin.waiting, under, 8)
     // The exact command is always on the page, whether or not anything has
     // been asked: what a button would run is read before it is pressed.
     command(program.update, under)
