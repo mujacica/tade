@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { LaneId } from '@tade/core'
 import { until } from '@tade/drivers-core/conformance'
@@ -168,8 +168,9 @@ describe.runIf(claude)('Claude Code in a lane', () => {
 
   it('answers by rule exactly the prompt a person would have seen, under bypass', async () => {
     // The helper is in the harness's own scratchpad, outside the workspace,
-    // where Claude Code keeps it (`/private/tmp/claude-<uid>/…/scratchpad`).
-    const root = `/private/tmp/claude-${process.getuid?.() ?? 0}`
+    // where Claude Code keeps it: `/tmp/claude-<uid>/…/scratchpad`, which a
+    // Mac spells `/private/tmp`, its `/tmp` being a link there.
+    const root = join(realpathSync('/tmp'), `claude-${process.getuid?.() ?? 0}`)
     mkdirSync(root, { recursive: true })
     scratch = mkdtempSync(join(root, 'tade-live-'))
     const helper = join(scratch, 'scratchpad', 'fix.py')
