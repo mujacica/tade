@@ -48,7 +48,7 @@ import {
   type Wiring,
   why,
 } from './context.ts'
-import { NotKnown, pressThere } from './press-there.ts'
+import { NotKnown, pressed } from './press-there.ts'
 import { RemoteDisk, type RemoteDiskDeps } from './remote-disk.ts'
 import { RemoteSide } from './remote-side.ts'
 import { RemoteTerminals } from './remote-terminals.ts'
@@ -1026,7 +1026,7 @@ export class RemoteAgents implements Subject, ThereDoor {
     }
     const key = randomBytes(12).toString('base64url')
     const rev = looked.machine.rev
-    const answer = await pressThere({
+    const answer = await pressed({
       machine,
       reach: (name) => this.deps.reach(name),
       path: `/api/act/${verb}`,

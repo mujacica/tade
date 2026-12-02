@@ -6,7 +6,7 @@ import {
   REMOTE_TELL_REACH,
   remoteNamedBy,
 } from '@tade/core'
-import { type Answer, type Held, LinkError, type Remote, type RemoteLink } from '@tade/remotes-core'
+import type { Answer, Held, Remote, RemoteLink } from '@tade/remotes-core'
 import type { Frame } from '../frame.ts'
 import { type Machine, type Machines, type Missed, missedOf, type RemoteTalk } from '../machines.ts'
 import { ORCHESTRATOR_TAB } from '../model.ts'
@@ -14,6 +14,7 @@ import { type TalkShown, talkingTo, talkSays, talkTabsOf, talkTranscript } from 
 import { type Entry, onATurn } from '../transcript.ts'
 import { flash, notify, saidLately, type Wiring, why } from './context.ts'
 import { type Tellable, tellOrKeep } from './handed.ts'
+import { NotKnown, NotSent, pressThere } from './press-there.ts'
 
 // Another machine's orchestrator, talked to from this window:
 // what is typed on its tab, sent to it as this machine's owner;
@@ -496,39 +497,42 @@ export class RemoteTalks {
     if (talk === null || talk.rev === null || machine.rev === null) {
       throw new Error(`${talkSays(machine, this.ownOf(name), false).said}, so nothing was sent`)
     }
-    // A link that dropped a moment ago is waited for by the request itself; one
-    // down for longer is refused by it, at once. On a turn there, or on another machine of the same conversation, the
-    // words are taken and wait for it: a turn of their own, never steered into
+    // On a turn there, or on another machine of the same conversation, the words
+    // are taken and wait for it: a turn of their own, never steered into
     // somebody else's (`askFrom`).
     // A message sent clears what was missed: the person is here, and talking.
     this.missed.delete(name)
     this.sending.add(name)
     this.wire.draw()
-    const body = { was: talk.rev, rev: machine.rev, said }
+    const { was, rev } = { was: talk.rev, rev: machine.rev }
     // One key for every try, so words that went and whose answer was lost are
-    // not said twice (`receipts.ts`): asked again across a link coming back.
-    const ask = (more: { typed?: true }, as = key) =>
-      reach.link.request(
-        name,
-        '/api/ask/ask',
-        { ...body, key: as, ...more },
-        { again: true, within: PASS_MS },
-      )
+    // not said twice (`receipts.ts`), and the newest picture at each: refused
+    // for an old one after a try that was heard, they would be called not sent.
+    const ask = (more: { typed?: true }) =>
+      pressThere({
+        machine: name,
+        reach: (one) => this.deps.reach(one),
+        path: '/api/ask/ask',
+        body: () => {
+          const now = this.deps.machines().remotes.find((one) => one.name === name)
+          return { was: now?.talk?.rev ?? was, rev: now?.rev ?? rev, said, key, ...more }
+        },
+        within: PASS_MS,
+      })
     let answer: Answer
     try {
       answer = await ask(typed ? { typed: true } : {})
       // An older Tade there reads the body strictly and has no `typed`: its
       // refusal acted on nothing, so the words go again as a device's.
       if (typed && answer.status === 400 && errorOf(answer) === 'malformed') answer = await ask({})
-      // Its own trouble, or a record of it begun and not of how it went: not known, so not called a no.
-      if (answer.status >= 500 || errorOf(answer) === 'unsure') {
-        throw new Unsure(`${refusedSaid(answer, name)}, so it may have been said there`)
-      }
     } catch (err) {
-      if (err instanceof Unsure) throw err
-      const said = `${name}: ${printable(why(err))}`
-      if (err instanceof LinkError && !err.sent) throw new Error(`${said}, so nothing was sent`)
-      throw new Unsure(`${said}, so it may or may not have been said there`)
+      if (err instanceof NotSent) throw new Error(`${name}: ${err.message}, so nothing was sent`)
+      if (err instanceof NotKnown) {
+        throw new Unsure(
+          `${name} was asked and has not said it has the words, so they may or may not have been said there`,
+        )
+      }
+      throw err
     } finally {
       this.sending.delete(name)
       this.wire.draw()

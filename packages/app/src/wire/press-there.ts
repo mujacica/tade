@@ -24,6 +24,9 @@ const AGAIN_MS = 1_000
 /** What came of it is not known: it may have been done there. */
 export class NotKnown extends Error {}
 
+/** Nothing was done there: no try can have reached that machine. Says why, and not yet that nothing was done. */
+export class NotSent extends Error {}
+
 export interface PressThere {
   machine: string
   /** The link to it now, asked again at every try. */
@@ -33,6 +36,8 @@ export interface PressThere {
   body(): Record<string, unknown>
   /** Told once, where it is taking a while: what to say to whoever pressed it. */
   checking?(said: string): void
+  /** How long it may take in all; `PRESS_MS` unless said. */
+  within?: number
   now?: () => number
 }
 
@@ -40,7 +45,7 @@ export interface PressThere {
 export async function pressThere(press: PressThere): Promise<Answer> {
   const { machine } = press
   const now = press.now ?? Date.now
-  const until = now() + PRESS_MS
+  const until = now() + (press.within ?? PRESS_MS)
   let sent = false
   let last = ''
   let told = false
@@ -55,7 +60,7 @@ export async function pressThere(press: PressThere): Promise<Answer> {
       const held = press.reach(machine)
       if (held === null) {
         if (sent) break
-        throw new Error(`${machine} is not a remote here any more, so nothing was done there`)
+        throw new NotSent(`${machine} is not a remote here any more`)
       }
       try {
         const left = Math.max(1, until - now())
@@ -63,8 +68,9 @@ export async function pressThere(press: PressThere): Promise<Answer> {
           again: true,
           within: Math.min(TRY_MS, left),
         })
-        if (!unclear(answer, sent)) return answer
-        sent = true
+        if (!unclear(answer)) return answer
+        // Refused for an old picture it did nothing; the tries before it may have.
+        sent ||= errorOf(answer) !== 'stale'
         last = `it answered ${answer.status}`
         // A record of it begun and not of how it went: asking again says the same.
         if (errorOf(answer) === 'unsure') break
@@ -72,7 +78,7 @@ export async function pressThere(press: PressThere): Promise<Answer> {
         if (!(err instanceof LinkError)) throw err
         sent ||= err.sent
         last = printable(err.message)
-        if (!sent) throw new Error(`${last}, so nothing was done there`)
+        if (!sent) throw new NotSent(last)
       }
       tell()
       if (now() + AGAIN_MS >= until) break
@@ -86,15 +92,27 @@ export async function pressThere(press: PressThere): Promise<Answer> {
   )
 }
 
+/** The same for a press, with what is known said to whoever pressed it. */
+export async function pressed(press: PressThere): Promise<Answer> {
+  try {
+    return await pressThere(press)
+  } catch (err) {
+    if (err instanceof NotSent) throw new Error(`${err.message}, so nothing was done there`)
+    throw err
+  }
+}
+
 /**
  * An answer that does not say what came of it: that machine's own trouble, a
- * press half recorded — or, of one asked again, that this window's picture is
- * old, which is asked again with the newer one.
+ * press half recorded, or that this window's picture is old. The last is asked
+ * again with the newer one, first try or not, because the link asks again by
+ * itself under one picture: a try before this answer may have done it, and an
+ * old picture says nothing of that. Safe, since the key is what it is done by.
  */
-function unclear(answer: Answer, again: boolean): boolean {
+function unclear(answer: Answer): boolean {
   if (answer.status >= 500 || answer.status === 429) return true
   const error = errorOf(answer)
-  return error === 'unsure' || (again && error === 'stale')
+  return error === 'unsure' || error === 'stale'
 }
 
 function errorOf(answer: Answer): unknown {

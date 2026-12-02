@@ -3,7 +3,13 @@ import { connect, createServer, type Server, type Socket } from 'node:net'
 import { type Answer, LinkError } from '@tade/remotes-core'
 import { type FarAgent, type FarEnd, startFarEnd } from '@tade/remotes-core/far'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { maybeDone, NotKnown, PRESS_MS, pressThere } from '../../src/wire/press-there.ts'
+import {
+  maybeDone,
+  NotKnown,
+  PRESS_MS,
+  pressed,
+  type pressThere,
+} from '../../src/wire/press-there.ts'
 import { type FakeTerminal, screenOf, until, windowUnderTest } from './harness.ts'
 import { standingThere } from './standing-there.ts'
 
@@ -130,7 +136,7 @@ describe('what is known of a press there', () => {
   ) => {
     const bodies: Record<string, unknown>[] = []
     const checking: string[] = []
-    const went = pressThere({
+    const went = pressed({
       machine: 'ipax',
       reach: () => ({
         live: true,

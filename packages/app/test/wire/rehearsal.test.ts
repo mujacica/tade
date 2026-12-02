@@ -321,6 +321,7 @@ describe.skipIf(cannot !== null)(
       runGit(wired.repo.root, 'remote', 'add', 'origin', 'git@github.com:acme/app.git')
       terminal.rows = 50
       terminal.columns = 160
+      const told: string[] = []
       const open = (): Promise<App> =>
         wired.start({
           config: ConfigSchema.parse({
@@ -328,7 +329,12 @@ describe.skipIf(cannot !== null)(
             remotes,
           }),
           remoteLinks: { ssh: (options) => makeSshLink({ ...options, args: ['-F', sshd.config] }) },
-          thinker: { ask: async () => 'ok', tell: async () => {} },
+          thinker: {
+            ask: async () => 'ok',
+            tell: async (text) => {
+              told.push(text)
+            },
+          },
         })
       let window = await open()
 
@@ -362,7 +368,13 @@ describe.skipIf(cannot !== null)(
         said: 'start app/audit: audit the refunds log',
         asked: 'ask vps1 to start the audit',
       })
-      expect(answer).toContain('The orchestrator on vps1 answered')
+      // Answered at once: what vps1 says comes to this machine's orchestrator as a message.
+      expect(answer).toContain('Passed on to the orchestrator on vps1')
+      await until(
+        'what vps1 answered',
+        () => told.some((text) => text.includes('The orchestrator on vps1 answered')),
+        60_000,
+      )
       expect(vps1.journal()).toContain('"task":"app/audit"')
 
       // 3. The window closed while more work finishes there, and a note is

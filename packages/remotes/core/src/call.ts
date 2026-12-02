@@ -132,7 +132,7 @@ export function saidOf(err: unknown, remote: Remote): string {
     return `nothing answers on ${remote.session.host} there: its Tade may not be open, or its away view is off`
   }
   if (/hang up|ECONNRESET|EPIPE|aborted/.test(message)) {
-    return `the connection to ${remote.name} dropped before it answered`
+    return `the connection to ${remote.name} dropped before it answered: its Tade may be busy or closed`
   }
   return `the call could not be made: ${message}`
 }

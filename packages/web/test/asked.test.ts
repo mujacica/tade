@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { type From, Moved, NotOffered, NotThere, type Outcome } from '../src/acting.ts'
+import { type From, Moved, NotOffered, NotThere, type Outcome, OutOfScope } from '../src/acting.ts'
 import { admitAsk, boundToSaying, carryAsk, readAsk, type Telling } from '../src/asked.ts'
 import {
   ASK_BOUND,
@@ -240,6 +240,17 @@ describe('a message that is refused', () => {
     const answered = await carryAsk('ask', BODY, await context(made.asking, {}, 'ask-moved'))
     expect(answered.refusal?.error).toBe('gone')
     expect(answered.refusal?.rev).toBe('l9.b1')
+  })
+
+  it('answers a device that is not paired as that, and never as Tade’s own trouble', async () => {
+    const made = window_({
+      ask: () => Promise.reject(new OutOfScope('that device is not paired')),
+    })
+    const answered = await carryAsk('ask', BODY, await context(made.asking, {}, 'ask-unpaired'))
+    expect(answered.refusal?.error).toBe('out_of_scope')
+    expect(answered.refusal?.status).toBe(403)
+    // A no, so there is nothing for anybody to look into.
+    expect(answered.warning).toBeNull()
   })
 
   it('answers a harness that cannot be narrowed with the `404` a path nobody built gets', async () => {

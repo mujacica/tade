@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import type { RemoteLink } from '@tade/remotes-core'
 import type { Machine, RemoteProject } from '../machines.ts'
 import { type MenuItem, remoteProjectMenuItems } from '../panels/menu/state.ts'
-import { pressThere } from './press-there.ts'
+import { pressed } from './press-there.ts'
 import { saidOf } from './remote-agent.ts'
 
 // A project's tab on another machine: its `×` and its `≡`, as a tab here has.
@@ -60,7 +60,7 @@ export async function closeThere(
   const held = reach(machine.name)
   if (held === null || !held.live) throw new Error(`${machine.name} is not linked right now`)
   const key = randomBytes(12).toString('base64url')
-  const answer = await pressThere({
+  const answer = await pressed({
     machine: machine.name,
     reach,
     path: '/api/act/close',

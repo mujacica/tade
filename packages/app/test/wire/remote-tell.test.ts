@@ -119,14 +119,18 @@ function linkedToVps(answers: (n: number) => Promise<{ status: number; body: unk
     draw: () => {},
   } as unknown as Wiring
   const listeners: Array<(name: string) => void> = []
-  const sent: { said: string; key: string }[] = []
+  const sent: { said: string; key: string; rev: number }[] = []
   const told: string[] = []
   const talks = new RemoteTalks(wire, {
     reach: () => ({
       link: {
-        request: async (_name: string, path: string, body: { said: string; key: string }) => {
+        request: async (
+          _name: string,
+          path: string,
+          body: { said: string; key: string; rev: number },
+        ) => {
           if (path !== '/api/ask/ask') return ok()
-          sent.push({ said: body.said, key: body.key })
+          sent.push({ said: body.said, key: body.key, rev: body.rev })
           return answers(sent.length)
         },
         watch: (listener: (name: string) => void) => {
@@ -235,16 +239,42 @@ describe('passing something on to another machine', () => {
   })
 
   it('says it may have arrived where nobody knows, and the same again is the same message', async () => {
-    const { talks, sent } = linkedToVps(async (n) => {
-      if (n === 1) throw new LinkError('timed out', 'vps did not answer within 45s')
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    let lost = true
+    const { talks, sent } = linkedToVps(async () => {
+      if (lost) throw new LinkError('timed out', 'vps did not answer within 15s')
       return ok()
     })
-    await expect(talks.tell(ASK)).rejects.toThrow('may or may not have been said there')
+    const first = talks.tell(ASK).then(
+      () => 'passed on',
+      (err: Error) => err.message,
+    )
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(await first).toContain('may or may not have been said there')
+    const tries = sent.length
+    expect(tries).toBeGreaterThan(1)
+    lost = false
     await talks.tell(ASK)
-    expect(sent[1]).toEqual(sent[0])
+    expect(new Set(sent.map((one) => `${one.key} ${one.said}`)).size).toBe(1)
     // Known to have arrived: the same words later are another message.
     await talks.tell(ASK)
-    expect(sent[2]?.key).not.toBe(sent[0]?.key)
+    expect(sent.at(-1)?.key).not.toBe(sent[0]?.key)
+  })
+
+  it('never calls words not sent because its picture had grown old, where a try before may have arrived', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const world = linkedToVps(async (n) => {
+      // The first try was heard and its answer lost; a later one is refused for an old picture.
+      if (n > 1) return ok()
+      world.move({ rev: 40 })
+      return { status: 409, body: { error: 'stale', said: 'that was an old screen' } }
+    })
+    const told = world.talks.tell(ASK)
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(await told).toContain('Passed on to the orchestrator on vps')
+    // One message, asked again with what vps has now.
+    expect(world.sent.map((one) => one.key)).toEqual([world.sent[0]?.key, world.sent[0]?.key])
+    expect(world.sent.map((one) => one.rev)).toEqual([3, 40])
   })
 
   it('says nothing was sent only where nothing can have been', async () => {
