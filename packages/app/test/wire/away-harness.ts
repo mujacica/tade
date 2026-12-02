@@ -25,7 +25,7 @@ import {
   type WebReading,
   writeDevices,
 } from '@tade/web'
-import { Workbench } from '@tade/workbench'
+import { Workbench, type WorkSource } from '@tade/workbench'
 import type { AccountView } from '@tade/workbench/accounts'
 import { parse } from 'yaml'
 import { copyRepo, mkrepo, tmp } from '../../../../test/fixtures/mkrepo.ts'
@@ -42,6 +42,7 @@ import { Away } from '../../src/wire/web.ts'
 import type { Sent } from '../../src/wire/web-asking.ts'
 import { type FactoryHeld, nothingHandedOver } from '../../src/wire/web-beat.ts'
 import type { AwayDeps } from '../../src/wire/web-deps.ts'
+import type { WorkDoor } from '../../src/wire/work-door.ts'
 import { capabilities } from './away-capabilities.ts'
 import { homeConfig, INTAKE } from './away-intake.ts'
 import { type AgentLanes, laneDoor, lifecycleFor } from './away-lifecycle.ts'
@@ -234,6 +235,9 @@ export interface MachineOptions {
   record?: RecordDoor
   /** What of the record is held, where a test is of a window nobody sees. */
   earlierHeld?: 'all' | 'newest'
+  /** The thread agents' own records are read on, and where each one's is, where a test reads one. */
+  work?: WorkDoor
+  agentWork?: (task: string) => Promise<WorkSource | null>
   /** An agent's record, a page at a time, where a test reads its conversation. */
   agentHistory?: (task: string, ask: HistoryAsk) => Promise<HistoryPage>
   /** The person's other machines, where a test has one link here (`/api/seen`). */
@@ -384,6 +388,7 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
       ...(over.history === undefined ? {} : { history: over.history }),
       ...(over.record === undefined ? {} : { record: over.record }),
       ...(over.earlierHeld === undefined ? {} : { earlierHeld: over.earlierHeld }),
+      ...(over.work === undefined ? {} : { work: over.work }),
       get config() {
         return held
       },
@@ -404,6 +409,7 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
             return () => [...agents].map(([task, harness]) => ({ task, harness, run: task }))
           }
           if (name === 'accounts' && over.accounts !== undefined) return over.accounts
+          if (name === 'agentWork' && over.agentWork !== undefined) return over.agentWork
           if (name === 'agentHistory' && over.agentHistory !== undefined) return over.agentHistory
           if (name === 'capabilitiesOf') {
             return () => capabilities(over.cannotSteer === true ? 'none' : 'live')

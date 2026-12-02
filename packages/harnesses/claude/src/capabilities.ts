@@ -74,7 +74,22 @@ export function claudeCapabilities(
     // A folder per session under its own one in the temp folder, named by the
     // session id Tade chose (`scratch.ts`).
     scratch: true,
+    work: {
+      messages: true,
+      calls: true,
+      thinking: true,
+      helpers: true,
+      todo: true,
+      progress: false,
+      questions: true,
+      parts: false,
+      everyMs: 500,
+    },
     why: {
+      'work.progress':
+        'writes down what a command printed only once the command is finished, so there is nothing to show while it runs',
+      'work.parts':
+        'writes a message down once it is whole, so its words arrive together rather than as they are typed',
       model:
         'takes a model only when it starts, so changing it starts the agent again, keeping the conversation',
       thinking:

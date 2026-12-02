@@ -44,6 +44,7 @@ import {
   type WebFinding,
   type WebReading,
   type WebServer,
+  type WebWork,
   type WindowDoor,
   webServer,
   withCalls,
@@ -92,6 +93,7 @@ import { letGoOfRevoked, revokeEvery, revokeOne, type Sessions } from './web-ses
 import { sideFrom } from './web-side.ts'
 import { OrchestratorSignIn } from './web-sign-in.ts'
 import { heard, toldTo } from './web-told.ts'
+import { workFor } from './web-work.ts'
 
 /**
  * How many pages of the orchestrator's record one ask for earlier lines may
@@ -357,6 +359,7 @@ export class Away implements Subject {
       answers: this.answers(),
       earlier: this.earlierHalf(),
       ...this.findingHalf(),
+      ...this.workHalf(),
       saidPicture: (id) =>
         this.talking() ? pictureSaid(this.wire.state.transcript, id) : Promise.resolve(null),
       present: (device, at) => this.presences.seen(device, at),
@@ -1089,6 +1092,22 @@ export class Away implements Subject {
     const door = this.wire.opts.record
     if (door === undefined) return {}
     return { finding: findingFor(this.onRecord(door)) }
+  }
+
+  /** Agents' own words and work, where their records can be read. */
+  private workHalf(): { work?: WebWork } {
+    const door = this.wire.opts.work
+    if (door === undefined) return {}
+    return {
+      work: workFor({
+        door,
+        source: (task) => this.wire.opts.client.agentWork(task),
+        known: () => this.lanes.keys(() => knownHere(this.wire, this.config())),
+        places: (task) => this.placesOf(task),
+        trouble: (task, err) =>
+          this.wire.note(new Error(`the away view could not read ${task}'s work: ${err.message}`)),
+      }),
+    }
   }
 
   /**

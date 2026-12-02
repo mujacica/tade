@@ -309,6 +309,31 @@ export const ROUTES: readonly Route[] = [
     needs: 'read',
     mutates: false,
   },
+  // **One agent's own words and work** (`work.ts`): a page of events before or
+  // after a number, what comes after one as a stream, and a piece of one long
+  // text. Out of its harness's own record, read by position on a thread of its
+  // own and cleaned there; nothing is kept, and nothing about the work changes.
+  {
+    method: 'GET',
+    path: '/api/agent/:project/:task/work',
+    name: 'agent work',
+    needs: 'read',
+    mutates: false,
+  },
+  {
+    method: 'GET',
+    path: '/api/agent/:project/:task/work/stream',
+    name: 'agent work stream',
+    needs: 'read',
+    mutates: false,
+  },
+  {
+    method: 'GET',
+    path: '/api/agent/:project/:task/work/at/:n',
+    name: 'agent work text',
+    needs: 'read',
+    mutates: false,
+  },
   // **One of the orchestrator's calls' whole answer, read when somebody opens
   // it** (`answered.ts`): out of the orchestrator's record. A conversation's
   // rows say whether a call answered and carry none of it, so nothing is cut

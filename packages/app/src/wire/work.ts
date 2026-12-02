@@ -1,0 +1,194 @@
+import type { WorkAsk, WorkPage, WorkThread } from '@tade/harnesses-core'
+import {
+  noPiece,
+  PROTOCOL_VERSION,
+  shortLine,
+  type WorkBatch,
+  type WorkCleaning,
+  type WorkCursor,
+  type WorkKept,
+  type WorkPageOut,
+  type WorkPieceOut,
+  type WorkTextWanted,
+  type WorkThreadOut,
+  type WorkWanted,
+  workFitting,
+  workPiece,
+  workText,
+} from '@tade/web'
+import type { WorkSource } from '@tade/workbench'
+
+// Reading agents' own words and work, for pages on paired devices.
+//
+// **This runs on a thread of its own** (`work-door.ts`): a record is hundreds
+// of megabytes and one line of it can be many, so nothing here is ever read,
+// parsed, cleaned or made into JSON on the thread that draws the window.
+//
+// Nothing is kept between two asks but the last long text somebody is reading
+// in pieces and the long events as they were made (`WorkKept`), and each ask reads a bounded part of a record by position
+// (`work-read.ts`).
+
+/** The part of an adapter that is asked. */
+export interface WorkAdapter {
+  work(task: string, cwd: string, ask: WorkAsk): Promise<WorkPage>
+  workThreads(task: string, cwd: string): Promise<WorkThread[]>
+}
+
+interface OnWork {
+  source: WorkSource
+  cleaning: WorkCleaning
+}
+type PageJob = OnWork & { kind: 'page'; wanted: WorkWanted }
+type PieceJob = OnWork & { kind: 'piece'; wanted: WorkTextWanted }
+type FollowJob = OnWork & {
+  kind: 'follow'
+  thread: string | null
+  cursor: WorkCursor | null
+  waitMs: number
+}
+
+/** One thing asked of the thread. */
+export type WorkJob = PageJob | PieceJob | FollowJob
+/** JSON for a page or a piece; a batch for what came after a number. */
+export type WorkAnswer = string | WorkBatch
+
+/** What the thread reads with. */
+export interface WorkReading {
+  adapter(source: WorkSource): WorkAdapter
+  wait(ms: number): Promise<void>
+  now(): number
+  /** The last text read in pieces, so that each piece is not the whole cleaned again. */
+  text: { key: string; whole: string | null } | null
+  kept: WorkKept
+}
+
+/** How many events one look while following asks for. */
+const FOLLOWED = 200
+
+export async function runWorkJob(
+  job: WorkJob,
+  reading: WorkReading,
+  stopped: () => boolean,
+): Promise<WorkAnswer> {
+  const adapter = reading.adapter(job.source)
+  if (job.kind === 'page') return pageOf(job, adapter, reading)
+  if (job.kind === 'piece') return JSON.stringify(await pieceOf(job, adapter, reading))
+  return followed(job, adapter, reading, stopped)
+}
+
+/** A `WorkPageOut`, with the JSON of its events put in as they were made. */
+async function pageOf(job: PageJob, adapter: WorkAdapter, reading: WorkReading): Promise<string> {
+  const { source, wanted, cleaning } = job
+  const page = await adapter.work(source.task, source.cwd, wanted)
+  const from = wanted.after === null ? 'newest' : 'oldest'
+  const { json, kept } = workFitting(
+    page.events,
+    cleaning,
+    from,
+    reading.kept,
+    ofRecord(job, wanted.thread, page.record),
+  )
+  const cut = kept.length < page.events.length
+  const newest = wanted.after === null && wanted.before === null && wanted.thread === null
+  const out: WorkPageOut = {
+    v: PROTOCOL_VERSION,
+    harness: source.harness,
+    can: source.can,
+    record: page.record,
+    reset: page.reset,
+    events: [],
+    earlier: cut && from === 'newest' ? (kept[0]?.n ?? page.earlier) : page.earlier,
+    next: cut && from === 'oldest' ? (kept.at(-1)?.n ?? page.next) : page.next,
+    more: page.more || (cut && from === 'oldest'),
+    threads: newest
+      ? threadsOut(await adapter.workThreads(source.task, source.cwd), cleaning)
+      : null,
+    why: null,
+  }
+  const { events: _none, ...rest } = out
+  return `{"events":[${json.join(',')}],${JSON.stringify(rest).slice(1)}`
+}
+
+/** Which record events are of, and what they are cleaned of: another key is another event. */
+function ofRecord({ source, cleaning }: OnWork, thread: string | null, record: string): string {
+  return JSON.stringify([source.task, source.harness, thread, record, cleaning])
+}
+
+function threadsOut(threads: readonly WorkThread[], { known }: WorkCleaning): WorkThreadOut[] {
+  return threads.map((one) => ({
+    id: one.id,
+    call: one.call,
+    name: shortLine(one.name, known),
+    about: shortLine(one.about, known),
+    done: one.done,
+    at: one.at > 0 ? new Date(one.at).toISOString() : null,
+  }))
+}
+
+async function pieceOf(
+  job: PieceJob,
+  adapter: WorkAdapter,
+  reading: WorkReading,
+): Promise<WorkPieceOut> {
+  const { source, wanted, cleaning } = job
+  const { from, ...which } = wanted
+  const key = JSON.stringify([source, cleaning, which])
+  if (reading.text?.key !== key) {
+    const page = await adapter.work(source.task, source.cwd, {
+      thread: wanted.thread,
+      record: wanted.record,
+      // From just before it, whichever of its line's events it is.
+      after: wanted.n - 1,
+      limit: 1,
+    })
+    const one = page.reset ? undefined : page.events.find((event) => event.n === wanted.n)
+    const whole = one === undefined ? null : workText(one, wanted.text, cleaning)
+    reading.text = { key, whole }
+  }
+  const whole = reading.text.whole
+  return whole === null ? noPiece('gone') : workPiece(whole, from)
+}
+
+/** What comes after a cursor, looked for until there is something or long enough has passed. */
+async function followed(
+  job: FollowJob,
+  adapter: WorkAdapter,
+  reading: WorkReading,
+  stopped: () => boolean,
+): Promise<WorkBatch> {
+  const { source, thread, cleaning } = job
+  const look = (ask: Partial<WorkAsk>) =>
+    adapter.work(source.task, source.cwd, { thread, limit: FOLLOWED, ...ask })
+  if (job.cursor === null) {
+    const { record, next } = await look({ limit: 1 })
+    return { json: null, reset: false, record, next, why: null }
+  }
+  let { record, after } = job.cursor
+  const until = reading.now() + job.waitMs
+  for (;;) {
+    const page = await look({ record, after })
+    if (page.reset) {
+      return { json: null, reset: true, record: page.record, next: page.next, why: null }
+    }
+    if (page.events.length > 0) {
+      const { json, kept } = workFitting(
+        page.events,
+        cleaning,
+        'oldest',
+        reading.kept,
+        ofRecord(job, thread, page.record),
+      )
+      const cut = kept.length < page.events.length
+      const next = cut ? (kept.at(-1)?.n ?? page.next) : page.next
+      const data = `{"v":${PROTOCOL_VERSION},"record":${JSON.stringify(page.record)},"next":${next},"events":[${json.join(',')}]}`
+      return { json: data, reset: false, record: page.record, next, why: null }
+    }
+    record = page.record
+    after = page.next
+    if (stopped() || reading.now() >= until) {
+      return { json: null, reset: false, record, next: after, why: null }
+    }
+    // Nothing yet, or more of what is nothing: the other asks have their turn either way.
+    await reading.wait(page.more ? 0 : source.everyMs)
+  }
+}

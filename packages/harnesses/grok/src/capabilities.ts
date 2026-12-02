@@ -73,7 +73,25 @@ export function grokCapabilities(account: HarnessAccount | undefined): WorkerCap
     pins: false,
     conversation: { replicate: false },
     scratch: false,
+    work: {
+      messages: true,
+      calls: true,
+      thinking: true,
+      helpers: false,
+      todo: true,
+      progress: false,
+      questions: false,
+      parts: false,
+      everyMs: 500,
+    },
     why: {
+      'work.helpers': 'has not been seen to write down the helpers an agent starts',
+      'work.progress':
+        'writes down what a command printed only once the command is finished, so there is nothing to show while it runs',
+      'work.questions':
+        'has not been seen to write down a question with answers to choose from: it asks in words',
+      'work.parts':
+        'writes a message down in pieces, which Tade hands over together: a key cut in two by a piece ending could not be found in either',
       scratch:
         'gives a session no temporary folder Tade can name as that session’s alone, so nothing temporary is deleted with its task',
       permissionGate:

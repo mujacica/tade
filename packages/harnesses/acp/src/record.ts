@@ -1,6 +1,17 @@
-import { createHash } from 'node:crypto'
-import { appendFileSync, mkdirSync, readFileSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
+import { createHash, randomUUID } from 'node:crypto'
+import {
+  appendFileSync,
+  closeSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  readSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
+import { readFile, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import {
   answerIn,
@@ -28,7 +39,13 @@ import {
 // Read like any provider's transcript: a fold over its lines, a line in a
 // shape this does not know is skipped, and nothing throws. `v` is the record's
 // version — a change of shape bumps it, and the fixtures under
-// `test/fixtures/transcripts/acp/` hold every version still being read.
+// `test/fixtures/transcripts/acp/` hold every version still being read. A line
+// of a new kind is not a change of shape: what does not know it skips it.
+//
+// **It is the one conversation Tade itself writes down, so it has a limit and
+// goes with its task**: past `RECORD_MOST` its oldest lines go, with what a
+// later start needs of them said again at its head (`shorten`), and removing
+// the task removes it (`forgetRecord`).
 
 export const RECORD_VERSION = 1
 
@@ -51,6 +68,12 @@ export type RecordLine =
       cost: { amount: number; currency: string } | null
     }
   | { type: 'turn'; at: number; stop: string; reason?: string }
+  /** What it thought, where it says so over ACP. */
+  | { type: 'thought'; at: number; text: string }
+  /** Its list of what there is to do: the whole of it, each time it changes. */
+  | { type: 'plan'; at: number; entries: { content: string; status: string }[] }
+  /** The head of a record whose oldest lines are gone. Its id makes it another record. */
+  | { type: 'kept'; at: number; id: string }
 
 /** The conversation a task's agent talks in, as this harness names it. */
 export function conversationKey(task: string): string {
@@ -62,14 +85,77 @@ export function recordPath(runDir: string, task: string): string {
   return join(runDir, 'acp', `${conversationKey(task)}.jsonl`)
 }
 
+/** How large a record may get, and how much of its end is kept when it got there. */
+export const RECORD_MOST = 64 * 1024 * 1024
+const RECORD_KEPT = 32 * 1024 * 1024
+
 /**
  * Write one line down. Synchronous on purpose: this runs in the lane, never in
  * the window, and a line half-written when the lane is killed is a line the
  * reader skips, where one still in a queue is a line lost.
  */
-export function append(path: string, line: RecordLine): void {
+export function append(path: string, line: RecordLine, most = RECORD_MOST): void {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
-  appendFileSync(path, `${JSON.stringify({ v: RECORD_VERSION, ...line })}\n`, { mode: 0o600 })
+  appendFileSync(path, written(line), { mode: 0o600 })
+  const size = statSync(path).size
+  if (size > most) shorten(path, size, Math.min(RECORD_KEPT, Math.floor(most / 2)), line.at)
+}
+
+const written = (line: RecordLine): string => `${JSON.stringify({ v: RECORD_VERSION, ...line })}\n`
+
+/**
+ * A record with its oldest lines gone: a new head, what the whole of it came to
+ * — the session, the model, each session's last figure — and the newest `kept`
+ * bytes of it, whole lines. Put in place at once, so a reader has the old one
+ * or the new one.
+ */
+function shorten(path: string, size: number, kept: number, at: number): void {
+  const all = recordedInSync(path).recorded
+  const head: RecordLine[] = [{ type: 'kept', at, id: randomUUID() }]
+  for (const [sessionId, amount] of Object.entries(all.costs)) {
+    const cost = { amount, currency: 'USD' }
+    head.push({ type: 'usage', at, sessionId, used: 0, size: 0, cost })
+  }
+  if (all.agent !== null && all.sessionId !== null) {
+    const { agent, sessionId } = all
+    head.push({ type: 'session', at, agent, sessionId, resumed: false })
+  }
+  if (all.model !== null) head.push({ type: 'model', at, model: all.model })
+  const tail = tailOf(path, size, kept)
+  const next = `${path}.next`
+  try {
+    writeFileSync(next, Buffer.concat([Buffer.from(head.map(written).join('')), tail]), {
+      mode: 0o600,
+    })
+    renameSync(next, path)
+  } catch (err) {
+    rmSync(next, { force: true })
+    throw err
+  }
+}
+
+/** The last `kept` bytes of a file, from the start of a line. */
+function tailOf(path: string, size: number, kept: number): Buffer {
+  const bytes = Buffer.alloc(Math.min(kept, size))
+  const file = openSync(path, 'r')
+  try {
+    const got = readSync(file, bytes, 0, bytes.length, size - bytes.length)
+    const tail = bytes.subarray(0, got)
+    return tail.subarray(tail.indexOf(0x0a) + 1)
+  } finally {
+    closeSync(file)
+  }
+}
+
+/** Take a record away, with its task. Whether there was one. */
+export async function forgetRecord(path: string): Promise<boolean> {
+  return rm(path).then(
+    () => true,
+    (err: NodeJS.ErrnoException) => {
+      if (err.code === 'ENOENT') return false
+      throw err
+    },
+  )
 }
 
 const obj = (value: unknown): Record<string, unknown> | null =>
@@ -140,6 +226,22 @@ export function lineOf(text: string): RecordLine | null {
       if (!stop) return null
       const reason = str(raw.reason)
       return { type: 'turn', at, stop, ...(reason ? { reason } : {}) }
+    }
+    case 'thought': {
+      const text = str(raw.text)
+      return text === null ? null : { type: 'thought', at, text }
+    }
+    case 'plan': {
+      if (!Array.isArray(raw.entries)) return null
+      const entries = raw.entries.flatMap((one) => {
+        const content = str(obj(one)?.content)
+        return content === null ? [] : [{ content, status: str(obj(one)?.status) ?? 'pending' }]
+      })
+      return { type: 'plan', at, entries }
+    }
+    case 'kept': {
+      const id = str(raw.id)
+      return id ? { type: 'kept', at, id } : null
     }
     default:
       return null

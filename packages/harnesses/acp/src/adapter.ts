@@ -21,6 +21,7 @@ import {
   type HistoryPage,
   type LaunchSpec,
   type ModelFound,
+  NO_WORK,
   type PermissionDecision,
   PermissionNotPendingError,
   type PlanLimits,
@@ -30,6 +31,7 @@ import {
   type SignIn,
   type ToolAnswer,
   WORKER_ENV,
+  type WorkAsk,
   type WorkerAdapter,
   type WorkerCapabilities,
   type WorkerCommand,
@@ -40,11 +42,23 @@ import {
   type WorkerSignal,
   type WorkerSignalListener,
   type WorkerSpec,
+  type WorkPage,
+  type WorkThread,
+  workIn,
 } from '@tade/harnesses-core'
 import { ACP_AGENTS, type AcpAgent, agentNamed, programsOf } from './agents.ts'
 import type { LaneLaunch } from './launch.ts'
 import type { McpServer } from './protocol.ts'
-import { answerOf, conversationKey, historyOf, recordedIn, recordPath, spendOf } from './record.ts'
+import {
+  answerOf,
+  conversationKey,
+  forgetRecord,
+  historyOf,
+  recordedIn,
+  recordPath,
+  spendOf,
+} from './record.ts'
+import { ACP_WORK } from './work.ts'
 
 // Drives any agent that speaks the Agent Client Protocol as a Tade worker:
 // Gemini CLI, opencode, goose, Copilot CLI, Kiro CLI, Cursor CLI, Qwen Code —
@@ -123,7 +137,25 @@ export class AcpAdapter implements WorkerAdapter {
     pins: false,
     conversation: { replicate: false },
     scratch: false,
+    work: {
+      messages: true,
+      calls: true,
+      thinking: true,
+      helpers: false,
+      todo: true,
+      progress: false,
+      questions: false,
+      parts: false,
+      everyMs: 500,
+    },
     why: {
+      'work.helpers': 'is told nothing over ACP of the helpers an agent starts for itself',
+      'work.progress':
+        'writes down what a call came to and not what it printed on the way, which ACP sends again whole each time',
+      'work.questions':
+        'has no way over ACP for an agent to ask a person something with answers to choose from: it asks in words',
+      'work.parts':
+        'writes a message down once it is whole, so its words arrive together rather than as they are typed',
       scratch:
         'drives agents whose temporary folders are each their own business, so nothing temporary is deleted with its task',
       conversation:
@@ -257,6 +289,16 @@ export class AcpAdapter implements WorkerAdapter {
     return answerOf(this.recordOf(task), call)
   }
 
+  async work(task: string, _cwd: string, ask: WorkAsk): Promise<WorkPage> {
+    if ((ask.thread ?? null) !== null) return NO_WORK
+    return workIn(this.recordOf(task), ask, ACP_WORK)
+  }
+
+  /** None: `why['work.helpers']`. */
+  async workThreads(): Promise<WorkThread[]> {
+    return []
+  }
+
   /**
    * One for each agent that is here, on its own model: which models an
    * agent offers it says only inside a session, and starting one to ask
@@ -329,6 +371,11 @@ export class AcpAdapter implements WorkerAdapter {
 
   async carryConversation(_task: string, _cwd: string, _to: WorkerAdapter): Promise<boolean> {
     return false
+  }
+
+  /** The conversation its lane wrote down, which is Tade's own and goes with the task. */
+  forgetRecord(task: string): Promise<boolean> {
+    return forgetRecord(this.recordOf(task))
   }
 
   /** None: `why.scratch`. */

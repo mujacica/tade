@@ -21,6 +21,7 @@ import {
   type LaunchSpec,
   type ModelFound,
   NO_HISTORY,
+  NO_WORK,
   noHarnessSpend,
   type PermissionDecision,
   type PlanLimits,
@@ -35,6 +36,7 @@ import {
   signInHere,
   type ToolAnswer,
   WORKER_ENV,
+  type WorkAsk,
   type WorkerAdapter,
   type WorkerHandle,
   type WorkerImage,
@@ -43,6 +45,8 @@ import {
   type WorkerSignal,
   type WorkerSignalListener,
   type WorkerSpec,
+  type WorkPage,
+  type WorkThread,
 } from '@tade/harnesses-core'
 import { OPENCODE_CAPABILITIES } from './capabilities.ts'
 import { configFor, modelRef } from './config.ts'
@@ -57,6 +61,7 @@ import {
   sessionIdFor,
   spentIn,
 } from './record.ts'
+import { workOf } from './work.ts'
 
 // Drives OpenCode V2 — anomalyco's `opencode`, unmodified — as a Tade worker,
 // in a lane you can watch, signed in however its owner signed it in.
@@ -301,6 +306,7 @@ export class OpenCodeAdapter implements WorkerAdapter {
     account: HarnessAccount | undefined
     home: string
   }
+  private readonly exports = new Map<string, { at: number; record: Promise<Exported | null> }>()
   private connections: { at: number; list: Promise<Integration[]> } | null = null
   private held: PlanLimits | null = null
 
@@ -405,6 +411,38 @@ export class OpenCodeAdapter implements WorkerAdapter {
   async callAnswer(task: string, cwd: string, call: string): Promise<ToolAnswer | null> {
     const record = await this.exportOf(sessionIdFor(task), cwd)
     return answerOf(record, call)
+  }
+
+  async work(task: string, cwd: string, ask: WorkAsk): Promise<WorkPage> {
+    if ((ask.thread ?? null) !== null) return NO_WORK
+    return workOf(await this.followed(task, cwd), ask)
+  }
+
+  /** None: `why['work.helpers']`. */
+  async workThreads(): Promise<WorkThread[]> {
+    return []
+  }
+
+  /**
+   * A session as OpenCode exports it, the same one for everybody who asks within
+   * a look (`work.everyMs`): exporting one is a program run, and every reader of
+   * a page asks.
+   */
+  private followed(task: string, cwd: string): Promise<Exported | null> {
+    const now = Date.now()
+    for (const [key, one] of this.exports) {
+      if (now - one.at >= OPENCODE_CAPABILITIES.work.everyMs) this.exports.delete(key)
+    }
+    const key = `${task}\n${cwd}`
+    const was = this.exports.get(key)
+    if (was) return was.record
+    // One that failed is asked again by the next, rather than failed for all of them.
+    const record = this.exportOf(sessionIdFor(task), cwd).catch((err: unknown) => {
+      this.exports.delete(key)
+      throw err
+    })
+    this.exports.set(key, { at: now, record })
+    return record
   }
 
   /**
@@ -629,6 +667,11 @@ export class OpenCodeAdapter implements WorkerAdapter {
     const record = await this.exportOf(sessionIdFor(task), cwd)
     if (!record || record.messages.length === 0) return false
     return this.importInto(to, record, cwd)
+  }
+
+  /** Its record is OpenCode's own: nothing of Tade's to take away. */
+  async forgetRecord(_task: string): Promise<boolean> {
+    return false
   }
 
   /** None: `why.scratch`. */

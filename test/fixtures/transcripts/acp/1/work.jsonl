@@ -1,0 +1,13 @@
+{"v":1,"type":"session","at":1760000015000,"agent":"gemini","sessionId":"sess-1","resumed":false}
+{"v":1,"type":"sent","at":1760000016000,"text":"make refunds work"}
+{"v":1,"type":"thought","at":1760000017000,"text":"Look first."}
+{"v":1,"type":"plan","at":1760000018000,"entries":[{"content":"Read","status":"completed"},{"content":"Write","status":"in_progress"},{"content":"Test","status":"pending"},{"content":"?","status":"odd"}]}
+{"v":1,"type":"tool","at":1760000019000,"id":"call-1","tool":"execute","title":"Run pnpm test","input":{"command":"pnpm test"}}
+{"v":1,"type":"tool_result","at":1760000020000,"id":"call-1","ok":false,"result":"1 failed"}
+{"v":1,"type":"reply","at":1760000021000,"text":"Refunds work."}
+{"v":1,"type":"usage","at":1760000022000,"sessionId":"sess-1","used":1,"size":10,"cost":null}
+{"v":1,"type":"turn","at":1760000023000,"stop":"end_turn"}
+{"v":1,"type":"sent","at":1760000024000,"text":"and partial ones"}
+{"v":1,"type":"turn","at":1760000025000,"stop":"cancelled"}
+{"v":1,"type":"sent","at":1760000026000,"text":"again"}
+{"v":1,"type":"turn","at":1760000027000,"stop":"refusal","reason":"the agent refused to go on"}

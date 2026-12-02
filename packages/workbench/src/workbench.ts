@@ -108,6 +108,7 @@ import {
   wasTold,
 } from './accounts.ts'
 import { answerAgentTool } from './agent-tools.ts'
+import { type WorkSource, workCan, workOptions } from './agent-work.ts'
 import { recordAuthored } from './authored.ts'
 import { guardBudget } from './budget.ts'
 import { checksGate, checksTold, sharesCheckout } from './checks.ts'
@@ -2095,6 +2096,26 @@ export class Workbench {
     const harness = lane.harness ?? (await this.harnessOf(task))
     const account = await this.accountOf(task, harness)
     return this.adapterFor(harness, account).history(task as TaskId, lane.spec.cwd, ask)
+  }
+
+  /**
+   * Where that agent's own words and work are read from, for a thread to read
+   * (`agent-work.ts`); null for a task no agent ran.
+   */
+  async agentWork(task: string): Promise<WorkSource | null> {
+    const lane = this.registry.get(`${task}/agent` as LaneId)
+    if (lane?.kind !== 'agent') return null
+    const harness = lane.harness ?? (await this.harnessOf(task))
+    const account = await this.accountOf(task, harness)
+    const adapter = this.adapterFor(harness, account)
+    return {
+      harness,
+      task,
+      cwd: lane.spec.cwd,
+      options: workOptions(this.harnessOptions, account ? this.accountFor(account) : null),
+      everyMs: adapter.capabilities.work.everyMs,
+      can: workCan(adapter),
+    }
   }
 
   /**

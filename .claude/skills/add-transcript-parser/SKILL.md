@@ -48,6 +48,12 @@ folder of the new version when OpenCode changes what it prints.
   than a missing one. `pendingPermissions` must come from a real approval event.
 - `turn` is `idle` only on an explicit end-of-turn marker. When in doubt, use `unknown`.
 
+## The same record, read for an agent's own work
+
+Adoption reads a transcript's head and end. An agent's words and work are read out of the same
+record by its adapter (`harnesses/<name>/src/work.ts`, see `add-worker-adapter`). When a provider
+changes its format, fix both, and add to both fixtures: `work.jsonl` beside the adoption ones.
+
 ## Steps
 
 1. Get a real transcript from the provider. **Sanitize it**: keep the structure and field names,

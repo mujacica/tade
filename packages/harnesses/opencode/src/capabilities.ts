@@ -53,7 +53,27 @@ export const OPENCODE_CAPABILITIES: WorkerCapabilities = {
   pins: false,
   conversation: { replicate: false },
   scratch: false,
+  work: {
+    messages: true,
+    calls: true,
+    thinking: true,
+    helpers: false,
+    todo: false,
+    progress: false,
+    questions: false,
+    parts: false,
+    // Its record is asked for by running a program, and every look is the whole of it.
+    everyMs: 5_000,
+  },
   why: {
+    'work.helpers': 'exports a helper’s work as a session of its own, which Tade does not read yet',
+    'work.todo': 'has not been seen to keep a list of what there is to do in what it exports',
+    'work.progress':
+      'writes down what a command printed only once the command is finished, so there is nothing to show while it runs',
+    'work.questions':
+      'has not been seen to write down a question with answers to choose from: it asks in words',
+    'work.parts':
+      'writes a message down once it is whole, so its words arrive together rather than as they are typed',
     scratch:
       'gives a session no temporary folder Tade can name as that session’s alone, so nothing temporary is deleted with its task',
     thinking:

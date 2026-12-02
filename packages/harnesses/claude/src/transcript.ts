@@ -223,7 +223,7 @@ export async function answerOn(
 }
 
 /** A picture it was pointed at, as `promptWithImages` writes one. */
-const PICTURE = /^\[picture: (.+)\]$/
+export const PICTURE = /^\[picture: (.+)\]$/
 
 /**
  * What one transcript line says, or null for any line that is not a part of
@@ -310,7 +310,7 @@ export function historyLine(
 }
 
 /** A tool's answer as words, however the transcript kept it. */
-function resultText(content: unknown): string {
+export function resultText(content: unknown): string {
   if (typeof content === 'string') return content
   if (!Array.isArray(content)) return ''
   return content

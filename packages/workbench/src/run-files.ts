@@ -1,6 +1,6 @@
 import { access } from 'node:fs/promises'
 import { join } from 'node:path'
-import { taskDir } from '@tade/core'
+import { type TaskId, taskDir } from '@tade/core'
 import type { RunId, WorkerAdapter } from '@tade/harnesses-core'
 import type { EventLog } from './events.ts'
 import type { LaneRecord } from './registry.ts'
@@ -32,7 +32,8 @@ export interface RunsHome {
  * the journal heard of it, and the orchestrator's conversation is never a task's:
  * neither was ever a task that could be gone. Every harness is asked, since a
  * task may have run in several; a harness that wrote nothing for a run takes
- * nothing away, and none of them ever takes a conversation.
+ * nothing away, and none of them ever takes a conversation of its own. One
+ * Tade wrote down itself goes with its task (`forgetRecords`).
  *
  * Whatever went wrong looking or taking away is a `warning` rather than a
  * throw, because a window that will not open over Tade's own leftovers is
@@ -40,29 +41,51 @@ export interface RunsHome {
  * be written to is thrown: that is no leftover.
  */
 export async function settleRuns(deps: RunsHome, task?: string): Promise<RunId[]> {
-  let over: RunId[]
+  let over: Map<RunId, string>
   try {
     over = await runsOver(deps, task)
   } catch (cause) {
     await warn(deps, `could not tell which runs' files are left over: ${String(cause)}`)
     return []
   }
-  if (over.length === 0) return []
+  if (over.size === 0) return []
   const forgotten = new Set<RunId>()
   for (const adapter of deps.adapters()) {
     try {
-      for (const run of await adapter.forgetRuns(over)) forgotten.add(run)
+      for (const run of await adapter.forgetRuns([...over.keys()])) forgotten.add(run)
     } catch (cause) {
       await warn(
         deps,
         `could not take away ${adapter.id}'s files for runs that are over: ${String(cause)}`,
       )
     }
+    await forgetRecords(deps, adapter, new Set(over.values()))
   }
   return [...forgotten]
 }
 
-async function runsOver(deps: RunsHome, only?: string): Promise<RunId[]> {
+/**
+ * The records Tade itself kept of those tasks' conversations, taken away with
+ * them (`forgetRecord`): what a harness keeps of its own is its own, and stays.
+ */
+async function forgetRecords(
+  deps: RunsHome,
+  adapter: WorkerAdapter,
+  tasks: ReadonlySet<string>,
+): Promise<void> {
+  for (const task of tasks) {
+    try {
+      await adapter.forgetRecord(task as TaskId)
+    } catch (cause) {
+      await warn(
+        deps,
+        `could not take away what ${adapter.id} kept of ${task}, which is gone: ${String(cause)}`,
+      )
+    }
+  }
+}
+
+async function runsOver(deps: RunsHome, only?: string): Promise<Map<RunId, string>> {
   const events = await deps.log.read({
     types: ['task_created', 'run_started'],
     ...(only ? { task: only } : {}),
@@ -81,11 +104,11 @@ async function runsOver(deps: RunsHome, only?: string): Promise<RunId[]> {
       .map((lane) => lane.id),
   )
   const gone = new Map<string, boolean>()
-  const over: RunId[] = []
+  const over = new Map<RunId, string>()
   for (const [run, task] of runs) {
     if (!made.has(task) || held.has(run)) continue
     if (!gone.has(task)) gone.set(task, await taskGone(deps.home, task))
-    if (gone.get(task)) over.push(run as RunId)
+    if (gone.get(task)) over.set(run as RunId, task)
   }
   return over
 }

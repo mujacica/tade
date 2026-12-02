@@ -16,6 +16,7 @@ import {
 import {
   type AccountStatus,
   endHeadless,
+  Found,
   forgetRunFiles,
   type HarnessAccount,
   type HarnessModel,
@@ -26,6 +27,7 @@ import {
   type HistoryPage,
   type LaunchSpec,
   type ModelFound,
+  NO_WORK,
   type PermissionDecision,
   PermissionNotPendingError,
   type PlanLimits,
@@ -38,6 +40,7 @@ import {
   signInHere,
   type ToolAnswer,
   WORKER_ENV,
+  type WorkAsk,
   type WorkerAdapter,
   type WorkerCapabilities,
   type WorkerHandle,
@@ -47,6 +50,9 @@ import {
   type WorkerSignal,
   type WorkerSignalListener,
   type WorkerSpec,
+  type WorkPage,
+  type WorkThread,
+  workIn,
 } from '@tade/harnesses-core'
 import { TOOL_WAIT_MS } from '@tade/harnesses-core/agent-tools'
 import { UNHEARD } from './ask.ts'
@@ -71,6 +77,7 @@ import {
   whoIn,
 } from './sessions.ts'
 import { toml } from './toml.ts'
+import { CODEX_WORK } from './work.ts'
 
 // Drives Codex as a Tade worker: the official `codex`, unmodified, in a lane
 // you can watch, signed in however its owner signed it in.
@@ -265,7 +272,25 @@ export class CodexAdapter implements WorkerAdapter {
     pins: false,
     conversation: { replicate: false },
     scratch: false,
+    work: {
+      messages: true,
+      calls: true,
+      // A summary of it, where the model gives one.
+      thinking: true,
+      helpers: false,
+      todo: true,
+      progress: false,
+      questions: true,
+      parts: false,
+      everyMs: 500,
+    },
     why: {
+      'work.helpers':
+        'keeps what a helper did as a thread of its own, which Tade cannot yet tell is this agent’s',
+      'work.progress':
+        'writes down what a command printed only once the command is finished, so there is nothing to show while it runs',
+      'work.parts':
+        'writes a message down once it is whole, so its words arrive together rather than as they are typed',
       scratch:
         'gives a session no temporary folder of its own: what its agents leave in the machine’s is not one task’s to delete',
       conversation:
@@ -305,6 +330,7 @@ export class CodexAdapter implements WorkerAdapter {
    */
   private readonly arriving = new Map<string, Promise<void>>()
   private readonly listeners = new Map<string, Set<WorkerSignalListener>>()
+  private readonly rollouts = new Found()
   private readonly opts: Required<Omit<CodexAdapterOptions, 'type' | 'account'>> & {
     type: CodexAdapterOptions['type']
     account: HarnessAccount | undefined
@@ -415,6 +441,19 @@ export class CodexAdapter implements WorkerAdapter {
 
   callAnswer(task: string, _cwd: string, call: string): Promise<ToolAnswer | null> {
     return answerOn(task, this.opts.runDir, this.opts.codexHome, call)
+  }
+
+  async work(task: string, _cwd: string, ask: WorkAsk): Promise<WorkPage> {
+    if ((ask.thread ?? null) !== null) return NO_WORK
+    const thread = await threadOf(task, this.opts.runDir)
+    if (thread === null) return workIn(null, ask, CODEX_WORK)
+    const file = await this.rollouts.at(thread, () => rolloutFor(thread, this.opts.codexHome))
+    return workIn(file, ask, CODEX_WORK)
+  }
+
+  /** None: `why['work.helpers']`. */
+  async workThreads(): Promise<WorkThread[]> {
+    return []
   }
 
   sessions(cwd: string, tasks: readonly TaskId[]): Promise<HarnessSession[]> {
@@ -603,6 +642,11 @@ export class CodexAdapter implements WorkerAdapter {
     await copyFile(from, target)
     await rememberThread(task, to.opts.runDir, thread)
     return true
+  }
+
+  /** Its record is the harness's own: nothing of Tade's to take away. */
+  async forgetRecord(_task: string): Promise<boolean> {
+    return false
   }
 
   /** None: `why.scratch`. */

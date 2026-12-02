@@ -14,6 +14,7 @@ import type { ConversationFormat } from './conversation.ts'
 import type { HistoryAsk, HistoryPage } from './history.ts'
 import type { HarnessFeature, ImageSupport, Support } from './offer.ts'
 import type { HarnessSession } from './sessions.ts'
+import type { WorkAsk, WorkPage, WorkSupport, WorkThread } from './work.ts'
 
 export * from './offer.ts'
 export * from './sessions.ts'
@@ -490,6 +491,12 @@ export interface WorkerCapabilities {
    */
   scratch: boolean
   /**
+   * What its record says of an agent's own words and work, kind by kind
+   * (`work`): each it cannot say is a sentence in `why`, as `work.<kind>`, so
+   * a page that draws no list says why there is none.
+   */
+  work: WorkSupport
+  /**
    * The sentence a person sees beside something this harness does only partly
    * or not at all, in its own words. Every feature that is not `live` (or
    * `true`) says why: whatever reaches a person is a sentence somebody wrote.
@@ -789,6 +796,20 @@ export interface WorkerAdapter {
    */
   callAnswer(task: TaskId, cwd: string, call: string): Promise<ToolAnswer | null>
   /**
+   * An agent's own words and work as numbered events, a page before or after a
+   * number (`work.ts`), out of the same record: read by position and never
+   * whole, with nothing kept to make a number. Only kinds it declares
+   * (`capabilities.work`) are in it. No record is no events; one that is there
+   * and could not be read throws.
+   */
+  work(task: TaskId, cwd: string, ask: WorkAsk): Promise<WorkPage>
+  /**
+   * The helpers a task's agent started whose own work can be read, newest
+   * first and at most `THREADS_LISTED`: each is a `thread` for `work`. None
+   * where `capabilities.work.helpers` is false.
+   */
+  workThreads(task: TaskId, cwd: string): Promise<WorkThread[]>
+  /**
    * The conversations this harness keeps for a folder, newest first and at
    * most `SESSIONS_LISTED`: what a person could pick up again there. Read out
    * of its own record by the harness itself — nothing reads another harness's
@@ -863,6 +884,12 @@ export interface WorkerAdapter {
    * removed something for.
    */
   forgetRuns(runs: readonly RunId[]): Promise<RunId[]>
+  /**
+   * Take away the record **Tade itself** keeps of a task's conversation, once
+   * the task is gone. False where there is none, which is every harness that
+   * keeps its own: what a harness wrote is the harness's, and never touched.
+   */
+  forgetRecord(task: TaskId): Promise<boolean>
   /**
    * The temporary folder this harness gave a task's session in `cwd`, and no
    * other session: its real path, every link above it followed, and itself a

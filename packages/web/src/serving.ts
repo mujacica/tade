@@ -44,6 +44,7 @@ import type { Tickets } from './tickets.ts'
 import type { WebToolRead } from './tool-read.ts'
 import type { WebWatchSeen } from './watch-seen.ts'
 import type { WindowDoor } from './windowed.ts'
+import type { WebWork } from './work.ts'
 
 // What the window hands the away view, and what it hands back.
 //
@@ -359,6 +360,11 @@ export interface ServerOptions {
    * was found (`finding.ts`). Absent, only what a page holds can be searched.
    */
   finding?: WebFinding
+  /**
+   * One agent's own words and work, read out of its record on a thread of its
+   * own (`work.ts`). Absent, every answer says this Tade does not read them.
+   */
+  work?: WebWork
   /**
    * One agent's menu as the window's own row offers it, built when a device
    * opens it (`agent-menu.ts`). Absent, the route answers with no items and

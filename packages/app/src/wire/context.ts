@@ -30,6 +30,7 @@ import type { Hold } from './awake.ts'
 import type { MachineNetwork } from './network.ts'
 import { Outbox } from './outbox.ts'
 import type { RecordDoor } from './record-door.ts'
+import type { WorkDoor } from './work-door.ts'
 
 // What a subject of the window may reach, and nothing more.
 //
@@ -250,6 +251,11 @@ export interface AppOptions {
    * be searched.
    */
   record?: RecordDoor
+  /**
+   * Reads agents' own records, on a thread of its own (`work-door.ts`): what a
+   * paired device reads of an agent's words and work. Without it, that is said.
+   */
+  work?: WorkDoor
   /**
    * What one harness offers to run, asked of that harness: never a list
    * gathered across them, because no harness could run one. The workbench

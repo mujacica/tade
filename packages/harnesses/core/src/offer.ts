@@ -6,6 +6,7 @@
 // `port.ts`, so nothing that imports it from there changes.
 
 import type { WorkerCapabilities } from './port.ts'
+import type { WorkCan } from './work.ts'
 
 /**
  * How a harness does something a person can ask of a running agent.
@@ -100,3 +101,5 @@ export type HarnessFeature =
   | 'conversation'
   /** A temporary folder of its own for each session, which goes when its task does. */
   | 'scratch'
+  /** A kind of thing its record holds of an agent's own words and work (`WorkerCapabilities.work`). */
+  | `work.${WorkCan}`

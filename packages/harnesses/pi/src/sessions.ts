@@ -287,7 +287,7 @@ export async function answerOfTask(
 }
 
 /** The file a task's conversation is in: a headless run's, newest first, else its session's. */
-async function conversationFileOf(
+export async function conversationFileOf(
   task: string,
   cwd: string,
   opts: SessionsAt & { headless?: string },
