@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
@@ -37,6 +37,39 @@ describe('the temporary folder of a Claude Code session', () => {
     symlinkSync(cwd, join(links, 'cwd'))
     const env = { CLAUDE_CODE_TMPDIR: join(links, 'tmp') }
     expect(await scratchFor(TASK, join(links, 'cwd'), env)).toBe(own)
+  })
+
+  it('is under the system’s temporary folder, read as Claude Code reads it', async () => {
+    const { base, cwd, own } = world()
+    mkdirSync(own, { recursive: true })
+    for (const name of ['TMPDIR', 'TMP', 'TEMP']) {
+      expect(await scratchFor(TASK, cwd, { [name]: base }), name).toBe(own)
+    }
+    const empty = tmp('tade-cc-empty-')
+    expect(await scratchFor(TASK, cwd, { TMPDIR: empty, TMP: base })).toBeNull()
+    expect(await scratchFor(TASK, cwd, { TMPDIR: '', TMP: base })).toBe(own)
+    // Told where by its own setting, it looks nowhere else.
+    expect(await scratchFor(TASK, cwd, { CLAUDE_CODE_TMPDIR: empty, TMPDIR: base })).toBeNull()
+  })
+
+  it('is still found in /tmp, where an older Claude Code put it, and two are left alone', async () => {
+    const { base, cwd, own } = world()
+    const ours = join(realpathSync('/tmp'), `claude-${process.getuid?.()}`)
+    const filed = join(ours, filedAs(cwd))
+    const old = join(filed, sessionIdFor(TASK))
+    mkdirSync(old, { recursive: true, mode: 0o700 })
+    try {
+      const env = { TMPDIR: base }
+      expect(await scratchFor(TASK, cwd, env)).toBe(old)
+      expect(await scratchFor('shop/returns', cwd, env)).toBeNull()
+      mkdirSync(own, { recursive: true })
+      await expect(scratchFor(TASK, cwd, env)).rejects.toThrow('both are left alone')
+      // With no $TMPDIR the two places are one.
+      expect(await scratchFor(TASK, cwd, {})).toBe(old)
+    } finally {
+      // Never the folder above it, which other sessions share.
+      rmSync(filed, { recursive: true, force: true })
+    }
   })
 
   it('is never reached through a link, at any step down to it', async () => {

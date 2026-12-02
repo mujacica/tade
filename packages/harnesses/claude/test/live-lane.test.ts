@@ -8,6 +8,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { LaneId } from '@tade/core'
 import { until } from '@tade/drivers-core/conformance'
@@ -177,7 +178,7 @@ describe.runIf(claude)('Claude Code in a lane', () => {
 
   it('answers by rule exactly the prompt a person would have seen, under bypass', async () => {
     // The helper is in the harness's own scratchpad, outside the workspace,
-    // where Claude Code keeps it: `/tmp/claude-<uid>/…/scratchpad`, which a
+    // where Claude Code keeps it with no `$TMPDIR`: `/tmp/claude-<uid>/…/scratchpad`, which a
     // Mac spells `/private/tmp`, its `/tmp` being a link there.
     const root = join(realpathSync('/tmp'), `claude-${process.getuid?.() ?? 0}`)
     mkdirSync(root, { recursive: true })
@@ -227,8 +228,9 @@ describe.runIf(claude)('Claude Code in a lane', () => {
     expect(signals.find((s) => s.type === 'turn_done')).toMatchObject({ status: 'ok' })
 
     // Where this Claude Code put the session's temporary folder is where the
-    // adapter says: what goes when a task is removed (`scratch.ts`).
-    const filed = join(realpathSync('/tmp'), `claude-${process.getuid?.()}`, filedAs(cwd))
+    // adapter says: what goes when a task is removed (`scratch.ts`). Not `/tmp`
+    // while the suite runs: its `$TMPDIR` is a folder of its own.
+    const filed = join(realpathSync(tmpdir()), `claude-${process.getuid?.()}`, filedAs(cwd))
     expect(readdirSync(filed)).toEqual([sessionIdFor('app/anyone')])
     expect(await adapter?.scratch('app/anyone', cwd)).toBe(join(filed, sessionIdFor('app/anyone')))
     rmSync(filed, { recursive: true, force: true })
