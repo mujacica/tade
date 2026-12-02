@@ -70,12 +70,15 @@ export async function approve(
   await tade.decideApproval(run as RunId, request, { allow: true, said })
 }
 
-/** The person at this process's own terminal, where it has one. */
-export function typed(): Typing {
+/** The person at this process's own terminal, where it has one. A test hands its own streams. */
+export function typed(
+  input: NodeJS.ReadableStream & { isTTY?: boolean } = process.stdin,
+  output: NodeJS.WritableStream & { isTTY?: boolean } = process.stderr,
+): Typing {
   return {
-    terminal: process.stdin.isTTY === true && process.stderr.isTTY === true,
+    terminal: input.isTTY === true && output.isTTY === true,
     ask: async (question) => {
-      const rl = createInterface({ input: process.stdin, output: process.stderr })
+      const rl = createInterface({ input, output })
       try {
         rl.setPrompt(question)
         rl.prompt()

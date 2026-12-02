@@ -5,7 +5,7 @@ import { sessionIdFor } from '@tade/harnesses-claude'
 import { ORCHESTRATOR_TASK } from '@tade/orchestrator'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
-import { historyThrough, recordSearch } from '../src/record-search.ts'
+import { callAnswers, historyThrough, recordSearch } from '../src/record-search.ts'
 
 // The real thread, started as the window starts it, over a record Claude Code
 // would have written.
@@ -60,4 +60,31 @@ describe('searching the orchestrator’s record', () => {
       earlier: null,
     })
   }, 30_000)
+
+  it('reads one call’s whole answer out of the same record, and nothing for a call it does not hold', async () => {
+    const home = tmp('tade-record-home-')
+    const config = ConfigSchema.parse({
+      orchestrator: { harness: 'claude-code', account: 'mine' },
+      accounts: { mine: { harness: 'claude-code', kind: 'subscription' } },
+    })
+    const folder = join(home, 'accounts', 'mine', 'projects', 'somewhere')
+    await mkdir(folder, { recursive: true })
+    const line = (type: string, content: unknown) =>
+      JSON.stringify({
+        type,
+        timestamp: '2026-10-01T10:00:00.000Z',
+        message: { role: type, content },
+      })
+    const whole = `${'a line of what it printed\n'.repeat(5_000)}the last`
+    await writeFile(
+      join(folder, `${sessionIdFor(ORCHESTRATOR_TASK)}.jsonl`),
+      `${line('assistant', [{ type: 'tool_use', id: 't1', name: 'Bash', input: {} }])}\n${line(
+        'user',
+        [{ type: 'tool_result', tool_use_id: 't1', content: whole }],
+      )}\n`,
+    )
+    const answers = callAnswers(home, config)
+    expect((await answers('t1'))?.result).toBe(whole)
+    expect(await answers('t2')).toBeNull()
+  })
 })

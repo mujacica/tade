@@ -1,9 +1,10 @@
 import { spawnSync } from 'node:child_process'
+import { PassThrough } from 'node:stream'
 import { fileURLToPath } from 'node:url'
 import type { PendingApproval, Workbench } from '@tade/workbench'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
-import { approve, type Typing } from '../src/approve.ts'
+import { approve, type Typing, typed } from '../src/approve.ts'
 
 // What lets a waiting command run from a shell. A dangerous one takes its
 // phrase, typed at a terminal, and nothing is approved from an
@@ -114,6 +115,49 @@ describe('approving a dangerous command in a shell', () => {
     }
     await expect(run(types('confirm force push', swap))).rejects.toThrow('no longer')
     expect(decided).toEqual([])
+  })
+})
+
+describe('the phrase typed at a terminal', () => {
+  const streams = (input: boolean, output: boolean) => ({
+    input: Object.assign(new PassThrough(), { isTTY: input }),
+    output: Object.assign(new PassThrough(), { isTTY: output }),
+  })
+
+  it('is asked only where what is read and what is written are both a terminal', () => {
+    for (const [input, output] of [
+      [true, true],
+      [true, false],
+      [false, true],
+      [false, false],
+    ] as const) {
+      const at = streams(input, output)
+      expect(typed(at.input, at.output).terminal, `${input} ${output}`).toBe(input && output)
+    }
+  })
+
+  it('is the first line typed, after the question is shown', async () => {
+    const at = streams(false, false)
+    const answer = typed(at.input, at.output).ask('What does it do? ')
+    expect(String(at.output.read())).toContain('What does it do? ')
+    at.input.write('confirm force push\nconfirm something else\n')
+    expect(await answer).toBe('confirm force push')
+  })
+
+  it('approves nothing when the input ends with nothing typed', async () => {
+    const at = streams(true, true)
+    const ended = run(typed(at.input, at.output))
+    at.input.end()
+    await expect(ended).rejects.toThrow('Not approved')
+    expect(decided).toEqual([])
+  })
+
+  it('lets a dangerous command run once it is the command’s own phrase', async () => {
+    const at = streams(true, true)
+    const done = run(typed(at.input, at.output))
+    at.input.write('confirm force push\n')
+    await done
+    expect(decided).toEqual([{ request: 'q1', allow: true, said: 'confirm force push' }])
   })
 })
 
