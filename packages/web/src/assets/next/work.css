@@ -1,0 +1,488 @@
+/* The Queue, the Projects and a project's own screen: what takes the pane whole. */
+.screen-pane > .screen {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.screen .tools {
+  padding: 0;
+}
+.screen .mh .acts {
+  align-items: center;
+}
+.work,
+.parts,
+.host,
+.slot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 26px;
+}
+.slot:empty,
+.parts:empty {
+  display: none;
+}
+.slot {
+  gap: 10px;
+}
+.host + .host {
+  border-top: 1px solid var(--line2);
+  padding-top: 26px;
+}
+.host-name {
+  font-size: 18px;
+  font-weight: 650;
+}
+.work .empty {
+  padding: 0;
+}
+
+/* The four facts. */
+.wfacts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px 18px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 16px;
+}
+.wfacts dt {
+  font-size: 13px;
+  color: var(--dim);
+}
+.wfacts b {
+  font-weight: 600;
+  display: block;
+}
+.wfacts span {
+  display: block;
+  color: var(--dim);
+  font-size: 13px;
+}
+.wfacts .is-bad b,
+.work .is-bad {
+  color: var(--del);
+}
+
+/* A section: its head, then its rows. */
+.sec {
+  min-width: 0;
+}
+.work .sec {
+  container-type: inline-size;
+}
+.sec > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  border-bottom: 1px solid var(--line2);
+  min-height: 40px;
+  padding: 3px 0;
+}
+.sec > header :is(h3, h4) {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+}
+.sec > header h4 {
+  font-size: 14px;
+}
+.sec > header a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.sec .cn {
+  color: var(--dim);
+  font-size: 13px;
+}
+.sec > header .r {
+  margin-left: auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 4px 10px;
+}
+.sec > header .btn,
+.ck .btn {
+  min-height: 32px;
+  padding: 0 10px;
+  font-size: 13px;
+}
+.sec .lead {
+  margin: 10px 0 2px;
+}
+.sec > .came {
+  padding: 8px 0 0;
+}
+.qrs + .came + header {
+  margin-top: 14px;
+}
+.band {
+  display: flex;
+  align-items: center;
+  gap: 8px 14px;
+  border-left: 8px solid var(--dim);
+  padding: 4px 0 4px 14px;
+  margin: 12px 0 4px;
+}
+.band p {
+  flex: 1;
+  min-width: 0;
+}
+
+/* A row of a queue. */
+.qr {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) auto;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  min-height: 56px;
+}
+.aside .qr {
+  grid-template-columns: 0 minmax(0, 1fr) auto;
+}
+.qr:hover {
+  background: var(--hover);
+}
+.qn {
+  color: var(--dim);
+  font-size: 13px;
+  align-self: start;
+  padding-top: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.qm {
+  display: grid;
+  gap: 1px;
+  align-content: center;
+  padding: 8px 0;
+  min-height: 56px;
+  width: 100%;
+}
+.q1 {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  align-items: baseline;
+  min-width: 0;
+}
+.q1 b {
+  font-weight: 600;
+}
+.q1 .pj {
+  color: var(--dim);
+  font-size: 13px;
+}
+.q2 {
+  color: var(--dim);
+  font-size: 14px;
+  display: block;
+}
+.is-you .q2 {
+  color: var(--ink);
+}
+.is-you .q2::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  background: var(--amber);
+  margin-right: 7px;
+}
+.aside .qm b {
+  font-weight: 500;
+}
+.nx {
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid var(--line2);
+  border-radius: 3px;
+  padding: 0 6px;
+  flex: none;
+}
+.is-next .nx {
+  background: var(--ink);
+  color: var(--bg);
+  border-color: var(--ink);
+}
+.qa {
+  display: none;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px 4px 4px 10px;
+}
+.qr.open .qa {
+  display: flex;
+}
+.qa,
+.qr:not(.open) .qa {
+  justify-content: flex-end;
+}
+.qb {
+  min-height: 34px;
+  padding: 0 10px;
+  font-size: 14px;
+}
+.qa-why {
+  flex-basis: 100%;
+}
+.qr.drop-over {
+  box-shadow: inset 0 2px 0 var(--focus);
+}
+.qr.drop-under {
+  box-shadow: inset 0 -2px 0 var(--focus);
+}
+.qr[draggable="true"] .qm {
+  cursor: grab;
+}
+/* The presses go under the words: six of them beside a name leave it no room. */
+.qa {
+  grid-column: 2 / -1;
+  justify-content: flex-start;
+  padding: 0 0 10px;
+}
+.aside .qa {
+  grid-column: 1 / -1;
+}
+@media (pointer: fine) {
+  .qr:focus-within .qa {
+    display: flex;
+  }
+}
+
+/* Schedules, checks and what finished. */
+.ck {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  min-height: 52px;
+  padding: 6px 0;
+}
+.ck > .mk {
+  align-self: flex-start;
+  margin-top: 7px;
+}
+.ck > div {
+  flex: 1;
+  min-width: 0;
+}
+.ck b {
+  font-weight: 600;
+  margin-right: 8px;
+}
+.ck b a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ck-when {
+  font-size: 14px;
+}
+.ck.is-off b {
+  color: var(--dim);
+}
+.ck .btn {
+  flex: none;
+}
+
+/* Every project. */
+.prow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  gap: 0 10px;
+}
+.prow:hover {
+  background: var(--hover);
+}
+.prow .q2 {
+  grid-column: 1 / -1;
+}
+.pneed {
+  font-weight: 600;
+  font-size: 13px;
+  align-self: baseline;
+}
+.pneed:not(:empty)::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  background: var(--amber);
+  margin-right: 6px;
+}
+
+/* A project's own work, in the column rather than in the list. */
+.rows.in-work {
+  overflow: visible;
+  padding: 0;
+}
+.in-work .row {
+  padding-left: 0;
+  padding-right: 0;
+  border-left: 0;
+  border-bottom: 1px solid var(--line);
+}
+.in-work .grp-fold {
+  padding: 14px 0 6px;
+  border-bottom: 1px solid var(--line2);
+}
+.in-work .sec:first-child .grp-fold {
+  padding-top: 0;
+}
+.in-work .grp .grp-word {
+  font-size: 16px;
+}
+
+.addw .composer {
+  align-items: center;
+}
+.addw select {
+  font: inherit;
+  color: inherit;
+  background: var(--side);
+  border: 0;
+  border-radius: var(--r);
+  min-height: 36px;
+  padding: 0 8px;
+  max-width: 190px;
+  min-width: 0;
+}
+.addw .btn {
+  flex: none;
+}
+
+/* The sidebar's projects: the name opens one, the funnel shows only it. */
+.side-project {
+  display: flex;
+}
+.side-project > a {
+  flex: 1;
+  min-width: 0;
+}
+.nav .side-project > button {
+  width: 34px;
+  flex: none;
+  justify-content: center;
+  padding: 0;
+  color: var(--dim);
+}
+/* With a pointer the funnel takes the count's place, so the counts stay in a line. */
+@media (hover: hover) {
+  .side-project {
+    position: relative;
+  }
+  .nav .side-project > button {
+    position: absolute;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    min-height: 0;
+    opacity: 0;
+  }
+  .side-project:is(:hover, :focus-within) > button,
+  .nav .side-project > button[aria-pressed="true"] {
+    opacity: 1;
+  }
+  .side-project:is(:hover, :focus-within) .n,
+  .side-project:has(> button[aria-pressed="true"]) .n {
+    margin-right: 26px;
+  }
+}
+
+@media (max-width: 1100px) {
+  .wfacts {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+@media (min-width: 721px) {
+  /* The list beside it has the same filter. */
+  .screen .tools {
+    display: none;
+  }
+}
+@media (max-width: 720px) {
+  /* One line until there is something to send: it is the queue that was opened. */
+  .addw:not(:focus-within, .has-words) :is(select, .btn) {
+    display: none;
+  }
+  body.on-screen:not(.pushed) .pane.screen-pane {
+    display: flex;
+  }
+  body.on-screen .list {
+    display: none;
+  }
+  body.on-screen .tabs {
+    display: flex;
+  }
+  .screen:not(.project-screen) .mh {
+    padding-left: 16px;
+  }
+  .screen:not(.project-screen) .mh .acts {
+    padding-left: 0;
+  }
+  .band {
+    flex-wrap: wrap;
+  }
+  .band p {
+    flex-basis: 100%;
+  }
+  .addw .composer {
+    flex-wrap: wrap;
+  }
+  .addw .composer textarea {
+    flex-basis: 100%;
+  }
+  .addw select {
+    flex: 1;
+    max-width: none;
+  }
+  .addw .btn {
+    margin-left: auto;
+  }
+  body.on-screen .dock {
+    padding-bottom: 10px;
+  }
+}
+@media (max-height: 520px) {
+  /* Too short for a dock that stays: it ends the column instead. */
+  .screen-pane > .screen {
+    overflow: auto;
+  }
+  .screen .scroll {
+    flex: none;
+    overflow: visible;
+  }
+  .addw .composer {
+    flex-wrap: nowrap;
+  }
+  .addw .composer select {
+    flex: none;
+    width: 150px;
+  }
+}
+@media (pointer: coarse) {
+  .sec > header .btn,
+  .ck .btn,
+  .qb {
+    min-height: 44px;
+  }
+  .qb {
+    min-width: 44px;
+    justify-content: center;
+  }
+  .sec > header a,
+  .ck b a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .addw select {
+    font-size: 16px;
+    min-height: 44px;
+  }
+}

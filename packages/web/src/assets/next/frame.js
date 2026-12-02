@@ -14,6 +14,7 @@ const SCREENS = [
   { key: 'you', word: 'For you', icon: 'inbox', count: 'need', hot: true },
   { key: 'tade', word: 'Tade', icon: 'talk', href: '/' },
   { key: 'queue', word: 'Queue', icon: 'queue', count: 'queue' },
+  { key: 'projects', word: 'Projects', icon: 'folder', also: 'project' },
 ]
 
 export const THEME_WORDS = {
@@ -62,7 +63,7 @@ export function frameOf(ctx) {
     announce,
     update(view) {
       const { place } = view
-      textIn(title, place.view === 'queue' ? 'Queue' : 'For you')
+      textIn(title, 'For you')
       textIn(pick.querySelector('.btn-words'), filterSaid(place))
       classOn(pick, 'is-on', filtered(place))
       clear.hidden = !filtered(place)
@@ -74,7 +75,6 @@ export function frameOf(ctx) {
           ? 'Nothing that needs you is outside this filter.'
           : `${needs} outside this filter.`,
       )
-      by.hidden = place.view !== 'you'
       by.setAttribute('aria-pressed', place.byProject ? 'true' : 'false')
       side.update(view)
       tabs.update(view)
@@ -110,7 +110,8 @@ const HOME_OF = (view, place) =>
 function screensIn(links, view) {
   for (const [at, screen] of SCREENS.entries()) {
     const link = links[at]
-    const on = screen.href === undefined && view.place.view === screen.key
+    const { view: now } = view.place
+    const on = screen.href === undefined && (now === screen.key || now === screen.also)
     classOn(link, 'on', on)
     if (on) link.setAttribute('aria-current', 'page')
     else link.removeAttribute('aria-current')
@@ -146,12 +147,7 @@ function sideOf(ctx) {
   into(all, el('span', { text: 'Everything else' }), kbd('Ctrl K'))
   all.addEventListener('click', () => ctx.find())
   into(nav, ...links, all)
-  const projects = picksOf('Projects', (name, also) => {
-    const held = ctx.place().projects
-    ctx.filter({
-      projects: also ? toggled(held, name) : held.length === 1 && held[0] === name ? [] : [name],
-    })
-  })
+  const projects = projectsOf(ctx)
   const machines = picksOf('Machines', (name, also) => {
     const held = ctx.place().machines
     ctx.filter({
@@ -187,7 +183,7 @@ function sideOf(ctx) {
           need: one.need,
           said: one.work > 0 ? `${one.work} working` : '',
         })),
-        view.place.projects,
+        view.place,
       )
       machines.in(
         view.machines.map((one) => ({
@@ -203,6 +199,62 @@ function sideOf(ctx) {
     },
   }
 }
+
+/**
+ * The projects: a name opens its screen, and the funnel beside it shows only it
+ * everywhere, with ctrl or shift as well as what is shown already.
+ */
+function projectsOf(ctx) {
+  const node = el('div', { class: 'nav picks-side' })
+  const list = el('div')
+  into(node, el('p', { class: 'cap', text: 'Projects' }), list)
+  return {
+    node,
+    in(rows, place) {
+      keyed(
+        list,
+        rows,
+        (one) => one.key,
+        () => {
+          const row = el('div', { class: 'side-project' })
+          const link = el('a')
+          into(link, el('span', { class: 'pick-name' }), el('span', { class: 'n' }))
+          const only = el('button', { attrs: { type: 'button' } })
+          only.append(icon('filter'))
+          only.addEventListener('click', (event) => {
+            const name = row.getAttribute('data-key')
+            const held = ctx.place().projects
+            if (event.ctrlKey || event.metaKey || event.shiftKey) {
+              ctx.filter({ projects: toggled(held, name) })
+            } else ctx.filter({ projects: held.length === 1 && held[0] === name ? [] : [name] })
+          })
+          return into(row, link, only)
+        },
+        (row, one) => {
+          const [link, only] = row.children
+          textIn(link.firstChild, one.name)
+          classOn(link, 'hot', one.need > 0)
+          textIn(link.lastChild, one.need > 0 ? String(one.need) : one.said)
+          const said = one.need > 0 ? `${one.need} need you` : one.said
+          link.setAttribute('aria-label', [one.name, said].filter((x) => x !== '').join(', '))
+          link.setAttribute('href', PROJECT_AT(place, one.name))
+          const here = place.view === 'project' && place.project === one.name
+          classOn(link, 'on', here)
+          if (here) link.setAttribute('aria-current', 'page')
+          else link.removeAttribute('aria-current')
+          const on = place.projects.includes(one.key)
+          only.setAttribute('aria-pressed', on ? 'true' : 'false')
+          only.setAttribute('aria-label', `Show only ${one.name}`)
+          only.title = on ? 'In the filter' : 'Show only this project'
+        },
+      )
+    },
+  }
+}
+
+/** Where a project's screen is, with the filter as it is. */
+const PROJECT_AT = (place, name) =>
+  pathOf({ ...place, view: 'project', project: name, task: null, machine: '' })
 
 /** A list of names to filter by: a press picks one, with ctrl or shift it adds one. */
 function picksOf(word, does) {

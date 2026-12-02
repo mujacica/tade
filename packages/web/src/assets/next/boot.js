@@ -1,8 +1,8 @@
 // The Desk: who this is, the stream, the place in the address, and one paint.
 //
 // The frame is built once and every part patches itself from one view, worked
-// out once a paint (`folds.js`). A new screen is a word in `place.js`'s `VIEWS`,
-// a row in `frame.js`'s `SCREENS` and a list in `sectionsFor` below.
+// out once a paint (`folds.js`, `work.js`). A new screen is a word in `place.js`'s
+// `VIEWS`, a row in `frame.js`'s `SCREENS` and a screen in `screens.js`.
 
 import { answersWith } from '../conversation.js'
 import { el, textIn } from '../dom.js'
@@ -29,7 +29,7 @@ import {
   machinesIn,
   openedIn,
   projectsIn,
-  queueOf,
+  queuedIn,
   sectionsOf,
   sorted,
 } from './folds.js'
@@ -38,7 +38,10 @@ import { listOf } from './list.js'
 import { filterOf, findOf } from './over.js'
 import { paneOf } from './pane.js'
 import { DESK, filtered, HOME, inFilter, pathOf, placeOf } from './place.js'
+import { PANE_VIEWS, screensOf } from './screens.js'
 import { followSystem, themeKept, themeOn } from './theme.js'
+import { hostsOf } from './work.js'
+import { standingOn } from './work-acts.js'
 
 themeOn(themeKept())
 followSystem()
@@ -68,12 +71,14 @@ const ctx = {
     filter.open()
     paint()
   },
+  now: () => Date.now(),
   filter: (part) => go({ ...place, ...part, task: null, machine: '' }, 'replace'),
   byProject: () => go({ ...place, byProject: !place.byProject }, 'replace'),
   screen: (view) => go({ ...place, view, task: null, machine: '' }, 'push'),
   back: () => {
     if (history.state?.opened === true) history.back()
-    else go({ ...place, task: null, machine: '' }, 'replace')
+    else if (place.task !== null) go({ ...place, task: null, machine: '' }, 'replace')
+    else go({ ...place, view: 'projects', project: null }, 'replace')
   },
   peek: (link) => {
     // Moving through the list reads each agent beside it, where there is a beside.
@@ -92,6 +97,7 @@ const restarting = restarter(ctx, () => paint())
 const frame = frameOf(ctx)
 const list = listOf(ctx)
 const pane = paneOf(ctx)
+const screens = screensOf(ctx)
 const filter = filterOf(ctx)
 const find = findOf(ctx)
 /** The plan limits again, at the foot of the list, where there is no sidebar to say them. */
@@ -108,7 +114,8 @@ const narrow = () => globalThis.matchMedia('(max-width: 720px)').matches
 function go(next, how) {
   const path = pathOf(next)
   place = next
-  if (how === 'push') history.pushState({ opened: next.task !== null }, '', path)
+  const opened = next.task !== null || next.view === 'project'
+  if (how === 'push') history.pushState({ opened }, '', path)
   else if (how === 'replace') history.replaceState(history.state, '', path)
   if (next.task !== null) auto = null
   paint()
@@ -127,6 +134,7 @@ function wireLinks() {
     const next = placeOf(url.search)
     go(next, next.task !== null && place.task !== null && !narrow() ? 'replace' : 'push')
     if (next.task !== null && narrow()) pane.node.focus({ preventScroll: true })
+    else if (next.view !== 'you' && next.task === null) screens.node.focus({ preventScroll: true })
   })
   addEventListener('popstate', () => {
     place = placeOf(location.search)
@@ -154,19 +162,22 @@ function wireKeys() {
     g = 0
     if (after && key === 'h') ctx.screen('you')
     else if (after && key === 'q') ctx.screen('queue')
+    else if (after && key === 'p') ctx.screen('projects')
     else if (after && key === 't') location.assign('/')
     else if (key === 'g') g = performance.now()
     else if (key === '/') find.open()
     else if (key === 'f' && event.shiftKey) ctx.filter({ projects: [], machines: [] })
     else if (key === 'f') ctx.openFilter()
     else if (key === 'p') ctx.byProject()
-    else if (key === 'j' || event.key === 'ArrowDown') list.move(1)
-    else if (key === 'k' || event.key === 'ArrowUp') list.move(-1)
+    else if (key === 'j' || event.key === 'ArrowDown') moving().move(1)
+    else if (key === 'k' || event.key === 'ArrowUp') moving().move(-1)
     else if (key === 'y') pane.allow()
     else if (key === 'n') pane.deny()
-    else if (key === 'r') pane.type()
-    else if (event.key === 'Escape') {
-      if (place.task !== null) ctx.back()
+    else if (key === 'r') {
+      if (onScreen()) screens.type()
+      else pane.type()
+    } else if (event.key === 'Escape') {
+      if (place.task !== null || place.view === 'project') ctx.back()
       else if (filtered(place)) ctx.filter({ projects: [], machines: [] })
       return
     } else return
@@ -202,19 +213,41 @@ function findable() {
       group: row.kind === 'task' ? 'Agent' : row.kind === 'queue' ? 'Queue' : 'Request',
       does: () => go({ ...HOME, task: row.id, machine: row.machine }, 'push'),
     })),
+    ...hostsOf(held.store, HOME)
+      .filter((host) => standingOn(host, 'queues', held.session).kind === 'yes')
+      .map((host) => {
+        const paused = host.desk.queue.paused !== null
+        return {
+          key: `queue:${host.key}`,
+          name: `${paused ? 'Resume' : 'Pause'} ${host.project}’s queue`,
+          said: paused ? `Paused by ${host.desk.queue.paused.by}` : '',
+          group: 'Do',
+          does: () =>
+            void screens
+              .turn(host, paused ? 'resume' : 'pause')
+              .then((came) => textIn(frame.announce, came.said)),
+        }
+      }),
+    ...projectsIn(held.store, rows).map((one) => ({
+      key: `open:${one.name}`,
+      name: one.name,
+      said: 'Its queue, its agents, its schedules, its checks',
+      group: 'Project',
+      does: () => go({ ...place, view: 'project', project: one.name, ...NOTHING }, 'push'),
+    })),
     ...projectsIn(held.store, rows).map((one) => ({
       key: `project:${one.name}`,
       name: one.name,
       said: 'Show only this project',
       group: 'Project',
-      does: () => go({ ...HOME, view: place.view, projects: [one.name] }, 'push'),
+      does: () => go({ ...HOME, ...screenNow(), projects: [one.name] }, 'push'),
     })),
     ...machinesIn(held.store, rows, live()).map((one) => ({
       key: `machine:${one.machine}`,
       name: one.name,
       said: `Show only this machine, ${one.said}`,
       group: 'Machine',
-      does: () => go({ ...HOME, view: place.view, machines: [one.machine] }, 'push'),
+      does: () => go({ ...HOME, ...screenNow(), machines: [one.machine] }, 'push'),
     })),
     {
       key: 'go:you',
@@ -229,6 +262,13 @@ function findable() {
       said: 'What starts next',
       group: 'Screen',
       does: () => ctx.screen('queue'),
+    },
+    {
+      key: 'go:projects',
+      name: 'Projects',
+      said: 'Each project, what needs you in it and its queue',
+      group: 'Screen',
+      does: () => ctx.screen('projects'),
     },
     {
       key: 'go:tade',
@@ -269,16 +309,22 @@ const live = () => standing() === 'live'
 function opened() {
   const named = openedIn(rows, place)
   if (named !== null || place.task !== null || narrow()) return named
+  if (PANE_VIEWS.includes(place.view)) return null
   const still = rows.find((row) => row.key === auto && inFilter(place, row))
   if (still !== undefined) return still
-  const first = sectionsFor()
+  const first = sectionsOf(rows, place)
     .flatMap((section) => (section.open ? section.rows : []))
     .at(0)
   auto = first?.key ?? null
   return first ?? null
 }
 
-const sectionsFor = () => (place.view === 'queue' ? queueOf(rows, place) : sectionsOf(rows, place))
+/** Whether one of the screens has the pane, rather than an agent. */
+const onScreen = () => PANE_VIEWS.includes(place.view) && place.task === null
+/** What up and down move through. */
+const moving = () => (onScreen() ? screens : list)
+const NOTHING = { task: null, machine: '' }
+const screenNow = () => ({ view: place.view, project: place.project })
 
 let painting = false
 
@@ -299,16 +345,17 @@ function draw() {
   const how = standing()
   const counts = {
     need: countOf(rows, 'need', place),
-    queue: queueOf(rows, place).flatMap((one) => one.rows).length,
+    queue: queuedIn(rows, place),
   }
   const all = {
     need: countOf(rows, 'need'),
-    queue: queueOf(rows, HOME).flatMap((one) => one.rows).length,
+    queue: queuedIn(rows, HOME),
   }
   const limits = limitsOf(held.store)
   const machines = machinesIn(held.store, rows, how === 'live')
   const projects = projectsIn(held.store, rows)
   document.body.classList.toggle('pushed', place.task !== null)
+  document.body.classList.toggle('on-screen', onScreen())
   document.body.classList.toggle('held', how === 'unreachable' || how === 'closed')
   frame.update({
     place,
@@ -323,7 +370,7 @@ function draw() {
     outside: all.need - counts.need,
   })
   list.update({
-    sections: sectionsFor(),
+    sections: sectionsOf(rows, place),
     place,
     open: open?.key ?? null,
     now,
@@ -331,7 +378,11 @@ function draw() {
   })
   foot.update(limits, now)
   filter.update({ place, projects, machines })
-  pane.update({ row: open, now, none: noPaneSaid() })
+  const screen = onScreen()
+  screens.node.hidden = !screen
+  pane.node.hidden = screen
+  if (screen) screens.update({ store: held.store, rows, place, now })
+  else pane.update({ row: open, now, none: noPaneSaid() })
   titleIn()
 }
 
@@ -355,7 +406,7 @@ function titleIn() {
 function noneSaid() {
   if (!held.store.had) return 'Asking the machine…'
   if (filtered(place)) return 'Nothing here inside this filter.'
-  return place.view === 'queue' ? 'The queue is empty.' : 'Nothing needs you and nobody is working.'
+  return 'Nothing needs you and nobody is working.'
 }
 
 function noPaneSaid() {
@@ -480,6 +531,7 @@ async function start() {
     frame.side.node,
     frame.list,
     pane.node,
+    screens.node,
     frame.tabs.node,
     filter.node,
     find.node,

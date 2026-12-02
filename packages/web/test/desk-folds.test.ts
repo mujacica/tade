@@ -11,7 +11,7 @@ import {
   machinesIn,
   openedIn,
   projectsIn,
-  queueOf,
+  queuedIn,
   type Row,
   sectionsOf,
 } from '../src/assets/next/folds.js'
@@ -176,10 +176,11 @@ describe('the sidebar', () => {
 })
 
 describe('the queue', () => {
-  it('is by project, in the order it starts', () => {
-    const sections = queueOf(everyRow(storeOf()), HOME)
-    expect(sections.map((one) => one.word)).toEqual(['harbor-web', 'parcel-api'])
-    expect(names(sections[1]?.rows ?? [])).toEqual(['rate-limit-headers'])
+  it('is counted with what is held and parked, inside the filter', () => {
+    const rows = everyRow(storeOf())
+    expect(queuedIn(rows, HOME)).toBe(11)
+    expect(queuedIn(rows, { ...HOME, projects: ['harbor-web'] })).toBe(3)
+    expect(queuedIn(rows, { ...HOME, machines: ['cellar'] })).toBe(0)
   })
 })
 

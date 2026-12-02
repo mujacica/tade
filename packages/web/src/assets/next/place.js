@@ -8,8 +8,8 @@
 /** The one path, whatever is picked: the rest is the query. */
 export const DESK = '/next'
 
-/** The screens the Desk has so far. A new one goes here and in `boot.js`'s `LISTS`. */
-export const VIEWS = ['you', 'queue']
+/** The screens the Desk has so far. One that takes the pane whole is in `screens.js` too. */
+export const VIEWS = ['you', 'queue', 'projects', 'project']
 
 /** How this machine is written in the address: no machine's name can be this (`MACHINE_NAMED`). */
 export const HERE_WORD = '~'
@@ -17,6 +17,8 @@ export const HERE_WORD = '~'
 /** A place with nothing picked and nothing filtered. */
 export const HOME = Object.freeze({
   view: 'you',
+  /** The project whose screen it is, where the screen is a project's. */
+  project: null,
   task: null,
   machine: '',
   projects: Object.freeze([]),
@@ -29,10 +31,15 @@ const uniq = (list) => [...new Set(list)].sort()
 /** The place an address names. A word it does not know is left out, never guessed at. */
 export function placeOf(search) {
   const query = new URLSearchParams(search)
-  const view = query.get('v') ?? 'you'
+  const asked = query.get('v') ?? 'you'
+  const named = query.get('j')
+  const project = asked === 'project' && named !== null && named !== '' ? named : null
+  // A project's screen with no project is the list of them.
+  const view = asked === 'project' && project === null ? 'projects' : asked
   const task = query.get('t')
   return {
     view: VIEWS.includes(view) ? view : 'you',
+    project,
     task: task === null || task === '' ? null : task,
     machine: query.get('on') ?? '',
     projects: uniq(query.getAll('p').filter((one) => one !== '')),
@@ -50,6 +57,7 @@ export function placeOf(search) {
 export function pathOf(place) {
   const query = new URLSearchParams()
   if (place.view !== 'you') query.set('v', place.view)
+  if (place.view === 'project' && place.project !== null) query.set('j', place.project)
   for (const one of uniq(place.projects)) query.append('p', one)
   for (const one of uniq(place.machines)) query.append('m', one === '' ? HERE_WORD : one)
   if (place.byProject) query.set('by', 'project')

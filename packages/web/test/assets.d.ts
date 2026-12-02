@@ -702,6 +702,7 @@ declare module '*/assets/pages/overview.js' {
 declare module '*/assets/next/place.js' {
   export interface Place {
     view: string
+    project: string | null
     task: string | null
     machine: string
     projects: readonly string[]
@@ -736,7 +737,7 @@ declare module '*/assets/next/folds.js' {
   export function everyRow(store: Store): Row[]
   export function keyOf(machine: string, id: string): string
   export function sectionsOf(rows: readonly Row[], place: Place): Section[]
-  export function queueOf(rows: readonly Row[], place: Place): Section[]
+  export function queuedIn(rows: readonly Row[], place: Place): number
   export function countOf(rows: readonly Row[], group: string, place?: Place | null): number
   export interface Counted {
     name: string
@@ -765,6 +766,146 @@ declare module '*/assets/next/folds.js' {
     was: readonly { key: string; name: string }[] | null,
     is: readonly { key: string; name: string }[],
   ): string
+}
+
+declare module '*/assets/next/work.js' {
+  import type { Row, Section } from '*/assets/next/folds.js'
+  import type { Place } from '*/assets/next/place.js'
+  import type { Store } from '*/assets/store.js'
+  export interface Host {
+    key: string
+    project: string
+    machine: string
+    up: boolean
+    row: Record<string, any>
+    desk: Record<string, any> | null
+  }
+  export interface QueueItem {
+    key: string
+    row: Row
+    n: number | null
+    next: boolean
+    you: boolean
+    why: string
+  }
+  export interface QueueView {
+    key: string
+    host: Host
+    paused: { by: string | null; at: string | null; everywhere: boolean } | null
+    items: readonly QueueItem[]
+    aside: readonly QueueItem[]
+    lead: string
+  }
+  export function momentSaid(at: string | number | null | undefined, now: number): string
+  export function hostsOf(store: Store, place: Place): Host[]
+  export function queueView(host: Host, rows: readonly Row[], now: number): QueueView
+  export function pausedSaid(view: QueueView, now: number): string
+  export interface Queues {
+    views: readonly QueueView[]
+    queued: number
+    aside: number
+    working: number
+    away: number
+  }
+  export function queuesOf(store: Store, rows: readonly Row[], place: Place, now: number): Queues
+  export function countsSaid(all: { queued: number; aside: number; working: number }): string
+  export function checksOf(
+    host: Host,
+    now: number,
+  ): {
+    said: string
+    bad: boolean
+    none: string
+    list: readonly { key: string; name: string; bad: boolean; group: string; said: string }[]
+  }
+  export function costSaid(spend: unknown): string
+  export function factsFor(
+    host: Host,
+    now: number,
+  ): { key: string; said: string; under: string; bad: boolean }[]
+  export function clocksOf(
+    host: Host,
+    now: number,
+  ): {
+    key: string
+    clock: Record<string, any>
+    name: string
+    paused: boolean
+    bad: boolean
+    said: string
+    when: string
+  }[]
+  export function finishedOf(
+    host: Host,
+    rows: readonly Row[],
+    now: number,
+  ): { key: string; name: string; said: string; row: Row | null }[]
+  export function projectView(
+    store: Store,
+    rows: readonly Row[],
+    name: string,
+    place: Place,
+    now: number,
+  ): {
+    name: string
+    here: boolean
+    quiet: boolean
+    sections: readonly Section[]
+    over: readonly Section[]
+    hosts: readonly { key: string; host: Host; queue: QueueView }[]
+  }
+  export function projectsView(
+    store: Store,
+    rows: readonly Row[],
+    place: Place,
+    now: number,
+  ): {
+    key: string
+    name: string
+    need: number
+    paused: boolean
+    where: string
+    red: string
+    said: string
+  }[]
+}
+
+declare module '*/assets/next/work-acts.js' {
+  import type { Row } from '*/assets/next/folds.js'
+  import type { Host, QueueItem, QueueView } from '*/assets/next/work.js'
+  export interface Act {
+    verb: string
+    word: string
+    typed: Record<string, unknown>
+    off: boolean
+    why: string
+    key: string
+    sure?: string
+  }
+  export function standingOn(
+    host: Host,
+    verb: string,
+    session: unknown,
+  ): { kind: string; why: string }
+  export function queueActs(view: QueueView, item: QueueItem | undefined, session: unknown): Act[]
+  export function waitersOn(view: QueueView, row: Row): string[]
+  export function dropOf(
+    view: QueueView,
+    key: string,
+    over: string,
+    below: boolean,
+  ): { item: QueueItem; typed: { from: number; before: string } } | null
+  export function pressOn(
+    ctx: {
+      ask(method: string, path: string, body: Record<string, unknown>): Promise<unknown>
+      revOf(): number
+      sentence(answer: unknown): string
+    },
+    host: Host,
+    verb: string,
+    typed?: Record<string, unknown>,
+    key?: string,
+  ): Promise<{ ok: boolean; said: string }>
 }
 
 declare module '*/assets/next/words.js' {

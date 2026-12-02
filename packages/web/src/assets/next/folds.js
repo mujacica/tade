@@ -202,19 +202,9 @@ export function sectionsOf(rows, place) {
 
 const OPEN = new Set(GROUPS.filter((group) => group.open).map((group) => group.key))
 
-/** The queue, a section for each project, in the order it starts. */
-export function queueOf(rows, place) {
-  const held = rows
-    .filter((row) => row.queued !== null && row.up && inFilter(place, row))
-    .sort((a, b) => queueOrder(a) - queueOrder(b) || byText(a.key, b.key))
-  const names = [...new Set(held.map((row) => row.project))].sort(byText)
-  return names.map((name) => ({
-    key: `q:${name}`,
-    word: name,
-    open: true,
-    project: true,
-    rows: held.filter((row) => row.project === name),
-  }))
+/** How many pieces of work wait in the queues, held and parked ones too. */
+export function queuedIn(rows, place) {
+  return rows.filter((row) => row.queued !== null && row.up && inFilter(place, row)).length
 }
 
 /** How many rows of a group there are, in the filter or anywhere. */

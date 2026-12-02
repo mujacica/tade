@@ -14,6 +14,9 @@ describe('the Desk’s address', () => {
       { ...HOME, projects: ['a b', 'é&=?#/%'], machines: ['', 'cellar'], byProject: true },
       { ...HOME, task: 'tade/fix/one', machine: 'cellar' },
       { ...HOME, task: 'ask:github:12', projects: ['tade'] },
+      { ...HOME, view: 'projects' },
+      { ...HOME, view: 'project', project: 'a b/c', machines: ['cellar'] },
+      { ...HOME, view: 'project', project: 'tade', task: 'tade/fix' },
     ]
     for (const place of places) expect(at(pathOf(place)), pathOf(place)).toEqual(place)
   })
@@ -31,6 +34,10 @@ describe('the Desk’s address', () => {
 
   it('leaves out what it does not know', () => {
     expect(placeOf('?v=spend&by=size&t=&p=&zz=1')).toEqual(HOME)
+    // A project's name means something on a project's screen, and nowhere else.
+    expect(placeOf('?v=queue&j=tade')).toEqual({ ...HOME, view: 'queue' })
+    expect(placeOf('?v=project&j=')).toEqual({ ...HOME, view: 'projects' })
+    expect(pathOf({ ...HOME, project: 'tade' })).toBe('/next')
   })
 })
 

@@ -362,6 +362,7 @@ body.held .pane .scroll {
     font-weight: 600;
   }
   .tabs .n {
+    white-space: nowrap;
     position: absolute;
     top: 4px;
     left: calc(50% + 8px);

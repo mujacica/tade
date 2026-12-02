@@ -50,6 +50,13 @@ const LOOKS = [
   { name: 'project', path: '/next?by=project' },
   { name: 'filtered', path: '/next?p=harbor-web&p=parcel-api' },
   { name: 'queue', path: '/next?v=queue' },
+  { name: 'queue-open', path: '/next?v=queue&p=parcel-api', open: '.qr:nth-child(2) .qm' },
+  { name: 'projects', path: '/next?v=projects' },
+  { name: 'one-project', path: '/next?v=project&j=parcel-api' },
+  { name: 'one-project-end', path: '/next?v=project&j=parcel-api', end: true },
+  { name: 'queue-end', path: '/next?v=queue', end: true },
+  { name: 'one-paused', path: '/next?v=project&j=tally-billing' },
+  { name: 'one-quiet', path: '/next?v=project&j=pantry-app' },
   { name: 'approve', path: '/next?t=parcel-api/webhook-retries' },
   { name: 'long-command', path: '/next?t=orbit-infra/cert-renewal' },
   { name: 'question', path: '/next?t=fieldnotes-ios/camera-crash' },
@@ -65,7 +72,7 @@ const note = (check: string, where: string, ok: boolean, what: string) =>
   findings.push({ check, where, verdict: ok ? 'pass' : 'fail', said: what })
 
 /** What the page asked of the window, as it asked it. */
-const asked: { verb: string; task: string; allow?: boolean; said?: string }[] = []
+const asked: { verb: string; task: string; [field: string]: unknown }[] = []
 const did = (verb: string, call: { task?: string; was: string }): Promise<Outcome> => {
   asked.push({ verb, task: '', ...call })
   return Promise.resolve({ did: true, rev: call.was, said: `${verb}: done` })
@@ -99,6 +106,7 @@ interface Page {
   evaluate(body: string): Promise<unknown>
   fill(selector: string, value: string): Promise<void>
   click(selector: string): Promise<void>
+  dragAndDrop(from: string, to: string, opts?: object): Promise<void>
   screenshot(opts: object): Promise<unknown>
   on(
     event: string,
@@ -198,6 +206,16 @@ async function run(): Promise<void> {
             await page.goto(origin + look.path)
             await page.waitForSelector('.row', { state: 'attached', timeout: 8_000 })
             await page.waitForTimeout(450)
+            if ('end' in look) {
+              await page.evaluate(
+                `for (const one of document.querySelectorAll('.screen:not([hidden]), .screen:not([hidden]) .scroll')) one.scrollTop = 1e6`,
+              )
+              await page.waitForTimeout(100)
+            }
+            if ('open' in look) {
+              await page.click(look.open)
+              await page.waitForTimeout(200)
+            }
             if ('key' in look) {
               await page.keyboard.press(look.key)
               await page.waitForTimeout(200)
@@ -336,10 +354,23 @@ async function pressed(made: Engine, origin: string, state: object): Promise<voi
     new Set(only.map((one) => one.split(' on ')[0])).size <= 1,
     only.join(', '),
   )
+  await queuePressed(page, origin)
   await desk.close()
 
   const phone = await contextOf(made, SIZES[0], true, state)
   const hand = await phone.newPage()
+  await hand.goto(`${origin}/next?v=queue`)
+  await hand.waitForSelector('.qr')
+  await hand.click('.qr:nth-child(2) .qm')
+  await hand.click('.qr.open .qb:has-text("Move up")')
+  await hand.waitForTimeout(400)
+  note('move by thumb', 'phone', asked.at(-1)?.verb === 'place', JSON.stringify(asked.at(-1)))
+  await hand.click('.queue-part a')
+  await hand.waitForTimeout(300)
+  note('project by thumb', 'phone', hand.url().includes('v=project&j='), hand.url())
+  await hand.click('.project-screen .back')
+  await hand.waitForTimeout(300)
+  note('back to the queue', 'phone', hand.url().includes('v=queue'), hand.url())
   await hand.goto(`${origin}/next`)
   await hand.waitForSelector('a.row')
   await hand.click('a.row')
@@ -355,6 +386,67 @@ async function pressed(made: Engine, origin: string, state: object): Promise<voi
     `${hand.url()} list ${String(list)}`,
   )
   await phone.close()
+}
+
+/** The Queue's and a project's own presses, by key, by pointer and by dragging. */
+async function queuePressed(page: Page, origin: string): Promise<void> {
+  const last = () => asked.at(-1)
+  const said = async (check: string, ok: () => boolean) => {
+    await page.waitForTimeout(400)
+    note(check, 'desk', ok(), JSON.stringify(last()))
+  }
+  await page.goto(`${origin}/next?v=queue&p=harbor-web`)
+  await page.waitForSelector('.qr')
+  await page.evaluate(`document.querySelector('.qr:nth-child(2) .qm').focus()`)
+  await page.keyboard.press('Shift+K')
+  await said(
+    'move up by key',
+    () => last()?.verb === 'place' && last()?.before === 'harbor-web/card-errors',
+  )
+  const focused = await page.evaluate(
+    `document.activeElement.closest('.qr')?.querySelector('b').textContent`,
+  )
+  note('focus stays on its row', 'desk', focused === 'empty-cart', String(focused))
+  await page.keyboard.press('h')
+  await said('hold by key', () => last()?.verb === 'queue' && last()?.change === 'pause')
+  await page.keyboard.press('s')
+  await said('start by key', () => last()?.change === 'start')
+  await page.dragAndDrop('.qr:nth-child(3)', '.qr:nth-child(1)', {
+    targetPosition: { x: 60, y: 4 },
+  })
+  await said(
+    'move by dragging',
+    () => last()?.task === 'harbor-web/image-sizes' && last()?.before === 'harbor-web/card-errors',
+  )
+  await page.click('.queue-part header .btn')
+  await said('pause a queue', () => last()?.verb === 'queues' && last()?.change === 'pause')
+  await page.keyboard.press('Escape')
+  await page.goto(`${origin}/next?v=project&j=tally-billing`)
+  await page.waitForSelector('.band:not([hidden])')
+  await page.click('.band .btn')
+  await said('resume a queue', () => last()?.verb === 'queues' && last()?.change === 'resume')
+  await page.fill('.project-screen .addw textarea', 'Write the changelog for the last release')
+  await page.keyboard.press('Enter')
+  await said(
+    'add work',
+    () => last()?.verb === 'add' && last()?.project === 'tally-billing' && last()?.words !== '',
+  )
+  await page.goto(`${origin}/next?v=project&j=parcel-api`)
+  await page.waitForSelector('.ck .btn')
+  await page.click('.ck .btn')
+  await said('pause a schedule', () => last()?.verb === 'clock' && last()?.change === 'pause')
+  await page.click('.project-screen .acts .btn')
+  await page.waitForTimeout(300)
+  note(
+    'only this project',
+    'desk',
+    page.url().includes('p=parcel-api') && page.url().includes('j=parcel-api'),
+    page.url(),
+  )
+  await page.keyboard.press('Control+k')
+  await page.keyboard.type('pause harbor')
+  await page.keyboard.press('Enter')
+  await said('pause from Find', () => last()?.verb === 'queues' && last()?.project === 'harbor-web')
 }
 
 /** What a paint and a key cost here, in a browser four times slower than this one. */

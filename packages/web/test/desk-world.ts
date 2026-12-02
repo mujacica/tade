@@ -1,8 +1,23 @@
 import type { AgentIn } from '../src/agent.ts'
-import type { SnapshotInput, TaskIn } from '../src/input.ts'
+import type { DeskIn } from '../src/desk.ts'
+import type { QueueIn, SnapshotInput, TaskIn } from '../src/input.ts'
 import type { Snapshot } from '../src/protocol.ts'
 import { projector } from '../src/reading.ts'
-import { input, intake, NOW, plan, project, queued, reach, task } from './fixtures.ts'
+import {
+  checkRun,
+  checkTree,
+  clock,
+  desk,
+  input,
+  intake,
+  NOW,
+  plan,
+  project,
+  queued,
+  reach,
+  spend,
+  task,
+} from './fixtures.ts'
 
 // A made-up world for the Desk (`/next`): ten projects, three machines, and work
 // in every state at once, so a picture of the page and a measure of what it
@@ -101,38 +116,162 @@ export function deskTasks(): TaskIn[] {
       lane: 'none',
       reason: { kind: 'clause', said: 'set aside' },
     }),
-    work('parcel-api', 'rate-limit-headers', 20, {
-      state: 'queued',
-      lane: 'none',
-      queue: 'waiting',
-      can: [
-        { verb: 'queue', how: 'now' },
-        { verb: 'park', how: 'now' },
+    ...deskQueue().map((one, at) => {
+      const [of = '', name = ''] = one.task.split('/')
+      const { state } = one
+      return work(of, name, 20 + at, {
+        state: 'queued',
+        lane: 'none',
+        agents: 0,
+        queue: state.kind,
+        parked: state.kind === 'paused' && state.parked,
+        can: ['queue', 'place', 'park', 'remove'].map((verb) => ({ verb, how: 'now' as const })),
+      })
+    }),
+  ]
+}
+
+/** Every queue there is: one with each reason to wait, one that is full, one that is paused. */
+export function deskQueue(): QueueIn[] {
+  const of = (project: string, rows: (Partial<QueueIn> & { name: string })[]) =>
+    rows.map(({ name, ...over }, place) =>
+      queued({ task: `${project}/${name}`, project, place, waitsOn: [], ...over }),
+    )
+  return [
+    ...of('parcel-api', [
+      {
+        name: 'rate-limit-headers',
+        state: { kind: 'waiting', on: ['parcel-api/refill-limiter'] },
+        waitsOn: [{ task: 'parcel-api/refill-limiter', why: 'both change src/limits.ts' }],
+      },
+      { name: 'idempotency-keys-on-every-write', state: { kind: 'ready' } },
+      {
+        name: 'error-bodies',
+        state: {
+          kind: 'waiting',
+          on: ['parcel-api/error-format-plan'],
+          approval: ['parcel-api/error-format-plan'],
+        },
+        waitsOn: [{ task: 'parcel-api/error-format-plan', why: 'it builds what the plan says' }],
+      },
+      { name: 'nightly-export', state: { kind: 'scheduled', at: NOW + 11 * 3_600_000 } },
+      { name: 'old-sdk', state: { kind: 'paused', all: false, parked: true } },
+      {
+        name: 'bulk-refunds',
+        state: {
+          kind: 'held',
+          on: null,
+          because: 'webhook-retries changed src/refunds.ts, which this was going to change',
+          changed: null,
+          by: [],
+        },
+      },
+    ]),
+    ...of(
+      'harbor-web',
+      ['card-errors', 'empty-cart', 'image-sizes'].map((name) => ({
+        name,
+        state: { kind: 'ready' as const },
+      })),
+    ),
+    ...of('tally-billing', [
+      { name: 'invoice-totals', state: { kind: 'paused', all: true, parked: false } },
+      { name: 'dunning-copy', state: { kind: 'paused', all: false, parked: false } },
+    ]),
+  ]
+}
+
+/** What one project says of itself past its tasks. */
+function factsOf(name: string): DeskIn {
+  const quiet: Partial<DeskIn> = {
+    branch: null,
+    limit: null,
+    running: 0,
+    today: { ...spend(0), usdOnPlan: 0, hasCost: false },
+    week: { ...spend(0), usdOnPlan: 0, hasCost: false },
+    finished: [],
+    queue: { paused: null, changes: 0 },
+    clocks: [],
+  }
+  if (name === 'parcel-api') {
+    return desk({
+      ...quiet,
+      branch: { name: 'main', head: '4be19c0', dirty: 6, ahead: 2, base: 'origin/main' },
+      limit: 3,
+      running: 2,
+      today: spend(6.4),
+      week: spend(41.2),
+      finished: [
+        { task: 'parcel-api/retry-jitter', at: ago(95), by: 'its agent' },
+        { task: 'parcel-api/docs-links', at: ago(210), by: 'you' },
       ],
+      clocks: [
+        clock({ id: 'nightly', name: 'Nightly dependency look', last: null }),
+        clock({
+          id: 'errors',
+          kind: 'watch',
+          name: 'New errors',
+          when: 'every hour',
+          does: 'looks for new errors, and proposes work on what it finds to Tade',
+          next: ago(-25),
+          last: { at: ago(35), failed: true },
+        }),
+        clock({
+          id: 'reviews',
+          kind: 'watch',
+          name: 'Reviews with a comment that nobody answered',
+          when: 'every 10 minutes',
+          does: 'proposes an agent to Tade',
+          paused: true,
+          turned: { by: 'you', at: ago(300) },
+          times: 1,
+        }),
+      ],
+    })
+  }
+  if (name === 'harbor-web') {
+    return desk({
+      ...quiet,
+      branch: { name: 'main', head: '90aa1f2', dirty: 0, ahead: 0, base: 'origin/main' },
+      limit: 1,
+      running: 1,
+      today: spend(2.1),
+      week: spend(18),
+    })
+  }
+  if (name === 'tally-billing') {
+    return desk({
+      ...quiet,
+      today: null,
+      week: null,
+      queue: { paused: { by: 'you', at: ago(78), everywhere: false }, changes: 1 },
+    })
+  }
+  return desk(quiet)
+}
+
+/** Each project's own checks in its checkout: one green, one red, the rest never run. */
+function checksIn() {
+  const run = (check: string, minute: number, over = {}) =>
+    checkRun({ check, minute, by: null, ...over })
+  return [
+    checkTree({
+      project: 'parcel-api',
+      runs: [run('types', 200), run('lint', 201, { ms: 4_000 }), run('tests', 202)],
+    }),
+    checkTree({
+      project: 'harbor-web',
+      runs: [run('types', 180), run('tests', 190), run('tests', 240, { state: 'failed' })],
     }),
   ]
 }
 
 export function deskInput(over: Partial<SnapshotInput> = {}): SnapshotInput {
   return input({
-    projects: PROJECTS.map((name) => project({ name, title: '' })),
+    projects: PROJECTS.map((name) => project({ name, title: '', desk: factsOf(name) })),
     tasks: deskTasks(),
-    queue: [
-      queued({
-        task: 'parcel-api/rate-limit-headers',
-        project: 'parcel-api',
-        state: { kind: 'waiting', on: ['parcel-api/refill-limiter'] },
-        waitsOn: [{ task: 'parcel-api/refill-limiter', why: 'both change src/limits.ts' }],
-      }),
-      ...['card-errors', 'empty-cart', 'image-sizes'].map((name) =>
-        queued({
-          task: `harbor-web/${name}`,
-          project: 'harbor-web',
-          state: { kind: 'ready' },
-          waitsOn: [],
-        }),
-      ),
-    ],
+    queue: deskQueue(),
+    checks: checksIn(),
     intake: [
       intake({
         project: 'harbor-web',
@@ -166,8 +305,11 @@ export function deskCopies(): { machine: string; snapshot: Snapshot }[] {
     projector(
       input({
         reach: reach(),
-        projects: projects.map((name) => project({ name, title: '' })),
+        projects: projects.map((name) =>
+          project({ name, title: '', desk: factsOf(`${name} there`) }),
+        ),
         tasks,
+        checks: [],
         queue: [],
         intake: [],
         plans: [],

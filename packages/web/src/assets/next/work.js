@@ -1,0 +1,469 @@
+// What the Queue, the Projects list and a project's screen draw, worked out
+// from what the stream sent. Pure, like `folds.js`: rows in, words and lists
+// out, held by `test/desk-work.test.ts`, the time it takes included.
+//
+// **A project is drawn once for each machine that has it**: each has its own
+// queue, its own branch and its own bill, and adding them up would make a
+// queue nobody has. What a machine did not say — an older Tade there, a look
+// not made yet — is said as not known, never as nothing.
+
+import { money, onPlan, shortClockOf } from '../figures.js'
+import { joined, queueSaid } from '../glyphs.js'
+import { storesDrawn } from '../machines.js'
+import { projectsOf } from '../store.js'
+import { keyOf, nameOf, sorted } from './folds.js'
+import { inFilter, machineNamed } from './place.js'
+
+const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
+const capital = (said) => (said === '' ? '' : said[0].toUpperCase() + said.slice(1))
+const dayOf = (at) => new Date(at).toDateString()
+
+/** A moment in words: the time today, the day as well on any other. */
+export function momentSaid(at, now) {
+  const when = typeof at === 'string' ? Date.parse(at) : at
+  if (when === null || when === undefined || Number.isNaN(when)) return ''
+  const clock = shortClockOf(when)
+  if (dayOf(when) === dayOf(now)) return clock
+  const day = new Date(when).toLocaleDateString('en-GB', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  })
+  return `${clock} on ${day}`
+}
+
+/** Every project on every machine, inside the filter: what each machine says of it. */
+export function hostsOf(store, place) {
+  const hosts = []
+  for (const one of storesDrawn(store, null)) {
+    for (const row of projectsOf(one.store)) {
+      const host = {
+        key: keyOf(one.machine, row.name),
+        project: row.name,
+        machine: one.machine,
+        up: one.up,
+        row,
+        desk: row.desk ?? null,
+      }
+      if (inFilter(place, host)) hosts.push(host)
+    }
+  }
+  return hosts.sort((a, b) => byText(a.project, b.project) || byText(a.machine, b.machine))
+}
+
+/** Queued work that takes no turn until a person, or what stopped it, lets it: held or parked. */
+const isAside = ({ queued: { state } }) =>
+  state.kind === 'held' || (state.kind === 'paused' && (state.parked || state.all !== true))
+
+const LAST = 1e9
+const byPlace = (a, b) =>
+  (a.queued.place ?? a.queued.order ?? LAST) - (b.queued.place ?? b.queued.order ?? LAST) ||
+  byText(a.key, b.key)
+
+/**
+ * One project's queue on one machine: what waits, in the order it starts, then
+ * what is held or parked, then why nothing starts where nothing can.
+ */
+export function queueView(host, rows, now) {
+  const mine = rows
+    .filter(
+      (row) => row.queued !== null && row.project === host.project && row.machine === host.machine,
+    )
+    .sort(byPlace)
+  const held = mine.filter(isAside)
+  const list = mine.filter((row) => !isAside(row))
+  const said = host.desk?.queue ?? null
+  // An older Tade says nothing of its queue, but a row of it still says it is paused.
+  const paused =
+    said !== null
+      ? said.paused
+      : list.some((row) => row.queued.state.kind === 'paused')
+        ? { by: null, at: null, everywhere: false }
+        : null
+  const ready = list.filter((row) => row.queued.state.kind === 'ready')
+  const limit = host.desk?.limit ?? null
+  const running = host.desk?.running ?? null
+  const room = host.desk === null ? null : limit === null ? LAST : Math.max(0, limit - running)
+  const about = { paused, room, limit, running, now }
+  const items = list.map((row, at) => ({
+    key: row.key,
+    row,
+    n: at + 1,
+    next: paused === null && ready[0] === row,
+    you: (row.queued.state.approval ?? []).length > 0,
+    why: whySaid(row, { ...about, turn: ready.indexOf(row) }),
+  }))
+  return {
+    key: host.key,
+    host,
+    paused,
+    items,
+    aside: held.map((row) => ({
+      key: row.key,
+      row,
+      n: null,
+      next: false,
+      you: row.queued.state.kind === 'held',
+      why: whySaid(row, about),
+    })),
+    lead: leadSaid(items, held, about),
+  }
+}
+
+/** Why one piece has not started, in one line. */
+function whySaid(row, about) {
+  const { state } = row.queued
+  switch (state.kind) {
+    case 'ready':
+      if (about.paused !== null) return 'Ready, but this queue is paused'
+      if (about.room === null) return about.turn === 0 ? 'Starts next' : 'Ready, waits for its turn'
+      if (about.turn < about.room) return 'Starts in a moment'
+      return about.turn === 0
+        ? `Starts next, when ${about.running === 1 ? 'the agent working' : `one of the ${about.running} working`} finishes`
+        : 'Ready, waits for its turn'
+    case 'waiting':
+      return waitSaid(state)
+    case 'held':
+      return `Tade holds it: ${state.because}`
+    case 'scheduled':
+      return `Starts at ${momentSaid(state.at, about.now)}`
+    case 'paused':
+      if (state.parked) return 'Parked: it starts only once you put it back'
+      return state.all === true
+        ? 'This queue is paused'
+        : 'Held: it starts only once you put it back'
+    default: {
+      const words = queueSaid(state, (at) => momentSaid(at, about.now))
+      return words[0].toUpperCase() + words.slice(1)
+    }
+  }
+}
+
+function waitSaid(state) {
+  const yours = state.approval ?? []
+  const rest = state.on.filter((id) => !yours.includes(id))
+  const parts = []
+  if (yours.length > 0) parts.push(`for you to approve what ${joined(yours.map(nameOf))} wrote`)
+  if (rest.length > 0) parts.push(`for ${joined(rest.map(nameOf))} to finish`)
+  const there = (state.there ?? []).map((one) =>
+    one.silentDays !== null
+      ? `${one.machine} has not been heard from in ${one.silentDays} days`
+      : one.heardAt === null
+        ? `${one.machine} has not been heard from yet`
+        : `${one.machine} was last heard at ${shortClockOf(one.heardAt)}`,
+  )
+  const on = parts.length > 0 ? `Waits ${parts.join(', and ')}` : 'Waits'
+  return there.length === 0 ? on : `${on}: ${there.join('; ')}`
+}
+
+/** The line over a queue: why nothing starts, or nothing where a row says what does. */
+function leadSaid(items, aside, { paused }) {
+  if (items.length === 0) {
+    return aside.length === 0 ? 'The queue is empty.' : 'Nothing is waiting to start.'
+  }
+  if (paused !== null) return ''
+  return items.some((one) => one.next) ? '' : `Nothing can start yet. First: ${items[0].row.name}.`
+}
+
+/** Who paused a queue, when, and how to let it go: the band over it. */
+export function pausedSaid(view, now) {
+  const { paused, host } = view
+  if (paused === null) return ''
+  const by = paused.by === null ? 'Paused' : `Paused by ${paused.by}`
+  const at = paused.at === null ? '' : ` at ${momentSaid(paused.at, now)}`
+  const all = paused.everywhere ? ', with every project’s queue' : ''
+  return `${by}${at}${all}. Nothing new starts by itself, and whoever works keeps working. Press Resume, or tell Tade to resume ${host.project}.`
+}
+
+/** The Queue screen: every project's queue that has anything in it, or is paused. */
+export function queuesOf(store, rows, place, now) {
+  const views = hostsOf(store, place)
+    .filter((host) => host.up)
+    .map((host) => queueView(host, rows, now))
+    .filter((view) => view.items.length + view.aside.length > 0 || view.paused !== null)
+  const of = (pick) => views.reduce((sum, view) => sum + view[pick].length, 0)
+  return {
+    views,
+    queued: of('items'),
+    aside: of('aside'),
+    working: rows.filter((row) => row.group === 'work' && inFilter(place, row)).length,
+    away: hostsOf(store, place).filter((host) => !host.up).length,
+  }
+}
+
+const some = (n, word) => (n === 0 ? '' : `${n} ${word}`)
+export const parts = (list) => list.filter((one) => one !== '').join(', ')
+
+/** The Queue screen's counts, in words. */
+export const countsSaid = (all) =>
+  parts([
+    all.queued === 0 ? 'nothing queued' : `${all.queued} queued`,
+    some(all.aside, 'held or parked'),
+    some(all.working, 'working'),
+  ])
+
+/** How a project's own checks last answered in its checkout, and each check's newest run. */
+export function checksOf(host, now) {
+  const trees = host.row.checks
+  if (trees === null || trees === undefined) {
+    return { said: 'Not read yet', bad: false, list: [], none: 'Not read yet.' }
+  }
+  const tracks = trees.find((one) => one.task === null)?.checks ?? []
+  if (tracks.length === 0) {
+    const none = 'No run of them is recorded in its checkout.'
+    return { said: 'None run', bad: false, list: [], none }
+  }
+  const list = tracks.map((one) => {
+    const last = one.runs.at(-1) ?? null
+    const state = one.streak?.state ?? null
+    const word = state === 'pass' ? 'passed' : state === 'fail' ? 'red' : 'no answer yet'
+    const since = state === 'fail' ? `, red since ${momentSaid(one.streak.since, now)}` : ''
+    return {
+      key: one.check,
+      name: one.check,
+      bad: state === 'fail' && one.required,
+      group: state === 'pass' ? 'review' : state === 'fail' ? 'fail' : 'idle',
+      said: parts([
+        capital(`${word}${since}`),
+        last === null || last.at === null ? '' : `last run ${momentSaid(last.at, now)}`,
+        last === null || last.ms === null ? '' : tookSaid(last.ms),
+        one.by === null ? '' : `asked for by ${one.by}`,
+        one.required ? '' : 'not required',
+      ]),
+    }
+  })
+  const red = list.filter((one) => one.bad).map((one) => one.name)
+  const silent = list.filter((one) => one.group === 'idle').length
+  const said =
+    red.length > 0
+      ? `Red: ${red.join(', ')}`
+      : silent === list.length
+        ? 'No answer yet'
+        : silent > 0
+          ? `Passed, ${silent} with no answer`
+          : 'All passed'
+  return { said, bad: red.length > 0, list, none: '' }
+}
+
+function tookSaid(ms) {
+  const seconds = Math.round(ms / 1_000)
+  return seconds < 90 ? `took ${seconds} s` : `took ${Math.round(seconds / 60)} min`
+}
+
+const NO_COST = 'none recorded'
+
+/** What was spent, in words: unknown, none recorded, or a figure with its mark. */
+export function costSaid(spend) {
+  if (spend === null || spend === undefined) return 'not read yet'
+  const { said } = money(spend)
+  const plan = onPlan(spend)
+  if (said === '—') return plan === null ? NO_COST : `${plan.said} on a plan`
+  return plan === null ? said : `${said}, and ${plan.said} on a plan`
+}
+
+/** The four facts at the top of a project's screen, for one machine. */
+export function factsFor(host, now) {
+  const { desk } = host
+  const older = `${capital(machineNamed(host.machine))} runs an older Tade, which does not say`
+  if (desk === null) {
+    const none = host.up ? older : `${capital(machineNamed(host.machine))} is not answering`
+    return [
+      { key: 'Branch', said: 'Not known', under: none, bad: false },
+      { key: 'Machine', said: capital(machineNamed(host.machine)), under: '', bad: false },
+      checkFact(host, now),
+      { key: 'Cost', said: 'Not known', under: '', bad: false },
+    ]
+  }
+  return [
+    branchFact(desk.branch),
+    {
+      key: 'Machine',
+      said: capital(machineNamed(host.machine)),
+      under:
+        desk.limit === null
+          ? `${desk.running} working, no limit`
+          : `${desk.running} of ${desk.limit} agents working`,
+      bad: false,
+    },
+    checkFact(host, now),
+    {
+      key: 'Cost',
+      said: capital(`${costSaid(desk.today)} today`),
+      under: capital(`${costSaid(desk.week)} in 7 days`),
+      bad: false,
+    },
+  ]
+}
+
+function branchFact(branch) {
+  if (branch === null) {
+    return {
+      key: 'Branch',
+      said: 'Not known',
+      under: 'No agent works in it, so it was not looked at',
+      bad: false,
+    }
+  }
+  return {
+    key: 'Branch',
+    said: branch.head === null ? branch.name : `${branch.name} at ${branch.head}`,
+    under: parts([
+      branch.ahead === null || branch.base === null
+        ? 'how far ahead is not known'
+        : branch.ahead === 0
+          ? `nothing ahead of ${branch.base}`
+          : `${branch.ahead} ahead of ${branch.base}`,
+      branch.dirty === null
+        ? 'changes not known'
+        : branch.dirty === 0
+          ? 'nothing uncommitted'
+          : `${branch.dirty} ${branch.dirty === 1 ? 'file' : 'files'} not committed`,
+    ]),
+    bad: false,
+  }
+}
+
+function checkFact(host, now) {
+  const checks = checksOf(host, now)
+  const n = checks.list.length
+  const under = n === 0 ? '' : `${n} ${n === 1 ? 'check' : 'checks'} on record`
+  return { key: 'Checks', said: checks.said, under, bad: checks.bad }
+}
+
+/** One schedule or watch, as its row says it. */
+export function clocksOf(host, now) {
+  return (host.desk?.clocks ?? []).map((one) => ({
+    key: one.id,
+    clock: one,
+    name: one.name?.words ?? one.id,
+    paused: one.paused,
+    bad: !one.paused && one.last?.failed === true,
+    said: parts([one.when, one.does]),
+    when: one.paused
+      ? one.turned === null
+        ? 'Paused'
+        : `Paused by ${one.turned.by} at ${momentSaid(one.turned.at, now)}`
+      : parts([
+          one.next === null ? 'Nothing left to run' : `Next at ${momentSaid(one.next, now)}`,
+          one.last === null
+            ? 'not run yet'
+            : one.last.failed
+              ? `its last look, at ${momentSaid(one.last.at, now)}, failed`
+              : `last at ${momentSaid(one.last.at, now)}`,
+        ]),
+  }))
+}
+
+/** What finished today, newest first, each with its row where it is still here. */
+export function finishedOf(host, rows, now) {
+  return (host.desk?.finished ?? []).map((one) => ({
+    key: one.task,
+    name: nameOf(one.task),
+    said: `${momentSaid(one.at, now)}, said by ${one.by}`,
+    row: rows.find((row) => row.id === one.task && row.machine === host.machine) ?? null,
+  }))
+}
+
+/** The groups of a project's own work, in order; what is over or put away opens on a press. */
+const WORK = [
+  { key: 'need', word: 'Needs you' },
+  { key: 'fail', word: 'Failed' },
+  { key: 'review', word: 'Open for review' },
+  { key: 'work', word: 'Working' },
+  { key: 'idle', word: 'Idle' },
+]
+
+/** One project, whole: its own work on every machine, then each machine's half. */
+export function projectView(store, rows, name, place, now) {
+  const mine = rows
+    .filter((row) => row.project === name && inFilter({ ...place, projects: [] }, row))
+    .sort(sorted)
+  const hosts = hostsOf(store, { ...place, projects: [name] })
+  const over = mine.filter((row) => row.group === 'done' || row.group === 'off')
+  const away = mine.filter((row) => row.group === 'away')
+  return {
+    name,
+    here: hosts.length > 0,
+    sections: [
+      ...WORK.map((group) => ({
+        key: `w:${group.key}`,
+        word: group.word,
+        open: true,
+        project: true,
+        rows: mine.filter((row) => row.group === group.key),
+      })),
+      {
+        key: 'w:away',
+        word: 'On machines that are not answering',
+        open: false,
+        project: true,
+        rows: away,
+      },
+    ].filter((section) => section.rows.length > 0),
+    over: [
+      {
+        key: 'w:over',
+        word: 'Finished, stopped or set aside',
+        open: false,
+        project: true,
+        rows: over,
+      },
+    ].filter((section) => section.rows.length > 0),
+    quiet: !mine.some((row) => row.group === 'need' || row.group === 'work'),
+    hosts: hosts.map((host) => ({
+      key: host.key,
+      host,
+      facts: factsFor(host, now),
+      queue: queueView(host, rows, now),
+      clocks: clocksOf(host, now),
+      checks: checksOf(host, now),
+      finished: finishedOf(host, rows, now),
+    })),
+  }
+}
+
+/** The Projects list: what needs a person first, then by name. */
+export function projectsView(store, rows, place, now) {
+  const held = new Map()
+  for (const host of hostsOf(store, place)) {
+    const list = held.get(host.project) ?? []
+    list.push(host)
+    held.set(host.project, list)
+  }
+  return [...held]
+    .map(([name, hosts]) => {
+      const mine = rows.filter((row) => row.project === name && inFilter(place, row))
+      const views = hosts.filter((host) => host.up).map((host) => queueView(host, rows, now))
+      const of = (group) => mine.filter((row) => row.group === group).length
+      const sum = (pick) => views.reduce((n, view) => n + view[pick].length, 0)
+      const red = hosts.filter((host) => checksOf(host, now).bad)
+      const today = hosts.map((host) => host.desk?.today ?? null)
+      const need = of('need')
+      const said = parts([
+        some(of('work'), 'working'),
+        some(sum('items'), 'queued'),
+        some(sum('aside'), 'held or parked'),
+        some(of('fail'), 'failed'),
+      ])
+      return {
+        key: name,
+        name,
+        need,
+        paused: views.some((view) => view.paused !== null),
+        where: joined(hosts.map((host) => machineNamed(host.machine))),
+        red: red.length > 0 ? checksOf(red[0], now).said : '',
+        said: [
+          said === '' ? 'Nobody is working and nothing is queued' : said,
+          // Two machines' bills are two figures, so more than one is each said with its own.
+          ...hosts.map((host, at) =>
+            today[at] === null || costSaid(today[at]) === NO_COST
+              ? ''
+              : `${costSaid(today[at])} today${hosts.length > 1 ? ` on ${machineNamed(host.machine)}` : ''}`,
+          ),
+        ]
+          .filter((one) => one !== '')
+          .join('. '),
+      }
+    })
+    .sort((a, b) => b.need - a.need || byText(a.name, b.name))
+}
