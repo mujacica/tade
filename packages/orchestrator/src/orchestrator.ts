@@ -41,6 +41,7 @@ import {
 import { sessionIdFor } from '@tade/harnesses-pi'
 import { harnessAccount } from '@tade/workbench/accounts'
 import { HARNESS_ADAPTERS } from '@tade/workbench/harnesses'
+import type { FleetFeed } from './briefing.ts'
 import { enabledTools } from './extensions.ts'
 import { TOOLS_MCP, TOOLS_SERVER, toolEnv, writeToolServer } from './launch.ts'
 import { modelNamed, startingModel } from './model.ts'
@@ -112,7 +113,7 @@ export interface OrchestratorOptions {
    * labelled with what that machine calls itself: a section each in the
    * briefing, capped per machine and with what was left out counted.
    */
-  fleet?: readonly { name: string; events: readonly TadeEvent[] }[]
+  fleet?: readonly FleetFeed[]
   /**
    * What is queued and scheduled, in the queue's own words — the same answer
    * `tade_queue` gives. Only a window has a queue, so only a window has this.
@@ -504,6 +505,11 @@ export class Orchestrator {
     if (instructions) mine.instructions = instructions
 
     const orchestrator = new Orchestrator(adapter)
+    // Taken out of the options, which nothing below may hold on to: they name
+    // the orchestrator this one is started after and the journals it was told
+    // of, and a listener that kept them kept every one before it too — half a
+    // gigabyte a start, on the hub this was found on.
+    const { onToolsMissing, onWarning, onUsage, signal: closing } = opts
     orchestrator.unarmable = armed.ok ? null : armed.why
     const emit = (event: OrchestratorEvent) => {
       for (const listener of orchestrator.eventListeners) listener(event)
@@ -553,14 +559,14 @@ export class Orchestrator {
         const missing = ours
           ? `Tade's own tools did not connect (${harness} says their server ${signal.why}), so this conversation is running without them: no tade_status, no tade_run_start, nothing of Tade's.`
           : `The tool server ${signal.server} did not connect (${harness} says it ${signal.why}), so its tools are missing from this conversation.`
-        const next = ours ? opts.onToolsMissing?.() : undefined
+        const next = ours ? onToolsMissing?.() : undefined
         emit({ type: 'problem', text: next ? `${missing} ${next}` : missing })
         // And written down — which is where Tade's own trouble is reported
         // from — for Tade's own server alone. Any other is the account's: a
         // server in the person's own Claude Code config is theirs to fix, and
         // its name is theirs too (TADE-7).
         if (ours) {
-          opts.onWarning?.(
+          onWarning?.(
             `its tools server did not connect (${signal.why}), so it started without Tade's own tools`,
           )
         }
@@ -601,7 +607,7 @@ export class Orchestrator {
         orchestrator.full = signal.percent ?? orchestrator.full
       } else if (signal.type === 'usage') {
         const { type: _type, run: _run, at: _at, ...usage } = signal
-        opts.onUsage?.({
+        onUsage?.({
           ...usage,
           harness: adapter.id,
           priced: adapter.capabilities.spend.usd,
@@ -612,9 +618,9 @@ export class Orchestrator {
     // Shut down under the start if the window closes meanwhile: the harness's
     // process goes, so the start settles at once rather than finishing first.
     const stopped = () => new Error('the window closed while the orchestrator was starting')
-    if (opts.signal?.aborted) throw stopped()
+    if (closing?.aborted) throw stopped()
     const stopping = () => void adapter.shutdown().catch(() => {})
-    opts.signal?.addEventListener('abort', stopping, { once: true })
+    closing?.addEventListener('abort', stopping, { once: true })
     await adapter
       .start({
         run: ORCHESTRATOR_RUN,
@@ -630,7 +636,7 @@ export class Orchestrator {
         // they are loaded into.
         env: toolEnv(opts),
       })
-      .finally(() => opts.signal?.removeEventListener('abort', stopping))
+      .finally(() => closing?.removeEventListener('abort', stopping))
     // Closed just as it came up, before anything could shut it down.
     if (opts.signal?.aborted) {
       await adapter.shutdown().catch(() => {})
