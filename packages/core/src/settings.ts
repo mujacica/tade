@@ -7,6 +7,7 @@ import {
   type ThinkingLevel,
 } from './config.ts'
 import { GIVE_WAY_DEFAULT, GIVE_WAY_MAX, GIVE_WAY_MEANS } from './give-way.ts'
+import { HUB_MAY, ORCHESTRATOR_AT } from './placement.ts'
 import { PUSH_BY_DEFAULT, PUSH_MODES, pushDefault } from './project.ts'
 import { machineNameByDefault } from './remotes.ts'
 import { KEYS_AND_AGENTS, SEEN_BY_AGENTS } from './secrets.ts'
@@ -366,6 +367,50 @@ export function settingsOf(
           type: { kind: 'choice', options: ['', 'here', ...Object.keys(config.remotes)] } as const,
           live: true,
           keywords: ['hub', 'queue', 'queued', 'later', 'lid', 'vps', 'server', 'machine', 'night'],
+        },
+        {
+          // Taken between turns, live (`FleetConversation`). `never` to the
+          // orchestrator with the rest of `machine`: it is where what you say goes.
+          path: 'machine.orchestrator',
+          title: 'Who you talk to',
+          means:
+            'hub: what you type here goes to the hub’s orchestrator, the only one, and this machine keeps no copy of the conversation — it takes hold once the hub has everything said so far. here: this machine’s own orchestrator, its conversation exchanged with the hub’s',
+          value: config.machine.orchestrator ?? '',
+          fallback: 'here',
+          type: { kind: 'choice', options: [...ORCHESTRATOR_AT] },
+          live: true,
+          keywords: [
+            'orchestrator',
+            'conversation',
+            'hub',
+            'one',
+            'talk',
+            'line',
+            'machine',
+            'sync',
+          ],
+        },
+        {
+          // Read as each act is taken from the hub's outbox (`outboxArm`), so
+          // it is live. `never` to the orchestrator with the rest of `machine`.
+          path: 'machine.hub_may',
+          title: 'What the hub may do here',
+          means:
+            'while the hub’s orchestrator is the one you talk to. tidy: stop, park and pause work here. everything: whatever an orchestrator here could, starting agents and opening terminals included — so whatever gets hold of the hub can run commands on this machine',
+          value: config.machine.hub_may ?? '',
+          fallback: 'tidy',
+          type: { kind: 'choice', options: [...HUB_MAY] },
+          live: true,
+          keywords: [
+            'hub',
+            'act',
+            'permission',
+            'allow',
+            'tidy',
+            'start',
+            'orchestrator',
+            'machine',
+          ],
         },
         {
           // The machine's, beside each project's on its own tab: every

@@ -17,6 +17,7 @@ import {
   drawingDoor,
   factsOf,
   type Host,
+  type HubWordsAnswer,
   type MachineIn,
   nameDevice,
   type OrchestratorStanding,
@@ -388,6 +389,10 @@ export class Away implements Subject {
       ...(this.deps.feeds && { feeds: this.deps.feeds.web() }),
       ...(this.deps.projections && { projectionTold: this.deps.projections.web() }),
       ...(this.deps.conversation && { conversation: this.deps.conversation.web() }),
+      ...(this.deps.hubWords && {
+        hubWords: (body, device) =>
+          this.deps.hubWords?.take(body, device) as Promise<HubWordsAnswer>,
+      }),
       ...(this.deps.duties && { duties: this.deps.duties.door() }),
       ...(this.deps.acts && {
         acts: {

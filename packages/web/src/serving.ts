@@ -17,6 +17,7 @@ import type { WebDuties } from './duties.ts'
 import type { WebEarlier } from './earlier.ts'
 import type { WebSaidPicture } from './handed.ts'
 import type { WebHooks } from './hooked.ts'
+import type { WebHubWords } from './hub-words.ts'
 import type { WebInventoryTold } from './inventory-told.ts'
 import type { WebMachine } from './machine.ts'
 import type { WebOpening } from './opened.ts'
@@ -289,6 +290,12 @@ export interface ServerOptions {
    * the `404` of a path nobody wired.
    */
   acts?: WebActs
+  /**
+   * What is said on another of the person's machines, handed to this one's
+   * orchestrator because it owns the conversation (`hub-words.ts`). Absent, the
+   * route is the `404` of a path nobody wired.
+   */
+  hubWords?: WebHubWords
   /**
    * A press on another machine's row, put in the outbox for that machine and
    * answered once it has run it (`pressed-there.ts`). Absent, the route is the

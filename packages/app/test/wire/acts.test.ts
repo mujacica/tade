@@ -11,6 +11,7 @@ import {
   ACT_WAITS_MS,
   type ActRunner,
   MachineActs,
+  type MachineActsDeps,
   OUTBOX_WAITS_MS,
   outboxArm,
   quotedFor,
@@ -58,6 +59,7 @@ function machine(
   said: string[],
   remotes: Record<string, unknown> = {},
   receipts?: ActReceipts,
+  owning: Partial<Pick<MachineActsDeps, 'owns' | 'ownedBy'>> = {},
 ) {
   const ran: {
     method: string
@@ -88,6 +90,7 @@ function machine(
     say: (text) => told.push(text),
     seen: () => seen,
     ...(receipts && { receipts }),
+    ...owning,
   })
   const runner: ActRunner = async (method, _params, arm) => {
     // What this machine's own gate would ask: the person's words that name the setting.
@@ -215,6 +218,37 @@ describe('acting on another machine through its own gate', () => {
       projects: null,
       may: ['tidy'],
     })
+  })
+
+  it('lets only the hub that owns the conversation do more here, and only where a person said so', async () => {
+    const owner = { how: 'owner', device: 'machine vps' }
+    for (const [ownedBy, arm] of [
+      [null, outboxArm('vps')],
+      [{ hub: 'vps', may: 'tidy' as const }, outboxArm('vps')],
+      [{ hub: 'another', may: 'everything' as const }, outboxArm('vps')],
+      [{ hub: 'vps', may: 'everything' as const }, owner],
+    ] as const) {
+      const here = machine('mac', [], {}, undefined, { ownedBy: () => ownedBy })
+      await here.acts.take(
+        { key: 'k1', method: 'worker/start', params: {}, quoted: ['as I said'], from: 'vps' },
+        'outbox',
+      )
+      expect(here.ran.map((one) => one.arm)).toEqual([arm])
+      // Its words are never the person's here, whatever it may do.
+      expect(here.ran[0]?.quoted).toEqual([])
+    }
+  })
+
+  it('acts on a machine whose orchestrator it is without its being named, and on no other', async () => {
+    const hub = machine('vps', ['something else entirely'], {}, undefined, {
+      owns: (name) => name === 'mac',
+    })
+    await expect(
+      hub.acts.act({ machine: 'nas', asked: '', key: '', method: 'task/park', params: {} }),
+    ).rejects.toThrow(/only when they ask for it/)
+    await expect(
+      hub.acts.act({ machine: 'mac', asked: '', key: '', method: 'task/park', params: {} }),
+    ).rejects.toThrow(/is not a machine this one links to/)
   })
 
   it('refuses a steer from the hub’s outbox, saying why, and types nothing into the agent', async () => {

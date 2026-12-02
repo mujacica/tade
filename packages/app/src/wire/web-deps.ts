@@ -4,6 +4,7 @@ import type { FleetConversation } from './conversation.ts'
 import type { Waking } from './doorbell.ts'
 import type { FleetDuties } from './duties.ts'
 import type { FleetFeeds } from './feeds.ts'
+import type { HubWords } from './hub-words.ts'
 import type { Inventories } from './inventory.ts'
 import type { LinearTokens } from './linear-tokens.ts'
 import type { MachinesSeen } from './machines-seen.ts'
@@ -77,6 +78,12 @@ export interface AwayDeps {
    * as the hub. Absent, the route is the `404` of a path nobody wired.
    */
   duties?: Pick<FleetDuties, 'door'>
+  /**
+   * What is said on the machines whose conversation this one owns
+   * (`hub-words.ts`): `/api/hub/words`. Absent, the route is the `404` of a
+   * path nobody wired.
+   */
+  hubWords?: Pick<HubWords, 'take'>
   /**
    * Another machine of the person's acting here through this machine's own
    * gate (`acts.ts`): `/api/acts`, and the outbox a machine that links here

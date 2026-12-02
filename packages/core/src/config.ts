@@ -6,6 +6,7 @@ import { GIVE_WAY_DEFAULT, GIVE_WAY_MAX } from './give-way.ts'
 import { expandHome } from './home.ts'
 import { IntakeSurface } from './intake.ts'
 import { NotesConfigSchema } from './memory.ts'
+import { HUB_MAY, ORCHESTRATOR_AT } from './placement.ts'
 import { PrepareConfigSchema } from './prepare.ts'
 import { ModelPriceSchema } from './prices.ts'
 import { PUSH_MODES } from './project.ts'
@@ -836,6 +837,20 @@ export const ConfigSchema = z
          * the one it names; a server that links to another says `here`.
          */
         hub: z.string().min(1).optional(),
+        /**
+         * Who runs the one conversation with the orchestrator this machine's
+         * line talks to: `here` or unset, this machine's own, kept one with the hub's
+         * by exchange — or `hub`, the hub's alone, which what is typed here
+         * goes to and which this machine keeps no copy of (`hubOwns`).
+         */
+        orchestrator: z.enum(ORCHESTRATOR_AT).optional(),
+        /**
+         * What the hub's orchestrator may do here while it is the one this
+         * machine talks to: `tidy` or unset, stop, park and pause (`outboxArm`), or
+         * `everything` this machine's own could — which is code from the hub
+         * running here, so it is off until a person writes it.
+         */
+        hub_may: z.enum(HUB_MAY).optional(),
         /**
          * What this machine is called on the person's other machines
          * (`machineLabel`, `remotes.ts`): never its host name, which the

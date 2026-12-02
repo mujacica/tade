@@ -463,4 +463,12 @@ export interface LinkOptions {
    * `machineLabel()`, asked at every word.
    */
   name?: () => string
+  /**
+   * What of a remote's projection is written down here (`kept.ts`), for one
+   * whose conversation this machine keeps no copy of. The whole of it unless given.
+   */
+  keeps?: (
+    name: string,
+    projection: NonNullable<Held['projection']>,
+  ) => NonNullable<Held['projection']>
 }

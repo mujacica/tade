@@ -1,3 +1,5 @@
+import { oldestHubLine, withHubEarlier } from '../hub-transcript.ts'
+import { pageIn } from '../machines.ts'
 import { askingEarlier, READ_FROM_END, withEarlier, withLater } from '../transcript.ts'
 import { type Actions, notify, type Subject, type Wiring, why } from './context.ts'
 
@@ -25,6 +27,15 @@ export const LOOKS = 40
 /** How many of the person's own sentences are looked through to tell theirs from Tade's. */
 const SAID_LOOKED_AT = 2_000
 
+/** The machine that owns the conversation, and how a page of what was said there is asked for. */
+export interface HubEarlier {
+  machine: string
+  /** This machine's device there. */
+  own: string | null
+  skew: number
+  ask(path: string): Promise<{ status: number; body: unknown }>
+}
+
 export class Earlier implements Subject {
   private readonly wire: Wiring
   /**
@@ -40,8 +51,12 @@ export class Earlier implements Subject {
    */
   private readonly saidOn = new Map<number, string>()
 
-  constructor(wire: Wiring) {
+  private readonly hub: () => HubEarlier | null
+
+  /** `hub` is the machine that owns the conversation, whose record is read there and never here. */
+  constructor(wire: Wiring, hub: () => HubEarlier | null = () => null) {
     this.wire = wire
+    this.hub = hub
   }
 
   actions(): Actions {
@@ -54,6 +69,7 @@ export class Earlier implements Subject {
    * orchestrator takes seconds to start and this takes milliseconds.
    */
   async load(): Promise<void> {
+    if (this.hub() !== null) return
     await this.read(null)
   }
 
@@ -68,7 +84,8 @@ export class Earlier implements Subject {
     const earlier = this.wire.state.transcript.earlier
     if (!earlier) return Promise.resolve(true)
     this.put(askingEarlier(this.wire.state.transcript))
-    this.reading = this.read(earlier.cursor).finally(() => {
+    const hub = this.hub()
+    this.reading = (hub ? this.readThere(hub) : this.read(earlier.cursor)).finally(() => {
       this.reading = null
     })
     return this.reading
@@ -84,7 +101,7 @@ export class Earlier implements Subject {
   async later(said: ReadonlyMap<number, string> = new Map()): Promise<boolean> {
     for (const [at, on] of said) this.saidOn.set(at, on)
     const history = this.wire.opts.history
-    if (!history) return true
+    if (!history || this.hub() !== null) return true
     try {
       const theirs = await this.said()
       const page = await history({ limit: EARLIER_PAGE })
@@ -99,6 +116,36 @@ export class Earlier implements Subject {
       notify(this.wire, `could not read what another machine said: ${why(err)}`)
       this.wire.draw()
       return false
+    }
+  }
+
+  /** The page before what is drawn, read off the hub that owns the conversation. */
+  private async readThere(hub: HubEarlier): Promise<boolean> {
+    const settle = (said: string) => {
+      const now = this.wire.state.transcript
+      this.put({ ...now, earlier: now.earlier ? { ...now.earlier, asking: false } : null })
+      notify(this.wire, said)
+      this.wire.draw()
+      return false
+    }
+    try {
+      const before = oldestHubLine(this.wire.state.transcript, hub.machine) ?? ''
+      const answer = await hub.ask(`/api/chat?before=${encodeURIComponent(before)}`)
+      const page = answer.status === 200 ? pageIn(answer.body, hub.skew) : null
+      if (page === null || page.unread)
+        return settle(`${hub.machine} could not read what was said before`)
+      this.put(
+        withHubEarlier(
+          this.wire.state.transcript,
+          hub.machine,
+          page.lines,
+          hub.own,
+          page.earlier && page.lines.length > 0,
+        ),
+      )
+      return true
+    } catch (err) {
+      return settle(`what was said before could not be read on ${hub.machine}: ${why(err)}`)
     }
   }
 

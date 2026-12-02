@@ -357,6 +357,7 @@ describe('the owner’s table', () => {
       'POST /api/conversation',
       'POST /api/acts',
       'POST /api/acts/outbox',
+      'POST /api/hub/words',
       'POST /api/there/press',
       'POST /api/repositories',
       'POST /api/side',

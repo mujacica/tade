@@ -360,6 +360,16 @@ export function orchestratorAnswer(
   }
 }
 
+/** How words from away are sent, where not as a paired device's are. */
+export interface FromAway {
+  /** The whole message as it goes, made as its turn begins; Tade's line above the words and their heading unless given. */
+  message?: () => string
+  /** Waited for once its turn is this one's, before any word is sent: a throw sends none. */
+  ready?: () => Promise<void>
+  /** Told where it waited for a turn and then could not be sent. */
+  unsent?: (err: unknown) => void
+}
+
 export class Orchestrator {
   private readonly adapter: WorkerAdapter
   private readonly messageListeners = new Set<(text: string) => void>()
@@ -875,6 +885,7 @@ export class Orchestrator {
     arm: Arm,
     images: readonly WorkerImage[] = [],
     began?: () => void,
+    as: FromAway = {},
   ): Promise<void> {
     if (this.gone) throw new Error(`The orchestrator is not running: ${this.gone}`)
     if (this.unarmable && arm.how === 'remote') {
@@ -883,22 +894,22 @@ export class Orchestrator {
       )
     }
     if (arm.how === 'local') throw new Error('a turn asked for from away is never a local arm')
-    if (this.inFlight || this.waiting) return this.queued(text, arm, images, began)
+    if (this.inFlight || this.waiting) return this.queued(text, arm, images, began, as)
     try {
       // Readying it asks the hub, which may be slow to answer: past a few
       // seconds the words are taken and the request is answered, as they are
       // where the lease is another machine's.
       if ((await inTime(this.opened(false), READY_MS)) === 'late') {
-        return this.queued(text, arm, images, began)
+        return this.queued(text, arm, images, began, as)
       }
     } catch (err) {
       if (!(err instanceof TurnHeld)) throw err
-      return this.queued(text, arm, images, began)
+      return this.queued(text, arm, images, began, as)
     }
     // Something here started while the turn was being readied.
-    if (this.inFlight) return this.queued(text, arm, images, began)
+    if (this.inFlight) return this.queued(text, arm, images, began, as)
     try {
-      await this.sendFrom(text, arm, images, began)
+      await this.sendFrom(text, arm, images, began, as)
     } catch (err) {
       // The turn readied above never started, so no `idle` will close it: the
       // gate's lease is let go here, or it stays held on every machine until
@@ -916,11 +927,17 @@ export class Orchestrator {
   }
 
   /** A device's words put behind the ones already waiting (`waiting`). */
-  private queued(text: string, arm: Arm, images: readonly WorkerImage[], began?: () => void): void {
+  private queued(
+    text: string,
+    arm: Arm,
+    images: readonly WorkerImage[],
+    began: (() => void) | undefined,
+    as: FromAway,
+  ): void {
     const ahead = this.waiting
     const going = (async () => {
       if (ahead) await Promise.allSettled([ahead])
-      await this.behind(text, arm, images, began)
+      await this.behind(text, arm, images, began, as)
     })()
     this.waiting = going
     void going.finally(() => {
@@ -939,7 +956,8 @@ export class Orchestrator {
     text: string,
     arm: Arm,
     images: readonly WorkerImage[],
-    began?: () => void,
+    began: (() => void) | undefined,
+    as: FromAway,
   ): Promise<void> {
     let opened = false
     try {
@@ -953,9 +971,10 @@ export class Orchestrator {
       }
       opened = true
       if (this.gone) throw new Error(`The orchestrator is not running: ${this.gone}`)
-      await this.sendFrom(text, arm, images, began)
+      await this.sendFrom(text, arm, images, began, as)
     } catch (err) {
       if (opened && !this.working) this.closed()
+      as.unsent?.(err)
       const reason = `what ${byOf(whoOf(arm))} said waited for the turn before it and could not be sent: ${err instanceof Error ? err.message : String(err)}`
       for (const listener of this.eventListeners) listener({ type: 'error', reason })
       for (const listener of this.eventListeners) listener({ type: 'idle' })
@@ -967,7 +986,8 @@ export class Orchestrator {
     text: string,
     arm: Arm,
     images: readonly WorkerImage[],
-    began?: () => void,
+    began: (() => void) | undefined,
+    as: FromAway,
   ): Promise<void> {
     if (this.leased !== null || this.working) {
       throw new Error('Tade is still answering the last thing it was asked')
@@ -979,9 +999,10 @@ export class Orchestrator {
     this.working = true
     began?.()
     try {
+      await as.ready?.()
       await this.adapter.prompt(
         ORCHESTRATOR_RUN,
-        this.framing([cameFromAway(arm), '', wordsHeading(arm), text].join('\n')),
+        this.framing(as.message?.() ?? [cameFromAway(arm), '', wordsHeading(arm), text].join('\n')),
         images,
       )
     } catch (error) {

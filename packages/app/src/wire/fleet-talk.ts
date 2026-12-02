@@ -1,3 +1,4 @@
+import { HUB_EARLIER, withHub } from '../hub-transcript.ts'
 import type { ThereLine } from '../transcript.ts'
 import { withThere } from '../transcript.ts'
 import type { Wiring } from './context.ts'
@@ -33,6 +34,8 @@ export interface TalkThere {
   lines: readonly ThereLine[]
   /** This machine's device there, as that machine names who asked (`device <id>`), or null. */
   own: string | null
+  /** It owns this machine's conversation, so its lines are the whole of it (`hub-transcript.ts`). */
+  owns?: { more: boolean }
 }
 
 export interface FleetTalkDeps {
@@ -45,6 +48,9 @@ export class FleetTalk {
   private readonly deps: FleetTalkDeps
   /** The lines each machine's fold was last made from, so a beat that moved nothing does nothing. */
   private readonly folded = new Map<string, readonly ThereLine[]>()
+
+  /** The hubs whose record was offered to be read further back: once, since the end of it is said by its pages. */
+  private readonly offered = new Set<string>()
 
   constructor(wire: Wiring, deps: FleetTalkDeps) {
     this.wire = wire
@@ -63,7 +69,16 @@ export class FleetTalk {
       seen.add(one.machine)
       if (this.folded.get(one.machine) === one.lines) continue
       this.folded.set(one.machine, one.lines)
-      transcript = withThere(transcript, one.machine, one.lines, this.wire.openedAt, one.own)
+      if (one.owns === undefined) {
+        transcript = withThere(transcript, one.machine, one.lines, this.wire.openedAt, one.own)
+        continue
+      }
+      transcript = withHub(transcript, one.machine, one.lines, one.own)
+      // Its record goes further back than what it sends: read as somebody scrolls up to it.
+      if (one.owns.more && one.lines.length > 0 && !this.offered.has(one.machine)) {
+        this.offered.add(one.machine)
+        transcript = { ...transcript, earlier: { cursor: HUB_EARLIER, asking: false } }
+      }
     }
     // A machine no longer sharing this conversation: looked at afresh if it comes back.
     for (const name of [...this.folded.keys()]) if (!seen.has(name)) this.folded.delete(name)

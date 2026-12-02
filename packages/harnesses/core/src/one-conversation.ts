@@ -379,6 +379,51 @@ export class OneConversation {
   }
 
   /**
+   * Everything said here given to the hub, which is to own the conversation
+   * from now on: the lease taken, what the two said apart made one, and then
+   * the hub asked whether it has it all. Nothing may be written here meanwhile.
+   * Why not, where it did not — and then nothing here has changed hands.
+   */
+  async handOver(): Promise<{ given: true } | { given: false; because: string }> {
+    while (this.busy) await Promise.allSettled([this.busy])
+    const no = (because: string) => ({ given: false as const, because })
+    const hub = this.opts.hub()
+    if (!hub?.up) return no(hub ? `${hub.name} is not linked` : 'no machine here is the hub')
+    const send = (ask: ConversationAsk) => hub.send(ask)
+    // Its own: a lease its last turn could not let go of, the link cut, is this machine's still.
+    const key = this.key
+    let held = false
+    try {
+      const first = await this.opts.shared.exchange(send, { op: 'take', key }, ROUNDS_AT_ONCE)
+      held = first.lease?.granted === true
+      if (first.refused) return no(first.refused)
+      if (first.lease && !held) return no(`${hub.name}'s conversation is on another turn`)
+      if (!first.complete) return no(`the conversation is still being copied to ${hub.name}`)
+      const settled = await this.opts.shared.settle(true)
+      const refused = settled.find((one) => 'refused' in one && one.refused)
+      if (refused && 'refused' in refused) return no(String(refused.refused))
+      const last = await this.opts.shared.exchange(send, { op: 'release', key }, ROUNDS_AT_ONCE)
+      held = false
+      if (last.refused) return no(last.refused)
+      return last.complete ? { given: true } : no(`${hub.name} has not all of it yet`)
+    } catch (err) {
+      return no(why(err))
+    } finally {
+      // A lease nobody lets go runs out by itself.
+      if (held) {
+        await this.opts.shared
+          .exchange(send, { op: 'release', key }, 1)
+          .catch((err: unknown) => this.opts.warn(`the turn lease was not let go: ${why(err)}`))
+      }
+    }
+  }
+
+  /** Whether the last exchange left neither this machine nor the hub lacking anything. */
+  get level(): boolean {
+    return this.one !== null && this.whole
+  }
+
+  /**
    * The hub's door: one request of a machine that links here, its lease asked
    * of the lease this machine keeps. A machine on another harness is refused
    * (`SharedConversation.answer`) and never lets a lease go, because its turns

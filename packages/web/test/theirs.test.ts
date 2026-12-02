@@ -32,6 +32,7 @@ const THEIRS = [
   'conversation',
   'acts',
   'acts outbox',
+  'hub words',
   'press there',
   'repositories',
   'side',
@@ -323,6 +324,7 @@ async function wired(): Promise<{ one: Running; asked: string[] }> {
         opening: heard('open'),
         awayThere: heard('away'),
         pressThere: { press: heard('press there') },
+        hubWords: heard('hub words'),
         // Never reached: its body is read before anything of it is.
         carrying: {} as never,
       },

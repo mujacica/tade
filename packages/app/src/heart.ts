@@ -47,11 +47,13 @@ import {
 } from './wire/context.ts'
 import { type ConversationPlace, FleetConversation } from './wire/conversation.ts'
 import { FleetDuties } from './wire/duties.ts'
-import { Earlier } from './wire/earlier.ts'
+import { Earlier, type HubEarlier } from './wire/earlier.ts'
 import { type FleetFeeds, fleetFeedsFor } from './wire/feeds.ts'
 import { FleetTalk, type TalkThere } from './wire/fleet-talk.ts'
 import { type Tellable, tellNow, tellOrKeep } from './wire/handed.ts'
 import { requireHighlighter } from './wire/highlighter.ts'
+import { HubTalk } from './wire/hub-talk.ts'
+import { HubWords } from './wire/hub-words.ts'
 import { Intake } from './wire/intake.ts'
 import { Inventories, type InventoriesDeps, type InventoryTools } from './wire/inventory.ts'
 import { LinearTokens, lending } from './wire/linear-tokens.ts'
@@ -516,6 +518,10 @@ export class Heart {
   readonly conversation: FleetConversation
   /** And drawn as one: another machine's turns in this strip as they run there (`fleet-talk.ts`). */
   readonly fleetTalk: FleetTalk
+  /** What is said here on its way to the hub that owns the conversation (`machine.orchestrator`). */
+  readonly hubTalk: HubTalk
+  /** And what is said on the machines whose conversation this one owns, taken here. */
+  readonly hubWords: HubWords
   /** Whose each duty is where one repository is a project on several machines (`duties.ts`). */
   readonly duties: FleetDuties
   /** Its tool calls run on another machine through that machine's own gate, and theirs here (`acts.ts`). */
@@ -647,7 +653,7 @@ export class Heart {
       told: (words) => this.told.note(words),
     })
     this.wire.opts.extensions?.useConnected(lending(this.linear))
-    this.earlier = new Earlier(this.wire)
+    this.earlier = new Earlier(this.wire, () => this.earlierThere())
     this.machinesSeen = machinesSeenFor(this.wire)
     this.projections = new ProjectionsHeld({
       home: this.wire.opts.home,
@@ -672,6 +678,32 @@ export class Heart {
         this.draw()
       },
       later: (said) => void this.earlier.later(said),
+      standIn: {
+        in: () => {
+          this.hubTalk.hold()
+          this.orchestrator.standIn(this.hubTalk.thinker())
+        },
+        release: () => this.hubTalk.release(),
+        back: async () => {
+          for (const one of await this.hubTalk.takeBack()) {
+            if (one.what === 'said') await this.orchestrator.takenBack(one)
+            else await this.told.tell(one.text)
+          }
+          // What may have reached the hub already is its to answer for, and goes on to it.
+          this.hubTalk.release()
+        },
+      },
+    })
+    this.hubTalk = new HubTalk(this.wire, {
+      reach: (name) => this.remotes?.reachFor(name) ?? null,
+      hub: () => this.conversation.ownedOrGoing(),
+      talk: (hub) => this.remotes.machines().remotes.find((one) => one.name === hub)?.talk ?? null,
+      stop: (hub) => this.remotes.stopOn(hub),
+      standing: () => this.orchestrator.describe(null),
+    })
+    this.hubWords = new HubWords(this.wire, {
+      orchestrator: this.orchestrator,
+      owned: (machine) => this.conversation.notJoined(machine),
     })
     this.fleetTalk = new FleetTalk(this.wire, { sources: () => this.talkThere() })
     this.acts = new MachineActs(this.wire, {
@@ -681,6 +713,11 @@ export class Heart {
       },
       seen: () => this.machinesSeen.all(),
       receipts: new ActReceipts(this.opts.home, () => this.now()),
+      owns: (machine) => this.hubWords.owns(machine),
+      ownedBy: () => {
+        const hub = this.conversation.owned()
+        return hub === null ? null : { hub, may: this.wire.opts.config.machine.hub_may ?? 'tidy' }
+      },
     })
     this.ownCode = new OwnCode(this.opts.checkout ?? null)
     this.away = new Away(this.wire, {
@@ -690,6 +727,7 @@ export class Heart {
       waiting: this.waitingThere,
       feeds: this.feeds,
       conversation: this.conversation,
+      hubWords: this.hubWords,
       duties: this.duties,
       earlier: () => this.earlier.more(),
       ...face.away,
@@ -737,10 +775,13 @@ export class Heart {
         this.machinesSeen.linked(held)
         // The hub's turn, streaming, drawn here as it arrives.
         this.fleetTalk.fold()
+        // What waits for the hub goes the moment its link is back.
+        this.hubTalk.beat()
         // An `outbox` frame from a hub: what waits there for this machine is collected now.
         this.acts.heard(held)
       },
       figures: () => this.machinesSeen.host(),
+      ownedBy: () => this.conversation.owned(),
       inventory: () => this.inventory.latest(),
       synced: (project) => this.sync.poke(project),
       settings: () => this.settings,
@@ -973,6 +1014,8 @@ export class Heart {
         this.inventory.beat()
         this.conversation.beat(this.orchestrator.busy())
         this.fleetTalk.fold()
+        this.hubTalk.beat()
+        this.hubWords.beat()
         this.duties.beat()
         this.acts.beat(Object.keys(this.wire.opts.config.remotes))
         this.projections.beat()
@@ -1009,6 +1052,9 @@ export class Heart {
       asked: () => face.asked(),
     })
     this.looked = live
+    // What an earlier Tade here had on its way to a hub, and had taken as one.
+    void this.hubTalk.open()
+    void this.hubWords.open()
     void live.looked.then(() => this.agents.reopenLost())
     // Only where a person turned it on: off, nothing is constructed and no socket exists.
     await this.away.open()
@@ -1168,6 +1214,7 @@ export class Heart {
           machine: hub,
           lines: machine.talk.lines,
           own: device === undefined ? null : `device ${device}`,
+          ...(this.conversation.owned() === hub ? { owns: { more: true } } : {}),
         })
       }
     }
@@ -1186,6 +1233,22 @@ export class Heart {
     for (const name of [...this.copiesRead.keys()])
       if (!names.has(name)) this.copiesRead.delete(name)
     return out
+  }
+
+  /** The hub that owns the conversation, for what was said before what is drawn. */
+  private earlierThere(): HubEarlier | null {
+    const hub = this.conversation?.owned() ?? null
+    if (hub === null) return null
+    const held = this.remotes.reachFor(hub)
+    return {
+      machine: hub,
+      own: held ? `device ${held.remote.session.device}` : null,
+      skew: this.remotes.skewOf(hub),
+      ask: async (path) => {
+        if (!held) throw new Error(`${hub} is not linked`)
+        return await held.link.request(hub, path)
+      },
+    }
   }
 
   /** Its tool calls run on another machine, and other machines' run here (`acts.ts`). */
@@ -1228,6 +1291,7 @@ export class Heart {
   attachThinker(thinker: Thinker): void {
     this.orchestrator.attach(thinker)
     this.conversation.started()
+    this.hubWords.up()
     // Where nothing draws, nobody will say the next thing that would carry
     // what came for it while it was starting: that is told now, once. A window
     // has somebody at it, and what waits goes with their next words.
@@ -1255,6 +1319,10 @@ export class Heart {
   /** What stopping closes, each named, for whoever says on the way out what did not close. */
   closes(): { name: string; close: () => Promise<void> }[] {
     return [
+      {
+        name: 'words on their way',
+        close: async () => this.hubWords.closing(),
+      },
       { name: 'the away view', close: () => this.away.stop() },
       { name: 'the status look', close: async () => this.looked?.stop() },
       { name: 'the remote links', close: () => this.remotes.stop() },

@@ -182,6 +182,8 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
   // (`Orchestrator.start`'s `signal`) rather than waited out and stopped.
   const quitting = new AbortController()
   let starting: Promise<void> = Promise.resolve()
+  /** The hub whose orchestrator answers here, where it owns the conversation. */
+  let owned: string | null = null
   // How many times this window has begun starting it: every one after the
   // first is a start again inside the window.
   let starts = 0
@@ -284,6 +286,9 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
       // that there is nobody there to ask — pi's catalog is not Claude Code's
       // or Codex's to answer out of.
       const asked = settings()
+      if (!orchestrator && owned !== null) {
+        throw new Error(`the orchestrator runs on ${owned}: its model is changed there`)
+      }
       if (!orchestrator) throw opening()
       // It writes the orchestrator's own Model row, so it takes the person's
       // words that row takes, before anything is resolved.
@@ -407,6 +412,21 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
       task: null,
       detail: { again: starts++ > 0 },
     })
+    // Another machine's orchestrator is this machine's, where a person said so
+    // and it has everything said here: none is started, and none of what is
+    // said is kept here.
+    const at = holding.conversationPlace?.()
+    const owner = await at?.owner?.().catch((err: unknown) => {
+      at.warn(
+        `who owns it could not be settled, so this machine's own orchestrator answers: ${err instanceof Error ? err.message : String(err)}`,
+      )
+      return null
+    })
+    if (owner) {
+      owned = owner
+      return
+    }
+    owned = null
     const options = await thinkerOptions()
     const config = options.config
     return (
@@ -433,7 +453,8 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
             // anything outside the window asks about one. All four are the
             // orchestrator's own, so there is no second answer to *whose turn
             // is this* anywhere.
-            askFrom: (text, arm, images, began) => started.askFrom(text, arm, images, began),
+            askFrom: (text, arm, images, began, as) =>
+              started.askFrom(text, arm, images, began, as),
             arm: () => started.arm,
             busy: () => started.busy,
             unarmed: () => started.unarmed,
@@ -456,6 +477,8 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
                 )
               },
             )
+            // Only now, so what waited starts from the whole conversation.
+            place.ownUp?.()
           }
           // Nothing chosen, so the harness picked: keep what it picked, so the
           // next time an agent switches model the orchestrator does not follow.
@@ -573,7 +596,10 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
         : {
             harness: o.config.orchestrator.harness,
             models: [],
-            why: 'is still starting: ask again in a moment',
+            why:
+              owned === null
+                ? 'is still starting: ask again in a moment'
+                : `runs on ${owned}, which owns the conversation: its model is chosen there`,
           },
     closes: () => [
       // An orchestrator still starting is stopped under its start, which then

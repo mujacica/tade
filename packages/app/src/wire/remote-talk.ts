@@ -300,6 +300,11 @@ export class RemoteTalks {
     return true
   }
 
+  /** The hub's turn stopped, where it owns this machine's conversation: from a page, where escape is not pressed. */
+  stopOn(name: string): Promise<void> {
+    return this.stop(name, true)
+  }
+
   /** A machine no longer configured: nothing kept about it. */
   forget(name: string): void {
     for (const kept of [this.notes, this.seen, this.missed, this.links]) kept.delete(name)

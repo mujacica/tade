@@ -638,6 +638,17 @@ export const OWNED: readonly Route[] = [
     mutates: true,
     here: true,
   },
+  // What is said on another of the person's machines, whose one conversation
+  // with the orchestrator this machine owns (`hub-words.ts`): words it may
+  // already say on this machine's tab there, kept here until they are said.
+  {
+    method: 'POST',
+    path: '/api/hub/words',
+    name: 'hub words',
+    needs: 'read',
+    mutates: true,
+    here: true,
+  },
   // A press on another machine's row from this door's page — the Mac's agent
   // on ipax's — put in the outbox for that machine and answered once it ran it
   // through its own gate (`pressed-there.ts`): the person's own device's, as

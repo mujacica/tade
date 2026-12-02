@@ -100,7 +100,14 @@ export const KEEP_EVERY_MS = 5_000
 
 /** A whole link out of a transport. */
 export function linkOver(transport: Transport, options: LinkOptions): RemoteLink {
-  return new Links(transport, options.now ?? Date.now, options.home, options.figures, options.name)
+  return new Links(
+    transport,
+    options.now ?? Date.now,
+    options.home,
+    options.figures,
+    options.name,
+    options.keeps,
+  )
 }
 
 /** What keeping one remote's projection on disk stands at. */
@@ -126,6 +133,7 @@ class Links implements RemoteLink {
   private readonly keeping = new Map<string, Keeping>()
   private readonly figures: () => unknown
   private readonly name: (() => string) | undefined
+  private readonly keeps: NonNullable<LinkOptions['keeps']>
 
   constructor(
     transport: Transport,
@@ -133,12 +141,14 @@ class Links implements RemoteLink {
     home: string,
     figures: () => unknown = () => null,
     name?: () => string,
+    keeps: NonNullable<LinkOptions['keeps']> = (_, projection) => projection,
   ) {
     this.transport = transport
     this.now = now
     this.home = home
     this.figures = figures
     this.name = name
+    this.keeps = keeps
     this.id = transport.id
     this.capabilities = transport.capabilities
     this.programs = transport.programs
@@ -414,10 +424,12 @@ class Links implements RemoteLink {
     keeping.writing = true
     keeping.at = this.now()
     try {
+      const projection = this.keeps(name, held.projection)
       await writeKept(this.home, name, {
-        projection: held.projection,
+        projection,
         heardAt: held.heardAt,
-        cursor: held.cursor,
+        // Less than the whole of it is never carried on from: it is sent whole again.
+        cursor: projection === held.projection ? held.cursor : null,
       })
       keeping.wrote = held.projection
       follower.keep(null)

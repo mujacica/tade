@@ -9,6 +9,7 @@ import { type DiskAnswer, diskHere } from './disk.ts'
 import { type DocumentAnswer, documentHere } from './document.ts'
 import { dutiesHere } from './duties.ts'
 import type { Refusal } from './errors.ts'
+import { type HubWordsAnswer, hubWordsHere } from './hub-words.ts'
 import { type InventoryToldAnswer, inventoryToldHere } from './inventory-told.ts'
 import { carryLooking } from './looking.ts'
 import { type MachineAnswer, machineHere } from './machine.ts'
@@ -75,6 +76,7 @@ export const OWNED_DOOR: ReadonlySet<string> = new Set([
   'conversation',
   'acts',
   'acts outbox',
+  'hub words',
   'press there',
   'repositories',
   'side',
@@ -116,6 +118,7 @@ export async function carryOwned(
     | 'feeds'
     | 'conversation'
     | 'acts'
+    | 'hubWords'
     | 'pressThere'
     | 'repositories'
     | 'side'
@@ -147,6 +150,7 @@ export async function carryOwned(
         | ConversationShareAnswer
         | ActDone
         | { acts: ActBody[] }
+        | HubWordsAnswer
         | PressedThere
         | RepositoriesAnswer
         | SideAnswer
@@ -177,6 +181,7 @@ export async function carryOwned(
   if (route === 'conversation') return conversationHere(req, opts.conversation)
   if (route === 'acts') return actHere(req, device, opts.acts)
   if (route === 'acts outbox') return outboxHere(req, device, opts.acts)
+  if (route === 'hub words') return hubWordsHere(req, device, opts.hubWords)
   if (route === 'press there') return pressThereHere(req, device, opts.pressThere)
   if (route === 'repositories') return repositoriesHere(req, opts.repositories)
   if (route === 'side') return sideHere(req, opts.side)

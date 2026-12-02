@@ -54,6 +54,20 @@ export function hubOf(config: Pick<Config, 'machine' | 'remotes'>): {
   return { hub: null }
 }
 
+/** Where a machine's one conversation with the orchestrator is run (`machine.orchestrator`). */
+export const ORCHESTRATOR_AT = ['here', 'hub'] as const
+
+/** What the hub's orchestrator may do on this machine while it is the one talked to (`machine.hub_may`). */
+export const HUB_MAY = ['tidy', 'everything'] as const
+
+/**
+ * The hub that is to own this machine's conversation with the orchestrator, or
+ * null: the switch is off, or there is no hub — on the hub itself, always.
+ */
+export function hubOwns(config: Pick<Config, 'machine' | 'remotes'>): string | null {
+  return config.machine.orchestrator === 'hub' ? (hubOf(config).hub?.name ?? null) : null
+}
+
 /** What placing one piece of queued work is decided on. */
 export interface PlaceFacts {
   hub: Hub | null

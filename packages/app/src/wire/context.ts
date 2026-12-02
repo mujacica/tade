@@ -50,6 +50,18 @@ import { Outbox } from './outbox.ts'
  * back from `ask`; everything it does on the way arrives through `onEvent`,
  * so the conversation can be watched rather than waited on.
  */
+/** The person's words on their way to the machine that owns the conversation. */
+export interface HandedOn {
+  said: string
+  /** Tade's own lines above them. */
+  above: string
+  files: readonly string[]
+  /** The device they were said on, or null for this machine's own line. */
+  device: string | null
+  /** They are the person's own, typed there. */
+  typed: boolean
+}
+
 export interface Thinker {
   ask(text: string, images?: readonly WorkerImageFile[]): Promise<string>
   /** Tell it something without cutting across what it is doing: after its turn, if it is on one. */
@@ -92,7 +104,18 @@ export interface Thinker {
     arm: Arm,
     images?: readonly WorkerImageFile[],
     began?: () => void,
+    as?: {
+      message?: () => string
+      ready?: () => Promise<void>
+      unsent?: (err: unknown) => void
+    },
   ): Promise<void>
+  /**
+   * The person's words for an orchestrator on another machine, which owns the
+   * conversation (`hub-talk.ts`): kept here until it has them, and answered
+   * there. Present only on that; its answer is drawn, never returned.
+   */
+  hand?(words: HandedOn): Promise<void>
   /** How far the turn in flight reaches: what the `ToolHost` asks at every call. */
   arm?(): Arm
   /** Whether a turn is in flight, so a surface says *still answering* rather than guessing. */

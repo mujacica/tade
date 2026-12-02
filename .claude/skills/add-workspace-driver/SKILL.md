@@ -340,6 +340,16 @@ over loopback) and `ssh`.
   (`ActState`): `going` and `starting` are asked again, `unsure` is a Tade that closed half way. The
   near side keeps the key of an act nobody answered (`unresolved`), so the same thing asked for
   again is that act. Never mint a key from a model's call id.
+- **Or the hub owns the conversation** (`machine.orchestrator: hub`, off by default; `hubOwns`). Then
+  this machine starts no orchestrator and exchanges nothing. What stands in for it is a `Thinker`
+  (`app/src/wire/hub-talk.ts`) that writes each message to disk (`hub-files.ts`), sends it in order
+  under one key to `POST /api/hub/words`, and drops it only once the hub says it has it. The hub
+  (`hub-words.ts`) writes it down **before** it says so, and writes that its turn began **before** a
+  word reaches the model: a kill anywhere loses nothing and says nothing twice. What is drawn is the
+  hub's own lines (`hub-transcript.ts`). Whether it has taken hold is `hub-owner.json`
+  (`hub-owner.ts`), written only after the hub said it has everything said here
+  (`OneConversation.handOver`). `test/wire/one-owner.test.ts` proves it with two Tades; run it with
+  `TADE_BIG=600` after touching any of these.
 - **Nothing waits in a turn for another machine's turn.** The two are one conversation under one
   lease, so `tade_remote_tell` answers at once and its reply comes as a message (`remote-talk.ts`),
   matched by the message's own reference. A line said from away behind another turn carries `waits`

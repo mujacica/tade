@@ -219,6 +219,7 @@ export async function start(
     /** What the window says this machine is, a document, a tool that reads, work it takes, and a carry. */
     owned?: Pick<
       ServerOptions,
+      | 'hubWords'
       | 'machine'
       | 'disk'
       | 'restarting'

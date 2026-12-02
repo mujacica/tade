@@ -218,6 +218,8 @@ export interface RemotesDeps {
    * this machine's word that it is up. Absent, none are said.
    */
   figures?: () => unknown
+  /** The hub that owns this machine's conversation, none of which is written down here. */
+  ownedBy?: () => string | null
 }
 
 /** How often a checkout there is held against HEAD here again, while it says the same commit. */
@@ -312,6 +314,11 @@ export class Remotes implements Subject {
   /** Escape on a machine's orchestrator's tab: its turn stopped there. False where none is in front. */
   interrupt(): boolean {
     return this.talks?.interrupt() ?? false
+  }
+
+  /** A machine's orchestrator's turn stopped there, said in the strip. */
+  async stopOn(name: string): Promise<void> {
+    await this.talks?.stopOn(name)
   }
 
   /** `/login` on a machine's orchestrator's tab: its orchestrator's own sign-in, there. */
@@ -1025,6 +1032,8 @@ export class Remotes implements Subject {
       home: this.deps.home,
       now: this.deps.now,
       ...(this.deps.figures && { figures: this.deps.figures }),
+      keeps: (name, projection) =>
+        this.deps.ownedBy?.() === name ? { ...projection, chat: [] } : projection,
     })
     link.watch((name) => this.changed(link, name))
     this.links.set(kind, link)
@@ -1147,6 +1156,8 @@ export function remotesFor(
     seen?: (held: Held) => void
     /** This machine's own figures, said to every remote with its word that it is up. */
     figures?: () => unknown
+    /** The hub that owns this machine's conversation, none of which is written down here. */
+    ownedBy?: () => string | null
     /** What this machine has, as its last look found it: told each remote that asks (`inventory.ts`). */
     inventory?: () => Inventory | null
     /** A remote's branches in one project's mirror moved: that project's branch is looked at again. */
@@ -1250,6 +1261,7 @@ export function remotesFor(
     now: () => wire.now(),
     ...(subjects.seen && { seen: subjects.seen }),
     ...(subjects.figures && { figures: subjects.figures }),
+    ...(subjects.ownedBy && { ownedBy: subjects.ownedBy }),
     log: async (told) => {
       await wire.opts.client.log.append(told)
     },

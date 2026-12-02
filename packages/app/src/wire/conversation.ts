@@ -1,4 +1,4 @@
-import { type ConversationAsk, hubOf, machineLabel, printable } from '@tade/core'
+import { type ConversationAsk, hubOf, hubOwns, machineLabel, printable } from '@tade/core'
 import {
   ConversationRecords,
   HubAway,
@@ -11,6 +11,7 @@ import {
 import { type Answer, LinkError, type Remote, type RemoteLink } from '@tade/remotes-core'
 import { type OrchestratorStanding, STARTING, type WebConversation } from '@tade/web'
 import { clockOf, type Wiring, why } from './context.ts'
+import { HubOwner } from './hub-owner.ts'
 import { seenName } from './machines-seen.ts'
 
 // One orchestrator conversation on every machine, from the heart and the
@@ -34,6 +35,9 @@ import { seenName } from './machines-seen.ts'
 const AGAIN_MS = 30_000
 /** How often, while another machine's turn is going. */
 const FAST_MS = 3_000
+
+/** How long after the hub was not given the conversation it is tried again. */
+const TURN_AGAIN_MS = 30_000
 
 /** The hub's door for it (`@tade/web`'s `shared-conversation.ts`). */
 const DOOR = '/api/conversation'
@@ -63,6 +67,14 @@ export interface ConversationPlace {
    * one that keeps none, or did not start.
    */
   use(one: OneConversation | 'starting' | null): void
+  /**
+   * Asked as the orchestrator is about to be started: the hub that owns this
+   * machine's conversation, which then runs no orchestrator of its own — what
+   * stands in for it is already there — or null, and one is started here.
+   */
+  owner?(): Promise<string | null>
+  /** This machine's own came up, where it was not it that was answering before: what waited for it is said. */
+  ownUp?(): void
 }
 
 export interface FleetConversationDeps {
@@ -74,6 +86,18 @@ export interface FleetConversationDeps {
    * was written (`saidOnIn`).
    */
   later(said: ReadonlyMap<number, string>): void
+  /** What stands in here for the hub's orchestrator, and what it keeps (`hub-talk.ts`). */
+  standIn?: StandIn
+}
+
+/** What the window does as the conversation goes to the hub and comes back. */
+export interface StandIn {
+  /** Put the stand-in where the orchestrator is: what is said from here on is kept, and sent on `release`. */
+  in(): void
+  /** What is kept may go to the hub. */
+  release(): void
+  /** What never reached the hub, said to this machine's own orchestrator, which is up. */
+  back(): Promise<void>
 }
 
 /**
@@ -122,10 +146,131 @@ export class FleetConversation {
    * (`seenName`): their turns are turns of this conversation (`joinedBy`).
    */
   private readonly joiners = new Set<string>()
+  /** Who owns this machine's conversation, as settled with the hub (`hub-owner.ts`). */
+  private readonly ownership: HubOwner
+  /** The conversation the orchestrator here last had: what is handed over, once nothing writes it. */
+  private last: OneConversation | null = null
+  /** The hub the stand-in is in for, from before the hub owns the conversation until this machine's own is up again. */
+  private standsFor: string | null = null
+  /** The stand-in is in, and it is not settled yet whether the hub owns the conversation. */
+  private leaving = false
+  /** The hub gave the conversation back, or never had it: what waits here goes to this machine's own. */
+  private returning = false
+  private triedAt = Number.NEGATIVE_INFINITY
+  private notYet = ''
 
   constructor(wire: Wiring, deps: FleetConversationDeps) {
     this.wire = wire
     this.deps = deps
+    this.ownership = new HubOwner(wire.opts.home)
+  }
+
+  /**
+   * The hub that owns this machine's conversation now, by its name here, or
+   * null: the switch is on, and the hub said it has all that was said here.
+   */
+  owned(): string | null {
+    const hub = hubOwns(this.wire.opts.config)
+    return hub !== null && this.ownership.hub === hub ? hub : null
+  }
+
+  /** The hub the line is for: the one that owns it, or that the stand-in here is in for. */
+  ownedOrGoing(): string | null {
+    return this.owned() ?? this.standsFor
+  }
+
+  /**
+   * Who owns the conversation, settled as the orchestrator is to be started.
+   * The hub only where it has everything said here: an orchestrator here that
+   * has never run has said nothing, and one that has hands over what it said
+   * first, between the last thing it wrote and anything else.
+   */
+  private async settleOwner(): Promise<string | null> {
+    const hub = hubOwns(this.wire.opts.config)
+    if (hub === null) {
+      if (this.ownership.hub !== null) {
+        this.returning = true
+        const was = this.ownership.hub
+        // Nothing more goes there meanwhile: what never reached it is said here.
+        this.stand(was)
+        await this.ownership.none()
+        this.deps.say(
+          `This machine's own orchestrator answers here again. What was said on ${was} meanwhile is copied back as it is reached.`,
+        )
+      }
+      return null
+    }
+    if (this.ownership.hub !== hub) {
+      const given = (await this.neverRan())
+        ? { given: true as const }
+        : this.last
+          ? await this.last.handOver()
+          : { given: false as const, because: 'the orchestrator here has not come up yet' }
+      if (!given.given) {
+        this.later(hub, given.because)
+        if (this.leaving) this.returning = true
+        this.leaving = false
+        return null
+      }
+      await this.ownership.is(hub, this.wire.now())
+      this.last = null
+      this.deps.say(
+        `${hub} has everything said here and owns the conversation from now on: what you type here goes to its orchestrator, and this machine keeps no copy.`,
+      )
+    }
+    this.leaving = false
+    this.notYet = ''
+    this.stand(hub)
+    this.deps.standIn?.release()
+    this.starting = false
+    this.thinker = { state: 'up', said: null }
+    return hub
+  }
+
+  /** Whether no orchestrator ever came up in this home: there is nothing to hand over. */
+  private async neverRan(): Promise<boolean> {
+    if (this.last !== null) return false
+    const told = await this.wire.opts.client.events({ types: ['orchestrator_told'], limit: 1 })
+    return told.length === 0
+  }
+
+  /** The switch is on and the hub does not own it yet: said once for each reason, and tried again. */
+  private later(hub: string, because: string): void {
+    this.triedAt = this.wire.now()
+    if (this.notYet === because) return
+    this.notYet = because
+    this.deps.say(
+      `${hub} does not own the conversation yet: ${because}. This machine's own orchestrator answers until it does, and it is tried again by itself.`,
+    )
+  }
+
+  private stand(hub: string): void {
+    this.standsFor = hub
+    this.deps.standIn?.in()
+  }
+
+  /** On the beat: the switch was turned, and nothing is being said. */
+  private turned(working: boolean): void {
+    const restart = this.wire.opts.restartThinker
+    const hub = hubOwns(this.wire.opts.config)
+    if (!restart || working || this.leaving || this.starting) return
+    if (hub === null) {
+      if (this.ownership.hub === null) return
+    } else {
+      if (this.owned() !== null) return
+      if (this.wire.now() - this.triedAt < TURN_AGAIN_MS) return
+      if (!this.one?.level) return
+      // What is said from here on waits for the hub, or comes back to this machine's own.
+      this.triedAt = this.wire.now()
+      this.leaving = true
+      this.stand(hub)
+    }
+    this.starting = true
+    void restart().catch((err: unknown) => {
+      this.leaving = false
+      this.starting = false
+      this.deps.say(`Who owns the conversation could not be changed: ${why(err)}`)
+    })
   }
 
   /** How the window reaches its remotes. Never set under `tade serve`, which dials nobody. */
@@ -149,7 +294,20 @@ export class FleetConversation {
       clock: (at) => clockOf(at),
       now: () => this.wire.now(),
       records: this.records,
+      owner: () => this.settleOwner(),
+      ownUp: () => {
+        this.standsFor = null
+        if (!this.returning) return
+        this.returning = false
+        void this.deps.standIn
+          ?.back()
+          .catch((err: unknown) =>
+            this.deps.say(`What waited here for the hub could not be said here: ${why(err)}`),
+          )
+      },
       use: (one) => {
+        if (one === 'starting') this.last = this.one ?? this.last
+        else if (one !== null) this.last = one
         this.starting = one === 'starting'
         this.one = one === 'starting' ? null : one
         if (one === 'starting') this.thinker = { state: 'starting', said: null }
@@ -206,6 +364,8 @@ export class FleetConversation {
    * named, or the last exchange with it was refused or failed.
    */
   oneWith(): string | null {
+    const owned = this.owned()
+    if (owned !== null) return owned
     const joined = this.one?.joined ?? null
     return joined !== null && hubOf(this.wire.opts.config).hub?.name === joined ? joined : null
   }
@@ -219,6 +379,8 @@ export class FleetConversation {
    * lines are drawn there as they run (`fleet-talk.ts`).
    */
   sharesWith(): string | null {
+    const owned = this.owned()
+    if (owned !== null) return owned
     const hub = hubOf(this.wire.opts.config).hub?.name ?? null
     if (hub === null || this.one?.refused === true) return null
     return this.one !== null || this.starting ? hub : null
@@ -249,8 +411,8 @@ export class FleetConversation {
     return {
       state: this.thinker.state,
       said: this.thinker.said === null ? null : printable(this.thinker.said).slice(0, 600),
-      shares: this.one !== null,
-      joined: this.one?.joined ?? null,
+      shares: this.one !== null || this.owned() !== null,
+      joined: this.owned() ?? this.one?.joined ?? null,
       model: this.wire.opts.config.orchestrator.model || null,
     }
   }
@@ -273,8 +435,14 @@ export class FleetConversation {
     }
   }
 
+  /** A machine that hands its words here (`hub-words.ts`) has no turns of its own to fold in. */
+  notJoined(name: string): void {
+    this.joiners.delete(seenName(name).toLowerCase())
+  }
+
   /** The beat: exchange and take in, between turns, one at a time. Never throws. */
   beat(working: boolean): void {
+    this.turned(working)
     const one = this.one
     if (!one || this.busy) return
     const now = this.wire.now()

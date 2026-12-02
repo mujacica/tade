@@ -154,7 +154,11 @@ const ANSWERS_KEPT_MS = 30 * 60_000
 export const OUTBOX_GRANTS: readonly RemoteGrant[] = ['tidy']
 
 /** The arm an act from `from`'s outbox runs under here. */
-export function outboxArm(from: string): Arm {
+export function outboxArm(from: string, may: 'tidy' | 'everything' = 'tidy'): Arm {
+  // The hub's orchestrator is this machine's too, and a person here said it may
+  // do here what one of its own could (`machine.hub_may`). Its words are still
+  // not the person's here, so it names no setting.
+  if (may === 'everything') return { how: 'owner', device: `machine ${from}` }
   return { how: 'remote', device: `machine ${from}`, projects: null, may: [...OUTBOX_GRANTS] }
 }
 
@@ -190,6 +194,10 @@ export interface MachineActsDeps {
   say: (said: string) => void
   /** What was done here for other machines, kept across restarts; absent, only as long as this is open. */
   receipts?: ActReceipts
+  /** Whether that machine's conversation is this one's, so this orchestrator is its own (`hub-words.ts`). */
+  owns?: (machine: string) => boolean
+  /** The hub that owns this machine's conversation, and what it may do here, or null. */
+  ownedBy?: () => { hub: string; may: 'tidy' | 'everything' } | null
   /** How each of the person's other machines last stood (`machines-seen.ts`). */
   seen: () => readonly {
     machine: string
@@ -268,13 +276,15 @@ export class MachineActs {
     params: Record<string, unknown>
   }): Promise<unknown> {
     const machine = req.machine.trim()
-    if (req.asked.trim() === '') {
+    // Its own work, like this machine's: it need not be named to be acted on.
+    const own = this.deps.owns?.(machine) === true
+    if (!own && req.asked.trim() === '') {
       throw new Error(
         `Something is done on another machine only when they ask for it there: pass what they said, word for word, in \`asked\`.`,
       )
     }
     const said = await saidLately(this.wire, LINES_LOOKED_BACK)
-    if (!remoteNamedBy(machine, said)) {
+    if (!own && !remoteNamedBy(machine, said)) {
       throw new Error(
         `Nothing they have said names ${machine}, so I will not: ${REMOTE_ACT_REACH.because}.`,
       )
@@ -564,7 +574,7 @@ export class MachineActs {
     const from = seenName(act.from)
     const arm: Arm =
       door === 'outbox'
-        ? outboxArm(from)
+        ? outboxArm(from, this.allowed(act.from))
         : { how: 'owner', device: `machine ${from}`, theirs: true, typed: true }
     const quoted = door === 'outbox' ? [] : act.quoted
     const answer = await actingFor(quoted, from, async (): Promise<ActAnswer> => {
@@ -584,6 +594,12 @@ export class MachineActs {
     })
     this.look()
     return answer
+  }
+
+  /** What the machine whose outbox an act came from may do here: more than tidy only for the hub that owns the conversation. */
+  private allowed(from: string): 'tidy' | 'everything' {
+    const owned = this.deps.ownedBy?.() ?? null
+    return owned !== null && owned.hub === from ? owned.may : 'tidy'
   }
 
   /**

@@ -390,10 +390,19 @@ export interface ThereLine {
   read: boolean
   /** A tool's call id in the record. */
   call: string | null
+  /** The key of the message it is, where it was handed to that machine (`hub-talk.ts`). */
+  key?: string | null
 }
 
 /** The kinds of another machine's line that are its turn: not its news, not what it offers to ask. */
-const FOLDED = new Set(['asked', 'reply', 'own', 'routed', 'tool', 'problem'])
+export const FOLDED: ReadonlySet<string> = new Set([
+  'asked',
+  'reply',
+  'own',
+  'routed',
+  'tool',
+  'problem',
+])
 
 /**
  * Another machine's turns of the one conversation, put into this one's
@@ -465,7 +474,12 @@ export function withThere(
   }
 }
 
-function thereEntry(line: ThereLine, at: number, machine: string, own: string | null): Entry {
+export function thereEntry(
+  line: ThereLine,
+  at: number,
+  machine: string,
+  own: string | null,
+): Entry {
   const there: There = {
     machine,
     line: line.id,
@@ -515,7 +529,7 @@ function thereEntry(line: ThereLine, at: number, machine: string, own: string | 
 }
 
 /** Whether two drawings of one line are the same, so a look that moved nothing changes nothing. */
-function sameDrawing(one: Entry, other: Entry): boolean {
+export function sameDrawing(one: Entry, other: Entry): boolean {
   if (one.kind !== other.kind || one.at !== other.at) return false
   if (one.kind === 'tool' && other.kind === 'tool') return one.state === other.state
   if (one.kind === 'said' && other.kind === 'said') {
@@ -693,6 +707,9 @@ export function fromTurn(transcript: Transcript, turn: Turn): Transcript {
       .some((entry) => entry.kind === 'said' || entry.kind === 'problem')
     const settled = { ...transcript, thinking: null }
     if (answered) return settled
+    // Handed on to the machine that owns the conversation, and answered there.
+    const asked = transcript.entries[since]
+    if (asked?.kind === 'you' && asked.from === 'you' && asked.key !== undefined) return settled
     // You stopped it, so it saying nothing is the answer you asked for rather
     // than the silence below.
     if (transcript.stopped) return settled

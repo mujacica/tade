@@ -223,6 +223,8 @@ export interface RemoteLine {
   call: string | null
   /** Its turn there has not begun, so nothing yet answers it; absent where it has. */
   waits?: boolean
+  /** The key of the press that said it, where it carries one: only ever compared. */
+  key?: string | null
 }
 
 /** A machine's conversation with its orchestrator, and whether a message may be sent to it now. */
@@ -537,7 +539,21 @@ const OUTCOMES = ['running', 'ok', 'failed', 'unknown'] as const
 export function talkIn(projection: Record<string, unknown>, skew: number): RemoteTalk | null {
   const talk = objectIn(objectIn(projection.you)?.talk)
   if (talk === null) return null
-  const lines = listIn(projection.chat).flatMap((row): RemoteLine[] => {
+  const lines = linesIn(listIn(projection.chat), skew)
+  const whose = text(talk.whose, NAME_MOST)
+  return {
+    lines,
+    rev: tokenIn(talk, 'rev'),
+    busy: talk.busy === true,
+    whose: whose === '' ? null : whose,
+    mine: talk.mine === true,
+    more: numberIn(objectIn(objectIn(projection.pages)?.chat), 'omitted') ?? 0,
+  }
+}
+
+/** Lines of another machine's conversation, as its projection or its older page carries them, oldest first. */
+export function linesIn(rows: readonly Record<string, unknown>[], skew: number): RemoteLine[] {
+  const lines = rows.flatMap((row): RemoteLine[] => {
     const id = tokenIn(row, 'id') ?? stringIn(row, 'id')
     const kind = KINDS.find((one) => one === row.kind)
     if (id === null || id.length > 200 || kind === undefined) return []
@@ -559,18 +575,25 @@ export function talkIn(projection: Record<string, unknown>, skew: number): Remot
         read: row.read === true,
         call: tokenIn(objectIn(row.call), 'id'),
         ...(row.waits === true ? { waits: true } : {}),
+        ...(typeof row.key === 'string' && /^[\w-]{8,64}$/.test(row.key) ? { key: row.key } : {}),
       },
     ]
   })
   lines.sort((one, other) => (one.at ?? 0) - (other.at ?? 0) || (one.id < other.id ? -1 : 1))
-  const whose = text(talk.whose, NAME_MOST)
+  return lines
+}
+
+/** The rows of an older page of a conversation (`/api/chat`), read like everything another machine wrote. */
+export function pageIn(
+  body: unknown,
+  skew: number,
+): { lines: RemoteLine[]; earlier: boolean; unread: boolean } | null {
+  const page = objectIn(body)
+  if (page === null || !Array.isArray(page.rows)) return null
   return {
-    lines,
-    rev: tokenIn(talk, 'rev'),
-    busy: talk.busy === true,
-    whose: whose === '' ? null : whose,
-    mine: talk.mine === true,
-    more: numberIn(objectIn(objectIn(projection.pages)?.chat), 'omitted') ?? 0,
+    lines: linesIn(listIn(page.rows), skew),
+    earlier: page.earlier === true,
+    unread: page.why === 'unread',
   }
 }
 
