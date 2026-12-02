@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { ELIDED } from '../src/fields.ts'
-import { cleanScreen, KNOWN_FLOOR, SCREEN, withoutCredentials } from '../src/screen.ts'
+import { cleanScreen, cleanText, KNOWN_FLOOR, SCREEN, withoutCredentials } from '../src/screen.ts'
 import { HELD_KEY, PRIVATE, screenText } from './fixtures.ts'
 
 // What of an agent's screen may leave the machine.
@@ -286,5 +286,92 @@ describe('what is taken out of text that keeps its colours', () => {
   it('keeps a line for each line, whatever was taken out of it', () => {
     const key = 'firstlineofone\nsecondlineofone'
     expect(taken(`a\n${key}\nb`, [key])).toBe(`a\n${ELIDED}\n${ELIDED}\nb`)
+  })
+})
+
+// A tool's answer is often one line of a whole bundle, and cleaning it on the
+// window's thread is the window frozen for as long. So what is held is how the
+// cost grows, and never a time: four times the text is about four times the
+// work, where a pattern that tries again from every place in a run is sixteen.
+describe('what cleaning costs', () => {
+  const RUNS = [
+    '1.1.1.',
+    'a.b-c_',
+    'token',
+    'token.',
+    '-ey',
+    '-eyabcdefgh',
+    'eyabcdefgh.',
+    'a+',
+    'sk-',
+    'ghp_abc-',
+    'a://b:c:',
+    'bearer ',
+    'token =',
+    ',',
+    'Ab3+/Cd4',
+    '-----BEGIN PRIVATE KEY ',
+  ]
+  /**
+   * What one run of it costs: the fastest of three, which is what a busy machine
+   * moves least, each long enough to be work and not the clock.
+   */
+  const took = (work: () => void): number => {
+    let best = Number.POSITIVE_INFINITY
+    for (let n = 0; n < 3; n += 1) {
+      const from = performance.now()
+      let times = 0
+      let spent = 0
+      while (spent < 3) {
+        work()
+        times += 1
+        spent = performance.now() - from
+      }
+      best = Math.min(best, spent / times)
+    }
+    return best
+  }
+  const cleaners: [string, (text: string) => unknown][] = [
+    ['withoutCredentials', (text) => withoutCredentials(text, [HELD_KEY])],
+    ['cleanText', (text) => cleanText(text, [HELD_KEY])],
+    ['cleanScreen', (text) => cleanScreen(text, [HELD_KEY])],
+  ]
+  for (const [name, clean] of cleaners) {
+    it.each(RUNS)(
+      `grows in step with the text: ${name}, a line of %j`,
+      (unit) => {
+        const line = (length: number) => `${unit.repeat(Math.ceil(length / unit.length))}x`
+        // Four times the text, held to ten times the cost: a machine doing
+        // something else has room, and a cost that grows with the square has none.
+        const short = took(() => clean(line(2_000)))
+        const long = took(() => clean(line(8_000)))
+        expect(long / short).toBeLessThan(10)
+      },
+      120_000,
+    )
+  }
+
+  it('hides what it hid: every shape, after text that nearly is one', () => {
+    const body = 'Zq9LmN4rT7wXy2Kd'
+    const made = [
+      `API_KEY=${body}`,
+      `my.secret-name: "${body}"`,
+      `--token=${body}`,
+      `token.token.token = '${body}'`,
+      `{"passwd":"${body}"}`,
+      `x.password\n: ${body}`,
+      `eyAAAABBBBcc.ddddEEEE.${body}`,
+      `a-ey-eyAAAABBBBcc.ddddEEEE.${body}`,
+      `eyAAAABBBBcc.eyDDDDEEEEff.ggggHHHH.${body}`.replace(`.${body}`, body),
+      `git+ssh://user:${body}@host`,
+      `1a+b://user:${body}@host`,
+      `postgres://x:y://user:${body}@host`,
+      `Bearer ${body}`,
+    ]
+    for (const one of made) {
+      for (const before of ['', 'token.', '1.1.1. ', 'a+a+ ', 'ey-', 'http://a ']) {
+        expect(withoutCredentials(`${before}${one}`, []), `${before}${one}`).not.toContain(body)
+      }
+    }
   })
 })

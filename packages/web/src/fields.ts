@@ -249,14 +249,19 @@ function elide(word: string): string | null {
  */
 export function pathIn(word: string): { from: number; to: number } | null {
   const head = /^[([<"'`«]*/.exec(word)?.[0] ?? ''
-  const tail = /[)\]}>"'`»,;:.]*$/.exec(word)?.[0] ?? ''
-  const to = word.length - tail.length
+  // Walked back from the end: a pattern for it starts again at every comma in a
+  // word, and a minified line is one word.
+  let to = word.length
+  while (to > 0 && CLOSES.has(word[to - 1] ?? '')) to -= 1
   for (let from = head.length; from < to; from += 1) {
     if (from > head.length && !opensAt(word, from)) continue
     if (absolute(word, from, to)) return { from, to }
   }
   return null
 }
+
+/** What a word ends in that is no part of a path in it. */
+const CLOSES = new Set([')', ']', '}', '>', '"', "'", '`', '»', ',', ';', ':', '.'])
 
 /** What a path glued into a word is found right after. */
 const OPENS = new Set(['(', '[', '<', '{', '"', "'", '`', '«', '=', ',', ':'])

@@ -101,6 +101,14 @@ function textOnly(row: string): string {
  * own documentation gives; the last three are about the *place* a value is in
  * rather than what it looks like, because a key somebody minted for an
  * internal service has no prefix anybody here could list.
+ *
+ * **Each takes a run of characters once.** A tool's whole answer is looked
+ * through, often as one line, and a shape that starts again from every place in
+ * a run and walks to the run's end each time costs the square of the text: 8,000
+ * characters of `token.` took nine seconds. Every start in one run ends at the
+ * same place, so the first is as good as all of them, and where what comes after
+ * the run is not there the whole run is passed over: a match with no group in
+ * it, and nothing marked (`markShapes`).
  */
 const CREDENTIALS: readonly { shape: RegExp; group?: number }[] = [
   { shape: /\bsk-[A-Za-z0-9_-]{16,}/g },
@@ -112,21 +120,28 @@ const CREDENTIALS: readonly { shape: RegExp; group?: number }[] = [
   { shape: /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g },
   { shape: /\bAIza[0-9A-Za-z_-]{35}/g },
   // A JWT: three base64url parts, the first of which is always `ey`.
-  { shape: /\bey[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{8,}/g },
+  {
+    shape: /(\bey[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{8,})|\bey[A-Za-z0-9_-]{8,}/dg,
+    group: 1,
+  },
   // A short prefix and a long random tail, which is what nearly every issuer's
   // key looks like — `telemetry/shape.ts` takes the same shape off a report.
   { shape: /\b[A-Za-z][A-Za-z0-9]{1,11}_[A-Za-z0-9]{24,}\b/g },
   // A value after a name that says what it is: `X_API_KEY=…`, `"token": "…"`,
   // `password: …`. Eight characters or more, so `tokens: 1234` in a usage line
-  // is left alone.
+  // is left alone. From the word itself: whatever the name starts with is kept.
   {
     shape:
-      /\b[\w.-]*(?:secret|token|passw(?:or)?d|pwd|api[_-]?key|access[_-]?key|private[_-]?key|credential|authorization|auth[_-]?key)[\w.-]*["']?\s*[:=]\s*["']?([^\s"',;]{8,})/dgi,
+      /(?:secret|token|passw(?:or)?d|pwd|api[_-]?key|access[_-]?key|private[_-]?key|credential|authorization|auth[_-]?key)[\w.-]*(?:["']?\s*[:=]\s*["']?([^\s"',;]{8,}))?/dgi,
     group: 1,
   },
   { shape: /\b(?:bearer|basic)\s+([A-Za-z0-9._~+/=-]{8,})/dgi, group: 1 },
-  // A password in a URL: `https://user:secret@host`.
-  { shape: /\b[a-z][a-z0-9+.-]*:\/\/([^\s/:@]+:[^\s/@]+)@/dgi, group: 1 },
+  // A password in a URL: `https://user:secret@host`. From its `://`, with a
+  // scheme before it: looked for from the scheme, every word was tried as one.
+  {
+    shape: /:\/\/(?<=\b[a-z][a-z0-9+.-]*:\/\/)([^\s/:@]+:[^\s/@]+)@/dgi,
+    group: 1,
+  },
 ]
 
 /** A private key's block: every row from its first line to its last goes. */
