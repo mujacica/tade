@@ -1,0 +1,124 @@
+import { createHash } from 'node:crypto'
+import { chmod, mkdir, readdir, readFile, rename, stat, utimes, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { forgetOldPictures, orchestratorAttachments, printable } from '@tade/core'
+import { FILE_ID, type SaidPicture, TooMuch } from '@tade/web'
+import { saidFile } from '../away.ts'
+import { IMAGE_MAX_BYTES, imageType } from '../images.ts'
+import type { Transcript } from '../transcript.ts'
+
+// What a paired device hands Tade with its words: a picture or a file, kept
+// where a picture pasted at the line is (`orchestratorAttachments`) and for as
+// long — a week after it was written, as the next one is.
+//
+// **A file's id is its content and its name**, so one sent again after a lost
+// signal is the same file and not a second, and the id a page holds is only
+// ever compared with what is in the folder: no path is built out of it.
+//
+// Bounded altogether as well as each: a device is the person's own, and a page
+// that went wrong should still not be able to fill their disk.
+
+/** How much of what devices handed over is kept at once. */
+export const KEPT_BYTES = 300 * 1024 * 1024
+
+/** A name as a file's, so no word of it is a folder, an option or a control character. */
+export function safeName(said: string): string {
+  const name = printable(said)
+    .replace(/[^\p{L}\p{N}._ -]+/gu, '-')
+    .replace(/^[.\- ]+/, '')
+    .trim()
+  // Its end is kept, because what a file is called ends in what kind it is.
+  return name === '' ? 'file' : name.slice(-80)
+}
+
+export interface KeptFiles {
+  keep(name: string, bytes: Buffer): Promise<string>
+  path(id: string): Promise<string | null>
+}
+
+/** The files devices handed over, in this home. */
+export function keptFiles(home: string, now: () => number = Date.now): KeptFiles {
+  const folder = orchestratorAttachments(home)
+  const find = async (id: string): Promise<string | null> => {
+    if (!FILE_ID.test(id)) return null
+    const held = (await namesIn(folder)).find((name) => name.startsWith(`${id}-`))
+    return held === undefined ? null : join(folder, held)
+  }
+  return {
+    path: find,
+    async keep(name, bytes) {
+      const called = safeName(name)
+      const id = createHash('sha256')
+        .update(called)
+        .update('\0')
+        .update(bytes)
+        .digest('hex')
+        .slice(0, 24)
+      await mkdir(folder, { recursive: true, mode: 0o700 })
+      await chmod(folder, 0o700)
+      forgetOldPictures(folder, now())
+      const held = await find(id)
+      if (held !== null) {
+        // Sent again is wanted again, so it is kept a week from now.
+        await utimes(held, new Date(now()), new Date(now()))
+        return id
+      }
+      if ((await sizeOf(folder)) + bytes.length > KEPT_BYTES) {
+        throw new TooMuch('there is no more room for files sent from a device')
+      }
+      // Whole or not at all: a name that is there is a file that is finished.
+      const path = join(folder, `${id}-${called}`)
+      const part = join(folder, `.${id}.part`)
+      await writeFile(part, bytes, { mode: 0o600 })
+      await rename(part, path)
+      return id
+    },
+  }
+}
+
+async function namesIn(folder: string): Promise<string[]> {
+  try {
+    return await readdir(folder)
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return []
+    throw err
+  }
+}
+
+async function sizeOf(folder: string): Promise<number> {
+  let all = 0
+  for (const name of await namesIn(folder)) {
+    all += await bytesOf(join(folder, name))
+  }
+  return all
+}
+
+/** A file that went between being listed and being looked at weighs nothing. */
+async function bytesOf(path: string): Promise<number> {
+  try {
+    return (await stat(path)).size
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return 0
+    throw err
+  }
+}
+
+/**
+ * A picture said in the conversation, by the id its row carries: looked up
+ * there, so nothing but what somebody said can be asked for. Null for one that
+ * has gone since, and for anything that is not a picture.
+ */
+export async function pictureSaid(transcript: Transcript, id: string): Promise<SaidPicture | null> {
+  const path = saidFile(transcript, id)
+  const type = path === null ? null : imageType(path)
+  if (path === null || type === null) return null
+  try {
+    const found = await stat(path)
+    if (!found.isFile() || found.size > IMAGE_MAX_BYTES) return null
+    return { type, bytes: await readFile(path) }
+  } catch (err) {
+    // Gone is what a picture is after a week; anything else is worth saying.
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null
+    throw err
+  }
+}

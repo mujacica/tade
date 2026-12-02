@@ -596,6 +596,22 @@ export interface ChatIn {
   there?: string
   /** Read back out of the conversation's record rather than said here, so it may have been said on any machine. */
   read?: boolean
+  /**
+   * The key of the press that said it (`AskCall.key`), where a device did: what
+   * lets the page that sent it know its own message when it comes back, so it
+   * is never drawn twice. Absent for a line nobody pressed, and for one read
+   * back out of the record, which keeps no such thing.
+   */
+  key?: string
+  /** The pictures and files that went with it: a name each, and an id to ask for it by, never a path. */
+  files?: readonly SaidFileIn[]
+}
+
+/** One picture or file said with a message. The id is looked up and never part of a path. */
+export interface SaidFileIn {
+  id: string
+  name: string
+  picture: boolean
 }
 
 /**

@@ -577,6 +577,12 @@ export const ChatRowSchema = z.strictObject({
   there: z.string().max(80).nullable().optional(),
   /** Read back out of the record rather than said here as it happened: another machine leaves it out of its fold. */
   read: z.boolean().optional(),
+  /** The key of the press that said it, so the page that sent it knows it again. */
+  key: z.string().max(80).optional(),
+  /** The pictures and files that went with it, each asked for by its id (`/api/talk/file/:id`). */
+  files: z
+    .array(z.strictObject({ id: z.string(), name: z.string(), picture: z.boolean() }))
+    .optional(),
 })
 export type ChatRow = z.infer<typeof ChatRowSchema>
 

@@ -11,6 +11,7 @@ import {
   type ConnectWhere,
   Copies,
   chatBefore,
+  chatRows,
   connectWhere,
   type Device,
   drawingDoor,
@@ -18,7 +19,10 @@ import {
   type Host,
   nameDevice,
   type OrchestratorStanding,
+  PARTS_EVERY_MS,
+  PARTS_OF,
   type PairingAsk,
+  Parts,
   type Places,
   type Projector,
   projector,
@@ -40,6 +44,7 @@ import {
   type WebServer,
   type WindowDoor,
   webServer,
+  withCalls,
   withoutCredentials,
 } from '@tade/web'
 import { keptHere, lastUpdates } from '@tade/workbench/programs'
@@ -65,6 +70,7 @@ import { CheckRecords } from './web-checks.ts'
 import { connectingFor } from './web-connect.ts'
 import type { AwayDeps } from './web-deps.ts'
 import { diskFrom } from './web-disk.ts'
+import { pictureSaid } from './web-files.ts'
 import { builtFrom, turnTo } from './web-follow.ts'
 import { halvesFor } from './web-halves.ts'
 import { knownHere, Lanes } from './web-lanes.ts'
@@ -142,6 +148,9 @@ export class Away implements Subject {
   private beatAt = 0
   private readonly caughtUp = new Map<string, number>()
   private devices: readonly Device[] = []
+  /** What was last sent of the newest lines between beats, and when the next are due. */
+  private readonly parts = new Parts()
+  private partsDue: ReturnType<typeof setTimeout> | null = null
   /** The device waiting to be let in, and how to answer it. */
   private asking: {
     ask: PairingAsk
@@ -340,6 +349,8 @@ export class Away implements Subject {
       }),
       answers: this.answers(),
       earlier: this.earlierHalf(),
+      saidPicture: (id) =>
+        this.talking() ? pictureSaid(this.wire.state.transcript, id) : Promise.resolve(null),
       present: (device, at) => this.presences.seen(device, at),
       ...(this.deps.machines && {
         seen: (device, word, at, host, name) => this.seen(device, word, at, host, name),
@@ -494,6 +505,9 @@ export class Away implements Subject {
     this.tickets.clear()
     this.asking?.answer({ let: false, why: 'nobody answered' })
     this.asking = null
+    if (this.partsDue !== null) clearTimeout(this.partsDue)
+    this.partsDue = null
+    this.parts.clear()
     if (server === null) return
     await server.close()
     await this.log({ type: 'web_enabled', detail: { enabled: false } })
@@ -583,6 +597,30 @@ export class Away implements Subject {
       held.beat(this.inputFor(OWN), now)
     }
     return held.snapshot()
+  }
+
+  /**
+   * The conversation just moved: what is new of it goes to the pages that asked
+   * (`parts.ts`), gathered for `PARTS_EVERY_MS` so a reply of a thousand pieces
+   * is five frames a second. **One timer, only while words arrive**: with
+   * nobody asking this is one look at the streams.
+   */
+  talkMoved(): void {
+    if (this.partsDue !== null || this.server === null) return
+    if (!this.streams.partial) {
+      this.parts.clear()
+      return
+    }
+    this.partsDue = setTimeout(() => {
+      this.partsDue = null
+      if (this.server === null || !this.streams.partial) return
+      const talk = this.talkNow()
+      if (talk === null) return
+      const lines = talk.lines.slice(-PARTS_OF)
+      const rows = withCalls(chatRows(lines, talk.known), { ...talk, lines })
+      this.streams.part(this.parts.of(rows), this.wire.now())
+    }, PARTS_EVERY_MS)
+    this.partsDue.unref()
   }
 
   /**

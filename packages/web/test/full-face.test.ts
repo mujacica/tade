@@ -195,8 +195,9 @@ describe('what the page asks of the drawing', () => {
     // which is how the full view missed `restart` and `reload` until 30 Nov 2026.
     const heard = ['window', 'epoch', 'restart', 'reload', 'notice', 'revoked', 'too_many']
     // The projection's and the overview's alone: `outbox` reaches every stream
-    // of a device and is the overview's to collect.
-    const notForIt = ['snapshot', 'delta', 'resync', 'machine', 'outbox']
+    // of a device and is the overview's to collect, and `part` is the Desk's,
+    // which asks for it.
+    const notForIt = ['snapshot', 'delta', 'resync', 'machine', 'outbox', 'part']
     expect([...STREAM_EVENTS].sort()).toEqual([...heard, ...notForIt].sort())
     const listened = [...page.matchAll(/addEventListener\('([a-z_]+)'/g)].map((one) => one[1])
     expect(heard.filter((event) => !listened.includes(event))).toEqual([])

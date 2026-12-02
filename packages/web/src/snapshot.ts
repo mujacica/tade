@@ -1,5 +1,6 @@
 import type { PlanStanding, Spend } from '@tade/core'
 import { projectRev, taskRev } from './acting.ts'
+import { chatWords } from './chat-words.ts'
 import { commandShown } from './command.ts'
 import { type CallWaiting, callFor } from './conversation.ts'
 import { deskRow } from './desk.ts'
@@ -309,7 +310,8 @@ export function noteRows(notes: readonly NoteIn[], budget: Budget): NoteRow[] {
  * Three things happen here and nowhere else, and each is the reason this is a
  * function rather than a `map` in `snapshotOf`:
  *
- * 1. **Every line is run through `withoutPaths`, a person's own included.**
+ * 1. **Every line's words are cleaned (`chatWords`), a person's own included**:
+ *    keys first, and then through `withoutPaths`.
  *    This is the one collection whose text is not held to the authored rule,
  *    and the reason is what a conversation *is*: a model quotes what its tools
  *    answered — `tade status`'s own JSON, a file it read, an error with a path
@@ -335,22 +337,35 @@ export function noteRows(notes: readonly NoteIn[], budget: Budget): NoteRow[] {
  *    length is a table with no end and a code block that never closes, and a
  *    line saying there was more is no use to somebody who wanted to read it.
  */
-export function chatRows(lines: readonly ChatIn[]): ChatRow[] {
+export function chatRows(lines: readonly ChatIn[], known: readonly string[] = []): ChatRow[] {
   return lines.map((line) => ({
     id: line.id,
     at: ISO(line.at),
     kind: line.kind,
     from: SOME(line.from),
-    text: line.text === '' ? null : { words: withoutPaths(line.text), more: false },
+    text: wordsOut(chatWords(line.text, known, line.streaming)),
     tool: SOME(line.tool),
     outcome: line.outcome === '' ? null : line.outcome,
     call: null,
     streaming: line.streaming,
-    ask: line.ask === undefined || line.ask === '' ? null : withoutPaths(line.ask),
+    ask: line.ask === undefined || line.ask === '' ? null : chatWords(line.ask, known),
     ...(line.there === undefined || line.there === '' ? {} : { there: line.there }),
     ...(line.read === true ? { read: true } : {}),
+    ...(line.key === undefined ? {} : { key: line.key }),
+    ...(line.files === undefined || line.files.length === 0
+      ? {}
+      : {
+          files: line.files.map((one) => ({
+            id: one.id,
+            name: withoutPaths(one.name),
+            picture: one.picture,
+          })),
+        }),
   }))
 }
+
+/** The words of a line, or none: nothing said, and nothing finished yet, are one answer. */
+const wordsOut = (words: string) => (words === '' ? null : { words, more: false })
 
 /**
  * The lines said before `before`, as `GET /api/chat` answers them: the newest
@@ -363,9 +378,10 @@ export function chatRows(lines: readonly ChatIn[]): ChatRow[] {
  */
 export function chatBefore(talk: TalkIn | null, before: string, budget: Budget = BUDGET): ChatPage {
   if (talk === null) return { v: PROTOCOL_VERSION, rows: [], earlier: false, why: 'off' }
-  const older = chatRows(talk.lines.filter((line) => line.id < before)).sort((a, b) =>
-    byText(a.id, b.id),
-  )
+  const older = chatRows(
+    talk.lines.filter((line) => line.id < before),
+    talk.known,
+  ).sort((a, b) => byText(a.id, b.id))
   const rows = older.slice(-budget.chat)
   return {
     v: PROTOCOL_VERSION,
@@ -621,7 +637,7 @@ export function snapshotOf(
   // from the bottom: what a phone opening the screen needs is the exchange
   // that just happened. The cursor pages *backwards* through what is left, so
   // `after` names the oldest line this page carried.
-  const allChat = input.talk === null ? [] : chatRows(input.talk.lines)
+  const allChat = input.talk === null ? [] : chatRows(input.talk.lines, input.talk.known)
   const chatPage = pageOf(
     [...allChat].reverse(),
     budget.chat,

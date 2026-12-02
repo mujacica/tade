@@ -111,6 +111,8 @@ export interface OrchestratorDeps {
   machines?: () => Machines | undefined
   /** The person's other machines as this one has seen them, both ways (`machines-seen.ts`). */
   seen?: () => readonly MachineSeen[]
+  /** The conversation just moved: what a page drawing it as it is written is told by. */
+  moved?: () => void
   /** "Nobody is here", said above Tade's own words on a turn it starts (`nobodyHere`), or null. */
   nobodyHere?: () => string | null
 }
@@ -144,6 +146,8 @@ export class Orchestrator implements Subject {
    * message it came with, not to whatever is started next.
    */
   private answering: readonly string[] = []
+  /** Those came with a device's words, whose turn ends at an `idle` rather than an answer. */
+  private answeringDevice = false
   /** This turn is being read out loud as it streams. */
   private speakingTurn = false
   /** Tasks being looked back at right now, so two polls cannot double up. */
@@ -254,6 +258,11 @@ export class Orchestrator implements Subject {
     this.keeping.attached(thinker)
     this.unheard =
       thinker.onEvent?.((event) => {
+        // Answered: what came with a device's words goes to no agent started after.
+        if (event.type === 'idle' && this.answeringDevice) {
+          this.answering = []
+          this.answeringDevice = false
+        }
         // Said as it streams. The whole message follows its pieces, and only
         // closes them off: said again, every answer was heard twice at once.
         if (this.speakingTurn && event.type === 'delta' && event.text) {
@@ -269,6 +278,7 @@ export class Orchestrator implements Subject {
             ),
           ),
         )
+        this.deps.moved?.()
         this.wire.draw()
       }) ?? null
   }
@@ -567,7 +577,7 @@ export class Orchestrator implements Subject {
    *   *the person's* conversation, and a question from a phone must not
    *   consume it — the next thing they say still carries it.
    */
-  async askRemote(text: string, arm: Arm): Promise<void> {
+  async askRemote(text: string, arm: Arm, files: readonly string[] = []): Promise<void> {
     const thinker = this.thinker
     const askFrom = thinker?.askFrom
     const cannot = cannotTalk(thinker, arm)
@@ -580,7 +590,21 @@ export class Orchestrator implements Subject {
       withTranscript(this.wire.state, thinking(this.wire.state.transcript, this.wire.now())),
     )
     this.wire.draw()
-    await askFrom.call(thinker, text, arm)
+    // For an agent this turn starts, as files attached at the keyboard are. Only
+    // where the turn is about to run: words waiting behind another turn would
+    // have their files handed to that one's agents.
+    if (files.length > 0 && !this.busy()) {
+      this.answering = files
+      this.answeringDevice = true
+    }
+    const images = files.flatMap((path) => readImage(path) ?? [])
+    // A file the model cannot be handed as a picture is named by its path, which
+    // it reads with its own tools.
+    const named = files.filter((path) => !images.some((one) => one.path === path))
+    const words = [text, ...named.map((path) => `[file: ${path}]`)].join(
+      named.length > 0 ? '\n\n' : '',
+    )
+    await askFrom.call(thinker, words, arm, images)
   }
 
   /**
@@ -593,13 +617,18 @@ export class Orchestrator implements Subject {
    * something they typed is the `said` confusion in the one place somebody
    * actually reads the words.
    */
-  remoteSaid(text: string, device: string): void {
+  remoteSaid(
+    text: string,
+    device: string,
+    sent: { key?: string; images?: readonly string[] } = {},
+  ): void {
     this.wire.put(
       withTranscript(
         { ...this.wire.state, bottom: ORCHESTRATOR_TAB },
-        deviceSaid(this.wire.state.transcript, text, this.wire.now(), device),
+        deviceSaid(this.wire.state.transcript, text, this.wire.now(), device, sent),
       ),
     )
+    this.deps.moved?.()
     this.wire.draw()
   }
 
@@ -620,6 +649,7 @@ export class Orchestrator implements Subject {
     this.sending = this.wire.state.attached
     const attached = [...this.wire.state.attached]
     this.answering = attached
+    this.answeringDevice = false
     this.wire.put(
       withTranscript(
         { ...this.wire.state, attached: [] },

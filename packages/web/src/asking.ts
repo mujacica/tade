@@ -50,6 +50,17 @@ export interface AskCall {
    * owner's turn reads it: see `Arm` in `@tade/core`'s `origin.ts`.
    */
   typed?: true
+  /** The key of the press, which the line it makes carries back (`ChatRow.key`). */
+  key?: string
+  /** The files handed over for it (`keep`), by the id each was given. */
+  files?: readonly string[]
+}
+
+/** A picture or a file a device hands over for the message it is about to send. */
+export interface HandedFile {
+  /** What it is called on the device. Its words, never a path here. */
+  name: string
+  bytes: Buffer
 }
 
 /**
@@ -95,7 +106,21 @@ export interface WebAsking {
    */
   ask(call: AskCall, from: From, here: boolean): Promise<Outcome>
   stop(call: StopCall, from: From): Promise<Outcome>
+  /**
+   * Keep a file for the message that will name it, and answer its id. The same
+   * file twice is the same id, so one sent again after a lost signal is kept
+   * once. Throws `TooMuch` where there is no more room for what devices hand over.
+   * Absent, the route is the `404` of a path nobody wired.
+   */
+  keep?(file: HandedFile, from: From): Promise<string>
 }
+
+/** How many files one message may carry, and how large one may be. */
+export const FILES_BOUND = 10
+export const FILE_BYTES = 10 * 1024 * 1024
+
+/** A kept file's id: the first of a digest, so it is only ever compared. */
+export const FILE_ID = /^[0-9a-f]{24}$/
 
 /**
  * The facts the conversation's own revision is made of: one field per thing a

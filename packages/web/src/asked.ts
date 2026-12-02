@@ -2,7 +2,7 @@ import { z } from 'zod'
 import type { Did } from './acted.ts'
 import { type From, Moved, NotOffered, NotThere, type Outcome, TooMuch } from './acting.ts'
 import { type Admitted, REVISIONS_BEHIND, type Standing } from './acts.ts'
-import { ASK_BOUND, type WebAsking } from './asking.ts'
+import { ASK_BOUND, FILE_ID, FILES_BOUND, type WebAsking } from './asking.ts'
 import { type Refusal, refuse } from './errors.ts'
 import type { Claimed, Receipts } from './receipts.ts'
 import { thisMachine, trusted } from './surface.ts'
@@ -57,6 +57,8 @@ const AskBody = z.strictObject({
     .refine((text) => text.trim() !== '', { message: 'say something' }),
   /** Typed at the sending machine's keyboard (`AskCall.typed`). */
   typed: z.literal(true).optional(),
+  /** The files handed over for it, by the id each was given (`handed.ts`). */
+  files: z.array(z.string().regex(FILE_ID)).min(1).max(FILES_BOUND).optional(),
 })
 
 /** Stopping the turn in flight. No words, so nothing to bound. */
@@ -99,7 +101,10 @@ export function readAsk(body: unknown): ReadingAsk {
       // The words **are** the payload, so the same message twice is one act
       // and two different messages are two. Nothing is hashed here; the digest
       // `receipts.ts` keeps is over this.
-      payload: `said=${call.said}`,
+      payload:
+        call.files === undefined
+          ? `said=${call.said}`
+          : `files=${call.files.join(',')}\nsaid=${call.said}`,
       // Tade's own word for what was asked for, and **never the message
       // itself**: this is what goes in the journal line and in the receipt,
       // and what somebody typed on a phone is not a record Tade writes about
@@ -107,7 +112,13 @@ export function readAsk(body: unknown): ReadingAsk {
       said: `said ${call.said.length} characters to Tade`,
       run: (asking, from, here) =>
         asking.ask(
-          { was: call.was, said: call.said, ...(call.typed ? { typed: true as const } : {}) },
+          {
+            was: call.was,
+            said: call.said,
+            key: call.key,
+            ...(call.typed ? { typed: true as const } : {}),
+            ...(call.files === undefined ? {} : { files: call.files }),
+          },
           from,
           here,
         ),

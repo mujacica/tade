@@ -38,6 +38,7 @@ import type { Transcript } from '../../src/transcript.ts'
 import type { Wiring } from '../../src/wire/context.ts'
 import { Earlier } from '../../src/wire/earlier.ts'
 import { Away } from '../../src/wire/web.ts'
+import type { Sent } from '../../src/wire/web-asking.ts'
 import { type FactoryHeld, nothingHandedOver } from '../../src/wire/web-beat.ts'
 import type { AwayDeps } from '../../src/wire/web-deps.ts'
 import { capabilities } from './away-capabilities.ts'
@@ -111,6 +112,8 @@ export interface Machine {
   news: string[]
   /** The conversation the window holds now: what Tade itself said in it, among the rest. */
   transcript(): Transcript
+  /** The conversation moved, as the orchestrator's subject says it did (`talkMoved`). */
+  moved(next: Transcript): void
   /** Add a task to the faked world, so the projection has a row for it. */
   watch(task: string): void
   /** An agent is running on this task, as the world and the harness say. */
@@ -169,6 +172,10 @@ export interface Machine {
   said: { text: string; device: string }[]
   /** The arms every remote turn was handed, so a test can read what it narrowed to. */
   armed: Arm[]
+  /** The files each remote turn was handed, by path. */
+  handed: string[][]
+  /** What each device's line was written down with: its key and its files. */
+  sentWith: Sent[]
   /** What was kept as the person's own words (`theirSaid`). */
   theirs: string[]
 }
@@ -430,6 +437,8 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
 
   const said: { text: string; device: string }[] = []
   const armed: Arm[] = []
+  const handed: string[][] = []
+  const sentWith: Sent[] = []
   const theirs: string[] = []
   const earlier = new Earlier(wire)
   const away = new Away(wire, {
@@ -443,12 +452,16 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
         over.busy === true ? { how: 'remote', device: DEVICE, projects: null, may: [] } : LOCAL,
       busy: () => over.busy === true,
       whose: () => over.whose ?? '',
-      askRemote: async (text: string, arm: Arm) => {
+      askRemote: async (text: string, arm: Arm, files: readonly string[] = []) => {
         armed.push(arm)
+        handed.push([...files])
         await over.ask?.(text, arm)
       },
       stopTurn: over.stop ?? (() => Promise.resolve(true)),
-      remoteSaid: (text: string, device: string) => said.push({ text, device }),
+      remoteSaid: (text: string, device: string, sent: Sent = {}) => {
+        said.push({ text, device })
+        sentWith.push(sent)
+      },
       theirSaid: (text: string) => theirs.push(text),
     },
     factory: over.factory ?? (() => nothingHandedOver()),
@@ -491,9 +504,15 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
     port,
     news,
     transcript: () => state.transcript,
+    moved: (next) => {
+      state = { ...state, transcript: next }
+      away.talkMoved()
+    },
     said,
     theirs,
     armed,
+    handed,
+    sentWith,
     decided,
     told,
     watch: (task) => void watched.push(task),

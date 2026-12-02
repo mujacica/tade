@@ -83,6 +83,24 @@ describe('the gate around a turn of its own', () => {
     expect(one.arm).toEqual(LOCAL)
   })
 
+  it('sends the pictures that came with a device’s words, at once and after a turn before them', async () => {
+    const adapter = harness()
+    const one = await start(adapter)
+    const sent: unknown[] = []
+    const send = adapter.prompt.bind(adapter)
+    adapter.prompt = (run, message, images, opts) => {
+      sent.push(images)
+      return send(run, message, images, opts)
+    }
+    const phone = { how: 'owner', device: 'phone', theirs: true } as const
+    const first = { data: 'YQ==', mimeType: 'image/png' }
+    const second = { data: 'Yg==', mimeType: 'image/png' }
+    await one.askFrom('what is this?', phone, [first])
+    await one.askFrom('and this?', phone, [second])
+    adapter.emit(ORCHESTRATOR_RUN, { type: 'idle' })
+    await vi.waitFor(() => expect(sent).toEqual([[first], [second]]))
+  })
+
   it('sends a device’s words that waited behind a prompt that could not be sent, without waiting for an idle', async () => {
     const adapter = harness()
     const one = await start(adapter)

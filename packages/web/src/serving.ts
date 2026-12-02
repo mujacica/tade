@@ -14,6 +14,7 @@ import type { WebDocument } from './document.ts'
 import type { DrawingDoor } from './drawn.ts'
 import type { WebDuties } from './duties.ts'
 import type { WebEarlier } from './earlier.ts'
+import type { WebSaidPicture } from './handed.ts'
 import type { WebHooks } from './hooked.ts'
 import type { WebInventoryTold } from './inventory-told.ts'
 import type { WebMachine } from './machine.ts'
@@ -338,6 +339,8 @@ export interface ServerOptions {
    * (`answered.ts`). Absent, the answer route says the record could not be read.
    */
   answers?: WebAnswers
+  /** A picture said in the conversation, by the id its row carries (`handed.ts`). Absent, there is none. */
+  saidPicture?: WebSaidPicture
   /**
    * The conversation with Tade read further back than a page holds
    * (`earlier.ts`). Absent, it is paged through what the window holds.

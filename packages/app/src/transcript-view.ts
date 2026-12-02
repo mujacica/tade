@@ -9,7 +9,7 @@ import { type Linker, linkedRow } from './links.ts'
 import { spinner } from './model.ts'
 import { fileName } from './paths.ts'
 import type { Skin } from './skin.ts'
-import { type Entry, type Transcript, toolName } from './transcript.ts'
+import { type Entry, KEPT_AS, type Transcript, toolName } from './transcript.ts'
 import { fit, type Pointer, Row } from './ui.ts'
 import { markdownLines } from './viewer.ts'
 
@@ -171,7 +171,7 @@ function entryLines(entry: Entry, width: number, skin: Skin, now: number): Drawn
         out.push({ text: `  ${skin.hint(`from ${printable(entry.from)}, not from you`)}` })
       }
       for (const image of entry.images) {
-        out.push({ text: `  ${skin.hint(`▣ ${printable(fileName(image))}`)}` })
+        out.push({ text: `  ${skin.hint(`▣ ${printable(fileName(image).replace(KEPT_AS, ''))}`)}` })
       }
       return out
     }

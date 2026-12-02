@@ -33,7 +33,12 @@ export const IMAGE_MAX_BYTES = 20 * 1024 * 1024
 export { asPaste, pastedText as pasted } from './input.ts'
 
 export function isImagePath(path: string): boolean {
-  return TYPES[extname(path).toLowerCase()] !== undefined
+  return imageType(path) !== null
+}
+
+/** What kind of picture a path names, by its extension, or null for anything else. */
+export function imageType(path: string): string | null {
+  return TYPES[extname(path).toLowerCase()] ?? null
 }
 
 /**

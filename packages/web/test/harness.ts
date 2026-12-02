@@ -238,6 +238,8 @@ export async function start(
       | 'carrying'
       | 'answers'
       | 'earlier'
+      | 'asking'
+      | 'saidPicture'
     >
     /** The window's half of the doorbells, for a test of a webhook delivery. */
     hooks?: ServerOptions['hooks']

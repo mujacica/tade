@@ -4,6 +4,7 @@ import {
   chatRev,
   type Device,
   type From,
+  type HandedFile,
   Moved,
   NotOffered,
   NotThere,
@@ -127,11 +128,11 @@ export interface Talking {
   /** Whose turn is in flight, as `byOf` writes it. Empty for none. */
   whose(): string
   /** Hand a device's words over under an arm. Throws with what to say. */
-  askRemote(said: string, arm: Arm): Promise<void>
+  askRemote(said: string, arm: Arm, files?: readonly string[]): Promise<void>
   /** Stop the turn in flight. False where the harness cannot. */
   stopTurn(): Promise<boolean>
   /** A device's words, in the conversation, marked as theirs. */
-  remoteSaid(text: string, device: string): void
+  remoteSaid(text: string, device: string, sent?: Sent): void
   /**
    * The person's own words from their own phone: a `said` line, as what they
    * type here is. Never called for a machine link's words it did not say were typed.
@@ -154,11 +155,17 @@ export function talkingThrough(held: () => Talking): Talking {
     arm: () => held().arm(),
     busy: () => held().busy(),
     whose: () => held().whose(),
-    askRemote: (said, arm) => held().askRemote(said, arm),
+    askRemote: (said, arm, files) => held().askRemote(said, arm, files),
     stopTurn: () => held().stopTurn(),
-    remoteSaid: (text, device) => held().remoteSaid(text, device),
+    remoteSaid: (text, device, sent) => held().remoteSaid(text, device, sent),
     theirSaid: (text) => held().theirSaid(text),
   }
+}
+
+/** What went with a device's words: the key it was pressed with, and the files it came with. */
+export interface Sent {
+  key?: string
+  images?: readonly string[]
 }
 
 /** One device as the record has it now. */
@@ -279,14 +286,19 @@ export interface AskingDeps {
    * narrowed is `NotOffered`, an orchestrator that is not running is a throw
    * with its own words, and a turn that started is nothing at all.
    */
-  ask: (said: string, arm: Arm) => Promise<void>
+  ask: (said: string, arm: Arm, files: readonly string[]) => Promise<void>
   /**
    * Stop the turn in flight, if its harness can. `false` where it cannot,
    * which is a `not_offered` and not a silent nothing.
    */
   stop: () => Promise<boolean>
   /** Write the message down: the transcript line, marked as the device's. */
-  said: (text: string, device: string) => void
+  said: (text: string, device: string, sent: Sent) => void
+  /** What a device handed over (`web-files.ts`): kept, and its path by the id it was given. */
+  files?: {
+    keep(name: string, bytes: Buffer): Promise<string>
+    path(id: string): Promise<string | null>
+  }
   /**
    * Write the person's own words down as theirs: a `said` line, which is what
    * `namedBy` reads. Called only for an owner arm that is `theirs`.
@@ -321,18 +333,37 @@ export function webAsking(deps: AskingDeps): WebAsking {
       // flight to be over and are a turn of their own (`askFrom`), never
       // steered into it, so the revision a message was typed against assumes
       // nothing a message needs.
+      // Every file it names has to be here still, before anything is written:
+      // a message sent without the picture it is about is a different message.
+      const files: string[] = []
+      for (const id of call.files ?? []) {
+        const path = (await deps.files?.path(id)) ?? null
+        if (path === null) throw new NotThere('a file that came with it is not here')
+        files.push(path)
+      }
       // Written down *before* the words are handed over, so a line nobody can
       // see is not the first thing a person reads about a turn Tade is already
       // on. It is the device's line and never the person's: `deviceSaid` is a
       // different function from `youSaid` for exactly that reason.
-      deps.said(call.said, from.how === 'remote' ? from.device : '')
+      deps.said(call.said, from.how === 'remote' ? from.device : '', {
+        ...(call.key === undefined ? {} : { key: call.key }),
+        images: files,
+      })
       // **The person's own device is them**, so what they typed is a `said`
       // line, written before the turn so a setting it names is named by the
       // time a tool asks. A machine link's words are only where it said so.
       if (arm.how === 'owner' && arm.theirs === true) deps.theirs(call.said)
-      await deps.ask(call.said, arm)
+      await deps.ask(call.said, arm, files)
       const after = deps.seen()
       return { did: true, rev: chatRev({ busy: after.busy }), said: 'Tade is answering' }
+    },
+
+    async keep(file: HandedFile, from: From): Promise<string> {
+      // The device is asked of the list as it is for words: one signed out a
+      // second ago leaves nothing here.
+      pairedNow(deps, from)
+      if (deps.files === undefined) throw new NotThere('nothing here keeps a file')
+      return deps.files.keep(file.name, file.bytes)
     },
 
     async stop(call: StopCall, from: From): Promise<Outcome> {

@@ -15,6 +15,7 @@ import { type ActingDeps, webActing } from './web-acting.ts'
 import { agentActing } from './web-agent.ts'
 import { type Talking, webAsking } from './web-asking.ts'
 import { steeringFor } from './web-beat.ts'
+import { keptFiles } from './web-files.ts'
 import { type Lifecycle, lifecycleActing, projectSeen } from './web-lifecycle.ts'
 import { queueActing } from './web-queue.ts'
 
@@ -95,9 +96,10 @@ export function halvesFor(surface: Surface, deps: Halving): Partial<ServerOption
             // restart.
             devices: () => deps.devices(),
             seen: () => deps.conversation(),
-            ask: (said, arm) => deps.talk.askRemote(said, arm),
+            ask: (said, arm, files) => deps.talk.askRemote(said, arm, files),
             stop: () => deps.talk.stopTurn(),
-            said: (text, device) => deps.talk.remoteSaid(text, device),
+            said: (text, device, sent) => deps.talk.remoteSaid(text, device, sent),
+            files: keptFiles(deps.home),
             theirs: (text) => deps.talk.theirSaid(text),
             now: () => deps.now(),
           }),

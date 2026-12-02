@@ -1,4 +1,5 @@
 import { type CopyFrame, copyFrame } from './copies.ts'
+import type { Part } from './parts.ts'
 import type { Delta, Snapshot } from './protocol.ts'
 import type { Told } from './serving.ts'
 import {
@@ -97,6 +98,8 @@ export interface OpenRequest {
    * it — and everything else a stream is told.
    */
   windowOnly?: boolean
+  /** Whether the page asked to be sent what is being written between beats (`parts.ts`). */
+  parts?: boolean
   /**
    * The revision this device's projection has reached.
    *
@@ -237,6 +240,7 @@ export class Streams {
       copies: req.copies ?? (() => []),
       held: req.held ?? null,
       projection: req.windowOnly !== true,
+      parts: req.parts === true && req.windowOnly !== true,
     })
     this.peers.push(held)
     held.send(STREAM_OPENING, req.now)
@@ -316,6 +320,22 @@ export class Streams {
       if (peer.device !== device || !peer.projection) continue
       peer.send(text, now)
     }
+  }
+
+  /** Whether any page asked to be sent what is being written between beats. */
+  get partial(): boolean {
+    return this.peers.some((peer) => peer.parts)
+  }
+
+  /**
+   * Part of something being written, to every page that asked. No cursor and no
+   * ring: the next delta carries what this is part of whole, so a page that
+   * lost one, or is behind, is owed nothing for it.
+   */
+  part(parts: readonly Part[], now: number): void {
+    if (this.stopping || parts.length === 0) return
+    const frame = sseFrame({ event: 'part', data: parts })
+    for (const peer of this.peers) if (peer.parts) peer.spare(frame, now)
   }
 
   /**
@@ -491,6 +511,8 @@ interface Whole {
   held: ReadonlyMap<string, Cursor> | null
   /** Whether it is sent the projection at all, which the full view's stream is not. */
   projection: boolean
+  /** Whether it is sent what is being written between beats. */
+  parts: boolean
 }
 
 class Held implements Peer {
@@ -509,6 +531,8 @@ class Held implements Peer {
   private readonly whole: Whole
   /** Whether it is sent the projection's frames, which the full view's stream is not. */
   readonly projection: boolean
+  /** Whether it is sent what is being written between beats (`parts.ts`). */
+  readonly parts: boolean
 
   constructor(device: string, until: number, sink: Sink, now: number, whole: Whole) {
     this.device = device
@@ -517,6 +541,7 @@ class Held implements Peer {
     this.wroteAt = now
     this.whole = whole
     this.projection = whole.projection
+    this.parts = whole.parts
   }
 
   /**
@@ -556,6 +581,11 @@ class Held implements Peer {
    */
   sendWhole(text: string, now: number): void {
     this.hand(text, now, true)
+  }
+
+  /** Write it only while this peer is keeping up: a part is never worth being behind for. */
+  spare(text: string, now: number): void {
+    if (this.slowSince === null && !this.owed) this.hand(text, now, false)
   }
 
   private hand(text: string, now: number, whole: boolean): void {

@@ -431,7 +431,7 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
             // anything outside the window asks about one. All four are the
             // orchestrator's own, so there is no second answer to *whose turn
             // is this* anywhere.
-            askFrom: (text, arm) => started.askFrom(text, arm),
+            askFrom: (text, arm, images) => started.askFrom(text, arm, images),
             arm: () => started.arm,
             busy: () => started.busy,
             unarmed: () => started.unarmed,

@@ -845,6 +845,8 @@ export class Orchestrator {
    * 3. **a local arm asked for** — the one caller is the away view's own door,
    *    and the local path is `ask`.
    *
+   * The pictures that came with the words go with them, as at the keyboard.
+   *
    * Nothing waits for the answer. The reply streams through `onEvent` like any
    * other turn, and the lease is let go on `idle`.
    *
@@ -859,7 +861,7 @@ export class Orchestrator {
    * for minutes is one it gives up on — and its line is in the transcript
    * already.
    */
-  async askFrom(text: string, arm: Arm): Promise<void> {
+  async askFrom(text: string, arm: Arm, images: readonly WorkerImage[] = []): Promise<void> {
     if (this.gone) throw new Error(`The orchestrator is not running: ${this.gone}`)
     if (this.unarmable && arm.how === 'remote') {
       throw new Error(
@@ -867,17 +869,17 @@ export class Orchestrator {
       )
     }
     if (arm.how === 'local') throw new Error('a turn asked for from away is never a local arm')
-    if (this.inFlight || this.waiting) return this.queued(text, arm)
+    if (this.inFlight || this.waiting) return this.queued(text, arm, images)
     try {
       await this.opened(false)
     } catch (err) {
       if (!(err instanceof TurnHeld)) throw err
-      return this.queued(text, arm)
+      return this.queued(text, arm, images)
     }
     // Something here started while the turn was being readied.
-    if (this.inFlight) return this.queued(text, arm)
+    if (this.inFlight) return this.queued(text, arm, images)
     try {
-      await this.sendFrom(text, arm)
+      await this.sendFrom(text, arm, images)
     } catch (err) {
       // The turn readied above never started, so no `idle` will close it: the
       // gate's lease is let go here, or it stays held on every machine until
@@ -895,11 +897,11 @@ export class Orchestrator {
   }
 
   /** A device's words put behind the ones already waiting (`waiting`). */
-  private queued(text: string, arm: Arm): void {
+  private queued(text: string, arm: Arm, images: readonly WorkerImage[]): void {
     const ahead = this.waiting
     const going = (async () => {
       if (ahead) await Promise.allSettled([ahead])
-      await this.behind(text, arm)
+      await this.behind(text, arm, images)
     })()
     this.waiting = going
     void going.finally(() => {
@@ -914,7 +916,7 @@ export class Orchestrator {
    * send that fails is said where the conversation is drawn, and the turn it
    * never started is closed.
    */
-  private async behind(text: string, arm: Arm): Promise<void> {
+  private async behind(text: string, arm: Arm, images: readonly WorkerImage[]): Promise<void> {
     let opened = false
     try {
       for (;;) {
@@ -927,7 +929,7 @@ export class Orchestrator {
       }
       opened = true
       if (this.gone) throw new Error(`The orchestrator is not running: ${this.gone}`)
-      await this.sendFrom(text, arm)
+      await this.sendFrom(text, arm, images)
     } catch (err) {
       if (opened && !this.working) this.closed()
       const reason = `what ${byOf(whoOf(arm))} said waited for the turn before it and could not be sent: ${err instanceof Error ? err.message : String(err)}`
@@ -937,7 +939,7 @@ export class Orchestrator {
   }
 
   /** A device's words into a turn of their own, under their arm. */
-  private async sendFrom(text: string, arm: Arm): Promise<void> {
+  private async sendFrom(text: string, arm: Arm, images: readonly WorkerImage[]): Promise<void> {
     if (this.leased !== null || this.working) {
       throw new Error('Tade is still answering the last thing it was asked')
     }
@@ -950,6 +952,7 @@ export class Orchestrator {
       await this.adapter.prompt(
         ORCHESTRATOR_RUN,
         this.framing([cameFromAway(arm), '', wordsHeading(arm), text].join('\n')),
+        images,
       )
     } catch (error) {
       // It never started, so nothing is in flight and the host must not stay

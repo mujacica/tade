@@ -313,6 +313,15 @@ export const ROUTES: readonly Route[] = [
     needs: 'read',
     mutates: false,
   },
+  // A picture said with a message, to be drawn under it (`handed.ts`): by the id
+  // its row carries, looked up in the conversation and never part of a path.
+  {
+    method: 'GET',
+    path: '/api/talk/file/:id',
+    name: 'talk file',
+    needs: 'read',
+    mutates: false,
+  },
   { method: 'GET', path: '/api/devices', name: 'devices', needs: 'read', mutates: false },
   // **The scorecards, read while somebody has the page open** (`evaluationsFor`).
   // A `GET` that changes nothing.
@@ -438,11 +447,12 @@ export const ACTS: readonly Route[] = VERBS.map((verb) => ({
  * takes a name and dispatches on it: a name that is not in `SAYINGS` has no
  * path, and a path that has no route is a `404`.
  */
-export const ASKS: readonly Route[] = Object.keys(SAYINGS).map((name) => ({
+export const ASKS: readonly Route[] = [...Object.keys(SAYINGS), 'file'].map((name) => ({
   method: 'POST' as const,
   path: `/api/ask/${name}`,
   name: `ask ${name}`,
-  // Both are `ask`: stopping the turn you started is part of starting one.
+  // All are `ask`: stopping the turn you started is part of starting one, and a
+  // file handed over (`handed.ts`) is part of the message that will name it.
   needs: 'ask' as Scope,
   mutates: true,
   says: name,

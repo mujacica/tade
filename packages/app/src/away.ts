@@ -39,6 +39,7 @@ import type {
   QueueIn,
   QueueStateIn,
   RunIn,
+  SaidFileIn,
   SourceIn,
   TalkIn,
   TaskIn,
@@ -47,7 +48,7 @@ import { chatRev } from '@tade/web'
 import { checksIn } from './away-checks.ts'
 import { agentLaneOf, closedIn, type ProjectLine, projectAble } from './away-lifecycle.ts'
 import type { ActionsView, NoteShown } from './frame.ts'
-import type { Entry, Transcript } from './transcript.ts'
+import { type Entry, KEPT_AS, type Transcript } from './transcript.ts'
 
 // What the away view is handed, built out of what the window already holds.
 //
@@ -735,13 +736,12 @@ export function talkIn(from: {
   transcript: Transcript
   busy: boolean
   whose: string
-  /** The keys a call is cleaned of, asked for only where a line is a tool's. */
+  /** The keys every line is cleaned of, asked for only where there is a line. */
   known?: () => readonly string[]
   /** Where a path in a call's brief is shortened to: Tade's home and the home directory. */
   places?: { tade: string | null; home: string | null }
 }): TalkIn {
   const lines = chatLines(from.transcript)
-  const calls = lines.some((line) => line.call !== null)
   return {
     lines,
     // Built from the same two facts the window re-checks at the moment it
@@ -757,7 +757,7 @@ export function talkIn(from: {
     ...(from.places === undefined ? {} : { places: { work: null, ...from.places } }),
     // Raised per device by whoever knows that device's scopes. Never here.
     mine: false,
-    known: calls ? (from.known?.() ?? []) : [],
+    known: lines.length > 0 ? (from.known?.() ?? []) : [],
   }
 }
 
@@ -780,6 +780,7 @@ export function chatLines(transcript: Transcript): ChatIn[] {
     seen.set(entry.at, n + 1)
     out.push({
       ...chatLine(entry),
+      ...saidWith(entry, n),
       id: `${new Date(entry.at).toISOString()}#${n}`,
       at: entry.at,
       // Where it came from, when not said here as it happened: another
@@ -790,6 +791,43 @@ export function chatLines(transcript: Transcript): ChatIn[] {
     })
   }
   return out
+}
+
+/** The key a device's message was pressed with, and the pictures and files that went with it. */
+function saidWith(entry: Entry, n: number): Pick<ChatIn, 'key' | 'files'> {
+  if (entry.kind !== 'you') return {}
+  return {
+    ...(entry.key === undefined ? {} : { key: entry.key }),
+    ...(entry.images.length === 0
+      ? {}
+      : { files: entry.images.map((path, at) => fileIn(path, `${entry.at}-${n}-${at}`)) }),
+  }
+}
+
+/**
+ * One picture or file as a page is told of it: its own name, and an id that is
+ * only the line it was said on and its place there — so asking for one is
+ * looking it up in the conversation, and no path crosses either way.
+ */
+function fileIn(path: string, id: string): SaidFileIn {
+  const name = path.split('/').at(-1) ?? ''
+  return {
+    id,
+    name: name.replace(KEPT_AS, '') || 'a file',
+    picture: path.startsWith('/') && PICTURE.test(name),
+  }
+}
+
+/** What a page may draw: the kinds of picture a model takes (`images.ts`). */
+const PICTURE = /\.(png|jpe?g|gif|webp)$/i
+
+/** The file an id names, out of the conversation itself, or null for no such line or file. */
+export function saidFile(transcript: Transcript, id: string): string | null {
+  const asked = /^(\d{1,15})-(\d{1,6})-(\d{1,4})$/.exec(id)
+  if (asked === null) return null
+  const [at, n, which] = asked.slice(1).map(Number) as [number, number, number]
+  const entry = transcript.entries.filter((one) => one.at === at)[n]
+  return entry?.kind === 'you' ? (entry.images[which] ?? null) : null
 }
 
 /** One entry's own fields, without its id. */
@@ -846,7 +884,7 @@ function chatLine(entry: Entry): Omit<ChatIn, 'id' | 'at'> {
     case 'suggestion':
       return { ...plain, kind: 'suggestion', text: entry.text, ask: entry.ask }
     case 'tade':
-      return { ...plain, kind: 'tade', text: entry.text }
+      return { ...plain, kind: 'tade', text: entry.whole ?? entry.text }
   }
 }
 

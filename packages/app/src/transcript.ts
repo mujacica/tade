@@ -57,13 +57,30 @@ type EntryOf =
    * words, and it is also what the window needs in order to say why its own
    * tools were narrowed for a few seconds.
    */
-  | { kind: 'you'; text: string; images: string[]; at: number; from: string }
+  | {
+      kind: 'you'
+      text: string
+      images: string[]
+      at: number
+      from: string
+      /**
+       * The key of the press a device said it with (`@tade/web`'s `AskCall`),
+       * so the page that sent it knows its own message when it comes back.
+       */
+      key?: string
+    }
   /** Where Tade's own grammar sent it, and why: `start · checkout/refunds`. */
   | { kind: 'routed'; text: string; at: number }
   /** Words back: the orchestrator's (markdown), or a reply from Tade itself. */
   | { kind: 'said'; text: string; streaming: boolean; by: Speaker; at: number }
   /** Something Tade itself did or noticed: opened an agent, copied a path, a warning. */
-  | { kind: 'tade'; text: string; at: number }
+  | {
+      kind: 'tade'
+      text: string
+      at: number
+      /** The whole of what was told, where `text` is its first line: the away view's to unfold. */
+      whole?: string
+    }
   /** A tool it reached for, and how that went. */
   | {
       kind: 'tool'
@@ -138,6 +155,9 @@ export interface Transcript {
    */
   earlier: { cursor: string; asking: boolean } | null
 }
+
+/** What a file a device handed over is kept under, before its own name (`wire/web-files.ts`). */
+export const KEPT_AS = /^[0-9a-f]{24}-/
 
 /** Enough to scroll back through a morning; older entries fall off the top. */
 export const TRANSCRIPT_MAX = 300
@@ -257,7 +277,9 @@ export function withEarlier(
       } else if (words.trim() !== '') {
         const first = words.trim().split('\n')[0] ?? ''
         const told = first.length > 160 ? `${first.slice(0, 159)}…` : first
-        entries.push({ kind: 'tade', text: `told the orchestrator: ${told}`, at })
+        const whole = `told the orchestrator: ${words.trim()}`
+        const text = `told the orchestrator: ${told}`
+        entries.push({ kind: 'tade', text, at, ...(whole === text ? {} : { whole }) })
       }
     }
   }
@@ -562,16 +584,26 @@ export function youSaid(
  *
  * `byOf` writes the word, so the transcript, the journal and the projection
  * all name a device the same way — and none of them ever names it `you`.
+ *
+ * `sent` is the key it was pressed with and the files that went along.
  */
 export function deviceSaid(
   transcript: Transcript,
   text: string,
   at: number,
   device: string,
+  sent: { key?: string; images?: readonly string[] } = {},
 ): Transcript {
   return push(
     { ...transcript, stopped: false },
-    { kind: 'you', text, images: [], at, from: byOf({ how: 'remote', device }) },
+    {
+      kind: 'you',
+      text,
+      images: [...(sent.images ?? [])],
+      at,
+      from: byOf({ how: 'remote', device }),
+      ...(sent.key === undefined ? {} : { key: sent.key }),
+    },
   )
 }
 

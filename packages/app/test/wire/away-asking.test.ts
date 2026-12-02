@@ -7,7 +7,7 @@ import { AWAY_CONTROLS, awayPanel } from '../../src/panels/away/state.ts'
 import { PLAIN } from '../../src/skin.ts'
 import { deviceSaid, emptyTranscript, youSaid } from '../../src/transcript.ts'
 import { transcriptLines } from '../../src/transcript-view.ts'
-import { answeredHere, FROM_AWAY, LOG_IN_IS_HERE } from '../../src/wire/web-asking.ts'
+import { answeredHere, FROM_AWAY, LOG_IN_IS_HERE, webAsking } from '../../src/wire/web-asking.ts'
 import {
   ask,
   closeAll,
@@ -263,6 +263,71 @@ describe('a message the screen typed against a turn that has since started or en
     })
     expect(early.status).toBe(200)
     expect(ended.said).toEqual([{ text: 'and this', device: DEVICE }])
+  })
+})
+
+describe('a message that came with files', () => {
+  const hand = (port: number, name: string, text: string) =>
+    ask(port, 'file', { name, data: Buffer.from(text).toString('base64') })
+
+  it('is handed over with each one, and its line carries its key and their paths', async () => {
+    const one = await ready()
+    const shot = await hand(one.port, 'shot.png', 'a picture')
+    const notes = await hand(one.port, 'notes.txt', 'some words')
+    expect([shot.status, notes.status]).toEqual([200, 200])
+    const answer = await ask(one.port, 'ask', {
+      was: revOf(),
+      key: KEY,
+      rev: 0,
+      said: 'what are these?',
+      files: [shot.body.id, notes.body.id],
+    })
+    expect(answer.status).toBe(200)
+    expect(one.handed).toHaveLength(1)
+    const [picture, words] = one.handed[0] ?? []
+    expect(picture).toMatch(/[0-9a-f]{24}-shot\.png$/)
+    expect(words).toMatch(/[0-9a-f]{24}-notes\.txt$/)
+    expect(one.sentWith).toEqual([{ key: KEY, images: [picture, words] }])
+  })
+
+  it('is not sent at all where one of them is not here any more', async () => {
+    const one = await ready()
+    const answer = await ask(one.port, 'ask', {
+      was: revOf(),
+      key: KEY,
+      rev: 0,
+      said: 'what is this?',
+      files: ['f'.repeat(24)],
+    })
+    expect(answer.status).toBe(404)
+    expect(one.said).toEqual([])
+    expect(one.armed).toEqual([])
+  })
+
+  it('is refused for a device signed out since, with nothing kept', async () => {
+    const kept: string[] = []
+    const asking = webAsking({
+      talking: () => true,
+      devices: () => [],
+      seen: () => ({ busy: false }),
+      ask: async () => {},
+      stop: async () => true,
+      said: () => {},
+      theirs: () => {},
+      files: {
+        keep: async (name) => {
+          kept.push(name)
+          return 'x'
+        },
+        path: async () => null,
+      },
+      now: () => 0,
+    })
+    const file = { name: 'a.png', bytes: Buffer.from('a') }
+    await expect(asking.keep?.(file, { how: 'remote', device: DEVICE })).rejects.toThrow(
+      'not paired',
+    )
+    expect(kept).toEqual([])
   })
 })
 

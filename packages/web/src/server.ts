@@ -25,12 +25,14 @@ import {
   REFUSALS_BEFORE_SAYING,
   Window,
 } from './guard.ts'
+import { carryFile, pictureHere } from './handed.ts'
 import { headersFor } from './headers.ts'
 import { HookDoor } from './hooked.ts'
 import { keepingOf } from './installable.ts'
 import { listenAll, listenPublic } from './listeners.ts'
 import { carryOwned, OWNED_DOOR } from './owned.ts'
 import { carryPairing } from './paired.ts'
+import { wantsParts } from './parts.ts'
 import { Passkeys } from './passkeyed.ts'
 import { passkeyStanding } from './passkeys.ts'
 import { type Sink, Streams } from './peers.ts'
@@ -401,6 +403,13 @@ export function webServer(opts: ServerOptions): WebServer {
         return json(res, await menuHere(found.params, reachOf(device), menuStanding(), opts))
       case 'talk answer':
         return json(res, await answerHere(found.params, opts))
+      case 'talk file': {
+        const picture = await pictureHere(found.params.id ?? '', opts.saidPicture)
+        if (picture === null) return answer(res, refuse('no_such'))
+        res.writeHead(200, headersFor('api', picture.type))
+        res.end(picture.bytes)
+        return
+      }
       case 'evaluations':
         return json(res, opts.readingFor(reachOf(device)).evaluations())
       case 'devices':
@@ -508,6 +517,7 @@ export function webServer(opts: ServerOptions): WebServer {
       copies: (held) => reading.copies?.(held) ?? [],
       held: copiesHeldOf(req.url ?? '/'),
       windowOnly,
+      parts: wantsParts(req.url ?? '/'),
       rev: reading.rev,
       now: now(),
     })
@@ -577,6 +587,16 @@ export function webServer(opts: ServerOptions): WebServer {
   async function say(res: Res, says: string, device: Device, at: At): Promise<void> {
     const asking = opts.asking
     if (asking === undefined) return answer(res, refuse('no_such'))
+    if (says === 'file') {
+      const handed = await carryFile(at.req, {
+        asking,
+        ...standing(device, at, () => asking.unlocked()),
+      })
+      return carried(res, at, handed, ({ task: _task, ...detail }) => ({
+        type: 'web_asked',
+        detail,
+      }))
+    }
     await readReceipts()
     return door(
       res,
@@ -623,13 +643,17 @@ export function webServer(opts: ServerOptions): WebServer {
   ): Promise<void> {
     const got = await readBody(at.req)
     if (!got.read) return answer(res, got.refusal)
-    const answered = await carry(got.body)
+    carried(res, at, await carry(got.body), line)
+  }
+
+  /** What an act came to, written down and answered: `door`'s last half. */
+  function carried(res: Res, at: At, answered: Carried, line: (did: Did) => Told): void {
     if (answered.warning !== null) {
       tell({ type: 'warning', detail: { message: answered.warning, request: at.request } })
     }
     tell(line(answered.did))
-    if (answered.refusal !== null) return answer(res, answered.refusal)
-    return json(res, answered.body ?? {})
+    if (answered.refusal !== null) answer(res, answered.refusal)
+    else json(res, answered.body ?? {})
   }
 
   /** What one agent's menu may offer: whether acting is on now (no acting half is no act at all). */

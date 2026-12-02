@@ -145,6 +145,9 @@ const ENTRY: Rule<Entry> = {
     text: 'text',
     images: 'kept',
     from: 'kept',
+    key: 'kept',
+    // The whole of what Tade told it, for the away view: drawn by no face.
+    whole: 'gone',
     streaming: 'kept',
     by: 'kept',
     id: 'kept',

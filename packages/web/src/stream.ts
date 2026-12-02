@@ -98,6 +98,9 @@ export const STREAM_EVENTS = [
   // stream: the page reloads when it is not the one its drawing came from
   // (`drawn.ts`'s `tade-epoch`), and never for a connection that only blinked.
   'epoch',
+  // Part of something being written — the conversation with Tade today — sent
+  // between beats to a page that asked (`parts.ts`). Moves no revision.
+  'part',
 ] as const
 export type StreamEvent = (typeof STREAM_EVENTS)[number]
 

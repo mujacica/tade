@@ -84,7 +84,7 @@ export interface Thinker {
    * real orchestrator: a window given such a thinker serves nothing from away
    * and says so.
    */
-  askFrom?(text: string, arm: Arm): Promise<void>
+  askFrom?(text: string, arm: Arm, images?: readonly WorkerImageFile[]): Promise<void>
   /** How far the turn in flight reaches: what the `ToolHost` asks at every call. */
   arm?(): Arm
   /** Whether a turn is in flight, so a surface says *still answering* rather than guessing. */

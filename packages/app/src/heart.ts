@@ -568,6 +568,7 @@ export class Heart {
       seen: () => this.machinesSeen?.all() ?? [],
       useConfig: (config) => this.settings.use(config),
       nobodyHere: () => this.away.nobodyHere(),
+      moved: () => this.away.talkMoved(),
     })
     this.told = toldOrSaid(
       this.orchestrator,
