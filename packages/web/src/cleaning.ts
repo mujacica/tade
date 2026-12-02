@@ -1,6 +1,17 @@
 import { Worker } from 'node:worker_threads'
 import type { Places } from './command.ts'
-import { madeAhead, NOWHERE, type TurnIn, type TurnMade, turnSize } from './conversation.ts'
+import {
+  type CallWaiting,
+  callMade,
+  callSize,
+  madeAhead,
+  NOWHERE,
+  OFF_THREAD_FROM,
+  type TurnIn,
+  type TurnMade,
+  turnSize,
+} from './conversation.ts'
+import type { Call } from './protocol.ts'
 import { cleanText } from './screen.ts'
 
 // One call's whole answer, and an agent's long turns, cleaned off the window's
@@ -20,8 +31,7 @@ import { cleanText } from './screen.ts'
 // `OFF_THREAD_FROM` is cleaned where it is asked — a few milliseconds, less
 // than starting anything.
 
-/** How long an answer is, in characters, before it is cleaned off this thread: about 4ms here. */
-export const OFF_THREAD_FROM = 64 * 1024
+export { OFF_THREAD_FROM } from './conversation.ts'
 
 /**
  * How long the thread may take, before it is ended and the answer is said to
@@ -80,6 +90,33 @@ export async function turnsAway(
     opts,
   )
   madeAhead(long, made, known, places)
+}
+
+/**
+ * The large calls of the conversation with Tade, left off their rows until they
+ * are made (`callFor`): cleaned together on a thread of their own, by the same
+ * rule, and written into each one. They are one projection's, so they have one
+ * set of keys and places. Throws as `cleanAway` does, naming which, and then
+ * nothing is made: each stays off its row.
+ */
+export async function callsAway(calls: readonly CallWaiting[], opts: Thread = {}): Promise<void> {
+  const first = calls[0]
+  if (first === undefined) return
+  const length = calls.reduce((all, one) => all + callSize(one), 0)
+  const made = await onThread<Call[]>(
+    {
+      calls: calls.map(({ input, result, call }) => ({ input, result, call })),
+      known: [...first.known],
+      places: first.places,
+    },
+    length,
+    `${megabytes(length)} of the conversation with Tade`,
+    opts,
+  )
+  calls.forEach((one, at) => {
+    const it = made[at]
+    if (it !== undefined) callMade(one, it)
+  })
 }
 
 /** Where the thread starts from and how long it may take: a test's to say. */

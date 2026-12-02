@@ -59,6 +59,7 @@ import { seenName } from './machines-seen.ts'
 import { armingFor, seenFrom } from './web-asking.ts'
 import { awayThereFrom } from './web-away-there.ts'
 import { type AwayHeld, nothingYet, partsFrom, talkFor, upSinceOf } from './web-beat.ts'
+import { Calls } from './web-calls.ts'
 import { carryingFor } from './web-carry.ts'
 import { CheckRecords } from './web-checks.ts'
 import { connectingFor } from './web-connect.ts'
@@ -160,6 +161,8 @@ export class Away implements Subject {
   private held: AwayHeld | null = null
   /** Agents' screens, read only while a device granted them is looking. */
   private readonly lanes: Lanes
+  /** The conversation's large calls, being cleaned off this thread (`web-calls.ts`). */
+  private readonly calls = new Calls((err) => this.wire.note(err))
   /** The orchestrator's own sign-in, driven from the person's own phone. */
   private readonly signIn: OrchestratorSignIn
   /** What ran in each tree, read only while a beat is built for somebody (`web-checks.ts`). */
@@ -1003,6 +1006,7 @@ export class Away implements Subject {
         }
         return true
       },
+      ready: () => this.calls.ready(),
     }
   }
 
@@ -1114,13 +1118,14 @@ export class Away implements Subject {
   private talkNow(): ReturnType<typeof talkFor> {
     // The keys a call is cleaned of: the same ones a screen is, worked out at
     // most once a beat and only where some line is a tool's.
-    return talkFor(
+    const talk = talkFor(
       this.wire.state.transcript,
       this.deps.talk,
       this.talking(),
       () => this.lanes.keys(() => knownHere(this.wire, this.config())),
       { tade: this.wire.opts.home, home: homedir() },
     )
+    return talk === null ? null : { ...talk, later: (calls) => this.calls.take(calls) }
   }
 
   private talking(): boolean {

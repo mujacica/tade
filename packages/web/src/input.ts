@@ -10,6 +10,7 @@ import type {
 } from '@tade/core'
 import type { AgentLane, Can, Cannot, ProjectFacts, TaskFacts } from './acting.ts'
 import type { Places } from './command.ts'
+import type { CallWaiting } from './conversation.ts'
 import type { IntakeIn, RunIn, SourceIn } from './factory.ts'
 import type { CHAT_LINE_KINDS, Host } from './protocol.ts'
 import type { Reach } from './reach.ts'
@@ -643,6 +644,12 @@ export interface TalkIn {
    * knows neither, and every path is then its last name.
    */
   places?: Places
+  /**
+   * The large calls just left off their rows, to be cleaned on a thread of
+   * their own (`callsAway`): handed over once each, and returned from at once.
+   * Absent, every call is cleaned where it is asked.
+   */
+  later?(calls: readonly CallWaiting[]): void
 }
 
 /** Everything one projection is built from. */

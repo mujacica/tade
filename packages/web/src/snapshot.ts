@@ -1,7 +1,7 @@
 import type { PlanStanding, Spend } from '@tade/core'
 import { projectRev, taskRev } from './acting.ts'
 import { commandShown } from './command.ts'
-import { callFor } from './conversation.ts'
+import { type CallWaiting, callFor } from './conversation.ts'
 import { intakeRow, runRow, sourceRow } from './factory.ts'
 import { withoutPaths } from './fields.ts'
 import type { MachineIn } from './input.ts'
@@ -375,12 +375,15 @@ export function chatBefore(talk: TalkIn | null, before: string, budget: Budget =
 /**
  * The lines a device is sent, each tool line given its call, cleaned — and
  * only the lines on its page, because cleaning is the work and a page is what
- * crosses.
+ * crosses. A large call that is not made yet is not on its row, and is handed
+ * to `talk.later`: the row crosses as it is, and with its call once it is.
  */
 export function withCalls(rows: readonly ChatRow[], talk: TalkIn | null): ChatRow[] {
   if (talk === null) return [...rows]
   const held = new Map(talk.lines.map((line) => [line.id, line]))
-  return rows.map((row) => {
+  const waiting: CallWaiting[] = []
+  const later = talk.later === undefined ? undefined : (one: CallWaiting) => waiting.push(one)
+  const made = rows.map((row) => {
     const line = held.get(row.id)
     if (line?.call === null || line?.call === undefined) return row
     return {
@@ -392,9 +395,12 @@ export function withCalls(rows: readonly ChatRow[], talk: TalkIn | null): ChatRo
         talk.known,
         talk.places,
         line.call.id ?? null,
+        later,
       ),
     }
   })
+  if (waiting.length > 0) talk.later?.(waiting)
+  return made
 }
 
 /** A sign-in's plan beside the id its row is keyed by (`plansKeyed`). */

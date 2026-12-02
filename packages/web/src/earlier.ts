@@ -33,6 +33,12 @@ export interface WebEarlier {
    * could not be read; the window says where it happened.
    */
   talk(before: string, want: number): Promise<boolean>
+  /**
+   * When the calls left off their rows have been cleaned (`TalkIn.later`); null
+   * where none is being. A page reads a stretch once, so unlike the newest one
+   * its rows are answered with them.
+   */
+  ready?(): Promise<void> | null
 }
 
 /** The lines before `before`, after the window was asked to hold them. */
@@ -48,7 +54,14 @@ export async function chatHere(
   if (!LINE_ID.test(at)) return { ...reading.chat(''), earlier: false }
   if (opts.earlier === undefined) return reading.chat(at)
   const read = await inTime(opts.earlier.talk(at, BUDGET.chat), EARLIER_MS, false)
-  const page = reading.chat(at)
+  let page = reading.chat(at)
+  const ready = page.rows.some((row) => row.kind === 'tool' && row.call === null)
+    ? (opts.earlier.ready?.() ?? null)
+    : null
+  if (ready !== null) {
+    await inTime(ready, EARLIER_MS, undefined)
+    page = reading.chat(at)
+  }
   // What was held is answered all the same, and the page asks again.
   return read || page.why !== null ? page : { ...page, why: 'unread', earlier: true }
 }

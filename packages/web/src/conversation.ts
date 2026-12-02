@@ -123,7 +123,7 @@ export function callOf(
     call: {
       brief: brief === '' ? null : brief,
       input: asked.said,
-      answered: result === null ? 'none' : result === '' ? 'nothing' : 'words',
+      answered: answeredOf(result),
       id,
       answer: answer?.said ?? null,
     },
@@ -131,21 +131,35 @@ export function callOf(
   }
 }
 
-/** One cleaned call, and what it was cleaned from. */
-interface Kept {
+function answeredOf(result: string | null): Call['answered'] {
+  return result === null ? 'none' : result === '' ? 'nothing' : 'words'
+}
+
+/** How long an answer is, in characters, before it is cleaned off this thread: about 4ms here. */
+export const OFF_THREAD_FROM = 64 * 1024
+
+/**
+ * One line's call: what it is cleaned from, and the call that made, or null
+ * while it is being cleaned on a thread of its own (`callsAway`).
+ *
+ * **Held by whoever is cleaning it**, so what comes back is written into this
+ * one: where the keys changed meanwhile the line has another by then, and a
+ * call made without the new key is written where nothing reads it.
+ */
+export interface CallWaiting {
   input: unknown
   result: string | null
   /** The call's own id in its record, which its answer is asked for by. */
   call: string | null
   known: readonly string[]
   places: Places
-  made: Call
+  made: Call | null
 }
 
 /** How many cleaned calls are kept: more than a conversation's lines (`TRANSCRIPT_MAX`). */
 const KEPT_CALLS = 512
 
-const kept = new Map<string, Kept>()
+const kept = new Map<string, CallWaiting>()
 
 /**
  * `callOf` for one line of the conversation, cleaned once rather than once a
@@ -157,6 +171,12 @@ const kept = new Map<string, Kept>()
  * hundred times a minute. Kept by line, and used only where what it was made
  * from is **the same** — the same arguments, the same answer, the same keys —
  * so a call that answered since, or a key added in Settings, is cleaned again.
+ * What it answered is not part of a call whose answer is asked for by its id
+ * (`callOf`), so that one stays, and only says that it answered.
+ *
+ * **A large one is not cleaned here where there is a thread to send it to**:
+ * it is handed to `later`, once, and null — a row without its call — until it
+ * is made (`callMade`).
  */
 export function callFor(
   id: string,
@@ -165,26 +185,53 @@ export function callFor(
   known: readonly string[],
   places: Places = NOWHERE,
   call: string | null = null,
-): Call {
+  later?: (one: CallWaiting) => void,
+): Call | null {
   const was = kept.get(id)
   if (
     was !== undefined &&
     was.input === input &&
-    was.result === result &&
+    (was.result === result || callKey(call) !== null) &&
     was.call === call &&
     sameKeys(was.known, known) &&
     samePlaces(was.places, places)
   ) {
-    return was.made
+    if (was.result !== result) {
+      was.result = result
+      if (was.made !== null) was.made = { ...was.made, answered: answeredOf(result) }
+    }
+    if (was.made !== null || later !== undefined) {
+      // The lines on screen are asked for every beat, so never the ones let go.
+      kept.delete(id)
+      kept.set(id, was)
+      return was.made
+    }
   }
-  const made = callOf(input, result, known, places, call).call
+  const one: CallWaiting = { input, result, call, known, places, made: null }
   kept.delete(id)
-  kept.set(id, { input, result, call, known, places, made })
+  kept.set(id, one)
   if (kept.size > KEPT_CALLS) {
     const oldest = kept.keys().next().value
     if (oldest !== undefined) kept.delete(oldest)
   }
-  return made
+  if (later !== undefined && callSize(one) >= OFF_THREAD_FROM) later(one)
+  else one.made = callOf(input, result, known, places, call).call
+  return one.made
+}
+
+/**
+ * How much of a call there is to clean, in characters: everything it was
+ * handed, and its answer where that goes with the row.
+ */
+export function callSize(one: CallWaiting): number {
+  const carried = callKey(one.call) === null ? (one.result?.length ?? 0) : 0
+  return inputText(one.input).length + carried
+}
+
+/** A call made elsewhere, kept as if made here, and as answered as it is by now. */
+export function callMade(one: CallWaiting, made: Call): void {
+  const answered = callKey(one.call) === null ? made.answered : answeredOf(one.result)
+  one.made = { ...made, answered }
 }
 
 /**
