@@ -1,7 +1,7 @@
 import type { ChatPage, ChatPlace } from '@tade/web'
 import { PROTOCOL_VERSION } from '@tade/web'
 import type { RecordJob } from './record.ts'
-import { type Finding, recordStart } from './web-finding.ts'
+import { type Finding, inHubsRecord, recordStart } from './web-finding.ts'
 
 // The conversation read further back than is held, for a window that holds
 // only the newest of it (`AppOptions.earlierHeld`): each page is read out of
@@ -33,6 +33,8 @@ export function pagesBack(
     if (places.size > PLACES && oldest !== undefined) places.delete(oldest)
   }
   return async (before, signal) => {
+    // The hub's, which could not be reached: this machine's own record is another conversation.
+    if (inHubsRecord(one)) return null
     const off: ChatPage = { ...page([], false), why: 'off' }
     try {
       const cleaning = { known: [...one.known()], places: one.places }

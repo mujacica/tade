@@ -39,7 +39,8 @@ export interface HubWordsDeps {
   orchestrator: {
     readonly started: boolean
     handed(words: Handed): Promise<void>
-    theirSaid(text: string): void
+    theirSaid(text: string, at?: number): void
+    heldBack(text: string, device: string, sent?: { key?: string }): Promise<string | null>
   }
   /** That machine's conversation is this one's: none of its lines are turns of its own (`FleetConversation.notJoined`). */
   owned(machine: string): void
@@ -55,6 +56,8 @@ export class HubWords {
   /** A message came, or the orchestrator did, while one was being given. */
   private again = false
   private notBefore = 0
+  /** Taken, and still being looked at: what waits behind it waits for that. */
+  private readonly looking = new Set<string>()
   private troubled = ''
   /** Nothing more is begun: Tade here is closing. */
   private stopped = false
@@ -111,13 +114,32 @@ export class HubWords {
       if ((await kept.path(id)) === null) return no('a file that came with it is not here', true)
     }
     const message = this.messageOf(body, device.id, machine)
-    const taken = await this.inbox.take(message)
-    if (taken === 'other') return no('that key was used for another message', false)
-    if (taken === 'taken') {
-      if (message.what === 'said') await this.drawn(message)
+    // The same one sent twice at once is looked at once, by the first.
+    const first = !this.looking.has(message.key)
+    this.looking.add(message.key)
+    try {
+      const taken = await this.inbox.take(message)
+      if (taken === 'other') return no('that key was used for another message', false)
+      if (taken === 'taken') {
+        if (await this.forNeither(message)) await this.inbox.over([message.key])
+        else if (message.what === 'said') await this.drawn(message)
+      }
+    } finally {
+      if (first) this.looking.delete(message.key)
       this.pump()
     }
     return { taken: true, said: '', again: false }
+  }
+
+  /**
+   * A bare yes while a command waits here and the orchestrator has spoken, held
+   * back at this door as at every other (`either.ts`): the machine it was typed
+   * on looked at its own commands and never at these.
+   */
+  private async forNeither(one: Omit<Incoming, 'begun'>): Promise<boolean> {
+    if (one.what !== 'said' || !one.typed || one.files.length > 0) return false
+    const both = await this.deps.orchestrator.heldBack(one.text, one.device, { key: one.key })
+    return both !== null
   }
 
   private messageOf(body: HubWordsBody, device: string, machine: string): Omit<Incoming, 'begun'> {
@@ -190,7 +212,8 @@ export class HubWords {
   private async giving(): Promise<void> {
     for (;;) {
       const [first, ...rest] = this.inbox.waiting()
-      if (!first || this.stopped || !this.deps.orchestrator.started) return
+      if (!first || this.looking.has(first.key) || this.stopped || !this.deps.orchestrator.started)
+        return
       if (this.wire.now() < this.notBefore) return
       const batch = [first]
       if (first.what === 'told' && !first.begun) {
@@ -226,7 +249,7 @@ export class HubWords {
     // Written down as theirs before its turn, so a setting it names is named by
     // the time a tool asks; once, as its turn begins and never as it is asked after.
     if (!again && first.what === 'said' && first.typed) {
-      this.deps.orchestrator.theirSaid(first.text)
+      this.deps.orchestrator.theirSaid(first.text, first.at)
     }
     if (again) {
       this.say(

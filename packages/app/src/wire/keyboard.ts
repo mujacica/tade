@@ -53,7 +53,7 @@ import { pasteGoes } from '../pasting.ts'
 import type { Offered } from '../pending.ts'
 import { hovered, type Reach, scrollable } from '../scroll.ts'
 import type { Skin } from '../skin.ts'
-import type { Subject, Wiring } from './context.ts'
+import { type Subject, saidDetail, type Wiring } from './context.ts'
 import { doIntent, type IntentTargets, type SearchOr } from './intents.ts'
 
 // Where a keystroke goes, and what it does when it gets there.
@@ -683,12 +683,12 @@ export class Keyboard implements Subject {
    * Kept, verbatim, for up and ctrl+r: in this window at once, and in the
    * journal so the next window has it too.
    */
-  remember(said: string): void {
+  remember(said: string, at?: number): void {
     if (this.history.at(-1) !== said) this.history.push(said)
     this.editor.addToHistory(said)
     if (this.history.length > HISTORY_MAX) this.history.splice(0, this.history.length - HISTORY_MAX)
     void this.wire.opts.client.log
-      .append({ type: 'said', task: null, detail: { text: said } })
+      .append({ type: 'said', task: null, detail: saidDetail(said, at) })
       .catch(() => {})
   }
 

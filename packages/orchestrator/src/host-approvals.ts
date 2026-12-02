@@ -70,7 +70,7 @@ async function phraseFor(tade: Workbench, command: PendingApproval): Promise<str
   const lines = (await tade.log.read({ types: ['said'], limit: LINES_LOOKED_BACK })).filter(
     (line) =>
       // Not `<`, so a time that cannot be read confirms nothing.
-      Date.parse(line.ts) >= command.at && names(textOf(line), command.summary),
+      typedAt(line) >= command.at && names(textOf(line), command.summary),
   )
   if (lines.length === 0) return null
   // Every decision since, however many: one left out is a phrase spent twice.
@@ -89,6 +89,13 @@ async function phraseFor(tade: Workbench, command: PendingApproval): Promise<str
     if (!spent && !others.some((one) => names(text, one.summary))) return text
   }
   return null
+}
+
+/** When the person typed a line: one that waited on another machine is older than its place here. */
+function typedAt(line: TadeEvent): number {
+  const written = Date.parse(line.ts)
+  const typed = line.detail.typedAt
+  return typed === undefined ? written : Math.min(written, typeof typed === 'number' ? typed : NaN)
 }
 
 function textOf(line: TadeEvent): string {

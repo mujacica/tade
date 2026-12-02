@@ -40,6 +40,7 @@ import {
   type AppOptions,
   clockOf,
   configPathOf,
+  saidDetail,
   type Thinker,
   type Wiring,
   why,
@@ -373,9 +374,9 @@ export function screenless(heart: () => Beating): Face {
       // a line typed on another machine's tab — are a `said` line here as at
       // a keyboard, because that is what `namedBy` reads. With no screen there
       // is no history to keep beside it.
-      remember: (said) => {
+      remember: (said, at) => {
         void heart()
-          .wire.opts.client.log.append({ type: 'said', task: null, detail: { text: said } })
+          .wire.opts.client.log.append({ type: 'said', task: null, detail: saidDetail(said, at) })
           .catch((err: unknown) => {
             process.stderr.write(`the person's words could not be written down: ${String(err)}\n`)
           })

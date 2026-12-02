@@ -9,6 +9,8 @@ import {
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
+import { pagesBack } from '../../src/wire/web-earlier.ts'
+import { type Finding, findingFor } from '../../src/wire/web-finding.ts'
 import { until, windowUnderTest } from './harness.ts'
 import { heartOf, longestHold, Pair } from './two-owners.ts'
 
@@ -311,6 +313,73 @@ describe('the hub owns the conversation', { timeout: 180_000 }, () => {
     await until('busy here', () => heart.orchestrator.busy(), 30_000)
     expect(await heart.orchestrator.stopTurn()).toBe(true)
     await until('stopped there', () => pair.hub.aborted > 0, 30_000)
+  })
+
+  it('reads them off the hub where only the newest is held, and never its own record', async () => {
+    await up()
+    const said = Array.from({ length: 80 }, (_, n) => `line ${n}`)
+    for (const one of said) pair.say(one)
+    await pair.answered(said.at(-1) ?? '')
+    await pair.macClosed()
+    await pair.macUp(true)
+    await pair.linked()
+    await until('its newest lines', () => pair.yours().includes('line 79'))
+    const heart = heartOf(pair.macApp!)
+    // As `tade serve` holds it.
+    heart.wire.opts.earlierHeld = 'newest'
+    const asked: unknown[] = []
+    const finding = {
+      door: { ask: async (job: unknown) => void asked.push(job) },
+      on: () => true,
+      transcript: () => heart.state.transcript,
+      theirs: async () => new Set<string>(),
+      known: () => [],
+      places: { work: null, tade: mac.home, home: mac.home },
+    } as unknown as Finding
+    expect(heart.state.transcript.earlier?.cursor).toBe('hub')
+    expect(await pagesBack(finding)('a', new AbortController().signal)).toBe(null)
+    const found = await findingFor(finding).find(
+      { words: ['line'], before: '', from: null },
+      new AbortController().signal,
+    )
+    expect(found.why).toBe('unread')
+    expect(asked).toEqual([])
+    const first = heart.state.transcript.entries.length
+    expect(await heart.earlier.more()).toBe(true)
+    expect(heart.state.transcript.entries.length).toBeGreaterThan(first)
+  })
+
+  it('holds a bare yes back while a command waits on the hub and it has spoken', async () => {
+    await up()
+    pair.say('zero')
+    await pair.answered('zero')
+    vps.client.pendingApprovals = () =>
+      [{ task: 'app/x', summary: 'rm -rf dist', tier: 'soft', at: Date.now() - 600_000 }] as never
+    pair.say('yes')
+    await until('told how to answer each', () =>
+      pair.drawn().some((one) => one.text.includes('so nothing was done')),
+    )
+    expect(pair.hub.said()).toEqual(['zero'])
+    // In more words it is the orchestrator's, and nothing is stuck behind the yes.
+    pair.say('yes, do that')
+    await pair.answered('yes, do that')
+    expect(pair.hub.said()).toEqual(['zero', 'yes, do that'])
+    for (const which of ['mac', 'vps'] as const) {
+      const drawn = pair.drawn(which).filter((one) => one.kind === 'you' && one.text === 'yes')
+      expect(drawn).toHaveLength(1)
+    }
+  })
+
+  it('writes down when words were typed, however late they reach the hub', async () => {
+    await up()
+    const before = Date.now()
+    pair.say('push the branch by force')
+    await pair.answered('push the branch by force')
+    const [line] = (await vps.client.events({ types: ['said'] })).slice(-1)
+    expect(line?.detail.text).toBe('push the branch by force')
+    const typed = Number(line?.detail.typedAt)
+    expect(typed).toBeGreaterThan(before - 60_000)
+    expect(typed).toBeLessThanOrEqual(Date.parse(line?.ts ?? ''))
   })
 
   it('tells the hub once what this machine has for the orchestrator, and it acts on it here', async () => {

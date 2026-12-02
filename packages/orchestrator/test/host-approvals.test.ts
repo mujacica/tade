@@ -137,6 +137,22 @@ describe('allowing a dangerous command from the orchestrator', () => {
     await refused()
   })
 
+  it('counts a phrase that waited on another machine from when it was typed', async () => {
+    const late = (typedAt: unknown) =>
+      log.append({ type: 'said', task: null, detail: { text: 'confirm force push', typedAt } })
+    await late(Date.now() - 120_000)
+    await late('soon')
+    await late(Number.NaN)
+    await refused()
+    // Never counted as later than it was written down.
+    waiting = [command({ at: Date.now() + 60_000 })]
+    await late(Date.now() + 120_000)
+    await refused()
+    waiting = [command()]
+    await late(Date.now() - 30_000)
+    expect((await decide()).error).toBeUndefined()
+  })
+
   it('is refused when the phrase fits another command waiting too', async () => {
     waiting.push(command({ requestId: 'q2', summary: 'bash: git push --force origin dev' }))
     await said('confirm force push')

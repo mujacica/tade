@@ -107,7 +107,8 @@ export interface OrchestratorDeps {
     flushSpeech(): void
   }
   /** What you said is kept, verbatim, for up and ctrl+r. */
-  remember(said: string): void
+  /** `at` is when they were typed, where that is earlier than now. */
+  remember(said: string, at?: number): void
   /** The config was written by this subject's own hand: read it back. */
   useConfig(config: Config): void
   /**
@@ -804,8 +805,8 @@ export class Orchestrator implements Subject {
    * The person's own words from their own device, kept as what they type here
    * is: a `said` line, which `namedBy` reads, and a line for up and ctrl+r.
    */
-  theirSaid(text: string): void {
-    this.deps.remember(text)
+  theirSaid(text: string, at?: number): void {
+    this.deps.remember(text, at)
   }
 
   /** What it last said, as far as a yes is concerned (`either.ts`). */

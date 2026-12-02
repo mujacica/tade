@@ -263,7 +263,7 @@ export class App {
             speakMessage: (text) => this.voice.speakMessage(text),
             flushSpeech: () => this.voice.flushSpeech(),
           },
-          remember: (said) => this.keyboard.remember(said),
+          remember: (said, at) => this.keyboard.remember(said, at),
           credentialProblem: (provider) => this.machine.credentialProblem(provider),
           machines: () => this.remotes.machines(),
         },

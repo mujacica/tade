@@ -52,6 +52,15 @@ import type { WorkDoor } from './work-door.ts'
  * back from `ask`; everything it does on the way arrives through `onEvent`,
  * so the conversation can be watched rather than waited on.
  */
+/**
+ * What a `said` line holds. `typedAt` only where the words were typed earlier
+ * than they are written down here, having waited on another machine: a phrase
+ * never confirms a command that began to wait after it was typed.
+ */
+export function saidDetail(text: string, typedAt?: number): Record<string, unknown> {
+  return typedAt === undefined ? { text } : { text, typedAt }
+}
+
 /** The person's words on their way to the machine that owns the conversation. */
 export interface HandedOn {
   said: string
