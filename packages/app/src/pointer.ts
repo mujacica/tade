@@ -28,6 +28,7 @@ import {
 } from './selection.ts'
 import { isThere } from './there.ts'
 import { timing } from './timing.ts'
+import { type CardRead, readOn } from './view/approval.ts'
 import { LastFrame } from './view/last-frame.ts'
 import { draw } from './view.ts'
 
@@ -149,7 +150,7 @@ export type PointerEvent =
   /** A scrollbar taken hold of: what it was drawn from, where its track is, and where it was pressed. */
   | {
       kind: 'take'
-      bar: { area: ScrollArea; total: number; shown: number; across?: boolean }
+      bar: { area: ScrollArea; total: number; shown: number; across?: boolean; of?: string }
       /** Rows down the window, or columns across it for the bar lying down. */
       track: { top: number; rows: number }
       y: number
@@ -285,6 +286,8 @@ export class Painted implements Component {
      */
     within: Within | null
   } | null = null
+  /** How much of the command on the card in front has been drawn here (`readOn`). */
+  private read: CardRead | null = null
   /** The regions the last frame drew, by area: where a selection is anchored. */
   private regions: Regions = {}
   /**
@@ -337,13 +340,17 @@ export class Painted implements Component {
     return reachOf(this.hits, area)
   }
 
-  /** The request whose card the last frame drew with an Allow button, for the key that presses it. */
+  /**
+   * The request whose card the last frame drew, for the key that allows it:
+   * with its Allow button, or — where not all of it has been read — `unread`.
+   */
   offered(): Offered | null {
-    const allow = this.hits.some(
-      ({ row, target }) =>
-        row < this.rows.length && target.kind === 'action' && target.name === 'approve',
-    )
-    return allow && this.drawn ? offeredBy(this.drawn) : null
+    const on = this.hits.filter(({ row }) => row < this.rows.length)
+    const asked = this.drawn ? offeredBy(this.drawn) : null
+    const button = (name: string) =>
+      on.some(({ target }) => target.kind === 'action' && target.name === name)
+    if (button('approve')) return asked
+    return asked && button('deny') ? { ...asked, unread: true } : null
   }
 
   render(width: number): string[] {
@@ -356,10 +363,11 @@ export class Painted implements Component {
     const { state, frame } = this.frame(width)
     timings.took('frameOf', asked)
     const at = timings.start()
-    const drawn = draw(state, frame, this.lastFrame)
+    const drawn = draw(state, { ...frame, cardRead: this.read }, this.lastFrame)
     timings.took('draw', at)
     this.hits = drawn.hits
     this.rows = drawn.rows
+    this.read = readOn(this.read, drawn.hits, drawn.rows.length)
     this.drawn = state
     this.regions = drawn.regions ?? {}
     const selection = this.selection
@@ -546,7 +554,13 @@ export class Painted implements Component {
             capture: true,
             render: this.onPointer({
               kind: 'take',
-              bar: { area: target.area, total: target.total, shown: target.shown, across },
+              bar: {
+                area: target.area,
+                total: target.total,
+                shown: target.shown,
+                across,
+                ...(target.of !== undefined && { of: target.of }),
+              },
               track: extentOf(this.hits, target, across),
               y: across ? event.x : event.y,
             }),

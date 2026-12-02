@@ -16,16 +16,7 @@ import { happeningIn, happeningOn } from '../happening.ts'
 import type { Target } from '../hits.ts'
 import type { Machines } from '../machines.ts'
 import { askedAbout, shortlist, worthAsking } from '../meant.ts'
-import {
-  focusTask,
-  glyph,
-  leaveLine,
-  MARK_TONES,
-  markGlyph,
-  markOf,
-  projects,
-  viewLane,
-} from '../model.ts'
+import { glyph, MARK_TONES, markGlyph, markOf, openCard, projects } from '../model.ts'
 import { searchPanel } from '../panels/search/state.ts'
 import { keysPanel } from '../panels/small/state.ts'
 import { type PlanRow, standingOf } from '../plans.ts'
@@ -642,17 +633,7 @@ export class Search implements Subject {
    * one line of what may be a long command, so choosing it answers nothing.
    */
   private openCard(task: string): void {
-    const lane = this.wire.state.panes.find((one) => one.task === task)?.lane
-    const there = lane ? viewLane(this.wire.state, task, lane) : focusTask(this.wire.state, task)
-    // Off its ACTIONS tab, which covers the card, even where no lane of it runs.
-    const { [task]: _actions, ...paneTab } = there.paneTab
-    this.wire.put({
-      ...leaveLine(there),
-      paneTab,
-      keyboard: 'pane',
-      splitFocus: false,
-      toasts: there.toasts.filter((one) => one.task !== task),
-    })
+    this.wire.put(openCard(this.wire.state, task))
     this.wire.draw()
   }
 

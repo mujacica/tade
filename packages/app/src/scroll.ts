@@ -78,6 +78,8 @@ export interface Reach {
    * (`startOf`) rather than where its own `scroll` says.
    */
   at?: number
+  /** What its scrolling is kept for (`Target`'s `of`), where the bar says. */
+  of?: string
 }
 
 /** Nowhere to go: a region that has no bar, or none that would move. */
@@ -103,7 +105,11 @@ export function reachOf(hits: readonly Hit[], area: ScrollArea, across = false):
     if (target.kind !== 'scrollbar' || target.area !== area) continue
     if ((target.across === true) !== across) continue
     const reach = { total: target.total, shown: target.shown }
-    return target.at === undefined ? reach : { ...reach, at: target.at }
+    return {
+      ...reach,
+      ...(target.at !== undefined && { at: target.at }),
+      ...(target.of !== undefined && { of: target.of }),
+    }
   }
   return NOWHERE
 }

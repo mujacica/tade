@@ -296,6 +296,11 @@ export interface AppState {
    * other's: every other page is at its top when it is come to.
    */
   page: { of: string; offset: number }
+  /**
+   * How far down the command on an approval's card is scrolled, and which
+   * request that was (`scrollKey`): the next one starts at its first line.
+   */
+  card: { of: string; offset: number }
   /** When the microphone opened, while it is open. */
   talkingSince: number | null
   /** What was said is being turned into words. */
@@ -366,6 +371,8 @@ export interface AppState {
     grab: number
     /** The bar lying down: its track is columns, and it is dragged by x. */
     across?: boolean
+    /** What its scrolling is kept for (`Reach.of`). */
+    of?: string
   } | null
   /** A second lane shown with an agent's own, by task: a shell beside it, or below. */
   splits: Record<string, Split>
@@ -456,6 +463,7 @@ export function initialState(): AppState {
     across: 0,
     planAcross: 0,
     page: { of: '', offset: 0 },
+    card: { of: '', offset: 0 },
     talkingSince: null,
     hearing: false,
     levels: [],
@@ -1385,6 +1393,7 @@ export function offsetOf(
   total: number,
   shown: number,
   drawn?: number,
+  of?: string,
 ): number {
   const back = (lines: number) => Math.max(0, total - shown - lines)
   switch (area) {
@@ -1419,6 +1428,9 @@ export function offsetOf(
       return state.page.of === pageOf(state)
         ? Math.max(0, Math.min(state.page.offset, total - shown))
         : 0
+    // The same, for the request its bar was drawn for.
+    case 'card':
+      return state.card.of === of ? Math.max(0, Math.min(state.card.offset, total - shown)) : 0
   }
 }
 
@@ -1447,7 +1459,14 @@ export function pageOf(state: AppState): string {
  */
 export function grabBar(
   state: AppState,
-  bar: { area: ScrollArea; total: number; shown: number; across?: boolean; at?: number },
+  bar: {
+    area: ScrollArea
+    total: number
+    shown: number
+    across?: boolean
+    at?: number
+    of?: string
+  },
   track: { top: number; rows: number },
   y: number,
 ): AppState {
@@ -1458,7 +1477,7 @@ export function grabBar(
     offset:
       bar.across === true
         ? acrossOf(state, bar.area, bar.total, bar.shown)
-        : offsetOf(state, bar.area, bar.total, bar.shown, bar.at),
+        : offsetOf(state, bar.area, bar.total, bar.shown, bar.at, bar.of),
   }
   const thumb = thumbOf(view)
   const at = y - track.top
@@ -1507,8 +1526,13 @@ export function scrollBy(
   const most = endOf(reach)
   const from = across
     ? acrossOf(state, area, reach.total, reach.shown)
-    : offsetOf(state, area, reach.total, reach.shown, reach.at)
-  const to = Math.max(0, Math.min(most, from + by))
+    : offsetOf(state, area, reach.total, reach.shown, reach.at, reach.of)
+  // A card is read row by row, and only what was drawn counts (`readOn`): one
+  // move goes no further than the rows beside the ones last drawn, or a flick
+  // would pass over rows nobody saw and leave a gap to go back for.
+  const step = area === 'card' && reach.at !== undefined ? reach.shown : most
+  const last = reach.at ?? 0
+  const to = Math.max(0, last - step, Math.min(most, last + step, from + by))
   return to === from ? state : atOffset(state, area, to, reach, across)
 }
 
@@ -1603,6 +1627,8 @@ export function atOffset(
       return state
     case 'page':
       return { ...state, page: { of: pageOf(state), offset } }
+    case 'card':
+      return { ...state, card: { of: reach.of ?? '', offset } }
   }
 }
 
@@ -2217,7 +2243,8 @@ export function approvalInFront(state: AppState): boolean {
 /**
  * Why a key may not allow what the agent in front asks, or null where it may:
  * only the request whose card the last frame drew (`offered`) with its Allow
- * button, so a yes is never to something nobody could read. A second press,
+ * button, so a yes is never to something nobody could read — nor, where its
+ * card scrolls, to something nobody has read to its end. A second press,
  * its card already answered and gone, is let through to be told so.
  */
 export function notSeen(state: AppState, offered: Offered | null): string | null {
@@ -2226,17 +2253,41 @@ export function notSeen(state: AppState, offered: Offered | null): string | null
     const answered = state.focused !== null && state.focused in state.answered
     return answered ? null : CARD_NOT_DRAWN
   }
-  if (offered?.task === asked.task && offered.request === asked.request) return null
+  if (offered?.task === asked.task && offered.request === asked.request) {
+    return offered.unread ? CARD_NOT_READ : null
+  }
   return showingActions(state, asked.task) ? CARD_BEHIND_ACTIONS : CARD_NOT_DRAWN
 }
 
+/** Said for the allow key where its card has rows nobody has seen yet. */
+export const CARD_NOT_READ =
+  'Not allowed yet: not all of what it wants to run has been shown. Turn the wheel over its card, or press page down, until you have seen all of it. Deny still works.'
+
 /** Said for the allow key where the card it would answer is not drawn. */
 export const CARD_NOT_DRAWN =
-  'Not allowed: what it wants to run is not shown here. Make its pane wider to see it. Deny still works.'
+  'Not allowed: what it wants to run is not shown here. Make its pane wider or taller to see it. Deny still works.'
 
 /** The same, where its ACTIONS tab is what covers the card. */
 export const CARD_BEHIND_ACTIONS =
   'Not allowed: the ACTIONS tab covers what it wants to run. Open its agent tab to see it. Deny still works.'
+
+/**
+ * An agent with its approval card in front, for a, d or a press to answer:
+ * what a toast's Show and a row in Search do. Off its ACTIONS tab, which
+ * covers the card, even where no lane of it runs.
+ */
+export function openCard(state: AppState, task: string): AppState {
+  const lane = state.panes.find((one) => one.task === task)?.lane
+  const there = lane ? viewLane(state, task, lane) : focusTask(state, task)
+  const { [task]: _actions, ...paneTab } = there.paneTab
+  return {
+    ...leaveLine(there),
+    paneTab,
+    keyboard: 'pane',
+    splitFocus: false,
+    toasts: there.toasts.filter((one) => one.task !== task),
+  }
+}
 
 export function removeAttachment(state: AppState, path: string): AppState {
   return { ...state, attached: state.attached.filter((p) => p !== path) }

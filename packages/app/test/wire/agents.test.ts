@@ -244,6 +244,39 @@ describe('the window, starting and ending agents', () => {
     expect(decided).toEqual([{ allow: true }])
   })
 
+  it('allows a command longer than its card only once page down has shown all of it', async () => {
+    const long = Array.from({ length: 600 }, (_, n) => `step-${n}`).join(' && ')
+    const decided = waitingAgent(long)
+    terminal.columns = 120
+    await start()
+    const shown = () => screenOf(terminal.written).slice(0, terminal.rows).join('\n')
+    await until('the card', () => shown().includes('scroll to read'))
+    expect(shown()).not.toContain('Allow once')
+    terminal.press('a')
+    await until('why not', () => terminal.written.includes('Not allowed yet'))
+    expect(decided).toEqual([])
+    await until('the end', () => {
+      if (shown().includes('Allow once')) return true
+      terminal.press('\x1b[6~')
+      return false
+    })
+    expect(shown()).toContain('step-599')
+    terminal.press('a')
+    await until('allowed', () => decided.length > 0)
+    expect(decided).toEqual([{ allow: true }])
+  })
+
+  it('refuses a command longer than its card without reading it', async () => {
+    const decided = waitingAgent('x'.repeat(9_000))
+    terminal.columns = 120
+    await start()
+    const shown = () => screenOf(terminal.written).slice(0, terminal.rows).join('\n')
+    await until('the card', () => shown().includes('scroll to read'))
+    terminal.press('d')
+    await until('denied', () => decided.length > 0)
+    expect(decided).toEqual([{ allow: false, reason: 'denied from the window' }])
+  })
+
   it('opens how hard an agent thinks from the button beside its model', async () => {
     terminal.columns = 160
     await start()
@@ -307,14 +340,14 @@ describe('the window, starting and ending agents', () => {
   })
 
   /** An agent waiting on an approval, and what was decided about it. */
-  function waitingAgent(): unknown[] {
+  function waitingAgent(summary = 'rm -rf dist'): unknown[] {
     const pending: PendingApproval[] = [
       {
         run: 'run-1' as PendingApproval['run'],
         task: 'app/refunds' as TaskId,
         requestId: 'req-1',
         tool: 'bash',
-        summary: 'rm -rf dist',
+        summary,
         tier: 'hard',
         rule: 'ask before deleting',
         reason: 'it deletes',

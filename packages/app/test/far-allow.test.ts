@@ -6,7 +6,7 @@ import type { AttachedFace } from '../src/heart.ts'
 import type { Intent } from '../src/keymap.ts'
 import type { AppState } from '../src/model.ts'
 import { PLAIN } from '../src/skin.ts'
-import { heldWhole, offersAllow } from '../src/view/approval.ts'
+import { heldWhole, offersAllow, readKey } from '../src/view/approval.ts'
 import { draw } from '../src/view.ts'
 import { FarFaces, ON_A_PHONE } from '../src/wire/far-faces.ts'
 import type { IntentTargets } from '../src/wire/intents.ts'
@@ -85,8 +85,27 @@ describe('a card on a phone', () => {
 })
 
 describe('a card at the machine', () => {
-  it('still offers Allow for its own agent, whose command it counts where it does not fit', () => {
-    expect(named(draw(waiting(long), { ...frame(), ...size }), 'approve')).toBe(true)
+  it('offers Allow only once all of the command has been drawn, and Deny always', () => {
+    const at = { ...frame(), ...size }
+    const first = draw(waiting(long), at)
+    expect(named(first, 'approve')).toBe(false)
+    expect(named(first, 'deny')).toBe(true)
+    expect(first.rows.join('\n')).toContain('scroll to read')
+    const read = { of: readKey(TASK, long), upto: LONG.length }
+    expect(named(draw(waiting(long), { ...at, cardRead: read }), 'approve')).toBe(true)
+    // Another request's, or one whose command moved, is another to read.
+    const other = { ...long, summary: `${LONG} && rm -rf ~` }
+    expect(named(draw(waiting(other), { ...at, cardRead: read }), 'approve')).toBe(false)
+  })
+
+  it('offers no Allow on a toast that cut the command, and Show instead', () => {
+    const at = { ...frame(), ...size }
+    const cut = draw(waiting(long, 'checkout/refunds'), at)
+    expect(named(cut, `toast-allow:${TASK}`)).toBe(false)
+    expect(named(cut, `toast-deny:${TASK}`)).toBe(true)
+    expect(named(cut, `toast-show:${TASK}`)).toBe(true)
+    const whole = draw(waiting(short, 'checkout/refunds'), at)
+    expect(named(whole, `toast-allow:${TASK}`)).toBe(true)
   })
 
   it('does not for another machine’s command that did not all come here', () => {
@@ -106,8 +125,8 @@ describe('a card at the machine', () => {
       expect(heldWhole({ ...short, ...over })).toBe(false)
       expect(offersAllow({ ...short, ...over }, 60, 20)).toBe(false)
     }
-    expect(offersAllow(long, 60, 5, true)).toBe(false)
-    expect(offersAllow(long, 60, 5)).toBe(true)
+    expect(offersAllow(short, 60, 5)).toBe(true)
+    expect(offersAllow(long, 60, 5)).toBe(false)
   })
 })
 

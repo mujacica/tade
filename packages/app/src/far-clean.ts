@@ -190,6 +190,7 @@ const FRAME: Rule<Frame & FarExtras> = {
     height: 'kept',
     skin: 'kept',
     wholeOnly: 'kept',
+    cardRead: 'empty',
     clock: 'kept',
     date: 'kept',
     now: 'kept',

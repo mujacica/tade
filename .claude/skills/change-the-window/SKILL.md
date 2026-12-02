@@ -156,9 +156,13 @@ regions in a cycle now.
   every such surface with escapes in it; a new one gets a case there. What it takes out is marked
   `␛` (`TAKEN_OUT`), never dropped in silence, and text somebody is about to say yes to — an
   approval's command — is read `'whole'`: every character kept, wrapped and never cut without
-  saying how much (`view/approval.ts`). It is allowed only from a card: a row in Search opens the
-  card (`Search.openCard`), and the allow key answers only the request whose card the last frame
-  drew with its button (`notSeen`, `Painted.offered`), and otherwise says why. Deny is never refused.
+  saying how much (`view/approval.ts`). It is allowed only from a card: a row in Search and a
+  toast's Show open the card (`openCard`), and the allow key answers only the request whose card the
+  last frame drew with its button (`notSeen`, `Painted.offered`), and otherwise says why. A card too
+  short for its command scrolls (`card`), and draws Allow only once every character has been on the
+  screen: each row says which part it draws (`Hit.reads`), `Painted` keeps how far that has got
+  without a gap (`readOn`), and a move goes no further than the rows beside the last drawn. A toast
+  offers Allow only for what it shows whole. Deny is never refused.
 - **Tail, don't clip.** A pi-tui stack allocates height and then cuts children off *at the bottom*,
   which would show the top of an agent's screen and hide its newest output. The window composes its
   own rows and keeps the last N itself. Do the same for anything that grows.

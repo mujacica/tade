@@ -348,7 +348,7 @@ export class Keyboard implements Subject {
       return { consume: true }
     }
     // A page where an agent's screen would be — queued work, the plan, a
-    // schedule — has no lane to hand page up and down to, so they move the
+    // schedule — or a card's command longer than its card has no lane to hand page up and down to, so they move the
     // page, as they move a panel: only while one is drawn with somewhere to
     // go, so they are never taken from anything that wanted them.
     const paging = parseKey(data)
@@ -531,12 +531,15 @@ export class Keyboard implements Subject {
   /**
    * A screenful of the page in front, less a row so the one you were reading
    * is still there: through the one move, so a key and the wheel agree about
-   * where the page ends. Whether there was a page to move.
+   * where the page ends. A command on an approval's card that does not fit is
+   * one too. Whether there was a page to move.
    */
   private page(way: 1 | -1): boolean {
-    const reach = this.deps.reach('page')
+    const card = scrollable(this.deps.reach('card'))
+    const area = card ? 'card' : 'page'
+    const reach = this.deps.reach(area)
     if (!scrollable(reach)) return false
-    const moved = scrollBy(this.wire.state, 'page', way * Math.max(1, reach.shown - 1), reach)
+    const moved = scrollBy(this.wire.state, area, way * Math.max(1, reach.shown - 1), reach)
     if (moved === this.wire.state) return true
     this.wire.put(moved)
     this.wire.draw()
