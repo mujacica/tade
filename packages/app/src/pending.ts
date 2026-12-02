@@ -55,6 +55,18 @@ export function stillAnswered(
   return kept
 }
 
+/** The request a frame drew an Allow button for, and whose it is. */
+export interface Offered {
+  task: string
+  request: string
+}
+
+/** The request of the agent in front, for a frame that drew its Allow button. */
+export function offeredBy(state: AppState): Offered | null {
+  const pane = state.panes.find((one) => one.task === state.focused)
+  return pane?.approval ? { task: pane.task, request: requestOf(pane.approval) } : null
+}
+
 /** Which request an approval is: its id, or — drawn by hand, with none — what it asks. */
 function requestOf(approval: NonNullable<AgentPane['approval']>): string {
   return approval.id ?? `${approval.tool}: ${approval.summary}`

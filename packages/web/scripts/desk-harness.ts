@@ -1,9 +1,9 @@
 import { fileURLToPath } from 'node:url'
 import type { Tickets } from '../src/tickets.ts'
 import { insetsAsVars } from '../test/browser-duo-plan.ts'
-import { type Finding, said } from '../test/browser-plan.ts'
+import { type Clipped, CUT_ALLOWED, cutFound, type Finding, said } from '../test/browser-plan.ts'
 import { NOW } from '../test/fixtures.ts'
-import { DUO_SHAPE } from './browser-snippets.ts'
+import { CUT, DUO_SHAPE } from './browser-snippets.ts'
 
 // What every look at the Desk in a real browser shares (`browser-desk.ts`,
 // `browser-desk-talk.ts`): the sizes it is for, a browser with that size's own
@@ -130,6 +130,12 @@ export async function contextOf(made: Engine, size: Size, dark: boolean, state: 
     await route.fulfill({ contentType: 'text/css', body: insetsAsVars(await answer.text()) })
   })
   return context
+}
+
+/** Nothing cut to fit on what is drawn now: the same check today's page is asked (`CUT`). */
+export async function uncut(page: Page, where: string): Promise<void> {
+  const { verdict, said } = cutFound((await page.evaluate(CUT(CUT_ALLOWED))) as Clipped)
+  note('cut', where, verdict === 'pass', said)
 }
 
 /** The page's shape at one size: what runs off, what is too small to press. */

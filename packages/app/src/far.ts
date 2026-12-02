@@ -50,7 +50,7 @@ export interface FarExtras {
 /** The frame as it crosses: everything but what the phone has of its own, and the extras. */
 export type FarFrame = Omit<
   Frame,
-  'width' | 'height' | 'skin' | 'clock' | 'date' | 'now' | 'input' | 'held'
+  'width' | 'height' | 'skin' | 'clock' | 'date' | 'now' | 'input' | 'held' | 'wholeOnly'
 > &
   FarExtras & {
     held?: [string, unknown][]
@@ -92,7 +92,7 @@ export interface FarChange {
 export type FarMessage = FarWhole | FarChange
 
 /** The frame's fields that never cross (see the top of this file). */
-const LOCAL = new Set(['width', 'height', 'skin', 'clock', 'date', 'now', 'input'])
+const LOCAL = new Set(['width', 'height', 'skin', 'clock', 'date', 'now', 'input', 'wholeOnly'])
 
 /** The frame as it crosses. */
 export function farFrame(frame: Frame): FarFrame {

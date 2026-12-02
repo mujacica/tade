@@ -740,11 +740,16 @@ export class Away implements Subject {
    * not. **But its card is on no screen while the panel is shut**, so the key
    * opens the panel on it and answers nothing: a yes to a device nobody can
    * see is a device in your control room, and the card in front was the
-   * agent's. With nothing asking, the keys go where they always went.
+   * agent's. With nothing asking, the keys go where they always went — but for
+   * a yes to a card the window did not draw, which is refused with why (`unseen`).
    */
-  async keyed(allow: boolean): Promise<void> {
+  async keyed(allow: boolean, unseen: string | null = null): Promise<void> {
     if (this.asking === null) {
-      await this.deps.decided(allow)
+      if (unseen === null) await this.deps.decided(allow)
+      else {
+        notify(this.wire, unseen)
+        this.wire.draw()
+      }
       return
     }
     this.wire.put({ ...this.wire.state, panel: { ...awayPanel(), said: ASKING_FIRST } })

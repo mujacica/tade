@@ -194,6 +194,24 @@ export const CUT_ALLOWED: readonly Cut[] = [
   { selector: '.row.is-command .s', how: 'clamp', mark: null },
 ]
 
+/** What `CUT` found: each element drawn cut, each rule asking to, and the folds with their mark. */
+export interface Clipped {
+  cut: string[]
+  rules: string[]
+  folds: number
+}
+
+/** What the `cut` check says of a screen, today's page and the Desk alike. */
+export function cutFound(found: Clipped): { verdict: 'pass' | 'fail'; said: string } {
+  const cuts = [...found.cut, ...found.rules.map((one) => `a rule asks for it: ${one}`)]
+  return cuts.length > 0
+    ? { verdict: 'fail', said: cuts.slice(0, 4).join('; ') }
+    : {
+        verdict: 'pass',
+        said: `nothing cut; ${found.folds} folded with the mark that opens them`,
+      }
+}
+
 /**
  * Sentences a page may not say to a paired device: every one is the person's
  * own and nothing is withheld from it, so a page that said one was drawing a

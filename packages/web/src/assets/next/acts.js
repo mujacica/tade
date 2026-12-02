@@ -4,7 +4,7 @@
 // act. Another machine's row is pressed through its outbox (`../there.js`),
 // which carries fewer.
 
-import { actsOf, afterAnswer, bodyFor, standingOf } from '../acts.js'
+import { actsOf, afterAnswer, bodyFor, NOT_WHOLE, shownWhole, standingOf } from '../acts.js'
 import { keyOf } from '../controls.js'
 import { felt } from '../dom.js'
 import { THERE_VERBS, thereCtx } from '../there.js'
@@ -61,19 +61,13 @@ function wordOf(verb, task) {
   }
 }
 
-/** Whether the whole of what a task wants to run is here to be read. */
-export function shownWhole(task) {
-  const command = task?.approval?.command ?? null
-  return command !== null && command.text !== '' && command.notShown === 0
-}
-
 /**
  * Press one, and say what came of it: `{ ok, said }`. Every button and key that
  * allows a command comes through here, and one not shown whole is never allowed.
  */
 export async function press(ctx, row, verb, typed = {}) {
   if (verb === 'answer' && typed.allow === true && !shownWhole(row.task))
-    return { ok: false, said: 'Not all of it is shown here. Allow it at the machine.' }
+    return { ok: false, said: NOT_WHOLE }
   const asks = row.machine === '' ? ctx : thereCtx(ctx, row.machine)
   const body = bodyFor(verb, row.task, keyOf(), ctx.revOf(), typed)
   const answer = await asks.ask('POST', `/api/act/${verb}`, body)

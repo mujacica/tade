@@ -357,17 +357,34 @@ describe('the list that keeps only what is near the screen', () => {
   })
 
   it('lets go of the foot only for a person, and takes it again at the bottom', () => {
-    const page = list()
+    let tall = ROW
+    const page = list(() => tall)
     page.made.update(items(0, 200))
-    page.scroll.scrollTop = 5_000
+    // The rows grew shorter, and the browser moved it: nobody did.
+    tall = ROW - 10
+    page.scroll.scrollTop -= 400
     page.scroll.dispatchEvent(new StillEvent('scroll'))
     expect(page.made.pinned()).toBe(true)
-    page.made.toFoot()
+    framed()
+    expect(page.foot()).toBe(0)
     page.hand(page.scroll.scrollTop - 3)
     expect(page.made.pinned()).toBe(false)
     page.made.toFoot()
     expect(page.foot()).toBe(0)
     expect(page.made.pinned()).toBe(true)
+  })
+
+  it('is read back by a move with no wheel, touch or key behind it, as a screen reader’s is', () => {
+    const page = list()
+    page.made.update(items(0, 200))
+    page.scroll.scrollTop -= 900
+    const seen = page.at('k180')
+    page.scroll.dispatchEvent(new StillEvent('scroll'))
+    framed()
+    expect(page.made.pinned()).toBe(false)
+    page.made.update(items(0, 210))
+    expect(seen).not.toBeNull()
+    expect(page.at('k180')).toBe(seen)
   })
 
   it('can be taken to one of them, and to nothing that is not there', () => {

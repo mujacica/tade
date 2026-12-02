@@ -7,7 +7,9 @@
 // - **Anywhere else, nothing moves under the reader**: the line at the top of
 //   the screen is put back where it was after every change, above or below.
 // - **Only a person lets go of the foot.** Words growing never do, and a slow
-//   swipe up is never pulled back.
+//   swipe up is never pulled back. A move up with no wheel, touch or key behind
+//   it is theirs too (a screen reader's, a scrollbar's) where nothing changed
+//   its size: the browser itself only moves a list that did.
 //
 // `spansOf` and `rangeOf` are pure and measured (`test/desk-vlist.test.ts`).
 
@@ -73,6 +75,8 @@ export function vlistOf(opts) {
   let pinned = true
   let theirs = -Infinity
   let lastTop = 0
+  let lastAll = 0
+  let lastRoom = 0
   let due = 0
   let width = 0
 
@@ -90,7 +94,9 @@ export function vlistOf(opts) {
     () => {
       const top = scroll.scrollTop
       const was = pinned
-      const byHand = performance.now() - theirs < THEIRS_MS
+      const byHand =
+        performance.now() - theirs < THEIRS_MS ||
+        (scroll.scrollHeight === lastAll && scroll.clientHeight === lastRoom)
       if (top < lastTop - 0.5 && byHand) pinned = false
       else if (top > lastTop && scroll.scrollHeight - top - scroll.clientHeight < FOOT)
         pinned = true
@@ -173,6 +179,8 @@ export function vlistOf(opts) {
   function settle(want) {
     if (Math.abs(scroll.scrollTop - want) >= 1) scroll.scrollTop = want
     lastTop = scroll.scrollTop
+    lastAll = scroll.scrollHeight
+    lastRoom = scroll.clientHeight
   }
 
   /** `anchor` is taken before the items change; here where only the view did. */

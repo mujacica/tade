@@ -13,10 +13,11 @@
 // finished (two taps, as everywhere — finishing starts whatever waited on it),
 // set it aside or pick it back up, and *Tell* — which opens the agent in the
 // full view (`agentPath`), because telling an agent something is a sentence
-// typed into its own lane and a card is no place to write one. **Allow is never blind**: above it, whole, the command it allows,
-// which the machine sends only to a device that may answer (`ANSWERING`).
+// typed into its own lane and a card is no place to write one. **Allow is never blind**:
+// above it, whole, the command it allows, and no Allow where any of it is not
+// here to be read (`answersFor`).
 
-import { afterAnswer, bodyFor, confirms, controlsFor } from './acts.js'
+import { afterAnswer, answersFor, bodyFor, confirms, controlsFor } from './acts.js'
 import { keyOf } from './controls.js'
 import { classOn, el, felt, into, textIn } from './dom.js'
 import { icon } from './icons.js'
@@ -50,12 +51,14 @@ export function quickActs(ctx, opts = {}) {
   // Nothing until a row says what may be asked of it.
   node.hidden = true
   const said = el('p', { class: 'quick-said', attrs: { role: 'status' } })
+  const atMachine = el('p', { class: 'quick-said' })
   const presses = new Map()
   let held = null
   let going = false
 
   const send = async (verb, typed, press) => {
     if (going || held === null) return
+    if (verb === 'answer' && typed.allow === true && !answersFor(held, true).allow) return
     going = true
     press.disabled = true
     const answer = await ctx.ask(
@@ -96,7 +99,7 @@ export function quickActs(ctx, opts = {}) {
   const park = pressOf('park', 'park', 'quietly', {}, 'pause')
   const tell = el('a', { class: 'press small quietly', attrs: { href: '/' } })
   into(tell, icon('talk'), el('span', { text: 'Tell' }))
-  into(node, toRun, allow, deny, done, park, tell, said)
+  into(node, toRun, allow, deny, done, park, tell, atMachine, said)
 
   return {
     node,
@@ -109,8 +112,11 @@ export function quickActs(ctx, opts = {}) {
       // Another machine's card (`thereCtx`): only what its outbox takes.
       const yes = (verb) =>
         standing.get(verb) === 'yes' && (ctx.machine === undefined || THERE_VERBS.includes(verb))
-      allow.hidden = !yes('answer')
-      deny.hidden = !yes('answer')
+      const answers = answersFor(task, yes('answer'))
+      allow.hidden = !answers.allow
+      deny.hidden = !answers.deny
+      atMachine.hidden = answers.said === ''
+      textIn(atMachine, answers.said)
       done.hidden = !yes('done')
       park.hidden = !yes('park')
       tell.hidden = !yes('steer')
@@ -120,7 +126,7 @@ export function quickActs(ctx, opts = {}) {
         if (one.press.classList.contains('asked')) continue
         textIn(one.label, one === presses.get('deny') ? 'Deny' : quickWord(one.verb, task))
       }
-      node.hidden = [allow, done, park, tell].every((one) => one.hidden)
+      node.hidden = [allow, deny, done, park, tell].every((one) => one.hidden)
     },
   }
 }

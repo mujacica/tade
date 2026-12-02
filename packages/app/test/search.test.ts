@@ -653,12 +653,12 @@ describe('the documents tasks produced', () => {
       expect(kinds('CITY-MARKET.md', [writer])).toEqual(['document', 'agent'])
     })
 
-    it('comes above an approval that only spoke of it, which enter would have answered', () => {
+    it('comes above an approval that only spoke of it, which enter would have opened', () => {
       const approval: SearchEntry = {
         ...writer,
         id: 'approve:vrolta/city-research',
         kind: 'approval',
-        label: 'Allow once: rm',
+        label: 'Allow or deny: rm',
       }
       expect(kinds('CITY-MARKET.md', [approval])).toEqual(['document', 'approval'])
     })

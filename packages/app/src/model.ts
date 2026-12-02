@@ -18,7 +18,7 @@ import { type Spot, standingIn, whereYouWere } from './layout.ts'
 import type { Place } from './machines.ts'
 import type { PanelOutcome } from './panels/outcome.ts'
 import type { Panel } from './panels.ts'
-import { stillAnswered } from './pending.ts'
+import { type Offered, offeredBy, stillAnswered } from './pending.ts'
 import { type QueueView, shownBy, WHOLE_QUEUE } from './queue-view.ts'
 import { endOf, type Reach, scrollable } from './scroll.ts'
 import { offsetAt, thumbOf } from './scrollbar.ts'
@@ -63,7 +63,15 @@ export interface AgentPane {
   /** Something is waiting on a human here. */
   waiting: boolean
   /** What it is waiting for, when that is an approval; `id` is the request, where the look knew it. */
-  approval: { tool: string; summary: string; id?: string } | null
+  approval: {
+    tool: string
+    summary: string
+    id?: string
+    /** Characters of it another machine did not send here. */
+    notShown?: number
+    /** Another machine did not send what it would run: `summary` is only the tool. */
+    notSent?: boolean
+  } | null
   /** Every live lane the task has: its agent, and any shells beside it. */
   lanes: { id: string; kind: string; title?: string }[]
   /** It finished, as the journal says: who said so, and what was done. */
@@ -2205,6 +2213,30 @@ export function approvalInFront(state: AppState): boolean {
   // An answer still on its way keeps both, so a second press is told so rather than typed.
   return focused !== undefined && (focused.waiting || focused.task in state.answered)
 }
+
+/**
+ * Why a key may not allow what the agent in front asks, or null where it may:
+ * only the request whose card the last frame drew (`offered`) with its Allow
+ * button, so a yes is never to something nobody could read. A second press,
+ * its card already answered and gone, is let through to be told so.
+ */
+export function notSeen(state: AppState, offered: Offered | null): string | null {
+  const asked = offeredBy(state)
+  if (asked === null) {
+    const answered = state.focused !== null && state.focused in state.answered
+    return answered ? null : CARD_NOT_DRAWN
+  }
+  if (offered?.task === asked.task && offered.request === asked.request) return null
+  return showingActions(state, asked.task) ? CARD_BEHIND_ACTIONS : CARD_NOT_DRAWN
+}
+
+/** Said for the allow key where the card it would answer is not drawn. */
+export const CARD_NOT_DRAWN =
+  'Not allowed: what it wants to run is not shown here. Make its pane wider to see it. Deny still works.'
+
+/** The same, where its ACTIONS tab is what covers the card. */
+export const CARD_BEHIND_ACTIONS =
+  'Not allowed: the ACTIONS tab covers what it wants to run. Open its agent tab to see it. Deny still works.'
 
 export function removeAttachment(state: AppState, path: string): AppState {
   return { ...state, attached: state.attached.filter((p) => p !== path) }

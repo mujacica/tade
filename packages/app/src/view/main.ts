@@ -17,7 +17,14 @@ import { splitShown } from '../split.ts'
 import { blank, box, type Drawn, overlay, type Pointer, Row, stack } from '../ui.ts'
 import { widthOf } from '../width.ts'
 import { actionRows } from './actions.ts'
-import { type Approval, approvalRows, cardWidth, mostOver } from './approval.ts'
+import {
+  type Approval,
+  AT_MACHINE,
+  approvalRows,
+  cardWidth,
+  mostOver,
+  offersAllow,
+} from './approval.ts'
 import { renderEmpty } from './empty.ts'
 import {
   carded,
@@ -399,7 +406,10 @@ export function renderMain(
     // The region goes through unchanged: the card's rows were taken off the
     // screen before it was drawn (`rowsRead`), so none of them is a row the
     // region says holds a line of the lane.
-    return { ...withApproval(drawn, pane.approval, half, width, height, skin, pointer), regions }
+    return {
+      ...withApproval(drawn, pane.approval, half, width, height, skin, pointer, frame.wholeOnly),
+      regions,
+    }
   }
   return drawn
 }
@@ -436,6 +446,7 @@ function withApproval(
   height: number,
   skin: Skin,
   pointer: Pointer,
+  wholeOnly?: boolean,
 ): Drawn {
   const across = cardWidth(half.width)
   if (across === null) return pane
@@ -445,12 +456,19 @@ function withApproval(
     'wants approval',
     [
       ...approvalRows(approval, inner, most, skin),
-      new Row(inner, skin, pointer)
-        .space()
-        .button('Allow once', { kind: 'action', name: 'approve' }, 'attention')
-        .space()
-        .button('Deny', { kind: 'action', name: 'deny' })
-        .build(),
+      offersAllow(approval, inner, most, wholeOnly)
+        ? new Row(inner, skin, pointer)
+            .space()
+            .button('Allow once', { kind: 'action', name: 'approve' }, 'attention')
+            .space()
+            .button('Deny', { kind: 'action', name: 'deny' })
+            .build()
+        : new Row(inner, skin, pointer)
+            .space()
+            .button('Deny', { kind: 'action', name: 'deny' })
+            .space()
+            .text(AT_MACHINE, skin.hint)
+            .build(),
     ],
     across,
     skin,

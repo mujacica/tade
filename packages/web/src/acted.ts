@@ -2,6 +2,7 @@ import {
   Moved,
   NotOffered,
   NotThere,
+  NotWhole,
   type Outcome,
   OutOfScope,
   TooMuch,
@@ -74,6 +75,11 @@ export interface Did {
    * task read a task by that name. `project` is in telemetry's `KEPT` list.
    */
   project?: string
+  /** The other machine an answer went to, and the task there (`answer-there.ts`). */
+  machine?: string
+  about?: string
+  /** Who pressed it and on which machine, for an act a machine's link carried here. */
+  via?: string
   /** Tade's own word for what was asked, or `refused`. */
   state: string
   /** What came of it, in one word. */
@@ -97,6 +103,8 @@ export interface Acted extends Standing {
   receipts: Receipts
   /** The authenticated device. The first thing a key is bound to. */
   device: string
+  /** Whether that device is another machine's own link, which may say whose press it carries. */
+  owner?: boolean
   now: number
   /** The id of the one journal line that would hold a `broke`'s detail. */
   request: string
@@ -119,6 +127,11 @@ export async function carryOut(route: Route, body: unknown, ctx: Acted): Promise
   const reading = verb.read(body)
   if (!reading.ok) return nothing(ctx, refuse('malformed'), route.verb ?? '')
   const asked = reading.asked
+
+  // Whose press this is may be said by the machine that carried it, and by nobody else.
+  if (asked.via !== undefined && ctx.owner !== true) {
+    return nothing(ctx, refuse('malformed'), asked.verb)
+  }
 
   const allowed = admit(asked, ctx)
   if (!allowed.ok) return no(ctx, asked, allowed.refusal)
@@ -167,10 +180,14 @@ export async function carryOut(route: Route, body: unknown, ctx: Acted): Promise
       // **Remote, by this device**, carried in rather than assumed: the window
       // writes it into the journal line, and `historyFrom` reads a `by` that is
       // not `you` as *not something you did*.
-      asked.run(ctx.acting, { how: 'remote', device: ctx.device }),
+      asked.run(ctx.acting, {
+        how: 'remote',
+        device: ctx.device,
+        ...(asked.via === undefined ? {} : { via: asked.via }),
+      }),
     )
   } catch (error) {
-    // **Five failures, five answers, and none of them is a retry.** The
+    // **Six failures, six answers, and none of them is a retry.** The
     // state moved under the caller, the thing is not there, the device may
     // not do that to it, nothing here can do it, what was sent was too long — or
     // the window itself broke — and in that last case the `asked` line stands with
@@ -179,6 +196,7 @@ export async function carryOut(route: Route, body: unknown, ctx: Acted): Promise
     // written before the act rather than after it.
     if (error instanceof Moved) return no(ctx, asked, refuse('gone', { rev: error.rev }))
     if (error instanceof NotThere) return no(ctx, asked, refuse('no_such'))
+    if (error instanceof NotWhole) return no(ctx, asked, refuse('not_whole'))
     if (error instanceof OutOfScope) return no(ctx, asked, refuse('out_of_scope'))
     // **The harness cannot do it, or there is nothing there to do it to.** A
     // `404` with the sentence a path nobody built gets: the page is not
@@ -217,9 +235,12 @@ function did(ctx: Acted, asked: Asked, outcome: Outcome, why: string): Answered 
   }
 }
 
-/** The project, on the line of a verb about a whole one, and nothing otherwise. */
-function projectOf(asked: Asked): { project?: string } {
-  return asked.task === '' ? { project: asked.project } : {}
+/** The project, on the line of a verb about a whole one, and who pressed it there, where it was carried. */
+function projectOf(asked: Asked): { project?: string; via?: string } {
+  return {
+    ...(asked.task === '' ? { project: asked.project } : {}),
+    ...(asked.via === undefined ? {} : { via: asked.via }),
+  }
 }
 
 /**

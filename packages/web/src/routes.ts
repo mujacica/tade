@@ -94,6 +94,8 @@ export interface Route {
    * `WebAsking` one, and `test/routes.test.ts` says so.
    */
   says?: string
+  /** Whether it is the one route that carries an answer to another machine (`answer-there.ts`). */
+  answersThere?: true
   /**
    * What this route is of the window shared with a phone that draws it
    * (`windowed.ts`), where it is one of `WINDOW`: the `look` a full view sends
@@ -431,6 +433,22 @@ export const ACTS: readonly Route[] = VERBS.map((verb) => ({
   mutates: true,
   verb: verb.name,
 }))
+
+/**
+ * A command an agent on another machine waits on, answered from this page
+ * (`answer-there.ts`): built only where acting is on, and asked what an answer
+ * here is asked. Not a verb: nothing here is changed by it.
+ */
+export const ANSWERS_THERE: readonly Route[] = [
+  {
+    method: 'POST',
+    path: '/api/there/answer',
+    name: 'answer there',
+    needs: 'steer',
+    mutates: true,
+    answersThere: true,
+  },
+]
 
 /**
  * The asking routes: **one path per thing a device may say**, and the table is
@@ -970,7 +988,7 @@ export const WINDOW: readonly Route[] = [
 export function routesFor(surface: Surface): readonly Route[] {
   return [
     ...ROUTES,
-    ...(surface.acting ? ACTS : []),
+    ...(surface.acting ? [...ACTS, ...ANSWERS_THERE] : []),
     ...(surface.talking ? ASKS : []),
     ...(surface.pushing ? PUSHES : []),
     ...WINDOW.filter((route) => route.windows === 'look' || surface.acting),

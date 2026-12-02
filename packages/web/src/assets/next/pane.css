@@ -394,7 +394,10 @@
   font-size: 13px;
 }
 .ui-call-words.is-folded {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
+  overflow: hidden;
 }
 .ui-call-more {
   display: block;

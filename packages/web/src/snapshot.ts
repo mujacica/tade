@@ -730,6 +730,10 @@ function machineRows(machines: readonly MachineIn[]): Snapshot['machines'] {
       state: one.state,
       since: new Date(one.since).toISOString(),
       host: hostFigures(one.host ?? null),
+      // Only one this machine links to: one that links here is never answered from here.
+      ...(one.answers === true && one.way === 'to' && one.state === 'up'
+        ? { answers: true as const }
+        : {}),
     }))
     .filter((one) => one.name !== '')
     .sort((a, b) => byText(`${a.way} ${a.name}`, `${b.way} ${b.name}`))

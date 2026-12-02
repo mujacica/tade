@@ -12,6 +12,7 @@ import {
   type Target,
 } from './hits.ts'
 import type { AppState } from './model.ts'
+import { type Offered, offeredBy } from './pending.ts'
 import { AxisLock, notchedIn, type Reach, reachOf, Wheel } from './scroll.ts'
 import {
   cellsIn,
@@ -254,6 +255,8 @@ export class Painted implements Component {
   private readonly lastFrame: LastFrame
   private hits: readonly Hit[] = []
   private rows: readonly string[] = []
+  /** The state the last frame was drawn from. */
+  private drawn: AppState | null = null
   /** A divider is held: every movement until it is let go is a drag. */
   private dragging = false
   /** An agent pressed in the list, and where every agent's row was when it was. */
@@ -334,6 +337,15 @@ export class Painted implements Component {
     return reachOf(this.hits, area)
   }
 
+  /** The request whose card the last frame drew with an Allow button, for the key that presses it. */
+  offered(): Offered | null {
+    const allow = this.hits.some(
+      ({ row, target }) =>
+        row < this.rows.length && target.kind === 'action' && target.name === 'approve',
+    )
+    return allow && this.drawn ? offeredBy(this.drawn) : null
+  }
+
   render(width: number): string[] {
     // The two halves of a frame, timed here because this is where they really
     // happen: the window hands this component a callback that folds the
@@ -348,6 +360,7 @@ export class Painted implements Component {
     timings.took('draw', at)
     this.hits = drawn.hits
     this.rows = drawn.rows
+    this.drawn = state
     this.regions = drawn.regions ?? {}
     const selection = this.selection
     if (!selection?.moved) return drawn.rows

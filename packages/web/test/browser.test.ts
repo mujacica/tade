@@ -9,6 +9,7 @@ import {
   allUnrun,
   axeRefused,
   CHECKS,
+  cutFound,
   exitFor,
   INSTALL,
   LOOKS,
@@ -184,6 +185,32 @@ describe('what a browser cannot be asked', () => {
     for (const check of ['install', 'offline-cold', 'no-api-cache']) {
       expect(CHECKS as readonly string[], check).toContain(check)
     }
+  })
+})
+
+const script = (name: string) =>
+  readFileSync(join(import.meta.dirname, '..', 'scripts', name), 'utf8')
+
+describe('the cut check', () => {
+  it('fails on anything drawn cut and on a rule that asks for it, and says which', () => {
+    const none = { cut: [], rules: [], folds: 2 }
+    expect(cutFound(none)).toEqual({
+      verdict: 'pass',
+      said: 'nothing cut; 2 folded with the mark that opens them',
+    })
+    expect(cutFound({ ...none, cut: ['clipped b "Export"'] })).toEqual({
+      verdict: 'fail',
+      said: 'clipped b "Export"',
+    })
+    expect(cutFound({ ...none, rules: ['.row .s'] }).said).toBe('a rule asks for it: .row .s')
+    expect(cutFound({ ...none, rules: ['.row .s'] }).verdict).toBe('fail')
+  })
+
+  it('is asked by every harness that opens a page of the Desk', () => {
+    for (const name of ['browser.ts', 'desk-harness.ts'])
+      expect(script(name), name).toContain('CUT(CUT_ALLOWED)')
+    for (const name of ['browser-desk.ts', 'browser-desk-talk.ts'])
+      expect(script(name), name).toContain('await uncut(page, where)')
   })
 })
 

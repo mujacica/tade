@@ -11,7 +11,9 @@ import { Tickets } from '../src/tickets.ts'
 import {
   allUnrun,
   axeRefused,
+  type Clipped,
   CUT_ALLOWED,
+  cutFound,
   exitFor,
   type Finding,
   LOOKS,
@@ -915,13 +917,6 @@ interface Shape {
   small: string[]
 }
 
-/** What `CUT` found: each element drawn cut, each rule asking to, and the folds with their mark. */
-interface Clipped {
-  cut: string[]
-  rules: string[]
-  folds: number
-}
-
 async function lookAt(
   page: Page,
   origin: string,
@@ -967,10 +962,8 @@ async function lookAt(
   }
 
   // Nothing cut to fit, on this screen or in any rule it could draw with.
-  const cut = (await page.evaluate(CUT(CUT_ALLOWED))) as Clipped
-  const cuts = [...cut.cut, ...cut.rules.map((one) => `a rule asks for it: ${one}`)]
-  if (cuts.length > 0) found('cut', where, 'fail', cuts.slice(0, 4).join('; '))
-  else found('cut', where, 'pass', `nothing cut; ${cut.folds} folded with the mark that opens them`)
+  const cut = cutFound((await page.evaluate(CUT(CUT_ALLOWED))) as Clipped)
+  found('cut', where, cut.verdict, cut.said)
 
   const title = await page.title()
   if (title === '' || title === 'Tade') found('titles', where, 'fail', `the title is "${title}"`)

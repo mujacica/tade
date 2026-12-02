@@ -16,7 +16,16 @@ import { happeningIn, happeningOn } from '../happening.ts'
 import type { Target } from '../hits.ts'
 import type { Machines } from '../machines.ts'
 import { askedAbout, shortlist, worthAsking } from '../meant.ts'
-import { focusTask, glyph, MARK_TONES, markGlyph, markOf, projects } from '../model.ts'
+import {
+  focusTask,
+  glyph,
+  leaveLine,
+  MARK_TONES,
+  markGlyph,
+  markOf,
+  projects,
+  viewLane,
+} from '../model.ts'
 import { searchPanel } from '../panels/search/state.ts'
 import { keysPanel } from '../panels/small/state.ts'
 import { type PlanRow, standingOf } from '../plans.ts'
@@ -107,8 +116,6 @@ export interface SearchDeps {
   openFind(id: string, query: string, index: number): Promise<void>
   /** What a click on something does, so a result does exactly that. */
   clicked(target: Target): void
-  /** Answer the approval the agent in front is waiting on. */
-  decide(allow: boolean): Promise<void>
   /** Stop an agent. */
   stopAgent(task: string): Promise<void>
   /** Show one of an agent's changes. */
@@ -585,8 +592,7 @@ export class Search implements Subject {
         this.deps.clicked({ kind: 'task', task: arg })
         return
       case 'approve':
-        this.wire.put(focusTask(this.wire.state, arg))
-        await this.deps.decide(true)
+        this.openCard(arg)
         return
       case 'stop':
         await this.deps.stopAgent(arg)
@@ -631,6 +637,25 @@ export class Search implements Subject {
     this.wire.draw()
   }
 
+  /**
+   * The agent with its card in front, for a, d or a press to answer. A row is
+   * one line of what may be a long command, so choosing it answers nothing.
+   */
+  private openCard(task: string): void {
+    const lane = this.wire.state.panes.find((one) => one.task === task)?.lane
+    const there = lane ? viewLane(this.wire.state, task, lane) : focusTask(this.wire.state, task)
+    // Off its ACTIONS tab, which covers the card, even where no lane of it runs.
+    const { [task]: _actions, ...paneTab } = there.paneTab
+    this.wire.put({
+      ...leaveLine(there),
+      paneTab,
+      keyboard: 'pane',
+      splitFocus: false,
+      toasts: there.toasts.filter((one) => one.task !== task),
+    })
+    this.wire.draw()
+  }
+
   /** Everything search knows without looking at the disk, what needs you first. */
   private searchable(): SearchEntry[] {
     const entries: SearchEntry[] = []
@@ -642,7 +667,7 @@ export class Search implements Subject {
         entries.push({
           id: `approve:${pane.task}`,
           kind: 'approval',
-          label: `Allow once: ${pane.approval.summary}`,
+          label: `Allow or deny: ${pane.approval.summary}`,
           detail: pane.name,
           mark: '▲',
           tone: 'waiting',

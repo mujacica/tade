@@ -36,7 +36,34 @@ export interface Approval {
    * last row never says the command is whole when it is not.
    */
   notShown?: number
+  /** Another machine did not send what it would run: `summary` is only the tool. */
+  notSent?: boolean
 }
+
+/** Whether all of what it would run is held here, drawn or not. */
+export function heldWhole(approval: Approval): boolean {
+  return (
+    approval.notSent !== true && (approval.notShown ?? 0) === 0 && approval.summary.trim() !== ''
+  )
+}
+
+/**
+ * Whether a card offers Allow. Never where some of the command is not held
+ * here: another machine's, which allows it at its own screen. And on a phone
+ * (`Frame.wholeOnly`) only where the card has the room to draw all of it.
+ */
+export function offersAllow(
+  approval: Approval,
+  inner: number,
+  most: number,
+  wholeOnly = false,
+): boolean {
+  if (!heldWhole(approval)) return false
+  return !wholeOnly || approvalLines(approval, inner, most).every((line) => line.notShown === 0)
+}
+
+/** Said in Allow's place on a card that does not offer it. */
+export const AT_MACHINE = 'Allow at the machine'
 
 /** How wide a card over an agent's screen `width` wide is, or null where none fits. */
 export function cardWidth(width: number): number | null {

@@ -446,6 +446,8 @@ describe('the real folder', () => {
     // row (6 KB as it sits) took it from 454.70 at f2ed8580 to 460.92. 464
     // since the installed page has a way to the Desk and the worker leaves it
     // its document (0.8 KB as it sits) took it from 461.88 at 6135f3cc to 462.68.
-    expect(raw).toBeLessThan(464 * 1024)
+    // 465 since no card allows a command not shown whole (1.2 KB as it sits:
+    // `answersFor` and what is said instead) took it from 463.26 at 29ed5c2e to 464.44.
+    expect(raw).toBeLessThan(465 * 1024)
   })
 })
