@@ -1,8 +1,9 @@
 import {
+  noFound,
   noPiece,
   noWork,
   type Places,
-  type WebWork,
+  type WebWorkFinding,
   type WorkBatch,
   type WorkCleaning,
   type WorkWhy,
@@ -27,7 +28,7 @@ export interface AgentsWork {
   trouble(task: string, err: Error): void
 }
 
-export function workFor(one: AgentsWork): WebWork {
+export function workFor(one: AgentsWork): WebWorkFinding {
   /** Ask the thread, and say what went wrong where it did. */
   const asked = async <T>(
     task: string,
@@ -60,6 +61,13 @@ export function workFor(one: AgentsWork): WebWork {
         signal,
         (why) => JSON.stringify(noPiece(why)),
         (on) => ({ ...on, kind: 'piece', wanted }),
+      ),
+    find: (task, wanted, signal) =>
+      asked(
+        task,
+        signal,
+        (why) => JSON.stringify(noFound(why)),
+        (on) => ({ ...on, kind: 'find', wanted }),
       ),
     follow: (task, thread, cursor, signal) =>
       asked(

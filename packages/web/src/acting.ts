@@ -222,6 +222,11 @@ export interface ModelAgentCall extends Target {
   model: string
 }
 
+/** How hard a running agent thinks, one of the levels its harness offers. */
+export interface ThinkingAgentCall extends Target {
+  level: string
+}
+
 /**
  * Run an agent as another account of its harness, by the account's **name**
  * — never a credential — or `''` for the harness's own sign-in. Its
@@ -379,6 +384,7 @@ export interface WebActing {
   remove(call: RemoveAgentCall, from: From): Promise<Outcome>
   rename(call: RenameAgentCall, from: From): Promise<Outcome>
   model(call: ModelAgentCall, from: From): Promise<Outcome>
+  thinking(call: ThinkingAgentCall, from: From): Promise<Outcome>
   account(call: AccountAgentCall, from: From): Promise<Outcome>
   place(call: PlaceCall, from: From): Promise<Outcome>
   add(call: AddCall, from: From): Promise<Outcome>

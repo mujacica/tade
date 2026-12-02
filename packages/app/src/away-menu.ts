@@ -24,6 +24,10 @@ export interface MenuExtras {
     current: string | null
     why: string | null
   } | null
+  /** How hard it thinks now, as it last said. */
+  thinking: string | null
+  /** The levels its harness can be told, as the window's picker has them (`thinkingMenuItems`). */
+  levels: readonly MenuItem[]
   /** The accounts it could run as (`accountMenuItems`); null where they were not read. */
   accounts: readonly MenuItem[] | null
 }
@@ -46,9 +50,29 @@ const QUEUE: Readonly<Record<string, string>> = {
   'queue-drop': 'drop',
 }
 
-/** The window's menu, each item with what a press does from away. */
+/**
+ * The window's menu, each item with what a press does from away. How hard it
+ * thinks is in the window's header rather than its menu, so it is put after
+ * the model here, where a page with no such header looks for it.
+ */
 export function awayMenuOf(items: readonly MenuItem[], extras: MenuExtras): MenuItemIn[] {
-  return items.map((item) => itemOf(item, extras))
+  return items.flatMap((item) =>
+    item.id === 'model' ? [itemOf(item, extras), thinkingOf(extras)] : [itemOf(item, extras)],
+  )
+}
+
+function thinkingOf(extras: MenuExtras): MenuItemIn {
+  const harness = extras.offers?.harness ?? 'this harness'
+  const shown = extras.offers?.thinking.shown !== false
+  return {
+    id: 'thinking',
+    label: 'Thinking…',
+    off: !shown ? `not in ${harness}` : extras.running ? null : 'not running',
+    note: extras.thinking,
+    danger: false,
+    divider: false,
+    act: { kind: 'choose', verb: 'thinking', choices: extras.levels.map(choiceOf), why: null },
+  }
 }
 
 function itemOf(item: MenuItem, extras: MenuExtras): MenuItemIn {

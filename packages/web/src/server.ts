@@ -64,7 +64,9 @@ import { type Listener, type Origin, reachOf, sameHost } from './surface.ts'
 import { wholeOnly } from './whole.ts'
 import { carryLook, carryWindow } from './windowed.ts'
 import { noPiece, noWork, workCursor, workTextWanted, workWanted } from './work.ts'
+import { noFound, workFindWanted } from './work-find.ts'
 import { followWork } from './work-follow.ts'
+import { WorkThere } from './work-there.ts'
 
 // The away view's own HTTP server: `node:http`, one handler, the table in
 // `routes.ts`, and nothing else listening.
@@ -177,6 +179,7 @@ export function webServer(opts: ServerOptions): WebServer {
   // The one-time words a connect press mints, in this window's memory alone.
   const states = new ConnectStates()
   const answersThere = new AnswersThere()
+  const workThere = new WorkThere()
 
   async function handle(req: IncomingMessage, res: Res, listener: Listener): Promise<void> {
     const request = randomUUID()
@@ -419,6 +422,18 @@ export function webServer(opts: ServerOptions): WebServer {
         const read = opts.work?.piece(taskIn(found.params), wanted, goneSignal(res))
         return jsonText(res, await (read ?? JSON.stringify(noPiece('off'))))
       }
+      case 'agent work find': {
+        const wanted = workFindWanted(queryOf(req.url ?? '/'))
+        if (wanted === null) return answer(res, refuse('malformed'))
+        const read = opts.work?.find(taskIn(found.params), wanted, goneSignal(res))
+        return jsonText(res, await (read ?? JSON.stringify(noFound('off'))))
+      }
+      case 'agent work there':
+        return workFrom('page', req, res, device, found.params)
+      case 'agent work text there':
+        return workFrom('piece', req, res, device, found.params)
+      case 'agent work find there':
+        return workFrom('find', req, res, device, found.params)
       case 'agent work stream':
         return workStream(req, res, device, taskIn(found.params))
       case 'chat':
@@ -612,6 +627,20 @@ export function webServer(opts: ServerOptions): WebServer {
       next: (cursor, signal) => work.follow(task, wanted.thread, cursor, signal),
       now,
     })
+  }
+
+  /** An agent's work on another machine (`WorkThere`): a person's device, and no machine's. */
+  async function workFrom(
+    kind: 'page' | 'piece' | 'find',
+    req: IncomingMessage,
+    res: Res,
+    device: Device,
+    params: Readonly<Record<string, string>>,
+  ): Promise<void> {
+    if (device.owner) return answer(res, refuse('out_of_scope'))
+    const query = queryOf(req.url ?? '/')
+    const got = await workThere.read(kind, params, query, opts.workThere, goneSignal(res))
+    return got === null ? answer(res, refuse('malformed')) : jsonText(res, got)
   }
 
   /**

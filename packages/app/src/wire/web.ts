@@ -44,7 +44,7 @@ import {
   type WebFinding,
   type WebReading,
   type WebServer,
-  type WebWork,
+  type WebWorkFinding,
   type WindowDoor,
   webServer,
   withCalls,
@@ -423,6 +423,7 @@ export class Away implements Subject {
         },
       }),
       ...(this.deps.answersThere && { answersThere: this.deps.answersThere }),
+      ...(this.deps.workThere && { workThere: this.deps.workThere }),
       // The guided pages that connect GitHub, Slack and Linear (`web-connect.ts`):
       // this machine's own door and an owner's, and the callbacks where each
       // sends a browser — Linear's tokens handed to the window's holder.
@@ -1095,7 +1096,7 @@ export class Away implements Subject {
   }
 
   /** Agents' own words and work, where their records can be read. */
-  private workHalf(): { work?: WebWork } {
+  private workHalf(): { work?: WebWorkFinding } {
     const door = this.wire.opts.work
     if (door === undefined) return {}
     return {

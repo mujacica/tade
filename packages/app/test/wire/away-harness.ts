@@ -244,6 +244,7 @@ export interface MachineOptions {
   machines?: AwayDeps['machines']
   /** A command on another machine answered from a page here, where a test links to one. */
   answersThere?: AwayDeps['answersThere']
+  workThere?: AwayDeps['workThere']
   /** Every other machine's projection as this one holds it, where a test has some. */
   copies?: AwayDeps['copies']
 }
@@ -462,6 +463,7 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
     ...(over.machines === undefined ? {} : { machines: over.machines }),
     ...(over.copies === undefined ? {} : { copies: over.copies }),
     ...(over.answersThere === undefined ? {} : { answersThere: over.answersThere }),
+    ...(over.workThere === undefined ? {} : { workThere: over.workThere }),
     decided: () => {},
     news: (one) => news.push(one),
     talk: {

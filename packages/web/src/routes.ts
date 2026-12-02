@@ -334,6 +334,37 @@ export const ROUTES: readonly Route[] = [
     needs: 'read',
     mutates: false,
   },
+  {
+    method: 'GET',
+    path: '/api/agent/:project/:task/work/find',
+    name: 'agent work find',
+    needs: 'read',
+    mutates: false,
+  },
+  // **The same of an agent on another machine** (`work-there.ts`): read there,
+  // over the link this machine holds as its owner, and passed on. Never asked
+  // of a machine that links here, and never by another machine.
+  {
+    method: 'GET',
+    path: '/api/there/agent/:machine/:project/:task/work',
+    name: 'agent work there',
+    needs: 'read',
+    mutates: false,
+  },
+  {
+    method: 'GET',
+    path: '/api/there/agent/:machine/:project/:task/work/at/:n',
+    name: 'agent work text there',
+    needs: 'read',
+    mutates: false,
+  },
+  {
+    method: 'GET',
+    path: '/api/there/agent/:machine/:project/:task/work/find',
+    name: 'agent work find there',
+    needs: 'read',
+    mutates: false,
+  },
   // **One of the orchestrator's calls' whole answer, read when somebody opens
   // it** (`answered.ts`): out of the orchestrator's record. A conversation's
   // rows say whether a call answered and carry none of it, so nothing is cut

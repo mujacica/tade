@@ -2,7 +2,13 @@ import type { Asker } from '@tade/core'
 import { type AgentMenuIn, inTime, MENU_MS, NotOffered } from '@tade/web'
 import { awayMenuOf, type MenuExtras } from '../away-menu.ts'
 import { shownName } from '../model.ts'
-import { accountMenuItems, agentOffers, menuItems, queueMenuItems } from '../panels/menu/state.ts'
+import {
+  accountMenuItems,
+  agentOffers,
+  menuItems,
+  queueMenuItems,
+  thinkingMenuItems,
+} from '../panels/menu/state.ts'
 import type { AccountShown } from '../panels/settings/accounts.ts'
 import { notify, type Wiring } from './context.ts'
 
@@ -25,6 +31,8 @@ export interface AgentMenuDoors {
   rename(task: string, title: string, by: Asker): Promise<string>
   /** Switch its running session's model. Answers the id it switched to. */
   model(task: string, model: string, by: Asker): Promise<string>
+  /** How hard its running session thinks. Answers the level. */
+  thinking(task: string, level: string, by: Asker): Promise<string>
   /** Run it as another account (`''` its own sign-in): what came of it, in words. */
   account(task: string, account: string, by: Asker): Promise<string>
   /** Its menu, as the window's row would draw it, for a device. Null where there is no such task. */
@@ -74,6 +82,16 @@ export function agentMenuDoors(wire: Wiring, parts: AgentMenuParts): AgentMenuDo
       const chosen = await client.setAgentModel(task, model)
       said(`${by} switched ${task} to ${chosen.id}`)
       return chosen.id
+    },
+    thinking: async (task, level, by) => {
+      // Among what its own harness can be told, asked again at the act.
+      const known = await client.agentHarness(task)
+      if (!known.capabilities.thinkingLevels.some((one) => one === level)) {
+        throw new NotOffered(`${known.harness} cannot be told to think at ${level}`)
+      }
+      const chosen = await client.setAgentThinking(task, level)
+      said(`${by} set ${task} to think at ${chosen.level}`)
+      return chosen.level
     },
     account: async (task, account, by) => {
       // An account by its name, among the ones this machine set up for the
@@ -198,6 +216,8 @@ async function menuFor(
     items: awayMenuOf(items, {
       ...extrasOf(title, offers, running),
       models,
+      thinking: vitals?.thinking ?? null,
+      levels: thinkingMenuItems(vitals?.thinking ?? null, offers?.levels),
       accounts,
     }),
   }
@@ -217,6 +237,8 @@ function extrasOf(title: string, offers: MenuExtras['offers'], running: boolean)
     title,
     offers,
     models: null,
+    thinking: null,
+    levels: [],
     accounts: [],
   }
 }

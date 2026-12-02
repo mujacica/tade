@@ -74,6 +74,7 @@ import { Away, type AwayDeps } from './wire/web.ts'
 import { talkingThrough } from './wire/web-asking.ts'
 import { knownHere } from './wire/web-lanes.ts'
 import { reloadStopsOf } from './wire/window.ts'
+import { workThereFor } from './wire/work-there.ts'
 
 // The part of the window that runs with no screen: the beat, and on it the
 // queue, schedules and watches, intake, and the full checks once a batch where
@@ -726,6 +727,8 @@ export class Heart {
         reach: (name) => this.remotes.reachFor(name),
         held: () => this.remotes.held(),
       }),
+      // What an agent there has said and done, read for a page here.
+      workThere: workThereFor({ reach: (name) => this.remotes.reachFor(name) }),
       copies: () =>
         copiesJoined(
           this.projections.copies(),
