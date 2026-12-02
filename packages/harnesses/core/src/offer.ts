@@ -98,3 +98,5 @@ export type HarnessFeature =
   | 'pins'
   /** The conversation it is driven headless in, kept as one on every machine (`conversation.replicate`). */
   | 'conversation'
+  /** A temporary folder of its own for each session, which goes when its task does. */
+  | 'scratch'

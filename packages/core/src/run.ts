@@ -34,6 +34,8 @@ export interface RunOptions {
   maxBuffer?: number
   /** Aborting it kills it, and everything it started. */
   signal?: AbortSignal
+  /** What it reads on standard input, which is empty when not given. */
+  input?: string
 }
 
 /** What running it came to. Never thrown: a failure is a code and what was said. */
@@ -143,8 +145,8 @@ function codeOf(code: number | null, signal: NodeJS.Signals | null): number {
 
 /**
  * Run a program in a process group of its own, from an absolute path, with a
- * deadline, and never throw. Standard input is empty; each output is kept up
- * to `maxBuffer` bytes.
+ * deadline, and never throw. Standard input is empty unless given; each output
+ * is kept up to `maxBuffer` bytes.
  */
 export function runProgram(
   command: string,
@@ -187,12 +189,15 @@ export function runProgram(
         cwd: options.cwd,
         env,
         detached: true,
-        stdio: ['ignore', 'pipe', 'pipe'],
+        stdio: [options.input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
       })
     } catch (failed) {
       finish({ code: 126, stdout: '', stderr: (failed as Error).message, missing: false })
       return
     }
+    // It may end before it has read everything it was given: what it came to is its code.
+    child.stdin?.on('error', () => {})
+    child.stdin?.end(options.input)
     child.stdout?.on('data', out.take)
     child.stderr?.on('data', err.take)
     child.on('error', (failed: NodeJS.ErrnoException) => {

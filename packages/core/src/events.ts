@@ -50,6 +50,29 @@ export const EventType = z.enum([
   'task_named',
   'task_removed',
   /**
+   * What a removed task's agent left unfinished in the temporary folder its
+   * harness gave its session was saved as patches: from where (`folder`), to
+   * where (`saved`, in Tade's home under the task's name), the checkouts it
+   * was in (`checkouts`), and the patches' size (`bytes`). Written before the
+   * folder goes, so a deletion cut short still says where the work is.
+   */
+  'scratch_saved',
+  /**
+   * The temporary folder a removed task's agent was given is gone: which
+   * (`folder`), whose (`harness`), its size on the disk (`bytes`), and where
+   * what was unfinished in it is kept (`saved`, or null where nothing was).
+   */
+  'scratch_deleted',
+  /**
+   * That folder was kept instead, whole or in part, and why (`why`): a process
+   * of its lane still running, work that could not be saved, a look that could
+   * not be had. Nothing looks at it again by itself, so this line is the one
+   * record that it is there. `bytes` is its size now, absent where nobody could
+   * tell; `saved` as above; `deleted` is true where a deletion was begun and
+   * not finished, so the folder is no longer whole.
+   */
+  'scratch_kept',
+  /**
    * The work went to another machine of the person's,
    * written on the task here: `to` (the machine, by its name here), `as` (its
    * id there), `how` (`queued`, started there instead of here; or `running`,
@@ -716,6 +739,11 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   task_created: 'notable',
   task_named: 'notable',
   task_removed: 'notable',
+  // Saved and kept are said to somebody, being the two they may have to act
+  // on; a folder that simply went is for the record.
+  scratch_saved: 'notable',
+  scratch_deleted: 'routine',
+  scratch_kept: 'notable',
   task_moved: 'notable',
   task_taken: 'notable',
   task_handing: 'notable',

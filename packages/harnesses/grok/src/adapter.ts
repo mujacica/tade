@@ -510,6 +510,11 @@ export class GrokAdapter implements WorkerAdapter {
     return carryAcross(task, this.opts.grokHome, to.opts.grokHome)
   }
 
+  /** None: `why.scratch`. */
+  async scratch(): Promise<null> {
+    return null
+  }
+
   /** Each run's folder of what launches it: never its session, which is the task's. */
   forgetRuns(runs: readonly RunId[]): Promise<RunId[]> {
     return forgetRunFiles(join(this.opts.runDir, 'grok'), runs, (run) => [runFolderName(run)])

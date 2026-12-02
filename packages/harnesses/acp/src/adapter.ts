@@ -122,7 +122,10 @@ export class AcpAdapter implements WorkerAdapter {
     compact: 'none',
     pins: false,
     conversation: { replicate: false },
+    scratch: false,
     why: {
+      scratch:
+        'drives agents whose temporary folders are each their own business, so nothing temporary is deleted with its task',
       conversation:
         'keeps its conversation inside the agent it drives, where Tade cannot read it as entries, so each machine has its own',
       permissionGate:
@@ -326,6 +329,11 @@ export class AcpAdapter implements WorkerAdapter {
 
   async carryConversation(_task: string, _cwd: string, _to: WorkerAdapter): Promise<boolean> {
     return false
+  }
+
+  /** None: `why.scratch`. */
+  async scratch(): Promise<null> {
+    return null
   }
 
   /** Each run's launch file and the pictures it was pointed at: never the record, which is the task's. */

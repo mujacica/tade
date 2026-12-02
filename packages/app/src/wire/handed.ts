@@ -1,4 +1,4 @@
-import type { TadeEvent } from '@tade/core'
+import { scratchSaid, type TadeEvent } from '@tade/core'
 import { eventTell } from '../inbox.ts'
 import { withTranscript } from '../model.ts'
 import { tadeDid } from '../transcript.ts'
@@ -25,6 +25,11 @@ export function tellNow(wire: Wiring, orchestrator: Tellable, event: TadeEvent):
   // An agent that could not reach Tade is said on screen too, mended or not:
   // it is the one thing that went wrong without a word for four hours.
   if (event.type === 'agent_unheard') sayUnheard(wire, event)
+  // Where a removed task's unfinished work was saved, or that its temporary
+  // folder was kept and why: nothing looks at either again by itself.
+  const scratch = scratchSaid(event)
+  if (scratch)
+    wire.put(withTranscript(wire.state, tadeDid(wire.state.transcript, scratch, wire.now())))
   const told = eventTell(event, wire.live?.queueFacts().events ?? [], () =>
     knownHere(wire, wire.opts.config),
   )

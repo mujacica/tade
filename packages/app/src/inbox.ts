@@ -3,6 +3,7 @@ import {
   documentsIn,
   type MachineSeen,
   producedClause,
+  scratchSaid,
   seenSaid,
   type TadeEvent,
   THEIR_WORDS,
@@ -200,6 +201,9 @@ export function eventNews(
   if (event.type === 'agent_unheard' && typeof event.detail.mended === 'string') {
     return `${event.task}'s agent could not reach Tade — ${unheardWhy(event)} — so every Tade call it made, tade_done and checks_run included, was refused as "Tade isn't open". It was ${event.detail.mended}, and can reach Tade now; anything it said it could not report, it can be asked for again.`
   }
+  // Something of a removed task is left on this disk: where, and why.
+  const scratch = scratchSaid(event)
+  if (scratch) return scratch
   // A person decided about a document at the machine, so the orchestrator
   // stops being told it is unread — and hears what they decided, in their
   // words, because the next thing they say may well assume it.

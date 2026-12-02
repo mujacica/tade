@@ -114,6 +114,16 @@ in step.
   `needsReflection` (`core/src/reflect.ts`) reads it out of the journal instead of remembering it, and
   why it may not be dropped: without it Tade looks again and spends a turn per finished task every
   morning. It is `trace` urgency and is *not* in `SAMPLED_TYPES` — see `add-event-type`.
+- **Removing a task deletes the temporary folder its agent's harness gave it, after saving what is
+  unfinished there** (`scratch.ts`; `WorkerAdapter.scratch` says which). It runs after the removal,
+  one folder at a time, all of it other programs under one deadline, and closing Tade stops it.
+  `scratch-save.ts` writes patches under `<home>/projects/<project>/saved/<task>/`: what is not
+  committed (put back onto HEAD and compared before it counts), what is staged and changed again,
+  and commits nothing outside the folder can reach. Git runs none of what the checkout configures.
+  **Whatever cannot be told keeps the folder**: a process with the task's name in its environment or
+  a file open there (`scratch-holders.ts`), a checkout git cannot read, a disk mounted in it, patches
+  past `MOST_BYTES`. `scratch_saved` is written before anything is deleted, `scratch_deleted` and
+  `scratch_kept` after; saved and kept are said to the person. Old folders are never swept.
 - Every mutation of lane state is persisted by the registry and appended to the journal, in that
   order.
 - Don't log raw lane output as events. Output stays in the driver's scrollback and is sampled as

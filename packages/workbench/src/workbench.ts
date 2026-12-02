@@ -138,6 +138,7 @@ import {
 import { type LaneRecord, LaneRegistry, type SpawnRequest } from './registry.ts'
 import { settleRuns } from './run-files.ts'
 import { type KeptSchedule, Schedules } from './schedules.ts'
+import { type Scratch, Scratches, scratchOf, type Untold } from './scratch.ts'
 import { continueRun as continueAgent } from './sleep.ts'
 import { takeTitle, taskSaid, titleForWork } from './task-said.ts'
 import {
@@ -354,6 +355,8 @@ export class Workbench {
   private readonly disagreeing = new Set<string>()
   /** Agents past the limit's guard and not yet listed as running (`guardParallel`). */
   private readonly pastGuard = new Set<string>()
+  /** The temporary folders of removed tasks, settled one after another (`scratch.ts`). */
+  private readonly scratches: Scratches
   /** The look at commits still going, which a second caller joins (`lookAtCommits`). */
   private lookingAtCommits: Promise<void> | null = null
   /** The look at check runs still going, which a second caller joins (`lookAtChecks`). */
@@ -391,6 +394,11 @@ export class Workbench {
     this.driver = opts.driver
     this.log = opts.log
     this.registry = opts.registry
+    this.scratches = new Scratches({
+      home: opts.home,
+      log: opts.log,
+      lanes: () => opts.registry.list(),
+    })
     this.workers = opts.workers
     this.config = opts.config
     this.lock = opts.lock
@@ -1597,6 +1605,8 @@ export class Workbench {
   /** Remove a task. Refuses to destroy uncommitted or unmerged work. */
   async removeTask(req: RemoveTaskRequest): Promise<RemoveResult> {
     const lost = await removedDocument(this, req.task ?? null)
+    // Asked before it goes: which folder it is can be made from where it worked.
+    const scratch = req.task ? await this.scratchOf(req.task, req.worktree) : []
     const result = await removeTask({ ...req, home: this.home })
     if (result.removed) {
       await this.log.append({
@@ -1605,8 +1615,29 @@ export class Workbench {
         detail: { branch: req.branch, worktree: req.worktree, forced: req.force === true, ...lost },
       })
       if (req.task) await this.settleRunFiles(req.task)
+      // Nobody waits on it: what came of each is a line of the journal.
+      if (req.task) this.scratches.settle(req.task, req.root, scratch)
     }
     return result
+  }
+
+  /**
+   * The temporary folders a task's agent was given, wherever it worked: none
+   * for a task no agent ever ran in here.
+   */
+  private async scratchOf(task: string, worktree: string): Promise<(Scratch | Untold)[]> {
+    const ran = await this.log.read({ types: ['run_started'], task })
+    if (ran.length === 0) return []
+    const cwds = this.registry
+      .list(task)
+      .filter((lane) => lane.kind === 'agent')
+      .map((lane) => lane.spec.cwd)
+    return scratchOf(Object.values(this.adapters), task, [worktree, ...cwds])
+  }
+
+  /** Every removed task's temporary folder, done with: for a test to wait on. */
+  scratchSettled(): Promise<void> {
+    return this.scratches.settled()
   }
 
   /** What a task's runs were launched with, taken away once nothing can launch them again. */
@@ -2807,6 +2838,8 @@ export class Workbench {
     // window closed would stop exactly the work the tmux driver keeps alive.
     await step(() => this.workers.detach())
     await step(() => this.registry.detach())
+    // Stopped rather than waited for, and what was not done is written down.
+    await step(() => this.scratches.close())
     await step(() => this.log.close())
     await step(() => this.lock.release())
     if (trouble.length > 0) throw trouble[0]

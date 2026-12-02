@@ -148,6 +148,9 @@ export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
     'this machine’s link to another, which that machine says of itself in `machine_seen`',
   notes_shared: 'an exchange between two machines, which would be news about being copied',
   remote_synced: 'an exchange between two machines, which would be news about being copied',
+  scratch_saved: 'patches kept in this machine’s home, at a path on its disk',
+  scratch_deleted: 'a temporary folder gone from this machine’s disk',
+  scratch_kept: 'a temporary folder left on this machine’s disk',
   person_present: 'a cursor for what the person missed at this machine',
 }
 

@@ -95,7 +95,7 @@ async function runsOver(deps: RunsHome, only?: string): Promise<RunId[]> {
  * this cannot reach, or an id `taskDir` refuses, is a task — a disk that is
  * not mounted must never be read as work that is over.
  */
-async function taskGone(home: string, task: string): Promise<boolean> {
+export async function taskGone(home: string, task: string): Promise<boolean> {
   try {
     await access(join(taskDir(home, task), 'task.yaml'))
     return false

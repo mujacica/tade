@@ -1,5 +1,13 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 import type { LaneId } from '@tade/core'
 import { until } from '@tade/drivers-core/conformance'
@@ -9,6 +17,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { type FakeAnthropic, startFakeAnthropic } from '../../../../test/fixtures/fake-anthropic.ts'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { ClaudeAdapter } from '../src/adapter.ts'
+import { filedAs } from '../src/scratch.ts'
 import { sessionIdFor } from '../src/transcript.ts'
 
 // The real Claude Code, in a real terminal, launched from the line the adapter
@@ -216,5 +225,12 @@ describe.runIf(claude)('Claude Code in a lane', () => {
       }),
     ])
     expect(signals.find((s) => s.type === 'turn_done')).toMatchObject({ status: 'ok' })
+
+    // Where this Claude Code put the session's temporary folder is where the
+    // adapter says: what goes when a task is removed (`scratch.ts`).
+    const filed = join(realpathSync('/tmp'), `claude-${process.getuid?.()}`, filedAs(cwd))
+    expect(readdirSync(filed)).toEqual([sessionIdFor('app/anyone')])
+    expect(await adapter?.scratch('app/anyone', cwd)).toBe(join(filed, sessionIdFor('app/anyone')))
+    rmSync(filed, { recursive: true, force: true })
   }, 120_000)
 })

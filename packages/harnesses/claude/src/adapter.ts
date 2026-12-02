@@ -83,6 +83,7 @@ import { optionsOf } from './installed.ts'
 import { signedInUntil } from './login.ts'
 import { type AnsweredAway, type Missed, takeAnswered, takeMissed } from './missed.ts'
 import { answerFor, effectOfTool, isPrompt, promptOutput, WORKSPACE_ENV } from './prompt.ts'
+import { scratchFor } from './scratch.ts'
 import { carryInto, sessionsIn } from './sessions.ts'
 import {
   answerOn,
@@ -629,6 +630,10 @@ export class ClaudeAdapter implements WorkerAdapter {
   /** Each run's folder of what launches it (`filesFor`): never its transcript, which is the task's. */
   forgetRuns(runs: readonly RunId[]): Promise<RunId[]> {
     return forgetRunFiles(join(this.opts.runDir, 'claude'), runs, (run) => [runFolderName(run)])
+  }
+
+  scratch(task: string, cwd: string): Promise<string | null> {
+    return scratchFor(task, cwd, this.opts.env)
   }
 
   /** When the sign-in runs out, or null — said, where its record is there and unreadable. */

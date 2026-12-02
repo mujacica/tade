@@ -71,6 +71,13 @@ describe('running a program', () => {
     expect(ran.stdout).toBe(`${dir}\ntold\n`)
   })
 
+  it('reads what it is given and nothing otherwise, and one that stops reading is only its code', async () => {
+    expect((await runProgram('cat', [], { input: 'a\nb\n' })).stdout).toBe('a\nb\n')
+    expect((await runProgram('cat', [])).stdout).toBe('')
+    const early = await runProgram('sh', ['-c', 'exit 4'], { input: 'x'.repeat(4_000_000) })
+    expect(early.code).toBe(4)
+  })
+
   it('kills what it started, and what that started, at its deadline', async () => {
     // The grandchild holds the output open, so without the whole group going
     // this would wait the full thirty seconds rather than one.

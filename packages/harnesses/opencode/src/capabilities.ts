@@ -52,7 +52,10 @@ export const OPENCODE_CAPABILITIES: WorkerCapabilities = {
   compact: 'idle',
   pins: false,
   conversation: { replicate: false },
+  scratch: false,
   why: {
+    scratch:
+      'gives a session no temporary folder Tade can name as that session’s alone, so nothing temporary is deleted with its task',
     thinking:
       'thinks as its model’s variant says, and each model names its own: choose one with the model, as provider/model#variant',
     images: 'is shown a picture as a file it is told about, since its terminal cannot take one',

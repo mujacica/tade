@@ -72,7 +72,10 @@ export function grokCapabilities(account: HarnessAccount | undefined): WorkerCap
     compact: 'none',
     pins: false,
     conversation: { replicate: false },
+    scratch: false,
     why: {
+      scratch:
+        'gives a session no temporary folder Tade can name as that session’s alone, so nothing temporary is deleted with its task',
       permissionGate:
         'holds a tool call through its PreToolUse hook, and Grok runs every hook fail-open: under approvals that hook is told to fail closed, but one switched off in Grok’s own /hooks, or skipped by an organization’s allow_managed_hooks_only, lets the call run without Tade being asked',
       steer:

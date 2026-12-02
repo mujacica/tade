@@ -142,6 +142,15 @@ export function taskDocumentsDir(home: string, id: string): string {
 }
 
 /**
+ * Where what a removed task's agent left unfinished in its temporary folder is
+ * kept, as patches, named for the task (`scratch-save.ts`): beside its
+ * documents and never inside its own folder, which goes with it.
+ */
+export function savedDir(home: string, id: string): string {
+  return join(projectDir(home, id.split('/')[0] ?? ''), 'saved', taskFolder(id))
+}
+
+/**
  * Where another machine's work in one of this machine's projects is kept: a
  * bare repository borrowing the project's own objects as alternates, holding
  * what the other machines added (`core/src/elsewhere.ts`). In the home and

@@ -300,7 +300,10 @@ export class PiAdapter implements WorkerAdapter {
     // again between turns: the orchestrator's conversation is one on every
     // machine (`conversation.ts`).
     conversation: { replicate: true },
+    scratch: false,
     why: {
+      scratch:
+        'gives a session no temporary folder of its own: what its agents leave in the machine’s is not one task’s to delete',
       compact:
         'compacts only between turns, and an agent in a lane only when /compact is typed into it',
       accounts: 'keeps one set of sign-ins, in ~/.pi: you sign in to its providers inside pi',
@@ -491,6 +494,11 @@ export class PiAdapter implements WorkerAdapter {
 
   async carryConversation(): Promise<boolean> {
     return false
+  }
+
+  /** None: `why.scratch`. */
+  async scratch(): Promise<null> {
+    return null
   }
 
   /** Nothing: a run is handed its pictures and Tade's own extension as they are, and writes no folder. */

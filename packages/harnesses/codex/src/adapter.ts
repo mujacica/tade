@@ -264,7 +264,10 @@ export class CodexAdapter implements WorkerAdapter {
     compact: 'none',
     pins: false,
     conversation: { replicate: false },
+    scratch: false,
     why: {
+      scratch:
+        'gives a session no temporary folder of its own: what its agents leave in the machine’s is not one task’s to delete',
       conversation:
         'keeps a thread Tade cannot append to as entries of a tree, so each machine has a conversation of its own',
       compact:
@@ -600,6 +603,11 @@ export class CodexAdapter implements WorkerAdapter {
     await copyFile(from, target)
     await rememberThread(task, to.opts.runDir, thread)
     return true
+  }
+
+  /** None: `why.scratch`. */
+  async scratch(): Promise<null> {
+    return null
   }
 
   /** Each run's folder of the pictures it was pointed at: never its thread, which is the task's. */

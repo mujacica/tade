@@ -2,6 +2,7 @@ import type { TadeEvent } from './events.ts'
 import { ago } from './history.ts'
 import { leftoversIn } from './leftovers.ts'
 import type { TaskState } from './model.ts'
+import { scratchSaid } from './scratch.ts'
 
 // What an agent has actually been doing.
 //
@@ -46,6 +47,8 @@ export interface WorkSummary {
   interrupted: string | null
   /** That it could not reach Tade, and what was done about it, the last time it was found so. */
   unheard?: string | null
+  /** What became of its temporary folder once it was removed, where somebody may have to look. */
+  scratch?: string | null
   /** Why it failed, if it did. */
   failed: string | null
   /** What it found and did not fix, as the parked tasks each was made into. */
@@ -76,6 +79,7 @@ export function summariseWork(
     waiting: null,
     interrupted: null,
     unheard: null,
+    scratch: null,
     failed: null,
     left: [],
     moved: null,
@@ -116,6 +120,11 @@ export function summariseWork(
         summary.unheard = event.detail.mended
           ? `It could not reach Tade for a while — every Tade call it made was refused — until it was ${String(event.detail.mended)}.`
           : 'It cannot reach Tade: every Tade call it makes is refused, and it could not be mended.'
+        break
+      case 'scratch_saved':
+      case 'scratch_kept':
+        // A folder kept says where what was saved is, so the last one is all of it.
+        summary.scratch = scratchSaid(event)
         break
       case 'agent_continued':
         // The last one wins: two naps in an afternoon is one gap worth
@@ -205,6 +214,7 @@ export function describeWork(summary: WorkSummary, now: number): string {
       `This machine slept for ${summary.interrupted} part way through, and it was told to carry on.`,
     )
   if (summary.unheard) sentences.push(summary.unheard)
+  if (summary.scratch) sentences.push(summary.scratch)
   if (summary.failed) sentences.push(`It failed: ${summary.failed}.`)
   if (summary.moved) sentences.push(summary.moved)
   if (summary.closed)

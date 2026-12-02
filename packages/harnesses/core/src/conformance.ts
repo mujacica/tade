@@ -1,3 +1,5 @@
+import { realpath, rm, symlink } from 'node:fs/promises'
+import { relative } from 'node:path'
 import {
   declarationProblems,
   LIMITS_SUPPORT,
@@ -43,6 +45,12 @@ export interface HarnessConformanceOptions {
    * what it hears is held to the shape a fresh one's nothing never shows.
    */
   asked?(): WorkerAdapter | Promise<WorkerAdapter>
+  /**
+   * For a harness that gives each session a temporary folder (`scratch`): make
+   * the one it would give this task's session in `cwd`, where an adapter from
+   * `make` looks, and say where that is.
+   */
+  scratched?(task: TaskId, cwd: string): string | Promise<string>
 }
 
 /** How much of a plan is used: only percentages of windows, each by its length, shortest first. */
@@ -95,6 +103,8 @@ const PARTIAL: Array<[HarnessFeature, (adapter: WorkerAdapter) => boolean]> = [
   // What a person reads where the one conversation cannot live on every
   // machine, and every machine then has its own.
   ['conversation', (a) => !a.capabilities.conversation.replicate],
+  // Why nothing temporary goes when one of its tasks is removed.
+  ['scratch', (a) => !a.capabilities.scratch],
 ]
 
 let counter = 0
@@ -378,6 +388,41 @@ export function testHarness(name: string, options: HarnessConformanceOptions): v
         const again = one.launchSpec(told)
         expect(again.command).toBe(first.command)
         expect(again.args).toEqual(first.args)
+      })
+
+      it('names no temporary folder for a task that never had one', async () => {
+        const one = await adapter()
+        const fresh = await spec()
+        expect(await one.scratch(fresh.task, fresh.cwd)).toBeNull()
+      })
+
+      it('names the one temporary folder of a task’s session, and never another’s or one above it', async () => {
+        const one = await adapter()
+        // Whoever declares it has to say how one is made, or nothing here holds it.
+        expect(options.scratched !== undefined).toBe(one.capabilities.scratch)
+        if (!options.scratched) return
+        const mine = await spec()
+        const other = { ...(await spec()), cwd: mine.cwd }
+        const own = await realpath(await options.scratched(mine.task, mine.cwd))
+        expect(await one.scratch(mine.task, mine.cwd)).toBe(own)
+        expect(await one.scratch(other.task, mine.cwd)).toBeNull()
+        const theirs = await realpath(await options.scratched(other.task, mine.cwd))
+        expect(await one.scratch(other.task, mine.cwd)).toBe(theirs)
+        expect(relative(own, theirs).startsWith('..')).toBe(true)
+        expect(relative(theirs, own).startsWith('..')).toBe(true)
+        // Where its session never was, it has none.
+        expect(await one.scratch(mine.task, (await spec()).cwd)).toBeNull()
+      })
+
+      it('never names a link as a task’s temporary folder, wherever it points', async () => {
+        if (!options.scratched) return
+        const one = await adapter()
+        const mine = await spec()
+        const own = await options.scratched(mine.task, mine.cwd)
+        const elsewhere = await options.cwd()
+        await rm(own, { recursive: true })
+        await symlink(elsewhere, own)
+        await expect(one.scratch(mine.task, mine.cwd)).rejects.toThrow(own.split('/').at(-1))
       })
 
       it('says whether it can come back to a conversation, and in words when it cannot', async () => {

@@ -631,6 +631,11 @@ export class OpenCodeAdapter implements WorkerAdapter {
     return this.importInto(to, record, cwd)
   }
 
+  /** None: `why.scratch`. */
+  async scratch(): Promise<null> {
+    return null
+  }
+
   /** Each run's folder of what launches it: never its session, which is the task's. */
   forgetRuns(runs: readonly RunId[]): Promise<RunId[]> {
     return forgetRunFiles(join(this.opts.runDir, OPENCODE), runs, (run) => [runFolderName(run)])

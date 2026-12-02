@@ -483,6 +483,13 @@ export interface WorkerCapabilities {
    */
   conversation: { replicate: boolean }
   /**
+   * Gives each session a temporary folder of its own, and the adapter can say
+   * exactly which one (`scratch`). What its task leaves there goes when the
+   * task is removed. One that keeps none, or one it shares between sessions,
+   * says so in `why.scratch`: a shared folder is never one task's to delete.
+   */
+  scratch: boolean
+  /**
    * The sentence a person sees beside something this harness does only partly
    * or not at all, in its own words. Every feature that is not `live` (or
    * `true`) says why: whatever reaches a person is a sentence somebody wrote.
@@ -856,6 +863,17 @@ export interface WorkerAdapter {
    * removed something for.
    */
   forgetRuns(runs: readonly RunId[]): Promise<RunId[]>
+  /**
+   * The temporary folder this harness gave a task's session in `cwd`, and no
+   * other session: its real path, every link above it followed, and itself a
+   * folder and never a link. Null where there is none on this machine, and
+   * always where `capabilities.scratch` is false. Asked while `cwd` is still
+   * there, since the name may be made from it. Throws where what is in its
+   * place is not that folder — a link, somebody else's — or could not be looked
+   * at: the workbench deletes what this names (`settleScratch`), so it is
+   * never a guess and never a parent other sessions share.
+   */
+  scratch(task: TaskId, cwd: string): Promise<string | null>
 
   /**
    * How to run this agent in a lane. Tade places the process — that is the

@@ -260,6 +260,10 @@ export function describeEvent(event: TadeEvent): string {
       return 'started'
     case 'agent_continued':
       return 'was told to carry on after the machine slept'
+    case 'scratch_saved':
+      return 'left unfinished work in its temporary folder, which was saved'
+    case 'scratch_kept':
+      return 'left a temporary folder that was not deleted'
     case 'agent_unheard':
       return event.detail.mended
         ? `could not reach Tade, and was ${String(event.detail.mended)}`

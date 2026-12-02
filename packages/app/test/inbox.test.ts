@@ -395,6 +395,16 @@ describe('a document handed over, told to the orchestrator at once', () => {
   })
 })
 
+describe('a removed task’s temporary folder', () => {
+  it('is news where something of it is left, and not where it simply went', () => {
+    const of = (type: 'scratch_saved' | 'scratch_kept' | 'scratch_deleted') =>
+      eventNews(event({ type, detail: { folder: '/tmp/x', saved: '/home/saved', why: 'it runs' } }))
+    expect(of('scratch_saved')).toContain('saved as patches in /home/saved')
+    expect(of('scratch_kept')).toContain('/tmp/x was kept: it runs')
+    expect(of('scratch_deleted')).toBeNull()
+  })
+})
+
 describe('an agent that could not reach Tade', () => {
   const unheard = (detail: Record<string, unknown>) =>
     event({ type: 'agent_unheard', lane: 'app/refunds/agent', detail })

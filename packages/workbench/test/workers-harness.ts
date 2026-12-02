@@ -59,6 +59,7 @@ export class FakeAdapter implements WorkerAdapter {
     compact: 'idle',
     pins: false,
     conversation: { replicate: false },
+    scratch: false,
     why: {},
   }
   readonly decisions: Array<{ run: string; requestId: string; decision: PermissionDecision }> = []
@@ -112,6 +113,10 @@ export class FakeAdapter implements WorkerAdapter {
 
   async sessions() {
     return []
+  }
+
+  async scratch(): Promise<string | null> {
+    return null
   }
 
   async carrySession() {

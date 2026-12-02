@@ -110,6 +110,14 @@ closes, which is the thing this design exists to avoid.
   machine kept 628. A picture you point the agent at goes through `promptWithImages`, never a name
   of your own made from the time.
 
+- Say which temporary folder a session was given (`scratch`), and only where that folder is that one
+  session's alone (`capabilities.scratch`, with `why.scratch` where it is not). **What it names is
+  deleted** when the task is removed, so it is worked out and never searched for: each step down is
+  looked at as it is, a link or somebody else's folder throws, and a folder sessions share is `false`.
+  Claude Code's is `<CLAUDE_CODE_TMPDIR or /tmp>/claude-<uid>/<folder>/<session id>`
+  (`claude/src/scratch.ts`), held against the real binary in `live-lane.test.ts`. Saving what is
+  unfinished and deleting are the workbench's (`add-workbench-operation`).
+
 - Own its accounts, if it can have more than one (`capabilities.accounts`): an adapter is made
   per account (`HarnessOptions.account`: a folder, and for an API key a *command* that prints it),
   says who it is signed in as (`account`), hands back its own sign-in to run where a person can see
