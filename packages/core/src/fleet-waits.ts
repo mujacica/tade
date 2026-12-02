@@ -50,6 +50,8 @@ export const FLEET_WAIT_READS = [
   // What its queued work waits on in turn, for the loop check (`waitsThere`).
   'queue_changed',
   'queue_started',
+  // Which merges of a parted branch were proposed there (`merges.ts`).
+  'project_sync_held',
   // Whether the person approved a document a wait is for (`approvedFrom`).
   ...DOCUMENT_EVENTS,
 ] as const satisfies readonly EventType[]

@@ -1,7 +1,13 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { takeRunLock } from '@tade/checks-core'
-import { mirrorDir, recordsDir, type ProjectSync as SyncMode, type TadeEvent } from '@tade/core'
+import {
+  mergesKnown,
+  mirrorDir,
+  recordsDir,
+  type ProjectSync as SyncMode,
+  type TadeEvent,
+} from '@tade/core'
 import { gitLoad, resetGitLoad } from '@tade/status'
 import { describe, expect, it } from 'vitest'
 import { mkrepo, runGit, tmp } from '../../../../test/fixtures/mkrepo.ts'
@@ -9,10 +15,8 @@ import { emptyTranscript, problem, type Transcript, tadeDid } from '../../src/tr
 import {
   freshName,
   MERGE_NAMES_TRIED,
-  openProposalIn,
   ProjectSync,
   type ProjectSyncDeps,
-  proposedIn,
   SOON_MS,
   SYNC_EVERY_MS,
 } from '../../src/wire/project-sync.ts'
@@ -46,6 +50,7 @@ function syncing(
     tasks?: { id: string; dir: string }[]
     pushes?: boolean
     lookAgain?: ProjectSyncDeps['lookAgain']
+    away?: ProjectSyncDeps['away']
   } = {},
 ) {
   let now = Date.parse('2026-11-22T09:00:00Z')
@@ -89,8 +94,12 @@ function syncing(
       if (!running.has(task)) throw new Error(`no agent running on ${task}`)
       steered.push({ task, message })
     },
-    openProposal: async (project, stems) => openProposalIn(created, project, stems),
-    proposedFor: async (pair) => proposedIn(journal as unknown as TadeEvent[], pair),
+    known: async (of) =>
+      mergesKnown([...created, ...(journal as unknown as TadeEvent[])], [], {
+        ...of,
+        repository: null,
+      }),
+    ...(over.away ? { away: over.away } : {}),
     ...(over.lookAgain ? { lookAgain: over.lookAgain } : {}),
     pushes: () => over.pushes ?? true,
     propose: async (req) => {
@@ -339,12 +348,14 @@ describe('keeping a project in step', () => {
     expect(one.journal.filter((line) => line.type === 'project_sync_held')).toHaveLength(1)
     expect(one.proposed).toHaveLength(1)
 
-    // That merge finished and they have parted again: a new proposal, said once more.
+    // That merge finished and went in, and they have parted again: a new proposal, said once more.
     one.created.push({
       ...(one.created[0] as TadeEvent),
       seq: one.created.length,
       type: 'task_done',
     } as TadeEvent)
+    here.git('fetch', '-q', there, 'main')
+    here.git('merge', '-q', '--no-edit', 'FETCH_HEAD')
     commitThere('theirs-4.ts')
     one.later(SYNC_EVERY_MS)
     await one.sync.beat()
@@ -352,7 +363,7 @@ describe('keeping a project in step', () => {
     expect(kinds()).toEqual(['tade', 'tade'])
   })
 
-  it('proposes the merge of one far head once, however it was put away, whatever is committed here, and again once it moves', async () => {
+  it('proposes the merge of one parting once, however it was put away, whatever is committed on either side, and again once they met and parted', async () => {
     const { here, there } = twoMachines()
     const mirror = mirrorDir(here.home, 'app')
     runGit(here.home, 'init', '-q', '--bare', mirror)
@@ -367,8 +378,8 @@ describe('keeping a project in step', () => {
     const one = syncing(here)
     await one.sync.beat()
     expect(one.proposed).toHaveLength(1)
-    // Declined: the orchestrator removed it. The same far head is not proposed again, here or after a reopen,
-    // however often the agents here commit to main.
+    // Declined: the orchestrator removed it. The same parting is not proposed again, here or after a reopen,
+    // however often the agents on either side commit to main.
     one.created.push({
       ...(one.created[0] as TadeEvent),
       seq: one.created.length,
@@ -376,6 +387,7 @@ describe('keeping a project in step', () => {
     } as TadeEvent)
     for (const look of [1, 2, 3]) {
       here.commit(`more here ${look}`, { [`mine-${look}.ts`]: `${look}\n` })
+      commitThere(`theirs-${look}.ts`)
       one.later(SYNC_EVERY_MS)
       await one.sync.beat()
       expect(one.proposed).toHaveLength(1)
@@ -386,12 +398,16 @@ describe('keeping a project in step', () => {
     await reopened.sync.beat()
     expect(reopened.proposed).toEqual([])
     expect(reopened.noticed).toEqual([
-      expect.stringContaining(`app/${one.proposed[0]?.slug} was proposed for ipax's`),
+      expect.stringContaining(
+        `app/${one.proposed[0]?.slug} was proposed for this and was declined`,
+      ),
     ])
     expect(one.noticed).toHaveLength(2)
 
-    // The far head moved: a merge of it, under a name of its own.
-    commitThere('theirs-2.ts')
+    // Merged here by hand, and ipax committed since: another parting, and a merge of its own.
+    here.git('fetch', '-q', there, 'main')
+    here.git('merge', '-q', '--no-edit', 'FETCH_HEAD')
+    commitThere('theirs-again.ts')
     one.later(SYNC_EVERY_MS)
     await one.sync.beat()
     expect(one.proposed).toHaveLength(2)

@@ -647,7 +647,9 @@ export const EventType = z.enum([
    * A branch was not moved for a reason that stands until somebody acts
    * (`sync.ts`): uncommitted work in the way (`refused`, with every one of
    * its `paths`), the branch here parted from the target (`diverged`, with
-   * the merge proposed as `proposal`), or two sources parted from each other
+   * the merge proposed as `proposal`, where the two parted as `fork` and whose
+   * repository it is, which every other machine reads back: `merges.ts`), or
+   * two sources parted from each other
    * (`apart`); `why` in Tade's words. Written once per reason and target,
    * never per look; a wait for somebody mid-commit or a checks run is never a
    * line.

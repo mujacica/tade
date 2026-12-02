@@ -99,6 +99,7 @@ export async function lookSync(opts: SyncLookOptions): Promise<SyncLooked> {
     head,
     target: { kind: 'none', why: 'nothing was looked at' },
     forward: false,
+    fork: null,
     ahead: 0,
     behind: 0,
     incoming: [],
@@ -155,6 +156,7 @@ export async function lookSync(opts: SyncLookOptions): Promise<SyncLooked> {
   facts.behind = await countOf(root, `${head}..${target.sha}`)
   if (!facts.forward) {
     facts.ahead = await countOf(root, `${target.sha}..${head}`)
+    facts.fork = await forkOf(root, head, target.sha)
     return { facts, troubles }
   }
   facts.incoming = await incomingOf(root, head, target.sha)
@@ -337,6 +339,16 @@ async function objectsFrom(
   if (!fetched.ok) return gitSaid(fetched.stderr, 'fetch')
   const now = await git(root, ['cat-file', '-e', `${sha}^{commit}`])
   return now.ok ? null : `the mirror did not hand over ${sha.slice(0, 7)}`
+}
+
+/**
+ * Where two commits parted: what both have, the same named from either side —
+ * of several, the first by its name. Null where git could not say.
+ */
+async function forkOf(root: string, a: string, b: string): Promise<string | null> {
+  const found = await git(root, ['merge-base', '--all', a, b])
+  if (!found.ok) return null
+  return found.stdout.split('\n').filter(Boolean).sort()[0] ?? null
 }
 
 async function countOf(root: string, range: string): Promise<number> {

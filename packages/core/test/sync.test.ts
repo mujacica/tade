@@ -46,6 +46,7 @@ const facts = (over: Partial<SyncFacts> = {}): SyncFacts => ({
   head: A,
   target: { kind: 'one', sha: C, from: ['vps'] },
   forward: true,
+  fork: null,
   ahead: 0,
   behind: 2,
   incoming: [

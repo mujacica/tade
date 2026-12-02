@@ -10,7 +10,7 @@ import { MACHINE_ID } from './feed-lines.ts'
 // makes two findings, two batches run the full checks at one commit, and a
 // branch parted between the two is a merge proposed on each. Each is a
 // **duty** (`dutyOf`): a repository's watch, a batch at one commit, the merge
-// of one parting. A machine that has the duty does it; every other one says
+// of one branch. A machine that has the duty does it; every other one says
 // whose it is and does not.
 //
 // **Whose a duty is, is the hub's word** (`DutyBoard`), kept in memory where
@@ -42,6 +42,15 @@ import { MACHINE_ID } from './feed-lines.ts'
 // each reach the world but not each other cannot both know the other is
 // silent: past `STAND_IN_MS` both look, and that is said, never hidden.
 //
+// **A merge is held harder than the other two** (`isMerge`), because never
+// doing it twice is the whole of what it is for. It is one duty for the
+// branch, whatever its heads are: named by the heads it was another duty after
+// every commit, so whichever machine had not proposed the last one proposed
+// the next. A machine that has it keeps it while it cannot be heard, goodbye
+// or none, until it lets go or is heard for `LET_GO_MS` without claiming it.
+// And **nobody stands in for it**: a machine that cannot ask the hub proposes
+// nothing, since a merge may be waiting on a machine it cannot see.
+//
 // Pure apart from the board's memory: facts and `now` in, answers out.
 
 /** How long a lease or a claim lasts unheard: a holder renews every `RENEW_MS`. */
@@ -53,7 +62,9 @@ export const HANDING_MS = 3_000
 export const GRACE_MS = LEASE_MS
 /** How long a hub that went with no goodbye is waited for before a machine does its duties without it. */
 export const STAND_IN_MS = 10 * 60_000
-/** How long a duty done for good — a batch at one commit, a merge proposed — is remembered as done. */
+/** How long a machine that has a merge is heard without claiming it before it has let go of it. */
+export const LET_GO_MS = 2 * LEASE_MS
+/** How long a duty done for good — a batch at one commit — is remembered as done. */
 export const DONE_MS = 12 * 3_600_000
 /**
  * How long a batch claimed by a machine other than the hub waits for the hub
@@ -124,7 +135,7 @@ export class Lease {
 
 // ── Duties ───────────────────────────────────────────────────────────────────
 
-/** What a duty is about: a repository's watch, a batch at one commit, the merge of one parting. */
+/** What a duty is about: a repository's watch, a batch at one commit, the merge of one branch. */
 export const DUTY_KINDS = ['watch', 'batch', 'merge'] as const
 export type DutyKind = (typeof DUTY_KINDS)[number]
 
@@ -137,10 +148,14 @@ export function dutyOf(kind: DutyKind, repository: string, what: string): string
   return `${kind} ${repository} ${what}`
 }
 
-/** The merge of one parting: named by the two heads, in order, so both sides name it alike. */
-export function mergeDuty(repository: string, branch: string, a: string, b: string): string {
-  const [first, second] = a < b ? [a, b] : [b, a]
-  return dutyOf('merge', repository, `${branch} ${first}..${second}`)
+/** The merge of one branch, whatever its heads are now: one at a time on all the machines together. */
+export function mergeDuty(repository: string, branch: string): string {
+  return dutyOf('merge', repository, branch)
+}
+
+/** Whether a duty is a merge's. */
+export function isMerge(duty: string): boolean {
+  return duty.startsWith('merge ')
 }
 
 /** What a duty's name looks like: three words at most 300 characters, nothing a line could break on. */
@@ -207,7 +222,7 @@ export interface DutyClaim {
   input?: string
   /** Its newest keys found with it, at most `FOUND_SENT`. */
   found?: readonly string[]
-  /** Done for good: a batch at its commit has run, a merge has been proposed. */
+  /** Done for good: a batch at its commit has run. */
   done?: boolean
 }
 
@@ -248,6 +263,8 @@ interface Board {
   touched: number
   /** When it was first claimed. */
   first: number
+  /** A merge's holder is being heard without claiming it: since when. */
+  unclaimed: number | null
 }
 
 /**
@@ -327,15 +344,33 @@ export class DutyBoard {
       }
       answers.push(this.answer(claim.duty, board, from, claim, now))
     }
+    this.unclaimed(from.id, new Set(claims.map((one) => one.duty)), now)
     this.forget(now)
     return answers
   }
 
-  /** A machine said goodbye: whatever it held is given up now, not when its lease runs out. */
+  /**
+   * A machine that has a merge and asks about other things only: it was
+   * opened again, or no longer wants it. Let go of once that has lasted
+   * `LET_GO_MS`, which is longer than its first look takes.
+   */
+  private unclaimed(id: string, claimed: ReadonlySet<string>, now: number): void {
+    for (const [duty, board] of this.duties) {
+      if (board.holder?.id !== id || !isMerge(duty)) continue
+      if (claimed.has(duty)) board.unclaimed = null
+      else if (board.unclaimed === null) board.unclaimed = now
+      else if (now - board.unclaimed >= LET_GO_MS) {
+        board.holder = null
+        board.unclaimed = null
+      }
+    }
+  }
+
+  /** A machine said goodbye: what it held is given up now, not when its lease runs out — but never a merge. */
   gone(id: string): void {
-    for (const board of this.duties.values()) {
+    for (const [duty, board] of this.duties) {
       board.claims.delete(id)
-      if (board.holder?.id === id) board.holder = null
+      if (board.holder?.id === id && !isMerge(duty)) board.holder = null
     }
   }
 
@@ -343,7 +378,7 @@ export class DutyBoard {
   holderOf(duty: string, now: number): MachineNamed | null {
     const board = this.duties.get(duty)
     if (!board) return null
-    this.lapse(board, now)
+    this.lapse(duty, board, now)
     return board.holder
   }
 
@@ -358,17 +393,18 @@ export class DutyBoard {
       done: null,
       touched: now,
       first: now,
+      unclaimed: null,
     }
     this.duties.set(duty, made)
     return made
   }
 
-  /** Claims unheard for `LEASE_MS` lapse, and a holder among them gives the duty up. */
-  private lapse(board: Board, now: number): void {
+  /** Claims unheard for `LEASE_MS` lapse, and a holder among them gives the duty up — but never a merge. */
+  private lapse(duty: string, board: Board, now: number): void {
     for (const [id, one] of board.claims) {
       if (now - one.at >= LEASE_MS) board.claims.delete(id)
     }
-    if (board.holder && !board.claims.has(board.holder.id)) board.holder = null
+    if (board.holder && !board.claims.has(board.holder.id) && !isMerge(duty)) board.holder = null
     if (board.done && now - board.done.at >= DONE_MS) board.done = null
   }
 
@@ -385,7 +421,7 @@ export class DutyBoard {
     claim: DutyClaim,
     now: number,
   ): DutyAnswer {
-    this.lapse(board, now)
+    this.lapse(duty, board, now)
     const ranked = this.ranked(board)
     const names = ranked.map(({ id, name }) => ({ id, name }))
     if (board.done) {
@@ -413,7 +449,10 @@ export class DutyBoard {
         this.hubBatches(duty) &&
         now - board.first < BATCH_WAIT_MS
       const next = doing ?? (grace || waits ? undefined : best)
-      if (next) board.holder = { id: next.id, name: next.name }
+      if (next) {
+        board.holder = { id: next.id, name: next.name }
+        board.unclaimed = null
+      }
     }
     const holder = board.holder
     const yours = holder?.id === from.id
@@ -444,8 +483,8 @@ export class DutyBoard {
   private forget(now: number): void {
     if (this.duties.size <= DUTIES_KEPT) return
     const idle = [...this.duties.entries()]
-      .filter(([, board]) => {
-        this.lapse(board, now)
+      .filter(([duty, board]) => {
+        this.lapse(duty, board, now)
         return board.holder === null && board.claims.size === 0
       })
       .sort(([, a], [, b]) => a.touched - b.touched)

@@ -12,11 +12,13 @@ import {
   HANDING_MS,
   type HubSeen,
   hubOf,
+  isMerge,
   LEASE_MS,
   type MachineNamed,
   type MachineSeen,
   machineLabel,
   mergeDuty,
+  mirrorMachine,
   projectDir,
   type Rank,
   RENEW_MS,
@@ -35,7 +37,7 @@ import { inputDigest } from './watch-seen.ts'
 
 // Whose each duty is, from the window and the heart (`@tade/core`'s
 // `duties.ts` has the rule and its argument): one repository's watches, a
-// batch of the full checks at one commit and the merge of one parting each
+// batch of the full checks at one commit and the merge of one branch each
 // done by exactly one of the person's machines.
 //
 // **The far half is the heart's**, so a `tade serve` hub with no screen keeps
@@ -276,11 +278,58 @@ export class FleetDuties {
     return this.want(dutyOf('batch', named, head), project, {}, batchRank(said))
   }
 
-  /** Whose proposing the merge of one parting is; null where nothing is asked. */
-  merge(project: string, branch: string, head: string, target: string): DutyVerdict | null {
+  /**
+   * Whose proposing the merge of one branch is — null where this machine is
+   * the only one that could. **Every machine but one is told no, never left to itself**:
+   * until the repository has been read, while the hub has not answered or
+   * cannot be asked, and where nobody is the hub, in which case it is the
+   * machine that was linked to, and never the one that linked.
+   */
+  merge(project: string, branch: string): DutyVerdict | null {
+    const remotes = Object.keys(this.wire.opts.config.remotes)
+    const not = (said: string, on: string | null, pending = false): DutyVerdict => ({
+      duty: '',
+      mine: false,
+      on,
+      said,
+      ...(pending ? { pending } : {}),
+    })
+    if (this.mode() === null) {
+      if (remotes.length === 0) return null
+      const hub = this.hubName()
+      if (hub === null) {
+        return not(
+          `this machine links to ${remotes.join(' and ')} and no one machine is the hub, so a merge is a machine's it links to — machine.hub names one`,
+          remotes[0] ?? null,
+        )
+      }
+      return this.tooOld === null
+        ? not(`${hub} decides whose it is, and is not linked yet`, hub, true)
+        : not(this.tooOld, hub)
+    }
     const named = this.repositoryOf(project)
-    if (!named) return null
-    return this.want(mergeDuty(named, branch, head, target), project, {})
+    if (named === undefined) return not('which repository it is is being read', null, true)
+    // No name is a repository no other machine can be told it shares.
+    if (named === null) return null
+    return this.want(mergeDuty(named, branch), project, {})
+  }
+
+  /** The repository a project is, as last read: what a merge is written down under. */
+  repositoryNamed(project: string): string | null {
+    return this.named.get(project)?.repository ?? null
+  }
+
+  /**
+   * Why another machine cannot be asked now, by the name its branches are in
+   * the mirror under, or null where it can be — or was never seen here at all.
+   */
+  away(machine: string): string | null {
+    const reach = this.reach?.(machine)
+    if (reach) return reach.live ? null : `${machine} is not linked now`
+    const seen = this.deps
+      .seen()
+      .find((one) => one.way === 'from' && mirrorMachine(one.machine) === machine)
+    return seen === undefined || seen.state === 'up' ? null : `${machine} is not linked now`
   }
 
   /** It has begun: what the hub handed over is written, and it is doing it. */
@@ -511,6 +560,15 @@ export class FleetDuties {
         pending: true,
       }
     }
+    // Never stood in for (`isMerge`): a merge may wait on the machine that cannot be asked.
+    if (isMerge(duty)) {
+      return {
+        duty,
+        mine: false,
+        on: hub.name,
+        said: `${hub.name} decides whose it is and cannot be asked now, and one may be waiting there`,
+      }
+    }
     const stood = standsIn({
       me: this.me().id,
       hub,
@@ -534,6 +592,9 @@ export class FleetDuties {
     const holder = held.holder
     if (holder === null && held.claim.duty.startsWith('batch ')) {
       return `${this.hubName() ?? 'the hub'} runs the full checks wherever it has the commit, so this machine runs them only if it has not got it within ${BATCH_WAIT_MS / 60_000} minutes — or at once with projects.<name>.batches: here`
+    }
+    if (holder === null && isMerge(held.claim.duty) && this.hubName() !== null) {
+      return `${this.hubName()} has not given it to anybody yet: it grants it once it has heard from every machine that may be doing it`
     }
     if (holder === null) {
       return `nobody has it yet: ${this.hubName() ?? 'this machine'} grants it once it has heard from every machine that may be doing it`

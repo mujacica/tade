@@ -130,6 +130,8 @@ export interface SyncFacts {
   target: SyncTarget
   /** Rule 2: the branch here is the target or one of its ancestors. */
   forward: boolean
+  /** Where the branch here and the target parted (`merges.ts`): the commit both have. Null unless they have. */
+  fork: string | null
   /** Commits here the target lacks, and commits the target has that are not here. */
   ahead: number
   behind: number
@@ -161,6 +163,7 @@ export type SyncVerdict =
       why: string
       target: string
       from: readonly string[]
+      fork: string | null
       ahead: number
       behind: number
     }
@@ -208,6 +211,7 @@ export function syncVerdict(facts: SyncFacts, mode: ProjectSync): SyncVerdict {
       why: `${branch} here has ${commits(facts.ahead)} ${theirs} lacks, and ${theirs} has ${commits(facts.behind)} it lacks: a shared checkout is never merged or rebased by Tade, so the merge is proposed, to be worked in a worktree of its own`,
       target: target.sha,
       from,
+      fork: facts.fork,
       ahead: facts.ahead,
       behind: facts.behind,
     }
