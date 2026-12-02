@@ -191,15 +191,25 @@ export function cleanScreen(
  * private key's block, every key Tade knows of and anything shaped like a
  * credential, each one `…`. Its paths are left where they are, for whoever
  * shortens them, and nothing is cut to a budget.
+ *
+ * What a phone's full view is sent goes through this too, with its colours and
+ * its lines kept: what is looked through is what is read, so a colour inside a
+ * key hides none of it, and a known key is looked for over the end of a row
+ * that fills the screen (`markWrapped`). **A shape is not**: a known key is
+ * found whole or not at all, and a shape that ran on over a full row that was
+ * not wrapped would take the next row's words.
  */
 export function withoutCredentials(text: string, known: readonly string[]): string {
-  const rows = text.split('\n')
-  for (const at of keyBlocks(rows)) rows[at] = ELIDED
-  const flat = rows.join('\n')
+  const { flat, at } = seen(text)
+  const keys = keysOf(known)
   const mask = new Uint8Array(flat.length)
-  markKnown(flat, keysOf(known), mask)
+  const rows = flat.split('\n')
+  markBlocks(rows, mask)
+  markKnown(flat, keys, mask)
+  markWrapped(rows, keys, mask)
   markShapes(flat, mask)
-  return masked(flat, mask, 0)
+  if (!mask.includes(1)) return text
+  return at === null ? masked(flat, mask, 0) : maskedUnder(text, at, mask)
 }
 
 /**
@@ -233,20 +243,84 @@ function keysOf(known: readonly string[]): string[] {
   for (const one of known) {
     const value = one.trim()
     if (value.length >= KNOWN_FLOOR) kept.add(value)
+    // A private key's own lines, for the middle of it on a screen that shows
+    // neither of its ends.
+    if (value.includes('\n')) {
+      for (const line of value.split('\n')) if (isBody(line)) kept.add(line.trim())
+    }
   }
   return [...kept].sort((a, b) => b.length - a.length)
 }
 
-/** The rows inside a private key's block, its first and last included. */
+/**
+ * The rows inside a private key's block, its first and last included — and
+ * where the first is not here, having scrolled off, the rows above the last
+ * that are a key's body, as far up as they go.
+ */
 function keyBlocks(rows: readonly string[]): Set<number> {
   const inside = new Set<number>()
   let open = false
   for (const [at, row] of rows.entries()) {
+    if (!row.includes('PRIVATE KEY') && !open) continue
     if (!open && KEY_BEGINS.test(row)) open = true
+    if (!open && KEY_ENDS.test(row)) {
+      inside.add(at)
+      for (let up = at - 1; up >= 0 && inBody(rows, up); up -= 1) inside.add(up)
+    }
     if (open) inside.add(at)
     if (open && KEY_ENDS.test(row)) open = false
   }
   return inside
+}
+
+/** What base64 is written in, and the backslash of a `\\n` where a key was printed on one line. */
+const BASE64 = /[A-Za-z0-9+/=\\]/
+/** The longest row looked at for a run of it: a terminal's is far shorter. */
+const RUN_MOST = 512
+/** What an encrypted key has between its first line and its body. */
+const KEY_HEADER = /^\W*(?:Proc-Type|DEK-Info):/
+
+/**
+ * A row's one run of base64, or nothing where it holds any other word: what is
+ * round it is a number down the side, a box's edge or a quote. Walked back from
+ * its end, so a row is read once.
+ */
+function runOf(row: string | undefined): string {
+  if (row === undefined || row.length > RUN_MOST) return ''
+  let to = row.length
+  while (to > 0 && !BASE64.test(row[to - 1] ?? '')) to -= 1
+  let from = to
+  while (from > 0 && BASE64.test(row[from - 1] ?? '')) from -= 1
+  return /[A-Za-z]/.test(row.slice(0, from)) ? '' : row.slice(from, to)
+}
+
+/** A whole row of a key's body. A long word is not one: it has no digit and no `+` in it. */
+function isBody(row: string | undefined): boolean {
+  const run = runOf(row)
+  return run.length >= 16 && /[0-9+/=]/.test(run)
+}
+
+/** Whether a row with a key's last line somewhere under it is that key's own. */
+function inBody(rows: readonly string[], at: number): boolean {
+  const row = rows[at] ?? ''
+  if (isBody(row) || KEY_HEADER.test(row)) return true
+  const above = rows[at - 1]
+  if (row.trim() === '') return above !== undefined && KEY_HEADER.test(above)
+  // The short end of it: the body's last row, or what a narrow screen wrapped.
+  const run = runOf(row)
+  if (run === '') return false
+  return above === undefined ? /[0-9+/=]/.test(run) : isBody(above)
+}
+
+/** Every row inside a private key's block, marked whole. */
+function markBlocks(rows: readonly string[], mask: Uint8Array): void {
+  const blocked = keyBlocks(rows)
+  if (blocked.size === 0) return
+  let from = 0
+  for (const [at, row] of rows.entries()) {
+    if (blocked.has(at)) mask.fill(1, from, from + row.length)
+    from += row.length + 1
+  }
 }
 
 /** How many separate blocks a set of row numbers is. */
@@ -294,6 +368,118 @@ function markKnown(flat: string, keys: readonly string[], mask: Uint8Array): voi
       at = flat.indexOf(key, at + key.length)
     }
   }
+}
+
+/**
+ * Every known key that runs over the end of a row the terminal wrapped, marked
+ * on each row it is on.
+ *
+ * A wrapped row fills the screen, and the widest row here is the screen's where
+ * any row is wrapped at all. A row ended short of that is a line of its own, so
+ * nothing is joined to it: two lines of a list that spell a key between them
+ * are still two lines.
+ */
+function markWrapped(rows: readonly string[], keys: readonly string[], mask: Uint8Array): void {
+  if (keys.length === 0 || rows.length < 2) return
+  const widths = rows.map(columnsOf)
+  const widest = widths.reduce((most, width) => Math.max(most, width), 0)
+  if (widest < WRAP_FLOOR) return
+  // Each run of rows that is one line: the full ones, and the one they end on.
+  let first = 0
+  let from = 0
+  for (let at = 0; at < rows.length; at += 1) {
+    if (widths[at] === widest && at < rows.length - 1) continue
+    const line = rows.slice(first, at + 1)
+    if (line.length > 1) markLine(line, from, keys, mask)
+    for (const row of line) from += row.length + 1
+    first = at + 1
+  }
+}
+
+/** The narrowest a screen is taken to be: below it a column of words is not one. */
+const WRAP_FLOOR = 20
+
+/** The known keys in one line a terminal drew as several rows, which start at `from`. */
+function markLine(
+  line: readonly string[],
+  from: number,
+  keys: readonly string[],
+  mask: Uint8Array,
+): void {
+  const whole = line.join('')
+  const mark = new Uint8Array(whole.length)
+  markKnown(whole, keys, mark)
+  if (!mark.includes(1)) return
+  let at = 0
+  let to = from
+  for (const row of line) {
+    for (let n = 0; n < row.length; n += 1) if (mark[at + n] === 1) mask[to + n] = 1
+    at += row.length
+    to += row.length + 1
+  }
+}
+
+const ASCII = /^[ -~]*$/
+/** What a terminal draws over two columns, near enough to tell a full row from a short one. */
+const WIDE =
+  /[\u1100-\u115f\u2e80-\u303e\u3041-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6]|\p{Emoji_Presentation}/u
+/** What it draws over none. */
+const NONE = /\p{M}|[\u200b-\u200f]/u
+
+/** How many columns of a screen a row takes. */
+function columnsOf(row: string): number {
+  if (ASCII.test(row)) return row.length
+  let columns = 0
+  for (const one of row) {
+    const code = one.codePointAt(0) ?? 0
+    // Everything below the first wide one, and the boxes a window is drawn in.
+    if (code < 0x300 || (code >= 0x2500 && code < 0x25a0)) columns += 1
+    else if (WIDE.test(one)) columns += 2
+    else if (!NONE.test(one)) columns += 1
+  }
+  return columns
+}
+
+/** A control sequence: a colour, a weight. Never a link, whose address is looked through. */
+// biome-ignore lint/suspicious/noControlCharactersInRegex: what is looked for is one
+const SEQUENCES = /\x1b\[[0-?]*[ -/]*[@-~]/g
+
+/** Text as it is read, with no colour in it, and where each character of that was; null where it had none. */
+function seen(text: string): { flat: string; at: Int32Array | null } {
+  if (!text.includes('\x1b[')) return { flat: text, at: null }
+  const at = new Int32Array(text.length)
+  let flat = ''
+  let from = 0
+  const keep = (to: number): void => {
+    for (let n = from; n < to; n += 1) at[flat.length + n - from] = n
+    flat += text.slice(from, to)
+  }
+  for (const found of text.matchAll(SEQUENCES)) {
+    keep(found.index)
+    from = found.index + found[0].length
+  }
+  keep(text.length)
+  return { flat, at }
+}
+
+/** `masked`, on the text the marks were made under: every colour stays, inside a run too. */
+function maskedUnder(text: string, at: Int32Array, mask: Uint8Array): string {
+  let out = ''
+  let open = false
+  let n = 0
+  for (let from = 0; from < text.length; from += 1) {
+    const char = text[from]
+    const read = n < mask.length && at[n] === from
+    if (!read || mask[n] !== 1 || char === '\n') {
+      out += char
+      if (read) open = false
+    } else if (!open) {
+      out += ELIDED
+      open = true
+    }
+    if (read) n += 1
+  }
+  return out
 }
 
 function markShapes(flat: string, mask: Uint8Array): void {
