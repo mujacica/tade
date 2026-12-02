@@ -797,3 +797,25 @@ declare module '*/assets/next/pane.js' {
   export function stepsSaid(calls: readonly { outcome: string }[]): string
   export function factsOf(row: unknown, now: number): { key: string; said: string }[]
 }
+
+declare module '*/assets/next/acts.js' {
+  export function standing(
+    row: unknown,
+    verb: string,
+    session: unknown,
+  ): { kind: string; why: string }
+  export function headActs(
+    row: unknown,
+    session: unknown,
+  ): { verb: string; word: string; sure?: boolean; typed: Record<string, unknown> }[]
+  export function press(
+    ctx: {
+      ask(method: string, path: string, body: Record<string, unknown>): Promise<unknown>
+      revOf(): number
+      sentence(answer: unknown): string
+    },
+    row: unknown,
+    verb: string,
+    typed?: Record<string, unknown>,
+  ): Promise<{ ok: boolean; said: string }>
+}
