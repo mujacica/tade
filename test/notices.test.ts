@@ -2,7 +2,14 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { type Installed, type Kept, packagesIn, pageOf } from '../scripts/notices-page.ts'
+import {
+  type Installed,
+  type Kept,
+  kindOf,
+  packagesIn,
+  pageOf,
+  type Shipped,
+} from '../scripts/notices-page.ts'
 import { INPUTS, NOTICES, stampFor, stampIn } from '../scripts/notices-stamp.ts'
 
 // The licence page, held to the dependencies it is about.
@@ -130,6 +137,15 @@ snapshots:
       term-linux-x64: 3.0.0
 `
 
+/** A file a package ships: its licence, unless it says otherwise. */
+const ships = (version: string, text: string, over: Partial<Shipped> = {}): Shipped => ({
+  version,
+  file: 'LICENSE',
+  kind: 'licence',
+  text,
+  ...over,
+})
+
 function has(name: string, version: string, over: Partial<Installed> = {}): Installed {
   return {
     name,
@@ -137,20 +153,40 @@ function has(name: string, version: string, over: Partial<Installed> = {}): Inst
     license: 'MIT',
     author: 'Somebody',
     homepage: 'https://example.invalid',
-    text: `The licence of ${name}`,
+    shipped: [ships(version, `The licence of ${name}`)],
     dev: false,
     ...over,
   }
 }
 
 const EVERYWHERE = [
-  has('@quick/cli', '1.0.0', { dev: true }),
-  has('plain', '1.2.0', { versions: ['1.2.0', '1.10.0'] }),
+  has('@quick/cli', '1.0.0', {
+    dev: true,
+    shipped: [
+      ships('1.0.0', 'The licence of @quick/cli'),
+      ships('1.0.0', 'Work of others', { file: 'NOTICE.txt', kind: 'notice' }),
+    ],
+  }),
+  // Two versions: a licence each, one notice between them, and one of a version alone.
+  has('plain', '1.2.0', {
+    versions: ['1.2.0', '1.10.0'],
+    shipped: [
+      ships('1.2.0', 'Copyright 2014'),
+      ships('1.2.0', 'Both say this', { file: 'NOTICE', kind: 'notice' }),
+      ships('1.10.0', 'Copyright 2026', { file: 'license.md' }),
+      ships('1.10.0', 'Both say this', { file: 'notice.txt', kind: 'notice' }),
+      ships('1.10.0', 'The newer alone', { file: 'THIRD-PARTY-LICENSE', kind: 'notice' }),
+    ],
+  }),
   has('term', '3.0.0'),
 ]
 // What a machine’s own packages say of themselves is not what their families’ do.
 const own = (name: string, version: string, text: string | null) =>
-  has(name, version, { author: '', homepage: '', text })
+  has(name, version, {
+    author: '',
+    homepage: '',
+    shipped: text === null ? [] : [ships(version, text)],
+  })
 const MAC = [
   ...EVERYWHERE,
   own('@quick/cli-darwin-arm64', '1.0.0', null),
@@ -161,7 +197,11 @@ const LINUX = [
   // In another order, too: nothing may hang on the order pnpm lists them in.
   own('term-linux-x64', '3.0.0', 'Copyright three people'),
   own('@quick/cli-linux-x64', '1.0.0', 'The licence of @quick/cli'),
-  ...[...EVERYWHERE].reverse().map((one) => ({ ...one, versions: [...one.versions].reverse() })),
+  ...[...EVERYWHERE].reverse().map((one) => ({
+    ...one,
+    versions: [...one.versions].reverse(),
+    shipped: [...one.shipped].reverse(),
+  })),
 ]
 const KEPT = new Map<string, Kept>([
   ['term', { text: 'Copyright three people', from: ['term-linux-x64@3.0.0'], why: 'Because.' }],
@@ -222,10 +262,76 @@ describe('the page', () => {
   it('refuses a text on this machine that is not the one it would write', () => {
     // A family's, left out: its package does not name the same people.
     expect(() => written(LINUX, new Map([...KEPT].filter(([name]) => name !== 'term')))).toThrow(
-      /term-linux-x64 ships another licence text/,
+      /term-linux-x64 ships another text in LICENSE/,
     )
-    const gone = LINUX.map((one) => (one.name === 'term-linux-x64' ? { ...one, text: null } : one))
+    const gone = LINUX.map((one) => (one.name === 'term-linux-x64' ? { ...one, shipped: [] } : one))
     expect(() => written(gone)).toThrow(/term-linux-x64 ships no licence text/)
+  })
+
+  it('refuses a notice on this machine that its package does not ship', () => {
+    const more = MAC.map((one) =>
+      one.name === '@quick/cli-darwin-arm64'
+        ? { ...one, shipped: [ships('1.0.0', 'Others still', { file: 'NOTICE.txt' })] }
+        : one,
+    )
+    expect(() => written(more)).toThrow(/darwin-arm64 ships another text in NOTICE\.txt/)
+  })
+
+  it('has the notices a package ships beside its licence, and its family has them too', () => {
+    const page = written(LINUX)
+    for (const heading of ['@quick/cli 1.0.0', '@quick/cli, 2 packages']) {
+      const one = under(page, heading)
+      expect(one).toContain('`LICENSE`:\n\n```\nThe licence of @quick/cli')
+      expect(one).toContain('`NOTICE.txt`:\n\n```\nWork of others')
+      expect(one.indexOf('Work of others')).toBeGreaterThan(one.indexOf('The licence of'))
+    }
+  })
+
+  it('has both texts of two versions where they differ, each with its version, and one where not', () => {
+    const plain = under(written(LINUX), 'plain 1.2.0, 1.10.0')
+    expect(plain).toContain('`LICENSE` of 1.2.0:\n\n```\nCopyright 2014')
+    expect(plain).toContain('`license.md` of 1.10.0:\n\n```\nCopyright 2026')
+    expect(plain).toContain('`NOTICE` of 1.2.0, `notice.txt` of 1.10.0:\n\n```\nBoth say this')
+    expect(plain.split('Both say this')).toHaveLength(2)
+    expect(plain).toContain('`THIRD-PARTY-LICENSE` of 1.10.0:')
+  })
+
+  it('says no more than the text where there is one, the same in every version', () => {
+    const same = LINUX.map((one) =>
+      one.name === 'plain'
+        ? { ...one, shipped: ['1.2.0', '1.10.0'].map((v) => ships(v, 'The same')) }
+        : one,
+    )
+    const plain = under(written(same), 'plain 1.2.0, 1.10.0')
+    expect(plain.split('The same')).toHaveLength(2)
+    expect(plain).not.toContain('` of ')
+  })
+
+  it('says which version ships no licence file, notices or not', () => {
+    const none = LINUX.map((one) =>
+      one.name === 'plain'
+        ? { ...one, shipped: one.shipped.filter((each) => each.text !== 'Copyright 2014') }
+        : one,
+    )
+    const plain = under(written(none), 'plain 1.2.0, 1.10.0')
+    expect(plain).toContain('Version 1.2.0 ships no licence file')
+    expect(plain).toContain('Both say this')
+  })
+
+  it('knows a licence and a notice by their names, and code by its own', () => {
+    for (const name of ['LICENSE', 'license.md', 'LICENCE.txt', 'COPYING', 'ROME-LICENSE-MIT'])
+      expect(kindOf(name), name).toBe('licence')
+    for (const name of [
+      'NOTICE.txt',
+      'ThirdPartyNoticeText.txt',
+      'THIRD-PARTY-LICENSE',
+      'THIRD_PARTY_LICENSES.md',
+      'THIRD_PARTY_NOTICES',
+      'CopyrightNotice.txt',
+    ])
+      expect(kindOf(name), name).toBe('notice')
+    for (const name of ['README.md', 'index.js', 'license.js', 'notice.d.ts', 'licenses.json'])
+      expect(kindOf(name), name).toBeNull()
   })
 
   it('refuses a licence on this machine that is not the one it would write', () => {
@@ -253,6 +359,14 @@ describe('the page', () => {
     const { made } = packagesIn(readFileSync(join(ROOT, 'pnpm-lock.yaml'), 'utf8'))
     const onDisk = readFileSync(join(ROOT, NOTICES), 'utf8')
     expect(made.length).toBeGreaterThan(50)
+    // And what was left out of it until 2 Dec 2026.
+    for (const said of [
+      '`ThirdPartyNoticeText.txt` of ',
+      '`THIRD-PARTY-LICENSE`:',
+      '`THIRD_PARTY_LICENSES.md`:',
+      '`CopyrightNotice.txt`:',
+    ])
+      expect(onDisk, said).toContain(said)
     expect(made.filter((one) => !onDisk.includes(one.name)).map((one) => one.name)).toEqual([])
   })
 })

@@ -15,6 +15,16 @@
 //
 // Pure: no files, no programs, so a test can hand it a Mac and a Linux install.
 
+/** A licence or a notice a package ships, whole. */
+export interface Shipped {
+  /** Which of the package's versions ships it. */
+  version: string
+  /** Its name, with the folder it is in where it is in one. */
+  file: string
+  kind: 'licence' | 'notice'
+  text: string
+}
+
 /** One package, as a machine has it. */
 export interface Installed {
   name: string
@@ -22,8 +32,8 @@ export interface Installed {
   license: string
   author: string
   homepage: string
-  /** The licence text it ships, or null where it ships none. */
-  text: string | null
+  /** Every licence and notice every version of it ships. */
+  shipped: readonly Shipped[]
   /** Needed only to develop Tade. */
   dev: boolean
 }
@@ -56,7 +66,7 @@ interface Family {
   author: string
   homepage: string
   dev: boolean
-  text: string | null
+  shipped: readonly Shipped[]
   kept: Kept | null
 }
 
@@ -75,6 +85,17 @@ export interface Page {
   texts: string[]
   /** How many packages, every machine's counted. */
   count: number
+}
+
+/**
+ * What a file at the top of a package is, by its name: its licence, a notice it
+ * ships beside it (other people's work that is in it), or neither. A folder of
+ * notices is one by the same rule, and every file in it is.
+ */
+export function kindOf(file: string): Shipped['kind'] | null {
+  if (/\.([cm]?[jt]sx?|json|map|html)$/i.test(file)) return null
+  if (/notice|copyright|third.?party/i.test(file)) return 'notice'
+  return /licen[cs]e|copying/i.test(file) ? 'licence' : null
 }
 
 const byName = (a: string, b: string) => a.localeCompare(b, 'en')
@@ -169,7 +190,8 @@ function familiesOf(made: readonly Made[], input: PageInput): Family[] {
       author: says.author,
       homepage: says.homepage,
       dev: (askers ?? []).every((one) => one?.dev !== false),
-      text: kept?.text ?? parent?.text ?? null,
+      // The one version they are of, whatever else of the package is installed.
+      shipped: (parent?.shipped ?? []).filter((one) => one.version === group.version),
       kept,
     }
     for (const name of family.names) held(family, here.get(name))
@@ -185,11 +207,17 @@ function held(family: Family, one: Installed | undefined): void {
       `${one.name} declares ${one.license}, and the page would say ${family.license}, ` +
         `which is what ${family.of} declares.`,
     )
-  // Shipping none is not shipping another: the package it belongs to has it.
-  if (one.text === null ? family.kept !== null : one.text !== family.text)
+  const given = family.kept === null ? family.shipped.map((each) => each.text) : [family.kept.text]
+  const other = one.shipped.find((each) => !given.includes(each.text))
+  if (other !== undefined)
     throw new Error(
-      `${one.name} ${one.text === null ? 'ships no licence text, and one is kept for it' : 'ships another licence text than the page would give it'}. ` +
+      `${one.name} ships another text in ${other.file} than the page would give it. ` +
         `Keep the one it ships in scripts/licences, for ${family.of}.`,
+    )
+  // Shipping none is not shipping another: the package it belongs to has it.
+  if (family.kept !== null && one.shipped.length === 0)
+    throw new Error(
+      `${one.name} ships no licence text, and one is kept for it in scripts/licences, for ${family.of}.`,
     )
 }
 
@@ -249,9 +277,48 @@ const linked = (name: string, home: string) => (home === '' ? name : `[${name}](
 const cell = (text: string) => text.replace(/\|/g, '\\|')
 const fenced = (text: string) => ['```', text.replace(/```/g, "'''"), '```', '']
 
+/** The versions that ship no licence file, said. */
+function bare(shipped: readonly Shipped[], versions: readonly string[]): string[] {
+  const none = versions.filter(
+    (version) => !shipped.some((one) => one.kind === 'licence' && one.version === version),
+  )
+  if (none.length === 0) return []
+  const who = none.length === versions.length ? 'The package' : `Version ${none.join(', ')}`
+  return [`${who} ships no licence file; its package.json declares the licence above.`, '']
+}
+
+/**
+ * Every text, once, the licences first. Which file it is and which version's is
+ * said wherever there is more than one to tell apart.
+ */
+function textsOf(shipped: readonly Shipped[], versions: readonly string[]): string[] {
+  const place = (one: Shipped) => (one.kind === 'licence' ? 0 : 1)
+  const sorted = [...shipped].sort(
+    (a, b) => place(a) - place(b) || byVersion(a.version, b.version) || byName(a.file, b.file),
+  )
+  const texts = new Map<string, Shipped[]>()
+  for (const one of sorted) texts.set(one.text, [...(texts.get(one.text) ?? []), one])
+  return [...texts].flatMap(([text, from]) => {
+    const plain = texts.size === 1 && from.every((one) => one.kind === 'licence')
+    return [...(plain ? [] : [`${fromSaid(from, versions)}:`, '']), ...fenced(text)]
+  })
+}
+
+/** The files a text is in: each name once, with its versions where the package has several. */
+function fromSaid(from: readonly Shipped[], versions: readonly string[]): string {
+  const files = [...new Set(from.map((one) => one.file))]
+  return files
+    .map((file) => {
+      const whose = [...new Set(from.filter((one) => one.file === file).map((one) => one.version))]
+      return versions.length === 1 ? `\`${file}\`` : `\`${file}\` of ${whose.join(' and ')}`
+    })
+    .join(', ')
+}
+
 /** A package every machine installs. */
 function entryOf(one: Installed): { row: string; text: string[] } {
-  const versions = [...one.versions].sort(byVersion).join(', ')
+  const sorted = [...one.versions].sort(byVersion)
+  const versions = sorted.join(', ')
   return {
     row: `| ${linked(one.name, one.homepage)}${one.dev ? ' *dev*' : ''} | ${versions} | ${one.license} | ${cell(one.author)} |`,
     text: [
@@ -259,9 +326,8 @@ function entryOf(one: Installed): { row: string; text: string[] } {
       '',
       `Licence: ${one.license}`,
       '',
-      ...(one.text === null
-        ? ['The package ships no licence file; its package.json declares the licence above.', '']
-        : fenced(one.text)),
+      ...bare(one.shipped, sorted),
+      ...textsOf(one.shipped, sorted),
     ],
   }
 }
@@ -281,7 +347,7 @@ function familyOf(one: Family): { row: string; text: string[] } {
         ? ['It is made for one kind of machine, and only that kind installs it.', '']
         : [...one.names.map((name) => `- ${name}`), '']),
       ...whose(one),
-      ...(one.text === null ? [] : fenced(one.text)),
+      ...(one.kept === null ? textsOf(one.shipped, [one.version]) : fenced(one.kept.text)),
     ],
   }
 }
@@ -294,7 +360,7 @@ function whose(one: Family): string[] {
       `kept in Tade, taken from ${one.kept.from.join(' and ')}. ${one.kept.why}`,
       '',
     ]
-  if (one.text === null)
+  if (!one.shipped.some((each) => each.kind === 'licence'))
     return [
       `No licence file is shipped by ${one.of}, which they belong to. Its package.json declares the`,
       'licence above.',
@@ -302,7 +368,7 @@ function whose(one: Family): string[] {
     ]
   return [
     'A machine installs only its own, so the others’ files cannot be read there. The licence above and',
-    `the text below are those of ${one.of}, the package they belong to.`,
+    `every text below are those of ${one.of}, the package they belong to.`,
     '',
   ]
 }

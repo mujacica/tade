@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { type Installed, type Kept, pageOf } from './notices-page.ts'
+import { type Installed, type Kept, kindOf, pageOf, type Shipped } from './notices-page.ts'
 import { NOTICES, stampFor } from './notices-stamp.ts'
 
 // Writes THIRD_PARTY_NOTICES.md: every package Tade installs, with its licence
@@ -42,26 +42,33 @@ function listed(prodOnly: boolean): Licensed[] {
   return Object.values(JSON.parse(out) as Record<string, Licensed[]>).flat()
 }
 
-/** The one file most packages ship, and the ones a package under two licences ships. */
-const LICENCE = /^(licen[cs]e|copying)(\.(md|txt|markdown))?$/i
-const EACH = /^([\w]+-)?(licen[cs]e|copying)-[\w.-]+$/i
+/** A text as it is written, whatever ends its lines. */
+const read = (path: string) => readFileSync(path, 'utf8').replaceAll('\r\n', '\n').trim()
 
-/** The licence text a package ships, if it ships one: every file, where it ships one for each licence. */
-function licenceText(paths: readonly string[]): string | null {
-  for (const dir of paths) {
-    if (!existsSync(dir)) continue
-    const names = readdirSync(dir).sort()
-    const one = names.find((name) => LICENCE.test(name))
-    const files = one === undefined ? names.filter((name) => EACH.test(name)) : [one]
-    if (files.length === 0) continue
-    return files
-      .map((file) => {
-        const text = readFileSync(join(dir, file), 'utf8').replaceAll('\r\n', '\n').trim()
-        return files.length === 1 ? text : `${file}\n\n${text}`
-      })
-      .join('\n\n')
-  }
-  return null
+/** Every file under a folder, named from it. */
+function filesUnder(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((one) =>
+    one.isDirectory()
+      ? filesUnder(join(dir, one.name)).map((file) => `${one.name}/${file}`)
+      : [one.name],
+  )
+}
+
+/** Every licence and notice a package ships, of each version of it here. */
+function shippedBy(paths: readonly string[]): Shipped[] {
+  return paths.flatMap((dir) => {
+    const { version } = JSON.parse(read(join(dir, 'package.json'))) as { version: string }
+    return readdirSync(dir, { withFileTypes: true }).flatMap((one) => {
+      const kind = kindOf(one.name)
+      if (kind === null) return []
+      const files = one.isDirectory()
+        ? filesUnder(join(dir, one.name)).map((file) => `${one.name}/${file}`)
+        : [one.name]
+      return files
+        .map((file) => ({ version, file, kind, text: read(join(dir, file)) }))
+        .filter((each) => each.text !== '')
+    })
+  })
 }
 
 /** The optional dependencies a package declares, as its installed manifest says. */
@@ -100,7 +107,7 @@ const installed: Installed[] = [...packages.values()].map((one) => ({
   license: one.license,
   author: one.author ?? '',
   homepage: one.homepage ?? '',
-  text: licenceText(one.paths),
+  shipped: shippedBy(one.paths),
   dev: !running.has(one.name),
 }))
 
