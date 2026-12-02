@@ -1,11 +1,11 @@
-import { existsSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { ConfigSchema, machineLabel } from '@tade/core'
+import { ConfigSchema, machineLabel, taskDir } from '@tade/core'
 import { type FarEnd, startFarEnd } from '@tade/remotes-core/far'
 import { makeScriptedLink, type ScriptedRemote } from '@tade/remotes-scripted'
 import type { Workbench } from '@tade/workbench'
-import { readTaskFile } from '@tade/workbench/tasks'
+import { readTaskFile, taskContextPath } from '@tade/workbench/tasks'
 import { afterEach, describe, expect, it } from 'vitest'
 import { runGit, tmp } from '../../../../test/fixtures/mkrepo.ts'
 import type { App } from '../../src/app.ts'
@@ -99,6 +99,44 @@ describe('queued work, started on another machine instead', () => {
     })
   }
 
+  it('sends everything the task says about itself, and its attached files', async () => {
+    const { far } = await linked()
+    await client.createTask({
+      project: 'app',
+      slug: 'audit',
+      intent: 'audit the landing page',
+      effort: 'landing',
+      produces: 'AUDIT.md',
+      done: 'idle',
+      links: [{ title: 'the issue', url: 'https://github.com/acme/app/issues/7' }],
+      by: 'you',
+      start: { after: [], prompt: 'Audit it.', touches: ['src/landing/**'], at: TOMORROW },
+    })
+    const attached = join(taskDir(home, 'app/audit'), 'attachments')
+    mkdirSync(attached, { recursive: true })
+    writeFileSync(join(attached, 'shot.png'), 'a picture')
+    // Its context, written to since: its links are still its links.
+    appendFileSync(taskContextPath(home, 'app/audit'), '\nAnd mind the fold.\n')
+    await until('the queued work in the side', () => shown('audit'), 20_000)
+    const row = wired.find('audit')
+    wired.click(row.col, row.row)
+    await until('Start on vps on its card', () => shown('Start on vps'), 30_000)
+    const button = wired.find('Start on vps')
+    wired.click(button.col + 1, button.row)
+    await until('vps was handed it', () => far.taken.length === 1, 20_000)
+    expect(far.taken[0]?.take).toMatchObject({
+      name: 'audit',
+      produces: 'AUDIT.md',
+      effort: 'landing',
+      done: 'idle',
+      touches: ['src/landing/**'],
+      links: [{ title: 'the issue', url: 'https://github.com/acme/app/issues/7' }],
+      files: [{ name: 'shot.png', data: Buffer.from('a picture').toString('base64') }],
+      // "Start on vps" is the person asking for it to start there — not before its time.
+      start: true,
+    })
+  })
+
   it('offers Start on vps on its card, and a press hands it there and takes it off this queue', async () => {
     const { far } = await linked()
     await queued('landing')
@@ -179,6 +217,29 @@ describe('queued work, started on another machine instead', () => {
         ),
       ),
     )
+  }, 90_000)
+
+  it('names the task there where what it waits on went to the same machine first', async () => {
+    const { far, window } = await linked()
+    await client.log.append({ type: 'said', detail: { text: 'start it all on the vps' } })
+    await queued('desk-one')
+    await queued('desk-two', [{ task: 'app/desk-one', why: 'it builds on it' }])
+    await queued('desk-three', [
+      { task: 'app/desk-two', why: 'the same' },
+      { task: 'app/refunds', why: 'still here' },
+    ])
+    for (const task of ['app/desk-one', 'app/desk-two', 'app/desk-three']) {
+      await moveWhenKnown(window, task, 'start it all on the vps')
+    }
+    // A wait on a task that is there already is that task, not one on a machine it left.
+    expect(far.taken.map((one) => one.take.after)).toEqual([
+      [],
+      [{ task: 'tade/desk-one', why: 'it builds on it' }],
+      [
+        { task: 'tade/desk-two', why: 'the same' },
+        { task: `${machineLabel()}:app/refunds`, why: 'still here' },
+      ],
+    ])
   }, 90_000)
 
   it('keeps here work that waits for the person to approve a document, and says why', async () => {

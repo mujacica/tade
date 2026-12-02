@@ -29,6 +29,7 @@ import {
 import type { ThereLine } from './transcript.ts'
 import { type Entry, REPEAT_MS, tadeDid } from './transcript.ts'
 import { AccountsHere } from './wire/accounts-here.ts'
+import { ActReceipts } from './wire/act-receipts.ts'
 import { MachineActs } from './wire/acts.ts'
 import { agentMenuDoors } from './wire/agent-doors.ts'
 import { Agents, type AgentsDeps } from './wire/agents.ts'
@@ -677,6 +678,7 @@ export class Heart {
         this.draw()
       },
       seen: () => this.machinesSeen.all(),
+      receipts: new ActReceipts(this.opts.home, () => this.now()),
     })
     this.ownCode = new OwnCode(this.opts.checkout ?? null)
     this.away = new Away(this.wire, {
@@ -741,6 +743,7 @@ export class Heart {
       oneWith: () => this.conversation.oneWith(),
       sharesWith: () => this.conversation.sharesWith(),
       acts: () => this.acts,
+      orchestrator: () => this.told,
       // This machine's own work, told every machine it links to for their pages.
       own: () => this.away.own(),
     })

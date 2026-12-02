@@ -346,6 +346,7 @@ export function chatRows(lines: readonly ChatIn[]): ChatRow[] {
     ask: line.ask === undefined || line.ask === '' ? null : withoutPaths(line.ask),
     ...(line.there === undefined || line.there === '' ? {} : { there: line.there }),
     ...(line.read === true ? { read: true } : {}),
+    ...(line.waits === true ? { waits: true } : {}),
   }))
 }
 

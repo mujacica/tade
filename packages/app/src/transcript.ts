@@ -56,8 +56,12 @@ type EntryOf =
    * confusion one layer up, in the one place somebody actually reads the
    * words, and it is also what the window needs in order to say why its own
    * tools were narrowed for a few seconds.
+   *
+   * `waits` is a line said from away while another turn is in flight: its own
+   * turn has not begun, so nothing below it answers it. It is moved to the end
+   * as its turn begins (`deviceTurn`), right above what answers it.
    */
-  | { kind: 'you'; text: string; images: string[]; at: number; from: string }
+  | { kind: 'you'; text: string; images: string[]; at: number; from: string; waits?: true }
   /** Where Tade's own grammar sent it, and why: `start · checkout/refunds`. */
   | { kind: 'routed'; text: string; at: number }
   /** Words back: the orchestrator's (markdown), or a reply from Tade itself. */
@@ -571,7 +575,34 @@ export function deviceSaid(
 ): Transcript {
   return push(
     { ...transcript, stopped: false },
-    { kind: 'you', text, images: [], at, from: byOf({ how: 'remote', device }) },
+    { kind: 'you', text, images: [], at, from: byOf({ how: 'remote', device }), waits: true },
+  )
+}
+
+/**
+ * A device's words are a turn now: their line goes to the end, where what
+ * answers them will be, at the moment it began. One already there is left
+ * where it is; one that fell off the top stays gone.
+ */
+export function deviceTurn(
+  transcript: Transcript,
+  text: string,
+  at: number,
+  device: string,
+): Transcript {
+  const from = byOf({ how: 'remote', device })
+  const found = transcript.entries.findIndex(
+    (entry) => entry.kind === 'you' && entry.waits && entry.from === from && entry.text === text,
+  )
+  const line = transcript.entries[found]
+  if (line?.kind !== 'you') return transcript
+  const { waits: _waits, ...begun } = line
+  if (found === transcript.entries.length - 1) {
+    return { ...transcript, entries: [...transcript.entries.slice(0, found), begun] }
+  }
+  return push(
+    { ...transcript, entries: transcript.entries.filter((_, n) => n !== found) },
+    { ...begun, at },
   )
 }
 

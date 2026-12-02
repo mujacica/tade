@@ -356,6 +356,12 @@ export class Receipts {
 
   /** Write what came of it, and keep it for the next repeat. */
   async came(key: string, bound: string, outcome: Outcome, now: number): Promise<void> {
+    // **Held before the line is written**, and in the same tick as the act is
+    // over: a repeat that arrives while it is being written — a lost answer is
+    // asked about at once — was answered `unsure` about an act that had just
+    // been done. What happened is known here whatever the disk says.
+    const was = this.held.get(key)
+    if (was !== undefined) this.keep({ ...was, outcome })
     const digest = boundDigest(bound)
     await this.write({
       kind: 'came',
@@ -366,8 +372,6 @@ export class Receipts {
       said: outcome.said,
       at: new Date(now).toISOString(),
     })
-    const was = this.held.get(key)
-    if (was !== undefined) this.keep({ ...was, outcome })
   }
 
   /**

@@ -22,11 +22,11 @@ import {
 // it, and the catch-up it folds from its own presence lines. For the window's
 // tests of another machine's orchestrator tab.
 //
-// **The conversation is the real window's rules, scripted.** A message is
-// refused unless it was written against the conversation as it stands
-// (`chatRev`), and refused while a turn is in flight, exactly as the window's
-// `webAsking` refuses it; a message taken is a line of the device's and a turn
-// begun, which only `reply` ends. **The catch-up is the real fold**
+// **The conversation is the real window's rules, scripted.** A message is taken
+// whatever is in flight, exactly as the window's `webAsking` takes it: a line of
+// the device's, and a turn begun — or, behind a turn in flight, a line that
+// waits (`ChatIn.waits`) and is moved below it as its own turn begins. A turn
+// is ended only by `reply`. **The catch-up is the real fold**
 // (`presentBefore`, `sinceHere`, `sinceAnswerOf`) over a journal a test writes
 // lines into, with a presence line written the way the window writes one — so
 // the card a window draws is the card a machine with that journal would send.
@@ -54,6 +54,8 @@ export class FarTalk {
   busy = false
   private whose = ''
   private count = 0
+  /** What was said behind the turn in flight, oldest first. */
+  private readonly behind: { said: string; device: string }[] = []
   private lineAt: number | null = null
 
   /** Its conversation, as the window there hands it to the projection. */
@@ -73,6 +75,18 @@ export class FarTalk {
     this.line('reply', text, '')
     this.busy = false
     this.whose = ''
+    const next = this.behind.shift()
+    if (next === undefined) return
+    const at = this.lines.findIndex((line) => line.waits === true && line.text === next.said)
+    if (at >= 0) this.lines.splice(at, 1)
+    this.begin(next.said, next.device)
+  }
+
+  /** A turn of a device's begins: its line, and what is in flight. */
+  private begin(said: string, device: string): void {
+    this.line('asked', said, `device ${device}`)
+    this.busy = true
+    this.whose = `device ${device}`
   }
 
   /** A line of its journal, written at `at` in this clock. */
@@ -109,13 +123,14 @@ export class FarTalk {
     return {
       unlocked: () => true,
       ask: async (call, from, here) => {
-        const rev = chatRev({ busy: this.busy })
-        if (call.was !== rev) throw new Moved('Tade is already answering something', rev)
         const device = from.how === 'remote' ? from.device : ''
         this.said.push({ said: call.said, device, here, ...(call.typed ? { typed: true } : {}) })
-        this.line('asked', call.said, `device ${device}`)
-        this.busy = true
-        this.whose = `device ${device}`
+        if (this.busy) {
+          this.behind.push({ said: call.said, device })
+          this.line('asked', call.said, `device ${device}`)
+          const line = this.lines.at(-1)
+          if (line !== undefined) line.waits = true
+        } else this.begin(call.said, device)
         return { did: true, rev: chatRev({ busy: true }), said: 'Tade is answering' }
       },
       stop: async (call) => {

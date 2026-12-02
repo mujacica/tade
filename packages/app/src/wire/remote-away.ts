@@ -18,6 +18,7 @@ import { AWAY_CONTROLS, type AwayPanel } from '../panels/away/state.ts'
 import type { AwayTab, AwayView } from '../panels/away/view.ts'
 import type { Panel } from '../panels.ts'
 import type { Submits, Wiring } from './context.ts'
+import { maybeDone } from './press-there.ts'
 import { carryPairingLink, isLink } from './web-link.ts'
 
 // Every other machine's away view, on a tab of this window's AWAY VIEW panel
@@ -263,7 +264,10 @@ export class RemoteAways {
       one.answer = { ...read.data, code: null }
     } catch (err) {
       // A link that went down is the link's news; what was held stands, as of then.
-      if (this.deps.reach(name)?.live === true) one.said = `${name} could not be asked: ${why(err)}`
+      // A press is not a look: one that may have been done there is said so, link up or not.
+      if ('press' in asked) one.said = why(maybeDone(err, name))
+      else if (this.deps.reach(name)?.live === true)
+        one.said = `${name} could not be asked: ${why(err)}`
     } finally {
       one.busy = false
       this.wire.draw()

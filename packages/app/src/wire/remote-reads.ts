@@ -111,6 +111,9 @@ function asOf(machine: Machine, clock: (at: number) => string): { link: string; 
 
 function stale(machine: Machine, clock: (at: number) => string): string {
   if (!machine.heard) return machine.said ?? `${machine.name} has not been heard from yet.`
+  if (machine.link === 'live' && machine.busy != null) {
+    return `${machine.name} is linked, and its Tade is too busy to answer: this is what it last said, as of ${clock(machine.busy)}.`
+  }
   if (machine.link === 'live') return `${machine.name} is linked; this is what it says now.`
   const at = machine.asOf === null ? '' : `, as of ${clock(machine.asOf)}`
   return `${machine.name} is not linked${machine.said ? ` (${machine.said})` : ''}: this is what it last said${at}.`

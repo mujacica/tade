@@ -65,6 +65,7 @@ export function heldFor(remote: string): Held {
     bye: null,
     kept: null,
     outboxAt: null,
+    busy: null,
   }
 }
 
@@ -97,13 +98,19 @@ export function dialStuck(held: Held, now: number): boolean {
   return held.link.kind === 'dialling' && now - held.link.since > DIAL_MS
 }
 
-/** A live stream that has said nothing for longer than a heartbeat and its slack. */
+/**
+ * A live stream that has said nothing for longer than a heartbeat and its
+ * slack: worth a look, and not a link that is down. A remote whose Tade was
+ * blocked for half a minute was let go of and dialled again every 25 seconds
+ * (2 December), each time with everything a link coming up sets going.
+ */
 export function quiet(held: Held, now: number): boolean {
   return held.link.kind === 'live' && held.heardAt !== null && now - held.heardAt > QUIET_MS
 }
 
 /** It is not up, for this reason: one more failed try, and everything held kept. */
-export function lost(held: Held, problem: LinkProblem, said: string, now: number): Held {
+export function lost(from: Held, problem: LinkProblem, said: string, now: number): Held {
+  const held: Held = from.busy === null ? from : { ...from, busy: null }
   // An ended link stays ended: nothing that happens to a stream afterwards
   // un-says that the remote signed this machine out.
   if (held.link.kind === 'ended') return held
@@ -118,7 +125,23 @@ export function ended(held: Held, said: string, now: number): Held {
 
 /** Something arrived, which is all a heartbeat says. */
 export function touched(held: Held, now: number): Held {
-  return { ...held, heardAt: now }
+  return { ...held, heardAt: now, busy: null }
+}
+
+/**
+ * How long a live stream may say nothing, with its connection up and nothing
+ * answering on it, before it is given up on after all: a Tade that is busy
+ * answers within this, and one that never will is worth dialling afresh.
+ */
+export const BUSY_MOST_MS = 10 * 60_000
+
+/** How often a remote whose stream has gone quiet is looked at. */
+export const LOOK_EVERY_MS = 5_000
+
+/** A remote that takes a connection and answers nothing: busy since it was last heard from. */
+export function busy(held: Held, now: number): Held {
+  if (held.link.kind !== 'live' || held.busy !== null) return held
+  return { ...held, busy: held.heardAt ?? now }
 }
 
 /** What to do with the stream after something happened on it. */
@@ -149,7 +172,7 @@ export const SIGNED_OUT =
 export function answered(held: Held, status: number, type: string, now: number): Heard {
   if (status === 200 && type.startsWith('text/event-stream')) {
     return {
-      held: { ...held, heardAt: now, bye: null, link: { kind: 'live', since: now } },
+      held: { ...held, heardAt: now, bye: null, busy: null, link: { kind: 'live', since: now } },
       next: 'go on',
     }
   }

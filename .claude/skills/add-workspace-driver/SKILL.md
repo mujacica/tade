@@ -317,13 +317,38 @@ over loopback) and `ssh`.
   **A reload due is said once per cause**, only where the two are apart and something moved there
   that a restart puts to use (a sign-in, a model, a Tade that now says how its orchestrator
   stands), and only after it stood `SETTLE_MS`, so what settles by itself is never said.
+- **Quiet is not gone** (`Follower.look`). A live stream that says nothing for `QUIET_MS` gets one
+  small request through its own door. Answered: only the stream is stale, and it is read again from
+  the cursor with the link never called down. Taken and not answered: the Tade there is busy —
+  `Held.busy`, drawn *busy · as of*, kept for `BUSY_MOST_MS`. Not taken: it is gone, and the link is
+  down. Letting go of a busy one and dialling again every 25 s set off everything a link coming up
+  starts, five times in two minutes.
+- **A request says whether it is safe to ask twice** (`AskHow.again`): a read is, and so is anything
+  with a key of its own. Such a one is asked again across a dropped connection, and waits for a link
+  lost under `RELINK_MS` ago, all within its own time. `LinkError.sent` is false only where nothing
+  can have arrived; "nothing was done" may be said on that and on nothing else.
+- **One act is one key, safe to ask with again** (`acts.ts`, `act-receipts.ts`): `asked` is written
+  before it runs and `came` after, kept a day, so a lost answer, a relink or a restart there is
+  answered with what happened and never done twice. The answer says where it stands
+  (`ActState`): `going` and `starting` are asked again, `unsure` is a Tade that closed half way. The
+  near side keeps the key of an act nobody answered (`unresolved`), so the same thing asked for
+  again is that act. Never mint a key from a model's call id.
+- **Nothing waits in a turn for another machine's turn.** The two are one conversation under one
+  lease, so `tade_remote_tell` answers at once and its reply comes as a message (`remote-talk.ts`),
+  matched by the message's own reference. A line said from away behind another turn carries `waits`
+  until its own turn begins, and is moved below it then (`deviceTurn`).
+- **Every field of a task goes with it, or has a reason not to** (`take-fields.test.ts`). A field an
+  older Tade refuses is left out and said; the answer says whether the work starts there
+  (`TakeAnswer.waits`), and `start` is the person having asked for it to.
+- **`two-tades.test.ts` is the end to end**: two windows, one lease, a connection stalled and cut,
+  two hundred asks. Run it after changing any of this.
 - **The orchestrator acts on any machine through that machine's own gate** (`tade_remote_act`):
   inside it every call the tool makes back to Tade goes there as `remote/act` under a key of its own,
   and the far side runs it by `ToolHost.act` under an owner's arm (`app/src/wire/acts.ts`), once per
   key. A machine that links here cannot be called, so its acts wait in this machine's outbox, asked
   for on that machine's beat (`POST /api/acts/outbox`) — the hub never holds a credential for the
   Mac. The person's `said` lines travel with an act and count there only while it runs
-  (`acting.ts`), and what it changes is written `orchestrator via <machine>`. **An act taken from an
+  (`@tade/workbench`'s `carried-words.ts`, read by `saidLately` and `theirLine` alike), and what it changes is written `orchestrator via <machine>`. **An act taken from an
   outbox is not an owner's**: it is schema-read (`readOutboxAnswer`), run under `outboxArm` (the
   tidy tier alone — stop, close, park, pause — never a steer or a note, judged by `allowMethod`)
   and its quoted lines are not read — anything that controls the hub, an injected agent there

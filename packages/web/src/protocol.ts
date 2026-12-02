@@ -583,6 +583,12 @@ export const ChatRowSchema = z.strictObject({
   there: z.string().max(80).nullable().optional(),
   /** Read back out of the record rather than said here as it happened: another machine leaves it out of its fold. */
   read: z.boolean().optional(),
+  /**
+   * Said from away while another turn was in flight: its own turn has not
+   * begun, and nothing in the conversation answers it yet. Absent once it has,
+   * and from an older Tade.
+   */
+  waits: z.boolean().optional(),
 })
 export type ChatRow = z.infer<typeof ChatRowSchema>
 

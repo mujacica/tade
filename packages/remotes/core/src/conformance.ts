@@ -250,18 +250,39 @@ export function testRemoteLink(name: string, make: MakeRig, opts: { skip?: strin
       expect(link.held('vps')?.presence).toBeNull()
     })
 
-    it('gives up on a stream gone quiet past its deadline, and dials again', async () => {
+    it('reads a stream gone quiet again, and never calls a remote that answers down', async () => {
       await setUp()
       const one = await far()
       link.open(await paired(one))
       await until('the link to come up', live('vps'))
+      const was = link.held('vps')?.link
+      const since = was?.kind === 'live' ? was.since : 0
+      const kinds = new Set<string>()
+      link.watch(() => kinds.add(link.held('vps')?.link.kind ?? 'none'))
       time.move(QUIET_MS + 1_000)
-      link.beat(time.now())
-      const quiet = link.held('vps') as Held
-      expect(quiet.link.kind).toBe('down')
-      if (quiet.link.kind === 'down') expect(quiet.link.problem).toBe('timed out')
-      expect(quiet.projection).not.toBeNull()
-      await until('the link to come back', live('vps'))
+      await until('a new stream', () => {
+        const held = link.held('vps')
+        return held?.link.kind === 'live' && held.link.since > since
+      })
+      expect(kinds).not.toContain('down')
+      expect(link.held('vps')?.projection).not.toBeNull()
+    })
+
+    it('asks again over a link being brought back where it is safe to, and refuses at once where it is not', async () => {
+      await setUp()
+      const one = await far()
+      link.open(await paired(one))
+      await until('the link to come up', live('vps'))
+      link.wake(time.now())
+      await expect(link.request('vps', '/api/since', { back: 0 })).rejects.toMatchObject({
+        sent: false,
+      })
+      let done = false
+      const asked = link.request('vps', '/api/since', { back: 0 }, { again: true }).finally(() => {
+        done = true
+      })
+      await until('it to be answered', () => done)
+      expect((await asked).status).not.toBe(0)
     })
 
     it('lets go on a wake and links again at once, holding what it had meanwhile', async () => {

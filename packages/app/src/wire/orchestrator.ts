@@ -42,6 +42,7 @@ import {
 } from '../model.ts'
 import {
   deviceSaid,
+  deviceTurn,
   fromThinker,
   interrupted,
   problem,
@@ -580,7 +581,13 @@ export class Orchestrator implements Subject {
       withTranscript(this.wire.state, thinking(this.wire.state.transcript, this.wire.now())),
     )
     this.wire.draw()
-    await askFrom.call(thinker, text, arm)
+    await askFrom.call(thinker, text, arm, () => {
+      if (arm.how === 'local') return
+      const now = this.wire.now()
+      const begun = deviceTurn(this.wire.state.transcript, text, now, arm.device)
+      this.wire.put(withTranscript(this.wire.state, thinking(begun, now)))
+      this.wire.draw()
+    })
   }
 
   /**

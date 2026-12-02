@@ -588,6 +588,8 @@ export interface ChatIn {
   there?: string
   /** Read back out of the conversation's record rather than said here, so it may have been said on any machine. */
   read?: boolean
+  /** Said from away while another turn is in flight: its own has not begun, so nothing yet answers it. */
+  waits?: boolean
 }
 
 /**

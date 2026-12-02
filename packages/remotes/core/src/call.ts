@@ -43,11 +43,19 @@ export function callOver(
       clearTimeout(timer)
       socket?.destroy()
       if (answer !== undefined) done(answer)
-      else failed(err instanceof LinkError ? err : new LinkError('failed', saidOf(err, remote)))
+      else if (err instanceof LinkError) failed(err)
+      // Failed before anything was open is a request the remote cannot have had.
+      else failed(new LinkError('failed', saidOf(err, remote), socket !== null))
     }
     const timer = setTimeout(
       () =>
-        finish(new LinkError('timed out', `${remote.name} did not answer within ${ms / 1000}s`)),
+        finish(
+          new LinkError(
+            'timed out',
+            `${remote.name} did not answer within ${Math.round(ms / 100) / 10}s`,
+            socket !== null,
+          ),
+        ),
       ms,
     )
     connect().then(
@@ -117,8 +125,14 @@ export function callOver(
 /** A call that failed below HTTP, in words: what did not answer. */
 export function saidOf(err: unknown, remote: Remote): string {
   const message = err instanceof Error ? err.message : String(err)
-  if (/hang up|ECONNRESET|EPIPE|ECONNREFUSED|ENOENT/.test(message)) {
-    return `nothing answers on ${remote.session.host} there: its Tade is not open, or its away view is off`
+  // Refused before anything was open is the one that says nobody is there. A
+  // connection that was open and went says only that: a Tade too busy to answer
+  // loses them too, and was said not to be open having done what was asked.
+  if (/ECONNREFUSED|ENOENT/.test(message)) {
+    return `nothing answers on ${remote.session.host} there: its Tade may not be open, or its away view is off`
+  }
+  if (/hang up|ECONNRESET|EPIPE|aborted/.test(message)) {
+    return `the connection to ${remote.name} dropped before it answered`
   }
   return `the call could not be made: ${message}`
 }

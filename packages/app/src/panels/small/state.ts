@@ -24,6 +24,8 @@ export interface ConfirmRemovePanel {
   unread: string | null
   field: 'keep' | 'remove'
   busy: boolean
+  /** On another machine that has not said what came of it: what is being checked, said while it is. */
+  checking?: string | null
   error: string | null
 }
 
@@ -446,11 +448,17 @@ export function branchKey(
     : stay(panel)
 }
 
+/** Whether what was asked for is being checked on another machine (`ConfirmRemovePanel.checking`). */
+function checking(panel: ConfirmRemovePanel | ConfirmPanel | CloseDonePanel): boolean {
+  return panel.kind === 'confirm-remove' && panel.checking != null
+}
+
 export function confirmKey(
   panel: ConfirmRemovePanel | ConfirmPanel | CloseDonePanel,
   key: string | undefined,
 ): PanelOutcome {
-  if (panel.busy) return stay(panel)
+  // Being checked on another machine may take a minute, which nobody is held to.
+  if (panel.busy) return key === 'escape' && checking(panel) ? close : stay(panel)
   if (key === 'escape') return close
   if (key === 'tab' || key === 'shift+tab' || key === 'left' || key === 'right') {
     return stay({ ...panel, field: panel.field === 'keep' ? 'remove' : 'keep' })
@@ -552,6 +560,8 @@ export function confirmClick(
   control: string,
 ): PanelOutcome {
   if (control === 'keep') return close
+  // Asked for already: a second press on it would be a second ask.
+  if (panel.busy) return stay(panel)
   if (control === 'remove') return { panel: { ...panel, busy: true, error: null }, submit: true }
   return stay(panel)
 }

@@ -268,16 +268,42 @@ export interface Held {
    * has the acts here collected at once rather than on the next beat.
    */
   outboxAt: number | null
+  /**
+   * Since when its stream has said nothing though the connection to it is up
+   * and something there still takes one: a Tade too busy to answer, which is
+   * not one that went (`Follower.look`). Null while it is heard from. What is
+   * held is drawn as of then, and the link is not let go of.
+   */
+  busy: number | null
 }
 
 /** Every way an implementation refuses, with a sentence somebody can act on. */
 export class LinkError extends Error {
   readonly problem: LinkProblem | 'unsupported'
-  constructor(problem: LinkProblem | 'unsupported', message: string) {
+  /**
+   * Whether what was asked may have reached the remote: false only where
+   * nothing can have — no connection was made. Whoever asked for an act says
+   * "nothing was done" on false and on nothing else.
+   */
+  readonly sent: boolean
+  constructor(problem: LinkProblem | 'unsupported', message: string, sent = true) {
     super(message)
     this.name = 'LinkError'
     this.problem = problem
+    this.sent = sent
   }
+}
+
+/** How one request over a held link is asked. */
+export interface AskHow {
+  /** How long it may take, end to end, the waiting for a link to come back included. */
+  within?: number
+  /**
+   * It is safe to ask twice — a read, or an act carrying a key of its own — so
+   * a connection that drops under it, or a link that is being brought back, is
+   * waited out and it is asked again within its time. A read is, by itself.
+   */
+  again?: boolean
 }
 
 /**
@@ -367,9 +393,10 @@ export interface RemoteLink {
    * never one of its own. A read (`GET`) where `body` is absent. Throws
    * `LinkError` where the link is not live, so a remote that is down is asked
    * nothing until it is back, and where the request could not be made; any
-   * answer is returned.
+   * answer is returned. Asked `again`, a link lost a moment ago is waited for
+   * within the request's own time rather than refused.
    */
-  request(name: string, path: string, body?: unknown): Promise<Answer>
+  request(name: string, path: string, body?: unknown, how?: AskHow): Promise<Answer>
   /**
    * Hold a link to this remote from now on, dialling it on the next beat.
    * Opening one already held with another spec closes the old one first.
@@ -384,8 +411,10 @@ export interface RemoteLink {
   /** Called with a remote's name whenever what is held for it changed. */
   watch(listener: (name: string) => void): Unsubscribe
   /**
-   * The window's beat: dial what is due, drop a stream that has gone quiet past
-   * its deadline, and carry the person's presence. Returns at once.
+   * The window's beat: dial what is due, look at a stream that has gone quiet
+   * past its deadline — read again where the remote answers, kept as `busy`
+   * where it does not and its connection is up, given up on where that has
+   * gone — and carry the person's presence. Returns at once.
    */
   beat(now: number): void
   /**

@@ -1,6 +1,16 @@
-import { expandHome, runProgram } from '@tade/core'
+import { mkdir, writeFile } from 'node:fs/promises'
+import { basename, join } from 'node:path'
+import {
+  atOnceIn,
+  expandHome,
+  joined,
+  parseWait,
+  queuePaused,
+  runProgram,
+  taskDir,
+} from '@tade/core'
 import type { Take, TakeAnswer, WebTaking } from '@tade/web'
-import { guardName, TASK_BRANCH_PREFIX } from '@tade/workbench/tasks'
+import { guardName, setTitle, TASK_BRANCH_PREFIX } from '@tade/workbench/tasks'
 import { notice } from '../model.ts'
 import { type Wiring, why } from './context.ts'
 
@@ -172,26 +182,31 @@ export function takingFrom(wire: Wiring): WebTaking {
     const begun = take.begins ? await begin(root, take.begins) : null
     if (begun !== null && 'refused' in begun) return no(begun.refused)
     try {
+      const attached = await filesHere(wire, id, take.files ?? [])
+      const context = [take.context.trim(), attached].filter((part) => part !== '').join('\n\n')
       await wire.opts.client.createTask({
         project: take.project,
         slug: name,
         takenFrom: take.from,
         intent: take.intent,
-        ...(take.context.trim() === '' ? {} : { context: take.context }),
+        ...(context === '' ? {} : { context: attached === '' ? take.context : context }),
         ...(take.links.length > 0 ? { links: take.links } : {}),
         by: 'you',
         ...(take.done ? { done: take.done } : {}),
+        ...(take.produces ? { produces: take.produces } : {}),
+        ...(take.effort ? { effort: take.effort } : {}),
         // A branch to begin on is a worktree of its own here, whatever the
         // project's own answer: in a shared checkout `start.from` means nothing.
         ...(take.begins ? { workspace: 'worktree' as const } : {}),
         start: {
           after: take.after,
           prompt: take.prompt,
-          touches: [],
+          touches: take.touches ?? [],
           ...(take.at ? { at: take.at } : {}),
           ...(take.begins ? { from: take.begins.head } : {}),
         },
       })
+      if (take.title) await setTitle(wire.opts.home, id, take.title, true)
     } catch (err) {
       return no(`${id} could not be made here: ${why(err)}.`)
     }
@@ -209,16 +224,88 @@ export function takingFrom(wire: Wiring): WebTaking {
         ...(take.after.length > 0 ? { after: take.after.map((one) => one.task) } : {}),
       },
     })
+    const stands = await standsHere(wire, take, configured.max_parallel)
+    // The person asked for it to start, so it goes past what would hold it, as
+    // their own start here does (`by: you`) — written down before the next look.
+    if (stands.held !== null && stands.starts) {
+      await wire.opts.client.changeQueued({ task: id, change: 'start', by: 'you' })
+    }
     // The next look starts it, by the queue's own rule.
     void wire.live?.refresh()
     const pushes = begun === null ? null : begun.pushes
     return {
       took: true,
       task: id,
-      said: `${saidOf(take, id, begun)}${renamed}`,
+      said: `${saidOf(take, id, begun, stands)}${renamed}`,
       pushes,
+      waits: stands.starts ? null : stands.held,
     }
   }
+}
+
+/** Where what was just taken stands: what holds it here, and whether it starts past that. */
+interface Stands {
+  held: 'paused' | 'full' | null
+  starts: boolean
+  said: string
+}
+
+/**
+ * Whether the queue here would start it now, asked of the journal and of what
+ * is running rather than of the last look: "starts here as soon as there is
+ * room" was said of work sent to a paused queue, where it then sat (2 December).
+ */
+async function standsHere(wire: Wiring, take: Take, limit: number | undefined): Promise<Stands> {
+  const client = wire.opts.client
+  const project = take.project
+  const events = await client.log.read({ types: ['queue_changed', 'task_done'] })
+  const finished = new Map(
+    events.flatMap((one) =>
+      one.type === 'task_done' && one.task ? [[one.task, {} as never]] : [],
+    ),
+  )
+  const running = atOnceIn(
+    project,
+    client.runs().map((run) => run.task as string),
+    finished,
+  )
+  const paused = queuePaused(events, project)
+  const full = limit !== undefined && running >= limit
+  // Asked to start: never before its time, nor ahead of what it waits on.
+  const starts = take.start === true && take.after.length === 0 && take.at === undefined
+  if (paused) return { held: 'paused', starts, said: `${project}'s queue is paused here` }
+  if (full) {
+    return {
+      held: 'full',
+      starts,
+      said: `${running} of ${limit} agents are running in ${project} here, which is all its queue starts`,
+    }
+  }
+  return { held: null, starts, said: '' }
+}
+
+/**
+ * The files that came with it, in the task's own attachments folder here, and
+ * a sentence saying where they are. Only ever a name in that folder: what the
+ * other machine called a file is not a path here.
+ */
+async function filesHere(
+  wire: Wiring,
+  id: string,
+  files: readonly { name: string; data: string }[],
+): Promise<string> {
+  if (files.length === 0) return ''
+  const dir = join(taskDir(wire.opts.home, id), 'attachments')
+  await mkdir(dir, { recursive: true })
+  const names: string[] = []
+  for (const file of files) {
+    const name = basename(file.name.replaceAll('\\', '/'))
+    if (name === '' || name === '.' || name === '..') continue
+    await writeFile(join(dir, name), Buffer.from(file.data, 'base64'))
+    names.push(name)
+  }
+  if (names.length === 1) return `An attachment is at ${join(dir, names[0] ?? '')}.`
+  return names.length === 0 ? '' : `Attachments are in ${dir}/: ${names.join(', ')}.`
 }
 
 type Begun = { pushes: boolean; said: string } | { refused: string }
@@ -264,8 +351,32 @@ async function begin(root: string, begins: NonNullable<Take['begins']>): Promise
       }
 }
 
-function saidOf(take: Take, id: string, begun: Begun | null): string {
-  const starts = take.at ? `starts here at ${take.at}` : 'starts here as soon as there is room'
+/** What it waits on, each as a person says it: `app/refunds on mac` for a task of another machine's. */
+function waitsSaid(take: Take): string | null {
+  if (take.after.length === 0) return null
+  return joined(
+    take.after.map((dep) => {
+      const { machine, task } = parseWait(dep.task)
+      return machine === null ? task : `${task} on ${machine}`
+    }),
+  )
+}
+
+function saidOf(take: Take, id: string, begun: Begun | null, stands: Stands): string {
+  const waits = waitsSaid(take)
+  const after = waits === null ? '' : ` after ${waits}`
+  const starts =
+    stands.held === null
+      ? take.at
+        ? `starts here at ${take.at}${waits === null ? '' : `, and${after}`}`
+        : waits === null
+          ? 'starts here as soon as there is room'
+          : `starts here${after}`
+      : stands.starts
+        ? stands.held === 'paused'
+          ? 'starts here now, past its paused queue, as they asked'
+          : 'starts here now, past its limit, as they asked'
+        : `does not start yet: ${stands.said}${waits === null ? '' : `, and it starts${after}`}. Started by name it goes past that, where the person asks for it`
   if (begun === null || 'refused' in begun) return `${id} is queued and ${starts}.`
   const from = `on ${take.begins?.branch} at ${take.begins?.head.slice(0, 12)}`
   return [`${id} is queued ${from} and ${starts}.`, begun.said].filter(Boolean).join(' ')

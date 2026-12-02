@@ -58,6 +58,9 @@ export { TOOLS_MCP, writeToolServer }
 
 export const TOOLS_EXTENSION = fileURLToPath(new URL('./tools-extension.ts', import.meta.url))
 
+/** How long a device's request waits for its turn to be readied before its words are taken and it is answered. */
+const READY_MS = 3_000
+
 export const ORCHESTRATOR_RUN = 'orchestrator'
 export const ORCHESTRATOR_TASK = 'tade/orchestrator'
 /**
@@ -865,7 +868,7 @@ export class Orchestrator {
    * for minutes is one it gives up on — and its line is in the transcript
    * already.
    */
-  async askFrom(text: string, arm: Arm): Promise<void> {
+  async askFrom(text: string, arm: Arm, began?: () => void): Promise<void> {
     if (this.gone) throw new Error(`The orchestrator is not running: ${this.gone}`)
     if (this.unarmable && arm.how === 'remote') {
       throw new Error(
@@ -873,17 +876,22 @@ export class Orchestrator {
       )
     }
     if (arm.how === 'local') throw new Error('a turn asked for from away is never a local arm')
-    if (this.inFlight || this.waiting) return this.queued(text, arm)
+    if (this.inFlight || this.waiting) return this.queued(text, arm, began)
     try {
-      await this.opened(false)
+      // Readying it asks the hub, which may be slow to answer: past a few
+      // seconds the words are taken and the request is answered, as they are
+      // where the lease is another machine's.
+      if ((await inTime(this.opened(false), READY_MS)) === 'late') {
+        return this.queued(text, arm, began)
+      }
     } catch (err) {
       if (!(err instanceof TurnHeld)) throw err
-      return this.queued(text, arm)
+      return this.queued(text, arm, began)
     }
     // Something here started while the turn was being readied.
-    if (this.inFlight) return this.queued(text, arm)
+    if (this.inFlight) return this.queued(text, arm, began)
     try {
-      await this.sendFrom(text, arm)
+      await this.sendFrom(text, arm, began)
     } catch (err) {
       // The turn readied above never started, so no `idle` will close it: the
       // gate's lease is let go here, or it stays held on every machine until
@@ -901,11 +909,11 @@ export class Orchestrator {
   }
 
   /** A device's words put behind the ones already waiting (`waiting`). */
-  private queued(text: string, arm: Arm): void {
+  private queued(text: string, arm: Arm, began?: () => void): void {
     const ahead = this.waiting
     const going = (async () => {
       if (ahead) await Promise.allSettled([ahead])
-      await this.behind(text, arm)
+      await this.behind(text, arm, began)
     })()
     this.waiting = going
     void going.finally(() => {
@@ -920,7 +928,7 @@ export class Orchestrator {
    * send that fails is said where the conversation is drawn, and the turn it
    * never started is closed.
    */
-  private async behind(text: string, arm: Arm): Promise<void> {
+  private async behind(text: string, arm: Arm, began?: () => void): Promise<void> {
     let opened = false
     try {
       for (;;) {
@@ -933,7 +941,7 @@ export class Orchestrator {
       }
       opened = true
       if (this.gone) throw new Error(`The orchestrator is not running: ${this.gone}`)
-      await this.sendFrom(text, arm)
+      await this.sendFrom(text, arm, began)
     } catch (err) {
       if (opened && !this.working) this.closed()
       const reason = `what ${byOf(whoOf(arm))} said waited for the turn before it and could not be sent: ${err instanceof Error ? err.message : String(err)}`
@@ -943,7 +951,7 @@ export class Orchestrator {
   }
 
   /** A device's words into a turn of their own, under their arm. */
-  private async sendFrom(text: string, arm: Arm): Promise<void> {
+  private async sendFrom(text: string, arm: Arm, began?: () => void): Promise<void> {
     if (this.leased !== null || this.working) {
       throw new Error('Tade is still answering the last thing it was asked')
     }
@@ -952,6 +960,7 @@ export class Orchestrator {
     // turn's first tool call is judged as the person's.
     this.leased = arm
     this.working = true
+    began?.()
     try {
       await this.adapter.prompt(
         ORCHESTRATOR_RUN,
@@ -1126,5 +1135,18 @@ export class Orchestrator {
 
   async stop(): Promise<void> {
     await this.adapter.shutdown()
+  }
+}
+
+/** `late` where it has not settled within `ms`; what it threw is thrown. */
+async function inTime(work: Promise<unknown>, ms: number): Promise<'done' | 'late'> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<'late'>((resolve) => {
+    timer = setTimeout(() => resolve('late'), ms)
+  })
+  try {
+    return await Promise.race([work.then(() => 'done' as const), late])
+  } finally {
+    clearTimeout(timer)
   }
 }

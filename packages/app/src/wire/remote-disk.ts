@@ -29,6 +29,7 @@ import {
   type Wiring,
   why,
 } from './context.ts'
+import { maybeDone } from './press-there.ts'
 
 // What is on another machine's disk, opened from this window while you stand
 // in one of its projects: a file in its FILES, a change in its CHANGES and the
@@ -580,11 +581,15 @@ export class RemoteDisk implements Subject {
   private async ask(place: Place, ask: Asked): Promise<DiskAnswer> {
     const reach = this.deps.reach(place.machine)
     if (reach === null || !reach.live) throw new Error(`${place.machine} is not linked right now`)
-    const answer = await reach.link.request(place.machine, '/api/disk', {
-      project: place.project,
-      agent: place.agent ?? null,
-      ...ask,
-    })
+    const reads = ask.what === 'file' || ask.what === 'branches'
+    const asked = { project: place.project, agent: place.agent ?? null, ...ask }
+    // A write there has no key to be asked again by, so one whose answer never
+    // came is said as what it is: perhaps done.
+    const answer = await reach.link
+      .request(place.machine, '/api/disk', asked, { again: reads })
+      .catch((err: unknown) => {
+        throw reads ? err : maybeDone(err, place.machine)
+      })
     // The project not open there and a Tade there with no such route answer alike.
     if (answer.status === 404) {
       throw new Error(

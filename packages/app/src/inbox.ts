@@ -416,7 +416,9 @@ export function machinesSaid(
     const counts = countsOf(machine)
     if (machine.link === 'ended') return `${machine.name}: signed this machine out`
     if (!machine.heard) return `${machine.name}: not heard from yet`
-    if (machine.link === 'live') return `${machine.name}: ${counts}`
+    if (machine.link === 'live' && machine.busy == null) return `${machine.name}: ${counts}`
+    if (machine.link === 'live')
+      return `${machine.name}: linked and too busy to answer since ${clock(machine.busy ?? 0)} — then, ${counts}`
     const at = machine.asOf === null ? '' : ` since ${clock(machine.asOf)}`
     return `${machine.name}: not linked${at} — then, ${counts}`
   })
@@ -460,7 +462,9 @@ export function machinesTold(
     const states = seen.find((one) => one.way === 'to' && one.machine === machine.name)
     const how =
       machine.link === 'live'
-        ? 'linked'
+        ? machine.busy == null
+          ? 'linked'
+          : `linked, too busy to answer; as of ${clock(machine.busy)}`
         : `not linked${states ? `: ${seenSaid(states, clock)}` : ''}${machine.asOf === null ? '' : `; as of ${clock(machine.asOf)}`}`
     lines.push(`- ${machine.name} (${how}):`)
     let told = 0

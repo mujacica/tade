@@ -761,6 +761,7 @@ export function chatLines(transcript: Transcript): ChatIn[] {
       // its fold, so nothing it said comes back to it as this machine's.
       ...(entry.there === undefined ? {} : { there: entry.there.machine }),
       ...(entry.read === true ? { read: true } : {}),
+      ...(entry.kind === 'you' && entry.waits === true ? { waits: true } : {}),
     })
   }
   return out

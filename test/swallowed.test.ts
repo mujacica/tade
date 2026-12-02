@@ -162,7 +162,7 @@ const ALLOWED: Record<string, number> = {
   'packages/app/src/wire/proposals.ts': 3,
   'packages/app/src/wire/queue.ts': 8,
   'packages/app/src/wire/races.ts': 2,
-  'packages/app/src/wire/replays.ts': 3,
+  'packages/app/src/wire/replays.ts': 2,
   'packages/app/src/wire/routes.ts': 5,
   'packages/app/src/wire/schedules.ts': 2,
   'packages/app/src/wire/search.ts': 3,
