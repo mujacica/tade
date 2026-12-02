@@ -412,6 +412,10 @@ export const QueueStateOutSchema = z.discriminatedUnion('kind', [
     machine: z.string(),
     heardAt: z.string().nullable(),
     silentDays: z.int().nonnegative().nullable(),
+    /** Put aside there, rather than waiting its turn. */
+    parked: z.boolean(),
+    /** What it waits for there. Tade's words, and names of tasks and machines. */
+    why: z.string(),
   }),
 ])
 export type QueueStateOut = z.infer<typeof QueueStateOutSchema>

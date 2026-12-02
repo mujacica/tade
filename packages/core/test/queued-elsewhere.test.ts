@@ -40,13 +40,13 @@ describe('other machines’ queued work, said', () => {
       3,
     )
     expect(said).toEqual([
-      'Queued on vps (last heard 10:09, by its own clock; only vps starts it):',
-      '- vps:api/q0',
-      '- vps:api/q1',
-      '- vps:api/q2',
+      'Queued or parked on vps, and not on this machine (last heard 10:09, by its own clock; only vps starts it):',
+      '- vps:api/q0: waiting for room',
+      '- vps:api/q1: waiting for room',
+      '- vps:api/q2: waiting for room',
       '- 4 more on vps not listed',
-      'Queued on laptop (last heard 09:00, by its own clock; only laptop starts it):',
-      '- laptop:web/x',
+      'Queued or parked on laptop, and not on this machine (last heard 09:00, by its own clock; only laptop starts it):',
+      '- laptop:web/x: waiting for room',
     ])
   })
 
@@ -59,7 +59,7 @@ describe('other machines’ queued work, said', () => {
       { name: 'vps', events: [line('task_created', 'a/b', 'not a time', { after: [] })] },
     ])
     expect(queuedElsewhereSays(odd, 0, clock)[0]).toBe(
-      'Queued on vps (not heard from here yet; only vps starts it):',
+      'Queued or parked on vps, and not on this machine (not heard from here yet; only vps starts it):',
     )
   })
 })

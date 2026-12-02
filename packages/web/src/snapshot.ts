@@ -139,6 +139,8 @@ function queueStateOf(state: QueueStateIn): QueueStateOut {
         machine: state.machine,
         heardAt: ISO_OR(state.heardAt),
         silentDays: state.silentDays,
+        parked: state.parked,
+        why: state.why,
       }
     default:
       return { kind: 'ready' }

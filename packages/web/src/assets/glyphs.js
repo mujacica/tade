@@ -178,7 +178,9 @@ export function queueMark(state) {
     case 'scheduled':
       return mark('◴', 'scheduled', 't-quiet')
     case 'there':
-      return mark('◌', 'elsewhere', 't-quiet')
+      return state.parked
+        ? mark('◻', 'parked elsewhere', 't-quiet')
+        : mark('◌', 'elsewhere', 't-quiet')
     default:
       return state.parked
         ? mark('◻', 'parked', 't-quiet')
@@ -220,8 +222,8 @@ export function queueSaid(state, clock) {
 }
 
 /**
- * Another machine's queued work, which waits for that machine:
- * `waits for mac (mac last heard 14:02)`. `@tade/core`'s `queuedThereSays`,
+ * Another machine's queued work, and what it waits for there:
+ * `on mac, after schema (mac last heard 14:02)`. `@tade/core`'s `queuedThereSays`,
  * over the wire's shape, held to it by `test/glyphs.test.ts`.
  */
 function thereQueuedSaid(state, clock) {
@@ -231,7 +233,7 @@ function thereQueuedSaid(state, clock) {
       : state.heardAt === null
         ? `${state.machine} not heard from here yet`
         : `${state.machine} last heard ${clock(state.heardAt)}`
-  return `waits for ${state.machine} (${heard})`
+  return `on ${state.machine}, ${state.why} (${heard})`
 }
 
 /**

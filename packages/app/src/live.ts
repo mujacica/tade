@@ -1196,7 +1196,7 @@ export class Live {
       if (trouble !== null && trouble !== this.fleetTrouble) this.opts.onWarning?.(trouble)
       this.fleetTrouble = trouble
       const facts = this.queueFacts()
-      const there = queuedThere(this.fleet, facts.now)
+      const there = queuedThere(this.fleet, facts.now, facts.events)
       if (JSON.stringify(there) !== JSON.stringify(this.there)) this.there = there
       const queued = new Map<string, QueuedView>()
       const placed = placedFrom(this.queueEvents)

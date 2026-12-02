@@ -164,9 +164,9 @@ describe('where queued work stands', () => {
     const at = Date.parse('2026-10-08T14:30:00.000Z')
     const clock = (ms: number) => shortClockOf(new Date(ms).toISOString())
     for (const one of [
-      { machine: 'mac', heardAt: at, silentDays: null },
-      { machine: 'mac', heardAt: null, silentDays: null },
-      { machine: 'mac', heardAt: at, silentDays: 3 },
+      { machine: 'mac', heardAt: at, silentDays: null, parked: false, why: 'after schema' },
+      { machine: 'mac', heardAt: null, silentDays: null, parked: true, why: 'parked' },
+      { machine: 'mac', heardAt: at, silentDays: 3, parked: false, why: 'waiting for room' },
     ]) {
       const wire = {
         kind: 'there',
@@ -178,6 +178,7 @@ describe('where queued work stands', () => {
     expect(queueMark({ kind: 'there', machine: 'mac', heardAt: null, silentDays: null }).word).toBe(
       'elsewhere',
     )
+    expect(queueMark({ kind: 'there', machine: 'mac', parked: true }).word).toBe('parked elsewhere')
   })
 
   it('joins a list the way the domain joins one', () => {

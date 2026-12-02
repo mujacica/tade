@@ -12,7 +12,10 @@ import { type Fleet, type QueuedThere, queuedThere } from './fleet-waits.ts'
 /** The kinds of line `queuedThere` reads: all a copy needs to be read for, for this. */
 export const QUEUED_THERE_READS = [
   'task_created',
+  'task_taken',
   'queue_started',
+  'queue_changed',
+  'state_change',
   'task_done',
   'task_removed',
   'task_moved',
@@ -70,8 +73,10 @@ export function queuedElsewhereSays(
         : first.heardAt === null
           ? 'not heard from here yet'
           : `last heard ${clock(first.heardAt)}, by its own clock`
-    lines.push(`Queued on ${machine} (${heard}; only ${machine} starts it):`)
-    for (const one of all.slice(0, most)) lines.push(`- ${machine}:${one.task}`)
+    lines.push(
+      `Queued or parked on ${machine}, and not on this machine (${heard}; only ${machine} starts it):`,
+    )
+    for (const one of all.slice(0, most)) lines.push(`- ${machine}:${one.task}: ${one.why}`)
     if (all.length > most) lines.push(`- ${all.length - most} more on ${machine} not listed`)
   }
   return lines

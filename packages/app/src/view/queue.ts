@@ -1,8 +1,8 @@
 import { sliceByColumn } from '@earendil-works/pi-tui/dist/utils.js'
 import type { ConflictOn, QueuedThere, QueueState } from '@tade/core'
-import { DONE_RULE_MEANS, printable, printableLines, thereSays, waitOn } from '@tade/core/pure'
+import { DONE_RULE_MEANS, printable, printableLines, thereSays } from '@tade/core/pure'
 import type { Frame } from '../frame.ts'
-import { type Hit, pointingIn, type Target } from '../hits.ts'
+import { type Hit, pointingIn, rowHit, sameTarget, type Target } from '../hits.ts'
 import { startsOnFor } from '../machines.ts'
 import {
   type AgentPane,
@@ -16,6 +16,7 @@ import {
   type QueueRow,
   queueRows,
   queueViewOf,
+  sectionOpen,
   shownName,
   shownProject,
 } from '../model.ts'
@@ -157,14 +158,16 @@ export function queueSection(
   all: number,
   open: boolean,
 ): Section {
-  const quiet = all === 0
+  const elsewhere = thereHere(state, frame)
+  const quiet = all === 0 && elsewhere.length === 0
   // Queued work is read off the task files by the first look, so before it
   // there is no saying the queue is empty.
   const empty = frame.looking ? 'looking…' : queueEmptySays(state)
   return {
     id: 'queue',
     label: 'SMART QUEUE',
-    count: all,
+    // This machine's alone: another machine's is counted on that machine's own heading.
+    count: all > 0 || quiet ? all : null,
     banded: true,
     quiet,
     // The plan it came from, drawn where an agent's screen would be. Small,
@@ -180,16 +183,19 @@ export function queueSection(
     // Folded with nothing in it, the heading is the only place left to say
     // why there is nothing, so that is what it says.
     ...(quiet && !open ? { note: empty, brief: frame.looking ? '…' : 'none' } : {}),
+    // Folded with only other machines' work in it, the heading says whose.
+    ...(all === 0 && !quiet && !open ? { note: elsewhereSaid(elsewhere), brief: 'elsewhere' } : {}),
     rows: (row) => {
       const view = queueViewOf(state)
       const entries = queueRows(state)
-      // Other machines' queued work, after this machine's own: only that
-      // machine starts it, so it is not in this tree and has nothing to press.
-      const there = thereHere(state, frame).map((one) => thereRow(width, skin, one, frame))
+      // Other machines' queued work, after this machine's own, under each
+      // machine's own heading: only that machine starts it, so it is not in
+      // this tree and has nothing to press.
+      const there = thereRows(state, frame, width, skin, row)
       // Where there is a choice, and always where the view is leaving something
       // out: one nothing can widen again is work hidden with no way back to it.
       const controls = all > 1 || narrowing(view) ? [queueControls(row(), view)] : []
-      if (entries.length === 0 && there.length > 0) return [...controls, ...tabList(there, width)]
+      if (entries.length === 0 && there.length > 0) return [...controls, blank(width), ...there]
       if (entries.length === 0) {
         // Why there is nothing, in the words of the reason there is nothing:
         // wrapped rather than cut, because the reason is the whole of what
@@ -207,14 +213,12 @@ export function queueSection(
       return [
         ...controls,
         ...tabList(
-          [
-            ...entries.map((one, i) =>
-              queueRow(width, skin, pointer, one, stems[i] ?? { stem: '', bars: '' }, frame, tree),
-            ),
-            ...there,
-          ],
+          entries.map((one, i) =>
+            queueRow(width, skin, pointer, one, stems[i] ?? { stem: '', bars: '' }, frame, tree),
+          ),
           width,
         ),
+        ...there,
       ]
     },
   }
@@ -230,35 +234,78 @@ export function thereHere(state: AppState, frame: Frame): readonly QueuedThere[]
   return state.project === null ? all : all.filter((one) => one.project === state.project)
 }
 
-/**
- * What another machine's queued work waits for, in the room under a name:
- * `queuedThereSays`'s answer without saying the machine twice, since a side
- * thirty columns wide cuts the sentence before when it was last heard.
- */
-function thereSaid(one: QueuedThere, frame: Frame): string {
-  const heard =
-    one.silentDays !== null
-      ? `silent ${one.silentDays} days`
-      : one.heardAt === null
-        ? 'never heard'
-        : `heard ${clockOf(frame)(one.heardAt)}`
-  return `waits for ${one.machine} · ${heard}`
+/** Other machines' queued work in a few words, for a folded heading: `3 on ipax`. */
+function elsewhereSaid(there: readonly QueuedThere[]): string {
+  return [...byMachine(there)].map(([name, all]) => `${all.length} on ${name}`).join(', ')
+}
+
+function byMachine(there: readonly QueuedThere[]): Map<string, QueuedThere[]> {
+  const out = new Map<string, QueuedThere[]>()
+  for (const one of there) out.set(one.machine, [...(out.get(one.machine) ?? []), one])
+  return out
 }
 
 /**
- * Another machine's queued work as a tab: `◌ mac:schema`, named as a wait
- * would name it, and under it that it waits for that machine and when it was
- * last heard (`thereSaid`). Grey, and with no hit at all: its card is on that
- * machine, and nothing here starts it, so a press would offer what is not there.
+ * Each other machine's queued work under a heading that is that machine's:
+ * its name, how many, and when it was last heard — folded until you open it,
+ * because none of it is this machine's and nothing of it is yours to do here.
+ * Open, each is a row with what it waits for there.
  */
-function thereRow(width: number, skin: Skin, one: QueuedThere, frame: Frame): ListItem {
+function thereRows(
+  state: AppState,
+  frame: Frame,
+  width: number,
+  skin: Skin,
+  row: () => Row,
+): { text: string; hits: Hit[] }[] {
+  return [...byMachine(thereHere(state, frame))].flatMap(([name, all]) => {
+    const section = `queue-on:${name}`
+    const open = sectionOpen(state, section, true)
+    const target: Target = { kind: 'section', section, quiet: true }
+    const r = row()
+    const lit = sameTarget(r.pointer.hover, target)
+    r.space(2)
+      .text(open ? '▾ ' : '▸ ', skin.hint)
+      .text(`on ${printable(name)}`, lit ? skin.link : skin.hint)
+      .space()
+      .badge(all.length)
+    const heard = heardSaid(all[0] as QueuedThere, frame)
+    // One column past it, so it never runs into the side's own edge.
+    if (r.used + 1 + widthOf(heard) < width) r.right((end) => end.text(heard, skin.faded).space())
+    const heading = { text: r.build().text, hits: [rowHit(0, width, target)] }
+    return open
+      ? [
+          heading,
+          ...tabList(
+            all.map((one) => thereRow(width, skin, one)),
+            width,
+          ),
+        ]
+      : [heading, blank(width)]
+  })
+}
+
+/** When a machine was last heard, as short as its heading has room for. */
+function heardSaid(one: QueuedThere, frame: Frame): string {
+  if (one.silentDays !== null) return `silent ${one.silentDays}d`
+  return one.heardAt === null ? 'never heard' : `heard ${clockOf(frame)(one.heardAt)}`
+}
+
+/**
+ * Another machine's queued work as a row under that machine's heading:
+ * `◌ schema`, and under it what it waits for there — `after web-desk-2`,
+ * `after 2 laptop agents`, `parked`, whose mark is another. Grey, and with no
+ * hit at all: its card is on that machine, and nothing here starts it, so a
+ * press would offer what is not there.
+ */
+function thereRow(width: number, skin: Skin, one: QueuedThere): ListItem {
   const edge = Math.max(0, width - TAB_EDGES)
-  const name = printable(inProject(one.project, waitOn(one.machine, one.task)))
-  const first = new Row(edge, skin).space()
-  first.text('◌', skin.faded).space()
+  const name = printable(inProject(one.project, one.task))
+  const first = new Row(edge, skin).space(3)
+  first.text(one.parked ? '‖' : '◌', skin.faded).space()
   first.text(shortened(name, Math.max(1, first.width - first.used)), skin.faded)
-  const said = new Row(edge, skin).space(3)
-  said.text(shortened(printable(thereSaid(one, frame)), Math.max(1, edge - 4)), skin.hint)
+  const said = new Row(edge, skin).space(5)
+  said.text(shortened(printable(one.why), Math.max(1, edge - 6)), skin.hint)
   // A tab's ground and ends, and none of its hits.
   const tab = (inner: { text: string }) => ({ text: ` ${skin.item(inner.text, null)} `, hits: [] })
   return { rows: [tab(first.build()), tab(said.build())], band: null }

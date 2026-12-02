@@ -309,7 +309,14 @@ describe('the queue', () => {
     expect(rows[1]).toEqual({
       task: 'mac:shop/tied',
       project: 'shop',
-      state: { kind: 'there', machine: 'mac', heardAt: now - 3_600_000, silentDays: null },
+      state: {
+        kind: 'there',
+        machine: 'mac',
+        heardAt: now - 3_600_000,
+        silentDays: null,
+        parked: false,
+        why: 'waiting for room',
+      },
       order: null,
       waitsOn: [],
     })
@@ -328,6 +335,8 @@ describe('the queue', () => {
       machine: 'mac',
       heardAt: new Date(now - 3_600_000).toISOString(),
       silentDays: null,
+      parked: false,
+      why: 'waiting for room',
     })
   })
 })

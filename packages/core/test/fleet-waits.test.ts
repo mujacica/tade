@@ -582,6 +582,8 @@ describe("another machine's queued work, as the hub draws it", () => {
         project: 'tade',
         heardAt: NOW - 3_600_000,
         silentDays: null,
+        parked: false,
+        why: 'waiting for room',
       },
       {
         machine: 'laptop',
@@ -589,8 +591,66 @@ describe("another machine's queued work, as the hub draws it", () => {
         project: 'tade',
         heardAt: NOW - 3_600_000,
         silentDays: null,
+        parked: false,
+        why: 'after tied',
       },
     ])
+  })
+
+  it('leaves out what is parked for that machine’s orchestrator to decide, until it is taken up', () => {
+    const parked = (task: string, by: string) => line('state_change', task, { state: 'parked', by })
+    const resumed = (task: string) =>
+      line('state_change', task, { state: 'resumed', by: 'orchestrator' })
+    const lines = [
+      // What an agent left, a watch found, and a merge Tade proposed: none decided.
+      line('task_created', 'tade/left', { after: [], by: 'agent:tade/web' }),
+      parked('tade/left', 'agent:tade/web'),
+      line('task_created', 'tade/found', { after: [], by: 'schedule:ci', proposed: true }),
+      parked('tade/found', 'schedule:ci'),
+      line('task_created', 'tade/merge-main-1', { after: [], proposed: true }),
+      parked('tade/merge-main-1', 'orchestrator'),
+      // Put aside by a person, which is neither.
+      line('task_created', 'tade/aside', { after: [] }),
+      parked('tade/aside', 'you'),
+    ]
+    const seen = (more: TadeEvent[]) =>
+      queuedThere({ self: 'mac', machines: [machine('vps', [...lines, ...more])] }, NOW).map(
+        (one) => [one.task, one.why],
+      )
+    expect(seen([])).toEqual([['tade/aside', 'parked']])
+    // Decided to wait: queued. Parked again after that: parked, and still somebody's decision made.
+    expect(seen([resumed('tade/merge-main-1')])).toEqual([
+      ['tade/merge-main-1', 'waiting for room'],
+      ['tade/aside', 'parked'],
+    ])
+    expect(
+      seen([resumed('tade/merge-main-1'), parked('tade/merge-main-1', 'orchestrator')]),
+    ).toContainEqual(['tade/merge-main-1', 'parked'])
+    // Dropped there: gone with the next line of its journal that reaches here.
+    expect(seen([line('task_removed', 'tade/aside')])).toEqual([])
+  })
+
+  it('says what each waits for there, and only what has not finished', () => {
+    const vps = machine(
+      'server',
+      [
+        line('task_created', 'tade/desk-2', { after: [] }),
+        line('queue_started', 'tade/desk-2'),
+        line('task_created', 'tade/desk-3', { after: ['tade/desk-2'] }),
+        line('task_created', 'tade/merge', { after: ['tade/desk-2'] }),
+        line('queue_changed', 'tade/merge', {
+          change: 'after',
+          after: ['tade/desk-2', 'tade/desk-3', 'laptop:tade/one', 'laptop:tade/two'],
+        }),
+      ],
+      { called: 'ipax' },
+    )
+    const said = (own: TadeEvent[]) =>
+      queuedThere({ self: 'laptop', machines: [vps] }, NOW, own).map((one) => one.why)
+    expect(said([])).toEqual(['after desk-2', 'after desk-2 +1, 2 laptop agents'])
+    expect(said([line('task_done', 'tade/one')])[1]).toBe('after desk-2 +1, 1 laptop agent')
+    vps.lines = [...vps.lines, line('task_done', 'tade/desk-2')]
+    expect(said([])).toEqual(['waiting for room', 'after desk-3, 2 laptop agents'])
   })
 
   it('comes back when work moved away is taken back there', () => {
@@ -610,15 +670,17 @@ describe("another machine's queued work, as the hub draws it", () => {
     expect(queuedThere({ self: 'vps', machines: [] }, NOW)).toEqual([])
   })
 
-  it('says it waits for that machine, and when it was last heard', () => {
+  it('says whose it is, what it waits for there, and when that machine was last heard', () => {
     const [heard] = queuedThere(
       { self: 'vps', machines: [machine('mac', [line('task_created', 'tade/a', { after: [] })])] },
       NOW,
     )
-    expect(heard && queuedThereSays(heard, clock)).toBe('waits for mac (mac last heard 13:59)')
-    expect(queuedThereSays({ machine: 'mac', heardAt: null, silentDays: null }, clock)).toBe(
-      'waits for mac (mac not heard from here yet)',
+    expect(heard && queuedThereSays(heard, clock)).toBe(
+      'on mac, waiting for room (mac last heard 13:59)',
     )
+    expect(
+      queuedThereSays({ machine: 'mac', heardAt: null, silentDays: null, why: 'parked' }, clock),
+    ).toBe('on mac, parked (mac not heard from here yet)')
     const [silent] = queuedThere(
       {
         self: 'vps',
@@ -632,7 +694,7 @@ describe("another machine's queued work, as the hub draws it", () => {
     )
     expect(silent?.silentDays).toBe(SILENT_DAYS + 1)
     expect(silent && queuedThereSays(silent, clock)).toBe(
-      `waits for mac (mac not heard from in ${SILENT_DAYS + 1} days)`,
+      `on mac, waiting for room (mac not heard from in ${SILENT_DAYS + 1} days)`,
     )
   })
 })
