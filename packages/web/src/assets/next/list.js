@@ -90,6 +90,7 @@ export function listOf(ctx) {
     textIn(time, agoSaid(row.at, drawn.now))
     textIn(said, row.what)
     classOn(link, 'is-need', row.group === 'need')
+    classOn(link, 'is-command', (row.task?.approval ?? null) !== null)
     const on = row.key === drawn.open
     classOn(link, 'on', on)
     if (on) link.setAttribute('aria-current', 'true')

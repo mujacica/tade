@@ -61,6 +61,30 @@ const byPlace = (a, b) =>
   byText(a.key, b.key)
 
 /**
+ * The agents one project has going on one machine, by what each is doing. Every
+ * one counts against its limit (`desk.running`), so what neither works nor waits
+ * on somebody is the rest of that count, and a machine that does not say it has none.
+ */
+export function agentsOf(host, rows) {
+  const mine = rows.filter(
+    (row) => row.task !== null && row.project === host.project && row.machine === host.machine,
+  )
+  const work = mine.filter((row) => row.group === 'work').length
+  const wait = mine.filter(
+    (row) => row.group === 'need' && row.task.lane === 'running' && row.task.finished !== true,
+  ).length
+  return { work, wait, idle: Math.max(0, (host.desk?.running ?? 0) - work - wait) }
+}
+
+/** Those agents in words, said the same way wherever they are counted. */
+export const agentsSaid = ({ work, wait, idle }) =>
+  parts([
+    some(work, 'working'),
+    wait === 0 ? '' : wait === 1 ? '1 waits for you' : `${wait} wait for you`,
+    some(idle, 'idle'),
+  ]) || 'nobody working'
+
+/**
  * One project's queue on one machine: what waits, in the order it starts, then
  * what is held or parked, then why nothing starts where nothing can.
  */
@@ -96,6 +120,7 @@ export function queueView(host, rows, now) {
   return {
     key: host.key,
     host,
+    agents: agentsOf(host, rows),
     paused,
     items,
     aside: held.map((row) => ({
@@ -119,7 +144,7 @@ function whySaid(row, about) {
       if (about.room === null) return about.turn === 0 ? 'Starts next' : 'Ready, waits for its turn'
       if (about.turn < about.room) return 'Starts in a moment'
       return about.turn === 0
-        ? `Starts next, when ${about.running === 1 ? 'the agent working' : `one of the ${about.running} working`} finishes`
+        ? 'Starts next, when an agent here finishes'
         : 'Ready, waits for its turn'
     case 'waiting':
       return waitSaid(state)
@@ -186,7 +211,15 @@ export function queuesOf(store, rows, place, now) {
     views,
     queued: of('items'),
     aside: of('aside'),
-    working: rows.filter((row) => row.group === 'work' && inFilter(place, row)).length,
+    // The sum of what each queue under it says, so the two always agree.
+    agents: views.reduce(
+      (sum, { agents }) => ({
+        work: sum.work + agents.work,
+        wait: sum.wait + agents.wait,
+        idle: sum.idle + agents.idle,
+      }),
+      { work: 0, wait: 0, idle: 0 },
+    ),
     away: hostsOf(store, place).filter((host) => !host.up).length,
   }
 }
@@ -199,7 +232,7 @@ export const countsSaid = (all) =>
   parts([
     all.queued === 0 ? 'nothing queued' : `${all.queued} queued`,
     some(all.aside, 'held or parked'),
-    some(all.working, 'working'),
+    agentsSaid(all.agents),
   ])
 
 /** How a project's own checks last answered in its checkout, and each check's newest run. */
@@ -262,7 +295,7 @@ export function costSaid(spend) {
 }
 
 /** The four facts at the top of a project's screen, for one machine. */
-export function factsFor(host, now) {
+export function factsFor(host, rows, now) {
   const { desk } = host
   const older = `${capital(machineNamed(host.machine))} runs an older Tade, which does not say`
   if (desk === null) {
@@ -279,10 +312,9 @@ export function factsFor(host, now) {
     {
       key: 'Machine',
       said: capital(machineNamed(host.machine)),
-      under:
-        desk.limit === null
-          ? `${desk.running} working, no limit`
-          : `${desk.running} of ${desk.limit} agents working`,
+      under: capital(
+        `${agentsSaid(agentsOf(host, rows))}, ${desk.limit === null ? 'no limit' : `${desk.limit} at most`}`,
+      ),
       bad: false,
     },
     checkFact(host, now),
@@ -413,7 +445,7 @@ export function projectView(store, rows, name, place, now) {
     hosts: hosts.map((host) => ({
       key: host.key,
       host,
-      facts: factsFor(host, now),
+      facts: factsFor(host, rows, now),
       queue: queueView(host, rows, now),
       clocks: clocksOf(host, now),
       checks: checksOf(host, now),

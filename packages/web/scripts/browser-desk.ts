@@ -418,6 +418,31 @@ async function queuePressed(page: Page, origin: string): Promise<void> {
     'move by dragging',
     () => last()?.task === 'harbor-web/image-sizes' && last()?.before === 'harbor-web/card-errors',
   )
+  // An approval opened before is not on this screen, so its keys are off.
+  await page.keyboard.press('Control+k')
+  await page.keyboard.type('webhook')
+  await page.keyboard.press('Enter')
+  await page.waitForSelector('.decide:not([hidden]) .cmdline:not(:empty)')
+  await page.evaluate(`document.activeElement.blur()`)
+  await page.keyboard.press('g')
+  await page.keyboard.press('q')
+  await page.waitForSelector('.screen-pane:not([hidden]) .qr')
+  const before = asked.length
+  await page.keyboard.press('y')
+  await page.keyboard.press('n')
+  await page.waitForTimeout(400)
+  note(
+    'no key allows what is not drawn',
+    'desk',
+    asked.length === before,
+    `${asked.length - before} sent`,
+  )
+  const lines = await page.evaluate(
+    `Math.max(...[...document.querySelectorAll('.row.is-command .s')].map((one) => one.clientHeight / parseFloat(getComputedStyle(one).lineHeight)))`,
+  )
+  note('a command in the list', 'desk', Number(lines) < 2.5, `${lines} lines at most`)
+  await page.goto(`${origin}/next?v=queue&p=harbor-web`)
+  await page.waitForSelector('.qr')
   await page.click('.queue-part header .btn')
   await said('pause a queue', () => last()?.verb === 'queues' && last()?.change === 'pause')
   await page.keyboard.press('Escape')

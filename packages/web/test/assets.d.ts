@@ -791,11 +791,19 @@ declare module '*/assets/next/work.js' {
   export interface QueueView {
     key: string
     host: Host
+    agents: Agents
     paused: { by: string | null; at: string | null; everywhere: boolean } | null
     items: readonly QueueItem[]
     aside: readonly QueueItem[]
     lead: string
   }
+  export interface Agents {
+    work: number
+    wait: number
+    idle: number
+  }
+  export function agentsOf(host: Host, rows: readonly Row[]): Agents
+  export function agentsSaid(agents: Agents): string
   export function momentSaid(at: string | number | null | undefined, now: number): string
   export function hostsOf(store: Store, place: Place): Host[]
   export function queueView(host: Host, rows: readonly Row[], now: number): QueueView
@@ -804,11 +812,11 @@ declare module '*/assets/next/work.js' {
     views: readonly QueueView[]
     queued: number
     aside: number
-    working: number
+    agents: Agents
     away: number
   }
   export function queuesOf(store: Store, rows: readonly Row[], place: Place, now: number): Queues
-  export function countsSaid(all: { queued: number; aside: number; working: number }): string
+  export function countsSaid(all: { queued: number; aside: number; agents: Agents }): string
   export function checksOf(
     host: Host,
     now: number,
@@ -821,6 +829,7 @@ declare module '*/assets/next/work.js' {
   export function costSaid(spend: unknown): string
   export function factsFor(
     host: Host,
+    rows: readonly Row[],
     now: number,
   ): { key: string; said: string; under: string; bad: boolean }[]
   export function clocksOf(

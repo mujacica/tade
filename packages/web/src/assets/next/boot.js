@@ -171,9 +171,11 @@ function wireKeys() {
     else if (key === 'p') ctx.byProject()
     else if (key === 'j' || event.key === 'ArrowDown') moving().move(1)
     else if (key === 'k' || event.key === 'ArrowUp') moving().move(-1)
-    else if (key === 'y') pane.allow()
-    else if (key === 'n') pane.deny()
-    else if (key === 'r') {
+    // Only with the command in front of you: a screen has the pane's place otherwise.
+    else if ((key === 'y' || key === 'n') && !pane.node.hidden) {
+      if (key === 'y') pane.allow()
+      else pane.deny()
+    } else if (key === 'r') {
       if (onScreen()) screens.type()
       else pane.type()
     } else if (event.key === 'Escape') {

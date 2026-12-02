@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { everyRow, type Row } from '../src/assets/next/folds.js'
 import { HOME } from '../src/assets/next/place.js'
 import {
+  agentsOf,
+  agentsSaid,
   checksOf,
   clocksOf,
   costSaid,
@@ -152,7 +154,7 @@ describe('a project’s queue', () => {
 
   it('says the project is full where it is, and what it waits for', () => {
     const { view } = only([ready('a'), ready('b')], { limit: 3, running: 3 })
-    expect(why(view, 'a')).toBe('Starts next, when one of the 3 working finishes')
+    expect(why(view, 'a')).toBe('Starts next, when an agent here finishes')
     expect(why(view, 'b')).toBe('Ready, waits for its turn')
     const room = only([ready('a'), ready('b')], { limit: 3, running: 2 }).view
     expect(why(room, 'a')).toBe('Starts in a moment')
@@ -336,18 +338,42 @@ describe('the Queue screen', () => {
       'parcel-api',
       'tally-billing',
     ])
-    expect(countsSaid(all)).toBe('8 queued, 3 held or parked, 5 working')
+    expect(countsSaid(all)).toBe('8 queued, 3 held or parked, 2 working, 1 waits for you')
     const some = queuesOf(store, rows, { ...HOME, projects: ['parcel-api'] }, NOW)
     expect(some.views.map((one) => one.host.project)).toEqual(['parcel-api'])
     expect(queuesOf(store, rows, { ...HOME, machines: ['cellar'] }, NOW).views).toEqual([])
     expect(deskQueue().length).toBe(11)
   })
 
+  it('says the agents of a project the same way at the top, beside it and on its screen', () => {
+    const store = storeOf()
+    const rows = everyRow(store)
+    const all = queuesOf(store, rows, { ...HOME, projects: ['parcel-api'] }, NOW)
+    const said = '1 working, 1 waits for you'
+    expect(countsSaid(all)).toBe(`4 queued, 2 held or parked, ${said}`)
+    expect(agentsSaid((all.views[0] as QueueView).agents)).toBe(said)
+    const host = all.views[0]?.host as Host
+    expect(factsFor(host, rows, NOW)[1]?.under).toBe(`${said}, 3 at most`)
+    // With nobody working or waiting, what counts against the limit is idle.
+    expect(agentsSaid(agentsOf(host, []))).toBe('2 idle')
+    expect(agentsSaid(agentsOf({ ...host, desk: null }, rows))).toBe(said)
+    expect(agentsSaid({ work: 0, wait: 2, idle: 0 })).toBe('2 wait for you')
+    // Work somebody ended, or whose agent is gone, holds no place.
+    const over = rows.map((row) =>
+      row.group === 'need' && row.task !== null
+        ? { ...row, task: { ...row.task, finished: true } }
+        : row,
+    )
+    expect(agentsOf(host, over).wait).toBe(0)
+  })
+
   it('counts what it cannot show: a machine that is not answering', () => {
     const store = storeOf()
     const away = queuesOf(store, everyRow(store), HOME, NOW).away
     expect(away).toBe(1)
-    expect(countsSaid({ queued: 0, aside: 0, working: 0 })).toBe('nothing queued')
+    expect(countsSaid({ queued: 0, aside: 0, agents: { work: 0, wait: 0, idle: 0 } })).toBe(
+      'nothing queued, nobody working',
+    )
   })
 })
 
@@ -386,10 +412,10 @@ describe('a project’s screen', () => {
 
   it('says its facts, and what is not known as not known', () => {
     const facts = (over: Partial<DeskIn> | null) =>
-      factsFor(only([], over).host, NOW).map((one) => `${one.key}: ${one.said} | ${one.under}`)
+      factsFor(only([], over).host, [], NOW).map((one) => `${one.key}: ${one.said} | ${one.under}`)
     expect(facts({ limit: 3, running: 1 })).toEqual([
       'Branch: main at a1b2c3d | 2 ahead of origin/main, 3 files not committed',
-      'Machine: This machine | 1 of 3 agents working',
+      'Machine: This machine | 1 idle, 3 at most',
       'Checks: Not read yet | ',
       'Cost: $4.50, and $0.40 on a plan today | $31.00, and $0.40 on a plan in 7 days',
     ])
@@ -405,14 +431,12 @@ describe('a project’s screen', () => {
     expect(facts({ branch: null })[0]).toBe(
       'Branch: Not known | No agent works in it, so it was not looked at',
     )
-    expect(facts({ limit: null, running: 2 })[1]).toBe(
-      'Machine: This machine | 2 working, no limit',
-    )
+    expect(facts({ limit: null, running: 2 })[1]).toBe('Machine: This machine | 2 idle, no limit')
     expect(facts({ today: null, week: null })[3]).toBe(
       'Cost: Not read yet today | Not read yet in 7 days',
     )
     expect(facts(null)[0]).toContain('Branch: Not known | This machine runs an older Tade')
-    expect(factsFor({ ...only([], null).host, up: false }, NOW)[0]?.under).toBe(
+    expect(factsFor({ ...only([], null).host, up: false }, [], NOW)[0]?.under).toBe(
       'This machine is not answering',
     )
   })

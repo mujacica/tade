@@ -419,10 +419,23 @@
     display: flex;
   }
   .screen:not(.project-screen) .mh {
-    padding-left: 16px;
+    row-gap: 10px;
+    padding: calc(10px + var(--sat)) 16px 12px;
   }
   .screen:not(.project-screen) .mh .acts {
     padding-left: 0;
+  }
+  /* The name over its counts, with the press beside both. */
+  .queue-part > header:first-child {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .queue-part > header:first-child .cn {
+    grid-column: 1;
+    margin: -9px 0 4px;
+  }
+  .queue-part > header:first-child .r {
+    grid-area: 1 / 2 / span 2;
   }
   .band {
     flex-wrap: wrap;

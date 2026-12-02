@@ -317,6 +317,14 @@ body:has(> .outside) {
 .row.is-need .s {
   color: var(--ink);
 }
+/* Two lines of a command: a row only names it, and has no press to allow it.
+   The whole of it is where it is approved (`pane.js`). */
+.row.is-command .s {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
 body.held .rows,
 body.held .pane .scroll {
   opacity: 0.6;

@@ -6,7 +6,15 @@ import { listOf } from './list.js'
 import { button, markIn, markOf } from './make.js'
 import { filtered, filterSaid, machineNamed, pathOf } from './place.js'
 import { addPart, headOf, queuePart } from './queue-part.js'
-import { countsSaid, hostsOf, parts, projectsView, projectView, queuesOf } from './work.js'
+import {
+  agentsSaid,
+  countsSaid,
+  hostsOf,
+  parts,
+  projectsView,
+  projectView,
+  queuesOf,
+} from './work.js'
 import { pressOn, standingOn } from './work-acts.js'
 
 /** The screens drawn here, by their word in the address. */
@@ -134,8 +142,8 @@ function queueScreen(ctx) {
           const n = view.items.length
           const where = host.machine === '' ? '' : `on ${machineNamed(host.machine)}`
           const limit = host.desk?.limit ?? null
-          const working = host.desk === null ? '' : limitSaid(host.desk.running, limit)
-          const said = [n === 0 ? '' : `${n} queued`, working, where]
+          const most = limit === null ? '' : `${limit} at most`
+          const said = [n === 0 ? '' : `${n} queued`, agentsSaid(view.agents), most, where]
           part.tade.update(view, said.filter((one) => one !== '').join(', '))
         },
       )
@@ -152,9 +160,6 @@ function queueScreen(ctx) {
     },
   }
 }
-
-const limitSaid = (running, limit) =>
-  limit === null ? `${running} working` : `${running} of ${limit} working`
 
 function noneSaid(store, place, words) {
   if (!store.had) return 'Asking the machine…'
