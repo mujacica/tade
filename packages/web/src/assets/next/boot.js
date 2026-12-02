@@ -39,6 +39,7 @@ import { filterOf, findOf } from './over.js'
 import { paneOf } from './pane.js'
 import { DESK, filtered, HOME, inFilter, pathOf, placeOf } from './place.js'
 import { PANE_VIEWS, screensOf } from './screens.js'
+import { talkScreen } from './talk.js'
 import { followSystem, themeKept, themeOn } from './theme.js'
 import { hostsOf } from './work.js'
 import { standingOn } from './work-acts.js'
@@ -64,6 +65,9 @@ const ctx = {
   ask,
   sentence,
   session: () => held.session,
+  store: () => held.store,
+  paint: () => paint(),
+  announce: (said) => textIn(frame.announce, said),
   revOf: () => held.store.fresh?.rev ?? 0,
   place: () => place,
   find: () => find.open(),
@@ -100,6 +104,7 @@ const pane = paneOf(ctx)
 const screens = screensOf(ctx)
 const filter = filterOf(ctx)
 const find = findOf(ctx)
+const talk = talkScreen(ctx)
 /** The plan limits again, at the foot of the list, where there is no sidebar to say them. */
 const foot = limitsNode()
 foot.node.classList.add('limits-foot')
@@ -134,7 +139,8 @@ function wireLinks() {
     const next = placeOf(url.search)
     go(next, next.task !== null && place.task !== null && !narrow() ? 'replace' : 'push')
     if (next.task !== null && narrow()) pane.node.focus({ preventScroll: true })
-    else if (next.view !== 'you' && next.task === null) screens.node.focus({ preventScroll: true })
+    else if (next.view !== 'you' && next.task === null)
+      (onTalk() ? talk : screens).node.focus({ preventScroll: true })
   })
   addEventListener('popstate', () => {
     place = placeOf(location.search)
@@ -163,7 +169,7 @@ function wireKeys() {
     if (after && key === 'h') ctx.screen('you')
     else if (after && key === 'q') ctx.screen('queue')
     else if (after && key === 'p') ctx.screen('projects')
-    else if (after && key === 't') location.assign('/')
+    else if (after && key === 't') ctx.screen('tade')
     else if (key === 'g') g = performance.now()
     else if (key === '/') find.open()
     else if (key === 'f' && event.shiftKey) ctx.filter({ projects: [], machines: [] })
@@ -176,7 +182,8 @@ function wireKeys() {
       if (key === 'y') pane.allow()
       else pane.deny()
     } else if (key === 'r') {
-      if (onScreen()) screens.type()
+      if (onTalk()) talk.type()
+      else if (onScreen()) screens.type()
       else pane.type()
     } else if (event.key === 'Escape') {
       if (place.task !== null || place.view === 'project') ctx.back()
@@ -275,9 +282,9 @@ function findable() {
     {
       key: 'go:tade',
       name: 'Tade',
-      said: 'Talk to Tade, on today’s page',
+      said: 'The conversation with Tade',
       group: 'Screen',
-      does: () => location.assign('/'),
+      does: () => ctx.screen('tade'),
     },
     {
       key: 'go:full',
@@ -294,6 +301,11 @@ function findable() {
       does: () => ctx.filter({ projects: [], machines: [] }),
     },
     ...themeActions(),
+    ...talk.findable((id) => {
+      ctx.screen('tade')
+      // Once it is drawn where it is now.
+      requestAnimationFrame(() => requestAnimationFrame(() => talk.reveal(id)))
+    }),
   ]
 }
 
@@ -311,7 +323,7 @@ const live = () => standing() === 'live'
 function opened() {
   const named = openedIn(rows, place)
   if (named !== null || place.task !== null || narrow()) return named
-  if (PANE_VIEWS.includes(place.view)) return null
+  if (PANE_VIEWS.includes(place.view) || place.view === 'tade') return null
   const still = rows.find((row) => row.key === auto && inFilter(place, row))
   if (still !== undefined) return still
   const first = sectionsOf(rows, place)
@@ -323,6 +335,8 @@ function opened() {
 
 /** Whether one of the screens has the pane, rather than an agent. */
 const onScreen = () => PANE_VIEWS.includes(place.view) && place.task === null
+/** Whether the conversation with Tade has the pane's place. */
+const onTalk = () => place.view === 'tade' && place.task === null
 /** What up and down move through. */
 const moving = () => (onScreen() ? screens : list)
 const NOTHING = { task: null, machine: '' }
@@ -357,7 +371,8 @@ function draw() {
   const machines = machinesIn(held.store, rows, how === 'live')
   const projects = projectsIn(held.store, rows)
   document.body.classList.toggle('pushed', place.task !== null)
-  document.body.classList.toggle('on-screen', onScreen())
+  document.body.classList.toggle('on-screen', onScreen() || onTalk())
+  document.body.classList.toggle('on-talk', onTalk())
   document.body.classList.toggle('held', how === 'unreachable' || how === 'closed')
   frame.update({
     place,
@@ -382,9 +397,10 @@ function draw() {
   filter.update({ place, projects, machines })
   const screen = onScreen()
   screens.node.hidden = !screen
-  pane.node.hidden = screen
+  pane.node.hidden = screen || onTalk()
   if (screen) screens.update({ store: held.store, rows, place, now })
-  else pane.update({ row: open, now, none: noPaneSaid() })
+  else if (!onTalk()) pane.update({ row: open, now, none: noPaneSaid() })
+  talk.update({ store: held.store, rows, now, on: onTalk() })
   titleIn()
 }
 
@@ -478,6 +494,7 @@ const link = stream(held.store, ask, {
   back: () => {
     restart = false
     restarting.back()
+    talk.back()
   },
   ending: () => {
     if (!restarting.going()) return false
@@ -534,6 +551,7 @@ async function start() {
     frame.list,
     pane.node,
     screens.node,
+    talk.node,
     frame.tabs.node,
     filter.node,
     find.node,
@@ -546,6 +564,7 @@ async function start() {
   setInterval(paint, 5_000)
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return
+    talk.back()
     paint()
     link.now()
   })

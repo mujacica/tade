@@ -1,0 +1,397 @@
+import { describe, expect, it } from 'vitest'
+import { everyRow } from '../src/assets/next/folds.js'
+import { findIn, passageOf } from '../src/assets/next/over.js'
+import {
+  callSaid,
+  daySaid,
+  fromSaid,
+  type Item,
+  itemsOf,
+  RUN_FOLDS,
+  refsIn,
+  runOf,
+  runSaid,
+  wordsOf,
+} from '../src/assets/next/talk-items.js'
+import { beatOver, linesOf, partsIn } from '../src/assets/next/talk-lines.js'
+import {
+  applyDelta,
+  applySnapshot,
+  chatOf,
+  emptyStore,
+  omitted,
+  talkOf,
+} from '../src/assets/store.js'
+import type { ChatIn, TalkIn } from '../src/input.ts'
+import { Parts } from '../src/parts.ts'
+import { projector } from '../src/reading.ts'
+import { chatBefore, chatRows } from '../src/snapshot.ts'
+import { deskLines, deskTalk, manyLines, said, used } from './desk-talk-world.ts'
+import { deskInput } from './desk-world.ts'
+import { NOW, reach } from './fixtures.ts'
+
+// The conversation with Tade as the Desk holds and draws it, over lines put
+// through the projection a phone gets.
+
+const inputOf = (talk: TalkIn) => deskInput({ reach: reach(), talk })
+const DEVICE = 'dev_7f3a9c21'
+
+/** The page's store, and the window behind it moving on. */
+function page(lines: ChatIn[], over: Partial<TalkIn> = {}) {
+  const store = emptyStore()
+  let talk = deskTalk({ lines, ...over })
+  const held = projector(inputOf(talk), NOW)
+  applySnapshot(store, held.snapshot())
+  return {
+    store,
+    /** The window has these lines now, and beats. */
+    beat(next: ChatIn[], more: Partial<TalkIn> = {}) {
+      talk = { ...talk, lines: next, ...more }
+      const delta = held.beat(inputOf(talk), NOW)
+      if (delta !== null) {
+        applyDelta(store, delta)
+        beatOver(store, delta, false)
+      }
+    },
+    /** It was away: whatever it missed, it is handed the whole again. */
+    whole(next: ChatIn[]) {
+      talk = { ...talk, lines: next }
+      const snapshot = projector(inputOf(talk), NOW).snapshot()
+      applySnapshot(store, snapshot)
+    },
+    before: (id: string) => chatBefore(talk, id),
+  }
+}
+
+type Page = ReturnType<typeof page>
+const take = (lines: ReturnType<typeof linesOf>, at: Page, epoch = 'e1') =>
+  lines.newest(
+    chatOf(at.store),
+    epoch,
+    omitted(at.store, 'chat') > 0 || talkOf(at.store)?.earlier === true,
+  )
+const ids = (lines: ReturnType<typeof linesOf>) => lines.all().map((one) => one.id)
+/** Read back until there is no more, as scrolling to the top does. */
+function readAll(lines: ReturnType<typeof linesOf>, at: Page) {
+  let pages = 0
+  for (let next = lines.next(); next !== null && pages < 200; next = lines.next()) {
+    lines.older(at.before(next.before))
+    pages += 1
+  }
+  return pages
+}
+
+describe('the whole conversation', () => {
+  it('is every line, in order, once, however many pages it took', () => {
+    const all = manyLines(700)
+    const at = page(all)
+    const lines = linesOf()
+    take(lines, at)
+    expect(lines.all().length).toBeLessThan(700)
+    expect(lines.earlier()).toBe(true)
+    expect(readAll(lines, at)).toBeGreaterThan(1)
+    expect(ids(lines)).toEqual(all.map((one) => one.id))
+    expect(lines.earlier()).toBe(false)
+    expect(lines.next()).toBeNull()
+  })
+
+  it('is read back on a page that opened before anything had come', () => {
+    const all = manyLines(300)
+    const at = page(all)
+    const lines = linesOf()
+    lines.newest([], null, false)
+    expect(lines.next()).toBeNull()
+    take(lines, at)
+    expect(lines.earlier()).toBe(true)
+    readAll(lines, at)
+    expect(ids(lines)).toEqual(all.map((one) => one.id))
+  })
+
+  it('keeps what falls off the newest stretch while more is said', () => {
+    const all = manyLines(400)
+    const at = page(all.slice(0, 200))
+    const lines = linesOf()
+    take(lines, at)
+    const first = ids(lines)[0]
+    for (let n = 210; n <= 400; n += 10) {
+      at.beat(all.slice(0, n))
+      take(lines, at)
+    }
+    expect(ids(lines)[0]).toBe(first)
+    expect(ids(lines)).toEqual(all.map((one) => one.id).slice(all.findIndex((x) => x.id === first)))
+    expect(lines.gap()).toBeNull()
+  })
+
+  it('reads what it missed while away, and draws where until it has', () => {
+    const all = manyLines(1_200)
+    const at = page(all.slice(0, 100))
+    const lines = linesOf()
+    take(lines, at)
+    at.whole(all)
+    take(lines, at)
+    const gap = lines.gap()
+    expect(gap).not.toBeNull()
+    expect(lines.next()).toEqual({ before: gap, gap: true })
+    expect(itemsOf(lines.all(), [], gap).some((one) => one.kind === 'gap')).toBe(true)
+    readAll(lines, at)
+    expect(lines.gap()).toBeNull()
+    expect(ids(lines)).toEqual(all.map((one) => one.id))
+  })
+
+  it('that was away twice before the first gap was read reads the older of it again', () => {
+    const all = manyLines(1_500)
+    const at = page(all.slice(0, 60))
+    const lines = linesOf()
+    take(lines, at)
+    at.whole(all.slice(0, 700))
+    take(lines, at)
+    at.whole(all)
+    take(lines, at)
+    readAll(lines, at)
+    expect(ids(lines)).toEqual(all.map((one) => one.id))
+  })
+
+  it('takes away a line the window took away, and starts over after Tade restarts', () => {
+    const all = manyLines(20)
+    const at = page(all)
+    const lines = linesOf()
+    take(lines, at)
+    at.beat(all.slice(0, 19))
+    take(lines, at)
+    expect(ids(lines)).toHaveLength(19)
+    const other = manyLines(4)
+    at.whole(other)
+    take(lines, at, 'e2')
+    expect(ids(lines)).toEqual(other.map((one) => one.id))
+    at.whole([])
+    take(lines, at, 'e2')
+    expect(lines.all()).toEqual([])
+  })
+
+  it('costs nothing where nothing was said', () => {
+    const at = page(deskLines())
+    const lines = linesOf()
+    expect(take(lines, at)).toBe(true)
+    const moves = lines.moves()
+    expect(take(lines, at)).toBe(false)
+    expect(lines.moves()).toBe(moves)
+  })
+})
+
+describe('words as they are written', () => {
+  const answer = (words: string, streaming = true) =>
+    said('reply', 0.1, words, { id: '2026-12-31T00:00:00.000Z#9', streaming })
+  const parts = new Parts()
+  const partsOf = (line: ChatIn) => parts.of(chatRows([line], []))
+
+  it('join what is held, and a beat after them changes nothing', () => {
+    parts.clear()
+    const base = deskLines()
+    const at = page(base)
+    const words = 'The retry loop gives up after three tries. '
+    expect(partsIn(at.store, partsOf(answer('The retry ')))).toBe(true)
+    expect(partsIn(at.store, partsOf(answer(words)))).toBe(true)
+    const row = chatOf(at.store).at(-1)
+    expect(row?.text?.words).toBe(words)
+    at.beat([...base, answer(words)])
+    expect(chatOf(at.store).at(-1)?.text?.words).toBe(row?.text?.words)
+    expect(chatOf(at.store)).toHaveLength(base.length + 1)
+  })
+
+  it('that do not continue what is held are left for the beat', () => {
+    const at = page([...deskLines(), answer('One two three ')])
+    const held = chatOf(at.store).at(-1)
+    for (const part of [
+      { in: 'chat', id: held?.id, was: 3, words: 'lost' },
+      { in: 'chat', id: 'nobody', was: 0, words: 'lost' },
+      { in: 'agent', id: held?.id, was: 0, words: 'another kind' },
+      null,
+    ])
+      expect(partsIn(at.store, [part])).toBe(false)
+    expect(partsIn(at.store, 'not a list')).toBe(false)
+    expect(partsIn(emptyStore(), [])).toBe(false)
+    expect(chatOf(at.store).at(-1)).toEqual(held)
+  })
+
+  it('of a line taken away before any beat saw it go with the second beat', () => {
+    parts.clear()
+    const base = deskLines()
+    const at = page(base)
+    partsIn(at.store, partsOf(answer('gone soon ')))
+    expect(chatOf(at.store)).toHaveLength(base.length + 1)
+    beatOver(at.store, { set: {} }, false)
+    expect(chatOf(at.store)).toHaveLength(base.length + 1)
+    beatOver(at.store, { set: {} }, false)
+    expect(chatOf(at.store)).toHaveLength(base.length)
+    partsIn(at.store, partsOf(answer('said again ')))
+    beatOver(at.store, null, true)
+    beatOver(at.store, { set: {} }, false)
+    beatOver(at.store, { set: {} }, false)
+    expect(chatOf(at.store)).toHaveLength(base.length + 1)
+  })
+})
+
+describe('what is drawn', () => {
+  const drawn = (lines: ChatIn[], waiting: unknown[] = []) =>
+    itemsOf(chatOf(page(lines).store), waiting)
+  const kinds = (items: Item[]) => items.map((one) => one.kind)
+
+  it('is what was said, with each run of calls one item, and what was told quietly', () => {
+    expect(kinds(drawn(deskLines()))).toEqual([
+      ...['you', 'calls', 'answer'],
+      ...['you', 'note', 'calls', 'answer'],
+      ...['you', 'calls', 'answer'],
+      ...['note', 'offer', 'problem', 'you', 'calls', 'answer'],
+    ])
+  })
+
+  it('says a day once, over the first thing said in it', () => {
+    const days = drawn(deskLines()).filter((one) => typeof one.day === 'string')
+    expect(days).toHaveLength(2)
+    expect(daySaid(String(days[1]?.day), NOW)).toBe('Today')
+    expect(daySaid(String(days[0]?.day), NOW)).toBe('Yesterday')
+    expect(daySaid('2024-02-29', NOW)).toBe('Thursday 29 February 2024')
+    expect(daySaid('2026-01-02', Date.parse('2026-10-08T12:00:00Z'))).toBe('Friday 2 January')
+  })
+
+  it('keeps a run the same item as it grows, and folds a long one but for what is going', () => {
+    const run = [1, 2, 3, 4, 5].map((n) => used('Read', 10 - n, { file: `a${n}.ts` }))
+    const short = drawn(run.slice(0, RUN_FOLDS))[0]
+    const long = drawn([...run, used('Bash', 1, { command: 'pnpm test' }, 'running')])[0]
+    expect(long?.key).toBe(short?.key)
+    expect(runOf(short?.calls ?? []).folded).toEqual([])
+    const now = runOf(long?.calls ?? [])
+    expect(now.folded).toHaveLength(5)
+    expect(now.shown.map((one) => one.outcome)).toEqual(['running'])
+    expect(runSaid(now.folded)).toBe('5 steps')
+    expect(runSaid([{ outcome: 'failed' }])).toBe('1 step, 1 failed')
+  })
+
+  it('puts what is not in the conversation yet under it', () => {
+    const items = drawn(deskLines(), [{ key: 'k1' }])
+    expect(items.at(-1)).toMatchObject({ key: 'wk1', kind: 'waiting' })
+  })
+
+  it('leaves out an answer with nothing in it yet, unless it is being written', () => {
+    const blank = said('reply', 1, '')
+    expect(drawn([blank])).toEqual([])
+    expect(drawn([{ ...blank, streaming: true }])).toHaveLength(1)
+  })
+
+  it('draws a line of a kind it does not know rather than losing it', () => {
+    expect(itemsOf([{ id: 'x', at: '', kind: 'new', text: null }])[0]?.kind).toBe('note')
+  })
+})
+
+describe('a call in words', () => {
+  it('says what it did, what it is doing, and names what it does not know', () => {
+    expect(callSaid('Bash', 'ok')).toBe('Ran')
+    expect(callSaid('Bash', 'running')).toBe('Running')
+    expect(callSaid('tade_task_create', 'ok')).toBe('Started work')
+    expect(callSaid('tade_status', 'ok')).toBe('Looked at the work')
+    expect(callSaid('tade_steer', 'failed')).toBe('Told an agent')
+    expect(callSaid('deps_check', 'ok')).toBe('Used deps check')
+    expect(callSaid('deps_check', 'running')).toBe('Using deps check')
+  })
+
+  it('and a line’s words are what Find looks through', () => {
+    const rows = chatOf(page([used('Bash', 1, { command: 'pnpm test' })]).store)
+    expect(wordsOf(rows[0])).toContain('Ran pnpm test')
+    expect(wordsOf({ kind: 'reply', text: null })).toBe('')
+  })
+})
+
+describe('something said, in Find', () => {
+  const said = (words: string) => ({ name: 'You', said: '', group: 'Said', words })
+  const named = { name: 'retry-agent', said: '', group: 'Agent' }
+
+  it('is found by its words, after what is called that, and only once something is typed', () => {
+    const items = [said('Why does the retry give up?'), named, said('Good morning')]
+    expect(findIn(items, '')).toEqual([named])
+    expect(findIn(items, 'retry').map((one) => one.name)).toEqual(['retry-agent', 'You'])
+    expect(findIn(items, 'give retry')[0]?.said).toBe('Why does the retry give up?')
+    expect(findIn(items, 'nowhere')).toEqual([])
+  })
+
+  it('is shown by whole words around what was found', () => {
+    const long = `${'before it '.repeat(60)}the retry loop ${'after it '.repeat(60)}`
+    const shown = passageOf(long, 'retry')
+    expect(shown).toContain('the retry loop')
+    expect(shown.length).toBeLessThan(200)
+    expect(long).toContain(shown)
+    expect(passageOf(`retry ${'x'.repeat(400)}`, 'retry')).toBe('retry')
+    expect(passageOf('two\n lines', 'lines')).toBe('two lines')
+  })
+})
+
+describe('who said it', () => {
+  it('is said only where it was not this device', () => {
+    expect(fromSaid({ from: DEVICE }, DEVICE)).toBe('')
+    expect(fromSaid({ from: `device ${DEVICE}` }, DEVICE)).toBe('')
+    expect(fromSaid({ from: null }, DEVICE)).toBe('')
+    expect(fromSaid({ from: 'you' }, DEVICE)).toBe('At the machine')
+    expect(fromSaid({ from: 'device other' }, DEVICE)).toBe('From another device')
+    expect(fromSaid({ from: 'you', there: 'cellar' }, DEVICE)).toBe('At cellar')
+    expect(fromSaid({ from: null, there: 'cellar' }, DEVICE)).toBe('On cellar')
+    expect(fromSaid({ from: 'device other', there: 'cellar' }, DEVICE)).toBe(
+      'From another device, on cellar',
+    )
+  })
+})
+
+describe('the agents an answer names', () => {
+  const rows = everyRow(page([]).store)
+  const named = (words: string) => refsIn(words, rows).map((row: { id: string }) => row.id)
+
+  it('are found by their whole name, in the order they are said', () => {
+    expect(named('`camera-crash` first, then **parcel-api/webhook-retries**.')).toEqual([
+      'fieldnotes-ios/camera-crash',
+      'parcel-api/webhook-retries',
+    ])
+  })
+
+  it('and never inside another name, or by an ordinary word', () => {
+    expect(named('camera-crash-two, my-camera-crash and camera-crash.ts')).toEqual([])
+    expect(named('nothing here')).toEqual([])
+    expect(named('')).toEqual([])
+  })
+})
+
+describe('what it costs', () => {
+  const half = (run: () => unknown) => {
+    const took = Array.from({ length: 15 }, () => {
+      const began = performance.now()
+      run()
+      return performance.now() - began
+    }).sort((a, b) => a - b)
+    return took[7] ?? 0
+  }
+  const many = chatRows(manyLines(5_000), [])
+
+  it('is under 25 ms for 5,000 lines made into what is drawn', () => {
+    expect(half(() => itemsOf(many))).toBeLessThan(25)
+  })
+
+  it('is under 2 ms for one part into 5,000 lines’ store', () => {
+    const at = page(deskLines())
+    for (const row of many) at.store.rows.chat.set(row.id, row)
+    let n = 0
+    expect(
+      half(() => {
+        n += 1
+        partsIn(at.store, [{ in: 'chat', id: many[1]?.id, was: -n, words: 'x' }])
+      }),
+    ).toBeLessThan(2)
+  })
+
+  it('is under 40 ms for Find through 5,000 lines', () => {
+    const items = many.map((row) => ({ name: 'You', said: '', group: 'Said', words: wordsOf(row) }))
+    expect(half(() => findIn(items, 'work 19'))).toBeLessThan(40)
+  })
+
+  it('is under 10 ms for an answer of 20 KB looked through for every agent', () => {
+    const rows = everyRow(page([]).store)
+    const words = 'some words about the work that was done. '.repeat(500)
+    expect(half(() => refsIn(words, rows))).toBeLessThan(10)
+  })
+})

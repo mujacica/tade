@@ -1,0 +1,378 @@
+/* The conversation with Tade: in the pane's place on its own screen, and on a
+   wide one the column that is always there. */
+.tade {
+  display: none;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+  container-type: inline-size;
+}
+.tade:focus,
+.tade:focus-visible {
+  outline: 0;
+}
+body.on-talk .tade {
+  display: flex;
+}
+.talk-scroll {
+  padding: 0 24px;
+  overflow-anchor: none;
+}
+.tlist {
+  max-width: 720px;
+  margin: 0 auto;
+}
+.ti {
+  padding-bottom: 18px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.ti:first-child {
+  padding-top: 22px;
+}
+.ti-day {
+  color: var(--dim);
+  font-size: 13px;
+  text-align: center;
+  padding: 6px 0 14px;
+}
+.ti-line {
+  text-align: center;
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+}
+.ti.is-found {
+  background: var(--mark);
+}
+
+/* What you said, and what has not been sent yet. */
+.you {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  justify-items: end;
+}
+.by-line {
+  color: var(--dim);
+  font-size: 13px;
+}
+.say-you {
+  max-width: 85%;
+  background: var(--side);
+  border-radius: 10px;
+  padding: 9px 14px;
+  white-space: normal;
+}
+.say-you-words {
+  white-space: pre-wrap;
+}
+.you.is-waiting .say-you {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--line2);
+}
+.waits {
+  display: flex;
+  gap: 6px 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+  align-items: flex-end;
+  max-width: 85%;
+}
+.pic {
+  display: block;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  min-width: 44px;
+  min-height: 44px;
+}
+.pic img {
+  display: block;
+  max-width: 100%;
+  max-height: 260px;
+  object-fit: contain;
+}
+.pic > .quiet {
+  display: block;
+  padding: 12px 14px;
+}
+.file {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 12px;
+  min-width: 0;
+}
+
+/* An answer, and the agents it names. */
+.say-tade {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.refs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  border-top: 1px solid var(--line);
+}
+.ref {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  min-height: 38px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.ref:hover {
+  background: var(--hover);
+}
+.ref b {
+  font-weight: 600;
+}
+.ref .s {
+  color: var(--dim);
+}
+.ref > .ic {
+  color: var(--faint);
+  transform: rotate(-90deg);
+}
+.refs-more > summary {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--dim);
+  min-height: 32px;
+}
+.refs-more:not([open]) > summary .ic {
+  transform: rotate(-90deg);
+}
+
+/* What it did, what it was told, and what went wrong: quiet, one line each. */
+.calls .ui-call {
+  border-bottom: 0;
+}
+.calls .ui-call-press {
+  min-height: 30px;
+  padding: 4px 0;
+  font-size: 13px;
+  color: var(--dim);
+}
+.calls .ui-call-name {
+  color: var(--ink);
+  font-weight: 400;
+}
+.calls .ui-call-words {
+  font-size: 12.5px;
+}
+.told {
+  color: var(--dim);
+  font-size: 13px;
+  border-left: 2px solid var(--line2);
+  padding-left: 12px;
+}
+.told-words {
+  white-space: pre-wrap;
+}
+.wrong {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+}
+.wrong .mk {
+  align-self: start;
+  margin-top: 6px;
+}
+.wrong p {
+  white-space: pre-wrap;
+}
+.offer {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+.doing > span {
+  min-width: 0;
+}
+.took {
+  flex: none;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The box. */
+.talk-field {
+  display: block;
+}
+.talk-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+}
+.talk-field textarea {
+  max-height: 200px;
+  font-size: 15px;
+}
+.talk-clip {
+  color: var(--dim);
+}
+.send.is-quiet {
+  opacity: 0.45;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 5px 5px 7px;
+}
+.chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 2px 2px 2px 8px;
+  font-size: 13px;
+}
+.chip img {
+  width: 32px;
+  height: 32px;
+  object-fit: cover;
+  border-radius: 5px;
+}
+.chip-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.drop-here {
+  position: absolute;
+  inset: 8px;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  background: var(--bg);
+  border: 2px dashed var(--line2);
+  border-radius: 10px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+@media (min-width: 1700px) {
+  body:not(.on-talk) {
+    grid-template-columns: 240px 420px minmax(0, 1fr) 420px;
+  }
+  .tade {
+    display: flex;
+  }
+  body:not(.on-talk) .tade {
+    border-left: 1px solid var(--line);
+  }
+  body:not(.on-talk) .talk-scroll {
+    padding: 0 20px;
+  }
+  body:not(.on-talk) .tade .dock {
+    padding: 10px 16px 16px;
+  }
+}
+@media (max-width: 1100px) {
+  .talk-scroll {
+    padding: 0 18px;
+  }
+}
+@media (max-width: 720px) {
+  .tade {
+    display: none;
+  }
+  body.on-talk .list {
+    display: none;
+  }
+  .talk-scroll {
+    padding: 0 16px;
+  }
+  .tade .mh {
+    flex-wrap: nowrap;
+  }
+}
+/* No room beside a name: what an agent wants, and what a call was handed, go under it. */
+@container (max-width: 560px) {
+  .ref {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    row-gap: 0;
+  }
+  .ref .s {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .ref > .ic {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+  }
+  .ref .mk {
+    align-self: start;
+    margin-top: 6px;
+  }
+  .calls .ui-call-press {
+    grid-template-columns: 16px minmax(0, 1fr) auto;
+    row-gap: 0;
+  }
+  .calls .ui-call-brief {
+    grid-column: 2 / -1;
+    grid-row: 2;
+  }
+}
+@media (pointer: coarse) {
+  .talk-field textarea {
+    font-size: 16px;
+    min-height: 44px;
+  }
+  .ref {
+    min-height: 46px;
+  }
+  .talk-row .btn,
+  .chip .btn,
+  .waits .btn,
+  .offer .btn,
+  .ti-line .btn {
+    min-height: 44px;
+    min-width: 44px;
+    justify-content: center;
+  }
+  .calls .ui-call-press {
+    min-height: 44px;
+    padding: 11px 0;
+  }
+  .refs-more > summary,
+  .calls .steps summary {
+    min-height: 44px;
+  }
+  .tade .more {
+    min-height: 44px;
+  }
+}
+/* Too short for a head and a box and anything between: the head steps aside. */
+@media (max-height: 520px) {
+  .tade .mh {
+    min-height: calc(44px + var(--sat));
+    padding-top: var(--sat);
+    padding-bottom: 0;
+  }
+  .tade .dock {
+    padding-top: 4px;
+    padding-bottom: 6px;
+  }
+  .talk-field textarea {
+    max-height: 92px;
+  }
+}

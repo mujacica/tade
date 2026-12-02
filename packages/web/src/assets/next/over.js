@@ -107,16 +107,25 @@ export const FIND_PAGE = 40
 
 /**
  * The results for what was typed, best first: every word somewhere in it, a
- * name that starts with the first word before one that only holds it.
+ * name that starts with the first word before one that only holds it. An item
+ * with `words` is something said: found by all of them, after everything that
+ * has a name, shown by the passage that was found, and only once something is
+ * typed.
  */
 export function findIn(items, typed) {
   const words = typed
     .toLowerCase()
     .split(/\s+/)
     .filter((one) => one !== '')
-  if (words.length === 0) return items
+  if (words.length === 0) return items.filter((item) => item.words === undefined)
   const scored = []
   for (const [at, item] of items.entries()) {
+    if (item.words !== undefined) {
+      const low = item.words.toLowerCase()
+      if (!words.every((word) => low.includes(word))) continue
+      scored.push({ item: { ...item, said: passageOf(item.words, words[0]) }, at, score: 3 })
+      continue
+    }
     const name = item.name.toLowerCase()
     const all = `${name} ${item.said.toLowerCase()} ${item.group.toLowerCase()}`
     if (!words.every((word) => all.includes(word))) continue
@@ -124,6 +133,19 @@ export function findIn(items, typed) {
     scored.push({ item, at, score })
   }
   return scored.sort((a, b) => a.score - b.score || a.at - b.at).map((one) => one.item)
+}
+
+/** How much of something said a result shows, around what was found. */
+const PASSAGE = 160
+
+/** Whole words around the first place one was said, on one line. The press opens all of it. */
+export function passageOf(words, found) {
+  const line = words.replace(/\s+/g, ' ').trim()
+  if (line.length <= PASSAGE) return line
+  const at = Math.max(0, line.toLowerCase().indexOf(found))
+  const start = at < PASSAGE / 2 ? 0 : line.indexOf(' ', Math.floor(at - PASSAGE / 2)) + 1
+  const end = line.lastIndexOf(' ', start + PASSAGE)
+  return line.slice(Math.min(start, at), Math.max(end, at + found.length))
 }
 
 /** Find: type, and go to an agent, a project, a machine, a screen or an action. */

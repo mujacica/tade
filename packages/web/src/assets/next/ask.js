@@ -4,6 +4,7 @@
 
 import { backoffAt, outsideOf } from '../live.js'
 import { applyDelta, applySnapshot, streamPath, takeCopy } from '../store.js'
+import { beatOver, partsIn } from './talk-lines.js'
 
 /**
  * Ask, with this session's own word against a page elsewhere asking for you.
@@ -79,7 +80,9 @@ export function stream(store, ask, on) {
 
   function open() {
     source?.close()
-    const mine = new EventSource(streamPath(store))
+    const path = streamPath(store)
+    // Words as they are written, between two beats (`src/parts.ts`).
+    const mine = new EventSource(`${path}${path.includes('?') ? '&' : '?'}parts=1`)
     source = mine
     mine.addEventListener('open', () => {
       alive()
@@ -88,8 +91,25 @@ export function stream(store, ask, on) {
       on.back()
       on.changed()
     })
-    mine.addEventListener('snapshot', (event) => took(event, (f) => applySnapshot(store, f)))
-    mine.addEventListener('delta', (event) => took(event, (f) => applyDelta(store, f)))
+    mine.addEventListener('snapshot', (event) =>
+      took(event, (f) => {
+        beatOver(store, f, true)
+        return applySnapshot(store, f)
+      }),
+    )
+    mine.addEventListener('delta', (event) =>
+      took(event, (f) => {
+        const refused = applyDelta(store, f)
+        beatOver(store, f, false)
+        return refused
+      }),
+    )
+    mine.addEventListener('part', (event) =>
+      took(event, (parts) => {
+        partsIn(store, parts)
+        return null
+      }),
+    )
     mine.addEventListener('machine', (event) => {
       let reopen = false
       took(event, (frame) => {

@@ -938,7 +938,9 @@ declare module '*/assets/next/over.js' {
     name: string
     said: string
     group: string
+    words?: string
   }
+  export function passageOf(words: string, found: string): string
   export function findIn<T extends Found>(items: readonly T[], typed: string): readonly T[]
 }
 
@@ -968,4 +970,120 @@ declare module '*/assets/next/acts.js' {
     verb: string,
     typed?: Record<string, unknown>,
   ): Promise<{ ok: boolean; said: string }>
+}
+
+declare module '*/assets/next/talk-lines.js' {
+  export function linesOf(): {
+    newest(rows: readonly any[], epoch: string | null, more: boolean): boolean
+    older(page: { rows: readonly any[]; earlier: boolean }): void
+    all(): any[]
+    next(): { before: string; gap: boolean } | null
+    gap(): string | null
+    earlier(): boolean
+    moves(): number
+  }
+  export function partsIn(store: unknown, parts: unknown): boolean
+  export function beatOver(store: unknown, beat: unknown, whole: boolean): void
+}
+
+declare module '*/assets/next/talk-items.js' {
+  export const RUN_FOLDS: number
+  export interface Item {
+    key: string
+    kind: string
+    day?: string | null
+    line?: any
+    calls?: any[]
+    waiting?: any
+  }
+  export function itemsOf(
+    lines: readonly any[],
+    waiting?: readonly any[],
+    gap?: string | null,
+  ): Item[]
+  export function daySaid(day: string, now: number): string
+  export function runOf(calls: readonly any[]): { folded: any[]; shown: any[] }
+  export function runSaid(calls: readonly { outcome: string | null }[]): string
+  export function callSaid(tool: string, outcome: string | null): string
+  export function fromSaid(
+    line: { from: string | null; there?: string | null },
+    device: string,
+  ): string
+  export function refsIn(words: string, rows: readonly any[]): any[]
+  export function wordsOf(line: any): string
+}
+
+declare module '*/assets/next/outbox.js' {
+  export const AGAIN_MS: number
+  export const AGAIN_MOST_MS: number
+  export interface Waiting {
+    key: string
+    words: string
+    files: readonly any[]
+    at: number
+    state: 'waiting' | 'sending' | 'sent' | 'refused'
+    said: string
+    maybe: boolean
+  }
+  export function outboxOf(deps: {
+    ask(
+      method: string,
+      path: string,
+      body: Record<string, unknown>,
+    ): Promise<{ status: number; body: Record<string, unknown> | null }>
+    sentence(answer: { body: Record<string, unknown> | null }): string
+    rev(): number
+    was(): string
+    now(): number
+    key(): string
+    later(does: () => void, ms: number): unknown
+    unlater(timer: unknown): void
+    changed(): void
+  }): {
+    all(): Waiting[]
+    unsent(): boolean
+    send(words: string, files?: readonly any[]): void
+    back(): void
+    again(key: string): void
+    take(key: string): Waiting | null
+    seen(lines: readonly any[], device: string | null): boolean
+  }
+}
+
+declare module '*/assets/next/vlist.js' {
+  export function spansOf(heights: readonly number[]): Float64Array
+  export function itemAt(tops: Float64Array, y: number): number
+  export function rangeOf(
+    tops: Float64Array,
+    top: number,
+    room: number,
+    over?: number,
+  ): { first: number; last: number } | null
+  export function backTo(
+    anchor: { at: number; off: number },
+    keys: readonly string[],
+    now: ReadonlyMap<string, number>,
+  ): { at: number; off: number } | null
+}
+
+declare module '*/assets/next/attach.js' {
+  export const FILES_MOST: number
+  export const BYTES_MOST: number
+  export function refusedFor(
+    file: { name: string; size: number; type: string },
+    held: number,
+  ): string
+  export function drawnAt(
+    width: number,
+    height: number,
+    most?: number,
+  ): { width: number; height: number }
+  export function shrinks(type: string, size: number, width: number, height: number): boolean
+  export function renamed(name: string): string
+  export function namedFor(file: { name: string; type: string }, n: number): string
+}
+
+declare module '*/assets/next/composer.js' {
+  export const WORDS_MOST: number
+  export function sendSaid(words: string, files: number): { goes: boolean; said: string }
 }

@@ -1,0 +1,157 @@
+import { fileURLToPath } from 'node:url'
+import type { Tickets } from '../src/tickets.ts'
+import { insetsAsVars } from '../test/browser-duo-plan.ts'
+import { type Finding, said } from '../test/browser-plan.ts'
+import { NOW } from '../test/fixtures.ts'
+import { DUO_SHAPE } from './browser-snippets.ts'
+
+// What every look at the Desk in a real browser shares (`browser-desk.ts`,
+// `browser-desk-talk.ts`): the sizes it is for, a browser with that size's own
+// bands, and what is measured of a page at each.
+
+export const SCRATCH = fileURLToPath(new URL('../../../node_modules/.cache/', import.meta.url))
+const PLAYWRIGHT = process.env.TADE_PLAYWRIGHT ?? 'playwright'
+export const shots = (() => {
+  const at = process.argv.indexOf('--shots')
+  return at === -1 ? null : (process.argv[at + 1] ?? null)
+})()
+
+export const SIZES = [
+  { name: 'phone', width: 390, height: 844, touch: true, insets: [59, 0, 34, 0] },
+  { name: 'duo-small', width: 466, height: 678, touch: true, insets: [84, 0, 34, 0] },
+  { name: 'duo-small-side', width: 678, height: 466, touch: true, insets: [0, 0, 34, 84] },
+  { name: 'duo-small-tab', width: 594, height: 368, touch: true, insets: [0, 0, 0, 0] },
+  { name: 'duo-large-up', width: 669, height: 951, touch: true, insets: [0, 0, 34, 0] },
+  { name: 'duo-large', width: 951, height: 669, touch: true, insets: [0, 0, 21, 0] },
+  { name: 'desk', width: 1440, height: 900, touch: false, insets: [0, 0, 0, 0] },
+  { name: 'wide', width: 1920, height: 1080, touch: false, insets: [0, 0, 0, 0] },
+] as const
+export type Size = (typeof SIZES)[number]
+
+export const findings: Finding[] = []
+export const note = (check: string, where: string, ok: boolean, what: string) =>
+  findings.push({ check, where, verdict: ok ? 'pass' : 'fail', said: what })
+
+// The browser's own shapes, as far as this uses them.
+export interface Page {
+  goto(url: string, opts?: object): Promise<unknown>
+  waitForSelector(selector: string, opts?: object): Promise<unknown>
+  waitForURL(url: string | ((url: URL) => boolean), opts?: object): Promise<unknown>
+  waitForTimeout(ms: number): Promise<void>
+  evaluate(body: string): Promise<unknown>
+  fill(selector: string, value: string): Promise<void>
+  click(selector: string): Promise<void>
+  dragAndDrop(from: string, to: string, opts?: object): Promise<void>
+  screenshot(opts: object): Promise<unknown>
+  on(
+    event: string,
+    hear: (what: { message?: string; type?: () => string; text?: () => string }) => void,
+  ): void
+  keyboard: { press(key: string): Promise<void>; type(text: string): Promise<void> }
+  mouse: { move(x: number, y: number): Promise<void>; wheel(x: number, y: number): Promise<void> }
+  setInputFiles(selector: string, files: object[]): Promise<void>
+  url(): string
+  goBack(): Promise<unknown>
+}
+export interface Context {
+  newPage(): Promise<Page>
+  addInitScript(script: { content: string }): Promise<void>
+  route(url: string, does: (route: Route) => Promise<void>): Promise<void>
+  storageState(): Promise<object>
+  setOffline(off: boolean): Promise<void>
+  newCDPSession(page: Page): Promise<{ send(method: string, params: object): Promise<unknown> }>
+  close(): Promise<void>
+}
+export interface Route {
+  fetch(): Promise<{ text(): Promise<string> }>
+  fulfill(opts: object): Promise<void>
+}
+export interface Engine {
+  newContext(opts: object): Promise<Context>
+  close(): Promise<void>
+}
+
+/** A browser, or null with the reason written down where there is none here. */
+export async function engine(): Promise<Engine | null> {
+  try {
+    const loaded = (await import(PLAYWRIGHT)) as {
+      chromium: { launch(opts: object): Promise<Engine> }
+    }
+    const path = process.env.TADE_BROWSER
+    return await loaded.chromium.launch({
+      headless: true,
+      chromiumSandbox: false,
+      ...(path === undefined ? {} : { executablePath: path }),
+    })
+  } catch (problem) {
+    findings.push({ check: 'desk', where: '—', verdict: 'unrun', said: said(problem) })
+    return null
+  }
+}
+
+/** Pair this browser with the machine, once, for every page after. */
+export async function paired(made: Engine, origin: string, tickets: Tickets): Promise<object> {
+  const first = await made.newContext({})
+  const pairing = await first.newPage()
+  await pairing.goto(`${origin}/pair#t=${tickets.mint(`${origin}/pair`, Date.now()).value}`)
+  await pairing.waitForSelector('#label')
+  await pairing.fill('#label', 'the harness')
+  await pairing.click('button.pair-press')
+  await pairing.waitForURL(`${origin}/`)
+  const state = await first.storageState()
+  await first.close()
+  return state
+}
+
+export async function contextOf(made: Engine, size: Size, dark: boolean, state: object) {
+  const context = await made.newContext({
+    viewport: { width: size.width, height: size.height },
+    deviceScaleFactor: 2,
+    hasTouch: size.touch,
+    isMobile: size.touch,
+    colorScheme: dark ? 'dark' : 'light',
+    reducedMotion: 'reduce',
+    storageState: state,
+    serviceWorkers: 'block',
+  })
+  // The world's own clock, so an age on the page is the age the world gives it.
+  await context.addInitScript({
+    content: `{ const was = Date.now; const off = ${NOW} - was(); Date.now = () => was() + off }`,
+  })
+  const sides = ['top', 'right', 'bottom', 'left']
+  const vars = sides.map(
+    (side, at) => `s.setProperty('--duo-inset-${side}', '${size.insets[at]}px')`,
+  )
+  await context.addInitScript({
+    content: `addEventListener('DOMContentLoaded', () => { const s = document.documentElement.style; ${vars.join(';')} })`,
+  })
+  await context.route('**/assets/**/*.css', async (route) => {
+    const answer = await route.fetch()
+    await route.fulfill({ contentType: 'text/css', body: insetsAsVars(await answer.text()) })
+  })
+  return context
+}
+
+/** The page's shape at one size: what runs off, what is too small to press. */
+export async function measured(page: Page, size: Size, where: string): Promise<void> {
+  const [top, right, bottom, left] = size.insets
+  const shape = (await page.evaluate(DUO_SHAPE({ top, right, bottom, left }, null))) as {
+    sideways: number
+    off: string[]
+    under: string[]
+    small: string[]
+    covered: string[]
+    squeezed: string[]
+  }
+  const dialog = (await page.evaluate(`document.querySelector('dialog[open]') !== null`)) === true
+  const off =
+    shape.sideways > 1 ? [`${shape.sideways}px wider than the screen`, ...shape.off] : shape.off
+  const say = (check: string, bad: string[], good: string) =>
+    note(check, where, bad.length === 0, bad.length === 0 ? good : bad.slice(0, 4).join('; '))
+  say('sideways', off, 'nothing runs off an edge')
+  say('insets', shape.under, 'nothing under the phone’s own bands')
+  say('squeezed', shape.squeezed, 'no words squeezed a letter to a line')
+  if (size.touch) say('targets', shape.small, 'every press is at least 44 by 44')
+  // Under an open dialog everything is meant to be out of reach.
+  if (size.touch && !dialog) say('covered', shape.covered, 'every press is what a tap reaches')
+}

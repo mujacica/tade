@@ -1,0 +1,711 @@
+import { randomBytes } from 'node:crypto'
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import { deflateSync } from 'node:zlib'
+import type { WebAsking } from '../src/asking.ts'
+import type { ChatIn, TalkIn } from '../src/input.ts'
+import { Parts } from '../src/parts.ts'
+import { Streams } from '../src/peers.ts'
+import type { Reach } from '../src/reach.ts'
+import { projector } from '../src/reading.ts'
+import { webServer } from '../src/server.ts'
+import { chatRows } from '../src/snapshot.ts'
+import { OFF } from '../src/surface.ts'
+import { Tickets } from '../src/tickets.ts'
+import { exitFor, said as problemSaid, sayReport, worstOf } from '../test/browser-plan.ts'
+import { deskLines, deskTalk, manyLines, said, used } from '../test/desk-talk-world.ts'
+import { deskInput } from '../test/desk-world.ts'
+import { NOW } from '../test/fixtures.ts'
+import {
+  type Context,
+  contextOf,
+  type Engine,
+  engine,
+  findings,
+  measured,
+  note,
+  type Page,
+  paired,
+  SCRATCH,
+  SIZES,
+  shots,
+} from './desk-harness.ts'
+
+// The conversation with Tade at `/next?v=tade`, in a real browser: looked at
+// at every size, and used — words being written, reading back, sending with no
+// signal, a picture, stop, and the column that is always there on a wide one.
+//
+// Run by hand, as `browser-desk.ts` is, and with the same two variables:
+//
+//   TADE_PLAYWRIGHT=… TADE_BROWSER=… \
+//   node packages/web/scripts/browser-desk-talk.ts --shots DIR
+
+/** The conversation as the window holds it, which the tests below change. */
+let talk: TalkIn = deskTalk()
+let mine = ''
+const asked: { verb: string; said?: string; key?: string; files?: readonly string[] }[] = []
+const kept: string[] = []
+/** What a message comes to: in the conversation, at once, unless told otherwise. */
+let answering = true
+
+const streams = new Streams()
+const parts = new Parts()
+const held = new Map<string, ReturnType<typeof projector>>()
+const inputOf = (reach: Reach | null) =>
+  deskInput({
+    ...(reach === null ? {} : { reach }),
+    talk: { ...talk, lines: talk.lines.map(ownedBy) },
+  })
+/** The made-up device's lines are this one's. */
+const ownedBy = (line: ChatIn): ChatIn =>
+  line.from === 'dev_7f3a9c21' ? { ...line, from: mine } : line
+
+const reaches = new Map<string, Reach>()
+
+/** The window's beat: every page is sent what changed. */
+function beat(): void {
+  for (const [device, made] of held) {
+    const delta = made.beat(inputOf(reaches.get(device) ?? null), NOW)
+    if (delta !== null) streams.push(device, delta, Date.now())
+  }
+}
+
+/** Between two beats: what has been said since. */
+function between(): void {
+  streams.part(parts.of(chatRows(talk.lines.slice(-12).map(ownedBy), [])), Date.now())
+}
+
+function put(...lines: ChatIn[]): void {
+  talk = { ...talk, lines: [...talk.lines, ...lines] }
+}
+
+const asking: WebAsking = {
+  unlocked: () => true,
+  ask: (call) => {
+    asked.push({ verb: 'ask', ...call })
+    if (answering) {
+      put(
+        said('asked', -0.001 * asked.length, call.said, {
+          ...(call.key === undefined ? {} : { key: call.key }),
+          ...(call.files === undefined
+            ? {}
+            : {
+                files: call.files.map((_, at) => ({
+                  id: `1760000000000-9-${at}`,
+                  name: 'shot.png',
+                  picture: true,
+                })),
+              }),
+        }),
+      )
+      beat()
+    }
+    return Promise.resolve({ did: true, rev: talk.rev, said: 'asked' })
+  },
+  stop: () => {
+    asked.push({ verb: 'stop' })
+    return Promise.resolve({ did: true, rev: talk.rev, said: 'Stopped.' })
+  },
+  keep: (file) => {
+    kept.push(file.name)
+    return Promise.resolve('a1b2c3d4e5f6a1b2c3d4e5f6')
+  },
+}
+
+/** A picture with something in it, made here: nothing is read off the machine. */
+function png(width: number, height: number, noisy = false): Buffer {
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type), data])
+    const size = Buffer.alloc(4)
+    size.writeUInt32BE(data.length)
+    const sum = Buffer.alloc(4)
+    sum.writeUInt32BE(crc(body))
+    return Buffer.concat([size, body, sum])
+  }
+  const head = Buffer.alloc(13)
+  head.writeUInt32BE(width, 0)
+  head.writeUInt32BE(height, 4)
+  head.set([8, 2, 0, 0, 0], 8)
+  const rows = Buffer.alloc((width * 3 + 1) * height)
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const card = x > 20 && x < width - 20 && y % 60 > 12
+      const bar = card && y % 60 > 30 && x < width * 0.6
+      rows.set(
+        // A photo does not pack small as a png does, and noise is the worst of one.
+        noisy
+          ? [...randomBytes(3)]
+          : bar
+            ? [190, 190, 184]
+            : card
+              ? [246, 246, 244]
+              : [222, 222, 217],
+        y * (width * 3 + 1) + 1 + x * 3,
+      )
+    }
+  }
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', head),
+    chunk('IDAT', deflateSync(rows)),
+    chunk('IEND', Buffer.alloc(0)),
+  ])
+}
+function crc(bytes: Buffer): number {
+  let sum = 0xffffffff
+  for (const byte of bytes) {
+    sum ^= byte
+    for (let bit = 0; bit < 8; bit += 1) sum = sum & 1 ? (sum >>> 1) ^ 0xedb88320 : sum >>> 1
+  }
+  return (sum ^ 0xffffffff) >>> 0
+}
+const PICTURE = png(240, 360)
+
+async function serve(home: string) {
+  const tickets = new Tickets()
+  const server = webServer({
+    home,
+    surface: { ...OFF, enabled: true, port: 0, acting: true, talking: true, installing: false },
+    asking,
+    streams,
+    saidPicture: (id) =>
+      Promise.resolve(id === '1760000000000-7-0' ? null : { type: 'image/png', bytes: PICTURE }),
+    readingFor: (reach: Reach) => {
+      mine = reach.device
+      reaches.set(reach.device, reach)
+      const made = held.get(reach.device) ?? projector(inputOf(reach), NOW)
+      held.set(reach.device, made)
+      return made
+    },
+    tickets,
+    tell: () => {},
+    confirm: async () => ({ let: true }),
+  })
+  const bound = await server.listen()
+  const at = bound.find((one) => one.startsWith('127.0.0.1')) ?? ''
+  return { server, origin: `http://${at}`, tickets }
+}
+
+/** Start over with this conversation, for a page about to open. */
+function world(lines: ChatIn[], over: Partial<TalkIn> = {}): void {
+  talk = deskTalk({ lines, ...over })
+  asked.length = 0
+  kept.length = 0
+  answering = true
+  parts.clear()
+  beat()
+}
+
+const LOOKS = [
+  { name: 'talk', lines: () => deskLines() },
+  { name: 'talk-top', lines: () => deskLines(), top: true },
+  {
+    name: 'talk-busy',
+    lines: () => [
+      ...deskLines(),
+      said('asked', 1, 'Run the whole suite on tally-billing and tell me what is slow.'),
+      used('tade_status', 0.9, { project: 'tally-billing' }),
+      used('Read', 0.8, { file: 'vitest.config.ts' }),
+      used('Bash', 0.7, { command: 'pnpm vitest run --reporter=json > /tmp/out.json' }),
+      used('Grep', 0.6, { pattern: 'duration' }),
+      used(
+        'Bash',
+        0.5,
+        {
+          command:
+            'node scripts/slowest.mjs --from /tmp/out.json --top 20 --group file --also-fixtures --format table',
+        },
+        'running',
+      ),
+    ],
+    busy: true,
+  },
+  {
+    name: 'talk-words',
+    lines: () => [...deskLines(), said('asked', 1, 'Say it once more?')],
+    type: 'Merge refund-emails once its checks are green, and tell `camera-crash` to support iOS 17 and later.\n\nThen look at why the nightly export takes forty minutes.',
+    files: true,
+  },
+  { name: 'talk-none', lines: () => [] },
+  { name: 'talk-off', lines: () => deskLines(), mine: false },
+] as const
+
+async function run(): Promise<void> {
+  const made = await engine()
+  if (made === null) return
+  await mkdir(SCRATCH, { recursive: true })
+  const home = await mkdtemp(join(SCRATCH, 'tade-away-talk-'))
+  const { server, origin, tickets } = await serve(home)
+  try {
+    const state = await paired(made, origin, tickets)
+    for (const size of SIZES) {
+      for (const dark of [true, false]) await looked(made, origin, state, size, dark)
+    }
+    await written(made, origin, state)
+    await readBack(made, origin, state)
+    await swiped(made, origin, state)
+    await sent(made, origin, state)
+    await pictured(made, origin, state)
+    await wide(made, origin, state)
+    await timed(made, origin, state)
+  } finally {
+    await made.close()
+    await server.close()
+    await rm(home, { recursive: true, force: true })
+  }
+}
+
+const OPEN = '/next?v=tade'
+const ready = (page: Page) =>
+  page.waitForSelector('.tade .ti', { state: 'attached', timeout: 8_000 })
+const open = async (made: Engine, origin: string, state: object, at = 6) => {
+  const context = await contextOf(made, SIZES[at] as (typeof SIZES)[number], true, state)
+  const page = await context.newPage()
+  const noise: string[] = []
+  page.on('pageerror', (one) => noise.push(one.message ?? ''))
+  page.on('console', (one) => {
+    if (one.type?.() === 'error') noise.push(one.text?.() ?? '')
+  })
+  await page.goto(origin + OPEN)
+  await ready(page)
+  await page.waitForTimeout(300)
+  return { context, page, noise }
+}
+
+async function looked(
+  made: Engine,
+  origin: string,
+  state: object,
+  size: (typeof SIZES)[number],
+  dark: boolean,
+): Promise<void> {
+  const context = await contextOf(made, size, dark, state)
+  const page = await context.newPage()
+  const noise: string[] = []
+  page.on('pageerror', (one) => noise.push(one.message ?? ''))
+  page.on('console', (one) => {
+    if (one.type?.() === 'error') noise.push(one.text?.() ?? '')
+  })
+  for (const look of LOOKS) {
+    const where = `${look.name} @ ${size.name} ${dark ? 'dark' : 'light'}`
+    try {
+      world(look.lines(), {
+        ...('busy' in look ? { busy: true, since: NOW - 72_000, whose: mine } : {}),
+        ...('mine' in look ? { mine: false } : {}),
+      })
+      await page.goto(origin + OPEN)
+      await ready(page)
+      await page.waitForTimeout(400)
+      if ('type' in look) {
+        await page.fill('.talk-dock textarea', look.type)
+        await page.setInputFiles('.talk-dock input[type=file]', [
+          { name: 'nightly.png', mimeType: 'image/png', buffer: PICTURE },
+          { name: 'timings.csv', mimeType: 'text/csv', buffer: Buffer.from('a,b\n1,2\n') },
+        ])
+        await page.waitForTimeout(300)
+      }
+      if ('top' in look) {
+        await page.mouse.move(size.width - 60, size.height / 2)
+        await page.mouse.wheel(0, -20_000)
+        await page.waitForTimeout(250)
+      } else {
+        const off = Number(
+          await page.evaluate(
+            `(() => { const one = document.querySelector('.talk-scroll'); return one.scrollHeight - one.scrollTop - one.clientHeight })()`,
+          ),
+        )
+        note('opens at the newest', where, off < 3, `${off} px from the foot`)
+      }
+      if (shots !== null) {
+        await mkdir(shots, { recursive: true })
+        await page.screenshot({
+          path: join(shots, `${look.name}-${size.name}-${dark ? 'dark' : 'light'}.png`),
+        })
+      }
+      if (dark) await measured(page, size, where)
+    } catch (problem) {
+      note('drawn', where, false, problemSaid(problem))
+    }
+  }
+  note(
+    'quiet',
+    `${size.name} ${dark ? 'dark' : 'light'}`,
+    noise.length === 0,
+    noise.slice(0, 3).join('; ') || 'nothing thrown or logged',
+  )
+  await context.close()
+}
+
+/** An answer being written: drawn as it comes, at the foot, the same once over. */
+async function written(made: Engine, origin: string, state: object): Promise<void> {
+  world(manyLines(60), { busy: true, since: NOW - 4_000, whose: mine })
+  const { context, page, noise } = await open(made, origin, state)
+  const words = 'The **retry loop** gives up after three tries, and says so in the log. '
+  const line = said('reply', -0.01, '', { streaming: true })
+  put(line)
+  const reads = `document.querySelector('.tade .ti-answer:last-of-type, .tade .ti-answer:nth-last-child(2)').textContent.length`
+  let seen = 0
+  let worst = 0
+  const from = Date.now()
+  let first = 0
+  for (let n = 1; n <= 24; n += 1) {
+    line.text = words.repeat(n)
+    between()
+    if (n % 10 === 0) beat()
+    await page.waitForTimeout(80)
+    const now = Number(await page.evaluate(reads))
+    if (now > seen) seen = now
+    if (first === 0 && now > 0) first = Date.now() - from
+    const off = Number(
+      await page.evaluate(
+        `(() => { const one = document.querySelector('.talk-scroll'); return one.scrollHeight - one.scrollTop - one.clientHeight })()`,
+      ),
+    )
+    worst = Math.max(worst, off)
+  }
+  note(
+    'live words',
+    'desk',
+    seen > words.length * 18,
+    `${seen} characters drawn, the first after ${first} ms`,
+  )
+  note('stays at the foot', 'desk', worst < 3, `${worst} px off it at worst`)
+  line.streaming = false
+  talk = { ...talk, busy: false }
+  beat()
+  await page.waitForTimeout(300)
+  const last = await page.evaluate(
+    `[...document.querySelectorAll('.tade .ti-answer')].filter((one) => one.textContent.includes('retry loop')).length`,
+  )
+  note('drawn once', 'desk', last === 1, `${String(last)} copies of the answer`)
+  const strong = await page.evaluate(
+    `[...document.querySelectorAll('.tade .ti-answer')].at(-1).querySelectorAll('strong').length`,
+  )
+  note('as markdown', 'desk', Number(strong) === 24, `${String(strong)} bold words`)
+  note('quiet', 'written', noise.length === 0, noise.join('; ') || 'nothing thrown')
+  await context.close()
+}
+
+/** Reading back to the beginning: every line, in order, nothing moving under the reader. */
+async function readBack(made: Engine, origin: string, state: object): Promise<void> {
+  world(manyLines(900))
+  const { context, page, noise } = await open(made, origin, state)
+  await page.mouse.move(900, 450)
+  // The whole of it is read, page after page, going up.
+  let at = 0
+  for (let n = 0; n < 120; n += 1) {
+    await page.mouse.wheel(0, -2_400)
+    await page.waitForTimeout(60)
+    at = Number(await page.evaluate(`document.querySelector('.talk-scroll').scrollTop`))
+    const top = await page.evaluate(`document.querySelector('.ti-top')?.textContent ?? ''`)
+    if (String(top).includes('starts here') && at < 1) break
+  }
+  const first = await page.evaluate(`document.querySelector('.ti-you')?.textContent ?? ''`)
+  note(
+    'reads back to the first',
+    'desk',
+    String(first).includes('Question 0:'),
+    String(first).slice(0, 60),
+  )
+  const size = await page.evaluate(`document.querySelectorAll('.tade .ti').length`)
+  note('few on the page', 'desk', Number(size) < 80, `${String(size)} of 900 lines are on the page`)
+  // Nothing moves under the reader while more is said.
+  await page.mouse.wheel(0, 3_000)
+  await page.waitForTimeout(300)
+  const place = `(() => { const box = document.querySelector('.talk-scroll').getBoundingClientRect(); const one = [...document.querySelectorAll('.tade .ti')].find((x) => x.getBoundingClientRect().bottom > box.top + 5); return one.dataset.k ?? one.textContent.slice(0, 40) + '@' + Math.round(one.getBoundingClientRect().top) })()`
+  const before = await page.evaluate(place)
+  for (let n = 0; n < 6; n += 1) {
+    put(...manyLines(4).map((one) => ({ ...one, id: `2027-01-0${n + 1}T${one.id.slice(11)}` })))
+    beat()
+    await page.waitForTimeout(80)
+  }
+  const after = await page.evaluate(place)
+  note('nothing moves', 'desk', before === after, `${String(before)} then ${String(after)}`)
+  const press = await page.evaluate(`document.querySelector('.tade .latest').hidden`)
+  note('a press down', 'desk', press === false, 'shown while reading further up')
+  await page.click('.tade .latest')
+  await page.waitForTimeout(300)
+  const off = Number(
+    await page.evaluate(
+      `(() => { const one = document.querySelector('.talk-scroll'); return one.scrollHeight - one.scrollTop - one.clientHeight })()`,
+    ),
+  )
+  note('and it goes there', 'desk', off < 3, `${off} px from the foot`)
+  note('quiet', 'read back', noise.length === 0, noise.join('; ') || 'nothing thrown')
+  await context.close()
+}
+
+/** A slow swipe up by thumb while words arrive is never pulled back down. */
+async function swiped(made: Engine, origin: string, state: object): Promise<void> {
+  world(manyLines(80), { busy: true, since: NOW - 4_000, whose: mine })
+  const { context, page } = await open(made, origin, state, 0)
+  const line = said('reply', -0.01, '', { streaming: true })
+  put(line)
+  const hand = await context.newCDPSession(page)
+  const touch = (type: string, y: number) =>
+    hand.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: type === 'touchEnd' ? [] : [{ x: 190, y }],
+    })
+  const top = async () =>
+    Number(await page.evaluate(`document.querySelector('.talk-scroll').scrollTop`))
+  await touch('touchStart', 300)
+  let back = 0
+  let last = await top()
+  for (let n = 1; n <= 60; n += 1) {
+    await touch('touchMove', 300 + n * 4)
+    if (n % 3 === 0) {
+      line.text = 'words that keep arriving while somebody reads. '.repeat(n)
+      between()
+    }
+    await page.waitForTimeout(16)
+    const now = await top()
+    if (n > 8) back = Math.max(back, now - last)
+    last = now
+  }
+  await touch('touchEnd', 0)
+  await page.waitForTimeout(400)
+  const end = await top()
+  note(
+    'a slow swipe up',
+    'phone',
+    back <= 1 && end <= last + 1,
+    `moved back ${back} px at worst, ${end - last} after`,
+  )
+  await context.close()
+}
+
+/** Sending: at once, with no signal, refused, and a draft that stays. */
+async function sent(made: Engine, origin: string, state: object): Promise<void> {
+  world(deskLines())
+  const { context, page, noise } = await open(made, origin, state)
+  const count = (words: string) =>
+    page.evaluate(
+      `[...document.querySelectorAll('.tade .say-you')].filter((one) => one.textContent.includes(${JSON.stringify(words)})).length`,
+    )
+  await page.keyboard.press('r')
+  await page.keyboard.type('first one')
+  await page.keyboard.press('Shift+Enter')
+  await page.keyboard.type('second line')
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(500)
+  note(
+    'enter sends',
+    'desk',
+    asked.length === 1 && asked[0]?.said === 'first one\nsecond line',
+    JSON.stringify(asked[0]),
+  )
+  note(
+    'drawn once',
+    'desk',
+    (await count('first one')) === 1,
+    `${String(await count('first one'))} times`,
+  )
+  // With no signal: drawn, kept, and sent once when there is.
+  await context.setOffline(true)
+  await page.keyboard.type('sent in a tunnel')
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(400)
+  const waits = await page.evaluate(
+    `document.querySelector('.is-waiting .came')?.textContent ?? ''`,
+  )
+  note('no signal', 'desk', String(waits).includes('No connection'), String(waits))
+  if (shots !== null) await page.screenshot({ path: join(shots, 'talk-no-signal-desk-dark.png') })
+  await page.keyboard.type('half a thought')
+  await context.setOffline(false)
+  await page.waitForTimeout(6_000)
+  note(
+    'sent when there is',
+    'desk',
+    asked.filter((one) => one.said === 'sent in a tunnel').length === 1,
+    `${asked.length} asked`,
+  )
+  note(
+    'in the conversation once',
+    'desk',
+    (await count('sent in a tunnel')) === 1,
+    `${String(await count('sent in a tunnel'))} times`,
+  )
+  const draft = await page.evaluate(`document.querySelector('.talk-dock textarea').value`)
+  note('the draft stays', 'desk', draft === 'half a thought', String(draft))
+  // To an agent and back, and it is still there.
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('g')
+  await page.keyboard.press('h')
+  await page.waitForTimeout(250)
+  note('g h', 'desk', !page.url().includes('v=tade'), page.url())
+  await page.keyboard.press('g')
+  await page.keyboard.press('t')
+  await page.waitForTimeout(250)
+  const still = await page.evaluate(`document.querySelector('.talk-dock textarea').value`)
+  note(
+    'and is there after',
+    'desk',
+    page.url().includes('v=tade') && still === 'half a thought',
+    String(still),
+  )
+  // A message too long is said, and none of it is cut.
+  await page.fill('.talk-dock textarea', 'x'.repeat(4_012))
+  await page.click('.talk-dock .send')
+  const long = await page.evaluate(
+    `document.querySelector('.talk-dock .came').textContent + '|' + document.querySelector('.talk-dock textarea').value.length`,
+  )
+  note(
+    'too long',
+    'desk',
+    String(long).includes('12 characters too long') && String(long).endsWith('|4012'),
+    String(long),
+  )
+  // Stop, while it answers; and a message may be sent then too.
+  await page.fill('.talk-dock textarea', '')
+  talk = { ...talk, busy: true, since: NOW - 9_000, whose: mine, rev: 'b1' }
+  beat()
+  await page.waitForSelector('.talk-stop:not([hidden])')
+  await page.click('.talk-stop')
+  await page.waitForTimeout(300)
+  note('stop', 'desk', asked.at(-1)?.verb === 'stop', JSON.stringify(asked.at(-1)))
+  await page.fill('.talk-dock textarea', 'and this while it answers')
+  await page.click('.talk-dock .send')
+  await page.waitForTimeout(400)
+  note(
+    'sent while it answers',
+    'desk',
+    asked.at(-1)?.said === 'and this while it answers',
+    JSON.stringify(asked.at(-1)),
+  )
+  // What is suggested goes in the box, and is not sent.
+  const before = asked.length
+  await page.click('.offer .btn')
+  const offered = await page.evaluate(`document.querySelector('.talk-dock textarea').value`)
+  note(
+    'a suggestion',
+    'desk',
+    offered === 'Merge refund-emails' && asked.length === before,
+    String(offered),
+  )
+  // A call opens onto what it was handed and what it answered.
+  await page.click('.tade .calls .ui-call-press:not([hidden])')
+  await page.waitForTimeout(300)
+  const opened = await page.evaluate(
+    `document.querySelector('.tade .ui-call-body:not([hidden])')?.textContent ?? ''`,
+  )
+  note('a call opens', 'desk', String(opened).includes('Handed'), String(opened).slice(0, 80))
+  // Something said a while ago, found by its words.
+  await page.keyboard.press('Control+k')
+  await page.keyboard.type('nightly job')
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(400)
+  const found = await page.evaluate(
+    `(() => { const one = document.querySelector('.ti.is-found')?.getBoundingClientRect(); return one === undefined ? 'nothing' : one.top > 0 && one.top < innerHeight ? 'on the screen' : 'off it' })()`,
+  )
+  note('found by its words', 'desk', found === 'on the screen', String(found))
+  // An agent an answer names.
+  await page.click('.tade .ref')
+  await page.waitForTimeout(300)
+  note('an agent it names', 'desk', page.url().includes('t='), page.url())
+  // A failed look says so: what the browser logs of it is its own.
+  const real = noise.filter(
+    (one) => !one.includes('ERR_INTERNET') && !one.includes('Failed to load'),
+  )
+  note('quiet', 'sent', real.length === 0, real.join('; ') || 'nothing thrown')
+  await context.close()
+}
+
+/** Pictures and files: picked, taken off, sent with the words, drawn after, and gone. */
+async function pictured(made: Engine, origin: string, state: object): Promise<void> {
+  world([
+    ...deskLines(),
+    said('asked', 1, 'An old one', {
+      files: [{ id: '1760000000000-7-0', name: 'old.png', picture: true }],
+    }),
+  ])
+  const { context, page } = await open(made, origin, state, 0)
+  await page.waitForTimeout(400)
+  const gone = await page.evaluate(
+    `[...document.querySelectorAll('.tade .pic')].map((one) => one.textContent).join()`,
+  )
+  note('one no longer kept', 'phone', String(gone).includes('no longer kept'), String(gone))
+  await page.setInputFiles('.talk-dock input[type=file]', [
+    { name: 'shot.png', mimeType: 'image/png', buffer: png(2_600, 900, true) },
+    { name: 'off.txt', mimeType: 'text/plain', buffer: Buffer.from('take me off') },
+  ])
+  await page.waitForSelector('.chip:nth-child(2)')
+  await page.waitForTimeout(700)
+  await page.click('.chip:nth-child(2) .btn')
+  await page.fill('.talk-dock textarea', 'Look at this one')
+  await page.click('.talk-dock .send')
+  await page.waitForTimeout(1_200)
+  note(
+    'sent with the words',
+    'phone',
+    asked.at(-1)?.files?.length === 1 && kept.length === 1,
+    `${kept.join()} ${JSON.stringify(asked.at(-1)?.files)}`,
+  )
+  note('drawn smaller first', 'phone', kept[0] === 'shot.jpg', String(kept[0]))
+  const drawn = await page.evaluate(
+    `[...document.querySelectorAll('.tade .pic img')].at(-1)?.naturalWidth ?? 0`,
+  )
+  note('drawn after', 'phone', Number(drawn) > 0, `${String(drawn)} px wide`)
+  await context.close()
+}
+
+/** Beside the list on a wide screen, the same conversation and the same draft. */
+async function wide(made: Engine, origin: string, state: object): Promise<void> {
+  world(deskLines())
+  const context = await contextOf(made, SIZES[7] as (typeof SIZES)[number], true, state)
+  const page = await context.newPage()
+  await page.goto(`${origin}/next`)
+  await ready(page)
+  await page.waitForTimeout(400)
+  const at = await page.evaluate(
+    `(() => { const box = document.querySelector('.tade').getBoundingClientRect(); return [Math.round(box.left), Math.round(box.right), document.querySelector('.pane:not([hidden])').getBoundingClientRect().width > 500].join() })()`,
+  )
+  note('always there', 'wide', at === '1500,1920,true', String(at))
+  if (shots !== null) await page.screenshot({ path: join(shots, 'talk-column-wide-dark.png') })
+  await page.fill('.talk-dock textarea', 'typed in the column')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('g')
+  await page.keyboard.press('t')
+  await page.waitForTimeout(300)
+  const draft = await page.evaluate(
+    `document.querySelector('.talk-dock textarea').value + '|' + document.querySelectorAll('.tade').length`,
+  )
+  note('the same one', 'wide', draft === 'typed in the column|1', String(draft))
+  const off = Number(
+    await page.evaluate(
+      `(() => { const one = document.querySelector('.talk-scroll'); return one.scrollHeight - one.scrollTop - one.clientHeight })()`,
+    ),
+  )
+  note('still at the newest', 'wide', off < 3, `${off} px from the foot`)
+  await context.close()
+  const narrow: Context = await contextOf(made, SIZES[6] as (typeof SIZES)[number], true, state)
+  const other = await narrow.newPage()
+  await other.goto(`${origin}/next`)
+  await other.waitForSelector('.row')
+  const hidden = await other.evaluate(`getComputedStyle(document.querySelector('.tade')).display`)
+  note('and not on a narrower one', 'desk', hidden === 'none', String(hidden))
+  await narrow.close()
+}
+
+/** What a scroll through a long conversation costs, in a browser four times slower. */
+async function timed(made: Engine, origin: string, state: object): Promise<void> {
+  world(manyLines(600))
+  const { context, page } = await open(made, origin, state, 0)
+  const hand = await context.newCDPSession(page)
+  await hand.send('Emulation.setCPUThrottlingRate', { rate: 4 })
+  const frames = (await page.evaluate(
+    `new Promise((done) => { const one = document.querySelector('.talk-scroll'); const took = []; let was = performance.now(); let n = 0; const go = () => { const now = performance.now(); took.push(now - was); was = now; one.scrollTop -= 60; n += 1; if (n < 90) requestAnimationFrame(go); else done(took.slice(5).sort((a, b) => a - b)) }; requestAnimationFrame(go) })`,
+  )) as number[]
+  const p95 = frames[Math.floor(frames.length * 0.95)] ?? 0
+  note(
+    'scrolling',
+    'phone, 4x slower',
+    p95 < 60,
+    `${Math.round(p95)} ms a frame at the 95th in 100`,
+  )
+  await context.close()
+}
+
+await run().catch((problem) => note('talk', '—', false, problemSaid(problem)))
+console.log(sayReport(findings))
+process.exitCode = exitFor(worstOf(findings))

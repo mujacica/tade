@@ -9,7 +9,7 @@
 export const DESK = '/next'
 
 /** The screens the Desk has so far. One that takes the pane whole is in `screens.js` too. */
-export const VIEWS = ['you', 'queue', 'projects', 'project']
+export const VIEWS = ['you', 'tade', 'queue', 'projects', 'project']
 
 /** How this machine is written in the address: no machine's name can be this (`MACHINE_NAMED`). */
 export const HERE_WORD = '~'

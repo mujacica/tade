@@ -4,7 +4,7 @@
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { listOf } from './list.js'
 import { button, markIn, markOf } from './make.js'
-import { filtered, filterSaid, machineNamed, pathOf } from './place.js'
+import { filtered, filterSaid, HOME, machineNamed, pathOf } from './place.js'
 import { addPart, headOf, queuePart } from './queue-part.js'
 import {
   agentsSaid,
@@ -243,7 +243,11 @@ function projectScreen(ctx) {
   })
   const shell = shellOf('project-screen', '', back)
   const only = button('Only this project', { does: () => onlyThis() })
-  const talk = el('a', { class: 'btn', text: 'Talk about it', attrs: { href: '/' } })
+  const talk = el('a', {
+    class: 'btn',
+    text: 'Talk about it',
+    attrs: { href: pathOf({ ...HOME, view: 'tade' }) },
+  })
   into(shell.acts, only, talk)
   const work = listOf(ctx)
   const quiet = el('p', { class: 'quiet' })

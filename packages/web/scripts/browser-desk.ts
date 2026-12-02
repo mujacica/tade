@@ -1,6 +1,5 @@
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import type { Outcome, WebActing } from '../src/acting.ts'
 import { copyFrame } from '../src/copies.ts'
 import { PROTOCOL_VERSION } from '../src/protocol.ts'
@@ -10,11 +9,22 @@ import { webServer } from '../src/server.ts'
 import { sseFrame } from '../src/stream.ts'
 import { OFF } from '../src/surface.ts'
 import { Tickets } from '../src/tickets.ts'
-import { insetsAsVars } from '../test/browser-duo-plan.ts'
-import { exitFor, type Finding, said, sayReport, worstOf } from '../test/browser-plan.ts'
+import { exitFor, said, sayReport, worstOf } from '../test/browser-plan.ts'
 import { deskAgent, deskCopies, deskInput } from '../test/desk-world.ts'
 import { NOW } from '../test/fixtures.ts'
-import { DUO_SHAPE } from './browser-snippets.ts'
+import {
+  contextOf,
+  type Engine,
+  engine,
+  findings,
+  measured,
+  note,
+  type Page,
+  paired,
+  SCRATCH,
+  SIZES,
+  shots,
+} from './desk-harness.ts'
 
 // The Desk at `/next`, in a real browser, at every size it is for: a phone,
 // the foldable's two screens each way up, and two desktops, dark and light.
@@ -26,24 +36,6 @@ import { DUO_SHAPE } from './browser-snippets.ts'
 //
 //   TADE_PLAYWRIGHT=/path/to/node_modules/playwright/index.mjs \
 //   TADE_BROWSER=/path/to/chrome node packages/web/scripts/browser-desk.ts --shots DIR
-
-const SCRATCH = fileURLToPath(new URL('../../../node_modules/.cache/', import.meta.url))
-const PLAYWRIGHT = process.env.TADE_PLAYWRIGHT ?? 'playwright'
-const shots = (() => {
-  const at = process.argv.indexOf('--shots')
-  return at === -1 ? null : (process.argv[at + 1] ?? null)
-})()
-
-const SIZES = [
-  { name: 'phone', width: 390, height: 844, touch: true, insets: [59, 0, 34, 0] },
-  { name: 'duo-small', width: 466, height: 678, touch: true, insets: [84, 0, 34, 0] },
-  { name: 'duo-small-side', width: 678, height: 466, touch: true, insets: [0, 0, 34, 84] },
-  { name: 'duo-small-tab', width: 594, height: 368, touch: true, insets: [0, 0, 0, 0] },
-  { name: 'duo-large-up', width: 669, height: 951, touch: true, insets: [0, 0, 34, 0] },
-  { name: 'duo-large', width: 951, height: 669, touch: true, insets: [0, 0, 21, 0] },
-  { name: 'desk', width: 1440, height: 900, touch: false, insets: [0, 0, 0, 0] },
-  { name: 'wide', width: 1920, height: 1080, touch: false, insets: [0, 0, 0, 0] },
-] as const
 
 const LOOKS = [
   { name: 'you', path: '/next' },
@@ -66,10 +58,6 @@ const LOOKS = [
   { name: 'filter', path: '/next?p=harbor-web&m=~', key: 'f' },
   { name: 'gone', path: '/next?t=parcel-api/not-here' },
 ] as const
-
-const findings: Finding[] = []
-const note = (check: string, where: string, ok: boolean, what: string) =>
-  findings.push({ check, where, verdict: ok ? 'pass' : 'fail', said: what })
 
 /** What the page asked of the window, as it asked it. */
 const asked: { verb: string; task: string; [field: string]: unknown }[] = []
@@ -95,41 +83,6 @@ const acting: WebActing = {
   add: (call) => did('add', call),
   queues: (call) => did('queues', call),
   clock: (call) => did('clock', call),
-}
-
-// The browser's own shapes, as far as this uses them.
-interface Page {
-  goto(url: string, opts?: object): Promise<unknown>
-  waitForSelector(selector: string, opts?: object): Promise<unknown>
-  waitForURL(url: string | ((url: URL) => boolean), opts?: object): Promise<unknown>
-  waitForTimeout(ms: number): Promise<void>
-  evaluate(body: string): Promise<unknown>
-  fill(selector: string, value: string): Promise<void>
-  click(selector: string): Promise<void>
-  dragAndDrop(from: string, to: string, opts?: object): Promise<void>
-  screenshot(opts: object): Promise<unknown>
-  on(
-    event: string,
-    hear: (what: { message?: string; type?: () => string; text?: () => string }) => void,
-  ): void
-  keyboard: { press(key: string): Promise<void>; type(text: string): Promise<void> }
-  url(): string
-  goBack(): Promise<unknown>
-}
-interface Context {
-  newPage(): Promise<Page>
-  addInitScript(script: { content: string }): Promise<void>
-  route(url: string, does: (route: Route) => Promise<void>): Promise<void>
-  storageState(): Promise<object>
-  close(): Promise<void>
-}
-interface Route {
-  fetch(): Promise<{ text(): Promise<string> }>
-  fulfill(opts: object): Promise<void>
-}
-interface Engine {
-  newContext(opts: object): Promise<Context>
-  close(): Promise<void>
 }
 
 async function serve(home: string) {
@@ -160,34 +113,13 @@ async function serve(home: string) {
 }
 
 async function run(): Promise<void> {
-  let made: Engine
-  try {
-    const loaded = (await import(PLAYWRIGHT)) as {
-      chromium: { launch(opts: object): Promise<Engine> }
-    }
-    const path = process.env.TADE_BROWSER
-    made = await loaded.chromium.launch({
-      headless: true,
-      chromiumSandbox: false,
-      ...(path === undefined ? {} : { executablePath: path }),
-    })
-  } catch (problem) {
-    findings.push({ check: 'desk', where: '—', verdict: 'unrun', said: said(problem) })
-    return
-  }
+  const made = await engine()
+  if (made === null) return
   await mkdir(SCRATCH, { recursive: true })
   const home = await mkdtemp(join(SCRATCH, 'tade-away-desk-'))
   const { server, origin, tickets } = await serve(home)
   try {
-    const first = await made.newContext({})
-    const pairing = await first.newPage()
-    await pairing.goto(`${origin}/pair#t=${tickets.mint(`${origin}/pair`, Date.now()).value}`)
-    await pairing.waitForSelector('#label')
-    await pairing.fill('#label', 'the harness')
-    await pairing.click('button.pair-press')
-    await pairing.waitForURL(`${origin}/`)
-    const state = await first.storageState()
-    await first.close()
+    const state = await paired(made, origin, tickets)
 
     for (const size of SIZES) {
       for (const dark of size.touch && size.name !== 'phone' && size.name !== 'duo-large'
@@ -247,59 +179,6 @@ async function run(): Promise<void> {
     await server.close()
     await rm(home, { recursive: true, force: true })
   }
-}
-
-async function contextOf(made: Engine, size: (typeof SIZES)[number], dark: boolean, state: object) {
-  const context = await made.newContext({
-    viewport: { width: size.width, height: size.height },
-    deviceScaleFactor: 2,
-    hasTouch: size.touch,
-    isMobile: size.touch,
-    colorScheme: dark ? 'dark' : 'light',
-    reducedMotion: 'reduce',
-    storageState: state,
-    serviceWorkers: 'block',
-  })
-  // The world's own clock, so an age on the page is the age the world gives it.
-  await context.addInitScript({
-    content: `{ const was = Date.now; const off = ${NOW} - was(); Date.now = () => was() + off }`,
-  })
-  const sides = ['top', 'right', 'bottom', 'left']
-  const vars = sides.map(
-    (side, at) => `s.setProperty('--duo-inset-${side}', '${size.insets[at]}px')`,
-  )
-  await context.addInitScript({
-    content: `addEventListener('DOMContentLoaded', () => { const s = document.documentElement.style; ${vars.join(';')} })`,
-  })
-  await context.route('**/assets/**/*.css', async (route) => {
-    const answer = await route.fetch()
-    await route.fulfill({ contentType: 'text/css', body: insetsAsVars(await answer.text()) })
-  })
-  return context
-}
-
-/** The page's shape at one size: what runs off, what is too small to press. */
-async function measured(page: Page, size: (typeof SIZES)[number], where: string): Promise<void> {
-  const [top, right, bottom, left] = size.insets
-  const shape = (await page.evaluate(DUO_SHAPE({ top, right, bottom, left }, null))) as {
-    sideways: number
-    off: string[]
-    under: string[]
-    small: string[]
-    covered: string[]
-    squeezed: string[]
-  }
-  const dialog = (await page.evaluate(`document.querySelector('dialog[open]') !== null`)) === true
-  const off =
-    shape.sideways > 1 ? [`${shape.sideways}px wider than the screen`, ...shape.off] : shape.off
-  const say = (check: string, bad: string[], good: string) =>
-    note(check, where, bad.length === 0, bad.length === 0 ? good : bad.slice(0, 4).join('; '))
-  say('sideways', off, 'nothing runs off an edge')
-  say('insets', shape.under, 'nothing under the phone’s own bands')
-  say('squeezed', shape.squeezed, 'no words squeezed a letter to a line')
-  if (size.touch) say('targets', shape.small, 'every press is at least 44 by 44')
-  // Under an open dialog everything is meant to be out of reach.
-  if (size.touch && !dialog) say('covered', shape.covered, 'every press is what a tap reaches')
 }
 
 /** The presses, on a desktop by key and on a phone by thumb. */

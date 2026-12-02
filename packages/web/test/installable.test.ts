@@ -230,10 +230,12 @@ describe('the real folder', () => {
       if (name.endsWith('.woff2')) type += one.bytes.length
       else wire += brotliCompressSync(one.bytes).length
     }
-    // Its own scripts and sheets, on the wire: about 24 KB at first, and 52 with
-    // the Queue, the Projects and a project's screen, which are fetched once. And its
-    // type, which a phone fetches once: two weights' worth of two families.
-    expect(wire).toBeLessThan(56 * 1024)
+    // Its own scripts and sheets, on the wire: about 24 KB at first, 52 with the
+    // Queue, the Projects and a project's screen, and under 84 with the whole
+    // conversation with Tade: its list, its box, its pictures and what waits to
+    // be sent. All of it is fetched once. And its type, which a phone fetches
+    // once: two weights' worth of two families.
+    expect(wire).toBeLessThan(84 * 1024)
     expect(type).toBeLessThan(110 * 1024)
   })
 

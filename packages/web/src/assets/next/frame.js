@@ -9,10 +9,10 @@ import { filtered, filterSaid, HOME, pathOf, toggled } from './place.js'
 import { keepTheme, nextTheme, THEMES, themeKept } from './theme.js'
 import { untilSaid } from './words.js'
 
-/** The screens in the sidebar and the bottom bar. `href` is one that is not the Desk's yet. */
+/** The screens in the sidebar and the bottom bar. */
 const SCREENS = [
   { key: 'you', word: 'For you', icon: 'inbox', count: 'need', hot: true },
-  { key: 'tade', word: 'Tade', icon: 'talk', href: '/' },
+  { key: 'tade', word: 'Tade', icon: 'talk' },
   { key: 'queue', word: 'Queue', icon: 'queue', count: 'queue' },
   { key: 'projects', word: 'Projects', icon: 'folder', also: 'project' },
 ]
@@ -85,16 +85,14 @@ export function frameOf(ctx) {
 
 /** One screen's link, for the sidebar and the bottom bar alike. */
 function screenLink(ctx, screen, drawn) {
-  const link = el('a', { attrs: { href: screen.href ?? HOME_OF(screen.key, HOME) } })
+  const link = el('a', { attrs: { href: HOME_OF(screen.key, HOME) } })
   if (drawn) link.append(icon(screen.icon))
   into(link, el('span', { text: screen.word }), el('span', { class: 'n' }))
-  if (screen.href === undefined) {
-    link.addEventListener('click', (event) => {
-      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-      event.preventDefault()
-      ctx.screen(screen.key)
-    })
-  }
+  link.addEventListener('click', (event) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    ctx.screen(screen.key)
+  })
   return link
 }
 
@@ -111,7 +109,7 @@ function screensIn(links, view) {
   for (const [at, screen] of SCREENS.entries()) {
     const link = links[at]
     const { view: now } = view.place
-    const on = screen.href === undefined && (now === screen.key || now === screen.also)
+    const on = now === screen.key || now === screen.also
     classOn(link, 'on', on)
     if (on) link.setAttribute('aria-current', 'page')
     else link.removeAttribute('aria-current')
@@ -120,7 +118,7 @@ function screensIn(links, view) {
     const all = screen.count === undefined ? 0 : view.all[screen.count]
     // Filtered, how many of how many, so a small number is never read as all of it.
     textIn(link.lastChild, n === all ? (n > 0 ? String(n) : '') : `${n} of ${all}`)
-    if (screen.href === undefined) link.setAttribute('href', HOME_OF(screen.key, view.place))
+    link.setAttribute('href', HOME_OF(screen.key, view.place))
   }
 }
 
