@@ -339,6 +339,7 @@ async function looked(
       }
       await uncut(page, where)
       if (dark) await measured(page, size, where)
+      if (look.name === 'talk-long') await foldsWhole(page, where)
       // Only what is near the screen is on the page, so the rest is scrolled to and asked too.
       if (look.name === 'talk' || look.name === 'talk-long') await uncutUp(page, where)
     } catch (problem) {
@@ -352,6 +353,20 @@ async function looked(
     noise.slice(0, 3).join('; ') || 'nothing thrown or logged',
   )
   await context.close()
+}
+
+/** A long command is three lines until `more`, and every line of it after. */
+async function foldsWhole(page: Page, where: string): Promise<void> {
+  const asked = `(() => { const one = document.querySelector('.ui-call-words'); const style = getComputedStyle(one); return { lines: Math.round(one.getBoundingClientRect().height / parseFloat(style.lineHeight)), hides: style.overflowY !== 'visible' } })()`
+  const look = async () => (await page.evaluate(asked)) as { lines: number; hides: boolean }
+  const shut = await look()
+  await page.click('.calls .ui-call-press')
+  await page.waitForTimeout(150)
+  const open = await look()
+  note('a long command folds', where, shut.lines === 3 && shut.hides, JSON.stringify(shut))
+  note('and opens whole', where, open.lines > 3 && !open.hides, JSON.stringify(open))
+  await page.click('.calls .ui-call-press')
+  await page.waitForTimeout(150)
 }
 
 /** The `cut` check on every screenful of the conversation, up to its first line. */
