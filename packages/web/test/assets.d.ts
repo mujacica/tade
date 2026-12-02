@@ -1059,6 +1059,21 @@ declare module '*/assets/next/vlist.js' {
     room: number,
     over?: number,
   ): { first: number; last: number } | null
+  export function vlistOf(opts: {
+    scroll: unknown
+    node: unknown
+    create(item: any): unknown
+    fill(node: unknown, item: any): void
+    keeps(node: unknown): boolean
+    guess(item: any): number
+    moved?(): void
+  }): {
+    update(items: readonly { key: string }[]): void
+    toFoot(): void
+    reveal(key: string): unknown
+    pinned(): boolean
+    size(): number
+  }
   export function backTo(
     anchor: { at: number; off: number },
     keys: readonly string[],
@@ -1086,4 +1101,31 @@ declare module '*/assets/next/attach.js' {
 declare module '*/assets/next/composer.js' {
   export const WORDS_MOST: number
   export function sendSaid(words: string, files: number): { goes: boolean; said: string }
+  export function composerOf(
+    ctx: unknown,
+    on: {
+      send(words: string, files: readonly any[]): void
+      stop(): Promise<{ ok: boolean; said: string }>
+    },
+  ): {
+    node: any
+    focus(): void
+    put(words: string, given?: readonly any[]): void
+    typed(): boolean
+    update(talk: unknown): void
+  }
+}
+
+declare module '*/assets/next/talk-row.js' {
+  export function rowsOf(on: {
+    ask(words: string): void
+    again(key: string): void
+    change(key: string): void
+    retry(): void
+  }): {
+    create(item: unknown): any
+    fill(node: unknown, item: unknown, view: unknown): void
+    keeps(node: unknown): boolean
+    guess(item: unknown): number
+  }
 }
