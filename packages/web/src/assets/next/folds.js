@@ -71,6 +71,9 @@ export const nameOf = (id) => id.slice(id.indexOf('/') + 1)
 /** Every row on every machine, unfiltered and unsorted. */
 export function everyRow(store) {
   const rows = []
+  // One that is linked both ways is held by the way that may be answered.
+  const ways = machinesOf(store).sort((a, b) => (a.way === 'to') - (b.way === 'to'))
+  const linked = new Map(ways.map((one) => [one.name, one]))
   for (const one of storesDrawn(store, null)) {
     const queue = new Map(queuedHere(one.store).map((row) => [row.task, row]))
     for (const task of rowsOf(one.store, 'tasks')) {
@@ -82,6 +85,8 @@ export function everyRow(store) {
         key: keyOf(one.machine, task.id),
         id: task.id,
         machine: one.machine,
+        // How this machine holds that one, and whether this page may answer there.
+        linked: linked.get(one.machine) ?? null,
         up: one.up,
         project: task.project,
         name: task.name ?? nameOf(task.id),

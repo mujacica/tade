@@ -969,7 +969,22 @@ declare module '*/assets/next/acts.js' {
     row: unknown,
     verb: string,
     typed?: Record<string, unknown>,
+    told?: (said: { ok: boolean; said: string }) => void,
   ): Promise<{ ok: boolean; said: string }>
+}
+
+declare module '*/assets/next/answer-there.js' {
+  type Said = { ok: boolean; said: string }
+  export const AGAIN_MS: number
+  export function answeredThere(row: unknown): Said | null
+  export function answersThere(row: unknown): { kind: string; why: string }
+  export function answerThere(
+    ctx: unknown,
+    row: unknown,
+    allow: boolean,
+    told?: (said: Said) => void,
+    pause?: (ms: number) => Promise<void>,
+  ): Promise<Said>
 }
 
 declare module '*/assets/next/talk-lines.js' {

@@ -33,6 +33,7 @@ import { ActReceipts } from './wire/act-receipts.ts'
 import { MachineActs } from './wire/acts.ts'
 import { agentMenuDoors } from './wire/agent-doors.ts'
 import { Agents, type AgentsDeps } from './wire/agents.ts'
+import { answersThereFor } from './wire/answer-there.ts'
 import { Batches } from './wire/batches.ts'
 import { CloseWhenDone } from './wire/close-when-done.ts'
 import {
@@ -719,6 +720,11 @@ export class Heart {
       // Every other machine's projection on the person's own page: what this
       // window's links hold, and what each machine that links here told it.
       projections: this.projections,
+      // A command on a machine this one links to, answered from a page here.
+      answersThere: answersThereFor({
+        reach: (name) => this.remotes.reachFor(name),
+        held: () => this.remotes.held(),
+      }),
       copies: () =>
         copiesJoined(
           this.projections.copies(),

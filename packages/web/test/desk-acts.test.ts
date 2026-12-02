@@ -79,7 +79,7 @@ describe('what may be pressed', () => {
   it('is less on another machine, and says why', () => {
     const row = rowNamed('tax-rounding')
     expect(headActs(row, DEVICE).map((one) => one.verb)).toEqual(['park', 'stop'])
-    expect(standing(row, 'answer', DEVICE)).toEqual({
+    expect(standing(row, 'steer', DEVICE)).toEqual({
       kind: 'no',
       why: 'cellar takes that at its own screen, or ask Tade',
     })
@@ -107,7 +107,7 @@ describe('a press', () => {
   })
 
   it('sends nothing to another machine that it does not take from here', async () => {
-    const { sent, came } = await pressed('tax-rounding', 'answer', { allow: true })
+    const { sent, came } = await pressed('tax-rounding', 'steer', { said: 'use round half even' })
     expect(sent).toEqual([])
     expect(came.ok).toBe(false)
   })

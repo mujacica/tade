@@ -292,7 +292,7 @@ export function deskInput(over: Partial<SnapshotInput> = {}): SnapshotInput {
       plan({ harness: 'codex', account: null, windows: [], cannotTell: 'codex was not asked yet' }),
     ],
     machines: [
-      { name: 'cellar', way: 'to', state: 'up', since: ago(600) },
+      { name: 'cellar', way: 'to', state: 'up', since: ago(600), answers: true },
       { name: 'attic', way: 'from', state: 'asleep', since: ago(90) },
     ],
     ...over,

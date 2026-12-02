@@ -2,12 +2,14 @@
 // needs and the body it is sent in are the overview's (`../acts.js`): a verb is
 // offered only where the row says it can be, and the machine asks again at the
 // act. Another machine's row is pressed through its outbox (`../there.js`),
-// which carries fewer.
+// which carries fewer; a command there is answered over a link of its own
+// (`answer-there.js`).
 
 import { actsOf, afterAnswer, bodyFor, NOT_WHOLE, shownWhole, standingOf } from '../acts.js'
 import { keyOf } from '../controls.js'
 import { felt } from '../dom.js'
 import { THERE_VERBS, thereCtx } from '../there.js'
+import { answersThere, answerThere } from './answer-there.js'
 
 /** The presses on a row's head, in order. `answer` and `steer` have places of their own. */
 const HEAD = ['start', 'done', 'park', 'stop', 'remove']
@@ -19,6 +21,7 @@ export function standing(row, verb, session) {
   if (row.machine === '' || said.kind !== 'yes') return said
   if (!row.up) return { kind: 'no', why: `${row.machine} is not answering` }
   if (THERE_VERBS.includes(verb)) return said
+  if (verb === 'answer') return answersThere(row)
   return { kind: 'no', why: `${row.machine} takes that at its own screen, or ask Tade` }
 }
 
@@ -64,10 +67,17 @@ function wordOf(verb, task) {
 /**
  * Press one, and say what came of it: `{ ok, said }`. Every button and key that
  * allows a command comes through here, and one not shown whole is never allowed.
+ * `told` hears what is said of an answer to another machine before it is known.
  */
-export async function press(ctx, row, verb, typed = {}) {
+export async function press(ctx, row, verb, typed = {}, told = () => {}) {
   if (verb === 'answer' && typed.allow === true && !shownWhole(row.task))
     return { ok: false, said: NOT_WHOLE }
+  if (verb === 'answer' && row.machine !== '') {
+    const can = answersThere(row)
+    if (!row.up || can.kind !== 'yes')
+      return { ok: false, said: row.up ? `${can.why}.` : `${row.machine} is not answering.` }
+    return answerThere(ctx, row, typed.allow === true, told)
+  }
   const asks = row.machine === '' ? ctx : thereCtx(ctx, row.machine)
   const body = bodyFor(verb, row.task, keyOf(), ctx.revOf(), typed)
   const answer = await asks.ask('POST', `/api/act/${verb}`, body)

@@ -20,7 +20,7 @@ import {
 } from '../src/guard.ts'
 import { NEVER_TRUSTED } from '../src/headers.ts'
 import type { Route } from '../src/routes.ts'
-import { ACTS, CONNECTS, HOOKS, ROUTES } from '../src/routes.ts'
+import { ACTS, ANSWERS_THERE, CONNECTS, HOOKS, ROUTES } from '../src/routes.ts'
 import { type Surface, thisMachine } from '../src/surface.ts'
 
 // What has to be true before a route runs, asked as the cross-product rather
@@ -721,6 +721,16 @@ describe('this machine is the loopback listener and a loopback Host, both', () =
     expect(unproved.ok).toBe(false)
     if (!unproved.ok) expect(unproved.refusal.error).toBe('unproven')
     expect(allowed(act('public'), STEER, at(NOW - 60_000)).ok).toBe(true)
+    // An answer to another machine is asked the same passkey, and the same origin.
+    for (const there of ANSWERS_THERE) {
+      const asked = { ...act('public'), path: there.path }
+      const unproven = allowed(asked, there, at(null))
+      expect(unproven.ok).toBe(false)
+      if (!unproven.ok) expect(unproven.refusal.error).toBe('unproven')
+      expect(allowed(asked, there, at(NOW - 60_000)).ok).toBe(true)
+      const elsewhere = { ...asked, origin: 'https://evil.example' }
+      expect(allowed(elsewhere, there, at(NOW - 60_000)).ok).toBe(false)
+    }
     // A name a proxy to loopback answers for is `trusted_hosts`, and stays let in.
     expect(hostAllowed(NAME, 'loopback', BESIDE)).toBe(true)
   })
