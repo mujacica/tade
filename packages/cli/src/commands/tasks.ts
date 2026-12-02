@@ -20,6 +20,7 @@ import {
   taskCreated,
 } from '@tade/workbench/task-requests'
 import type { Command } from 'commander'
+import { approve, typed } from '../approve.ts'
 import { Exit, type Io } from '../io.ts'
 import { withWorkbench } from '../with-workbench.ts'
 
@@ -263,10 +264,10 @@ export function registerTasks(program: Command, io: Io, setExit: (code: number) 
     .command('approve')
     .argument('<run>')
     .argument('<request>')
-    .description('Let a waiting command run')
+    .description('Let a waiting command run. A dangerous one asks for its phrase at a terminal')
     .action(async (runId: string, request: string) => {
       await withWorkbench(io, setExit, async (client) => {
-        await client.decideApproval(runId as RunId, request, { allow: true })
+        await approve(client, runId, request, typed(), process.env)
         io.out(`approved ${request}`)
       })
     })
