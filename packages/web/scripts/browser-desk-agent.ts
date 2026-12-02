@@ -1,0 +1,734 @@
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import type { Outcome, WebActing } from '../src/acting.ts'
+import type { MenuItemIn } from '../src/agent-menu.ts'
+import { copyFrame } from '../src/copies.ts'
+import { Streams } from '../src/peers.ts'
+import { PROTOCOL_VERSION } from '../src/protocol.ts'
+import type { Reach } from '../src/reach.ts'
+import { projector } from '../src/reading.ts'
+import { webServer } from '../src/server.ts'
+import { sseFrame } from '../src/stream.ts'
+import { OFF } from '../src/surface.ts'
+import { Tickets } from '../src/tickets.ts'
+import { exitFor, said, sayReport, worstOf } from '../test/browser-plan.ts'
+import {
+  type DeskEvent,
+  DeskRecord,
+  deskHelper,
+  deskWork,
+  deskWorkOf,
+  longWork,
+  step,
+} from '../test/desk-work-world.ts'
+import { deskAgent, deskCopies, deskInput } from '../test/desk-world.ts'
+import { NOW } from '../test/fixtures.ts'
+import {
+  contextOf,
+  type Engine,
+  engine,
+  findings,
+  measured,
+  note,
+  type Page,
+  paired,
+  SCRATCH,
+  SIZES,
+  type Size,
+  shots,
+  uncut,
+} from './desk-harness.ts'
+
+// An agent's screen on the Desk, in a real browser, at every size it is for:
+// its work, its to-do list, what it asks, the search and the menu, dark and
+// light. It looks, and it uses it: it reads back, it finds, it sends. Run as
+// `browser-desk.ts` is, by hand and never in CI.
+
+const WORKING = 'parcel-api/refill-limiter'
+const ASKS = 'fieldnotes-ios/camera-crash'
+const APPROVE = 'parcel-api/webhook-retries'
+const there = 'tally-billing/tax-rounding'
+
+/** Whose work is whose now. */
+const records = new Map<string, DeskRecord | null>()
+const helper = deskHelper()
+const asked: { verb: string; task: string; [field: string]: unknown }[] = []
+/** What the next press is answered with, where it is not done. */
+let refuse: string | null = null
+const did = (verb: string, call: { task?: string; was: string }): Promise<Outcome> => {
+  asked.push({ verb, task: '', ...call })
+  if (refuse !== null) return Promise.resolve({ did: false, rev: call.was, said: refuse })
+  if (verb === 'steer')
+    records.get(call.task ?? '')?.add({
+      kind: 'sent',
+      text: (call as { said?: string }).said ?? '',
+      images: [],
+    })
+  return Promise.resolve({ did: true, rev: call.was, said: `${verb}: done` })
+}
+const acting = Object.fromEntries([
+  ['unlocked', () => true],
+  ...[
+    'park',
+    'answer',
+    'steer',
+    'queue',
+    'done',
+    'stop',
+    'close',
+    'start',
+    'remove',
+    'rename',
+    'model',
+    'thinking',
+    'account',
+    'place',
+    'add',
+    'queues',
+    'clock',
+  ].map((verb) => [verb, (call: { task?: string; was: string }) => did(verb, call)]),
+]) as unknown as WebActing
+
+const item = (id: string, label: string, act: MenuItemIn['act'], over: object = {}) => ({
+  id,
+  label,
+  off: null,
+  note: null,
+  danger: false,
+  divider: false,
+  act,
+  ...over,
+})
+const MENU: MenuItemIn[] = [
+  item('open', 'Open', { kind: 'page', does: 'open' }),
+  item('stop', 'Stop agent', { kind: 'verb', verb: 'stop' }),
+  item('done', 'Mark finished', { kind: 'verb', verb: 'done' }),
+  item('rename', 'Rename', { kind: 'type', verb: 'rename', value: 'refill limiter' }),
+  item('model', 'Model', {
+    kind: 'choose',
+    verb: 'model',
+    why: null,
+    choices: [
+      { id: 'big', label: 'The big one', current: true, off: null, note: 'Slow and careful' },
+      { id: 'small', label: 'The small one', current: false, off: null, note: null },
+      { id: 'old', label: 'The old one', current: false, off: 'not on this account', note: null },
+    ],
+  }),
+  item('thinking', 'Thinking', {
+    kind: 'choose',
+    verb: 'thinking',
+    why: null,
+    choices: [
+      { id: 'low', label: 'low', current: false, off: null, note: null },
+      { id: 'high', label: 'high', current: true, off: null, note: null },
+    ],
+  }),
+  item('account', 'Account', {
+    kind: 'choose',
+    verb: 'account',
+    choices: [],
+    why: 'It has one account',
+  }),
+  item('edit', 'Open in the editor', { kind: 'here' }, { divider: true }),
+  item('branch', 'Copy branch', { kind: 'page', does: 'copy-branch' }, { off: 'it has no branch' }),
+  item('remove', 'Remove agent', { kind: 'verb', verb: 'remove' }, { divider: true, danger: true }),
+]
+
+const held = new Map<string, ReturnType<typeof projector>>()
+const streams = new Streams()
+
+async function serve(home: string) {
+  const tickets = new Tickets()
+  const work = deskWorkOf((task, thread) =>
+    thread !== null ? helper : (records.get(task) ?? null),
+  )
+  const server = webServer({
+    home,
+    surface: { ...OFF, enabled: true, port: 0, acting: true, talking: true, installing: false },
+    acting,
+    streams,
+    work,
+    menus: { menu: async () => ({ items: MENU }) },
+    workThere: {
+      // The other machine's own answer, as it comes over the link.
+      read: async (_machine, path, signal) => {
+        const url = new URL(path, 'http://there')
+        const query = url.searchParams
+        const record = records.get(there)
+        if (record === undefined || record === null) return 'down'
+        const made = deskWorkOf(() => record)
+        const number = (name: string) => (query.has(name) ? Number(query.get(name)) : null)
+        const body = await made.page(
+          there,
+          {
+            thread: null,
+            record: query.get('record'),
+            before: number('before'),
+            after: number('after'),
+            limit: number('limit') ?? 100,
+          },
+          signal,
+        )
+        return { status: 200, body: JSON.parse(body) }
+      },
+    },
+    readingFor: (reach: Reach) => {
+      const made =
+        held.get(reach.device) ?? projector(deskInput({ reach }), NOW, { agent: () => deskAgent() })
+      held.set(reach.device, made)
+      return Object.assign(Object.create(made) as typeof made, {
+        copies: () =>
+          deskCopies().map(({ machine, snapshot }) =>
+            sseFrame(copyFrame({ v: PROTOCOL_VERSION, machine, kind: 'whole', snapshot })),
+          ),
+      })
+    },
+    tickets,
+    tell: () => {},
+    confirm: async () => ({ let: true }),
+  })
+  const bound = await server.listen()
+  const at = bound.find((one) => one.startsWith('127.0.0.1')) ?? ''
+  return { server, origin: `http://${at}`, tickets }
+}
+
+/** Start over: each agent's record as it is made up. */
+function world(): void {
+  records.clear()
+  records.set(WORKING, deskWork({ going: true }))
+  records.set(ASKS, deskWork({ question: true }))
+  records.set(APPROVE, deskWork())
+  records.set(there, deskWork())
+  asked.length = 0
+  refuse = null
+}
+
+const LONG: DeskEvent[] = [
+  {
+    kind: 'sent',
+    text: 'Please look at each of these, one after the other. '.repeat(60),
+    images: [],
+  },
+  ...step('Bash', { command: `node scripts/run.mjs ${'--only-this-one '.repeat(40)}` }),
+  {
+    kind: 'reply',
+    message: null,
+    text: `It is in \`${'packages/web/src/assets/'.repeat(9)}talk.js\`, whole.`,
+    part: null,
+  },
+  { kind: 'reply', message: null, text: 'A very long answer. '.repeat(900), part: null },
+  {
+    kind: 'todo',
+    whole: true,
+    items: Array.from({ length: 24 }, (_, n) => ({
+      id: `${n}`,
+      text: `Look at part ${n} ${n === 2 ? 'and everything it names, one after the other, and write down what each does. '.repeat(4) : ''}`,
+      state: n < 2 ? 'done' : n === 2 ? 'doing' : 'waiting',
+    })),
+  },
+]
+
+const LOOKS: {
+  name: string
+  path: string
+  before?(): void
+  does?(page: Page): Promise<void>
+}[] = [
+  { name: 'agent', path: WORKING },
+  {
+    name: 'agent-top',
+    path: WORKING,
+    does: async (page) => {
+      await page.evaluate(`document.querySelector('.work-scroll').scrollTop = 0`)
+    },
+  },
+  {
+    name: 'agent-open',
+    path: WORKING,
+    does: async (page) => {
+      await page.evaluate(`document.querySelector('.work-scroll').scrollTop = 0`)
+      await page.waitForTimeout(200)
+      await press(page, '.ti-thought summary')
+      await press(page, '.ti-calls .steps > summary')
+      await page.evaluate(`document.querySelector('.ti-calls .ui-call-press')?.click()`)
+      await page.waitForTimeout(200)
+    },
+  },
+  {
+    name: 'agent-helper',
+    path: WORKING,
+    does: async (page) => {
+      await press(page, '.helper > summary')
+      await page.waitForTimeout(400)
+      await page.evaluate(`document.querySelector('.helper').scrollIntoView({ block: 'center' })`)
+      await page.waitForTimeout(200)
+    },
+  },
+  { name: 'agent-todo', path: WORKING, does: (page) => press(page, '.todo > summary') },
+  { name: 'agent-about', path: WORKING, does: (page) => press(page, '.about > summary') },
+  { name: 'agent-asks', path: ASKS },
+  { name: 'agent-approve', path: APPROVE },
+  { name: 'agent-there', path: `${there}&on=cellar` },
+  {
+    name: 'agent-find',
+    path: WORKING,
+    does: async (page) => {
+      await page.keyboard.press('s')
+      await page.fill('.wfind input', 'retry')
+      await page.waitForTimeout(700)
+    },
+  },
+  {
+    name: 'agent-found',
+    path: WORKING,
+    does: async (page) => {
+      await page.keyboard.press('s')
+      await page.fill('.wfind input', 'duplex')
+      await page.waitForTimeout(700)
+      await page.keyboard.press('Enter')
+      await page.waitForTimeout(500)
+    },
+  },
+  {
+    name: 'agent-menu',
+    path: WORKING,
+    does: async (page) => {
+      await page.keyboard.press('m')
+      await page.waitForTimeout(400)
+    },
+  },
+  {
+    name: 'agent-model',
+    path: WORKING,
+    does: async (page) => {
+      await page.keyboard.press('m')
+      await page.waitForTimeout(400)
+      await page.evaluate(
+        `[...document.querySelectorAll('.wmenu .btn')].find((one) => one.textContent === 'Model').click()`,
+      )
+      await page.waitForTimeout(200)
+    },
+  },
+  {
+    name: 'agent-long',
+    path: WORKING,
+    before: () => records.set(WORKING, new DeskRecord('l', LONG)),
+    does: async (page) => {
+      await press(page, '.todo > summary')
+      await page.evaluate(`document.querySelector('.work-scroll').scrollTop = 0`)
+      await page.waitForTimeout(200)
+    },
+  },
+  { name: 'agent-none', path: WORKING, before: () => records.set(WORKING, null) },
+  {
+    name: 'agent-untold',
+    path: WORKING,
+    before: () => {
+      const none = new DeskRecord('n')
+      none.can = {
+        messages: 'this agent says nothing of its own work',
+        helpers: 'this agent does not say what its helpers do',
+      }
+      records.set(WORKING, none)
+    },
+  },
+]
+
+async function press(page: Page, selector: string): Promise<void> {
+  await page.evaluate(`document.querySelector(${JSON.stringify(selector)})?.click()`)
+  await page.waitForTimeout(250)
+}
+
+const OFF_FOOT = `(() => { const one = document.querySelector('.work-scroll'); return one.scrollHeight - one.scrollTop - one.clientHeight })()`
+const off = async (page: Page) => Number(await page.evaluate(OFF_FOOT))
+const top = async (page: Page) =>
+  Number(await page.evaluate(`document.querySelector('.work-scroll').scrollTop`))
+
+async function open(
+  made: Engine,
+  origin: string,
+  state: object,
+  size: Size = SIZES[6],
+  path = WORKING,
+) {
+  const context = await contextOf(made, size, false, state)
+  const page = await context.newPage()
+  const noise: string[] = []
+  page.on('pageerror', (one) => noise.push(one.message ?? ''))
+  page.on('console', (one) => {
+    if (one.type?.() === 'error') noise.push(one.text?.() ?? '')
+  })
+  await page.goto(`${origin}/next?t=${path}`)
+  await page.waitForSelector('.work .ti-you', { state: 'attached', timeout: 8_000 })
+  await page.waitForTimeout(400)
+  return { context, page, noise }
+}
+
+async function looked(
+  made: Engine,
+  origin: string,
+  state: object,
+  size: Size,
+  dark: boolean,
+): Promise<void> {
+  const context = await contextOf(made, size, dark, state)
+  const page = await context.newPage()
+  const noise: string[] = []
+  page.on('pageerror', (one) => noise.push(one.message ?? ''))
+  page.on('console', (one) => {
+    if (one.type?.() === 'error') noise.push(one.text?.() ?? '')
+  })
+  for (const look of LOOKS) {
+    const where = `${look.name} @ ${size.name} ${dark ? 'dark' : 'light'}`
+    try {
+      world()
+      look.before?.()
+      await page.goto(`${origin}/next?t=${look.path}`)
+      await page.waitForSelector('.pane .mh:not([hidden])', { timeout: 8_000 })
+      await page.waitForTimeout(700)
+      if (look.before === undefined) {
+        const far = await off(page)
+        note('opens at the newest', where, far < 3, `${far} px from the foot`)
+      }
+      await look.does?.(page)
+      if (shots !== null) {
+        await mkdir(shots, { recursive: true })
+        await page.screenshot({
+          path: join(shots, `${look.name}-${size.name}-${dark ? 'dark' : 'light'}.png`),
+        })
+      }
+      await uncut(page, where)
+      await named(page, where)
+      await measured(page, size, where)
+    } catch (problem) {
+      note('drawn', where, false, said(problem))
+    }
+  }
+  note(
+    'quiet',
+    `${size.name} ${dark ? 'dark' : 'light'}`,
+    noise.length === 0,
+    noise.slice(0, 3).join('; ') || 'nothing thrown or logged',
+  )
+  await context.close()
+}
+
+/** Every press has a name, and every id is one thing's. */
+async function named(page: Page, where: string): Promise<void> {
+  const bad = (await page.evaluate(
+    `[...[...document.querySelectorAll('button, a, input, textarea, [role=region]')].filter((one) => one.checkVisibility() && !(one.getAttribute('aria-label') || one.textContent.trim())).map((one) => one.outerHTML.slice(0, 80)), ...[...document.querySelectorAll('[id]')].map((one) => one.id).filter((id, at, all) => all.indexOf(id) !== at)]`,
+  )) as string[]
+  note('named', where, bad.length === 0, bad.slice(0, 3).join('; ') || 'every press has a name')
+}
+
+const reply = (text: string, n: number, end = false): DeskEvent => ({
+  kind: 'reply',
+  message: 'live',
+  text,
+  part: { from: n, end },
+})
+
+/** Section 5 of the design: the list never lets go of the bottom while words arrive. */
+async function written(made: Engine, origin: string, state: object): Promise<void> {
+  for (const size of [SIZES[6], SIZES[0]]) {
+    world()
+    const record = longWork(30)
+    records.set(WORKING, record)
+    const { context, page, noise } = await open(made, origin, state, size)
+    let worst = 0
+    let first = 0
+    const words = 'The **retry loop** gives up after three tries, and says so. '
+    const from = Date.now()
+    for (let n = 0; n < 24; n += 1) {
+      record.add(reply(words, n * words.length))
+      if (n % 6 === 5) record.add(...step('Read', { file_path: `src/later-${n}.ts` }))
+      await page.waitForTimeout(80)
+      worst = Math.max(worst, await off(page))
+      if (first === 0) {
+        const drawn = await page.evaluate(
+          `document.querySelector('.work').textContent.includes('gives up after three')`,
+        )
+        if (drawn === true) first = Date.now() - from
+      }
+    }
+    note('stays at the foot', size.name, worst < 3, `${worst} px off it at worst`)
+    note('live words', size.name, first > 0 && first < 1_500, `the first drawn after ${first} ms`)
+    const pressed = await page.evaluate(`document.querySelector('.work .latest').hidden`)
+    note('no press while there', size.name, pressed === true, 'no press down at the foot')
+    note('quiet', `written ${size.name}`, noise.length === 0, noise.join('; ') || 'nothing thrown')
+    await context.close()
+  }
+}
+
+/** Section 5 of the design: a slow swipe up is never pulled back. */
+async function swiped(made: Engine, origin: string, state: object): Promise<void> {
+  world()
+  const record = longWork(40)
+  records.set(WORKING, record)
+  const { context, page } = await open(made, origin, state, SIZES[0])
+  const hand = await context.newCDPSession(page)
+  const touch = (type: string, y: number) =>
+    hand.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: type === 'touchEnd' ? [] : [{ x: 190, y }],
+    })
+  await touch('touchStart', 300)
+  let back = 0
+  let last = await top(page)
+  const from = last
+  for (let n = 1; n <= 60; n += 1) {
+    await touch('touchMove', 300 + n * 4)
+    if (n % 3 === 0) record.add(reply('words that keep arriving while somebody reads. ', n * 16))
+    await page.waitForTimeout(16)
+    const now = await top(page)
+    if (n > 8) back = Math.max(back, now - last)
+    last = now
+  }
+  await touch('touchEnd', 0)
+  await page.waitForTimeout(400)
+  const end = await top(page)
+  note(
+    'a slow swipe up',
+    'phone',
+    back <= 1 && end <= last + 1 && from - end > 100,
+    `moved up ${from - end} px, back ${back} at worst, ${end - last} after`,
+  )
+  const words = await page.evaluate(`document.querySelector('.work .latest').textContent`)
+  note('new below', 'phone', words === 'New below', String(words))
+  await page.click('.work .latest')
+  await page.waitForTimeout(300)
+  note('and it goes there', 'phone', (await off(page)) < 3, `${await off(page)} px from the foot`)
+  await context.close()
+}
+
+/** Reading back to the first word, with nothing moving under the reader. */
+async function readBack(made: Engine, origin: string, state: object): Promise<void> {
+  world()
+  const record = longWork(220)
+  records.set(WORKING, record)
+  const { context, page, noise } = await open(made, origin, state)
+  await page.mouse.move(1_100, 450)
+  for (let n = 0; n < 160; n += 1) {
+    await page.mouse.wheel(0, -2_400)
+    await page.waitForTimeout(50)
+    const said = String(
+      await page.evaluate(`document.querySelector('.work .ti-top')?.textContent ?? ''`),
+    )
+    if (said.includes('starts here') && (await top(page)) < 1) break
+  }
+  const first = String(
+    await page.evaluate(`document.querySelector('.work .ti-you')?.textContent ?? ''`),
+  )
+  note('reads back to the first', 'desk', first.includes('Round 0:'), first.slice(0, 60))
+  const size = Number(await page.evaluate(`document.querySelectorAll('.work .ti').length`))
+  note('few on the page', 'desk', size < 90, `${size} lines of it are on the page`)
+  await page.mouse.wheel(0, 3_000)
+  await page.waitForTimeout(300)
+  const place = `(() => { const box = document.querySelector('.work-scroll').getBoundingClientRect(); const one = [...document.querySelectorAll('.work .ti')].find((x) => x.getBoundingClientRect().bottom > box.top + 5); return one.textContent.slice(0, 40) + '@' + Math.round(one.getBoundingClientRect().top) })()`
+  const before = await page.evaluate(place)
+  for (let n = 0; n < 6; n += 1) {
+    record.add(reply('more of it, said while somebody reads. ', n * 40))
+    await page.waitForTimeout(80)
+  }
+  const after = await page.evaluate(place)
+  note('nothing moves', 'desk', before === after, `${String(before)} then ${String(after)}`)
+  note('quiet', 'read back', noise.length === 0, noise.join('; ') || 'nothing thrown')
+  await context.close()
+}
+
+/** Something far back: found, opened where it is, read on from, and back to the newest. */
+async function found(made: Engine, origin: string, state: object): Promise<void> {
+  world()
+  const record = longWork(220)
+  records.set(WORKING, record)
+  const { context, page, noise } = await open(made, origin, state)
+  await page.keyboard.press('s')
+  await page.fill('.wfind input', 'the lighthouse')
+  await page.waitForSelector('.whit', { timeout: 8_000 })
+  await page.waitForTimeout(500)
+  const many = Number(await page.evaluate(`document.querySelectorAll('.whit').length`))
+  note('finds it', 'desk', many === 1, `${many} found`)
+  await page.click('.whit')
+  await page.waitForTimeout(700)
+  const seen = await page.evaluate(
+    `(() => { const box = document.querySelector('.work-scroll').getBoundingClientRect(); const one = [...document.querySelectorAll('.work .ti-reply')].find((x) => x.textContent.includes('lighthouse')); if (one === undefined) return 'not drawn'; const at = one.getBoundingClientRect(); return at.top >= box.top && at.bottom <= box.bottom ? 'on the screen' : 'off the screen' })()`,
+  )
+  note('opens it', 'desk', seen === 'on the screen', String(seen))
+  // Read on from there to the newest, with nothing missing on the way.
+  await page.mouse.move(1_100, 500)
+  for (let n = 0; n < 200; n += 1) {
+    await page.mouse.wheel(0, 2_400)
+    await page.waitForTimeout(40)
+    const last = String(
+      await page.evaluate(
+        `[...document.querySelectorAll('.work .ti-reply')].at(-1)?.textContent ?? ''`,
+      ),
+    )
+    if (last.includes('Answer 219.') && (await off(page)) < 3) break
+  }
+  const end = String(
+    await page.evaluate(
+      `[...document.querySelectorAll('.work .ti-reply')].at(-1)?.textContent ?? ''`,
+    ),
+  )
+  note('reads on to the newest', 'desk', end.includes('Answer 219.'), end.slice(0, 40))
+  record.add(reply('And here is a new one.', 0))
+  await page.waitForTimeout(400)
+  const live = await page.evaluate(
+    `document.querySelector('.work').textContent.includes('And here is a new one.')`,
+  )
+  note('follows again', 'desk', live === true, 'a new word is drawn')
+  // Found again, and back at one press.
+  await page.fill('.wfind input', 'Round 3:')
+  await page.waitForSelector('.whit', { timeout: 8_000 })
+  await page.click('.whit')
+  await page.waitForTimeout(600)
+  await page.click('.work .latest')
+  await page.waitForTimeout(700)
+  const back = await off(page)
+  const newest = await page.evaluate(
+    `document.querySelector('.work').textContent.includes('And here is a new one.')`,
+  )
+  note('back at one press', 'desk', back < 3 && newest === true, `${back} px from the foot`)
+  await page.keyboard.press('Escape')
+  note('quiet', 'found', noise.length === 0, noise.join('; ') || 'nothing thrown')
+  await context.close()
+}
+
+/** A message: sent, kept where it did not go, and never sent twice. */
+async function sent(made: Engine, origin: string, state: object): Promise<void> {
+  world()
+  const { context, page, noise } = await open(made, origin, state)
+  const steers = () => asked.filter((one) => one.verb === 'steer')
+  await page.keyboard.press('r')
+  await page.keyboard.type('first one')
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(600)
+  const drawn = Number(
+    await page.evaluate(
+      `[...document.querySelectorAll('.work .you')].filter((one) => one.textContent.includes('first one')).length`,
+    ),
+  )
+  note(
+    'sent',
+    'desk',
+    steers().length === 1 && drawn === 1,
+    `${steers().length} sent, drawn ${drawn}`,
+  )
+  // Typed and not sent: there when this agent is opened again.
+  await page.keyboard.type('half a thou')
+  await page.keyboard.press('Escape')
+  await page.evaluate(
+    `[...document.querySelectorAll('a.row')].find((one) => one.href.includes('webhook')).click()`,
+  )
+  await page.waitForTimeout(400)
+  const other = await page.evaluate(`document.querySelector('.pane .dock textarea').value`)
+  await page.evaluate(
+    `[...document.querySelectorAll('a.row')].find((one) => one.href.includes('refill')).click()`,
+  )
+  await page.waitForTimeout(400)
+  const mine = await page.evaluate(`document.querySelector('.pane .dock textarea').value`)
+  note(
+    'a draft each',
+    'desk',
+    other === '' && mine === 'half a thou',
+    `${String(other)}|${String(mine)}`,
+  )
+  // No signal: the words stay, and the same press again is the same message.
+  await context.setOffline(true)
+  await page.keyboard.press('r')
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(400)
+  const still = await page.evaluate(`document.querySelector('.pane .dock textarea').value`)
+  await context.setOffline(false)
+  await page.waitForTimeout(300)
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(800)
+  note(
+    'kept with no signal',
+    'desk',
+    still === 'half a thou' && steers().length === 2,
+    `${String(still)}; ${steers().length} sent`,
+  )
+  // Refused: it says why, and the words stay.
+  refuse = 'It is not running now'
+  await page.keyboard.type('once more')
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(400)
+  const why = String(await page.evaluate(`document.querySelector('.pane .dock').textContent`))
+  const left = await page.evaluate(`document.querySelector('.pane .dock textarea').value`)
+  note(
+    'refused',
+    'desk',
+    left === 'once more' && why.includes('not running'),
+    `${String(left)}: ${why.slice(0, 80)}`,
+  )
+  await page.keyboard.press('Escape')
+  refuse = null
+  // The menu: a model, a name, and one that asks again.
+  await page.keyboard.press('m')
+  await page.waitForTimeout(400)
+  const pick = (words: string) =>
+    page.evaluate(
+      `[...document.querySelectorAll('.wmenu .btn')].find((one) => one.textContent === ${JSON.stringify(words)}).click()`,
+    )
+  await pick('Thinking')
+  await page.waitForTimeout(150)
+  await pick('low')
+  await page.waitForTimeout(400)
+  note('thinking', 'desk', asked.at(-1)?.level === 'low', JSON.stringify(asked.at(-1)))
+  await page.keyboard.press('m')
+  await page.waitForTimeout(400)
+  await pick('Rename')
+  await page.waitForTimeout(150)
+  await page.fill('.wmenu input', 'the limiter')
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(400)
+  note('rename', 'desk', asked.at(-1)?.title === 'the limiter', JSON.stringify(asked.at(-1)))
+  await page.keyboard.press('m')
+  await page.waitForTimeout(400)
+  await pick('Remove agent')
+  await page.waitForTimeout(200)
+  const once = asked.at(-1)?.verb
+  await pick('Remove agent? Press again')
+  await page.waitForTimeout(400)
+  note(
+    'asks twice',
+    'desk',
+    once !== 'remove' && asked.at(-1)?.verb === 'remove',
+    `${once}, ${asked.at(-1)?.verb}`,
+  )
+  // With no signal the browser says so itself.
+  const loud = noise.filter(
+    (one) => !/ERR_INTERNET_DISCONNECTED|status of 4|Failed to load/.test(one),
+  )
+  note('quiet', 'sent', loud.length === 0, loud.join('; ') || 'nothing thrown')
+  await context.close()
+}
+
+async function run(): Promise<void> {
+  const made = await engine()
+  if (made === null) return
+  await mkdir(SCRATCH, { recursive: true })
+  const home = await mkdtemp(join(SCRATCH, 'tade-away-agent-'))
+  const { server, origin, tickets } = await serve(home)
+  try {
+    const state = await paired(made, origin, tickets)
+    const only = process.argv.includes('--quick') ? [SIZES[0], SIZES[6]] : SIZES
+    for (const size of only)
+      for (const dark of [true, false]) await looked(made, origin, state, size, dark)
+    await written(made, origin, state)
+    await swiped(made, origin, state)
+    await readBack(made, origin, state)
+    await found(made, origin, state)
+    await sent(made, origin, state)
+  } finally {
+    await made.close()
+    await server.close()
+    await rm(home, { recursive: true, force: true })
+  }
+}
+
+await run().catch((problem) => note('agent', '—', false, said(problem)))
+console.log(sayReport(findings))
+process.exitCode = exitFor(worstOf(findings))

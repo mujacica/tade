@@ -185,7 +185,8 @@
     padding-right: calc(10px + var(--sar));
   }
   .over.find,
-  .over.filter {
+  .over.filter,
+  .over.wmenu {
     padding-bottom: var(--sab);
   }
 }

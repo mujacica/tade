@@ -1,0 +1,435 @@
+/* An agent's screen: what is known of it, its work, its to-do list, and the
+   search and the menu over them. */
+.mh .mtools {
+  display: flex;
+  gap: 2px;
+  order: 1;
+}
+.mh .mtools .btn {
+  min-width: 36px;
+  justify-content: center;
+}
+.about {
+  flex: none;
+  border-bottom: 1px solid var(--line);
+}
+.about > summary {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 38px;
+  padding: 4px 24px;
+  font-size: 14px;
+}
+.about > summary:hover {
+  background: var(--hover);
+}
+.about > summary > .ic,
+.helper > summary > .ic {
+  color: var(--faint);
+  flex: none;
+}
+.about:not([open]) > summary > .ic,
+.helper:not([open]) > summary > .ic {
+  transform: rotate(-90deg);
+}
+.about .state b {
+  font-weight: 500;
+}
+.about-body {
+  max-height: 42dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px 24px 14px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.about-body .facts {
+  border: 0;
+  padding: 0;
+}
+.about-body .asked {
+  font-size: 14px;
+  font-weight: 400;
+}
+.about-notes {
+  display: grid;
+  gap: 4px;
+}
+
+.work {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  container-type: inline-size;
+}
+.work-scroll {
+  padding: 0 24px;
+  overflow-anchor: none;
+}
+.work .latest {
+  bottom: 14px;
+}
+.work-quiet {
+  flex: none;
+  padding: 8px 24px;
+  text-align: center;
+}
+.say-you,
+.ui-call-text pre,
+.todo-words,
+.wrong p,
+.ask,
+.helper {
+  overflow-wrap: anywhere;
+}
+.say-it > * + .more-text,
+.thought-words + .more-text {
+  margin-top: 10px;
+}
+.more-text {
+  justify-self: start;
+  white-space: normal;
+  text-align: left;
+}
+.you .more-text {
+  justify-self: end;
+}
+.thought-words {
+  color: var(--dim);
+  padding: 2px 0 6px;
+}
+.helper {
+  border-left: 2px solid var(--line2);
+  padding-left: 12px;
+  min-width: 0;
+}
+.helper > summary {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, auto) minmax(0, 1fr);
+  gap: 2px 8px;
+  align-items: center;
+  min-height: 36px;
+  padding: 4px 0;
+}
+.helper > summary b {
+  font-weight: 600;
+}
+.helper > summary .s {
+  color: var(--dim);
+  font-size: 13px;
+}
+.helper-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 6px 0 4px;
+  justify-items: start;
+}
+.helper-list {
+  width: 100%;
+}
+.helper-list .ti:first-child {
+  padding-top: 0;
+}
+.helper-list .ti {
+  padding-bottom: 12px;
+}
+.question,
+.answered {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  border-left: 2px solid var(--line2);
+  padding-left: 12px;
+}
+.question .answered {
+  border: 0;
+  padding: 0;
+}
+.ask + .ask {
+  margin-top: 14px;
+}
+.ask-said {
+  font-weight: 500;
+  white-space: pre-wrap;
+}
+.ask ul {
+  list-style: none;
+  padding: 0;
+  margin: 6px 0 0;
+  display: grid;
+  gap: 6px;
+}
+.ask li b {
+  font-weight: 600;
+  display: block;
+}
+.ask li span {
+  color: var(--dim);
+  white-space: pre-wrap;
+}
+.asked-of {
+  flex: 0 1 auto;
+  min-height: 60px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.decide .in > .asked-of {
+  flex: 0 1 auto;
+}
+
+/* Its to-do list: one line over the box, and all of it once opened. */
+.todo {
+  flex: none;
+  border-top: 1px solid var(--line);
+  padding: 0 24px;
+}
+.todo > summary > .ic {
+  color: var(--faint);
+  flex: none;
+}
+.todo:not([open]) > summary > .ic {
+  transform: rotate(-90deg);
+}
+.todo > summary {
+  gap: 8px;
+  max-width: 720px;
+  margin: 0 auto;
+  min-height: 36px;
+  padding: 6px 0;
+  display: flex;
+  align-items: center;
+  font-size: 14px;
+  color: var(--dim);
+}
+.todo > summary:hover {
+  color: var(--ink);
+}
+.todo > ul {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 0 0 10px;
+  list-style: none;
+  max-height: 32dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.todo li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: start;
+  padding: 5px 0;
+  font-size: 14px;
+}
+.todo li > .mk {
+  align-self: start;
+  margin-top: 5px;
+}
+.todo li .s {
+  color: var(--dim);
+  font-size: 13px;
+}
+
+/* The search over it. */
+.wfind {
+  flex: none;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  max-height: 55%;
+  min-height: 0;
+}
+.wfind-line {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 16px 4px 24px;
+}
+.wfind-line .find-in {
+  font-size: 15px;
+  padding: 0;
+}
+.wfind-line .btn {
+  min-width: 36px;
+  justify-content: center;
+  flex: none;
+}
+.wfind-line .is-up .ic {
+  transform: rotate(180deg);
+}
+.wfind-count {
+  font-size: 13px;
+  white-space: nowrap;
+  padding: 0 6px;
+}
+.wfound {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-top: 1px solid var(--line);
+}
+.whit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 12px;
+  width: 100%;
+  text-align: left;
+  padding: 8px 24px;
+  min-height: 44px;
+  font-size: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.whit:hover,
+.whit.is-at {
+  background: var(--hover);
+}
+.whit b {
+  font-weight: 600;
+}
+.whit .when {
+  color: var(--dim);
+  font-size: 13px;
+}
+.whit .s {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+}
+.wfound-foot {
+  padding: 10px 24px;
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+/* Its menu. */
+.wmenu-item {
+  padding: 4px 18px;
+  display: grid;
+  gap: 2px;
+}
+.wmenu-item.is-first {
+  border-top: 1px solid var(--line);
+  margin-top: 6px;
+  padding-top: 10px;
+}
+.btn.wide {
+  width: 100%;
+  min-height: 44px;
+  white-space: normal;
+  text-align: left;
+}
+.btn.is-danger {
+  color: var(--del);
+}
+.btn.is-danger:disabled {
+  color: var(--faint);
+}
+.wmenu-item .quiet,
+.wmenu-line {
+  font-size: 13px;
+}
+.wmenu-line {
+  padding: 10px 18px;
+}
+.wmenu-type {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 18px;
+}
+.wmenu-type .find-in {
+  border: 1px solid var(--line2);
+  border-radius: var(--r);
+  padding: 0 12px;
+}
+.wmenu-came {
+  flex: none;
+  padding: 8px 18px 12px;
+}
+
+@container (max-width: 560px) {
+  .helper > summary {
+    grid-template-columns: auto auto minmax(0, 1fr);
+  }
+  .helper > summary .s {
+    grid-column: 3;
+  }
+}
+@media (max-width: 1100px) {
+  /* Beside the name, so a row of presses that wraps leaves them where they are. */
+  .mh .mtools {
+    margin-left: auto;
+    order: 0;
+  }
+  .about > summary,
+  .about-body,
+  .work-scroll,
+  .work-quiet,
+  .todo {
+    padding-left: 18px;
+    padding-right: 18px;
+  }
+}
+@media (max-width: 720px) {
+  .about > summary,
+  .about-body,
+  .work-scroll,
+  .work-quiet,
+  .todo {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .wfind-line {
+    padding: 2px 6px 2px 16px;
+  }
+  .whit,
+  .wfound-foot {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+}
+@media (pointer: coarse) {
+  .mh .mtools .btn,
+  .wfind-line .btn {
+    min-width: 44px;
+  }
+  .about > summary,
+  .helper > summary,
+  .todo > summary {
+    min-height: 44px;
+  }
+  .wfind-line .find-in {
+    font-size: 16px;
+  }
+}
+/* Too short for what it asks and its work at once: the pane itself scrolls. */
+@media (max-height: 520px) {
+  .about-body,
+  .todo > ul {
+    max-height: 40dvh;
+  }
+  .pane:has(> .decide:not([hidden])) {
+    overflow-y: auto;
+    margin-bottom: var(--sab);
+  }
+  .pane:has(> .decide:not([hidden])) > .dock {
+    padding-bottom: 6px;
+  }
+  .pane:has(> .decide:not([hidden])) > .work {
+    flex: 1 0 120px;
+  }
+  .pane:has(> .decide:not([hidden])) > .decide {
+    flex-shrink: 0;
+  }
+}
+/* With the keys up there is room for the box and the newest words. */
+.keyboard-up .about:not([open]),
+.keyboard-up .todo:not([open]) {
+  display: none;
+}

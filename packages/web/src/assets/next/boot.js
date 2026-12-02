@@ -191,7 +191,9 @@ function wireKeys() {
       if (onTalk()) talk.type()
       else if (onScreen()) screens.type()
       else pane.type()
-    } else if (event.key === 'Escape') {
+    } else if (key === 's' && !pane.node.hidden) pane.search()
+    else if (key === 'm' && !pane.node.hidden) pane.menu()
+    else if (event.key === 'Escape') {
       if (place.task !== null || place.view === 'project') ctx.back()
       else if (filtered(place)) ctx.filter({ projects: [], machines: [] })
       return
@@ -406,6 +408,7 @@ function draw() {
   pane.node.hidden = screen || onTalk()
   if (screen) screens.update({ store: held.store, rows, place, now })
   else if (!onTalk()) pane.update({ row: open, now, none: noPaneSaid() })
+  if (screen || onTalk()) pane.rest()
   talk.update({ store: held.store, rows, now, on: onTalk() })
   titleIn()
 }

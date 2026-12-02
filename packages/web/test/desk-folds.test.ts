@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { BOUNDS } from '../src/acting.ts'
 import { shortClockOf } from '../src/assets/figures.js'
 import {
   countOf,
@@ -17,7 +18,7 @@ import {
   sectionsOf,
 } from '../src/assets/next/folds.js'
 import { findIn } from '../src/assets/next/over.js'
-import { factsOf, partsOf, stepsSaid } from '../src/assets/next/pane.js'
+import { factsOf, STEER_MOST, steerSaid } from '../src/assets/next/pane.js'
 import { HOME } from '../src/assets/next/place.js'
 import { isDark, keepTheme, nextTheme, THEMES, themeKept } from '../src/assets/next/theme.js'
 import { agentDoing, agoSaid, untilSaid } from '../src/assets/next/words.js'
@@ -228,29 +229,6 @@ describe('the words', () => {
   })
 })
 
-describe('a conversation', () => {
-  const tool = (id: string, outcome = 'done') => ({ kind: 'tool', id, outcome })
-
-  it('folds each run of steps into one, which keeps its name as it grows', () => {
-    const turns = [
-      { kind: 'sent', id: 's' },
-      tool('1'),
-      tool('2', 'failed'),
-      { kind: 'reply', id: 'r' },
-    ]
-    const parts = partsOf(turns)
-    expect(parts.map((part) => part.kind)).toEqual(['sent', 'steps', 'reply'])
-    expect(partsOf(turns.slice(0, 2))[1]?.key).toBe(parts[1]?.key)
-    expect(stepsSaid(parts[1]?.calls)).toBe('2 steps, 1 failed')
-  })
-
-  it('draws every turn it was given', () => {
-    const turns = [tool('1'), { kind: 'reply', id: 'r' }, tool('2'), tool('3')]
-    const drawn = partsOf(turns).flatMap((part) => part.calls ?? [part.turn])
-    expect(drawn).toEqual(turns)
-  })
-})
-
 describe('the facts of an agent', () => {
   const facts = (checks: unknown) => {
     const row = everyRow(storeOf()).find((one) => one.name === 'webhook-retries')
@@ -265,6 +243,19 @@ describe('the facts of an agent', () => {
       /red: tests, not run: types$/,
     )
     expect(facts({ state: 'pass', missing: [], failed: [] })).not.toMatch(/red|not run/)
+  })
+})
+
+describe('a message to an agent', () => {
+  it('goes with words in it, and is never cut to fit', () => {
+    expect(STEER_MOST).toBe(BOUNDS.said)
+    expect(steerSaid('  ')).toEqual({ goes: false, said: '' })
+    expect(steerSaid('go on')).toEqual({ goes: true, said: '' })
+    expect(steerSaid('a'.repeat(STEER_MOST)).goes).toBe(true)
+    expect(steerSaid('a'.repeat(STEER_MOST + 2))).toEqual({
+      goes: false,
+      said: '2 characters too long to send. Nothing is cut.',
+    })
   })
 })
 
