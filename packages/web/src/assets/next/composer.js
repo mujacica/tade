@@ -19,6 +19,9 @@ export const WORDS_MOST = 4_000
 /** The longest the box grows before it scrolls, in pixels. */
 const TALLEST = 200
 
+/** Said under the box where the browser keeps nothing. */
+export const NOT_KEPT = 'This browser is not keeping this. Closing the page loses it.'
+
 /** What the send press says about what is typed: whether it goes, and why not. */
 export function sendSaid(words, files) {
   const n = words.length - WORDS_MOST
@@ -72,9 +75,12 @@ export function composerOf(ctx, on) {
   const came = el('p', { class: 'came', attrs: { role: 'status' } })
   came.hidden = true
   const why = el('p', { class: 'quiet' })
+  // Said here too: a phone may close a page without asking anything first.
+  const loose = el('p', { class: 'quiet talk-loose', text: NOT_KEPT, attrs: { role: 'status' } })
+  loose.hidden = true
   into(row, attach, input, stop, send)
   into(field, chips, row)
-  into(node, field, came, why, picker)
+  into(node, field, came, why, loose, picker)
 
   const say = (words, bad = false) => {
     came.hidden = words === ''
@@ -96,6 +102,7 @@ export function composerOf(ctx, on) {
     draft.set(input.value)
     if (input.value === '') lost = 0
     kept = on.keep(input.value, files.length + lost)
+    loose.hidden = kept || input.value.trim() === ''
   }
   const put = (words) => {
     input.value = words

@@ -324,8 +324,16 @@ describe('the box', () => {
     expect(at.keep).toHaveBeenLastCalledWith('kept\n\nwith a file', 1)
     const full = box(false)
     expect(full.made.losing()).toBe(false)
+    const loose = (from: StillElement) => from.querySelector('.talk-loose')
+    expect(loose(full.node)?.hidden).toBe(true)
     full.type('not kept')
     expect(full.made.losing()).toBe(true)
+    // Said on the page too: a phone may close it without asking.
+    expect(loose(full.node)?.hidden).toBe(false)
+    expect(loose(full.node)?.textContent).toContain('Closing the page loses it')
+    expect(loose(at.node)?.hidden).toBe(true)
+    full.type('')
+    expect(loose(full.node)?.hidden).toBe(true)
   })
 
   it('puts an offer under what is half typed, and loses neither', () => {
