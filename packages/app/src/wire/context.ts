@@ -29,6 +29,7 @@ import { quotedWords } from './acting.ts'
 import type { Hold } from './awake.ts'
 import type { MachineNetwork } from './network.ts'
 import { Outbox } from './outbox.ts'
+import type { RecordDoor } from './record-door.ts'
 
 // What a subject of the window may reach, and nothing more.
 //
@@ -236,6 +237,12 @@ export interface AppOptions {
    * call of the conversation with Tade is opened. Without it, none was kept.
    */
   callAnswer?: (call: string) => Promise<ToolAnswer | null>
+  /**
+   * Searches that same record, on a thread of its own (`record-door.ts`): what
+   * the away view's Find looks through. Without it, only what a page holds can
+   * be searched.
+   */
+  record?: RecordDoor
   /**
    * What one harness offers to run, asked of that harness: never a list
    * gathered across them, because no harness could run one. The workbench

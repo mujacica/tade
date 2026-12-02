@@ -339,7 +339,11 @@ describe('the content type, so a form post is never a verb', () => {
 describe('reading a conversation further back', () => {
   // `/api/chat` is a read like the snapshot: a session bound to this host, a
   // fetch from the page itself, and nothing above `read`.
-  const BACK = [{ route: route('chat'), path: '/api/chat?before=2026-10-08T14:00:00.000Z%230' }]
+  const BACK = [
+    { route: route('chat'), path: '/api/chat?before=2026-10-08T14:00:00.000Z%230' },
+    { route: route('chat find'), path: '/api/chat/find?q=disk' },
+    { route: route('chat page'), path: '/api/chat/page?page=4096' },
+  ]
 
   it('is answered with a session, from the page itself', () => {
     for (const one of BACK)

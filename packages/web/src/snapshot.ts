@@ -339,12 +339,17 @@ export function noteRows(notes: readonly NoteIn[], budget: Budget): NoteRow[] {
  *    length is a table with no end and a code block that never closes, and a
  *    line saying there was more is no use to somebody who wanted to read it.
  */
-export function chatRows(lines: readonly ChatIn[], known: readonly string[] = []): ChatRow[] {
+export function chatRows(
+  lines: readonly ChatIn[],
+  known: readonly string[] = [],
+  devices?: ReadonlyMap<string, string>,
+): ChatRow[] {
   return lines.map((line) => ({
     id: line.id,
     at: ISO(line.at),
     kind: line.kind,
     from: SOME(line.from),
+    ...deviceOf(line.from, devices),
     text: wordsOut(chatWords(line.text, known, line.streaming)),
     tool: SOME(line.tool),
     outcome: line.outcome === '' ? null : line.outcome,
@@ -367,6 +372,12 @@ export function chatRows(lines: readonly ChatIn[], known: readonly string[] = []
   }))
 }
 
+/** The name of the device a line was said on, and nothing else about it. */
+function deviceOf(from: string, devices?: ReadonlyMap<string, string>): { device?: string } {
+  const name = from.startsWith('device ') ? devices?.get(from.slice('device '.length)) : undefined
+  return name === undefined || name.trim() === '' ? {} : { device: name.slice(0, 120) }
+}
+
 /** The words of a line, or none: nothing said, and nothing finished yet, are one answer. */
 const wordsOut = (words: string) => (words === '' ? null : { words, more: false })
 
@@ -384,6 +395,7 @@ export function chatBefore(talk: TalkIn | null, before: string, budget: Budget =
   const older = chatRows(
     talk.lines.filter((line) => line.id < before),
     talk.known,
+    talk.devices,
   ).sort((a, b) => byText(a.id, b.id))
   const rows = older.slice(-budget.chat)
   return {
@@ -640,7 +652,8 @@ export function snapshotOf(
   // from the bottom: what a phone opening the screen needs is the exchange
   // that just happened. The cursor pages *backwards* through what is left, so
   // `after` names the oldest line this page carried.
-  const allChat = input.talk === null ? [] : chatRows(input.talk.lines, input.talk.known)
+  const allChat =
+    input.talk === null ? [] : chatRows(input.talk.lines, input.talk.known, input.talk.devices)
   const chatPage = pageOf(
     [...allChat].reverse(),
     budget.chat,
@@ -667,6 +680,7 @@ export function snapshotOf(
               since: input.talk.busy ? ISO_OR(input.talk.since ?? null) : null,
               mine: input.talk.mine,
               earlier: input.talk.earlier === true,
+              model: SOME(input.talk.model ?? ''),
             },
     },
     pages: {

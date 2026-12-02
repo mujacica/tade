@@ -692,6 +692,7 @@ export class Heart {
       conversation: this.conversation,
       duties: this.duties,
       earlier: () => this.earlier.more(),
+      theirs: () => this.earlier.said(),
       ...face.away,
       decided: (allow) => this.agents.decide(allow),
       news: (words) => this.told.note(words),

@@ -15,6 +15,7 @@ import type { WebDocument } from './document.ts'
 import type { DrawingDoor } from './drawn.ts'
 import type { WebDuties } from './duties.ts'
 import type { WebEarlier } from './earlier.ts'
+import type { WebFinding } from './finding.ts'
 import type { WebSaidPicture } from './handed.ts'
 import type { WebHooks } from './hooked.ts'
 import type { WebInventoryTold } from './inventory-told.ts'
@@ -353,6 +354,11 @@ export interface ServerOptions {
    * (`earlier.ts`). Absent, it is paged through what the window holds.
    */
   earlier?: WebEarlier
+  /**
+   * Finding something in the whole of it, and reading the record around what
+   * was found (`finding.ts`). Absent, only what a page holds can be searched.
+   */
+  finding?: WebFinding
   /**
    * One agent's menu as the window's own row offers it, built when a device
    * opens it (`agent-menu.ts`). Absent, the route answers with no items and

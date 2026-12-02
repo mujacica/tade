@@ -37,6 +37,7 @@ import { NEVER_RAN } from '../../src/schedule-fold.ts'
 import type { Transcript } from '../../src/transcript.ts'
 import type { Wiring } from '../../src/wire/context.ts'
 import { Earlier } from '../../src/wire/earlier.ts'
+import type { RecordDoor } from '../../src/wire/record-door.ts'
 import { Away } from '../../src/wire/web.ts'
 import type { Sent } from '../../src/wire/web-asking.ts'
 import { type FactoryHeld, nothingHandedOver } from '../../src/wire/web-beat.ts'
@@ -229,6 +230,8 @@ export interface MachineOptions {
    * window's own scrollback (`Earlier`), as the heart wires it.
    */
   history?: (ask: HistoryAsk) => Promise<HistoryPage>
+  /** The thread that record is searched on, where a test looks for something in it. */
+  record?: RecordDoor
   /** An agent's record, a page at a time, where a test reads its conversation. */
   agentHistory?: (task: string, ask: HistoryAsk) => Promise<HistoryPage>
   /** The person's other machines, where a test has one link here (`/api/seen`). */
@@ -377,6 +380,7 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
     opts: {
       home,
       ...(over.history === undefined ? {} : { history: over.history }),
+      ...(over.record === undefined ? {} : { record: over.record }),
       get config() {
         return held
       },

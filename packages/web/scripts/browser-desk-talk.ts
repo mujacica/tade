@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { deflateSync } from 'node:zlib'
 import type { WebAsking } from '../src/asking.ts'
+import { NO_PLACE, NOT_FOUND, type WebFinding } from '../src/finding.ts'
 import type { ChatIn, TalkIn } from '../src/input.ts'
 import { Parts } from '../src/parts.ts'
 import { Streams } from '../src/peers.ts'
@@ -162,6 +163,51 @@ function crc(bytes: Buffer): number {
 }
 const PICTURE = png(240, 360)
 
+/** What was said before the window holds anything: sixty lines to a page of it. */
+let record: ChatIn[] = []
+/** The pages of the record that were asked for, and whether it can be read. */
+const read = { find: 0, pages: [] as string[], bad: false, slow: 0 }
+const PAGED = 60
+const finding: WebFinding = {
+  async find(ask, signal) {
+    read.find += 1
+    if (read.slow > 0) await new Promise((done) => setTimeout(done, read.slow))
+    if (read.bad || signal.aborted) return NOT_FOUND('unread')
+    const end = ask.from === null ? record.length : Number(ask.from)
+    const start = Math.max(0, end - PAGED)
+    const rows = record.slice(start, end).filter((line) => {
+      const low = line.text.toLowerCase()
+      return ask.words.every((word) => low.includes(word))
+    })
+    return {
+      ...NOT_FOUND(null),
+      found: rows.reverse().map((line) => ({
+        id: line.id,
+        at: new Date(line.at).toISOString(),
+        kind: line.kind,
+        said: line.text.slice(0, 160),
+        tool: null,
+        outcome: null,
+        page: String(end),
+      })),
+      pages: [String(end)],
+      next: start === 0 ? null : String(start),
+      to: record[start] === undefined ? null : new Date(record[start].at).toISOString(),
+    }
+  },
+  async place(ask) {
+    read.pages.push(ask.page)
+    if (read.bad) return NO_PLACE('unread')
+    const end = Number(ask.page.replace('^', ''))
+    const start = Math.max(0, end - PAGED)
+    return {
+      ...NO_PLACE(null),
+      rows: chatRows(record.slice(start, end).map(ownedBy), []),
+      older: start === 0 ? null : String(start),
+    }
+  },
+}
+
 async function serve(home: string) {
   const tickets = new Tickets()
   const server = webServer({
@@ -171,6 +217,7 @@ async function serve(home: string) {
     streams,
     saidPicture: (id) =>
       Promise.resolve(id === '1760000000000-7-0' ? null : { type: 'image/png', bytes: PICTURE }),
+    finding,
     readingFor: (reach: Reach) => {
       mine = reach.device
       reaches.set(reach.device, reach)
@@ -258,6 +305,7 @@ async function run(): Promise<void> {
     }
     await written(made, origin, state)
     await readBack(made, origin, state)
+    await found(made, origin, state)
     await swiped(made, origin, state)
     await sent(made, origin, state)
     await pictured(made, origin, state)
@@ -482,6 +530,131 @@ async function readBack(made: Engine, origin: string, state: object): Promise<vo
 }
 
 /** A slow swipe up by thumb while words arrive is never pulled back down. */
+/** Something said long ago: looked for, opened where it was said, and read on from both ways. */
+async function found(made: Engine, origin: string, state: object): Promise<void> {
+  const DEVICES = new Map([['4b1d0f6a7c2e9358', 'Kitchen iPad']])
+  for (const at of [0, 6]) {
+    const size = SIZES[at] as (typeof SIZES)[number]
+    const all = manyLines(1_400)
+    const needle = all[300] as ChatIn
+    record = all
+      .slice(0, 1_300)
+      .map((line) =>
+        line === needle ? { ...line, text: 'Move the lighthouse invoices to Thursday.' } : line,
+      )
+    const newest = all.slice(1_300)
+    newest.push(
+      said('asked', 0.5, 'And what is left for today?', { from: 'device 4b1d0f6a7c2e9358' }),
+    )
+    world(newest, { earlier: true, model: 'claude-opus-5-5', devices: DEVICES })
+    Object.assign(read, { find: 0, pages: [], bad: false, slow: 60 })
+    const { context, page, noise } = await open(made, origin, state, at)
+    const where = `find ${size.name}`
+    const shot = async (name: string) => {
+      if (shots === null) return
+      await page.screenshot({ path: join(shots, `${name}-${size.name}.png`) })
+    }
+    const text = (selector: string) =>
+      page.evaluate(`document.querySelector('${selector}')?.textContent ?? ''`).then(String)
+    note(
+      'model',
+      where,
+      (await text('.tade .sub')) === 'Runs on claude-opus-5-5',
+      await text('.tade .sub'),
+    )
+    const by = await page.evaluate(
+      `[...document.querySelectorAll('.tade .ti-you .by-line')].at(-1)?.textContent`,
+    )
+    note('device', where, by === 'From Kitchen iPad', String(by))
+    await shot('found-0-heading')
+    await measured(page, size, `${where} heading`)
+    const find = async (words: string) => {
+      await page.keyboard.press('Control+k')
+      await page.waitForSelector('dialog.find[open]', { timeout: 4_000 })
+      await page.fill('.find-in', words)
+    }
+    await find('lighthouse invoices')
+    await page.waitForTimeout(450)
+    await shot('found-1-looking')
+    await page.waitForSelector('.hit', { timeout: 6_000 })
+    for (let n = 0; n < 40; n += 1) {
+      if ((await text('.looked')) === 'That is the whole conversation.') break
+      await page.waitForTimeout(100)
+    }
+    note('looked', where, (await text('.looked')).startsWith('That is'), await text('.looked'))
+    await shot('found-2-results')
+    await measured(page, size, `${where} results`)
+    await uncut(page, `${where} results`)
+    const asks = read.find
+    await page.click('.hit')
+    await page.waitForTimeout(900)
+    const seen = `(() => { const box = document.querySelector('.talk-scroll').getBoundingClientRect(); const one = [...document.querySelectorAll('.tade .ti')].find((x) => x.textContent.includes('lighthouse invoices')); if (!one) return 'not there'; const at = one.getBoundingClientRect(); return at.top >= box.top && at.bottom <= box.bottom ? 'seen' : 'at ' + Math.round(at.top) })()`
+    const on = await page.evaluate(seen)
+    note('opens there', where, on === 'seen', String(on))
+    note('stops asking', where, read.find === asks, `${read.find - asks} asked after it opened`)
+    await shot('found-3-opened')
+    await measured(page, size, `${where} opened`)
+    // Down, through the gap, page after page.
+    await page.mouse.move(size.width - 60, size.height / 2)
+    const was = read.pages.length
+    for (let n = 0; n < 14; n += 1) {
+      await page.mouse.wheel(0, 900)
+      await page.waitForTimeout(90)
+    }
+    const order = `(() => { const said = [...document.querySelectorAll('.tade .ti')].flatMap((one) => [...one.textContent.matchAll(/(?:Question|Answer) (\\d+)/g)].map((m) => Number(m[1]))); return said.every((n, i) => i === 0 || n >= said[i - 1]) ? 'in order ' + said[0] : 'out of order ' + said.join() })()`
+    const down = String(await page.evaluate(order))
+    note(
+      'reads on',
+      where,
+      down.startsWith('in') && read.pages.length > was,
+      `${down}, ${read.pages.length - was} more pages`,
+    )
+    note('not all of it', where, read.pages.length < 20, `${read.pages.length} pages were read`)
+    for (let n = 0; n < 30; n += 1) {
+      await page.mouse.wheel(0, -900)
+      await page.waitForTimeout(60)
+    }
+    const up = String(await page.evaluate(order))
+    note('reads back from there', where, up.startsWith('in'), up)
+    await page.click('.tade .latest')
+    await page.waitForTimeout(300)
+    const last = await text('.tade .ti-you:last-child, .tade .ti:last-child')
+    note('and to the newest', where, last.includes('left for today'), last.slice(0, 60))
+    // Closed is nobody asking any more.
+    Object.assign(read, { find: 0, slow: 200 })
+    await find('nothing is called this')
+    await page.waitForTimeout(900)
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(250)
+    const closed = read.find
+    await page.waitForTimeout(700)
+    note(
+      'stops when closed',
+      where,
+      read.find === closed && closed > 0,
+      `${closed} asked, then ${read.find - closed}`,
+    )
+    // A record that could not be read is said, and can be tried again.
+    Object.assign(read, { bad: true, slow: 0 })
+    await find('lighthouse')
+    await page.waitForTimeout(800)
+    note(
+      'says it could not',
+      where,
+      (await text('.looked')).includes('could not be read'),
+      await text('.looked'),
+    )
+    await shot('found-4-unread')
+    await measured(page, size, `${where} unread`)
+    read.bad = false
+    await page.click('.over .more')
+    await page.waitForSelector('.hit', { timeout: 6_000 })
+    note('and tries again', where, (await text('.hit')).includes('lighthouse'), await text('.hit'))
+    note('quiet', where, noise.length === 0, noise.join('; ') || 'nothing thrown')
+    await context.close()
+  }
+}
+
 async function swiped(made: Engine, origin: string, state: object): Promise<void> {
   world(manyLines(80), { busy: true, since: NOW - 4_000, whose: mine })
   const { context, page } = await open(made, origin, state, 0)

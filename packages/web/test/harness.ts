@@ -240,6 +240,7 @@ export async function start(
       | 'carrying'
       | 'answers'
       | 'earlier'
+      | 'finding'
       | 'asking'
       | 'saidPicture'
     >

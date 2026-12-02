@@ -148,6 +148,28 @@ export function passageOf(words, found) {
   return line.slice(Math.min(start, at), Math.max(end, at + found.length))
 }
 
+/** How long after the last letter the whole conversation is looked through. */
+const DEEP_MS = 300
+
+/** How the look through the conversation is going, in words. */
+export function lookedSaid(far) {
+  if (far === null) return ''
+  const to = far.to === null ? '' : ` Back to ${dateSaid(far.to)}.`
+  if (far.failed) return `The conversation could not be read further back.${to}`
+  if (far.done) return 'That is the whole conversation.'
+  return `${far.going ? 'Looking through the conversation…' : 'There is more of the conversation.'}${to}`
+}
+
+/** A day in short: `3 Oct`, with the year where it is not this one. */
+export function dateSaid(at, now = Date.now()) {
+  const when = new Date(at)
+  if (Number.isNaN(when.getTime())) return ''
+  const year = when.getFullYear()
+  const day = `${when.getDate()} ${MONTHS[when.getMonth()]}`
+  return year === new Date(now).getFullYear() ? day : `${day} ${year}`
+}
+const MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')
+
 /** Find: type, and go to an agent, a project, a machine, a screen or an action. */
 export function findOf(ctx) {
   const node = dialogOf('find', 'Find')
@@ -178,17 +200,39 @@ export function findOf(ctx) {
     attrs: { id: 'found', role: 'listbox', 'aria-label': 'Results' },
   })
   const none = el('p', { class: 'empty', text: 'Nothing here is called that.' })
+  const looked = el('p', { class: 'looked', attrs: { role: 'status' } })
   const more = el('button', { class: 'more', attrs: { type: 'button' } })
   const body = el('div', { class: 'over-body' })
-  into(body, list, none, more)
+  into(body, list, none, looked, more)
   into(node, line, body)
 
   let items = []
+  /** What is on this page, and what was said before it. */
+  let here = []
   let found = []
   let at = 0
   let shown = FIND_PAGE
+  /** The look back through the conversation, and what it has come to. */
+  let deep = null
+  let far = null
+  let due = 0
 
-  const draw = () => {
+  /** What was found further back, under what is here. */
+  const heard = (said) => {
+    far = said
+    const keys = new Set(here.map((one) => one.key))
+    found = [...here, ...said.rows.filter((one) => !keys.has(one.key)).map(dated)]
+    draw(false)
+  }
+  const dated = (one) => ({ ...one, group: dateSaid(one.at), does: () => ctx.openSaid(one) })
+  const stop = () => {
+    clearTimeout(due)
+    deep?.stop()
+    deep = null
+    far = null
+  }
+
+  const draw = (scrolls = true) => {
     const rows = found.slice(0, shown)
     keyed(
       list,
@@ -214,16 +258,24 @@ export function findOf(ctx) {
       },
     )
     input.setAttribute('aria-activedescendant', rows.length === 0 ? '' : `hit-${at}`)
-    none.hidden = rows.length > 0
-    more.hidden = found.length <= shown
-    textIn(more, `Show ${found.length - shown} more`)
-    list.children[at]?.scrollIntoView({ block: 'nearest' })
+    none.hidden = rows.length > 0 || (far !== null && !far.done)
+    textIn(looked, lookedSaid(far))
+    looked.hidden = far === null
+    const rest = found.length - shown
+    more.hidden = rest <= 0 && (far === null || far.going || far.done)
+    textIn(more, rest > 0 ? `Show ${rest} more` : far?.failed ? 'Try again' : 'Look further back')
+    if (scrolls) list.children[at]?.scrollIntoView({ block: 'nearest' })
   }
 
   const search = () => {
-    found = findIn(items, input.value)
+    stop()
+    here = findIn(items, input.value)
+    found = here
     at = 0
     shown = FIND_PAGE
+    const typed = input.value.trim()
+    // Once the typing has stopped for a moment: every letter would be a search.
+    if (typed !== '') due = setTimeout(() => (deep = ctx.deep(typed, heard)), DEEP_MS)
     draw()
   }
 
@@ -234,9 +286,12 @@ export function findOf(ctx) {
   }
 
   input.addEventListener('input', search)
+  // Closed is nobody asking any more, however it was closed.
+  node.addEventListener('close', stop)
   more.addEventListener('click', () => {
-    shown += FIND_PAGE
-    draw()
+    if (found.length > shown) shown += FIND_PAGE
+    else deep?.more()
+    draw(false)
     input.focus()
   })
   input.addEventListener('keydown', (event) => {

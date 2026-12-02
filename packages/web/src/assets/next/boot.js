@@ -89,6 +89,11 @@ const ctx = {
     if (!narrow()) go(placeOf(new URL(link.href).search), 'replace')
   },
   findable: () => findable(),
+  deep: (typed, heard) => talk.search(typed, heard),
+  openSaid: (one) => {
+    ctx.screen('tade')
+    void one.open()
+  },
 }
 
 const proving = passkeys({

@@ -139,6 +139,10 @@
 .over .more {
   margin: 6px 18px;
 }
+.looked {
+  color: var(--dim);
+  padding: 9px 18px;
+}
 @media (max-width: 720px) {
   .over {
     width: 100vw;

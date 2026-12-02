@@ -15,6 +15,7 @@ import { appendDevice, type Device, listing, readDevices } from './devices.ts'
 import { chatHere } from './earlier.ts'
 import { bodyOf, type Refusal, refuse } from './errors.ts'
 import { filesFor } from './files.ts'
+import { findHere, placeHere } from './finding.ts'
 import {
   type Asking,
   allowed,
@@ -40,7 +41,7 @@ import { type Sink, Streams } from './peers.ts'
 import { carryPush } from './pushed.ts'
 import { Receipts } from './receipts.ts'
 import { fromSource, isServerCode, SETTLE_MS, serverDir, watchFolder } from './reloading.ts'
-import { askingOf, header, pathOf, queryOf, readBody, wentAway } from './request.ts'
+import { askingOf, goneSignal, header, pathOf, queryOf, readBody, wentAway } from './request.ts'
 import { type Route, routeFor, routesFor } from './routes.ts'
 import {
   CONFIRM_MS,
@@ -402,6 +403,10 @@ export function webServer(opts: ServerOptions): WebServer {
           res,
           await chatHere(queryOf(req.url ?? '/').get('before'), reachOf(device), opts),
         )
+      case 'chat find':
+        return json(res, await findHere(queryOf(req.url ?? '/'), opts.finding, goneSignal(res)))
+      case 'chat page':
+        return json(res, await placeHere(queryOf(req.url ?? '/'), opts.finding, goneSignal(res)))
       case 'agent menu':
         return json(res, await menuHere(found.params, reachOf(device), menuStanding(), opts))
       case 'talk answer':

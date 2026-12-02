@@ -12,7 +12,7 @@ import { beatOver, partsIn } from './talk-lines.js'
  * machine wants the passkey again.
  */
 export function asker(held) {
-  return async function ask(method, path, body) {
+  return async function ask(method, path, body, signal) {
     const headers = {}
     if (body !== undefined) headers['content-type'] = 'application/json'
     const csrf = held.session?.csrf
@@ -24,6 +24,7 @@ export function asker(held) {
         headers,
         credentials: 'same-origin',
         cache: 'no-store',
+        ...(signal === undefined ? {} : { signal }),
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       })
     } catch {

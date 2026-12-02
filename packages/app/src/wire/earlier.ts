@@ -158,7 +158,8 @@ export class Earlier implements Subject {
     this.wire.draw()
   }
 
-  private async said(): Promise<Set<string>> {
+  /** What the person is recorded as having said, read once. */
+  async said(): Promise<Set<string>> {
     if (this.theirs) return this.theirs
     // Unread, nothing under no heading is drawn as theirs: the safe way to
     // be wrong, since a sentence of Tade's shown as somebody's is the one

@@ -941,6 +941,14 @@ declare module '*/assets/next/over.js' {
     words?: string
   }
   export function passageOf(words: string, found: string): string
+  export interface Looked {
+    going: boolean
+    done: boolean
+    failed: boolean
+    to: string | null
+  }
+  export function lookedSaid(far: Looked | null): string
+  export function dateSaid(at: string, now?: number): string
   export function findIn<T extends Found>(items: readonly T[], typed: string): readonly T[]
 }
 
@@ -991,6 +999,17 @@ declare module '*/assets/next/talk-lines.js' {
   export function linesOf(): {
     newest(rows: readonly any[], epoch: string | null, more: boolean): boolean
     older(page: { rows: readonly any[]; earlier: boolean }): void
+    stretch(
+      page: { rows: readonly any[]; older: string | null; newer: string | null },
+      newer: readonly string[],
+    ): void
+    on(
+      page: { rows: readonly any[]; older: string | null; newer: string | null },
+      older: boolean,
+    ): void
+    further(older: boolean): string | null
+    has(id: string): boolean
+    from(): string | null
     all(): any[]
     next(): { before: string; gap: boolean } | null
     gap(): string | null
