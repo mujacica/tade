@@ -185,7 +185,11 @@ export function sectionsOf(rows, place) {
       rows: held.filter((row) => row.group === group.key),
     })).filter((section) => section.rows.length > 0)
   }
-  const names = [...new Set(held.map((row) => row.project))].sort(byText)
+  const needs = (name) => held.filter((row) => row.project === name && row.group === 'need').length
+  const names = [...new Set(held.map((row) => row.project))]
+    .map((name) => ({ name, need: needs(name) }))
+    .sort((a, b) => b.need - a.need || byText(a.name, b.name))
+    .map((one) => one.name)
   return names.map((name) => ({
     key: `p:${name}`,
     word: name,

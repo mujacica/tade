@@ -66,9 +66,14 @@ export function frameOf(ctx) {
       textIn(pick.querySelector('.btn-words'), filterSaid(place))
       classOn(pick, 'is-on', filtered(place))
       clear.hidden = !filtered(place)
-      outside.hidden = view.outside === 0
+      outside.hidden = !filtered(place)
       const needs = view.outside === 1 ? '1 more needs you' : `${view.outside} more need you`
-      textIn(outside, `${needs} outside this filter.`)
+      textIn(
+        outside,
+        view.outside === 0
+          ? 'Nothing that needs you is outside this filter.'
+          : `${needs} outside this filter.`,
+      )
       by.hidden = place.view !== 'you'
       by.setAttribute('aria-pressed', place.byProject ? 'true' : 'false')
       side.update(view)
@@ -111,7 +116,9 @@ function screensIn(links, view) {
     else link.removeAttribute('aria-current')
     const n = screen.count === undefined ? 0 : view.counts[screen.count]
     classOn(link, 'hot', screen.hot === true && n > 0)
-    textIn(link.lastChild, n > 0 ? String(n) : '')
+    const all = screen.count === undefined ? 0 : view.all[screen.count]
+    // Filtered, how many of how many, so a small number is never read as all of it.
+    textIn(link.lastChild, n === all ? (n > 0 ? String(n) : '') : `${n} of ${all}`)
     if (screen.href === undefined) link.setAttribute('href', HOME_OF(screen.key, view.place))
   }
 }

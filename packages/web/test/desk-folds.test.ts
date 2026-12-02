@@ -95,7 +95,9 @@ describe('the For you list', () => {
   it('by project, has what needs you first in each', () => {
     const sections = sectionsOf(rows, { ...HOME, byProject: true })
     const words = sections.map((one) => one.word)
-    expect(words).toEqual([...words].sort())
+    const needing = ['fieldnotes-ios', 'harbor-web', 'orbit-infra', 'parcel-api', 'tally-billing']
+    expect(words.slice(0, 5)).toEqual(needing)
+    expect(words.slice(5)).toEqual([...words.slice(5)].sort())
     const parcel = sections.find((one) => one.word === 'parcel-api')
     expect(names(parcel?.rows ?? [])[0]).toBe('webhook-retries')
     expect(names(parcel?.rest ?? [])).toEqual(['audit-log-export'])

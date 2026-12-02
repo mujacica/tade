@@ -301,6 +301,10 @@ function draw() {
     need: countOf(rows, 'need', place),
     queue: queueOf(rows, place).flatMap((one) => one.rows).length,
   }
+  const all = {
+    need: countOf(rows, 'need'),
+    queue: queueOf(rows, HOME).flatMap((one) => one.rows).length,
+  }
   const limits = limitsOf(held.store)
   const machines = machinesIn(held.store, rows, how === 'live')
   const projects = projectsIn(held.store, rows)
@@ -315,7 +319,8 @@ function draw() {
     now,
     bars: barsNow(how, now),
     live: liveSaid(how),
-    outside: countOf(rows, 'need') - counts.need,
+    all,
+    outside: all.need - counts.need,
   })
   list.update({
     sections: sectionsFor(),
@@ -349,7 +354,7 @@ function titleIn() {
 
 function noneSaid() {
   if (!held.store.had) return 'Asking the machine…'
-  if (filtered(place)) return 'Nothing here in what you are filtering to.'
+  if (filtered(place)) return 'Nothing here inside this filter.'
   return place.view === 'queue' ? 'The queue is empty.' : 'Nothing needs you and nobody is working.'
 }
 
