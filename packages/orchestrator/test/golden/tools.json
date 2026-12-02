@@ -126,7 +126,7 @@
   },
   {
     "name": "tade_approve",
-    "description": "Let a waiting command run. Only after the human has agreed to that exact command.",
+    "description": "Let a waiting command run. Only after the human has agreed to that exact command: a yes to something else you asked is not that.",
     "parameters": {
       "type": "object",
       "properties": {

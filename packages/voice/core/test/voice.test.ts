@@ -1,4 +1,4 @@
-import { REST_ON_SCREEN, type TadeEvent } from '@tade/core'
+import { type KnownTask, type LastWords, REST_ON_SCREEN, type TadeEvent } from '@tade/core'
 import { Speaker } from '@tade/voice-tts'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
@@ -25,6 +25,7 @@ function fakeTade() {
       task: string
       summary: string
       tier: string
+      at?: number
     }>,
     runs: [] as Array<{ run: string; task: string }>,
     /** What the workbench answers a start past the project's max_parallel with. */
@@ -42,7 +43,7 @@ function fakeTade() {
     state,
     emit: (event) => handler?.(event),
     async pendingApprovals() {
-      return state.pending
+      return state.pending.map((one) => ({ at: NOW, ...one }))
     },
     async decideApproval(run, requestId, decision) {
       calls.push(`decide ${run} ${requestId} ${decision.allow ? 'allow' : 'deny'}`)
@@ -87,6 +88,9 @@ async function surface(
     ask?: (t: string) => Promise<string>
     extension?: (t: string) => Promise<string | null>
     terminals?: VoiceTerminals
+    spoke?: () => LastWords | null
+    onTurn?: (turn: Turn) => void
+    tasks?: () => Promise<KnownTask[]>
   } = {},
 ) {
   const said: string[] = []
@@ -224,6 +228,135 @@ describe('VoiceSurface', () => {
       const { voice } = await surface(tade)
       expect(await voice.handle('no')).toBe('Denied: bash: npm test')
       expect(tade.calls).toEqual(['decide r1 q1 deny'])
+    })
+
+    describe('a yes or a no, and who it is for', () => {
+      const soft = (at = NOW) => ({
+        run: 'r1',
+        requestId: 'q1',
+        task: 'app/migration',
+        summary: 'bash: npm test',
+        tier: 'soft',
+        at,
+      })
+      const hard = (at = NOW) => ({ ...soft(at), summary: 'bash: git push --force', tier: 'hard' })
+      /** A surface with an orchestrator behind it, and what reached it. */
+      async function asking(spoke: LastWords | null = null) {
+        const asked: string[] = []
+        const turns: Turn[] = []
+        const made = await surface(tade, {
+          ask: async (text) => {
+            asked.push(text)
+            return 'Queued them.'
+          },
+          spoke: () => spoke,
+          onTurn: (turn) => turns.push(turn),
+        })
+        return { ...made, asked, turns }
+      }
+
+      it('goes to the orchestrator in its own words when no command is waiting', async () => {
+        const { voice, asked, turns } = await asking({ at: NOW, asked: true })
+        for (const said of ['Yes', 'no', 'Stop.', 'go ahead', 'approved']) {
+          expect(await voice.handle(said)).toBe('Queued them.')
+        }
+        expect(asked).toEqual(['Yes', 'no', 'Stop.', 'go ahead', 'approved'])
+        expect(tade.calls).toEqual([])
+        // Settled as free text is, so the conversation is not left thinking.
+        expect(new Set(turns.map((turn) => turn.intent))).toEqual(new Set(['free']))
+      })
+
+      it('never reaches a command that began to wait while it was on its way', async () => {
+        const { voice, asked } = await asking()
+        const look = tade.pendingApprovals
+        tade.pendingApprovals = async () => {
+          const found = await look()
+          tade.state.pending = [soft()]
+          return found
+        }
+        await voice.handle('yes')
+        expect(asked).toEqual(['yes'])
+        expect(tade.calls).toEqual([])
+      })
+
+      it('keeps approve and deny for a command, and says how to answer instead', async () => {
+        const { voice, asked } = await asking({ at: NOW, asked: true })
+        for (const said of ['approve', 'deny']) {
+          expect(await voice.handle(said)).toBe(
+            'Nothing is waiting. To answer the orchestrator, say yes or no.',
+          )
+        }
+        expect(asked).toEqual([])
+      })
+
+      it('does neither when the orchestrator spoke after the command began to wait', async () => {
+        tade.state.pending = [soft(NOW - 10)]
+        const { voice, asked, turns } = await asking({ at: NOW - 5, asked: false })
+        for (const said of ['yes', 'no', 'cancel', 'approved']) {
+          const reply = await voice.handle(said)
+          expect(reply).toContain('nothing was done')
+          expect(reply).toContain('bash: npm test')
+        }
+        expect(tade.calls).toEqual([])
+        expect(asked).toEqual([])
+        expect(new Set(turns.map((turn) => turn.intent))).toEqual(new Set(['either']))
+      })
+
+      it('does neither while a question of the orchestrator’s is unanswered, however old', async () => {
+        tade.state.pending = [soft()]
+        const { voice, asked } = await asking({ at: NOW - 60_000, asked: true })
+        expect(await voice.handle('yes')).toContain('nothing was done')
+        expect(tade.calls).toEqual([])
+        expect(asked).toEqual([])
+      })
+
+      it('lets the words for a command answer it while both are open', async () => {
+        tade.state.pending = [soft(NOW - 10)]
+        const { voice } = await asking({ at: NOW, asked: true })
+        expect(await voice.handle('approve')).toBe('Approved: bash: npm test')
+        expect(await voice.handle('deny')).toBe('Denied: bash: npm test')
+        expect(tade.calls).toEqual(['decide r1 q1 allow', 'decide r1 q1 deny'])
+      })
+
+      it('answers the command, as ever, when only the command can be meant', async () => {
+        tade.state.pending = [soft()]
+        const { voice, asked } = await asking({ at: NOW - 1, asked: false })
+        expect(await voice.handle('yes')).toBe('Approved: bash: npm test')
+        expect(await voice.handle('no')).toBe('Denied: bash: npm test')
+        expect(asked).toEqual([])
+      })
+
+      it('still reads a hard command back, whoever spoke last', async () => {
+        tade.state.pending = [hard(NOW - 10)]
+        for (const spoke of [null, { at: NOW, asked: true }, { at: NOW - 60_000, asked: false }]) {
+          const { voice, asked } = await asking(spoke)
+          for (const said of ['yes', 'approve', 'do it', 'approved']) {
+            expect(await voice.handle(said)).toMatch(/say confirm/i)
+          }
+          expect(asked).toEqual([])
+        }
+        expect(tade.calls).toEqual([])
+        const { voice } = await asking({ at: NOW, asked: true })
+        expect(await voice.handle('confirm force push')).toMatch(/^Confirmed: /)
+      })
+
+      it('does not spend a yes to Tade’s own question on a command', async () => {
+        const { voice } = await surface(tade, {
+          tasks: async () => [
+            { id: 'app/migration', project: 'app', state: 'working' },
+            { id: 'checkout/refunds', project: 'checkout', state: 'working' },
+          ],
+        })
+        await voice.handle('park it')
+        expect(voice.awaiting?.candidates).toHaveLength(2)
+        tade.state.pending = [soft()]
+        expect(await voice.handle('yes')).toContain('nothing was done')
+        expect(tade.calls).toEqual([])
+        // Still asked, so naming one still answers it.
+        expect(voice.awaiting?.candidates).toHaveLength(2)
+        await voice.handle('migration')
+        expect(tade.calls).toEqual(['park app/migration true'])
+      })
     })
 
     it('never guesses when more than one thing is waiting', async () => {
@@ -764,6 +897,22 @@ describe('terminals, by voice', () => {
     expect(calls).toEqual(['type tests npm test'])
     expect(await voice.handle('confirm npm test')).toBe('Ran it.')
     expect(calls.at(-1)).toBe('enter npm test')
+  })
+
+  it('a bare yes goes to the orchestrator and never presses enter', async () => {
+    const { control, calls } = terminals()
+    const asked: string[] = []
+    const { voice } = await surface(fakeTade(), {
+      terminals: control,
+      ask: async (text) => {
+        asked.push(text)
+        return 'yes to what?'
+      },
+    })
+    await voice.handle('run npm test in the tests terminal')
+    await voice.handle('yes')
+    expect(asked).toEqual(['yes'])
+    expect(calls).toEqual(['type tests npm test'])
   })
 
   it('says so where there are no terminals to control', async () => {

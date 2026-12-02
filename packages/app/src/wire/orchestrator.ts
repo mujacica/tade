@@ -1,13 +1,18 @@
 import {
   type Arm,
+  answersAnything,
+  bothAreOpen,
   type Config,
   composeBrief,
+  couldMeanEither,
   type LaneId,
+  type LastWords,
   type MachineSeen,
   needsReflection,
   orchestratorAccount,
   ownSignInName,
   PICKED_BY_HARNESS,
+  parseUtterance,
   reflectionPrompt,
   THINKING_LEVELS,
   type ThinkingLevel,
@@ -44,7 +49,9 @@ import {
   deviceSaid,
   deviceTurn,
   fromThinker,
+  fromTurn,
   interrupted,
+  lastWords,
   problem,
   said,
   suggest,
@@ -149,6 +156,8 @@ export class Orchestrator implements Subject {
   private answering: readonly string[] = []
   /** Those came with a device's words, whose turn ends at an `idle` rather than an answer. */
   private answeringDevice = false
+  /** When its words last arrived: a line keeps when it began, and a command can begin to wait in between. */
+  private spokeAt = 0
   /** This turn is being read out loud as it streams. */
   private speakingTurn = false
   /** Tasks being looked back at right now, so two polls cannot double up. */
@@ -263,6 +272,9 @@ export class Orchestrator implements Subject {
         if (event.type === 'idle' && this.answeringDevice) {
           this.answering = []
           this.answeringDevice = false
+        }
+        if ((event.type === 'delta' || event.type === 'message') && event.text) {
+          this.spokeAt = this.wire.now()
         }
         // Said as it streams. The whole message follows its pieces, and only
         // closes them off: said again, every answer was heard twice at once.
@@ -646,6 +658,39 @@ export class Orchestrator implements Subject {
    */
   theirSaid(text: string): void {
     this.deps.remember(text)
+  }
+
+  /** What it last said, as far as a yes is concerned (`either.ts`). */
+  spoke(): LastWords | null {
+    const words = lastWords(this.wire.state.transcript, this.wire.now())
+    return words && { ...words, at: Math.max(words.at, this.spokeAt) }
+  }
+
+  /**
+   * A device's bare yes or no while a command waits and the orchestrator has
+   * spoken too: answered here with how to answer each, and handed to nobody —
+   * the model could approve the command with it. Null for anything else, which
+   * goes on as it always did. The line is kept as theirs either way.
+   */
+  async heldBack(
+    text: string,
+    device: string,
+    sent: { key?: string; images?: readonly string[] } = {},
+  ): Promise<string | null> {
+    if (!answersAnything(parseUtterance(text, { tasks: [], projects: [] }))) return null
+    const spoke = this.spoke()
+    const waiting = await this.wire.opts.client.pendingApprovals()
+    if (!couldMeanEither(waiting, spoke)) return null
+    const reply = bothAreOpen(waiting, 'away')
+    this.remoteSaid(text, device, sent)
+    this.theirSaid(text)
+    const at = this.wire.now()
+    const begun = deviceTurn(this.wire.state.transcript, text, at, device)
+    const turn = { utterance: text, intent: 'either' as const, reply, at }
+    this.wire.put(withTranscript(this.wire.state, fromTurn(begun, turn)))
+    this.deps.moved?.()
+    this.wire.draw()
+    return reply
   }
 
   /** Everything addressed to Tade arrives here, however it was said. */

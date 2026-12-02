@@ -1,12 +1,16 @@
 import {
   type AttentionSettings,
   type Awaitable,
+  answersAnything,
+  bothAreOpen,
   type Channel,
+  couldMeanEither,
   DEFAULT_ATTENTION,
   decideAttention,
   describeEvent,
   type Intent,
   type KnownTask,
+  type LastWords,
   type PastLimit,
   parseUtterance,
   pastLimitSays,
@@ -38,10 +42,16 @@ import type { Speaker, Tone } from '@tade/voice-tts'
 
 /** The slice of Tade this surface uses. `Workbench` satisfies it. */
 export interface VoiceWorkbench {
-  pendingApprovals(
-    task?: string,
-  ): Awaitable<
-    Array<{ run: string; requestId: string; task: string; summary: string; tier: string }>
+  pendingApprovals(task?: string): Awaitable<
+    Array<{
+      run: string
+      requestId: string
+      task: string
+      summary: string
+      tier: string
+      /** When it began to wait. */
+      at: number
+    }>
   >
   decideApproval(
     run: string,
@@ -100,7 +110,8 @@ export interface VoiceTerminals {
 /** What the surface did with something you said, for the app to show. */
 export interface Turn {
   utterance: string
-  intent: Intent['kind']
+  /** `either`: a bare yes or no that could answer two things, so it answered neither. */
+  intent: Intent['kind'] | 'either'
   /** The task it decided on, when the verb needed one. */
   task?: string | null
   /** Why that one: shown so a wrong guess is obvious and correctable. */
@@ -147,6 +158,11 @@ export interface VoiceOptions {
   extension?: (said: string) => Promise<string | null>
   /** Anything the grammar doesn't recognise, if an orchestrator is running. */
   ask?: (text: string) => Promise<string>
+  /**
+   * What the orchestrator last said, read before anything is made of a yes.
+   * Without it there is no orchestrator a yes could be for.
+   */
+  spoke?: () => LastWords | null
   /** Called when the surface decides which agent you meant. */
   onTurn?: (turn: Turn) => void
   now?: () => number
@@ -257,8 +273,12 @@ export class VoiceSurface {
     this.spokeReply = false
     this.fromModel = false
     this.startAnswer()
+    // Read now, with the line only just said: what is said back while this
+    // waits on anything is not what the line was answering.
+    const spoke = this.opts.spoke?.() ?? null
 
     // Answering the question we just asked.
+    const question = this.pending
     if (this.pending) {
       const chosen = resolveAnswer(utterance, this.pending.candidates)
       if (chosen) {
@@ -266,7 +286,7 @@ export class VoiceSurface {
         this.pending = null
         return this.finish(
           utterance,
-          intent,
+          intent.kind,
           await this.perform(intent, chosen),
           chosen,
           'you picked it',
@@ -277,21 +297,43 @@ export class VoiceSurface {
       this.pending = null
     }
 
-    const intent = parseUtterance(utterance, await this.opts.vocabulary())
+    let intent = parseUtterance(utterance, await this.opts.vocabulary())
+    if (intent.kind === 'approve' || intent.kind === 'deny') {
+      const waiting = await this.opts.tade.pendingApprovals()
+      const bare = answersAnything(intent)
+      if (bare && waiting.length > 0 && question) {
+        // Our own question is still open beside it, and kept open.
+        this.pending = question
+        const names = question.candidates.map(short).join(', ')
+        const reply = `Your answer could be for a waiting command or for my question, "${question.question}", so nothing was done: for the command, say approve or deny; for the question, say one of ${names}.`
+        return this.either(utterance, reply, at)
+      }
+      if (bare && couldMeanEither(waiting, spoke)) {
+        return this.either(utterance, bothAreOpen(waiting), at)
+      }
+      // No command to answer, so it answers the orchestrator: its words go
+      // there as any others do, and never to a command that begins to wait.
+      if (bare && waiting.length === 0 && this.opts.ask) {
+        intent = { kind: 'free', text: utterance.trim() }
+      } else {
+        const reply = await this.decide(intent.kind === 'approve', utterance, waiting)
+        return this.finish(utterance, intent.kind, reply, null, null, at)
+      }
+    }
     if (!needsTarget(intent)) {
-      return this.finish(utterance, intent, await this.act(intent, utterance), null, null, at)
+      return this.finish(utterance, intent.kind, await this.act(intent, utterance), null, null, at)
     }
 
     const target = await this.resolve(intent)
     if (target.kind === 'ask') {
       this.pending = { intent, question: target.question, candidates: target.candidates }
       const reply = `${target.question} ${target.candidates.map(short).join(', ')}`
-      return this.finish(utterance, intent, reply, null, 'more than one matches', at)
+      return this.finish(utterance, intent.kind, reply, null, 'more than one matches', at)
     }
     if (target.kind === 'none') {
       return this.finish(
         utterance,
-        intent,
+        intent.kind,
         `I couldn't tell which one: ${target.why}.`,
         null,
         target.why,
@@ -300,7 +342,7 @@ export class VoiceSurface {
     }
     return this.finish(
       utterance,
-      intent,
+      intent.kind,
       await this.perform(intent, target.task),
       target.task,
       target.why,
@@ -308,16 +350,21 @@ export class VoiceSurface {
     )
   }
 
+  /** A yes or a no that two things were waiting for: neither is answered, and that is said. */
+  private either(utterance: string, reply: string, at: number): Promise<string> {
+    return this.finish(utterance, 'either', reply, null, null, at)
+  }
+
   private async finish(
     utterance: string,
-    intent: Intent,
+    intent: Turn['intent'],
     reply: string,
     task: string | null,
     why: string | null,
     at: number,
   ): Promise<string> {
     if (task) this.lastAddressed = task
-    this.opts.onTurn?.({ utterance, intent: intent.kind, task, why, reply, at })
+    this.opts.onTurn?.({ utterance, intent, task, why, reply, at })
     if (this.spokeReply) {
       // Said as it arrived: what is left of it, and never the whole of it again.
       this.spokeReply = false
@@ -401,10 +448,6 @@ export class VoiceSurface {
       case 'status':
         return this.opts.status(intent.scope)
 
-      case 'approve':
-      case 'deny':
-        return this.decide(intent.kind === 'approve', utterance)
-
       case 'confirm':
         return this.confirm(intent.phrase, utterance)
 
@@ -487,9 +530,19 @@ export class VoiceSurface {
    * A spoken yes only ever answers a soft request, and only when there is
    * exactly one. Anything destructive needs the phrase read back.
    */
-  private async decide(allow: boolean, said: string): Promise<string> {
-    const pending = await this.opts.tade.pendingApprovals()
-    if (pending.length === 0) return 'Nothing is waiting.'
+  private async decide(
+    allow: boolean,
+    said: string,
+    pending: Awaited<ReturnType<VoiceWorkbench['pendingApprovals']>>,
+  ): Promise<string> {
+    // Only `approve` and `deny` get here with an orchestrator to ask: a word
+    // for a command that has gone is never handed to what could spend it on
+    // the next one.
+    if (pending.length === 0) {
+      return this.opts.ask
+        ? 'Nothing is waiting. To answer the orchestrator, say yes or no.'
+        : 'Nothing is waiting.'
+    }
     if (pending.length > 1) return `${pending.length} things are waiting. Say which one.`
     const [request] = pending
     if (!request) return 'Nothing is waiting.'

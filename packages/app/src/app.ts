@@ -830,6 +830,7 @@ export class App {
         tasks: async () => knownTasks(live.tasks),
         history: async () => live.history,
         ask: (text: string) => this.orchestrator.ask(text),
+        spoke: () => this.orchestrator.spoke(),
         terminals: this.voice.terminals(),
         ...(this.opts.now ? { now: this.opts.now } : {}),
         // Typing at an agent is what mutes speech for that task.

@@ -692,7 +692,7 @@ export function orchestratorTools(
 
   tool(
     'tade_approve',
-    'Let a waiting command run. Only after the human has agreed to that exact command.',
+    'Let a waiting command run. Only after the human has agreed to that exact command: a yes to something else you asked is not that.',
     object({ run: string('run id'), request: string('request id') }, ['run', 'request']),
     (p) =>
       rpc('worker/decide', {

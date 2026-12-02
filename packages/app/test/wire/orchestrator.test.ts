@@ -74,6 +74,111 @@ describe('the window, talking to the orchestrator', () => {
     )
   })
 
+  /** A command that began to wait at `at`, and what was decided about it. */
+  function commandWaiting(at: number): unknown[] {
+    const pending = [
+      {
+        run: 'run-1',
+        task: 'app/refunds',
+        requestId: 'req-1',
+        tool: 'bash',
+        summary: 'npm publish',
+        tier: 'soft',
+        rule: 'r',
+        reason: 'because',
+        at,
+      },
+    ] as unknown as ReturnType<Workbench['pendingApprovals']>
+    client.pendingApprovals = ((task?: string) =>
+      pending.filter(
+        (one) => task === undefined || one.task === task,
+      )) as typeof client.pendingApprovals
+    const decided: unknown[] = []
+    client.decideApproval = (async (_run, _request, decision) => {
+      decided.push(decision)
+      pending.length = 0
+    }) as typeof client.decideApproval
+    return decided
+  }
+
+  /** A window with an orchestrator that can speak, typed at and spoken to. */
+  async function talked(heard: string[] = []) {
+    const asked: string[] = []
+    let speak: (event: ThinkerEvent) => void = () => {}
+    const recorder = new ScriptedRecorder()
+    await start({
+      thinker: {
+        ask: async (text: string) => {
+          asked.push(theirWords(text))
+          return 'Both are queued.'
+        },
+        onEvent: (handler: (event: ThinkerEvent) => void) => {
+          speak = handler
+          return () => {}
+        },
+      },
+      ...(heard.length > 0 ? { recorder, transcriber: new ScriptedTranscriber(heard) } : {}),
+    })
+    await until('the first frame', () => terminal.written.includes('refunds'))
+    return {
+      asked,
+      speak: (text: string) => speak({ type: 'message', text }),
+      say: async () => {
+        terminal.press('\x00')
+        await until('recording to start', () => recorder.started.length === 1)
+        terminal.press('\x00')
+      },
+      type: (line: string) => {
+        terminal.press('\x00')
+        for (const char of line) terminal.press(char)
+        terminal.press('\r')
+      },
+    }
+  }
+
+  it('hears a typed yes to its own question, kept as the person’s', async () => {
+    const window = await talked()
+    window.speak('Should I queue both?')
+    window.type('Yes')
+    await until('the yes to reach it', () => window.asked.length === 1)
+    expect(window.asked).toEqual(['Yes'])
+    await until('the line kept as theirs', async () =>
+      (await client.events({ types: ['said'] })).some((one) => one.detail.text === 'Yes'),
+    )
+    expect(terminal.written).not.toContain('Nothing is waiting')
+  })
+
+  it('hears a spoken yes the same way', async () => {
+    const window = await talked(['Yes.'])
+    window.speak('Should I queue both?')
+    await window.say()
+    await until('the yes to reach it', () => window.asked.length === 1)
+    expect(window.asked).toEqual(['Yes.'])
+  })
+
+  for (const how of ['typed', 'spoken'] as const) {
+    it(`leaves a ${how} yes unanswered when a command waits and it has spoken since`, async () => {
+      const window = await talked(how === 'spoken' ? ['yes'] : [])
+      const decided = commandWaiting(1)
+      window.speak('The build is green.')
+      if (how === 'spoken') await window.say()
+      else window.type('yes')
+      await until('both said', () => terminal.written.includes('Your answer could be for'))
+      expect(decided).toEqual([])
+      expect(window.asked).toEqual([])
+    })
+  }
+
+  it('gives a yes to the command when it has not spoken since', async () => {
+    const window = await talked()
+    window.speak('The build is green.')
+    const decided = commandWaiting(Date.now() + 60_000)
+    window.type('yes')
+    await until('the command answered', () => decided.length === 1)
+    expect(decided).toEqual([{ allow: true, said: 'yes' }])
+    expect(window.asked).toEqual([])
+  })
+
   it('says what the orchestrator answers once, as it streams in', async () => {
     const said: string[] = []
     const speaker = await Speaker.create({

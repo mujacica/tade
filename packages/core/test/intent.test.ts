@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { answersAnything, bothAreOpen, couldMeanEither } from '../src/either.ts'
 import { type Intent, parseUtterance, type Vocabulary } from '../src/intent.ts'
 
 const vocabulary: Vocabulary = {
@@ -279,6 +280,15 @@ describe('approval safety', () => {
     }
   })
 
+  it('only approve and deny are words for a command; a yes or a no is an answer', () => {
+    for (const said of ['approve', 'deny', 'the neigh']) {
+      expect(parse(said)).toMatchObject({ command: true })
+    }
+    for (const said of ['yes', 'go ahead', 'approved', 'no', 'stop', 'denied', 'refuse']) {
+      expect(parse(said)).toMatchObject({ command: false })
+    }
+  })
+
   it('"confirm" alone is not a confirmation', () => {
     expect(parse('confirm').kind).toBe('free')
   })
@@ -396,5 +406,73 @@ describe('a sentence about a terminal', () => {
       name: null,
       to: 'logs',
     })
+  })
+})
+
+// A yes that could answer either of two things is never guessed at (`either.ts`).
+
+const command = (at: number, tier = 'soft') => ({ summary: 'bash: npm test', tier, at })
+
+describe('which words answer anything', () => {
+  it('a yes and a no do, and the words for a command do not', () => {
+    for (const said of ['yes', 'Yes.', 'yep', 'sure', 'do it', 'go ahead', 'approved']) {
+      expect(answersAnything(parseUtterance(said, vocabulary)), said).toBe(true)
+    }
+    for (const said of ['no', 'nope', 'stop', 'cancel', "don't", 'denied']) {
+      expect(answersAnything(parseUtterance(said, vocabulary)), said).toBe(true)
+    }
+    for (const said of ['approve', 'Approve!', 'deny', 'the neigh', 'confirm force push', 'hm']) {
+      expect(answersAnything(parseUtterance(said, vocabulary)), said).toBe(false)
+    }
+  })
+})
+
+describe('whether a yes could be for either', () => {
+  it('is both when the orchestrator spoke after a command began to wait, or just then', () => {
+    expect(couldMeanEither([command(10)], { at: 11, asked: false })).toBe(true)
+    expect(couldMeanEither([command(10)], { at: 10, asked: false })).toBe(true)
+    // Any one of several.
+    expect(couldMeanEither([command(20), command(10)], { at: 11, asked: false })).toBe(true)
+  })
+
+  it('is both while something it asked earlier is unanswered', () => {
+    expect(couldMeanEither([command(10)], { at: 5, asked: true })).toBe(true)
+  })
+
+  it('is the command alone when nothing was said since and nothing asked', () => {
+    expect(couldMeanEither([command(10)], { at: 9, asked: false })).toBe(false)
+    expect(couldMeanEither([command(10)], null)).toBe(false)
+  })
+
+  it('is never both with no command waiting', () => {
+    expect(couldMeanEither([], { at: 11, asked: true })).toBe(false)
+  })
+})
+
+describe('what is said then', () => {
+  it('is one sentence that says how to answer each', () => {
+    expect(bothAreOpen([command(1)])).toBe(
+      'Your answer could be for the command bash: npm test or for the orchestrator, so nothing was done: for the command, say approve or deny; for the orchestrator, say more than that, like "yes, do that".',
+    )
+  })
+
+  it('never offers approve for a command that needs its phrase read back', () => {
+    const said = bothAreOpen([command(1, 'hard')])
+    expect(said).toContain('say confirm and what it does, or say deny')
+    expect(said).not.toContain('approve')
+  })
+
+  it('sends several to their own cards, and a phone to the card', () => {
+    expect(bothAreOpen([command(1), command(2)])).toContain('allow or deny each command on its own')
+    const away = bothAreOpen([command(1, 'hard')], 'away')
+    expect(away).toContain('allow or deny the command on its card')
+    expect(away).not.toContain('npm test')
+  })
+
+  it('offers an answer for the orchestrator that does reach it', () => {
+    for (const from of ['here', 'away'] as const) {
+      const words = /like "(.+)"/.exec(bothAreOpen([command(1)], from))?.[1] ?? ''
+      expect(parseUtterance(words, vocabulary).kind).toBe('free')
+    }
   })
 })
