@@ -264,7 +264,9 @@ export function registerTasks(program: Command, io: Io, setExit: (code: number) 
     .command('approve')
     .argument('<run>')
     .argument('<request>')
-    .description('Let a waiting command run. A dangerous one asks for its phrase at a terminal')
+    .description(
+      'Let a waiting command run. A dangerous one asks for its phrase at a terminal, and an agent’s lane is refused',
+    )
     .action(async (runId: string, request: string) => {
       await withWorkbench(io, setExit, async (client) => {
         await approve(client, runId, request, typed(), process.env)

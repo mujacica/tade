@@ -12,10 +12,12 @@ import type { PendingApproval, Workbench } from '@tade/workbench'
 // this in a loop, on 2 December 2026: 30 tries, and nobody asked.
 //
 // **This does not contain an agent.** It runs as the same person, and can clear
-// its environment or make a terminal of its own. What this ends is a dangerous
+// its environment or make a terminal of its own. What this ends is a
 // command allowed by a plain command line that nobody was asked about.
 //
-// Denying needs nothing, and neither does allowing an ordinary command.
+// An ordinary command was allowed the same way, so nothing is approved from a
+// lane. In a person's own terminal an ordinary one needs nothing, as before, and
+// denying needs nothing anywhere.
 
 /** The person at this terminal. A test hands its own. */
 export interface Typing {
@@ -28,7 +30,7 @@ export interface Typing {
 const ELSEWHERE =
   "Approve it in Tade instead: press Allow on its card, in the window or on Tade's page, or say “confirm” and what it does."
 
-const IN_A_LANE = `This command is dangerous, so it cannot be approved from inside an agent's lane. ${ELSEWHERE}`
+const IN_A_LANE = `A command cannot be approved from inside an agent's lane. ${ELSEWHERE}`
 
 const NO_TERMINAL = `This command is dangerous, so approving it here takes a phrase typed at a terminal, and this is not one. ${ELSEWHERE}`
 
@@ -44,12 +46,13 @@ export async function approve(
   env: NodeJS.ProcessEnv,
 ): Promise<void> {
   const command = waiting(tade, run, request)
-  // One that is not there is refused by the supervisor, in its own words.
+  // Before the tier is looked at. One that is not there is refused by the
+  // supervisor, in its own words.
+  if (command && inLane(env)) throw new Error(IN_A_LANE)
   if (!command || command.tier === Tier.soft || command.tier === Tier.auto) {
     await tade.decideApproval(run as RunId, request, { allow: true })
     return
   }
-  if (inLane(env)) throw new Error(IN_A_LANE)
   if (!typing.terminal) throw new Error(NO_TERMINAL)
   const said = await typing.ask(
     `${printableLines(command.summary, 'whole')}\n\nThis is dangerous. To let it run, type “confirm” and what it does: `,

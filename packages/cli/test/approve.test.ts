@@ -6,7 +6,8 @@ import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { approve, type Typing } from '../src/approve.ts'
 
 // What lets a waiting command run from a shell. A dangerous one takes its
-// phrase, typed at a terminal, and none of it works from an agent's lane.
+// phrase, typed at a terminal, and nothing is approved from an
+// agent’s lane.
 
 const command = (over: Partial<PendingApproval> = {}): PendingApproval =>
   ({
@@ -116,15 +117,26 @@ describe('approving a dangerous command in a shell', () => {
   })
 })
 
+describe('approving an ordinary command in an agent’s lane', () => {
+  it('is refused, and never asked, saying where to do it', async () => {
+    for (const tier of ['soft', 'auto'] as const) {
+      waiting = [command({ tier, summary: 'bash: npm install left-pad' })]
+      for (const name of ['TADE_RUN_ID', 'TADE_TASK_ID', 'TADE_RUN_SOCKET']) {
+        const there = run(types('confirm npm install'), { [name]: 'x' })
+        await expect(there, name).rejects.toThrow('inside an agent')
+        await expect(run(nobody, { [name]: 'x' })).rejects.toThrow('press Allow on its card')
+      }
+    }
+    expect(asked).toEqual([])
+    expect(decided).toEqual([])
+  })
+})
+
 describe('what stays as it was', () => {
-  it('approves an ordinary command, with nobody asked, in a lane too', async () => {
+  it('approves an ordinary command in a person’s own shell, with nobody asked', async () => {
     waiting = [command({ tier: 'soft' })]
     await run(nobody)
-    await run(nobody, { TADE_RUN_ID: 'x' })
-    expect(decided).toEqual([
-      { request: 'q1', allow: true, said: undefined },
-      { request: 'q1', allow: true, said: undefined },
-    ])
+    expect(decided).toEqual([{ request: 'q1', allow: true, said: undefined }])
   })
 
   it('says a request nobody waits on is not there', async () => {
