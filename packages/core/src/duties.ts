@@ -265,6 +265,8 @@ interface Board {
   first: number
   /** A merge's holder is being heard without claiming it: since when. */
   unclaimed: number | null
+  /** Its holder has begun it: a merge is proposed there and open. */
+  begun: boolean
 }
 
 /**
@@ -278,6 +280,7 @@ export class DutyBoard {
   private readonly born: number
   private readonly heardAll: () => boolean
   private readonly hubBatches: (duty: string) => boolean
+  private readonly hubMerges: (duty: string) => boolean
 
   /**
    * `heardAll` says every machine that links here and did not say goodbye has
@@ -285,17 +288,21 @@ export class DutyBoard {
    * be standing in unheard. `hubBatches` says the hub would run a batch itself
    * once it has the commit — false where its `projects.<name>.batches` names
    * another machine, so that one is not kept waiting for a hub that gives way.
+   * `hubMerges` says the hub brings that branch together itself
+   * (`projects.<name>.sync: merge`), so no other machine is granted its merge.
    */
   constructor(
     me: MachineNamed,
     now: number,
     heardAll: () => boolean = () => false,
     hubBatches: (duty: string) => boolean = () => true,
+    hubMerges: (duty: string) => boolean = () => false,
   ) {
     this.me = me
     this.born = now
     this.heardAll = heardAll
     this.hubBatches = hubBatches
+    this.hubMerges = hubMerges
   }
 
   /**
@@ -394,6 +401,7 @@ export class DutyBoard {
       touched: now,
       first: now,
       unclaimed: null,
+      begun: false,
     }
     this.duties.set(duty, made)
     return made
@@ -433,6 +441,13 @@ export class DutyBoard {
         ranked: names,
       }
     }
+    // A hub that brings the branch together itself is the one that proposes its merge,
+    // too, but for one that is open somewhere already.
+    const hubs = isMerge(duty) && this.hubMerges(duty)
+    if (board.holder?.id === from.id) board.begun = claim.doing
+    if (hubs && board.holder !== null && board.holder.id !== this.me.id && !board.begun) {
+      board.holder = null
+    }
     if (board.holder === null) {
       // Already being done somewhere — a machine that stood in while this hub
       // was away — is the holder first, whatever the rank, and yields after.
@@ -448,10 +463,12 @@ export class DutyBoard {
         best.rank.said !== 'here' &&
         this.hubBatches(duty) &&
         now - board.first < BATCH_WAIT_MS
-      const next = doing ?? (grace || waits ? undefined : best)
+      const first = hubs ? ranked.find((one) => one.id === this.me.id) : best
+      const next = doing ?? (grace || waits ? undefined : first)
       if (next) {
         board.holder = { id: next.id, name: next.name }
         board.unclaimed = null
+        board.begun = next.doing
       }
     }
     const holder = board.holder

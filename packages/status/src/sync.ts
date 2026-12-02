@@ -63,6 +63,8 @@ export interface SyncLookOptions {
   fetchOrigin: boolean
   /** Only these sources (`origin`, a machine's name); every one where absent. */
   only?: readonly string[]
+  /** Commits offered as sources too, already in the checkout's objects: a merge Tade made of the two. */
+  also?: readonly SyncSource[]
   /** Where each task works, so a branch checked out in a worktree is said as whose. */
   tasks?: readonly { id: string; dir: string }[]
 }
@@ -75,7 +77,7 @@ export interface SyncLookOptions {
 const ancestry = new Map<string, boolean>()
 const ANCESTRY_KEPT = 2048
 
-async function isAncestor(dir: string, older: string, newer: string): Promise<boolean> {
+export async function isAncestor(dir: string, older: string, newer: string): Promise<boolean> {
   if (older === newer) return true
   const key = `${older}:${newer}`
   const known = ancestry.get(key)
@@ -137,6 +139,7 @@ export async function lookSync(opts: SyncLookOptions): Promise<SyncLooked> {
     else sources.push({ from: machine, sha })
   }
 
+  sources.push(...(opts.also ?? []))
   const shas = [head, ...sources.map((one) => one.sha)]
   const known = new Map<string, boolean>()
   for (const older of shas) {

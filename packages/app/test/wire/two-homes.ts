@@ -41,7 +41,7 @@ export interface Pair {
   /** Each other's branches and journals handed over, both ways, as the links do by themselves. */
   hand(): Promise<void>
   /** One look by one machine at its own main, and what it said. */
-  look(which: 'mac' | 'vps'): Promise<string>
+  look(which: 'mac' | 'vps', how?: { again?: boolean }): Promise<string>
   /** The merges one machine's journal says were proposed there, by their tasks. */
   proposed(which: 'mac' | 'vps'): Promise<string[]>
   events(which: 'mac' | 'vps', type: TadeEvent['type']): Promise<readonly TadeEvent[]>
@@ -152,12 +152,13 @@ export async function twoHomes(
       await macs.remotes.mirrored()?.lookAgain('app', ['vps'])
       await macs.feeds.share('vps', (name) => macs.remotes.reachFor(name))
     },
-    look: async (which) => {
+    look: async (which, how = {}) => {
       const sync = which === 'mac' ? macs.sync : vpss.sync
       const said = await sync.run('app', {
         fetchOrigin: true,
         mode: opts.sync ?? 'origin',
         asked: false,
+        ...how,
       })
       return said.said
     },

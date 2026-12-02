@@ -323,7 +323,10 @@ const NEVER: readonly (readonly [string, string])[] = [
  *
  * **Whether a checkout is kept in step (`sync`)**, which only ever moves it by
  * a fast-forward nobody's uncommitted work is in the way of (`sync.ts`), and
- * proposes a merge rather than making one: turning it on or off changes when
+ * proposes a merge rather than making one — except under `merge`, where a merge
+ * of two of the person's own machines that git finds no conflict in and the
+ * checks pass is made in Tade's own tree and fast-forwarded to, never pushed.
+ * Only the person's own words name it: turning it on or off changes when
  * Tade moves a branch, never what an agent may do or where anything is sent.
  *
  * **Two of the away view's, and only the two that hand a device nothing.**

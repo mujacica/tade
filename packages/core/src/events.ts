@@ -639,8 +639,9 @@ export const EventType = z.enum([
    * whose (`from`, the sources that had it), the commits it moved between
    * (`was`, `now`), the files that changed (`files`, the first `FILES_TOLD`,
    * and `more` past them), the agents told to read again (`told`), and
-   * whether only the ref moved because nothing had it checked out (`byRef`).
-   * The checkout's HEAD moved under its agents, so it is a record.
+   * whether only the ref moved because nothing had it checked out (`byRef`);
+   * `merged`, where it moved to a merge Tade made of two machines' branches,
+   * is the checks that passed on it. The checkout's HEAD moved under its agents, so it is a record.
    */
   'project_synced',
   /**
@@ -648,9 +649,10 @@ export const EventType = z.enum([
    * (`sync.ts`): uncommitted work in the way (`refused`, with every one of
    * its `paths`), the branch here parted from the target (`diverged`, with
    * the merge proposed as `proposal`, where the two parted as `fork` and whose
-   * repository it is, which every other machine reads back: `merges.ts`), or
-   * two sources parted from each other
-   * (`apart`); `why` in Tade's words. Written once per reason and target,
+   * repository it is, which every other machine reads back: `merges.ts` — and
+   * where Tade tried to bring the two together itself, why not as `tried`, the
+   * `files` it was about and the agents `told`), or two sources parted from
+   * each other (`apart`); `why` in Tade's words. Written once per reason and target,
    * never per look; a wait for somebody mid-commit or a checks run is never a
    * line.
    */

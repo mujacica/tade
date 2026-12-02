@@ -1,6 +1,6 @@
 import type { TadeEvent } from './events.ts'
 import type { FleetMachine } from './fleet-waits.ts'
-import { mergeSlugStem } from './sync.ts'
+import { type BringTrouble, mergeSlugStem } from './sync.ts'
 
 // Which merges of a parted branch have been proposed, on any of the person's
 // machines, and what became of each: read out of this machine's journal and
@@ -35,6 +35,8 @@ export const MERGE_READS = [
   'project_sync_held',
 ] as const
 
+const TRIED: readonly BringTrouble['kind'][] = ['conflict', 'red', 'unchecked']
+
 /** One merge somebody's Tade proposed. */
 export interface MergeKnown {
   /** The machine it was proposed on, by its name here; null for this one. */
@@ -46,8 +48,12 @@ export interface MergeKnown {
   /** What it was to bring in: a source and its head, where its line says. */
   source: string | null
   target: string | null
+  /** Why Tade had not brought the two together itself, where it had tried; null where it had not. */
+  tried: BringTrouble['kind'] | null
   /** The files that conflict, or that the red tests named, where it was proposed for those. */
   files: readonly string[]
+  /** Its own branch, where its journal says: what a finished one is brought in from. */
+  ref: string | null
   /** Waiting, parked or working somewhere; finished; or removed without finishing. */
   state: 'open' | 'finished' | 'removed'
 }
@@ -98,6 +104,8 @@ function proposedIn(
         fork: text(detail.fork),
         source: text(detail.source),
         target: detail.target,
+        tried: TRIED.find((one) => one === detail.tried) ?? null,
+        ref: found.get(proposal)?.ref ?? null,
         files: Array.isArray(detail.files)
           ? detail.files.filter((one): one is string => typeof one === 'string')
           : [],
@@ -113,7 +121,9 @@ function proposedIn(
         fork: null,
         source: null,
         target: null,
+        tried: null,
         files: [],
+        ref: text(line.detail.branch),
         state: 'open',
       })
     }

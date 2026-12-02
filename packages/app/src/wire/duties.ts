@@ -23,6 +23,7 @@ import {
   type Rank,
   RENEW_MS,
   standsIn,
+  syncFor,
   WATCHES_HERE,
   type Watched,
   type WatchWhere,
@@ -177,6 +178,7 @@ export class FleetDuties {
       this.wire.now(),
       () => this.heardAll(),
       (duty) => this.hubBatches(duty),
+      (duty) => this.hubMerges(duty),
     )
     return this.board
   }
@@ -279,8 +281,9 @@ export class FleetDuties {
   }
 
   /**
-   * Whose proposing the merge of one branch is — null where this machine is
-   * the only one that could. **Every machine but one is told no, never left to itself**:
+   * Whose proposing the merge of one branch is, or bringing it together where
+   * the project does (`sync: merge`) — null where this machine is the only one
+   * that could. **Every machine but one is told no, never left to itself**:
    * until the repository has been read, while the hub has not answered or
    * cannot be asked, and where nobody is the hub, in which case it is the
    * machine that was linked to, and never the one that linked.
@@ -317,6 +320,17 @@ export class FleetDuties {
   /** The repository a project is, as last read: what a merge is written down under. */
   repositoryNamed(project: string): string | null {
     return this.named.get(project)?.repository ?? null
+  }
+
+  /**
+   * Where one branch is brought together (`sync: merge`): the hub's name where
+   * another machine is it, or null for here — this machine is linked to by the
+   * others and links to nobody. Several linked and none named: neither.
+   */
+  bringsOn(): { here: boolean; on: string | null } {
+    const hub = this.hubName()
+    if (hub !== null) return { here: false, on: hub }
+    return { here: Object.keys(this.wire.opts.config.remotes).length === 0, on: null }
   }
 
   /**
@@ -594,7 +608,7 @@ export class FleetDuties {
       return `${this.hubName() ?? 'the hub'} runs the full checks wherever it has the commit, so this machine runs them only if it has not got it within ${BATCH_WAIT_MS / 60_000} minutes — or at once with projects.<name>.batches: here`
     }
     if (holder === null && isMerge(held.claim.duty) && this.hubName() !== null) {
-      return `${this.hubName()} has not given it to anybody yet: it grants it once it has heard from every machine that may be doing it`
+      return `${this.hubName()} has not given it to anybody yet: it grants it once it has heard from every machine that may be doing it, and keeps it where it brings the branch together itself`
     }
     if (holder === null) {
       return `nobody has it yet: ${this.hubName() ?? 'this machine'} grants it once it has heard from every machine that may be doing it`
@@ -646,6 +660,16 @@ export class FleetDuties {
       if (watchesSaid(projects[project]?.batches, WATCHES_HERE) === 'elsewhere') return false
     }
     return true
+  }
+
+  /** Whether this machine, as the hub, brings a branch of that repository together itself. */
+  private hubMerges(duty: string): boolean {
+    const repository = duty.split(' ')[1]
+    const projects = this.wire.opts.config.projects
+    for (const [project, named] of this.named) {
+      if (named.repository === repository && syncFor(projects, project) === 'merge') return true
+    }
+    return false
   }
 
   private rankOf(project: string): Rank {
