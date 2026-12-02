@@ -312,7 +312,6 @@ export class App {
       openFile: (path, line) => this.files.openFile(path, line),
       openFind: (id, query, index) => this.lanes.openFind(id, query, index),
       clicked: (target) => this.mouse.clicked(target),
-      decide: (allow) => this.agents.decide(allow),
       stopAgent: (task) => this.agents.stopAgent(task),
       openChanges: (task) => this.files.openChanges(task),
       openSettings: (category) => this.settings.open(category),
@@ -438,7 +437,8 @@ export class App {
       // The away view first, because its question has a sixty-second deadline
       // on it — opened on the device asking, never answering it unseen; with
       // nothing asking it hands the keys straight to the agents.
-      decide: (allow) => void this.away.keyed(allow),
+      decide: (allow, unseen) => void this.away.keyed(allow, unseen),
+      offered: () => this.mouse.offered(),
       openSearch: () => this.search.open(),
       run: (action) => void this.router.run(action),
       interrupt: () => void (this.remotes.interrupt() || this.orchestrator.interrupt()),

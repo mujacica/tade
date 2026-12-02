@@ -26,7 +26,7 @@ function searched(query: string, meant?: readonly SearchEntry[]): SearchEntry[] 
     {
       id: 'approve:checkout/stripe-v15',
       kind: 'approval',
-      label: 'Allow once: npm i stripe@15',
+      label: 'Allow or deny: npm i stripe@15',
       detail: 'stripe-v15',
       mark: '▲',
       tone: 'waiting',

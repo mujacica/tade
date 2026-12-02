@@ -217,6 +217,33 @@ describe('the window, starting and ending agents', () => {
     await until('approved', () => terminal.written.includes('approved: rm -rf dist'))
   })
 
+  it('answers the allow key only while its card is drawn, says why otherwise, and still denies', async () => {
+    const decided = waitingAgent()
+    // Too narrow for a card: the side leaves the agent under thirty-four columns.
+    terminal.columns = 50
+    terminal.rows = 40
+    await start()
+    const shown = () => screenOf(terminal.written).join('\n')
+    await until('the agent waiting', () => shown().includes('! refunds'))
+    expect(shown()).not.toContain('Allow once')
+    terminal.press('a')
+    await until('why', () => terminal.written.includes('Not allowed'))
+    expect(decided).toEqual([])
+    terminal.press('d')
+    await until('denied', () => decided.length > 0)
+    expect(decided).toEqual([{ allow: false, reason: 'denied from the window' }])
+  })
+
+  it('allows with the key once its pane is wide enough to draw the card', async () => {
+    const decided = waitingAgent()
+    terminal.columns = 120
+    await start()
+    await until('the card', () => screenOf(terminal.written).join('\n').includes('Allow once'))
+    terminal.press('a')
+    await until('allowed', () => decided.length > 0)
+    expect(decided).toEqual([{ allow: true }])
+  })
+
   it('opens how hard an agent thinks from the button beside its model', async () => {
     terminal.columns = 160
     await start()
@@ -278,6 +305,32 @@ describe('the window, starting and ending agents', () => {
     await until('the question', () => terminal.written.includes('Remove ledger?'))
     expect(await client.events({ types: ['task_removed'] })).toEqual([])
   })
+
+  /** An agent waiting on an approval, and what was decided about it. */
+  function waitingAgent(): unknown[] {
+    const pending: PendingApproval[] = [
+      {
+        run: 'run-1' as PendingApproval['run'],
+        task: 'app/refunds' as TaskId,
+        requestId: 'req-1',
+        tool: 'bash',
+        summary: 'rm -rf dist',
+        tier: 'hard',
+        rule: 'ask before deleting',
+        reason: 'it deletes',
+        at: 1,
+      },
+    ]
+    client.pendingApprovals = ((task?: string) =>
+      pending.filter(
+        (one) => task === undefined || one.task === task,
+      )) as typeof client.pendingApprovals
+    const decided: unknown[] = []
+    client.decideApproval = (async (_run, _request, decision) => {
+      decided.push(decision)
+    }) as typeof client.decideApproval
+    return decided
+  }
 })
 
 describe('closing the last agent in a project', () => {

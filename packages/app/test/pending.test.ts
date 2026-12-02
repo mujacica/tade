@@ -5,10 +5,12 @@ import {
   type AppState,
   initialState,
   keyAction,
+  notSeen,
   type TaskSnapshot,
+  viewActions,
   withTasks,
 } from '../src/model.ts'
-import { answering, stillAnswered, unanswered } from '../src/pending.ts'
+import { answering, offeredBy, stillAnswered, unanswered } from '../src/pending.ts'
 import { COLOUR, PLAIN } from '../src/skin.ts'
 import { Row } from '../src/ui.ts'
 
@@ -109,5 +111,34 @@ describe('a control whose action has not answered', () => {
 
   it('holds down only itself', () => {
     expect(button({ busy: { kind: 'action', name: 'deny' } })).toBe(button({}))
+  })
+})
+
+describe('the key that allows, and the card the last frame drew', () => {
+  const drawn = offeredBy(waiting())
+
+  it('allows the request whose card was drawn', () => {
+    expect(notSeen(waiting(), drawn)).toBeNull()
+  })
+
+  it('says why where no card was drawn, or another agent’s or request’s was', () => {
+    const others = [null, { task: 'app/search', request: 'run-1:req-1' }]
+    for (const other of [...others, { task: TASK, request: 'run-1:req-0' }]) {
+      expect(notSeen(waiting(), other)).toContain('not shown here')
+    }
+  })
+
+  it('names the ACTIONS tab where that is what covers it', () => {
+    expect(notSeen(viewActions(waiting(), TASK), null)).toContain('ACTIONS tab')
+  })
+
+  it('refuses an agent waiting on something this look did not bring', () => {
+    const [one] = look('run-1:req-1')
+    const blind = { ...waiting(), ...withTasks(waiting(), [{ ...one, approval: null } as never]) }
+    expect(notSeen(blind, null)).toContain('Not allowed')
+  })
+
+  it('lets a second press through, to be told it was answered', () => {
+    expect(notSeen(answering(waiting(), TASK), null)).toBeNull()
   })
 })

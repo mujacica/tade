@@ -39,6 +39,7 @@ import { fileSelection } from '../panels/file/state.ts'
 import type { MenuSubject } from '../panels/menu/state.ts'
 import type { PanelOutcome } from '../panels/outcome.ts'
 import { type PanelInputs, panelClick, panelDismiss } from '../panels.ts'
+import type { Offered } from '../pending.ts'
 import { Painted, type PointerEvent } from '../pointer.ts'
 import { noteRecent } from '../projects.ts'
 import type { Reach } from '../scroll.ts'
@@ -216,6 +217,11 @@ export class Mouse {
    */
   reach(area: ScrollArea): Reach {
     return this.painted?.reach(area) ?? { total: 0, shown: 0 }
+  }
+
+  /** The request whose card the last frame drew with an Allow button (`Painted.offered`). */
+  offered(): Offered | null {
+    return this.painted?.offered() ?? null
   }
 
   /** What is lit in the window, as the last frame drew it: what Cmd+C copies (`Painted.litText`). */

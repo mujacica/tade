@@ -750,7 +750,7 @@ const BELOW_A_NAMED_DOCUMENT: ReadonlySet<SearchKind> = new Set([
  * The documents above what only spoke of them, where one's own name holds what
  * was typed, whole. The agent that wrote `MARKET.md` says so in what it is
  * doing, so typing that name found the agent first, and enter on it went there
- * — or, for a row in WAITING ON YOU, answered somebody's approval. Anything
+ * — or, for a row in WAITING ON YOU, to somebody's approval card. Anything
  * above that matched by a run of letters in its own name stays above.
  */
 function documentsNamedFirst(out: SearchEntry[]): SearchEntry[] {

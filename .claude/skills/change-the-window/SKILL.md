@@ -156,7 +156,9 @@ regions in a cycle now.
   every such surface with escapes in it; a new one gets a case there. What it takes out is marked
   `␛` (`TAKEN_OUT`), never dropped in silence, and text somebody is about to say yes to — an
   approval's command — is read `'whole'`: every character kept, wrapped and never cut without
-  saying how much (`view/approval.ts`).
+  saying how much (`view/approval.ts`). It is allowed only from a card: a row in Search opens the
+  card (`Search.openCard`), and the allow key answers only the request whose card the last frame
+  drew with its button (`notSeen`, `Painted.offered`), and otherwise says why. Deny is never refused.
 - **Tail, don't clip.** A pi-tui stack allocates height and then cuts children off *at the bottom*,
   which would show the top of an agent's screen and hide its newest output. The window composes its
   own rows and keeps the last N itself. Do the same for anything that grows.
@@ -1325,7 +1327,7 @@ the window's.
   wrote under Tade's own home is in neither, so "open the research you just wrote" had no answer at
   all. An absolute or `~/` path in the box (`looksLikePath`, `pathTyped`) is therefore its own group,
   **above every other**, and that position is the point: pressing enter on a pasted path must never
-  approve somebody's tool call. Nothing is indexed, nothing is grepped for it, and **nothing is read
+  land on somebody's tool call. Nothing is indexed, nothing is grepped for it, and **nothing is read
   until the row is chosen** — a `stat` says whether it is a file, a folder, gone or unreadable, which
   is what the row needs and all of it, because a path pasted in is as likely to be a key as a
   document. Chosen, it goes through the same `open` id the FILES rows carry, into the same viewer,
@@ -1350,7 +1352,7 @@ the window's.
 - **A document whose own name holds what was typed, whole, goes above what only spoke of it or
   spelled it** (`documentsNamedFirst`), under a typed path and over WAITING ON YOU, MIGHT MEAN,
   AGENTS and PLANS: the agent that wrote it says its name in what it is doing, and enter took you
-  there — or answered an approval. So the list is drawn in the order it came, never `GROUPS` again.
+  there — or to an approval's card. So the list is drawn in the order it came, never `GROUPS` again.
 - **A result row that does not fit drops its right-hand group whole** (`Row.build`), so what the row
   says at its right edge is only said while the rest of it is short enough. The folder a path is in is
   sixty characters under Tade's home, and drawn in full it took `not there` off the edge — a row

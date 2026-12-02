@@ -37,6 +37,7 @@ import {
   laneThere,
   laneWithKeyboard,
   leaveLine,
+  notSeen,
   openLine,
   panelMoved,
   scrollBy,
@@ -49,6 +50,7 @@ import {
 import type { PanelOutcome } from '../panels/outcome.ts'
 import { type PanelInputs, panelKey } from '../panels.ts'
 import { pasteGoes } from '../pasting.ts'
+import type { Offered } from '../pending.ts'
 import { hovered, type Reach, scrollable } from '../scroll.ts'
 import type { Skin } from '../skin.ts'
 import type { Subject, Wiring } from './context.ts'
@@ -108,8 +110,13 @@ export interface KeyboardDeps {
   /** Push-to-talk, held or toggled. */
   talkStart(): void
   talkStop(): void
-  /** Answering the agent in front, allowed or not — or opening the away panel on a device asking. */
-  decide(allow: boolean): void
+  /**
+   * Answering the agent in front, allowed or not — or opening the away panel on
+   * a device asking. `unseen` is why the agent may not be allowed (`notSeen`).
+   */
+  decide(allow: boolean, unseen: string | null): void
+  /** The request whose card the last frame drew with an Allow button. */
+  offered(): Offered | null
   /** ctrl+k: the box that finds anything. */
   openSearch(): void
   /** A named action, as a button would run it. */
@@ -375,7 +382,8 @@ export class Keyboard implements Subject {
     const deps = this.deps
     return {
       run: (name) => deps.run(name),
-      decide: (allow) => deps.decide(allow),
+      decide: (allow) =>
+        deps.decide(allow, allow ? notSeen(this.wire.state, deps.offered()) : null),
       interrupt: () => deps.interrupt(),
       openSearch: (or) => (or === undefined ? deps.openSearch() : this.searchOr(or)),
       talkStart: () => deps.talkStart(),

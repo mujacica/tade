@@ -1,7 +1,8 @@
 import { accessSync, chmodSync, constants, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ConfigSchema, documentsDir } from '@tade/core'
+import { ConfigSchema, documentsDir, type TaskId } from '@tade/core'
 import { ExtensionHost, type MeantRequest } from '@tade/extensions-core'
+import type { PendingApproval } from '@tade/workbench/workers'
 import { describe, expect, it } from 'vitest'
 import { stringify } from 'yaml'
 import { asPaste } from '../../src/input.ts'
@@ -22,7 +23,7 @@ describe('the window, finding things', () => {
   let repo: Repo
   let home: string
   let client: Wired['client']
-  const { start } = windowUnderTest((wired) => {
+  const { start, click, find } = windowUnderTest((wired) => {
     terminal = wired.terminal
     repo = wired.repo
     home = wired.home
@@ -47,6 +48,32 @@ describe('the window, finding things', () => {
     terminal.press('\r')
     await until('the viewer', () => terminal.written.includes('Open in editor'))
     await until('what the file says', () => terminal.written.includes('fixture'))
+  })
+
+  it('opens an agent’s card from its row, and allows only at the card', async () => {
+    const decided = waitingAgent()
+    terminal.columns = 120
+    await start()
+    const shown = () => screenOf(terminal.written).slice(0, terminal.rows).join('\n')
+    await until('its card', () => shown().includes('Allow once'))
+    // Its ACTIONS tab over the card, which is where the row has to bring it back from.
+    const tab = find('actions')
+    click(tab.col, tab.row)
+    await until('the card covered', () => !shown().includes('Allow once'))
+    terminal.press('a')
+    await until('why not', () => terminal.written.includes('the ACTIONS tab covers'))
+    expect(decided).toEqual([])
+
+    terminal.press('\x0b')
+    await until('search', () => shown().includes('Search'))
+    for (const char of 'rm -rf') terminal.press(char)
+    await until('its row', () => shown().includes('Allow or deny: rm -rf dist'))
+    terminal.press('\r')
+    await until('the card in front', () => shown().includes('Allow once'))
+    expect(decided).toEqual([])
+    terminal.press('a')
+    await until('allowed at the card', () => decided.length > 0)
+    expect(decided).toEqual([{ allow: true }])
   })
 
   it('finds a document by its file name past any folder of frames, and enter opens the document', async () => {
@@ -203,6 +230,32 @@ describe('the window, finding things', () => {
     await until('the line inside the file', () => terminal.written.includes('ledger.ts:1'))
     expect(/IN FILES \((\d+)\)/.exec(screen())?.[1]).toBe('1')
   })
+
+  /** An agent waiting on an approval, and what was decided about it. */
+  function waitingAgent(): unknown[] {
+    const pending: PendingApproval[] = [
+      {
+        run: 'run-1' as PendingApproval['run'],
+        task: 'app/refunds' as TaskId,
+        requestId: 'req-1',
+        tool: 'bash',
+        summary: 'rm -rf dist',
+        tier: 'hard',
+        rule: 'ask before deleting',
+        reason: 'it deletes',
+        at: 1,
+      },
+    ]
+    client.pendingApprovals = ((task?: string) =>
+      pending.filter(
+        (one) => task === undefined || one.task === task,
+      )) as typeof client.pendingApprovals
+    const decided: unknown[] = []
+    client.decideApproval = (async (_run, _request, decision) => {
+      decided.push(decision)
+    }) as typeof client.decideApproval
+    return decided
+  }
 })
 
 describe('the window, asking what is happening', () => {
