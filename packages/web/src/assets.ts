@@ -158,7 +158,9 @@ export function etagOf(bytes: Buffer): string {
  * not there.
  */
 export function assetFor(path: string, assets: ReadonlyMap<string, Asset>): Asset | null {
-  if (routeFor('GET', path)?.route.document === true) return assets.get('index.html') ?? null
+  const route = routeFor('GET', path)?.route
+  if (route?.document === true) return assets.get('index.html') ?? null
+  if (route?.page !== undefined) return assets.get(route.page) ?? null
   if (!path.startsWith('/assets/')) return null
   const name = path.slice('/assets/'.length)
   // **The worker is in the map and is not a file.** It is read with everything

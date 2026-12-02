@@ -185,6 +185,9 @@ export const CUT_ALLOWED: readonly Cut[] = [
   // A call's line of over 240 characters while its row is closed, with `more`
   // beside it; opening the row opens the line whole (`foldIn`, conversation.js).
   { selector: '.ui-call-words.is-folded', how: 'clamp', mark: '.ui-call-more' },
+  // The Desk's: what an agent was asked, over 420 characters, with `Show all`
+  // under it that opens every character in place (`foldable`, next/make.js).
+  { selector: '.fold-text.is-folded', how: 'clamp', mark: 'button.more' },
 ]
 
 /**

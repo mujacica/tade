@@ -351,12 +351,22 @@ const ALLOWED: Record<string, number> = {
   // `forget()`'s, which cannot know that what they failed to delete is gone.
   'packages/web/src/assets/install.js': 5,
   'packages/web/src/assets/mode.js': 2,
+  // `asker`: a machine that cannot be reached is the answer `status: 0`, and a
+  // body that is not JSON is no body; `sentence` says both. `toldIn`: a closing
+  // message with no words is drawn as the sentence for it.
+  'packages/web/src/assets/next/ask.js': 3,
+  // The number on the app's icon, where a browser refuses it: the list says it too.
+  'packages/web/src/assets/next/boot.js': 2,
+  // A browser that keeps nothing (a private window) follows the system's colours.
+  'packages/web/src/assets/next/theme.js': 2,
   'packages/web/src/assets/offline.js': 3,
   // Two of these are still the finding on tade/away-push-notifications:
   // `pushState` and the `registered()` it reads both turn a browser that would
   // not answer into `off`, which is not knowing drawn as an answer.
   'packages/web/src/assets/push.js': 6,
-  'packages/web/src/assets/sw.js': 1,
+  // The second is the Desk's page with the machine away: the shell is drawn,
+  // and it is what says the machine could not be reached.
+  'packages/web/src/assets/sw.js': 2,
   'packages/web/src/assets/switch.js': 1,
   // `held`: a line that is not JSON is skipped, as a journal's bad line is —
   // a ticket lost to it is refused like a run-out one, and a new link mints another.

@@ -8,6 +8,7 @@ import {
   keepingOf,
   MANIFEST_FILE,
   OFF_VERSION,
+  ofTheDesk,
   ofTheFullView,
   preludeOf,
   servedWorker,
@@ -212,7 +213,27 @@ describe('the real folder', () => {
     for (const name of full) expect(files).not.toContain(`/assets/${name}`)
     expect(files).toContain('/assets/mode.js')
     expect(files).toContain('/assets/switch.js')
-    expect(files.length).toBe(assets.size - 1 - full.length)
+    // The Desk's own files too (`/next`): a page of its own, which the overview
+    // never loads and a phone that never opens it never pays for.
+    const desk = [...assets.keys()].filter(ofTheDesk)
+    expect(desk).toEqual(expect.arrayContaining(['next/index.html', 'next/boot.js']))
+    for (const name of desk) expect(files).not.toContain(`/assets/${name}`)
+    expect(files.length).toBe(assets.size - 1 - full.length - desk.length)
+  })
+
+  it('keeps the Desk light enough for a phone’s data too', async () => {
+    const assets = await readAssets()
+    let wire = 0
+    let type = 0
+    for (const [name, one] of assets) {
+      if (!ofTheDesk(name)) continue
+      if (name.endsWith('.woff2')) type += one.bytes.length
+      else wire += brotliCompressSync(one.bytes).length
+    }
+    // Its own scripts and sheets, on the wire: about 24 KB at first. And its
+    // type, which a phone fetches once: two weights' worth of two families.
+    expect(wire).toBeLessThan(40 * 1024)
+    expect(type).toBeLessThan(110 * 1024)
   })
 
   it('moves when the protocol the page speaks does', async () => {
@@ -245,7 +266,7 @@ describe('the real folder', () => {
     let raw = 0
     // What the shell keeps: the full view's own files are not it (`ofTheFullView`).
     for (const [name, one] of assets) {
-      if (ofTheFullView(name)) continue
+      if (ofTheFullView(name) || ofTheDesk(name)) continue
       raw += one.bytes.length
       wire +=
         encodingFor('br', one) === null
@@ -419,7 +440,9 @@ describe('the real folder', () => {
     // reasons, in `overview.js`, `overview-figures.js` and `overview.css`)
     // took it from 434.75 at 59999c31 to 453.54, and 454.17 at cc153a04. 462
     // since each project's agents were grouped by state with presses on every
-    // row (6 KB as it sits) took it from 454.70 at f2ed8580 to 460.92.
-    expect(raw).toBeLessThan(462 * 1024)
+    // row (6 KB as it sits) took it from 454.70 at f2ed8580 to 460.92. 464
+    // since the installed page has a way to the Desk and the worker leaves it
+    // its document (0.8 KB as it sits) took it from 461.88 at 6135f3cc to 462.68.
+    expect(raw).toBeLessThan(464 * 1024)
   })
 })

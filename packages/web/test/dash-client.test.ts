@@ -47,7 +47,11 @@ describe('an absence, in a word', () => {
 
 describe('the icons', () => {
   const html = readFileSync(join(DIR, 'index.html'), 'utf8')
-  const drawn = new Set([...html.matchAll(/<symbol id="i-([\w-]+)"/g)].map((one) => one[1]))
+  const spriteOf = (text: string) =>
+    new Set([...text.matchAll(/<symbol id="i-([\w-]+)"/g)].map((one) => one[1]))
+  const drawn = spriteOf(html)
+  // The Desk is a document of its own, with a sprite of its own.
+  const desk = spriteOf(readFileSync(join(DIR, 'next/index.html'), 'utf8'))
 
   it('are every one drawn in the shell’s sprite, and none drawn that is not named', () => {
     expect([...drawn].sort()).toEqual([...ICONS].sort())
@@ -58,8 +62,9 @@ describe('the icons', () => {
     // test that does not look for it would see one.
     for (const name of scripts(DIR)) {
       const text = readFileSync(join(DIR, name), 'utf8')
+      const sprite = name.startsWith('next/') ? desk : drawn
       for (const found of text.matchAll(/\bicon\('([\w-]+)'/g)) {
-        expect(drawn.has(found[1] ?? ''), `${name} asks for ${found[1]}`).toBe(true)
+        expect(sprite.has(found[1] ?? ''), `${name} asks for ${found[1]}`).toBe(true)
       }
     }
   })

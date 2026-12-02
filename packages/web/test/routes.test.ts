@@ -462,6 +462,7 @@ describe('matching a path to a route', () => {
   it('finds the route for a method and a path', () => {
     expect(routeFor('GET', '/')?.route.name).toBe('shell')
     expect(routeFor('GET', '/pair')?.route.name).toBe('pair page')
+    expect(routeFor('GET', '/next')?.route.name).toBe('desk')
     expect(routeFor('POST', '/api/pair')?.route.name).toBe('pair')
     expect(routeFor('GET', '/api/snapshot')?.route.name).toBe('snapshot')
   })

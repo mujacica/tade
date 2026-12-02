@@ -114,6 +114,19 @@ describe('what an unauthenticated request can get', () => {
     expect(answer.text).toContain('boot.js')
   })
 
+  it('is the Desk’s document, which is public and has nothing of the work in it', async () => {
+    const one = await start()
+    const answer = await ask(one, '/next?p=tade', { headers: { 'sec-fetch-site': 'none' } })
+    expect(answer.status).toBe(200)
+    expect(answer.text).toContain('/assets/next/boot.js')
+    // The same headers as the shell: nothing from outside, and no inline script.
+    expect(answer.headers['content-security-policy']).toBe(
+      (await ask(one, '/')).headers['content-security-policy'],
+    )
+    for (const leak of ['tade/', 'checkout', 'blocked', '$', 'usd'])
+      expect(answer.text.toLowerCase(), leak).not.toContain(leak)
+  })
+
   it('is the assets, and no data is in them either', async () => {
     const one = await start()
     for (const path of ['/assets/boot.js', '/assets/away.css', '/assets/frame.css']) {

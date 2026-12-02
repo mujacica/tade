@@ -1,0 +1,471 @@
+/* The Desk's frame: the sidebar, the list and the pane, and how each screen
+   puts them. One set of rules from a phone's 390 px to 1920. */
+body {
+  display: grid;
+  grid-template-columns: 224px 384px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  height: 100dvh;
+  overflow: hidden;
+  padding-left: var(--sal);
+  padding-right: var(--sar);
+}
+body:has(> .wait),
+body:has(> .outside) {
+  display: block;
+  overflow: auto;
+}
+.tabs {
+  display: none;
+}
+
+.side {
+  background: var(--side);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: calc(14px + var(--sat)) 10px calc(10px + var(--sab));
+  min-height: 0;
+  overflow: auto;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 2px 10px 0;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+.brand i {
+  width: 18px;
+  height: 18px;
+  background:
+    linear-gradient(var(--amber) 0 0) 100% 0 / 50% 50% no-repeat,
+    linear-gradient(var(--amber) 0 0) 0 100% / 50% 50% no-repeat;
+}
+.nav {
+  display: grid;
+  gap: 1px;
+  flex: none;
+}
+.nav > div {
+  display: grid;
+  gap: 1px;
+}
+.nav a,
+.nav button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding: 4px 10px;
+  border-radius: var(--r);
+  width: 100%;
+}
+.nav a:hover,
+.nav button:hover {
+  background: var(--hover);
+}
+.nav .on {
+  background: var(--sel);
+  font-weight: 600;
+}
+.nav .n {
+  margin-left: auto;
+  color: var(--dim);
+  font-weight: 400;
+  font-size: 13px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.nav .n:empty {
+  display: none;
+}
+.nav .hot .n,
+.tabs .hot .n {
+  background: var(--amber);
+  color: #171716;
+  font-weight: 600;
+  border-radius: 9px;
+  padding: 0 7px;
+  font-size: 13px;
+  line-height: 18px;
+}
+.nav kbd {
+  margin-left: auto;
+}
+.cap {
+  font-size: 12px;
+  color: var(--dim);
+  padding: 0 10px 5px;
+}
+.foot {
+  margin-top: auto;
+  padding: 10px;
+  color: var(--dim);
+  font-size: 13px;
+  display: grid;
+  gap: 8px;
+  flex: none;
+}
+.foot-press {
+  color: var(--dim);
+  min-height: 24px;
+}
+.foot-press:hover {
+  color: var(--ink);
+}
+.limits {
+  display: grid;
+  gap: 8px;
+  color: var(--dim);
+  font-size: 13px;
+}
+.lim p {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.lim b {
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.lim .bar {
+  height: 3px;
+  background: var(--line2);
+  border-radius: 2px;
+  overflow: hidden;
+  margin-top: 3px;
+}
+.lim .bar i {
+  display: block;
+  height: 100%;
+  background: var(--ink);
+}
+.lim.is-tight .bar i {
+  background: var(--del);
+}
+.lim.is-tight b {
+  color: var(--del);
+}
+.limits-foot {
+  display: none;
+}
+
+.list {
+  border-right: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.lh {
+  min-height: calc(56px + var(--sat));
+  padding: var(--sat) 18px 0;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.lh h1 {
+  font-size: 18px;
+  font-weight: 650;
+  margin-right: auto;
+}
+.find-press {
+  color: var(--dim);
+  font-size: 13px;
+}
+.tools {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 18px 8px;
+}
+.pick-press {
+  min-width: 0;
+  flex: 0 1 auto;
+  border-color: var(--line);
+  padding: 4px 10px;
+  font-size: 13px;
+  min-height: 32px;
+  white-space: normal;
+  line-height: 1.3;
+}
+.pick-press .btn-words {
+  min-width: 0;
+}
+.pick-press.is-on {
+  border-color: var(--ink);
+  font-weight: 600;
+}
+.tools .by {
+  margin-left: auto;
+  font-size: 13px;
+  min-height: 32px;
+  padding: 0 10px;
+  border-color: var(--line);
+  flex: none;
+}
+.by[aria-pressed="true"] {
+  background: var(--sel);
+  border-color: var(--ink);
+}
+.clear {
+  flex: none;
+  min-height: 32px;
+}
+.outside-need {
+  padding: 0 18px 6px;
+}
+.bars {
+  flex: none;
+}
+.note {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 18px;
+  background: var(--mark);
+  font-size: 14px;
+}
+.note p {
+  flex: 1;
+  min-width: 0;
+}
+.rows {
+  overflow: auto;
+  flex: 1;
+  min-height: 0;
+  padding-bottom: 12px;
+  overscroll-behavior: contain;
+}
+.rows:focus-visible {
+  outline: 0;
+}
+.grp-fold {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 12px 18px 5px 14px;
+  font-size: 12px;
+  color: var(--dim);
+}
+.grp-fold:hover {
+  color: var(--ink);
+}
+.grp-fold .ic {
+  width: 12px;
+  height: 12px;
+}
+.is-closed .grp-fold .ic {
+  transform: rotate(-90deg);
+}
+.is-project > .grp .grp-word {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 650;
+}
+.grp-n {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+.grp-rest {
+  margin: 2px 18px 4px 40px;
+}
+.row {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  padding: 9px 18px 9px 15px;
+  border-left: 3px solid transparent;
+  align-items: baseline;
+}
+.row .mk {
+  align-self: start;
+  margin-top: 6px;
+}
+.row:hover {
+  background: var(--hover);
+}
+.row.on {
+  background: var(--sel);
+  border-left-color: var(--amber);
+}
+.row-1 b {
+  font-weight: 600;
+  margin-right: 8px;
+}
+.row .pj {
+  display: inline-block;
+  color: var(--dim);
+  font-size: 13px;
+}
+.row .t {
+  color: var(--dim);
+  font-size: 13px;
+  white-space: nowrap;
+  padding-left: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.row .s {
+  grid-column: 2 / 4;
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+.row.is-need .s {
+  color: var(--ink);
+}
+body.held .rows,
+body.held .pane .scroll {
+  opacity: 0.6;
+}
+
+@media (min-width: 1700px) {
+  body {
+    grid-template-columns: 240px 420px minmax(0, 1fr);
+  }
+}
+/* No room for a sidebar: the list and the pane, and the screens along the bottom. */
+@media (max-width: 1100px) {
+  body {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .side {
+    display: none;
+  }
+  .tabs {
+    display: flex;
+    grid-column: 1 / -1;
+    border-top: 1px solid var(--line);
+    background: var(--side);
+    margin: 0 calc(0px - var(--sar)) 0 calc(0px - var(--sal));
+    padding: 0 var(--sar) var(--sab) var(--sal);
+  }
+  .tabs a,
+  .tabs button {
+    flex: 1;
+    min-height: 52px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    font-size: 12px;
+    color: var(--dim);
+    position: relative;
+  }
+  .tabs .on {
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .tabs .n {
+    position: absolute;
+    top: 4px;
+    left: calc(50% + 8px);
+    font-size: 11px;
+    line-height: 16px;
+    min-width: 16px;
+    text-align: center;
+    padding: 0 4px;
+  }
+  .tabs .n:empty {
+    display: none;
+  }
+  .tabs .hot .n {
+    font-size: 11px;
+    line-height: 16px;
+    padding: 0 4px;
+    border-radius: 8px;
+  }
+  .find-press {
+    display: none;
+  }
+  .limits-foot {
+    display: grid;
+    padding: 18px;
+    margin-top: 12px;
+    border-top: 1px solid var(--line);
+  }
+}
+/* The large foldable sideways: the two panes meet at the fold. */
+@media (min-width: 900px) and (max-width: 1000px) and (max-height: 720px) {
+  body {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+/* One column: the list, and what you open over it. */
+@media (max-width: 720px) {
+  body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .list {
+    border-right: 0;
+  }
+  body:not(.pushed) .pane {
+    display: none;
+  }
+  body.pushed .list,
+  body.pushed .tabs {
+    display: none;
+  }
+  .lh,
+  .tools,
+  .note {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .row {
+    padding: 10px 16px 10px 13px;
+  }
+  .grp-fold {
+    padding-left: 12px;
+    padding-right: 16px;
+  }
+}
+@media (max-height: 520px) {
+  .tabs a,
+  .tabs button {
+    min-height: 44px;
+    flex-direction: row;
+    gap: 8px;
+  }
+  .tabs .n {
+    position: static;
+  }
+  .lh {
+    min-height: calc(46px + var(--sat));
+  }
+}
+@media (pointer: coarse) {
+  .pick-press,
+  .tools .by,
+  .clear {
+    min-height: 44px;
+  }
+  .clear {
+    min-width: 44px;
+    justify-content: center;
+  }
+  .grp-fold {
+    min-height: 44px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+  .nav a,
+  .nav button,
+  .foot-press {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+  }
+}
+/* The keys are up: the page is the room above them (`room.js`). */
+.keyboard-up body {
+  height: var(--room);
+}
+.keyboard-up .tabs {
+  display: none;
+}

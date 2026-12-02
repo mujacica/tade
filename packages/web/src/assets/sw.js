@@ -60,6 +60,12 @@ self.addEventListener('fetch', (event) => {
   // The full view is a document of its own, made with the window's drawing and
   // its import map (`/draw/`): the machine's to answer, never the shell.
   if (asked.mode === 'navigate' && url.pathname.startsWith('/draw/')) return
+  // The Desk is a document of its own too, never kept: the machine's, and the
+  // shell where the machine cannot be reached, which says so and asks again.
+  if (asked.mode === 'navigate' && url.pathname === '/next') {
+    event.respondWith(fetch(asked).catch(() => fromShell('/', asked)))
+    return
+  }
   // A navigation is the shell, whatever path it was for, as the machine serves it.
   const wanted = asked.mode === 'navigate' ? '/' : url.pathname
   if (!SHELL.files.includes(wanted)) return

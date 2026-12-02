@@ -88,6 +88,22 @@ const sorted = [...packages.values()].sort((a, b) => a.name.localeCompare(b.name
 const counts = new Map<string, number>()
 for (const one of sorted) counts.set(one.license, (counts.get(one.license) ?? 0) + 1)
 
+/** The typefaces in `packages/web/src/assets/next/fonts`, each with its licence in `scripts/licences`. */
+const TYPE = [
+  {
+    name: 'Schibsted Grotesk',
+    home: 'https://github.com/schibsted/schibsted-grotesk',
+    use: 'words',
+    file: 'schibsted-grotesk.txt',
+  },
+  {
+    name: 'IBM Plex Mono',
+    home: 'https://github.com/IBM/plex',
+    use: 'commands and code',
+    file: 'ibm-plex-mono.txt',
+  },
+]
+
 const lines: string[] = [
   '# Third-party notices',
   '',
@@ -134,6 +150,15 @@ const lines: string[] = [
   '[sentry-mcp](https://github.com/getsentry/sentry-mcp) and [CLI](https://github.com/getsentry/cli) do;',
   'they were read as a reference, and no code was copied from them.',
   '',
+  '## Type',
+  '',
+  'Drawn by the Desk, the page at `/next`, and served by Tade itself so nothing is loaded from',
+  'anywhere else. Their licence texts are at the end.',
+  '',
+  '| Typeface | Used for | Licence |',
+  '|---|---|---|',
+  ...TYPE.map((one) => `| [${one.name}](${one.home}) | ${one.use} | OFL-1.1 |`),
+  '',
   '## Packages',
   '',
   `${sorted.length} packages are installed to develop Tade, and every one of them is listed here.`,
@@ -168,6 +193,11 @@ for (const one of sorted) {
       'The package ships no licence file; its package.json declares the licence above.',
       '',
     )
+}
+
+for (const one of TYPE) {
+  const text = readFileSync(join(root, 'scripts/licences', one.file), 'utf8').trim()
+  lines.push(`### ${one.name}`, '', 'Licence: OFL-1.1', '', '```', text, '```', '')
 }
 
 writeFileSync(join(root, NOTICES), `${lines.join('\n')}\n`)

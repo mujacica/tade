@@ -698,3 +698,102 @@ declare module '*/assets/pages/overview.js' {
     leave(): void
   }
 }
+
+declare module '*/assets/next/place.js' {
+  export interface Place {
+    view: string
+    task: string | null
+    machine: string
+    projects: readonly string[]
+    machines: readonly string[]
+    byProject: boolean
+  }
+  export const DESK: string
+  export const HOME: Place
+  export function placeOf(search: string): Place
+  export function pathOf(place: Place): string
+  export function toggled(list: readonly string[], one: string): string[]
+  export function filtered(place: Place): boolean
+  export function inFilter(place: Place, row: { project: string; machine: string }): boolean
+  export function filterSaid(place: Place): string
+}
+
+declare module '*/assets/next/folds.js' {
+  import type { Place } from '*/assets/next/place.js'
+  import type { Store } from '*/assets/store.js'
+  export const GROUPS: readonly { key: string; word: string; open: boolean }[]
+  export const MARK_WORDS: Readonly<Record<string, string>>
+  /** One row of the Desk: loose, as the store it is folded out of is. */
+  export type Row = Record<string, any>
+  export interface Section {
+    key: string
+    word: string
+    open: boolean
+    rows: readonly Row[]
+    rest?: readonly Row[]
+  }
+  export function groupOf(task: unknown, queued?: unknown): string
+  export function everyRow(store: Store): Row[]
+  export function keyOf(machine: string, id: string): string
+  export function sectionsOf(rows: readonly Row[], place: Place): Section[]
+  export function queueOf(rows: readonly Row[], place: Place): Section[]
+  export function countOf(rows: readonly Row[], group: string, place?: Place | null): number
+  export interface Counted {
+    name: string
+    need: number
+    work: number
+    queue: number
+  }
+  export function projectsIn(
+    store: Store,
+    rows: readonly Row[],
+    machines?: readonly string[],
+  ): (Counted & { rows: number })[]
+  export function machinesIn(
+    store: Store,
+    rows: readonly Row[],
+    live: boolean,
+  ): (Counted & { machine: string; up: boolean; said: string })[]
+  export function limitsOf(store: Store): {
+    key: string
+    name: string
+    why: string | null
+    windows: { label: string; used: number; resetsAt: number | null }[]
+  }[]
+  export function openedIn(rows: readonly Row[], place: Place): Row | null
+  export function crossed(
+    was: readonly { key: string; name: string }[] | null,
+    is: readonly { key: string; name: string }[],
+  ): string
+}
+
+declare module '*/assets/next/words.js' {
+  export function agentDoing(task: unknown, queued: unknown, group: string): string
+  export function doingSaid(doing: unknown): string
+  export function agoSaid(at: number | null | undefined, now: number): string
+  export function untilSaid(at: number | null | undefined, now: number): string
+}
+
+declare module '*/assets/next/theme.js' {
+  export const THEMES: readonly string[]
+  export function themeKept(): string
+  export function isDark(theme: string, systemDark: boolean): boolean
+  export function nextTheme(theme: string): string
+  export function keepTheme(theme: string): void
+}
+
+declare module '*/assets/next/over.js' {
+  export const FIND_PAGE: number
+  export interface Found {
+    name: string
+    said: string
+    group: string
+  }
+  export function findIn<T extends Found>(items: readonly T[], typed: string): readonly T[]
+}
+
+declare module '*/assets/next/pane.js' {
+  export function partsOf(turns: readonly unknown[]): Record<string, any>[]
+  export function stepsSaid(calls: readonly { outcome: string }[]): string
+  export function factsOf(row: unknown, now: number): { key: string; said: string }[]
+}

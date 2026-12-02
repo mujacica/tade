@@ -94,7 +94,7 @@ interface Scope {
 }
 
 /** One worker, running, over a set of caches that outlive it. */
-function run(shell: Shell, caches: FakeCaches) {
+function run(shell: Shell, caches: FakeCaches, offline = false) {
   const listeners = new Map<string, ((event: Scope) => void)[]>()
   const said: string[] = []
   const shown: { title: string; opts: Scope }[] = []
@@ -149,7 +149,10 @@ function run(shell: Shell, caches: FakeCaches) {
     // The network, as a worker reaches it: the same bodies the caches are
     // filled from, so a fall-through is distinguishable from a cache hit only
     // by what the fake is asked for.
-    fetch: async (asked: { url: string }) => ({ body: `network:${asked.url}` }),
+    fetch: async (asked: { url: string }) => {
+      if (offline) throw new TypeError('Failed to fetch')
+      return { body: `network:${asked.url}` }
+    },
   })
   runInContext(workerBytes(Buffer.from(SOURCE, 'utf8'), shell).toString('utf8'), context)
 
@@ -290,6 +293,19 @@ describe('what it caches, and what it will not', () => {
     const worker = run(shell, caches)
     await worker.install()
     expect(await worker.ask('https://machine.example/draw/', { mode: 'navigate' })).toBeNull()
+  })
+
+  it('leaves the Desk’s document to the machine, and draws the shell where there is none', async () => {
+    // `/next` is never kept, so it is asked for each time: what comes back is
+    // the machine's, and where nothing does, the shell says so and asks again.
+    const { shell, caches } = machineServing(FIRST)
+    const worker = run(shell, caches)
+    await worker.install()
+    const at = 'https://machine.example/next?p=tade'
+    expect(await worker.ask(at, { mode: 'navigate' })).toEqual({ body: `network:${at}` })
+    const alone = run(shell, caches, true)
+    expect(await alone.ask(at, { mode: 'navigate' })).toEqual({ body: '<html>one' })
+    expect(shell.files.some((file) => file.startsWith('/assets/next/'))).toBe(false)
   })
 
   it('does not touch an API request, a mutation or another origin', async () => {

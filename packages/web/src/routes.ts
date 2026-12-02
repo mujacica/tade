@@ -164,6 +164,11 @@ export interface Route {
    * `404` on the day somebody adds one to only the other.
    */
   document?: true
+  /**
+   * The document this path is answered with, where it is not the shell: the
+   * Desk at `/next` (`assets/next/`), a page of its own beside today's.
+   */
+  page?: string
 }
 
 /** A path answered with the shell: one `GET`, public, carrying no data. */
@@ -188,6 +193,19 @@ export const ROUTES: readonly Route[] = [
   // is.
   shellAt('/', 'shell'),
   shellAt('/pair', 'pair page'),
+  // **The Desk, beside today's page** until it takes its place: its own
+  // document with its own files (`assets/next/`), and one path — what is
+  // picked and filtered is in the query, which this machine never reads.
+  // Public like the shell and for the same reason: it carries no data.
+  {
+    method: 'GET',
+    path: '/next',
+    name: 'desk',
+    needs: 'read',
+    mutates: false,
+    public: true,
+    page: 'next/index.html',
+  },
   // The service worker, at the root because that is what decides its scope: a
   // worker is only allowed to control paths under the folder it was served
   // from, so one served out of `/assets/` could never answer for `/`. Public

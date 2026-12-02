@@ -126,6 +126,17 @@ export function ofTheFullView(name: string): boolean {
   return /^full(?:-[a-z]+)?\.(?:js|css)$/.test(name)
 }
 
+/**
+ * The Desk's own files (`/next`): a page of its own beside the overview, whose
+ * shell never loads them. They are fetched as they are asked for and kept by
+ * the browser's own cache, and the worker hands `/next` to the machine
+ * (`sw.js`) — so trying the Desk changes nothing about the page somebody has
+ * installed, and is not paid for by whoever never opens it.
+ */
+export function ofTheDesk(name: string): boolean {
+  return name.startsWith('next/')
+}
+
 export function shellOf(assets: ReadonlyMap<string, Asset>, opts: { serving: boolean }): Shell {
   const files: string[] = ['/']
   const parts: string[] = []
@@ -135,7 +146,8 @@ export function shellOf(assets: ReadonlyMap<string, Asset>, opts: { serving: boo
   // `readdir` makes no promise about order, and a version that depended on it
   // would differ between two machines holding identical files.
   for (const [name, asset] of [...assets].sort(([a], [b]) => (a < b ? -1 : 1))) {
-    if (name === WORKER_FILE || name === 'index.html' || ofTheFullView(name)) continue
+    if (name === WORKER_FILE || name === 'index.html') continue
+    if (ofTheFullView(name) || ofTheDesk(name)) continue
     files.push(`/assets/${name}`)
     parts.push(JSON.stringify([`/assets/${name}`, asset.etag]))
   }

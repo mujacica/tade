@@ -1,0 +1,510 @@
+// The Desk: who this is, the stream, the place in the address, and one paint.
+//
+// The frame is built once and every part patches itself from one view, worked
+// out once a paint (`folds.js`). A new screen is a word in `place.js`'s `VIEWS`,
+// a row in `frame.js`'s `SCREENS` and a list in `sectionsFor` below.
+
+import { answersWith } from '../conversation.js'
+import { el, textIn } from '../dom.js'
+import { shortClockOf } from '../figures.js'
+import { forget, startInstall, takeUpdate } from '../install.js'
+import { connectionOf, outsideOf, standingOf } from '../live.js'
+import { forgetView } from '../offline.js'
+import { passkeys } from '../passkey.js'
+import { looking, resend } from '../push.js'
+import { restarter } from '../restart.js'
+import { roomOn } from '../room.js'
+import { agentPath } from '../routes.js'
+import { barsFor, endingBar } from '../shell.js'
+import { shellBars } from '../shell-bars.js'
+import { emptyStore } from '../store.js'
+import { typing } from '../switch.js'
+import { headActs, press } from './acts.js'
+import { asker, sentence, stream } from './ask.js'
+import {
+  countOf,
+  crossed,
+  everyRow,
+  limitsOf,
+  machinesIn,
+  openedIn,
+  projectsIn,
+  queueOf,
+  sectionsOf,
+  sorted,
+} from './folds.js'
+import { frameOf, limitsOf as limitsNode, themeActions } from './frame.js'
+import { listOf } from './list.js'
+import { filterOf, findOf } from './over.js'
+import { paneOf } from './pane.js'
+import { DESK, filtered, HOME, inFilter, pathOf, placeOf } from './place.js'
+import { followSystem, themeKept, themeOn } from './theme.js'
+
+themeOn(themeKept())
+followSystem()
+
+/** Everything this page holds. `auto` is the row opened for you because nothing was picked. */
+const held = { session: null, shell: null, store: emptyStore(), unproven: () => void freshen() }
+let place = placeOf(location.search)
+let auto = null
+let wanted = null
+let rows = []
+let broke = null
+let changed = false
+let restart = false
+let newer = false
+
+const ask = asker(held)
+answersWith(ask)
+
+const ctx = {
+  ask,
+  sentence,
+  session: () => held.session,
+  revOf: () => held.store.fresh?.rev ?? 0,
+  place: () => place,
+  find: () => find.open(),
+  openFilter: () => {
+    filter.open()
+    paint()
+  },
+  filter: (part) => go({ ...place, ...part, task: null, machine: '' }, 'replace'),
+  byProject: () => go({ ...place, byProject: !place.byProject }, 'replace'),
+  screen: (view) => go({ ...place, view, task: null, machine: '' }, 'push'),
+  back: () => {
+    if (history.state?.opened === true) history.back()
+    else go({ ...place, task: null, machine: '' }, 'replace')
+  },
+  peek: (link) => {
+    // Moving through the list reads each agent beside it, where there is a beside.
+    if (!narrow()) go(placeOf(new URL(link.href).search), 'replace')
+  },
+  findable: () => findable(),
+}
+
+const proving = passkeys({
+  ask,
+  freshen: () => freshen(),
+  paint: () => paint(),
+  credentials: () => navigator.credentials,
+})
+const restarting = restarter(ctx, () => paint())
+const frame = frameOf(ctx)
+const list = listOf(ctx)
+const pane = paneOf(ctx)
+const filter = filterOf(ctx)
+const find = findOf(ctx)
+/** The plan limits again, at the foot of the list, where there is no sidebar to say them. */
+const foot = limitsNode()
+foot.node.classList.add('limits-foot')
+list.node.append(foot.node)
+frame.list.append(list.node)
+
+const narrow = () => globalThis.matchMedia('(max-width: 720px)').matches
+
+// ── where we are ────────────────────────────────────────────────────────────
+
+/** Go somewhere: a screen or an agent opened is a step back can undo, a filter is not. */
+function go(next, how) {
+  const path = pathOf(next)
+  place = next
+  if (how === 'push') history.pushState({ opened: next.task !== null }, '', path)
+  else if (how === 'replace') history.replaceState(history.state, '', path)
+  if (next.task !== null) auto = null
+  paint()
+}
+
+/** A row's link, wherever it is pressed: opened here, unless a new tab was asked for. */
+function wireLinks() {
+  document.addEventListener('click', (event) => {
+    if (event.defaultPrevented || event.button !== 0) return
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    const link = event.target.closest?.('a')
+    if (link === null || link === undefined || link.target === '_blank') return
+    const url = new URL(link.href)
+    if (url.origin !== location.origin || url.pathname !== DESK) return
+    event.preventDefault()
+    const next = placeOf(url.search)
+    go(next, next.task !== null && place.task !== null && !narrow() ? 'replace' : 'push')
+    if (next.task !== null && narrow()) pane.node.focus({ preventScroll: true })
+  })
+  addEventListener('popstate', () => {
+    place = placeOf(location.search)
+    paint()
+  })
+}
+
+function wireKeys() {
+  let g = 0
+  document.addEventListener('keydown', (event) => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+      event.preventDefault()
+      find.open()
+      return
+    }
+    if (event.ctrlKey || event.metaKey || event.altKey) return
+    if (document.querySelector('dialog[open]') !== null) return
+    const field = event.target.closest?.('input, textarea, select, [contenteditable]')
+    if (field !== null && field !== undefined) {
+      if (event.key === 'Escape') field.blur()
+      return
+    }
+    const key = event.key.toLowerCase()
+    const after = performance.now() - g < 1_000
+    g = 0
+    if (after && key === 'h') ctx.screen('you')
+    else if (after && key === 'q') ctx.screen('queue')
+    else if (after && key === 't') location.assign('/')
+    else if (key === 'g') g = performance.now()
+    else if (key === '/') find.open()
+    else if (key === 'f' && event.shiftKey) ctx.filter({ projects: [], machines: [] })
+    else if (key === 'f') ctx.openFilter()
+    else if (key === 'p') ctx.byProject()
+    else if (key === 'j' || event.key === 'ArrowDown') list.move(1)
+    else if (key === 'k' || event.key === 'ArrowUp') list.move(-1)
+    else if (key === 'y') pane.allow()
+    else if (key === 'n') pane.deny()
+    else if (key === 'r') pane.type()
+    else if (event.key === 'Escape') {
+      if (place.task !== null) ctx.back()
+      else if (filtered(place)) ctx.filter({ projects: [], machines: [] })
+      return
+    } else return
+    event.preventDefault()
+  })
+}
+
+// ── everything there is to find ─────────────────────────────────────────────
+
+function findable() {
+  const open = opened()
+  const acts =
+    open === null
+      ? []
+      : headActs(open, held.session)
+          .filter((one) => !one.sure)
+          .map((one) => ({
+            key: `act:${one.verb}:${one.word}`,
+            name: `${one.word}: ${open.name}`,
+            said: open.project,
+            group: 'Do',
+            does: () =>
+              void press(ctx, open, one.verb, one.typed).then((came) =>
+                textIn(frame.announce, came.said),
+              ),
+          }))
+  return [
+    ...acts,
+    ...[...rows].sort(sorted).map((row) => ({
+      key: `row:${row.key}`,
+      name: row.name,
+      said: `${row.project}${row.machine === '' ? '' : ` on ${row.machine}`}, ${row.what}`,
+      group: row.kind === 'task' ? 'Agent' : row.kind === 'queue' ? 'Queue' : 'Request',
+      does: () => go({ ...HOME, task: row.id, machine: row.machine }, 'push'),
+    })),
+    ...projectsIn(held.store, rows).map((one) => ({
+      key: `project:${one.name}`,
+      name: one.name,
+      said: 'Show only this project',
+      group: 'Project',
+      does: () => go({ ...HOME, view: place.view, projects: [one.name] }, 'push'),
+    })),
+    ...machinesIn(held.store, rows, live()).map((one) => ({
+      key: `machine:${one.machine}`,
+      name: one.name,
+      said: `Show only this machine, ${one.said}`,
+      group: 'Machine',
+      does: () => go({ ...HOME, view: place.view, machines: [one.machine] }, 'push'),
+    })),
+    {
+      key: 'go:you',
+      name: 'For you',
+      said: 'What needs you and who is working',
+      group: 'Screen',
+      does: () => ctx.screen('you'),
+    },
+    {
+      key: 'go:queue',
+      name: 'Queue',
+      said: 'What starts next',
+      group: 'Screen',
+      does: () => ctx.screen('queue'),
+    },
+    {
+      key: 'go:tade',
+      name: 'Tade',
+      said: 'Talk to Tade, on today’s page',
+      group: 'Screen',
+      does: () => location.assign('/'),
+    },
+    {
+      key: 'go:full',
+      name: 'Full view',
+      said: 'Every panel of the window: reviews, checks, schedules, notes, settings',
+      group: 'Screen',
+      does: () => location.assign(open === null ? '/draw/' : agentPath(open.id, open.machine)),
+    },
+    {
+      key: 'go:all',
+      name: 'Show every project and machine',
+      said: '',
+      group: 'Do',
+      does: () => ctx.filter({ projects: [], machines: [] }),
+    },
+    ...themeActions(),
+  ]
+}
+
+// ── the paint ───────────────────────────────────────────────────────────────
+
+const standing = () => {
+  const { tries, open, ended } = link.state
+  const first = !held.store.had && tries === 0 && !open && ended === null
+  if (first) return 'connecting'
+  return standingOf(connectionOf(link.state, Date.now()), link.state.tries)
+}
+const live = () => standing() === 'live'
+
+/** The row in the pane: the one the address names, or on a wide screen the first that needs you. */
+function opened() {
+  const named = openedIn(rows, place)
+  if (named !== null || place.task !== null || narrow()) return named
+  const still = rows.find((row) => row.key === auto && inFilter(place, row))
+  if (still !== undefined) return still
+  const first = sectionsFor()
+    .flatMap((section) => (section.open ? section.rows : []))
+    .at(0)
+  auto = first?.key ?? null
+  return first ?? null
+}
+
+const sectionsFor = () => (place.view === 'queue' ? queueOf(rows, place) : sectionsOf(rows, place))
+
+let painting = false
+
+/** Paint on the next frame, once, however many changes came in together. */
+function paint() {
+  if (painting) return
+  painting = true
+  requestAnimationFrame(() => {
+    painting = false
+    draw()
+  })
+}
+
+function draw() {
+  const now = Date.now()
+  rows = everyRow(held.store)
+  const open = opened()
+  const how = standing()
+  const counts = {
+    need: countOf(rows, 'need', place),
+    queue: queueOf(rows, place).flatMap((one) => one.rows).length,
+  }
+  const limits = limitsOf(held.store)
+  const machines = machinesIn(held.store, rows, how === 'live')
+  const projects = projectsIn(held.store, rows)
+  document.body.classList.toggle('pushed', place.task !== null)
+  document.body.classList.toggle('held', how === 'unreachable' || how === 'closed')
+  frame.update({
+    place,
+    counts,
+    limits,
+    machines,
+    projects,
+    now,
+    bars: barsNow(how, now),
+    live: liveSaid(how),
+    outside: countOf(rows, 'need') - counts.need,
+  })
+  list.update({
+    sections: sectionsFor(),
+    place,
+    open: open?.key ?? null,
+    now,
+    none: noneSaid(),
+  })
+  foot.update(limits, now)
+  filter.update({ place, projects, machines })
+  pane.update({ row: open, now, none: noPaneSaid() })
+  titleIn()
+}
+
+/** What needs you everywhere, filtered or not: the tab's title and the home screen's badge. */
+let badged = -1
+function titleIn() {
+  const need = rows.filter((row) => row.group === 'need')
+  const n = need.length
+  if (n !== badged) {
+    badged = n
+    document.title = n > 0 ? `(${n}) Tade` : 'Tade'
+    if (n > 0) void navigator.setAppBadge?.(n)?.catch?.(() => {})
+    else void navigator.clearAppBadge?.()?.catch?.(() => {})
+  }
+  if (!held.store.had) return
+  const said = crossed(wanted, need)
+  wanted = need.map(({ key, name }) => ({ key, name }))
+  if (said !== '') textIn(frame.announce, said)
+}
+
+function noneSaid() {
+  if (!held.store.had) return 'Asking the machine…'
+  if (filtered(place)) return 'Nothing here in what you are filtering to.'
+  return place.view === 'queue' ? 'The queue is empty.' : 'Nothing needs you and nobody is working.'
+}
+
+function noPaneSaid() {
+  if (!held.store.had) return ''
+  if (place.task !== null) return `${place.task} is not here now. It may have been closed.`
+  return 'Pick something to read it here.'
+}
+
+function liveSaid(how) {
+  const at = held.store.fresh === null ? null : shortClockOf(held.store.fresh.at)
+  if (how === 'live' || how === 'stale') return at === null ? 'Live' : `Live, as of ${at}`
+  if (how === 'connecting') return 'Connecting…'
+  return at === null ? 'Not connected' : `Not connected since ${at}`
+}
+
+function barsNow(how, now) {
+  const own = broke === null ? [] : [{ key: 'broke', lead: 'Could not read this.', under: broke }]
+  const ending = endingBar(held.session?.until, now)
+  proving.ready()
+  const said = [
+    ...own,
+    ...(ending === null ? [] : [ending]),
+    ...proving.bars(held.session),
+    ...shellBars(
+      { refused: null, restart, restarting: restarting.standing(), changed, newer },
+      {
+        reload: () => location.reload(),
+        update: () => void takeUpdate(),
+        restart: () => restarting.press(),
+      },
+    ),
+  ]
+  const bars = barsFor(how, connectionOf(link.state, now), held.store, now, link.state.tries, said)
+  return bars.map((one) =>
+    one.key === 'unreachable' || one.key === 'closed' || one.key === 'reconnecting'
+      ? { ...one, press: { said: 'Try now', does: () => link.now() } }
+      : one,
+  )
+}
+
+// ── the session and the stream ──────────────────────────────────────────────
+
+function tookDevices(body) {
+  held.session = body.you
+  held.shell = body.shell ?? null
+}
+
+async function freshen() {
+  const mine = await ask('GET', '/api/devices')
+  if (mine.status !== 200 || mine.body === null) return
+  tookDevices(mine.body)
+  paint()
+}
+
+async function signedOut() {
+  held.session = null
+  await forgetView()
+  await forget()
+  location.replace('/pair')
+}
+
+const link = stream(held.store, ask, {
+  changed: () => paint(),
+  broke: (said) => {
+    broke = said
+  },
+  back: () => {
+    restart = false
+    restarting.back()
+  },
+  ending: () => {
+    if (!restarting.going()) return false
+    restarting.ended()
+    return true
+  },
+  signedOut: () => void signedOut(),
+  devices: tookDevices,
+  reload: () => {
+    // Never over something half written: the bar asks instead.
+    if (!typing()) location.reload()
+    else changed = true
+    paint()
+  },
+  restart: () => {
+    restart = true
+  },
+})
+
+/** What a page with no session says, and where to go. */
+function outside(lead, under, href, word) {
+  const node = el('main', { class: 'outside' })
+  node.append(el('h1', { text: lead }), el('p', { text: under }))
+  node.append(el('a', { class: 'btn main', text: word, attrs: { href } }))
+  document.body.replaceChildren(node)
+}
+
+async function start() {
+  const mine = await ask('GET', '/api/devices')
+  if (mine.status !== 200 || mine.body === null) {
+    if (outsideOf(mine.status) === 'unpaired') {
+      outside(
+        'Pair this device first',
+        'It is the same pairing as today’s page. Come back here after it.',
+        '/pair',
+        'Pair this device',
+      )
+      return
+    }
+    outside(
+      'The machine is not answering',
+      'It may be asleep, or Tade may be closed. This page tries again by itself.',
+      pathOf(place),
+      'Try now',
+    )
+    setTimeout(() => location.reload(), 8_000)
+    return
+  }
+  tookDevices(mine.body)
+  const sprite = document.querySelector('svg.sprite')
+  document.body.replaceChildren(
+    sprite,
+    frame.side.node,
+    frame.list,
+    pane.node,
+    frame.tabs.node,
+    filter.node,
+    find.node,
+    frame.announce,
+  )
+  wireLinks()
+  wireKeys()
+  roomOn()
+  globalThis.matchMedia('(max-width: 720px)').addEventListener('change', paint)
+  setInterval(paint, 5_000)
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return
+    paint()
+    link.now()
+  })
+  paint()
+  link.open()
+  void startInstall(held.shell, (what) => {
+    newer = what === 'update'
+    paint()
+  })
+  void resend(held.shell, ask)
+  looking(held.shell, ask)
+}
+
+start().catch((err) => {
+  outside(
+    'Tade could not be opened',
+    `Something went wrong on this page: ${err?.message ?? err}.`,
+    pathOf(place),
+    'Reload',
+  )
+})

@@ -33,10 +33,14 @@ function files(dir = DIR, prefix = ''): string[] {
 const ALL = files()
 const TEXT = ALL.filter((name) => /\.(html|css|js|json|webmanifest|svg)$/.test(name))
 
+/** The page's documents: today's, and the Desk's beside it. */
+const PAGES = ['index.html', 'next/index.html']
+
 /** The files that keep something on a device, and the one key each keeps it under. */
 const KEEPERS = new Map([
   ['mode.js', 'MODE_KEY'],
   ['full-side.js', 'SIDE_KEY'],
+  ['next/theme.js', 'THEME_KEY'],
 ])
 
 describe('what may be in the folder', () => {
@@ -123,12 +127,14 @@ describe('what the client may never do', () => {
   })
 
   it('has no inline script and no inline style, which the policy forbids anyway', () => {
-    const html = readFileSync(join(DIR, 'index.html'), 'utf8')
-    // A `<script>` with a body, as against one with a `src`.
-    expect(/<script(?![^>]*\bsrc=)[^>]*>[\s\S]*?<\/script>/.test(html)).toBe(false)
-    expect(/\sstyle\s*=/.test(html)).toBe(false)
-    expect(/<style[\s>]/.test(html)).toBe(false)
-    expect(/\son[a-z]+\s*=/.test(html)).toBe(false)
+    for (const page of PAGES) {
+      const html = readFileSync(join(DIR, page), 'utf8')
+      // A `<script>` with a body, as against one with a `src`.
+      expect(/<script(?![^>]*\bsrc=)[^>]*>[\s\S]*?<\/script>/.test(html), page).toBe(false)
+      expect(/\sstyle\s*=/.test(html), page).toBe(false)
+      expect(/<style[\s>]/.test(html), page).toBe(false)
+      expect(/\son[a-z]+\s*=/.test(html), page).toBe(false)
+    }
     // And the policy that would have refused them, so the two cannot drift.
     expect(CSP).not.toContain('unsafe-inline')
   })
@@ -142,12 +148,14 @@ describe('what the client may never do', () => {
   })
 
   it('every src and href resolves to a file that is here', () => {
-    const html = readFileSync(join(DIR, 'index.html'), 'utf8')
-    const referenced = [...html.matchAll(/(?:src|href)="([^"]+)"/g)].map((found) => found[1] ?? '')
-    expect(referenced.length).toBeGreaterThan(1)
-    for (const url of referenced) {
-      expect(url, url).toMatch(/^\/assets\//)
-      expect(ALL, url).toContain(url.slice('/assets/'.length))
+    for (const page of PAGES) {
+      const html = readFileSync(join(DIR, page), 'utf8')
+      const referenced = [...html.matchAll(/(?:src|href)="([^"]+)"/g)].map((one) => one[1] ?? '')
+      expect(referenced.length, page).toBeGreaterThan(1)
+      for (const url of referenced) {
+        expect(url, url).toMatch(/^\/assets\//)
+        expect(ALL, url).toContain(url.slice('/assets/'.length))
+      }
     }
   })
 
@@ -182,17 +190,18 @@ describe('what the client may never do', () => {
       const text = readFileSync(join(DIR, name), 'utf8')
       expect(text, name).not.toContain('document.cookie')
       expect(text, name).not.toContain('sessionStorage')
-      // **Two files keep something in `localStorage`: which mode each way up
+      // **Three files keep something in `localStorage`: which mode each way up
       // the screen is in** (the overview or the full view, `mode.js`) **and how
-      // the full view's sidebar is** (put away, how wide, `full-side.js`) —
+      // the full view's sidebar is** (put away, how wide, `full-side.js`) and
+      // **whether the Desk is dark or light** (`next/theme.js`) —
       // words and numbers the page wrote, about the layout, never about
-      // anybody's work. A third file reaching for it is a third thing on a
+      // anybody's work. A fourth file reaching for it is a fourth thing on a
       // device's disk that nobody listed.
       if (!KEEPERS.has(name)) expect(text, name).not.toContain('localStorage')
     }
   })
 
-  it('keeps nothing in localStorage but the modes and the full view’s sidebar, each under one key', () => {
+  it('keeps nothing in localStorage but the modes, the full view’s sidebar and the Desk’s colours, each under one key', () => {
     for (const [name, named] of KEEPERS) {
       const text = readFileSync(join(DIR, name), 'utf8')
       const uses = [...text.matchAll(/localStorage\?\.(\w+)\(([^)]*)\)/g)].map((one) => [
@@ -264,6 +273,14 @@ describe('reading them into a map', () => {
     const assets = await readAssets()
     expect(assetFor('/', assets)?.path).toBe('index.html')
     expect(assetFor('/pair', assets)?.path).toBe('index.html')
+  })
+
+  it('serves the Desk’s own document at its one path, and only there', async () => {
+    const assets = await readAssets()
+    expect(assetFor('/next', assets)?.path).toBe('next/index.html')
+    // Everything picked is in the query, so there is no path below it to serve.
+    for (const path of ['/next/', '/next/tade', '/next/index.html'])
+      expect(assetFor(path, assets), path).toBeNull()
   })
 
   it('serves the worker’s source as no file at all', async () => {
