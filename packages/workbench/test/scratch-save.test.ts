@@ -6,6 +6,7 @@ import {
   readFileSync,
   rmSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
@@ -126,6 +127,32 @@ describe('what is not committed', () => {
     expect(readFileSync(join(to, 'scratchpad_clone.patch'), 'utf8')).toContain('second half')
   })
 
+  it('is found though git remembers the file as unchanged, or was told to take it as such', async () => {
+    const { project, to, clone, save } = world()
+    commit(clone, 'two', { 'same.txt': 'aaaa\n', 'told.txt': 'aaaa\n' })
+    runGit(clone, 'push', '-q', project.root, 'HEAD:refs/heads/two')
+    // The same size and the same moment: all git remembers of a file.
+    const at = new Date('2026-12-01T00:00:00Z')
+    utimesSync(join(clone, 'same.txt'), at, at)
+    runGit(clone, 'config', 'core.trustctime', 'false')
+    runGit(clone, 'update-index', '--refresh')
+    write(clone, { 'same.txt': 'bbbb\n', 'told.txt': 'bbbb\n' })
+    utimesSync(join(clone, 'same.txt'), at, at)
+    runGit(clone, 'update-index', '--assume-unchanged', 'told.txt')
+    await save()
+    const patch = readFileSync(join(to, 'scratchpad_clone.patch'), 'utf8')
+    expect(patch).toContain('b/same.txt')
+    expect(patch).toContain('b/told.txt')
+  })
+
+  it('is found where a file git ignores was added all the same', async () => {
+    const { to, clone, save } = world()
+    write(clone, { '.git/info/exclude': '*.log\n', 'kept.log': 'added by hand\n' })
+    runGit(clone, 'add', '-f', 'kept.log')
+    await save()
+    expect(readFileSync(join(to, 'scratchpad_clone.patch'), 'utf8')).toContain('+added by hand')
+  })
+
   it('is saved whatever the checkout configures, and runs none of it', async () => {
     const { folder, to, clone, save } = world()
     const ran = join(folder, 'ran')
@@ -188,6 +215,28 @@ describe('what is not committed', () => {
     project.write({ 'theirs.ts': 'uncommitted in the project\n' })
     symlinkSync(project.root, join(folder, 'project'))
     expect((await save()).at).toBeNull()
+  })
+
+  it('never has the patch of one checkout in the place of another’s', async () => {
+    const { folder, to, save } = world()
+    const named = ['a', 'a.staged', 'a.commits', 'B_c', 'b/c']
+    for (const name of named) {
+      mkdirSync(join(folder, name), { recursive: true })
+      runGit(join(folder, name), 'init', '-q')
+      commit(join(folder, name), `committed in ${name}`, { 'x.ts': 'x\n' })
+      write(join(folder, name), { 'x.ts': `staged in ${name}\n` })
+      runGit(join(folder, name), 'add', '-A')
+      write(join(folder, name), { 'x.ts': `open in ${name}\n` })
+    }
+    expect(await save()).toMatchObject({ checkouts: named.length })
+    const all = readdirSync(to)
+      .map((name) => readFileSync(join(to, name), 'utf8'))
+      .join('\n')
+    expect(readdirSync(to)).toHaveLength(named.length * 3 + 1)
+    for (const name of named) {
+      for (const said of ['committed', 'staged', 'open'])
+        expect(all).toContain(`${said} in ${name}`)
+    }
   })
 
   it('never takes the place of patches saved before', async () => {

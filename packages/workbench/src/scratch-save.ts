@@ -1,5 +1,5 @@
 import { createReadStream } from 'node:fs'
-import { copyFile, lstat, mkdir, realpath, rm, stat, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
@@ -21,8 +21,8 @@ import { ifMissing } from '@tade/harnesses-core'
 //
 // Git is run in what an agent left, so nothing the checkout configures is run
 // with it: no hooks, no filter, no external diff, no file watcher. Nothing in
-// the checkout is written to either — a copy of its index, and objects in a
-// folder of this run's own.
+// the checkout is written to either: the index and the objects this makes are
+// in a folder of this run's own.
 
 /** The most patches of one folder may come to. Past it the folder is kept: that is no longer a patch. */
 export const MOST_BYTES = 256 * 1024 * 1024
@@ -225,15 +225,11 @@ class Saving {
 
   /**
    * Everything in the checkout that is not HEAD, untracked files included and
-   * ignored ones not, as one patch: read into a copy of its index, so nothing
+   * ignored ones not, as one patch: read into an index of its own, so nothing
    * of the checkout is written, and put back onto HEAD to see that it is whole.
    */
   private async changed(repo: Repo): Promise<string | null> {
     const work = await this.workFor(repo)
-    const own = (await repo.git(['rev-parse', '--git-path', 'index'])).trim()
-    const index = resolve(repo.path, own)
-    const copied = join(work, 'index')
-    await copyFile(index, copied).catch(ifMissing(undefined))
     const objects = resolve(
       repo.path,
       (await repo.git(['rev-parse', '--git-path', 'objects'])).trim(),
@@ -245,6 +241,11 @@ class Saving {
     })
     await mkdir(join(work, 'objects'), { recursive: true })
     await this.guardSize(repo)
+    // What it tracks and nothing of what it remembers of each file, so every
+    // file is read: a copied index is newer than the one it was made from, and
+    // git would then pass over a file changed in the second it was staged in.
+    const tracked = await repo.git(['ls-files', '--stage', '-z'])
+    await repo.git(['update-index', '-z', '--index-info'], [0], aside('index'), tracked)
     // A checkout inside this one is saved as itself, and git refuses to add one with no commits.
     const nested = this.found
       .map((one) => relative(repo.path, one.path))
@@ -406,9 +407,13 @@ class Saving {
   private nameOf(path: string): string {
     const where = relative(this.ask.folder, path) || basename(this.ask.folder)
     const name = where.replace(/[^A-Za-z0-9._-]+/g, '_').slice(-100)
+    // Every name its patches may have, without case, which a Mac's disk does
+    // not tell apart: a checkout called `a.staged` is not `a`'s staged patch.
+    const all = (one: string) =>
+      [one, `${one}.staged`, `${one}.commits`].map((it) => it.toLowerCase())
     let free = name
-    for (let n = 2; this.names.has(free); n++) free = `${name}-${n}`
-    this.names.add(free)
+    for (let n = 2; all(free).some((it) => this.names.has(it)); n++) free = `${name}-${n}`
+    for (const it of all(free)) this.names.add(it)
     return free
   }
 
