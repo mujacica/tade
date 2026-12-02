@@ -195,23 +195,69 @@ export function mergeConversations(
   const inB = new Map(readB.entries.map((entry) => [entry.id, entry]))
   for (const [id, entry] of inA) {
     const there = inB.get(id)
-    if (there && there.text !== entry.text) {
-      return {
-        ok: false,
-        why: `${a.name} and ${b.name} hold different entries under one id, ${id}, so neither is taken over the other`,
-      }
-    }
+    if (there && there.text !== entry.text) return { ok: false, why: clashSays(a.name, b.name, id) }
   }
   const onlyA = readA.entries.filter((entry) => !inB.has(entry.id))
   const onlyB = readB.entries.filter((entry) => !inA.has(entry.id))
   if (onlyB.length === 0) return { ok: true, fork: null, lines: readA.entries.map((e) => e.text) }
   if (onlyA.length === 0) return { ok: true, fork: null, lines: readB.entries.map((e) => e.text) }
+  const merged = mergeOwn(
+    format,
+    { name: a.name, own: onlyA },
+    { name: b.name, own: onlyB },
+    (id) => inA.has(id) || inB.has(id),
+    budget,
+  )
+  if (!merged.ok) return merged
+  const [trunk, other] = merged.trunkIsFirst ? [readA, onlyB] : [readB, onlyA]
+  return {
+    ok: true,
+    fork: merged.fork,
+    lines: [...trunk.entries.map((e) => e.text), ...other.map((e) => e.text), ...merged.added],
+  }
+}
 
-  const [firstA, firstB] = [onlyA[0] as ConversationEntry, onlyB[0] as ConversationEntry]
-  const aFirst = firstA.at < firstB.at || (firstA.at === firstB.at && firstA.id < firstB.id)
-  const [trunk, trunkOwn, other, otherOwn] = aFirst
-    ? [{ name: a.name, entries: readA.entries }, onlyA, { name: b.name }, onlyB]
-    : [{ name: b.name, entries: readB.entries }, onlyB, { name: a.name }, onlyA]
+/** Why two branches that hold different entries under one id are not merged. */
+export function clashSays(a: string, b: string, id: string): string {
+  return `${a} and ${b} hold different entries under one id, ${id}, so neither is taken over the other`
+}
+
+/** What one branch holds that the other does not, in its order: at least one entry. */
+export interface OwnBranch {
+  name: string
+  own: readonly ConversationEntry[]
+}
+
+/** The marker and the copies two branches' own entries make, or why they make none. */
+export type MergedOwn =
+  | { ok: false; why: string }
+  | {
+      ok: true
+      fork: NonNullable<Extract<Merged, { ok: true }>['fork']>
+      /** The trunk is the first branch handed: the second's own entries go onto it. */
+      trunkIsFirst: boolean
+      /** The lines both machines write after every entry either had: the marker, then the copies. */
+      added: string[]
+    }
+
+/**
+ * The merge itself, from what each branch alone holds: everything both hold is
+ * in neither list, because the answer never turns on it. Two branches of a
+ * conversation of hundreds of megabytes that went apart for an hour are merged
+ * from that hour. `taken` is whether either branch holds an entry of an id.
+ */
+export function mergeOwn(
+  format: ConversationFormat,
+  a: OwnBranch,
+  b: OwnBranch,
+  taken: (id: string) => boolean,
+  budget = MERGE_BUDGET,
+): MergedOwn {
+  const [firstA, firstB] = [a.own[0], b.own[0]]
+  if (!firstA || !firstB) return { ok: false, why: 'one branch holds all of the other' }
+  const trunkIsFirst = firstA.at < firstB.at || (firstA.at === firstB.at && firstA.id < firstB.id)
+  const [trunk, other] = trunkIsFirst ? [a, b] : [b, a]
+  const [trunkOwn, otherOwn] = [trunk.own, other.own]
   const leafOf = [...trunkOwn].reverse().find((entry) => !entry.side) ?? trunkOwn.at(-1)
   if (!leafOf) return { ok: false, why: 'the trunk has no entry of its own to append onto' }
 
@@ -238,11 +284,11 @@ export function mergeConversations(
   const from = times[0] ?? ''
   const to = times.at(-1) ?? ''
   // Ids made here step past every id either branch holds: pi's are 32 bits.
-  const taken = new Set([...inA.keys(), ...inB.keys()])
+  const made = new Set<string>()
   const fresh = (seed: string): string => {
     let id = format.idFor(seed)
-    for (let n = 1; taken.has(id); n++) id = format.idFor(`${seed}#${n}`)
-    taken.add(id)
+    for (let n = 1; taken(id) || made.has(id); n++) id = format.idFor(`${seed}#${n}`)
+    made.add(id)
     return id
   }
   const marker = fresh(`merge:${leafOf.id}:${otherOwn[0]?.id ?? ''}:${otherOwn.at(-1)?.id ?? ''}`)
@@ -254,14 +300,13 @@ export function mergeConversations(
     copied: kept.length,
     left,
   })
-  const lines = [...trunk.entries.map((e) => e.text), ...otherOwn.map((e) => e.text)]
-  lines.push(
+  const added = [
     format.marker({ id: marker, parent: leafOf.id, text: said, at: to, like: leafOf.text }),
-  )
+  ]
   let parent = marker
   for (const entry of kept.flat()) {
     const id = fresh(`copy:${marker}:${entry.id}`)
-    lines.push(format.copied(entry.text, { id, parent }))
+    added.push(format.copied(entry.text, { id, parent }))
     parent = id
   }
   return {
@@ -275,7 +320,8 @@ export function mergeConversations(
       left,
       said,
     },
-    lines,
+    trunkIsFirst,
+    added,
   }
 }
 
