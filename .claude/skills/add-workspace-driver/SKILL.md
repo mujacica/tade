@@ -131,7 +131,8 @@ The port is `packages/drivers/core/src/port.ts`; the reference implementation is
   reaches its lane however the lane is titled** — by the backend's own id, never by a name
   `setTitle` can change, or a retitled lane opens on whichever one is in front. The suite's cases
   are `conformance-attaching.ts` — a suite's part, which ships nowhere by its name; the tmux recipe
-  is `drivers/tmux/src/attach.ts` — a grouped session per terminal, on the lane's window as `:@3`,
+  is `drivers/tmux/src/attach.ts` — a session per terminal with only the lane's window linked into it
+  (by its id, `@3`), so a lane closed ends its terminals rather than moving them to another window,
   ended by a `client-detached` hook and **never `destroy-unattached`**, which ended the whole tmux
   server three runs in eight on 3.4 (Ubuntu 24.04's), as does making a window follow its clients'
   size while that session ends. It needs `run-shell -C`, so **tmux 3.2 is the floor**, and

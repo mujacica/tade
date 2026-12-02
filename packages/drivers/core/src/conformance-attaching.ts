@@ -2,7 +2,7 @@ import { spawn as openPty } from '@lydell/node-pty'
 import type { LaneId } from '@tade/core'
 import { expect, it } from 'vitest'
 import type { AttachOptions, LaneSpec, WorkspaceDriver } from './port.ts'
-import { until } from './waiting.ts'
+import { kill, until } from './waiting.ts'
 
 // What the suite asks of `attachCommand`: the escape hatch that makes the rest
 // safe to rely on — whatever else is broken, a human can still see the lane —
@@ -374,6 +374,88 @@ export function testAttaching(at: Attaching): void {
       expect(await sizeOf(two)).toBe('90x20')
     } finally {
       far.term.kill()
+    }
+  })
+
+  // A terminal is on one agent and never on another: a person's next key would
+  // be typed to an agent they are not looking at, or to nobody.
+  it('a lane closed ends the terminals on it, however long they were there, and no other', async () => {
+    if (!at.driver().capabilities.remoteAttach) return
+    const one = await opened()
+    const two = await opened()
+    if (at.driver().capabilities.focus) await at.driver().focus(two)
+    const mine = [pane(one, 110, 31), terminal(attach(one), 100, 30)]
+    const other = pane(two, 90, 20)
+    let left = mine.length
+    let others = 0
+    for (const each of mine) each.term.onExit(() => left--)
+    other.term.onExit(() => others++)
+    try {
+      for (const each of mine) await until(() => each.shown().includes('ready'), apart)
+      await becomes(two, '90x20')
+      await at.driver().close(one)
+      await until(() => left === 0, apart)
+      // The one on another lane is still there, and still that lane's.
+      other.term.write('still\r')
+      await at.waitFor(two, 'got:still')
+      expect(others).toBe(0)
+      expect(await at.driver().get(two)).toMatchObject({ alive: true, cols: 90, rows: 20 })
+    } finally {
+      for (const each of [...mine, other]) each.term.kill()
+    }
+  })
+
+  it.each(['killed', 'ended by itself'])(
+    'a lane whose program was %s takes its terminal to no other lane, and ends it when closed',
+    async (how) => {
+      if (!at.driver().capabilities.remoteAttach) return
+      const one = await opened()
+      const two = await opened()
+      if (at.driver().capabilities.focus) await at.driver().focus(two)
+      const mine = pane(one, 110, 31)
+      let ended = false
+      mine.term.onExit(() => {
+        ended = true
+      })
+      try {
+        await becomes(one, '110x31')
+        const { pid } = (await at.driver().get(one)) ?? {}
+        if (how === 'killed') kill(pid ?? 0)
+        else await at.driver().write(one, line('exit'))
+        await until(async () => (await at.driver().get(one))?.alive === false, apart)
+        if (!ended) mine.term.write('astray\r')
+        await at.driver().write(two, line('after'))
+        await at.waitFor(two, 'got:after')
+        expect(await at.driver().capture(two, { lines: 50 })).not.toContain('astray')
+        await at.driver().close(one)
+        await until(() => ended, apart)
+        expect(await at.driver().capture(two, { lines: 50 })).not.toContain('astray')
+      } finally {
+        mine.term.kill()
+      }
+    },
+  )
+
+  it('a terminal asked for on a lane that has gone by then ends, and shows no other lane', async () => {
+    if (!at.driver().capabilities.remoteAttach) return
+    const one = await opened()
+    const two = await opened()
+    if (at.driver().capabilities.focus) await at.driver().focus(two)
+    const command = attach(one, { embedded: true })
+    await at.driver().close(one)
+    const late = terminal(command, 90, 20)
+    let ended = false
+    late.term.onExit(() => {
+      ended = true
+    })
+    try {
+      await at.driver().write(two, line('theirs'))
+      await at.waitFor(two, 'got:theirs')
+      await until(() => ended, apart)
+      expect(late.shown()).not.toContain('got:theirs')
+      expect(await at.driver().get(two)).toMatchObject({ alive: true })
+    } finally {
+      late.term.kill()
     }
   })
 }

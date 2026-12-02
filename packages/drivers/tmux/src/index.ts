@@ -181,8 +181,7 @@ export class TmuxDriver implements WorkspaceDriver {
       attachCommand:
         opts.attachCommand ??
         // By the window's id, which a retitled lane keeps and its name does not.
-        ((lane, how) =>
-          attachLine(this.opts.socket, this.opts.session, this.live(lane).window, how)),
+        ((lane, how) => attachLine(this.opts.socket, this.live(lane).window, how)),
       env: opts.env ?? process.env,
       cgroup: opts.cgroup ?? '/proc/self/cgroup',
       trouble: opts.trouble ?? (() => {}),
