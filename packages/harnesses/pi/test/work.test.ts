@@ -11,15 +11,15 @@ describe('an agent’s work in a pi session', () => {
     expect(lines.flatMap((line) => workLine(line) ?? [])).toMatchObject([
       { kind: 'sent', text: 'make refunds work', images: ['picture'] },
       { kind: 'thought', text: 'Look first.', message: 'e2/0', part: null },
-      { kind: 'said', text: 'Looking.', message: 'e2/2', part: null },
+      { kind: 'reply', text: 'Looking.', message: 'e2/2', part: null },
       { kind: 'call', call: 'call_1|fc_1', tool: 'bash', input: { command: 'pnpm test' } },
       { kind: 'result', call: 'call_1|fc_1', ok: false, text: '1 failed' },
       { kind: 'note', about: 'trouble', text: 'overloaded' },
       { kind: 'note', about: 'shortened' },
-      { kind: 'said', text: 'Refunds work.' },
+      { kind: 'reply', text: 'Refunds work.' },
       { kind: 'turn', state: 'done' },
       { kind: 'sent', text: 'and partial ones', images: [] },
-      { kind: 'said', text: 'Star' },
+      { kind: 'reply', text: 'Star' },
       { kind: 'turn', state: 'stopped' },
     ])
   })

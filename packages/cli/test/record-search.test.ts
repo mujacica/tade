@@ -17,7 +17,7 @@ afterEach(() => {
 
 describe('searching the orchestrator’s record', () => {
   it('reads it through the harness the orchestrator runs in', async () => {
-    const home = tmp('record-home')
+    const home = tmp('tade-record-home-')
     const account = { harness: 'claude-code', kind: 'subscription' as const }
     const config = ConfigSchema.parse({
       orchestrator: { harness: 'claude-code', account: 'mine' },

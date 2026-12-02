@@ -143,7 +143,7 @@ describe('the thread agents’ records are read on', () => {
 
   it('never holds the window up for a line of many megabytes, or ten agents at once', async () => {
     const door = doorOf(
-      `() => ({ work: async (task, cwd, ask) => { const text = 'a word and another '.repeat(200_000); const events = Array.from({ length: 20 }, (_, n) => ({ n, at: 0, kind: 'said', message: null, part: null, text: n === 0 ? text : 'x'.repeat(8000) })); return { ...NONE, events } }, workThreads: async () => [] })`,
+      `() => ({ work: async (task, cwd, ask) => { const text = 'a word and another '.repeat(200_000); const events = Array.from({ length: 20 }, (_, n) => ({ n, at: 0, kind: 'reply', message: null, part: null, text: n === 0 ? text : 'x'.repeat(8000) })); return { ...NONE, events } }, workThreads: async () => [] })`,
     )
     await door.ask(job(), never)
     const delay = monitorEventLoopDelay({ resolution: 5 })

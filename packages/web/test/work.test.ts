@@ -33,7 +33,7 @@ const cleaning: WorkCleaning = {
 const said = (text: string, n = 0): WorkIn => ({
   n,
   at: 1_795_000_000_000,
-  kind: 'said',
+  kind: 'reply',
   message: 'msg_1/0',
   text,
   part: null,
@@ -167,7 +167,7 @@ describe('an event of an agent’s work, as it crosses', () => {
   it('shortens a long text after it is cleaned, so no part of a key is let through', () => {
     const before = 'x'.repeat(WORK_INLINE - 8)
     const out = workOut(said(`${before} ${KEY} and the rest`), cleaning)
-    const words = out.kind === 'said' ? out.text : null
+    const words = out.kind === 'reply' ? out.text : null
     expect(words?.words).not.toContain('zz-')
     expect(words?.more).toBeGreaterThan(0)
     // What is there and what is not add up to all of it.
@@ -178,7 +178,7 @@ describe('an event of an agent’s work, as it crosses', () => {
 
   it('never cuts a character in two', () => {
     const out = workOut(said(`${'x'.repeat(WORK_INLINE - 1)}😀😀`), cleaning)
-    const words = out.kind === 'said' ? out.text : null
+    const words = out.kind === 'reply' ? out.text : null
     expect(words).toMatchObject({ more: 4 })
     expect(words?.words.endsWith('x')).toBe(true)
   })

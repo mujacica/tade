@@ -27,7 +27,7 @@ describe('an agent’s work in the record of an ACP lane', () => {
       },
       { kind: 'call', call: 'call-1', tool: 'execute' },
       { kind: 'result', call: 'call-1', ok: false, text: '1 failed' },
-      { kind: 'said', text: 'Refunds work.' },
+      { kind: 'reply', text: 'Refunds work.' },
       { kind: 'turn', state: 'done' },
       { kind: 'sent' },
       { kind: 'turn', state: 'stopped' },

@@ -46,7 +46,7 @@ export function workLine(line: string): WorkItem[] | null {
     case 'agent_thought_chunk': {
       const text = textOf(objectOf(update.content)?.text)
       if (!text) return null
-      const kind = update.sessionUpdate === 'agent_message_chunk' ? 'said' : 'thought'
+      const kind = update.sessionUpdate === 'agent_message_chunk' ? 'reply' : 'thought'
       const message = messageOf(line)
       return [{ kind, at, message, text, part: { from: null, end: false } }]
     }

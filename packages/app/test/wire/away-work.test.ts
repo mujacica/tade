@@ -34,7 +34,7 @@ function recordOf(...lines: string[]) {
                   const text = textOf(objectIn(line)?.text)
                   return text === null
                     ? null
-                    : [{ kind: 'said', at: 0, message: null, text, part: null }]
+                    : [{ kind: 'reply', at: 0, message: null, text, part: null }]
                 },
               }),
             workThreads: async () => [],
@@ -108,7 +108,7 @@ describe('an agent’s own words and work, from away', () => {
     const { file, work } = recordOf(say('a'), say('b in /work/shop/src/a.ts'))
     const one = await opened({ work })
     const page = (await json(one.port, one.at)) as WorkPageOut
-    expect(page.events.map((event) => event.kind)).toEqual(['said', 'said'])
+    expect(page.events.map((event) => event.kind)).toEqual(['reply', 'reply'])
     expect(page).toMatchObject({ harness: 'pi', why: null, earlier: null })
 
     const from = `${one.at}/stream?record=${page.record}&after=${page.next}`

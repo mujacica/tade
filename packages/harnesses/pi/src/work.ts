@@ -79,7 +79,7 @@ export function workLine(line: string): WorkItem[] | null {
 
 function partItem(part: Record<string, unknown>, message: string | null, at: number): WorkItem[] {
   if (part.type === 'text' && typeof part.text === 'string' && part.text.trim() !== '') {
-    return [{ kind: 'said', at, message, text: part.text, part: null }]
+    return [{ kind: 'reply', at, message, text: part.text, part: null }]
   }
   if (
     part.type === 'thinking' &&

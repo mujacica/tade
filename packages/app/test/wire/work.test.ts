@@ -33,7 +33,7 @@ const READER: WorkReader = {
   read(line) {
     const text = textOf(objectIn(line)?.text)
     if (text === null) return null
-    return [{ kind: 'said', at: 0, message: null, text, part: null }]
+    return [{ kind: 'reply', at: 0, message: null, text, part: null }]
   },
 }
 const say = (text: string) => `${JSON.stringify({ text })}\n`
@@ -94,7 +94,7 @@ function record(...lines: string[]) {
   }
 }
 const words = (events: readonly WorkOut[]) =>
-  events.map((one) => (one.kind === 'said' ? one.text.words : one.kind))
+  events.map((one) => (one.kind === 'reply' ? one.text.words : one.kind))
 const eventsIn = (batch: WorkBatch) => words(JSON.parse(batch.json ?? '{"events":[]}').events)
 
 describe('a page of an agent’s work', () => {
@@ -156,7 +156,7 @@ describe('one long text of an event', () => {
     const one = record(say('a'), say(long), say('b'))
     const page = await one.page()
     const event = page.events[1]
-    if (event?.kind !== 'said') throw new Error('it is one')
+    if (event?.kind !== 'reply') throw new Error('it is one')
     expect(event.text.more).toBeGreaterThan(0)
     const before = one.reads()
     let read = ''

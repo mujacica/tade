@@ -25,7 +25,7 @@ describe('an agent’s work in a Claude Code transcript', () => {
     expect(of('thought')).toMatchObject([
       { text: 'Look at the list first.', message: 'msg_1/1', part: null },
     ])
-    expect(of('said')).toMatchObject([
+    expect(of('reply')).toMatchObject([
       { text: 'I will start with a list.', message: 'msg_1/2', part: null },
       { text: 'Refunds work.', message: 'msg_8/0' },
       { text: 'Looking.', message: 'msg_9/0' },

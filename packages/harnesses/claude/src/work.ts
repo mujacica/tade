@@ -212,7 +212,7 @@ function assistantItems(
   for (const [index, part] of parts.entries()) {
     const own = id === null ? null : `${id}/${block ?? 0}${index === 0 ? '' : `.${index}`}`
     if (part.type === 'text' && typeof part.text === 'string' && part.text.trim() !== '') {
-      items.push({ kind: 'said', at, message: own, text: part.text, part: null })
+      items.push({ kind: 'reply', at, message: own, text: part.text, part: null })
     } else if (
       part.type === 'thinking' &&
       typeof part.thinking === 'string' &&

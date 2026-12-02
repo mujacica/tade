@@ -15,7 +15,7 @@ export function workLine(text: string): WorkItem[] | null {
     case 'sent':
       return [{ kind: 'sent', at, text: line.text, images: [] }]
     case 'reply':
-      return [{ kind: 'said', at, message: null, text: line.text, part: null }]
+      return [{ kind: 'reply', at, message: null, text: line.text, part: null }]
     case 'thought':
       return [{ kind: 'thought', at, message: null, text: line.text, part: null }]
     case 'plan':

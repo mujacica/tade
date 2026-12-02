@@ -155,7 +155,7 @@ function replyOf(
       if (!settled) return { items, settled: false }
       const text = textOf(part.text) ?? ''
       if (text.trim() === '') continue
-      const kind = part.type === 'text' ? 'said' : 'thought'
+      const kind = part.type === 'text' ? 'reply' : 'thought'
       const own = id === null ? null : `${id}/${index}`
       items.push({ kind, at, message: own, text, part: null })
     } else if (part.type === 'tool') {

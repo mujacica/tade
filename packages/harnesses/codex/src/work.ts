@@ -87,7 +87,7 @@ function itemItems(payload: Json, at: number): WorkItem[] | null {
       if (payload.role !== 'assistant') return null
       const text = wordsIn(payload.content, 'output_text')
       if (text.trim() === '') return null
-      return [{ kind: 'said', at, message: textOf(payload.id), text, part: null }]
+      return [{ kind: 'reply', at, message: textOf(payload.id), text, part: null }]
     }
     case 'reasoning': {
       // Its thinking itself is sealed; what it lets be read is a summary of it.

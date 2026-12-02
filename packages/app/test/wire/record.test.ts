@@ -15,7 +15,7 @@ const SECRET = `sk-ant-${'a1B2c3D4'.repeat(6)}`
 
 /** A question and an answer in turn, a minute apart, written to a file. */
 async function record(turns: number, over: (n: number) => HistoryItem[] | null = () => null) {
-  const file = join(tmp('record'), 'record.jsonl')
+  const file = join(tmp('tade-record-'), 'record.jsonl')
   const lines: string[] = []
   for (let n = 0; n < turns; n += 1) {
     const at = AT + n * 60_000

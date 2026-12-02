@@ -64,7 +64,7 @@ export interface HarnessConformanceOptions {
 /** Which kinds of event each thing a harness may declare is. */
 const WORK_KINDS: Readonly<Record<WorkEvent['kind'], WorkCan | null>> = {
   sent: 'messages',
-  said: 'messages',
+  reply: 'messages',
   thought: 'thinking',
   call: 'calls',
   result: 'calls',
@@ -498,7 +498,7 @@ export function testHarness(name: string, options: HarnessConformanceOptions): v
         for (const can of WORK_CAN) {
           if (!one.capabilities.work[can]) continue
           if (can === 'parts') {
-            const part = events.some((event) => event.kind === 'said' && event.part !== null)
+            const part = events.some((event) => event.kind === 'reply' && event.part !== null)
             expect(part, 'parts are declared, and no message comes in any').toBe(true)
             continue
           }
@@ -507,7 +507,7 @@ export function testHarness(name: string, options: HarnessConformanceOptions): v
         }
         if (!one.capabilities.work.parts) {
           for (const event of events) {
-            if (event.kind === 'said' || event.kind === 'thought') expect(event.part).toBeNull()
+            if (event.kind === 'reply' || event.kind === 'thought') expect(event.part).toBeNull()
           }
         }
         if (one.capabilities.work.calls) {

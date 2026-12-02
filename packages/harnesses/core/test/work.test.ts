@@ -28,7 +28,7 @@ const reader: WorkReader = {
     if (said === 'throw') throw new Error('a shape nobody knows')
     if (!Array.isArray(said)) return null
     return said.map((text) => ({
-      kind: 'said' as const,
+      kind: 'reply' as const,
       at: 0,
       message: null,
       text: String(text),
@@ -46,7 +46,7 @@ const record = (...lines: string[]) => {
 const ask = (file: string | null, over: Partial<WorkAsk> = {}) =>
   workIn(file, { limit: 100, ...over }, reader)
 const words = (page: WorkPage) =>
-  page.events.map((one) => (one.kind === 'said' || one.kind === 'note' ? one.text : one.kind))
+  page.events.map((one) => (one.kind === 'reply' || one.kind === 'note' ? one.text : one.kind))
 
 describe('a record read by position', () => {
   it('is nothing where there is none, and says it went where somebody had read some', async () => {
@@ -69,13 +69,13 @@ describe('a record read by position', () => {
     const broken = `${JSON.stringify({ say: 'throw' })}\n`
     const page = await ask(record(say('a'), broken, say('b')))
     expect(page.events).toMatchObject([
-      { kind: 'said', text: 'a' },
+      { kind: 'reply', text: 'a' },
       {
         kind: 'note',
         about: 'unread',
         text: 'the record has one line that could not be read (Error)',
       },
-      { kind: 'said', text: 'b' },
+      { kind: 'reply', text: 'b' },
     ])
   })
 
@@ -226,7 +226,7 @@ describe('a message written down in pieces', () => {
       const one = objectIn(line)
       if (typeof one?.p !== 'string') return reader.read(line)
       const part = { from: null, end: false }
-      return [{ kind: 'said', at: 0, message: String(one.of ?? 'm'), text: one.p, part }]
+      return [{ kind: 'reply', at: 0, message: String(one.of ?? 'm'), text: one.p, part }]
     },
   }
   const piece = (p: string, of = 'm') => `${JSON.stringify({ p, of })}\n`
@@ -237,7 +237,7 @@ describe('a message written down in pieces', () => {
     const file = record(say('a'), piece('se'), piece('cr'), piece('et'), piece('x', 'n'), say('b'))
     const whole = await read(file)
     expect(words(whole)).toEqual(['a', 'secret', 'x', 'b'])
-    expect(whole.events.every((one) => one.kind !== 'said' || one.part === null)).toBe(true)
+    expect(whole.events.every((one) => one.kind !== 'reply' || one.part === null)).toBe(true)
     expect((await read(file, { after: -1 })).events).toEqual(whole.events)
     for (const [index, one] of whole.events.entries()) {
       expect((await read(file, { after: one.n })).events).toEqual(whole.events.slice(index + 1))

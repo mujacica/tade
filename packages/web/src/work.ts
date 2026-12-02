@@ -40,7 +40,7 @@ export const WORK_EVENTS = { most: 500, usual: 100 } as const
 export type WorkIn = { n: number; at: number } & (
   | { kind: 'sent'; text: string; images: readonly string[] }
   | {
-      kind: 'said' | 'thought'
+      kind: 'reply' | 'thought'
       message: string | null
       text: string
       part: { from: number | null; end: boolean } | null
@@ -104,7 +104,7 @@ export type WorkOut = {
 } & (
   | { kind: 'sent'; text: WorkText; images: string[] }
   | {
-      kind: 'said' | 'thought'
+      kind: 'reply' | 'thought'
       /** Which message the words are part of, where the record says. */
       message: string | null
       text: WorkText
@@ -246,7 +246,7 @@ function kindOut(one: WorkIn, clean: Cleaner, cleaning: WorkCleaning): Kind {
         text: clean.text(one.text),
         images: one.images.map((name) => commandOut(name, places, known)),
       }
-    case 'said':
+    case 'reply':
     case 'thought':
       return {
         kind: one.kind,

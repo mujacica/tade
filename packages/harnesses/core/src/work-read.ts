@@ -142,7 +142,7 @@ async function newestIn(
 /** Whether an event goes on from the one before it: the next piece of the same words. */
 function continues(one: WorkEvent, next: WorkEvent): boolean {
   return (
-    (next.kind === 'said' || next.kind === 'thought') &&
+    (next.kind === 'reply' || next.kind === 'thought') &&
     next.part !== null &&
     one.kind === next.kind &&
     one.part !== null &&
@@ -161,14 +161,14 @@ function joined(events: readonly WorkEvent[]): { events: WorkEvent[]; open: Work
   let words: string[] = []
   let first: WorkEvent | undefined
   const close = () => {
-    if (first?.kind !== 'said' && first?.kind !== 'thought') return
+    if (first?.kind !== 'reply' && first?.kind !== 'thought') return
     const message = first.message === null ? null : `${first.message}/${first.n}`
     out.push({ ...first, message, text: words.join(''), part: null })
     first = undefined
   }
   for (const one of events) {
     if (first !== undefined && !continues(first, one)) close()
-    if ((one.kind === 'said' || one.kind === 'thought') && one.part !== null) {
+    if ((one.kind === 'reply' || one.kind === 'thought') && one.part !== null) {
       if (first === undefined) {
         first = one
         words = []
@@ -335,7 +335,7 @@ async function afterIn(
 
 /** Whether an event is a piece of something its reader puts together. */
 function isPiece(one: WorkEvent | undefined): boolean {
-  return one !== undefined && (one.kind === 'said' || one.kind === 'thought') && one.part !== null
+  return one !== undefined && (one.kind === 'reply' || one.kind === 'thought') && one.part !== null
 }
 
 /**

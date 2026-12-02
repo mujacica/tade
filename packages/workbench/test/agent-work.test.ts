@@ -71,7 +71,11 @@ describe('where an agent’s work is read from', () => {
     for (const id of Object.keys(HARNESS_ADAPTERS)) {
       const adapter = adapterOf({
         harness: id,
-        options: { runDir: tmp('r-'), socketDir: tmp('s-'), approvals: 'bypass' },
+        options: {
+          runDir: tmp('tade-agent-work-runs-'),
+          socketDir: tmp('tade-agent-work-sockets-'),
+          approvals: 'bypass',
+        },
       })
       expect(adapter.id).toBe(id)
       const can = workCan(adapter)

@@ -67,7 +67,7 @@ export interface WorkPart {
 export type WorkItem = { at: number } & (
   | { kind: 'sent'; text: string; images: string[] }
   /** Words from the agent. `message` names the message they are part of, where the record does. */
-  | { kind: 'said' | 'thought'; message: string | null; text: string; part: WorkPart | null }
+  | { kind: 'reply' | 'thought'; message: string | null; text: string; part: WorkPart | null }
   | { kind: 'call'; call: string; tool: string; input: unknown }
   /** `ok` is null where the record does not say whether it worked: never read as yes. */
   | { kind: 'result'; call: string; ok: boolean | null; text: string }

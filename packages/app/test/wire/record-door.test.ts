@@ -19,7 +19,7 @@ const SRC = new URL('../../src/wire/', import.meta.url)
 
 /** A thread that answers with this. */
 async function entry(read: string): Promise<URL> {
-  const file = join(tmp('thread'), 'entry.ts')
+  const file = join(tmp('tade-record-thread-'), 'entry.ts')
   await writeFile(
     file,
     `import { parentPort, workerData } from 'node:worker_threads'
@@ -103,7 +103,7 @@ describe('the thread the record is searched on', () => {
   })
 
   it('never holds the window up, with a line of 24 MB in the record', async () => {
-    const file = join(tmp('big'), 'record.jsonl')
+    const file = join(tmp('tade-record-big-'), 'record.jsonl')
     const line = (text: string) =>
       `${JSON.stringify({ items: [{ kind: 'reply', text, at: 1 }], results: [], opens: true })}\n`
     await writeFile(

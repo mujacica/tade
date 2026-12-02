@@ -35,7 +35,7 @@ describe('an agent’s work in a Codex rollout', () => {
       { kind: 'result', call: 'c3' },
       { kind: 'answered', call: 'c3', answers: [{ ask: 'currency', answer: 'Euro' }] },
       { kind: 'note', about: 'trouble', text: 'stream disconnected' },
-      { kind: 'said', text: 'Refunds work.', message: 'm_1', part: null },
+      { kind: 'reply', text: 'Refunds work.', message: 'm_1', part: null },
       { kind: 'turn', state: 'done' },
       { kind: 'note', about: 'shortened' },
       { kind: 'turn', state: 'started' },
