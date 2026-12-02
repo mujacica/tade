@@ -24,13 +24,19 @@ export const QUEUED_THERE_MOST = 6
 /** The copies of other machines' journals, as `queuedThere` reads them. */
 export function fleetOfFeeds(
   self: string,
-  feeds: readonly { name: string; called?: string; events: readonly TadeEvent[] }[],
+  feeds: readonly {
+    name: string
+    called?: string
+    events: readonly TadeEvent[]
+    /** When its newest line of any kind was written, where `events` leaves kinds out. */
+    lastAt?: number | null
+  }[],
 ): Fleet {
   return {
     self,
     machines: feeds.map((feed) => {
       const last = feed.events.at(-1)
-      const at = last ? Date.parse(last.ts) : Number.NaN
+      const at = feed.lastAt ?? (last ? Date.parse(last.ts) : Number.NaN)
       return {
         name: feed.name,
         ...(feed.called ? { called: feed.called } : {}),

@@ -32,6 +32,7 @@ import {
   travels,
   typeNow,
 } from '@tade/core'
+import { linesFrom } from '@tade/core/file-lines'
 import { type Answer, LinkError, SIGNED_OUT } from '@tade/remotes-core'
 import { ifMissing } from './machine-file.ts'
 
@@ -94,7 +95,7 @@ export interface MachineNamed {
 const LINE_HEAD = /^\{"seq":(\d+),"ts":"(?:[^"\\]|\\.)*","type":"([a-z_]+)"/
 
 /** A line's number and kind, or null for a line that is not one. */
-function headOf(line: string): { seq: number; type: string } | null {
+export function headOf(line: string): { seq: number; type: string } | null {
   const found = LINE_HEAD.exec(line)
   if (found !== null) return { seq: Number(found[1]), type: found[2] ?? '' }
   try {
@@ -107,9 +108,6 @@ function headOf(line: string): { seq: number; type: string } | null {
     throw err
   }
 }
-
-/** How much of a file one read takes, so a big journal is read in pieces and the window draws between. */
-const READ_CHUNK = 1024 * 1024
 
 /**
  * One file of journal lines, and the chain over the ones that travel: this
@@ -189,28 +187,10 @@ export class FeedFile {
     const handle = await open(this.path, 'r').catch(ifMissing(null))
     if (handle === null) return
     try {
-      let at = this.readTo
-      let carry = Buffer.alloc(0)
-      while (at < size) {
-        const want = Math.min(READ_CHUNK, size - at)
-        const chunk = Buffer.alloc(want)
-        const { bytesRead } = await handle.read(chunk, 0, want, at)
-        if (bytesRead === 0) break
-        const buf =
-          carry.length > 0
-            ? Buffer.concat([carry, chunk.subarray(0, bytesRead)])
-            : chunk.subarray(0, bytesRead)
-        const base = at - carry.length
-        let start = 0
-        for (let nl = buf.indexOf(0x0a, start); nl >= 0; nl = buf.indexOf(0x0a, start)) {
-          this.take(buf.toString('utf8', start, nl), base + start, nl - start)
-          start = nl + 1
-        }
-        carry = Buffer.from(buf.subarray(start))
-        at += bytesRead
-        // A line still waiting for its newline is read again next time.
-        this.readTo = at - carry.length
-      }
+      // A line still waiting for its newline is read again next time.
+      this.readTo = await linesFrom(handle, this.readTo, size, (line, off, len) =>
+        this.take(line, off, len),
+      )
     } finally {
       await handle.close()
     }
@@ -321,7 +301,7 @@ export interface Forked {
   from: string
 }
 
-async function readMeta(dir: string): Promise<CopyMeta | null> {
+export async function readMeta(dir: string): Promise<CopyMeta | null> {
   const parsed = jsonOf<Partial<CopyMeta>>(
     await readFile(join(dir, 'feed.json'), 'utf8').catch(ifMissing(null)),
   )
@@ -1224,7 +1204,9 @@ async function countLines(path: string): Promise<number> {
 /**
  * Every line of every copy held under a home, each labelled with the machine
  * it came from — what a question about the whole fleet folds (`tade logs
- * --fleet`, `tade stats --fleet`). Each feed by itself, oldest first; the
+ * --fleet`, `tade stats --fleet`). **For a command, never the window**: it
+ * reads every copy whole, and the window's reader keeps its place
+ * (`copy-lines.ts`). Each feed by itself, oldest first; the
  * caller folds each apart or orders them by time, and never compares one
  * feed's numbers with another's. A copy taken away while it is read is left
  * out; one there that cannot be read throws.
@@ -1234,10 +1216,17 @@ export async function readFeeds(
   filter: Omit<EventFilter, 'limit' | 'since'> = {},
 ): Promise<{ name: string; machine: string; events: FleetEvent[] }[]> {
   const out: { name: string; machine: string; events: FleetEvent[] }[] = []
-  for (const held of await copiesHeld(home)) {
-    if (held.lines === 0) continue
-    const events = await readCopy(home, held.meta, filter)
-    if (events !== null) out.push({ name: held.meta.name, machine: held.meta.machine, events })
+  const entries = await readdir(join(home, 'machines'), { withFileTypes: true }).catch(
+    ifMissing([]),
+  )
+  for (const entry of entries) {
+    if (!entry.isDirectory() || !MACHINE_ID.test(entry.name)) continue
+    const meta = await readMeta(join(home, 'machines', entry.name))
+    if (meta === null) continue
+    const path = join(home, 'machines', entry.name, 'events.jsonl')
+    if (((await stat(path).catch(ifMissing(null)))?.size ?? 0) === 0) continue
+    const events = await readCopy(home, meta, filter)
+    if (events !== null) out.push({ name: meta.name, machine: meta.machine, events })
   }
   return out
 }

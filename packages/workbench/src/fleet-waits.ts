@@ -1,7 +1,15 @@
-import { open, readdir, stat } from 'node:fs/promises'
+import { readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { FLEET_WAIT_READS, type Fleet, type FleetMachine, MACHINE_ID } from '@tade/core'
-import { copyKept, readCopy } from './feeds.ts'
+import {
+  FLEET_WAIT_READS,
+  type Fleet,
+  type FleetEvent,
+  type FleetMachine,
+  MACHINE_ID,
+  typeNow,
+} from '@tade/core'
+import { copyLines } from './copy-lines.ts'
+import { copyKept } from './feeds.ts'
 import { ifMissing } from './machine-file.ts'
 
 // What a wait on another machine is settled by, read out of the copies of the
@@ -10,9 +18,9 @@ import { ifMissing } from './machine-file.ts'
 // it and what it calls this one, and when it was last heard — the `Fleet` the queue's rule reads
 // (`@tade/core`'s `fleet-waits.ts`).
 //
-// **Asked on every look at the queue, so it costs a `stat` per copy** and
-// reads a copy again only when it moved: a hub keeps every machine's journal,
-// and reading them all four times a second is the window that stops drawing.
+// **Asked on every look at the queue, so it costs a `stat` per copy**, and where
+// one moved, only what it grew by is read (`copy-lines.ts`): a hub's copy of a
+// busy laptop's journal moves every few seconds, and is hundreds of megabytes.
 
 /** What a copy looked like the last time it was read: its journal's size and time, and its sync file's. */
 type Stamp = string
@@ -20,7 +28,11 @@ type Stamp = string
 interface Read {
   stamp: Stamp
   machine: FleetMachine
+  /** Every line the shared reader held then: the same list where none it keeps came since. */
+  of: readonly FleetEvent[]
 }
+
+const READS: ReadonlySet<string> = new Set(FLEET_WAIT_READS)
 
 export class FleetWaits {
   private readonly home: string
@@ -64,12 +76,13 @@ export class FleetWaits {
       this.kept.delete(id)
       return null
     }
-    const lines = (await readCopy(this.home, meta, { types: [...FLEET_WAIT_READS] })) ?? []
+    const held = await copyLines(this.home).one(meta)
+    const of = held?.events ?? []
+    const lines =
+      was && was.of === of ? was.machine.lines : of.filter((one) => READS.has(typeNow(one.type)))
     // Heard: the last exchange with it, or the newest line of its own that
     // reached here — relayed through a third machine, a line is all there is.
-    const newest = await lastLineAt(join(dir, 'events.jsonl'))
-    const synced = sync?.state.at ?? 0
-    const heard = Math.max(newest, synced)
+    const heard = Math.max(held?.lastAt ?? 0, sync?.state.at ?? 0)
     const machine: FleetMachine = {
       name: meta.name,
       ...(sync?.called ? { called: sync.called } : {}),
@@ -77,7 +90,7 @@ export class FleetWaits {
       heardAt: heard > 0 ? heard : null,
       lines,
     }
-    this.kept.set(id, { stamp, machine })
+    this.kept.set(id, { stamp, machine, of })
     return machine
   }
 }
@@ -87,29 +100,5 @@ function stampOf(dir: string) {
   return async (file: string): Promise<string | null> => {
     const seen = await stat(join(dir, file)).catch(ifMissing(null))
     return seen === null ? null : `${seen.size}:${seen.mtimeMs}`
-  }
-}
-
-/** How much of a copy's end is read for its newest line. */
-const TAIL_BYTES = 64 * 1024
-
-/** When the newest whole line of a journal was written, by its own clock; 0 for none. */
-async function lastLineAt(path: string): Promise<number> {
-  const file = await open(path, 'r').catch(ifMissing(null))
-  if (file === null) return 0
-  try {
-    const { size } = await file.stat()
-    const from = Math.max(0, size - TAIL_BYTES)
-    const buffer = Buffer.alloc(size - from)
-    await file.read(buffer, 0, buffer.length, from)
-    const lines = buffer.toString('utf8').split('\n').reverse()
-    for (const line of lines) {
-      const at = /"ts":"([^"]+)"/.exec(line)?.[1]
-      const when = at === undefined ? Number.NaN : Date.parse(at)
-      if (Number.isFinite(when)) return when
-    }
-    return 0
-  } finally {
-    await file.close()
   }
 }

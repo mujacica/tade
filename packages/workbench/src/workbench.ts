@@ -111,10 +111,10 @@ import { recordAuthored } from './authored.ts'
 import { guardBudget } from './budget.ts'
 import { checksGate, checksTold, sharesCheckout } from './checks.ts'
 import { type KeptWrite, keptIn, recordKept } from './config-kept.ts'
+import { copyLines } from './copy-lines.ts'
 import { documentsFolder, removedDocument, settleDocuments, waitedDetail } from './documents.ts'
 import { chooseDriver, troubleSaid } from './driver-choice.ts'
 import { EventLog, readJournal } from './events.ts'
-import { readFeeds } from './feeds.ts'
 import { type FoundWork, fireAgentSchedule, makeFoundWork } from './found.ts'
 import { accountKey, adapterKey, HARNESS_ADAPTERS, type HarnessOptions } from './harnesses.ts'
 import { takeBackOwnIgnore } from './ignore.ts'
@@ -1554,9 +1554,7 @@ export class Workbench {
    * and those of `from`, the machine a take hands a task from.
    */
   async namesElsewhere(from?: string): Promise<ReadonlyMap<string, string>> {
-    const feeds = await readFeeds(this.home, {
-      types: ['task_created', 'task_moved', 'task_taken'],
-    })
+    const feeds = await copyLines(this.home).all()
     return namesElsewhere(
       feeds.flatMap((one) => one.events),
       from,
