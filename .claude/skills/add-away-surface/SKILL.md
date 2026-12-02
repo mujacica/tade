@@ -66,6 +66,7 @@ which are about another *machine*, never a device.
 | **the overview**: four tiles (working, waiting on you, queued, finished today), the agents waiting on you on every machine that is up with their answers, the agents working one line each, and the conversation; **one column below 34rem, two from it** (the Duo's large screen upright at 669, any phone sideways, a desk), the two the same width so the fold runs down the gap; with the keyboard up in the box, the conversation alone (`.keyboard-up`, `tade:room` from `room.js`) | `src/assets/pages/overview.js` and `.css`; every figure is `pages/overview-figures.js`'s (`tilesOf`, `waitingOf`, `workingOf`, pure, `test/overview.test.ts`); a card's answers are `quick.js` (`controlsFor`/`bodyFor`, another machine's through `thereCtx`, `park` alone); **tapping an agent opens it in the full view** — `agentPath` in `routes.js`, `/draw/?agent=<id>` with another machine's id as the window's (`@machine␟id`), opened by `full.js` with `FarFace.open` as a tap on its row |
 | **the Desk, the new page at `/next`** beside today's, which nothing of it is loaded by | `src/assets/next/`: `place.js` (the address), `folds.js`, `work.js` and `words.js` (what is drawn, pure: `test/desk-*.test.ts`), `acts.js` and `work-acts.js` (what may be pressed: a row's, then a queue's and a project's), `list.js`/`pane.js`/`over.js`/`frame.js` (the nodes), `screens.js` and `queue-part.js` (the Queue, the Projects and a project's screen, which take the pane whole: a word in `VIEWS` and `PANE_VIEWS`), `boot.js` (the keys, the stream); its route's `page`, `ofTheDesk` in `installable.ts` (it is never precached), and `scripts/browser-desk.ts` (every size, dark and light: look at its pictures) |
 | the conversation with Tade on the Desk | `src/assets/next/`: `talk-lines.js` (the lines held, read back and joined up, and `partsIn`: what comes between two beats), `talk-items.js` (what is drawn, pure), `vlist.js` (a list that keeps only what is near the screen; a new thing in a row needs a `guess` of its height and, if it opens, to be found by `keeps`), `outbox.js` (sent once, in order: one key for as long as a message is here), `composer.js` and `attach.js`, `talk-row.js` and `talk.js` (one node for the screen and the wide column, moved by the stylesheet alone); `scripts/browser-desk-talk.ts` |
+| **what was typed to Tade on the Desk and not sent**, kept in the browser past the page | `src/assets/next/unsent.js` (a draft and the waiting messages by conversation, under one `localStorage` key and one pairing; words, and of files only how many), read back by `talk.js`'s `restore` once the device is known; `src/assets/unsent.js` (`forgetUnsent`, which both pages call when a session is over); `outbox.js` writes and drops each one; `UNSENT_IS_KEPT` says it; `test/desk-unsent.test.ts`, and `closed` and `signedOut` in `scripts/browser-desk-talk.ts` |
 | words sent as they are written, between two beats | `src/parts.ts` (a part moves no revision and may be lost; the next delta is whole), `Streams.part`, `talkMoved` in the window's `wire/web.ts`, and `PLACES` in `talk-lines.js`: an agent's words are one more `in` and one more row there |
 | a picture or a file handed to Tade | `src/handed.ts` (the two routes), the window's `packages/app/src/wire/web-files.ts` (kept in Tade's home, with a limit) |
 | motion, loading | `src/assets/motion.css` (every `@keyframes`, by name; only `pulse`, `shimmer` and `sweep` repeat — `test/design.test.ts`) |
@@ -115,7 +116,7 @@ which are about another *machine*, never a device.
 | the browser's files | `src/assets/` — `.html`/`.css`/`.js`/`.png`/`.webmanifest` only, **never `.ts`** |
 | what an installed shell is, and its version | `src/installable.ts` (the version, the prelude, the names), `src/assets/sw.js` (the worker) |
 | the page's half of installing | `src/assets/install.js` (register, update, forget) |
-| what a device may keep on its own disk | `src/assets/offline.js` (the allow-list, the store, the screen) |
+| what a device may keep **of the work** on its own disk, for opening with nothing to ask | `src/assets/offline.js` (the allow-list, the store, the screen) — unsent words are the other thing kept, and have their own row above |
 | the icons and the manifest | `scripts/icons.ts` — **generated**; `test/icons.test.ts` decodes the committed PNGs |
 | the palette, the type scale, the primitives | `src/assets/tokens.css` — every colour is a window tone, checked by arithmetic |
 | a look the page repeats — panel, card, command, note, problem, a call, markdown | `src/assets/ui.css` (one rule each, loaded right after the tokens so a screen's rule wins) and `ui.js` (one factory each), the charts beside them; **a screen composes these rather than writing one out again**, and `test/components.test.ts` fails on a second panel or a `ui-*` class no sheet defines |
@@ -735,6 +736,15 @@ which are about another *machine*, never a device.
   was true and drawn with that age, never as now; nothing can be done from it (no session, so no
   scopes to draw a control from); and it lives in Cache Storage under a URL the machine does not
   serve and the worker does not know, under the one prefix signing out clears (`offline.js`).
+  *No text at all* is true of this view and not of the device: the Desk keeps unsent words.
+- **Unsent words are the one text a page keeps** (`next/unsent.js`), on the person's yes. A message
+  is deleted the moment it is sent or cleared, and all of them when the pairing is over — by both
+  pages, so a new way out of a session calls `forgetUnsent` too. Each carries a `maybe`, written
+  **before** it is asked: one Tade may have is shown as that when the page opens again and goes only
+  on a press, with the same key. A picture or a file is never stored, so a message that had one
+  waits for it. Each change reads what is there and writes its own part, or two tabs drop each other's.
+- **A `200` is not a yes: `did: false` is Tade answering it itself** (`/settings`). The outbox shows
+  the answer and calls the message unsent.
 - **The two cache names are spelt in the page as well as in `installable.ts`**, held equal by
   `test/offline.test.ts` — `glyphs.js`'s treatment, for the same reason: the two moments they
   matter are a cold open with no answer and a session that has just been refused.
@@ -776,9 +786,9 @@ reading less: **the boundary is the scrubbing**, which holds for every device wh
 - **The page stops asking when it is left** (`screen.leave()` from the router), and the harness
   counts the asks after leaving off the browser's own resource timeline.
 
-## Nine sentences that may never get more comfortable
+## Ten sentences that may never get more comfortable
 
-In `src/surface.ts` (re-exported from `@tade/core`'s `away.ts`), said once so no control, README
+In `@tade/core`'s `away.ts` (most re-exported from `src/surface.ts`), said once so no control, README
 line or commit message can say the easy half. `test/separation.test.ts` holds each of them.
 
 - `LAN_IS_PLAINTEXT` — on a LAN anybody on the wifi reads every page and the cookie, and
@@ -803,8 +813,12 @@ line or commit message can say the easy half. `test/separation.test.ts` holds ea
 - `INSTALLED_IS_NOT_REVOCABLE` — a shell on a phone is that phone's; a `404` does not remove one;
   what comes off, comes off when that device next reaches this machine. Never *erased*, never
   *wiped*, never a guarantee.
-- `LAST_VIEW_IS_A_COPY` — the **list** of what is kept, because *minimal* and *redacted* are the
-  words a comfortable version would keep while dropping what is actually on the disk.
+- `LAST_VIEW_IS_A_COPY` — the **list** of what is kept *of the work* for opening offline, because
+  *minimal* and *redacted* are the words a comfortable version would keep while dropping what is
+  actually on the disk. It is not everything a device keeps, so the next one is said beside it.
+- `UNSENT_IS_KEPT` — what you typed to Tade on the Desk and have not sent is kept as text anyone who
+  can open that browser can read, whatever the setting says; and it goes at sign-out only when that
+  device next reaches this machine. Never *private*, never *encrypted*.
 - `PUBLIC_IS_THE_INTERNET` — anybody can load the page and ask to pair, said **before** what
   still stands (the code on this machine's screen; nothing that arrives that way is this machine),
   and clearing the name is the way out. Held in `public.test.ts`, and among the never-private ones.
