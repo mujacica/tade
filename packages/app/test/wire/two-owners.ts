@@ -17,6 +17,7 @@ import { ToolHost } from '../../../orchestrator/src/tool-host.ts'
 import { FakeAdapter } from '../../../workbench/test/workers-harness.ts'
 import type { App } from '../../src/app.ts'
 import type { Heart } from '../../src/heart.ts'
+import { thinkerOffers } from '../../src/panels/menu/state.ts'
 import type { Entry } from '../../src/transcript.ts'
 import { until, type Wired } from './harness.ts'
 
@@ -143,6 +144,8 @@ export class Brain {
   readonly pictures: number[] = []
   /** Answer, or begin to and never end. */
   hangs = false
+  /** How often its turn was stopped. */
+  aborted = 0
   adapter: FakeAdapter | null = null
   orchestrator: Orchestrator | null = null
   one: OneConversation | null = null
@@ -233,6 +236,10 @@ export class Brain {
         adapter.emit(ORCHESTRATOR_RUN, { type: 'idle' })
       }, 15)
     }
+    adapter.abort = async () => {
+      this.aborted += 1
+      adapter.emit(ORCHESTRATOR_RUN, { type: 'idle' })
+    }
     await this.wired.client.log.append({ type: 'orchestrator_told', task: null, detail: {} })
     this.adapter = adapter
     this.orchestrator = orchestrator
@@ -245,6 +252,7 @@ export class Brain {
       busy: () => orchestrator.busy,
       unarmed: () => orchestrator.unarmed,
       interrupt: () => orchestrator.interrupt(),
+      offers: thinkerOffers('fake', orchestrator.capabilities),
     })
     const place = app.conversationPlace()
     if (opts.shared !== false) {

@@ -290,6 +290,29 @@ describe('the hub owns the conversation', { timeout: 180_000 }, () => {
     await until('busy here', () => here.busy(), 20_000)
   })
 
+  it('reads what was said before what is drawn off the hub, and stops its turn from here', async () => {
+    await up()
+    const said = Array.from({ length: 80 }, (_, n) => `line ${n}`)
+    for (const one of said) pair.say(one)
+    await pair.answered(said.at(-1) ?? '')
+    // A window opened now holds the hub's newest lines and nothing else.
+    await pair.macClosed()
+    await pair.macUp(true)
+    await pair.linked()
+    await until('its newest lines', () => pair.yours().includes('line 79'))
+    expect(pair.yours()).not.toContain('line 0')
+    const heart = heartOf(pair.macApp!)
+    for (let page = 0; page < 8 && heart.state.transcript.earlier !== null; page++) {
+      expect(await heart.earlier.more()).toBe(true)
+    }
+    expect(pair.yours()).toEqual(said)
+    pair.hub.hangs = true
+    pair.say('never ends')
+    await until('busy here', () => heart.orchestrator.busy(), 30_000)
+    expect(await heart.orchestrator.stopTurn()).toBe(true)
+    await until('stopped there', () => pair.hub.aborted > 0, 30_000)
+  })
+
   it('tells the hub once what this machine has for the orchestrator, and it acts on it here', async () => {
     await up()
     await pair.tools('mac')
