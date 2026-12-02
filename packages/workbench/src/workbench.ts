@@ -301,6 +301,8 @@ export interface CreateTaskRequest {
    * of the name is this same task travelling, and not a second use of it.
    */
   takenFrom?: string
+  /** The press from another device that made it, by its own key: what a press sent again finds it by. */
+  asked?: string
 }
 
 /**
@@ -1249,6 +1251,7 @@ export class Workbench {
         ...(req.race ? { race: req.race } : {}),
         ...(req.replay ? { replay: req.replay } : {}),
         ...(req.by ? { by: req.by } : {}),
+        ...(req.asked ? { asked: req.asked } : {}),
         ...(req.done ? { done: req.done } : {}),
         ...(req.produces ? { produces: req.produces } : {}),
         ...(req.proposed ? { proposed: true, title: req.proposed.title } : {}),

@@ -49,6 +49,21 @@ describe('schedules', () => {
     expect(readEverMade(tmp('tade-nothing-')).size).toBe(0)
   })
 
+  it('says who last paused or resumed it and how many times, past its being set again', async () => {
+    await client.setSchedule(deps(), 'orchestrator')
+    expect(client.schedules()[0]?.turned).toBeUndefined()
+    await client.changeSchedule({ id: 'deps-weekly', change: 'pause', by: 'you' })
+    await client.changeSchedule({ id: 'deps-weekly', change: 'resume', by: 'device 00aa' })
+    expect(client.schedules()[0]?.turned).toMatchObject({ by: 'device 00aa', times: 2 })
+    await client.setSchedule(deps({ name: 'again' }), 'you')
+    expect(client.schedules()[0]?.turned).toMatchObject({ by: 'device 00aa', times: 2 })
+    // Removed and made again, the count goes on: a press replayed at it is an old one.
+    await client.changeSchedule({ id: 'deps-weekly', change: 'remove', by: 'you' })
+    await client.setSchedule(deps(), 'you')
+    await client.changeSchedule({ id: 'deps-weekly', change: 'pause', by: 'you' })
+    expect(client.schedules()[0]?.turned).toMatchObject({ by: 'you', times: 3 })
+  })
+
   it('keeps every change as a line of its own, with who made it', async () => {
     await client.setSchedule(deps(), 'orchestrator')
     await client.changeSchedule({ id: 'deps-weekly', change: 'rename', name: 'Mondays', by: 'you' })

@@ -33,6 +33,8 @@ type Line = z.infer<typeof Line>
 /** A schedule as it stands: what was set, as renamed since, and whether it is paused. */
 export interface KeptSchedule extends Schedule {
   paused: boolean
+  /** Who last paused or resumed it, when, and how many times anybody did; absent where nobody has. */
+  turned?: { by: string; at: string; times: number }
 }
 
 /** The schedules a file's lines add up to, in the order they were first made. */
@@ -40,6 +42,8 @@ export function foldSchedules(text: string): KeptSchedule[] {
   const kept = new Map<string, KeptSchedule>()
   /** The name each was last set with: set again under it, a rename since is kept. */
   const setAs = new Map<string, string>()
+  /** How many times each was paused or resumed. */
+  const turns = new Map<string, number>()
   for (const raw of text.split('\n')) {
     if (!raw.trim()) continue
     let parsed: ReturnType<typeof Line.safeParse>
@@ -59,6 +63,7 @@ export function foldSchedules(text: string): KeptSchedule[] {
         ...line.schedule,
         name: renamed ? before.name : line.schedule.name,
         paused: before?.paused ?? false,
+        ...(before?.turned ? { turned: before.turned } : {}),
       })
       setAs.set(line.schedule.id, line.schedule.name)
       continue
@@ -66,8 +71,13 @@ export function foldSchedules(text: string): KeptSchedule[] {
     const one = kept.get(line.id)
     if (!one) continue
     if (line.op === 'rename') one.name = line.name
-    if (line.op === 'pause') one.paused = true
-    if (line.op === 'resume') one.paused = false
+    if (line.op === 'pause' || line.op === 'resume') {
+      one.paused = line.op === 'pause'
+      // Counted past a removal: a press replayed at one made again under its id is a new time.
+      const times = (turns.get(line.id) ?? 0) + 1
+      turns.set(line.id, times)
+      one.turned = { by: line.by, at: line.at, times }
+    }
     if (line.op === 'remove') kept.delete(line.id)
   }
   return [...kept.values()]
