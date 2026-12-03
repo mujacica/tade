@@ -7,7 +7,7 @@
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { press } from './acts.js'
 import { button, sureButton } from './make.js'
-import { pathOf } from './place.js'
+import { HOME, pathOf } from './place.js'
 import { pausedSaid } from './work.js'
 import { dropOf, pressOn, queueActs, standingOn } from './work-acts.js'
 
@@ -66,8 +66,12 @@ export function queuePart(ctx) {
       return
     }
     say('Sending…', true)
-    const done = await press(ctx, item.row, act.verb, act.typed)
-    say(`${item.row.name} ${done.said}`, done.ok)
+    const done =
+      act.verb === 'decide'
+        ? await pressOn(ctx, view.host, act.verb, act.typed)
+        : await press(ctx, item.row, act.verb, act.typed)
+    const about = act.verb === 'decide' ? act.typed.doc.name : item.row.name
+    say(`${about} ${done.said}`, done.ok)
   }
 
   const itemOf = (key) => [...view.items, ...view.aside].find((one) => one.key === key)
@@ -159,7 +163,11 @@ export function queuePart(ctx) {
     if (one === undefined) return
     const box = item.lastChild
     const acts = queueActs(view, one, ctx.session())
-    const is = acts.map((act) => `${act.word}${act.off}${act.sure}${act.why}`).join('|')
+    const docs = one.docs ?? []
+    const is = [
+      ...acts.map((act) => `${act.word}${act.off}${act.sure}${act.why}`),
+      ...docs.map((doc) => doc.key),
+    ].join('|')
     item.tadeItem = one
     // Rebuilt only when the presses change, so one being asked twice keeps its question.
     if (item.tadeActs === is) return
@@ -179,13 +187,28 @@ export function queuePart(ctx) {
       if (act.off) made.title = act.why
       return made
     })
-    const open = el('a', { class: 'btn qb', text: 'Read it' })
+    const reads = docs.map((doc) =>
+      el('a', {
+        class: 'btn qb',
+        text: `Read ${doc.name}`,
+        attrs: { href: pathOf({ ...HOME, task: doc.id, machine: doc.machine }) },
+      }),
+    )
+    if (one.you && docs.length === 0 && one.n !== null)
+      reads.push(
+        el('a', {
+          class: 'btn qb',
+          text: 'All documents',
+          attrs: { href: pathOf({ ...HOME, view: 'docs' }) },
+        }),
+      )
+    const open = el('a', { class: 'btn qb', text: docs.length === 0 ? 'Read it' : 'Read the task' })
     open.setAttribute(
       'href',
       pathOf({ ...ctx.place(), task: one.row.id, machine: one.row.machine }),
     )
     const off = acts.find((act) => act.off && act.why !== '')
-    box.replaceChildren(open, ...presses)
+    box.replaceChildren(open, ...reads, ...presses)
     if (off !== undefined) box.append(el('p', { class: 'quiet qa-why', text: `${off.why}.` }))
   }
 

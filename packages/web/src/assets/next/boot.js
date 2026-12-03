@@ -22,10 +22,13 @@ import { typing } from '../switch.js'
 import { forgetUnsent } from '../unsent.js'
 import { headActs, press } from './acts.js'
 import { asker, sentence, stream } from './ask.js'
+import { docsPaneOf } from './docs-pane.js'
 import {
   countOf,
   crossed,
+  docsIn,
   everyRow,
+  keyOf,
   limitsOf,
   machinesIn,
   openedIn,
@@ -38,7 +41,7 @@ import { frameOf, limitsOf as limitsNode, themeActions } from './frame.js'
 import { listOf } from './list.js'
 import { filterOf, findOf } from './over.js'
 import { paneOf } from './pane.js'
-import { DESK, filtered, HOME, inFilter, pathOf, placeOf } from './place.js'
+import { DESK, docOf, filtered, HOME, inFilter, pathOf, placeOf } from './place.js'
 import { PANE_VIEWS, screensOf } from './screens.js'
 import { talkScreen } from './talk.js'
 import { followSystem, themeKept, themeOn } from './theme.js'
@@ -107,6 +110,7 @@ const restarting = restarter(ctx, () => paint())
 const frame = frameOf(ctx)
 const list = listOf(ctx)
 const pane = paneOf(ctx)
+const docs = docsPaneOf(ctx)
 const screens = screensOf(ctx)
 const filter = filterOf(ctx)
 const find = findOf(ctx)
@@ -114,7 +118,10 @@ const talk = talkScreen(ctx)
 /** The plan limits again, at the foot of the list, where there is no sidebar to say them. */
 const foot = limitsNode()
 foot.node.classList.add('limits-foot')
-list.node.append(foot.node)
+/** Where there is no sidebar, the way to every document. */
+const allDocs = el('a', { class: 'all-docs', text: 'All documents' })
+allDocs.setAttribute('href', pathOf({ ...HOME, view: 'docs' }))
+list.node.append(allDocs, foot.node)
 frame.list.append(list.node)
 
 const narrow = () => globalThis.matchMedia('(max-width: 720px)').matches
@@ -144,7 +151,8 @@ function wireLinks() {
     event.preventDefault()
     const next = placeOf(url.search)
     go(next, next.task !== null && place.task !== null && !narrow() ? 'replace' : 'push')
-    if (next.task !== null && narrow()) pane.node.focus({ preventScroll: true })
+    if (next.task !== null && narrow())
+      (docOf(next.task) === null ? pane : docs).node.focus({ preventScroll: true })
     else if (next.view !== 'you' && next.task === null)
       (onTalk() ? talk : screens).node.focus({ preventScroll: true })
   })
@@ -176,6 +184,7 @@ function wireKeys() {
     else if (after && key === 'q') ctx.screen('queue')
     else if (after && key === 'p') ctx.screen('projects')
     else if (after && key === 't') ctx.screen('tade')
+    else if (after && key === 'd') ctx.screen('docs')
     else if (key === 'g') g = performance.now()
     else if (key === '/') find.open()
     else if (key === 'f' && event.shiftKey) ctx.filter({ projects: [], machines: [] })
@@ -190,6 +199,7 @@ function wireKeys() {
     } else if (key === 'r') {
       if (onTalk()) talk.type()
       else if (onScreen()) screens.type()
+      else if (!docs.node.hidden) docs.type()
       else pane.type()
     } else if (key === 's' && !pane.node.hidden) pane.search()
     else if (key === 'm' && !pane.node.hidden) pane.menu()
@@ -203,6 +213,9 @@ function wireKeys() {
 }
 
 // ── everything there is to find ─────────────────────────────────────────────
+
+/** What each kind of row is called in Find. */
+const KINDS = { task: 'Agent', queue: 'Queue', ask: 'Request', doc: 'Document' }
 
 function findable() {
   const open = opened()
@@ -227,7 +240,7 @@ function findable() {
       key: `row:${row.key}`,
       name: row.name,
       said: `${row.project}${row.machine === '' ? '' : ` on ${row.machine}`}, ${row.what}`,
-      group: row.kind === 'task' ? 'Agent' : row.kind === 'queue' ? 'Queue' : 'Request',
+      group: KINDS[row.kind],
       does: () => go({ ...HOME, task: row.id, machine: row.machine }, 'push'),
     })),
     ...hostsOf(held.store, HOME)
@@ -288,6 +301,13 @@ function findable() {
       does: () => ctx.screen('projects'),
     },
     {
+      key: 'go:docs',
+      name: 'Documents',
+      said: 'What agents wrote for you, and what was decided',
+      group: 'Screen',
+      does: () => ctx.screen('docs'),
+    },
+    {
       key: 'go:tade',
       name: 'Tade',
       said: 'The conversation with Tade',
@@ -341,6 +361,29 @@ function opened() {
   return first ?? null
 }
 
+/**
+ * The document that is open: an undecided one is a row like any other, and any
+ * other is only its name until it is read.
+ */
+function docOpen(open) {
+  if (open?.kind === 'doc') {
+    return { ...open, of: { task: open.doc.task, name: open.doc.name }, live: true }
+  }
+  const of = docOf(place.task)
+  if (of === null) return null
+  const project = of.task.slice(0, of.task.indexOf('/'))
+  const { machine } = place
+  return {
+    kind: 'doc',
+    key: keyOf(machine, place.task),
+    machine,
+    project,
+    of,
+    live: false,
+    doc: null,
+  }
+}
+
 /** Whether one of the screens has the pane, rather than an agent. */
 const onScreen = () => PANE_VIEWS.includes(place.view) && place.task === null
 /** Whether the conversation with Tade has the pane's place. */
@@ -367,13 +410,17 @@ function draw() {
   rows = everyRow(held.store)
   const open = opened()
   const how = standing()
+  const screen = onScreen()
+  const read = screen || onTalk() ? null : docOpen(open)
   const counts = {
     need: countOf(rows, 'need', place),
     queue: queuedIn(rows, place),
+    docs: docsIn(rows, place),
   }
   const all = {
     need: countOf(rows, 'need'),
     queue: queuedIn(rows, HOME),
+    docs: docsIn(rows, HOME),
   }
   const limits = limitsOf(held.store)
   const machines = machinesIn(held.store, rows, how === 'live')
@@ -397,19 +444,19 @@ function draw() {
   list.update({
     sections: sectionsOf(rows, place),
     place,
-    open: open?.key ?? null,
+    open: read?.key ?? open?.key ?? null,
     now,
     none: noneSaid(),
   })
   foot.update(limits, now)
   filter.update({ place, projects, machines })
-  const screen = onScreen()
   screens.node.hidden = !screen
-  pane.node.hidden = screen || onTalk()
+  pane.node.hidden = screen || onTalk() || read !== null
   const alone = narrow()
   if (screen) screens.update({ store: held.store, rows, place, now, alone })
-  else if (!onTalk()) pane.update({ row: open, now, none: noPaneSaid(), alone })
-  if (screen || onTalk()) pane.rest()
+  else if (!pane.node.hidden) pane.update({ row: open, now, none: noPaneSaid(), alone })
+  if (pane.node.hidden) pane.rest()
+  docs.update({ row: held.store.had ? read : null, rows, place, now, alone })
   talk.update({ store: held.store, rows, now, on: onTalk(), alone })
   titleIn()
 }
@@ -565,6 +612,7 @@ async function start() {
     frame.side.node,
     frame.list,
     pane.node,
+    docs.node,
     screens.node,
     talk.node,
     frame.tabs.node,

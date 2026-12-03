@@ -14,16 +14,15 @@ import { icon } from '../icons.js'
 import { agentPath } from '../routes.js'
 import { headActs, press, standing } from './acts.js'
 import { agentMenuOf } from './agent-menu.js'
-import { askedIn, askedOf } from './agent-row.js'
 import { agentWork } from './agent-work.js'
 import { answeredThere } from './answer-there.js'
+import { askFormOf, isOne, pressable } from './asking.js'
 import { GROUPS, MARK_WORDS } from './folds.js'
 import { button, foldable, markIn, markOf, sureButton, topHeading } from './make.js'
-import { machineNamed } from './place.js'
-import { agoSaid } from './words.js'
+import { HOME, machineNamed, pathOf } from './place.js'
+import { agoSaid, STEER_MOST } from './words.js'
 
-/** How long a message to an agent may be (`BOUNDS.said`). Longer is said, and never cut. */
-export const STEER_MOST = 2_000
+export { STEER_MOST }
 
 /** What the send press says about what is typed to an agent: whether it goes, and why not. */
 export function steerSaid(words) {
@@ -116,6 +115,32 @@ export function paneOf(ctx) {
     return came
   }
 
+  /** The message that got no answer, and its key: sent again as it is, it is the same one. */
+  let lost = null
+  /** Say something to the agent that is open, and have its work show it as sent. */
+  async function told(words, where, done = '') {
+    const to = row
+    const same = lost !== null && lost.row === to.key && lost.words === words
+    const key = same ? lost.key : keyOf()
+    const mark = work.mark()
+    const got = await does('steer', { said: words }, where, key)
+    // Not known is not the same message again: it may have it, so somebody looks first.
+    lost = got.lost === true ? { row: to.key, words, key } : null
+    const here = row?.key === to.key
+    if (here && got.lost === true)
+      saidIn(
+        where,
+        'The machine is not answering. Your words are still here: send them again.',
+        false,
+      )
+    if (here && got.unsure === true)
+      saidIn(where, `${got.said} Look whether it is above before you send it again.`, false)
+    if (!got.ok) return got
+    work.sent(to.key, words, key, mark)
+    if (here && done !== '') saidIn(where, `${done}: ${words}`, true)
+    return got
+  }
+
   function decideOf() {
     const box = el('section', {
       class: 'decide',
@@ -127,12 +152,7 @@ export function paneOf(ctx) {
       class: 'cmdline',
       attrs: { tabindex: '0', 'aria-label': 'What it wants to run' },
     })
-    const question = el('div', {
-      class: 'asked-of scrolls',
-      attrs: { tabindex: '0', role: 'region', 'aria-label': 'What it asks' },
-    })
-    const questions = askedOf()
-    into(question, questions)
+    const form = askFormOf({ send: (words) => told(words, came, 'Answered') })
     const cut = el('p', { class: 'quiet cut' })
     const line = el('div', { class: 'row-btn' })
     const came = el('p', { class: 'came', attrs: { role: 'status' } })
@@ -156,7 +176,7 @@ export function paneOf(ctx) {
     const yes = button('Allow once', { kind: 'main', key: 'Y', does: () => allow(true) })
     const no = button('Deny', { key: 'N', does: () => allow(false) })
     into(line, yes, no)
-    into(inner, asks, cmd, question, cut, line, came)
+    into(inner, asks, cmd, form.node, form.line, cut, line, came)
     into(box, inner)
     return {
       node: box,
@@ -178,9 +198,9 @@ export function paneOf(ctx) {
       const approval = task?.approval ?? null
       const open = row === null || approval !== null ? null : work.asked()
       box.hidden = row === null || (row.group !== 'need' && open === null)
-      question.hidden = open === null
+      const type = row !== null && standing(row, 'steer', ctx.session()).kind === 'yes'
+      form.update(box.hidden ? null : open, open === null ? null : work.askedView(), type, row?.key)
       if (box.hidden) return
-      if (open !== null) askedIn(questions, open, work.askedView())
       const can = standing(row, 'answer', ctx.session())
       const command = approval?.command ?? null
       const whole = shownWhole(task)
@@ -206,11 +226,14 @@ export function paneOf(ctx) {
         notes.push('Approve it at the machine, or ask Tade to.')
       }
       if (open !== null) {
-        const type = standing(row, 'steer', ctx.session()).kind === 'yes'
         notes.push(
-          type
-            ? 'Answer it in the box below.'
-            : 'Answer it at the machine, or in its whole screen.',
+          !type
+            ? 'Answer it at the machine, or in its whole screen.'
+            : !pressable(open)
+              ? 'Answer it in the box below.'
+              : isOne(open)
+                ? 'Press your answer, or write other words below.'
+                : 'Pick or write an answer to each, or write to it below.',
         )
       }
       textIn(cut, notes.join(' '))
@@ -248,34 +271,17 @@ export function paneOf(ctx) {
       input.style.height = ''
       if (input.value !== '') input.style.height = `${Math.min(input.scrollHeight, 180)}px`
     }
-    /** The message that got no answer, and its key: sent again as it is, it is the same one. */
-    let lost = null
     const go = async () => {
       const words = input.value
       if (!steerSaid(words).goes || send.disabled || row === null) return
       const to = row
-      const same = lost !== null && lost.row === to.key && lost.words === words
-      const key = same ? lost.key : keyOf()
-      const mark = work.mark()
       send.disabled = true
-      const got = await does('steer', { said: words }, came, key)
+      const got = await told(words, came)
       send.disabled = false
-      // Not known is not the same message again: it may have it, so somebody looks first.
-      lost = got.lost === true ? { row: to.key, words, key } : null
-      const here = row?.key === to.key
-      if (here && got.lost === true)
-        saidIn(
-          came,
-          'The machine is not answering. Your words are still here: send them again.',
-          false,
-        )
-      if (here && got.unsure === true)
-        saidIn(came, `${got.said} Look whether it is above before you send it again.`, false)
       if (!got.ok) return
       // What was typed since is kept.
       if (kept.get(to.key) === words) kept.delete(to.key)
-      work.sent(to.key, words, key, mark)
-      if (here && input.value === words) {
+      if (row?.key === to.key && input.value === words) {
         input.value = ''
         came.hidden = true
         fit()
@@ -544,6 +550,10 @@ export function factsOf(row, now) {
     if (said !== null && said !== undefined && said !== '') list.push({ key, said, ...more })
   }
   if (row.group !== 'need' && row.group !== 'work') add('Why', row.what)
+  for (const [at, one] of (row.docs ?? []).entries()) {
+    const href = pathOf({ ...HOME, task: one.id, machine: one.machine })
+    add(at === 0 ? 'Wrote' : `Wrote (${at + 1})`, `${one.name}, to decide`, { href })
+  }
   if (row.queued !== null) {
     add('Queue', queueSaid(row.queued.state, shortClockOf))
     for (const one of row.queued.waitsOn ?? []) {

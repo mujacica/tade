@@ -2,6 +2,7 @@
 // project. Each is built once and patched from one view (`work.js`).
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
+import { docsScreen } from './docs-screen.js'
 import { listOf } from './list.js'
 import { button, markIn, markOf, topHeading } from './make.js'
 import { filtered, filterSaid, HOME, machineNamed, pathOf } from './place.js'
@@ -18,7 +19,7 @@ import {
 import { pressOn, standingOn } from './work-acts.js'
 
 /** The screens drawn here, by their word in the address. */
-export const PANE_VIEWS = ['queue', 'projects', 'project']
+export const PANE_VIEWS = ['queue', 'projects', 'project', 'docs']
 
 export function screensOf(ctx) {
   const node = el('main', { class: 'pane screen-pane', attrs: { tabindex: '-1' } })
@@ -26,6 +27,7 @@ export function screensOf(ctx) {
     queue: queueScreen(ctx),
     projects: projectsScreen(ctx),
     project: projectScreen(ctx),
+    docs: docsScreen(ctx, shellOf('docs-screen', 'Documents'), filterBar(ctx)),
   }
   into(node, ...PANE_VIEWS.map((key) => screens[key].node))
   let now = 'queue'

@@ -5,6 +5,28 @@
 import { shortClockOf } from '../figures.js'
 import { queueSaid, toolNamed } from '../glyphs.js'
 
+/** How long a message to an agent may be (`BOUNDS.said`). Longer is said, and never cut. */
+export const STEER_MOST = 2_000
+
+/** Why there is nothing to read: the machine's own words (`DOCUMENT_WHYS`, held equal by a test). */
+export const WHYS = {
+  early: 'Tade has not read them yet',
+  off: 'this Tade does not read documents',
+  none: 'there is no such document',
+  deleted: 'its file was deleted',
+  missing: 'its file was never written',
+  gone: 'its file is gone',
+  moved: 'it was written again',
+  'not text': 'it is not text',
+  'long line': 'one line of it is too long to read here',
+  'too big': 'the picture is too big to send',
+  unread: 'it could not be read',
+  busy: 'too much is being read at once',
+}
+
+/** Another machine says why in a sentence of its own. */
+export const whySaid = (why) => WHYS[why] ?? why
+
 const capital = (said) => (said === '' ? '' : said[0].toUpperCase() + said.slice(1))
 
 /** The longest command a row says itself. */
@@ -40,6 +62,14 @@ export function agentDoing(task, queued, group) {
   if (group === 'idle') return 'Its turn is over'
   if (task.parked === true) return 'Set aside'
   return reason || 'Not running'
+}
+
+/** What a document wants of a person, in one line. `by` is who wrote it. */
+export function docWants(doc, by) {
+  if (doc.state !== 'written') return `${by} said it wrote it: ${whySaid(doc.state)}`
+  if (doc.asked !== null) return `Answer ${by}: ${doc.asked.words}`
+  const what = doc.summary === null ? '' : `: ${doc.summary.words}`
+  return `Read what ${by} wrote${what}`
 }
 
 /** The call an agent has open or just made, in words; empty where nothing says. */

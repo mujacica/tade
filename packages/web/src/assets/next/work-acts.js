@@ -31,6 +31,20 @@ export function queueActs(view, item, session) {
     if (said.kind !== 'yes' && said.why === '') return
     made.push({ verb, word, typed, off: said.kind !== 'yes', why: said.why, ...more })
   }
+  // What it waits for a person to approve is approved from its row.
+  const may = standingOn(view.host, 'decide', session)
+  for (const { key, doc } of item.docs ?? []) {
+    if (doc.state !== 'written' || (may.kind !== 'yes' && may.why === '')) continue
+    made.push({
+      verb: 'decide',
+      word: `Approve ${doc.name}`,
+      typed: { doc, decision: 'approve', said: '' },
+      off: may.kind !== 'yes',
+      why: may.why,
+      key: `approve ${key}`,
+      sure: `Approve ${doc.name}? Press again`,
+    })
+  }
   if (at !== -1) {
     const from = row.queued.place
     if (from !== undefined) {
@@ -104,5 +118,6 @@ export async function pressOn(ctx, host, verb, typed = {}, key = keyOf()) {
   if (answer.status === 200) felt()
   const came = afterAnswer(answer, ctx.sentence(answer))
   const fix = came.trouble?.fix
-  return { ok: came.ok, said: fix === undefined ? came.said : `${came.said} ${fix}.` }
+  const said = { ok: came.ok, said: fix === undefined ? came.said : `${came.said} ${fix}.` }
+  return answer.status === 0 ? { ...said, lost: true } : said
 }

@@ -717,6 +717,8 @@ declare module '*/assets/next/place.js' {
   export function filtered(place: Place): boolean
   export function inFilter(place: Place, row: { project: string; machine: string }): boolean
   export function filterSaid(place: Place): string
+  export function docIdOf(task: string, name: string): string
+  export function docOf(id: string | null): { task: string; name: string } | null
 }
 
 declare module '*/assets/next/folds.js' {
@@ -738,6 +740,7 @@ declare module '*/assets/next/folds.js' {
   export function keyOf(machine: string, id: string): string
   export function sectionsOf(rows: readonly Row[], place: Place): Section[]
   export function queuedIn(rows: readonly Row[], place: Place): number
+  export function docsIn(rows: readonly Row[], place: Place): number
   export function countOf(rows: readonly Row[], group: string, place?: Place | null): number
   export interface Counted {
     name: string
@@ -786,6 +789,7 @@ declare module '*/assets/next/work.js' {
     n: number | null
     next: boolean
     you: boolean
+    docs?: readonly Row[]
     why: string
   }
   export interface QueueView {
@@ -918,6 +922,8 @@ declare module '*/assets/next/work-acts.js' {
 }
 
 declare module '*/assets/next/words.js' {
+  export const WHYS: Readonly<Record<string, string>>
+  export function whySaid(why: string): string
   export function agentDoing(task: unknown, queued: unknown, group: string): string
   export function doingSaid(doing: unknown): string
   export function agoSaid(at: number | null | undefined, now: number): string
@@ -1355,5 +1361,65 @@ declare module '*/assets/next/talk-row.js' {
     fill(node: unknown, item: unknown, view: unknown): void
     keeps(node: unknown): boolean
     guess(item: unknown): number
+  }
+}
+
+declare module '*/assets/next/docs.js' {
+  export function docPath(machine: string, kind: string, asked: Record<string, string>): string
+  export function decidedSaid(doc: unknown, now: number): string
+  export function sizeSaid(bytes: number | null): string
+  export function wroteSaid(doc: unknown, now: number): string
+  export function startsOf(rows: readonly unknown[], doc: unknown, machine: string): string[]
+  export function docSections(
+    held: Map<string, { documents: readonly unknown[] }>,
+    rows: readonly unknown[],
+    place: unknown,
+    now: number,
+  ): { key: string; word: string; rows: any[] }[]
+  export function readerOf(
+    ctx: {
+      ask(method: string, path: string): Promise<{ status: number; body: unknown }>
+    },
+    changed: () => void,
+  ): {
+    held(): any
+    open(one: { machine: string; task: string; name: string }): void
+    close(): void
+    more(): void
+    retry(): void
+    again(): void
+    look(): void
+  }
+}
+
+declare module '*/assets/next/docs-pane.js' {
+  export const NOTE_MOST: number
+  export function docsPaneOf(ctx: unknown): {
+    node: any
+    update(next: {
+      row: unknown
+      rows: readonly unknown[]
+      place: unknown
+      now: number
+      alone: boolean
+    }): void
+    type(): void
+  }
+}
+
+declare module '*/assets/next/asking.js' {
+  interface Pick {
+    on: number[]
+    words: string
+  }
+  export function pressable(open: unknown): boolean
+  export function isOne(open: unknown): boolean
+  export function answerOf(open: unknown, picks: readonly Pick[]): string
+  export function isAnswered(open: unknown, picks: readonly Pick[]): boolean
+  export function pickedIn(pick: Pick, n: number, many: boolean): Pick
+  export function askFormOf(on: { send(words: string): Promise<{ ok: boolean; said?: string }> }): {
+    node: any
+    line: any
+    update(open: unknown, view: unknown, may: boolean, of: string): void
   }
 }

@@ -9,7 +9,7 @@
 export const DESK = '/next'
 
 /** The screens the Desk has so far. One that takes the pane whole is in `screens.js` too. */
-export const VIEWS = ['you', 'tade', 'queue', 'projects', 'project']
+export const VIEWS = ['you', 'tade', 'queue', 'projects', 'project', 'docs']
 
 /** How this machine is written in the address: no machine's name can be this (`MACHINE_NAMED`). */
 export const HERE_WORD = '~'
@@ -65,8 +65,17 @@ export function pathOf(place) {
     query.set('t', place.task)
     if (place.machine !== '') query.set('on', place.machine)
   }
-  const said = query.toString().replaceAll('%2F', '/').replaceAll('%7E', '~')
+  const said = query.toString().replaceAll('%2F', '/').replaceAll('%7E', '~').replaceAll('%3A', ':')
   return said === '' ? DESK : `${DESK}?${said}`
+}
+
+/** How a document is named in the address, beside agents and requests. */
+export const docIdOf = (task, name) => `doc:${task}:${name}`
+
+/** The document an address names, or null where it names something else. */
+export function docOf(id) {
+  const said = /^doc:([^:/]+\/[^:/]+):(.+)$/.exec(id ?? '')
+  return said === null ? null : { task: said[1], name: said[2] }
 }
 
 /** A list with one name put in or taken out. */

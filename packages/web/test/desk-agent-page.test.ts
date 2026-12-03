@@ -420,12 +420,22 @@ describe('an agent’s screen', () => {
     const box = page.node.querySelector('.decide') as StillElement
     expect(box.hidden).not.toBe(true)
     expect(box.querySelector('h3')?.textContent).toBe('It asks you')
-    expect(box.querySelectorAll('li')).toHaveLength(2)
-    expect(box.querySelector('.cut')?.textContent).toContain('Answer it in the box below.')
+    const opts = box.querySelectorAll('button.opt')
+    expect(opts).toHaveLength(2)
+    expect(page.saidIn('.decide .cut')).toContain('Press your answer, or write other words below.')
+    // One press answers it, and it is drawn as sent until its record has it.
+    click(opts[1])
+    await settled()
+    expect(page.posts().at(-1)).toMatchObject({
+      path: '/api/act/steer',
+      body: { said: 'iOS 17 and later' },
+    })
+    expect(page.saidIn('.decide .came')).toBe('Answered: iOS 17 and later')
     const plan = new DeskRecord('p', [{ kind: 'question', call: 'q', asks: [], plan: 'This.' }])
     const other = pane({ [asks]: plan })
     await other.open('camera-crash')
     expect(other.saidIn('.decide h3')).toBe('Its plan waits for you')
+    expect(other.saidIn('.decide .cut')).toContain('Answer it in the box below.')
   })
 
   it('draws the command it waits on above its presses, as before', async () => {

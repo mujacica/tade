@@ -233,9 +233,11 @@ describe('the real folder', () => {
     // Its own scripts and sheets, on the wire: about 24 KB at first, 52 with the
     // Queue, the Projects and a project's screen, under 84 with the whole
     // conversation with Tade: its list, its box, its pictures and what waits to
-    // be sent, and under 110 with an agent's whole work, about 22 of it. All of it is fetched once. And its type, which a phone fetches
-    // once: two weights' worth of two families.
-    expect(wire).toBeLessThan(110 * 1024)
+    // be sent, and under 110 with an agent's whole work, about 22 of it, and under 118 with the
+    // documents and the presses that answer a question, about 8. All of it is
+    // fetched once. And its type, which a phone fetches once: two weights' worth
+    // of two families.
+    expect(wire).toBeLessThan(118 * 1024)
     expect(type).toBeLessThan(110 * 1024)
   })
 
