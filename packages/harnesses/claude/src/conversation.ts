@@ -352,7 +352,10 @@ export async function pointAgain(record: string): Promise<void> {
   }
 }
 
-/** How much of a record's end is read for where two ends of it part, at most. */
+/**
+ * How much of a record's end is read for where two ends of it part, at most —
+ * and as much more as there is to its last entry, which says where it is.
+ */
 const PARTED_WITHIN = 64 * 1024 * 1024
 
 /** One entry as `ownSide` walks it. */
@@ -384,6 +387,7 @@ async function ownSide(
   let pointed: string | null | undefined
   let last: string | null = null
   let read = 0
+  let whole = true
   let place = 0
   const note = (line: string, at: number): void => {
     const entry = parsed(line)
@@ -459,7 +463,10 @@ async function ownSide(
     for await (const line of linesBack(record)) {
       if (line === '') continue
       read += line.length
-      if (read > PARTED_WITHIN) break
+      if (read > PARTED_WITHIN && last !== null) {
+        whole = false
+        break
+      }
       note(line, --place)
       if (place % 200 !== 0) continue
       const answer = told(false)
@@ -469,6 +476,6 @@ async function ownSide(
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null
     throw err
   }
-  const answer = told(read <= PARTED_WITHIN)
+  const answer = told(whole)
   return answer === undefined ? (pointed ?? last) : answer
 }
