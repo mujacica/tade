@@ -109,7 +109,38 @@ export function typeOf(path: string): string | null {
   return TYPES[extname(path).toLowerCase()] ?? null
 }
 
-/** Every file under `assets/`, keyed by the path it is served at. */
+/**
+ * A script or a sheet as it is sent: without the lines that are only a comment,
+ * and without the indent. A third of what a phone would fetch is why the code is
+ * as it is. The lines keep their numbers, so an error names the line it is on.
+ *
+ * Read by lines and not by the language, so one rule about what is written there:
+ * no text over several lines that starts a line with a space or a comment's mark.
+ * `test/lean.test.ts` reads each file both ways and holds them the same program.
+ */
+export function lean(text: string): string {
+  let within = false
+  return text
+    .split('\n')
+    .map((line) => {
+      const said = line.trim()
+      if (within) {
+        within = !said.endsWith('*/')
+        return ''
+      }
+      if (said.startsWith('//')) return ''
+      if (said.startsWith('/*')) {
+        within = !said.endsWith('*/')
+        return ''
+      }
+      return said
+    })
+    .join('\n')
+}
+
+const LEAN = /\.(?:js|css)$/
+
+/** Every file under `assets/`, keyed by the path it is served at, as it is sent. */
 export async function readAssets(dir = assetsDir()): Promise<Map<string, Asset>> {
   const names = (await walk(dir)).filter((name) => typeOf(name) !== null)
   // **All of them at once.** One after another is several turns of a busy
@@ -118,8 +149,9 @@ export async function readAssets(dir = assetsDir()): Promise<Map<string, Asset>>
   const out = new Map<string, Asset>()
   for (const [n, name] of names.entries()) {
     const type = typeOf(name)
-    const bytes = read[n]
-    if (type === null || bytes === undefined) continue
+    const held = read[n]
+    if (type === null || held === undefined) continue
+    const bytes = LEAN.test(name) ? Buffer.from(lean(held.toString('utf8')), 'utf8') : held
     out.set(name, { path: name, bytes, type, etag: etagOf(bytes) })
   }
   return out
