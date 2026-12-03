@@ -10,7 +10,7 @@ import { findingsReport } from '../src/page.ts'
 import { RUBRIC, reviewQuestions } from '../src/questions.ts'
 import { statusLine } from '../src/report.ts'
 import { readReviews } from '../src/reviews.ts'
-import { host, NOW, offline, typesafe } from './harness.ts'
+import { host, NOW, named, offline, typesafe } from './harness.ts'
 
 // Jev, answered here the way TypeSafe answers, or by a table. Nothing reaches
 // the network: what is under test is what Tade asks, what it makes of the
@@ -337,7 +337,9 @@ describe('reading a change', () => {
       since: null,
       turnedOn: new Date(NOW - 60_000).toISOString(),
     })
-    expect(look.found.map((finding) => finding.key)).toEqual(['shop/add-refunds:authz_removed'])
+    expect(look.found.map((finding) => named(finding.key))).toEqual([
+      'shop/add-refunds:authz_removed',
+    ])
     expect(look.found[0]?.detail).toMatch(/jev-1\.14\.0 answered 0\.88/)
     expect(look.found[0]?.detail).toMatch(/git diff/)
     // What it read, so the next look costs a `git worktree list` and nothing else.
@@ -360,7 +362,12 @@ describe('reading a change', () => {
       since: look.since,
       turnedOn: new Date(NOW - 60_000).toISOString(),
     })
-    expect(moved.found.map((finding) => finding.key)).toEqual(['shop/add-refunds:authz_removed'])
+    expect(moved.found.map((finding) => named(finding.key))).toEqual([
+      'shop/add-refunds:authz_removed',
+    ])
+    // Another change, so another key: a watch never offers one key twice, and
+    // under the first one's this would never have reached anybody.
+    expect(moved.found[0]?.key).not.toBe(look.found[0]?.key)
     // What an agent on it is told never says "Jev says so": it says read it.
     const agent = await moved.agent(moved.found[0]!)
     expect(agent.prompt).toMatch(/Read the change yourself first/)

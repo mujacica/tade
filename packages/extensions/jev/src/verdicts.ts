@@ -3,7 +3,7 @@ import { object, oneOf, string } from '@tade/extensions-core'
 import { allowed, periodMs, project } from './ask.ts'
 import {
   citedIn,
-  findingKey,
+  findingNamed,
   findingsAbout,
   findingsOf,
   gapSaid,
@@ -18,7 +18,7 @@ import { findingsReport, whoseFrom } from './page.ts'
 import { RUBRIC } from './questions.ts'
 import { forgetRead, recordOf } from './record.ts'
 import { statusLine } from './report.ts'
-import { readReviews, recordAccount, recordVerdict } from './reviews.ts'
+import { changeOf, readReviews, recordAccount, recordVerdict } from './reviews.ts'
 import { oneAgents } from './stuck.ts'
 import { whoseReadings } from './whose.ts'
 
@@ -31,6 +31,9 @@ import { whoseReadings } from './whose.ts'
 // else decided. The split from the rest of the extension is the one the
 // modularity budget asked for; what they all share with the tools left behind
 // is the project parameter and the project gate, which live in `ask.ts`.
+
+const FINDING_NAMED =
+  'the finding, as jev_findings lists it: <change>:<question>@<mark>; without the mark, the newest of that name'
 
 /** What was flagged, what the agent said about it, and what somebody else decided. */
 export const loopTools: ExtensionTool[] = [
@@ -85,7 +88,7 @@ export const loopTools: ExtensionTool[] = [
       'Say what you found when you read something Jev flagged about your own change: that you fixed it, or that it is not real and why, in a sentence somebody can read. This is your account of it and not a verdict — whether the rubric was right about your work is written down by the orchestrator or by a person, because you are the one being measured by it. Record it while you still remember why the code is the way it is: a finding nobody accounts for outlives its agent and has to be picked over by somebody who was never there.',
     parameters: object(
       {
-        finding: string('the finding, as jev_findings lists it: <change>:<question>'),
+        finding: string(FINDING_NAMED),
         did: oneOf(
           ['fixed', 'not real'],
           'what you did about it: fixed the cause, or found nothing to fix',
@@ -97,12 +100,23 @@ export const loopTools: ExtensionTool[] = [
     ),
     for: ['orchestrator', 'agent'],
     run: async (input, ctx) => {
-      const { unit, question } = keyParts(String(input.finding))
+      const named = String(input.finding)
+      const { unit, question, change } = keyParts(named)
       const did = String(input.did) === 'fixed' ? 'fixed' : 'not real'
       const said = String(input.said ?? '').trim()
       if (!said) throw new Error('say what you found, in a sentence somebody else can read')
-      if (!readReviews(ctx.home).some((review) => review.unit === unit))
+      const reviews = readReviews(ctx.home)
+      const newest = reviews.findLast((review) => review.unit === unit)
+      if (!newest)
         throw new Error(`nothing was read about ${unit}, so there is no finding to account for`)
+      // Where it was raised, about the change it was raised about; where it
+      // never was, about what was last read, which is what an agent saying it
+      // has nothing to fix has in front of it.
+      const one = findingNamed(reviews, named)
+      if (!one && change)
+        throw new Error(
+          `${question} was never raised about that change of ${unit}: jev_findings lists the ones that were`,
+        )
       recordAccount(ctx.home, {
         project: input.project ? String(input.project) : projectOf(unit),
         unit,
@@ -113,6 +127,7 @@ export const loopTools: ExtensionTool[] = [
           said,
           at: new Date(ctx.now()).toISOString(),
           rubric: RUBRIC,
+          change: one?.change ?? changeOf(newest),
         },
       })
       forgetRead()
@@ -128,7 +143,7 @@ export const loopTools: ExtensionTool[] = [
       'Write down what a finding turned out to be, once you have read the change yourself: confirmed, or a false positive, and what in the diff decided it — a file, a line in one, or the code itself in backticks. This is the half of the record the judge cannot give, and without it there is no way to say whether any of this was worth running. It is never an agent’s to give about its own work, and nothing becomes a false positive by getting old: a finding nobody answers stays unanswered.',
     parameters: object(
       {
-        finding: string('the finding, as jev_findings lists it: <change>:<question>'),
+        finding: string(FINDING_NAMED),
         was: oneOf(['confirmed', 'false positive'], 'what it turned out to be'),
         said: string('what in the change decided it, in a sentence naming what you read'),
         project,
@@ -147,15 +162,16 @@ export const loopTools: ExtensionTool[] = [
           'a verdict on a finding is not an agent’s to give: it is about your own change, and the calibration it feeds must not be fed by what is being measured. Say what you found with jev_account instead; the orchestrator or a person writes the verdict.',
         )
       }
-      const { unit, question } = keyParts(String(input.finding))
+      const named = String(input.finding)
+      const { unit, question, change } = keyParts(named)
       const was = String(input.was) === 'confirmed' ? 'confirmed' : 'false positive'
       const said = String(input.said ?? '').trim()
       const reviews = readReviews(ctx.home)
-      const one = findingsOf(reviews).find((finding) => finding.key === findingKey(unit, question))
+      const one = findingNamed(reviews, named)
       if (!one) {
         throw new Error(
           reviews.some((review) => review.unit === unit)
-            ? `${question} was never raised about ${unit}, so there is no finding to answer: jev_findings lists the ones there are`
+            ? `${question} was never raised about ${change ? 'that change of ' : ''}${unit}, so there is no finding to answer: jev_findings lists the ones there are`
             : `nothing was read about ${unit}, so there is no finding to answer`,
         )
       }
@@ -172,12 +188,13 @@ export const loopTools: ExtensionTool[] = [
           at: new Date(ctx.now()).toISOString(),
           cited: citedIn(said) ?? '',
           rubric: RUBRIC,
+          change: one.change,
         },
       })
       forgetRead()
       return {
         text: [
-          `Written down: ${unit}:${question} was ${was}, citing ${citedIn(said)}.`,
+          `Written down: ${one.key} was ${was}, citing ${citedIn(said)}. It is about that change and no later one.`,
           one.rubric && one.rubric !== RUBRIC
             ? `It was flagged under questions ${one.rubric} and answered under ${RUBRIC}, which the record keeps: the question has been reworded since.`
             : '',

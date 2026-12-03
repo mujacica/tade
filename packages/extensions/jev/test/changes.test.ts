@@ -3,7 +3,7 @@ import { mkrepo } from '../../../../test/fixtures/mkrepo.ts'
 import { CHARS_PER_TOKEN, cutTo, inBatches, partSaid, whoseWork } from '../src/changes.ts'
 import { roomFor } from '../src/review.ts'
 import { readReviews } from '../src/reviews.ts'
-import { host, NOW, typesafe } from './harness.ts'
+import { host, NOW, named, typesafe } from './harness.ts'
 
 // How much of a change is read, and what is said about the rest.
 //
@@ -143,7 +143,9 @@ describe('reading a change that will not fit', () => {
     })
     // The one it could read is read. A whole look lost to the first branch in
     // the list is what this is about.
-    expect(look.found.map((finding) => finding.key)).toEqual(['shop/add-refunds:authz_removed'])
+    expect(look.found.map((finding) => named(finding.key))).toEqual([
+      'shop/add-refunds:authz_removed',
+    ])
     // And the one it could not keeps its old cursor, so the next look finds it
     // again rather than marking it read.
     const since = JSON.parse(look.since ?? '{}') as Record<string, string>
@@ -223,7 +225,9 @@ describe('an ask refused for its size', () => {
       turnedOn: new Date(NOW - 60_000).toISOString(),
     })
     // It read it, and every ask it settled on was one the other end would take.
-    expect(look.found.map((finding) => finding.key)).toEqual(['shop/regenerate:authz_removed'])
+    expect(look.found.map((finding) => named(finding.key))).toEqual([
+      'shop/regenerate:authz_removed',
+    ])
     expect(Math.max(...seen.map((body) => JSON.stringify(body).length))).toBeLessThanOrEqual(20_000)
     // Halving, so what it spends getting there is a handful of asks and not a
     // walk down from the budget one file at a time.

@@ -20,11 +20,11 @@ import {
   unitsIn,
 } from './changes.ts'
 
-import { findingKey, shorten } from './loop.ts'
+import { findingKey, findingsOf, shorten } from './loop.ts'
 import { RUBRIC, reviewQuestions, SETTLE, titleOf } from './questions.ts'
 import { forgetRead } from './record.ts'
 import { findingDetail, severitySaid } from './report.ts'
-import { type Review, readReviews, recordReview } from './reviews.ts'
+import { changeOf, type Review, readReviews, recordReview } from './reviews.ts'
 
 // Reading one change with the pack, and what comes of it.
 //
@@ -349,7 +349,7 @@ export function findingsIn(
   thresholds: { report: number; act: number },
 ): Finding[] {
   return raisedIn(reading, thresholds.report).map((question) => ({
-    key: findingKey(unit.key, question),
+    key: findingKey(unit.key, question, changeOf(unit)),
     title: `${unit.key}: ${shorten(titleOf(question), 120)}`,
     detail: findingDetail({
       question,
@@ -457,7 +457,7 @@ export const reviewWatch: ExtensionWatch = {
         !exclude.includes(unit.branch),
     )
     const since = { ...read }
-    const findings: Finding[] = []
+    let findings: Finding[] = []
     // One budget for the whole look, so a rebase storm cannot turn into a bill
     // nobody asked for: what it has already spent is what the next change is
     // measured against.
@@ -528,6 +528,16 @@ export const reviewWatch: ExtensionWatch = {
       )
     }
     if (findings.length > 0 || still.length > 0) forgetRead()
+    // One already judged about this very change is not offered again: a verdict
+    // on it written before the look, after somebody read it with `jev_review`.
+    if (findings.length > 0) {
+      const judged = new Set(
+        findingsOf(readReviews(ctx.home))
+          .filter((one) => one.verdict)
+          .map((one) => one.key),
+      )
+      findings = findings.filter((one) => !judged.has(one.key))
+    }
     // A notice is only heard from a look that found nothing — beside a finding
     // the window drops it — so where this one found something, what it could
     // not read keeps its cursor and is said by the next look instead of never.
@@ -540,7 +550,7 @@ export const reviewWatch: ExtensionWatch = {
     return { found: findings, since: JSON.stringify(since), ...(said ? { said } : {}) }
   },
   agent: (finding) => ({
-    title: `look at ${finding.key.replace(':', ' ')}`,
+    title: `look at ${finding.key.replace(/@[^@]*$/, '').replace(':', ' ')}`,
     prompt: stageTwoPrompt(finding),
     context: finding.detail ?? finding.title,
   }),

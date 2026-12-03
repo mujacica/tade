@@ -209,7 +209,24 @@ and by whom is the whole of it (`loop.ts`).
    code quoted as code (`citedIn`, `verdictProblem`). A rubber stamp in the calibration table is
    worse than an empty one: it looks like evidence. What was cited is written down beside it, which
    is what makes a stamp recognisable afterwards.
-4. **All three keep `RUBRIC`.** One word changed in a question makes two different questions under
+4. **All of it is about one change, never a name.** `zahlenzauber:main` is every change there will
+   ever be on that branch, and a task is every commit it goes on to make: filed by name, a verdict of
+   29 Sep closed a finding of 3 Dec two seconds after it was raised. So a finding's key is
+   `<unit>:<question>@<mark>`, the mark (`changeOf`) is worked out from the commits or range a reading
+   has always kept, and an account and a verdict write it down. A name with no mark is the newest
+   finding of that name (`findingNamed`).
+   - Raised again about the same commits, it is the same finding: closed stays closed, and the watch
+     does not offer it. A rebase makes other commits, so it is open again.
+   - A finding **nobody judged** folds into a later reading that took in all of its commits and raised
+     it again (`takesIn`); what its agent said is kept as `earlier`, and does not answer the larger
+     change. One that was judged never folds, and one whose commits are not all in the later reading
+     stands beside it.
+   - **A verdict from before the mark** is on the newest finding there was when it was written, counted
+     once; it closes the ones raised before it and nothing raised since. An account from before it is
+     on that same finding. The lines are never rewritten.
+   - Confirmed, and confirmed again about the same change grown, is one mistake and not two
+     (`OpenFinding.within`, `mistakesIn`).
+5. **All three keep `RUBRIC`.** One word changed in a question makes two different questions under
    one id, and finding, account and verdict are three records made days apart.
 
 **The sweep** (`verdictsWatch`, `jev.verdicts`, `offers: 'ask'`) is how what nobody answered reaches
@@ -251,7 +268,7 @@ getting it wrong are all in `precision.ts`, which is pure arithmetic on purpose 
 whether its own questions earn their place is the judge marking its own homework.
 
 - **Counted over findings, never over readings.** One question raised again by a later look at the
-  same change is one finding with one key; counted per reading, a question that fired on one branch
+  same change is one finding with one key, and a different change is another; counted per reading, a question that fired on one branch
   twenty-one times read as twenty-one mistakes.
 - **An unresolved finding is counted as neither outcome, ever**, and nothing ages it into one.
 - **Under `ENOUGH` verdicts the counts are said and the percentage is not.** `0%` over one verdict

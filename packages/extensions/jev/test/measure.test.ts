@@ -6,6 +6,7 @@ import { RUBRIC } from '../src/questions.ts'
 import { type ReviewRecord, statusLine } from '../src/report.ts'
 import type { Review } from '../src/reviews.ts'
 import { standingsOf, stuckOf, stuckSays, stuckTally, type Whose } from '../src/stuck.ts'
+import { named } from './harness.ts'
 
 // Measuring the rubric, and saying why nothing has closed.
 //
@@ -92,7 +93,7 @@ describe('the page is about a window of time', () => {
   it('counts what is inside it and nothing before it', () => {
     const today = readOf(record(reviews), { tab: 'overview', since: NOW - DAY }, nobody)
     expect(today.reviews).toHaveLength(1)
-    expect(today.findings.map((one) => one.key)).toEqual(['shop/today:test_missing'])
+    expect(today.findings.map((one) => named(one.key))).toEqual(['shop/today:test_missing'])
 
     const week = readOf(record(reviews), { tab: 'overview', since: NOW - 7 * DAY }, nobody)
     expect(week.reviews).toHaveLength(2)
@@ -264,6 +265,7 @@ describe('a finding says why it has not closed', () => {
     key: 'shop/one:test_missing',
     unit: 'shop/one',
     question: 'test_missing',
+    change: '0a1b2c3d',
     project: 'shop',
     tasks: ['shop/one'],
     at: NOW - 2 * DAY,
@@ -273,7 +275,9 @@ describe('a finding says why it has not closed', () => {
     version: 'jev-1.14.0',
     stillThere: true,
     account: null,
+    earlier: null,
     verdict: null,
+    within: [],
     ...over,
   })
 
@@ -425,6 +429,7 @@ describe('the sweep asks again rather than going quiet', () => {
     key: `shop/one:test_missing`,
     unit: 'shop/one',
     question: 'test_missing',
+    change: '0a1b2c3d',
     project: 'shop',
     tasks: ['shop/one'],
     at,
@@ -434,7 +439,9 @@ describe('the sweep asks again rather than going quiet', () => {
     version: 'jev-1.14.0',
     stillThere: true,
     account: null,
+    earlier: null,
     verdict: null,
+    within: [],
     ...over,
   })
 

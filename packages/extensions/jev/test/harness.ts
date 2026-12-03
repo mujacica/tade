@@ -64,6 +64,11 @@ export function typesafe(answers: Record<string, number>, seen?: unknown[]): typ
   }) as typeof fetch
 }
 
+/** A finding's key without the mark of which change it is about: its name. */
+export function named(key: string): string {
+  return key.replace(/@[0-9a-f]{8}/, '')
+}
+
 export const offline: typeof fetch = async (input) => {
   throw new Error(`it reached the network: ${String(input)}`)
 }

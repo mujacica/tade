@@ -1,5 +1,7 @@
+import { createHash } from 'node:crypto'
 import { appendFileSync, chmodSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { unnumbered } from './questions.ts'
 
 // The record: what was read, what every question answered, and what came of
 // it.
@@ -80,6 +82,8 @@ export interface Account {
   at: string
   /** The questions version it was answering. */
   rubric: string
+  /** The change it is about (`changeOf`). Lines from before 3 Dec 2026 have none. */
+  change?: string
 }
 
 /** What a reader made of one finding: the half of the record Jev cannot give. */
@@ -92,6 +96,39 @@ export interface Verdict {
   cited: string
   /** The questions version it was answering. */
   rubric: string
+  /** The change it is about (`changeOf`). Lines from before 3 Dec 2026 have none. */
+  change?: string
+}
+
+const changes = new WeakMap<object, string>()
+
+/**
+ * A short mark for the change a reading read: its commits, or its range where
+ * it was read as one.
+ *
+ * A unit's name says where a change is and not which one it is: a branch keeps
+ * its name for every change there will ever be on it, and a task for every
+ * commit it goes on to make. Filed by the name alone, a verdict of 29 Sep on
+ * `zahlenzauber:main` closed a finding of 3 Dec about other commits two
+ * seconds after it was raised. It is worked out from what every reading has
+ * always kept, so readings from before there was a mark have one too.
+ *
+ * Commits, and not the text of the diff: two readings of the same commits are
+ * about the same change whatever was left out of either of them. A rebase makes
+ * other commits, so it makes another change, and its findings are open again.
+ */
+export function changeOf(read: {
+  base: string
+  head: string
+  commits?: readonly string[] | undefined
+}): string {
+  const had = changes.get(read)
+  if (had) return had
+  const what =
+    read.commits && read.commits.length > 0 ? read.commits.join(' ') : `${read.base}..${read.head}`
+  const mark = createHash('sha256').update(what).digest('hex').slice(0, 8)
+  changes.set(read, mark)
+  return mark
 }
 
 type Line = Partial<Review> & {
@@ -153,8 +190,30 @@ function append(home: string, line: Line): void {
 }
 
 /**
- * Every reading, oldest first, with the verdicts folded onto the reading they
- * are about. A line that will not read is skipped, never thrown over.
+ * The reading an account or a verdict is about: the newest one of the change it
+ * names that raised the question. One that names no change was written before
+ * they did, and is about the newest reading that had raised it by then — which
+ * is the only finding of that name there was to be read when it was written.
+ */
+function readingFor(
+  readings: readonly Review[],
+  question: string,
+  change: string | undefined,
+): Review | undefined {
+  const id = unnumbered(question).id
+  let about: Review | undefined
+  for (let at = readings.length - 1; at >= 0; at--) {
+    const one = readings[at]
+    if (!one || (change && changeOf(one) !== change)) continue
+    if (one.raised.some((raised) => unnumbered(raised).id === id)) return one
+    about ??= one
+  }
+  return about
+}
+
+/**
+ * Every reading, oldest first, with the accounts and verdicts folded onto the
+ * reading they are about. A line that will not read is skipped, never thrown over.
  */
 export function readReviews(home: string): Review[] {
   let raw: string
@@ -165,6 +224,7 @@ export function readReviews(home: string): Review[] {
     return []
   }
   const reviews: Review[] = []
+  const byUnit = new Map<string, Review[]>()
   for (const text of raw.split('\n')) {
     if (text.trim() === '') continue
     let line: Line
@@ -175,15 +235,19 @@ export function readReviews(home: string): Review[] {
     }
     if (!line || typeof line !== 'object' || typeof line.unit !== 'string') continue
     if (!line.answers) {
-      // An account or a verdict on its own: it belongs to the newest reading
-      // of that unit, which is the one the finding was raised by.
-      const about = [...reviews].reverse().find((one) => one.unit === line.unit)
-      if (!about) continue
-      if (line.verdict) Object.assign(about.verdict, line.verdict)
-      if (line.account) Object.assign(about.account, line.account)
+      // An account or a verdict on its own, about a reading further up.
+      const readings = byUnit.get(line.unit) ?? []
+      for (const [question, said] of Object.entries(line.verdict ?? {})) {
+        const about = readingFor(readings, question, said.change)
+        if (about) about.verdict[question] = said
+      }
+      for (const [question, said] of Object.entries(line.account ?? {})) {
+        const about = readingFor(readings, question, said.change)
+        if (about) about.account[question] = said
+      }
       continue
     }
-    reviews.push({
+    const review: Review = {
       at: String(line.at ?? ''),
       project: String(line.project ?? ''),
       unit: line.unit,
@@ -210,7 +274,11 @@ export function readReviews(home: string): Review[] {
       raised: Array.isArray(line.raised) ? line.raised.map(String) : [],
       account: { ...(line.account ?? {}) },
       verdict: { ...(line.verdict ?? {}) },
-    })
+    }
+    reviews.push(review)
+    const readings = byUnit.get(review.unit)
+    if (readings) readings.push(review)
+    else byUnit.set(review.unit, [review])
   }
   return reviews
 }

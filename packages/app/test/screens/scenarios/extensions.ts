@@ -502,7 +502,7 @@ function jevFindings(): string {
     // person — which is the distinction the page is for.
     {
       going: (task: string) => task === 'checkout/refund-window',
-      told: (key: string) => key === 'checkout/stripe-v15:test_missing',
+      told: (key: string) => key.startsWith('checkout/stripe-v15:test_missing@'),
     } satisfies Whose,
   )
 }

@@ -55,7 +55,8 @@ async function flagged(options: { home?: string; now?: number } = {}) {
     ...(options.now ? { now: options.now } : {}),
   })
   await loaded.call('jev_review', { project: 'shop', task: 'shop/add-refunds' }, asked)
-  return { home, repo, worktree, loaded, key: 'shop/add-refunds:test_missing' }
+  const key = findingsOf(readReviews(home))[0]?.key ?? ''
+  return { home, repo, worktree, loaded, key }
 }
 
 describe('a finding reaching the agent whose change it is', () => {
@@ -236,7 +237,7 @@ describe('the sweep', () => {
   it('asks about a finding whose agent is gone, once its agent has had its chance', async () => {
     // Read two hours ago, looked at now: the agent had its hour and its lane
     // is not in the window any more.
-    const { home } = await flagged({ now: NOW - 2 * 3_600_000 })
+    const { home, key } = await flagged({ now: NOW - 2 * 3_600_000 })
     const repo = mkrepo()
     const later = await host({
       home,
@@ -245,7 +246,7 @@ describe('the sweep', () => {
       fetch: offline,
     })
     const gone = await look(later, windowWith([]))
-    expect(gone.found.map((one) => one.key)).toEqual(['shop/add-refunds:test_missing#gone'])
+    expect(gone.found.map((one) => one.key)).toEqual([`${key}#gone`])
     expect(gone.found[0]?.title).toMatch(/the agent that wrote it is gone/)
     // Still working: nobody else is asked, because the agent may still answer.
     const working = await look(later, windowWith(['shop/add-refunds']))
@@ -295,7 +296,7 @@ describe('the gap, where anybody can see it', () => {
     // name, so a backlog nobody can name is a backlog nobody can answer. And
     // *why* beside it, because "waiting on a verdict" is the symptom and each
     // of the five causes wants something different done about it.
-    expect(before.text).toMatch(/shop\/add-refunds:test_missing\s+0\.88/)
+    expect(before.text).toMatch(/shop\/add-refunds:test_missing@[0-9a-f]{8}\s+0\.88/)
     // Its agent, because with no window open an agent is not gone just because
     // nobody is looking — which is the same caution the sweep takes.
     expect(before.text).toMatch(/its agent has not answered for it and is still there to/)

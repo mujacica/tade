@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { mkrepo } from '../../../../test/fixtures/mkrepo.ts'
 import { namesIn } from '../src/changes.ts'
 import { readReviews } from '../src/reviews.ts'
-import { host, NOW, typesafe } from './harness.ts'
+import { host, NOW, named, typesafe } from './harness.ts'
 
 // A change with a generated city in it, read in part and said so.
 //
@@ -117,7 +117,7 @@ describe('a change with generated files in it', () => {
       turnedOn: new Date(NOW - 60_000).toISOString(),
     })
     // It looked, and found what it found about the fix.
-    expect(look.found.map((finding) => finding.key)).toEqual(['city/nightly:test_missing'])
+    expect(look.found.map((finding) => named(finding.key))).toEqual(['city/nightly:test_missing'])
     const detail = look.found[0]?.detail ?? ''
     // And the finding says what was left out, by name and why, to the agent
     // that has to account for it.

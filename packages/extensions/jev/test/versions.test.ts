@@ -8,7 +8,7 @@ import { precisionOf } from '../src/precision.ts'
 import { RUBRIC } from '../src/questions.ts'
 import { versionSaid } from '../src/review.ts'
 import { type Review, recordReview } from '../src/reviews.ts'
-import { host, NOW, typesafe } from './harness.ts'
+import { host, NOW, named, typesafe } from './harness.ts'
 
 // Jev follows TypeSafe's latest rather than a pin, so three things have to be
 // true at once: every reading keeps the version that actually answered and the
@@ -233,7 +233,7 @@ describe('the record, by the version that answered', () => {
       ['jev-1.14.0', 2, 1, 1],
       ['jev-1.13.0', 1, 1, 1],
     ])
-    expect(findingsOf(reviews).map((one) => [one.key, one.version])).toEqual([
+    expect(findingsOf(reviews).map((one) => [named(one.key), one.version])).toEqual([
       ['shop/new:test_missing', 'jev-1.14.0'],
       ['shop/old:test_missing', 'jev-1.13.0'],
     ])
@@ -256,6 +256,6 @@ describe('the record, by the version that answered', () => {
       {},
       { caller: { kind: 'agent' as const, task: 'shop/new', project: 'shop', cwd: repo.root } },
     )
-    expect(agent.text).toMatch(/shop\/new:test_missing\*\* — 0\.90 from jev-1\.14\.0/)
+    expect(agent.text).toMatch(/shop\/new:test_missing@[0-9a-f]{8}\*\* — 0\.90 from jev-1\.14\.0/)
   })
 })

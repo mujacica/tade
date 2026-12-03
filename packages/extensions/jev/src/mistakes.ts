@@ -1,7 +1,7 @@
 import { checkProposal, type Mistake, madeTwice } from '@tade/core'
 import type { ExtensionWatch, Finding } from '@tade/extensions-core'
 import { allowed } from './ask.ts'
-import { findingsOf } from './loop.ts'
+import { findingKey, findingsOf } from './loop.ts'
 import { CHECKABLE, titleOf } from './questions.ts'
 import { recordOf } from './record.ts'
 import type { ReviewRecord } from './report.ts'
@@ -22,9 +22,18 @@ import type { ReviewRecord } from './report.ts'
 
 /** The mistakes Jev's verdicts say were made twice in one project. */
 export function mistakesIn(record: ReviewRecord, project: string): Mistake[] {
-  return madeTwice(findingsOf(record.reviews), project, (question) =>
-    CHECKABLE.includes(question),
-  ).map((row) => ({
+  const findings = findingsOf(record.reviews)
+  const confirmed = new Set(
+    findings.filter((one) => one.verdict?.was === 'confirmed').map((one) => one.key),
+  )
+  // Confirmed, and confirmed again about the same change grown since, is one
+  // mistake that has not been fixed yet and not one made twice.
+  const apart = findings.filter(
+    (one) =>
+      !confirmed.has(one.key) ||
+      !one.within.some((change) => confirmed.has(findingKey(one.unit, one.question, change))),
+  )
+  return madeTwice(apart, project, (question) => CHECKABLE.includes(question)).map((row) => ({
     project,
     name: row.question,
     what: titleOf(row.question),

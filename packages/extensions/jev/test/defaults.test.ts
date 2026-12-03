@@ -8,7 +8,7 @@ import { patchesIn } from '../src/changes.ts'
 import { findingsOf } from '../src/loop.ts'
 import { RUBRIC } from '../src/questions.ts'
 import { type Review, readReviews, recordReview } from '../src/reviews.ts'
-import { host, NOW, offline, typesafe } from './harness.ts'
+import { host, NOW, named, offline, typesafe } from './harness.ts'
 
 // On by default, silent without a key, and about one agent's own change.
 //
@@ -150,7 +150,7 @@ describe('a shared checkout is read one agent at a time', () => {
       since: null,
       turnedOn: new Date(NOW).toISOString(),
     })
-    expect(look.found.map((finding) => finding.key).sort()).toEqual([
+    expect(look.found.map((finding) => named(finding.key)).sort()).toEqual([
       'shop/add-refunds:test_missing',
       'shop/tidy-receipts:test_missing',
     ])
@@ -210,7 +210,7 @@ describe('a shared checkout is read one agent at a time', () => {
       since: null,
       turnedOn: new Date(NOW).toISOString(),
     })
-    expect(look.found.map((one) => one.key)).toEqual(['shop/add-refunds:test_missing'])
+    expect(look.found.map((one) => named(one.key))).toEqual(['shop/add-refunds:test_missing'])
   })
 
   it('reaches the agent whose change it is, and nobody else, in time to answer', async () => {
@@ -425,7 +425,7 @@ describe('whose a change is, is whose commits are in it', () => {
     })
     // Read as one branch, exactly as before — but nobody's, because nothing
     // in it says whose it is.
-    expect(look.found.map((one) => one.key)).toEqual([
+    expect(look.found.map((one) => named(one.key))).toEqual([
       expect.stringMatching(/^shop:.+:test_missing$/),
     ])
     expect(readReviews(repo.home)[0]?.tasks).toEqual([])
@@ -476,7 +476,9 @@ describe('whose a change is, is whose commits are in it', () => {
       since: null,
       turnedOn: new Date(NOW).toISOString(),
     })
-    const unowned = swept.found.find((one) => one.key.startsWith(`${range}:test_missing#unowned`))
+    const unowned = swept.found.find((one) =>
+      one.key.replace(/@[0-9a-f]{8}/, '').startsWith(`${range}:test_missing#unowned`),
+    )
     expect(unowned?.title).toContain('1 task(s) share it')
     // What was written is evidence, and is never rewritten.
     expect(readFileSync(join(repo.home, 'jev', 'reviews.jsonl'), 'utf8')).toBe(written)
@@ -496,7 +498,7 @@ describe('whose a change is, is whose commits are in it', () => {
     // its own, not tidy-receipts' as well.
     const { findings, problems } = await loaded.findings()
     expect(problems).toEqual([])
-    expect(findings.find((one) => one.key === `${range}:test_missing`)?.tasks).toEqual([
+    expect(findings.find((one) => named(one.key) === `${range}:test_missing`)?.tasks).toEqual([
       'shop/tidy-receipts',
     ])
     expect(findingsFor(findings, 'shop/add-refunds')).toMatchObject({ open: 1 })
@@ -545,7 +547,7 @@ describe('whose a change is, is whose commits are in it', () => {
       exec,
     })
     const whose = (found: Awaited<ReturnType<typeof loaded.findings>>) =>
-      found.findings.find((one) => one.key === `${range}:test_missing`)?.tasks
+      found.findings.find((one) => named(one.key) === `${range}:test_missing`)?.tasks
 
     // One beat, and then another while the first beat's read is still held,
     // with the page asked for beside it. Each answers in time — no judge left

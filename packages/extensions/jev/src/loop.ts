@@ -1,7 +1,7 @@
 import { duration } from '@tade/core'
 import type { Finding } from '@tade/extensions-core'
 import { titleOf, unnumbered } from './questions.ts'
-import type { Account, Review, Verdict } from './reviews.ts'
+import { type Account, changeOf, type Review, type Verdict } from './reviews.ts'
 
 // From a finding to a verdict: who may say what about one, and what is still
 // waiting to be said.
@@ -27,23 +27,44 @@ import type { Account, Review, Verdict } from './reviews.ts'
 //
 // Pure, all of it: records in, findings and words out.
 
-/** The id a finding is known by, for ever: one change, one question, one piece of work. */
-export function findingKey(unit: string, question: string): string {
-  return `${unit}:${unnumbered(question).id}`
+/**
+ * The id a finding is known by, for ever: one question about one change.
+ *
+ * The change is in it (`changeOf`), because a name is not one: a watch never
+ * offers the same key twice, so a key without it would keep every later change
+ * of that name from ever being offered.
+ */
+export function findingKey(unit: string, question: string, change: string): string {
+  return `${unit}:${unnumbered(question).id}@${change}`
 }
 
-/** A finding's key back into the change it was about and the question that fired. */
-export function splitKey(key: string): [string, string] {
-  const at = key.lastIndexOf(':')
-  return at < 0 ? [key, ''] : [key.slice(0, at), key.slice(at + 1)]
-}
-
-/** A finding's key as a person says it: `<change>:<question>`. Throws at anything else. */
-export function keyParts(said: string): { unit: string; question: string } {
+/**
+ * A finding's key as a person says it: `<change>:<question>`, with the mark of
+ * one change after an `@` or none, which is the newest finding of that name.
+ * Throws at anything else.
+ */
+export function keyParts(said: string): { unit: string; question: string; change: string | null } {
   const at = said.lastIndexOf(':')
   if (at <= 0)
     throw new Error(`${said} is not a finding: they look like checkout/add-refunds:test_missing`)
-  return { unit: said.slice(0, at), question: said.slice(at + 1) }
+  const [question = '', change] = said.slice(at + 1).split('@')
+  return { unit: said.slice(0, at), question, change: change || null }
+}
+
+/**
+ * The finding somebody named: the one about that change where they said which,
+ * and the newest of that name where they did not. One a later reading took over
+ * can still be named by its own id, so an answer to what somebody was handed
+ * lands on what they were handed, however much was read in between.
+ */
+export function findingNamed(reviews: readonly Review[], said: string): OpenFinding | null {
+  const { unit, question, change } = keyParts(said)
+  const id = unnumbered(question).id
+  const of = reviews.filter((one) => one.unit === unit)
+  const all = change ? raisingsOf(of) : findingsOf(of)
+  return (
+    all.find((one) => one.question === id && (change === null || one.change === change)) ?? null
+  )
 }
 
 /** The project a finding is about, out of its key: a task id starts with one. */
@@ -64,6 +85,8 @@ export interface OpenFinding {
   key: string
   unit: string
   question: string
+  /** Which change of that unit it is about: its mark (`changeOf`). */
+  change: string
   project: string
   /** The tasks whose work the change was: who could account for it. */
   tasks: readonly string[]
@@ -80,56 +103,168 @@ export interface OpenFinding {
    * probability is read against.
    */
   version: string
-  /** Whether the newest reading of that change still raises it. */
+  /** Whether the newest reading that took that change in still raises it. */
   stillThere: boolean
   account: Account | null
+  /** What was said about an earlier part of this change, before it grew: no answer to this. */
+  earlier: Account | null
   verdict: Verdict | null
+  /** The later changes that hold all of this one and were flagged for the same question. */
+  within: readonly string[]
+}
+
+/** Which commits a reading read, kept: the record is folded on the window's beat. */
+const readIn = new WeakMap<readonly string[], Set<string>>()
+
+function commitsOf(commits: readonly string[]): Set<string> {
+  let had = readIn.get(commits)
+  if (!had) {
+    had = new Set(commits)
+    readIn.set(commits, had)
+  }
+  return had
+}
+
+/** Whether the later reading read everything the earlier one did. */
+function takesIn(later: Review, earlier: Review): boolean {
+  if (earlier.commits && later.commits) {
+    if (later.commits.length < earlier.commits.length) return false
+    const read = commitsOf(later.commits)
+    return earlier.commits.every((sha) => read.has(sha))
+  }
+  if (earlier.commits) return false
+  // A branch measured from the same place has only grown since, or was rewritten
+  // and no longer holds what was read before.
+  return later.commits ? later.commits.includes(earlier.head) : later.base === earlier.base
+}
+
+/** One question about one change of a unit, and the newest reading that raised it. */
+interface Raising {
+  finding: OpenFinding
+  review: Review
+  /** When the first reading of the change raised it. */
+  first: number
 }
 
 /**
- * Every finding the record holds, newest first.
- *
- * A question raised again by a later reading of the same change is the same
- * finding — one key, for ever — so the newest reading is the one that
- * describes it. An account and a verdict are written against whichever
- * reading was newest when they were said, which is not always the newest one
- * now, so they are gathered over all of them.
+ * Every question raised about every change, each once, newest first: what is
+ * left once the same change read twice is one finding, and before one change
+ * takes over another.
  */
-export function findingsOf(reviews: readonly Review[]): OpenFinding[] {
-  const found = new Map<string, OpenFinding>()
-  const newest = new Map<string, Review>()
-  for (const review of reviews) newest.set(review.unit, review)
+function raised(reviews: readonly Review[]): { ofName: Map<string, Raising[]>; all: Raising[] } {
+  const found = new Map<string, Raising>()
+  const ofName = new Map<string, Raising[]>()
+  const ofUnit = new Map<string, Review[]>()
   for (const review of reviews) {
+    const unit = ofUnit.get(review.unit)
+    if (unit) unit.push(review)
+    else ofUnit.set(review.unit, [review])
     for (const question of review.raised) {
-      const key = findingKey(review.unit, question)
-      found.set(key, {
+      const change = changeOf(review)
+      const key = findingKey(review.unit, question, change)
+      const at = Date.parse(review.at) || 0
+      const had = found.get(key)
+      const finding: OpenFinding = {
         key,
         unit: review.unit,
         question: unnumbered(question).id,
+        change,
         project: review.project,
         tasks: [...review.tasks],
-        at: Date.parse(review.at) || 0,
+        at,
         probability: review.answers[question] ?? 0,
         file: review.where[question] ?? '',
         rubric: review.rubric,
         version: review.version,
-        stillThere: newest.get(review.unit)?.raised.includes(question) ?? false,
+        stillThere: false,
         account: null,
+        earlier: null,
         verdict: null,
-      })
+        within: [],
+      }
+      if (had) {
+        had.finding = finding
+        had.review = review
+        continue
+      }
+      const made = { finding, review, first: at }
+      found.set(key, made)
+      const name = `${review.unit}:${finding.question}`
+      const others = ofName.get(name)
+      if (others) others.push(made)
+      else ofName.set(name, [made])
     }
   }
   for (const review of reviews) {
+    const change = changeOf(review)
     for (const [question, account] of Object.entries(review.account)) {
-      const one = found.get(findingKey(review.unit, question))
-      if (one) one.account = account
+      const one = found.get(findingKey(review.unit, question, change))
+      if (one) one.finding.account = account
     }
     for (const [question, verdict] of Object.entries(review.verdict)) {
-      const one = found.get(findingKey(review.unit, question))
-      if (one) one.verdict = verdict
+      const one = found.get(findingKey(review.unit, question, change))
+      if (one) one.finding.verdict = verdict
     }
   }
-  return [...found.values()].sort((a, b) => b.at - a.at)
+  for (const one of found.values()) {
+    // Only a reading that took the change in says anything about whether it is
+    // still there: a later one of other commits never looked.
+    const newest = ofUnit.get(one.finding.unit)?.findLast((other) => takesIn(other, one.review))
+    one.finding.stillThere =
+      newest?.raised.some((question) => unnumbered(question).id === one.finding.question) ?? false
+  }
+  return { ofName, all: [...found.values()] }
+}
+
+function raisingsOf(reviews: readonly Review[]): OpenFinding[] {
+  return raised(reviews)
+    .all.map((one) => one.finding)
+    .sort((a, b) => b.at - a.at)
+}
+
+/**
+ * Every finding the record holds, newest first: one question about one change.
+ *
+ * Raised again about the same change it is the same finding, with whatever was
+ * said about it; about another change it is another finding, open until
+ * somebody judges that one. Two things fold into a finding rather than standing
+ * beside it, and neither closes anything nobody read:
+ *
+ *   · One nobody judged, whose whole change a later reading took in and raised
+ *     again: an agent's fourth commit is asked about once, with the first three
+ *     in it, and not four times. What its agent said is kept as said earlier,
+ *     and the larger change is still to be answered for.
+ *   · One a verdict with no mark closed. Those were written before 3 Dec 2026,
+ *     about a name: each is counted once, on the newest finding there was when
+ *     it was written, closes the ones raised before it, and says nothing about
+ *     any raised since.
+ */
+export function findingsOf(reviews: readonly Review[]): OpenFinding[] {
+  const kept: OpenFinding[] = []
+  for (const ones of raised(reviews).ofName.values()) {
+    for (const [at, one] of ones.entries()) {
+      const { finding } = one
+      const later = ones.slice(at + 1)
+      const within = later.filter((other) => takesIn(other.review, one.review))
+      finding.within = within.map((other) => other.finding.change)
+      if (finding.verdict) {
+        kept.push(finding)
+        continue
+      }
+      const closed = ones.some(
+        ({ finding: { verdict } }) =>
+          verdict && !verdict.change && one.first <= (Date.parse(verdict.at) || 0),
+      )
+      if (closed) continue
+      const over = within.at(-1)?.finding
+      if (!over) {
+        kept.push(finding)
+        continue
+      }
+      over.earlier = finding.account ?? finding.earlier ?? over.earlier
+    }
+  }
+  return kept.sort((a, b) => b.at - a.at)
 }
 
 /** The findings about one task's own change: what reaches the agent that wrote it. */
@@ -170,6 +305,11 @@ export function findingLines(one: OpenFinding, now: number): string[] {
   if (one.account) {
     lines.push(
       `  Already accounted for ${duration(now - (Date.parse(one.account.at) || now))} ago by ${one.account.by}: ${one.account.did} — ${one.account.said}`,
+    )
+  }
+  if (!one.account && one.earlier) {
+    lines.push(
+      `  About an earlier part of this change, which has grown since, ${one.earlier.by} said: ${one.earlier.did} — ${one.earlier.said}. That does not answer this.`,
     )
   }
   if (one.verdict) lines.push(`  Judged ${one.verdict.was}: ${one.verdict.said}`)
