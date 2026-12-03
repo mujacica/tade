@@ -47,6 +47,7 @@ import {
   type WorkerImage,
   type WorkerModel,
   WorkerNotFoundError,
+  WorkerRefusedError,
   type WorkerSignal,
   type WorkerSignalListener,
   type WorkerSpec,
@@ -75,6 +76,7 @@ import {
   windowIn,
 } from './compact.ts'
 import { CLAUDE_CONVERSATION, recordFor, takeInto } from './conversation.ts'
+import { type Asking, formOn, isForm, isWhole } from './form.ts'
 import {
   headlessArgs,
   headlessEnv,
@@ -294,27 +296,36 @@ interface Run {
   counting: NodeJS.Timeout | null
   /** Its own yes/no is up in its lane for a person, until the next hook says how it went. */
   prompting?: boolean
-  /** A question it has up in its lane, until it is answered: `whole` where one message answers it. */
-  asking?: { call: string; whole: boolean } | null
+  /**
+   * A question it has up in its lane, until it is answered. `unheard` is one
+   * taken back, until a hook says: its transcript is asked instead (`form.ts`).
+   */
+  asking: Asking | null | 'unheard'
 }
 
 /** How long Claude Code is given to put a form away and draw its box again. */
 const FORM_CLOSES_MS = 400
+
+/** Why words that are no answer to it are not typed. */
+const HAS_A_FORM = 'the agent has a question up in its lane, so answer that first'
+
+function cannotTell(why: string): string {
+  return `Tade cannot tell whether the agent has a question up, because ${why}. Answer it in its own lane`
+}
 
 /** A question it puts to a person, kept from when it is asked until it is over. */
 function settleAsking(entry: Run, event: Record<string, unknown>): void {
   const call = typeof event.tool_use_id === 'string' ? event.tool_use_id : ''
   switch (event.hook_event_name) {
     case 'PreToolUse':
-      if (event.tool_name === 'ExitPlanMode') entry.asking = { call, whole: false }
-      if (event.tool_name === 'AskUserQuestion') {
-        entry.asking = { call, whole: isOneQuestion(event.tool_input) }
+      if (isForm(event.tool_name)) {
+        entry.asking = { call, whole: isWhole(event.tool_name, event.tool_input) }
       }
       return
     case 'PostToolUse':
     case 'PostToolUseFailure':
       // Another call's: a helper of its own goes on working while it waits.
-      if (entry.asking?.call === call) entry.asking = null
+      if (entry.asking !== 'unheard' && entry.asking?.call === call) entry.asking = null
       return
     case 'SessionStart':
     case 'UserPromptSubmit':
@@ -322,13 +333,6 @@ function settleAsking(entry: Run, event: Record<string, unknown>): void {
     case 'StopFailure':
       entry.asking = null
   }
-}
-
-/** One question, with one answer. */
-function isOneQuestion(input: unknown): boolean {
-  const asked = (input as { questions?: unknown } | null | undefined)?.questions
-  if (!Array.isArray(asked) || asked.length !== 1) return false
-  return (asked[0] as { multiSelect?: unknown } | null)?.multiSelect !== true
 }
 
 export class ClaudeAdapter implements WorkerAdapter {
@@ -841,6 +845,7 @@ export class ClaudeAdapter implements WorkerAdapter {
         model: spec.model ? modelName(spec.model) : null,
         context: null,
         counting: null,
+        asking: spec.alreadyRunning ? 'unheard' : null,
       }
       this.runs.set(spec.run, run)
       const under = spec.alreadyRunning ? turnIn(text) : null
@@ -936,6 +941,7 @@ export class ClaudeAdapter implements WorkerAdapter {
       model: spec.model ? modelName(spec.model) : null,
       context: null,
       counting: null,
+      asking: null,
       typing: Promise.resolve(),
       stderr: '',
       bare: asked ? null : { seen: false, tried: off.length > 0, unsigned: false },
@@ -1278,6 +1284,8 @@ export class ClaudeAdapter implements WorkerAdapter {
     // Escape, as a key and not as text. Claude Code runs no hook when a turn
     // is cut short, so the end of it is said here.
     await this.inTurn(entry, () => this.keys(entry, '\x1b'))
+    // It closes a form too, which its transcript has not said yet.
+    entry.asking = null
     this.settle(entry, 'aborted')
   }
 
@@ -1725,18 +1733,26 @@ export class ClaudeAdapter implements WorkerAdapter {
     if (entry.child) return this.send(entry, message)
     // In a lane, before the session has begun, there is nothing to type into.
     if (entry.turn === 'starting') return void entry.queued.push(message)
-    // One message answers one question with one answer. Typed into a form of
-    // several, or one that takes several answers, it is written in its box and
-    // never sent (2.1.334, tried in a lane): so the form is put away first, and
-    // the agent reads the words as the next message.
-    if (entry.asking?.whole === false) {
-      entry.asking = null
-      await this.inTurn(entry, async () => {
-        await this.keys(entry, '\x1b')
-        await new Promise((resolve) => setTimeout(resolve, FORM_CLOSES_MS))
-      })
-    }
-    await this.type(entry, message)
+    await this.type(entry, message, { answers: true })
+  }
+
+  /** The form it has up, as its hooks said, else as its transcript says now. Throws where neither can. */
+  private async formUp(entry: Run): Promise<Asking | null> {
+    if (entry.asking !== 'unheard') return entry.asking
+    const form = await formOn(entry.handle.task, this.opts.configDir, entry.transcript)
+    // A hook may have said meanwhile, and it knows.
+    if (entry.asking !== 'unheard') return entry.asking
+    if ('why' in form) throw new WorkerRefusedError(`nothing was typed: ${cannotTell(form.why)}`)
+    // Kept once it is up, so what answers it is heard. None is asked again: one
+    // put up as this window opened may not have been written yet.
+    if (form.asking !== null) entry.asking = form.asking
+    return form.asking
+  }
+
+  async whyNotTyped(task: string): Promise<string | null> {
+    const form = await formOn(task, this.opts.configDir)
+    if ('why' in form) return cannotTell(form.why)
+    return form.asking === null ? null : HAS_A_FORM
   }
 
   private async queueOn(entry: Run, message: string): Promise<void> {
@@ -1775,8 +1791,22 @@ export class ClaudeAdapter implements WorkerAdapter {
    * Type a message into its terminal and send it. Pasted, so a message of
    * several lines arrives as one rather than as a line and then the rest.
    */
-  private type(entry: Run, text: string): Promise<void> {
+  private type(entry: Run, text: string, as: { answers?: boolean } = {}): Promise<void> {
     return this.inTurn(entry, async () => {
+      // One message answers one question with one answer. Typed into a form of
+      // several, or one that takes several answers, it is written in its box and
+      // never sent (2.1.334, tried in a lane): so the form is put away first, and
+      // the agent reads the words as the next message. What is no answer is never
+      // typed into a form.
+      const form = await this.formUp(entry)
+      if (form !== null && as.answers !== true) {
+        throw new WorkerRefusedError(`nothing was typed: ${HAS_A_FORM}`)
+      }
+      if (form?.whole === false) {
+        entry.asking = null
+        await this.keys(entry, '\x1b')
+        await new Promise((resolve) => setTimeout(resolve, FORM_CLOSES_MS))
+      }
       await this.keys(entry, `\x1b[200~${text}\x1b[201~`)
       // Enter on its own, once the paste has landed.
       await new Promise((resolve) => setTimeout(resolve, 40))

@@ -91,6 +91,7 @@ import {
   type WorkerHandle,
   type WorkerModel,
   WorkerNotFoundError,
+  WorkerRefusedError,
 } from '@tade/harnesses-core'
 import { git, readCommits } from '@tade/status'
 import type { Reporter } from '@tade/telemetry'
@@ -2486,7 +2487,11 @@ export class Workbench {
     if (!this.registry.get(lane)?.alive) throw new Error(`no agent running on ${task}`)
     try {
       await this.workers.steer(lane as RunId, message)
-    } catch {
+    } catch (err) {
+      // Words its harness would not type are not typed past it either.
+      if (err instanceof WorkerRefusedError) throw err
+      const why = await this.whyNotTyped(task, lane)
+      if (why !== null) throw new WorkerRefusedError(`nothing was typed: ${why}`)
       // The newline is the send: without it the words sit in pi's input box.
       await this.registry.write(lane, Buffer.from(`${message}\n`, 'utf8'))
     }
@@ -2684,6 +2689,13 @@ export class Workbench {
 
   promptRun(run: RunId, message: string): Promise<void> {
     return this.workers.prompt(run, message)
+  }
+
+  /** Why its harness says words must not be put straight into its lane; null where they may. */
+  private async whyNotTyped(task: string, lane: LaneId): Promise<string | null> {
+    const kept = this.registry.get(lane)
+    const harness = kept?.harness ?? (await this.harnessOf(task as TaskId))
+    return (await this.adapterFor(harness, kept?.account).whyNotTyped?.(task)) ?? null
   }
 
   /**

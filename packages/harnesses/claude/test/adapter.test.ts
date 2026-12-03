@@ -13,7 +13,7 @@ import {
 import { writeFile } from 'node:fs/promises'
 import { connect, createServer, type Socket } from 'node:net'
 import { dirname, join } from 'node:path'
-import type { HarnessAccount, WorkerSignal } from '@tade/harnesses-core'
+import { type HarnessAccount, WorkerRefusedError, type WorkerSignal } from '@tade/harnesses-core'
 import { TOOL_WAIT_MS } from '@tade/harnesses-core/agent-tools'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
@@ -893,6 +893,92 @@ describe('ClaudeAdapter', () => {
       expect(await stop.reply).toEqual({ output: null })
       await until(() => kinds().includes('idle'))
       expect(kinds()).toEqual(['turn_done', 'turn_started', 'message', 'turn_done', 'idle'])
+    })
+
+    const which = { question: 'Which?', options: [{ label: 'A' }, { label: 'B' }] }
+    const asking = (questions: unknown) => ({
+      type: 'assistant',
+      message: {
+        id: 'm1',
+        stop_reason: 'tool_use',
+        content: [{ type: 'tool_use', id: 'ask-1', name: 'AskUserQuestion', input: { questions } }],
+      },
+    })
+    const over = {
+      type: 'user',
+      message: { content: [{ type: 'tool_result', tool_use_id: 'ask-1', content: 'A' }] },
+    }
+    const pasted = (words: string) => [`\x1b[200~${words}\x1b[201~`, '\r']
+
+    it.each([
+      ['that one message answers: it is typed', [asked, asking([which])], []],
+      ['of several: it is put away first', [asked, asking([which, which])], ['\x1b']],
+      ['answered before: nothing is put away', [asked, asking([which, which]), over], []],
+      ['never: nothing is put away', [asked, replied], []],
+    ])('reads a form asked while nobody heard, %s', async (_, entries, before) => {
+      const was = await setUp()
+      await was.adapter.detach()
+      transcribed(was, entries)
+      const { back, kinds, typed } = await comeBack(was)
+      await until(() => kinds().length > 0)
+      await back.steer(was.spec.run, 'A')
+      expect(typed).toEqual([...before, ...pasted('A')])
+    })
+
+    it('types nothing where it cannot tell whether a form is up, and says why, until a hook tells it', async () => {
+      const was = await setUp()
+      await was.adapter.detach()
+      const dir = join(was.account, 'projects', '-work-checkout')
+      mkdirSync(join(dir, `${sessionIdFor(was.spec.task)}.jsonl`), { recursive: true })
+      const { back, kinds, typed } = await comeBack(was)
+      await until(() => kinds().includes('idle'))
+      const { run } = was.spec
+      for (const way of [
+        () => back.steer(run, 'A'),
+        () => back.queue(run, 'A'),
+        () => back.prompt(run, 'A'),
+        () => back.name(run, 'Refunds'),
+      ]) {
+        await expect(way()).rejects.toThrow(WorkerRefusedError)
+        await expect(way()).rejects.toThrow(
+          /cannot tell whether .* its transcript could not be read/,
+        )
+      }
+      expect(typed).toEqual([])
+      expect(await back.whyNotTyped(was.spec.task)).toContain('cannot tell')
+      await was.hook({ hook_event_name: 'UserPromptSubmit', prompt: 'A' })
+      await back.steer(run, 'B')
+      expect(typed).toEqual(pasted('B'))
+    })
+
+    it('types what answers nothing into no form, and puts one away for one answer only', async () => {
+      const was = await setUp()
+      await was.adapter.detach()
+      const { back, kinds, typed } = await comeBack(was)
+      await until(() => kinds().includes('idle'))
+      // Asked as the window opened: what it said by then was nothing.
+      transcribed(was, [asked, asking([which, which])])
+      await expect(back.name(was.spec.run, 'Refunds')).rejects.toThrow(/has a question up/)
+      await expect(back.queue(was.spec.run, 'later')).rejects.toThrow(/has a question up/)
+      expect(await back.whyNotTyped(was.spec.task)).toContain('has a question up')
+      await Promise.all([back.steer(was.spec.run, 'A'), back.steer(was.spec.run, 'and B')])
+      expect(typed).toEqual(['\x1b', ...pasted('A'), ...pasted('and B')])
+    })
+
+    it('needs no transcript for a form it heard', async () => {
+      const was = await setUp()
+      await was.adapter.detach()
+      const { back, kinds, typed } = await comeBack(was)
+      await until(() => kinds().includes('idle'))
+      transcribed(was, [asked, replied])
+      await was.hook({
+        hook_event_name: 'PreToolUse',
+        tool_name: 'AskUserQuestion',
+        tool_use_id: 'ask-1',
+        tool_input: { questions: [which, which] },
+      })
+      await back.steer(was.spec.run, 'A')
+      expect(typed).toEqual(['\x1b', ...pasted('A')])
     })
 
     it('leaves nothing where Tade heard it', async () => {

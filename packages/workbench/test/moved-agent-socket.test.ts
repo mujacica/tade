@@ -1,7 +1,8 @@
-import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import { join } from 'node:path'
-import { type RunId, WORKER_ENV } from '@tade/harnesses-core'
+import { sessionIdFor } from '@tade/harnesses-claude'
+import { type RunId, WORKER_ENV, WorkerRefusedError } from '@tade/harnesses-core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
 import { Workbench } from '../src/workbench.ts'
@@ -66,6 +67,7 @@ describe('an agent moved to another account', () => {
   let home: string
   let client: Workbench
   let started: string
+  let own: string
   let was: string | undefined
 
   const until = async (check: () => boolean | Promise<boolean>, what: string): Promise<void> => {
@@ -107,7 +109,8 @@ describe('an agent moved to another account', () => {
     was = process.env.PATH
     process.env.PATH = `${bin}:${was}`
     writeFileSync(join(home, 'config.yaml'), `projects:\n  app:\n    root: ${repo.root}\n`)
-    client = await Workbench.open({ home, version: '9.9.9', harnessHome: tmp('tade-moved-own-') })
+    own = tmp('tade-moved-own-')
+    client = await Workbench.open({ home, version: '9.9.9', harnessHome: own })
   })
 
   afterEach(async () => {
@@ -143,6 +146,35 @@ describe('an agent moved to another account', () => {
     const calls = await client.events({ types: ['tool_call'], task: task.id })
     expect(calls.map((one) => one.detail.tool)).toContain('tade_done')
     expect(await client.events({ types: ['agent_unheard'], task: task.id })).toEqual([])
+  })
+
+  it('types nothing straight into a lane that has a question up, nor what its harness refused', async () => {
+    const task = await running()
+    const run = `${task.id}/agent` as RunId
+    const written = vi.spyOn(client.registry, 'write').mockResolvedValue()
+    const folder = join(own, '.claude', 'projects', 'stand-in')
+    const record = join(folder, `${sessionIdFor(task.id)}.jsonl`)
+    const asks = { type: 'tool_use', id: 'a', name: 'AskUserQuestion', input: { questions: [] } }
+    const question = { type: 'assistant', message: { id: 'm1', content: [asks] } }
+    const answer = {
+      type: 'user',
+      message: { content: [{ type: 'tool_result', tool_use_id: 'a' }] },
+    }
+    mkdirSync(folder, { recursive: true })
+    writeFileSync(record, `${JSON.stringify(question)}\n`)
+    await client.workers.stop(run)
+    await expect(client.steerAgent(task.id, 'A')).rejects.toThrow(/has a question up/)
+    expect(written).not.toHaveBeenCalled()
+
+    // Answered: typed, as ever, where its channel has gone.
+    writeFileSync(record, `${JSON.stringify(question)}\n${JSON.stringify(answer)}\n`)
+    await client.steerAgent(task.id, 'go on')
+    expect(written.mock.calls.map(([, bytes]) => String(bytes))).toEqual(['go on\n'])
+
+    written.mockClear()
+    vi.spyOn(client.workers, 'steer').mockRejectedValue(new WorkerRefusedError('nothing was typed'))
+    await expect(client.steerAgent(task.id, 'B')).rejects.toThrow(WorkerRefusedError)
+    expect(written).not.toHaveBeenCalled()
   })
 
   it('listens again for an agent left working with nobody listening, and says so', async () => {

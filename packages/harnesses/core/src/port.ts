@@ -939,6 +939,12 @@ export interface WorkerAdapter {
   steer(run: RunId, message: string): Promise<void>
   /** Deliver a message after the current turn finishes. */
   queue(run: RunId, message: string): Promise<void>
+  /**
+   * Why words must not be put straight into this task's lane, past the
+   * adapter, or null where they may: asked before that fallback, of a harness
+   * whose lane can hold something words would answer by mistake.
+   */
+  whyNotTyped?(task: string): Promise<string | null>
   /** Answer a pending `permission_request`. */
   decide(run: RunId, requestId: string, decision: PermissionDecision): Promise<void>
   /** Answer an `extension_call` with what the tool said. */
@@ -1000,6 +1006,15 @@ export class WorkerNotFoundError extends Error {
   constructor(run: string) {
     super(`no such run: ${run}`)
     this.name = 'WorkerNotFoundError'
+  }
+}
+
+/** Words that were not said to an agent, because saying them could do harm. Never said another way instead. */
+export class WorkerRefusedError extends Error {
+  readonly code = 'WORKER_REFUSED'
+  constructor(why: string) {
+    super(why)
+    this.name = 'WorkerRefusedError'
   }
 }
 
