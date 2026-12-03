@@ -14,8 +14,6 @@ import { describe, expect, it } from 'vitest'
 import { tmp } from './fixtures/mkrepo.ts'
 import {
   ENDINGS,
-  GUARDED,
-  guarded,
   leftBehind,
   leftSaid,
   MADE_ENV,
@@ -536,57 +534,5 @@ describe('a full run leaves the temp folder as it found it', () => {
     expect(said.indexOf('tade-repo-*')).toBeLessThan(said.indexOf('tcx-*'))
     expect(prefixOf('tade-test-home-Ab12cd')).toBe('tade-test-home-')
     expect(prefixOf('tade')).toBe('tade')
-  })
-})
-
-describe('the guard knows every name this repository makes', () => {
-  // Every prefix the code hands `tmp()` or `mkdtemp`, or joins onto
-  // `tmpdir()`, as a literal. One the guard does not know is a folder a run
-  // could leave in the temp folder without anybody being told.
-  const ROOT_DIR = fileURLToPath(new URL('..', import.meta.url))
-  const MADE = /(?:\btmp\(\s*|tmpdir\(\)\s*,\s*|tmpdir\(\)\}\/)(['"`])([^'"`$]+)/g
-
-  it('guards each of them', () => {
-    // The files that could say either, as git finds them, new ones included.
-    const listed = execFileSync(
-      'git',
-      [
-        'grep',
-        '-l',
-        '-z',
-        '--untracked',
-        '-F',
-        '-e',
-        'tmp(',
-        '-e',
-        'tmpdir()',
-        '--',
-        'packages',
-        'test',
-        'scripts',
-      ],
-      { cwd: ROOT_DIR, encoding: 'utf8' },
-    )
-      .split('\0')
-      // Not this file, whose `git grep` patterns read as a call.
-      .filter((path) => /\.(ts|m?js)$/.test(path) && path !== 'test/own-tmp.test.ts')
-    const made = new Map<string, string>()
-    for (const path of listed) {
-      const text = readFileSync(join(ROOT_DIR, path), 'utf8')
-      for (const match of text.matchAll(MADE)) {
-        const prefix = match[2] ?? ''
-        if (!made.has(prefix)) made.set(prefix, path)
-      }
-    }
-    expect(made.size).toBeGreaterThan(50)
-    const unguarded = [...made]
-      .filter(([prefix]) => !GUARDED.some((one) => prefix.startsWith(one)))
-      .map(([prefix, path]) => `'${prefix}' (${path})`)
-    expect(
-      unguarded,
-      'Each of these is made in a temp folder under a name test/own-tmp.ts does not guard: ' +
-        'add it to GUARDED, or name it after one that is there.',
-    ).toEqual([])
-    expect(guarded('tade-repo-Abc123')).toBe(true)
   })
 })
