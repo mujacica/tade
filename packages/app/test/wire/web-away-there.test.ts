@@ -85,7 +85,7 @@ async function made(over: Partial<PanelFacts> = {}) {
     home,
     now: () => NOW,
     listening: () => [],
-    keep: () => {},
+    read: async () => [],
     letGo: (device) => letGo.push(device),
     news: () => {},
     reread: async () => {},

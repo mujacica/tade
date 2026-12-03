@@ -117,7 +117,7 @@ async function linked() {
       home: far.home,
       now: () => Date.now(),
       listening: () => [],
-      keep: () => {},
+      read: async () => [],
       letGo: () => {},
       news: () => {},
       reread: async () => {},

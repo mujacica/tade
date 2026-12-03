@@ -1,4 +1,4 @@
-import { appendDevice, type Device, readDevices, revokeAll, type Tickets } from '@tade/web'
+import { appendDevice, type Device, revokeAll, type Tickets } from '@tade/web'
 
 // The three ways a paired device stops being one, and the one thing all three
 // have in common: a stream it holds is closed and nothing of it is kept.
@@ -36,8 +36,8 @@ export interface Sessions {
   now: () => number
   /** Every device with a stream open right now. */
   listening: () => readonly string[]
-  /** The list as it has just been read, for the window to keep. */
-  keep: (devices: readonly Device[]) => void
+  /** The list as the file has it now, which the window keeps (`readList`). */
+  read: () => Promise<readonly Device[]>
   /**
    * Close this device's streams, drop everything held for it, and write it
    * down.
@@ -126,8 +126,7 @@ export function lostSessions(
 export async function letGoOfRevoked(deps: Sessions): Promise<void> {
   const listening = deps.listening()
   if (listening.length === 0) return
-  const read = await readDevices(deps.home).catch(() => null)
-  if (read === null) return
-  deps.keep(read.devices)
-  for (const lost of lostSessions(listening, read.devices)) deps.letGo(lost.device, lost.why)
+  const devices = await deps.read().catch(() => null)
+  if (devices === null) return
+  for (const lost of lostSessions(listening, devices)) deps.letGo(lost.device, lost.why)
 }

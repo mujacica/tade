@@ -1,4 +1,4 @@
-import { appendFile, chmod, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { appendFile, chmod, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import { hostOf } from './guard.ts'
@@ -579,8 +579,14 @@ export async function revokeAll(home: string, at: Date): Promise<string[]> {
 export async function writeDevices(home: string, lines: readonly DeviceLine[]): Promise<void> {
   const path = devicesPath(home)
   await mkdir(dirname(path), { recursive: true })
-  await writeFile(path, lines.map((line) => `${JSON.stringify(line)}\n`).join(''), { mode: 0o600 })
-  await chmod(path, 0o600)
+  // Moved into place, because the real file only grows: a window's beat that
+  // read it emptied, halfway through being written, would close every stream.
+  const fresh = `${path}.fresh`
+  await writeFile(fresh, lines.map((line) => `${JSON.stringify(line)}\n`).join(''), {
+    mode: 0o600,
+  })
+  await chmod(fresh, 0o600)
+  await rename(fresh, path)
 }
 
 /**

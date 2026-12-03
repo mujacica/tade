@@ -492,7 +492,7 @@ export class Away implements Subject {
       this.problem = `nothing could listen on port ${surface.port}`
       this.deps.news(`the away view could not listen on port ${surface.port}`)
     }
-    this.devices = (await readDevices(this.wire.opts.home)).devices
+    await this.readList()
     await this.push.open()
   }
 
@@ -723,12 +723,31 @@ export class Away implements Subject {
    * a beat.
    */
   async reread(): Promise<void> {
-    const read = await readDevices(this.wire.opts.home)
-    this.devices = read.devices
+    const read = await this.readList()
     if (read.skipped > 0) {
       this.problem = `${read.skipped} line(s) of the paired-device list could not be read`
     }
     this.wire.draw()
+  }
+
+  /** How many reads of the list were started, and which of them is the one kept. */
+  private listAsked = 0
+  private listKept = 0
+
+  /**
+   * The list, read and kept, unless a read that started later is already kept.
+   * A beat reads it without being waited for, so its read can end after one
+   * that started later, and would put back a device disconnected in between.
+   */
+  private async readList(): Promise<Awaited<ReturnType<typeof readDevices>>> {
+    this.listAsked += 1
+    const mine = this.listAsked
+    const read = await readDevices(this.wire.opts.home)
+    if (mine > this.listKept) {
+      this.listKept = mine
+      this.devices = read.devices
+    }
+    return read
   }
 
   /** The devices whose new name could not be written down, said once each. */
@@ -911,9 +930,7 @@ export class Away implements Subject {
       home: this.wire.opts.home,
       now: () => this.wire.now(),
       listening: () => this.streams.listening(),
-      keep: (devices) => {
-        this.devices = devices
-      },
+      read: async () => (await this.readList()).devices,
       letGo: (device, why) => {
         this.forget(device)
         void this.log({ type: 'web_revoked', detail: { device, why } })
