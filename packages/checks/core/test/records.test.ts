@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import {
   appendFileSync,
   chmodSync,
@@ -13,14 +13,17 @@ import {
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
+import { takeRunLock } from '../src/lock.ts'
 import type { Check, CheckLog } from '../src/port.ts'
 import {
   besidePath,
+  besidePaths,
   logsNamed,
   readRuns,
   recordsPath,
   relatedAt,
   rollup,
+  savingDir,
   writeRun,
 } from '../src/records.ts'
 import { checkLine, pendingWords } from '../src/say.ts'
@@ -167,7 +170,7 @@ describe('writing a run where the record cannot be read', () => {
     writeFileSync(besidePath(dir), 'nor this')
     expect(await writeRun(dir, run({ id: 'one' }))).toContain('no line of it is a run')
     expect(readFileSync(recordsPath(dir), 'utf8')).toBe('nothing anybody can read')
-    expect(readFileSync(besidePath(dir), 'utf8')).toMatch(/^nor this\n/)
+    expect(readFileSync(besidePath(dir), 'utf8')).toBe('nor this')
     expect(await ids(dir)).toEqual(['one'])
   })
 
@@ -271,22 +274,114 @@ describe('a write that stops partway', () => {
     expect(said).toMatch(/^the record of earlier runs could not be replaced \(EXDEV/)
     expect(await writeRun(dir, run({ id: 'five' }), { move })).toBe(said)
     expect(readFileSync(recordsPath(dir), 'utf8')).toBe(before)
-    expect(await ids(dir)).toEqual(['one', 'two', 'three', 'four', 'five'])
+    expect((await ids(dir)).sort()).toEqual(['five', 'four', 'one', 'three', 'two'])
     expect((await readRuns(dir)).at(-1)?.recordTrouble).toBe(said)
     expect(await writeRun(dir, run({ id: 'six' }))).toBeNull()
-    expect(await ids(dir)).toEqual(['one', 'two', 'three', 'four', 'five', 'six'])
-    expect(readdirSync(dir)).toEqual(['checks.jsonl'])
+    expect((await ids(dir)).sort()).toEqual(['five', 'four', 'one', 'six', 'three', 'two'])
+    expect(await besidePaths(dir)).toEqual([])
   })
 
   it('says a run could not be written down at all, and keeps the record', async () => {
     const { dir, before } = await three()
-    mkdirSync(besidePath(dir))
-    const move = async () => {
-      throw new Error('EXDEV: no rename today')
-    }
-    const said = await writeRun(dir, run({ id: 'four' }), { move })
-    expect(said).toMatch(/^this run could not be written down \(EISDIR/)
+    // Not a byte may be written, so the record, the file beside it and one by itself all fail.
+    const ran = inProcess('ulimit -f 0; exec "$0" --input-type=module -e "$1"', dir, '{}')
+    expect(ran.stdout, ran.stderr).toMatch(/^this run could not be written down \(EFBIG/)
     expect(readFileSync(recordsPath(dir), 'utf8')).toBe(before)
+  })
+})
+
+describe('two saves at once', () => {
+  const ids = async (dir: string) => (await readRuns(dir)).map((one) => one.id)
+  const SRC = new URL('../src/records.ts', import.meta.url).href
+  const node = (code: string) =>
+    spawn(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `const { writeRun } = await import(${JSON.stringify(SRC)})\n${code}`,
+      ],
+      { stdio: ['ignore', 'pipe', 'inherit'] },
+    )
+  const ended = (child: ReturnType<typeof node>) =>
+    new Promise<string>((done) => {
+      let out = ''
+      child.stdout?.on('data', (chunk) => {
+        out += chunk
+      })
+      child.on('close', () => done(out))
+    })
+  const saves = (dir: string, who: string, many: number, opts = '{}') =>
+    `for (let n = 0; n < ${many}; n++) await writeRun(${JSON.stringify(dir)},
+       { ...${JSON.stringify(run({ tail: 'x'.repeat(3_000) }))}, id: '${who}-' + n }, ${opts})`
+
+  it('lose none of them, from two processes, however many each saves', async () => {
+    const dir = tmp('tade-runs-')
+    // Whatever each wait allows, so a slow machine waits rather than keeping one beside.
+    const two = ['a', 'b'].map((who) => ended(node(saves(dir, who, 40, '{ waitMs: 60_000 }'))))
+    await Promise.all(two)
+    const all = ['a', 'b'].flatMap((who) => Array.from({ length: 40 }, (_, n) => `${who}-${n}`))
+    expect((await ids(dir)).sort()).toEqual(all.sort())
+    expect(await besidePaths(dir)).toEqual([])
+    expect(readdirSync(savingDir(dir)).filter((name) => name !== 'checks.queue')).toEqual([])
+  })
+
+  it('lose none of them where neither waits, and bring them into the record after', async () => {
+    const dir = tmp('tade-runs-')
+    const two = ['a', 'b'].map((who) => ended(node(saves(dir, who, 40, '{ waitMs: 0 }'))))
+    await Promise.all(two)
+    const all = ['a', 'b'].flatMap((who) => Array.from({ length: 40 }, (_, n) => `${who}-${n}`))
+    expect((await ids(dir)).sort()).toEqual(all.sort())
+    expect(await writeRun(dir, run({ id: 'last' }))).toBeNull()
+    expect(await besidePaths(dir)).toEqual([])
+    expect((await ids(dir)).sort()).toEqual([...all, 'last'].sort())
+  })
+
+  it('in one process lose none either', async () => {
+    const dir = tmp('tade-runs-')
+    const many = Array.from({ length: 12 }, (_, n) => `run-${n}`)
+    await Promise.all(many.map((id) => writeRun(dir, run({ id }))))
+    expect((await ids(dir)).sort()).toEqual(many.sort())
+  })
+
+  it('keep a run that could not have the lock beside the record, and say whose it was', async () => {
+    const dir = tmp('tade-runs-')
+    await writeRun(dir, run({ id: 'one' }))
+    const before = readFileSync(recordsPath(dir), 'utf8')
+    const lock = await takeRunLock(savingDir(dir), 'saving a run')
+    if ('held' in lock) throw new Error('somebody has it')
+    const said = await writeRun(dir, run({ id: 'two' }), { waitMs: 30 })
+    expect(said).toMatch(
+      new RegExp(
+        `^the record of earlier runs could not be had to itself \\(process ${process.pid} `,
+      ),
+    )
+    expect(readFileSync(recordsPath(dir), 'utf8')).toBe(before)
+    expect(await ids(dir)).toEqual(['one', 'two'])
+    expect((await readRuns(dir))[1]?.recordTrouble).toBe(said)
+    expect(await besidePaths(dir)).toHaveLength(1)
+    await lock.release()
+    expect(await writeRun(dir, run({ id: 'three' }))).toBeNull()
+    expect(await ids(dir)).toEqual(['one', 'two', 'three'])
+    expect(await besidePaths(dir)).toEqual([])
+  })
+
+  it('never wait for one whose process died with the lock', async () => {
+    const dir = tmp('tade-runs-')
+    const died = node(
+      saves(
+        dir,
+        'dead',
+        1,
+        `{ move: () => { process.kill(process.pid, 'SIGKILL'); return new Promise(() => {}) } }`,
+      ),
+    )
+    await ended(died)
+    expect(died.signalCode).toBe('SIGKILL')
+    expect(readdirSync(savingDir(dir))).toContain('checks.lock')
+    // No time to wait at all, and it has the lock all the same.
+    expect(await writeRun(dir, run({ id: 'next' }), { waitMs: 0 })).toBeNull()
+    expect(await ids(dir)).toEqual(['next'])
   })
 })
 

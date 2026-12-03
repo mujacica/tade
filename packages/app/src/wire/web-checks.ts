@@ -1,5 +1,5 @@
 import { stat } from 'node:fs/promises'
-import { besidePath, type CheckLog, readRuns, recordsPath } from '@tade/checks-core'
+import { besidePaths, type CheckLog, readRuns, recordsPath } from '@tade/checks-core'
 import { recordsDir, type Workspace } from '@tade/core'
 import { type CheckTreeIn, inTime } from '@tade/web'
 import { checkTreeIn } from '../away-checks.ts'
@@ -35,13 +35,13 @@ export interface RecordsDeps {
 }
 
 /**
- * The size and time of the record, and of the runs kept beside one that could
- * not be read: a write that changed either changed one of them.
+ * The size and time of the record, and of each file of runs kept beside it: a
+ * write that changed any of them changed one of these.
  * Null where there is no record — nothing ran there — and a throw where there
  * is one that cannot be looked at, which is a different answer.
  */
 export async function stampOf(dir: string): Promise<string | null> {
-  const stamps = await Promise.all([recordsPath(dir), besidePath(dir)].map(stampAt))
+  const stamps = await Promise.all([recordsPath(dir), ...(await besidePaths(dir))].map(stampAt))
   return stamps.every((one) => one === null)
     ? null
     : stamps
