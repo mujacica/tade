@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto'
-import { readdir, readFile } from 'node:fs/promises'
+import { open, readdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { linesFrom, tailOf } from '@tade/core/file-lines'
 import {
   answerIn,
   type HarnessSpend,
@@ -84,29 +85,43 @@ const count = (value: unknown): number =>
  * says while it runs, and are never made up here.
  */
 export function spentIn(text: string): HarnessSpend {
-  const total = noHarnessSpend()
-  const seen = new Set<string>()
-  for (const line of text.split('\n')) {
-    if (!line.trim()) continue
+  const tally = new Tally()
+  for (const line of text.split('\n')) tally.take(line)
+  return tally.total
+}
+
+/** The count above, a line at a time. */
+class Tally {
+  readonly total = noHarnessSpend()
+  private readonly seen: Set<string>
+
+  constructor(from?: Tally) {
+    if (from) Object.assign(this.total, from.total)
+    this.seen = new Set(from?.seen)
+  }
+
+  take(line: string): void {
+    if (!line.trim()) return
     let entry: unknown
     try {
       entry = JSON.parse(line)
     } catch {
       // A half-written last line is what a live transcript looks like.
-      continue
+      return
     }
-    if (typeof entry !== 'object' || entry === null) continue
+    if (typeof entry !== 'object' || entry === null) return
     const { type, message } = entry as { type?: unknown; message?: unknown }
-    if (type !== 'assistant' || typeof message !== 'object' || message === null) continue
-    if (isCopy(entry as Record<string, unknown>)) continue
+    if (type !== 'assistant' || typeof message !== 'object' || message === null) return
+    if (isCopy(entry as Record<string, unknown>)) return
     const { id, model, usage } = message as { id?: unknown; model?: unknown; usage?: Usage }
-    if (!usage || typeof usage !== 'object') continue
+    if (!usage || typeof usage !== 'object') return
     if (typeof id === 'string') {
-      if (seen.has(id)) continue
-      seen.add(id)
+      if (this.seen.has(id)) return
+      this.seen.add(id)
     }
     // A reply Claude Code made up itself — an API error said as a message — cost nothing.
-    if (model === '<synthetic>') continue
+    if (model === '<synthetic>') return
+    const { total } = this
     const input = count(usage.input_tokens)
     const output = count(usage.output_tokens)
     const cacheRead = count(usage.cache_read_input_tokens)
@@ -119,14 +134,76 @@ export function spentIn(text: string): HarnessSpend {
     total.messages += 1
     if (typeof model === 'string') total.model = model
   }
-  return total
+}
+
+/**
+ * What one transcript has spent, kept as it grows: the first look reads it in
+ * pieces, and every later one reads what was added. Counted whole at the end of
+ * every turn, a transcript of 100 MB held the window's thread for 40 ms and was
+ * 100 MB thrown away.
+ */
+export class SpendRead {
+  readonly path: string
+  private tally = new Tally()
+  /** Where the last whole line counted ended, and the bytes before it. */
+  private size = 0
+  private tail = ''
+  private looking: Promise<unknown> = Promise.resolve()
+
+  constructor(path: string) {
+    this.path = path
+  }
+
+  /** What it has spent by now; nothing where there is no file. One look at a time. Throws where it cannot be read. */
+  look(): Promise<HarnessSpend> {
+    const run = this.looking.then(() => this.lookNow())
+    this.looking = Promise.allSettled([run])
+    return run
+  }
+
+  private async lookNow(): Promise<HarnessSpend> {
+    const handle = await open(this.path, 'r').catch((err: NodeJS.ErrnoException) => {
+      if (err.code === 'ENOENT') return null
+      throw err
+    })
+    if (!handle) {
+      this.reset()
+      return noHarnessSpend()
+    }
+    try {
+      const { size } = await handle.stat()
+      // Written again under this reader: what was counted means nothing any more.
+      if (size < this.size || (await tailOf(handle, this.size)) !== this.tail) this.reset()
+      this.size = await linesFrom(handle, this.size, size, (line) => this.tally.take(line))
+      this.tail = await tailOf(handle, this.size)
+      if (this.size === size) return { ...this.tally.total }
+      // A last line with no newline is counted where it is whole, and not kept: it is read again.
+      const rest = Buffer.alloc(size - this.size)
+      const { bytesRead } = await handle.read(rest, 0, rest.length, this.size)
+      const ended = new Tally(this.tally)
+      ended.take(rest.toString('utf8', 0, bytesRead))
+      return { ...ended.total }
+    } catch (err) {
+      // Part of it may have been counted: from its start, the next time.
+      this.reset()
+      throw err
+    } finally {
+      await handle.close()
+    }
+  }
+
+  private reset(): void {
+    this.tally = new Tally()
+    this.size = 0
+    this.tail = ''
+  }
 }
 
 /** What a task's agent has spent, from its transcript. Nothing, when it has none. */
 export async function spentOn(task: string, configDir: string): Promise<HarnessSpend> {
   const file = await transcriptFor(task, configDir)
   if (!file) return noHarnessSpend()
-  return spentIn(await readFile(file, 'utf8').catch(() => ''))
+  return new SpendRead(file).look().catch(() => noHarnessSpend())
 }
 
 /**

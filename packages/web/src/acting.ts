@@ -43,6 +43,10 @@ import type { Scope } from './surface.ts'
 //   tool server turned on and an update run, it is a person's alone and, from
 //   the public name, asks for a passkey used minutes ago (`FRESH_MS`). No
 //   device is paired and no intake grant is given by a verb;
+// - **work moved by its task and a linked machine's name** (`move`): what goes
+//   is this machine's own task file, through the window's own move, and only
+//   after the page showed all of it, with the passkey for that press. Nothing
+//   is linked or unlinked, and no setting or key goes with it;
 // - one folder (`open`), which the window checks as its own Open project does,
 //   and nothing of what is in it. Running an agent as another account names one
 //   **by its name**, among what this machine already set up;
@@ -480,6 +484,7 @@ export interface WebActing {
   timer(call: TimerCall, from: From): Promise<Outcome>
   retell(call: RetellCall, from: From): Promise<Outcome>
   branch(call: BranchCall, from: From): Promise<Outcome>
+  move(call: MoveCall, from: From): Promise<Outcome>
   pick(call: PickCall, from: From): Promise<Outcome>
 }
 
@@ -569,6 +574,16 @@ export interface RetellCall {
   task: string
   change: 'told' | 'waits'
   words: string
+}
+
+/** Queued work to move, or a running task to hand over, by its name, and the machine it goes to. */
+export interface MoveCall {
+  project: string
+  /** A digest of everything the screen showed (`wholeOf`). */
+  was: string
+  task: string
+  /** A machine this one links to, by the name it has here. */
+  to: string
 }
 
 /** The branch a project's own folder is on, or the one of an agent that has a folder of its own. */

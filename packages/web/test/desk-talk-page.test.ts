@@ -301,6 +301,51 @@ describe('the box', () => {
     expect(at.keep).toHaveBeenLastCalledWith('', 0)
   })
 
+  it('has the height of a draft put back while it was hidden, once it is on the screen', () => {
+    let seen: (() => void) | null = null
+    const had = Reflect.get(globalThis, 'ResizeObserver')
+    class Watching {
+      constructor(sees: () => void) {
+        seen = sees
+      }
+      observe() {}
+    }
+    Reflect.set(globalThis, 'ResizeObserver', Watching)
+    try {
+      const at = box()
+      const tall = (px: number) =>
+        Object.defineProperty(at.input, 'scrollHeight', { value: px, configurable: true })
+      const high = () => Reflect.get(at.input.style, 'height')
+      at.made.restore('four lines of it', 0)
+      expect(high()).toBe('0px')
+      const row = at.node.querySelector('.talk-row') as StillElement
+      const wide = (px: number) =>
+        Object.defineProperty(row, 'clientWidth', { value: px, configurable: true })
+      wide(340)
+      tall(96)
+      seen!()
+      expect(high()).toBe('96px')
+      // The same width again is its own new height, and nothing to read.
+      tall(48)
+      seen!()
+      expect(high()).toBe('96px')
+      wide(700)
+      seen!()
+      expect(high()).toBe('48px')
+    } finally {
+      Reflect.set(globalThis, 'ResizeObserver', had)
+    }
+  })
+
+  it('says less in an empty box where Stop is beside it', () => {
+    const at = box()
+    expect(at.input.getAttribute('placeholder')).toBe('Ask or tell Tade')
+    at.made.update({ ...talk, busy: true })
+    expect(at.input.getAttribute('placeholder')).toBe('Ask Tade')
+    at.made.update(talk)
+    expect(at.input.getAttribute('placeholder')).toBe('Ask or tell Tade')
+  })
+
   it('never writes an earlier draft over what is typed here', () => {
     const at = box()
     at.made.restore('', 0)

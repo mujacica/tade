@@ -179,14 +179,17 @@ describe('a project’s queue', () => {
         queue: { paused, changes: 1 },
       },
     )
-    const said = pausedSaid(view, NOW)
+    const said = pausedSaid(view, NOW, true)
     expect(said).toContain('Paused by you, from another device at ')
     expect(said).toContain('Press Resume, or tell Tade to resume app.')
+    const noPress = pausedSaid(view, NOW, false)
+    expect(noPress).toContain('keeps working. Tell Tade to resume app.')
+    expect(noPress).not.toContain('Press')
     expect(view.items.map((one) => one.next)).toEqual([false])
     expect(why(view, 'a')).toBe('This queue is paused')
     const all = only([], { queue: { paused: { ...paused, everywhere: true }, changes: 1 } }).view
-    expect(pausedSaid(all, NOW)).toContain('with every project’s queue')
-    expect(pausedSaid(only([]).view, NOW)).toBe('')
+    expect(pausedSaid(all, NOW, true)).toContain('with every project’s queue')
+    expect(pausedSaid(only([]).view, NOW, true)).toBe('')
   })
 
   it('knows a pause and a place even from a machine too old to say them', () => {
@@ -195,7 +198,7 @@ describe('a project’s queue', () => {
       null,
     )
     expect(host.desk).toBeNull()
-    expect(pausedSaid(view, NOW)).toMatch(/^Paused\. Nothing new starts/)
+    expect(pausedSaid(view, NOW, true)).toMatch(/^Paused\. Nothing new starts/)
     const going = only([ready('a'), ready('b')], null).view
     expect(why(going, 'a')).toBe('Starts next')
     expect(why(going, 'b')).toBe('Ready, waits for its turn')

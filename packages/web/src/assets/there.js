@@ -33,6 +33,8 @@ export function thereCtx(ctx, machine) {
       ...carried.fields(body),
     })
     if (answer.status !== 200 || answer.body?.ok === true) return answer
+    // Cut short, or not Tade's: it may have been carried there.
+    if (answer.body?.ok !== false) return { status: 0, body: null }
     return refusedThere(answer.body?.said ?? `${machine} did not do it`)
   }
   return { ...ctx, ask, machine }

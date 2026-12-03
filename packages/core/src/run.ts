@@ -1,6 +1,7 @@
 import { type ChildProcess, spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { constants } from 'node:os'
+import { setImmediate } from 'node:timers'
 import { resolveCommand } from './which.ts'
 
 // Running a program: the one way Tade starts one it waits for.
@@ -114,6 +115,53 @@ function track(pid: number): void {
   })
 }
 
+/** Programs waiting for their turn to start, in the order asked. */
+const waiting: (() => void)[] = []
+let started = false
+
+/**
+ * Start a program now where none has been this pass of the event loop, else a
+ * pass later each.
+ *
+ * Starting one is not free on the thread that draws: Linux copies the page
+ * tables of the process that forks, and Node waits for the child to begin.
+ * 6 ms at 3.7 GB on a quiet machine; 20 at the worst in a `tade serve` of 0.6
+ * to 1 GB on a busy one. Two looks and a poll that started theirs together held
+ * it for 56.
+ */
+function inTurn(start: () => void): void {
+  if (started) {
+    waiting.push(start)
+    return
+  }
+  started = true
+  passed()
+  start()
+}
+
+/**
+ * The one after, once a whole pass has gone by. Two `setImmediate`s: the first
+ * may come in the pass the last start was made in, after its timers.
+ */
+function passed(): void {
+  setImmediate(() =>
+    setImmediate(() => {
+      const start = waiting.shift()
+      if (!start) {
+        started = false
+        return
+      }
+      passed()
+      start()
+    }),
+  )
+}
+
+/** When a program may be started, for whoever starts one by another way than `runProgram`. */
+export function turnToStart(): Promise<void> {
+  return new Promise(inTurn)
+}
+
 /** Keeps the first `cap` bytes of a stream and says when there was more. */
 function keeper(cap: number, over: () => void) {
   const chunks: Buffer[] = []
@@ -184,53 +232,60 @@ export function runProgram(
     }
     const out = keeper(cap, over('stdout'))
     const err = keeper(cap, over('stderr'))
-    try {
-      child = spawn(file, [...args], {
-        cwd: options.cwd,
-        env,
-        detached: true,
-        stdio: [options.input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
+    inTurn(() => {
+      try {
+        child = spawn(file, [...args], {
+          cwd: options.cwd,
+          env,
+          detached: true,
+          stdio: [options.input === undefined ? 'ignore' : 'pipe', 'pipe', 'pipe'],
+        })
+      } catch (failed) {
+        finish({ code: 126, stdout: '', stderr: (failed as Error).message, missing: false })
+        return
+      }
+      // It may end before it has read everything it was given: what it came to is its code.
+      child.stdin?.on('error', () => {})
+      child.stdin?.end(options.input)
+      child.stdout?.on('data', out.take)
+      child.stderr?.on('data', err.take)
+      child.on('error', (failed: NodeJS.ErrnoException) => {
+        // ENOENT is a program that is not there or a folder that is not: which is said.
+        // A bare name here is one `located` found nowhere on PATH.
+        if (failed.code === 'ENOENT') looked.delete(`${command}\0${env.PATH ?? ''}`)
+        const missing = failed.code === 'ENOENT' && (!file.includes('/') || !existsSync(file))
+        const nowhere = failed.code === 'ENOENT' && options.cwd && !existsSync(options.cwd)
+        finish({
+          code: missing ? 127 : 126,
+          stdout: '',
+          stderr: missing
+            ? `there is no ${command} on this machine`
+            : nowhere
+              ? `${options.cwd} is not there to run ${command} in`
+              : failed.message,
+          missing,
+        })
       })
-    } catch (failed) {
-      finish({ code: 126, stdout: '', stderr: (failed as Error).message, missing: false })
-      return
-    }
-    // It may end before it has read everything it was given: what it came to is its code.
-    child.stdin?.on('error', () => {})
-    child.stdin?.end(options.input)
-    child.stdout?.on('data', out.take)
-    child.stderr?.on('data', err.take)
-    child.on('error', (failed: NodeJS.ErrnoException) => {
-      // ENOENT is a program that is not there or a folder that is not: which is said.
-      // A bare name here is one `located` found nowhere on PATH.
-      if (failed.code === 'ENOENT') looked.delete(`${command}\0${env.PATH ?? ''}`)
-      const missing = failed.code === 'ENOENT' && (!file.includes('/') || !existsSync(file))
-      const nowhere = failed.code === 'ENOENT' && options.cwd && !existsSync(options.cwd)
-      finish({
-        code: missing ? 127 : 126,
-        stdout: '',
-        stderr: missing
-          ? `there is no ${command} on this machine`
-          : nowhere
-            ? `${options.cwd} is not there to run ${command} in`
-            : failed.message,
-        missing,
+      child.on('close', (code, signal) => {
+        finish({
+          code: codeOf(code, signal),
+          stdout: out.text(),
+          stderr: err.text(),
+          missing: false,
+        })
       })
+      if (child.pid) track(child.pid)
+      if (deadline > 0) {
+        timer = setTimeout(() => {
+          timedOut = true
+          notes.push(
+            `${command} took longer than ${Math.round(deadline / 100) / 10}s and was stopped`,
+          )
+          kill()
+        }, deadline)
+      }
+      if (options.signal?.aborted) kill()
+      else options.signal?.addEventListener('abort', kill, { once: true })
     })
-    child.on('close', (code, signal) => {
-      finish({ code: codeOf(code, signal), stdout: out.text(), stderr: err.text(), missing: false })
-    })
-    if (child.pid) track(child.pid)
-    if (deadline > 0) {
-      timer = setTimeout(() => {
-        timedOut = true
-        notes.push(
-          `${command} took longer than ${Math.round(deadline / 100) / 10}s and was stopped`,
-        )
-        kill()
-      }, deadline)
-    }
-    if (options.signal?.aborted) kill()
-    else options.signal?.addEventListener('abort', kill, { once: true })
   })
 }

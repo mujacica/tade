@@ -116,6 +116,7 @@ const acting: WebActing = {
   pick: (call) => did('pick', call),
   timer: (call) => did('timer', call),
   retell: (call) => did('retell', call),
+  move: (call) => did('move', call),
   branch: (call) => did('branch', call),
 }
 
@@ -525,9 +526,9 @@ async function timed(made: Engine, origin: string, state: object): Promise<void>
   note(
     'weight',
     'phone',
-    // A project's own work (its changes, checks, reviews and files) is 26 KB of it, the plain
-    // screens about 11, and the terminals with hold to talk about 15.
-    Number(bytes) < 384 * 1024,
+    // Its type is 98 KB of it. One project, a project's work, the terminals and the plain
+    // screens are not in it: they are read when they are opened (`later.js`).
+    Number(bytes) < 352 * 1024,
     `${Math.round(Number(bytes) / 1024)} KB of files`,
   )
   await context.close()

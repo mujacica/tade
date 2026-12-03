@@ -1,4 +1,4 @@
-import { expandHome, machineLabel, printable } from '@tade/core'
+import { expandHome, machineLabel, printable, taskOrigin } from '@tade/core'
 import type { Answer, Remote, RemoteLink } from '@tade/remotes-core'
 import { repositoryAt } from '@tade/status'
 import { OpenAnswerSchema } from '@tade/web'
@@ -98,7 +98,7 @@ export class ProjectMoves {
       if (mine.length > handing.length) parts.push(`${mine.length - handing.length} running here`)
       if (handing.length > 0) parts.push(`${handing.length} being handed over`)
       if (movable.length > 0) parts.push(`${movable.length} queued here`)
-      if (stays > 0) parts.push(`${stays} queued that wait${stays === 1 ? 's' : ''} and stay here`)
+      if (stays > 0) parts.push(`${stays} queued that stay${stays === 1 ? 's' : ''} here`)
       if (handing.length > 0) return { ...held, said: parts.join(' · '), next: null }
       const left = mine.length > 0 || movable.length > 0
       if (!left) parts.push('nothing of it is working here')
@@ -241,13 +241,19 @@ export class ProjectMoves {
 
 /**
  * Queued work that can leave this machine: not parked, waiting on nothing,
- * and nothing waiting on it — the rule `startsOnFor` draws by, asked of the
- * last look.
+ * nothing waiting on it — the rule `startsOnFor` draws by, asked of the
+ * last look — and not asked for from outside (`outsideStays`).
  */
-function movableQueued(
-  one: { task: string; parked: boolean; start: { after: readonly { task: string }[] } },
+export function movableQueued(
+  one: {
+    task: string
+    parked: boolean
+    by?: string | null
+    start: { after: readonly { task: string }[] }
+  },
   queued: readonly { start: { after: readonly { task: string }[] } }[],
 ): boolean {
   if (one.parked || one.start.after.length > 0) return false
+  if (taskOrigin(one.by).kind === 'intake') return false
   return !queued.some((other) => other.start.after.some((dep) => dep.task === one.task))
 }

@@ -16,6 +16,15 @@ export const VIEWS = ['you', 'tade', 'queue', 'projects', 'project', 'docs', 'te
 /** The screens of one tree's work: a project's checkout, or a task's own. */
 export const TREE_VIEWS = ['changes', 'commits', 'checks', 'reviews', 'files']
 
+/** What each of them is called. */
+export const TREE_WORDS = {
+  changes: 'Changes',
+  commits: 'Commits',
+  checks: 'Checks',
+  reviews: 'Reviews',
+  files: 'Files',
+}
+
 /** Whether a place is one of them. */
 export const onTree = (place) => TREE_VIEWS.includes(place.view)
 

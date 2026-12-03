@@ -159,7 +159,7 @@ export function takingFrom(wire: Wiring): WebTaking {
     } catch (err) {
       return no(`${why(err)}.`)
     }
-    if (named.renamed !== null) {
+    if (named.renamed !== null && !take.check) {
       // Said here as well as in the answer: the person may be at this machine.
       wire.put(notice(wire.state, `${named.renamed}.`, wire.now()))
       wire.draw()
@@ -177,7 +177,15 @@ export function takingFrom(wire: Wiring): WebTaking {
     }
     const renamed = named.renamed === null ? '' : ` ${named.renamed}.`
     if (take.check) {
-      return { took: true, task: id, said: `${id} can be taken here.${renamed}`, pushes: null }
+      // Where it would stand if it were made now, so a screen can say it before a press.
+      const now = await standsHere(wire, take, configured.max_parallel)
+      return {
+        took: true,
+        task: id,
+        said: `${id} can be taken here.${renamed}${now.said === '' ? '' : ` ${now.said}.`}`,
+        pushes: null,
+        waits: now.starts ? null : now.held,
+      }
     }
     const begun = take.begins ? await begin(root, take.begins) : null
     if (begun !== null && 'refused' in begun) return no(begun.refused)

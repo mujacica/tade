@@ -60,8 +60,8 @@ describe('an agent’s menu, from away', () => {
     expect(acts.model).toMatchObject({ kind: 'choose', verb: 'model' })
     expect(acts.thinking).toMatchObject({ kind: 'choose', verb: 'thinking' })
     expect(acts.account).toMatchObject({ kind: 'choose', verb: 'account' })
-    // Handing work to another machine is the window's, at the machine.
-    expect(acts['hand:vps']).toEqual({ kind: 'here' })
+    // Handed over from a screen that shows all of it first.
+    expect(acts['hand:vps']).toEqual({ kind: 'page', does: 'move', to: 'vps' })
   })
 
   it('marks the one each list is on as a field, and keeps the window’s word for one it cannot take', () => {

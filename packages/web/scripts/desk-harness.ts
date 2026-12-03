@@ -26,7 +26,18 @@ export const SIZES = [
   { name: 'desk', width: 1440, height: 900, touch: false, insets: [0, 0, 0, 0] },
   { name: 'wide', width: 1920, height: 1080, touch: false, insets: [0, 0, 0, 0] },
 ] as const
-export type Size = (typeof SIZES)[number]
+/**
+ * A phone on its side: the one size from 721 to 1100 px wide with a band at its
+ * left. The tree screens are looked at on it, for their dialogs.
+ */
+export const PHONE_SIDE = {
+  name: 'phone-side',
+  width: 844,
+  height: 390,
+  touch: true,
+  insets: [0, 47, 21, 47],
+} as const
+export type Size = (typeof SIZES)[number] | typeof PHONE_SIDE
 
 export const findings: Finding[] = []
 export const note = (check: string, where: string, ok: boolean, what: string) =>
@@ -174,6 +185,39 @@ const SPOKEN = `(() => {
   return { tops: tops.map((one) => one.textContent), other }
 })()`
 
+/**
+ * Where an open dialog's heading starts and where what is under it does, or null
+ * where there is none of either. The controls count by their box and everything
+ * else by its words; a tick is drawn inside a larger press, so it is not asked.
+ */
+const EDGES = `(() => {
+  const head = document.querySelector('dialog[open] .over-head')
+  const body = head?.nextElementSibling
+  const title = head?.querySelector('h2')
+  if (!title || !body) return null
+  const wordsOf = (node) => {
+    const all = []
+    const walk = document.createTreeWalker(node, NodeFilter.SHOW_TEXT)
+    while (walk.nextNode()) {
+      const { currentNode: one } = walk
+      if (one.data.trim() === '' || !one.parentElement.checkVisibility()) continue
+      if (one.parentElement.closest('button, .btn, textarea') !== null) continue
+      const range = document.createRange()
+      range.selectNodeContents(one)
+      all.push(range)
+    }
+    return all
+  }
+  const boxes = [...body.querySelectorAll('button, .btn, textarea')].filter((one) => one.checkVisibility())
+  const left = (list) => Math.min(...list.flatMap((one) => [...one.getClientRects()])
+    .filter((r) => r.width > 1 && r.height > 1).map((r) => r.left))
+  const edges = { head: left(wordsOf(title)), body: left([...wordsOf(body), ...boxes]) }
+  return Number.isFinite(edges.head) && Number.isFinite(edges.body) ? edges : null
+})()`
+
+/** The heading's own padding is 16 px on a small screen and its body's is 18. */
+const EDGES_APART = 2.5
+
 /** The page's shape at one size: what runs off, what is too small to press. */
 export async function measured(page: Page, size: Size, where: string): Promise<void> {
   const [top, right, bottom, left] = size.insets
@@ -188,6 +232,13 @@ export async function measured(page: Page, size: Size, where: string): Promise<v
   const dialog = (await page.evaluate(`document.querySelector('dialog[open]') !== null`)) === true
   const off =
     shape.sideways > 1 ? [`${shape.sideways}px wider than the screen`, ...shape.off] : shape.off
+  const edges = (await page.evaluate(EDGES)) as { head: number; body: number } | null
+  if (edges !== null) {
+    const { head, body } = edges
+    const apart = Math.abs(head - body)
+    const at = `its heading starts at ${Math.round(head)}px and what is under it at ${Math.round(body)}px`
+    note('edges', where, apart <= EDGES_APART, at)
+  }
   const say = (check: string, bad: string[], good: string) =>
     note(check, where, bad.length === 0, bad.length === 0 ? good : bad.slice(0, 4).join('; '))
   say('sideways', off, 'nothing runs off an edge')

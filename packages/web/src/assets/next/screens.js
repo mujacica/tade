@@ -1,33 +1,17 @@
-// The screens that take the pane whole: the Queue, the Projects, and one
-// project. Each is built once and patched from one view (`work.js`).
+// The screens that take the pane whole. Each is built once and patched from one
+// view (`work.js`). The Queue, the Projects and the Documents come with the page;
+// the rest are read when they are first opened (`later.js`), so a phone that
+// never opens one never pays for it. Every file a screen adds is asked for at
+// once, so that costs one answer and not one for each file under another.
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { docsScreen } from './docs-screen.js'
-import { listOf } from './list.js'
-import { button, markOf, topHeading } from './make.js'
-import {
-  filtered,
-  filterSaid,
-  HOME,
-  machineNamed,
-  pathOf,
-  shellPlace,
-  TREE_VIEWS,
-} from './place.js'
-import { PLAIN_VIEWS } from './plain.js'
-import { plainScreen } from './plain-screen.js'
-import { addPart, headOf, queuePart } from './queue-part.js'
-import { shellScreen } from './shell-screen.js'
-import { projectChecks, treeLinks, treeScreen } from './tree-screen.js'
-import {
-  agentsSaid,
-  countsSaid,
-  hostsOf,
-  parts,
-  projectsView,
-  projectView,
-  queuesOf,
-} from './work.js'
+import { laterScreen } from './later.js'
+import { button, topHeading } from './make.js'
+import { filtered, filterSaid, machineNamed, pathOf, TREE_VIEWS } from './place.js'
+import { PLAIN_VIEWS, PLAIN_WORDS } from './plain.js'
+import { addPart, queuePart } from './queue-part.js'
+import { agentsSaid, countsSaid, hostsOf, parts, projectsView, queuesOf } from './work.js'
 import { pressOn, standingOn } from './work-acts.js'
 
 /** The screens drawn here, by their word in the address. */
@@ -43,19 +27,51 @@ export const PANE_VIEWS = [
 
 /** The screen that draws each: a tree's five are one, and so are the plain ones. */
 const DRAWN = ['queue', 'projects', 'project', 'docs', 'terminals', 'tree', 'plain']
+/** Read when they are opened. */
+const LATER = ['project', 'terminals', 'tree', 'plain']
 const drawnBy = (view) =>
   TREE_VIEWS.includes(view) ? 'tree' : PLAIN_VIEWS.includes(view) ? 'plain' : view
 
+/** Each screen's own files, asked for together: the first has the screen. */
+const treeFiles = () => [
+  import('./tree-screen.js'),
+  import('./tree-checks.js'),
+  import('./tree-files.js'),
+  import('./tree-findings.js'),
+  import('./tree-reviews.js'),
+]
+const readProject = async () =>
+  (await Promise.all([import('./project-screen.js'), ...treeFiles()]))[0].projectScreen
+const readTree = async () => (await Promise.all(treeFiles()))[0].treeScreen
+const readPlain = async () =>
+  (
+    await Promise.all([import('./plain-screen.js'), import('./plain-own.js'), import('./proof.js')])
+  )[0].plainScreen
+const readShells = async () =>
+  (
+    await Promise.all([
+      import('./shell-screen.js'),
+      import('./shells.js'),
+      import('./shell-grid.js'),
+      import('../full-grid.js'),
+      import('../full-cells.js'),
+      import('../full-widths.js'),
+      import('../full-keys.js'),
+    ])
+  )[0].shellScreen
+
 export function screensOf(ctx) {
   const node = el('main', { class: 'pane screen-pane', attrs: { tabindex: '-1' } })
+  const later = (klass, words, read, named) =>
+    laterScreen(ctx, shellOf(klass, words, backPress(ctx)), read, named)
   const screens = {
     queue: queueScreen(ctx),
     projects: projectsScreen(ctx),
-    project: projectScreen(ctx),
+    project: later('project-screen', '', readProject, (place) => place.project),
     docs: docsScreen(ctx, shellOf('docs-screen', 'Documents'), filterBar(ctx)),
-    terminals: shellScreen(ctx, shellOf('terminals-screen', 'Terminals', backPress(ctx))),
-    tree: treeScreen(ctx, shellOf('tree-screen', '')),
-    plain: plainScreen(ctx, shellOf('plain-screen', '', backPress(ctx))),
+    terminals: later('terminals-screen', 'Terminals', readShells, () => 'Terminals'),
+    tree: later('tree-screen', '', readTree, (place) => place.project),
+    plain: later('plain-screen', '', readPlain, (place) => PLAIN_WORDS[place.view].name),
   }
   into(node, ...DRAWN.map((key) => screens[key].node))
   let now = 'queue'
@@ -64,9 +80,7 @@ export function screensOf(ctx) {
     /** `{ store, rows, place, now, alone }`, drawn only where one of these is the screen. */
     update(view) {
       now = drawnBy(view.place.view)
-      if (now !== 'terminals') screens.terminals.close()
-      if (now !== 'tree') screens.tree.close()
-      if (now !== 'plain') screens.plain.close()
+      for (const key of LATER) if (key !== now) screens[key].close()
       for (const key of DRAWN) screens[key].node.hidden = key !== now
       screens[now].update(view)
       topHeading(screens[now].title, view.alone)
@@ -76,9 +90,7 @@ export function screensOf(ctx) {
     press: () => screens[now].press?.(),
     /** Nothing here is on the screen: nothing is read on. */
     rest() {
-      screens.terminals.close()
-      screens.tree.close()
-      screens.plain.close()
+      for (const key of LATER) screens[key].close()
     },
     /** Up and down from nowhere: the first row there is. */
     move(by) {
@@ -284,233 +296,3 @@ function projectsScreen(ctx) {
 }
 
 const needSaid = (n) => (n === 1 ? '1 needs you' : `${n} need you`)
-
-// ── one project ─────────────────────────────────────────────────────────────
-
-function projectScreen(ctx) {
-  const shell = shellOf('project-screen', '', backPress(ctx))
-  const only = button('Only this project', { does: () => onlyThis() })
-  const talk = el('a', {
-    class: 'btn',
-    text: 'Talk about it',
-    attrs: { href: pathOf({ ...HOME, view: 'tade' }) },
-  })
-  const start = el('a', { class: 'btn', text: 'New agent' })
-  into(shell.acts, start, only, talk)
-  const work = listOf(ctx)
-  const quiet = el('p', { class: 'quiet' })
-  const hosts = el('div', { class: 'parts' })
-  const over = listOf(ctx)
-  for (const one of [work, over]) one.node.classList.add('in-work')
-  /** Where the work is drawn when it is not one machine's. */
-  const own = el('div', { class: 'slot' })
-  into(shell.col, own, hosts, over.node)
-  let name = null
-  let view = null
-  const add = addPart(ctx, () => addable(), false)
-  into(shell.node, add.node)
-
-  function onlyThis() {
-    const on = ctx.place().projects
-    ctx.filter({ projects: on.length === 1 && on[0] === name ? [] : [name] })
-  }
-  function addable() {
-    const list = (view?.hosts ?? []).map((one) => one.host)
-    const can = list.filter((host) => standingOn(host, 'add', ctx.session()).kind === 'yes')
-    return can.length > 0 ? can : list
-  }
-
-  return {
-    node: shell.node,
-    title: shell.title,
-    type: () => add.type(),
-    update({ store, rows, place, now }) {
-      view = projectView(store, rows, place.project, place, now)
-      if (name !== place.project) {
-        name = place.project
-        shell.scroll.scrollTop = 0
-        add.reset()
-      }
-      textIn(shell.title, name)
-      start.setAttribute('href', pathOf({ ...HOME, view: 'start', at: name ?? '' }))
-      const filteredTo = place.projects.length === 1 && place.projects[0] === name
-      textIn(
-        only.querySelector('.btn-words'),
-        filteredTo ? 'Show every project' : 'Only this project',
-      )
-      only.setAttribute('aria-pressed', filteredTo ? 'true' : 'false')
-      textIn(shell.sub, subSaid(store, view))
-      keyed(
-        hosts,
-        view.hosts,
-        (one) => one.key,
-        () => {
-          const part = hostPart(ctx)
-          part.node.tade = part
-          return part.node
-        },
-        (part, one) => part.tade.update(one, view.hosts.length > 1),
-      )
-      // What needs you and who works come after the facts; with two machines they
-      // are both machines', so they come before either.
-      const at = view.hosts.length === 1 ? hosts.firstChild.tade.slot : own
-      if (work.node.parentNode !== at) into(at, work.node, quiet)
-      work.update({ sections: view.sections, place, open: null, now, none: '' })
-      quiet.hidden = !view.here || !view.quiet
-      textIn(quiet, 'Nothing here needs you and nobody is working.')
-      over.update({ sections: view.over, place, open: null, now, none: '' })
-      add.update()
-    },
-  }
-}
-
-function subSaid(store, view) {
-  if (!store.had) return 'Asking the machine…'
-  if (view.here) return ''
-  return 'No machine here has it open now.'
-}
-
-/** One machine's half of a project: its facts, its queue, its clocks, its checks, what finished. */
-function hostPart(ctx) {
-  const node = el('div', { class: 'host' })
-  const name = el('h3', { class: 'host-name' })
-  const facts = el('dl', { class: 'wfacts' })
-  const slot = el('div', { class: 'slot' })
-  const queue = queuePart(ctx)
-  const clocks = secOf('Schedules and watches')
-  const checks = projectChecks(ctx)
-  const links = treeLinks()
-  // This machine's alone: another one's shells are typed into at that machine.
-  const terminals = el('a', { class: 'btn', text: 'Terminals' })
-  links.node.append(terminals)
-  const finished = secOf('Finished today')
-  const clockCame = el('p', { class: 'came', attrs: { role: 'status' } })
-  clockCame.hidden = true
-  into(clocks.node, clockCame)
-  into(node, name, facts, links.node, slot, queue.node, clocks.node, checks.node, finished.node)
-  let host = null
-
-  async function turn(clock, change) {
-    clockCame.hidden = false
-    textIn(clockCame, 'Sending…')
-    const done = await pressOn(ctx, host, 'clock', { clock, change })
-    textIn(clockCame, `${clock.name?.words ?? clock.id} ${done.said}`)
-    classOn(clockCame, 'is-bad', !done.ok)
-  }
-
-  return {
-    node,
-    slot,
-    update(one, several) {
-      host = one.host
-      name.hidden = !several
-      textIn(name, `On ${machineNamed(host.machine)}`)
-      keyed(
-        facts,
-        one.facts,
-        (fact) => fact.key,
-        () => {
-          const item = el('div')
-          const said = el('dd')
-          into(said, el('b'), el('span'))
-          return into(item, el('dt'), said)
-        },
-        (item, fact) => {
-          textIn(item.firstChild, fact.key)
-          textIn(item.lastChild.firstChild, fact.said)
-          textIn(item.lastChild.lastChild, fact.under)
-          classOn(item, 'is-bad', fact.bad)
-        },
-      )
-      queue.update(one.queue)
-      const unknown = host.desk === null
-
-      textIn(clocks.count, one.clocks.length === 0 ? '' : String(one.clocks.length))
-      clocks.say(unknown ? 'Not known.' : one.clocks.length === 0 ? 'None.' : '')
-      const can = standingOn(host, 'clock', ctx.session())
-      keyed(
-        clocks.list,
-        one.clocks,
-        (row) => row.key,
-        () => {
-          const item = el('li', { class: 'ck' })
-          const words = el('div')
-          into(words, el('b'), el('span', { class: 'ck-when' }), el('span', { class: 'q2' }))
-          const press = button('Pause', {
-            does: () => void turn(item.tadeClock, item.tadeClock.paused ? 'resume' : 'pause'),
-          })
-          return into(item, words, press)
-        },
-        (item, row) => {
-          const [words, press] = item.children
-          item.tadeClock = row.clock
-          textIn(words.children[0], row.name)
-          textIn(words.children[1], row.when)
-          classOn(words.children[1], 'is-bad', row.bad)
-          textIn(words.children[2], row.said)
-          classOn(item, 'is-off', row.paused)
-          press.hidden = can.kind !== 'yes'
-          textIn(press.querySelector('.btn-words'), row.paused ? 'Turn back on' : 'Pause')
-          press.setAttribute('aria-label', `${row.paused ? 'Turn back on' : 'Pause'} ${row.name}`)
-        },
-      )
-
-      links.update(ctx.place(), { project: host.project, of: '', on: host.machine })
-      terminals.hidden = host.machine !== ''
-      terminals.setAttribute('href', pathOf(shellPlace(host.project)))
-      checks.update(host, ctx.place(), ctx.now())
-
-      textIn(finished.count, one.finished.length === 0 ? '' : String(one.finished.length))
-      finished.say(unknown ? 'Not known.' : one.finished.length === 0 ? 'Nothing yet.' : '')
-      keyed(
-        finished.list,
-        one.finished,
-        (row) => row.key,
-        () => {
-          const item = el('li', { class: 'ck' })
-          const words = el('div')
-          into(words, el('b'), el('span', { class: 'q2' }))
-          return into(item, markOf('done'), words)
-        },
-        (item, row) => {
-          const words = item.lastChild
-          finishedIn(words.firstChild, row, ctx.place())
-          textIn(words.lastChild, row.said)
-        },
-      )
-    },
-  }
-}
-
-/** A finished task's name: a link while it is still here to be read. */
-function finishedIn(node, row, place) {
-  if (row.row === null) {
-    if (node.firstElementChild !== null) node.replaceChildren()
-    textIn(node, row.name)
-    return
-  }
-  if (node.firstElementChild === null) node.replaceChildren(el('a'))
-  textIn(node.firstElementChild, row.name)
-  node.firstElementChild.setAttribute(
-    'href',
-    pathOf({ ...place, task: row.row.id, machine: row.row.machine }),
-  )
-}
-
-function secOf(word) {
-  const node = el('section', { class: 'sec' })
-  const head = headOf(word)
-  const none = el('p', { class: 'quiet lead' })
-  const list = el('ul', { class: 'cks' })
-  into(node, head.node, none, list)
-  return {
-    node,
-    list,
-    count: head.count,
-    say(words) {
-      none.hidden = words === ''
-      textIn(none, words)
-      list.hidden = words !== ''
-    },
-  }
-}

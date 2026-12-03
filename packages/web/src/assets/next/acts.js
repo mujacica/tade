@@ -1,14 +1,13 @@
-// What can be pressed about one row, and the pressing. The verbs, what each
-// needs and the body it is sent in are the overview's (`../acts.js`): a verb is
-// offered only where the row says it can be, and the machine asks again at the
-// act. Another machine's row is pressed through its outbox (`../there.js`),
-// which carries fewer; a command there is answered over a link of its own
-// (`answer-there.js`).
+// What can be pressed about one row, and the pressing. A verb (`../acts.js`) is
+// offered only where the row says so, and the machine asks again at the act.
+// Another machine's row is pressed through its outbox (`../there.js`); a command
+// there is answered over a link of its own (`answer-there.js`).
 
 import { actsOf, afterAnswer, bodyFor, NOT_WHOLE, shownWhole, standingOf } from '../acts.js'
 import { keyOf } from '../controls.js'
 import { felt } from '../dom.js'
 import { THERE_VERBS, thereCtx } from '../there.js'
+import { unheard } from '../trouble.js'
 import { answersThere, answerThere } from './answer-there.js'
 
 /** The presses on a row's head, in order. `answer` and `steer` have places of their own. */
@@ -67,14 +66,58 @@ function wordOf(verb, task) {
 /** Answers that mean the machine cannot say whether it did it. */
 const UNSURE = new Set(['unsure', 'broke'])
 
+/** The keys of acts that got no answer, until the machine says what came of them. */
+export const maybes = new Set()
+/** And the key of each such press, so the same one again by hand is never done twice. */
+const keys = new Map()
+
+export const maybeSaid = (did = 'done') =>
+  `No answer came from Tade, so this may have been ${did} already. Look before you press again.`
+
 /**
- * Press one, and say what came of it: `{ ok, said }`. Every button and key that
+ * Send one act, and say what came of it: `{ ok, said }`. `lost` is no answer of
+ * Tade's own, or a no to one that had none before: the same key again is never
+ * done twice. `unsure` is an answer that does not know, where that key never is.
+ */
+export async function deliver(ctx, verb, body) {
+  const answer = await ctx.ask('POST', `/api/act/${verb}`, body)
+  const yes = answer.status === 200
+  if (unheard(answer) || (yes && typeof answer.body.said !== 'string')) {
+    maybes.add(body.key)
+    return { ok: false, said: maybeSaid(verb === 'steer' ? 'sent' : 'done'), lost: true }
+  }
+  const unsure = UNSURE.has(answer.body.error)
+  if (yes || unsure) maybes.delete(body.key)
+  if (yes) felt()
+  const came = afterAnswer(answer, ctx.sentence(answer))
+  const fix = came.trouble?.fix
+  const said = fix === undefined ? came.said : `${came.said} ${fix}.`
+  if (unsure) return { ok: false, said, unsure }
+  if (maybes.has(body.key))
+    return { ok: false, said: `${said} It may have been done before.`, lost: true }
+  // Words the machine did not take were not sent, whatever it was answered with.
+  return { ok: came.ok && !(verb === 'steer' && answer.body.did === false), said }
+}
+
+/** Send one about a row, with the key of the same press before it where that got no answer. */
+export async function act(ctx, row, verb, typed, key) {
+  const body = bodyFor(verb, row, '', 0, typed)
+  const is = JSON.stringify([ctx.machine, verb, body])
+  const was = keys.get(is)
+  body.key = key ?? (maybes.has(was) ? was : keyOf())
+  body.rev = ctx.revOf()
+  const came = await deliver(ctx, verb, body)
+  if (came.lost === true) keys.set(is, body.key)
+  else keys.delete(is)
+  return came
+}
+
+/**
+ * Press one, and say what came of it (`deliver`). Every button and key that
  * allows a command comes through here, and one not shown whole is never allowed.
  * `told` hears what is said of an answer to another machine before it is known.
- * The same `key` again is the same press: it is never done twice. `lost` is no
- * answer at all, and `unsure` one that does not know.
  */
-export async function press(ctx, row, verb, typed = {}, told = () => {}, key = keyOf()) {
+export async function press(ctx, row, verb, typed = {}, told = () => {}, key = undefined) {
   if (verb === 'answer' && typed.allow === true && !shownWhole(row.task))
     return { ok: false, said: NOT_WHOLE }
   if (verb === 'answer' && row.machine !== '') {
@@ -83,15 +126,5 @@ export async function press(ctx, row, verb, typed = {}, told = () => {}, key = k
       return { ok: false, said: row.up ? `${can.why}.` : `${row.machine} is not answering.` }
     return answerThere(ctx, row, typed.allow === true, told)
   }
-  const asks = row.machine === '' ? ctx : thereCtx(ctx, row.machine)
-  const body = bodyFor(verb, row.task, key, ctx.revOf(), typed)
-  const answer = await asks.ask('POST', `/api/act/${verb}`, body)
-  if (answer.status === 200) felt()
-  const came = afterAnswer(answer, ctx.sentence(answer))
-  const fix = came.trouble?.fix
-  // Words the machine did not take were not sent, whatever it was answered with.
-  const ok = came.ok && !(verb === 'steer' && answer.body?.did === false)
-  const said = { ok, said: fix === undefined ? came.said : `${came.said} ${fix}.` }
-  if (answer.status === 0) return { ...said, lost: true }
-  return UNSURE.has(answer.body?.error) ? { ...said, unsure: true } : said
+  return act(row.machine === '' ? ctx : thereCtx(ctx, row.machine), row.task, verb, typed, key)
 }

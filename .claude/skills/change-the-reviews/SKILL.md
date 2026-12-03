@@ -209,6 +209,10 @@ say otherwise, and nothing in this repository turns one on.**
   review* from a bot echo and from a person's reply. It is read off the **notes** and never off the
   summary, because the summary is a comment on the review as a whole and `threads` are the
   conversations on its lines — so the summary goes last and only where something else goes with it.
+- **What is said on all of a review is `remarks`, and is only ever drawn** (`capabilities.remarks`,
+  `REMARKS_MOST`): the newest, in the one read of a review (GitHub: 1 point with and without), in no
+  list and no poll. It is never a thread, so no watch starts an agent on it, and null is "nobody
+  could look", which is not "nothing was said".
 - **One review drives one fix** (`fixKey` carries the head and nothing else), **one fix at a time
   per pull request** (`whyNotFix`), **two rounds a day** (`whyNotReview`, `ROUNDS_HOURS`) and a
   cooldown longer than a CI run is short. Twenty findings are one agent: twenty agents in one

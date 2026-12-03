@@ -1,3 +1,4 @@
+import { dirname, join } from 'node:path'
 import { brotliCompressSync, constants } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import { type Asset, etagOf, readAssets, WORKER_FILE } from '../src/assets.ts'
@@ -224,24 +225,48 @@ describe('the real folder', () => {
 
   it('keeps the Desk light enough for a phone’s data too', async () => {
     const assets = await readAssets()
-    // What no module of it imports but by an `import()`: read once it is needed.
-    const later = new Set<string>()
+    // What comes with the page is what its entry imports, and what that does. The
+    // rest is read by an `import()`, once it is needed (`later.js`).
+    const textOf = (name: string) => Buffer.from(assets.get(name)?.bytes ?? '').toString('utf8')
+    const CALLED = /\bimport\s*\(\s*'(\.\.?\/[\w-]+\.js)'\s*\)/g
+    const at = (file: string) => join('next', file)
+    const beside = (name: string, file: string) => join(dirname(name), file)
     const first = new Set<string>()
-    for (const [name, one] of assets) {
-      if (!ofTheDesk(name) || !name.endsWith('.js')) continue
-      const text = Buffer.from(one.bytes).toString('utf8')
-      const called = text.replace(/\bimport\s*\(\s*'\.\/([\w-]+\.js)'\s*\)/g, (_, file) => {
-        later.add(`next/${file}`)
-        return ''
-      })
-      for (const file of importsIn(called)) first.add(`next/${file.replace(/^\.\//, '')}`)
+    const also = ['next/boot.js']
+    for (let name = also.pop(); name !== undefined; name = also.pop()) {
+      if (first.has(name)) continue
+      first.add(name)
+      for (const file of importsIn(textOf(name).replace(CALLED, ''))) also.push(beside(name, file))
     }
-    for (const name of first) later.delete(name)
+    const desk = [...assets.keys()].filter((name) => ofTheDesk(name) && name.endsWith('.js'))
+    const later = new Set(desk.filter((name) => !first.has(name)))
     expect([...later].sort()).toEqual([
       'next/asked-rows.js',
+      'next/plain-own.js',
+      'next/plain-screen.js',
+      'next/project-screen.js',
+      'next/proof.js',
+      'next/shell-grid.js',
+      'next/shell-screen.js',
+      'next/shells.js',
+      'next/tree-checks.js',
+      'next/tree-files.js',
+      'next/tree-findings.js',
       'next/tree-line.js',
+      'next/tree-reviews.js',
       'next/tree-say.js',
+      'next/tree-screen.js',
     ])
+    // A screen's files are asked for together: one found only inside another would
+    // be one more wait, each as long as the line is slow.
+    const called = new Set(
+      [...textOf('next/screens.js').matchAll(CALLED)].map((found) => at(found[1] ?? '')),
+    )
+    for (const name of called)
+      for (const file of importsIn(textOf(name).replace(CALLED, ''))) {
+        const one = beside(name, file)
+        expect(first.has(one) || called.has(one), `${name} waits for ${one}`).toBe(true)
+      }
     let wire = 0
     let after = 0
     let type = 0
@@ -252,27 +277,14 @@ describe('the real folder', () => {
       else if (later.has(name)) after += bytes
       else wire += bytes
     }
-    // Its own scripts and sheets, on the wire: about 24 KB at first, 52 with the
-    // Queue, the Projects and a project's screen, under 84 with the whole
-    // conversation with Tade: its list, its box, its pictures and what waits to
-    // be sent, and under 110 with an agent's whole work, about 22 of it, and under 118 with the
-    // documents and the presses that answer a question, about 8, and under 144
-    // with what a project's work came to, about 22: its changes line by line,
-    // commits, checks and their logs, reviews with their conversations, files,
-    // and the presses that run, overrule and merge, and under 158 with the plain
-    // screens, about 11: settings, usage, accounts, devices, notes and the rest,
-    // drawn one way, and under 168 with the terminals, about 12, and hold to talk,
-    // about 3, and under 170 with the passkey used for one press and all of what it
-    // starts shown first, about 1.6, and under 171 with what was typed to an agent kept
-    // past the page (1.0), the pictures it was sent (0.2) and the lines of a change or
-    // a file drawn so that one can be pressed (0.9), and under 172 with the presses that
-    // open a comment on a review (0.5). All of it is fetched once.
-    // What a press on such a line opens is 2.3 more, read once there is one to press,
-    // and the rows of work another machine was asked to start 0.8, read once there is some,
-    // and where a comment is written, checked and sent 3.5, read once one is.
+    // Its own scripts and sheets, on the wire, all fetched once: the list, the Queue,
+    // the Projects, the conversation with Tade, an agent's work and the documents. One
+    // project, a project's work, the terminals and the plain screens were 41 KB of it
+    // until they were read when they are opened.
+    expect(wire).toBeLessThan(140 * 1024)
+    // What is read once it is needed.
+    expect(after).toBeLessThan(60 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
-    expect(wire).toBeLessThan(172 * 1024)
-    expect(after).toBeLessThan(7 * 1024)
     expect(type).toBeLessThan(110 * 1024)
   })
 

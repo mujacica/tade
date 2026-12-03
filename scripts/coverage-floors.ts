@@ -61,7 +61,8 @@ export const FLOOR: Record<string, number> = {
   // 77 -> 85 with reviewing a pull request, whose policy half (`reviewing.ts`)
   // is pure and fully covered. What is left uncovered is what it always was:
   // the fixing, which starts an agent.
-  'packages/extensions/review': 85,
+  // 85 -> 89 with ec87e9f4, which wrote a comment from the Desk and tested it (90.7% on Linux).
+  'packages/extensions/review': 89,
   'packages/harnesses/claude': 77,
   // 67.4% with no `grok` on the PATH and 79.1% with one (MOVES). 67 -> 69
   // with `still.ts` tested as Claude Code's is (69.7% with no `grok`). What is

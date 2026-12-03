@@ -12,6 +12,7 @@ import {
   type OpenRequest,
   type Page,
   type Patch,
+  REMARKS_MOST,
   type RemotePlace,
   type Review,
   type ReviewDetail,
@@ -119,6 +120,7 @@ export function makeScriptedForge(options: ScriptedForgeOptions = {}): ScriptedF
     commitChecks: true,
     checkLogs: true,
     threads: true,
+    remarks: true,
     drafts: true,
     rules: true,
     mergeQueue: false,
@@ -212,7 +214,8 @@ export function makeScriptedForge(options: ScriptedForgeOptions = {}): ScriptedF
       }
     },
     async review(ref) {
-      return found(ref)
+      const one = found(ref)
+      return capabilities.remarks ? one : { ...one, remarks: null }
     },
     async reviewOf(repo, branch) {
       complain()
@@ -287,8 +290,23 @@ export function makeScriptedForge(options: ScriptedForgeOptions = {}): ScriptedF
     },
     async say(ref, what) {
       writable()
-      found(ref)
+      const one = found(ref)
       if (!what.body.trim()) throw new ForgeError('refused', 'there is nothing to say')
+      if (what.thread === undefined) {
+        const was = one.remarks ?? { newest: [], older: false }
+        const remark = {
+          id: `said-${wrote.length + 1}`,
+          by: me ?? '',
+          bot: false,
+          at: new Date(now()).toISOString(),
+          body: what.body,
+        }
+        const all = [...was.newest, remark]
+        one.remarks = {
+          newest: all.slice(-REMARKS_MOST),
+          older: was.older || all.length > REMARKS_MOST,
+        }
+      }
       wrote.push({
         kind: 'said',
         ref,
@@ -451,6 +469,7 @@ function plain(review: ReviewDetail): Review {
     checksRan: _checks,
     verdicts: _verdicts,
     threads: _threads,
+    remarks: _remarks,
     files: _files,
     ...rest
   } = review
@@ -509,6 +528,7 @@ function full(one: ScriptedReview, me: string | null): ReviewDetail {
     checksRan: one.checksRan ?? [],
     verdicts: one.verdicts ?? [],
     threads: one.threads ?? [],
+    remarks: one.remarks === undefined ? { newest: [], older: false } : one.remarks,
     files: one.files ?? [],
     ...(one.below === undefined ? {} : { below: one.below }),
   }

@@ -444,6 +444,7 @@ describe('the Desk\u2019s presses on a project', () => {
       'timer',
       'retell',
       'branch',
+      'move',
     ])
   })
 

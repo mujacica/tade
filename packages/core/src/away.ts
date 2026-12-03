@@ -121,10 +121,11 @@ export const ACTING_IS_NOT_YOU =
   'and close a project: closing deletes nothing and stops nothing, but the project’s own ' +
   'settings go with it. It can also start a new agent in your own words, open a folder as a project, ' +
   'pick one of a race, open or close a chat, write or forget a note, run, rename or remove a schedule or a watch, ' +
-  'change what queued work is told or waits for, switch, make, rename or pull a project’s branch, ' +
+  'change what queued work is told or waits for, move queued work to a linked machine, or hand a ' +
+  'running task over, switch, make, rename or pull a project’s branch, ' +
   'change a draft template and publish it, turn an ' +
   'extension or a tool server you have on or off, update what Tade runs, and change a setting. From your public name, ' +
-  'these five ask for your passkey again: publishing, on, off, updating and settings. Publishing and turning one on need it for that one press, ' +
+  'these six ask for your passkey again: publishing, on, off, updating, settings and moving. Publishing, moving and turning one on need it for that one press, ' +
   'work nowhere a passkey does not, and only after the page has shown all of it. It can open a terminal on this machine, type in it and close it: ' +
   'what is typed there runs as you, as it would here. An approval shows the command it is about, with this machine’s paths ' +
   'shortened — where the task works as ./, your home as ~, any other path cut to its last name ' +

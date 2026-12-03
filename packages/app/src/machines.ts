@@ -928,10 +928,14 @@ export function startsOnFor(
   state: AppState,
   startsOn: Readonly<Record<string, readonly string[]>> | undefined,
   task: string,
+  startsAgain?: Readonly<Record<string, string>>,
 ): readonly string[] {
   const pane = state.panes.find((one) => one.task === task)
   const queued = pane?.queued
   if (pane === undefined || !queued) return []
+  // Sent once with no answer: that machine alone, which is asked whether it has it.
+  const again = startsAgain?.[task]
+  if (again !== undefined) return (startsOn?.[pane.project] ?? []).filter((one) => one === again)
   if (queued.state.kind === 'paused' && queued.state.parked) return []
   if (queued.after.length > 0) return []
   if (state.panes.some((one) => one.queued?.after.some((dep) => dep.task === task))) return []

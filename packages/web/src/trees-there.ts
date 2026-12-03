@@ -40,8 +40,9 @@ export class TreesThere {
       const got = await there.read(machine, `/api/tree/${kind}?${says}`, signal)
       if (typeof got === 'string') return no(WORK_THERE_WHYS[got as WorkThereWhy])
       if (got.status === 404) return no(WORK_THERE_WHYS.older)
-      if (got.status !== 200 || !sameShape(NOTHING[kind](null), got.body, kind)) return no('unread')
-      const json = JSON.stringify(got.body)
+      const body = isRecord(got.body) ? { ...SINCE[kind], ...got.body } : got.body
+      if (got.status !== 200 || !sameShape(NOTHING[kind](null), body, kind)) return no('unread')
+      const json = JSON.stringify(body)
       return json.length > MOST ? no('unread') : json
     } finally {
       this.going -= 1
@@ -53,7 +54,11 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
 /** Which of a kind's parts may be null, and which is a list of what. */
-const NULLABLE = new Set(['tree', 'commit', 'review', 'next', 'before', 'bytes', 'why'])
+const NULLABLE = new Set(['tree', 'commit', 'review', 'next', 'before', 'bytes', 'remarks', 'why'])
+/** What a kind did not always have, as a machine with an older Tade is read: nobody looked. */
+const SINCE: Partial<Record<TreeKind, object>> = {
+  review: { saying: NOTHING.review(null).saying, remarks: null, older: false },
+}
 const RECORDS = new Set(['running', 'overruled', 'read'])
 
 /** Whether it has every part the page reads, each of the kind it reads it as. */
@@ -85,6 +90,7 @@ const ROWS: Record<string, readonly string[]> = {
   reviews: ['title', 'url', 'state'],
   verdicts: ['by', 'kind'],
   threads: ['id', 'path'],
+  remarks: ['id', 'by', 'at', 'body'],
   findings: ['key', 'asked', 'file', 'task', 'at'],
   entries: ['name', 'what'],
 }

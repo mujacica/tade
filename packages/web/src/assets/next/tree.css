@@ -493,9 +493,23 @@
   border-radius: var(--r);
   padding: 9px 12px;
 }
+/* The sides are the heading's and the body's own (`over.css`), so the line under the heading runs across. */
+@media (max-width: 1100px) {
+  .wline-in {
+    padding-left: calc(18px + var(--sal));
+    padding-right: calc(18px + var(--sar));
+  }
+}
+/* In the middle of the screen it is 620 px wide, and only what a band covers of that is kept clear. */
+@media (min-width: 721px) and (max-width: 1100px) {
+  .over.wline {
+    --sal: max(0px, env(safe-area-inset-left, 0px) - (100vw - 620px) / 2);
+    --sar: max(0px, env(safe-area-inset-right, 0px) - (100vw - 620px) / 2);
+  }
+}
 @media (max-width: 720px) {
   .over.wline {
-    padding: 0 var(--sar) var(--sab) var(--sal);
+    padding-bottom: var(--sab);
   }
 }
 
@@ -550,10 +564,16 @@
 .thread.is-over ol {
   color: var(--dim);
 }
+.cks > .remark {
+  border-bottom: 1px solid var(--line);
+  padding: 10px 0;
+  min-width: 0;
+}
 .said-by {
   font-weight: 600;
 }
-.thread .ui-md {
+.thread .ui-md,
+.remark .ui-md {
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -638,7 +658,8 @@
     min-width: 44px;
     justify-content: center;
   }
-  .thread .ui-md a {
+  .thread .ui-md a,
+  .remark .ui-md a {
     display: inline-flex;
     align-items: center;
     min-height: 44px;

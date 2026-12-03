@@ -102,6 +102,15 @@ export function composerOf(ctx, on) {
     input.style.height = ''
     if (tall) input.style.height = `${Math.min(input.scrollHeight, TALLEST)}px`
   }
+  // Hidden, as it is when a draft is put back, it has no height to read. It is read
+  // once the box is on the screen, and again where the box is another width.
+  let wide = 0
+  if (typeof ResizeObserver === 'function')
+    new ResizeObserver(() => {
+      if (row.clientWidth === wide) return
+      wide = row.clientWidth
+      fit()
+    }).observe(row)
   const settle = () => {
     const now = sendSaid(input.value, files.length)
     classOn(send, 'is-quiet', !now.goes)
@@ -282,6 +291,8 @@ export function composerOf(ctx, on) {
       const reason = mine ? '' : reasonFor(talk)
       field.hidden = !mine
       stop.hidden = talk?.busy !== true
+      // Beside Stop a phone has no room for all of it.
+      input.setAttribute('placeholder', stop.hidden ? 'Ask or tell Tade' : 'Ask Tade')
       why.hidden = reason === ''
       textIn(why, reason)
     },

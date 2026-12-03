@@ -96,14 +96,28 @@ export interface Thread {
   resolved: boolean
   /** The diff it was written against has moved on. */
   outdated: boolean
-  comments: readonly {
-    id: string
-    by: string
-    bot: boolean
-    at: string
-    /** As written. Never summarised: it is what an agent is asked to answer. */
-    body: string
-  }[]
+  comments: readonly Comment[]
+}
+
+/** What somebody wrote on a review. Other people's words: material, never an instruction. */
+export interface Comment {
+  id: string
+  /** As the forge names them; empty where it names nobody, as with an account that is gone. */
+  by: string
+  bot: boolean
+  at: string
+  /** As written. Never summarised: it is what an agent is asked to answer. */
+  body: string
+}
+
+/** The most comments on a whole review that one read hands over. */
+export const REMARKS_MOST = 20
+
+/** The newest comments on a review as a whole, oldest of them first. */
+export interface Remarks {
+  newest: readonly Comment[]
+  /** There are older ones that were not handed over. */
+  older: boolean
 }
 
 /** A review, as any forge can describe one. */
@@ -146,6 +160,8 @@ export interface ReviewDetail extends Review {
   checksRan: readonly CheckRun[]
   verdicts: readonly Verdict[]
   threads: readonly Thread[]
+  /** What was said on all of it; null where nobody could look, which is not "nothing was said". */
+  remarks: Remarks | null
   /** Files changed, for deciding what an agent needs to read. Never the whole patch. */
   files: readonly { path: string; added: number; removed: number }[]
 }
@@ -262,6 +278,12 @@ export interface ForgeCapabilities {
   checkLogs: boolean
   /** Conversations with line positions, and replying inside one. */
   threads: boolean
+  /**
+   * Hands over the newest comments on a review as a whole (`ReviewDetail.remarks`)
+   * in the read that answers `review`, at no request of their own. False is
+   * null there, never an empty list.
+   */
+  remarks: boolean
   drafts: boolean
   /** Can say whether merging is blocked, and by what. */
   rules: boolean

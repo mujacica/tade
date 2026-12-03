@@ -8,6 +8,8 @@ import { classOn, el, into, textIn } from '../dom.js'
 import { ageSaid } from '../figures.js'
 import { chatOf, omitted, talkOf } from '../store.js'
 import { doingOf } from '../talk.js'
+import { unheard } from '../trouble.js'
+import { maybeSaid } from './acts.js'
 import { composerOf } from './composer.js'
 import { button, topHeading } from './make.js'
 import { outboxOf } from './outbox.js'
@@ -92,6 +94,7 @@ export function talkScreen(ctx) {
     async stop() {
       const talk = talkOf(ctx.store())
       const answer = await ctx.ask('POST', '/api/ask/stop', stopBody(talk, keyOf(), ctx.revOf()))
+      if (unheard(answer)) return { ok: false, said: maybeSaid() }
       const came = afterAnswer(answer, ctx.sentence(answer))
       return { ok: came.ok, said: came.said }
     },
@@ -135,8 +138,6 @@ export function talkScreen(ctx) {
     byKey,
     mine: talkOf(view.store)?.mine === true,
   })
-
-  // ── reading back ──────────────────────────────────────────────────────────
 
   /** Read the page before, where somebody is near the top or something between is unread. */
   function readBack() {
@@ -187,8 +188,6 @@ export function talkScreen(ctx) {
 
   const good = (got) => got.status === 200 && got.body?.v === 1 && isRead(got.body.why)
   const isRead = (why) => why !== 'unread' && why !== 'busy'
-
-  // ── finding something, and opening it ─────────────────────────────────────
 
   /**
    * Look through everything said before the lines held here. `heard` is told
@@ -305,8 +304,6 @@ export function talkScreen(ctx) {
     row?.classList.add('is-found')
     setTimeout(() => row?.classList.remove('is-found'), 2_000)
   }
-
-  // ── the paint ─────────────────────────────────────────────────────────────
 
   function all() {
     const talk = talkOf(view.store)

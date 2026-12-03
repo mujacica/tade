@@ -582,6 +582,7 @@ declare module '*/assets/trouble.js' {
   export const UNKNOWN_TROUBLE: Required<Trouble>
   export function needsOf(body: unknown): string[]
   export function troubleOf(answer: Answer, where?: string): Required<Trouble> | null
+  export function unheard(answer: { status: number; body: unknown }): boolean
   export function theirsTrouble(answer: Answer): Required<Trouble> | null
   export function troubleSaid(trouble: Trouble): string
 }
@@ -911,6 +912,9 @@ declare module '*/assets/next/list.js' {
   export function listOf(ctx: unknown): { node: Still; update(view: unknown): void }
 }
 
+/** The Desk's entry: it starts the page, and gives nothing back. */
+declare module '*/assets/next/boot.js' {}
+
 declare module '*/assets/next/asked-rows.js' {
   import type { Row } from '*/assets/next/folds.js'
   export function askedRows(store: unknown, rows: readonly Row[]): Row[]
@@ -1006,7 +1010,7 @@ declare module '*/assets/next/work.js' {
   export function momentSaid(at: string | number | null | undefined, now: number): string
   export function hostsOf(store: Store, place: Place): Host[]
   export function queueView(host: Host, rows: readonly Row[], now: number): QueueView
-  export function pausedSaid(view: QueueView, now: number): string
+  export function pausedSaid(view: QueueView, now: number, press: boolean): string
   export interface Queues {
     views: readonly QueueView[]
     queued: number
@@ -1113,7 +1117,7 @@ declare module '*/assets/next/work-acts.js' {
     verb: string,
     typed?: Record<string, unknown>,
     key?: string,
-  ): Promise<{ ok: boolean; said: string }>
+  ): Promise<{ ok: boolean; said: string; lost?: boolean; unsure?: boolean }>
 }
 
 declare module '*/assets/next/words.js' {
@@ -1165,6 +1169,23 @@ declare module '*/assets/next/frame.js' {
 
 declare module '*/assets/next/talk.js' {
   export function talkScreen(ctx: unknown): { node: any; update(view: unknown): void }
+}
+
+declare module '*/assets/next/later.js' {
+  interface LaterScreen {
+    node: any
+    title: any
+    update(view: unknown): void
+    type(): void
+    press(): void
+    close(): void
+  }
+  export function laterScreen(
+    ctx: { paint(): void },
+    shell: unknown,
+    read: () => Promise<(ctx: unknown, shell: unknown) => unknown>,
+    named: (place: unknown) => string | null,
+  ): LaterScreen
 }
 
 declare module '*/assets/next/screens.js' {

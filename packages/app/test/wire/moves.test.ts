@@ -87,6 +87,7 @@ describe('queued work, started on another machine instead', () => {
   async function queued(
     slug: string,
     after: { task: string; why: string; approved?: boolean }[] = [],
+    by = 'you',
   ) {
     await client.createTask({
       project: 'app',
@@ -94,7 +95,7 @@ describe('queued work, started on another machine instead', () => {
       intent: `make the ${slug} page, the way we said`,
       context: 'It should load in under a second.',
       links: [{ title: 'the issue', url: 'https://github.com/acme/app/issues/7' }],
-      by: 'you',
+      by,
       start: { after, prompt: `Build the ${slug} page.`, touches: [], at: TOMORROW },
     })
   }
@@ -314,6 +315,38 @@ describe('queued work, started on another machine instead', () => {
     expect(answer).toContain('app/nightly went to vps as tade/nightly')
     expect(await readTaskFile(home, 'app/nightly')).toBeNull()
     expect((await readTaskFile(home, 'app/menu'))?.parked).toBe(false)
+  }, 90_000)
+
+  it('keeps here what was asked for from outside, from its card and for the orchestrator', async () => {
+    const { far, window } = await linked()
+    // What its own file says, and what only the journal says: either is enough.
+    await queued('request', [], 'intake:linear')
+    await queued('ticket')
+    const item = { item: 'linear:1', source: 'linear', external_id: '1' }
+    await client.log.append({ type: 'intake_received', detail: item })
+    await client.log.append({
+      type: 'intake_accepted',
+      task: 'app/ticket',
+      detail: { ...item, mode: 'start', tasks: ['app/ticket'] },
+    })
+    const asked = 'start the request and the ticket on the vps'
+    await client.log.append({ type: 'said', task: null, detail: { text: asked } })
+    const stays = 'was asked for from outside this machine, so it stays here'
+    for (const task of ['app/request', 'app/ticket']) {
+      const refused = window.remoteTools().move({ task, machine: 'vps', asked, start: true })
+      await expect(refused, task).rejects.toThrow(`${task} ${stays}`)
+      expect((await readTaskFile(home, task))?.parked, task).toBe(false)
+    }
+    await until('the queued work in the side', () => shown('ticket'), 20_000)
+    const row = wired.find('ticket')
+    wired.click(row.col, row.row)
+    await until('Start on vps on its card', () => shown('Start on vps'), 30_000)
+    const button = wired.find('Start on vps')
+    wired.click(button.col + 1, button.row)
+    await until('why it stays', () => shown('was asked for from outside'), 20_000)
+    // Nothing was asked of that machine, not even whether it would take it.
+    expect(far.taken).toEqual([])
+    expect(await client.events({ types: ['task_moved'] })).toEqual([])
   }, 90_000)
 
   it('moves for the orchestrator only where a line of theirs names the machine', async () => {

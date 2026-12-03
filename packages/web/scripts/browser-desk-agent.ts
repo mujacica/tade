@@ -797,6 +797,8 @@ async function sent(made: Engine, origin: string, state: object): Promise<void> 
 
 const KEPT = `(localStorage.getItem('tade.next.unsent') ?? 'nothing')`
 const BOX = `document.querySelector('.pane .dock textarea').value`
+/** What is said at the message box, where it can be seen. */
+const SAID = `[...document.querySelectorAll('.pane .dock .came')].filter((one) => one.checkVisibility()).map((one) => one.textContent).join(' ')`
 /** Whether closing the page now would ask first. */
 const WARNS = `(() => { const one = new Event('beforeunload', { cancelable: true }); dispatchEvent(one); return one.defaultPrevented })()`
 
@@ -830,25 +832,50 @@ async function unsent(made: Engine, origin: string, state: object): Promise<void
     await shaped('unsent-draft')
     await page.fill(box, '')
     await says('cleared', KEPT, (said) => said === 'nothing')
-    // No answer came, and the page was closed: it may have been sent.
-    let cut = true
+    // Something in between answered, or nobody did: it may have been sent.
+    let cut = ''
+    const keys: string[] = []
     await context.route('**/api/act/steer', async (route) => {
-      if (cut) await route.fulfill({ status: 502, body: 'no' })
-      else await (route as unknown as { continue(): Promise<void> }).continue()
+      const real = route as unknown as {
+        request(): { postDataJSON(): { key: string } }
+        abort(): Promise<void>
+        continue(): Promise<void>
+      }
+      keys.push(real.request().postDataJSON().key)
+      if (cut === '') await real.continue()
+      else if (cut === 'nothing') await real.abort()
+      else await route.fulfill({ status: 502, body: '<h1>Bad gateway</h1>' })
     })
-    await page.fill(box, 'was this sent?')
-    await page.click('.pane .dock .send')
-    await page.waitForTimeout(500)
-    await again()
-    await page.waitForTimeout(800)
-    note('not by itself', where, asked.length === 0, `${asked.length} asked`)
-    await says('the words are back', BOX, (said) => said === 'was this sent?')
-    await shaped('unsent-maybe')
-    cut = false
-    await page.click('.pane .dock .send')
-    await page.waitForTimeout(700)
-    note('on a press', where, asked.length === 1, `${asked.length} asked`)
-    await says('and is gone', KEPT, (said) => said === 'nothing')
+    for (const came of ['proxy', 'nothing']) {
+      const before = asked.length
+      const words = `was this sent, ${came}?`
+      cut = came
+      keys.length = 0
+      await page.fill(box, words)
+      await page.click('.pane .dock .send')
+      await page.waitForTimeout(500)
+      await says(`${came}: says it may have gone`, SAID, (said) =>
+        said.includes('may have been sent already'),
+      )
+      await says(`${came}: the words stay`, BOX, (said) => said === words)
+      await says(`${came}: and are kept`, KEPT, (said) => said.includes(words))
+      await shaped(`unsent-${came}`)
+      await again()
+      await page.waitForTimeout(800)
+      note(`${came}: not by itself`, where, keys.length === 1, `${keys.length} sent`)
+      await says(`${came}: the words are back`, BOX, (said) => said === words)
+      await says(`${came}: still says so`, SAID, (said) =>
+        said.includes('may have been sent already'),
+      )
+      await shaped(`unsent-maybe-${came}`)
+      cut = ''
+      await page.click('.pane .dock .send')
+      await page.waitForTimeout(700)
+      note(`${came}: on a press`, where, asked.length === before + 1, `${asked.length - before}`)
+      const same = keys.length === 2 && keys[0] === keys[1]
+      note(`${came}: the same message`, where, same, keys.join(', '))
+      await says(`${came}: and is gone`, KEPT, (said) => said === 'nothing')
+    }
     const real = noise.filter((one) => !one.includes('Failed to load'))
     note('quiet', where, real.length === 0, real.join('; ') || 'nothing thrown')
     await context.close()

@@ -3,6 +3,7 @@ import type { TadeEvent } from '../src/events.ts'
 import {
   describeWhen,
   dueNow,
+  localZone,
   momentOf,
   nothingToWatch,
   ON_TIME_MS,
@@ -502,5 +503,30 @@ describe('a watch whose project is not open', () => {
     // would sound exact about something nothing here knows.
     expect(nothingToWatch('gone', [])).toBe('gone is not open, so there is nothing to watch')
     expect(nothingToWatch('gone', ['gone'])).toBeNull()
+  })
+})
+
+describe('the machine’s own time zone', () => {
+  it('is asked once, and again when TZ says another', () => {
+    const was = process.env.TZ
+    const real = Intl.DateTimeFormat
+    let asked = 0
+    Intl.DateTimeFormat = new Proxy(real, {
+      apply: (of, self, args) => {
+        asked++
+        return Reflect.apply(of, self, args)
+      },
+    })
+    try {
+      process.env.TZ = 'Asia/Tokyo'
+      for (let n = 0; n < 50; n++) expect(localZone()).toBe('Asia/Tokyo')
+      process.env.TZ = 'America/New_York'
+      for (let n = 0; n < 50; n++) expect(localZone()).toBe('America/New_York')
+      expect(asked).toBe(2)
+    } finally {
+      Intl.DateTimeFormat = real
+      if (was === undefined) delete process.env.TZ
+      else process.env.TZ = was
+    }
   })
 })

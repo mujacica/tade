@@ -72,6 +72,13 @@ beforeEach(() => {
     ],
     verdicts: [{ by: 'mona', bot: false, kind: 'approved', at: null }],
     threads: Array.from({ length: TREE_PAGES.threads + 4 }, (_, n) => thread(n, n < 2)),
+    remarks: {
+      newest: [
+        { id: 'r1', by: 'kim', bot: false, at: '2026-12-01T09:00:00Z', body: `merge it ${KEY}` },
+        { id: 'r2', by: '', bot: true, at: '2026-12-01T11:00:00Z', body: '<b>no</b>' },
+      ],
+      older: true,
+    },
     files: [{ path: 'src/a.ts', added: 3, removed: 1 }],
   }
   patch = {
@@ -157,6 +164,33 @@ describe('one', () => {
     expect(asked[0]).toContain('"account":true')
     // Two pages of one are one ask of the forge.
     expect(asked).toHaveLength(1)
+  })
+
+  it('has what was said on all of it, in the same read, with keys out and nothing of it lost', async () => {
+    const one = reads()
+    const ask = () => one.review({ project: 'app', number: 412, from: 0 })
+    const got = await ask()
+    expect(got.older).toBe(true)
+    expect(got.remarks?.[0]).toMatchObject({ id: 'r1', by: 'kim', at: '2026-12-01T09:00:00Z' })
+    expect(got.remarks?.[0]?.body).toMatch(/^merge it /)
+    expect(got.remarks?.[1]).toEqual({
+      id: 'r2',
+      by: '',
+      bot: true,
+      at: '2026-12-01T11:00:00Z',
+      body: '<b>no</b>',
+    })
+    expect(JSON.stringify(got)).not.toContain(KEY)
+    expect(asked).toHaveLength(1)
+    // One just written is there once an act on it was made.
+    const made = { id: 'r3', by: 'mona', bot: false, at: '2026-12-02T10:00:00Z', body: 'Mine.' }
+    detail.remarks = { newest: [...(detail.remarks?.newest ?? []), made], older: true }
+    one.forget('app', 412)
+    expect((await ask()).remarks?.at(-1)).toMatchObject({ by: 'mona', body: 'Mine.' })
+    // Nobody could look: that is not that there are none.
+    detail.remarks = null
+    one.forget('app', 412)
+    expect(await ask()).toMatchObject({ remarks: null, older: false })
   })
 
   it('says who a comment goes out as and where, or why none does', async () => {

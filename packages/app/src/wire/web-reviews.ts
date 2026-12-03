@@ -6,6 +6,7 @@ import {
   NOTHING,
   noTreePiece,
   pieceFrom,
+  type ReviewRemark,
   type ReviewRow,
   type ReviewSaying,
   type ReviewsPage,
@@ -67,6 +68,8 @@ export function unmergedWhy(
   return ''
 }
 
+type Comment = NonNullable<ReviewDetail['remarks']>['newest'][number]
+
 /** What is kept of one ask: the answer, or the ask under way. */
 interface Kept<T> {
   at: number
@@ -115,14 +118,7 @@ export class ReviewReads {
     const page: ReviewThread[] = []
     for (const thread of threads.slice(from, from + TREE_PAGES.threads)) {
       const comments: ReviewThread['comments'] = []
-      for (const said of thread.comments) {
-        comments.push({
-          by: this.clean(said.by),
-          bot: said.bot,
-          at: said.at,
-          body: (await cleanAway(said.body, this.held.known())).text,
-        })
-      }
+      for (const said of thread.comments) comments.push(await this.said(said))
       page.push({
         id: thread.id,
         path: this.clean(thread.path ?? ''),
@@ -132,6 +128,10 @@ export class ReviewReads {
         rev: sayRevOf(one, thread.id),
         comments,
       })
+    }
+    const remarks: ReviewRemark[] = []
+    for (const each of one.remarks?.newest ?? []) {
+      remarks.push({ id: each.id, ...(await this.said(each)) })
     }
     return {
       review: this.row(one),
@@ -161,6 +161,8 @@ export class ReviewReads {
       unmerged: unmergedWhy(one, mergesIn(this.held.config())),
       rev: revOf(one),
       saying: this.saying(one),
+      remarks: one.remarks === null ? null : remarks,
+      older: one.remarks?.older ?? false,
       why: null,
     }
   }
@@ -240,6 +242,12 @@ export class ReviewReads {
     all.set(key, { at: this.held.now(), answer })
     while (all.size > KEPT) all.delete([...all.keys()][0] ?? '')
     return answer
+  }
+
+  /** Somebody's words as they leave here: whole, and cleaned whole. */
+  private async said({ by, bot, at, body }: Comment): Promise<Omit<ReviewRemark, 'id'>> {
+    const cleaned = await cleanAway(body, this.held.known())
+    return { by: this.clean(by), bot, at, body: cleaned.text }
   }
 
   private saying(one: ReviewAs): ReviewSaying {

@@ -734,6 +734,39 @@ describe('what is typed to it and not sent', () => {
     expect(kept()).toBe('')
   })
 
+  it('may have been sent where what came back was not Tade’s, and is never two', async () => {
+    for (const answer of [
+      { status: 0, body: null },
+      { status: 502, body: null },
+      { status: 502, body: { error: 'Bad gateway' } },
+      { status: 503, body: null },
+      { status: 504, body: null },
+      { status: 200, body: null },
+    ]) {
+      stored.clear()
+      const page = await open()
+      page.answered(answer)
+      await page.send('once')
+      const key = page.posts()[0]?.body?.key
+      expect(page.input.value).toBe('once')
+      expect(came(page)).toContain('may have been sent already')
+      expect(came(page)).toContain('Your words are still here')
+      expect(page.posts()).toHaveLength(1)
+      // Refused by the machine now is not refused then, here and in a page opened later.
+      page.answered({ status: 409, body: { error: 'stale', said: 'x' } })
+      await page.send('once')
+      const later = await open()
+      expect(came(later)).toBe(MAYBE_WENT)
+      later.answered({ status: 409, body: { error: 'stale', said: 'x' } })
+      await later.send('once')
+      later.answered({ status: 200, body: { did: true, said: 'sent' } })
+      await later.send('once')
+      const keys = [...page.posts(), ...later.posts()].map((one) => one.body?.key)
+      expect(keys).toEqual([key, key, key, key])
+      expect(kept()).toBe('')
+    }
+  })
+
   it('may have been sent where the page closed before an answer, says so, and is never two', async () => {
     const first = await open()
     first.answered({ status: 0, body: null })
@@ -1092,7 +1125,7 @@ describe('its menu', () => {
     await pick('Thinking')
     const max = found(dialog, 'max')
     expect(max?.disabled).toBe(true)
-    page.answered({ status: 409, body: { error: 'cannot', said: 'It said no' } })
+    page.answered({ status: 409, body: { error: 'gone', said: 'It said no' } })
     await pick('low')
     expect(page.posts().at(-1)).toMatchObject({ path: '/api/act/thinking', body: { level: 'low' } })
     // Refused: it stays, and says why.

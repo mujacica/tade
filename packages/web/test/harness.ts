@@ -89,6 +89,7 @@ export function actingStub(over: Partial<WebActing> = {}): WebActing {
     pick: no('pick'),
     timer: no('timer'),
     retell: no('retell'),
+    move: no('move'),
     branch: no('branch'),
     ...over,
   }

@@ -505,6 +505,24 @@ describe('an answer that is not a yes', () => {
     expect(at.states()).toEqual(['hello:sent'])
   })
 
+  it('that is some page in between’s is not called unsent, and is the same message on a press', async () => {
+    for (const odd of [
+      { status: 403, body: null },
+      { status: 404, body: { error: 'Not found' } },
+      { status: 502, body: { error: 'Bad gateway' } },
+    ]) {
+      const at = world([odd, yes])
+      at.box.send('hello')
+      await at.settled()
+      expect(at.box.all()[0]).toMatchObject({ maybe: true })
+      at.box.back()
+      at.box.again('key1')
+      await at.settled()
+      expect(at.asked.map((one) => one.body.key)).toEqual(['key1', 'key1'])
+      expect(at.states()).toEqual(['hello:sent'])
+    }
+  })
+
   it('that says Tade cannot tell is not called unsent, and is another message only on a press', async () => {
     const at = world([none, no('unsure'), yes])
     at.box.send('hello')

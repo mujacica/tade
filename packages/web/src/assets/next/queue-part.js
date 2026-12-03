@@ -242,7 +242,7 @@ export function queuePart(ctx) {
     const can = standingOn(view.host, 'queues', ctx.session())
     const paused = view.paused !== null
     band.hidden = !paused
-    textIn(bandSaid, pausedSaid(view, ctx.now()))
+    textIn(bandSaid, pausedSaid(view, ctx.now(), can.kind === 'yes'))
     resume.hidden = can.kind !== 'yes'
     turn.hidden = paused || can.kind !== 'yes'
     turnWhy.hidden = can.kind === 'yes' || can.why === ''

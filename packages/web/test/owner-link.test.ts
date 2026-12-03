@@ -68,6 +68,7 @@ const BODIES: Readonly<Record<string, Record<string, unknown>>> = {
   pick: { task: TASK },
   timer: { clock: 'nightly', change: 'run', name: '' },
   retell: { task: TASK, change: 'told', words: 'do it' },
+  move: { task: TASK, to: 'vps' },
   branch: { change: 'switch', branch: 'main' },
   overrule: { task: TASK, scope: 'next push', hours: 0, reason: 'flaky' },
   merge: { review: 412, confirm: true },

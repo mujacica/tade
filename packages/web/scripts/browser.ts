@@ -229,6 +229,7 @@ const recording: WebActing = {
   pick: (call) => did('pick', { task: '', was: call.was }),
   timer: (call) => did('timer', { task: '', was: call.was }),
   retell: (call) => did('retell', { task: '', was: call.was }),
+  move: (call) => did('move', { task: '', was: call.was }),
   branch: (call) => did('branch', { task: '', was: call.was }),
 }
 

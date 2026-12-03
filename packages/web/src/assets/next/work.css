@@ -428,7 +428,7 @@
   /* The name over its counts, with the press beside both. */
   .queue-part > header:first-child {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) fit-content(60%);
   }
   .queue-part > header:first-child .cn {
     grid-column: 1;

@@ -1,5 +1,6 @@
+import { createHash } from 'node:crypto'
 import { type Asker, runProgram, type TadeEvent } from '@tade/core'
-import { CLONE_URL } from '@tade/web'
+import { CLONE_URL, type Take } from '@tade/web'
 
 // A running task handed to another machine of the person's,
 // the parts of it that are git and words: what its agent is told, how
@@ -107,6 +108,49 @@ export interface HandOverAsked {
   id: string | null
   /** The commit its agent was told at (`pushedPast`); null where an older window wrote none. */
   head: string | null
+  /** What a screen showed of what goes (`sentMark`); null where no screen did. */
+  shown: string | null
+}
+
+/**
+ * A word that moves with anything a hand-over sends but the commit it begins
+ * at, which is the one its agent pushes.
+ */
+export function sentMark(take: Take): string {
+  const { begins, handOver: _id, context, ...rest } = take
+  const head = begins?.head.slice(0, 12) ?? ''
+  const same = {
+    ...rest,
+    branch: begins?.branch,
+    context: context.replace(`at \`${head}\` and was stopped`, ''),
+  }
+  return createHash('sha256').update(JSON.stringify(same)).digest('hex').slice(0, 40)
+}
+
+/** A move that was asked for and never answered: to which machine, and by which id. */
+export interface MoveUnsure {
+  machine: string
+  /** What that machine knows it by, where it took it; empty where that is not known. */
+  id: string
+}
+
+/**
+ * The tasks nobody knows whether they moved, as the journal tells it: the last
+ * line about moving one says `unsure`. Asked for again, moved or removed, it is
+ * the later line's answer.
+ */
+export function movesUnsure(lines: readonly TadeEvent[]): Map<string, MoveUnsure> {
+  const open = new Map<string, MoveUnsure>()
+  for (const line of lines) {
+    if (line.task === null) continue
+    open.delete(line.task)
+    const { to, unsure } = line.detail
+    if (line.type !== 'task_handing' || typeof to !== 'string' || typeof unsure !== 'string') {
+      continue
+    }
+    open.set(line.task, { machine: to, id: unsure })
+  }
+  return open
 }
 
 /**
@@ -128,7 +172,8 @@ export function handOversOpen(lines: readonly TadeEvent[]): HandOverAsked[] {
     if (!askerOf(by) || Number.isNaN(at)) continue
     const id = typeof line.detail.id === 'string' ? line.detail.id : null
     const head = typeof line.detail.head === 'string' ? line.detail.head : null
-    open.set(task, { task, machine: to, there, branch, by, at, id, head })
+    const shown = typeof line.detail.shown === 'string' ? line.detail.shown : null
+    open.set(task, { task, machine: to, there, branch, by, at, id, head, shown })
   }
   return [...open.values()]
 }

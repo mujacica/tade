@@ -35,7 +35,6 @@ export interface MenuExtras {
 /** Why an item that is the machine's own is never sent: its words, by the window's id. */
 const AT_THE_MACHINE: Readonly<Record<string, string>> = {
   editor: 'it opens an editor on the machine’s own screen',
-  hand: 'handing work to another machine is done at the machine',
   'queue-after': 'what it waits on is changed at the machine',
   'queue-retell': 'what it is told is changed at the machine',
 }
@@ -136,13 +135,15 @@ function itemOf(item: MenuItem, extras: MenuExtras): MenuItemIn {
         },
       }
     default:
+      // All of it is shown on a screen of its own, and pressed there.
+      if (item.id.startsWith('hand:')) {
+        const to = item.id.slice('hand:'.length)
+        return { ...base, act: { kind: 'page', does: 'move', to } }
+      }
       return {
         ...base,
         // Already off with the window's word, or off with why it stays here.
-        off:
-          base.off ??
-          AT_THE_MACHINE[item.id.startsWith('hand:') ? 'hand' : item.id] ??
-          'only at the machine',
+        off: base.off ?? AT_THE_MACHINE[item.id] ?? 'only at the machine',
         act: { kind: 'here' },
       }
   }

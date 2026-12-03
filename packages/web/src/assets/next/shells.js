@@ -2,6 +2,7 @@
 // and has not gone yet, what a key sends, and where the machine is asked.
 
 import { bytesOf } from '../full-keys.js'
+import { unheard } from '../trouble.js'
 
 /** The most one act may type (`TYPE_BOUND`): more is sent as several. */
 export const TYPE_MOST = 16_384
@@ -267,9 +268,11 @@ export function typingOf(opts) {
         continue
       }
       const left = waits.reduce((sum, one) => sum + [...one.data].length, 0)
-      const lost = answer.body?.error === 'unsure' ? left : left + [...next.data].length
+      const unsure = answer.body?.error === 'unsure' || unheard(answer)
+      const lost = unsure ? left : left + [...next.data].length
       waits = []
-      opts.said(`${refusalSaid(answer, opts.sentence)}${lostSaid(lost)}`)
+      const why = unsure ? WHY.unsure : refusalSaid(answer, opts.sentence)
+      opts.said(`${why}${lostSaid(lost)}`)
     }
     // Thrown away meanwhile: what is typed now has a run of its own.
     if (mine !== era) return

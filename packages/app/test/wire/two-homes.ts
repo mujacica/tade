@@ -54,6 +54,8 @@ export interface PairOptions {
   /** Files both start with, committed on the shared history. */
   files?: Record<string, string>
   now?: () => number
+  /** False where the test is about no duty: the hub need not have heard the mac. */
+  heard?: boolean
 }
 
 export async function twoHomes(
@@ -128,7 +130,9 @@ export async function twoHomes(
   const live = () => macs.remotes.reachFor('vps')?.live === true
   await until('the vps linked', live, 30_000)
   // The hub hears from the mac about its duties, so it grants them.
-  await until('the hub has heard the mac', () => vpss.duties.claimants.size > 0, 30_000)
+  if (opts.heard !== false) {
+    await until('the hub has heard the mac', () => vpss.duties.claimants.size > 0, 30_000)
+  }
 
   const side = (which: 'mac' | 'vps') => (which === 'mac' ? mac : vps)
   const pair: Pair = {

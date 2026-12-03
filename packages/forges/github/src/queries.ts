@@ -6,6 +6,8 @@
 // per review. The fields are GitHub's own names; this file and the mapper
 // beside it are the only ones allowed to know them.
 
+import { REMARKS_MOST } from '@tade/forges-core'
+
 const REVIEW_FIELDS = `
   number
   title
@@ -39,6 +41,7 @@ query($q: String!, $n: Int!, $after: String) {
   }
 }`
 
+/** The newest are taken in the read there is: GitHub charges it 1 point, with them and without. */
 export const ONE = `
 query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
@@ -46,6 +49,10 @@ query($owner: String!, $name: String!, $number: Int!) {
       ${REVIEW_FIELDS}
       files(first: 100) { nodes { path additions deletions } }
       reviews(first: 50) { nodes { author { login } state submittedAt } }
+      comments(last: ${REMARKS_MOST}) {
+        pageInfo { hasPreviousPage }
+        nodes { id author { login } createdAt body }
+      }
       reviewThreads(first: 50) {
         nodes {
           id

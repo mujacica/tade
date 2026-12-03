@@ -118,9 +118,9 @@
 }
 .plain-form {
   display: grid;
+  grid-template-columns: minmax(0, 40rem);
   gap: 10px;
   flex: 1 0 100%;
-  max-width: 40rem;
   padding: 10px 0 4px;
 }
 .plain-field {
