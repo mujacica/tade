@@ -16,7 +16,7 @@ import { admitWindow, TYPE_BOUND } from './windowed.ts'
 //
 // **What a page is sent is the drawn screen, never the bytes**: the rows as the
 // driver draws them, with every key and credential taken out before they leave
-// (`withoutCredentials`), which is what the full view is sent of a lane.
+// (`screenWithoutCredentials`), which is what the full view is sent of a lane.
 //
 // **What a page may do is one act, asked exactly what the full view's is**
 // (`windowed.ts`): built only where acting is on, `steer`, the setting read at

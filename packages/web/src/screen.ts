@@ -170,16 +170,22 @@ export function cleanScreen(
   // above the cut into the first row kept is still joined up and found.
   const from = Math.max(0, all.length - most - 1)
   const rows = all.slice(from)
-  const keys = keysOf(known)
   let taken = 0
+  const marks = markDrawn(rows, known)
+  const starts = startsOf(rows)
   const blocked = keyBlocks(rows)
   for (const at of blocked) rows[at] = ELIDED
   taken += countRuns(blocked)
   for (const segment of segmentsOf(rows, blocked)) {
     const flat = segment.map((at) => rows[at] ?? '').join('')
     const mask = new Uint8Array(flat.length)
-    markKnown(flat, keys, mask)
-    markShapes(flat, mask)
+    let to = 0
+    for (const at of segment) {
+      const from = starts[at] ?? 0
+      const size = (rows[at] ?? '').length
+      mask.set(marks.subarray(from, from + size), to)
+      to += size
+    }
     markPaths(flat, mask)
     taken += runs(mask)
     let offset = 0
@@ -207,12 +213,12 @@ export function cleanScreen(
  * credential, each one `…`. Its paths are left where they are, for whoever
  * shortens them, and nothing is cut to a budget.
  *
- * What a phone's full view is sent goes through this too, with its colours and
- * its lines kept: what is looked through is what is read, so a colour inside a
- * key hides none of it, and a known key is looked for over the end of a row
- * that fills the screen (`markWrapped`). **A shape is not**: a known key is
- * found whole or not at all, and a shape that ran on over a full row that was
- * not wrapped would take the next row's words.
+ * Its colours and its lines are kept: what is looked through is what is read,
+ * so a colour inside a key hides none of it, and a known key is looked for over
+ * the end of a row that fills the screen (`markWrapped`). **A shape is not**: a
+ * known key is found whole or not at all, and a shape that ran on over a full
+ * line would take the next line's words — out of a command somebody is asked
+ * to approve. Rows a terminal drew are `screenWithoutCredentials`'.
  */
 export function withoutCredentials(text: string, known: readonly string[]): string {
   const { flat, at } = seen(text)
@@ -223,6 +229,33 @@ export function withoutCredentials(text: string, known: readonly string[]): stri
   markKnown(flat, keys, mask)
   markWrapped(rows, keys, mask)
   markShapes(flat, mask)
+  if (!mask.includes(1)) return text
+  return at === null ? masked(flat, mask, 0) : maskedUnder(text, at, mask)
+}
+
+/** What is known of rows a terminal drew, beyond the rows. */
+export interface Drawn {
+  /** How wide the terminal is, and has been while these rows were on it. */
+  widths?: readonly number[]
+  /** The row being written: where a key is hidden from its first characters. */
+  open?: number
+  /** Keys found in this terminal before. What is found now is added to it. */
+  found?: Set<string>
+}
+
+/**
+ * Rows a terminal drew, with their colours and as many of them as there were:
+ * what the Desk's terminals and the full view's screens are sent. Everything
+ * `withoutCredentials` takes out, and what only a screen does to a key
+ * (`markDrawn`).
+ */
+export function screenWithoutCredentials(
+  text: string,
+  known: readonly string[],
+  drawn: Drawn = {},
+): string {
+  const { flat, at } = seen(text)
+  const mask = markDrawn(flat.split('\n'), known, drawn)
   if (!mask.includes(1)) return text
   return at === null ? masked(flat, mask, 0) : maskedUnder(text, at, mask)
 }
@@ -404,10 +437,16 @@ function segmentsOf(rows: readonly string[], skip: ReadonlySet<number>): number[
   return segments
 }
 
-function markKnown(flat: string, keys: readonly string[], mask: Uint8Array): void {
+function markKnown(
+  flat: string,
+  keys: readonly string[],
+  mask: Uint8Array,
+  found?: Set<string>,
+): void {
   for (const key of keys) {
     let at = flat.indexOf(key)
     while (at >= 0) {
+      found?.add(key)
       mask.fill(1, at, at + key.length)
       at = flat.indexOf(key, at + key.length)
     }
@@ -442,6 +481,245 @@ function markWrapped(rows: readonly string[], keys: readonly string[], mask: Uin
 
 /** The narrowest a screen is taken to be: below it a column of words is not one. */
 const WRAP_FLOOR = 20
+
+// What a screen does to a key, beyond printing it.
+//
+// A key is found in the rows **as they were drawn**, never in rows something was
+// already taken out of: a row with its key out is short, and no longer reads as
+// one the terminal wrapped, so the key's tail stood alone on the next.
+//
+// And a key found is hidden **wherever else it, or a piece of it, is drawn**. A
+// shell that draws its prompt after somebody typed draws the line a second time,
+// and where it has lost count of its column it draws the key over the name that
+// said it was one. What is left is the bare key on a row of its own, which
+// looks like nothing: only the other drawing of it says what it is.
+
+/** Every key on rows a terminal drew, marked over those rows joined by line ends. */
+function markDrawn(
+  rows: readonly string[],
+  known: readonly string[],
+  { widths = [], open, found = new Set() }: Drawn = {},
+): Uint8Array {
+  const flat = rows.join('\n')
+  const mask = new Uint8Array(flat.length)
+  const keys = keysOf(known)
+  markBlocks(rows, mask)
+  markKnown(flat, keys, mask, found)
+  markShapes(flat, mask, found)
+  const lines = linesOf(rows, widths)
+  const starts = startsOf(rows)
+  const wrapped = lines.length < rows.length
+  const blocked = wrapped ? keyBlocks(lines.map((line) => line.text)) : new Set<number>()
+  for (const [n, line] of lines.entries()) {
+    // Cut off by the end of what was read is not all there either.
+    const typed = line.goesOn || (open !== undefined && open >= line.first && open <= line.last)
+    if (!typed && line.first === line.last && !blocked.has(n)) continue
+    const mark = new Uint8Array(line.text.length)
+    if (blocked.has(n)) mark.fill(1)
+    markKnown(line.text, keys, mark, found)
+    markShapes(line.text, mark, found)
+    if (typed) {
+      markShapes(line.text, mark, found, UNFINISHED)
+      markBegun(line.text, keys, mark)
+    }
+    if (!mark.includes(1)) continue
+    for (let at = line.first; at <= line.last; at += 1) {
+      const from = line.from[at - line.first] ?? 0
+      const to = starts[at] ?? 0
+      const size = (rows[at] ?? '').length
+      for (let k = 0; k < size; k += 1) if (mark[from + k] === 1) mask[to + k] = 1
+    }
+  }
+  markPieces(rows, keys, found, mask)
+  return mask
+}
+
+/** Where each row starts in the rows joined by line ends. */
+function startsOf(rows: readonly string[]): number[] {
+  let from = 0
+  return rows.map((row) => {
+    const start = from
+    from += row.length + 1
+    return start
+  })
+}
+
+/** A line as it was printed, from the rows it was drawn as. */
+interface DrawnLine {
+  first: number
+  last: number
+  text: string
+  /** Where in its text each of its rows begins. */
+  from: number[]
+  /** Its last row is full, and the one under it was not read. */
+  goesOn: boolean
+}
+
+/**
+ * The lines the rows were drawn from: a row that fills the terminal and the one
+ * under it are one. A row a column short of full ended in a space, which is cut
+ * off a drawn row, so it is joined with one. The widest row counts as full
+ * whatever the terminal says of itself: another program attached to it may have
+ * made it narrower, and a row taken for full that was not hides a word too many.
+ */
+function linesOf(rows: readonly string[], widths: readonly number[]): DrawnLine[] {
+  const columns = rows.map(columnsOf)
+  const widest = columns.reduce((most, one) => Math.max(most, one), 0)
+  const full = new Set([widest, ...widths].filter((one) => one >= WRAP_FLOOR))
+  const lines: DrawnLine[] = []
+  let open: DrawnLine | null = null
+  for (const [n, row] of rows.entries()) {
+    open ??= { first: n, last: n, text: '', from: [], goesOn: false }
+    open.last = n
+    open.from.push(open.text.length)
+    open.text += row
+    const wide = columns[n] ?? 0
+    if (full.has(wide)) continue
+    if (full.has(wide + 1)) {
+      open.text += ' '
+      continue
+    }
+    lines.push(open)
+    open = null
+  }
+  // With no width told the widest row is full by that alone, and says nothing.
+  if (open !== null) lines.push({ ...open, goesOn: widths.length > 0 })
+  return lines
+}
+
+/**
+ * The same shapes before they are whole, on the one row being written: a page
+ * is sent a key as it is typed, and each of `CREDENTIALS` needs some of it to
+ * be there. Only there, where hiding a word too many lasts until the next line.
+ */
+const UNFINISHED: typeof CREDENTIALS = [
+  {
+    shape:
+      /\b(?:sk-|gh[pousr]_|github_pat_|glpat-|xox[abprs]-|sntry[su]_|AKIA|ASIA|AIza)[A-Za-z0-9_=+/-]+/g,
+  },
+  { shape: /\bey[A-Za-z0-9_-]{8,}(?:\.[A-Za-z0-9_-]*)*/g },
+  // A prefix nobody listed: with a digit in it, or every name with a `_` goes.
+  { shape: /\b[A-Za-z][A-Za-z0-9]{1,11}_(?=[A-Za-z]{0,40}[0-9])[A-Za-z0-9]{6,}/g },
+  {
+    shape:
+      /(?:secret|token|passw(?:or)?d|pwd|api[_-]?key|access[_-]?key|private[_-]?key|credential|authorization|auth[_-]?key)[\w.-]*(?:["']?\s*[:=]\s*["']?([^\s"',;]+))?/dgi,
+    group: 1,
+  },
+  { shape: /\b(?:bearer|basic)\s+([A-Za-z0-9._~+/=-]+)/dgi, group: 1 },
+  // Before its `@` a password looks like a port, which is digits and no more.
+  {
+    shape: /:\/\/(?<=\b[a-z][a-z0-9+.-]*:\/\/)([^\s/:@]+:(?!\d{1,5}(?:[\s/]|$))[^\s/@]+)/dgi,
+    group: 1,
+  },
+]
+
+/** The fewest first characters of a known key that are hidden as it is typed. */
+const BEGUN = 4
+
+/** A known key that is not all there yet, on the row it is being typed on. */
+function markBegun(line: string, keys: readonly string[], mask: Uint8Array): void {
+  for (const key of keys) {
+    if (isPlace(key)) continue
+    const begins = key.slice(0, BEGUN)
+    for (let at = line.indexOf(begins); at >= 0; at = line.indexOf(begins, at + 1)) {
+      let n = BEGUN
+      while (n < key.length && line[at + n] === key[n]) n += 1
+      mask.fill(1, at, at + n)
+    }
+  }
+}
+
+/** A path or an address, whose pieces are everybody's: only the whole of one is a key. */
+const isPlace = (key: string) => /^[~.]?\//.test(key) || key.includes('://')
+
+/** How much of a key found in this terminal is a piece of it, where it looks like no word. */
+const PIECE = 5
+/** How much of any other is: long enough that two texts do not share it by chance. */
+const LONG_PIECE = 12
+/** What a key made at random has, and code has not. */
+const RANDOM = /^(?=.*[0-9])(?=.*[A-Za-z])[^()[\]{}<>]+$/
+/** A call or a list in code under a name like a key's, whose words are everywhere round it. */
+const CODE = /^[^0-9]*[()[\]{}<>][^0-9]*$/
+/** A letter by a digit, or a small letter before a capital: not in the middle of a word. */
+const MIXED = /[A-Za-z][0-9]|[0-9][A-Za-z]|[a-z][A-Z]/
+
+/**
+ * Every other drawing of a key, whole or in pieces, and over the end of any row
+ * — where the terminal wrapped it is not asked, since what both rows say is the
+ * key's own. A piece shorter than these, alone, is not told from a word.
+ */
+function markPieces(
+  rows: readonly string[],
+  keys: readonly string[],
+  found: ReadonlySet<string>,
+  mask: Uint8Array,
+): void {
+  const near = new Set<string>()
+  const far = new Set<string>()
+  for (const key of [...keys, ...found]) {
+    if (isPlace(key) || CODE.test(key)) continue
+    addPieces(key, LONG_PIECE, far)
+    // What runs on into a prompt drawn over its end is cut there.
+    if (!found.has(key) || !RANDOM.test(key)) continue
+    for (const part of key.split(/[:@,;]/)) {
+      if (part.length >= KNOWN_FLOOR) addPieces(part, PIECE, near)
+    }
+  }
+  if (far.size === 0 && near.size === 0) return
+  const text = rows.join('')
+  const mark = new Uint8Array(text.length)
+  cover(text, far, LONG_PIECE, () => true, mark)
+  cover(text, near, PIECE, (piece) => piece.length >= LONG_PIECE || MIXED.test(piece), mark)
+  // What a long piece runs on into is the key's as well: what was typed of it since it was found.
+  let start = 0
+  for (const row of rows) {
+    for (const word of row.matchAll(/[A-Za-z0-9+/_-]+/g)) {
+      if (word[0].length < LONG_PIECE) continue
+      const here = mark.subarray(start + word.index, start + word.index + word[0].length)
+      if (here.includes(1) && here.reduce((sum, one) => sum + one, 0) >= LONG_PIECE) here.fill(1)
+    }
+    start += row.length
+  }
+  let at = 0
+  for (const [n, row] of rows.entries()) {
+    for (let k = 0; k < row.length; k += 1, at += 1) if (mark[at] === 1) mask[at + n] = 1
+  }
+}
+
+function addPieces(key: string, size: number, to: Set<string>): void {
+  for (let at = 0; at + size <= key.length; at += 1) to.add(key.slice(at, at + size))
+}
+
+const PAIRS = 1 << 14
+const pairAt = (text: string, at: number) =>
+  ((text.charCodeAt(at) << 7) ^ text.charCodeAt(at + 1)) & (PAIRS - 1)
+
+/** Every stretch of the text that is made of these pieces, marked where it is one. */
+function cover(
+  text: string,
+  pieces: ReadonlySet<string>,
+  size: number,
+  is: (stretch: string) => boolean,
+  mark: Uint8Array,
+): void {
+  if (pieces.size === 0) return
+  // Which pairs of characters a piece starts with: what starts with none is passed over.
+  const starts = new Uint8Array(PAIRS)
+  for (const piece of pieces) starts[pairAt(piece, 0)] = 1
+  let from = -1
+  let to = -1
+  const end = () => {
+    if (from >= 0 && is(text.slice(from, to))) mark.fill(1, from, to)
+    from = -1
+  }
+  for (let at = 0; at + size <= text.length; at += 1) {
+    if (starts[pairAt(text, at)] === 0 || !pieces.has(text.slice(at, at + size))) continue
+    if (from >= 0 && at > to) end()
+    if (from < 0) from = at
+    to = at + size
+  }
+  end()
+}
 
 /** The known keys in one line a terminal drew as several rows, which start at `from`. */
 function markLine(
@@ -526,8 +804,13 @@ function maskedUnder(text: string, at: Int32Array, mask: Uint8Array): string {
   return out
 }
 
-function markShapes(flat: string, mask: Uint8Array): void {
-  for (const one of CREDENTIALS) {
+function markShapes(
+  flat: string,
+  mask: Uint8Array,
+  into?: Set<string>,
+  shapes: typeof CREDENTIALS = CREDENTIALS,
+): void {
+  for (const one of shapes) {
     one.shape.lastIndex = 0
     for (const found of flat.matchAll(one.shape)) {
       const span =
@@ -536,6 +819,7 @@ function markShapes(flat: string, mask: Uint8Array): void {
           : found.indices?.[one.group]
       if (span === undefined) continue
       mask.fill(1, span[0], span[1])
+      into?.add(flat.slice(span[0], span[1]))
     }
   }
 }

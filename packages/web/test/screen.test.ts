@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { ELIDED } from '../src/fields.ts'
-import { cleanScreen, cleanText, KNOWN_FLOOR, SCREEN, withoutCredentials } from '../src/screen.ts'
+import {
+  cleanScreen,
+  cleanText,
+  KNOWN_FLOOR,
+  SCREEN,
+  screenWithoutCredentials,
+  withoutCredentials,
+} from '../src/screen.ts'
 import { HELD_KEY, PRIVATE, screenText } from './fixtures.ts'
 
 // What of an agent's screen may leave the machine.
@@ -289,6 +296,59 @@ describe('what is taken out of text that keeps its colours', () => {
   })
 })
 
+// What a screen does to a key: the two places that clean one, by the same rows.
+describe('what is taken out of rows a terminal drew', () => {
+  const KEY = 'abcdEFGH1234abcdEFGH1234abcdEFGH1234abcd'
+  const both: [string, (rows: string[], known?: string[]) => string[]][] = [
+    [
+      'screenWithoutCredentials',
+      (rows, known = []) => screenWithoutCredentials(rows.join('\n'), known).split('\n'),
+    ],
+    ['cleanScreen', (rows, known = []) => cleanScreen(rows.join('\n'), known).lines],
+  ]
+  describe.each(both)('%s', (_, clean) => {
+    it('hides the end of a key on the next row, and what follows that stays', () => {
+      const rows = [`AWS_SECRET_ACCESS_KEY=${KEY.slice(0, 38)}`, 'cd and on', 'more']
+      expect(clean(rows)).toEqual(['AWS_SECRET_ACCESS_KEY=…', '… and on', 'more'])
+    })
+
+    it('hides a key drawn again over its name, with a prompt between', () => {
+      const rows = [
+        `echo past""ed; echo AWS_SECRET_ACCESS_KEY=${KEY.slice(0, 18)}`,
+        `${KEY.slice(18)}Box:repo someone$ echo past""ed; echo`,
+        KEY,
+        'pasted',
+      ]
+      expect(clean(rows)).toEqual([
+        'echo past""ed; echo AWS_SECRET_ACCESS_KEY=…',
+        '… someone$ echo past""ed; echo',
+        '…',
+        'pasted',
+      ])
+    })
+
+    it('hides a piece of a key it found, over the end of a row that is not full', () => {
+      const rows = ['-'.repeat(60), `TOKEN=${KEY}`, 'and abcdEF', 'GH1234ab is it']
+      expect(clean(rows)).toEqual(['-'.repeat(60), 'TOKEN=…', 'and …', '… is it'])
+    })
+
+    it('hides half of a key Tade knows, where the rest of it is on no row', () => {
+      expect(clean([`$ ${KEY.slice(0, 20)}`], [KEY])).toEqual(['$ …'])
+      // What two paths share is everybody's.
+      expect(clean(['$ cd /home/me/projects/app'], ['/home/me/projects/agent.sock'])).toEqual(
+        clean(['$ cd /home/me/projects/app']),
+      )
+    })
+
+    it('hides a value under a name whose row ended in a space, and a key whose space did', () => {
+      expect(clean([`${'-'.repeat(50)} password:`, 'abcdEFGH1234']).at(1)).toBe('…')
+      const said = 'correct horse battery'
+      const rows = [`${'-'.repeat(27)} correct horse`, 'battery', '='.repeat(42)]
+      expect(clean(rows, [said])).toEqual([`${'-'.repeat(27)} …`, '…', rows[2]])
+    })
+  })
+})
+
 // A tool's answer is often one line of a whole bundle, and cleaning it on the
 // window's thread is the window frozen for as long. So what is held is how the
 // cost grows, and never a time: four times the text is about four times the
@@ -313,26 +373,39 @@ describe('what cleaning costs', () => {
     '-----BEGIN PRIVATE KEY ',
   ]
   /**
-   * What one run of it costs: the fastest of three, which is what a busy machine
-   * moves least, each long enough to be work and not the clock.
+   * What one run of it costs, over long enough to be work and not the clock, and
+   * short enough that a busy machine is seldom at something else meanwhile.
    */
   const took = (work: () => void): number => {
-    let best = Number.POSITIVE_INFINITY
-    for (let n = 0; n < 3; n += 1) {
-      const from = performance.now()
-      let times = 0
-      let spent = 0
-      while (spent < 3) {
-        work()
-        times += 1
-        spent = performance.now() - from
-      }
-      best = Math.min(best, spent / times)
+    const from = performance.now()
+    let times = 0
+    let spent = 0
+    while (spent < 0.3) {
+      work()
+      times += 1
+      spent = performance.now() - from
     }
-    return best
+    return spent / times
+  }
+  /**
+   * How much more one costs than the other: the fastest of forty of each, which is
+   * what a busy machine moves least, in turn so that what slows it slows both.
+   */
+  const times = (long: () => void, short: () => void): number => {
+    let [most, least] = [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY]
+    for (let n = 0; n < 40; n += 1) {
+      least = Math.min(least, took(short))
+      most = Math.min(most, took(long))
+    }
+    return most / least
   }
   const cleaners: [string, (text: string) => unknown][] = [
     ['withoutCredentials', (text) => withoutCredentials(text, [HELD_KEY])],
+    ['screenWithoutCredentials', (text) => screenWithoutCredentials(text, [HELD_KEY])],
+    [
+      'a row being written',
+      (text) => screenWithoutCredentials(text, [HELD_KEY], { widths: [80], open: 0 }),
+    ],
     ['cleanText', (text) => cleanText(text, [HELD_KEY])],
     ['cleanScreen', (text) => cleanScreen(text, [HELD_KEY])],
   ]
@@ -343,9 +416,13 @@ describe('what cleaning costs', () => {
         const line = (length: number) => `${unit.repeat(Math.ceil(length / unit.length))}x`
         // Four times the text, held to ten times the cost: a machine doing
         // something else has room, and a cost that grows with the square has none.
-        const short = took(() => clean(line(2_000)))
-        const long = took(() => clean(line(8_000)))
-        expect(long / short).toBeLessThan(10)
+        const [short, long] = [line(2_000), line(8_000)]
+        expect(
+          times(
+            () => clean(long),
+            () => clean(short),
+          ),
+        ).toBeLessThan(10)
       },
       120_000,
     )

@@ -143,7 +143,7 @@ const inputs = (): PanelInputs => ({
 })
 
 /** What a phone is sent of that window, and a way to make it look again. */
-function phone(known: () => readonly string[]) {
+function phone(known: () => readonly string[], drawn: string[] = []) {
   const sent: FarMessage[] = []
   let cleaned = 0
   let state: AppState = {
@@ -191,8 +191,9 @@ function phone(known: () => readonly string[]) {
     watch: () => {},
     screen: () => null,
     known,
-    scrub: (text) => {
+    scrub: (text, asDrawn) => {
       cleaned += 1
+      if (asDrawn) drawn.push(text)
       return withoutCredentials(text, known())
     },
     keys: () => ({ bindings: {} }),
@@ -227,6 +228,24 @@ describe('what a phone’s full view is sent, cleaned of keys', () => {
     expect(whole.heart.panes[0]?.approval?.id).toBe('ask-1')
     expect(frame.inputs?.text).toEqual([`KEY ${keyIn('Screen')}`])
     expect(text).toContain('what is madeupYours12345')
+  })
+
+  it('cleans a terminal’s rows as rows it wrapped, and no words or command as that', () => {
+    const drawn: string[] = []
+    phone(all, drawn)
+    const asked = drawn.join(' ')
+    expect(PLACES.filter((place) => asked.includes(keyIn(place)))).toEqual([
+      'Screen',
+      'Orchestrator',
+      'Terminal',
+      'Find',
+      'Split',
+      'SplitTerminal',
+      'SplitFind',
+      'HeldPane',
+      'HeldTerminal',
+      'ThereScreen',
+    ])
   })
 
   it('cleans what moved, and nothing again that did not', () => {

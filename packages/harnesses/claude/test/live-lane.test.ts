@@ -42,6 +42,7 @@ describe.runIf(claude)('Claude Code in a lane', () => {
   let adapter: ClaudeAdapter | null = null
 
   let scratch: string | null = null
+  let filed: string[] = []
 
   afterEach(async () => {
     await adapter?.shutdown()
@@ -49,6 +50,7 @@ describe.runIf(claude)('Claude Code in a lane', () => {
     await model?.close()
     if (scratch) rmSync(scratch, { recursive: true, force: true })
     scratch = null
+    for (const one of filed.splice(0)) rmSync(one, { recursive: true, force: true })
   })
 
   const lane = async (task: string, approvals: 'bypass' | 'policy', fake: FakeAnthropic) => {
@@ -228,11 +230,22 @@ describe.runIf(claude)('Claude Code in a lane', () => {
     expect(signals.find((s) => s.type === 'turn_done')).toMatchObject({ status: 'ok' })
 
     // Where this Claude Code put the session's temporary folder is where the
-    // adapter says: what goes when a task is removed (`scratch.ts`). Not `/tmp`
-    // while the suite runs: its `$TMPDIR` is a folder of its own.
-    const filed = join(realpathSync(tmpdir()), `claude-${process.getuid?.()}`, filedAs(cwd))
-    expect(readdirSync(filed)).toEqual([sessionIdFor('app/anyone')])
-    expect(await adapter?.scratch('app/anyone', cwd)).toBe(join(filed, sessionIdFor('app/anyone')))
-    rmSync(filed, { recursive: true, force: true })
+    // adapter says: what goes when a task is removed (`scratch.ts`). 2.1.334 keeps
+    // it under `$TMPDIR`, which is the suite's own here, and 2.1.326 in `/tmp`:
+    // whichever is installed, it is in one of them, and looked for in both.
+    filed = ['/tmp', tmpdir()]
+      .map((base) => join(realpathSync(base), `claude-${process.getuid?.()}`, filedAs(cwd)))
+      .filter((one) => existsSync(one))
+    expect(filed).toHaveLength(1)
+    const [under = ''] = filed
+    const own = join(under, sessionIdFor('app/anyone'))
+    expect(readdirSync(under)).toEqual([sessionIdFor('app/anyone')])
+    expect(await adapter?.scratch('app/anyone', cwd)).toBe(own)
+    // That folder and no other: not with another session's beside it, and for
+    // a task or a folder that has none there is none.
+    mkdirSync(join(under, sessionIdFor('app/else')))
+    expect(await adapter?.scratch('app/anyone', cwd)).toBe(own)
+    expect(await adapter?.scratch('app/nobody', cwd)).toBeNull()
+    expect(await adapter?.scratch('app/anyone', tmp('tade-claude-other-'))).toBeNull()
   }, 120_000)
 })

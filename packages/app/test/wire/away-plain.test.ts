@@ -15,6 +15,7 @@ import {
   type MachineOptions,
   machine,
   paired,
+  waitFor,
 } from './away-harness.ts'
 
 // The Desk's plain screens, each all the way through a real listener: what is
@@ -94,8 +95,12 @@ describe('settings from a page', () => {
     const got = await send(one, press, { value: 'be brief' })
     expect(got).toMatchObject({ status: 200, body: { did: true } })
     expect(configOf(one)).toContain('be brief')
-    const line = (await one.client.events({ types: ['config_changed'] })).at(-1)
-    expect(line?.detail.by).toMatch(/^device /)
+    // Written beside the answer and not before it, so it is waited for.
+    const line = (await waitFor(one.client, 'config_changed')).at(-1)
+    expect(line?.detail).toMatchObject({
+      path: 'agents.instructions',
+      by: expect.stringMatching(/^device /),
+    })
     expect((await settingIn(one, 'agents.instructions')).said).toBe('be brief')
   })
 

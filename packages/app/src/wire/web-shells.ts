@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { LaneId } from '@tade/core'
 import { LaneClosedError, LaneNotFoundError, type Piece } from '@tade/drivers-core'
 import {
+  type Drawn,
   type From,
   inTime,
   Moved,
@@ -15,6 +16,7 @@ import {
   type ShellLines,
   type ShellRow,
   type ShellWhy,
+  screenWithoutCredentials,
   type WebShellActing,
   type WebShells,
   withoutCredentials,
@@ -31,16 +33,21 @@ import { shellBeside, shellOf } from './shell-lane.ts'
 // it, a page at a time.
 //
 // **What leaves is the drawn rows with keys and credentials taken out**
-// (`withoutCredentials`), read with more rows round them than are sent, so a
-// key the edge would cut in two is seen whole.
+// (`screenWithoutCredentials`), read with more rows round them than are sent, so
+// a key the edge would cut in two is seen whole, and with what this terminal has
+// shown of keys before, so a piece of one is known where nothing beside it says so.
 //
 // A page is sent what changed since its revision: each line keeps the revision
 // it last changed at, so a page that lost the connection is caught up from any.
 
 /** Lines above the screen that are sent with it. */
 const ABOVE = 40
-/** Lines read round what is sent and never sent: a long private key is 60. */
+/** Lines read round what is sent and never sent: a long private key is 60, of 64 columns each. */
 const ROUND = 60
+const roundAt = (cols: number) => ROUND * Math.ceil(64 / cols)
+/** The most keys remembered of one terminal, and of how many terminals. */
+const FOUND = 64
+const TERMINALS = 100
 /** Lines after a page further back, which the page meets its own by. */
 export const OVERLAP = 4
 const READ_MS = 1_500
@@ -51,9 +58,6 @@ const AGAIN_MS = 1_000
 const IDLE_MS = 4_000
 
 const LATE = Symbol('late')
-const HIDDEN = '…'
-// biome-ignore lint/suspicious/noControlCharactersInRegex: the colours of a drawn row
-const COLOUR = /\x1b\[[0-9;:]*m/g
 
 export interface ShellDoors {
   client: Pick<
@@ -131,11 +135,19 @@ interface Size {
   rows: number
 }
 
+/** What cleaning a terminal's rows takes to be known of it: in memory, and nowhere else. */
+interface Seen {
+  widths: Set<number>
+  found: Set<string>
+}
+
 const same = (a: Size, b: Size) => a.cols === b.cols && a.rows === b.rows
 
 export class Shells implements WebShells, WebShellActing {
   private readonly doors: ShellDoors
   private readonly held = new Map<string, Held>()
+  /** Kept when the last page leaves: what it shows next is still the same terminal's. */
+  private readonly seen = new Map<string, Seen>()
 
   constructor(doors: ShellDoors) {
     this.doors = doors
@@ -189,10 +201,11 @@ export class Shells implements WebShells, WebShellActing {
     if (end <= 0) return { why: null, from: before, lines: [] }
     try {
       const to = end + OVERLAP
-      const piece = await this.read(id, SHELL_PAGE + OVERLAP + 2 * ROUND, to + ROUND)
+      const round = roundAt(this.cols(id))
+      const piece = await this.read(id, SHELL_PAGE + OVERLAP + 2 * round, to + round)
       if (piece === null) return none('unread')
       const first = Math.max(piece.from, end - SHELL_PAGE)
-      const rows = cleaned(piece.rows, this.doors.known())
+      const rows = this.clean(id, since, piece)
       const lines = rows.slice(first - piece.from, to - piece.from)
       return { why: null, from: first + dropped, lines }
     } catch (err) {
@@ -215,6 +228,8 @@ export class Shells implements WebShells, WebShellActing {
       const set = { cols: call.cols, rows: call.rows }
       const was = { cols: lane.spec.cols ?? 80, rows: lane.spec.rows ?? 24 }
       if (same(was, set)) return { did: false, rev: call.id, said: 'it is that size' }
+      // Both of them before it is: rows of either may be read while it changes.
+      this.seenOf(call.id, call.since).widths.add(was.cols).add(set.cols)
       await client.resize(on, set.cols, set.rows, { used: true })
       const held = this.holding(call.id, call.since)
       if (held !== null) {
@@ -350,6 +365,7 @@ export class Shells implements WebShells, WebShellActing {
 
   private over(held: Held): void {
     held.gone = true
+    this.seen.delete(`${held.id}@${held.since}`)
     this.tell(held)
   }
 
@@ -381,7 +397,7 @@ export class Shells implements WebShells, WebShellActing {
     let failed = false
     try {
       const rows = this.shell(held.id, held.since)?.spec.rows ?? 24
-      const piece = await this.read(held.id, rows + ABOVE + ROUND)
+      const piece = await this.read(held.id, rows + ABOVE + roundAt(this.cols(held.id)))
       if (piece === null) failed = true
       else this.took(held, piece)
     } catch (err) {
@@ -404,7 +420,7 @@ export class Shells implements WebShells, WebShellActing {
   private took(held: Held, piece: Piece): void {
     const { screen } = piece
     const lane = this.doors.client.lane(held.id)
-    const clean = cleaned(piece.rows, this.doors.known())
+    const clean = this.clean(held.id, held.since, piece)
     const real = Math.max(piece.from, screen.lines - screen.rows - ABOVE)
     const texts = clean.slice(real - piece.from)
     const was = held.look
@@ -446,6 +462,32 @@ export class Shells implements WebShells, WebShellActing {
       was.cursor.column !== look.cursor.column
     held.look = look
     if (moved) held.rev = next
+  }
+
+  private cols(id: string): number {
+    return this.doors.client.lane(id as LaneId)?.spec.cols ?? 80
+  }
+
+  private seenOf(id: string, since: number): Seen {
+    const key = `${id}@${since}`
+    const was = this.seen.get(key)
+    // The one read last is last, so what goes is what was read longest ago.
+    this.seen.delete(key)
+    const seen = was ?? { widths: new Set(), found: new Set() }
+    this.seen.set(key, seen)
+    for (const old of [...this.seen.keys()].slice(0, -TERMINALS)) this.seen.delete(old)
+    return seen
+  }
+
+  /** Its rows as they may be sent, read with what it has shown before. */
+  private clean(id: string, since: number, piece: Piece): string[] {
+    const seen = this.seenOf(id, since)
+    seen.widths.add(this.cols(id))
+    const { lines, cursor } = piece.screen
+    const open = lines - 1 - cursor.back - piece.from
+    const out = cleaned(piece.rows, this.doors.known(), { ...seen, widths: [...seen.widths], open })
+    seen.found = new Set(wholeOf(seen.found))
+    return out
   }
 
   /** A stretch of it, or null where the driver did not answer in time. */
@@ -512,72 +554,22 @@ function shifted(was: Looked, texts: readonly string[], top: number): number {
   return 0
 }
 
-/**
- * Rows with keys and credentials taken out, and as many of them as there were:
- * a key with a line end in it goes as one mark, so the rows between the ones
- * that still stand where they did are all hidden.
- */
-export function cleaned(rows: readonly string[], known: readonly string[]): string[] {
+/** Rows with keys and credentials taken out, and as many of them as there were. */
+export function cleaned(
+  rows: readonly string[],
+  known: readonly string[],
+  drawn?: Drawn,
+): string[] {
   if (rows.length === 0) return []
-  const out = withoutCredentials(rows.join('\n'), known).split('\n')
-  let same: string[] = out
-  if (out.length !== rows.length) {
-    let head = 0
-    while (head < out.length && out[head] === rows[head]) head += 1
-    let foot = 0
-    while (foot < out.length - head && out.at(-1 - foot) === rows.at(-1 - foot)) foot += 1
-    same = rows.map((row, n) => (n < head || n >= rows.length - foot ? row : HIDDEN))
-  }
-  return unwrapped(same, known)
+  return screenWithoutCredentials(rows.join('\n'), known, drawn).split('\n')
 }
 
-/** The least a terminal is wide, below which no row is read as one it wrapped. */
-const NARROW = 20
-
-/**
- * And what is shaped like a credential and runs over the end of a row, which a
- * phone's narrow terminal wraps all the time: the rows that fill it are read
- * as one with the next. A row that only happens to be full is read so too, and
- * then more is hidden than had to be, never less.
- */
-function unwrapped(rows: readonly string[], known: readonly string[]): string[] {
-  const plain = rows.map((row) => row.replace(COLOUR, ''))
-  const wide = Math.max(...plain.map((row) => row.length))
-  const out = [...rows]
-  for (let at = 0; wide >= NARROW && at < rows.length; at++) {
-    const from = at
-    while (at + 1 < rows.length && plain[at]?.length === wide) at += 1
-    if (at === from) continue
-    const part = plain.slice(from, at + 1)
-    const shown = shownOf(part.join(''), withoutCredentials(part.join(''), known))
-    if (shown === null) continue
-    let start = 0
-    for (const [n, row] of part.entries()) {
-      const mine = shown.slice(start, start + row.length)
-      start += row.length
-      // Only a row with something taken out of it is drawn again, without its colours.
-      if (mine.every(Boolean)) continue
-      out[from + n] = [...row]
-        .map((each, k) => (mine[k] ? each : mine[k - 1] || k === 0 ? HIDDEN : ''))
-        .join('')
-    }
+/** The newest keys, and none that is the start of another: one is found again at each key typed. */
+function wholeOf(found: ReadonlySet<string>): string[] {
+  const whole: string[] = []
+  for (const key of [...found].reverse()) {
+    if (whole.length === FOUND) break
+    if (!whole.some((one) => one.startsWith(key))) whole.push(key)
   }
-  return out
-}
-
-/** Which characters of a line its cleaned self still shows, or null where that is all of them. */
-function shownOf(line: string, clean: string): boolean[] | null {
-  if (line === clean) return null
-  const shown = new Array<boolean>(line.length).fill(false)
-  const parts = clean.split(HIDDEN)
-  let at = 0
-  for (const [n, part] of parts.entries()) {
-    const last = n === parts.length - 1
-    const found = last ? line.length - part.length : line.indexOf(part, at)
-    if (found < at) break
-    // What is shown is only ever what the cleaned line has.
-    shown.fill(true, found, found + part.length)
-    at = found + part.length
-  }
-  return shown
+  return whole.reverse()
 }

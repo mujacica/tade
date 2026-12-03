@@ -120,7 +120,7 @@ describe('tade task and run commands', () => {
     const forced = await tade('task', 'remove', 'app/refunds', '--force')
     expect(forced.code).toBe(0)
     expect(existsSync(worktree)).toBe(false)
-  }, 30_000)
+  })
 
   it('says who has it open rather than interleaving with them', async () => {
     // A window is open on this home. Only one thing may write to it.

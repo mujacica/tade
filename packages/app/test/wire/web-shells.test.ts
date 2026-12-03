@@ -358,6 +358,168 @@ describe('keys in rows', () => {
     expect(without.join('')).not.toMatch(/AAAA|BBBB/)
     expect(cleaned([], [])).toEqual([])
   })
+
+  const KEY = 'abcdEFGH1234abcdEFGH1234abcdEFGH1234abcd'
+  const ECHO = 'echo past""ed; echo'
+  const PRINTED = [`AWS_SECRET_ACCESS_KEY=${KEY.slice(0, 38)}`, 'cd']
+  // The rows a 60-column terminal had, read from it before anything was cleaned:
+  // a command pasted before the shell had drawn its prompt, which draws it again.
+  const RECORDED: [string, string[], string[]][] = [
+    [
+      'bash on macOS, its prompt on a row of its own',
+      [
+        `${ECHO} AWS_SECRET_ACCESS_KEY=${KEY.slice(0, 18)}`,
+        KEY.slice(18),
+        `Box:tmp someone$ ${ECHO} AWS_SECRET_ACCESS_KEY=a`,
+        KEY.slice(1),
+        'pasted',
+        ...PRINTED,
+        'Box:tmp someone$',
+      ],
+      [
+        `${ECHO} AWS_SECRET_ACCESS_KEY=…`,
+        '…',
+        `Box:tmp someone$ ${ECHO} AWS_SECRET_ACCESS_KEY=…`,
+        '…',
+        'pasted',
+        'AWS_SECRET_ACCESS_KEY=…',
+        '…',
+        'Box:tmp someone$',
+      ],
+    ],
+    [
+      'bash on macOS, its prompt at the end of the key, and the key over its name',
+      [
+        `${ECHO} AWS_SECRET_ACCESS_KEY=${KEY.slice(0, 18)}`,
+        `${KEY.slice(18)}Box:repo someone$ ${ECHO}`,
+        KEY,
+        'pasted',
+        ...PRINTED,
+        'Box:repo someone$',
+      ],
+      [
+        `${ECHO} AWS_SECRET_ACCESS_KEY=…`,
+        `… someone$ ${ECHO}`,
+        '…',
+        'pasted',
+        'AWS_SECRET_ACCESS_KEY=…',
+        '…',
+        // Its first word ran on from the key above, so under that key's end it is not told from it.
+        '… someone$',
+      ],
+    ],
+    [
+      'zsh on macOS, the name at the end of one row and its key on the next',
+      [
+        `${ECHO} AWS_SECRET_ACCESS_KEY=${KEY.slice(0, 18)}`,
+        KEY.slice(18),
+        `someone@Box /tmp % ${ECHO} AWS_SECRET_ACCESS_KEY`,
+        `=${KEY}`,
+        'pasted',
+        ...PRINTED,
+        'someone@Box /tmp %',
+      ],
+      [
+        `${ECHO} AWS_SECRET_ACCESS_KEY=…`,
+        '…',
+        `someone@Box /tmp % ${ECHO} AWS_SECRET_ACCESS_KEY`,
+        '=…',
+        'pasted',
+        'AWS_SECRET_ACCESS_KEY=…',
+        '…',
+        'someone@Box /tmp %',
+      ],
+    ],
+  ]
+  it.each(RECORDED)('show none of a key drawn twice: %s', (_, rows, out) => {
+    expect(cleaned(rows, [], { widths: [60] })).toEqual(out)
+    // Coloured, as a prompt and a row of it are, with every colour kept.
+    const red = rows.map((row) => `\x1b[31m${row}\x1b[0m`)
+    expect(cleaned(red, [], { widths: [60] })).toEqual(out.map((row) => `\x1b[31m${row}\x1b[0m`))
+    // And every stretch of it, as a page further back is read from where it is.
+    for (let to = 1; to <= rows.length; to += 1) {
+      expect(cleaned(rows.slice(0, to), [], { widths: [60] })).toEqual(out.slice(0, to))
+    }
+  })
+
+  const MADE = 'Zq9LmN4rT7wXy2KdVb8HgJ3sPf6c'
+  /** Every two characters of the key, which nothing else here has. */
+  const leaks = (rows: readonly string[]) =>
+    Array.from({ length: MADE.length - 1 }, (_, n) => MADE.slice(n, n + 2)).filter((two) =>
+      rows.join('\n').includes(two),
+    )
+  const wrapped = (line: string, cols: number) =>
+    Array.from({ length: Math.ceil(line.length / cols) }, (_, n) =>
+      line.slice(n * cols, (n + 1) * cols).trimEnd(),
+    )
+  const KINDS: [string, string][] = [
+    ['one after a name', `API_KEY=${MADE}`],
+    ['one after a name in a list', `"token": "${MADE}"`],
+    ['a header’s', `Authorization: Bearer ${MADE}`],
+    ['an issuer’s own', `sk-${MADE}`],
+    ['another issuer’s', `ghp_${MADE}`],
+    ['a Google key', `AIza${MADE}${MADE}`],
+    ['a password in an address', `https://me:${MADE}@host.example`],
+  ]
+  it.each(KINDS)('show none of a key at any width, typed or printed: %s', (_, said) => {
+    for (let cols = 20; cols <= 90; cols += 1) {
+      const line = `me@host dir $ echo ${said}`
+      // Typed: each character is a look at it, the cursor on its last row.
+      for (let n = 1; n <= line.length; n += 1) {
+        const rows = ['before', ...wrapped(line.slice(0, n), cols)]
+        const out = cleaned(rows, [], { widths: [cols], open: rows.length - 1 })
+        expect(leaks(out), `${cols} wide, ${line.slice(0, n)}`).toEqual([])
+        expect(out[0]).toBe('before')
+      }
+      // Printed, with rows after it, where how wide the terminal is is not known.
+      const rows = ['-'.repeat(cols), ...wrapped(said, cols), 'an ordinary line', 'me@host dir $']
+      const out = cleaned(rows, [])
+      expect(leaks(out), `${cols} wide`).toEqual([])
+      expect(out).toHaveLength(rows.length)
+      expect(out[0]).toBe(rows[0])
+      expect(out.at(-1)).toBe('me@host dir $')
+    }
+  })
+
+  it('show none but the first three characters of a known key as it is typed', () => {
+    const known = [`one2-${MADE}`]
+    for (let n = 4; n <= known[0]!.length; n += 1) {
+      const rows = wrapped(`$ echo ${known[0]!.slice(0, n)}`, 24)
+      expect(cleaned(rows, known, { widths: [24], open: rows.length - 1 }).join('')).toBe(
+        n > 17 ? '$ echo ……' : '$ echo …',
+      )
+    }
+  })
+
+  it('show no private key whose own first line is wrapped', () => {
+    const pem = [
+      '-----BEGIN OPENSSH PRIVATE KEY-----',
+      ...['Ab3+/Cd4Ab3+/Cd4Ab3+/Cd4Ab3+', 'Ef5='],
+      '-----END OPENSSH PRIVATE KEY-----',
+    ].flatMap((line) => wrapped(line, 24))
+    const out = cleaned(['$ cat key', ...pem, '$ ls'], [], { widths: [24] })
+    expect([out[0], out.at(-1)]).toEqual(['$ cat key', '$ ls'])
+    expect(out.slice(1, -1).join('')).toMatch(/^…+$/)
+  })
+
+  it('leave ordinary rows as they were, with a key on the screen too', () => {
+    const rows = [
+      `export API_KEY=${MADE}`,
+      'commit 3f9a1c2b7d8e6f5a4b3c2d1e0f9a8b7c6d5e4f3a',
+      ' packages/web/src/screen.ts        | 198 ++++++++++++++++',
+      'const token = readTokenFrom(env)',
+      'function readTokenFrom(where) {',
+      'GET https://localhost:3000/api/tokens?limit=20 200 12ms',
+      '✓ 1234 tests passed in 12.4s',
+      'me@host dir $ git status',
+    ]
+    expect(cleaned(rows, [], { widths: [60], open: rows.length - 1 })).toEqual([
+      'export API_KEY=…',
+      ...rows.slice(1, 3),
+      'const token = …',
+      ...rows.slice(4),
+    ])
+  })
 })
 
 // A terminal that keeps only so many lines, read without a real one behind it.
@@ -365,11 +527,14 @@ describe('a terminal read', () => {
   const ID = 'app/terminals/1'
   function made(keep = 100) {
     let written: string[] = []
+    // What the cursor is on the last row of.
+    let typing: string[] = ['']
     let dropped = 0
     let heard = () => {}
     let ended = () => {}
     let alive = true
     let broke: Error | 'late' | null = null
+    let cols = 40
     const troubles: string[] = []
     const rows = 10
     const client = {
@@ -379,7 +544,7 @@ describe('a terminal read', () => {
         alive,
         startedAt: 1,
         title: '',
-        spec: { args: ['-l'], cols: 40, rows },
+        spec: { args: ['-l'], cols, rows },
       }),
       lanes: () => [client.lane()],
       watch: async (_id: string, on: () => void, opts: { onExit: () => void }) => {
@@ -390,7 +555,7 @@ describe('a terminal read', () => {
       piece: async (_id: string, opts: { lines: number; before?: number }) => {
         if (broke === 'late') return new Promise<never>(() => {})
         if (broke !== null) throw broke
-        const all = [...written, '']
+        const all = [...written, ...typing]
         const to = Math.min(all.length, opts.before ?? all.length)
         const from = Math.max(0, to - opts.lines)
         return {
@@ -399,7 +564,7 @@ describe('a terminal read', () => {
           screen: {
             lines: all.length,
             rows,
-            cursor: { back: 0, column: 0 },
+            cursor: { back: 0, column: typing.at(-1)?.length ?? 0 },
             scrolling: 'window' as const,
             pointing: false,
           },
@@ -432,6 +597,16 @@ describe('a terminal read', () => {
         written = []
         heard()
       },
+      type(...rows: string[]) {
+        typing = rows
+        heard()
+      },
+      /** The rows drawn again at another width. */
+      resize(to: number, ...rows: string[]) {
+        cols = to
+        written = rows
+        heard()
+      },
       breaks: (how: Error | 'late' | null) => {
         broke = how
       },
@@ -461,6 +636,73 @@ describe('a terminal read', () => {
     expect(back.lines[0]).toBe('line 5')
     expect(back.lines.slice(-4)).toEqual(numbered(second.top, 4))
     expect(await one.shells.older(ID, 1, 5)).toEqual({ why: null, from: 5, lines: [] })
+    one.shells.stop()
+  })
+
+  const KEY = 'Zq9LmN4rT7wXy2KdVb8HgJ3sPf6c'
+  const pieces = Array.from({ length: KEY.length - 1 }, (_, n) => KEY.slice(n, n + 2))
+  const none = (of: ShellFrame | ShellLines) =>
+    // The lines alone: a record's made-up name may have two of its characters.
+    expect(pieces.filter((two) => JSON.stringify(of.lines).includes(two))).toEqual([])
+
+  /** All of it, once a page is sent this row; every page before then has none of the key either. */
+  async function whole(one: ReturnType<typeof made>, row: string): Promise<ShellFrame> {
+    const late = Date.now() + 8_000
+    for (;;) {
+      const frame = await one.next(null)
+      none(frame)
+      if (frame.lines.some((line) => line[1] === row)) return frame
+      if (Date.now() > late) throw new Error(`never: ${row} in ${JSON.stringify(frame.lines)}`)
+      await new Promise((done) => setTimeout(done, 5))
+    }
+  }
+
+  it('shows none of a key typed, drawn over its name, scrolled back to or at another width', async () => {
+    const one = made(300)
+    one.print(...numbered(0, 20))
+    let last = await one.next(null)
+    const line = `$ echo hello to everybody API_KEY=${KEY}`
+    for (let n = 1; n <= line.length; n += 3) {
+      const typed = line.slice(0, n)
+      one.type(...(n <= 40 ? [typed] : [typed.slice(0, 40), typed.slice(40)]))
+      last = await one.next(last)
+      none(last)
+    }
+    // Drawn again with the key over its name, and nothing on the screen that says what it is.
+    one.type('')
+    one.clear()
+    one.print(...numbered(0, 20), '$ echo hello to everybody', KEY, 'done')
+    last = await one.next(last)
+    none(last)
+    // The page that resumes, and one that has none of it.
+    last = await whole(one, 'done')
+    const done = last.lines.findIndex((line) => line[1] === 'done')
+    expect(last.lines[done - 1]?.[1]).toBe('…')
+    expect(last.lines[done - 2]?.[1]).toBe('$ echo hello to everybody')
+    one.print(...numbered(20, 120))
+    last = await whole(one, 'line 139')
+    const back = await one.shells.older(ID, 1, last.top)
+    none(back)
+    expect(back.lines[21]).toBe('…')
+    expect(back.lines[20]).toBe('$ echo hello to everybody')
+    // Narrower, its rows as they were: they end where the terminal was once.
+    const wide = `${'-'.repeat(12)} TOKEN=${'Q8'.repeat(2)}`
+    const other = 'Kx7VnQ2pRm5JtW9cYb4GdH6fLs3a'
+    const first = `${wide}${other}`.slice(0, 40)
+    one.resize(60, '='.repeat(60), first, `${wide}${other}`.slice(40), '$')
+    last = await whole(one, '$')
+    const rest = other.slice(first.length - wide.length)
+    expect(rest.length).toBeGreaterThan(8)
+    expect(JSON.stringify(last)).not.toContain(rest)
+    expect(last.lines.map((line) => line[1]).slice(-3)).toEqual(['…', '$', ''])
+    one.shells.stop()
+  })
+
+  it('shows none of a key to a page further back that meets the row being written', async () => {
+    const one = made(300)
+    one.print(...numbered(0, 20))
+    one.type('$ export TOKEN=Zq9L')
+    none(await one.shells.older(ID, 1, 20))
     one.shells.stop()
   })
 

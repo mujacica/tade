@@ -1155,6 +1155,17 @@ describe('ClaudeAdapter', () => {
       tool_input: { questions: [{ question: 'Which?', options: [{ label: 'A' }] }] },
     }
 
+    /**
+     * A turn ends, and a form is up before what waited is said: 300 ms later. So
+     * both are asked as a hook asks them, with no process to start in between,
+     * which alone takes longer than that on a busy machine.
+     */
+    const formAfterTurn = async ({ runDir, spec }: Awaited<ReturnType<typeof working>>) => {
+      const socket = runSocket(runDir, spec.run)
+      await askAt(socket, { kind: 'hook', event: { hook_event_name: 'Stop' } }).reply
+      await askAt(socket, { kind: 'hook', event: form }).reply
+    }
+
     it.each([['paste'], ['\r']])(
       'never says again what may have been typed: %j failed',
       async (on) => {
@@ -1176,12 +1187,11 @@ describe('ClaudeAdapter', () => {
     )
 
     it('keeps a new name and what is queued while a form is up, and says each once', async () => {
-      const { adapter, hook, spec, typed, signals } = await working()
+      const at = await working()
+      const { adapter, hook, spec, typed, signals } = at
       await adapter.queue(spec.run, 'first')
       await adapter.name(spec.run, 'Refund retries')
-      await hook({ hook_event_name: 'Stop' })
-      // Up before what waited was said.
-      await hook(form)
+      await formAfterTurn(at)
       await until(() => unsent(signals).length > 0)
       await adapter.queue(spec.run, 'second')
       expect(typed).toEqual([])
@@ -1201,10 +1211,10 @@ describe('ClaudeAdapter', () => {
     })
 
     it('gives up what waits when it is let go of, in order, and types none of it after', async () => {
-      const { adapter, hook, spec, typed, signals } = await working()
+      const at = await working()
+      const { adapter, hook, spec, typed, signals } = at
       await adapter.queue(spec.run, 'first')
-      await hook({ hook_event_name: 'Stop' })
-      await hook(form)
+      await formAfterTurn(at)
       await until(() => unsent(signals).length > 0)
       await adapter.queue(spec.run, 'second')
       const given = adapter.takeUnsent(spec.run)
