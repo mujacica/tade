@@ -1,8 +1,9 @@
+import { createHook } from 'node:async_hooks'
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { located, runProgram } from '../src/run.ts'
+import { located, runProgram, turnToStart } from '../src/run.ts'
 
 // The one way Tade runs a program it waits for.
 //
@@ -128,5 +129,52 @@ describe('running a program', () => {
     )
     expect(exact).toMatchObject({ code: 137, timedOut: false })
     expect(exact.stdout).toBe('0'.repeat(1_000))
+  })
+
+  it('starts no more than one program in a pass of the event loop, however it is started', async () => {
+    // Every start, counted as Node makes it; a pass ends at its `setImmediate`.
+    let inTurn = 0
+    let most = 0
+    let begun = 0
+    const starts = createHook({
+      init: (_id, type) => {
+        if (type !== 'PROCESSWRAP') return
+        begun++
+        inTurn++
+        most = Math.max(most, inTurn)
+      },
+    }).enable()
+    let going = true
+    const turns = () => {
+      inTurn = 0
+      if (going) setImmediate(turns)
+    }
+    turns()
+    const ended: number[] = []
+    const asked: number[] = []
+    try {
+      await Promise.all([
+        ...Array.from({ length: 12 }, (_, n) =>
+          runProgram('sh', ['-c', `echo ${n}`]).then((ran) => ended.push(Number(ran.stdout))),
+        ),
+        ...[0, 1, 2].map((n) => turnToStart().then(() => asked.push(n))),
+      ])
+    } finally {
+      going = false
+      starts.disable()
+    }
+    expect(begun).toBe(12)
+    expect(most).toBe(1)
+    expect(asked).toEqual([0, 1, 2])
+    expect([...ended].sort((a, b) => a - b)).toEqual(Array.from({ length: 12 }, (_, n) => n))
+  })
+
+  it('goes on to the next where one asked for in the same turn cannot be started', async () => {
+    const [bad, good] = await Promise.all([
+      runProgram('/bin/sh', ['a\0b']),
+      runProgram('sh', ['-c', 'echo here']),
+    ])
+    expect(bad.code).toBe(126)
+    expect(good.stdout).toBe('here\n')
   })
 })

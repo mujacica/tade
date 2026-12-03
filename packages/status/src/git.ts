@@ -1,5 +1,6 @@
 import { stat } from 'node:fs/promises'
 import { type GitSnapshot, located } from '@tade/core'
+import { turnToStart } from '@tade/core/run'
 import { ForgeError, repoOf } from '@tade/forges-core'
 import { execa } from 'execa'
 import { type ForgeChoice, forgeExec, forgeFor } from './forges.ts'
@@ -95,7 +96,9 @@ async function run(
   // for the program in front of it: Terminal.app retitles the window after
   // whatever is, and the window runs git every couple of seconds. From its
   // absolute path, or the child sits in Tade's group while PATH is searched
-  // (`located`, in core's `run.ts`).
+  // (`located`, in core's `run.ts`). One program to a pass of the event loop,
+  // with every other Tade starts: these come by the dozen.
+  await turnToStart()
   const r = await execa(located('git'), ['-C', dir, ...args], {
     reject: false,
     env: { ...GIT_ENV, ...env },

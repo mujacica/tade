@@ -28,6 +28,7 @@ import {
   type HistoryPage,
   type LaunchSpec,
   type ModelFound,
+  noHarnessSpend,
   type PermissionDecision,
   PermissionNotPendingError,
   type PlanLimits,
@@ -97,8 +98,8 @@ import {
   defaultConfigDir,
   historyOn,
   interruptedIn,
+  SpendRead,
   sessionIdFor,
-  spentIn,
   spentOn,
   transcriptFor,
   turnIn,
@@ -298,6 +299,8 @@ interface Run {
   transcript: string | null
   /** What the transcript had spent when we last said, so each turn sends only the difference. */
   spent: HarnessSpend
+  /** The transcript as it was last counted, so a turn's end reads only what the turn added. */
+  spending: SpendRead | null
   /** What the session said it had cost when we last said. Its process's own running total. */
   cost: number
   model: string | null
@@ -834,14 +837,18 @@ export class ClaudeAdapter implements WorkerAdapter {
         )
       }
       const transcript = await transcriptFor(spec.task, this.opts.configDir)
-      const text = transcript
-        ? await readFile(transcript, 'utf8').catch((err: unknown) => {
-            this.opts.onWarning(
-              `could not read ${transcript}, so a Claude Code agent's spend is counted from nothing and, taken back, it is taken to be between turns: ${(err as Error).message}`,
-            )
-            return ''
-          })
-        : ''
+      const spending = transcript ? new SpendRead(transcript) : null
+      let spent = noHarnessSpend()
+      let text = ''
+      try {
+        if (spending) spent = await spending.look()
+        // Whole only for one taken back, which is asked whether it is in a turn.
+        if (transcript && spec.alreadyRunning) text = await readFile(transcript, 'utf8')
+      } catch (err) {
+        this.opts.onWarning(
+          `could not read ${transcript}, so a Claude Code agent's spend is counted from nothing and, taken back, it is taken to be between turns: ${(err as Error).message}`,
+        )
+      }
       const run: Run = {
         handle: {
           run: spec.run,
@@ -869,7 +876,8 @@ export class ClaudeAdapter implements WorkerAdapter {
         transcript,
         // A conversation it comes back to arrives with its history, which was
         // reported by whoever was watching then: counted from here, not from zero.
-        spent: spentIn(text),
+        spent,
+        spending,
         cost: 0,
         model: spec.model ? modelName(spec.model) : null,
         context: null,
@@ -976,6 +984,7 @@ export class ClaudeAdapter implements WorkerAdapter {
       titled: Boolean(spec.called),
       transcript: going,
       spent: await spentOn(spec.task, this.opts.configDir),
+      spending: null,
       cost: 0,
       model: spec.model ? modelName(spec.model) : null,
       context: null,
@@ -1695,7 +1704,8 @@ export class ClaudeAdapter implements WorkerAdapter {
   /** What the turn spent, in tokens, from the transcript: the ledger, read as the turn ends. */
   private async sayUsage(entry: Run): Promise<void> {
     if (!entry.transcript) return
-    const now = spentIn(await readFile(entry.transcript, 'utf8').catch(() => ''))
+    if (entry.spending?.path !== entry.transcript) entry.spending = new SpendRead(entry.transcript)
+    const now = await entry.spending.look().catch(() => noHarnessSpend())
     const was = entry.spent
     const tokens = now.tokens - was.tokens
     if (tokens <= 0) return

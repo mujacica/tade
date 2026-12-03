@@ -1,5 +1,6 @@
 import type { TadeEvent } from './events.ts'
 import type { FleetMachine } from './fleet-waits.ts'
+import { foldOf } from './lines-index.ts'
 import { type BringTrouble, mergeSlugStem } from './sync.ts'
 
 // Which merges of a parted branch have been proposed, on any of the person's
@@ -24,6 +25,10 @@ import { type BringTrouble, mergeSlugStem } from './sync.ts'
 // **What a machine's journal does not say is never taken for "nothing is
 // open".** A merge that moved to a machine whose journal here does not show
 // it taken yet is still open. Pure: lines in, answers out, no clock.
+//
+// **Each journal is gone through once**, and after that only what it grew by
+// (`read`): a hub keeps 90,000 lines of a busy laptop, and going through them
+// again for every look at a parted branch held the window's thread for 0.1 s.
 
 /** The kinds of line a proposed merge is read out of. */
 export const MERGE_READS = [
@@ -69,6 +74,35 @@ export interface MergesOf {
   stems: readonly string[]
 }
 
+/** Where each task of one journal ended, left or arrived, in the journal's order. */
+type Went = Map<string, TadeEvent[]>
+
+/** The lines of one journal a merge is read out of, in its order. */
+interface Read {
+  /** Where one may have been proposed or made. */
+  proposing: TadeEvent[]
+  went: Went
+}
+
+const read = foldOf<Read>(
+  () => ({ proposing: [], went: new Map() }),
+  (state, line) => {
+    if (line.type === 'project_sync_held' || line.type === 'task_created') {
+      state.proposing.push(line)
+    } else if (
+      line.type === 'task_done' ||
+      line.type === 'task_removed' ||
+      line.type === 'task_moved' ||
+      line.type === 'task_taken'
+    ) {
+      if (line.task === null) return
+      const lines = state.went.get(line.task)
+      if (lines) lines.push(line)
+      else state.went.set(line.task, [line])
+    }
+  },
+)
+
 /** Every merge proposed of one branch, on this machine and the others, oldest first on each. */
 export function mergesKnown(
   own: readonly TadeEvent[],
@@ -79,19 +113,20 @@ export function mergesKnown(
     { machine: null as string | null, lines: own },
     ...machines.map((one) => ({ machine: one.called ?? one.name, lines: one.lines })),
   ]
-  const all = journals.map((one) => one.lines)
-  return journals.flatMap(({ machine, lines }) => proposedIn(machine, lines, of, all))
+  const reads = journals.map(({ machine, lines }) => ({ machine, read: read(lines) }))
+  const all = reads.map((one) => one.read.went)
+  return reads.flatMap((one) => proposedIn(one.machine, one.read, of, all))
 }
 
 function proposedIn(
   machine: string | null,
-  lines: readonly TadeEvent[],
+  { proposing, went }: Read,
   of: MergesOf,
-  all: readonly (readonly TadeEvent[])[],
+  all: readonly Went[],
 ): MergeKnown[] {
   const found = new Map<string, MergeKnown>()
   const prefixes = of.stems.map((stem) => `${of.project}/${stem}-`)
-  for (const line of lines) {
+  for (const line of proposing) {
     if (line.type === 'project_sync_held') {
       const detail = line.detail as Record<string, unknown>
       const { proposal } = detail
@@ -128,7 +163,7 @@ function proposedIn(
       })
     }
   }
-  for (const one of found.values()) one.state = stateOf(one.task, lines, all, 0)
+  for (const one of found.values()) one.state = stateOf(one.task, went, all, 0)
   return [...found.values()]
 }
 
@@ -146,14 +181,13 @@ const HOPS_MOST = 16
 /** What became of a task, its moves followed into whichever journal shows it taken. */
 function stateOf(
   task: string,
-  lines: readonly TadeEvent[],
-  all: readonly (readonly TadeEvent[])[],
+  went: Went,
+  all: readonly Went[],
   hops: number,
 ): MergeKnown['state'] {
   let state: MergeKnown['state'] = 'open'
   let as: string | null = null
-  for (const line of lines) {
-    if (line.task !== task) continue
+  for (const line of went.get(task) ?? []) {
     if (line.type === 'task_done') state = 'finished'
     else if (line.type === 'task_removed' && state === 'open') state = 'removed'
     else if (line.type === 'task_moved') as = text(line.detail.as)
@@ -161,9 +195,9 @@ function stateOf(
   if (state === 'finished' || as === null || hops >= HOPS_MOST) return state
   const took = as
   for (const there of all) {
-    const taken = there.some(
-      (line) => line.type === 'task_taken' && line.task === took && line.detail.was === task,
-    )
+    const taken = there
+      .get(took)
+      ?.some((line) => line.type === 'task_taken' && line.detail.was === task)
     if (taken) return stateOf(took, there, all, hops + 1)
   }
   // Moved, and no journal here shows where it got to: open as far as anybody here knows.

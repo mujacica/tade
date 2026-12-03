@@ -1,4 +1,11 @@
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import {
+  appendFileSync,
+  copyFileSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
@@ -7,6 +14,7 @@ import { ClaudeAdapter } from '../src/adapter.ts'
 import {
   historyLine,
   interruptedIn,
+  SpendRead,
   sessionIdFor,
   spentIn,
   spentOn,
@@ -78,6 +86,60 @@ describe('what a transcript spent', () => {
 
   it('is nothing for a task with no transcript', async () => {
     expect((await spentOn('app/none', tmp('tade-claude-cfg-'))).tokens).toBe(0)
+  })
+})
+
+describe('what a transcript spent, as it grows', () => {
+  const file = () => join(tmp('tade-claude-spend-'), 'one.jsonl')
+  const one = { input_tokens: 5, output_tokens: 2 }
+
+  it('is what counting it whole says, at every look', async () => {
+    const path = file()
+    const reading = new SpendRead(path)
+    // Not there yet, and then written a piece at a time: whole lines, parts of
+    // one, a reply said twice across two looks, and a last line with no newline.
+    expect(await reading.look()).toEqual(spentIn(''))
+    const whole = [reply('m1', one), reply('m1', one), reply('m2', one, 'other'), reply('m3', one)]
+    const pieces = [
+      `${whole[0]}\n`,
+      `${whole[1]}\n${whole[2]?.slice(0, 20)}`,
+      `${whole[2]?.slice(20)}\n`,
+      'not json\n\n',
+      `${whole[3]}`,
+      `\n${JSON.stringify({ type: 'user', message: { content: 'hé' } })}\n`,
+    ]
+    for (const piece of pieces) {
+      appendFileSync(path, piece)
+      expect(await reading.look()).toEqual(spentIn(readFileSync(path, 'utf8')))
+    }
+    expect(await reading.look()).toMatchObject({ tokens: 21, messages: 3 })
+  })
+
+  it('begins again where the file was written again or taken away', async () => {
+    const path = file()
+    const reading = new SpendRead(path)
+    writeFileSync(path, `${reply('m1', one)}\n${reply('m2', one)}\n`)
+    expect((await reading.look()).messages).toBe(2)
+    // Longer than it was, and another file.
+    writeFileSync(path, `${['a', 'b', 'c'].map((id) => reply(id, one)).join('\n')}\n`)
+    expect((await reading.look()).messages).toBe(3)
+    rmSync(path)
+    expect(await reading.look()).toMatchObject({ tokens: 0, messages: 0 })
+    writeFileSync(path, `${reply('m1', one)}\n`)
+    expect((await reading.look()).messages).toBe(1)
+  })
+
+  it('throws where it cannot be read, and counts each reply once after', async () => {
+    const path = file()
+    mkdirSync(path)
+    const reading = new SpendRead(path)
+    await expect(reading.look()).rejects.toThrow()
+    rmSync(path, { recursive: true })
+    writeFileSync(path, `${reply('m1', one)}\n`)
+    expect(await Promise.all([reading.look(), reading.look()])).toMatchObject([
+      { messages: 1 },
+      { messages: 1 },
+    ])
   })
 })
 

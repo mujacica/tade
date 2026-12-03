@@ -368,20 +368,30 @@ export class TmuxDriver implements WorkspaceDriver {
 
   async screen(id: LaneId): Promise<LaneScreen> {
     const lane = this.live(id)
-    // Two asks, because tmux answers them apart: how much there is to read,
-    // and what the pane is like — where the cursor is on the screen at the
-    // bottom of it, and what its program has done to its mouse. The cursor is
-    // reported against the last line a capture would end on, so it has to be
+    // Two questions in one process, as `capture` asks its two: how much there is
+    // to read, and what the pane is like — where the cursor is on the screen at
+    // the bottom of it, and what its program has done to its mouse. The cursor
+    // is reported against the last line a capture would end on, so it has to be
     // counted against the same trimming capture does.
-    const [text, where] = await Promise.all([
-      this.tmux(['capture-pane', '-p', '-t', lane.window, '-S', `-${this.opts.scrollback}`]),
-      this.tmux(['display-message', '-p', '-t', lane.window, PANE_FORMAT]),
+    const out = await this.tmux([
+      'display-message',
+      '-p',
+      '-t',
+      lane.window,
+      PANE_FORMAT,
+      ';',
+      'capture-pane',
+      '-p',
+      '-t',
+      lane.window,
+      '-S',
+      `-${this.opts.scrollback}`,
     ])
-    const all = text.split('\n')
+    const all = out.split('\n')
+    const pane = readPane(all.shift() ?? '')
     // tmux ends its output with a newline; that is not a row of anything.
     if (all.at(-1) === '') all.pop()
     const captured = all.length
-    const pane = readPane(where)
     return screenOf(pane, drawn(all, pane.own).length, captured, lane.handle.rows)
   }
 

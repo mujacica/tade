@@ -153,8 +153,23 @@ const MONTH_NAMES = [
   'Dec',
 ]
 
-/** The machine's own time zone. */
+/** The zone last asked for, and what `TZ` was then. */
+let zone: { tz: string | undefined; name: string } | null = null
+
+/**
+ * The machine's own time zone. Asking costs 0.12 ms, and a frame asks once for
+ * each schedule it draws: 13 ms of one on a hub. So it is kept until `TZ` says
+ * another, which is the only change a running Node notices. A page keeps
+ * nothing: a browser notices a machine that moved.
+ */
 export function localZone(): string {
+  if (typeof process === 'undefined') return zoneNow()
+  const tz = process.env.TZ
+  if (zone === null || zone.tz !== tz) zone = { tz, name: zoneNow() }
+  return zone.name
+}
+
+function zoneNow(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
 }
 
