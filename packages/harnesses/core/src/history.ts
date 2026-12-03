@@ -161,23 +161,25 @@ export async function historyIn(
     const lines: { at: number; line: HistoryLine }[] = []
     let count = 0
     let end = before
-    // The start of a line the chunk after it began in the middle of.
-    let rest = Buffer.alloc(0)
+    // The end of a line that starts further back, in the pieces it was read in.
+    // Searched once and joined once: a line is many megabytes long, and joining
+    // it again for every chunk of it cost nine times what reading it does.
+    let rest: Buffer[] = []
     let start = 0
     while (end > 0) {
       const from = Math.max(0, end - CHUNK)
       const chunk = Buffer.alloc(end - from)
       await handle.read(chunk, 0, chunk.length, from)
-      const bytes = Buffer.concat([chunk, rest])
-      // Every line that is whole, newest first. The first in the buffer is
+      // Every line that is whole, newest first. The first in the chunk is
       // whole only at the start of the file; otherwise it waits for the next
       // chunk back. (`lastIndexOf` reads a negative offset from the end, so
-      // the start of the buffer is said rather than searched from.)
-      let cut = bytes.length
+      // the start of the chunk is said rather than searched from.)
+      let cut = chunk.length
       while (cut > 0) {
-        const at = bytes.lastIndexOf(0x0a, cut - 1)
+        const at = chunk.lastIndexOf(0x0a, cut - 1)
         if (at < 0 && from > 0) break
-        const text = bytes.subarray(at + 1, cut).toString('utf8')
+        const text = Buffer.concat([chunk.subarray(at + 1, cut), ...rest]).toString('utf8')
+        rest = []
         const offset = from + at + 1
         cut = Math.max(0, at)
         const whole = text.trim() ? safely(read, text) : null
@@ -192,7 +194,7 @@ export async function historyIn(
         }
       }
       if (end === 0) break
-      rest = bytes.subarray(0, cut)
+      if (cut > 0) rest.unshift(chunk.subarray(0, cut))
       end = from
     }
     const items = paired(lines.reverse().map((one) => one.line))

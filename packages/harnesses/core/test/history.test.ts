@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { answerIn } from '../src/answer.ts'
 import {
@@ -116,6 +116,50 @@ describe('a conversation read back from its end', () => {
     const page = await historyIn(file(record(2)), { limit: 50 }, read)
     expect(sentIn(page.items)).toEqual(['ask 0', 'ask 1'])
     expect(page.earlier).toBeNull()
+  })
+
+  it('reads a line of many chunks whole, joining it once', async () => {
+    // Cut anywhere, letters of two bytes included: what is read back is what was written.
+    const long = '“é” '.repeat(700_000)
+    const lines: Raw[] = [
+      { sent: 'first', at: 1 },
+      { reply: long, at: 2 },
+      { sent: 'last', at: 3 },
+    ]
+    const text = `${lines.map((line) => JSON.stringify(line)).join('\n')}\n`
+    const file = join(tmp('tade-history-'), 'record.jsonl')
+    writeFileSync(file, text)
+    const joined = vi.spyOn(Buffer, 'concat')
+    try {
+      const page = await historyIn(file, { limit: 10 }, read)
+      expect(page.items.map((item) => 'text' in item && item.text === long)).toEqual([
+        false,
+        true,
+        false,
+      ])
+      const bytes = joined.mock.results.reduce((sum, one) => sum + (one.value as Buffer).length, 0)
+      expect(bytes).toBeLessThanOrEqual(Buffer.byteLength(text))
+    } finally {
+      joined.mockRestore()
+    }
+  })
+
+  it('loses nothing where a line ends on either side of a chunk’s edge', async () => {
+    const chunk = 256 * 1024
+    const file = join(tmp('tade-history-'), 'record.jsonl')
+    const last = `${JSON.stringify({ sent: 'last', at: 3 })}\n`
+    for (const over of [-2, -1, 0, 1, 2]) {
+      // The chunk read first starts this far from where the long line does.
+      const bare = JSON.stringify({ reply: '', at: 2 }).length + 1
+      const pad = 'x'.repeat(chunk - last.length - bare + over)
+      const text = `${JSON.stringify({ sent: 'first', at: 1 })}\n${JSON.stringify({ reply: pad, at: 2 })}\n${last}`
+      writeFileSync(file, text)
+      const page = await historyIn(file, { limit: 10 }, read)
+      expect(
+        page.items.map((item) => ('text' in item ? item.text.length : -1)),
+        String(over),
+      ).toEqual([5, pad.length, 4])
+    }
   })
 
   it('leaves out a last line still being written, and lines its reader does not know', async () => {
