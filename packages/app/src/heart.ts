@@ -707,7 +707,10 @@ export class Heart {
       orchestrator: this.orchestrator,
       owned: (machine) => this.conversation.notJoined(machine),
     })
-    this.fleetTalk = new FleetTalk(this.wire, { sources: () => this.talkThere() })
+    this.fleetTalk = new FleetTalk(this.wire, {
+      sources: () => this.talkThere(),
+      moved: () => this.away.talkMoved(),
+    })
     this.acts = new MachineActs(this.wire, {
       say: (said) => {
         this.put(notice(this.current, said, this.now()))

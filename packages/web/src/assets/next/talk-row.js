@@ -96,7 +96,11 @@ function youOf() {
 function youIn(node, item, view) {
   const { line } = item
   const [from, files] = node.children
-  const said = fromSaid(line, view.device)
+  // Kept, and not answered yet: Tade is on something else, or the machine that
+  // answers cannot be reached.
+  const said = [fromSaid(line, view.device), line.waits === true ? 'Waiting' : '']
+    .filter((words) => words !== '')
+    .join(' · ')
   from.hidden = said === ''
   textIn(from, said)
   filesIn(

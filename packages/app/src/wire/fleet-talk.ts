@@ -41,6 +41,8 @@ export interface TalkThere {
 export interface FleetTalkDeps {
   /** Every machine whose turns are this conversation's, as of now. Cheap: read on every beat. */
   sources(): readonly TalkThere[]
+  /** What is drawn moved: a page open here is sent it now rather than on its beat. */
+  moved?(): void
 }
 
 export class FleetTalk {
@@ -84,6 +86,7 @@ export class FleetTalk {
     for (const name of [...this.folded.keys()]) if (!seen.has(name)) this.folded.delete(name)
     if (transcript === before) return
     this.wire.put({ ...this.wire.state, transcript })
+    this.deps.moved?.()
     this.wire.draw()
   }
 }

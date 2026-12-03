@@ -93,6 +93,16 @@ describe('a line of the conversation', () => {
     }
   })
 
+  it('that you said says it waits, and nothing of it once it is answered', () => {
+    const by = (over: object) =>
+      one([said('asked', 1, 'Later', { from: 'device dev_7f3a9c21', ...over })]).node.querySelector(
+        '.by-line',
+      )
+    expect(by({ waits: true })?.textContent).toBe('Waiting')
+    expect(by({ waits: true, there: 'vps' })?.textContent).toBe('On vps · Waiting')
+    expect(by({})?.hidden).toBe(true)
+  })
+
   it('that you said says its pictures and files, and one that is gone says so', () => {
     const { node } = one([
       said('asked', 1, 'Look', {

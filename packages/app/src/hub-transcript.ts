@@ -42,7 +42,16 @@ export function withHub(
     oldest = Math.min(oldest, line.at)
     if (!FOLDED.has(line.kind)) continue
     const made = thereEntry(line, line.at, machine, own)
-    now.set(line.id, made.kind === 'you' && line.key ? { ...made, key: line.key } : made)
+    now.set(
+      line.id,
+      made.kind === 'you'
+        ? {
+            ...made,
+            ...(line.key ? { key: line.key } : {}),
+            ...(line.waits ? { waits: true as const } : {}),
+          }
+        : made,
+    )
     if (line.kind === 'asked' && line.key) keyed.set(line.key, line.id)
   }
   let moved = false

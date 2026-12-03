@@ -287,6 +287,21 @@ export function skewOf(held: Held): number | null {
   return held.heardAt - at
 }
 
+/** A difference smaller than this is how long a frame was on its way, not a clock that moved. */
+const CLOCK_MOVED_MS = 2_000
+
+/**
+ * The one difference between two clocks that is kept, and changed only when a
+ * clock really moved. Every projection is measured with its own time on the
+ * way in it, and every moment there is drawn by it: taken as measured, each
+ * line of another machine's conversation had a new moment, and so a new id on
+ * a page here, with every projection.
+ */
+export function steadySkew(kept: number | null, measured: number | null): number {
+  if (kept === null || measured === null) return measured ?? kept ?? 0
+  return Math.abs(measured - kept) < CLOCK_MOVED_MS ? kept : measured
+}
+
 /** One remote, as what its link holds says it is now. `skew` is `skewOf`'s answer, or 0. */
 export function machineOf(held: Held, skew: number): Machine {
   const link = held.link

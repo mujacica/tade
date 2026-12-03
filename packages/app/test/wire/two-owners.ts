@@ -15,7 +15,7 @@ import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { ORCHESTRATOR_RUN, Orchestrator } from '../../../orchestrator/src/orchestrator.ts'
 import { ToolHost } from '../../../orchestrator/src/tool-host.ts'
 import { FakeAdapter } from '../../../workbench/test/workers-harness.ts'
-import type { App } from '../../src/app.ts'
+import type { App, AppOptions } from '../../src/app.ts'
 import type { Heart } from '../../src/heart.ts'
 import { thinkerOffers } from '../../src/panels/menu/state.ts'
 import type { Entry } from '../../src/transcript.ts'
@@ -315,13 +315,17 @@ export class Pair {
   readonly own: Brain
   private readonly closing: (() => Promise<unknown>)[]
   cable!: Cable
-  private port = 0
+  port = 0
   private session!: Awaited<ReturnType<typeof mintOwner>>
   macApp: App | null = null
   vpsApp: App | null = null
   /** How often the mac started an orchestrator of its own. */
   ownStarts = 0
   private macConfig: Record<string, unknown> = {}
+  /** The door of the mac's own away view, where a test opens its page. */
+  macPort: number | null = null
+  /** What the mac's window is started with besides. */
+  macMore: Partial<AppOptions> = {}
 
   constructor(mac: Wired, vps: Wired, closing: (() => Promise<unknown>)[]) {
     this.mac = mac
@@ -429,10 +433,14 @@ export class Pair {
         },
       },
       machine: { name: 'mac', ...(on ? { orchestrator: 'hub' } : {}), ...more },
+      ...(this.macPort === null
+        ? {}
+        : { surfaces: { web: { enabled: true, port: this.macPort, orchestrator: true } } }),
     }
     this.mac.newTerminal()
     const app = await this.mac.start({
       ...SELDOM,
+      ...this.macMore,
       config: ConfigSchema.parse(this.macConfig),
       remoteLinks: { ssh: (options) => makeScriptedLink({ ...options, remotes: table }) },
       restartThinker: () => this.macThinks(true),

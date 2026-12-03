@@ -10,6 +10,7 @@ import {
   type Machines,
   machineOf,
   skewOf,
+  steadySkew,
 } from '../src/machines.ts'
 import { focusTask, initialState, selectProject, withProjects, withTasks } from '../src/model.ts'
 import { menuPanel } from '../src/panels/menu/state.ts'
@@ -267,6 +268,15 @@ describe('ages, from the remote’s own moments', () => {
     const machine = machineOf(one, skew ?? 0)
     const agent = machine.projects[0]?.agents[0]
     expect(agent && ageThere(agent, machine, NOW)).toBe(4 * 60_000)
+  })
+
+  it('keeps one difference between two clocks until one of them really moved', () => {
+    expect(steadySkew(null, 40)).toBe(40)
+    expect(steadySkew(40, 1_900)).toBe(40)
+    expect(steadySkew(40, -1_900)).toBe(40)
+    expect(steadySkew(40, 3_600_000)).toBe(3_600_000)
+    expect(steadySkew(40, null)).toBe(40)
+    expect(steadySkew(null, null)).toBe(0)
   })
 
   it('stops counting while the link is down, and keeps every row as it last was', () => {

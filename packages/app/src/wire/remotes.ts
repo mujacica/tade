@@ -45,6 +45,7 @@ import {
   type Place,
   type RemoteProject,
   skewOf,
+  steadySkew,
   unheard,
 } from '../machines.ts'
 import { notice } from '../model.ts'
@@ -692,7 +693,7 @@ export class Remotes implements Subject {
   private skewFor(name: string, held: Held): number {
     const kept = this.skews.get(name)
     if (held.projection === null || kept?.projection === held.projection) return kept?.skew ?? 0
-    const skew = skewOf(held) ?? kept?.skew ?? 0
+    const skew = steadySkew(kept?.skew ?? null, skewOf(held))
     this.skews.set(name, { projection: held.projection, skew })
     return skew
   }

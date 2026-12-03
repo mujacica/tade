@@ -392,6 +392,8 @@ export interface ThereLine {
   call: string | null
   /** The key of the message it is, where it was handed to that machine (`hub-talk.ts`). */
   key?: string | null
+  /** It waits there for its turn. */
+  waits?: boolean
 }
 
 /** The kinds of another machine's line that are its turn: not its news, not what it offers to ask. */

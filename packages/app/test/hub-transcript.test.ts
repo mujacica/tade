@@ -82,12 +82,14 @@ describe('the conversation of the hub that owns it', () => {
       ],
       null,
     )
+    expect(drawn.entries.find((entry) => entry.there?.line === 'w')).toMatchObject({ waits: true })
     const lines = [
       line('r', 11, 'reply', 'half done'),
       line('w2', 12, 'asked', 'later', { key: 'key-00000001' }),
     ]
     drawn = withHub(drawn, 'vps', lines, null)
     expect(words(drawn)).toEqual(['Tade here', 'half done', 'later'])
+    expect(drawn.entries.at(-1)).not.toHaveProperty('waits')
     expect(withHub(drawn, 'vps', lines, null)).toBe(drawn)
   })
 
