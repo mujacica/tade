@@ -91,6 +91,13 @@
   right: 18px;
   bottom: 10px;
 }
+/* The panel is dark in the light theme too, and what is pressed on it with it. */
+.term .term-newest,
+.term .term-newest:hover {
+  background: #2c2c2c;
+  border-color: #5a5a5a;
+  color: #e6e6e6;
+}
 .term-lost {
   position: absolute;
   left: 8px;
