@@ -45,6 +45,11 @@ async function machines() {
       refresh: async () => {
         refreshed++
       },
+      // The machine that hands work over is linked, so it has been heard.
+      readFleet: async () => ({
+        self: 'vps',
+        machines: [{ name: 'mac', heardAt: Date.now(), lines: [] }],
+      }),
     },
     opts: { home, config: ConfigSchema.parse(config), client },
   } as unknown as Wiring
@@ -240,6 +245,21 @@ describe('work handed to this machine, as its window makes it', () => {
     expect(file?.start?.after).toEqual([{ task: 'mac:tade/schema', why: 'it needs the new table' }])
     const [taken] = await lines(one.client, 'task_taken')
     expect(taken?.detail).toMatchObject({ placed, after: ['mac:tade/schema'] })
+  })
+
+  it('refuses a wait on a machine it has heard nothing of, and makes nothing', async () => {
+    const one = await machines()
+    for (const check of [true, false]) {
+      const answer = await takingFrom(one.wire)(
+        take({ check, after: [{ task: 'laptop:tade/schema', why: 'asked' }] }),
+        'ab12cd34ab12cd34',
+      )
+      expect(answer.took).toBe(false)
+      expect(answer.took ? '' : answer.said).toContain('laptop:tade/schema')
+      expect(answer.took ? '' : answer.said).toContain('it could wait here for ever')
+    }
+    expect(await readTaskFile(one.home, 'tade/fix-it')).toBeNull()
+    expect(await lines(one.client, 'task_taken')).toEqual([])
   })
 
   it('fetches a pushed branch with its own credentials and begins a worktree on it', async () => {

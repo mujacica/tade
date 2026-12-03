@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import {
   type Asker,
+  type Fleet,
+  followWait,
   INTAKE_EVENTS,
   intakeFrom,
   LINES_LOOKED_BACK,
@@ -80,7 +82,10 @@ import {
 // `<this machine>:<project>/<task>` — and is released there only by this
 // machine's own `task_done`, as its copy of this journal holds it. What waits
 // on it here follows it there: `task_moved` here and `task_taken` there are a
-// forwarding pointer, and until both are seen the wait holds.
+// forwarding pointer, and until both are seen the wait holds. A wait nobody
+// could see met is refused rather than sent or left out: here where this
+// machine cannot see its task (`unseenWait`), there where that machine has
+// heard nothing of the one it names (`web-take.ts`).
 //
 // **Set aside while it moves.** It is parked here before that machine is
 // asked, so this queue cannot start it in the moment between the other
@@ -888,6 +893,14 @@ export class Moves {
       if (to === machine && typeof as === 'string') gone.set(line.task, as)
       else gone.delete(line.task)
     }
+    for (const dep of after) {
+      if (gone.has(dep.task)) continue
+      const not = await this.unseenWait(dep.task, fleet)
+      if (not === null) continue
+      throw new Error(
+        `It waits on ${dep.task}, and ${not}, so on ${machine} it could wait for ever: change that wait here first, then move it.`,
+      )
+    }
     return after.map((dep) => {
       const { machine: on, task } = parseWait(dep.task)
       if (on === null) return { task: gone.get(task) ?? waitOn(self, task), why: dep.why }
@@ -895,6 +908,36 @@ export class Moves {
       if (on === machine || (target !== null && named === target)) return { task, why: dep.why }
       return { task: waitOn(named?.name ?? on, task), why: dep.why }
     })
+  }
+
+  /**
+   * Why nobody could ever see this wait met, or null where it can be: its task
+   * finished, or is still one its own machine has.
+   */
+  private async unseenWait(id: string, known: Fleet | undefined): Promise<string | null> {
+    const log = this.wire.opts.client.log
+    const moves = await log.read({ types: ['task_moved', 'task_taken'] })
+    const went = moves.some((line) => line.type === 'task_moved' && line.task === id)
+    const fleet = known ?? (went ? await this.wire.live?.readFleet() : undefined)
+    const followed = followWait(id, fleet, moves)
+    if (followed.kind === 'unseen') return followed.why
+    if (followed.kind === 'there') {
+      if (followed.finished) return null
+      if (followed.removed) return `${followed.task} was removed on ${followed.machine.name}`
+      return followed.known
+        ? null
+        : `${followed.machine.name}'s journal here has no task called ${followed.task}`
+    }
+    const { task } = followed
+    const types = ['task_created', 'task_taken', 'task_done', 'task_removed'] as const
+    const seen = new Set((await log.read({ task, types })).map((line) => line.type))
+    if (seen.has('task_done')) return null
+    if (seen.has('task_removed')) return `${task} was removed before it finished`
+    if (seen.has('task_created') || seen.has('task_taken')) return null
+    // One with a task file and no line of its making can still finish, which is all that is read.
+    return (await readTaskFile(this.wire.opts.home, task)) === null
+      ? `this machine has no task called ${task}`
+      : null
   }
 
   /** A queued task's own file, where it is queued here and has not started. */

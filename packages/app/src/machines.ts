@@ -921,7 +921,7 @@ export function placeIn(
  * the frame says hold its project's repository and are linked now
  * (`startsOn`), and only for work that can leave — not parked, which is a
  * decision still to be made here; waiting on nothing, and nothing here waiting
- * on it, because no wait crosses machines. The window
+ * on it, which this card leaves to the move asked for by name. The window
  * asks all of it again at the press (`wire/moves.ts`), with a sentence for each.
  */
 export function startsOnFor(
