@@ -111,11 +111,15 @@ export function typeOf(path: string): string | null {
 
 /** Every file under `assets/`, keyed by the path it is served at. */
 export async function readAssets(dir = assetsDir()): Promise<Map<string, Asset>> {
+  const names = (await walk(dir)).filter((name) => typeOf(name) !== null)
+  // **All of them at once.** One after another is several turns of a busy
+  // thread for each file in turn: 139 files were 5 to 6 s on a hub.
+  const read = await Promise.all(names.map((name) => readFile(join(dir, name))))
   const out = new Map<string, Asset>()
-  for (const name of await walk(dir)) {
+  for (const [n, name] of names.entries()) {
     const type = typeOf(name)
-    if (type === null) continue
-    const bytes = await readFile(join(dir, name))
+    const bytes = read[n]
+    if (type === null || bytes === undefined) continue
     out.set(name, { path: name, bytes, type, etag: etagOf(bytes) })
   }
   return out

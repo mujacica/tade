@@ -33,6 +33,8 @@ export interface Files {
   ): Promise<boolean>
   /** The worker, with its version in front of it. False for a folder with none. */
   worker(req: IncomingMessage, res: ServerResponse): Promise<boolean>
+  /** Every file, read once and shared: `listen` asks, so no first request waits for the folder. */
+  read(): Promise<ReadonlyMap<string, Asset>>
   /** Forget what was read, so the next request reads the folder again (`reloading.ts`). */
   reset(): void
 }
@@ -46,19 +48,35 @@ export interface Files {
  * where it was (w3c/ServiceWorker issue 204), so turning the setting off is
  * something the device has to be *told*, which is what `shellOf` answers with.
  */
-export function filesFor(opts: { serving: boolean }): Files {
-  let assets: Map<string, Asset> | null = null
+export function filesFor(opts: { serving: boolean; reading?: typeof readAssets }): Files {
+  const reading = opts.reading ?? readAssets
+  // The read and not what it came to, so requests that arrive while it is being
+  // made wait for the one, and one begun before a `reset` is never put back.
+  let assets: Promise<ReadonlyMap<string, Asset>> | null = null
   let packed = packing()
   let worker: Served | null = null
+  function read(): Promise<ReadonlyMap<string, Asset>> {
+    if (assets !== null) return assets
+    const made: Promise<ReadonlyMap<string, Asset>> = reading().catch((error: unknown) => {
+      // A failure is whoever asked's to hear, and not kept: the next ask reads again.
+      if (assets === made) assets = null
+      throw error
+    })
+    assets = made
+    return made
+  }
   return {
+    read,
     reset() {
       assets = null
       worker = null
       packed = packing()
     },
     async asset(req, res, path, hears = false) {
-      assets ??= await readAssets()
-      const found = assetFor(path, assets)
+      // Taken before the read: one a `reset` overtook is compressed for this
+      // answer, and not kept for the ones after it.
+      const into = packed
+      const found = assetFor(path, await read())
       if (found === null) return false
       // **Compressed for whoever can take it**: the page is a few hundred
       // kilobytes of text a phone on a mobile network pays for once per
@@ -70,7 +88,7 @@ export function filesFor(opts: { serving: boolean }): Files {
       let file = found
       if (how !== null) {
         try {
-          file = await packed.of(found, how)
+          file = await into.of(found, how)
         } catch {
           // A file that would not compress is served as it is, never not at all.
           how = null
@@ -95,7 +113,8 @@ export function filesFor(opts: { serving: boolean }): Files {
       return true
     },
     async worker(req, res) {
-      assets ??= await readAssets()
+      const from = read()
+      const all = await from
       // Made once and kept: the files and the setting are both fixed for the
       // life of a listener. Still null afterwards is a folder with no worker
       // in it — a broken install, answered like any other file that is not
@@ -106,16 +125,18 @@ export function filesFor(opts: { serving: boolean }): Files {
       // browser revalidates it on navigations and decides there is an update
       // by comparing the bytes, so an etag over the **served** bytes makes the
       // comparison free when nothing changed.
-      worker ??= servedWorker(assets, { serving: opts.serving })
-      if (worker === null) return false
-      const headers = headersFor('asset', worker.type, worker.etag)
-      if (matchesEtag(header(req, 'if-none-match'), worker.etag)) {
+      const served = worker ?? servedWorker(all, { serving: opts.serving })
+      // Only where the folder was not changed while this one was being read.
+      if (assets === from) worker = served
+      if (served === null) return false
+      const headers = headersFor('asset', served.type, served.etag)
+      if (matchesEtag(header(req, 'if-none-match'), served.etag)) {
         res.writeHead(304, headers)
         res.end()
         return true
       }
-      res.writeHead(200, { ...headers, 'content-length': String(worker.bytes.length) })
-      res.end(worker.bytes)
+      res.writeHead(200, { ...headers, 'content-length': String(served.bytes.length) })
+      res.end(served.bytes)
       return true
     },
   }
