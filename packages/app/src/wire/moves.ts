@@ -1,9 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import {
   type Asker,
+  INTAKE_EVENTS,
+  intakeFrom,
   LINES_LOOKED_BACK,
   machineLabel,
   machineNamed,
+  outsideStays,
   parseWait,
   printable,
   REMOTE_MOVE_REACH,
@@ -64,7 +67,9 @@ import {
 // parked, which is a decision still to be made here; not a race's entrant or a
 // replay, which are measurements of this machine; not waiting for the person
 // to approve a document, which is approved where it is kept. Work that begins
-// on a review's branch goes with that branch, as origin has it.
+// on a review's branch goes with that branch, as origin has it. And never what
+// was asked for from outside, queued or running: what is asked again as it
+// starts is asked only here (`outsideStays`).
 //
 // **Waits cross machines** (`@tade/core`'s `fleet-waits.ts`), because every
 // machine keeps every other's journal (`feeds.ts`): what moving work waits on
@@ -507,6 +512,7 @@ export class Moves {
     }
     const file = await readTaskFile(this.wire.opts.home, task)
     if (file === null) throw new Error(`There is no task called ${task} here.`)
+    await this.notFromOutside(file, task)
     if (file.race || file.replay) {
       throw new Error(
         `${task} is one entrant in a measurement made on this machine, so it stays here.`,
@@ -891,6 +897,7 @@ export class Moves {
     if (file === null || !file.start || started) {
       throw new Error(`There is no queued work called ${task} here.`)
     }
+    await this.notFromOutside(file, task)
     if (file.parked && !how.madeParked) {
       throw new Error(
         `${task} is parked here, which is a decision still to be made on this machine: pick it up, or decide about it, before it goes anywhere.`,
@@ -975,6 +982,13 @@ export class Moves {
       check: true,
       handOver: id,
     })
+  }
+
+  /** Throws where work came from outside this machine, which no move may take from its check. */
+  private async notFromOutside(file: TaskFile, task: string): Promise<void> {
+    const items = intakeFrom(await this.wire.opts.client.log.read({ types: INTAKE_EVENTS }))
+    const stays = outsideStays(task, file.by, items)
+    if (stays !== null) throw new Error(stays)
   }
 
   /** Whether a task's agent is running here. */

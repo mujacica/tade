@@ -13,7 +13,7 @@ import {
   materialUnread,
   whyNotAct,
 } from '../src/intake-inbox.ts'
-import { intakeFrom } from '../src/intake-journal.ts'
+import { intakeFrom, outsideStays } from '../src/intake-journal.ts'
 
 // The inbox: the seven answers to "where does this request stand", and the one
 // rule that says what may be done about one.
@@ -187,6 +187,17 @@ describe('the inbox', () => {
     const row = only(accepted(), [work()])
     expect(row.template).toEqual({ name: 'bug', version: 3 })
     expect(inboxProvenance(row).find((fact) => fact.label === 'template')?.value).toBe('bug@3')
+  })
+})
+
+describe('where work from outside may run', () => {
+  it('is here alone, by what its task file says or by the journal, and nobody else’s', () => {
+    const journal = intakeFrom(accepted())
+    expect(outsideStays('app/cli-req-1', 'you', journal)).toContain('from outside this machine')
+    expect(outsideStays('app/other', 'intake:cli', new Map())).toContain('so it stays here')
+    for (const by of ['you', 'orchestrator', 'schedule:nightly', 'agent:app/one', null]) {
+      expect(outsideStays('app/other', by, journal), String(by)).toBeNull()
+    }
   })
 })
 

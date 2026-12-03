@@ -12,6 +12,7 @@ import { remoteActions } from '../../src/panels/settings/remotes.ts'
 import type { Wiring } from '../../src/wire/context.ts'
 import { withoutCredential } from '../../src/wire/hand-over.ts'
 import { Moves } from '../../src/wire/moves.ts'
+import { movableQueued } from '../../src/wire/project-moves.ts'
 
 // A whole project moved to another machine (closing it
 // on one machine and opening it on the other) as one guided flow on Settings ›
@@ -89,6 +90,12 @@ async function moving() {
 }
 
 describe('moving a whole project to another machine', () => {
+  it('counts queued work from outside as staying, so closing it here is never waited for', () => {
+    const one = { task: 'app/one', parked: false, start: { after: [] } }
+    expect(movableQueued({ ...one, by: 'you' }, [one])).toBe(true)
+    expect(movableQueued({ ...one, by: 'intake:linear' }, [one])).toBe(false)
+  })
+
   it('opens it there first, handing over the URL with no credential in it', async () => {
     const one = await moving()
     expect(one.moves.projects.projectMoves('vps')).toEqual([

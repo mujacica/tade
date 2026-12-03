@@ -313,6 +313,23 @@ describe('a running task, handed to another machine', () => {
     expect(one.moves.handItems('app/refunds')[0]?.off).toBe('not running')
   }, 60_000)
 
+  it('is not handed over where it was asked for from outside, and its agent is told nothing', async () => {
+    const one = await handing()
+    const item = { item: 'linear:1', source: 'linear', external_id: '1' }
+    await one.client.log.append({ type: 'intake_received', detail: item })
+    await one.client.log.append({
+      type: 'intake_accepted',
+      task: 'app/refunds',
+      detail: { ...item, mode: 'start', tasks: ['app/refunds'] },
+    })
+    await expect(one.moves.handOver('app/refunds', 'vps', 'you')).rejects.toThrow(
+      'app/refunds was asked for from outside this machine, so it stays here',
+    )
+    expect(one.told).toEqual([])
+    expect(one.far.taken).toEqual([])
+    expect(await one.client.log.read({ types: ['task_handing'] })).toEqual([])
+  })
+
   it('is finished by the next window when Tade closed before the push landed', async () => {
     const one = await handing()
     await one.moves.handOver('app/refunds', 'vps', 'you')

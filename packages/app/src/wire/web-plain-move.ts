@@ -6,7 +6,7 @@ import {
   followWait,
   INTAKE_EVENTS,
   intakeFrom,
-  intakeOf,
+  outsideStays,
   printable,
   type TadeEvent,
   type TaskFile,
@@ -225,8 +225,8 @@ async function staysHere(
   file: TaskFile,
   running: boolean,
 ): Promise<string | null> {
-  const outside = intakeOf(intakeFrom(await doors.events(INTAKE_EVENTS)), task)
-  if (outside !== null) return 'It was asked for from outside this machine, so it stays here.'
+  const outside = outsideStays(task, file.by, intakeFrom(await doors.events(INTAKE_EVENTS)))
+  if (outside !== null) return outside
   if (file.parked) return 'It is parked. Parked work stays here until somebody picks it up.'
   if (!running && !file.start) return 'It is not queued and its agent is not running.'
   const after = running ? [] : (file.start?.after ?? [])

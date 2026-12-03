@@ -7,6 +7,7 @@ import {
   type IntakeSource,
 } from './intake.ts'
 import { newerRevision, revisionUncomparable } from './intake-revisions.ts'
+import { taskOrigin } from './model.ts'
 
 // What the journal says about what has been handed to this machine, and the
 // arithmetic of what to do about one that did not work.
@@ -340,6 +341,22 @@ function foldReply(one: IntakeItem, event: TadeEvent, at: number): void {
 export function intakeOf(items: ReadonlyMap<string, IntakeItem>, task: string): IntakeItem | null {
   for (const one of items.values()) if (one.tasks.includes(task)) return one
   return null
+}
+
+/**
+ * Why work that came from outside this machine is not moved to another one, or
+ * null where it did not come from outside. Its grant, its request and its plan
+ * are asked again as it starts (`intakeStands`), by the machine that was asked
+ * and by no other: anywhere else it would start unasked. Its task file says
+ * where it came from, and so does the journal; either is enough.
+ */
+export function outsideStays(
+  task: string,
+  by: string | null | undefined,
+  items: ReadonlyMap<string, IntakeItem>,
+): string | null {
+  if (taskOrigin(by).kind !== 'intake' && intakeOf(items, task) === null) return null
+  return `${task} was asked for from outside this machine, so it stays here: only this machine looks again, just before it starts, at whether the request still stands. Let it start here, or ask for it in your own words on the other machine.`
 }
 
 /**
