@@ -278,6 +278,14 @@ describe('another machine’s', () => {
     expect(JSON.parse((await after) ?? '').why).toBe(WORK_THERE_WHYS.down)
   })
 
+  it('reads a review of a machine whose Tade is older, and says nobody looked', async () => {
+    const { remarks: _r, older: _o, saying: _s, ...before } = NOTHING.review(null)
+    const got = await cellar(before).read('review', ASKS.review)
+    expect(got).toMatchObject({ why: null, remarks: null, older: false, saying: { as: '' } })
+    const now = { ...NOTHING.review(null), remarks: null }
+    expect(await cellar(now).read('review', ASKS.review)).toMatchObject({ why: null })
+  })
+
   it('passes on nothing with another shape', async () => {
     const checks = NOTHING.checks(null)
     const review = NOTHING.review(null)
@@ -297,6 +305,9 @@ describe('another machine’s', () => {
       ['changes', { ...NOTHING.changes(null), files: [{ path: 4 }] }],
       ['review', { ...review, threads: [{ id: 'a', path: '', comments: [{ body: 4 }] }] }],
       ['review', { ...review, threads: [{ id: 'a', path: '', comments: 4 }] }],
+      ['review', { ...review, remarks: 'none' }],
+      ['review', { ...review, remarks: [{ id: 'a', by: 'sam', at: '', body: 4 }] }],
+      ['review', { ...review, older: 'yes' }],
       ['file', { ...NOTHING.file(null), next: 'later' }],
       ['file', { ...NOTHING.file(null), words: 'x'.repeat(4 * 1024 * 1024) }],
       ['file', { words: 'x' }],

@@ -243,6 +243,18 @@ const THREADS: ReviewPage['threads'] = Array.from({ length: TREE_PAGES.threads +
   ],
 }))
 
+const REMARKS: ReviewPage['remarks'] = [
+  {
+    id: 'r0',
+    by: 'review-robot',
+    bot: true,
+    at: ago(120),
+    body: 'Two things are worth a look:\n\n- the **redirect** case\n- the time it waits before it asks again',
+  },
+  { id: 'r1', by: '', bot: false, at: ago(100), body: 'Does it follow more than one redirect?' },
+  { id: 'r2', by: 'sam', bot: false, at: ago(55), body: 'It reads well now. Thank you.' },
+]
+
 const finding = (over: Partial<FindingOut>): FindingOut => ({
   key: `${TASK}:swallowed_error`,
   asked: 'Does the change catch an error and carry on without saying so?',
@@ -327,6 +339,7 @@ export interface TreesWorld extends WebTrees {
   state: ChecksPage['state']
   over: Partial<ChecksPage>
   review: Partial<ReviewPage>
+  remarks: ReviewPage['remarks']
   findings: FindingOut[]
   judged: Partial<FindingsPage>
   shared: boolean
@@ -452,6 +465,8 @@ export function treesWorld(): TreesWorld {
           rev: 'c1',
           why: '',
         },
+        remarks: world.remarks,
+        older: true,
         rev: reviewRev({ head: HEAD, state: one.state, decision: one.decision }),
         why: null,
         ...world.review,
@@ -490,6 +505,7 @@ export function treesWorld(): TreesWorld {
     state: 'fail',
     over: {},
     review: {},
+    remarks: REMARKS,
     findings: [...FINDINGS],
     judged: {},
     shared: false,

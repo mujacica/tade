@@ -1,7 +1,7 @@
 import { CHECK_STATES } from '@tade/checks-core'
 import { declarationProblems } from '@tade/core'
 import { describe, expect, it } from 'vitest'
-import { type Forge, ForgeError, REVIEW_STATES, type ReviewRef } from './port.ts'
+import { type Forge, ForgeError, REMARKS_MOST, REVIEW_STATES, type ReviewRef } from './port.ts'
 
 // The shared suite every Forge must pass, written before either
 // implementation. It asserts the contract, never the content: what is in
@@ -93,6 +93,7 @@ export function testForge(
         'commitChecks',
         'checkLogs',
         'threads',
+        'remarks',
         'drafts',
         'rules',
         'mergeQueue',
@@ -332,6 +333,42 @@ export function testForge(
           expect(comment.by).toBeTruthy()
         }
       }
+    })
+
+    it('says nothing of what was written on all of a review where it cannot look', async () => {
+      const forge = await make()
+      if (forge.capabilities.remarks) return
+      expect((await forge.review(options.ref)).remarks).toBeNull()
+    })
+
+    it('hands back the newest of what was written on all of it, as it was written', async () => {
+      const forge = await make()
+      if (!forge.capabilities.remarks) return
+      const first = (await forge.review(options.ref)).remarks
+      expect(first).not.toBeNull()
+      expect((await forge.review(options.ref)).remarks).toEqual(first)
+      expect(typeof first?.older).toBe('boolean')
+      expect(first?.newest.length).toBeLessThanOrEqual(REMARKS_MOST)
+      const at = (first?.newest ?? []).map((one) => Date.parse(one.at))
+      expect(at).toEqual([...at].sort((a, b) => a - b))
+      for (const one of first?.newest ?? []) {
+        expect(one.id).toBeTruthy()
+        expect(one.body).not.toMatch(/…$/)
+      }
+    })
+
+    it('has what was just said on all of it, newest last, and says when older ones are left out', async () => {
+      const forge = await make()
+      if (!forge.capabilities.remarks || !forge.capabilities.write) return
+      const said = Array.from(
+        { length: REMARKS_MOST + 1 },
+        (_, n) => `Said ${n}, <b>as written</b>`,
+      )
+      for (const body of said) await forge.say(options.ref, { body })
+      const { remarks } = await forge.review(options.ref)
+      expect(remarks?.newest.map((one) => one.body)).toEqual(said.slice(-REMARKS_MOST))
+      expect(remarks?.older).toBe(true)
+      expect(remarks?.newest.at(-1)?.by).toBeTruthy()
     })
 
     it('reads without writing, even with an account that could write', async () => {

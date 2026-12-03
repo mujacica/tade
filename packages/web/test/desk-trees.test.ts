@@ -1074,6 +1074,39 @@ describe('the reviews screen', () => {
     expect(all.one('.band.merge')?.textContent).toContain('Its checks are red.')
   })
 
+  it('has what was said on all of it, and says when older ones are left out', async () => {
+    const all = page()
+    await all.at(treePlace(HOME, OWN, 'reviews', '412'))
+    const said = () => all.all('.remark').map((one) => one.textContent)
+    expect(said()).toHaveLength(3)
+    expect(said()[0]).toContain('review-robot (a robot)')
+    expect(said()[1]).toContain('Somebody with no account now')
+    expect(said()[2]).toContain('sam')
+    expect(said()[2]).toMatch(/\d\d:\d\d/)
+    expect(all.words()).toContain('Only the newest 3 are here. The older ones are at github.com.')
+    expect(all.all('.remark button')).toEqual([])
+    const none = page()
+    none.world.review = { remarks: [], older: false }
+    await none.at(treePlace(HOME, OWN, 'reviews', '412'))
+    expect(none.words()).toContain('Nobody has written on all of it.')
+    expect(none.words()).not.toContain('Only the newest')
+    const unread = page()
+    unread.world.review = { remarks: null, older: false }
+    await unread.at(treePlace(HOME, OWN, 'reviews', '412'))
+    expect(unread.words()).toContain('Nobody could look for these, so there may be some.')
+  })
+
+  it('draws a comment on all of it as words, never as markup that runs', async () => {
+    const all = page()
+    const body = '<img src=x onerror=alert(1)><script>alert(2)</script> [x](javascript:a)'
+    all.world.review = { remarks: [{ id: 'x', by: '<b>', bot: false, at: '', body }], older: false }
+    await all.at(treePlace(HOME, OWN, 'reviews', '412'))
+    const one = all.one('.remark')
+    for (const tag of ['img', 'script', 'b']) expect(one?.querySelector(tag)).toBeNull()
+    expect(one?.querySelector('a')?.getAttribute('href') ?? '').not.toContain('javascript')
+    expect(one?.textContent).toContain('<img src=x')
+  })
+
   it('never draws somebody’s words as markup', async () => {
     const all = page()
     all.world.review = {
@@ -1597,6 +1630,18 @@ describe('writing on a review', () => {
     await check(all, '<script>alert(1)</script>')
     for (const tag of ['img', 'script', 'i']) expect(dialog(all).querySelector(tag)).toBeNull()
     expect(seen(all)).toContain('<img src=x onerror=alert(1)>')
+  })
+
+  it('is seen there once it was posted', async () => {
+    const all = await opened()
+    await check(all, 'Mine, just now')
+    const mine = { id: 'r9', by: 'mona', bot: false, at: '', body: 'Mine, just now' }
+    all.world.remarks = [...(all.world.remarks ?? []), mine]
+    click(button(all, 'Post it as mona'))
+    await settled()
+    await all.at()
+    expect(all.all('.remark').at(-1)?.textContent).toContain('Mine, just now')
+    expect(all.posts).toHaveLength(1)
   })
 
   it('takes no press of a script, and one press once', async () => {

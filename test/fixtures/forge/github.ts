@@ -556,7 +556,22 @@ export function githubReplay(options: ReplayOptions = {}): GithubReplay {
       nodes.push(made)
       return answer({ number: 999 })
     }
-    if (/\/issues\/\d+\/comments$/.test(url) && method === 'POST') {
+    const remarked = /\/issues\/(\d+)\/comments$/.exec(url)
+    if (remarked && method === 'POST') {
+      const sent = JSON.parse(String(init?.body ?? '{}')) as { body?: string }
+      const node = nodes.find((one) => one.number === Number(remarked[1])) as
+        | { comments?: { nodes: unknown[] } }
+        | undefined
+      if (node) {
+        const was = node.comments?.nodes ?? []
+        const made = {
+          id: `IC_made${was.length}`,
+          author: { login: asking },
+          createdAt: '2026-09-19T06:00:00Z',
+          body: sent.body ?? '',
+        }
+        node.comments = { nodes: [...was, made] }
+      }
       return answer({ id: 8000 + bodies.length }, 201)
     }
     if (/\/(comments|labels|requested_reviewers|merge)$/.test(url)) return answer({ ok: true })
@@ -673,7 +688,16 @@ function graphql(
   if (sent.query.includes('{ id }')) {
     return { data: { repository: { pullRequest: { id: `PR_${node.number}` } } } }
   }
-  return { data: { repository: { pullRequest: node } } }
+  // Only what was asked for, the newest of it, as GitHub cuts a connection.
+  const { comments, ...rest } = node as { comments?: { nodes: unknown[] } }
+  const last = /\bcomments\(last: (\d+)\)/.exec(sent.query)?.[1]
+  if (last === undefined) return { data: { repository: { pullRequest: rest } } }
+  const all = comments?.nodes ?? []
+  const cut = {
+    nodes: all.slice(-Number(last)),
+    pageInfo: { hasPreviousPage: all.length > Number(last) },
+  }
+  return { data: { repository: { pullRequest: { ...rest, comments: cut } } } }
 }
 
 function matches(node: Record<string, unknown>, q: string, me: string): boolean {

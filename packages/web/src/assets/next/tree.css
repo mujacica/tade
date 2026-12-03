@@ -555,10 +555,16 @@
 .thread.is-over ol {
   color: var(--dim);
 }
+.cks > .remark {
+  border-bottom: 1px solid var(--line);
+  padding: 10px 0;
+  min-width: 0;
+}
 .said-by {
   font-weight: 600;
 }
-.thread .ui-md {
+.thread .ui-md,
+.remark .ui-md {
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -643,7 +649,8 @@
     min-width: 44px;
     justify-content: center;
   }
-  .thread .ui-md a {
+  .thread .ui-md a,
+  .remark .ui-md a {
     display: inline-flex;
     align-items: center;
     min-height: 44px;

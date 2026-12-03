@@ -64,6 +64,7 @@ beforeEach(() => {
     checksRan: [],
     verdicts: [],
     threads: [],
+    remarks: null,
     files: [],
   }
 })

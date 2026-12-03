@@ -263,6 +263,16 @@ export interface ReviewThread {
   comments: { by: string; bot: boolean; at: string; body: string }[]
 }
 
+/** A comment on a review as a whole: somebody's words, drawn as words. */
+export interface ReviewRemark {
+  id: string
+  /** Empty where the forge names nobody. */
+  by: string
+  bot: boolean
+  at: string
+  body: string
+}
+
 /** Who a comment from here goes out as, and where it goes. */
 export interface ReviewSaying {
   /** The account on the forge, or the empty string where none may write there. */
@@ -290,6 +300,10 @@ export interface ReviewPage {
   /** What a merge must still find true: its head, and how it stands. Opaque. */
   rev: string
   saying: ReviewSaying
+  /** The newest comments on all of it, newest last; null where nobody could look. */
+  remarks: ReviewRemark[] | null
+  /** There are older ones, which are not here. */
+  older: boolean
   why: Why
 }
 
@@ -375,6 +389,8 @@ export const NOTHING: { [K in TreeKind]: (why: Why) => TreeAnswers[K] } = {
     unmerged: '',
     rev: 'm',
     saying: { as: '', where: '', rev: '', why: '' },
+    remarks: [],
+    older: false,
     why,
   }),
   patch: noTreePiece,

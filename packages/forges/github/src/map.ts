@@ -1,5 +1,13 @@
 import type { CheckRun, CheckState } from '@tade/checks-core'
-import type { Review, ReviewDetail, ReviewState, Thread, Verdict } from '@tade/forges-core'
+import type {
+  Comment,
+  Remarks,
+  Review,
+  ReviewDetail,
+  ReviewState,
+  Thread,
+  Verdict,
+} from '@tade/forges-core'
 
 // GitHub's words, turned into the port's.
 //
@@ -72,6 +80,7 @@ export function asDetail(node: unknown, me: string | null, host: string): Review
       const thread = asThread(one)
       return thread ? [thread] : []
     }),
+    remarks: asRemarks(raw.comments),
     files: list(obj(raw.files)?.nodes).flatMap((one) => {
       const file = obj(one)
       const path = text(file?.path)
@@ -115,21 +124,37 @@ function asThread(node: unknown): Thread | null {
     resolved: raw.isResolved === true,
     outdated: raw.isOutdated === true,
     comments: list(obj(raw.comments)?.nodes).flatMap((one) => {
-      const comment = obj(one)
-      const by = text(obj(comment?.author)?.login)
-      if (!comment || typeof comment.id !== 'string') return []
-      return [
-        {
-          id: comment.id,
-          by,
-          bot: looksLikeBot(by),
-          at: text(comment.createdAt),
-          // As written: it is what an agent is asked to answer, and
-          // summarising it would be summarising the instruction.
-          body: text(comment.body),
-        },
-      ]
+      const comment = asComment(one)
+      return comment ? [comment] : []
     }),
+  }
+}
+
+function asComment(node: unknown): Comment | null {
+  const raw = obj(node)
+  if (!raw || typeof raw.id !== 'string') return null
+  const by = text(obj(raw.author)?.login)
+  return {
+    id: raw.id,
+    by,
+    bot: looksLikeBot(by),
+    at: text(raw.createdAt),
+    // As written: it is what an agent is asked to answer, and
+    // summarising it would be summarising the instruction.
+    body: text(raw.body),
+  }
+}
+
+/** GitHub's comments on the conversation as a whole; null where it handed none over to read. */
+function asRemarks(connection: unknown): Remarks | null {
+  const raw = obj(connection)
+  if (!raw || !Array.isArray(raw.nodes)) return null
+  return {
+    newest: raw.nodes.flatMap((one) => {
+      const comment = asComment(one)
+      return comment ? [comment] : []
+    }),
+    older: obj(raw.pageInfo)?.hasPreviousPage === true,
   }
 }
 

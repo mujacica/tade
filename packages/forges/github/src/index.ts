@@ -59,6 +59,8 @@ export function makeGithubForge(options: ForgeOptions): Forge {
     commitChecks: true,
     checkLogs: true,
     threads: true,
+    // Taken with the one read of a review (`queries.ts`).
+    remarks: true,
     drafts: true,
     rules: true,
     // A merge queue needs its own calls and its own failure modes; until they

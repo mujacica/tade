@@ -55,6 +55,13 @@ const WORDS = 'A redirect is fine here.\nCould it say which link it followed?'
 const did = (verb: string, call: { was: string }): Promise<Outcome> => {
   asked.push({ verb, ...call })
   if (refuse === UNKNOWN) return Promise.reject(new Unsure('it took too long'))
+  const said = call as { words?: string; thread?: string }
+  // What was posted about all of it is among its comments on the next read.
+  if (refuse === null && verb === 'comment' && said.thread === '') {
+    const body = said.words ?? ''
+    const mine = { id: 'mine', by: 'mona', bot: false, at: '2026-12-01T10:00:00Z', body }
+    trees.remarks = [...(trees.remarks ?? []), mine]
+  }
   return Promise.resolve(
     refuse === null
       ? { did: true, rev: call.was, said: `${verb}: done.` }
@@ -238,6 +245,16 @@ const LOOKS: { name: string; path: string; before?(): void; does?(page: Page): P
     does: (page) =>
       page
         .evaluate(`document.querySelector('.thread')?.scrollIntoView({ block: 'start' })`)
+        .then(() => {}),
+  },
+  {
+    name: 'tree-remarks',
+    path: `?v=reviews&${OWN}&at=412`,
+    does: (page) =>
+      page
+        .evaluate(
+          `document.querySelector('.remark')?.closest('.sec').scrollIntoView({ block: 'start' })`,
+        )
         .then(() => {}),
   },
   {
@@ -642,6 +659,12 @@ async function commented(made: Engine, origin: string, state: object): Promise<v
     if (shots !== null)
       await page.screenshot({ path: join(shots, `tree-comment-posted-${size.name}.png`) })
     await page.click('.say .btn:has-text("Close")')
+    const mine = String(
+      await page.evaluate(`[...document.querySelectorAll('.remark')].at(-1)?.textContent ?? ''`),
+    )
+    note('seen there', where, mine.startsWith('mona') && mine.includes('which link'), mine)
+    if (shots !== null)
+      await page.screenshot({ path: join(shots, `tree-remarks-posted-${size.name}.png`) })
     await written(page, '.thread .btn:has-text("Reply")', 'It follows one.')
     await check()
     refuse = UNKNOWN

@@ -206,6 +206,9 @@ function reviewPart(ctx) {
   const held = el('div', { class: 'review-held' })
   const verdicts = partOf('What people said of it')
   const checks = partOf('Its checks')
+  const whole = partOf('Comments on the whole review')
+  const older = el('p', { class: 'quiet lead' })
+  whole.list.before(older)
   const talk = partOf('Conversations')
   const more = button('', { does: () => reader.more(reader.held()?.threads.length ?? 0) })
   const files = partOf('What it changes')
@@ -214,8 +217,8 @@ function reviewPart(ctx) {
   into(talk.node, more)
   const comment = button('Comment', { does: () => void say(null) })
   const mute = el('p', { class: 'quiet lead', attrs: { role: 'status' } })
-  into(talk.head, into(el('span', { class: 'r' }), comment))
-  talk.head.after(mute)
+  into(whole.head, into(el('span', { class: 'r' }), comment))
+  whole.head.after(mute)
   /** Where a comment is written, read once there is one to write (`tree-say.js`). */
   let saying = null
   let unread = ''
@@ -244,7 +247,7 @@ function reviewPart(ctx) {
     if (may.kind !== 'yes') return may.why || 'this machine does not take it'
     return page.saying?.as ? '' : page.saying?.why || 'this machine does not take it'
   }
-  into(held, verdicts.node, checks.node, talk.node, files.node)
+  into(held, verdicts.node, checks.node, whole.node, talk.node, files.node)
   into(node, back, title, meta, out, none, retry, band.node, held)
   let view = null
 
@@ -253,6 +256,18 @@ function reviewPart(ctx) {
     const words = el('div')
     into(words, el('b'), el('span', { class: 'q2' }))
     return into(item, markOf('idle'), words)
+  }
+
+  const saidNode = (name) =>
+    into(el('li', { class: name }), el('p', { class: 'said-by' }), el('div', { class: 'ui-md' }))
+
+  function saidIn(line, one) {
+    const at = one.at === '' ? '' : `, ${momentSaid(one.at, view.now)}`
+    const by = one.by === '' ? 'Somebody with no account now' : one.by
+    textIn(line.firstChild, `${by}${one.bot ? ' (a robot)' : ''}${at}`)
+    if (line.tadeBody === one.body) return
+    line.tadeBody = one.body
+    markdownIn(line.lastChild, one.body)
   }
 
   function threadNode() {
@@ -282,14 +297,8 @@ function reviewPart(ctx) {
       list,
       thread.comments.map((one, n) => ({ ...one, n })),
       (one) => `${one.n}`,
-      () => into(el('li'), el('p', { class: 'said-by' }), el('div', { class: 'ui-md' })),
-      (line, one) => {
-        const at = one.at === '' ? '' : `, ${momentSaid(one.at, view.now)}`
-        textIn(line.firstChild, `${one.by}${one.bot ? ' (a robot)' : ''}${at}`)
-        if (line.tadeBody === one.body) return
-        line.tadeBody = one.body
-        markdownIn(line.lastChild, one.body)
-      },
+      () => saidNode(''),
+      saidIn,
     )
   }
 
@@ -385,8 +394,26 @@ function reviewPart(ctx) {
       comment.hidden = silent !== ''
       textIn(mute, silent === '' ? unread : `You cannot comment here: ${silent}`)
       mute.hidden = mute.textContent === ''
+      const remarks = page.remarks ?? null
+      whole.say(
+        remarks === null
+          ? 'Nobody could look for these, so there may be some.'
+          : remarks.length === 0
+            ? 'Nobody has written on all of it.'
+            : '',
+      )
+      older.hidden = !page.older
+      const away = row.url === '' ? 'where it is open' : `at ${new URL(row.url).host}`
+      textIn(older, `Only the newest ${remarks?.length ?? 0} are here. The older ones are ${away}.`)
+      keyed(
+        whole.list,
+        remarks ?? [],
+        (one) => one.id,
+        () => saidNode('remark'),
+        saidIn,
+      )
       textIn(talk.count, page.all === 0 ? '' : `${page.open} of ${page.all} not resolved`)
-      talk.say(page.all === 0 ? 'Nobody has written on it.' : '')
+      talk.say(page.all === 0 ? 'Nobody has written on a line of it.' : '')
       keyed(talk.list, page.threads, (one) => one.id, threadNode, threadIn)
       const rest = page.all - page.threads.length
       more.hidden = rest <= 0
