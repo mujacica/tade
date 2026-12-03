@@ -1336,15 +1336,17 @@ export function remotesFor(
     .withMirrors((remotes) =>
       mirrorsFor(wire, (name) => remotes.reachFor(name), say, subjects.synced),
     )
-    .withMoves(
-      (remotes) =>
-        new Moves(wire, {
-          ...reachingOf(remotes),
-          sameAs: (project) => remotes.mirrored()?.sameAs(project) ?? [],
-          say,
-          told,
-        }),
-    )
+    .withMoves((remotes) => {
+      const moves = new Moves(wire, {
+        ...reachingOf(remotes),
+        sameAs: (project) => remotes.mirrored()?.sameAs(project) ?? [],
+        say,
+        told,
+      })
+      // Asked by the workbench before work nobody answered for starts here.
+      wire.opts.client.movedAsk = (task, last, by) => moves.became(task, last, by)
+      return moves
+    })
     .withAways(
       (remotes) =>
         new RemoteAways(wire, {

@@ -1,4 +1,5 @@
-import { type Asker, type EventInput, type TaskFile, taskOrigin } from '@tade/core'
+import { type Asker, type TaskFile, taskOrigin } from '@tade/core'
+import { type MovedDoors, startsHere } from './moved-away.ts'
 import { type ParkResult, readTaskFile, setParked } from './tasks.ts'
 
 // What a park does to starting queued work, said in one place because three
@@ -20,6 +21,10 @@ import { type ParkResult, readTaskFile, setParked } from './tasks.ts'
 // and said in words. `startQueued` still refuses parked work outright
 // (`notStartable`), because it is the door the rule reaches, and the rule never
 // reaches it with a park standing.
+//
+// **Work whose move to another machine got no answer is asked after first**,
+// before its park is lifted (`startsHere`, `moved-away.ts`): that machine may
+// have it, and picked up here as well it would run on both.
 //
 // `resume` does not pick anything up — a queue pause and a park are two holds,
 // and lifting one while the other stands is a coherent thing to want.
@@ -47,9 +52,10 @@ export function notStartable(task: string, file: TaskFile | null): Error {
  * request (`NotYours`), and `park` refuses it before anything is written.
  */
 export async function pickUpToStart(
-  tade: { home: string; log: { append(input: EventInput): Promise<unknown> } },
+  tade: MovedDoors,
   task: string,
   by: Asker,
+  said?: string,
 ): Promise<boolean> {
   const file = await readTaskFile(tade.home, task)
   if (!file?.parked) return false
@@ -57,7 +63,7 @@ export async function pickUpToStart(
   // and lifting its park on the way to finding that out would be an act
   // nobody asked for.
   if (!file.start) throw new Error(`${task} is not queued work: pick it up again instead`)
-  await park(tade, task, false, { by })
+  await park(tade, task, false, { by, ...(said ? { said } : {}) })
   return true
 }
 
@@ -80,6 +86,8 @@ export async function pickUpToStart(
 export interface ParkedBy {
   by?: string
   was?: boolean
+  /** The person's own line, where the orchestrator lifts one on it (`startsHere`). */
+  said?: string
 }
 
 /**
@@ -120,7 +128,7 @@ export class NotYours extends Error {
  * happen, so the file moves first and a throw leaves no line claiming it did.
  */
 export async function park(
-  tade: { home: string; log: { append(input: EventInput): Promise<unknown> } },
+  tade: MovedDoors,
   task: string,
   parked: boolean,
   how: ParkedBy = {},
@@ -133,6 +141,12 @@ export async function park(
   if (!parked && how.by !== undefined && how.by !== 'you') {
     const file = await readTaskFile(tade.home, task)
     if (file !== null && taskOrigin(file.by).kind === 'intake') throw new NotYours(task, how.by)
+  }
+  if (!parked) {
+    await startsHere(tade, task, {
+      by: how.by ?? 'you',
+      ...(how.said ? { said: how.said } : {}),
+    })
   }
   const result = await setParked(tade.home, task, parked, how.was)
   await tade.log.append({

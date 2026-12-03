@@ -1,13 +1,16 @@
 import { randomUUID } from 'node:crypto'
 import {
   type Asker,
+  asideByMove,
   type Fleet,
   followWait,
   INTAKE_EVENTS,
   intakeFrom,
   LINES_LOOKED_BACK,
+  type MoveUnsure,
   machineLabel,
   machineNamed,
+  movesUnsure,
   outsideStays,
   parseWait,
   printable,
@@ -21,7 +24,8 @@ import {
   waitsElsewhere,
 } from '@tade/core'
 import type { Remote, RemoteLink } from '@tade/remotes-core'
-import { TAKE_CONTEXT_MOST, TAKE_WORDS_MOST, type Take, type TakeAnswer } from '@tade/web'
+import { inTime, TAKE_CONTEXT_MOST, TAKE_WORDS_MOST, type Take, type TakeAnswer } from '@tade/web'
+import type { MovedAnswer } from '@tade/workbench'
 import { readTaskFile, TASK_BRANCH_PREFIX } from '@tade/workbench/tasks'
 import { acknowledge } from '../flash.ts'
 import type { Frame } from '../frame.ts'
@@ -29,6 +33,7 @@ import type { Machines } from '../machines.ts'
 import type { MenuItem } from '../panels/menu/state.ts'
 import { type Actions, saidLately, type Wiring, why } from './context.ts'
 import {
+  askerOf,
   branchAt,
   carryOnSays,
   type HandedFrom,
@@ -37,8 +42,6 @@ import {
   handedNote,
   handOversOpen,
   handSays,
-  type MoveUnsure,
-  movesUnsure,
   projectOf,
   pushedPast,
   pushedTo,
@@ -97,7 +100,8 @@ import {
 // (`lastTry`): by the id it was sent under, whether it has it. It has: the move
 // is finished here. It has not: it is sent again, under the same id. It cannot
 // say: nothing changes. Never to another machine meanwhile, so it is never
-// started twice, and never picked up here by Tade, so never lost.
+// started twice, and never picked up here by Tade, so never lost. Started here
+// instead, that machine is asked first too (`became`).
 //
 // **A running task is handed over** (`handOver`, and `hand-over.ts` for the
 // git and the words): asked there first (`check`), so an agent is never
@@ -216,6 +220,8 @@ export interface QueuedPlan {
   take: Take
   left: readonly string[]
   reach: Reach
+  /** Set aside already, by the last time it was sent. */
+  again: boolean
 }
 
 /** A running task as it would be handed over, before its agent is told anything. */
@@ -243,6 +249,9 @@ export interface MoveTools {
   move(req: { task: string; machine: string; asked: string; start?: boolean }): Promise<string>
 }
 
+/** How long a machine has to say whether it has work, before a start here is answered without it. */
+const BECAME_MS = 8_000
+
 /** Files too big to go, said beside what went. */
 function leftSays(left: readonly string[]): string {
   return `too big to send with it, so still only here: ${left.join(', ')}`
@@ -261,7 +270,7 @@ export class Moves {
   /** The hand-overs an earlier window left open, picked up from the journal once. */
   private resuming: Promise<void> | null = null
   /** Moves nobody answered, for the card to offer asking that machine again. */
-  private readonly unsure = new Map<string, MoveUnsure>()
+  private readonly unsure = new Map<string, { machine: string; id: string }>()
   /** A whole project moved there, a press at a time (`project-moves.ts`). */
   readonly projects: ProjectMoves
 
@@ -1012,21 +1021,26 @@ export class Moves {
     if (take.intent.length > TAKE_WORDS_MOST || take.prompt.length > TAKE_WORDS_MOST) {
       throw new Error(`${task}'s words are longer than one request to ${machine} carries.`)
     }
-    return { kind: 'queued', task, machine, there, take, left, reach }
+    return { kind: 'queued', task, machine, there, take, left, reach, again: how.again === true }
   }
 
   /**
    * What a move would send and to where, for a screen to show whole before
    * anybody presses — a running task handed over, any other as queued work.
    */
-  async planned(task: string, machine: string, by: By): Promise<QueuedPlan | HandPlan> {
+  async planned(
+    task: string,
+    machine: string,
+    by: By,
+    how: Pick<Placing, 'again'> = {},
+  ): Promise<QueuedPlan | HandPlan> {
     this.machineNamed(machine)
     if (this.moving.has(task) || this.handing.has(task)) {
       throw new Error(`${task} is already being moved`)
     }
     return this.running(task)
       ? this.planHand(task, machine)
-      : this.planQueued(task, machine, by, {})
+      : this.planQueued(task, machine, by, how)
   }
 
   /** Whether a machine took a task by an id it was sent under; null where it cannot be asked. */
@@ -1104,17 +1118,53 @@ export class Moves {
         `${unknown} Asked again, it said: ${printable(answer.said)}. Look at its queue.${stays}`,
       )
     }
-    if (answer.already) {
-      if (!file.parked) await this.asideFound(task, machine, printable(answer.task), by)
-      const after = (await this.waitsThere(file.start.after, machine)).map((one) => one.task)
-      const as = printable(answer.task)
-      const had = `${task} had gone to ${machine} already, as ${as}.`
-      return { said: await this.went({ task, machine, as, by, after }, had) }
-    }
+    if (answer.already) return { said: await this.finish(file, task, machine, answer, by) }
     // Parked or picked up by anybody since it was sent is a decision of theirs.
-    const at = lines.findLastIndex((line) => line.type === 'task_handing')
-    const since = lines.slice(at).some((line) => line.type === 'state_change')
-    return { again: file.parked && !since, asked: true }
+    return { again: file.parked && asideByMove(lines, task, last), asked: true }
+  }
+
+  /** Queued work that machine says it has already: the move finished here, and what happened. */
+  private async finish(
+    file: TaskFile & { start: StartCondition },
+    task: string,
+    machine: string,
+    answer: { task: string },
+    by: By,
+  ): Promise<string> {
+    const as = printable(answer.task)
+    if (!file.parked) await this.asideFound(task, machine, as, by)
+    const after = (await this.waitsThere(file.start.after, machine)).map((one) => one.task)
+    const had = `${task} had gone to ${machine} already, as ${as}.`
+    return await this.went({ task, machine, as, by, after }, had)
+  }
+
+  /**
+   * Whether the machine work was sent to with no answer has it, for whoever
+   * would start it here (`startsHere`, `@tade/workbench`'s `moved-away.ts`):
+   * finished here where it has, and known not to be there where it never came.
+   */
+  async became(task: string, last: MoveUnsure, by: string): Promise<MovedAnswer> {
+    const { machine, id } = last
+    const unknown = (said: string): MovedAnswer => ({ kind: 'unknown', said })
+    if (this.moving.has(task)) return unknown('it is being moved now')
+    this.moving.add(task)
+    try {
+      const file = await this.queuedFile(task)
+      const asked = id === '' ? null : this.asked(task, machine, id)
+      const answer = await inTime(asked ?? Promise.resolve(null), BECAME_MS, null)
+      if (answer === null) return unknown(`${machine} cannot be asked now`)
+      if (!answer.took) return unknown(`asked again, ${machine} said ${printable(answer.said)}`)
+      if (answer.already) {
+        const who = askerOf(by) ? by : 'you'
+        return { kind: 'there', said: await this.finish(file, task, machine, answer, who) }
+      }
+      await this.known(task, machine, 'it never came')
+      return { kind: 'absent', said: `${machine} does not have ${task}` }
+    } catch (err) {
+      return unknown(why(err))
+    } finally {
+      this.moving.delete(task)
+    }
   }
 
   /** Set aside work that was picked up here since and is found there, before it can start here too. */

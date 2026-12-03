@@ -168,6 +168,30 @@ async function unheardWait(wire: Wiring, asked: string, take: Take): Promise<str
 
 /** The window's `WebTaking`. */
 export function takingFrom(wire: Wiring): WebTaking {
+  const takes = takingOnce(wire)
+  // What is being made now, by its id. Made there takes as long as a fetch, and
+  // the asker may have lost its link meanwhile: asked whether it is here, "not
+  // yet" would be read as "it never came" and started there as well.
+  const making = new Map<string, Promise<TakeAnswer>>()
+  return async (take, device) => {
+    const id = take.handOver
+    if (id === undefined) return takes(take, device)
+    // Each one waits for the one before it, and then finds what that made.
+    for (let first = making.get(id); first !== undefined; first = making.get(id)) {
+      await Promise.allSettled([first])
+    }
+    if (take.check) return takes(take, device)
+    const mine = takes(take, device)
+    making.set(id, mine)
+    try {
+      return await mine
+    } finally {
+      making.delete(id)
+    }
+  }
+}
+
+function takingOnce(wire: Wiring): WebTaking {
   return async (take, device) => {
     const asked = `${take.project}/${take.name}`
     const projects = wire.opts.config.projects

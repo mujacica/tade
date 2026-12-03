@@ -127,32 +127,6 @@ export function sentMark(take: Take): string {
   return createHash('sha256').update(JSON.stringify(same)).digest('hex').slice(0, 40)
 }
 
-/** A move that was asked for and never answered: to which machine, and by which id. */
-export interface MoveUnsure {
-  machine: string
-  /** What that machine knows it by, where it took it; empty where that is not known. */
-  id: string
-}
-
-/**
- * The tasks nobody knows whether they moved, as the journal tells it: the last
- * line about moving one says `unsure`. Asked for again, moved or removed, it is
- * the later line's answer.
- */
-export function movesUnsure(lines: readonly TadeEvent[]): Map<string, MoveUnsure> {
-  const open = new Map<string, MoveUnsure>()
-  for (const line of lines) {
-    if (line.task === null) continue
-    open.delete(line.task)
-    const { to, unsure } = line.detail
-    if (line.type !== 'task_handing' || typeof to !== 'string' || typeof unsure !== 'string') {
-      continue
-    }
-    open.set(line.task, { machine: to, id: unsure })
-  }
-  return open
-}
-
 /**
  * The hand-overs still in flight, as the journal tells it: each `task_handing`
  * that asked and has not been ended since — by a let-go line of its own, by
@@ -302,7 +276,7 @@ export function projectOf(task: string): string {
 }
 
 /** Whether a line's `by` is one an asker writes: `you`, `orchestrator`, or `device <id>`. */
-function askerOf(by: unknown): by is Asker {
+export function askerOf(by: unknown): by is Asker {
   return (
     by === 'you' ||
     by === 'orchestrator' ||

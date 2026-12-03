@@ -1,11 +1,13 @@
 import { createHash } from 'node:crypto'
 import {
   type Asker,
+  asideByMove,
   calledHere,
   type Fleet,
   followWait,
   INTAKE_EVENTS,
   intakeFrom,
+  movesUnsure,
   outsideStays,
   printable,
   type TadeEvent,
@@ -38,7 +40,7 @@ import {
   Unsure,
 } from '@tade/web'
 import { why } from './context.ts'
-import { movesUnsure, projectOf, sentMark } from './hand-over.ts'
+import { projectOf, sentMark } from './hand-over.ts'
 import { HAND_MS, type HandPlan, type Moves, type QueuedPlan } from './moves.ts'
 import { movableQueued } from './project-moves.ts'
 import { askWhether, NoAnswer } from './take-parts.ts'
@@ -174,22 +176,26 @@ export async function moveWhole(
     const unsure = movesUnsure(
       await doors.events(['task_handing', 'task_moved', 'task_removed']),
     ).get(task)
+    let again = false
     if (unsure !== undefined && (unsure.machine !== machine || unsure.id === '')) {
       return off(
         `It was sent to ${unsure.machine} and no answer came, so it is not known whether it is there. Look at ${unsure.machine} first. ${AT_MACHINE}`,
       )
     }
-    const stays = await staysHere(doors, task, file, moves.running(task))
-    if (stays !== null && unsure === undefined) return off(stays)
-    // Only to find out whether the last one arrived is it asked while it is set aside here.
-    const plan = stays === null ? await moves.planned(task, machine, by) : null
     if (unsure !== undefined) {
       const found = await lastTime(doors, unsure, task)
       if (found !== null) return off(found)
+      // Set aside by that move and by nobody since, it is sent again as it is, by the same id.
+      again = file.parked && asideByMove(await doors.events(['state_change']), task, unsure)
     }
-    if (plan === null) {
-      return off(`${machine} does not have it from the last time. ${stays}`)
+    const aside = { ...file, parked: file.parked && !again }
+    const stays = await staysHere(doors, task, aside, moves.running(task))
+    if (stays !== null) {
+      return off(
+        unsure === undefined ? stays : `${machine} does not have it from the last time. ${stays}`,
+      )
     }
+    const plan = await moves.planned(task, machine, by, { again })
     const { take } = plan
     if (take.context.length > TAKE_CONTEXT_MOST || take.intent.length > TAKE_WORDS_MOST) {
       return off(`It is longer than one request to ${machine} carries. ${AT_MACHINE}`)
@@ -281,7 +287,10 @@ async function lastTime(
   if (answer === null) {
     return `It was sent to ${machine} and no answer came, so it is not known whether it is there. ${machine} cannot be asked now.`
   }
-  if (!answer.took || !answer.already) return null
+  if (!answer.took) {
+    return `It was sent to ${machine} and no answer came, so it is not known whether it is there. Asked again, ${machine} said: ${printable(answer.said)}`
+  }
+  if (!answer.already) return null
   return `${machine} has it already, as ${printable(answer.task)}. The copy here is still here: remove it.`
 }
 
@@ -341,7 +350,8 @@ function startsSaid(plan: QueuedPlan | HandPlan, answer: TakeAnswer & { took: tr
 function hereSaid(plan: QueuedPlan | HandPlan): string {
   const { machine } = plan
   if (plan.kind === 'queued') {
-    return `It is set aside here first. Once ${machine} has it, it is removed from this queue.`
+    const aside = plan.again ? 'It is set aside here already' : 'It is set aside here first'
+    return `${aside}. Once ${machine} has it, it is removed from this queue.`
   }
   return [
     `Its agent here is told to commit and push. Once its work is pushed to ${plan.from.branch}, ${machine} begins there, the agent here is stopped and its task is parked.`,
