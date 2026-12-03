@@ -61,6 +61,9 @@ export function callOver(
     connect().then(
       (opened) => {
         socket = opened
+        // For as long as it lives: ending one still open is an error of its own
+        // to `ssh -W`'s stream, and by then nobody else is listening for one.
+        opened.on('error', (err) => finish(err))
         if (finished) {
           opened.destroy()
           return
@@ -81,8 +84,11 @@ export function callOver(
                     'content-length': String(Buffer.byteLength(text)),
                     'x-tade-csrf': session.csrf,
                   }),
-              // One request, and the stream it came on is done with.
-              connection: 'close',
+              // One request, and its answer ends the stream here (`finish`). Never
+              // `close`, which has the far end hang up as it answers: on a body
+              // it refused unread, the next write met that before the answer
+              // was read, and "too big" was said as a dropped connection.
+              connection: 'keep-alive',
             },
           },
           (res) => {
