@@ -258,7 +258,7 @@ export class App {
           voice: {
             ready: () => this.voice.ready,
             awaiting: () => this.voice.awaiting,
-            handle: (said) => this.voice.handle(said),
+            handle: (said, files) => this.voice.handle(said, files),
             speakChunk: (text) => this.voice.speakChunk(text),
             speakMessage: (text) => this.voice.speakMessage(text),
             flushSpeech: () => this.voice.flushSpeech(),
@@ -829,7 +829,7 @@ export class App {
         extension: (said) => this.extensions.heardByExtension(said),
         tasks: async () => knownTasks(live.tasks),
         history: async () => live.history,
-        ask: (text: string) => this.orchestrator.ask(text),
+        ask: (text, files) => this.orchestrator.ask(text, null, files),
         terminals: this.voice.terminals(),
         ...(this.opts.now ? { now: this.opts.now } : {}),
         // Typing at an agent is what mutes speech for that task.

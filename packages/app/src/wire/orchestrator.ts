@@ -94,7 +94,7 @@ export interface OrchestratorDeps {
   voice: {
     ready(): boolean
     awaiting(): AppState['question']
-    handle(said: string): Promise<string>
+    handle(said: string, files: readonly string[]): Promise<string>
     speakChunk(text: string): void
     speakMessage(text: string): void
     flushSpeech(): void
@@ -155,8 +155,6 @@ export class Orchestrator implements Subject {
    * stopping, under `orchestrator ready`.
    */
   private unheard: (() => void) | null = null
-  /** The pictures that went with what was said last, until the orchestrator is asked. */
-  private sending: string[] = []
   /**
    * The files attached to what the orchestrator is answering, for the agents it
    * starts while it does. Only until it has answered: a picture belongs to the
@@ -504,16 +502,23 @@ export class Orchestrator implements Subject {
     return head === null ? unchanged : `${head} ${unchanged}`
   }
 
-  /** Free text, which only the orchestrator can answer; `about` is Tade's, above their words. */
-  async ask(text: string, about: string | null = null): Promise<string> {
+  /**
+   * Free text, which only the orchestrator can answer; `about` is Tade's, above
+   * their words, and `files` came with them — handed along rather than kept here,
+   * where the next message sent would take their place.
+   */
+  async ask(
+    text: string,
+    about: string | null = null,
+    files: readonly string[] = [],
+  ): Promise<string> {
     if (!this.thinker) return 'The orchestrator is still starting.'
-    if (this.thinker.hand) return this.handOn(this.thinker.hand, text, about)
+    if (this.thinker.hand) return this.handOn(this.thinker.hand, text, about, files)
     this.wire.put(
       withTranscript(this.wire.state, thinking(this.wire.state.transcript, this.wire.now())),
     )
     this.wire.draw()
-    const images = this.sending.flatMap((path) => readImage(path) ?? [])
-    this.sending = []
+    const images = files.flatMap((path) => readImage(path) ?? [])
     this.speakingTurn =
       this.wire.opts.config.surfaces.voice.speak && !this.wire.opts.config.surfaces.voice.muted
     // What happened since it last heard goes with what you said, so what
@@ -569,9 +574,8 @@ export class Orchestrator implements Subject {
     hand: NonNullable<Thinker['hand']>,
     text: string,
     about: string | null,
+    files: readonly string[],
   ): Promise<string> {
-    const files = this.sending
-    this.sending = []
     const carried = this.newsWaiting
     this.newsWaiting = []
     const news =
@@ -606,8 +610,7 @@ export class Orchestrator implements Subject {
    * said to this machine's own: its line is drawn already.
    */
   async takenBack(words: { text: string; files: readonly string[] }): Promise<void> {
-    this.sending = [...words.files]
-    await this.ask(words.text)
+    await this.ask(words.text, null, words.files)
   }
 
   /** How far the turn in flight reaches: what the `ToolHost` asks at every call. */
@@ -802,7 +805,6 @@ export class Orchestrator implements Subject {
     this.deps.remember(said)
     // Shown the moment it is sent, not once something has answered it. The
     // pictures waiting go with it, and only with it.
-    this.sending = this.wire.state.attached
     const attached = [...this.wire.state.attached]
     this.answering = attached
     this.answeringDevice = false
@@ -814,7 +816,7 @@ export class Orchestrator implements Subject {
     )
     this.wire.draw()
     void this.deps.voice
-      .handle(said)
+      .handle(said, attached)
       .then(() => {
         this.wire.put(setQuestion(this.wire.state, this.deps.voice.awaiting()))
         this.wire.draw()

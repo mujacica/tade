@@ -208,6 +208,41 @@ describe('the window, taking a picture', () => {
     expect(sent[0]?.images.map((image) => image.mimeType)).toEqual(['image/png'])
   })
 
+  it('sends a picture with the message it was attached to, when another follows at once', async () => {
+    const shot = join(tmp('tade-shot-'), 'shot.png')
+    writeFileSync(shot, Buffer.from([0x89, 0x50, 0x4e, 0x47]))
+    const sent: { text: string; images: readonly { path: string }[] }[] = []
+    await start({
+      thinker: {
+        ask: async (text, images = []) => {
+          sent.push({ text, images })
+          return 'a red square'
+        },
+      },
+    })
+    await until('the first frame', () => terminal.written.includes('refunds'))
+    terminal.press(asPaste(shot))
+    await until('the question', () =>
+      screenOf(terminal.written).some((row) => row.includes('Send shot.png to')),
+    )
+    terminal.press('\r')
+    await until('the picture waiting on the line', () =>
+      screenOf(terminal.written).some((row) => row.includes('▣ shot.png')),
+    )
+    // Both sent with nothing awaited between them: the second is said before
+    // the first has reached the orchestrator.
+    for (const words of ['what is this', 'and the weather']) {
+      for (const char of words) terminal.press(char)
+      terminal.press('\r')
+    }
+    await until('the orchestrator to be asked both', () => sent.length === 2)
+    const brought = sent.map((one) => [theirWords(one.text), one.images.map((image) => image.path)])
+    expect(brought).toEqual([
+      ['what is this', [shot]],
+      ['and the weather', []],
+    ])
+  })
+
   it('keeps several screenshots, and each can be removed', async () => {
     const dir = tmp('tade-multi-shot-')
     const a = join(dir, 'a.png')
