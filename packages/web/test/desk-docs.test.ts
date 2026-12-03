@@ -3,10 +3,10 @@ import { StillDocument, type StillElement, StillEvent } from '../scripts/still-d
 import {
   answerOf,
   askFormOf,
-  isAnswered,
   isOne,
   pickedIn,
   pressable,
+  unanswered,
 } from '../src/assets/next/asking.js'
 import {
   decidedSaid,
@@ -506,7 +506,7 @@ const ask = (said: string, labels: string[], many = false) => ({
   many,
   options: labels.map((label) => ({ label: text(label), about: null })),
 })
-const question = (...asks: object[]) => ({ key: 'e1', kind: 'question', plan: null, asks }) as any
+const question = (...asks: object[]) => ({ call: 'q1', kind: 'question', plan: null, asks }) as any
 const ONE = question(ask('Which colour?', ['Red', 'Blue']))
 const TWO = question(
   ask('Which colour?', ['Red', 'Blue']),
@@ -527,8 +527,9 @@ describe('a question', () => {
       { on: [0, 1], words: ' and cheese ' },
     ]
     expect(answerOf(TWO, picks)).toBe('Which colour?\nBlue\n\nToppings?\nHam, Olives, and cheese')
-    expect(isAnswered(TWO, picks)).toBe(true)
-    expect(isAnswered(TWO, [picks[0], { on: [], words: ' ' }] as never)).toBe(false)
+    expect(unanswered(TWO, picks)).toEqual([])
+    const none = [picks[0], { on: [], words: ' ' }] as never
+    expect(unanswered(TWO, none)).toEqual([TWO.asks[1]])
     const long = question(ask('a'.repeat(1_990), ['Red']), ask('b', ['Ham']))
     expect(
       answerOf(long, [
@@ -542,13 +543,15 @@ describe('a question', () => {
     expect(pickedIn({ on: [0, 1], words: '' }, 0, true).on).toEqual([1])
   })
 
-  function form(came = { ok: true }) {
+  function form(came = { ok: true }, kept = new Map<string, string>()) {
     const sent: string[] = []
     const made = askFormOf({
       send: async (words) => {
         sent.push(words)
         return came
       },
+      words: (name) => kept.get(name) ?? '',
+      keep: (name, words) => void kept.set(name, words),
     })
     const view = {
       whole: (one: object) => ({ ...one, busy: false, failed: false }),
@@ -556,7 +559,8 @@ describe('a question', () => {
     }
     const node = made.node as StillElement
     const opts = () => node.querySelectorAll('button.opt')
-    const open = (is: unknown, may = true) => made.update(is, view, may, 'row')
+    const open = (is: { call: string } | null, may = true) =>
+      made.update(is, view, may, is === null ? null : `row ${is.call}`)
     return { made, node, sent, opts, open, line: made.line as StillElement }
   }
 
@@ -572,7 +576,7 @@ describe('a question', () => {
     expect(one.sent).toEqual(['Blue'])
     expect(one.opts()[0]).toMatchObject({ disabled: true })
     // The next one it asks is its own.
-    one.open({ ...ONE, key: 'e2' })
+    one.open({ ...ONE, call: 'q2' })
     expect(one.opts()[0]).toMatchObject({ disabled: false })
     one.open(null)
     expect(one.node.hidden).toBe(true)
@@ -610,6 +614,40 @@ describe('a question', () => {
     await settled()
     click(send)
     expect(one.sent).toEqual(['Which colour?\nBlue\n\nToppings?\nOlives, cheese'])
+  })
+
+  it('has its other words back, each under its own question, and another has none of them', () => {
+    const kept = new Map<string, string>()
+    const inputs = (of: ReturnType<typeof form>) =>
+      of.node.querySelectorAll('input').map((each) => each.value)
+    const one = form({ ok: true }, kept)
+    expect(one.open(TWO)).toBe(true)
+    expect(one.open(TWO)).toBe(false)
+    const write = (at: number, words: string) => {
+      const input = one.node.querySelectorAll('input')[at] as StillElement
+      input.value = words
+      input.dispatchEvent(new StillEvent('input'))
+    }
+    write(1, 'cheese, ')
+    expect([...kept]).toEqual([['row q1', '\ncheese, ']])
+    expect(inputs(one)).toEqual(['', 'cheese, '])
+    one.open({ ...TWO, call: 'q2' })
+    expect(inputs(one)).toEqual(['', ''])
+    one.open(null)
+    one.open(TWO)
+    expect(inputs(one)).toEqual(['', 'cheese, '])
+    // The page opened again, and another tab that typed on.
+    const two = form({ ok: true }, kept)
+    two.open(TWO)
+    expect(inputs(two)).toEqual(['', 'cheese, '])
+    write(0, 'Green')
+    two.made.again()
+    expect(inputs(two)).toEqual(['Green', 'cheese, '])
+    expect(two.sent).toEqual([])
+    // Nothing but blanks is nothing to keep.
+    write(0, '')
+    write(1, ' ')
+    expect(kept.get('row q1')).toBe('')
   })
 
   it('that cannot be answered from here is only read', () => {

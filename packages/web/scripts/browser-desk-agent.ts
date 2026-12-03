@@ -855,6 +855,83 @@ async function unsent(made: Engine, origin: string, state: object): Promise<void
   }
 }
 
+/** The other words of a question, with another agent opened and the page closed. */
+async function unsentAnswer(made: Engine, origin: string, state: object): Promise<void> {
+  for (const size of SIZES) {
+    world()
+    const asking = { ask: '', short: '', many: true, options: [{ label: 'This', about: null }] }
+    const asks = ['Which one is it?', 'And when?'].map((ask) => ({ ...asking, ask }))
+    const asksIt = (call: string) => {
+      const record = new DeskRecord(call, [{ kind: 'question', call, plan: null, asks }])
+      records.set(ASKS, record)
+      return record
+    }
+    asksIt('one')
+    const { context, page, noise } = await open(made, origin, state, size)
+    const where = `unsent answer ${size.name}`
+    const says = async (check: string, body: string, ok: (said: string) => boolean) => {
+      const said = String(await page.evaluate(body))
+      note(check, where, ok(said), said.slice(0, 160))
+    }
+    const at = async (path: string) => {
+      await page.goto(`${origin}/next?t=${path}`)
+      await page.waitForSelector('.pane .dock textarea', { state: 'attached', timeout: 8_000 })
+      await page.waitForTimeout(600)
+    }
+    const first = '.ask:nth-child(1) .opt-other'
+    const second = '.ask:nth-child(2) .opt-other'
+    const boxes = `[...document.querySelectorAll('.opt-other')].filter((one) => one.checkVisibility()).map((one) => one.value).join('|')`
+    const shaped = async (name: string) => {
+      await measured(page, size, `${where} ${name}`)
+      await uncut(page, `${where} ${name}`)
+      if (shots !== null) await page.screenshot({ path: join(shots, `${name}-${size.name}.png`) })
+    }
+    await at(ASKS)
+    await page.fill(second, 'not before Friday')
+    await says('no warning', WARNS, (said) => said === 'false')
+    await at(WORKING)
+    await at(ASKS)
+    await says('it is back, under its own', boxes, (said) => said === '|not before Friday')
+    await says('not in the message box', BOX, (said) => said === '')
+    await shaped('unsent-answer')
+    await page.fill(second, '')
+    await says('cleared', KEPT, (said) => said === 'nothing')
+    // No answer came, and the page was closed: it may have been sent.
+    let cut = true
+    await context.route('**/api/act/steer', async (route) => {
+      const real = route as unknown as { abort(): Promise<void>; continue(): Promise<void> }
+      await (cut ? real.abort() : real.continue())
+    })
+    await page.fill(first, 'neither')
+    await page.fill(second, 'later')
+    await page.click('.decide .row-btn .btn.main')
+    await page.waitForTimeout(500)
+    await at(ASKS)
+    note('not by itself', where, asked.length === 0, `${asked.length} asked`)
+    await says('the words are back', boxes, (said) => said === 'neither|later')
+    await says('it says so', `document.querySelector('.decide').textContent`, (said) =>
+      said.includes('This may have been sent already.'),
+    )
+    await shaped('unsent-answer-maybe')
+    cut = false
+    await page.click('.decide .row-btn .btn.main')
+    await page.waitForTimeout(700)
+    note('on a press', where, asked.length === 1, `${asked.length} asked`)
+    await says('and is gone', KEPT, (said) => said === 'nothing')
+    // Answered somewhere else: what was written for it goes.
+    const record = asksIt('two')
+    await at(ASKS)
+    await page.fill(first, 'too late')
+    await says('kept', KEPT, (said) => said.includes('too late'))
+    record.add({ kind: 'answered', call: 'two', ok: true, answers: [], text: 'This' })
+    await page.waitForTimeout(800)
+    await says('gone with its question', KEPT, (said) => said === 'nothing')
+    const real = noise.filter((one) => !one.includes('Failed to load'))
+    note('quiet', where, real.length === 0, real.join('; ') || 'nothing thrown')
+    await context.close()
+  }
+}
+
 /** The last: it signs the device out, with words typed to two agents. */
 async function signedOut(made: Engine, origin: string, state: object, home: string) {
   world()
@@ -894,6 +971,7 @@ async function run(): Promise<void> {
     await found(made, origin, state)
     await sent(made, origin, state)
     await unsent(made, origin, state)
+    await unsentAnswer(made, origin, state)
     await pictures(made, origin, state)
     await signedOut(made, origin, state, home)
   } finally {

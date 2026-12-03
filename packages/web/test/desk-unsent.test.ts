@@ -111,6 +111,24 @@ describe('what is kept', () => {
     expect(gone.forget()).toBe(false)
   })
 
+  it('is forgotten with what is under it, but for one, and never by a name that only starts alike', async () => {
+    await opened()
+    const of = (...under: string[]) =>
+      page.unsentOf(page.boxName('m\u001fp/x', ...under), () => device)
+    const words = ['', 'ask/q1', 'ask/q2', 'line/a.ts:1'].map(
+      (one) => [one, of(...one.split('/').filter((part) => part !== ''))] as const,
+    )
+    const like = page.unsentOf(page.boxName('m\u001fp/xy'), () => device)
+    for (const [name, one] of words) one.setDraft(`words ${name}`, 0)
+    like.setDraft('another agent', 0)
+    const left = () => words.filter(([, one]) => one.draft().words !== '').map(([name]) => name)
+    of('ask').forget(page.boxName('m\u001fp/x', 'ask', 'q2'))
+    expect(left()).toEqual(['', 'ask/q2', 'line/a.ts:1'])
+    of().forget()
+    expect(left()).toEqual([])
+    expect(like.draft().words).toBe('another agent')
+  })
+
   it('is each tab’s own part: one never drops or brings back another’s', async () => {
     const one = await opened()
     const two = page.unsentOf('tade', () => device)

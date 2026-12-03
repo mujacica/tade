@@ -1,7 +1,5 @@
-// The five screens of one tree's work: what changed, its commits, its checks,
-// its project's reviews and its files. One head and one row of links for all of
-// them, each drawn from its own reader (`trees.js`), and everything picked in
-// the address: the project, the task, the machine, the screen, and what is open.
+// The five screens of one tree's work, under one head and one row of links. Each
+// is drawn from its own reader (`trees.js`), and everything picked is in the address.
 
 import { el, into, keyed, textIn } from '../dom.js'
 import { standing } from './acts.js'
@@ -83,7 +81,7 @@ export function treeScreen(ctx, shell) {
     noLines.hidden = true
     try {
       const { linesOf } = await import('./tree-line.js')
-      lines ??= linesOf(ctx.tell)
+      lines ??= linesOf(ctx)
       into(shell.node, lines.node)
       ctx.paint()
     } catch (err) {
@@ -199,8 +197,6 @@ function noneLine(reader) {
   }
 }
 
-// ── what changed ────────────────────────────────────────────────────────────
-
 function changesPart(ctx, checks) {
   const node = el('div', { class: 'tree-changes' })
   const changes = listReader(ctx, 'changes', 'files', () => ctx.paint())
@@ -315,8 +311,6 @@ function changesPart(ctx, checks) {
   }
 }
 
-// ── the commits ─────────────────────────────────────────────────────────────
-
 function commitsPart(ctx) {
   const node = el('div', { class: 'tree-commits' })
   const commits = listReader(ctx, 'commits', 'commits', () => ctx.paint())
@@ -402,8 +396,6 @@ function commitsPart(ctx) {
     },
   }
 }
-
-// ── the files ───────────────────────────────────────────────────────────────
 
 function folderPart(ctx) {
   const node = el('div', { class: 'tree-files' })

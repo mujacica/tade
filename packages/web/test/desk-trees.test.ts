@@ -57,14 +57,35 @@ import { NOW, reach } from './fixtures.ts'
 // the stand-in document, over the world's own work. How they look is
 // `scripts/browser-desk-trees.ts`.
 
-const was = ['document', 'addEventListener'].map(
+const was = ['document', 'addEventListener', 'localStorage'].map(
   (name) => [name, Reflect.get(globalThis, name)] as const,
 )
 let doc: StillDocument
+let heard: Record<string, ((event: object) => void)[]> = {}
+/** What this browser keeps, and whether it is full. */
+let stored = new Map<string, string>()
+let full = false
 beforeEach(() => {
+  heard = {}
+  stored = new Map()
+  full = false
+  Object.defineProperty(globalThis, 'localStorage', {
+    value: {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem(key: string, value: string) {
+        if (full) throw new Error('QuotaExceededError')
+        stored.set(key, value)
+      },
+      removeItem: (key: string) => stored.delete(key),
+    },
+    configurable: true,
+    writable: true,
+  })
   doc = new StillDocument()
   Object.defineProperty(globalThis, 'document', { value: doc, configurable: true, writable: true })
-  Reflect.set(globalThis, 'addEventListener', () => {})
+  Reflect.set(globalThis, 'addEventListener', (kind: string, hear: (event: object) => void) => {
+    heard[kind] = [...(heard[kind] ?? []), hear]
+  })
 })
 afterEach(() => {
   for (const [name, value] of was)
@@ -1302,6 +1323,92 @@ describe('a line told to its agent', () => {
     await all.at(treePlace(HOME, OWN, 'files'))
     expect(dialog(all).open).toBe(false)
     expect(all.told).toEqual([])
+  })
+
+  it('has what was written back when the page opens again, for that line and agent alone', async () => {
+    const start = async () => {
+      const all = page()
+      await all.at()
+      const input: any = dialog(all).querySelector('textarea')
+      const lines = picks(all)
+      const type = (words: string) => {
+        input.value = words
+        input.dispatchEvent(new StillEvent('input'))
+      }
+      const move = (words: string) =>
+        click(
+          dialog(all)
+            .querySelectorAll('button')
+            .find((one) => one.textContent === words),
+        )
+      return { all, input, lines, type, move }
+    }
+    const first = await start()
+    tap(first.lines[0])
+    first.type('why this')
+    dialog(first.all).close()
+    tap(first.lines[1])
+    first.type('and this')
+    const names = () => Object.keys(JSON.parse(stored.get('tade.next.unsent') ?? '').talks)
+    expect(names()).toHaveLength(2)
+    for (const name of names()) expect(name).toContain(`agent:${keyOf('', TASK)}\u001fline\u001f`)
+    const again = await start()
+    tap(again.lines[2])
+    expect(again.input.value).toBe('')
+    tap(again.lines[0])
+    expect(again.input.value).toBe('why this')
+    // Moved onto a line with words of its own, neither is lost.
+    again.move('Line below')
+    expect(again.input.value).toBe('and this')
+    again.move('Line above')
+    expect(again.input.value).toBe('why this')
+    // Another tab typed on.
+    const other = JSON.parse(stored.get('tade.next.unsent') ?? '')
+    other.talks[names()[0] ?? ''].draft.words = 'why this, now'
+    stored.set('tade.next.unsent', JSON.stringify(other))
+    for (const hear of heard.storage ?? []) hear({ key: 'tade.next.unsent' })
+    expect(again.input.value).toBe('why this, now')
+    // In its box, or cleared, it is kept no more. Nothing was sent by any of it.
+    dialog(again.all).querySelector('form')?.dispatchEvent(new StillEvent('submit'))
+    expect(again.all.told[0]?.words).toContain(': why this, now')
+    expect(names()).toHaveLength(1)
+    tap(again.lines[1])
+    again.type('')
+    expect(stored.size).toBe(0)
+    expect(again.all.posts).toEqual([])
+  })
+
+  it('says so in a browser that keeps nothing, and asks before the page closes', async () => {
+    full = true
+    const all = page()
+    await all.at()
+    const [one, two] = picks(all)
+    const input: any = dialog(all).querySelector('textarea')
+    const note = () =>
+      dialog(all)
+        .querySelectorAll('.quiet')
+        .some((each) => !each.hidden && each.textContent.startsWith('This browser is not keeping'))
+    const warns = () => {
+      let asks = false
+      for (const hear of heard.beforeunload ?? [])
+        hear({
+          preventDefault: () => {
+            asks = true
+          },
+        })
+      return asks
+    }
+    tap(one)
+    expect([note(), warns()]).toEqual([false, false])
+    input.value = 'only here'
+    input.dispatchEvent(new StillEvent('input'))
+    expect([note(), warns()]).toEqual([true, true])
+    tap(two)
+    expect(note()).toBe(false)
+    tap(one)
+    expect(input.value).toBe('only here')
+    dialog(all).querySelector('form')?.dispatchEvent(new StillEvent('submit'))
+    expect(warns()).toBe(false)
   })
 
   it('is no press where words are picked out, nor where there is no agent to tell', async () => {

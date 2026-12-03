@@ -4,8 +4,10 @@
 // Read once there is a line to press (`tree-screen.js`), not with the page.
 
 import { classOn, el, into, textIn } from '../dom.js'
+import { NOT_KEPT } from './composer.js'
 import { button } from './make.js'
 import { dialogOf } from './over.js'
+import { boxesOf, boxName } from './unsent.js'
 
 /** What goes in the box: where the line is, and what the person says of it. */
 export function lineSaid({ path, line, removed = false, sha = '' }, words) {
@@ -96,8 +98,8 @@ function pickLines(node, pick) {
   }
 }
 
-/** Where the words are written. `tell(row, words)` puts them in that agent's box. */
-function lineDialog(tell) {
+/** Where the words are written, kept for that line until they are in its agent's box. */
+function lineDialog(ctx) {
   const node = dialogOf('wline', 'Say something about this line')
   const head = el('div', { class: 'over-head' })
   const title = el('h2')
@@ -113,40 +115,48 @@ function lineDialog(tell) {
   const above = button('Line above', { does: () => move(-1) })
   const below = button('Line below', { does: () => move(1) })
   const top = into(el('div', { class: 'wline-foot' }), where, above, below)
-  into(form, top, line, input, into(el('div', { class: 'wline-foot' }), put, said))
+  const loosely = el('p', { class: 'quiet', text: NOT_KEPT, attrs: { role: 'status' } })
+  into(form, top, line, input, loosely, into(el('div', { class: 'wline-foot' }), put, said))
   into(node, head, form)
-  /** What was written of a line and not put anywhere, while this page is open. */
-  const left = new Map()
   let open = null
 
-  const key = () => `${open.row.key} ${lineSaid(open.of, '')}`
-  input.addEventListener('input', () => {
-    if (input.value.trim() === '') left.delete(key())
-    else left.set(key(), input.value)
+  const boxes = boxesOf(ctx, () => {
+    if (node.open) wrote()
   })
-  globalThis.addEventListener('beforeunload', (event) => {
-    if (left.size > 0) event.preventDefault()
+  const name = () => boxName(open.row.key, 'line', lineSaid(open.of, ''))
+  function wrote() {
+    const words = boxes.words(name())
+    if (input.value !== words) input.value = words
+    loosely.hidden = !boxes.isLoose(name())
+  }
+  input.addEventListener('input', () => {
+    boxes.keep(name(), input.value)
+    wrote()
   })
   form.addEventListener('submit', (event) => {
     event.preventDefault()
     if (open === null) return
     const { row, of } = open
-    left.delete(key())
+    boxes.keep(name(), '')
     node.close()
-    tell(row, lineSaid(of, input.value))
+    ctx.tell(row, lineSaid(of, input.value))
   })
   function show() {
     const { of } = open
     textIn(where, lineSaid(of, '').slice(0, -2))
     textIn(line, of.words === '' ? ' ' : of.words)
+    wrote()
   }
-  /** The line beside it instead, with what is written. */
+  /** The line beside it instead, with what is written, unless that has words of its own. */
   function move(by) {
     const next = open.of.beside(by)
     if (next === null) return
-    left.delete(key())
+    const was = name()
     open.of = { ...open.of, ...next }
-    if (input.value.trim() !== '') left.set(key(), input.value)
+    if (boxes.words(name()) === '') {
+      boxes.keep(was, '')
+      boxes.keep(name(), input.value)
+    }
     show()
   }
   return {
@@ -156,7 +166,6 @@ function lineDialog(tell) {
       open = { row, of }
       textIn(title, `Tell ${row.name}`)
       show()
-      input.value = left.get(key()) ?? ''
       if (!node.open) node.showModal()
       input.focus()
     },
@@ -166,9 +175,9 @@ function lineDialog(tell) {
   }
 }
 
-/** The lines of one screen. `tell(row, words)` puts words in that agent's box. */
-export function linesOf(tell) {
-  const dialog = lineDialog(tell)
+/** The lines of one screen. `ctx.tell(row, words)` puts words in that agent's box. */
+export function linesOf(ctx) {
+  const dialog = lineDialog(ctx)
   const held = new WeakMap()
   return {
     node: dialog.node,

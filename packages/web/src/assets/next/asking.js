@@ -1,6 +1,6 @@
 // What an agent asks, as presses: its one question is answered by one press on
 // an option; several, or one that takes several, are picked first and sent
-// together. Other words go in the message box, which stays.
+// together, with other words for each.
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { textSaid } from './agent-items.js'
@@ -8,7 +8,7 @@ import { askedIn, askedOf } from './agent-row.js'
 import { button } from './make.js'
 import { STEER_MOST } from './words.js'
 
-/** Whether its options can be pressed: every one of them is here whole, and it is no plan. */
+/** Whether its options can be pressed: all are here whole, and it is no plan. */
 export const pressable = (open) =>
   open.plan === null &&
   open.asks.length > 0 &&
@@ -36,9 +36,9 @@ export function answerOf(open, picks) {
   return answers.map((one, at) => `Question ${at + 1}: ${one}`).join('\n')
 }
 
-/** Whether every question has something picked or written. */
-export const isAnswered = (open, picks) =>
-  open.asks.every((_, at) => picks[at].on.length > 0 || picks[at].words.trim() !== '')
+/** The questions with nothing picked or written. */
+export const unanswered = (open, picks) =>
+  open.asks.filter((_, at) => picks[at].on.length === 0 && picks[at].words.trim() === '')
 
 /** The picks with one option pressed: one of one, or on and off of many. */
 export function pickedIn(pick, n, many) {
@@ -51,7 +51,10 @@ export function pickedIn(pick, n, many) {
   }
 }
 
-/** `on.send(words)` says what came of it, `{ ok, said }`; `on.drawn()` after a pick changes. */
+/**
+ * `on.send(words, name)` says what came of it, `{ ok, said }`. The other words are
+ * kept by the name of what is open, one to a line: `on.words(name)`, `on.keep(name, words)`.
+ */
 export function askFormOf(on) {
   const node = el('div', {
     class: 'asked-of scrolls',
@@ -78,7 +81,7 @@ export function askFormOf(on) {
     const words = one ?? answerOf(open, picks)
     busy = true
     draw()
-    const got = await on.send(words)
+    const got = await on.send(words, mine)
     if (key !== mine) return
     busy = false
     sent = got.ok
@@ -107,9 +110,7 @@ export function askFormOf(on) {
       askNode,
       askIn,
     )
-    const left = open.asks.filter(
-      (_, at) => picks[at].on.length + picks[at].words.trim().length === 0,
-    )
+    const left = unanswered(open, picks)
     send.disabled = busy || sent || left.length > 0
     const n = open.asks.length
     textIn(count, left.length === 0 || n === 1 ? '' : `${n - left.length} of ${n} answered`)
@@ -120,6 +121,8 @@ export function askFormOf(on) {
     const other = el('input', { class: 'opt-other', attrs: { type: 'text' } })
     other.addEventListener('input', () => {
       picks[ask.at] = { ...picks[ask.at], words: other.value }
+      const all = picks.map((pick) => pick.words).join('\n')
+      on.keep(key, all.trim() === '' ? '' : all)
       draw()
     })
     return into(box, el('legend', { class: 'ask-said' }), el('div', { class: 'opts' }), other)
@@ -156,27 +159,39 @@ export function askFormOf(on) {
     )
   }
 
+  function reread() {
+    const kept = key === null ? [] : on.words(key).split('\n')
+    picks = picks.map((pick, at) => ({ ...pick, words: kept[at] ?? '' }))
+  }
+
   return {
     node,
     line,
-    /** What is open, whether it can be answered from here, and how its words are drawn. */
-    update(next, view, may, of) {
-      const is = next === null ? null : `${of}|${next.key}`
-      if (is !== key) {
-        key = is
+    again() {
+      if (key === null || busy || sent) return
+      reread()
+      draw()
+    },
+    /** What is open, whether it can be answered here, how it is drawn, its name. True for another one. */
+    update(next, view, may, name) {
+      const other = name !== key
+      if (other) {
+        key = name
         busy = false
         sent = false
-        picks = (next?.asks ?? []).map(() => ({ on: [], words: '' }))
+        picks = (next?.asks ?? []).map(() => ({ on: [] }))
+        reread()
       }
       open = next
       can = may
       node.hidden = open === null
       if (open === null) {
         line.hidden = true
-        return
+        return false
       }
       askedIn(read, open, view)
       draw()
+      return other
     },
   }
 }

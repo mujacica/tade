@@ -441,6 +441,50 @@ async function told(made: Engine, origin: string, state: object): Promise<void> 
   }
 }
 
+/** What was written of a line, with the page closed and opened again. */
+async function keptLine(made: Engine, origin: string, state: object): Promise<void> {
+  for (const size of SIZES) {
+    world()
+    const { context, page, noise } = await opened(made, size, false, state)
+    const where = `kept ${size.name}`
+    const line = async (n: number) => {
+      await page.evaluate(`document.querySelectorAll('.dl[role="option"]')[${n}].click()`)
+      await page.waitForTimeout(250)
+      return String(await page.evaluate(`document.querySelector('.wline textarea').value`))
+    }
+    const again = async () => {
+      await go(page, origin, `?v=changes&${MINE}`)
+      await page.waitForTimeout(500)
+    }
+    await again()
+    await line(6)
+    await page.fill('.wline textarea', 'half a thought')
+    const warns = await page.evaluate(
+      `(() => { const one = new Event('beforeunload', { cancelable: true }); dispatchEvent(one); return one.defaultPrevented })()`,
+    )
+    note('no warning', where, warns === false, String(warns))
+    await again()
+    const back = await line(6)
+    note('it is back', where, back === 'half a thought', back)
+    await measured(page, size, where)
+    if (shots !== null)
+      await page.screenshot({ path: join(shots, `tree-line-kept-${size.name}.png`) })
+    await page.evaluate(`document.querySelector('.wline').close()`)
+    const other = await line(8)
+    note('not another line’s', where, other === '', other)
+    await page.evaluate(`document.querySelector('.wline').close()`)
+    await line(6)
+    await page.click('.wline button[type="submit"]')
+    await page.waitForSelector('.pane .dock textarea', { timeout: 8_000 })
+    await page.waitForTimeout(400)
+    const kept = String(await page.evaluate(`localStorage.getItem('tade.next.unsent')`))
+    note('once', where, kept.split('half a thought').length === 2 && !kept.includes('line'), kept)
+    note('nothing sent', where, asked.length === 0, `${asked.length} sent`)
+    note('quiet', where, noise.length === 0, noise.join('; ') || 'nothing thrown')
+    await context.close()
+  }
+}
+
 /** What presses a line did not load: said, and asked for again by a press. */
 async function unread(made: Engine, origin: string, state: object): Promise<void> {
   for (const size of [SIZES[0], SIZES[6]]) {
@@ -631,6 +675,7 @@ async function run(): Promise<void> {
       for (const dark of [true, false]) await looked(made, origin, state, size, dark)
     await used(made, origin, state)
     await told(made, origin, state)
+    await keptLine(made, origin, state)
     await unread(made, origin, state)
     await commented(made, origin, state)
   } finally {

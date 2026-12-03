@@ -1275,7 +1275,7 @@ declare module '*/assets/next/agent-items.js' {
       threads?: readonly any[]
       waiting?: readonly any[]
     },
-  ): { items: any[]; todo: any[]; asked: any }
+  ): { items: any[]; todo: any[]; asked: any; ends: string | undefined }
   export function todoSaid(todo: readonly any[]): string
   export function textSaid(text: any): string
   export function helperSaid(item: any): string
@@ -1474,7 +1474,18 @@ declare module '*/assets/next/unsent.js' {
     add(one: Kept): boolean
     mark(one: Kept): boolean
     drop(key: string): boolean
-    forget(): boolean
+    forget(but?: string): boolean
+  }
+  export function boxName(key: string | undefined, ...under: string[]): string
+  export function boxesOf(
+    ctx: { session(): { device: string } | null },
+    changed: () => void,
+  ): {
+    of(name: string): ReturnType<typeof unsentOf>
+    words(name: string): string
+    isLoose(name: string): boolean
+    keep(name: string, words: string): void
+    forget(name: string, but?: string): void
   }
 }
 
@@ -1717,11 +1728,16 @@ declare module '*/assets/next/asking.js' {
   export function pressable(open: unknown): boolean
   export function isOne(open: unknown): boolean
   export function answerOf(open: unknown, picks: readonly Pick[]): string
-  export function isAnswered(open: unknown, picks: readonly Pick[]): boolean
+  export function unanswered(open: unknown, picks: readonly Pick[]): unknown[]
   export function pickedIn(pick: Pick, n: number, many: boolean): Pick
-  export function askFormOf(on: { send(words: string): Promise<{ ok: boolean; said?: string }> }): {
+  export function askFormOf(on: {
+    send(words: string, name: string): Promise<{ ok: boolean; said?: string }>
+    words(name: string): string
+    keep(name: string, words: string): void
+  }): {
     node: any
     line: any
-    update(open: unknown, view: unknown, may: boolean, of: string): void
+    again(): void
+    update(open: unknown, view: unknown, may: boolean, name: string | null): boolean
   }
 }

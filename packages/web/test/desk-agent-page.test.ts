@@ -4,6 +4,7 @@ import { agentItems } from '../src/assets/next/agent-items.js'
 import { agentRows } from '../src/assets/next/agent-row.js'
 import { everyRow, keyOf } from '../src/assets/next/folds.js'
 import { MAYBE_WENT, paneOf } from '../src/assets/next/pane.js'
+import { boxName, unsentOf } from '../src/assets/next/unsent.js'
 import { applyCopy, applySnapshot, emptyStore } from '../src/assets/store.js'
 import { copyFrame } from '../src/copies.ts'
 import { PROTOCOL_VERSION } from '../src/protocol.ts'
@@ -798,6 +799,147 @@ describe('what is typed to it and not sent', () => {
     expect(page.input.value).toBe('')
   })
 
+  describe('in the boxes of its question', () => {
+    const ASKS = 'fieldnotes-ios/camera-crash'
+    const ask = (said: string, ...labels: string[]) => ({
+      ask: said,
+      short: '',
+      many: true,
+      options: labels.map((label) => ({ label, about: null })),
+    })
+    const asking = (call: string) => ({
+      kind: 'question' as const,
+      call,
+      plan: null,
+      asks: [ask('Which?', 'This', 'That'), ask('When?', 'Now')],
+    })
+    const record = (...calls: string[]) => new DeskRecord('r', calls.map(asking))
+    const start = async (its: DeskRecord | null, name = 'camera-crash') => {
+      heard = new Map()
+      const page = pane({ [ASKS]: its, [WORKING]: deskWork() })
+      await page.open(name)
+      const inputs = () =>
+        page.node.querySelectorAll('.opt-other').filter((one) => one.closest('[hidden]') === null)
+      return {
+        page,
+        words: () => inputs().map((one) => one.value),
+        write(at: number, words: string) {
+          const input = inputs()[at] as StillElement
+          input.value = words
+          input.dispatchEvent(new StillEvent('input'))
+        },
+        async answer() {
+          click(found(page.node, 'Answer'))
+          await settled()
+        },
+        came: () => page.node.querySelector('.decide .came:not([hidden])')?.textContent ?? '',
+      }
+    }
+
+    it('is back when another agent was opened, and when the page opens again', async () => {
+      const one = await start(record('q1'))
+      one.write(1, 'tomorrow')
+      expect(warns()).toBe(false)
+      await one.page.open('refill-limiter')
+      await one.page.open('camera-crash')
+      expect(one.words()).toEqual(['', 'tomorrow'])
+      const two = await start(record('q1'))
+      expect(two.words()).toEqual(['', 'tomorrow'])
+      // The message box is its own, and so is the same name on another machine.
+      expect(two.page.input.value).toBe('')
+      const key = 'cellar\u001ffieldnotes-ios/camera-crash'
+      await two.page.open('camera-crash', { key })
+      expect(two.words()).toEqual(['', ''])
+      expect(two.page.posts()).toEqual([])
+      expect(one.page.posts()).toEqual([])
+    })
+
+    it('goes once it is sent or cleared, and is not another question’s', async () => {
+      const one = await start(record('q1'))
+      one.write(0, 'neither')
+      one.write(0, '')
+      expect(kept()).toBe('')
+      one.write(0, 'neither')
+      one.write(1, 'later')
+      await one.answer()
+      expect(one.page.posts()[0]?.body?.said).toBe('Which?\nneither\n\nWhen?\nlater')
+      expect(kept()).toBe('')
+    })
+
+    it('goes once its question is gone, and stays where that cannot be told', async () => {
+      const one = await start(record('q1'))
+      one.write(0, 'neither')
+      type(one.page, 'in the box')
+      // Its record could not be read: nothing is known of the question.
+      await start(null)
+      expect(kept()).toContain('neither')
+      await start(record('q1', 'q2'))
+      expect(kept()).not.toContain('neither')
+      expect(kept()).toContain('in the box')
+      const two = await start(record('q1'))
+      two.write(1, 'later')
+      const answered = record('q1')
+      answered.add({ kind: 'answered', call: 'q1', ok: true, answers: [], text: 'Now' })
+      await start(answered)
+      expect(kept()).not.toContain('later')
+      expect(kept()).toContain('in the box')
+    })
+
+    it('stays where its agent is not at it just now', async () => {
+      const one = await start(record('q1'))
+      one.write(0, 'neither')
+      await one.page.open('refill-limiter')
+      await one.page.open('camera-crash', { group: 'idle' })
+      expect(one.words()).toEqual([])
+      await one.page.open('camera-crash')
+      expect(one.words()).toEqual(['neither', ''])
+    })
+
+    it('may have been sent where no answer came, says so, and is the same message again', async () => {
+      const one = await start(record('q1'))
+      one.page.answered({ status: 0, body: null })
+      one.write(0, 'neither')
+      one.write(1, 'later')
+      await one.answer()
+      const key = one.page.posts()[0]?.body?.key
+      const two = await start(record('q1'))
+      expect(two.words()).toEqual(['neither', 'later'])
+      expect(two.came()).toBe(MAYBE_WENT)
+      expect(two.page.posts()).toEqual([])
+      await two.answer()
+      expect(two.page.posts()[0]?.body?.key).toBe(key)
+      expect(kept()).toBe('')
+    })
+
+    it('that was only pressed is no words, and is not kept', async () => {
+      const one = await start(record('q1'))
+      one.page.answered({ status: 0, body: null })
+      const opts = one.page.node.querySelectorAll('button.opt')
+      click(opts[0])
+      click(opts[2])
+      await one.answer()
+      expect(one.page.posts()).toHaveLength(1)
+      expect(kept()).toBe('')
+    })
+
+    it('in a browser that keeps nothing is there while the page is, and says so', async () => {
+      full = true
+      const one = await start(record('q1'))
+      one.write(0, 'only here')
+      expect(warns()).toBe(true)
+      expect(one.page.node.querySelector('.dock .quiet:not([hidden])')?.textContent).toBe(
+        'This browser is not keeping this. Closing the page loses it.',
+      )
+      await one.page.open('refill-limiter')
+      expect(one.page.node.querySelector('.dock .quiet:not([hidden])')?.textContent ?? '').toBe('')
+      await one.page.open('camera-crash')
+      expect(one.words()).toEqual(['only here', ''])
+      one.write(1, 'now')
+      await one.answer()
+      expect(warns()).toBe(false)
+    })
+  })
+
   it('in a browser that keeps nothing is there while the page is, and says so', async () => {
     full = true
     const page = await open()
@@ -883,6 +1025,8 @@ describe('its menu', () => {
       page.input.dispatchEvent(new StillEvent('input'))
     }
     type('to one that is closed')
+    const under = boxName(keyOf('', WORKING), 'line', 'a.ts:1: ')
+    unsentOf(under, () => DEVICE.device).setDraft('of a line of its work', 0)
     await page.open('camera-crash')
     type('to one that stays')
     await page.open('refill-limiter')
@@ -893,6 +1037,7 @@ describe('its menu', () => {
     await pick('Remove agent? Press again')
     expect(page.posts().at(-1)?.path).toBe('/api/act/remove')
     expect(stored.get('tade.next.unsent')).not.toContain('to one that is closed')
+    expect(stored.get('tade.next.unsent')).not.toContain('of a line of its work')
     expect(stored.get('tade.next.unsent')).toContain('to one that stays')
   })
 
