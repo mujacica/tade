@@ -1,11 +1,16 @@
 import type { WorkAsk, WorkPage, WorkThread } from '@tade/harnesses-core'
 import {
+  noFound,
   noPiece,
   PROTOCOL_VERSION,
   shortLine,
+  WORK_FOUND,
   type WorkBatch,
   type WorkCleaning,
   type WorkCursor,
+  type WorkFindWanted,
+  type WorkFound,
+  type WorkFoundOut,
   type WorkKept,
   type WorkPageOut,
   type WorkPieceOut,
@@ -13,6 +18,7 @@ import {
   type WorkThreadOut,
   type WorkWanted,
   workFitting,
+  workFound,
   workPiece,
   workText,
 } from '@tade/web'
@@ -40,6 +46,7 @@ interface OnWork {
 }
 type PageJob = OnWork & { kind: 'page'; wanted: WorkWanted }
 type PieceJob = OnWork & { kind: 'piece'; wanted: WorkTextWanted }
+type FindJob = OnWork & { kind: 'find'; wanted: WorkFindWanted }
 type FollowJob = OnWork & {
   kind: 'follow'
   thread: string | null
@@ -48,7 +55,7 @@ type FollowJob = OnWork & {
 }
 
 /** One thing asked of the thread. */
-export type WorkJob = PageJob | PieceJob | FollowJob
+export type WorkJob = PageJob | PieceJob | FindJob | FollowJob
 /** JSON for a page or a piece; a batch for what came after a number. */
 export type WorkAnswer = string | WorkBatch
 
@@ -73,6 +80,7 @@ export async function runWorkJob(
   const adapter = reading.adapter(job.source)
   if (job.kind === 'page') return pageOf(job, adapter, reading)
   if (job.kind === 'piece') return JSON.stringify(await pieceOf(job, adapter, reading))
+  if (job.kind === 'find') return JSON.stringify(await foundIn(job, adapter, reading, stopped))
   return followed(job, adapter, reading, stopped)
 }
 
@@ -147,6 +155,52 @@ async function pieceOf(
   }
   const whole = reading.text.whole
   return whole === null ? noPiece('gone') : workPiece(whole, from)
+}
+
+/** How many events a search reads at once, and how long one ask may look. */
+const SEARCHED = 200
+const SEARCH_MS = 1_500
+
+/** What has the words, back from a number, until there is enough or it took long enough. */
+async function foundIn(
+  job: FindJob,
+  adapter: WorkAdapter,
+  reading: WorkReading,
+  stopped: () => boolean,
+): Promise<WorkFoundOut> {
+  const { source, cleaning, wanted } = job
+  const { thread, words } = wanted
+  const found: WorkFound[] = []
+  let { record, before } = wanted
+  let to: string | null = null
+  const until = reading.now() + SEARCH_MS
+  const out = (over: Partial<WorkFoundOut>): WorkFoundOut => ({
+    ...noFound(null),
+    record: record ?? '',
+    found,
+    to,
+    ...over,
+  })
+  for (;;) {
+    const ask = { thread, record, before, after: null, limit: SEARCHED }
+    const page = await adapter.work(source.task, source.cwd, ask)
+    if (page.reset) return out({ record: page.record, reset: true, found: [], to: null })
+    record = page.record
+    for (const one of page.events.toReversed()) {
+      before = one.n
+      if (one.at > 0) to = new Date(one.at).toISOString()
+      const hit = workFound(one, words, cleaning)
+      if (hit !== null) found.push(hit)
+      if (stopped() || found.length >= WORK_FOUND || reading.now() >= until) {
+        return out({ next: page.earlier === null && one === page.events[0] ? null : before })
+      }
+    }
+    if (page.earlier === null) return out({ next: null })
+    before = page.earlier
+    if (stopped() || reading.now() >= until) return out({ next: before })
+    // The other asks have their turn.
+    await reading.wait(0)
+  }
 }
 
 /** What comes after a cursor, looked for until there is something or long enough has passed. */

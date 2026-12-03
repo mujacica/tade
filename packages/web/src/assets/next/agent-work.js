@@ -1,0 +1,429 @@
+// An agent's work, whole: its words, its steps, its helpers, what it asked and
+// what it set itself to do, drawn as it happens. It stays at the newest line
+// unless the person reads further up (`vlist.js`), and everything before is
+// read as they get near it (`agent-feed.js`).
+
+import { el, into, keyed, textIn } from '../dom.js'
+import { icon } from '../icons.js'
+import { feedOf, workPath } from './agent-feed.js'
+import { findBarOf } from './agent-find.js'
+import { PASSES, WHY } from './agent-held.js'
+import { agentItems, cannotSaid, eventsOf, textSaid, todoSaid } from './agent-items.js'
+import { agentRows, holds } from './agent-row.js'
+import { button, markIn, markOf } from './make.js'
+import { vlistOf } from './vlist.js'
+import { doingSaid } from './words.js'
+
+/** How near the top reads further back, and near the end of a place gone to reads on. */
+const NEAR = 1_200
+/** How often a conversation is asked for where its harness gives no events. */
+export const LOOK_MS = 2_500
+/** How many events are held at the newest line. */
+const HELD = 4_000
+/** How long a message is drawn as sent before its agent's own record has it. */
+const SENT_MS = 600_000
+
+/** `on`: `changed()` after what it asks, or how far its list is, may have. */
+export function agentWork(ctx, on) {
+  const node = el('div', { class: 'work' })
+  const scroll = el('div', {
+    class: 'scroll work-scroll',
+    attrs: { tabindex: '0', role: 'region', 'aria-label': 'What was said' },
+  })
+  const list = el('div', { class: 'tlist', attrs: { role: 'list' } })
+  into(scroll, list)
+  const latest = button('Newest', { kind: 'latest', icon: 'chevron', does: () => toFoot() })
+  latest.hidden = true
+  const quiet = el('p', { class: 'quiet work-quiet', attrs: { role: 'status' } })
+  quiet.hidden = true
+  const find = findBarOf({
+    feed: () => feed,
+    go: (n) => go(n),
+    closed: () => scroll.focus({ preventScroll: true }),
+    now: () => view?.now ?? Date.now(),
+  })
+  const todo = todoOf()
+  into(node, find.node, scroll, latest, quiet)
+
+  let row = null
+  let view = null
+  let showing = false
+  let feed = null
+  /** Counts up with each agent opened, so nothing of one is drawn for another. */
+  let opened = 0
+  /** Feeds of helpers' own work, and the ones open on the page. */
+  let helpers = new Map()
+  let open = new Set()
+  /** The conversation as it is told where a harness gives no events. */
+  let plain = null
+  let failed = false
+  let reading = false
+  let drawnTo = -1
+  let due = false
+  let made = { items: [], todo: [], asked: null }
+  /** What was sent from here, by agent. */
+  const sent = new Map()
+
+  const rows = agentRows({
+    retry() {
+      failed = false
+      near()
+      soon()
+    },
+  })
+  const items = vlistOf({
+    scroll,
+    node: list,
+    create: rows.create,
+    fill: (one, item) => rows.fill(one, item, drawing()),
+    keeps: rows.keeps,
+    guess: rows.guess,
+    follows: () => feed?.held.more() !== true,
+    moved: () => {
+      latestIn()
+      near()
+    },
+  })
+
+  const drawing = () => ({
+    now: view.now,
+    whole: feed.whole,
+    rest: (text) => void feed.rest(text),
+    helper: (id) => helperOf(id),
+    opens(id, is) {
+      if (!id || open.has(id) === is) return
+      if (is) open.add(id)
+      else open.delete(id)
+      helperOf(id).look(is && looked())
+    },
+  })
+
+  function feedFor(thread) {
+    const mine = opened
+    return feedOf({
+      ask: ctx.ask,
+      path: workPath(row.id, row.machine),
+      thread,
+      streams: thread === null && row.machine === '',
+      changed: () => {
+        if (mine === opened) soon()
+      },
+      ended: () => ctx.refresh?.(),
+    })
+  }
+
+  function helperOf(id) {
+    let one = helpers.get(id)
+    if (one === undefined) {
+      one = feedFor(id)
+      helpers.set(id, one)
+    }
+    return one
+  }
+
+  // ── whether somebody is looking ───────────────────────────────────────────
+
+  const looked = () => showing && row !== null && document.visibilityState === 'visible'
+
+  function lookNow() {
+    const is = looked()
+    feed?.look(is)
+    for (const [id, one] of helpers) one.look(is && open.has(id))
+  }
+
+  document.addEventListener('visibilitychange', lookNow)
+
+  // ── where a harness gives no events ───────────────────────────────────────
+
+  /** Whether what is drawn is the conversation as it is told, rather than its events. */
+  const untold = () =>
+    feed !== null &&
+    feed.held.all().length === 0 &&
+    (feed.why() === 'off' ||
+      (feed.why() === 'unread' && !feed.read()) ||
+      typeof feed.meta().can.messages === 'string')
+
+  let asking = false
+  async function look() {
+    if (asking || !looked() || row.machine !== '' || !untold()) return
+    asking = true
+    const mine = opened
+    const path = `/api/agent/${row.id.split('/').map(encodeURIComponent).join('/')}`
+    const seen = plain?.rev ? `?seen=${encodeURIComponent(plain.rev)}` : ''
+    const got = await ctx.ask('GET', path + seen)
+    asking = false
+    if (mine !== opened || got.status !== 200 || got.body === null) return
+    const talked = got.body.conversation
+    if (talked !== null && talked.turns !== null) {
+      plain = { rev: talked.rev, events: eventsOf(talked.turns), before: talked.before !== null }
+      soon()
+    }
+  }
+  setInterval(() => void look(), LOOK_MS)
+
+  // ── reading back, reading on, and going to a place ────────────────────────
+
+  /** Read what is before or after, where the reader is near the end of what is here. */
+  function near() {
+    if (reading || failed || feed === null || !feed.read() || scroll.clientHeight === 0) return
+    const { held } = feed
+    let does = null
+    if (held.more() && items.below() < NEAR) does = feed.forth
+    else if (held.earlier() !== null && items.top() < NEAR) does = feed.back
+    if (does === null) return
+    reading = true
+    const mine = opened
+    void does().then((ok) => {
+      reading = false
+      if (mine !== opened) return
+      failed = !ok
+      soon()
+    })
+  }
+
+  function toFoot() {
+    // From a place further back, the newest page takes its place.
+    if (feed?.held.more()) feed.newest()
+    drawnTo = -1
+    items.toFoot()
+  }
+
+  async function go(n) {
+    const mine = opened
+    const ok = await feed.go(n)
+    if (mine !== opened || !ok) return false
+    failed = false
+    draw()
+    await framed()
+    if (mine !== opened) return false
+    const item = made.items.find((one) => holds(one, n)) ?? nearest(n)
+    if (item === undefined) return false
+    const found = items.reveal(item.key)
+    if (found === null) return false
+    rows.show(found, n)
+    found.classList.add('is-found')
+    setTimeout(() => found.classList.remove('is-found'), 2_000)
+    return true
+  }
+
+  const framed = () =>
+    new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+
+  /** What is drawn of an event that has no line of its own: the line before it. */
+  const nearest = (n) => made.items.filter((one) => Number.isFinite(one.n) && one.n <= n).at(-1)
+
+  // ── the paint ─────────────────────────────────────────────────────────────
+
+  /** Draw on the next frame, once, however much came in together. */
+  function soon() {
+    if (due) return
+    due = true
+    requestAnimationFrame(() => {
+      due = false
+      draw()
+      on.changed()
+    })
+  }
+
+  /** What was sent from here and is not in its record yet. */
+  function waiting(events) {
+    const mine = sent.get(row.key) ?? []
+    const left = mine.filter(
+      (one) =>
+        Date.now() - one.at < SENT_MS &&
+        !events.some(
+          (event) =>
+            event.kind === 'sent' &&
+            event.n > one.after &&
+            oneLine(event.text.words).includes(one.start),
+        ),
+    )
+    if (left.length !== mine.length) sent.set(row.key, left)
+    return left
+  }
+
+  function draw() {
+    if (row === null || view === null || feed === null) return
+    const told = untold()
+    const { held } = feed
+    if (items.pinned() && !held.more()) held.trim(HELD)
+    const events = told ? (plain?.events ?? []) : held.all()
+    const working = row.group === 'work' || row.group === 'need'
+    made = agentItems(events, {
+      working,
+      breaks: held.breaks(),
+      threads: feed.meta().threads,
+      waiting: held.more() ? [] : waiting(events),
+    })
+    const base = `${opened}.${feed.era()}${told ? 'p' : ''}`
+    for (const item of made.items) item.key = `${base}${item.key}`
+    // What it waits on is whole in its own place, under the list.
+    const shown = made.items.filter((item) => item !== made.asked)
+    const out = [...topOf(told, events), ...shown]
+    if (!held.more() && row.group === 'work')
+      out.push({ key: 'doing', kind: 'doing', said: doingNow(events) })
+    // What came since the reader went up is said on the press that goes there.
+    const end = events.at(-1)?.n ?? -1
+    if (drawnTo < 0 || items.pinned()) drawnTo = end
+    items.update(out)
+    latestIn(end)
+    quietIn(told, events)
+    todo.update(made.todo, drawing())
+    near()
+  }
+
+  function topOf(told, events) {
+    const top = { key: 'top', kind: 'top', loose: true }
+    if (events.length === 0) return []
+    if (failed) return [{ ...top, said: 'What is here could not be read further.', again: true }]
+    if (told)
+      return plain.before ? [{ ...top, said: 'Only its newest messages are told here.' }] : []
+    return feed.held.earlier() === null
+      ? [{ ...top, said: 'The conversation starts here.' }]
+      : [{ ...top, said: 'Reading what came before…' }]
+  }
+
+  /** What it is at. A step that is going is the line above, whole, and is not said twice. */
+  function doingNow(events) {
+    const step = made.items.at(-1)
+    if (step?.kind === 'calls' && step.calls.at(-1).outcome === 'running') return 'Working…'
+    return events.at(-1)?.kind === 'reply' ? 'Working…' : doingSaid(row.task?.doing) || 'Working…'
+  }
+
+  function latestIn(end = made.end) {
+    made.end = end
+    latest.hidden = items.pinned()
+    textIn(
+      latest.querySelector('.btn-words'),
+      end > drawnTo || feed?.held.more() ? 'New below' : 'Newest',
+    )
+  }
+
+  function quietIn(told, events) {
+    const lines = []
+    const why = feed.why()
+    if (!feed.read() && why === null && events.length === 0) lines.push('Reading what was said…')
+    else if (why !== null && !(told && events.length > 0 && !PASSES.includes(why)))
+      lines.push(WHY[why] ?? WHY.unread)
+    else if (feed.read() && events.length === 0) lines.push('Nothing has been said yet.')
+    if (told && events.length > 0)
+      lines.push(
+        `Its work is not told step by step here${cannotSaid(feed.meta().can).length > 0 ? ': see Not shown' : ''}. This is what was said.`,
+      )
+    textIn(quiet, lines.join(' '))
+    quiet.hidden = lines.length === 0
+  }
+
+  return {
+    node,
+    todo: todo.node,
+    /** The row that is open, and whether the pane is on the screen. */
+    update(next, shown) {
+      view = next
+      const was = row?.key ?? null
+      row = next.row
+      showing = shown && row !== null
+      if ((row?.key ?? null) !== was) {
+        opened += 1
+        feed?.look(false)
+        for (const one of helpers.values()) one.look(false)
+        helpers = new Map()
+        open = new Set()
+        plain = null
+        failed = false
+        reading = false
+        drawnTo = -1
+        find.reset()
+        items.update([])
+        items.toFoot()
+        feed = row === null ? null : feedFor(null)
+      }
+      lookNow()
+      if (row !== null) draw()
+      else todo.update([], null)
+    },
+    /** The question it waits on, whole, or null. */
+    asked: () => (feed?.held.more() ? null : made.asked),
+    askedView: () => drawing(),
+    /** What is not told of it, each a sentence. */
+    cannot: () => (feed === null ? [] : cannotSaid(feed.meta().can)),
+    /** How many secrets were taken out of what is here. */
+    taken: () => (feed?.held.all() ?? []).reduce((sum, one) => sum + (one.taken ?? 0), 0),
+    search: () => {
+      if (row !== null && !untold()) find.open()
+    },
+    searches: () => row !== null && !untold(),
+    /** Where its record is now: a message about to be sent comes after it. */
+    mark: () => (untold() ? (plain?.events ?? []) : (feed?.held.all() ?? [])).at(-1)?.n ?? -1,
+    /** A message was sent to an agent, the one that is open or another. */
+    sent(to, words, key, after) {
+      const mine = sent.get(to) ?? []
+      const one = {
+        key,
+        words,
+        start: oneLine(words).slice(0, 120),
+        at: Date.now(),
+        after,
+        said: 'Sent',
+      }
+      sent.set(to, [...mine, one])
+      if (row?.key !== to) return
+      toFoot()
+      soon()
+    },
+    toFoot,
+  }
+}
+
+const oneLine = (words) => words.replace(/\s+/g, ' ').trim()
+
+const STATES = {
+  waiting: { mark: 'queue', word: 'To do' },
+  doing: { mark: 'work', word: 'Doing' },
+  done: { mark: 'done', word: 'Done' },
+  dropped: { mark: 'off', word: 'Dropped' },
+  null: { mark: 'off', word: 'Cannot tell' },
+}
+
+/** Its to-do list: a line that says how far it is, and opens onto all of it. */
+function todoOf() {
+  const node = el('details', { class: 'todo' })
+  const line = el('summary')
+  const list = el('ul', {
+    class: 'scrolls',
+    attrs: { tabindex: '0', 'aria-label': 'Its to-do list' },
+  })
+  into(node, into(line, icon('chevron'), el('span')), list)
+  node.hidden = true
+  let held = []
+  const draw = () => {
+    if (!node.open) return
+    keyed(
+      list,
+      held,
+      (one) => one.id,
+      () => {
+        // Its state is said in words beside it.
+        const mark = markOf('off')
+        mark.setAttribute('aria-hidden', 'true')
+        return into(el('li'), mark, el('span', { class: 'todo-words' }), el('span', { class: 's' }))
+      },
+      (item, one) => {
+        const state = STATES[one.state] ?? STATES.null
+        markIn(item.firstChild, state.mark)
+        textIn(item.children[1], one.text === null ? 'It has no words.' : textSaid(one.text))
+        textIn(item.lastChild, state.word)
+      },
+    )
+  }
+  node.addEventListener('toggle', draw)
+  return {
+    node,
+    update(todo) {
+      held = todo
+      node.hidden = todo.length === 0
+      textIn(line.lastChild, todoSaid(todo))
+      draw()
+    },
+  }
+}

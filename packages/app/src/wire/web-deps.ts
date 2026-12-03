@@ -1,4 +1,4 @@
-import type { CopyIn, WebAccounts, WebAnswersThere, WindowDoor } from '@tade/web'
+import type { CopyIn, WebAccounts, WebAnswersThere, WebWorkThere, WindowDoor } from '@tade/web'
 import type { MachineActs } from './acts.ts'
 import type { FleetConversation } from './conversation.ts'
 import type { Waking } from './doorbell.ts'
@@ -99,6 +99,11 @@ export interface AwayDeps {
    * route is the `404` of a path nobody wired and no machine's row offers it.
    */
   answersThere?: WebAnswersThere
+  /**
+   * An agent's own words and work on another machine, read over the link this
+   * machine holds there (`work-there.ts`). Absent, no other machine is asked.
+   */
+  workThere?: WebWorkThere
   /** What the approve/deny keys do when no device is waiting to be let in. */
   decided(allow: boolean): void | Promise<void>
   /** Said in the strip, where somebody who was not looking at the panel sees it. */

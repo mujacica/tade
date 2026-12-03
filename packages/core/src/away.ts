@@ -116,7 +116,7 @@ export const ACTING_IS_NOT_YOU =
   'queued work, move it up or down, pause a whole queue, a schedule or a watch, mark work ' +
   'finished, stop an ' +
   'agent, start one — saying nothing to it, where it left off if it ran before — rename it, ' +
-  'switch its model, run it as another account, remove an agent with its worktree and branch, ' +
+  'switch its model, change how hard it thinks, run it as another account, remove an agent with its worktree and branch, ' +
   'and close a project: closing deletes nothing and stops nothing, but the project’s own ' +
   'settings go with it. An approval shows the command it is about, with this machine’s paths ' +
   'shortened — where the task works as ./, your home as ~, any other path cut to its last name ' +

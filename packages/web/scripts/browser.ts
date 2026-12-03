@@ -205,6 +205,7 @@ const recording: WebActing = {
   remove: (call) => did('remove', call),
   rename: (call) => did('rename', call),
   model: (call) => did('model', call),
+  thinking: (call) => did('thinking', call),
   account: (call) => did('account', call),
   place: (call) => did('place', call),
   add: (call) => did('add', { task: call.project, was: call.was }),

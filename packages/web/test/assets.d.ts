@@ -952,9 +952,38 @@ declare module '*/assets/next/over.js' {
   export function findIn<T extends Found>(items: readonly T[], typed: string): readonly T[]
 }
 
+declare module '*/assets/next/frame.js' {
+  export function frameOf(ctx: unknown): {
+    side: { node: any }
+    tabs: { node: any }
+    list: any
+    announce: any
+    update(view: unknown): void
+  }
+}
+
+declare module '*/assets/next/talk.js' {
+  export function talkScreen(ctx: unknown): { node: any; update(view: unknown): void }
+}
+
+declare module '*/assets/next/screens.js' {
+  export const PANE_VIEWS: readonly string[]
+  export function screensOf(ctx: unknown): { node: any; update(view: unknown): void }
+}
+
 declare module '*/assets/next/pane.js' {
-  export function partsOf(turns: readonly unknown[]): Record<string, any>[]
-  export function stepsSaid(calls: readonly { outcome: string }[]): string
+  export const STEER_MOST: number
+  export function steerSaid(words: string): { goes: boolean; said: string }
+  export function paneOf(ctx: unknown): {
+    node: any
+    update(next: { row: unknown; now: number; none: string; alone?: boolean }): void
+    rest(): void
+    allow(): void
+    deny(): void
+    type(): void
+    search(): void
+    menu(): void
+  }
   export function factsOf(row: unknown, now: number): { key: string; said: string }[]
 }
 
@@ -978,7 +1007,104 @@ declare module '*/assets/next/acts.js' {
     verb: string,
     typed?: Record<string, unknown>,
     told?: (said: { ok: boolean; said: string }) => void,
-  ): Promise<{ ok: boolean; said: string }>
+    key?: string,
+  ): Promise<{ ok: boolean; said: string; lost?: boolean; unsure?: boolean }>
+}
+
+declare module '*/assets/next/agent-held.js' {
+  export const WHY: Record<string, string>
+  export const PASSES: readonly string[]
+  export function heldOf(): {
+    clear(): void
+    start(page: any): void
+    before(page: any): boolean
+    after(page: any): boolean
+    trim(most: number): void
+    all(): any[]
+    has(n: number): boolean
+    breaks(): Set<number>
+    record(): string | null
+    earlier(): number | null
+    next(): number
+    more(): boolean
+  }
+}
+
+declare module '*/assets/next/agent-feed.js' {
+  import type { heldOf } from '*/assets/next/agent-held.js'
+  export const POLL_MS: number
+  export const PAGE: number
+  export function workPath(id: string, machine?: string): string
+  export function feedOf(opts: {
+    ask(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<any>
+    path: string
+    thread: string | null
+    streams: boolean
+    changed(): void
+    ended?(): void
+    source?(path: string): any
+    later?(does: () => void, ms: number): any
+    unlater?(timer: any): void
+  }): {
+    held: ReturnType<typeof heldOf>
+    look(now: boolean): void
+    now(): void
+    back(): Promise<boolean>
+    forth(): Promise<boolean>
+    go(n: number): Promise<boolean>
+    newest(): void
+    read(): boolean
+    era(): number
+    why(): string | null
+    meta(): { can: Record<string, string | null>; harness: string | null; threads: any[] }
+    whole(text: any): { words: string; more: number; busy: boolean; failed: boolean }
+    rest(text: any): Promise<void>
+    find(words: string, from: number | null, signal: AbortSignal): Promise<any>
+  }
+}
+
+declare module '*/assets/next/agent-items.js' {
+  export function agentItems(
+    events: readonly any[],
+    opts?: {
+      working?: boolean
+      breaks?: Set<number>
+      threads?: readonly any[]
+      waiting?: readonly any[]
+    },
+  ): { items: any[]; todo: any[]; asked: any }
+  export function todoSaid(todo: readonly any[]): string
+  export function textSaid(text: any): string
+  export function helperSaid(item: any): string
+  export const HELPERS: Record<string, { word: string; mark: string }>
+  export function cannotSaid(can: Record<string, string | null> | undefined): string[]
+  export function eventsOf(turns: readonly any[]): any[]
+}
+
+declare module '*/assets/next/agent-row.js' {
+  export function agentRows(on: { retry(): void }): {
+    create(item: any): any
+    fill(node: any, item: any, view: any): void
+    keeps(node: any): boolean
+    guess(item: any): number
+    show(node: any, n: number): void
+  }
+  export function holds(item: any, n: number): boolean
+  export function restSaid(whole: { more: number; busy: boolean; failed: boolean }): string
+}
+
+declare module '*/assets/next/agent-find.js' {
+  export function kindSaid(one: { kind: string; tool?: string | null }): string
+  export function farSaid(
+    state: { found: number; going: boolean; done: boolean; failed: boolean; to: string | null },
+    now: number,
+  ): string
+  export function searchOf(
+    feed: { find(words: string, from: number | null, signal: AbortSignal): Promise<any> },
+    words: string,
+    heard: (state: any) => void,
+    wait?: (ms: number) => Promise<void>,
+  ): { more(): Promise<void>; stop(): void }
 }
 
 declare module '*/assets/next/answer-there.js' {
@@ -1165,6 +1291,7 @@ declare module '*/assets/next/vlist.js' {
     keeps(node: unknown): boolean
     guess(item: any): number
     moved?(): void
+    follows?(): boolean
   }): {
     update(items: readonly { key: string }[]): void
     toFoot(): void

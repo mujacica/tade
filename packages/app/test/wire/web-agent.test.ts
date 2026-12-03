@@ -27,6 +27,7 @@ function windowOf(lane: 'none' | 'running' | 'stopped', starts = 1) {
     remove: door('remove', undefined) as AgentMenuDoors['remove'],
     rename: door('rename', 'the migration') as AgentMenuDoors['rename'],
     model: door('model', 'anthropic/claude-opus-5') as AgentMenuDoors['model'],
+    thinking: door('thinking', 'high') as AgentMenuDoors['thinking'],
     account: door('account', 'runs as work') as AgentMenuDoors['account'],
     menu: () => Promise.resolve(null),
   }
@@ -57,6 +58,7 @@ describe('each verb of an agent’s menu, at the window', () => {
     const cases = [
       ['rename', { title: 'the migration' }, ['the migration']],
       ['model', { model: 'claude-opus-5' }, ['claude-opus-5']],
+      ['thinking', { level: 'high' }, ['high']],
       ['account', { account: 'work' }, ['work']],
       ['remove', { confirm: true }, []],
     ] as const
@@ -90,8 +92,11 @@ describe('each verb of an agent’s menu, at the window', () => {
     expect(made.calls).toEqual([])
   })
 
-  it('refuses a model where nothing is running', async () => {
-    for (const [verb, call] of [['model', { model: 'claude-opus-5' }]] as const) {
+  it('refuses a model and a level where nothing is running', async () => {
+    for (const [verb, call] of [
+      ['model', { model: 'claude-opus-5' }],
+      ['thinking', { level: 'high' }],
+    ] as const) {
       const made = windowOf('stopped')
       await expect(
         (made.acting[verb] as (call: unknown, from: typeof DEVICE) => Promise<unknown>)(

@@ -118,6 +118,7 @@ describe('the rest of an agent’s menu, from away', () => {
       'mark-done',
       'rename',
       'model',
+      'thinking',
       'account',
       'park',
       'remove',

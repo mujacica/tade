@@ -231,11 +231,11 @@ describe('the real folder', () => {
       else wire += brotliCompressSync(one.bytes).length
     }
     // Its own scripts and sheets, on the wire: about 24 KB at first, 52 with the
-    // Queue, the Projects and a project's screen, and under 84 with the whole
+    // Queue, the Projects and a project's screen, under 84 with the whole
     // conversation with Tade: its list, its box, its pictures and what waits to
-    // be sent. All of it is fetched once. And its type, which a phone fetches
+    // be sent, and under 110 with an agent's whole work, about 22 of it. All of it is fetched once. And its type, which a phone fetches
     // once: two weights' worth of two families.
-    expect(wire).toBeLessThan(84 * 1024)
+    expect(wire).toBeLessThan(110 * 1024)
     expect(type).toBeLessThan(110 * 1024)
   })
 

@@ -135,6 +135,7 @@ export interface Steering {
 export interface AgentAble {
   harness: string
   model: Steering
+  thinking: Steering
   /** Whether it can be moved to another account of its harness. */
   accounts: boolean
 }
@@ -241,10 +242,12 @@ export function ableOn(task: AbleFacts): { can: Can[]; cannot: Cannot[] } {
   yes('remove')
   yes('rename')
   const offers = task.steering.offers
-  const model = offers?.model ?? { how: 'now' as How, why: '' }
-  if (!running) no('model', 'its agent is not running')
-  else if (model.how === null) no('model', model.why)
-  else yes('model', model.how)
+  for (const verb of ['model', 'thinking'] as const) {
+    const offered = offers?.[verb] ?? { how: 'now' as How, why: '' }
+    if (!running) no(verb, 'its agent is not running')
+    else if (offered.how === null) no(verb, offered.why)
+    else yes(verb, offered.how)
+  }
   // Another account carries the conversation and starts a running agent
   // again there; a stopped one takes it at its next start.
   if (offers !== undefined && !offers.accounts) no('account', `one account in ${offers.harness}`)

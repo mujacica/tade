@@ -595,6 +595,7 @@ describe('the sentences', () => {
       remove: 'remove an agent with its worktree and branch',
       rename: 'rename it',
       model: 'switch its model',
+      thinking: 'change how hard it thinks',
       account: 'another account',
       place: 'move it up or down',
       add: 'put work in a queue in your own words',

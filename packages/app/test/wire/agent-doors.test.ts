@@ -10,6 +10,7 @@ import type { Wiring } from '../../src/wire/context.ts'
 // nothing — the workbench is never called with it.
 
 const TASK = 'app/one'
+const CAN = { thinkingLevels: ['low', 'high'] } as never
 
 /** A window whose workbench writes down what it was asked, offering one model and one account. */
 function windowOf() {
@@ -24,11 +25,14 @@ function windowOf() {
             models: [{ id: 'anthropic/claude-opus-5' }],
             why: null,
           }),
-        agentHarness: () =>
-          Promise.resolve({ harness: 'pi', account: null, capabilities: {} as never }),
+        agentHarness: () => Promise.resolve({ harness: 'pi', account: null, capabilities: CAN }),
         setAgentModel: (_task: string, model: string) => {
           called.push(`model ${model}`)
           return Promise.resolve({ provider: 'anthropic', id: `anthropic/${model}` })
+        },
+        setAgentThinking: (_task: string, level: string) => {
+          called.push(`thinking ${level}`)
+          return Promise.resolve({ level })
         },
         setAgentAccount: (req: { account: string | null }) => {
           called.push(`account ${req.account}`)
@@ -74,6 +78,14 @@ describe('an agent’s menu doors, asked by name', () => {
     const made = windowOf()
     await made.doors.model(TASK, 'claude-opus-5', 'device 00112233445566aa')
     expect(made.called).toEqual(['model claude-opus-5'])
+  })
+
+  it('sets how hard it thinks, at a level its harness has and no other', async () => {
+    const made = windowOf()
+    const by = 'device 00112233445566aa'
+    expect(await made.doors.thinking(TASK, 'high', by)).toBe('high')
+    await expect(made.doors.thinking(TASK, 'max', by)).rejects.toBeInstanceOf(NotOffered)
+    expect(made.called).toEqual(['thinking high'])
   })
 
   it('refuses a model or an account the machine does not offer, calling nothing', async () => {
@@ -136,7 +148,16 @@ describe('an agent’s menu, asked while its lists are slow', () => {
     expect(answered).toBeUndefined()
     await vi.advanceTimersByTimeAsync(1)
     const ids = (answered?.items ?? []).map((one) => one.id)
-    for (const id of ['open', 'start', 'rename', 'model', 'account', 'park', 'remove']) {
+    for (const id of [
+      'open',
+      'start',
+      'rename',
+      'model',
+      'thinking',
+      'account',
+      'park',
+      'remove',
+    ]) {
       expect(ids, id).toContain(id)
     }
     const account = answered?.items.find((one) => one.id === 'account')

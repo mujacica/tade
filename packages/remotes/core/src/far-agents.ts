@@ -209,6 +209,7 @@ export function farActing(acted: FarAct[]): WebActing {
     remove: did('remove'),
     rename: did('rename'),
     model: did('model'),
+    thinking: did('thinking'),
     account: did('account'),
     place: did('place'),
     add: did('add'),

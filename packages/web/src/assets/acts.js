@@ -34,7 +34,7 @@ export const SHOWN = ['answer', 'steer', 'queue', 'place', 'done', 'park', 'stop
  * their own on its page: the rest of what the window's own row offers. With
  * `SHOWN` they are every verb about a task, and neither list has the other's.
  */
-export const MENU_SHOWN = ['start', 'remove', 'rename', 'model', 'account']
+export const MENU_SHOWN = ['start', 'remove', 'rename', 'model', 'thinking', 'account']
 
 /**
  * The verbs a project's screen draws a control for: the ones about the whole of
@@ -66,6 +66,7 @@ export const NEEDS = {
   remove: 'agents',
   rename: 'agents',
   model: 'agents',
+  thinking: 'agents',
   account: 'agents',
   // The Desk's project screen and Queue.
   place: 'steer',
@@ -199,6 +200,8 @@ export function bodyFor(verb, row, key, rev, typed) {
       return { ...every, title: typed.title ?? '' }
     case 'model':
       return { ...every, model: typed.choice ?? '' }
+    case 'thinking':
+      return { ...every, level: typed.choice ?? '' }
     case 'account':
       return { ...every, account: typed.choice ?? '' }
     default:

@@ -159,6 +159,7 @@ const answering: WebActing = {
   remove: (call) => did(call),
   rename: (call) => did(call),
   model: (call) => did(call),
+  thinking: (call) => did(call),
   account: (call) => did(call),
   place: (call) => did(call),
   add: (call) => did({ was: call.was }),

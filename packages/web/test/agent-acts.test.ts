@@ -8,8 +8,8 @@ import { Receipts } from '../src/receipts.ts'
 import { ACTS, type Route } from '../src/routes.ts'
 import { actingStub, BASE, homeFor } from './harness.ts'
 
-// The rest of an agent's menu from away — start, remove, rename, model and
-// account — each through the act door every verb
+// The rest of an agent's menu from away — start, remove, rename, model,
+// thinking and account — each through the act door every verb
 // goes through. Every paired device is the person's own and reaches each
 // one's door; a refused act reaches no door at all, and every one of them is a
 // line.
@@ -22,6 +22,7 @@ const BODIES: Readonly<Record<string, Record<string, unknown>>> = {
   remove: { ...EVERY, confirm: true },
   rename: { ...EVERY, title: 'the migration' },
   model: { ...EVERY, model: 'claude-opus-5' },
+  thinking: { ...EVERY, level: 'high' },
   account: { ...EVERY, account: 'work' },
 }
 
@@ -31,12 +32,13 @@ const HANDED: Readonly<Record<string, Record<string, unknown>>> = {
   remove: { confirm: true },
   rename: { title: 'the migration' },
   model: { model: 'claude-opus-5' },
+  thinking: { level: 'high' },
   account: { account: 'work' },
 }
 
-const ALL = ['start', 'rename', 'model', 'remove', 'account']
+const ALL = ['start', 'rename', 'model', 'thinking', 'remove', 'account']
 
-/** A window answering each of the five, and remembering which it was asked. */
+/** A window answering each of the six, and remembering which it was asked. */
 function windowOf(): { acting: WebActing; asked: { verb: string; call: unknown }[] } {
   const asked: { verb: string; call: unknown }[] = []
   const did =
@@ -165,10 +167,8 @@ describe('an agent’s menu, for one device', () => {
   })
 
   it('leaves out an item whose verb is not in the table, as from an older window', () => {
-    const older = item('thinking', { kind: 'choose', verb: 'thinking', choices: [], why: null })
-    expect(menuFor([older, ...MENU], { acting: true }).map((one) => one.id)).not.toContain(
-      'thinking',
-    )
+    const older = item('paint', { kind: 'choose', verb: 'paint', choices: [], why: null })
+    expect(menuFor([older, ...MENU], { acting: true }).map((one) => one.id)).not.toContain('paint')
   })
 })
 

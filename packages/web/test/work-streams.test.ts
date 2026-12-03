@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { Streams } from '../src/peers.ts'
 import { ROUTES, routeFor } from '../src/routes.ts'
 import { HEARTBEAT_MS, KEEP_ALIVE, STALL_MS } from '../src/stream.ts'
-import { noWork, type WebWork, type WorkBatch, type WorkCursor } from '../src/work.ts'
+import { noWork, type WorkBatch, type WorkCursor } from '../src/work.ts'
+import type { WebWorkFinding } from '../src/work-find.ts'
 import { followWork } from '../src/work-follow.ts'
 import { WORK_PER_DEVICE, WorkStreams } from '../src/work-streams.ts'
 import { ask, closeAll, pair, type Running, said, start } from './harness.ts'
@@ -229,9 +230,10 @@ function half() {
   const all: number[] = []
   const asked: unknown[] = []
   const waits: (() => void)[] = []
-  const work: WebWork = {
+  const work: WebWorkFinding = {
     page: async (task, wanted) => JSON.stringify({ ...noWork('none'), task, wanted }),
     piece: async (task, wanted) => JSON.stringify({ task, wanted }),
+    find: async (task, wanted) => JSON.stringify({ task, wanted }),
     follow: async (task, thread, cursor, signal) => {
       asked.push({ task, thread, cursor })
       if (cursor === null) return batch({ next: all.length })
@@ -297,7 +299,7 @@ describe('an agent’s work, over a real listener', () => {
     return { ...it, one, cookie }
   }
 
-  it('is three reads that change nothing, each with a session', async () => {
+  it('is reads that change nothing, each with a session', async () => {
     const { one, cookie } = await serving()
     for (const path of [WORK, `${WORK}/stream`, `${WORK}/at/5`]) {
       const route = routeFor('GET', path)?.route
@@ -305,7 +307,7 @@ describe('an agent’s work, over a real listener', () => {
       expect(route?.public).toBeUndefined()
       expect(routeFor('POST', path)).toBeNull()
     }
-    expect(ROUTES.filter((route) => route.path.includes('/work'))).toHaveLength(3)
+    expect(ROUTES.filter((route) => route.path.includes('/work'))).toHaveLength(7)
     expect((await ask(one, WORK)).status).toBe(401)
     expect((await ask(one, `${WORK}/at/5?record=R`)).status).toBe(401)
     // A browser told 401 on a stream never asks again, and one told 204 stops.

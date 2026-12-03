@@ -50,7 +50,7 @@ const KINDS = {
 }
 
 /** The day a line was said, on this device's own clock: `2026-10-08`. */
-function dayOf(at) {
+export function dayOf(at) {
   const when = new Date(at)
   if (Number.isNaN(when.getTime())) return null
   return `${when.getFullYear()}-${two(when.getMonth() + 1)}-${two(when.getDate())}`

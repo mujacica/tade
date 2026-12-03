@@ -1,53 +1,39 @@
 // The reading pane: one agent, queued task or request, whole. Its state, what
 // it was asked, what was said, what it wants to run, and the presses.
 //
-// **Words and steps, never a screen of a terminal**: the conversation is the
-// harness's own record (`/api/agent`), asked for while somebody is looking and
-// sent again only when it moved. A command waiting to be allowed is drawn whole
-// above its presses, and where the machine left any of it out the page says how
-// much and only offers Deny.
+// What an agent did and says is `agent-work.js`. A command waiting to be allowed
+// is drawn whole above its presses, and where the machine left any of it out the
+// page says how much and only offers Deny.
 
 import { shownWhole } from '../acts.js'
-import { callIn, callRow, wordsIn } from '../conversation.js'
+import { keyOf } from '../controls.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { money, shortClockOf } from '../figures.js'
 import { checkMark, originSaid, queueSaid, reviewMark, toolNamed } from '../glyphs.js'
 import { icon } from '../icons.js'
 import { agentPath } from '../routes.js'
 import { headActs, press, standing } from './acts.js'
+import { agentMenuOf } from './agent-menu.js'
+import { askedIn, askedOf } from './agent-row.js'
+import { agentWork } from './agent-work.js'
 import { answeredThere } from './answer-there.js'
 import { GROUPS, MARK_WORDS } from './folds.js'
-import { button, foldable, markIn, markOf, sureButton } from './make.js'
+import { button, foldable, markIn, markOf, sureButton, topHeading } from './make.js'
 import { machineNamed } from './place.js'
-import { agoSaid, doingSaid } from './words.js'
+import { agoSaid } from './words.js'
 
-/** How often an open agent's conversation is asked for, while somebody looks. */
-export const LOOK_MS = 2_500
-/** How near the bottom counts as reading the newest line. */
-const FOOT = 60
-/** What a person said to an agent, longer than this, folds: Tade's framing is long. */
-const SENT_FOLDS = 420
+/** How long a message to an agent may be (`BOUNDS.said`). Longer is said, and never cut. */
+export const STEER_MOST = 2_000
 
-/**
- * A conversation's turns, with each run of tool calls put in one fold.
- * A run is named by its first call, so it stays the same fold as it grows.
- */
-export function partsOf(turns) {
-  const parts = []
-  for (const turn of turns) {
-    const last = parts.at(-1)
-    if (turn.kind !== 'tool') parts.push({ key: turn.id, kind: turn.kind, turn })
-    else if (last?.kind === 'steps') last.calls.push(turn)
-    else parts.push({ key: `s${turn.id}`, kind: 'steps', calls: [turn] })
-  }
-  return parts
-}
-
-/** What a run of steps says closed: how many, and the failed ones. */
-export function stepsSaid(calls) {
-  const failed = calls.filter((one) => one.outcome === 'failed').length
-  const said = calls.length === 1 ? '1 step' : `${calls.length} steps`
-  return failed === 0 ? said : `${said}, ${failed} failed`
+/** What the send press says about what is typed to an agent: whether it goes, and why not. */
+export function steerSaid(words) {
+  const n = words.length - STEER_MOST
+  if (n > 0)
+    return {
+      goes: false,
+      said: `${n} character${n === 1 ? '' : 's'} too long to send. Nothing is cut.`,
+    }
+  return { goes: words.trim() !== '', said: '' }
 }
 
 export function paneOf(ctx) {
@@ -62,165 +48,72 @@ export function paneOf(ctx) {
   const title = el('h2')
   const sub = el('span', { class: 'sub' })
   const acts = el('div', { class: 'acts' })
-  into(head, back, title, sub, acts)
+  const tools = el('div', { class: 'mtools' })
+  const search = button('', {
+    kind: 'bare',
+    icon: 'search',
+    label: 'Search this conversation',
+    does: () => work.search(),
+  })
+  const more = button('', {
+    kind: 'bare',
+    icon: 'more',
+    label: 'More about this agent',
+    does: () => menu.open(row),
+  })
+  into(tools, search, more)
+  into(head, back, title, sub, tools, acts)
 
+  /** A queued task or a request, which has no work to show. */
   const scroll = el('div', {
     class: 'scroll',
-    attrs: { tabindex: '0', role: 'region', 'aria-label': 'What was said' },
+    attrs: { tabindex: '0', role: 'region', 'aria-label': 'What it is' },
   })
   const col = el('div', { class: 'col' })
+  into(scroll, col)
+  /** An agent: what is known of it folds over its work. */
+  const about = el('details', { class: 'about' })
+  const aboutLine = el('summary')
+  const aboutBody = el('div', {
+    class: 'about-body scrolls',
+    attrs: { tabindex: '0', role: 'region', 'aria-label': 'What is known of it' },
+  })
+  into(about, into(aboutLine, icon('chevron')), aboutBody)
+
+  const state = el('p', { class: 'state' })
   const facts = el('div', { class: 'facts' })
   const asked = foldable('asked')
-  const doing = el('p', { class: 'doing' })
-  const talk = el('div', { class: 'talk' })
-  const quiet = el('p', { class: 'quiet' })
+  const notes = el('div', { class: 'about-notes' })
   const elsewhere = el('p', { class: 'quiet' })
-  into(col, facts, asked.node, talk, doing, quiet, elsewhere)
-  into(scroll, col)
-  const latest = button('Newest', { kind: 'latest', icon: 'chevron', does: () => toFoot() })
-  latest.hidden = true
 
+  const work = agentWork(ctx, { changed: () => row !== null && aroundIn() })
+  const menu = agentMenuOf(ctx, { done: (said) => saidIn(headSaid, said, true) })
   const decide = decideOf()
   const dock = dockOf()
   const empty = el('p', { class: 'empty pane-empty' })
-  into(node, head, scroll, latest, decide.node, dock.node, empty)
+  into(node, head, about, scroll, work.node, decide.node, work.todo, dock.node, empty, menu.node)
 
   let row = null
   let view = null
-  let said = { key: null, rev: null, turns: null, why: null, before: null, taken: 0 }
-  let busy = false
   let actsAre = ''
-
-  // ── the bottom of the conversation ────────────────────────────────────────
-
-  let following = true
-  const atFoot = () => scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < FOOT
-  const toFoot = () => {
-    following = true
-    scroll.scrollTop = scroll.scrollHeight
-    latest.hidden = true
-  }
-  scroll.addEventListener(
-    'scroll',
-    () => {
-      following = atFoot()
-      if (following) latest.hidden = true
-    },
-    { passive: true },
-  )
-
-  // ── what was said ─────────────────────────────────────────────────────────
-
-  function partNode(part) {
-    if (part.kind === 'steps') {
-      const steps = el('details', { class: 'steps' })
-      const line = el('summary')
-      into(line, icon('chevron'), el('span', { class: 'steps-said' }))
-      into(steps, line, el('div', { class: 'steps-list' }))
-      steps.addEventListener('toggle', () => stepsIn(steps))
-      return steps
-    }
-    if (part.kind === 'sent') {
-      const fold = foldable('say-you', SENT_FOLDS)
-      fold.node.tade = fold
-      return fold.node
-    }
-    return el('div', { class: 'say-it' })
-  }
-
-  function stepsIn(steps) {
-    const calls = steps.tadeCalls ?? []
-    textIn(steps.querySelector('.steps-said'), stepsSaid(calls))
-    // A closed run draws none of its calls: a long day is hundreds of them.
-    if (!steps.open) return
-    keyed(
-      steps.lastChild,
-      calls,
-      (one) => one.id,
-      () => callRow(),
-      (item, one) => callIn(item, one, null),
-    )
-  }
-
-  function partIn(item, part) {
-    if (part.kind === 'steps') {
-      item.tadeCalls = part.calls
-      stepsIn(item)
-    } else if (part.kind === 'sent') {
-      item.tade.say(part.turn.text?.words ?? '')
-    } else if (item.tadeSaid !== part.turn.text?.words) {
-      item.tadeSaid = part.turn.text?.words
-      wordsIn(item, part.turn.text, true)
-    }
-  }
-
-  async function look() {
-    if (busy || row === null || row.kind !== 'task' || row.machine !== '') return
-    if (document.visibilityState !== 'visible') return
-    busy = true
-    const key = row.key
-    const path = `/api/agent/${row.id.split('/').map(encodeURIComponent).join('/')}`
-    const seen = said.rev === null ? '' : `?seen=${encodeURIComponent(said.rev)}`
-    const answer = await ctx.ask('GET', path + seen)
-    busy = false
-    if (row === null || row.key !== key) return
-    if (answer.status !== 200 || answer.body === null) {
-      if (said.turns === null) said = { ...said, why: 'The machine did not answer.' }
-    } else {
-      const talked = answer.body.conversation
-      if (talked !== null && talked.turns !== null) {
-        said = {
-          key,
-          rev: talked.rev,
-          turns: talked.turns,
-          why: null,
-          before: talked.before,
-          taken: talked.taken,
-        }
-      } else if (talked === null && said.turns === null) {
-        said = {
-          ...said,
-          why:
-            WHY[answer.body.unread] ?? (answer.body.here ? WHY['not read yet'] : WHY['not here']),
-        }
-      }
-    }
-    drawTalk()
-  }
-
-  const WHY = {
-    'not read yet': 'Reading what was said…',
-    'could not read': 'What was said is there and could not be read.',
-    'not here': 'What was said is not on this machine.',
-  }
-
-  function drawTalk() {
-    const turns = said.turns ?? []
-    const was = scroll.scrollHeight
-    keyed(talk, partsOf(turns), (one) => one.key, partNode, partIn)
-    const lines = []
-    if (said.why !== null) lines.push(said.why)
-    else if (said.turns !== null && turns.length === 0) lines.push('Nothing has been said yet.')
-    textIn(quiet, lines.join(' '))
-    quiet.hidden = lines.length === 0
-    const grown = scroll.scrollHeight !== was
-    if (following) scroll.scrollTop = scroll.scrollHeight
-    else if (grown && said.turns !== null) latest.hidden = atFoot()
-  }
-
-  setInterval(() => void look(), LOOK_MS)
-  document.addEventListener('visibilitychange', () => void look())
+  /** The row that had something to ask at the last paint. */
+  let asking = null
 
   // ── the presses ───────────────────────────────────────────────────────────
 
-  async function does(verb, typed, where) {
-    textIn(where, 'Sending…')
-    where.hidden = false
-    const came = await press(ctx, row, verb, typed)
-    textIn(where, came.said)
-    classOn(where, 'is-bad', !came.ok)
-    if (came.ok) setTimeout(() => void look(), 400)
-    return came.ok
+  function saidIn(where, words, ok) {
+    textIn(where, words)
+    classOn(where, 'is-bad', !ok)
+    where.hidden = words === ''
+  }
+
+  async function does(verb, typed, where, key = keyOf()) {
+    saidIn(where, 'Sending…', true)
+    const mine = row.key
+    const came = await press(ctx, row, verb, typed, undefined, key)
+    // Said on the agent it was about, and nowhere else.
+    if (row?.key === mine) saidIn(where, came.said, came.ok)
+    return came
   }
 
   function decideOf() {
@@ -234,6 +127,12 @@ export function paneOf(ctx) {
       class: 'cmdline',
       attrs: { tabindex: '0', 'aria-label': 'What it wants to run' },
     })
+    const question = el('div', {
+      class: 'asked-of scrolls',
+      attrs: { tabindex: '0', role: 'region', 'aria-label': 'What it asks' },
+    })
+    const questions = askedOf()
+    into(question, questions)
     const cut = el('p', { class: 'quiet cut' })
     const line = el('div', { class: 'row-btn' })
     const came = el('p', { class: 'came', attrs: { role: 'status' } })
@@ -257,7 +156,7 @@ export function paneOf(ctx) {
     const yes = button('Allow once', { kind: 'main', key: 'Y', does: () => allow(true) })
     const no = button('Deny', { key: 'N', does: () => allow(false) })
     into(line, yes, no)
-    into(inner, asks, cmd, cut, line, came)
+    into(inner, asks, cmd, question, cut, line, came)
     into(box, inner)
     return {
       node: box,
@@ -277,12 +176,22 @@ export function paneOf(ctx) {
     function draw() {
       const task = row?.task ?? null
       const approval = task?.approval ?? null
-      box.hidden = row === null || row.group !== 'need'
+      const open = row === null || approval !== null ? null : work.asked()
+      box.hidden = row === null || (row.group !== 'need' && open === null)
+      question.hidden = open === null
       if (box.hidden) return
+      if (open !== null) askedIn(questions, open, work.askedView())
       const can = standing(row, 'answer', ctx.session())
       const command = approval?.command ?? null
       const whole = shownWhole(task)
-      textIn(asks, askedSaid(row))
+      textIn(
+        asks,
+        open === null
+          ? askedSaid(row)
+          : open.plan === null
+            ? 'It asks you'
+            : 'Its plan waits for you',
+      )
       cmd.hidden = command === null
       textIn(cmd, command?.text ?? '')
       const notes = []
@@ -295,6 +204,14 @@ export function paneOf(ctx) {
       if (row.kind === 'ask') {
         notes.push('What it says is somebody else’s words.')
         notes.push('Approve it at the machine, or ask Tade to.')
+      }
+      if (open !== null) {
+        const type = standing(row, 'steer', ctx.session()).kind === 'yes'
+        notes.push(
+          type
+            ? 'Answer it in the box below.'
+            : 'Answer it at the machine, or in its whole screen.',
+        )
       }
       textIn(cut, notes.join(' '))
       cut.hidden = notes.length === 0
@@ -321,27 +238,47 @@ export function paneOf(ctx) {
     send.setAttribute('type', 'submit')
     const came = el('p', { class: 'came', attrs: { role: 'status' } })
     came.hidden = true
+    const long = el('p', { class: 'came', attrs: { role: 'status' } })
+    long.hidden = true
     into(field, input, send)
-    into(box, field, came, why)
+    into(box, field, long, came, why)
     const kept = new Map()
     const fit = () => {
       // Empty, it is one line by its own rule: nothing hidden has a height to read.
       input.style.height = ''
       if (input.value !== '') input.style.height = `${Math.min(input.scrollHeight, 180)}px`
     }
+    /** The message that got no answer, and its key: sent again as it is, it is the same one. */
+    let lost = null
     const go = async () => {
       const words = input.value
-      if (words.trim() === '' || send.disabled || row === null) return
-      const key = row.key
+      if (!steerSaid(words).goes || send.disabled || row === null) return
+      const to = row
+      const same = lost !== null && lost.row === to.key && lost.words === words
+      const key = same ? lost.key : keyOf()
+      const mark = work.mark()
       send.disabled = true
-      const ok = await does('steer', { said: words }, came)
+      const got = await does('steer', { said: words }, came, key)
       send.disabled = false
-      if (!ok) return
-      kept.delete(key)
-      if (row?.key === key) {
+      // Not known is not the same message again: it may have it, so somebody looks first.
+      lost = got.lost === true ? { row: to.key, words, key } : null
+      const here = row?.key === to.key
+      if (here && got.lost === true)
+        saidIn(
+          came,
+          'The machine is not answering. Your words are still here: send them again.',
+          false,
+        )
+      if (here && got.unsure === true)
+        saidIn(came, `${got.said} Look whether it is above before you send it again.`, false)
+      if (!got.ok) return
+      // What was typed since is kept.
+      if (kept.get(to.key) === words) kept.delete(to.key)
+      work.sent(to.key, words, key, mark)
+      if (here && input.value === words) {
         input.value = ''
+        came.hidden = true
         fit()
-        toFoot()
       }
     }
     box.addEventListener('submit', (event) => {
@@ -349,8 +286,19 @@ export function paneOf(ctx) {
       void go()
     })
     input.addEventListener('input', () => {
-      kept.set(row?.key, input.value)
+      if (input.value === '') kept.delete(row?.key)
+      else kept.set(row?.key, input.value)
+      tell()
       fit()
+    })
+    const tell = () => {
+      const can = steerSaid(input.value)
+      saidIn(long, can.said, false)
+      classOn(send, 'is-quiet', !can.goes)
+    }
+    // What is typed to an agent is kept while this page is open, and nowhere else.
+    globalThis.addEventListener('beforeunload', (event) => {
+      if ([...kept.values()].some((words) => words.trim() !== '')) event.preventDefault()
     })
     input.addEventListener('keydown', (event) => {
       // Enter sends where there is a keyboard with a shift to hold; on a phone it is a new line.
@@ -366,6 +314,7 @@ export function paneOf(ctx) {
       reset() {
         input.value = kept.get(row?.key) ?? ''
         came.hidden = true
+        tell()
         fit()
       },
       update() {
@@ -385,7 +334,11 @@ export function paneOf(ctx) {
   }
 
   function actsIn() {
-    const list = row === null ? [] : headActs(row, ctx.session())
+    // Closing one for good is in its menu, where there is a menu.
+    const list =
+      row === null
+        ? []
+        : headActs(row, ctx.session()).filter((one) => one.verb !== 'remove' || !menuOf(row))
     const is = `${row?.key}|${list.map((one) => `${one.verb}${one.word}`).join(',')}`
     // Rebuilt only when the presses change, so one being asked twice keeps its question.
     if (is === actsAre) return
@@ -404,12 +357,16 @@ export function paneOf(ctx) {
   headSaid.hidden = true
   head.after(headSaid)
 
+  /** Whether its own menu can be asked for: an agent on this machine. */
+  const menuOf = (one) => one.kind === 'task' && one.machine === ''
+
   // ── the facts ─────────────────────────────────────────────────────────────
 
   const stateMark = markOf('off')
   const stateWord = el('b')
   const factList = el('dl')
-  into(facts, into(el('p', { class: 'state' }), stateMark, stateWord), factList)
+  into(state, stateMark, stateWord)
+  into(facts, factList)
 
   function factsIn() {
     markIn(stateMark, row.group)
@@ -438,6 +395,39 @@ export function paneOf(ctx) {
     )
   }
 
+  /** An agent's facts are in the fold over its work; anything else's are all there is to read. */
+  function placeIn(agent) {
+    const want = agent ? aboutBody : col
+    if (facts.parentNode !== want) {
+      if (agent) into(aboutLine, state)
+      else col.append(state)
+      into(want, facts, asked.node, notes, elsewhere)
+    }
+  }
+
+  /** What follows from the work having been read: what is not told, and what it waits on. */
+  function aroundIn() {
+    decide.update()
+    // On a screen too short for all of it, what it asks is what is seen first.
+    // Its question comes a moment after the row, so it is seen again then.
+    const whole = work.asked() === null ? '' : ' whole'
+    const asks = decide.node.hidden ? null : `${row.key}${whole}`
+    if (asks !== null && asks !== asking) node.scrollTop = node.scrollHeight
+    asking = asks
+    search.hidden = row.kind !== 'task' || !work.searches()
+    const taken = work.taken()
+    const lines = row.kind === 'task' ? work.cannot() : []
+    if (taken > 0) lines.push(`${taken} secret${taken === 1 ? ' was' : 's were'} taken out.`)
+    keyed(
+      notes,
+      lines.map((said, at) => ({ said, at })),
+      (one) => `${one.at}`,
+      () => el('p', { class: 'quiet' }),
+      (line, one) => textIn(line, one.said),
+    )
+    notes.hidden = lines.length === 0
+  }
+
   return {
     node,
     /** Draw what is open. `now` ages it; a different row starts the reading again. */
@@ -446,66 +436,64 @@ export function paneOf(ctx) {
       const was = row?.key ?? null
       row = next.row
       const key = row?.key ?? null
-      for (const one of [head, scroll]) one.hidden = row === null
+      const agent = row?.kind === 'task'
+      head.hidden = row === null
+      about.hidden = !agent
+      work.node.hidden = !agent
+      scroll.hidden = row === null || agent
       empty.hidden = row !== null
       textIn(empty, next.none)
-      if (row === null) {
-        latest.hidden = true
-        headSaid.hidden = true
-      }
+      topHeading(title, next.alone)
+      // Nothing to title the page by but that it is not here.
+      if (next.alone && row === null && next.none !== '') empty.setAttribute('role', 'heading')
+      else empty.removeAttribute('role')
+      topHeading(empty, next.alone && row === null && next.none !== '')
       if (key !== was) {
-        said = { key, rev: null, turns: null, why: null, before: null, taken: 0 }
-        talk.replaceChildren()
         headSaid.hidden = true
+        about.open = false
         decide.reset()
         dock.reset()
-        following = true
-        latest.hidden = true
-        void look()
       }
-      decide.update()
+      if (row !== null) {
+        textIn(title, row.name)
+        const on = row.machine === '' ? '' : ` on ${machineNamed(row.machine)}`
+        textIn(sub, `${row.project}${on}`)
+        placeIn(agent)
+        factsIn()
+        const words = wantedSaid(row)
+        asked.node.hidden = words === ''
+        asked.say(words)
+        elsewhere.hidden = !agent
+        elsewhereIn(elsewhere, row)
+        more.hidden = !menuOf(row)
+      }
+      // Before the work is drawn, so what is over and under it has its room already.
       dock.update()
       actsIn()
-      if (row === null) return
-      textIn(title, row.name)
-      textIn(
-        sub,
-        row.machine === '' ? row.project : `${row.project} on ${machineNamed(row.machine)}`,
-      )
-      factsIn()
-      const words = wantedSaid(row)
-      asked.node.hidden = words === ''
-      asked.say(words)
-      const now = row.group === 'work' ? doingSaid(row.task?.doing) : ''
-      doing.hidden = now === ''
-      textIn(doing, now)
-      elsewhere.hidden = row.kind !== 'task'
-      elsewhereIn(elsewhere, row, said)
-      if (key !== was || said.turns === null) drawTalk()
-      if (following) scroll.scrollTop = scroll.scrollHeight
+      menu.update(row)
+      work.update({ ...next, row: agent ? row : null }, true)
+      if (row === null) decide.update()
+      else aroundIn()
     },
-    /** The keys the pane answers: allow, deny, and the message box. */
+    /** The pane is not on the screen: nothing is followed. */
+    rest: () => {
+      if (view !== null) work.update({ ...view, row: row?.kind === 'task' ? row : null }, false)
+    },
+    /** The keys the pane answers: allow, deny, the message box, the search and the menu. */
     allow: () => decide.yes(),
     deny: () => decide.no(),
     type: () => dock.focus(),
+    search: () => work.search(),
+    menu: () => {
+      if (row !== null && menuOf(row)) menu.open(row)
+    },
   }
 }
 
-/** Where the rest of a conversation is, and how much was kept back. */
-function elsewhereIn(node, row, said) {
-  if (node.firstElementChild === null) {
-    into(node, el('span'), el('a'))
-  }
-  const [words, link] = node.children
-  const lines = []
-  if (row.machine !== '') lines.push(`What it says is on ${row.machine}.`)
-  else if (said.before !== null && said.before !== undefined)
-    lines.push('These are its newest messages.')
-  if (said.taken > 0)
-    lines.push(`${said.taken} secret${said.taken === 1 ? ' was' : 's were'} taken out.`)
-  textIn(words, lines.length === 0 ? '' : `${lines.join(' ')} `)
-  textIn(link, 'Open its whole screen')
-  link.setAttribute('href', agentPath(row.id, row.machine))
+/** Where the rest of it is. */
+function elsewhereIn(node, row) {
+  if (node.firstElementChild === null) into(node, el('a', { text: 'Open its whole screen' }))
+  node.firstElementChild.setAttribute('href', agentPath(row.id, row.machine))
 }
 
 /** What a row needs from you, as the heading over the presses. */

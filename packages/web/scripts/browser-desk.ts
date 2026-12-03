@@ -27,6 +27,7 @@ import {
   SIZES,
   type Size,
   shots,
+  spoken,
   uncut,
 } from './desk-harness.ts'
 
@@ -91,6 +92,7 @@ const acting: WebActing = {
   remove: (call) => did('remove', call),
   rename: (call) => did('rename', call),
   model: (call) => did('model', call),
+  thinking: (call) => did('thinking', call),
   account: (call) => did('account', call),
   place: (call) => did('place', call),
   add: (call) => did('add', call),
@@ -212,6 +214,7 @@ async function run(): Promise<void> {
             }
             await uncut(page, where)
             await named(page, where)
+            await spoken(page, where)
             if (look.name === 'very-long-end') await scrolledUp(page, size, where)
             if (dark) await measured(page, size, where)
           } catch (problem) {

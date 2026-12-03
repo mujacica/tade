@@ -31,6 +31,7 @@ import {
   SCRATCH,
   SIZES,
   shots,
+  spoken,
   uncut,
 } from './desk-harness.ts'
 
@@ -522,6 +523,7 @@ async function looked(
         })
       }
       await uncut(page, where)
+      await spoken(page, where)
       if (dark) await measured(page, size, where)
       if (look.name === 'talk-long') await foldsWhole(page, where)
       // Only what is near the screen is on the page, so the rest is scrolled to and asked too.
@@ -707,7 +709,7 @@ async function found(made: Engine, origin: string, state: object): Promise<void>
     const find = async (words: string) => {
       await page.keyboard.press('Control+k')
       await page.waitForSelector('dialog.find[open]', { timeout: 4_000 })
-      await page.fill('.find-in', words)
+      await page.fill('dialog.find .find-in', words)
     }
     await find('lighthouse invoices')
     await page.waitForTimeout(450)

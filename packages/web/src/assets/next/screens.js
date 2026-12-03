@@ -3,7 +3,7 @@
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { listOf } from './list.js'
-import { button, markIn, markOf } from './make.js'
+import { button, markIn, markOf, topHeading } from './make.js'
 import { filtered, filterSaid, HOME, machineNamed, pathOf } from './place.js'
 import { addPart, headOf, queuePart } from './queue-part.js'
 import {
@@ -31,11 +31,12 @@ export function screensOf(ctx) {
   let now = 'queue'
   return {
     node,
-    /** `{ store, rows, place, now }`, drawn only where one of these is the screen. */
+    /** `{ store, rows, place, now, alone }`, drawn only where one of these is the screen. */
     update(view) {
       now = view.place.view
       for (const key of PANE_VIEWS) screens[key].node.hidden = key !== now
       screens[now].update(view)
+      topHeading(screens[now].title, view.alone)
     },
     type: () => screens[now].type?.(),
     /** Up and down from nowhere: the first row there is. */
@@ -112,6 +113,7 @@ function queueScreen(ctx) {
   into(shell.node, add.node)
   return {
     node: shell.node,
+    title: shell.title,
     type: () => add.type(),
     update({ store, rows, place, now }) {
       const all = queuesOf(store, rows, place, now)
@@ -177,6 +179,7 @@ function projectsScreen(ctx) {
   into(shell.col, list, none)
   return {
     node: shell.node,
+    title: shell.title,
     update({ store, rows, place, now }) {
       const all = projectsView(store, rows, place, now)
       bar.update(place)
@@ -274,6 +277,7 @@ function projectScreen(ctx) {
 
   return {
     node: shell.node,
+    title: shell.title,
     type: () => add.type(),
     update({ store, rows, place, now }) {
       view = projectView(store, rows, place.project, place, now)

@@ -64,12 +64,17 @@ function wordOf(verb, task) {
   }
 }
 
+/** Answers that mean the machine cannot say whether it did it. */
+const UNSURE = new Set(['unsure', 'broke'])
+
 /**
  * Press one, and say what came of it: `{ ok, said }`. Every button and key that
  * allows a command comes through here, and one not shown whole is never allowed.
  * `told` hears what is said of an answer to another machine before it is known.
+ * The same `key` again is the same press: it is never done twice. `lost` is no
+ * answer at all, and `unsure` one that does not know.
  */
-export async function press(ctx, row, verb, typed = {}, told = () => {}) {
+export async function press(ctx, row, verb, typed = {}, told = () => {}, key = keyOf()) {
   if (verb === 'answer' && typed.allow === true && !shownWhole(row.task))
     return { ok: false, said: NOT_WHOLE }
   if (verb === 'answer' && row.machine !== '') {
@@ -79,10 +84,14 @@ export async function press(ctx, row, verb, typed = {}, told = () => {}) {
     return answerThere(ctx, row, typed.allow === true, told)
   }
   const asks = row.machine === '' ? ctx : thereCtx(ctx, row.machine)
-  const body = bodyFor(verb, row.task, keyOf(), ctx.revOf(), typed)
+  const body = bodyFor(verb, row.task, key, ctx.revOf(), typed)
   const answer = await asks.ask('POST', `/api/act/${verb}`, body)
   if (answer.status === 200) felt()
   const came = afterAnswer(answer, ctx.sentence(answer))
   const fix = came.trouble?.fix
-  return { ok: came.ok, said: fix === undefined ? came.said : `${came.said} ${fix}.` }
+  // Words the machine did not take were not sent, whatever it was answered with.
+  const ok = came.ok && !(verb === 'steer' && answer.body?.did === false)
+  const said = { ok, said: fix === undefined ? came.said : `${came.said} ${fix}.` }
+  if (answer.status === 0) return { ...said, lost: true }
+  return UNSURE.has(answer.body?.error) ? { ...said, unsure: true } : said
 }

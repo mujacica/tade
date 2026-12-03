@@ -57,8 +57,9 @@ export function backTo(anchor, keys, now) {
 /**
  * `opts`: `scroll` the region, `node` the list in it, `create(item)`,
  * `fill(node, item)`, `guess(item)` a height, `keeps(node)` whether a node must
- * live on while it is not drawn (something in it is open, or took loading), and
- * `moved()` after the foot was let go of or reached.
+ * live on while it is not drawn (something in it is open, or took loading),
+ * `moved()` after the foot was let go of or reached, and `follows()` where its
+ * foot may not be the end: false while more is to be read on below it.
  */
 export function vlistOf(opts) {
   const { scroll, node } = opts
@@ -98,8 +99,7 @@ export function vlistOf(opts) {
         performance.now() - theirs < THEIRS_MS ||
         (scroll.scrollHeight === lastAll && scroll.clientHeight === lastRoom)
       if (top < lastTop - 0.5 && byHand) pinned = false
-      else if (top > lastTop && scroll.scrollHeight - top - scroll.clientHeight < FOOT)
-        pinned = true
+      else if (top > lastTop && below() < FOOT && opts.follows?.() !== false) pinned = true
       lastTop = top
       if (was !== pinned) opts.moved?.()
       soon()
@@ -109,6 +109,9 @@ export function vlistOf(opts) {
   // A picture that loaded, a fold that opened, the window or the keyboard.
   const sizes = globalThis.ResizeObserver === undefined ? null : new ResizeObserver(() => soon())
   sizes?.observe(scroll)
+
+  /** How much there is under the screen, in pixels. */
+  const below = () => scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight
 
   function soon() {
     if (due !== 0) return
@@ -244,8 +247,9 @@ export function vlistOf(opts) {
       return drawn.get(key) ?? null
     },
     pinned: () => pinned,
-    /** How far the reader is from the top, in pixels. */
+    /** How far the reader is from the top, in pixels, and from the foot. */
     top: () => scroll.scrollTop,
+    below,
     /** How many are on the page, for the test that holds it to few. */
     size: () => drawn.size,
   }

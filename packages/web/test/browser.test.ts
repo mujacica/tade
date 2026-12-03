@@ -209,7 +209,7 @@ describe('the cut check', () => {
   it('is asked by every harness that opens a page of the Desk', () => {
     for (const name of ['browser.ts', 'desk-harness.ts'])
       expect(script(name), name).toContain('CUT(CUT_ALLOWED)')
-    for (const name of ['browser-desk.ts', 'browser-desk-talk.ts'])
+    for (const name of ['browser-desk.ts', 'browser-desk-talk.ts', 'browser-desk-agent.ts'])
       expect(script(name), name).toContain('await uncut(page, where)')
   })
 })

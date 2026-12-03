@@ -1,4 +1,4 @@
-import { MACHINE_NAMED, TaskId } from '@tade/core'
+import { MACHINE_NAMED, TaskId, THINKING_LEVELS } from '@tade/core'
 import { z } from 'zod'
 import {
   BOUNDS,
@@ -154,6 +154,8 @@ const Named = z
   .regex(/^[A-Za-z0-9][A-Za-z0-9._:/@+-]*$/)
 
 const ModelBody = z.strictObject({ ...Every, model: Named })
+
+const ThinkingBody = z.strictObject({ ...Every, level: z.enum(THINKING_LEVELS) })
 
 /** `''` is the harness's own sign-in, which has no name of Tade's. */
 const AccountBody = z.strictObject({ ...Every, account: z.union([z.literal(''), Named]) })
@@ -660,6 +662,27 @@ export const MODEL: Verb = {
   },
 }
 
+/** How hard a running agent thinks, among the levels its harness offers. */
+export const THINKING: Verb = {
+  name: 'thinking',
+  needs: 'agents',
+  about: 'change how hard a running agent thinks',
+  on: 'task',
+  read(body) {
+    const got = ThinkingBody.safeParse(body)
+    if (!got.success) return { ok: false }
+    const call = got.data
+    return onTaskOf(
+      'thinking',
+      call,
+      `level=${call.level}`,
+      'changed how hard it thinks',
+      (acting, from) =>
+        acting.thinking({ task: call.task, was: call.was, level: call.level }, from),
+    )
+  },
+}
+
 /**
  * Run an agent as another account of its harness, by name: it decides whose
  * sign-in and whose plan the work is paid from, and no credential crosses.
@@ -839,6 +862,7 @@ export const VERBS: readonly Verb[] = [
   REMOVE,
   RENAME,
   MODEL,
+  THINKING,
   ACCOUNT,
   PLACE,
   ADD,

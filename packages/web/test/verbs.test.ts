@@ -22,6 +22,7 @@ import {
   START,
   STEER,
   STOP,
+  THINKING,
   targetOf,
   VERBS,
   type Verb,
@@ -77,6 +78,7 @@ const BODIES: Readonly<Record<string, Record<string, unknown>>> = {
   remove: { ...EVERY, confirm: true },
   rename: { ...EVERY, title: 'the migration agent' },
   model: { ...EVERY, model: 'anthropic/claude-opus-5' },
+  thinking: { ...EVERY, level: 'high' },
   account: { ...EVERY, account: 'work' },
   place: { ...EVERY, from: 3, before: 'tade/away-projection' },
   add: { ...PROJECT, words: 'write the migration notes' },
@@ -157,6 +159,7 @@ describe('the verb table', () => {
         ['remove', 'agents'],
         ['rename', 'agents'],
         ['model', 'agents'],
+        ['thinking', 'agents'],
         ['account', 'agents'],
         // The Desk's project screen and Queue. Putting work in is the agents
         // scope's, because an agent is started on it in the end; the rest
@@ -339,13 +342,17 @@ describe('what each verb will and will not read', () => {
     }
   })
 
-  it('names a model and an account, never a sentence', () => {
+  it('names a model, a level and an account, never a sentence', () => {
     // A name out of a list the machine offered, asked again at the act: the
     // body bounds its shape so nothing that reads as an instruction or a path
     // from the root can arrive in one.
     expect(MODEL.read({ ...EVERY, model: 'claude-opus-5' }).ok).toBe(true)
     for (const model of ['', '/etc/passwd', 'opus 5', '-rf', 'x'.repeat(201), 'a\nb']) {
       expect(MODEL.read({ ...EVERY, model }).ok, model).toBe(false)
+    }
+    expect(THINKING.read({ ...EVERY, level: 'xhigh' }).ok).toBe(true)
+    for (const level of ['ultra', 'High', '', null]) {
+      expect(THINKING.read({ ...EVERY, level }).ok, String(level)).toBe(false)
     }
     // Its own sign-in has no name of Tade's: the empty string, and only it.
     expect(ACCOUNT.read({ ...EVERY, account: '' }).ok).toBe(true)
@@ -611,6 +618,7 @@ describe('the route table', () => {
       '/api/act/remove',
       '/api/act/rename',
       '/api/act/model',
+      '/api/act/thinking',
       '/api/act/account',
       '/api/act/place',
       '/api/act/add',

@@ -7,7 +7,7 @@ import { button, kbd } from './make.js'
 import { toggled } from './place.js'
 
 /** A dialog closed by Escape, by its own press, or by a press outside it. */
-function dialogOf(klass, label) {
+export function dialogOf(klass, label) {
   const node = el('dialog', { class: `over ${klass}`, attrs: { 'aria-label': label } })
   node.addEventListener('click', (event) => {
     if (event.target === node) node.close()
