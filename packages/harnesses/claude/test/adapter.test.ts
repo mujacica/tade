@@ -90,6 +90,11 @@ describe('ClaudeAdapter', () => {
     account_?: HarnessAccount,
     /** What the work is called where nobody named it (`WorkerSpec.called`). */
     called?: string,
+    /**
+     * How long queued words wait to hear that they began a turn. Short, since
+     * most tests send no hook after them; long where a test is about the wait.
+     */
+    turnBeginsMs = 100,
   ) => {
     const typed: string[] = []
     /** Which key fails, having been sent or not: the paste, or the Enter after it. */
@@ -112,6 +117,7 @@ describe('ClaudeAdapter', () => {
         }
       },
       retryMs: 30,
+      turnBeginsMs,
     })
     const cwd = tmp('tade-claude-cwd-')
     const spec = {
@@ -1235,6 +1241,50 @@ describe('ClaudeAdapter', () => {
         '\x1b[200~one\x1b[201~',
         '\x1b[200~two\x1b[201~',
       ])
+    })
+
+    it('types what was queued behind words only once a hook says they began a turn', async () => {
+      const { adapter, hook, spec, typed, during } = await setUp(
+        'bypass',
+        undefined,
+        undefined,
+        60_000,
+      )
+      await hook({ hook_event_name: 'SessionStart' })
+      // Queued as the first words' Enter is pressed: before any hook can say
+      // what it began, while the agent still reads as idle.
+      let second: Promise<void> | null = null
+      during.key = async (text) => {
+        if (text === '\r' && second === null) second = adapter.queue(spec.run, 'two')
+      }
+      const first = adapter.queue(spec.run, 'one')
+      await until(() => second !== null)
+      await second
+      during.key = null
+      await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'one' })
+      await first
+      expect(typed).toEqual(['\x1b[200~one\x1b[201~', '\r'])
+      await hook({ hook_event_name: 'Stop' })
+      await until(() => typed.length === 4)
+      expect(typed[2]).toBe('\x1b[200~two\x1b[201~')
+    })
+
+    it('goes on without the hook where queued words begin no turn, and says so', async () => {
+      const { adapter, hook, spec, typed, signals } = await setUp(
+        'bypass',
+        undefined,
+        undefined,
+        50,
+      )
+      await hook({ hook_event_name: 'SessionStart' })
+      await Promise.all([adapter.queue(spec.run, '/compact'), adapter.queue(spec.run, 'two')])
+      await until(() => typed.length >= 4)
+      expect(typed.filter((keys) => keys !== '\r')).toEqual([
+        '\x1b[200~/compact\x1b[201~',
+        '\x1b[200~two\x1b[201~',
+      ])
+      const problems = signals.flatMap((one) => (one.type === 'problem' ? [one.text] : []))
+      expect(problems[0]).toContain('no hook said they began a turn within 0.05 s')
     })
 
     it('types into the running turn, pasted so several lines arrive as one', async () => {

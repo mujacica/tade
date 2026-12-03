@@ -232,6 +232,8 @@ export interface ClaudeAdapterOptions {
   home?: string
   /** For tests: how long what could not be said to an agent waits before it is tried again. */
   retryMs?: number
+  /** For tests: how long queued words, once sent, wait to hear that a turn began (`TURN_BEGINS_MS`). */
+  turnBeginsMs?: number
 }
 
 interface Waiter<T> {
@@ -314,6 +316,10 @@ interface Run {
    * taken back, until a hook says: its transcript is asked instead (`form.ts`).
    */
   asking: Asking | null | 'unheard'
+  /** How many turns it was said to begin (`turn_started`), so a wait can tell one began since. */
+  begun?: number
+  /** Whatever waits to hear that a turn began, woken when one is said to. */
+  beginning?: (() => void) | null
 }
 
 /** How long Claude Code is given to put a form away and draw its box again. */
@@ -321,6 +327,18 @@ const FORM_CLOSES_MS = 400
 
 /** How long what could not be said to an idle agent waits before it is tried again. */
 const RETRY_MS = 5_000
+
+/**
+ * How long queued words, once their Enter is pressed, wait for the hook that
+ * says they began a turn. Until it is heard the agent still reads as idle, so
+ * what was queued behind them would be typed straight into the turn they began
+ * and taken as a steer. The hook is a process Claude Code starts and has
+ * answered in well under a second; a few seconds allows for a loaded machine.
+ * Words that begin no turn — a slash command, a local one — run no such hook,
+ * so it is never waited on for ever: past this, what waits goes on as it did
+ * before, and the agent's log says so.
+ */
+const TURN_BEGINS_MS = 3_000
 
 /** Why words that are no answer to it are not typed. */
 const HAS_A_FORM = 'the agent has a question up in its lane, so answer that first'
@@ -464,6 +482,7 @@ export class ClaudeAdapter implements WorkerAdapter {
       type: opts.type,
       onWarning: opts.onWarning ?? (() => {}),
       retryMs: opts.retryMs ?? RETRY_MS,
+      turnBeginsMs: opts.turnBeginsMs ?? TURN_BEGINS_MS,
       home,
       account: opts.account,
     }
@@ -1856,7 +1875,7 @@ export class ClaudeAdapter implements WorkerAdapter {
     // `takeUnsent`: whoever asked is told here how it went.
     entry.saying = { words: '', typed: false, dropped: false }
     try {
-      await this.type(entry, message)
+      await this.type(entry, message, { begins: true })
     } catch (err) {
       if (!(err instanceof TurnBeganError) || this.runs.get(entry.handle.run) !== entry) throw err
       entry.queued.unshift(message)
@@ -1930,7 +1949,7 @@ export class ClaudeAdapter implements WorkerAdapter {
       saying.typed = true
     }
     try {
-      await this.type(entry, saying.words, { typing })
+      await this.type(entry, saying.words, { typing, begins: true })
       entry.told = ''
     } catch (err) {
       if (saying.dropped || this.runs.get(entry.handle.run) !== entry) return
@@ -1954,11 +1973,13 @@ export class ClaudeAdapter implements WorkerAdapter {
   /**
    * Type a message into its terminal and send it. Pasted, so a message of
    * several lines arrives as one rather than as a line and then the rest.
+   * Words that `begins` a turn are not done with until it is heard to have
+   * begun (`turnBegan`), so nothing typed after them can land in it.
    */
   private type(
     entry: Run,
     text: string,
-    as: { answers?: boolean; typing?: () => void } = {},
+    as: { answers?: boolean; typing?: () => void; begins?: boolean } = {},
   ): Promise<void> {
     return this.inTurn(entry, async () => {
       // One message answers one question with one answer. Typed into a form of
@@ -1992,7 +2013,35 @@ export class ClaudeAdapter implements WorkerAdapter {
           'the words were typed and not sent, because the agent put a question up in its lane as they were: look there',
         )
       }
+      // Counted before Enter: its hook may be heard before the key is done.
+      const before = entry.begun ?? 0
       await this.keys(entry, '\r')
+      if (as.begins) await this.turnBegan(entry, before)
+    })
+  }
+
+  /**
+   * Wait for a turn to be said to begin after `before` of them had, for at most
+   * `TURN_BEGINS_MS`. Past that it goes on, and says it did, in the agent's log.
+   */
+  private async turnBegan(entry: Run, before: number): Promise<void> {
+    if ((entry.begun ?? 0) > before) return
+    const heard = await new Promise<boolean>((resolve) => {
+      const timer = setTimeout(() => {
+        entry.beginning = null
+        resolve(false)
+      }, this.opts.turnBeginsMs)
+      timer.unref?.()
+      entry.beginning = () => {
+        clearTimeout(timer)
+        entry.beginning = null
+        resolve(true)
+      }
+    })
+    if (heard || this.runs.get(entry.handle.run) !== entry) return
+    this.say(entry, {
+      type: 'problem',
+      text: `words queued to it were sent, and no hook said they began a turn within ${this.opts.turnBeginsMs / 1000} s, so what waits behind them goes on without it: if a turn did begin, it is typed into that turn`,
     })
   }
 
@@ -2017,6 +2066,10 @@ export class ClaudeAdapter implements WorkerAdapter {
     at = Date.now(),
   ): void {
     const full = { ...signal, run: entry.handle.run, at } as WorkerSignal
+    if (signal.type === 'turn_started') {
+      entry.begun = (entry.begun ?? 0) + 1
+      entry.beginning?.()
+    }
     for (const listener of this.listeners.get(entry.handle.run) ?? []) {
       try {
         listener(full)
