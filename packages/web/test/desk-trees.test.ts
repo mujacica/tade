@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { StillDocument, type StillElement, StillEvent } from '../scripts/still-dom.ts'
 import { BOUNDS } from '../src/acting.ts'
-import { everyRow } from '../src/assets/next/folds.js'
+import { everyRow, keyOf } from '../src/assets/next/folds.js'
 import { HOME, onTree, pathOf, placeOf, treePlace } from '../src/assets/next/place.js'
 import { REVIEWS_MS, reviewRows } from '../src/assets/next/review-rows.js'
 import { PANE_VIEWS, screensOf } from '../src/assets/next/screens.js'
 import { logAt, logOf, REASON_MOST } from '../src/assets/next/tree-checks.js'
+import { lineSaid } from '../src/assets/next/tree-line.js'
 import { mergeBand } from '../src/assets/next/tree-reviews.js'
 import {
   changesSaid,
@@ -87,10 +88,12 @@ function page(merges = true) {
   const world = treesWorld()
   const store = storeOf(merges)
   const posts: { path: string; body: any }[] = []
+  const told: { key: string; words: string }[] = []
   let post: { status: number; body: unknown } = { status: 200, body: { did: true, said: 'done.' } }
   let place = treePlace(HOME, TREE, 'changes')
   let now = NOW
   let down = false
+  let clear = false
   const ctx: Record<string, unknown> = {
     ask: async (method: string, path: string, body?: unknown) => {
       if (method === 'POST') {
@@ -99,7 +102,8 @@ function page(merges = true) {
       }
       return down ? { status: 0, body: null } : treeAsked(world, path)
     },
-    session: () => ({ device: 'dev_7f3a9c21' }),
+    session: () => ({ device: 'dev_7f3a9c21', clear }),
+    tell: (row: { key: string }, words: string) => told.push({ key: row.key, words }),
     store: () => store,
     revOf: () => 7,
     sentence: () => 'It said no',
@@ -122,6 +126,11 @@ function page(merges = true) {
     world,
     store,
     posts,
+    told,
+    /** Whether this device may ask for anything: one paired in the clear may not. */
+    may: (is: boolean) => {
+      clear = !is
+    },
     screens,
     ctx,
     answers: (next: typeof post) => {
@@ -1127,6 +1136,189 @@ describe('the files screen', () => {
     await all.at(treePlace(HOME, OWN, 'files', 'nowhere/'))
     expect(all.words()).toContain('It is not there.')
     all.screens.move(1)
+  })
+})
+
+describe('a line told to its agent', () => {
+  const picks = (all: ReturnType<typeof page>) => all.all('.dl[role="option"]')
+  const dialog = (all: ReturnType<typeof page>) => {
+    const node = all.screens.node.querySelector('dialog.wline')
+    if (node === null) throw new Error('no dialog')
+    return node
+  }
+  /** A press as a browser brings it to the list: this document does not bubble. */
+  function at(node: StillElement | null | undefined, type: string, key = '') {
+    const event = Object.assign(new StillEvent(type), { key, target: node ?? null })
+    node?.closest('.diff, .text-body')?.dispatchEvent(event)
+    return event
+  }
+  const tap = (node: StillElement | null | undefined) => at(node, 'click')
+  function say(all: ReturnType<typeof page>, words: string) {
+    const input: any = dialog(all).querySelector('textarea')
+    input.value = words
+    input.dispatchEvent(new StillEvent('input'))
+    dialog(all).querySelector('form')?.dispatchEvent(new StillEvent('submit'))
+  }
+
+  it('is its file, its line and what was said of it', () => {
+    const of = { path: 'src/a.ts', line: 12 }
+    expect(lineSaid(of, ' Why this? ')).toBe('src/a.ts:12: Why this?')
+    expect(lineSaid({ ...of, removed: true }, 'Keep it')).toBe('src/a.ts:12 (removed): Keep it')
+    expect(lineSaid({ ...of, sha: 'c'.repeat(40) }, 'x')).toBe('src/a.ts:12 in ccccccc: x')
+    // A name never makes a line of its own in the message.
+    expect(lineSaid({ path: 'a\nb.ts', line: 1 }, 'x')).toBe('a b.ts:1: x')
+  })
+
+  it('of a change opens a place to write, and goes in the box with nothing sent', async () => {
+    const all = page()
+    await all.at()
+    const line = picks(all).find((one) => one.textContent.includes('AbortSignal'))
+    const number = line?.querySelector('.dl-n')?.textContent
+    expect(dialog(all).open).toBe(false)
+    tap(line?.querySelector('code'))
+    expect(dialog(all).open).toBe(true)
+    expect(dialog(all).querySelector('.wline-line')?.textContent).toContain('AbortSignal')
+    say(all, 'What stops it?')
+    expect(dialog(all).open).toBe(false)
+    const path = all.all('.file-fold code')[0]?.textContent
+    expect(all.told).toEqual([{ key: keyOf('', TASK), words: `${path}:${number}: What stops it?` }])
+    expect(all.posts).toEqual([])
+  })
+
+  it('that was removed says so, and the other rows of a change are no press', async () => {
+    const all = page()
+    await all.at()
+    tap(all.one('.dl.is-at'))
+    expect(dialog(all).open).toBe(false)
+    const gone = all.one('.dl.is-del')
+    tap(gone)
+    say(all, 'Keep this')
+    const number = gone?.querySelector('.dl-n')?.textContent
+    expect(all.told[0]?.words).toMatch(new RegExp(`:${number} \\(removed\\): Keep this$`))
+  })
+
+  it('of a commit says which', async () => {
+    const all = page()
+    await all.at(treePlace(HOME, TREE, 'commits', '1'.padStart(40, 'c')))
+    tap(picks(all)[0])
+    say(all, 'Why here?')
+    expect(all.told[0]?.words).toMatch(/:\d+( \(removed\))? in ccccccc: Why here\?$/)
+  })
+
+  it('of a file is numbered from its start, over every piece of it', async () => {
+    const all = page()
+    const path = 'src/links/check.ts'
+    await all.at(treePlace(HOME, TREE, 'files', path))
+    const first = picks(all).length
+    all.press('Show more of it')
+    await all.at()
+    const lines = picks(all)
+    expect(lines.length).toBeGreaterThan(first)
+    // Gone over when lines are drawn, and not each time the page is.
+    const body: any = all.one('.text-body')
+    let looked = 0
+    const walk = body.querySelectorAll.bind(body)
+    body.querySelectorAll = (selector: string) => {
+      looked += 1
+      return walk(selector)
+    }
+    await all.at()
+    expect(looked).toBe(0)
+    expect(lines.map((one) => one.querySelector('.dl-n')?.textContent)).toEqual(
+      lines.map((_, at) => `${at + 1}`),
+    )
+    tap(lines[first])
+    say(all, '')
+    expect(all.told[0]?.words).toBe(`${path}:${first + 1}: `)
+  })
+
+  it('is reached with the keyboard, and the page’s own keys do not see it', async () => {
+    const all = page()
+    await all.at()
+    const lines = picks(all)
+    expect(lines.filter((one) => one.getAttribute('tabindex') === '0').length).toBeLessThan(
+      lines.length,
+    )
+    const key = (node: StillElement | undefined, name: string) => at(node, 'keydown', name)
+    key(lines[0], 'ArrowDown')
+    expect(lines[0]?.getAttribute('tabindex')).toBe('-1')
+    expect(lines[1]?.getAttribute('tabindex')).toBe('0')
+    expect(key(lines[1], 'x').defaultPrevented).toBe(false)
+    expect(dialog(all).open).toBe(false)
+    expect(key(lines[1], 'Enter').defaultPrevented).toBe(true)
+    expect(dialog(all).open).toBe(true)
+  })
+
+  it('is moved to the line beside it with what was written, for a thumb that missed', async () => {
+    const all = page()
+    await all.at()
+    const lines = picks(all)
+    const input: any = dialog(all).querySelector('textarea')
+    const move = (words: string) =>
+      click(
+        dialog(all)
+          .querySelectorAll('button')
+          .find((one) => one.textContent === words),
+      )
+    tap(lines[0])
+    input.value = 'Why?'
+    input.dispatchEvent(new StillEvent('input'))
+    move('Line above')
+    expect(dialog(all).querySelector('.wline-line')?.textContent).toBe(
+      lines[0]?.querySelector('code')?.textContent,
+    )
+    move('Line below')
+    move('Line below')
+    expect(input.value).toBe('Why?')
+    expect(lines[2]?.getAttribute('tabindex')).toBe('0')
+    dialog(all).querySelector('form')?.dispatchEvent(new StillEvent('submit'))
+    const number = lines[2]?.querySelector('.dl-n')?.textContent
+    expect(all.told[0]?.words).toMatch(new RegExp(`:${number}( \\(removed\\))?: Why\\?$`))
+    // Left at no line it passed over.
+    for (const one of lines.slice(0, 3)) {
+      tap(one)
+      expect(input.value).toBe('')
+    }
+  })
+
+  it('keeps what was written where it was closed, for that line alone', async () => {
+    const all = page()
+    await all.at()
+    const input: any = dialog(all).querySelector('textarea')
+    const [one, two] = picks(all)
+    tap(one)
+    input.value = 'half'
+    input.dispatchEvent(new StillEvent('input'))
+    dialog(all).close()
+    tap(two)
+    expect(input.value).toBe('')
+    dialog(all).close()
+    tap(one)
+    expect(input.value).toBe('half')
+    // Another tree closes it, so it is never said to another agent.
+    await all.at(treePlace(HOME, OWN, 'files'))
+    expect(dialog(all).open).toBe(false)
+    expect(all.told).toEqual([])
+  })
+
+  it('is no press where words are picked out, nor where there is no agent to tell', async () => {
+    const all = page()
+    await all.at()
+    Reflect.set(globalThis, 'getSelection', () => ({ isCollapsed: false }))
+    tap(picks(all)[0])
+    Reflect.deleteProperty(globalThis, 'getSelection')
+    expect(dialog(all).open).toBe(false)
+    const before = picks(all)
+    expect(before.length).toBeGreaterThan(0)
+    all.may(false)
+    await all.at()
+    expect(picks(all)).toHaveLength(0)
+    tap(before[0])
+    expect(dialog(all).open).toBe(false)
+    all.may(true)
+    await all.at(treePlace(HOME, OWN, 'files', 'src/links/check.ts'))
+    expect(all.all('.dl').length).toBeGreaterThan(0)
+    expect(picks(all)).toHaveLength(0)
   })
 })
 

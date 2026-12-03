@@ -791,6 +791,13 @@ declare module '*/assets/next/plain-own.js' {
   ): { on: boolean; can: boolean; said: string }
 }
 
+declare module '*/assets/next/tree-line.js' {
+  export function lineSaid(
+    of: { path: string; line: number; removed?: boolean; sha?: string },
+    words: string,
+  ): string
+}
+
 declare module '*/assets/next/trees.js' {
   import type { Row } from '*/assets/next/folds.js'
   import type { Place, Tree } from '*/assets/next/place.js'
@@ -1160,6 +1167,7 @@ declare module '*/assets/next/pane.js' {
     allow(): void
     deny(): void
     type(): void
+    put(key: string, words: string): void
     search(): void
     menu(): void
   }

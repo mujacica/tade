@@ -246,10 +246,21 @@ const LOOKS: { name: string; path: string; before?(): void; does?(page: Page): P
       trees.why = { changes: 'slow', checks: 'unread' }
     },
   },
+  { name: 'tree-line', path: `?v=changes&${MINE}`, does: lined },
+  { name: 'tree-line-file', path: `?v=files&${MINE}&at=src/links/check.ts`, does: lined },
+  { name: 'tree-file-mine', path: `?v=files&${MINE}&at=src/links/check.ts` },
   { name: 'tree-project', path: `?v=project&j=${PROJECT}` },
   { name: 'tree-agent', path: `?t=${TASK}` },
   { name: 'tree-for-you', path: '' },
 ]
+
+/** A line pressed, and something written of it. */
+async function lined(page: Page): Promise<void> {
+  await page.waitForTimeout(400)
+  await page.evaluate(`document.querySelectorAll('.dl[role="option"]')[6].click()`)
+  await page.waitForTimeout(250)
+  await page.fill('.wline textarea', 'What happens here when it is slow?')
+}
 
 async function down(page: Page): Promise<void> {
   await page.evaluate(
@@ -328,6 +339,77 @@ const has = async (page: Page, selector: string, words: string) =>
   (await page.evaluate(
     `[...document.querySelectorAll(${JSON.stringify(selector)})].some((one) => one.checkVisibility() && one.textContent.includes(${JSON.stringify(words)}))`,
   )) === true
+
+/** A line told to its agent: by a tap and by the keyboard, in its box and never sent. */
+async function told(made: Engine, origin: string, state: object): Promise<void> {
+  for (const size of SIZES) {
+    world()
+    const { context, page, noise } = await opened(made, size, false, state)
+    const where = `told ${size.name}`
+    const box = async () => {
+      await page.waitForSelector('.pane .dock textarea', { timeout: 8_000 })
+      await page.waitForTimeout(400)
+      return String(await page.evaluate(`document.querySelector('.pane .dock textarea').value`))
+    }
+    await go(page, origin, `?v=changes&${MINE}`)
+    await page.waitForTimeout(500)
+    const pressed = '.dl.is-add[role="option"]'
+    const line = String(
+      await page.evaluate(`document.querySelector('${pressed} .dl-n').textContent`),
+    )
+    await page.click(pressed)
+    await page.fill('.wline textarea', 'Why this?')
+    await page.click('.wline button[type="submit"]')
+    const first = await box()
+    note('in the box', where, first.endsWith(`:${line}: Why this?`), first)
+    note('its agent', where, page.url().includes(`t=${TASK}`), page.url())
+    await measured(page, size, where)
+    if (shots !== null)
+      await page.screenshot({ path: join(shots, `tree-line-box-${size.name}.png`) })
+    await page.goBack()
+    await page.waitForTimeout(600)
+    await page.evaluate(`document.querySelector('.dl[role="option"][tabindex="0"]').focus()`)
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('Enter')
+    await page.waitForTimeout(200)
+    await page.keyboard.type('And this?')
+    await page.click('.wline button[type="submit"]')
+    const both = await box()
+    note('and another', where, both.startsWith(`${first}\n`) && both.endsWith('And this?'), both)
+    note('nothing sent', where, asked.length === 0, `${asked.length} sent`)
+    await page.fill('.pane .dock textarea', '')
+    note('quiet', where, noise.length === 0, noise.join('; ') || 'nothing thrown')
+    await context.close()
+  }
+}
+
+/** What presses a line did not load: said, and asked for again by a press. */
+async function unread(made: Engine, origin: string, state: object): Promise<void> {
+  for (const size of [SIZES[0], SIZES[6]]) {
+    world()
+    const { context, page } = await opened(made, size, false, state)
+    const where = `unread ${size.name}`
+    let down = true
+    await context.route('**/next/tree-line.js', async (route) => {
+      if (down) await route.fulfill({ status: 503, body: '' })
+      else await route.fulfill({ response: await route.fetch() })
+    })
+    await go(page, origin, `?v=changes&${MINE}`)
+    await page.waitForTimeout(800)
+    const says = () => has(page, '.piece-foot [role="status"]', 'You cannot press a line here')
+    note('said', where, await says(), 'why no line can be pressed')
+    note('drawn', where, await has(page, '.dl.is-add', ''), 'the change is there all the same')
+    await measured(page, size, where)
+    if (shots !== null)
+      await page.screenshot({ path: join(shots, `tree-line-unread-${size.name}.png`) })
+    down = false
+    await press(page, '.piece-foot button', 'Try again')
+    await page.waitForTimeout(800)
+    const on = await page.evaluate(`document.querySelector('.dl.is-add[role="option"]') !== null`)
+    note('again', where, on === true && !(await says()), 'lines are pressed after Try again')
+    await context.close()
+  }
+}
 
 /** Read, run, overruled and merged, by keyboard and by press. */
 async function used(made: Engine, origin: string, state: object): Promise<void> {
@@ -432,6 +514,8 @@ async function run(): Promise<void> {
     for (const size of only)
       for (const dark of [true, false]) await looked(made, origin, state, size, dark)
     await used(made, origin, state)
+    await told(made, origin, state)
+    await unread(made, origin, state)
   } finally {
     await made.close()
     await server.close()

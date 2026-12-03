@@ -116,6 +116,13 @@ const ctx = {
   },
   findable: () => findable(),
   deep: (typed, heard) => talk.search(typed, heard),
+  /** Words about an agent's work, put in its box and shown there. Nothing is sent. */
+  tell: (row, words) => {
+    pane.put(row.key, words)
+    go({ ...HOME, task: row.id, machine: row.machine }, 'push')
+    // Once it is drawn: what is hidden takes no focus.
+    requestAnimationFrame(() => requestAnimationFrame(() => pane.type()))
+  },
   freshen: () => freshen(),
   shell: () => held.shell,
   signedOut: () => signedOut(),

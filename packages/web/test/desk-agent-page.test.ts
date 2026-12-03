@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StillDocument, type StillElement, StillEvent } from '../scripts/still-dom.ts'
 import { agentItems } from '../src/assets/next/agent-items.js'
 import { agentRows } from '../src/assets/next/agent-row.js'
-import { everyRow } from '../src/assets/next/folds.js'
+import { everyRow, keyOf } from '../src/assets/next/folds.js'
 import { MAYBE_WENT, paneOf } from '../src/assets/next/pane.js'
 import { applyCopy, applySnapshot, emptyStore } from '../src/assets/store.js'
 import { copyFrame } from '../src/copies.ts'
@@ -703,6 +703,24 @@ describe('what is typed to it and not sent', () => {
     type(page, 'for the other machine')
     const last = await open()
     expect(last.input.value).toBe('half a thou')
+  })
+
+  it('has what was said of a line after it, for that agent, and sends nothing', async () => {
+    const page = await open()
+    type(page, 'half a thou\n')
+    page.it.put(keyOf('', WORKING), 'src/a.ts:12: Why this?')
+    expect(page.input.value).toBe('half a thou\nsrc/a.ts:12: Why this?')
+    // One that is not open has it once it is.
+    page.it.put(keyOf('', 'fieldnotes-ios/camera-crash'), 'src/b.ts:3: And this?')
+    expect(page.input.value).toBe('half a thou\nsrc/a.ts:12: Why this?')
+    await page.open('camera-crash')
+    expect(page.input.value).toBe('src/b.ts:3: And this?')
+    expect(page.posts()).toEqual([])
+    // In a browser that keeps nothing too, while the page is open.
+    full = true
+    page.it.put(keyOf('', 'fieldnotes-ios/camera-crash'), 'src/b.ts:4: This?')
+    expect(page.input.value).toBe('src/b.ts:3: And this?\nsrc/b.ts:4: This?')
+    expect(warns()).toBe(true)
   })
 
   it('goes once it is sent or cleared', async () => {

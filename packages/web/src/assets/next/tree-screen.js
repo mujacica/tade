@@ -4,6 +4,7 @@
 // the address: the project, the task, the machine, the screen, and what is open.
 
 import { el, into, keyed, textIn } from '../dom.js'
+import { standing } from './acts.js'
 import { nameOf } from './folds.js'
 import { button, markIn, markOf } from './make.js'
 import { HOME, machineNamed, pathOf, TREE_VIEWS, treePlace } from './place.js'
@@ -64,6 +65,33 @@ export function treeScreen(ctx, shell) {
     files: folderPart(ctx),
   }
   into(shell.col, ...TREE_VIEWS.map((key) => parts[key].node))
+  /** What presses a line, read once there is one to press; and whom it would tell. */
+  let lines = null
+  let who = null
+  let reading = false
+  const unread = el('p', { class: 'quiet', attrs: { role: 'status' } })
+  const again = button('Try again', { does: () => readLines() })
+  const noLines = into(el('div', { class: 'piece-foot' }), unread, again)
+  noLines.hidden = true
+  shell.col.prepend(noLines)
+  function see(node, path) {
+    if (lines !== null) lines.see(node, path, who)
+    else if (who !== null && !reading) void readLines()
+  }
+  async function readLines() {
+    reading = true
+    noLines.hidden = true
+    try {
+      const { linesOf } = await import('./tree-line.js')
+      lines ??= linesOf(ctx.tell)
+      into(shell.node, lines.node)
+      ctx.paint()
+    } catch (err) {
+      const why = err instanceof Error ? err.message : String(err)
+      textIn(unread, `You cannot press a line here: part of this page did not load. ${why}`)
+      noLines.hidden = false
+    }
+  }
   let was = null
   let now = null
 
@@ -76,6 +104,9 @@ export function treeScreen(ctx, shell) {
       if (was === null) return
       for (const part of Object.values(parts)) part.close()
       checks.close()
+      lines?.close()
+      noLines.hidden = true
+      reading = false
       was = null
     },
     update({ store, rows, place, now: at }) {
@@ -84,6 +115,7 @@ export function treeScreen(ctx, shell) {
       if (was === null || !sameTree(was.tree, tree)) {
         for (const part of Object.values(parts)) part.close()
         checks.close()
+        lines?.close()
       }
       if (was === null || was.path !== pathOf(place)) shell.scroll.scrollTop = 0
       was = { tree, path: pathOf(place) }
@@ -115,7 +147,13 @@ export function treeScreen(ctx, shell) {
         const going = page !== null && (page.running !== null || page.waiting !== '')
         checks.fresh(at, going ? RUNNING_MS : undefined)
       }
+      // Only its own agent, and only where this page may message it.
+      who =
+        row?.kind === 'task' && standing(row, 'steer', ctx.session()).kind === 'yes'
+          ? { row, sha: place.view === 'commits' ? place.at : '' }
+          : null
       const said = parts[place.view].update({
+        see,
         tree,
         place,
         host,
@@ -270,6 +308,7 @@ function changesPart(ctx, checks) {
         files: held?.files ?? [],
         next: held === null ? 0 : held.all - held.files.length,
         key: held?.tree?.head ?? '',
+        see: view.see,
       })
       return held
     },
@@ -303,7 +342,7 @@ function commitsPart(ctx) {
       commits.close()
       one.close()
     },
-    update({ tree, place, now }) {
+    update({ tree, place, now, see }) {
       commits.open(tree)
       const page = commits.held()
       const sha = /^[0-9a-f]{40}$/.test(place.at) ? place.at : ''
@@ -357,6 +396,7 @@ function commitsPart(ctx) {
         files: held?.files ?? [],
         next: held === null ? 0 : held.all - held.files.length,
         key: sha,
+        see,
       })
       return page
     },
@@ -372,7 +412,7 @@ function folderPart(ctx) {
   const none = noneLine(folder)
   const list = el('ul', { class: 'entries' })
   const more = button('', { does: () => folder.more(folder.held()?.entries.length ?? 0) })
-  const text = textPart(ctx, () => text.update(), 'It is empty.')
+  const text = textPart(ctx, () => ctx.paint(), 'It is empty.', true)
   const again = button('Read it again', { does: () => text.reader.again() })
   into(node, crumbs, none.node, list, more, again, text.node)
 
@@ -391,7 +431,7 @@ function folderPart(ctx) {
       folder.close()
       text.reader.close()
     },
-    update({ tree, place, now }) {
+    update({ tree, place, now, see }) {
       const { at } = place
       const isFile = at !== '' && !at.endsWith('/')
       const linkTo = (to) => pathOf(treePlace(place, tree, 'files', to))
@@ -416,6 +456,7 @@ function folderPart(ctx) {
         more.hidden = true
         text.reader.open({ tree, kind: 'file', asked: { path: at }, end: false })
         text.update()
+        see(text.body, at)
         return null
       }
       text.reader.close()

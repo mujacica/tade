@@ -16,6 +16,7 @@ import {
   VIEW_CACHE,
   workerBytes,
 } from '../src/installable.ts'
+import { importsIn } from './imports.ts'
 
 // The version a shell is cached under, and what the worker is handed.
 //
@@ -223,12 +224,29 @@ describe('the real folder', () => {
 
   it('keeps the Desk light enough for a phone’s data too', async () => {
     const assets = await readAssets()
+    // What no module of it imports but by an `import()`: read once it is needed.
+    const later = new Set<string>()
+    const first = new Set<string>()
+    for (const [name, one] of assets) {
+      if (!ofTheDesk(name) || !name.endsWith('.js')) continue
+      const text = Buffer.from(one.bytes).toString('utf8')
+      const called = text.replace(/\bimport\s*\(\s*'\.\/([\w-]+\.js)'\s*\)/g, (_, file) => {
+        later.add(`next/${file}`)
+        return ''
+      })
+      for (const file of importsIn(called)) first.add(`next/${file.replace(/^\.\//, '')}`)
+    }
+    for (const name of first) later.delete(name)
+    expect([...later]).toEqual(['next/tree-line.js'])
     let wire = 0
+    let after = 0
     let type = 0
     for (const [name, one] of assets) {
       if (!ofTheDesk(name)) continue
+      const bytes = brotliCompressSync(one.bytes).length
       if (name.endsWith('.woff2')) type += one.bytes.length
-      else wire += brotliCompressSync(one.bytes).length
+      else if (later.has(name)) after += bytes
+      else wire += bytes
     }
     // Its own scripts and sheets, on the wire: about 24 KB at first, 52 with the
     // Queue, the Projects and a project's screen, under 84 with the whole
@@ -241,9 +259,13 @@ describe('the real folder', () => {
     // screens, about 11: settings, usage, accounts, devices, notes and the rest,
     // drawn one way, and under 168 with the terminals, about 12, and hold to talk,
     // about 3, and under 170 with the passkey used for one press and all of what it
-    // starts shown first, about 1.6. All of it is fetched once.
+    // starts shown first, about 1.6, and under 171 with what was typed to an agent kept
+    // past the page (1.0), the pictures it was sent (0.2) and the lines of a change or
+    // a file drawn so that one can be pressed (0.9). All of it is fetched once.
+    // What a press on such a line opens is 2.3 more, read once there is one to press.
     // And its type, which a phone fetches once: two weights' worth of two families.
-    expect(wire).toBeLessThan(170 * 1024)
+    expect(wire).toBeLessThan(171 * 1024)
+    expect(after).toBeLessThan(2.5 * 1024)
     expect(type).toBeLessThan(110 * 1024)
   })
 

@@ -370,6 +370,13 @@ export function paneOf(ctx) {
     return {
       node: box,
       focus: () => input.focus(),
+      /** More words for one agent, after what is in its box already. Sent on a press alone. */
+      put(key, words) {
+        const was = draftOf(key).trimEnd()
+        keep(key, was === '' ? words : `${was}\n${words}`)
+        if (row?.key === key) this.reset()
+      },
+      /** Another row: what was typed for it comes back, and what was typed here is kept. */
       reset() {
         input.value = row === null ? '' : draftOf(row.key)
         came.hidden = true
@@ -559,6 +566,7 @@ export function paneOf(ctx) {
     allow: () => decide.yes(),
     deny: () => decide.no(),
     type: () => dock.focus(),
+    put: (key, words) => dock.put(key, words),
     search: () => work.search(),
     menu: () => {
       if (row !== null && menuOf(row)) menu.open(row)
