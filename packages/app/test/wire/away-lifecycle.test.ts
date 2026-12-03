@@ -227,7 +227,13 @@ describe('closing a project', () => {
     await one.refresh()
     const shut = projectRow(one)
     expect(shut).toMatchObject({ open: false, can: [] })
-    expect(shut.cannot.map((each) => each.verb)).toEqual(['close', 'add', 'queues', 'clock'])
+    expect(shut.cannot.map((each) => each.verb)).toEqual([
+      'close',
+      'add',
+      'queues',
+      'clock',
+      'decide',
+    ])
     expect(projectionOf(one).tasks.filter((task) => task.project === 'app')).toEqual([])
   })
 

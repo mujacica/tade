@@ -113,7 +113,7 @@ export const AWAY_IS_WHILE_OPEN =
 export const ACTING_IS_NOT_YOU =
   'Every device you pair is yours and acts as you. On the work here it can answer what an agent ' +
   'is waiting on, tell one something, put work in a queue in your own words, hold or release ' +
-  'queued work, move it up or down, pause a whole queue, a schedule or a watch, mark work ' +
+  'queued work, move it up or down, pause a whole queue, a schedule or a watch, decide about a document, mark work ' +
   'finished, stop an ' +
   'agent, start one — saying nothing to it, where it left off if it ran before — rename it, ' +
   'switch its model, change how hard it thinks, run it as another account, remove an agent with its worktree and branch, ' +

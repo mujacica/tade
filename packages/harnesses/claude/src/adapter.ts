@@ -294,6 +294,41 @@ interface Run {
   counting: NodeJS.Timeout | null
   /** Its own yes/no is up in its lane for a person, until the next hook says how it went. */
   prompting?: boolean
+  /** A question it has up in its lane, until it is answered: `whole` where one message answers it. */
+  asking?: { call: string; whole: boolean } | null
+}
+
+/** How long Claude Code is given to put a form away and draw its box again. */
+const FORM_CLOSES_MS = 400
+
+/** A question it puts to a person, kept from when it is asked until it is over. */
+function settleAsking(entry: Run, event: Record<string, unknown>): void {
+  const call = typeof event.tool_use_id === 'string' ? event.tool_use_id : ''
+  switch (event.hook_event_name) {
+    case 'PreToolUse':
+      if (event.tool_name === 'ExitPlanMode') entry.asking = { call, whole: false }
+      if (event.tool_name === 'AskUserQuestion') {
+        entry.asking = { call, whole: isOneQuestion(event.tool_input) }
+      }
+      return
+    case 'PostToolUse':
+    case 'PostToolUseFailure':
+      // Another call's: a helper of its own goes on working while it waits.
+      if (entry.asking?.call === call) entry.asking = null
+      return
+    case 'SessionStart':
+    case 'UserPromptSubmit':
+    case 'Stop':
+    case 'StopFailure':
+      entry.asking = null
+  }
+}
+
+/** One question, with one answer. */
+function isOneQuestion(input: unknown): boolean {
+  const asked = (input as { questions?: unknown } | null | undefined)?.questions
+  if (!Array.isArray(asked) || asked.length !== 1) return false
+  return (asked[0] as { multiSelect?: unknown } | null)?.multiSelect !== true
 }
 
 export class ClaudeAdapter implements WorkerAdapter {
@@ -1366,6 +1401,7 @@ export class ClaudeAdapter implements WorkerAdapter {
   private async onHook(entry: Run, event: Record<string, unknown>): Promise<unknown> {
     const str = (key: string) => (typeof event[key] === 'string' ? (event[key] as string) : null)
     this.settlePrompt(entry, event.hook_event_name)
+    settleAsking(entry, event)
     switch (event.hook_event_name) {
       case 'SessionStart': {
         entry.turn = 'idle'
@@ -1688,8 +1724,19 @@ export class ClaudeAdapter implements WorkerAdapter {
     // as the next turn, which is what "after this one" means anyway.
     if (entry.child) return this.send(entry, message)
     // In a lane, before the session has begun, there is nothing to type into.
-    if (entry.turn === 'starting') entry.queued.push(message)
-    else await this.type(entry, message)
+    if (entry.turn === 'starting') return void entry.queued.push(message)
+    // One message answers one question with one answer. Typed into a form of
+    // several, or one that takes several answers, it is written in its box and
+    // never sent (2.1.334, tried in a lane): so the form is put away first, and
+    // the agent reads the words as the next message.
+    if (entry.asking?.whole === false) {
+      entry.asking = null
+      await this.inTurn(entry, async () => {
+        await this.keys(entry, '\x1b')
+        await new Promise((resolve) => setTimeout(resolve, FORM_CLOSES_MS))
+      })
+    }
+    await this.type(entry, message)
   }
 
   private async queueOn(entry: Run, message: string): Promise<void> {

@@ -40,6 +40,7 @@ import {
   type Told,
   turnsAway,
   type WebAnswers,
+  type WebDocuments,
   type WebEarlier,
   type WebFinding,
   type WebReading,
@@ -76,6 +77,7 @@ import { CheckRecords } from './web-checks.ts'
 import { connectingFor } from './web-connect.ts'
 import type { AwayDeps } from './web-deps.ts'
 import { diskFrom } from './web-disk.ts'
+import { documentsFor } from './web-documents.ts'
 import { pagesBack } from './web-earlier.ts'
 import { pictureSaid } from './web-files.ts'
 import { type Finding, findingFor } from './web-finding.ts'
@@ -360,6 +362,7 @@ export class Away implements Subject {
       earlier: this.earlierHalf(),
       ...this.findingHalf(),
       ...this.workHalf(),
+      ...this.documentsHalf(),
       saidPicture: (id) =>
         this.talking() ? pictureSaid(this.wire.state.transcript, id) : Promise.resolve(null),
       present: (device, at) => this.presences.seen(device, at),
@@ -1093,6 +1096,23 @@ export class Away implements Subject {
     const door = this.wire.opts.record
     if (door === undefined) return {}
     return { finding: findingFor(this.onRecord(door)) }
+  }
+
+  /** The documents this machine's work produced, as a page reads them. */
+  private documentsHalf(): { documents?: WebDocuments } {
+    return {
+      documents: documentsFor({
+        home: this.wire.opts.home,
+        events: () => this.wire.live?.queueFacts().events ?? null,
+        known: () => this.lanes.keys(() => knownHere(this.wire, this.config())),
+        places: (task) => this.placesOf(task),
+        now: () => this.wire.now(),
+        trouble: (task, err) =>
+          this.wire.note(
+            new Error(`the away view could not read a document of ${task}: ${err.message}`),
+          ),
+      }),
+    }
   }
 
   /** Agents' own words and work, where their records can be read. */

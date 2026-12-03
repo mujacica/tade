@@ -287,6 +287,25 @@ export interface ClockCall extends ProjectTarget {
   change: 'pause' | 'resume'
 }
 
+/** What may be decided about a document, as a page's three buttons say it. */
+export const DECISIONS = ['answer', 'approve', 'nothing'] as const
+export type Decision = (typeof DECISIONS)[number]
+
+/**
+ * Decide about a document: the person's own decision, written down as theirs
+ * and as `tade_document_triage` writes one. `was` is the document's own
+ * revision, so what is decided is what was read. `answer` says the words to its
+ * agent first; `approve` is what work planned to wait for it starts on.
+ */
+export interface DecideCall extends ProjectTarget {
+  /** The task that produced it, in this project, and the name its row carries. */
+  task: string
+  name: string
+  decision: Decision
+  /** Verbatim and bounded; empty where a button alone says it. Never for `answer`. */
+  said: string
+}
+
 /**
  * Where one task's agent stands, as its lane says.
  *
@@ -390,6 +409,7 @@ export interface WebActing {
   add(call: AddCall, from: From): Promise<Outcome>
   queues(call: QueuesCall, from: From): Promise<Outcome>
   clock(call: ClockCall, from: From): Promise<Outcome>
+  decide(call: DecideCall, from: From): Promise<Outcome>
 }
 
 /** That the thing moved on since the caller looked. Thrown by a verb. */

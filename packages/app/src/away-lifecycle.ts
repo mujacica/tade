@@ -98,14 +98,17 @@ export function projectAble(open: boolean): { can: Can[]; cannot: Cannot[] } {
   // them a press finds is asked at the act (`web-queue.ts`).
   return open
     ? {
-        can: ['close', 'add', 'queues', 'clock'].map((verb) => ({ verb, how: 'now' })),
+        can: ['close', 'add', 'queues', 'clock', 'decide'].map((verb) => ({ verb, how: 'now' })),
         cannot: [],
       }
     : {
         can: [],
         cannot: [
           { verb: 'close', why: 'it is already closed' },
-          ...['add', 'queues', 'clock'].map((verb) => ({ verb, why: 'the project is closed' })),
+          ...['add', 'queues', 'clock', 'decide'].map((verb) => ({
+            verb,
+            why: 'the project is closed',
+          })),
         ],
       }
 }

@@ -995,6 +995,62 @@ describe('ClaudeAdapter', () => {
       expect(signals.find((s) => s.type === 'turn_done')).toMatchObject({ status: 'aborted' })
     })
 
+    const asks = (questions: unknown) => ({
+      hook_event_name: 'PreToolUse',
+      tool_name: 'AskUserQuestion',
+      tool_use_id: 'ask-1',
+      tool_input: { questions },
+    })
+    const one = { question: 'Which?', options: [{ label: 'A' }, { label: 'B' }] }
+
+    it.each([
+      ['one question with one answer is answered by the message', [one], []],
+      ['several are put away first', [one, one], ['\x1b']],
+      [
+        'one that takes several answers is put away first',
+        [{ ...one, multiSelect: true }],
+        ['\x1b'],
+      ],
+      ['a shape it does not know is put away first', undefined, ['\x1b']],
+    ])('%s', async (_, questions, before) => {
+      const { adapter, hook, spec, typed } = await setUp()
+      await hook({ hook_event_name: 'SessionStart' })
+      await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'go' })
+      await hook(asks(questions))
+      await adapter.steer(spec.run, 'A')
+      expect(typed).toEqual([...before, '\x1b[200~A\x1b[201~', '\r'])
+    })
+
+    it('puts nothing away once the question is over, however it ended', async () => {
+      const { adapter, hook, spec, typed } = await setUp()
+      await hook({ hook_event_name: 'SessionStart' })
+      for (const over of [
+        { hook_event_name: 'PostToolUse', tool_name: 'AskUserQuestion', tool_use_id: 'ask-1' },
+        { hook_event_name: 'Stop' },
+        { hook_event_name: 'UserPromptSubmit', prompt: 'go' },
+      ]) {
+        await hook(asks([one, one]))
+        await hook(over)
+        typed.length = 0
+        await adapter.steer(spec.run, 'on you go')
+        expect(typed, over.hook_event_name).toEqual(['\x1b[200~on you go\x1b[201~', '\r'])
+      }
+      // A helper's own call ending says nothing of the question.
+      await hook(asks([one, one]))
+      await hook({ hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_use_id: 'other' })
+      typed.length = 0
+      await adapter.steer(spec.run, 'A, B')
+      expect(typed[0]).toBe('\x1b')
+    })
+
+    it('puts a plan away before saying what to change in it', async () => {
+      const { adapter, hook, spec, typed } = await setUp()
+      await hook({ hook_event_name: 'SessionStart' })
+      await hook({ ...asks([]), tool_name: 'ExitPlanMode' })
+      await adapter.steer(spec.run, 'smaller')
+      expect(typed[0]).toBe('\x1b')
+    })
+
     it('types one thing at a time, however many things are said at once', async () => {
       const { adapter, hook, spec, typed } = await setUp()
       await hook({ hook_event_name: 'SessionStart' })

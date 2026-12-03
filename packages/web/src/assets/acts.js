@@ -41,7 +41,7 @@ export const MENU_SHOWN = ['start', 'remove', 'rename', 'model', 'thinking', 'ac
  * it. A project row carries `can` and `cannot` over exactly these, as a task
  * row does over `SHOWN`.
  */
-export const PROJECT_SHOWN = ['close', 'add', 'queues', 'clock']
+export const PROJECT_SHOWN = ['close', 'add', 'queues', 'clock', 'decide']
 
 /**
  * What kind of act each verb is (`SCOPES`), as the page's copy of `VERBS`.
@@ -73,6 +73,7 @@ export const NEEDS = {
   add: 'agents',
   queues: 'steer',
   clock: 'steer',
+  decide: 'steer',
 }
 
 /**
@@ -178,6 +179,10 @@ export function bodyFor(verb, row, key, rev, typed) {
   if (verb === 'queues') return { ...whole, was: row.desk?.queue?.rev ?? '', change: typed.change }
   if (verb === 'clock') {
     return { ...whole, was: typed.clock.rev, clock: typed.clock.id, change: typed.change }
+  }
+  if (verb === 'decide') {
+    const { doc, decision, said } = typed
+    return { ...whole, was: doc.rev, task: doc.task, name: doc.name, decision, said: said ?? '' }
   }
   const every = { task: row.id, was: row.rev, key, rev }
   switch (verb) {

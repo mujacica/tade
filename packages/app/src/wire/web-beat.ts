@@ -10,7 +10,6 @@ import type {
   Workspace,
 } from '@tade/core'
 import {
-  documentsIn,
   markOf,
   overridesFrom,
   planStandings,
@@ -50,6 +49,7 @@ import type { Wiring } from './context.ts'
 import { heldFindings } from './findings.ts'
 import type { CheckRecords } from './web-checks.ts'
 import { type DeskRead, desksHeld } from './web-desk.ts'
+import { documentsHeld } from './web-documents.ts'
 import { knownHere } from './web-lanes.ts'
 
 // What the window hands the away view on a beat, and what it reads to build it.
@@ -63,7 +63,7 @@ import { knownHere } from './web-lanes.ts'
 //
 // Nothing here starts work. Every value is one the window already has for its
 // own drawing — `seenActions` is the last look and never a look, `spendToday`
-// is a kept fold, and `overridesFrom`/`writtenOrder`/`ranOn`/`documentsIn` are
+// is a kept fold, and `overridesFrom`/`writtenOrder`/`ranOn`/`documentsHeld` are
 // folds over the journal it already holds. **No `git`, no `ps`, no
 // `collectStatus`**: a page refresh starts nothing at all
 // (`test/wire/away.test.ts` asserts it as a count of calls).
@@ -201,7 +201,7 @@ export function nothingYet(): AwayHeld {
  * The beat's own parts, out of the window's held values only.
  *
  * `seenActions` is the last look and never a look; `spendToday` is a kept
- * fold; `overridesFrom`, `writtenOrder`, `documentsIn` and `ranOn` are folds
+ * fold; `overridesFrom`, `writtenOrder`, `documentsHeld` and `ranOn` are folds
  * over the journal the window already has; `planUsage` is what each harness
  * already said. **No `git`, no `ps`, no `collectStatus`** — a page refresh
  * starts no work at all, which is the promise a test asserts as a count of
@@ -243,7 +243,7 @@ export function partsFrom(
         wire.opts.extensions?.watches() ?? [],
         (schedule) => live.watchedOf(schedule).looks[0]?.on ?? null,
       ),
-      desks: desksHeld(wire, live, world),
+      desks: desksHeld(wire, live, world, () => knownHere(wire, wire.opts.config)),
     },
     world,
     (task) => steeringFor(wire.opts.client, task),
@@ -344,7 +344,7 @@ export function beatParts(
   // `approvedFrom` reads too: a document handed over this morning is still there.
   const waiting = new Set(live.tasks.filter((one) => one.waiting === true).map((one) => one.task))
   const written = new Set(
-    documentsIn(queueFacts.events)
+    documentsHeld(queueFacts.events)
       .filter((one) => one.state === 'written')
       .map((one) => one.task),
   )

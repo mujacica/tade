@@ -1,0 +1,264 @@
+import { z } from 'zod'
+import { type Budget, textOf } from './page.ts'
+import { type Said, SaidSchema } from './said.ts'
+
+// The documents this machine's work produced, for a page: the list of them, one
+// read whole in pieces, and a picture one of them shows.
+//
+// **Asked by task and name, never by path.** A name is compared with the ones
+// the journal says were written, and only that file is read; a picture is a
+// file in that task's own documents folder and nowhere else, links followed
+// before it is asked (`web-documents.ts` in the window).
+//
+// What an agent wrote leaves with what an agent's work leaves with: keys out,
+// paths shortened, characters that are not text taken out. Each piece is cleaned
+// with what stands on either side of it (`cleanPiece`), so an edge is nowhere a
+// key gets through. `document.ts` is another door: what another machine's
+// orchestrator reads, as its owner.
+
+/** How a document stands, as a row says it. */
+export interface DocumentIn {
+  task: string
+  /** What it is called inside its task's documents folder. Never a path out of one. */
+  name: string
+  at: number
+  state: 'written' | 'missing' | 'deleted' | 'gone'
+  bytes: number | null
+  /** AUTHORED by its agent: what it asked the person, and what it said it was. */
+  asked: string
+  summary: string
+  /** Its task has finished, rather than waiting on the person. */
+  finished: boolean
+  /** Work made since that waits on its task: somebody acted on it. */
+  followed: readonly string[]
+  decided: { by: string; words: string; at: number; approved: boolean } | null
+}
+
+export const DocumentRowSchema = z.strictObject({
+  task: z.string(),
+  name: z.string(),
+  at: z.string(),
+  state: z.enum(['written', 'missing', 'deleted', 'gone']),
+  bytes: z.int().nonnegative().nullable(),
+  asked: SaidSchema.nullable(),
+  summary: SaidSchema.nullable(),
+  finished: z.boolean(),
+  followed: z.array(z.string()),
+  decided: z
+    .strictObject({
+      by: z.string(),
+      words: SaidSchema.nullable(),
+      at: z.string(),
+      approved: z.boolean(),
+    })
+    .nullable(),
+  /** What deciding about it must still find true. Opaque, like a task's. */
+  rev: z.string(),
+})
+export type DocumentRow = z.infer<typeof DocumentRowSchema>
+
+/** What waits on the person in one project, as its row carries it. */
+export const DocumentsOutSchema = z.strictObject({
+  /** The undecided ones, newest first. */
+  waiting: z.array(DocumentRowSchema),
+  /** Undecided ones past those. */
+  more: z.int().nonnegative(),
+})
+export type DocumentsOut = z.infer<typeof DocumentsOutSchema>
+
+/** How many undecided documents a project's row carries: the list has them all. */
+export const DOCUMENTS_WAITING = 40
+/** How many one answer of the list carries. */
+export const DOCUMENTS_PAGE = 100
+/** How much of a document one piece reads, and looks at on either side of it, in bytes. */
+export const DOCUMENT_PIECE = 48 * 1024
+export const DOCUMENT_ASIDE = 16 * 1024
+/** The most of a picture that is sent: base64 of it is still one answer a machine's link carries. */
+export const DOCUMENT_PICTURE = 2_500_000
+
+/** What an act on a document assumes: which writing of it was read, and what was decided of it. */
+export function documentRev(one: { at: number; decided: { approved: boolean } | null }): string {
+  const decided = one.decided === null ? 'u' : one.decided.approved ? 'a' : 'd'
+  return `d${Math.max(0, Math.trunc(one.at)).toString(36)}.${decided}`
+}
+
+export function documentRow(one: DocumentIn, budget: Pick<Budget, 'text'>): DocumentRow {
+  return {
+    task: one.task,
+    name: one.name,
+    at: new Date(one.at).toISOString(),
+    state: one.state,
+    bytes: one.bytes,
+    asked: said(one.asked, budget),
+    summary: said(one.summary, budget),
+    finished: one.finished,
+    followed: [...one.followed],
+    decided:
+      one.decided === null
+        ? null
+        : {
+            by: one.decided.by,
+            words: said(one.decided.words, budget),
+            at: new Date(one.decided.at).toISOString(),
+            approved: one.decided.approved,
+          },
+    rev: documentRev(one),
+  }
+}
+
+const said = (text: string, budget: Pick<Budget, 'text'>): Said | null => textOf(text, budget.text)
+
+/** Why there is nothing, in the words a page says. */
+export const DOCUMENT_WHYS = {
+  early: 'Tade has not read them yet',
+  off: 'this Tade does not read documents',
+  none: 'there is no such document',
+  deleted: 'its file was deleted',
+  missing: 'its file was never written',
+  gone: 'its file is gone',
+  /** It was written again while it was being read. */
+  moved: 'it was written again',
+  'not text': 'it is not text',
+  'long line': 'one line of it is too long to read here',
+  'too big': 'the picture is too big to send',
+  unread: 'it could not be read',
+  busy: 'too much is being read at once',
+} as const
+export type DocumentWhy = keyof typeof DOCUMENT_WHYS
+
+/** One answer of the list: undecided first, newest first in each half. */
+export interface DocumentsPage {
+  documents: DocumentRow[]
+  /** How many there are, and how many of them nobody has decided about. */
+  all: number
+  waiting: number
+  from: number
+  why: DocumentWhy | string | null
+}
+
+/** One piece of a document. `from`, `next` and `bytes` count bytes of its file. */
+export interface DocumentPiece {
+  row: DocumentRow | null
+  words: string
+  from: number
+  /** Where the next piece starts; null at its end. */
+  next: number | null
+  bytes: number
+  /** Which writing of the file this is of: a piece of another is `moved`. */
+  file: string
+  why: DocumentWhy | string | null
+}
+
+/** A picture a document shows, as a page's own data. */
+export interface DocumentPicture {
+  type: string
+  data: string
+  why: DocumentWhy | string | null
+}
+
+export const noDocuments = (why: DocumentsPage['why']): DocumentsPage => ({
+  documents: [],
+  all: 0,
+  waiting: 0,
+  from: 0,
+  why,
+})
+export const noDocument = (
+  why: DocumentPiece['why'],
+  row: DocumentRow | null = null,
+): DocumentPiece => ({ row, words: '', from: 0, next: null, bytes: 0, file: '', why })
+export const noPicture = (why: DocumentPicture['why']): DocumentPicture => ({
+  type: '',
+  data: '',
+  why,
+})
+
+const ID = z
+  .string()
+  .max(200)
+  .regex(/^[a-z0-9][a-z0-9-]*\/[a-z0-9][a-z0-9._-]*$/)
+/** A name, which may be under a folder of the task's and never climbs out of one. */
+const Name = z
+  .string()
+  .min(1)
+  .max(300)
+  .refine((name) => !/[\\\0]/.test(name) && name.split('/').every(named))
+const named = (part: string): boolean => part !== '' && part !== '.' && part !== '..'
+const Whole = z.string().regex(/^\d{1,12}$/)
+
+export const DocumentAsked = z.strictObject({ task: ID, name: Name })
+export type DocumentAsked = z.infer<typeof DocumentAsked>
+
+const ListWanted = z.strictObject({ from: Whole.default('0') })
+const PieceWanted = z.strictObject({
+  task: ID,
+  name: Name,
+  from: Whole.default('0'),
+  file: z.string().max(64).default(''),
+})
+const PictureWanted = z.strictObject({ task: ID, name: Name, src: z.string().min(1).max(500) })
+
+export type DocumentsKind = 'list' | 'piece' | 'picture'
+export interface DocumentsWanted {
+  list: { from: number }
+  piece: { task: string; name: string; from: number; file: string }
+  picture: { task: string; name: string; src: string }
+}
+
+/** What a request's query asks for, or null where it asks for nothing there is. */
+export function documentsWanted<K extends DocumentsKind>(
+  kind: K,
+  query: URLSearchParams,
+): DocumentsWanted[K] | null {
+  const given = Object.fromEntries(query)
+  const read = { list: ListWanted, piece: PieceWanted, picture: PictureWanted }[kind].safeParse(
+    given,
+  )
+  if (!read.success) return null
+  const { from, ...rest } = read.data as { from?: string }
+  return (from === undefined ? rest : { ...rest, from: Number(from) }) as DocumentsWanted[K]
+}
+
+/** The window's half. None of it writes anything, and none of it throws for a file that is not there. */
+export interface WebDocuments {
+  list(wanted: DocumentsWanted['list']): Promise<DocumentsPage>
+  piece(wanted: DocumentsWanted['piece']): Promise<DocumentPiece>
+  picture(wanted: DocumentsWanted['picture']): Promise<DocumentPicture>
+}
+
+/**
+ * Where a piece ends: at a blank line outside a code block, as late in it as
+ * there is one, so each piece is drawn by itself; else at a line's end. Null
+ * where it holds no line's end at all.
+ */
+export function pieceEnd(text: string): number | null {
+  let fence: string | null = null
+  let blank = 0
+  let line = 0
+  for (let at = 0; at < text.length; ) {
+    const end = text.indexOf('\n', at)
+    if (end < 0) break
+    const row = text.slice(at, end)
+    const mark = /^ {0,3}(`{3,}|~{3,})/.exec(row)?.[1] ?? null
+    if (mark !== null) {
+      if (fence === null) fence = mark
+      else if (mark[0] === fence[0] && mark.length >= fence.length) fence = null
+    }
+    line = end + 1
+    if (fence === null && row.trim() === '') blank = line
+    at = line
+  }
+  // Far up is no place to end one: a table longer than half of it is cut at a row.
+  if (blank > text.length / 2) return blank
+  return line > 0 ? line : null
+}
+
+/** What a picture's first bytes say it is, of the four kinds a page draws; null for anything else. */
+export function pictureType(bytes: Uint8Array): string | null {
+  const starts = (...want: number[]) => want.every((one, at) => bytes[at] === one)
+  if (starts(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return 'image/png'
+  if (starts(0xff, 0xd8, 0xff)) return 'image/jpeg'
+  if (starts(0x47, 0x49, 0x46, 0x38)) return 'image/gif'
+  const word = String.fromCharCode(...bytes.subarray(0, 4), ...bytes.subarray(8, 12))
+  return word === 'RIFFWEBP' ? 'image/webp' : null
+}

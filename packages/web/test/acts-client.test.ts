@@ -395,14 +395,24 @@ describe('the Desk\u2019s presses on a project', () => {
       queues: bodyFor('queues', project, key, 7, { change: 'pause' }),
       clock: bodyFor('clock', project, key, 7, { clock: project.desk.clocks[0], change: 'pause' }),
     }
+    const doc = { task: 'tade/plan', name: 'plan.md', rev: 'd1.u' }
+    const decide = bodyFor('decide', project, key, 7, { doc, decision: 'nothing' })
     const every = { project: 'tade', key, rev: 7 }
     expect(made.add).toEqual({ ...every, was: 'o1.c3', words: 'write the notes' })
     // The queue's own and the schedule's own: a project that opened since has neither moved.
     expect(made.queues).toEqual({ ...every, was: 'q0.n2', change: 'pause' })
     expect(made.clock).toEqual({ ...every, was: 's0.n1', clock: 'nightly', change: 'pause' })
-    for (const [verb, body] of Object.entries(made))
+    expect(decide).toEqual({
+      ...every,
+      was: 'd1.u',
+      task: 'tade/plan',
+      name: 'plan.md',
+      decision: 'nothing',
+      said: '',
+    })
+    for (const [verb, body] of Object.entries({ ...made, decide }))
       expect(verbFor(verb)?.read(body).ok, verb).toBe(true)
-    expect(PROJECT_SHOWN).toEqual(['close', ...Object.keys(made)])
+    expect(PROJECT_SHOWN).toEqual(['close', ...Object.keys(made), 'decide'])
   })
 
   it('sends a revision no machine can agree with where an older one sent none', () => {

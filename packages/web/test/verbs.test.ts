@@ -10,6 +10,7 @@ import {
   boundTo,
   CLOCK,
   CLOSE,
+  DECIDE,
   DONE,
   KEY,
   MODEL,
@@ -84,6 +85,13 @@ const BODIES: Readonly<Record<string, Record<string, unknown>>> = {
   add: { ...PROJECT, words: 'write the migration notes' },
   queues: { ...PROJECT, change: 'pause' },
   clock: { ...PROJECT, clock: 'tade-nightly', change: 'pause' },
+  decide: {
+    ...PROJECT,
+    task: 'tade/plan',
+    name: 'plan.md',
+    decision: 'approve',
+    said: 'the second one',
+  },
 }
 
 /** That verb's own valid body, with whatever a test wants changed. */
@@ -99,6 +107,7 @@ const TYPED = [
   'the migration runs',
   'the migration agent',
   'write the migration notes',
+  'the second one',
 ]
 
 function asked(over: Record<string, unknown> = {}) {
@@ -168,6 +177,9 @@ describe('the verb table', () => {
         ['add', 'agents'],
         ['queues', 'steer'],
         ['clock', 'steer'],
+        // What is decided of a document: words to an agent that runs already, or
+        // work somebody planned to wait for exactly this.
+        ['decide', 'steer'],
       ]),
     )
     // And none of them is `read`, which would skip what an act is asked.
@@ -423,6 +435,7 @@ describe('the lifecycle verbs', () => {
       'add',
       'queues',
       'clock',
+      'decide',
     ])
     const got = CLOSE.read({ ...PROJECT, confirm: true })
     if (!got.ok) throw new Error('that body did not parse')
@@ -503,6 +516,31 @@ describe('the Desk\u2019s verbs', () => {
     expect(CLOCK.read({ ...PROJECT, clock: 'x'.repeat(201), change: 'pause' }).ok).toBe(false)
   })
 
+  it('decides about a document of that project, by a word and never a path', () => {
+    const body = bodyFor(DECIDE)
+    for (const decision of ['answer', 'approve', 'nothing']) {
+      expect(DECIDE.read({ ...body, decision }).ok, decision).toBe(true)
+    }
+    for (const decision of ['merge', 'Approve', '', null]) {
+      expect(DECIDE.read({ ...body, decision }).ok, String(decision)).toBe(false)
+    }
+    // An answer is words; the other two may be a button alone.
+    for (const said of ['', '  ', undefined]) {
+      expect(DECIDE.read({ ...body, decision: 'answer', said }).ok).toBe(false)
+      expect(DECIDE.read({ ...body, decision: 'nothing', said }).ok).toBe(true)
+    }
+    expect(DECIDE.read({ ...body, said: 'x'.repeat(BOUNDS.said + 1) }).ok).toBe(false)
+    expect(DECIDE.read({ ...body, task: 'shop/plan' }).ok).toBe(false)
+    expect(DECIDE.read({ ...body, name: '' }).ok).toBe(false)
+    // Another document, another decision and other words are each another act.
+    const bound = (over: object) => {
+      const got = DECIDE.read({ ...body, ...over })
+      return got.ok ? boundTo('00112233445566aa', got.asked) : null
+    }
+    const all = [{}, { name: 'b.md' }, { decision: 'nothing' }, { said: 'the first' }].map(bound)
+    expect(new Set(all).size).toBe(4)
+  })
+
   it('reaches its own method, with the press\u2019s key where the machine writes it down', async () => {
     const calls: { verb: string; call: unknown }[] = []
     const record = (verb: string) => (call: unknown) => {
@@ -514,8 +552,9 @@ describe('the Desk\u2019s verbs', () => {
       add: record('add'),
       queues: record('queues'),
       clock: record('clock'),
+      decide: record('decide'),
     })
-    for (const verb of [PLACE, ADD, QUEUES, CLOCK]) {
+    for (const verb of [PLACE, ADD, QUEUES, CLOCK, DECIDE]) {
       const got = verb.read(bodyFor(verb))
       if (!got.ok) throw new Error(`${verb.name} did not parse`)
       await got.asked.run(acting, { how: 'remote', device: '00112233445566aa' })
@@ -538,6 +577,17 @@ describe('the Desk\u2019s verbs', () => {
       {
         verb: 'clock',
         call: { project: 'tade', was: 'o1.c0', clock: 'tade-nightly', change: 'pause' },
+      },
+      {
+        verb: 'decide',
+        call: {
+          project: 'tade',
+          was: 'o1.c0',
+          task: 'tade/plan',
+          name: 'plan.md',
+          decision: 'approve',
+          said: 'the second one',
+        },
       },
     ])
   })
@@ -624,6 +674,7 @@ describe('the route table', () => {
       '/api/act/add',
       '/api/act/queues',
       '/api/act/clock',
+      '/api/act/decide',
     ])
     for (const route of ACTS) {
       expect(route.method).toBe('POST')

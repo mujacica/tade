@@ -1,5 +1,6 @@
 import type { Spend } from '@tade/core'
 import { z } from 'zod'
+import { DOCUMENTS_WAITING, type DocumentIn, DocumentsOutSchema, documentRow } from './documents.ts'
 import { type Budget, textOf } from './page.ts'
 import { SaidSchema } from './said.ts'
 import { type SpendOut, SpendOutSchema } from './spend-out.ts'
@@ -69,6 +70,8 @@ export interface DeskIn {
     changes: number
   }
   clocks: readonly ClockIn[]
+  /** The documents of its work nobody has decided about, newest first. */
+  documents?: readonly DocumentIn[]
 }
 
 const ClockOutSchema = z.strictObject({
@@ -107,6 +110,8 @@ export const DeskOutSchema = z.strictObject({
     rev: z.string(),
   }),
   clocks: z.array(ClockOutSchema),
+  /** The documents that wait on the person. Absent is an older Tade: unknown, never none. */
+  documents: DocumentsOutSchema.optional(),
 })
 export type DeskOut = z.infer<typeof DeskOutSchema>
 
@@ -165,5 +170,15 @@ export function deskRow(desk: DeskIn, budget: Budget, spend: (spent: Spend) => S
       next: one.next === null ? null : ISO(one.next),
       last: one.last === null ? null : { at: ISO(one.last.at), failed: one.last.failed },
     })),
+    ...(desk.documents === undefined
+      ? {}
+      : {
+          documents: {
+            waiting: desk.documents
+              .slice(0, DOCUMENTS_WAITING)
+              .map((one) => documentRow(one, budget)),
+            more: Math.max(0, desk.documents.length - DOCUMENTS_WAITING),
+          },
+        }),
   }
 }

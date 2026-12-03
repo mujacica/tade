@@ -165,6 +165,7 @@ const answering: WebActing = {
   add: (call) => did({ was: call.was }),
   queues: (call) => did({ was: call.was }),
   clock: (call) => did({ was: call.was }),
+  decide: (call) => did(call),
 }
 
 function did(call: { was: string }): Promise<Outcome> {

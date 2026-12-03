@@ -601,6 +601,7 @@ describe('the sentences', () => {
       add: 'put work in a queue in your own words',
       queues: 'pause a whole queue',
       clock: 'a schedule or a watch',
+      decide: 'decide about a document',
     }
     expect(Object.keys(names).sort()).toEqual(VERBS.map((verb) => verb.name).sort())
     for (const [verb, clause] of Object.entries(names)) {

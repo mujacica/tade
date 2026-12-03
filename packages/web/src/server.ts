@@ -12,6 +12,14 @@ import { connectTicketHolds } from './connect-tickets.ts'
 import { ConnectStates, carryConnect, connectHere } from './connected.ts'
 import { copiesHeldOf } from './copies.ts'
 import { appendDevice, type Device, listing, readDevices } from './devices.ts'
+import {
+  type DocumentsKind,
+  documentsWanted,
+  noDocument,
+  noDocuments,
+  noPicture,
+} from './documents.ts'
+import { DocumentsThere } from './documents-there.ts'
 import { chatHere } from './earlier.ts'
 import { bodyOf, type Refusal, refuse } from './errors.ts'
 import { filesFor } from './files.ts'
@@ -180,6 +188,7 @@ export function webServer(opts: ServerOptions): WebServer {
   const states = new ConnectStates()
   const answersThere = new AnswersThere()
   const workThere = new WorkThere()
+  const documentsThere = new DocumentsThere()
 
   async function handle(req: IncomingMessage, res: Res, listener: Listener): Promise<void> {
     const request = randomUUID()
@@ -436,6 +445,14 @@ export function webServer(opts: ServerOptions): WebServer {
         return workFrom('find', req, res, device, found.params)
       case 'agent work stream':
         return workStream(req, res, device, taskIn(found.params))
+      case 'documents':
+        return documents('list', req, res)
+      case 'document piece':
+        return documents('piece', req, res)
+      case 'document picture':
+        return documents('picture', req, res)
+      case 'documents there':
+        return documentsFrom(req, res, device, found.params)
       case 'chat':
         return json(
           res,
@@ -627,6 +644,44 @@ export function webServer(opts: ServerOptions): WebServer {
       next: (cursor, signal) => work.follow(task, wanted.thread, cursor, signal),
       now,
     })
+  }
+
+  /** The documents of this machine's work (`documents.ts`). */
+  async function documents(kind: DocumentsKind, req: IncomingMessage, res: Res): Promise<void> {
+    const query = queryOf(req.url ?? '/')
+    const half = opts.documents
+    const read = {
+      list: async () => {
+        const wanted = documentsWanted('list', query)
+        return wanted === null ? null : (half?.list(wanted) ?? noDocuments('off'))
+      },
+      piece: async () => {
+        const wanted = documentsWanted('piece', query)
+        return wanted === null ? null : (half?.piece(wanted) ?? noDocument('off'))
+      },
+      picture: async () => {
+        const wanted = documentsWanted('picture', query)
+        return wanted === null ? null : (half?.picture(wanted) ?? noPicture('off'))
+      },
+    }
+    const got = await read[kind]()
+    return got === null ? answer(res, refuse('malformed')) : json(res, got)
+  }
+
+  /** Another machine's documents (`DocumentsThere`): a person's device, and no machine's. */
+  async function documentsFrom(
+    req: IncomingMessage,
+    res: Res,
+    device: Device,
+    { machine = '', kind = '' }: Readonly<Record<string, string>>,
+  ): Promise<void> {
+    if (device.owner) return answer(res, refuse('out_of_scope'))
+    if (kind !== 'list' && kind !== 'piece' && kind !== 'picture') {
+      return answer(res, refuse('no_such'))
+    }
+    const query = queryOf(req.url ?? '/')
+    const got = await documentsThere.read(kind, machine, query, opts.workThere, goneSignal(res))
+    return got === null ? answer(res, refuse('malformed')) : jsonText(res, got)
   }
 
   /** An agent's work on another machine (`WorkThere`): a person's device, and no machine's. */

@@ -52,6 +52,7 @@ const BODIES: Readonly<Record<string, Record<string, unknown>>> = {
   add: { words: 'write the migration notes' },
   queues: { change: 'pause' },
   clock: { clock: 'nightly', change: 'pause' },
+  decide: { task: TASK, name: 'plan.md', decision: 'nothing' },
 }
 
 function bodyOf(verb: string, n: number): Record<string, unknown> {

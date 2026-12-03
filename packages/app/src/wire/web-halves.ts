@@ -15,6 +15,7 @@ import { type ActingDeps, webActing } from './web-acting.ts'
 import { agentActing } from './web-agent.ts'
 import { type Talking, webAsking } from './web-asking.ts'
 import { steeringFor } from './web-beat.ts'
+import { decideActing } from './web-decide.ts'
 import { keptFiles } from './web-files.ts'
 import { type Lifecycle, lifecycleActing, projectSeen } from './web-lifecycle.ts'
 import { queueActing } from './web-queue.ts'
@@ -164,6 +165,7 @@ function actingFor(deps: Halving): ServerOptions['acting'] {
     ...lifecycleActing(doors),
     ...agentActing({ ...doors, menus: () => menusOf(deps.lifecycle) }),
     ...queueActing({ ...doors, work: deps.tade }),
+    ...decideActing({ ...doors, work: deps.tade }),
   }
 }
 

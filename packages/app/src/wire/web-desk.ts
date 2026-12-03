@@ -10,6 +10,7 @@ import type { DeskIn } from '@tade/web'
 import { desksIn } from '../away-desk.ts'
 import { type ScheduleJournal, scheduleViews } from '../queue.ts'
 import type { Wiring } from './context.ts'
+import { documentIn, documentsHeld } from './web-documents.ts'
 
 // What the window holds that the Desk's project screen and Queue draw, read on
 // the beat. Held values, every one: the last look, the kept folds, the config.
@@ -47,8 +48,10 @@ export function desksHeld(
   wire: Wiring,
   live: DeskRead,
   world: Workspace,
+  known: () => readonly string[],
 ): ReadonlyMap<string, DeskIn> {
   const now = wire.now()
+  let keys: readonly string[] | null = null
   const facts = live.queueFacts()
   const schedules = wire.opts.client.schedules()
   const turned = new Map(schedules.map((one) => [one.id, one.turned]))
@@ -64,6 +67,11 @@ export function desksHeld(
     today: live.spendToday()?.byProject ?? null,
     week: weekOf(wire, live, now),
     events: facts.events,
+    documents: documentsHeld(facts.events),
+    documentIn: (one) => {
+      keys ??= known()
+      return documentIn(wire.opts.home, one, keys)
+    },
     clocks: scheduleViews(schedules, live, now).map((view) => {
       const one = turned.get(view.id)
       return one === undefined ? view : { ...view, turned: one }

@@ -341,6 +341,33 @@ export const ROUTES: readonly Route[] = [
     needs: 'read',
     mutates: false,
   },
+  // **The documents this machine's work produced** (`documents.ts`): the list,
+  // one read a bounded piece at a time, and a picture one of them shows. Asked
+  // by task and name and never by path, cleaned like an agent's work, and they
+  // change nothing: deciding about one is its own verb, through the act gate.
+  { method: 'GET', path: '/api/documents', name: 'documents', needs: 'read', mutates: false },
+  {
+    method: 'GET',
+    path: '/api/document/read',
+    name: 'document piece',
+    needs: 'read',
+    mutates: false,
+  },
+  {
+    method: 'GET',
+    path: '/api/document/picture',
+    name: 'document picture',
+    needs: 'read',
+    mutates: false,
+  },
+  // The same of another machine's, read there (`documents-there.ts`).
+  {
+    method: 'GET',
+    path: '/api/there/documents/:machine/:kind',
+    name: 'documents there',
+    needs: 'read',
+    mutates: false,
+  },
   // **The same of an agent on another machine** (`work-there.ts`): read there,
   // over the link this machine holds as its owner, and passed on. Never asked
   // of a machine that links here, and never by another machine.

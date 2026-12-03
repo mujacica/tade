@@ -148,7 +148,7 @@ export interface ActingDoors extends IntakeDoors {
  */
 export function webActing(
   deps: ActingDeps,
-): Omit<WebActing, keyof LifecycleActing | keyof AgentActing | keyof QueueActing> {
+): Omit<WebActing, keyof LifecycleActing | keyof AgentActing | keyof QueueActing | 'decide'> {
   return {
     // Read out of the live config at every act. **This is the half of the
     // setting that can only ever take authority away**, which is why it is a

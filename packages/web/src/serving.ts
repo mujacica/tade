@@ -12,6 +12,7 @@ import type { WebCarrying } from './carried.ts'
 import type { WebConnecting } from './connected.ts'
 import type { WebDisk } from './disk.ts'
 import type { WebDocument } from './document.ts'
+import type { WebDocuments } from './documents.ts'
 import type { DrawingDoor } from './drawn.ts'
 import type { WebDuties } from './duties.ts'
 import type { WebEarlier } from './earlier.ts'
@@ -366,6 +367,8 @@ export interface ServerOptions {
    * own (`work.ts`). Absent, every answer says this Tade does not read them.
    */
   work?: WebWorkFinding
+  /** The documents this machine's work produced (`documents.ts`). Absent, none can be read. */
+  documents?: WebDocuments
   /** The same of an agent on another machine (`work-there.ts`). Absent, no other machine is asked. */
   workThere?: WebWorkThere
   /**

@@ -2,6 +2,7 @@ import { MACHINE_NAMED, TaskId, THINKING_LEVELS } from '@tade/core'
 import { z } from 'zod'
 import {
   BOUNDS,
+  DECISIONS,
   type From,
   type Outcome,
   projectOf,
@@ -192,6 +193,18 @@ const ClockBody = z.strictObject({
   clock: z.string().min(1).max(200),
   change: Turned,
 })
+
+const DecideBody = z
+  .strictObject({
+    ...OnProject,
+    task: TaskId,
+    /** Compared with the documents the journal says were written, and never opened. */
+    name: z.string().min(1).max(300),
+    decision: z.enum(DECISIONS),
+    said: z.string().max(BOUNDS.said).default(''),
+  })
+  .refine((body) => projectOf(body.task) === body.project)
+  .refine((body) => body.decision !== 'answer' || body.said.trim() !== '')
 
 /**
  * One asked-for act, parsed, bound and ready.
@@ -815,16 +828,51 @@ export const CLOCK: Verb = {
 }
 
 /**
+ * Decide about a document. `steer`: it says words to an agent that is running,
+ * or starts work somebody already planned to wait for exactly this.
+ */
+export const DECIDE: Verb = {
+  name: 'decide',
+  needs: 'steer',
+  about: 'answer a document’s agent, approve it, or say that nothing follows',
+  on: 'project',
+  read(body) {
+    const got = DecideBody.safeParse(body)
+    if (!got.success) return { ok: false }
+    const call = got.data
+    return onProjectOf(
+      'decide',
+      call,
+      `task=${call.task}\nname=${call.name}\ndecision=${call.decision}\nsaid=${call.said}`,
+      { answer: 'answered about', approve: 'approved', nothing: 'closed' }[call.decision] +
+        ' a document',
+      (acting, from) =>
+        acting.decide(
+          {
+            project: call.project,
+            was: call.was,
+            task: call.task,
+            name: call.name,
+            decision: call.decision,
+            said: call.said,
+          },
+          from,
+        ),
+    )
+  },
+}
+
+/**
  * The verbs there are, and the whole of what a paired device may ever do.
  *
- * Sixteen, and the order is the order they arrived in rather than a ranking:
+ * Eighteen, and the order is the order they arrived in rather than a ranking:
  * park went first because it was the smallest act that proved the path, the
  * next four are the scope matrix filled in, then an agent stopped and a
  * project closed, the next five are the rest of the window's own agent
  * menu that another machine's window presses there (`remote-agent.ts`,
- * `remote-project.ts`) and the overview's cards press here, and the last four
+ * `remote-project.ts`) and the overview's cards press here, and the next four
  * are the Desk's project screen and Queue: work put in and moved, a whole queue
- * and a schedule paused. The rest a phone
+ * and a schedule paused, and the last is what is decided of a document. The rest a phone
  * does in the window's own panels, in the full view. What they have in common is
  * the shape the first one established — a target, the state it expects, and a
  * method on `WebActing` — and what they have in common is also the limit:
@@ -868,6 +916,7 @@ export const VERBS: readonly Verb[] = [
   ADD,
   QUEUES,
   CLOCK,
+  DECIDE,
 ]
 
 /** The verb of that name, or null. The one lookup, and it is closed. */

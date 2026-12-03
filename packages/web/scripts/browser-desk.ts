@@ -98,6 +98,7 @@ const acting: WebActing = {
   add: (call) => did('add', call),
   queues: (call) => did('queues', call),
   clock: (call) => did('clock', call),
+  decide: (call) => did('decide', call),
 }
 
 /** A machine in each state one can have, beside those of the world, and a name as long as one may be. */

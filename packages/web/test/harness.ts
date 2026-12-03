@@ -71,6 +71,7 @@ export function actingStub(over: Partial<WebActing> = {}): WebActing {
     add: no('add'),
     queues: no('queues'),
     clock: no('clock'),
+    decide: no('decide'),
     ...over,
   }
 }
@@ -196,6 +197,7 @@ export async function start(
     /** The window's half of an answer sent to another machine (`answer-there.ts`). */
     answersThere?: ServerOptions['answersThere']
     work?: ServerOptions['work']
+    documents?: ServerOptions['documents']
     workThere?: ServerOptions['workThere']
     home?: string
     /** Where the public listener's socket goes, for a test that sets a public name. */
@@ -290,6 +292,7 @@ export async function start(
     ...(opts.acting === undefined ? {} : { acting: opts.acting }),
     ...(opts.answersThere === undefined ? {} : { answersThere: opts.answersThere }),
     ...(opts.work === undefined ? {} : { work: opts.work }),
+    ...(opts.documents === undefined ? {} : { documents: opts.documents }),
     ...(opts.workThere === undefined ? {} : { workThere: opts.workThere }),
     ...(opts.confirmMs === undefined ? {} : { confirmMs: opts.confirmMs }),
     ...(opts.publicSocket === undefined ? {} : { publicSocket: opts.publicSocket }),
