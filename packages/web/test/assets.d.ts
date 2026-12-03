@@ -912,6 +912,9 @@ declare module '*/assets/next/list.js' {
   export function listOf(ctx: unknown): { node: Still; update(view: unknown): void }
 }
 
+/** The Desk's entry: it starts the page, and gives nothing back. */
+declare module '*/assets/next/boot.js' {}
+
 declare module '*/assets/next/asked-rows.js' {
   import type { Row } from '*/assets/next/folds.js'
   export function askedRows(store: unknown, rows: readonly Row[]): Row[]
