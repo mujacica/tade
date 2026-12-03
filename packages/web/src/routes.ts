@@ -346,6 +346,16 @@ export const ROUTES: readonly Route[] = [
     needs: 'read',
     mutates: false,
   },
+  // A picture the person sent to that agent (`sent-picture.ts`): by where it was
+  // said, looked up in the agent's record and never a path, and only one Tade
+  // itself kept for it. Never for a machine that links here.
+  {
+    method: 'GET',
+    path: '/api/agent/:project/:task/work/picture/:id',
+    name: 'agent work picture',
+    needs: 'read',
+    mutates: false,
+  },
   // **The documents this machine's work produced** (`documents.ts`): the list,
   // one read a bounded piece at a time, and a picture one of them shows. Asked
   // by task and name and never by path, cleaned like an agent's work, and they

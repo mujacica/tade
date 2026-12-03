@@ -1,5 +1,6 @@
 import { appendFile, mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
+import { crc32, deflateSync } from 'node:zlib'
 import type { Outcome, WebActing } from '../src/acting.ts'
 import type { MenuItemIn } from '../src/agent-menu.ts'
 import { copyFrame } from '../src/copies.ts'
@@ -51,6 +52,31 @@ const ASKS = 'fieldnotes-ios/camera-crash'
 const APPROVE = 'parcel-api/webhook-retries'
 const there = 'tally-billing/tax-rounding'
 
+/** A picture of `wide` by `high`, as a file of its own. */
+function pictureOf(wide: number, high: number): Buffer {
+  const part = (kind: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(kind), data])
+    const out = Buffer.alloc(body.length + 8)
+    out.writeUInt32BE(data.length)
+    body.copy(out, 4)
+    out.writeUInt32BE(crc32(body), body.length + 4)
+    return out
+  }
+  const head = Buffer.alloc(13)
+  head.writeUInt32BE(wide, 0)
+  head.writeUInt32BE(high, 4)
+  head.set([8, 2], 8)
+  const rows = Buffer.alloc((wide * 3 + 1) * high)
+  for (let y = 0; y < high; y += 1)
+    for (let x = 0; x < wide; x += 1)
+      rows.set([60 + (x * 140) / wide, 110, 90 + (y * 130) / high], y * (wide * 3 + 1) + 1 + x * 3)
+  const start = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+  const data = part('IDAT', deflateSync(rows))
+  return Buffer.concat([start, part('IHDR', head), data, part('IEND', Buffer.alloc(0))])
+}
+
+/** What was asked for of the pictures sent, and whether there are any now. */
+const picked: string[] = []
 /** Whose work is whose now. */
 const records = new Map<string, DeskRecord | null>()
 const helper = deskHelper()
@@ -154,6 +180,12 @@ async function serve(home: string) {
     acting,
     streams,
     work,
+    sentPicture: async (task, wanted) => {
+      picked.push(`${task} ${wanted.record} ${wanted.n}-${wanted.at}`)
+      // The second is wide, the third is tall and the fourth is gone.
+      const is = [pictureOf(800, 500), pictureOf(2400, 300), pictureOf(300, 1600)][wanted.at]
+      return is === undefined ? null : { type: 'image/png', bytes: is }
+    },
     menus: { menu: async () => ({ items: MENU }) },
     workThere: {
       // The other machine's own answer, as it comes over the link.
@@ -602,6 +634,55 @@ async function found(made: Engine, origin: string, state: object): Promise<void>
   await context.close()
 }
 
+/** Pictures sent to it: drawn where they can be, named where not, and never asked for by a path. */
+async function pictures(made: Engine, origin: string, state: object): Promise<void> {
+  for (const size of SIZES) {
+    world()
+    picked.length = 0
+    const images = ['one', 'wide', 'tall', 'gone'].map((name) => `/home/you/shots/${name}.png`)
+    const said: DeskEvent[] = [
+      { kind: 'sent', text: 'It looks like this now.', images: [...images, 'picture'] },
+      { kind: 'reply', message: null, text: 'I see it.', part: null },
+    ]
+    records.set(WORKING, new DeskRecord('pics', said))
+    records.set(there, new DeskRecord('pics', said))
+    const { context, page, noise } = await open(made, origin, state, size)
+    const where = `pictures ${size.name}`
+    await page.waitForTimeout(600)
+    const drawn = (await page.evaluate(`(() => {
+      const you = document.querySelector('.work .you')
+      const room = document.querySelector('.work-scroll').getBoundingClientRect()
+      return {
+        drawn: [...you.querySelectorAll('img')].map((one) => one.naturalWidth).join(' '),
+        wide: [...you.querySelectorAll('.pic, .file')].every((one) => {
+          const at = one.getBoundingClientRect()
+          return at.left >= room.left && at.right <= room.right + 0.5
+        }),
+        names: [...you.querySelectorAll('.file, .pic .quiet')].map((one) => one.textContent).join(', '),
+        leads: [...you.querySelectorAll('a')].map((one) => one.getAttribute('href')).join(' '),
+      }
+    })()`)) as Record<string, string>
+    note('drawn', where, drawn.drawn === '800 2400 300', drawn.drawn ?? '')
+    note('in the room', where, Boolean(drawn.wide), 'nothing wider than the conversation')
+    note('named', where, drawn.names === '…/gone.png, A picture', drawn.names ?? '')
+    note('no path', where, !`${drawn.leads}${picked}`.includes('shots'), drawn.leads ?? '')
+    note('once each', where, picked.length === 4, picked.join(', '))
+    await measured(page, size, where)
+    await uncut(page, where)
+    await spoken(page, where)
+    if (shots !== null) await page.screenshot({ path: join(shots, `pictures-${size.name}.png`) })
+    await page.goto(`${origin}/next?t=${there}&on=cellar`)
+    await page.waitForSelector('.work .ti-you', { state: 'attached', timeout: 8_000 })
+    await page.waitForTimeout(400)
+    const far = Number(await page.evaluate(`document.querySelectorAll('.work img').length`))
+    note('not another machine’s', where, far === 0 && picked.length === 4, `${far} drawn there`)
+    // The one that is gone is an answer the browser writes down by itself.
+    const real = noise.filter((one) => !one.includes('404'))
+    note('quiet', where, real.length === 0, real.join('; ') || 'nothing thrown')
+    await context.close()
+  }
+}
+
 /** A message: sent, kept where it did not go, and never sent twice. */
 async function sent(made: Engine, origin: string, state: object): Promise<void> {
   world()
@@ -812,6 +893,7 @@ async function run(): Promise<void> {
     await found(made, origin, state)
     await sent(made, origin, state)
     await unsent(made, origin, state)
+    await pictures(made, origin, state)
     await signedOut(made, origin, state, home)
   } finally {
     await made.close()

@@ -110,8 +110,8 @@ function youIn(node, item, view) {
   node.tadeBubble.say(line.text?.words ?? '')
 }
 
-/** Pictures drawn and files named. A picture opens whole in a tab of its own. */
-function filesIn(node, files) {
+/** Pictures drawn and files named. A picture opens whole in a tab of its own; `gone` is said where it cannot be. */
+export function filesIn(node, files) {
   node.hidden = files.length === 0
   keyed(
     node,
@@ -131,7 +131,8 @@ function pictureOf(one) {
   })
   const picture = el('img', { attrs: { alt: one.name, src: one.src } })
   picture.addEventListener('error', () => {
-    const gone = el('span', { class: 'quiet', text: `${one.name}: no longer kept` })
+    const said = one.gone ?? `${one.name}: no longer kept`
+    const gone = el('span', { class: 'quiet', text: said })
     holder.replaceChildren(gone)
     holder.removeAttribute('href')
   })

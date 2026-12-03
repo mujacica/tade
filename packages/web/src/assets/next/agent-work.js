@@ -89,6 +89,7 @@ export function agentWork(ctx, on) {
     now: view.now,
     whole: feed.whole,
     rest: (text) => void feed.rest(text),
+    picture: (n, at) => pictureAt(n, at),
     helper: (id) => helperOf(id),
     opens(id, is) {
       if (!id || open.has(id) === is) return
@@ -97,6 +98,13 @@ export function agentWork(ctx, on) {
       helperOf(id).look(is && looked())
     },
   })
+
+  /** Where a picture it was sent is asked for, by where it was said. Another machine's are not. */
+  function pictureAt(n, at) {
+    const record = feed.held.record()
+    if (row.machine !== '' || !record || untold()) return null
+    return `${workPath(row.id)}/picture/${n}-${at}?record=${encodeURIComponent(record)}`
+  }
 
   function feedFor(thread) {
     const mine = opened

@@ -49,7 +49,16 @@ export function agentItems(events, opts = {}) {
     const of = (text) => (text === null ? null : { ...text, n })
     switch (one.kind) {
       case 'sent':
-        add({ key: `e${n}`, kind: 'you', at, n, text: of(one.text), images: one.images ?? [] })
+        add({
+          key: `e${n}`,
+          kind: 'you',
+          at,
+          n,
+          text: of(one.text),
+          images: one.images ?? [],
+          // An older Tade says none.
+          pictures: one.pictures ?? [],
+        })
         break
       case 'reply':
       case 'thought': {

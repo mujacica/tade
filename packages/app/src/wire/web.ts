@@ -47,6 +47,7 @@ import {
   type WebEarlier,
   type WebFinding,
   type WebReading,
+  type WebSentPicture,
   type WebServer,
   type WebVoice,
   type WebWorkFinding,
@@ -98,6 +99,7 @@ import { Presences } from './web-presence.ts'
 import { PublicHealth } from './web-public.ts'
 import { pushFor, type WebPush } from './web-push.ts'
 import { orchestratorRestartFrom, restartingFrom } from './web-restart.ts'
+import { sentPictures } from './web-sent-pictures.ts'
 import { letGoOfRevoked, revokeEvery, revokeOne, type Sessions } from './web-sessions.ts'
 import { Shells } from './web-shells.ts'
 import { sideFrom } from './web-side.ts'
@@ -1261,13 +1263,22 @@ export class Away implements Subject {
   }
 
   /** Agents' own words and work, where their records can be read. */
-  private workHalf(): { work?: WebWorkFinding } {
+  private workHalf(): { work?: WebWorkFinding; sentPicture?: WebSentPicture } {
     const door = this.wire.opts.work
     if (door === undefined) return {}
+    const source = (task: string) => this.wire.opts.client.agentWork(task)
     return {
+      sentPicture: sentPictures({
+        door,
+        source,
+        trouble: (task, err) =>
+          this.wire.note(
+            new Error(`the away view could not read a picture sent to ${task}: ${err.message}`),
+          ),
+      }),
       work: workFor({
         door,
-        source: (task) => this.wire.opts.client.agentWork(task),
+        source,
         known: () => this.lanes.keys(() => knownHere(this.wire, this.config())),
         places: (task) => this.placesOf(task),
         trouble: (task, err) =>

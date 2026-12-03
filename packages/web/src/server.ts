@@ -43,7 +43,7 @@ import {
   type Verdict,
   Window,
 } from './guard.ts'
-import { carryFile, pictureHere } from './handed.ts'
+import { carryFile, pictureHere, type SaidPicture } from './handed.ts'
 import { headersFor } from './headers.ts'
 import { HookDoor } from './hooked.ts'
 import { keepingOf } from './installable.ts'
@@ -60,6 +60,7 @@ import { Receipts } from './receipts.ts'
 import { fromSource, isServerCode, SETTLE_MS, serverDir, watchFolder } from './reloading.ts'
 import { askingOf, goneSignal, header, pathOf, queryOf, readBody, wentAway } from './request.ts'
 import { type Route, routeFor, routesFor } from './routes.ts'
+import { sentPictureHere, sentPictureWanted } from './sent-picture.ts'
 import {
   CONFIRM_MS,
   type Confirmed,
@@ -475,6 +476,12 @@ export function webServer(opts: ServerOptions): WebServer {
         const read = opts.work?.find(taskIn(found.params), wanted, goneSignal(res))
         return jsonText(res, await (read ?? JSON.stringify(noFound('off'))))
       }
+      case 'agent work picture': {
+        if (device.owner) return answer(res, refuse('out_of_scope'))
+        const wanted = sentPictureWanted(found.params.id ?? '', queryOf(req.url ?? '/'))
+        const task = taskIn(found.params)
+        return pictured(res, await sentPictureHere(task, wanted, opts.sentPicture, goneSignal(res)))
+      }
       case 'agent work there':
         return workFrom('page', req, res, device, found.params)
       case 'agent work text there':
@@ -526,11 +533,7 @@ export function webServer(opts: ServerOptions): WebServer {
       case 'talk answer':
         return json(res, await answerHere(found.params, opts))
       case 'talk file': {
-        const picture = await pictureHere(found.params.id ?? '', opts.saidPicture)
-        if (picture === null) return answer(res, refuse('no_such'))
-        res.writeHead(200, headersFor('api', picture.type))
-        res.end(picture.bytes)
-        return
+        return pictured(res, await pictureHere(found.params.id ?? '', opts.saidPicture))
       }
       case 'evaluations':
         return json(res, opts.readingFor(reachOf(device)).evaluations())
@@ -798,6 +801,16 @@ export function webServer(opts: ServerOptions): WebServer {
     const query = queryOf(req.url ?? '/')
     const got = await documentsThere.read(kind, machine, query, opts.workThere, goneSignal(res))
     return got === null ? answer(res, refuse('malformed')) : jsonText(res, got)
+  }
+
+  /** A picture as its own bytes, never kept by a browser, or that there is none. */
+  function pictured(res: Res, picture: SaidPicture | null): void {
+    if (picture === null) {
+      answer(res, refuse('no_such'))
+      return
+    }
+    res.writeHead(200, headersFor('api', picture.type))
+    res.end(picture.bytes)
   }
 
   /** One plain screen of this machine's (`plain.ts`): a person's device, and no machine's. */

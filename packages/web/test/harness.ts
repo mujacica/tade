@@ -268,6 +268,7 @@ export async function start(
       | 'finding'
       | 'asking'
       | 'saidPicture'
+      | 'sentPicture'
       | 'shells'
       | 'shellActs'
       | 'voice'

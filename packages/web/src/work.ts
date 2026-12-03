@@ -102,7 +102,13 @@ export type WorkOut = {
   /** How many things cleaning took out of it. */
   taken: number
 } & (
-  | { kind: 'sent'; text: WorkText; images: string[] }
+  | {
+      kind: 'sent'
+      text: WorkText
+      images: string[]
+      /** Which of them may be a picture to draw, asked for by its place (`sent-picture.ts`). */
+      pictures: number[]
+    }
   | {
       kind: 'reply' | 'thought'
       /** Which message the words are part of, where the record says. */
@@ -245,6 +251,7 @@ function kindOut(one: WorkIn, clean: Cleaner, cleaning: WorkCleaning): Kind {
         kind: 'sent',
         text: clean.text(one.text),
         images: one.images.map((name) => commandOut(name, places, known)),
+        pictures: one.images.flatMap((name, at) => (PICTURE.test(name) ? [at] : [])),
       }
     case 'reply':
     case 'thought':
@@ -324,6 +331,9 @@ function kindOut(one: WorkIn, clean: Cleaner, cleaning: WorkCleaning): Kind {
       return { kind: 'note', about: one.about, text: clean.text(one.text) }
   }
 }
+
+/** A file a page could draw. Whether it may is asked when it is (`sent-picture.ts`). */
+const PICTURE = /^\/.*\.(png|jpe?g|gif|webp)$/i
 
 /** A name or a line that is never opened: long past any real one. */
 const LINE_MOST = 400

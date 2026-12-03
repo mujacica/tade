@@ -10,6 +10,7 @@ import { icon } from '../icons.js'
 import { agentItems, HELPERS, helperSaid, textSaid } from './agent-items.js'
 import { button, foldable, markIn, markOf } from './make.js'
 import { briefSaid, callSaid, daySaid, runOf, runSaid } from './talk-items.js'
+import { filesIn } from './talk-row.js'
 
 /** Words longer than this fold, with a press that shows them all. */
 const YOURS_FOLDS = 1_400
@@ -39,14 +40,17 @@ export function agentRows(on) {
       day.hidden = true
       return into(node, day, KINDS[item.kind].make(on))
     },
-    /** `view`: `{ now, whole(text), rest(text), helper(id) a feed of its work, opens(id, whether) }`. */
+    /**
+     * `view`: `{ now, whole(text), rest(text), helper(id) a feed of its work,
+     * opens(id, whether), picture(n, at) where one is asked for, or null }`.
+     */
     fill(node, item, view) {
       const [day, body] = node.children
       day.hidden = item.day === undefined || item.day === null
       if (!day.hidden) textIn(day, daySaid(item.day, view.now))
       KINDS[item.kind].fill(body, item, view, on)
     },
-    keeps: (node) => node.querySelector('[aria-expanded="true"], details[open]') !== null,
+    keeps: (node) => node.querySelector('[aria-expanded="true"], details[open], img') !== null,
     guess,
     /** Open what folds an event away, so that it can be seen where it was found. */
     show(node, n) {
@@ -78,7 +82,7 @@ function guess(item) {
     1 + Math.floor((text?.words.length ?? 0) / 80) + (text?.words.match(/\n/g)?.length ?? 0)
   switch (item.kind) {
     case 'you':
-      return 44 + 22 * Math.min(60, lines(item.text))
+      return 44 + 22 * Math.min(60, lines(item.text)) + 220 * (item.pictures?.length ?? 0)
     case 'reply':
       return 26 + 24 * lines(item.text)
     case 'calls':
@@ -132,13 +136,13 @@ function youOf() {
 
 function youIn(node, item, view) {
   const [files, bubble, rest] = node.children
-  files.hidden = item.images.length === 0
-  keyed(
+  filesIn(
     files,
-    item.images.map((name, at) => ({ key: `${at}`, name })),
-    (one) => one.key,
-    () => into(el('span', { class: 'file' }), icon('file'), el('span')),
-    (file, one) => textIn(file.lastChild, pictureSaid(one.name)),
+    item.images.map((said, at) => {
+      const src = item.pictures?.includes(at) ? (view.picture?.(item.n, at) ?? null) : null
+      const name = pictureSaid(said)
+      return { id: `${at} ${src}`, name, src, picture: src !== null, link: true, gone: name }
+    }),
   )
   const words = restIn(rest, item.text, view)
   bubble.hidden = words === ''
@@ -392,7 +396,9 @@ function helperBody(node, item, view) {
       ? []
       : agentItems(events, { working: item.state === 'working', breaks: feed.held.breaks() }).items
   const within =
-    feed === null ? view : { ...view, whole: feed.whole, rest: (text) => void feed.rest(text) }
+    feed === null
+      ? view
+      : { ...view, whole: feed.whole, rest: (text) => void feed.rest(text), picture: () => null }
   keyed(
     list,
     inside,

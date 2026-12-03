@@ -34,6 +34,7 @@ import type { WebRecords } from './records.ts'
 import type { WebRepositories } from './repositories.ts'
 import type { WebOrchestratorRestart, WebRestarting } from './restarted.ts'
 import type { WebSeen } from './seen.ts'
+import type { WebSentPicture } from './sent-picture.ts'
 import type { WebActs } from './shared-acts.ts'
 import type { WebConversation } from './shared-conversation.ts'
 import type { WebFeeds } from './shared-feeds.ts'
@@ -363,6 +364,8 @@ export interface ServerOptions {
   answers?: WebAnswers
   /** A picture said in the conversation, by the id its row carries (`handed.ts`). Absent, there is none. */
   saidPicture?: WebSaidPicture
+  /** A picture the person sent to an agent, by where it was said (`sent-picture.ts`). Absent, there is none. */
+  sentPicture?: WebSentPicture
   /**
    * The conversation with Tade read further back than a page holds
    * (`earlier.ts`). Absent, it is paged through what the window holds.

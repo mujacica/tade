@@ -301,13 +301,13 @@ describe('an agent’s work, over a real listener', () => {
 
   it('is reads that change nothing, each with a session', async () => {
     const { one, cookie } = await serving()
-    for (const path of [WORK, `${WORK}/stream`, `${WORK}/at/5`]) {
+    for (const path of [WORK, `${WORK}/stream`, `${WORK}/at/5`, `${WORK}/picture/0-5`]) {
       const route = routeFor('GET', path)?.route
       expect(route, path).toMatchObject({ needs: 'read', mutates: false })
       expect(route?.public).toBeUndefined()
       expect(routeFor('POST', path)).toBeNull()
     }
-    expect(ROUTES.filter((route) => route.path.includes('/work'))).toHaveLength(7)
+    expect(ROUTES.filter((route) => route.path.includes('/work'))).toHaveLength(8)
     expect((await ask(one, WORK)).status).toBe(401)
     expect((await ask(one, `${WORK}/at/5?record=R`)).status).toBe(401)
     // A browser told 401 on a stream never asks again, and one told 204 stops.

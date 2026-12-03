@@ -187,6 +187,43 @@ describe('an item of an agent’s work', () => {
     expect(thought.querySelector('strong')?.textContent).toBe('so')
   })
 
+  it('that has a picture sent to it shows it, and its name where it cannot be shown', async () => {
+    const record = new DeskRecord('r', [
+      { kind: 'sent', text: 'look', images: ['picture', '/w/a.png', '/w/b.txt', '/w/c.jpg'] },
+    ])
+    const picture = vi.fn((n: number, at: number) => `/api/pic/${n}-${at}`)
+    const { node, rows } = kind(await drawn(record, { ...VIEW, picture }), 'you')
+    expect(picture.mock.calls).toEqual([
+      [0, 1],
+      [0, 3],
+    ])
+    const shown = node.querySelectorAll('a')
+    expect(shown.map((one) => one.getAttribute('href'))).toEqual(['/api/pic/0-1', '/api/pic/0-3'])
+    expect(shown.map((one) => one.getAttribute('rel'))).toEqual(['noreferrer', 'noreferrer'])
+    const images = node.querySelectorAll('img')
+    expect(images.map((one) => [one.getAttribute('src'), one.getAttribute('alt')])).toEqual([
+      ['/api/pic/0-1', '…/a.png'],
+      ['/api/pic/0-3', '…/c.jpg'],
+    ])
+    const names = () => node.querySelectorAll('.file').map((one) => one.textContent)
+    expect(names()).toEqual(['A picture', '…/b.txt'])
+    // Kept while it is off the screen, so it is not asked for again.
+    expect(rows.keeps(node)).toBe(true)
+    // Where it is refused or gone its name stays, and leads nowhere.
+    images[0]?.dispatchEvent(new StillEvent('error'))
+    expect(node.querySelector('.pic .quiet')?.textContent).toBe('…/a.png')
+    expect(node.querySelectorAll('a').map((one) => one.getAttribute('href'))).toEqual([
+      null,
+      '/api/pic/0-3',
+    ])
+    // Another machine's, a helper's and one that has not arrived are names alone.
+    for (const view of [VIEW, { ...VIEW, picture: () => null }]) {
+      const bare = kind(await drawn(record, view), 'you').node
+      expect(bare.querySelectorAll('img')).toHaveLength(0)
+      expect(bare.querySelectorAll('.file')).toHaveLength(4)
+    }
+  })
+
   it('that is a run of steps folds all but the last, and a step opens onto what came of it', async () => {
     const { node, rows, item } = kind(await drawn(deskWork()), 'calls')
     const names = () => node.querySelectorAll('.ac').length
