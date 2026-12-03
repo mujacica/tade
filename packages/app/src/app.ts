@@ -729,7 +729,9 @@ export class App {
       skin: face.skin ?? this.skin,
       capabilities: face.capabilities,
     })
+    const first = !this.looked()
     this.faces.add(screen)
+    if (first) this.looks.soonTick()
     return {
       face: screen.face,
       draw: () => screen.draw(),
@@ -748,7 +750,13 @@ export class App {
   windowDoor(): WindowDoor {
     return {
       unlocked: () => surfaceOf(this.wire.opts.config.surfaces.web).acting,
-      look: (device, look) => this.far.look(device, look),
+      look: (device, look) => {
+        const first = !this.looked()
+        const answer = this.far.look(device, look)
+        // Nothing was read while nobody looked: now, and not on the next beat.
+        if (first) this.looks.soonTick()
+        return answer
+      },
       act: (device, intent, own) => this.far.act(device, intent as Intent, own),
       leave: (device) => this.far.leave(device),
     }
@@ -899,13 +907,21 @@ export class App {
     const at = await this.lanes.fitPane()
     this.window.titleHere()
     // Side by side, and drawn once: neither screen waits behind the other's read.
-    const [paneScreen, terminal] = await Promise.all([
-      this.lanes.readPane(at),
-      this.lanes.captureTerminal(),
-    ])
+    const [paneScreen, terminal] = this.looked()
+      ? await Promise.all([this.lanes.readPane(at), this.lanes.captureTerminal()])
+      : [false, false]
     // News: a lane drew something new, the microphone's clock, or a spinner turned.
     if (paneScreen || terminal || this.state.talkingSince !== null || this.window.turned())
       this.draw()
+  }
+
+  /**
+   * Whether anybody is looking at what this window reads. Nobody is at an unseen
+   * one until a phone or another terminal draws it: read all the same, the agent
+   * in front was twenty programs a second under tmux, for a frame nobody sees.
+   */
+  private looked(): boolean {
+    return this.unseen === null || this.faces.size > 0 || this.far.count > 0
   }
 
   /** Start whatever queued work is ready, and say what is held. */

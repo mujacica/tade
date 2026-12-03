@@ -282,10 +282,10 @@ export interface Wired {
    * Start the window over that world, and wait for its first look at status:
    * the window draws before it has looked (*looking…*), and the tests here are
    * about what it does once it knows what there is. `looked: false` hands it
-   * over at its first frame instead. The last one started is stopped after the
+   * over at its first frame instead; `unseen: true` opens it as `tade serve` does. The last one started is stopped after the
    * test; a test that opens a second window stops the first one itself.
    */
-  start(over?: Partial<AppOptions>, opts?: { looked?: boolean }): Promise<App>
+  start(over?: Partial<AppOptions>, opts?: { looked?: boolean; unseen?: boolean }): Promise<App>
   /**
    * A terminal with nothing on it, for a second window over the same home.
    * What the first window drew belongs to the window that has stopped, and a
@@ -385,7 +385,10 @@ export function windowUnderTest(bind?: (wired: Wired) => void): Wired {
       await until(`${count} looks at status`, () => looked >= from + count, SPAWNING_MS)
     },
 
-    async start(over: Partial<AppOptions> = {}, opts: { looked?: boolean } = {}): Promise<App> {
+    async start(
+      over: Partial<AppOptions> = {},
+      opts: { looked?: boolean; unseen?: boolean } = {},
+    ): Promise<App> {
       const speaker = await Speaker.create({
         soundDir: tmp('tade-app-sound-'),
         platform: 'darwin',
@@ -409,7 +412,7 @@ export function windowUnderTest(bind?: (wired: Wired) => void): Wired {
         },
         close: () => own.close(),
       }
-      app = await App.start({
+      const made: AppOptions = {
         client,
         config: ConfigSchema.parse({ projects: { app: { root: repo.root } } }),
         home,
@@ -450,7 +453,8 @@ export function windowUnderTest(bind?: (wired: Wired) => void): Wired {
           },
         },
         ...over,
-      })
+      }
+      app = await App.start(made, opts.unseen ? { said: () => {} } : null)
       if (opts.looked !== false) {
         await until('the window to have looked once', () =>
           terminal.titles.slice(from).some((title) => !title.includes('looking…')),
