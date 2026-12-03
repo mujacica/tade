@@ -92,6 +92,15 @@ const BODIES: Readonly<Record<string, Record<string, unknown>>> = {
     decision: 'approve',
     said: 'the second one',
   },
+  check: { ...PROJECT, task: '' },
+  overrule: {
+    ...PROJECT,
+    task: 'tade/plan',
+    scope: 'next push',
+    hours: 0,
+    reason: 'the network test is down everywhere',
+  },
+  merge: { ...PROJECT, review: 412, confirm: true },
 }
 
 /** That verb's own valid body, with whatever a test wants changed. */
@@ -108,6 +117,7 @@ const TYPED = [
   'the migration agent',
   'write the migration notes',
   'the second one',
+  'the network test is down everywhere',
 ]
 
 function asked(over: Record<string, unknown> = {}) {
@@ -180,6 +190,11 @@ describe('the verb table', () => {
         // What is decided of a document: words to an agent that runs already, or
         // work somebody planned to wait for exactly this.
         ['decide', 'steer'],
+        // Finishing: the machine put to work, a push let past a rule, and work
+        // joined with everybody's.
+        ['check', 'agents'],
+        ['overrule', 'projects'],
+        ['merge', 'projects'],
       ]),
     )
     // And none of them is `read`, which would skip what an act is asked.
@@ -436,6 +451,9 @@ describe('the lifecycle verbs', () => {
       'queues',
       'clock',
       'decide',
+      'check',
+      'overrule',
+      'merge',
     ])
     const got = CLOSE.read({ ...PROJECT, confirm: true })
     if (!got.ok) throw new Error('that body did not parse')
@@ -675,6 +693,9 @@ describe('the route table', () => {
       '/api/act/queues',
       '/api/act/clock',
       '/api/act/decide',
+      '/api/act/check',
+      '/api/act/overrule',
+      '/api/act/merge',
     ])
     for (const route of ACTS) {
       expect(route.method).toBe('POST')

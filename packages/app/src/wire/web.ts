@@ -95,6 +95,7 @@ import { letGoOfRevoked, revokeEvery, revokeOne, type Sessions } from './web-ses
 import { sideFrom } from './web-side.ts'
 import { OrchestratorSignIn } from './web-sign-in.ts'
 import { heard, toldTo } from './web-told.ts'
+import { type TreesWired, treesWired } from './web-trees-half.ts'
 import { workFor } from './web-work.ts'
 
 /**
@@ -332,6 +333,7 @@ export class Away implements Subject {
     this.wanted = builtFrom(surface)
     if (!surface.enabled || this.server !== null) return
     this.problem = null
+    const trees = this.treesHalf()
     const server = webServer({
       home: this.wire.opts.home,
       surface,
@@ -348,6 +350,7 @@ export class Away implements Subject {
         seen: (task) => this.factsOn(task),
         projects: () => this.collections().projects,
         lifecycle: this.deps.lifecycle,
+        finish: trees.finish,
         queue: () => ({
           items: this.wire.live?.queued ?? [],
           events: this.wire.live?.queueFacts().events ?? [],
@@ -363,6 +366,7 @@ export class Away implements Subject {
       ...this.findingHalf(),
       ...this.workHalf(),
       ...this.documentsHalf(),
+      trees: trees.trees,
       saidPicture: (id) =>
         this.talking() ? pictureSaid(this.wire.state.transcript, id) : Promise.resolve(null),
       present: (device, at) => this.presences.seen(device, at),
@@ -1113,6 +1117,15 @@ export class Away implements Subject {
           ),
       }),
     }
+  }
+
+  /** What a project's work has come to, read and finished from a page. */
+  private treesHalf(): TreesWired {
+    return treesWired(this.wire, {
+      config: () => this.config(),
+      known: () => this.lanes.keys(() => knownHere(this.wire, this.config())),
+      places: (task) => this.placesOf(task),
+    })
   }
 
   /** Agents' own words and work, where their records can be read. */

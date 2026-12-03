@@ -51,6 +51,7 @@ import type { CheckRecords } from './web-checks.ts'
 import { type DeskRead, desksHeld } from './web-desk.ts'
 import { documentsHeld } from './web-documents.ts'
 import { knownHere } from './web-lanes.ts'
+import { mergesIn } from './web-reviews.ts'
 
 // What the window hands the away view on a beat, and what it reads to build it.
 //
@@ -244,6 +245,7 @@ export function partsFrom(
         (schedule) => live.watchedOf(schedule).looks[0]?.on ?? null,
       ),
       desks: desksHeld(wire, live, world, () => knownHere(wire, wire.opts.config)),
+      merges: mergesIn(wire.opts.config),
     },
     world,
     (task) => steeringFor(wire.opts.client, task),
@@ -441,6 +443,7 @@ export function beatParts(
     findings: live.findings ? live.findings.map(findingIn) : null,
     watching: live.watching ?? new Map(),
     desks: live.desks ?? new Map(),
+    merges: live.merges ?? false,
   }
 }
 
@@ -516,6 +519,8 @@ export interface Beatable {
   watching?: ReadonlyMap<string, readonly string[]>
   /** What the Desk draws of each project past its tasks (`desksHeld`). */
   desks?: ReadonlyMap<string, DeskIn>
+  /** Whether a review may be merged at all (`mergesIn`). */
+  merges?: boolean
 }
 
 /**

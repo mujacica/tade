@@ -95,7 +95,11 @@ export function listOf(ctx) {
     classOn(link, 'on', on)
     if (on) link.setAttribute('aria-current', 'true')
     else link.removeAttribute('aria-current')
-    const href = pathOf({ ...drawn.place, task: row.id, machine: row.machine })
+    const href = pathOf(
+      row.tree === undefined
+        ? { ...drawn.place, task: row.id, machine: row.machine }
+        : { ...drawn.place, ...row.tree },
+    )
     if (link.getAttribute('href') !== href) link.setAttribute('href', href)
   }
 

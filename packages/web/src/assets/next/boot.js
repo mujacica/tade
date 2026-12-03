@@ -41,10 +41,23 @@ import { frameOf, limitsOf as limitsNode, themeActions } from './frame.js'
 import { listOf } from './list.js'
 import { filterOf, findOf } from './over.js'
 import { paneOf } from './pane.js'
-import { DESK, docOf, filtered, HOME, inFilter, pathOf, placeOf } from './place.js'
+import {
+  DESK,
+  docOf,
+  filtered,
+  HOME,
+  inFilter,
+  onTree,
+  pathOf,
+  placeOf,
+  TREE_VIEWS,
+  treePlace,
+} from './place.js'
+import { reviewRows } from './review-rows.js'
 import { PANE_VIEWS, screensOf } from './screens.js'
 import { talkScreen } from './talk.js'
 import { followSystem, themeKept, themeOn } from './theme.js'
+import { TREE_WORDS } from './tree-screen.js'
 import { hostsOf } from './work.js'
 import { standingOn } from './work-acts.js'
 
@@ -86,6 +99,7 @@ const ctx = {
   back: () => {
     if (history.state?.opened === true) history.back()
     else if (place.task !== null) go({ ...place, task: null, machine: '' }, 'replace')
+    else if (onTree(place)) go(outOf(place), 'replace')
     else go({ ...place, view: 'projects', project: null }, 'replace')
   },
   peek: (link) => {
@@ -99,6 +113,9 @@ const ctx = {
     void one.open()
   },
 }
+
+/** Reviews that wait for the person and are nobody's task here. */
+const offered = reviewRows(ctx)
 
 const proving = passkeys({
   ask,
@@ -132,11 +149,18 @@ const narrow = () => globalThis.matchMedia('(max-width: 720px)').matches
 function go(next, how) {
   const path = pathOf(next)
   place = next
-  const opened = next.task !== null || next.view === 'project'
+  const opened = next.task !== null || next.view === 'project' || onTree(next)
   if (how === 'push') history.pushState({ opened }, '', path)
   else if (how === 'replace') history.replaceState(history.state, '', path)
   if (next.task !== null) auto = null
   paint()
+}
+
+/** One step out of a tree's screen: its list, then its agent or its project. */
+function outOf(from) {
+  if (from.at !== '') return { ...from, at: '' }
+  if (from.of !== '') return { ...HOME, task: from.of, machine: from.on }
+  return { ...HOME, view: 'project', project: from.project }
 }
 
 /** A row's link, wherever it is pressed: opened here, unless a new tab was asked for. */
@@ -203,8 +227,9 @@ function wireKeys() {
       else pane.type()
     } else if (key === 's' && !pane.node.hidden) pane.search()
     else if (key === 'm' && !pane.node.hidden) pane.menu()
+    else if (key === 'm' && onScreen()) screens.press()
     else if (event.key === 'Escape') {
-      if (place.task !== null || place.view === 'project') ctx.back()
+      if (place.task !== null || place.view === 'project' || onTree(place)) ctx.back()
       else if (filtered(place)) ctx.filter({ projects: [], machines: [] })
       return
     } else return
@@ -215,7 +240,16 @@ function wireKeys() {
 // ── everything there is to find ─────────────────────────────────────────────
 
 /** What each kind of row is called in Find. */
-const KINDS = { task: 'Agent', queue: 'Queue', ask: 'Request', doc: 'Document' }
+const KINDS = { task: 'Agent', queue: 'Queue', ask: 'Request', doc: 'Document', review: 'Review' }
+
+/** What each of a project's own screens has, for Find. */
+const TREE_SAYS = {
+  changes: 'What is changed and not committed',
+  commits: 'Each commit and what it changed',
+  checks: 'How they stand, each whole log, and running them',
+  reviews: 'What is out for review, with its conversations',
+  files: 'Every file of it',
+}
 
 function findable() {
   const open = opened()
@@ -241,7 +275,13 @@ function findable() {
       name: row.name,
       said: `${row.project}${row.machine === '' ? '' : ` on ${row.machine}`}, ${row.what}`,
       group: KINDS[row.kind],
-      does: () => go({ ...HOME, task: row.id, machine: row.machine }, 'push'),
+      does: () =>
+        go(
+          row.tree === undefined
+            ? { ...HOME, task: row.id, machine: row.machine }
+            : { ...HOME, ...row.tree },
+          'push',
+        ),
     })),
     ...hostsOf(held.store, HOME)
       .filter((host) => standingOn(host, 'queues', held.session).kind === 'yes')
@@ -265,6 +305,16 @@ function findable() {
       group: 'Project',
       does: () => go({ ...place, view: 'project', project: one.name, ...NOTHING }, 'push'),
     })),
+    ...hostsOf(held.store, HOME).flatMap((host) =>
+      TREE_VIEWS.map((view) => ({
+        key: `tree:${view}:${host.key}`,
+        name: `${TREE_WORDS[view]} of ${host.project}`,
+        said: `${TREE_SAYS[view]}${host.machine === '' ? '' : `, on ${host.machine}`}`,
+        group: 'Project',
+        does: () =>
+          go(treePlace(HOME, { project: host.project, of: '', on: host.machine }, view), 'push'),
+      })),
+    ),
     ...projectsIn(held.store, rows).map((one) => ({
       key: `project:${one.name}`,
       name: one.name,
@@ -356,7 +406,7 @@ function opened() {
   if (still !== undefined) return still
   const first = sectionsOf(rows, place)
     .flatMap((section) => (section.open ? section.rows : []))
-    .at(0)
+    .find((row) => row.kind !== 'review')
   auto = first?.key ?? null
   return first ?? null
 }
@@ -391,7 +441,9 @@ const onTalk = () => place.view === 'tade' && place.task === null
 /** What up and down move through. */
 const moving = () => (onScreen() ? screens : list)
 const NOTHING = { task: null, machine: '' }
-const screenNow = () => ({ view: place.view, project: place.project })
+/** The screen that is open, where a filter over it means something. */
+const screenNow = () =>
+  onTree(place) ? { view: 'you' } : { view: place.view, project: place.project }
 
 let painting = false
 
@@ -408,6 +460,8 @@ function paint() {
 function draw() {
   const now = Date.now()
   rows = everyRow(held.store)
+  offered.due(now)
+  rows.push(...offered.rows(rows))
   const open = opened()
   const how = standing()
   const screen = onScreen()
@@ -454,7 +508,8 @@ function draw() {
   pane.node.hidden = screen || onTalk() || read !== null
   const alone = narrow()
   if (screen) screens.update({ store: held.store, rows, place, now, alone })
-  else if (!pane.node.hidden) pane.update({ row: open, now, none: noPaneSaid(), alone })
+  else screens.rest()
+  if (!screen && !pane.node.hidden) pane.update({ row: open, now, none: noPaneSaid(), alone })
   if (pane.node.hidden) pane.rest()
   docs.update({ row: held.store.had ? read : null, rows, place, now, alone })
   talk.update({ store: held.store, rows, now, on: onTalk(), alone })

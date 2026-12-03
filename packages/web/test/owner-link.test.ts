@@ -53,6 +53,9 @@ const BODIES: Readonly<Record<string, Record<string, unknown>>> = {
   queues: { change: 'pause' },
   clock: { clock: 'nightly', change: 'pause' },
   decide: { task: TASK, name: 'plan.md', decision: 'nothing' },
+  check: { task: '' },
+  overrule: { task: TASK, scope: 'next push', hours: 0, reason: 'flaky' },
+  merge: { review: 412, confirm: true },
 }
 
 function bodyOf(verb: string, n: number): Record<string, unknown> {
@@ -154,12 +157,25 @@ describe('a machine the person paired as owner', () => {
     const made = projectorFor(reach)
     made.beat({ ...first, lifetime: { ...first.lifetime, epoch: one.epoch } }, NOW)
     let n = 0
-    for (const verb of VERBS) {
+    const asks = VERBS.filter((verb) => verb.person !== true)
+    for (const verb of asks) {
       const answer = await actAs(one, owner, verb.name, n++)
       expect(answer.status, `${verb.name}: ${answer.text}`).toBe(200)
       expect(said(answer), verb.name).toMatchObject({ did: true, said: `${verb.name} done` })
     }
-    expect(asked).toEqual(VERBS.map((verb) => verb.name))
+    expect(asked).toEqual(asks.map((verb) => verb.name))
+  })
+
+  it('is refused what is a person’s own to decide: the checks, a red one and a merge', async () => {
+    const { one, asked, port } = await listening()
+    const owner = await mintOwner(one.home, { port, label: 'mac', from: '' }, Date.now())
+    const persons = VERBS.filter((verb) => verb.person === true).map((verb) => verb.name)
+    expect(persons).toEqual(['check', 'overrule', 'merge'])
+    for (const [n, verb] of persons.entries()) {
+      const answer = await actAs(one, owner, verb, n)
+      expect(answer.status, `${verb}: ${answer.text}`).toBe(403)
+    }
+    expect(asked).toEqual([])
   })
 
   it('gets it on its next start when an older Tade paired it, without pairing again', async () => {

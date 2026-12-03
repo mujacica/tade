@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { scrub } from '@tade/telemetry'
+import { isLogName } from './logs.ts'
 import type { Check, CheckLog, CheckRun, Covered, CoveredPath, Failing } from './port.ts'
 import { settled } from './port.ts'
 import { FAILING_KEPT } from './tail.ts'
@@ -73,6 +74,7 @@ export async function writeRun(
       files: run.failing.files.slice(0, FAILING_KEPT).map((file) => scrub(file, opts.home ?? '')),
       more: run.failing.more + Math.max(0, run.failing.files.length - FAILING_KEPT),
     },
+    logTrouble: run.logTrouble && scrub(run.logTrouble, opts.home ?? ''),
   })
   const kept = [...(await readRuns(records))].slice(-(keep - 1)).map((one) => JSON.stringify(one))
   await mkdir(dirname(path), { recursive: true })
@@ -214,6 +216,8 @@ function asRun(value: unknown): CheckLog | null {
     // coverage — which says the run is about its own commit and no other.
     covered: asCovered(raw.covered),
     ...withFailing(asFailing(raw.failing)),
+    ...(typeof raw.log === 'string' && isLogName(raw.log) ? { log: raw.log } : {}),
+    ...(typeof raw.logTrouble === 'string' ? { logTrouble: raw.logTrouble } : {}),
   }
 }
 

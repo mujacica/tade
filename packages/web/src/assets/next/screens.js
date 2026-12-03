@@ -4,9 +4,10 @@
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { docsScreen } from './docs-screen.js'
 import { listOf } from './list.js'
-import { button, markIn, markOf, topHeading } from './make.js'
-import { filtered, filterSaid, HOME, machineNamed, pathOf } from './place.js'
+import { button, markOf, topHeading } from './make.js'
+import { filtered, filterSaid, HOME, machineNamed, pathOf, TREE_VIEWS } from './place.js'
 import { addPart, headOf, queuePart } from './queue-part.js'
+import { projectChecks, treeLinks, treeScreen } from './tree-screen.js'
 import {
   agentsSaid,
   countsSaid,
@@ -19,7 +20,11 @@ import {
 import { pressOn, standingOn } from './work-acts.js'
 
 /** The screens drawn here, by their word in the address. */
-export const PANE_VIEWS = ['queue', 'projects', 'project', 'docs']
+export const PANE_VIEWS = ['queue', 'projects', 'project', 'docs', ...TREE_VIEWS]
+
+/** The screen that draws each: a tree's five are one. */
+const DRAWN = ['queue', 'projects', 'project', 'docs', 'tree']
+const drawnBy = (view) => (TREE_VIEWS.includes(view) ? 'tree' : view)
 
 export function screensOf(ctx) {
   const node = el('main', { class: 'pane screen-pane', attrs: { tabindex: '-1' } })
@@ -28,22 +33,31 @@ export function screensOf(ctx) {
     projects: projectsScreen(ctx),
     project: projectScreen(ctx),
     docs: docsScreen(ctx, shellOf('docs-screen', 'Documents'), filterBar(ctx)),
+    tree: treeScreen(ctx, shellOf('tree-screen', '')),
   }
-  into(node, ...PANE_VIEWS.map((key) => screens[key].node))
+  into(node, ...DRAWN.map((key) => screens[key].node))
   let now = 'queue'
   return {
     node,
     /** `{ store, rows, place, now, alone }`, drawn only where one of these is the screen. */
     update(view) {
-      now = view.place.view
-      for (const key of PANE_VIEWS) screens[key].node.hidden = key !== now
+      now = drawnBy(view.place.view)
+      if (now !== 'tree') screens.tree.close()
+      for (const key of DRAWN) screens[key].node.hidden = key !== now
       screens[now].update(view)
       topHeading(screens[now].title, view.alone)
     },
     type: () => screens[now].type?.(),
+    /** The one press a screen is for: a merge, a run of the checks. */
+    press: () => screens[now].press?.(),
+    /** Nothing here is on the screen: nothing is read on. */
+    rest: () => screens.tree.close(),
     /** Up and down from nowhere: the first row there is. */
     move(by) {
-      const rows = [...screens[now].node.querySelectorAll('a.row, .qm, a.prow')]
+      const found = [
+        ...screens[now].node.querySelectorAll('a.row, .qm, a.prow, .file-fold, .ck b a, .entry a'),
+      ]
+      const rows = found.filter((one) => one.closest('[hidden]') === null)
       const at = rows.indexOf(document.activeElement)
       const to = rows[at === -1 ? 0 : at + by]
       to?.focus()
@@ -334,12 +348,13 @@ function hostPart(ctx) {
   const slot = el('div', { class: 'slot' })
   const queue = queuePart(ctx)
   const clocks = secOf('Schedules and watches')
-  const checks = secOf('Checks')
+  const checks = projectChecks(ctx)
+  const links = treeLinks()
   const finished = secOf('Finished today')
   const clockCame = el('p', { class: 'came', attrs: { role: 'status' } })
   clockCame.hidden = true
   into(clocks.node, clockCame)
-  into(node, name, facts, slot, queue.node, clocks.node, checks.node, finished.node)
+  into(node, name, facts, links.node, slot, queue.node, clocks.node, checks.node, finished.node)
   let host = null
 
   async function turn(clock, change) {
@@ -407,27 +422,8 @@ function hostPart(ctx) {
         },
       )
 
-      textIn(checks.count, one.checks.list.length === 0 ? '' : String(one.checks.list.length))
-      checks.say(one.checks.none)
-      keyed(
-        checks.list,
-        one.checks.list,
-        (row) => row.key,
-        () => {
-          const item = el('li', { class: 'ck' })
-          const words = el('div')
-          into(words, el('b'), el('span', { class: 'q2' }))
-          return into(item, markOf('idle'), words)
-        },
-        (item, row) => {
-          const [mark, words] = item.children
-          markIn(mark, row.group)
-          textIn(mark.firstChild, '')
-          textIn(words.children[0], row.name)
-          textIn(words.children[1], row.said)
-          classOn(words.children[1], 'is-bad', row.bad)
-        },
-      )
+      links.update(ctx.place(), { project: host.project, of: '', on: host.machine })
+      checks.update(host, ctx.place(), ctx.now())
 
       textIn(finished.count, one.finished.length === 0 ? '' : String(one.finished.length))
       finished.say(unknown ? 'Not known.' : one.finished.length === 0 ? 'Nothing yet.' : '')

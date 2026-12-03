@@ -234,10 +234,12 @@ describe('the real folder', () => {
     // Queue, the Projects and a project's screen, under 84 with the whole
     // conversation with Tade: its list, its box, its pictures and what waits to
     // be sent, and under 110 with an agent's whole work, about 22 of it, and under 118 with the
-    // documents and the presses that answer a question, about 8. All of it is
-    // fetched once. And its type, which a phone fetches once: two weights' worth
-    // of two families.
-    expect(wire).toBeLessThan(118 * 1024)
+    // documents and the presses that answer a question, about 8, and under 144
+    // with what a project's work came to, about 22: its changes line by line,
+    // commits, checks and their logs, reviews with their conversations, files,
+    // and the presses that run, overrule and merge. All of it is fetched once.
+    // And its type, which a phone fetches once: two weights' worth of two families.
+    expect(wire).toBeLessThan(144 * 1024)
     expect(type).toBeLessThan(110 * 1024)
   })
 
@@ -455,6 +457,8 @@ describe('the real folder', () => {
     // `answersFor` and what is said instead) took it from 463.26 at 29ed5c2e to 464.44.
     // 466 since this page deletes the Desk's unsent messages when a pairing is
     // over (about 1 KB as it sits, `unsent.js`), which took it to 465.47.
-    expect(raw).toBeLessThan(466 * 1024)
+    // 467 since the bodies of running the checks, overruling them and merging
+    // (0.9 KB as it sits, `acts.js`) took it to 466.39.
+    expect(raw).toBeLessThan(467 * 1024)
   })
 })

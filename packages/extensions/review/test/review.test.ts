@@ -347,6 +347,39 @@ describe('what Tade will not do', () => {
     )
   })
 
+  it('merges only the commit that was read, where one is said', async () => {
+    const { host, replay } = load({ settings: { merge: 'when green and approved' } })
+    const loaded = await host
+    const ask = (head: string) =>
+      loaded.call('review_merge', { review: 'acme/api#412', head }, { caller: { kind: 'you' } })
+    await expect(ask('f'.repeat(40))).rejects.toThrow(/was pushed to since/)
+    expect(replay.calls.some((call) => call.startsWith('PUT'))).toBe(false)
+    const head = replay.pulls.find((one) => one.number === 412)?.headRefOid
+    expect(head).toMatch(/^[0-9a-f]{40}$/)
+    await ask(String(head))
+    // And the forge is told it too, so a push between the two is refused there.
+    expect(replay.bodies.at(-1)).toEqual({ merge_method: 'squash', sha: head })
+  })
+
+  it('hands over what a review changes, file by file, or one file of it', async () => {
+    const { host } = load()
+    const loaded = await host
+    const ask = (input: Record<string, unknown>) =>
+      loaded.call('review_patch', { review: 'acme/api#412', ...input }, { caller: { kind: 'you' } })
+    const whole = await ask({})
+    const files = (whole.data as { files: { path: string; patch: string | null }[] }).files
+    expect(files.length).toBeGreaterThan(1)
+    for (const file of files) expect(whole.text).toContain(file.path)
+    expect(files.some((file) => file.patch === null)).toBe(
+      whole.text.includes('hands no change over'),
+    )
+    const first = files[0]?.path ?? ''
+    const one = await ask({ path: first })
+    expect((one.data as { files: { path: string }[] }).files.map((file) => file.path)).toEqual([
+      first,
+    ])
+  })
+
   it('offers nothing that writes to a forge to an agent except opening its own review', async () => {
     const host = await load().host
     const forAgents = host.specs('agent').map((spec) => spec.name)

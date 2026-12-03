@@ -30,6 +30,7 @@ and that record.
 | `test/one-suite.ts` | the suite's `globalSetup`: a full vitest run from a shell takes the same machine slot |
 | `packages/checks/core/src/running.ts` | `writeRunning`, `clearRunning`, `runningIn`: what is going on *now*, in `checks.running.json` |
 | `packages/checks/core/src/records.ts` | `checks.jsonl`: `writeRun`, `readRuns`, `latestAt`, `rollup`, `relatedAt`, `At` |
+| `packages/checks/core/src/logs.ts` | everything a check printed, whole, in a file a run names (`CheckRun.log`): scrubbed, bounded (`LOG_MOST`, `LOGS_MOST`), read while it is still being written; the record's own tail is what is left when its file is gone |
 | `packages/checks/core/src/coverage.ts` | `coverageOf`, `coversCommit`, `carryOver`: a run is about a tree |
 | `packages/checks/core/src/outcome.ts` | `readOutcome`: what a run *printed*, read back — `CheckCount`, `CheckPlace` |
 | `packages/checks/core/src/say.ts` | `checkLine`, `glyphOf`, `carriedNote`, `whereOf`, `pendingWords`: one wording, wherever a run is read |

@@ -360,6 +360,16 @@ export const ROUTES: readonly Route[] = [
     needs: 'read',
     mutates: false,
   },
+  // What a project's work has come to: changes, commits, checks and their logs,
+  // reviews and files (`trees.ts`). Every kind is a read, and none is an act.
+  { method: 'GET', path: '/api/tree/:kind', name: 'tree', needs: 'read', mutates: false },
+  {
+    method: 'GET',
+    path: '/api/there/tree/:machine/:kind',
+    name: 'tree there',
+    needs: 'read',
+    mutates: false,
+  },
   // The same of another machine's, read there (`documents-there.ts`).
   {
     method: 'GET',

@@ -233,6 +233,9 @@ describe('closing a project', () => {
       'queues',
       'clock',
       'decide',
+      'check',
+      'overrule',
+      'merge',
     ])
     expect(projectionOf(one).tasks.filter((task) => task.project === 'app')).toEqual([])
   })

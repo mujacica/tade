@@ -410,9 +410,24 @@ describe('the Desk\u2019s presses on a project', () => {
       decision: 'nothing',
       said: '',
     })
-    for (const [verb, body] of Object.entries({ ...made, decide }))
+    const tree = { task: 'tade/plan', rev: 'k1' }
+    const finish = {
+      check: bodyFor('check', project, key, 7, { tree: { task: '', rev: 'k0' } }),
+      overrule: bodyFor('overrule', project, key, 7, {
+        tree,
+        scope: 'this task',
+        hours: 4,
+        reason: 'the network is down',
+      }),
+      merge: bodyFor('merge', project, key, 7, { review: { number: 412, rev: 'm1' } }),
+    }
+    // What each names is the tree's own and the review's own, never the project's.
+    expect(finish.check).toEqual({ ...every, was: 'k0', task: '' })
+    expect(finish.overrule).toMatchObject({ was: 'k1', task: 'tade/plan', hours: 4 })
+    expect(finish.merge).toEqual({ ...every, was: 'm1', review: 412, confirm: true })
+    for (const [verb, body] of Object.entries({ ...made, decide, ...finish }))
       expect(verbFor(verb)?.read(body).ok, verb).toBe(true)
-    expect(PROJECT_SHOWN).toEqual(['close', ...Object.keys(made), 'decide'])
+    expect(PROJECT_SHOWN).toEqual(['close', ...Object.keys({ ...made, decide, ...finish })])
   })
 
   it('sends a revision no machine can agree with where an older one sent none', () => {

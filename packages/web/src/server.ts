@@ -69,6 +69,8 @@ import {
 } from './sessions.ts'
 import { cursorOf, windowOnlyOf } from './stream.ts'
 import { type Listener, type Origin, reachOf, sameHost } from './surface.ts'
+import { isTreeKind, NOTHING, treeWanted } from './trees.ts'
+import { TreesThere } from './trees-there.ts'
 import { wholeOnly } from './whole.ts'
 import { carryLook, carryWindow } from './windowed.ts'
 import { noPiece, noWork, workCursor, workTextWanted, workWanted } from './work.ts'
@@ -189,6 +191,7 @@ export function webServer(opts: ServerOptions): WebServer {
   const answersThere = new AnswersThere()
   const workThere = new WorkThere()
   const documentsThere = new DocumentsThere()
+  const treesThere = new TreesThere()
 
   async function handle(req: IncomingMessage, res: Res, listener: Listener): Promise<void> {
     const request = randomUUID()
@@ -453,6 +456,10 @@ export function webServer(opts: ServerOptions): WebServer {
         return documents('picture', req, res)
       case 'documents there':
         return documentsFrom(req, res, device, found.params)
+      case 'tree':
+        return treeOf(req, res, found.params)
+      case 'tree there':
+        return treeFrom(req, res, device, found.params)
       case 'chat':
         return json(
           res,
@@ -681,6 +688,31 @@ export function webServer(opts: ServerOptions): WebServer {
     }
     const query = queryOf(req.url ?? '/')
     const got = await documentsThere.read(kind, machine, query, opts.workThere, goneSignal(res))
+    return got === null ? answer(res, refuse('malformed')) : jsonText(res, got)
+  }
+
+  /** What a project's work has come to on this machine (`trees.ts`). */
+  async function treeOf(
+    req: IncomingMessage,
+    res: Res,
+    { kind = '' }: Readonly<Record<string, string>>,
+  ): Promise<void> {
+    if (!isTreeKind(kind)) return answer(res, refuse('no_such'))
+    const wanted = treeWanted(kind, queryOf(req.url ?? '/'))
+    if (wanted === null) return answer(res, refuse('malformed'))
+    return json(res, (await opts.trees?.read(kind, wanted)) ?? NOTHING[kind]('off'))
+  }
+
+  /** The same of another machine (`TreesThere`): a person's device, and no machine's. */
+  async function treeFrom(
+    req: IncomingMessage,
+    res: Res,
+    device: Device,
+    { machine = '', kind = '' }: Readonly<Record<string, string>>,
+  ): Promise<void> {
+    if (device.owner) return answer(res, refuse('out_of_scope'))
+    const query = queryOf(req.url ?? '/')
+    const got = await treesThere.read(kind, machine, query, opts.workThere, goneSignal(res))
     return got === null ? answer(res, refuse('malformed')) : jsonText(res, got)
   }
 

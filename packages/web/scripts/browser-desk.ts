@@ -99,6 +99,9 @@ const acting: WebActing = {
   queues: (call) => did('queues', call),
   clock: (call) => did('clock', call),
   decide: (call) => did('decide', call),
+  check: (call) => did('check', call),
+  overrule: (call) => did('overrule', call),
+  merge: (call) => did('merge', call),
 }
 
 /** A machine in each state one can have, beside those of the world, and a name as long as one may be. */
@@ -507,7 +510,8 @@ async function timed(made: Engine, origin: string, state: object): Promise<void>
   note(
     'weight',
     'phone',
-    Number(bytes) < 320 * 1024,
+    // A project's own work (its changes, checks, reviews and files) is the last 26 KB of it.
+    Number(bytes) < 352 * 1024,
     `${Math.round(Number(bytes) / 1024)} KB of files`,
   )
   await context.close()

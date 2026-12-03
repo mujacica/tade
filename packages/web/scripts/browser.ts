@@ -212,6 +212,9 @@ const recording: WebActing = {
   queues: (call) => did('queues', { task: call.project, was: call.was }),
   clock: (call) => did('clock', { task: call.project, was: call.was }),
   decide: (call) => did('decide', call),
+  check: (call) => did('check', { task: call.project, was: call.was }),
+  overrule: (call) => did('overrule', { task: call.project, was: call.was }),
+  merge: (call) => did('merge', { task: call.project, was: call.was }),
 }
 
 function did(verb: string, call: { task: string; was: string }): Promise<Outcome> {

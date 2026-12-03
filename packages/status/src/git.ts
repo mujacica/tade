@@ -10,7 +10,7 @@ import { problemWith } from './processes.ts'
 // Git is invoked directly. `--porcelain=v2` and `-z` are stable contracts;
 // everything is NUL-delimited because paths contain spaces and newlines.
 
-const GIT_ENV = {
+export const GIT_ENV = {
   // A probe runs alongside agents that are committing; never take the index lock.
   GIT_OPTIONAL_LOCKS: '0',
   GIT_TERMINAL_PROMPT: '0',

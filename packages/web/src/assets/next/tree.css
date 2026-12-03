@@ -1,0 +1,525 @@
+/* One tree's work: its changes, commits, checks, reviews and files. */
+.tree-nav {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 4px;
+  padding: 0 18px;
+  border-bottom: 1px solid var(--line);
+}
+.tree-tab {
+  padding: 8px 8px 7px;
+  border-bottom: 3px solid transparent;
+  color: var(--dim);
+}
+.tree-tab:hover {
+  color: var(--ink);
+}
+.tree-tab.on {
+  color: var(--ink);
+  font-weight: 600;
+  border-bottom-color: var(--ink);
+}
+.tree-screen .col {
+  align-content: start;
+}
+:is(.tree-changes, .tree-commits, .tree-reviews, .tree-files, .tree-checks),
+:is(.checks-all, .commit, .review, .review-held, .log) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  align-content: start;
+  min-width: 0;
+}
+.review-held {
+  gap: 26px;
+}
+:is(.tree-changes, .tree-commits, .tree-reviews, .tree-files, .tree-checks)[hidden],
+:is(.checks-all, .commit, .review, .review-held, .log)[hidden] {
+  display: none;
+}
+:is(.commit, .review, .log, .tree-files, .tree-commits, .tree-checks) > .btn,
+.tree-commits > div > .btn,
+.cfiles > .btn,
+.text > .btn {
+  justify-self: start;
+  align-self: flex-start;
+}
+:is(.commit, .review, .log) > h3 {
+  font-size: 20px;
+  line-height: 1.25;
+  font-weight: 650;
+  margin: 0;
+}
+.review-link,
+.review-out,
+.tree-screen .ck b a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--line2);
+}
+.review-link {
+  justify-self: start;
+}
+
+/* Merging. */
+.band.merge {
+  flex-wrap: wrap;
+  margin: 0;
+}
+.band.merge[hidden] {
+  display: none;
+}
+.band.merge.is-ready {
+  border-left-color: var(--amber);
+}
+.band.merge b {
+  display: block;
+  font-weight: 650;
+}
+.band.merge p {
+  flex: 1 1 220px;
+}
+.band.merge .came {
+  flex-basis: 100%;
+}
+
+/* How its checks stand. */
+.aside-checks {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 14px;
+}
+.aside-checks[hidden] {
+  display: none;
+}
+.aside-checks h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+}
+.aside-checks .more {
+  justify-self: start;
+}
+.stand-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+}
+.stand-row[hidden] {
+  display: none;
+}
+.sec > .stand-row {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.sec > .more {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+}
+.stand {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+.stand-1 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+}
+.stand-1 .mk {
+  align-self: center;
+}
+.stand b {
+  font-weight: 650;
+}
+.is-bad {
+  color: var(--del);
+}
+.run-checks {
+  display: grid;
+  gap: 4px;
+  justify-items: end;
+}
+.run-checks[hidden] {
+  display: none;
+}
+.checks-short {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.checks-short li {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 0 10px;
+  align-items: baseline;
+  padding: 3px 0;
+}
+.checks-short .mk {
+  align-self: start;
+  margin-top: 6px;
+}
+.checks-short .quiet {
+  grid-column: 2;
+  font-size: 13px;
+}
+.check {
+  flex-wrap: wrap;
+}
+.check > div {
+  flex: 1 1 260px;
+}
+.check p {
+  overflow-wrap: anywhere;
+}
+.check-run {
+  font: 400 13px / 1.5 var(--mono);
+  color: var(--dim);
+  white-space: pre-wrap;
+}
+.check-said {
+  white-space: pre-wrap;
+}
+.overrule {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  justify-items: start;
+}
+.overrule[hidden],
+.overrule-form[hidden] {
+  display: none;
+}
+.overrule-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  width: 100%;
+  max-width: 640px;
+  border-left: 8px solid var(--line2);
+  padding-left: 14px;
+}
+.overrule-pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.overrule .composer textarea {
+  min-height: 60px;
+}
+
+/* The files of a change. */
+.cfiles {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
+}
+.cfiles-list,
+.entries {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.cfile {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  margin-bottom: 10px;
+  min-width: 0;
+}
+.file-fold {
+  display: flex;
+  align-items: center;
+  gap: 4px 10px;
+  width: 100%;
+  min-height: 40px;
+  padding: 5px 12px;
+  background: var(--side);
+  border-radius: 8px;
+}
+.file-fold:hover {
+  background: var(--hover);
+}
+.file-fold[aria-expanded="true"] {
+  border-radius: 8px 8px 0 0;
+}
+.file-fold > svg {
+  flex: none;
+  transform: rotate(-90deg);
+}
+.file-fold[aria-expanded="true"] > svg {
+  transform: none;
+}
+.file-name {
+  flex: 1;
+  min-width: 0;
+}
+.file-name code,
+.sha {
+  font: 400 13px / 1.5 var(--mono);
+}
+.file-was {
+  display: block;
+  font-size: 13px;
+}
+.file-was[hidden],
+.tag[hidden] {
+  display: none;
+}
+.tag {
+  flex: none;
+  font-size: 12px;
+  color: var(--dim);
+  border: 1px solid var(--line2);
+  border-radius: 3px;
+  padding: 0 5px;
+}
+.k-add,
+.k-del {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+.k-add {
+  color: var(--add);
+}
+.k-del {
+  color: var(--del);
+}
+.file-body {
+  min-width: 0;
+}
+.file-body > .piece-foot {
+  padding: 8px 12px;
+}
+.file-changed,
+.piece-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.file-changed {
+  border-left: 8px solid var(--amber);
+  margin: 8px 12px;
+  padding-left: 10px;
+}
+.file-changed[hidden],
+.piece-foot[hidden] {
+  display: none;
+}
+
+/* A diff, line by line, each folded where it is long. */
+.diff {
+  font: 400 13px / 1.55 var(--mono);
+  padding-bottom: 4px;
+}
+.dl {
+  display: grid;
+  grid-template-columns: 5ch 2ch minmax(0, 1fr);
+  padding-right: 10px;
+}
+.dl code {
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.dl-n {
+  color: var(--dim);
+  text-align: right;
+  padding-right: 1ch;
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+.dl-s {
+  text-align: center;
+  user-select: none;
+}
+.dl.is-add {
+  background: color-mix(in srgb, var(--add) 12%, transparent);
+}
+.dl.is-del {
+  background: color-mix(in srgb, var(--del) 11%, transparent);
+}
+.dl.is-add .dl-s {
+  color: var(--add);
+}
+.dl.is-del .dl-s {
+  color: var(--del);
+}
+.dl.is-at,
+.dl.is-note {
+  display: block;
+  color: var(--dim);
+  padding: 4px 12px;
+  overflow-wrap: anywhere;
+}
+
+/* A log, or a file. */
+.text {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.text[hidden] {
+  display: none;
+}
+.text-body {
+  margin: 0;
+  font: 400 13px / 1.55 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+.text-body[hidden] {
+  display: none;
+}
+
+/* A commit, a conversation, a folder. */
+.sha {
+  flex: none;
+  color: var(--dim);
+}
+.thread {
+  border-bottom: 1px solid var(--line);
+  padding: 10px 0;
+  min-width: 0;
+}
+.thread-at {
+  color: var(--dim);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.thread ol {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.thread.is-over ol {
+  color: var(--dim);
+}
+.said-by {
+  font-weight: 600;
+}
+.thread .ui-md {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 4px;
+}
+.crumbs a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--line2);
+}
+.crumbs a:not(:last-child)::after {
+  content: "/";
+  display: inline-block;
+  padding-left: 4px;
+  color: var(--dim);
+}
+.entries li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid var(--line);
+  min-height: 36px;
+}
+.entry {
+  font: 400 14px / 1.5 var(--mono);
+  min-width: 0;
+}
+.entry a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.entries .quiet {
+  flex: none;
+  font-size: 13px;
+}
+.tree-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+@media (min-width: 1700px) {
+  .tree-screen .col {
+    max-width: 1240px;
+  }
+}
+@media (max-width: 720px) {
+  .tree-nav {
+    padding: 0 8px;
+  }
+  .file-fold {
+    padding: 5px 10px;
+    gap: 4px 8px;
+  }
+  .dl {
+    grid-template-columns: 4.5ch 1.5ch minmax(0, 1fr);
+    padding-right: 6px;
+  }
+  .diff,
+  .text-body {
+    font-size: 12.5px;
+  }
+  .run-checks {
+    justify-items: start;
+  }
+  .tree-screen .ck:has(> .sha) {
+    flex-wrap: wrap;
+  }
+  .tree-screen .ck:has(> .sha) > div {
+    flex-basis: 100%;
+    order: -1;
+  }
+}
+@media (pointer: coarse) {
+  .tree-tab {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    min-width: 44px;
+    justify-content: center;
+  }
+  .thread .ui-md a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .file-fold,
+  .entries li {
+    min-height: 44px;
+  }
+  .entry a,
+  .crumbs a,
+  .review-link,
+  .review-out,
+  .tree-screen .ck b a,
+  .sec > .more {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .overrule .composer textarea {
+    font-size: 16px;
+  }
+}

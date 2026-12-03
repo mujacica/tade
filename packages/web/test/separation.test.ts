@@ -560,7 +560,6 @@ describe('the sentences', () => {
       'start an agent',
       'push',
       'merge',
-      'overrule a check',
     ]) {
       expect(ACTING_IS_NOT_YOU, never).toContain(never)
     }
@@ -602,6 +601,9 @@ describe('the sentences', () => {
       queues: 'pause a whole queue',
       clock: 'a schedule or a watch',
       decide: 'decide about a document',
+      check: 'run a project’s own checks',
+      overrule: 'overrule a red one for a reason',
+      merge: 'merge a review where the merge setting allows it',
     }
     expect(Object.keys(names).sort()).toEqual(VERBS.map((verb) => verb.name).sort())
     for (const [verb, clause] of Object.entries(names)) {

@@ -703,6 +703,9 @@ declare module '*/assets/next/place.js' {
   export interface Place {
     view: string
     project: string | null
+    of: string
+    on: string
+    at: string
     task: string | null
     machine: string
     projects: readonly string[]
@@ -719,6 +722,103 @@ declare module '*/assets/next/place.js' {
   export function filterSaid(place: Place): string
   export function docIdOf(task: string, name: string): string
   export function docOf(id: string | null): { task: string; name: string } | null
+  export interface Tree {
+    project: string
+    of: string
+    on: string
+  }
+  export const TREE_VIEWS: readonly string[]
+  export function onTree(place: Place): boolean
+  export function treePlace(place: Place, tree: Tree, view: string, at?: string): Place
+}
+
+declare module '*/assets/next/trees.js' {
+  import type { Row } from '*/assets/next/folds.js'
+  import type { Place, Tree } from '*/assets/next/place.js'
+
+  /** An answer's parts, loose: they are the server's own (`src/trees.ts`). */
+  type Body = Record<string, any>
+  interface Asks {
+    ask(method: string, path: string): Promise<{ status: number; body: any }>
+    now(): number
+  }
+  export const TREE_SAID: Readonly<Record<string, string>>
+  export const LIST_MS: number
+  export const RUNNING_MS: number
+  export function whySaid(why: string): string
+  export function treeOf(place: Place): Tree | null
+  export function sameTree(a: Tree | null, b: Tree | null): boolean
+  export function treePath(tree: Tree, kind: string, asked?: Record<string, unknown>): string
+  export function listReader(
+    ctx: Asks,
+    kind: string,
+    rows: string,
+    changed: () => void,
+  ): {
+    held(): Body | null
+    reading(): boolean
+    failed(): boolean
+    open(tree: Tree, asked?: Record<string, unknown>): void
+    close(): void
+    again(): void
+    fresh(now: number, most?: number): void
+    more(from: number): void
+  }
+  export function pieceReader(
+    ctx: Asks,
+    changed: () => void,
+  ): {
+    held(): Body
+    open(one: { tree: Tree; kind: string; asked: Record<string, unknown>; end: boolean }): void
+    close(): void
+    again(): void
+    more(): void
+    earlier(): void
+    follow(): void
+    retry(): void
+  }
+  export interface DiffAt {
+    old: number | null
+    now: number | null
+  }
+  export function freshDiff(): DiffAt
+  export function diffRows(
+    words: string,
+    at: DiffAt,
+  ): { kind: string; old: number | null; now: number | null; words: string; line?: number }[]
+  export function tagSaid(file: Body): string
+  export function linesSaid(n: number | null, sign: string): string
+  export function changesSaid(page: Body): string
+  export function commitSaid(one: Body, now: number): string
+  export function tookSaid(seconds: number | null): string
+  export function checkGroup(state: string): string
+  export function standSaid(page: Body): { word: string; said: string; group: string }
+  export function checkSaid(one: Body, now: number): string
+  export function overruledSaid(one: Body | null, now: number): string
+  export function reviewSaid(one: Body, now: number): string
+  export function reviewGroup(one: Body): string
+  export function reviewFor(page: Body | null, tree: Tree, branch: string): Row | null
+  export function readySaid(
+    page: Body,
+    may: { kind: string; why?: string },
+  ): { ready: boolean; said: string }
+  export function crumbsOf(path: string): { name: string; at: string }[]
+  export function opensFirst(files: readonly Body[], most?: number): Set<string>
+}
+
+declare module '*/assets/next/tree-checks.js' {
+  export const REASON_MOST: number
+  export function logAt(one: { id: string; log: string }): string
+  export function logOf(at: string): { check: string; log: string } | null
+}
+
+declare module '*/assets/next/review-rows.js' {
+  import type { Row } from '*/assets/next/folds.js'
+  export const REVIEWS_MS: number
+  export function reviewRows(ctx: unknown): {
+    due(now: number): void
+    rows(rows: readonly Row[]): Row[]
+  }
 }
 
 declare module '*/assets/next/folds.js' {

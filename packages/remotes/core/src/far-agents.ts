@@ -216,5 +216,8 @@ export function farActing(acted: FarAct[]): WebActing {
     queues: did('queues'),
     clock: did('clock'),
     decide: did('decide'),
+    check: did('check'),
+    overrule: did('overrule'),
+    merge: did('merge'),
   }
 }

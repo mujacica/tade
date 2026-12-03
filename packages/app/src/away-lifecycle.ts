@@ -86,26 +86,34 @@ export function agentLaneOf(task: {
   return lane.alive ? 'running' : 'stopped'
 }
 
+/** Every verb about an open project, but merging. */
+const OPEN_VERBS = ['close', 'add', 'queues', 'clock', 'decide', 'check', 'overrule'] as const
+
+/** Why a project's reviews are not merged from here, where the setting is off. */
+export const NO_MERGE =
+  'merging is off: the review extension’s merge setting is “never”, and only you change it, in Settings'
+
 /**
  * What may be asked of a whole project: `ableOn`'s rule, one level up.
  *
  * Every project verb in exactly one of the two lists, with the reason beside
  * the one it cannot do — and **possible, never permitted**: the `projects`
- * scope and the setting are asked at the act.
+ * scope and the setting are asked at the act. `merges` is the one that is the
+ * person's own setting (`extensions.review.merge`), read again at the act.
  */
-export function projectAble(open: boolean): { can: Can[]; cannot: Cannot[] } {
+export function projectAble(open: boolean, merges = false): { can: Can[]; cannot: Cannot[] } {
   // Its queue and its schedules are there whenever the project is: which of
   // them a press finds is asked at the act (`web-queue.ts`).
   return open
     ? {
-        can: ['close', 'add', 'queues', 'clock', 'decide'].map((verb) => ({ verb, how: 'now' })),
-        cannot: [],
+        can: [...OPEN_VERBS, ...(merges ? ['merge'] : [])].map((verb) => ({ verb, how: 'now' })),
+        cannot: merges ? [] : [{ verb: 'merge', why: NO_MERGE }],
       }
     : {
         can: [],
         cannot: [
           { verb: 'close', why: 'it is already closed' },
-          ...['add', 'queues', 'clock', 'decide'].map((verb) => ({
+          ...[...OPEN_VERBS.slice(1), 'merge'].map((verb) => ({
             verb,
             why: 'the project is closed',
           })),

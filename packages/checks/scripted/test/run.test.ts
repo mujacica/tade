@@ -6,6 +6,7 @@ import {
   heldBy,
   insideHeldSlot,
   joinQueue,
+  logPath,
   queueDir,
   RunnerError,
   readRuns,
@@ -49,6 +50,48 @@ describe('running a project\u2019s checks', () => {
     const written = await readRuns(root)
     expect(written.map((one) => one.check).sort()).toEqual(['format', 'tests'])
     expect(written.every((one) => one.commit === 'a1b2c3d4e5')).toBe(true)
+  })
+
+  it('keeps everything each check printed, in a file its record names', async () => {
+    const root = tmp('tade-run-')
+    const whole = Array.from({ length: 900 }, (_, n) => `line ${n}`).join('\n')
+    const watched: (string | undefined)[] = []
+    await runChecks({
+      runner: makeScriptedRunner({ answers: { tests: { state: 'failed', tail: whole } } }),
+      project: { name: 'demo', root },
+      records: root,
+      checks: [check('tests'), check('docs', { skip: 'needs a browser' })],
+      commit: 'a1b2c3d4e5',
+      by: 'demo/task',
+      onOutput: () => watched.push('heard'),
+    })
+    const [docs, tests] = (await readRuns(root)).sort((a, b) => a.check.localeCompare(b.check))
+    // The record keeps its end; the file, all of it.
+    expect(tests?.tail.length).toBeLessThan(whole.length)
+    const path = logPath(root, tests?.log ?? '')
+    expect(path === null ? '' : readFileSync(path, 'utf8')).toBe(whole)
+    // One that never ran printed nothing, and names nothing.
+    expect(docs?.log).toBeUndefined()
+    expect(watched).toEqual(['heard'])
+  })
+
+  it('says on the record why a whole log is not kept, and names none', async () => {
+    const root = tmp('tade-run-')
+    writeFileSync(join(root, 'logs'), 'in the way')
+    const ask = (id: string) =>
+      runChecks({
+        runner: makeScriptedRunner({ answers: { [id]: { state: 'passed', tail: 'fine' } } }),
+        project: { name: 'demo', root },
+        records: root,
+        checks: [check(id)],
+        commit: 'a1b2c3d4e5',
+        by: 'demo/task',
+      })
+    await ask('tests')
+    const [run] = await readRuns(root)
+    expect(run).toMatchObject({ state: 'passed', tail: 'fine' })
+    expect(run?.log).toBeUndefined()
+    expect(run?.logTrouble).toMatch(/^its whole log could not be kept: /)
   })
 
   it('writes down what it read, so the commit made a second later is still checked', async () => {

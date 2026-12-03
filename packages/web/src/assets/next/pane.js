@@ -19,7 +19,7 @@ import { answeredThere } from './answer-there.js'
 import { askFormOf, isOne, pressable } from './asking.js'
 import { GROUPS, MARK_WORDS } from './folds.js'
 import { button, foldable, markIn, markOf, sureButton, topHeading } from './make.js'
-import { HOME, machineNamed, pathOf } from './place.js'
+import { HOME, machineNamed, pathOf, treePlace } from './place.js'
 import { agoSaid, STEER_MOST } from './words.js'
 
 export { STEER_MOST }
@@ -60,6 +60,7 @@ export function paneOf(ctx) {
     label: 'More about this agent',
     does: () => menu.open(row),
   })
+  const changes = el('a', { class: 'btn to-changes', text: 'Changes' })
   into(tools, search, more)
   into(head, back, title, sub, tools, acts)
 
@@ -349,7 +350,9 @@ export function paneOf(ctx) {
     // Rebuilt only when the presses change, so one being asked twice keeps its question.
     if (is === actsAre) return
     actsAre = is
+    // With the presses, so on a phone the head has one row of them.
     acts.replaceChildren(
+      changes,
       ...list.map((one) =>
         one.sure
           ? sureButton(one.word, () => void does(one.verb, one.typed, headSaid), {
@@ -472,6 +475,8 @@ export function paneOf(ctx) {
         elsewhere.hidden = !agent
         elsewhereIn(elsewhere, row)
         more.hidden = !menuOf(row)
+        changes.hidden = !agent
+        if (agent) changes.setAttribute('href', changesOf(row))
       }
       // Before the work is drawn, so what is over and under it has its room already.
       dock.update()
@@ -495,6 +500,10 @@ export function paneOf(ctx) {
     },
   }
 }
+
+/** What its work has changed, on the screen for that. */
+const changesOf = (row) =>
+  pathOf(treePlace(HOME, { project: row.project, of: row.id, on: row.machine }, 'changes'))
 
 /** Where the rest of it is. */
 function elsewhereIn(node, row) {

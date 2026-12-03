@@ -313,7 +313,8 @@ export function makeGithubForge(options: ForgeOptions): Forge {
       throw new ForgeError('auth', `${host} did not accept the credential: run \`gh auth login\``)
     }
     if (answer.status === 404) throw new ForgeError('missing', `${host} has no such thing`)
-    if (answer.status === 422) {
+    // 405 is a merge it will not make, 409 a head that moved, 422 a body it would not take.
+    if (answer.status === 405 || answer.status === 409 || answer.status === 422) {
       throw new ForgeError(
         'refused',
         `${host} refused: ${said(body) || 'it would not accept that'}`,
@@ -759,13 +760,14 @@ export function makeGithubForge(options: ForgeOptions): Forge {
       }
     },
 
-    async merge(ref, how) {
+    async merge(ref, how, head) {
       if (how === 'queue') {
         throw new ForgeError('unsupported', 'Tade cannot put anything in a merge queue yet')
       }
       await request(rest(`/repos/${ref.repo}/pulls/${ref.number}/merge`), {
         method: 'PUT',
-        body: { merge_method: how },
+        // GitHub's own check of it, made where the merge is: a head pushed since is a 409.
+        body: { merge_method: how, ...(head === undefined ? {} : { sha: head }) },
       })
     },
 

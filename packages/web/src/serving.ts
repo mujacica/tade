@@ -43,6 +43,7 @@ import type { Listener, Surface } from './surface.ts'
 import type { WebTaking } from './taken.ts'
 import type { Tickets } from './tickets.ts'
 import type { WebToolRead } from './tool-read.ts'
+import type { WebTrees } from './trees.ts'
 import type { WebWatchSeen } from './watch-seen.ts'
 import type { WindowDoor } from './windowed.ts'
 import type { WebWorkFinding } from './work-find.ts'
@@ -369,6 +370,8 @@ export interface ServerOptions {
   work?: WebWorkFinding
   /** The documents this machine's work produced (`documents.ts`). Absent, none can be read. */
   documents?: WebDocuments
+  /** What a project's work has come to (`trees.ts`). Absent, every answer says it is not read. */
+  trees?: WebTrees
   /** The same of an agent on another machine (`work-there.ts`). Absent, no other machine is asked. */
   workThere?: WebWorkThere
   /**

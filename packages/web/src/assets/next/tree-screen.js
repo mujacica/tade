@@ -1,0 +1,511 @@
+// The five screens of one tree's work: what changed, its commits, its checks,
+// its project's reviews and its files. One head and one row of links for all of
+// them, each drawn from its own reader (`trees.js`), and everything picked in
+// the address: the project, the task, the machine, the screen, and what is open.
+
+import { el, into, keyed, textIn } from '../dom.js'
+import { nameOf } from './folds.js'
+import { button, markIn, markOf } from './make.js'
+import { HOME, machineNamed, pathOf, TREE_VIEWS, treePlace } from './place.js'
+import { checksPart, runPress, standPart } from './tree-checks.js'
+import { filesPart, textPart } from './tree-files.js'
+import { mergeBand, partOf, reviewsPart } from './tree-reviews.js'
+import {
+  changesSaid,
+  checkGroup,
+  checkSaid,
+  commitSaid,
+  crumbsOf,
+  linesSaid,
+  listReader,
+  RUNNING_MS,
+  reviewFor,
+  sameTree,
+  shortSha,
+  treeOf,
+  whySaid,
+} from './trees.js'
+import { hostsOf } from './work.js'
+
+/** What each screen is called. */
+export const TREE_WORDS = {
+  changes: 'Changes',
+  commits: 'Commits',
+  checks: 'Checks',
+  reviews: 'Reviews',
+  files: 'Files',
+}
+
+export function treeScreen(ctx, shell) {
+  const back = button('', {
+    kind: 'bare back',
+    icon: 'back',
+    label: 'Back',
+    does: () => ctx.back(),
+  })
+  shell.head.prepend(back)
+  const agent = el('a', { class: 'btn', text: 'Open its work' })
+  const project = el('a', { class: 'btn', text: 'Open its project' })
+  into(shell.acts, agent, project)
+  const nav = el('nav', { class: 'tree-nav', attrs: { 'aria-label': 'What to look at' } })
+  const links = new Map(
+    TREE_VIEWS.map((key) => [key, el('a', { class: 'tree-tab', text: TREE_WORDS[key] })]),
+  )
+  into(nav, ...links.values())
+  shell.head.after(nav)
+
+  const checks = listReader(ctx, 'checks', 'checks', () => ctx.paint())
+  const parts = {
+    changes: changesPart(ctx, checks),
+    commits: commitsPart(ctx),
+    checks: checksPart(ctx, checks),
+    reviews: reviewsPart(ctx),
+    files: folderPart(ctx),
+  }
+  into(shell.col, ...TREE_VIEWS.map((key) => parts[key].node))
+  let was = null
+  let now = null
+
+  return {
+    node: shell.node,
+    title: shell.title,
+    /** The key that merges, runs or sends what this screen is for. */
+    press: () => parts[now?.view]?.press?.(),
+    close() {
+      if (was === null) return
+      for (const part of Object.values(parts)) part.close()
+      checks.close()
+      was = null
+    },
+    update({ store, rows, place, now: at }) {
+      now = place
+      const tree = treeOf(place)
+      if (was === null || !sameTree(was.tree, tree)) {
+        for (const part of Object.values(parts)) part.close()
+        checks.close()
+      }
+      if (was === null || was.path !== pathOf(place)) shell.scroll.scrollTop = 0
+      was = { tree, path: pathOf(place) }
+      const host =
+        hostsOf(store, HOME).find(
+          (one) => one.machine === tree.on && one.project === tree.project,
+        ) ?? null
+      const row =
+        tree.of === ''
+          ? null
+          : (rows.find((one) => one.machine === tree.on && one.id === tree.of) ?? null)
+      const name = tree.of === '' ? tree.project : (row?.name ?? nameOf(tree.of))
+      textIn(shell.title, name)
+      agent.hidden = tree.of === ''
+      agent.setAttribute('href', pathOf({ ...HOME, task: tree.of, machine: tree.on }))
+      project.setAttribute('href', pathOf({ ...HOME, view: 'project', project: tree.project }))
+      for (const [key, link] of links) {
+        const on = key === place.view
+        link.setAttribute('href', pathOf(treePlace(place, tree, key)))
+        link.classList.toggle('on', on)
+        if (on) link.setAttribute('aria-current', 'page')
+        else link.removeAttribute('aria-current')
+      }
+      for (const key of TREE_VIEWS) parts[key].node.hidden = key !== place.view
+      const reads = ['changes', 'checks'].includes(place.view)
+      if (reads) {
+        checks.open(tree)
+        const page = checks.held()
+        const going = page !== null && (page.running !== null || page.waiting !== '')
+        checks.fresh(at, going ? RUNNING_MS : undefined)
+      }
+      const said = parts[place.view].update({
+        tree,
+        place,
+        host,
+        row,
+        now: at,
+        page: reads ? checks.held() : null,
+        failed: checks.failed(),
+      })
+      const on = tree.on === '' ? '' : `on ${machineNamed(tree.on)}`
+      const head = said?.tree ?? checks.held()?.tree ?? null
+      textIn(
+        shell.sub,
+        [tree.of === '' ? '' : tree.project, head?.branch ?? '', on]
+          .filter((one) => one !== '')
+          .join(', '),
+      )
+    },
+  }
+}
+
+/** The line that says why there is nothing, and the press that asks again. */
+function noneLine(reader) {
+  const node = el('div', { class: 'piece-foot' })
+  const said = el('p', { class: 'quiet', attrs: { role: 'status' } })
+  const retry = button('Try again', { does: () => reader.again() })
+  into(node, said, retry)
+  return {
+    node,
+    /** `words` is what an answer with nothing in it says. */
+    update(words) {
+      const page = reader.held()
+      const why = reader.failed()
+        ? 'The machine did not answer.'
+        : page === null
+          ? 'Reading…'
+          : page.why === null
+            ? words
+            : whySaid(page.why)
+      textIn(said, why)
+      node.hidden = why === ''
+      retry.hidden = !(reader.failed() || (page?.why ?? null) !== null)
+    },
+  }
+}
+
+// ── what changed ────────────────────────────────────────────────────────────
+
+function changesPart(ctx, checks) {
+  const node = el('div', { class: 'tree-changes' })
+  const changes = listReader(ctx, 'changes', 'files', () => ctx.paint())
+  const reviews = listReader(ctx, 'reviews', 'reviews', () => ctx.paint())
+  const review = listReader(ctx, 'review', 'threads', () => ctx.paint())
+  const band = mergeBand(ctx, () => {
+    review.again()
+    reviews.again()
+  })
+  const out = el('a', { class: 'review-link' })
+  const aside = el('div', { class: 'aside-checks' })
+  const top = el('div', { class: 'stand-row' })
+  const stand = standPart()
+  const run = runPress(ctx, () => checks.again())
+  const list = el('ul', { class: 'checks-short' })
+  const all = el('a', { class: 'more', text: 'Every check and its log' })
+  into(aside, el('h3', { text: 'Checks' }), into(top, stand.node, run.node), list, all)
+  const head = el('p', { class: 'changes-said' })
+  const ask = el('a', { class: 'btn', text: 'Ask for a change' })
+  const none = noneLine(changes)
+  const files = filesPart(ctx, () => changes.more(changes.held()?.files.length ?? 0))
+  into(node, band.node, out, aside, into(el('div', { class: 'stand-row' }), head, ask), none.node)
+  into(node, files.node)
+
+  return {
+    node,
+    press: () => band.press(),
+    close() {
+      changes.close()
+      reviews.close()
+      review.close()
+    },
+    update(view) {
+      const { tree, place, host, row, now, page } = view
+      changes.open(tree)
+      changes.fresh(now)
+      reviews.open(tree)
+      reviews.fresh(now)
+      const held = changes.held()
+      const branch = held?.tree?.branch ?? ''
+      // The project's own branch is out for nothing: its reviews are their own screen.
+      const found = tree.of === '' ? null : reviewFor(reviews.held(), tree, branch)
+      if (found === null) review.close()
+      else {
+        review.open(tree, { number: String(found.number) })
+        review.fresh(now)
+      }
+      band.update({ tree, host, page: found === null ? null : review.held() })
+      out.hidden = found === null
+      if (found !== null) {
+        textIn(out, `${found.said} ${found.title}`)
+        out.setAttribute('href', pathOf(treePlace(place, tree, 'reviews', `${found.number}`)))
+      }
+      stand.update(page, now)
+      run.update({ tree, host, page })
+      all.setAttribute('href', pathOf(treePlace(place, tree, 'checks')))
+      keyed(
+        list,
+        page?.checks ?? [],
+        (one) => one.id,
+        () => into(el('li'), markOf('idle'), el('span'), el('span', { class: 'quiet' })),
+        (item, one) => {
+          markIn(item.children[0], checkGroup(one.state))
+          textIn(item.children[0].firstChild, '')
+          textIn(item.children[1], one.title)
+          const said = one.skip === '' ? checkSaid(one, now) : `Does not run here: ${one.skip}`
+          textIn(item.children[2], said)
+        },
+      )
+      aside.hidden = view.failed && page === null
+      const shared = held?.tree?.shared === true
+      none.update(
+        shared
+          ? 'It works in the project’s own checkout, beside other agents. What is not committed there is nobody’s alone, so only its commits are shown as its own.'
+          : '',
+      )
+      textIn(head, held === null || held.why !== null || shared ? '' : changesSaid(held))
+      head.hidden = head.textContent === ''
+      ask.hidden = row === null
+      ask.setAttribute('href', pathOf({ ...HOME, task: tree.of, machine: tree.on }))
+      files.update({
+        tree,
+        kind: 'diff',
+        asked: {},
+        files: held?.files ?? [],
+        next: held === null ? 0 : held.all - held.files.length,
+        key: held?.tree?.head ?? '',
+      })
+      return held
+    },
+  }
+}
+
+// ── the commits ─────────────────────────────────────────────────────────────
+
+function commitsPart(ctx) {
+  const node = el('div', { class: 'tree-commits' })
+  const commits = listReader(ctx, 'commits', 'commits', () => ctx.paint())
+  const one = listReader(ctx, 'commit', 'files', () => ctx.paint())
+  const all = el('div')
+  const none = noneLine(commits)
+  const list = el('ul', { class: 'cks' })
+  const more = button('Show older ones', { does: () => commits.more(commits.held()?.next ?? 0) })
+  into(all, none.node, list, more)
+  const open = el('div', { class: 'commit' })
+  const back = el('a', { class: 'btn', text: 'All its commits' })
+  const title = el('h3')
+  const meta = el('p', { class: 'quiet' })
+  const said = el('p')
+  const why = noneLine(one)
+  const files = filesPart(ctx, () => one.more(one.held()?.files.length ?? 0))
+  into(open, back, title, meta, said, why.node, files.node)
+  into(node, all, open)
+
+  return {
+    node,
+    close() {
+      commits.close()
+      one.close()
+    },
+    update({ tree, place, now }) {
+      commits.open(tree)
+      const page = commits.held()
+      const sha = /^[0-9a-f]{40}$/.test(place.at) ? place.at : ''
+      all.hidden = sha !== ''
+      open.hidden = sha === ''
+      if (sha === '') {
+        one.close()
+        commits.fresh(now)
+        const rows = page?.commits ?? []
+        none.update(rows.length === 0 ? 'There are none.' : '')
+        keyed(
+          list,
+          rows,
+          (row) => row.sha,
+          () => {
+            const item = el('li', { class: 'ck' })
+            const words = el('div')
+            into(words, into(el('b'), el('a')), el('span', { class: 'q2' }))
+            into(item, el('code', { class: 'sha' }), words)
+            return into(item, el('span', { class: 'k-add' }), el('span', { class: 'k-del' }))
+          },
+          (item, row) => {
+            const [short, words, add, del] = item.children
+            textIn(short, shortSha(row.sha))
+            const link = words.firstChild.firstChild
+            textIn(link, row.subject)
+            link.setAttribute('href', pathOf(treePlace(place, tree, 'commits', row.sha)))
+            textIn(words.lastChild, commitSaid(row, now))
+            textIn(add, linesSaid(row.added, '+'))
+            textIn(del, linesSaid(row.removed, '−'))
+          },
+        )
+        more.hidden = (page?.next ?? null) === null
+        more.disabled = commits.reading()
+        return page
+      }
+      one.open(tree, { sha })
+      const held = one.held()
+      const row = held?.commit ?? null
+      back.setAttribute('href', pathOf(treePlace(place, tree, 'commits')))
+      textIn(title, row?.subject ?? shortSha(sha))
+      textIn(meta, row === null ? '' : `${shortSha(sha)}, ${commitSaid(row, now)}`)
+      meta.hidden = row === null
+      textIn(said, row === null ? '' : changesSaid({ ...held, tree: null }))
+      said.hidden = row === null
+      why.update('')
+      files.update({
+        tree,
+        kind: 'diff',
+        asked: { sha },
+        files: held?.files ?? [],
+        next: held === null ? 0 : held.all - held.files.length,
+        key: sha,
+      })
+      return page
+    },
+  }
+}
+
+// ── the files ───────────────────────────────────────────────────────────────
+
+function folderPart(ctx) {
+  const node = el('div', { class: 'tree-files' })
+  const folder = listReader(ctx, 'folder', 'entries', () => ctx.paint())
+  const crumbs = el('p', { class: 'crumbs' })
+  const none = noneLine(folder)
+  const list = el('ul', { class: 'entries' })
+  const more = button('', { does: () => folder.more(folder.held()?.entries.length ?? 0) })
+  const text = textPart(ctx, () => text.update(), 'It is empty.')
+  const again = button('Read it again', { does: () => text.reader.again() })
+  into(node, crumbs, none.node, list, more, again, text.node)
+
+  const sizeSaid = (n) =>
+    n === null
+      ? ''
+      : n < 1_000
+        ? `${n} bytes`
+        : n < 1_000_000
+          ? `${Math.round(n / 1_000)} KB`
+          : `${(n / 1_000_000).toFixed(1)} MB`
+
+  return {
+    node,
+    close() {
+      folder.close()
+      text.reader.close()
+    },
+    update({ tree, place, now }) {
+      const { at } = place
+      const isFile = at !== '' && !at.endsWith('/')
+      const linkTo = (to) => pathOf(treePlace(place, tree, 'files', to))
+      keyed(
+        crumbs,
+        [{ name: tree.project, at: '' }, ...crumbsOf(at)],
+        (one) => one.at,
+        () => el('a'),
+        (link, one) => {
+          textIn(link, one.name)
+          link.setAttribute('href', linkTo(one.at))
+          if (one.at === at) link.setAttribute('aria-current', 'page')
+          else link.removeAttribute('aria-current')
+        },
+      )
+      text.node.hidden = !isFile
+      again.hidden = !isFile
+      list.hidden = isFile
+      if (isFile) {
+        folder.close()
+        none.node.hidden = true
+        more.hidden = true
+        text.reader.open({ tree, kind: 'file', asked: { path: at }, end: false })
+        text.update()
+        return null
+      }
+      text.reader.close()
+      folder.open(tree, { path: at.replace(/\/$/, '') })
+      folder.fresh(now)
+      const page = folder.held()
+      const rows = page?.entries ?? []
+      none.update(rows.length === 0 ? 'It is empty.' : '')
+      keyed(
+        list,
+        rows,
+        (one) => `${at}${one.name}`,
+        () => into(el('li'), el('span', { class: 'entry' }), el('span', { class: 'quiet' })),
+        (item, one) => {
+          const [name, said] = item.children
+          const opens = one.what === 'folder' || one.what === 'file'
+          if (opens && name.firstElementChild === null) name.replaceChildren(el('a'))
+          if (!opens && name.firstElementChild !== null) name.replaceChildren()
+          const shown = one.what === 'folder' ? `${one.name}/` : one.name
+          textIn(opens ? name.firstElementChild : name, shown)
+          if (opens) name.firstElementChild.setAttribute('href', linkTo(`${at}${shown}`))
+          const word = { link: 'a link, not followed', other: 'not a file' }[one.what]
+          textIn(said, word ?? sizeSaid(one.size))
+        },
+      )
+      const rest = (page?.all ?? 0) - rows.length
+      more.hidden = rest <= 0
+      more.disabled = folder.reading()
+      textIn(more.querySelector('.btn-words'), `Show ${rest} more`)
+      return null
+    },
+  }
+}
+
+/** The links to a tree's screens, where a project's own screen says them. */
+export function treeLinks() {
+  const node = el('p', { class: 'tree-links' })
+  const links = new Map(
+    TREE_VIEWS.map((key) => [key, el('a', { class: 'btn', text: TREE_WORDS[key] })]),
+  )
+  into(node, ...links.values())
+  return {
+    node,
+    update(place, tree) {
+      for (const [key, link] of links)
+        link.setAttribute('href', pathOf(treePlace(place, tree, key)))
+    },
+  }
+}
+
+/** A project's own checks on its screen: how they stand, each, and the press. */
+export function projectChecks(ctx) {
+  const part = partOf('Checks')
+  const checks = listReader(ctx, 'checks', 'checks', () => ctx.paint())
+  const top = el('div', { class: 'stand-row' })
+  const stand = standPart()
+  const run = runPress(ctx, () => checks.again())
+  into(top, stand.node, run.node)
+  part.head.after(top)
+  const all = el('a', { class: 'more', text: 'Every check, its log, and what can be done' })
+  into(part.node, all)
+  return {
+    node: part.node,
+    update(host, place, now) {
+      const tree = { project: host.project, of: '', on: host.machine }
+      if (!host.up) checks.close()
+      else {
+        checks.open(tree)
+        const held = checks.held()
+        const going = held !== null && (held.running !== null || held.waiting !== '')
+        checks.fresh(now, going ? RUNNING_MS : undefined)
+      }
+      const page = checks.held()
+      top.hidden = page === null
+      stand.update(page, now)
+      run.update({ tree, host, page })
+      textIn(part.count, (page?.checks.length ?? 0) === 0 ? '' : `${page.checks.length}`)
+      part.say(
+        !host.up
+          ? 'Not known.'
+          : checks.failed() && page === null
+            ? 'The machine did not answer.'
+            : page === null
+              ? 'Reading…'
+              : '',
+      )
+      keyed(
+        part.list,
+        page?.checks ?? [],
+        (one) => one.id,
+        () => {
+          const words = el('div')
+          into(words, el('b'), el('span', { class: 'q2' }))
+          return into(el('li', { class: 'ck' }), markOf('idle'), words)
+        },
+        (item, one) => {
+          const [mark, words] = item.children
+          markIn(mark, checkGroup(one.state))
+          textIn(mark.firstChild, '')
+          textIn(words.children[0], one.title)
+          textIn(
+            words.children[1],
+            one.skip === '' ? checkSaid(one, now) : `Does not run here: ${one.skip}`,
+          )
+          words.children[1].classList.toggle(
+            'is-bad',
+            one.required && checkGroup(one.state) === 'fail',
+          )
+        },
+      )
+      all.setAttribute('href', pathOf(treePlace(place, tree, 'checks')))
+    },
+  }
+}

@@ -17,6 +17,7 @@ import { type Talking, webAsking } from './web-asking.ts'
 import { steeringFor } from './web-beat.ts'
 import { decideActing } from './web-decide.ts'
 import { keptFiles } from './web-files.ts'
+import { type FinishDeps, finishActing } from './web-finish.ts'
 import { type Lifecycle, lifecycleActing, projectSeen } from './web-lifecycle.ts'
 import { queueActing } from './web-queue.ts'
 
@@ -49,6 +50,8 @@ export interface Halving {
   /** The agents and projects subjects, for the lifecycle verbs. */
   lifecycle: Lifecycle
   queue: () => { items: readonly Queued[]; events: readonly TadeEvent[] }
+  /** What finishing work needs: a tree's checks, the reviews, and the doors to both. */
+  finish: FinishDeps
   talking: () => boolean
   /** The devices as they are **now**, so a grant narrowed a second ago counts. */
   devices: () => readonly Device[]
@@ -166,6 +169,7 @@ function actingFor(deps: Halving): ServerOptions['acting'] {
     ...agentActing({ ...doors, menus: () => menusOf(deps.lifecycle) }),
     ...queueActing({ ...doors, work: deps.tade }),
     ...decideActing({ ...doors, work: deps.tade }),
+    ...finishActing(deps.finish),
   }
 }
 

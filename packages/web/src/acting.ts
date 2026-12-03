@@ -30,7 +30,11 @@ import type { Scope } from './surface.ts'
 //   window works out where that task's own files are, so there is no path on
 //   the wire to contain, no `..` to refuse and no symlink to resolve;
 // - no command, so nothing to run;
-// - no push, merge, review answer or check override;
+// - no push and no review answer. A check is **run** by the project's name, its
+//   own commands and none of a device's; a red one is **overruled** by a reason
+//   that is written down, and stays red; a review is **merged** by its number
+//   and only where the person's own merge setting allows it, which no route
+//   changes. All three are a person's: another machine's link is refused them;
 // - no setting, no credential, no extension, no MCP server, no device and no
 //   intake grant — the thing that grants authority is never reachable from
 //   inside the authority it granted. Running an agent as another account
@@ -306,6 +310,31 @@ export interface DecideCall extends ProjectTarget {
   said: string
 }
 
+/** Run the checks of a project's checkout, or of one task's own tree. */
+export interface CheckCall extends ProjectTarget {
+  /** The task, or the empty string for the project's checkout. */
+  task: string
+}
+
+/** What an override covers, in the words the record of one already has. */
+export const OVERRULES = ['next push', 'this task', 'this project'] as const
+export type Overrule = (typeof OVERRULES)[number]
+
+/** Let a push past a red check, for a reason. The check stays red. */
+export interface OverruleCall extends ProjectTarget {
+  task: string
+  scope: Overrule
+  /** How long it lasts; nought for the next push alone. */
+  hours: number
+  /** Why, verbatim. */
+  reason: string
+}
+
+/** Merge one review of a project's own repository. `was` says which commit was read. */
+export interface MergeCall extends ProjectTarget {
+  review: number
+}
+
 /**
  * Where one task's agent stands, as its lane says.
  *
@@ -410,6 +439,9 @@ export interface WebActing {
   queues(call: QueuesCall, from: From): Promise<Outcome>
   clock(call: ClockCall, from: From): Promise<Outcome>
   decide(call: DecideCall, from: From): Promise<Outcome>
+  check(call: CheckCall, from: From): Promise<Outcome>
+  overrule(call: OverruleCall, from: From): Promise<Outcome>
+  merge(call: MergeCall, from: From): Promise<Outcome>
 }
 
 /** That the thing moved on since the caller looked. Thrown by a verb. */
@@ -547,6 +579,8 @@ export const BOUNDS = {
   title: 200,
   /** Work put in a queue: a brief, as long as one handed over may be (`TAKE_WORDS_MOST`). */
   words: 8_000,
+  /** Why a red check was overruled: what is failing, and why it is not this work's. */
+  reason: 1_000,
 } as const
 
 /**

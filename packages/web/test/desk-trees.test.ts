@@ -1,0 +1,992 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { StillDocument, type StillElement, StillEvent } from '../scripts/still-dom.ts'
+import { BOUNDS } from '../src/acting.ts'
+import { everyRow } from '../src/assets/next/folds.js'
+import { HOME, onTree, pathOf, placeOf, treePlace } from '../src/assets/next/place.js'
+import { REVIEWS_MS, reviewRows } from '../src/assets/next/review-rows.js'
+import { PANE_VIEWS, screensOf } from '../src/assets/next/screens.js'
+import { logAt, logOf, REASON_MOST } from '../src/assets/next/tree-checks.js'
+import {
+  changesSaid,
+  checkGroup,
+  checkSaid,
+  commitSaid,
+  crumbsOf,
+  diffRows,
+  freshDiff,
+  LIST_MS,
+  linesSaid,
+  listReader,
+  opensFirst,
+  overruledSaid,
+  pieceReader,
+  readySaid,
+  reviewFor,
+  reviewGroup,
+  reviewSaid,
+  sameTree,
+  standSaid,
+  TREE_SAID,
+  tagSaid,
+  tookSaid,
+  treeOf,
+  treePath,
+  whySaid,
+} from '../src/assets/next/trees.js'
+import { applySnapshot, emptyStore } from '../src/assets/store.js'
+import { projector } from '../src/reading.ts'
+import { NOTHING, TREE_PAGES, TREE_WHYS } from '../src/trees.ts'
+import {
+  CHECKS,
+  HEAD,
+  LOG,
+  PROJECT,
+  REVIEWS,
+  TASK,
+  treeAsked,
+  treesInput,
+  treesWorld,
+} from './desk-trees-world.ts'
+import { NOW, reach } from './fixtures.ts'
+
+// One project's work on the Desk: what the page works out, then its nodes in
+// the stand-in document, over the world's own work. How they look is
+// `scripts/browser-desk-trees.ts`.
+
+const was = ['document', 'addEventListener'].map(
+  (name) => [name, Reflect.get(globalThis, name)] as const,
+)
+let doc: StillDocument
+beforeEach(() => {
+  doc = new StillDocument()
+  Object.defineProperty(globalThis, 'document', { value: doc, configurable: true, writable: true })
+  Reflect.set(globalThis, 'addEventListener', () => {})
+})
+afterEach(() => {
+  for (const [name, value] of was)
+    Object.defineProperty(globalThis, name, { value, configurable: true, writable: true })
+})
+
+const settled = async () => {
+  for (let n = 0; n < 80; n += 1) await Promise.resolve()
+}
+const click = (node: StillElement | null | undefined) =>
+  node?.dispatchEvent(new StillEvent('click'))
+const TREE = { project: PROJECT, of: TASK, on: '' }
+const OWN = { project: PROJECT, of: '', on: '' }
+
+function storeOf(merges = true) {
+  const store = emptyStore()
+  applySnapshot(store, projector(treesInput(merges, { reach: reach() }), NOW).snapshot())
+  return store
+}
+
+/** The screens over the world, asked as a page asks a machine. */
+function page(merges = true) {
+  const world = treesWorld()
+  const store = storeOf(merges)
+  const posts: { path: string; body: any }[] = []
+  let post: { status: number; body: unknown } = { status: 200, body: { did: true, said: 'done.' } }
+  let place = treePlace(HOME, TREE, 'changes')
+  let now = NOW
+  let down = false
+  const ctx: Record<string, unknown> = {
+    ask: async (method: string, path: string, body?: unknown) => {
+      if (method === 'POST') {
+        posts.push({ path, body })
+        return post
+      }
+      return down ? { status: 0, body: null } : treeAsked(world, path)
+    },
+    session: () => ({ device: 'dev_7f3a9c21' }),
+    store: () => store,
+    revOf: () => 7,
+    sentence: () => 'It said no',
+    paint: () => {},
+    back: () => {},
+    filter: () => {},
+    openFilter: () => {},
+    place: () => place,
+    now: () => now,
+  }
+  const screens = screensOf(ctx) as unknown as {
+    node: StillElement
+    update(view: unknown): void
+    press(): void
+    rest(): void
+    move(by: number): void
+  }
+  const draw = () => screens.update({ store, rows: everyRow(store), place, now, alone: false })
+  return {
+    world,
+    store,
+    posts,
+    screens,
+    ctx,
+    answers: (next: typeof post) => {
+      post = next
+    },
+    falls: (is: boolean) => {
+      down = is
+    },
+    later: (ms: number) => {
+      now += ms
+    },
+    /** Draw, let what was asked come back, and draw that. */
+    async at(next: typeof place = place) {
+      place = next
+      for (let n = 0; n < 4; n += 1) {
+        draw()
+        await settled()
+      }
+      draw()
+    },
+    one: (selector: string) =>
+      [...screens.node.querySelectorAll(selector)].find(
+        (each) => each.closest('[hidden]') === null,
+      ) ?? null,
+    all: (selector: string) =>
+      [...screens.node.querySelectorAll(selector)].filter(
+        (each) => each.closest('[hidden]') === null,
+      ),
+    press(words: string) {
+      const found = [...screens.node.querySelectorAll('button')].find(
+        (each) => each.closest('[hidden]') === null && each.textContent.startsWith(words),
+      )
+      if (found === undefined) throw new Error(`no press says ${words}`)
+      click(found)
+    },
+    words: () =>
+      [...screens.node.querySelectorAll('.tree-screen .col > *')]
+        .filter((each) => !each.hidden)
+        .map(shown)
+        .join(' '),
+  }
+}
+
+/** What is drawn in a node, with nothing that is hidden. */
+function shown(node: any): string {
+  if (node.childNodes === undefined) return node.textContent
+  if (node.hidden === true) return ''
+  return [...node.childNodes].map((one) => shown(one)).join(' ')
+}
+
+describe('what the page works out', () => {
+  it('has the machine’s own words for why there is nothing', () => {
+    expect(TREE_SAID).toEqual(TREE_WHYS)
+    expect(whySaid('that machine is not answering')).toBe('That machine is not answering.')
+    expect(whySaid('none')).toBe('It is not there.')
+    expect(REASON_MOST).toBe(BOUNDS.reason)
+  })
+
+  it('has every screen in the address, and reads it back', () => {
+    for (const view of ['changes', 'commits', 'checks', 'reviews', 'files']) {
+      expect(PANE_VIEWS).toContain(view)
+      for (const at of ['', 'src/a b.ts', 'tests abc-1.log', '412']) {
+        const place = treePlace(HOME, { project: 'app', of: 'app/fix', on: 'cellar' }, view, at)
+        expect(placeOf(pathOf(place).slice('/next'.length))).toEqual(place)
+        expect(onTree(place)).toBe(true)
+      }
+    }
+    // A tree with no project is no tree, and what was open in one is nowhere else.
+    expect(placeOf('?v=changes').view).toBe('projects')
+    expect(placeOf('?v=queue&j=app&w=app/fix&at=x')).toEqual({ ...HOME, view: 'queue' })
+    expect(treeOf(HOME)).toBeNull()
+    expect(treeOf(treePlace(HOME, TREE, 'files'))).toEqual(TREE)
+    expect(sameTree(TREE, { ...TREE })).toBe(true)
+    expect(sameTree(TREE, OWN)).toBe(false)
+    expect(sameTree(null, TREE)).toBe(false)
+  })
+
+  it('asks this machine or another, and a project’s reviews for the project', () => {
+    expect(treePath(TREE, 'diff', { path: 'a b.ts', sha: '' })).toBe(
+      `/api/tree/diff?project=${PROJECT}&task=${encodeURIComponent(TASK)}&path=a+b.ts`,
+    )
+    expect(treePath({ ...TREE, on: 'cel lar' }, 'reviews')).toBe(
+      `/api/there/tree/cel%20lar/reviews?project=${PROJECT}`,
+    )
+  })
+
+  it('reads a diff line by line, its numbers carried from one piece to the next', () => {
+    const at = freshDiff()
+    const first = diffRows(
+      'diff --git a/x b/x\nold mode 100644\nnew mode 100755\n--- a/x\n+++ b/x\n@@ -3,4 +3,4 @@ function a() {\n one\n-two\n+2\n',
+      at,
+    )
+    expect(first.map((one) => [one.kind, one.old, one.now, one.words])).toEqual([
+      ['note', null, null, 'Its mode was 100644.'],
+      ['note', null, null, 'Its mode is now 100755.'],
+      ['at', null, null, 'function a() {'],
+      ['same', 3, 3, 'one'],
+      ['del', 4, null, 'two'],
+      ['add', null, 4, '2'],
+    ])
+    const next = diffRows('---three\n+++three\n\n\\ No newline at end of file\n', at)
+    expect(next.map((one) => [one.kind, one.old, one.now, one.words])).toEqual([
+      // A line that began with two signs of its own is a line, not a heading.
+      ['del', 5, null, '--three'],
+      ['add', null, 5, '++three'],
+      ['same', 6, 6, ''],
+      ['note', null, null, 'No newline at end of file'],
+    ])
+  })
+
+  it('says no number after a line whose sign was taken out with a key', () => {
+    const rows = diffRows('@@ -1 +1,3 @@\n+a\n[taken out]\n+b\n@@ -9 +11 @@\n+c\n', freshDiff())
+    expect(rows.map((one) => one.now)).toEqual([null, 1, null, null, null, 11])
+  })
+
+  it('says what no line says: not text, and only renamed', () => {
+    const said = (words: string) => diffRows(words, freshDiff()).map((one) => one.words)
+    expect(said('Binary files a/x.png and b/x.png differ\n')[0]).toMatch(/not text/)
+    expect(said('similarity index 100%\nrename from a\nrename to b\n')).toEqual([
+      'Renamed, with nothing changed in it.',
+    ])
+  })
+
+  it('says what is known of a file, and nothing that is not', () => {
+    expect(linesSaid(null, '+')).toBe('')
+    expect(linesSaid(0, '+')).toBe('+0')
+    expect(tagSaid({ what: 'changed' })).toBe('')
+    expect(tagSaid({ what: 'new' })).toBe('new, not added')
+    expect(tagSaid({ what: 'odd' })).toBe('odd')
+    const tree = { base: 'main' }
+    expect(changesSaid({ tree, all: 1, added: 1, removed: 0 })).toBe(
+      '1 file changed since main, 1 line added, 0 removed',
+    )
+    expect(changesSaid({ tree: { base: '' }, all: 2, added: 3, removed: 1 })).toContain(
+      'not committed',
+    )
+    expect(changesSaid({ tree, all: 0, added: 0, removed: 0 })).toBe('Nothing changed')
+    expect(commitSaid({ at: '', task: '', files: null }, NOW)).toBe('Nobody says it is theirs')
+    expect([null, 12.2, 252].map(tookSaid)).toEqual(['', '12 s', '4 min 12 s'])
+  })
+
+  it('opens the first few files while they are short, and always one that is not too long', () => {
+    const file = (path: string, added: number | null) => ({ path, added, removed: 0 })
+    expect([...opensFirst([file('a', 10), file('b', 10), file('c', 9_000)])]).toEqual(['a', 'b'])
+    expect([...opensFirst([file('a', 9_000), file('b', 1)])]).toEqual([])
+    expect([...opensFirst([file('a', 500), file('b', 1)])]).toEqual(['a'])
+    expect(opensFirst(Array.from({ length: 20 }, (_, n) => file(`${n}`, 1))).size).toBe(6)
+    expect([...opensFirst([file('a', null)])]).toEqual(['a'])
+  })
+
+  it('never says green of what nobody ran', () => {
+    const page = { ...NOTHING.checks(null), checks: [...CHECKS] }
+    expect(standSaid({ ...page, state: 'fail' })).toEqual({
+      word: 'Red',
+      said: 'tests.',
+      group: 'fail',
+    })
+    const none = page.checks.map((one) => ({ ...one, state: 'not run' }))
+    expect(standSaid({ ...page, checks: none })).toEqual({
+      word: 'Not known',
+      said: 'Nobody has run them, so Tade does not know.',
+      group: 'idle',
+    })
+    expect(standSaid({ ...page, pending: 'pages has not run' }).said).toBe(
+      'Not all of them have an answer: pages has not run.',
+    )
+    expect(standSaid(NOTHING.checks(null)).word).toBe('Not known')
+    expect(standSaid(NOTHING.checks('gone'))).toMatchObject({
+      word: 'Not known',
+      said: 'It is gone.',
+    })
+    expect(standSaid({ ...page, state: 'pass' }).word).toBe('Green')
+    expect(standSaid({ ...page, state: 'pass', checks: CHECKS.slice(0, 1) }).said).toMatch(
+      /^The one/,
+    )
+    const running = { since: '', by: 'you', done: 1, total: 3 }
+    expect(standSaid({ ...page, state: 'pass', running })).toMatchObject({
+      word: 'Running now',
+      group: 'work',
+    })
+    const states = ['passed', 'running', 'failed', 'timed out', 'not run', 'cancelled', 'queued']
+    expect(states.map(checkGroup)).toEqual([
+      'review',
+      'work',
+      'fail',
+      'fail',
+      'idle',
+      'idle',
+      'idle',
+    ])
+    expect(checkSaid({ ...CHECKS[1] }, NOW)).toContain('the same files as now')
+    expect(checkSaid({ ...CHECKS[1], state: 'cancelled', carried: false }, NOW)).toMatch(
+      /^Cancelled, .*at 00000000|^Cancelled, .*at cccccccc/,
+    )
+  })
+
+  it('says who overruled it, how long, and that it is still red', () => {
+    const one = { by: 'you', reason: 'Flaky.', at: '', scope: 'next push', until: '' }
+    expect(overruledSaid(null, NOW)).toBe('')
+    expect(overruledSaid(one, NOW)).toBe(
+      'Overruled by you, for the next push: Flaky. It is still red.',
+    )
+    const until = new Date(NOW + 3_600_000).toISOString()
+    expect(overruledSaid({ ...one, until }, NOW)).toContain('until ')
+  })
+
+  it('says how a review stands, and finds the one a tree is out for', () => {
+    const [mine, theirs] = REVIEWS
+    expect(reviewSaid({ ...mine }, NOW)).toMatch(/^Open by mona, checks green, approved, /)
+    expect(reviewSaid({ ...theirs, conflicts: true, updated: '' }, NOW)).toBe(
+      'Open by sam, checks red, not approved yet, has conflicts',
+    )
+    const group = (over: object) => reviewGroup({ ...mine, ...over })
+    expect(group({})).toBe('review')
+    expect(group({ waitingOnYou: true })).toBe('need')
+    expect(group({ conflicts: true })).toBe('fail')
+    expect(group({ state: 'merged' })).toBe('done')
+    expect(group({ state: 'closed' })).toBe('off')
+    const list = { ...NOTHING.reviews(null), reviews: [...REVIEWS] }
+    expect(reviewFor(list, TREE, '')?.number).toBe(412)
+    expect(reviewFor(list, OWN, 'search-index')?.number).toBe(415)
+    expect(reviewFor(list, OWN, '')).toBeNull()
+    expect(reviewFor(list, OWN, 'other')).toBeNull()
+    expect(reviewFor(null, TREE, '')).toBeNull()
+    const over = { ...list, reviews: [{ ...REVIEWS[0], state: 'merged' }] }
+    expect(reviewFor(over, TREE, '')).toBeNull()
+  })
+
+  it('is ready to merge only where the machine, the forge and this device all say so', () => {
+    const ready = { review: REVIEWS[0], unmerged: '' }
+    const yes = { kind: 'yes' }
+    expect(readySaid(ready, yes).ready).toBe(true)
+    expect(readySaid({ ...ready, unmerged: 'Its checks are red.' }, yes)).toEqual({
+      ready: false,
+      said: 'Its checks are red.',
+    })
+    expect(readySaid(ready, { kind: 'no', why: 'merging is off' }).said).toBe('Merging is off.')
+    expect(readySaid(ready, { kind: 'no', why: '' }).ready).toBe(false)
+    expect(readySaid({ ...ready, review: { ...REVIEWS[0], state: 'merged' } }, yes).said).toBe(
+      'It is merged.',
+    )
+    expect(readySaid({ ...ready, review: null }, yes).ready).toBe(false)
+  })
+
+  it('opens each folder on a path, and one log by its check and its name', () => {
+    expect(crumbsOf('src/links/check.ts')).toEqual([
+      { name: 'src', at: 'src/' },
+      { name: 'links', at: 'src/links/' },
+      { name: 'check.ts', at: 'src/links/check.ts' },
+    ])
+    expect(crumbsOf('src/')).toEqual([{ name: 'src', at: 'src/' }])
+    expect(logOf('')).toBeNull()
+    expect(logOf(logAt({ id: 'tests', log: 'a-1.log' }))).toEqual({
+      check: 'tests',
+      log: 'a-1.log',
+    })
+    expect(logOf(logAt({ id: 'tests', log: '' }))).toEqual({ check: 'tests', log: '' })
+  })
+})
+
+describe('the readers', () => {
+  it('join a list’s pages, and lose none where one cannot be read', async () => {
+    const all = page()
+    const list = listReader(all.ctx as never, 'commits', 'commits', () => {})
+    list.open(TREE)
+    list.open(TREE)
+    expect(list.reading()).toBe(true)
+    await settled()
+    expect(list.held()?.commits).toHaveLength(TREE_PAGES.commits)
+    all.world.why = { commits: 'slow' }
+    list.more(list.held()?.next)
+    await settled()
+    expect(list.failed()).toBe(true)
+    expect(list.held()?.commits).toHaveLength(TREE_PAGES.commits)
+    all.world.why = {}
+    list.more(list.held()?.next)
+    await settled()
+    expect(list.failed()).toBe(false)
+    expect(list.held()?.commits).toHaveLength(TREE_PAGES.commits + 4)
+    // Read on past its first page, it stays as it is.
+    list.fresh(NOW + LIST_MS * 2)
+    expect(list.reading()).toBe(false)
+    list.close()
+    list.again()
+    list.more(0)
+    expect(list.held()).toBeNull()
+  })
+
+  it('never draw what was asked before something else was opened', async () => {
+    const all = page()
+    const list = listReader(all.ctx as never, 'commits', 'commits', () => {})
+    list.open(TREE)
+    list.open(OWN)
+    await settled()
+    expect(list.held()?.tree.task).toBe('')
+    const text = pieceReader(all.ctx as never, () => {})
+    text.open({ tree: TREE, kind: 'file', asked: { path: 'README.md' }, end: false })
+    text.open({ tree: TREE, kind: 'file', asked: { path: 'package.json' }, end: false })
+    await settled()
+    expect(
+      text
+        .held()
+        .pieces.map((one: { words: string }) => one.words)
+        .join(''),
+    ).toContain('atlas')
+    text.close()
+    text.more()
+    text.earlier()
+    text.follow()
+    text.retry()
+    text.again()
+    expect(text.held().pieces).toEqual([])
+  })
+
+  it('start one again that changed while it was read, and never join two writings', async () => {
+    const all = page()
+    const text = pieceReader(all.ctx as never, () => {})
+    text.open({ tree: TREE, kind: 'diff', asked: { path: 'pnpm-lock.yaml' }, end: false })
+    await settled()
+    expect(text.held().next).toBeGreaterThan(0)
+    all.world.diffs['pnpm-lock.yaml'] = '@@ -1 +1 @@\n+short\n'
+    text.more()
+    await settled()
+    expect(text.held()).toMatchObject({ moved: true, next: null })
+    expect(text.held().pieces).toHaveLength(1)
+  })
+
+  it('read a log back from its end, with nothing twice and nothing left out', async () => {
+    const all = page()
+    const text = pieceReader(all.ctx as never, () => {})
+    const asked = { check: 'tests', log: 'abc123-0011aabb.log' }
+    text.open({ tree: TREE, kind: 'log', asked, end: true })
+    await settled()
+    expect(text.held().pieces[0].words.endsWith('8811 passed\n')).toBe(true)
+    for (let n = 0; n < 10 && text.held().before !== null; n += 1) {
+      text.earlier()
+      await settled()
+    }
+    const whole = text.held().pieces.map((one: { words: string }) => one.words)
+    expect(whole.length).toBeGreaterThan(1)
+    expect(whole.join('')).toBe(LOG)
+  })
+
+  it('follow one that is being written, and say so where the machine did not answer', async () => {
+    const all = page()
+    all.world.going = 'g-1.log'
+    const text = pieceReader(all.ctx as never, () => {})
+    text.open({ tree: TREE, kind: 'log', asked: { check: 'tests', log: 'g-1.log' }, end: true })
+    await settled()
+    expect(text.held()).toMatchObject({ going: true, pieces: [] })
+    all.world.logs['g-1.log'] = 'one\n'
+    text.follow()
+    await settled()
+    all.world.logs['g-1.log'] = 'one\ntwo\n'
+    text.follow()
+    await settled()
+    expect(text.held().pieces.map((one: { words: string }) => one.words)).toEqual([
+      'one\n',
+      'two\n',
+    ])
+    all.falls(true)
+    text.follow()
+    await settled()
+    expect(text.held().failed).toBe(true)
+    all.falls(false)
+    all.world.going = null
+    text.retry()
+    await settled()
+  })
+})
+
+describe('the changes screen', () => {
+  it('draws its files, the first few open and the rest when they are pressed', async () => {
+    const all = page()
+    await all.at()
+    expect(all.one('.mh h2')?.textContent).toBe('refund-emails')
+    expect(all.one('.mh .sub')?.textContent).toBe(`${PROJECT}, refund-emails`)
+    expect(all.one('.changes-said')?.textContent).toBe(
+      '5 files changed since main, 3009 lines added, 2 removed',
+    )
+    const folds = () => all.all('.file-fold')
+    expect(folds()).toHaveLength(4)
+    expect(folds().map((one) => one.getAttribute('aria-expanded'))).toEqual([
+      'true',
+      'true',
+      'false',
+      'false',
+    ])
+    expect(all.all('.dl.is-add').length).toBe(9)
+    expect(all.one('.dl.is-del code')?.textContent).toContain('await fetch(link.href)')
+    // What it is comes with its sign, not by its colour alone.
+    expect(all.one('.dl.is-add .dl-s')?.textContent).toBe('+')
+    const asked = all.world.asked.filter((one) => one === 'diff').length
+    expect(asked).toBe(2)
+    click(folds()[2])
+    await all.at()
+    expect(all.world.asked.filter((one) => one === 'diff')).toHaveLength(3)
+    const before = all.all('.dl.is-add').length
+    all.press('Show more of it')
+    await all.at()
+    expect(all.all('.dl.is-add').length).toBeGreaterThan(before)
+    click(folds()[2])
+    await all.at()
+    expect(all.all('.dl.is-add').length).toBe(9)
+    all.press('Show 1 more files')
+    await all.at()
+    expect(folds()).toHaveLength(5)
+    click(folds()[3])
+    click(folds()[4])
+    await all.at()
+    expect(all.words()).toContain('Nothing in it changed that git shows as lines.')
+    expect(all.words()).toContain('was docs/index.ts')
+    expect(all.words()).toContain('It is not there.')
+  })
+
+  it('says a file changed since it was opened, and reads it again when that is pressed', async () => {
+    const all = page()
+    await all.at()
+    all.world.files[0] = { ...all.world.files[0]!, added: 6 }
+    all.world.diffs['src/links/check.ts'] = '@@ -1 +1 @@\n+another writing\n'
+    all.later(LIST_MS + 1)
+    await all.at()
+    expect(all.words()).toContain('It changed since you opened it.')
+    expect(all.words()).not.toContain('another writing')
+    all.press('Read it again')
+    await all.at()
+    expect(all.words()).toContain('another writing')
+    expect(all.words()).not.toContain('It changed since you opened it.')
+  })
+
+  it('has its review’s one state and one press, which asks twice', async () => {
+    const all = page()
+    await all.at()
+    expect(all.one('.band.merge')?.textContent).toContain('Ready to merge')
+    all.screens.press()
+    await settled()
+    expect(all.posts).toEqual([])
+    expect(all.one('.band.merge')?.textContent).toContain('Merge #412? Press again')
+    all.screens.press()
+    await settled()
+    expect(all.posts).toHaveLength(1)
+    const { path, body } = all.posts[0]!
+    expect(path).toBe('/api/act/merge')
+    expect(body).toMatchObject({ project: PROJECT, review: 412, confirm: true })
+    expect(body.was).toMatch(/^m/)
+  })
+
+  it('never offers a merge where the setting, the review or the device says no', async () => {
+    const off = page(false)
+    await off.at()
+    expect(off.one('.band.merge')?.textContent).toContain('Not ready to merge')
+    expect(off.one('.band.merge')?.textContent).toContain('only you change it, in Settings')
+    expect(off.one('.band.merge button')).toBeNull()
+    off.screens.press()
+    expect(off.posts).toEqual([])
+    const red = page()
+    red.world.review = { unmerged: 'Its checks are red.' }
+    await red.at()
+    expect(red.one('.band.merge')?.textContent).toContain('Its checks are red.')
+    expect(red.one('.band.merge button')).toBeNull()
+  })
+
+  it('asks a merge again where the review moved while it was asked', async () => {
+    const all = page()
+    await all.at()
+    all.screens.press()
+    all.world.review = { rev: 'm2.oa' }
+    all.later(LIST_MS + 1)
+    await all.at()
+    expect(all.one('.band.merge')?.textContent).not.toContain('Press again')
+    all.screens.press()
+    expect(all.posts).toEqual([])
+  })
+
+  it('keeps a press’s own key while nobody knows what came of it', async () => {
+    const all = page()
+    await all.at()
+    all.answers({ status: 0, body: null })
+    all.screens.press()
+    all.screens.press()
+    await all.at()
+    all.screens.press()
+    all.screens.press()
+    await all.at()
+    expect(all.posts).toHaveLength(2)
+    expect(all.posts[0]!.body.key).toBe(all.posts[1]!.body.key)
+  })
+
+  it('says a shared checkout’s work is nobody’s alone', async () => {
+    const all = page()
+    all.world.shared = true
+    await all.at()
+    expect(all.words()).toContain('nobody’s alone')
+    expect(all.all('.file-fold')).toEqual([])
+  })
+
+  it('says why there is nothing, and asks again', async () => {
+    const all = page()
+    all.world.why = { changes: 'slow' }
+    await all.at()
+    expect(all.words()).toContain('It took too long to read.')
+    all.world.why = {}
+    all.press('Try again')
+    await all.at()
+    expect(all.all('.file-fold')).toHaveLength(4)
+    const down = page()
+    down.falls(true)
+    await down.at()
+    expect(down.words()).toContain('The machine did not answer.')
+  })
+
+  it('draws nothing of one tree in another', async () => {
+    const all = page()
+    await all.at()
+    await all.at(treePlace(HOME, OWN, 'changes'))
+    expect(all.one('.mh h2')?.textContent).toBe(PROJECT)
+    expect(all.one('.band.merge')).toBeNull()
+    expect(all.one('.changes-said')?.textContent).toContain('not committed')
+    all.screens.rest()
+    all.screens.rest()
+    await all.at({ ...HOME, view: 'queue' })
+    all.screens.press()
+  })
+})
+
+describe('the commits screen', () => {
+  it('lists them in pages, and opens one with its files', async () => {
+    const all = page()
+    await all.at(treePlace(HOME, TREE, 'commits'))
+    expect(all.all('.tree-commits .ck')).toHaveLength(TREE_PAGES.commits)
+    expect(all.words()).toContain('Nobody says it is theirs')
+    all.press('Show older ones')
+    await all.at()
+    expect(all.all('.tree-commits .ck')).toHaveLength(TREE_PAGES.commits + 4)
+    const href = all.one('.tree-commits .ck a')?.getAttribute('href') ?? ''
+    await all.at(placeOf(href.slice('/next'.length)))
+    expect(all.one('.commit h3')?.textContent).toMatch(/^A redirect is an answer/)
+    expect(all.all('.file-fold')).toHaveLength(2)
+    expect(all.all('.dl.is-add')).toHaveLength(9)
+    await all.at(treePlace(HOME, TREE, 'commits', 'f'.repeat(40)))
+    expect(all.words()).toContain('It is not there.')
+  })
+})
+
+describe('the checks screen', () => {
+  const at = (place = treePlace(HOME, TREE, 'checks')) => place
+
+  it('draws each with its answer, what failed, its command and its log', async () => {
+    const all = page()
+    await all.at(at())
+    expect(all.one('.stand b')?.textContent).toBe('Red')
+    const rows = all.all('.check')
+    expect(rows).toHaveLength(4)
+    expect(rows[0]?.textContent).toContain('Failing: test/links/check.test.ts, and 2 more')
+    expect(rows[0]?.textContent).toContain('took 4 min 12 s')
+    expect(rows[3]?.textContent).toContain('Does not run here: it needs Windows')
+    expect(all.words()).toContain('Read from .githooks/pre-commit')
+    const links = all.all('.check > a').map((one) => one.getAttribute('href'))
+    expect(links).toHaveLength(1)
+  })
+
+  it('runs them about the tree as it was drawn, and says what came of it', async () => {
+    const all = page()
+    await all.at(at())
+    all.press('Run the checks')
+    await all.at()
+    expect(all.posts).toHaveLength(1)
+    expect(all.posts[0]?.path).toBe('/api/act/check')
+    expect(all.posts[0]?.body).toMatchObject({ project: PROJECT, task: TASK })
+    expect(all.posts[0]?.body.was).toMatch(/^k/)
+    expect(all.one('.run-checks .came')?.textContent).toContain('done.')
+    all.world.over = { waiting: 'waiting for the machine: another suite runs' }
+    all.later(LIST_MS + 1)
+    await all.at()
+    expect(all.words()).toContain('Waiting for the machine: another suite runs.')
+    const press = all.all('button').find((one) => one.textContent === 'Run the checks')
+    expect(press?.disabled).toBe(true)
+    all.world.over = { running: { since: '', by: 'you', done: 1, total: 3 }, trouble: 'no room' }
+    all.later(LIST_MS + 1)
+    await all.at()
+    expect(all.one('.stand b')?.textContent).toBe('Running now')
+    expect(all.words()).toContain('It did not run: no room')
+    expect(all.words()).toContain('They are running')
+    all.screens.press()
+  })
+
+  it('overrules a red one with a reason, after asking twice', async () => {
+    const all = page()
+    await all.at(at())
+    all.press('Overrule the red')
+    await all.at()
+    expect(all.words()).toContain('It stays red')
+    const yes = () => all.all('button').find((one) => one.textContent.startsWith('Overrule it'))
+    expect(yes()?.disabled).toBe(true)
+    const input = all.one('.overrule textarea')!
+    input.value = 'x'.repeat(REASON_MOST + 1)
+    input.dispatchEvent(new StillEvent('input'))
+    expect(all.words()).toContain('1 characters too long to send. Nothing is cut.')
+    input.value = ' The link farm is down everywhere '
+    input.dispatchEvent(new StillEvent('input'))
+    click(yes())
+    expect(all.posts).toEqual([])
+    click(yes())
+    await all.at()
+    expect(all.posts[0]?.path).toBe('/api/act/overrule')
+    expect(all.posts[0]?.body).toMatchObject({
+      project: PROJECT,
+      task: TASK,
+      scope: 'next push',
+      hours: 0,
+      reason: 'The link farm is down everywhere',
+    })
+    expect(all.one('.overrule .came')?.textContent).toContain('done.')
+    // It is still red, and says who overruled it.
+    all.world.over = {
+      overruled: { by: 'you', reason: 'down', at: '', scope: 'next push', until: '' },
+    }
+    all.later(LIST_MS + 1)
+    await all.at()
+    expect(all.one('.stand b')?.textContent).toBe('Red')
+    expect(all.words()).toContain('Overruled by you, for the next push: down. It is still red.')
+  })
+
+  it('overrules a checkout only for some hours, and nothing that is not red', async () => {
+    const all = page()
+    await all.at(treePlace(HOME, OWN, 'checks'))
+    all.press('Overrule the red')
+    all.press('For 4 hours')
+    const input = all.one('.overrule textarea')!
+    input.value = 'why'
+    input.dispatchEvent(new StillEvent('input'))
+    all.answers({ status: 409, body: { refused: 'moved', said: 'moved' } })
+    all.press('Overrule it')
+    all.press('Overrule it')
+    await all.at()
+    expect(all.posts[0]?.body).toMatchObject({ scope: 'this project', hours: 4, task: '' })
+    // Refused, and what was written is still there.
+    expect(input.value).toBe('why')
+    all.press('Leave it')
+    all.world.state = 'unknown'
+    all.later(LIST_MS + 1)
+    await all.at()
+    expect(all.one('.overrule')).toBeNull()
+  })
+
+  it('reads a whole log, from its end back to its start', async () => {
+    const all = page()
+    await all.at(at())
+    const href = all.one('.check > a')?.getAttribute('href') ?? ''
+    await all.at(placeOf(href.slice('/next'.length)))
+    expect(all.one('.log h3')?.textContent).toBe('tests')
+    expect(all.one('.text-body')?.textContent).toContain('8811 passed')
+    for (
+      let n = 0;
+      n < 10 && all.all('button').some((one) => one.textContent === 'Show what came before');
+      n += 1
+    ) {
+      all.press('Show what came before')
+      await all.at()
+    }
+    expect(all.one('.text-body')?.textContent).toBe(LOG)
+    await all.at(at())
+    expect(all.one('.log')).toBeNull()
+  })
+
+  it('says only an end was kept, and that it ran again since', async () => {
+    const all = page()
+    await all.at(treePlace(HOME, TREE, 'checks', 'tests old-1.log'))
+    expect(all.words()).toContain('Only its end was kept.')
+    expect(all.words()).toContain('An earlier run of it.')
+    expect(all.one('.log')?.textContent).toContain('It ran again: read the new log')
+    await all.at(treePlace(HOME, TREE, 'checks', 'nobody'))
+    expect(all.one('.log h3')?.textContent).toBe('nobody')
+  })
+
+  it('follows a log while its check runs', async () => {
+    const all = page()
+    all.world.going = 'g-1.log'
+    all.world.logs['g-1.log'] = 'one\n'
+    all.world.checks[0] = { ...all.world.checks[0]!, state: 'running', log: 'g-1.log' }
+    await all.at(treePlace(HOME, TREE, 'checks', 'tests g-1.log'))
+    expect(all.one('.text-body')?.textContent).toBe('one\n')
+    all.world.logs['g-1.log'] = 'one\ntwo\n'
+    all.later(5_000)
+    await all.at()
+    expect(all.one('.text-body')?.textContent).toBe('one\ntwo\n')
+  })
+
+  it('has no press for another machine, and says nothing it does not know', async () => {
+    const all = page()
+    await all.at(treePlace(HOME, { ...TREE, on: 'cellar' }, 'checks'))
+    expect(all.all('button').map((one) => one.textContent)).not.toContain('Run the checks')
+    expect(all.one('.overrule')).toBeNull()
+  })
+})
+
+describe('the reviews screen', () => {
+  it('lists them, and opens one with its conversations in pages', async () => {
+    const all = page()
+    await all.at(treePlace(HOME, OWN, 'reviews'))
+    expect(all.all('.tree-reviews .ck')).toHaveLength(2)
+    expect(all.words()).toContain('It waits for you.')
+    await all.at(treePlace(HOME, OWN, 'reviews', '412'))
+    expect(all.one('.review h3')?.textContent).toBe(
+      '#412 A redirect is an answer, not a broken link',
+    )
+    expect(all.one('.review-out')?.getAttribute('href')).toContain('github.com')
+    expect(all.all('.thread')).toHaveLength(TREE_PAGES.threads)
+    expect(all.words()).toContain('3 of 23 not resolved')
+    expect(all.words()).toContain('review-robot (a robot)')
+    expect(all.words()).toContain('About all of it')
+    expect(all.words()).toContain('ci / tests')
+    expect(all.all('.dl.is-add')).toHaveLength(9)
+    all.press('Show 3 more')
+    await all.at()
+    expect(all.all('.thread')).toHaveLength(TREE_PAGES.threads + 3)
+    all.screens.press()
+    all.screens.press()
+    await settled()
+    expect(all.posts[0]?.body).toMatchObject({ review: 412 })
+    await all.at(treePlace(HOME, OWN, 'reviews', '415'))
+    expect(all.one('.band.merge')?.textContent).toContain('Its checks are red.')
+  })
+
+  it('never draws somebody’s words as markup', async () => {
+    const all = page()
+    all.world.review = {
+      threads: [
+        {
+          id: 'x',
+          path: '',
+          line: null,
+          resolved: false,
+          outdated: false,
+          comments: [
+            {
+              by: '<b>',
+              bot: false,
+              at: '',
+              body: '<img src=x onerror=alert(1)> [x](javascript:a)',
+            },
+          ],
+        },
+      ],
+    }
+    await all.at(treePlace(HOME, OWN, 'reviews', '412'))
+    const thread = all.one('.thread')
+    expect(thread?.querySelector('img')).toBeNull()
+    expect(thread?.querySelector('a')?.getAttribute('href') ?? '').not.toContain('javascript')
+    expect(thread?.textContent).toContain('<img src=x')
+  })
+
+  it('says none are open, what the forge said, and what nobody knows', async () => {
+    const all = page()
+    all.world.reviews = []
+    await all.at(treePlace(HOME, OWN, 'reviews'))
+    expect(all.words()).toContain('No pull request is open.')
+    await all.at(treePlace(HOME, OWN, 'reviews', '9'))
+    expect(all.words()).toContain('There is no such pull request.')
+    const other = page()
+    other.world.why = { reviews: 'gh is not signed in' }
+    await other.at(treePlace(HOME, OWN, 'reviews'))
+    expect(other.words()).toContain('Gh is not signed in.')
+    other.world.review = { verdicts: [], checks: [], threads: [], all: 0, files: [] }
+    await other.at(treePlace(HOME, OWN, 'reviews', '412'))
+    expect(other.words()).toContain('None have run on it, so Tade does not know.')
+    expect(other.words()).toContain('Nobody has said yes or no yet.')
+    const down = page()
+    down.falls(true)
+    await down.at(treePlace(HOME, OWN, 'reviews'))
+    expect(down.words()).toContain('The machine did not answer.')
+    await down.at(treePlace(HOME, OWN, 'reviews', '412'))
+    down.falls(false)
+    down.press('Try again')
+    await down.at()
+    expect(down.all('.thread').length).toBeGreaterThan(0)
+  })
+})
+
+describe('the files screen', () => {
+  it('opens folders and files, each with the way back up', async () => {
+    const all = page()
+    await all.at(treePlace(HOME, OWN, 'files'))
+    const names = () => all.all('.entry').map((one) => one.textContent)
+    expect(names()).toEqual(['README.md', 'package.json', 'src/', 'empty'])
+    all.press('Show 1 more')
+    await all.at()
+    expect(all.words()).toContain('a link, not followed')
+    await all.at(treePlace(HOME, OWN, 'files', 'src/'))
+    expect(names()).toEqual(['links/', 'index.ts'])
+    await all.at(treePlace(HOME, OWN, 'files', 'src/links/check.ts'))
+    expect(all.all('.crumbs a').map((one) => one.textContent)).toEqual([
+      PROJECT,
+      'src',
+      'links',
+      'check.ts',
+    ])
+    const first = all.one('.text-body')?.textContent.length ?? 0
+    all.press('Show more of it')
+    await all.at()
+    expect(all.one('.text-body')?.textContent.length).toBeGreaterThan(first)
+    all.press('Read it again')
+    await all.at()
+    expect(all.one('.text-body')?.textContent.length).toBe(first)
+    await all.at(treePlace(HOME, OWN, 'files', 'empty'))
+    expect(all.words()).toContain('It is empty.')
+    await all.at(treePlace(HOME, OWN, 'files', 'nowhere/'))
+    expect(all.words()).toContain('It is not there.')
+    all.screens.move(1)
+  })
+})
+
+describe('a project’s own screen', () => {
+  it('has every check, the press that runs them, and the way to each screen', async () => {
+    const all = page()
+    await all.at({ ...HOME, view: 'project', project: PROJECT })
+    expect(all.words).toBeDefined()
+    const links = all.all('.tree-links a').map((one) => one.textContent)
+    expect(links).toEqual(['Changes', 'Commits', 'Checks', 'Reviews', 'Files'])
+    const part = all.all('.sec').find((one) => one.textContent.startsWith('Checks'))
+    expect(part?.querySelectorAll('.ck')).toHaveLength(4)
+    expect(part?.textContent).toContain('Red')
+    all.press('Run the checks')
+    await settled()
+    expect(all.posts[0]?.body).toMatchObject({ project: PROJECT, task: '' })
+  })
+
+  it('says it is not known where nothing could be read', async () => {
+    const all = page()
+    all.falls(true)
+    await all.at({ ...HOME, view: 'project', project: PROJECT })
+    const part = all.all('.sec').find((one) => one.textContent.startsWith('Checks'))
+    expect(part?.textContent).toContain('The machine did not answer.')
+  })
+})
+
+describe('reviews in the list', () => {
+  it('are those that wait for the person and are no task’s', async () => {
+    const all = page()
+    const rows = reviewRows(all.ctx)
+    rows.due(NOW)
+    rows.due(NOW)
+    await settled()
+    const listed = rows.rows(everyRow(all.store))
+    expect(listed).toHaveLength(1)
+    expect(listed[0]).toMatchObject({
+      kind: 'review',
+      group: 'review',
+      project: PROJECT,
+      name: `#415 ${REVIEWS[1]?.title}`,
+      what: 'Review it: Open by sam, checks red, not approved yet',
+    })
+    expect(pathOf({ ...HOME, ...listed[0]?.tree })).toBe(`/next?v=reviews&j=${PROJECT}&at=415`)
+    // One that is a task's here is that task's row.
+    all.world.reviews[1] = { ...all.world.reviews[1]!, task: TASK }
+    rows.due(NOW + REVIEWS_MS)
+    await settled()
+    expect(rows.rows(everyRow(all.store))).toEqual([])
+    const asked = all.world.asked.length
+    all.falls(true)
+    rows.due(NOW + REVIEWS_MS * 2)
+    await settled()
+    expect(all.world.asked).toHaveLength(asked)
+  })
+})
+
+it('has the one commit every check speaks for', () => {
+  expect(HEAD).toMatch(/^[0-9a-f]{40}$/)
+})

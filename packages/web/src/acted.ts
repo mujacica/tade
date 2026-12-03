@@ -133,6 +133,9 @@ export async function carryOut(route: Route, body: unknown, ctx: Acted): Promise
     return nothing(ctx, refuse('malformed'), asked.verb)
   }
 
+  // A person's alone: the link is another machine, whatever it says was pressed there.
+  if (verb.person === true && ctx.owner === true) return no(ctx, asked, refuse('out_of_scope'))
+
   const allowed = admit(asked, ctx)
   if (!allowed.ok) return no(ctx, asked, allowed.refusal)
 

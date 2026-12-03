@@ -8,6 +8,7 @@ import { agentPath } from '../routes.js'
 import { press } from './acts.js'
 import { button, sureButton } from './make.js'
 import { dialogOf } from './over.js'
+import { HOME, pathOf, treePlace } from './place.js'
 
 /** `on`: `done(said)` once something was done. */
 export function agentMenuOf(ctx, on) {
@@ -101,11 +102,21 @@ export function agentMenuOf(ctx, on) {
             does: () => void copied(row.task?.branch ?? ''),
           })
         }
-        return el('a', {
-          class: `btn ${kind}`,
-          text: act.does === 'changes' ? `${item.label} in the full view` : 'Open its whole screen',
-          attrs: { href: agentPath(row.id, row.machine) },
-        })
+        return act.does === 'changes'
+          ? el('a', {
+              class: `btn ${kind}`,
+              text: item.label,
+              attrs: {
+                href: pathOf(
+                  treePlace(HOME, { project: row.project, of: row.id, on: row.machine }, 'changes'),
+                ),
+              },
+            })
+          : el('a', {
+              class: `btn ${kind}`,
+              text: 'Open its whole screen',
+              attrs: { href: agentPath(row.id, row.machine) },
+            })
       default:
         return button(item.label, { kind })
     }
