@@ -255,6 +255,8 @@ interface Run {
   bare?: { seen: boolean; tried: boolean; unsigned: boolean } | null
   /** Tade asked for the turn to stop, so the end of it is not a failure. */
   aborting?: boolean
+  /** Something was said to it, headless, whose turn has not ended. */
+  owed?: boolean
   /**
    * A `/compact` Tade sent, until its `result`: why it failed, once it says,
    * and whether it has begun — the `result` of a turn that ended just before
@@ -1089,6 +1091,14 @@ export class ClaudeAdapter implements WorkerAdapter {
         return
       }
       case 'result': {
+        // Told of a background command of the process before it, it ends a turn
+        // in which it asked its model nothing. Taken for the end of what was
+        // said meanwhile, that answered a person with "finished without saying
+        // anything" and let go of the turn lease while their answer ran.
+        if (toldOnly(event)) {
+          run.turn = run.owed ? 'running' : 'idle'
+          return
+        }
         // Taken before anything is said: whoever hears this turn end may ask
         // for a compaction there and then, and that one is settled by its own
         // `result`, never by the turn's it was asked at the end of. Settled by
@@ -1131,6 +1141,7 @@ export class ClaudeAdapter implements WorkerAdapter {
             : {}),
         })
         run.turn = 'idle'
+        run.owed = false
         this.say(run, { type: 'idle' })
         return
       }
@@ -1808,6 +1819,7 @@ export class ClaudeAdapter implements WorkerAdapter {
     }
     const wrote = entry.child?.stdin?.write(`${JSON.stringify(said)}\n`)
     if (wrote === undefined) throw new WorkerNotFoundError(entry.handle.run)
+    entry.owed = true
   }
 
   /**
@@ -2178,6 +2190,12 @@ export function describeToolCall(tool: string, input: unknown): string {
     default:
       return `${tool} ${JSON.stringify(fields).slice(0, 200)}`
   }
+}
+
+/** A turn's end that is only a task notification read, its model asked nothing (2.1.326 to 2.1.335). */
+function toldOnly(event: Record<string, unknown>): boolean {
+  const origin = event.origin as { kind?: unknown } | null | undefined
+  return origin?.kind === 'task-notification' && event.num_turns === 0
 }
 
 /** A name from what was asked: its first line, politeness taken off, eight words at most. */

@@ -182,7 +182,8 @@ export type Settled =
   | {
       from: string
       took: number
-      merged: null | { trunk: string; other: string }
+      /** Two that forked made one: `left` is how many of the other's turns were too long to copy in. */
+      merged: null | { trunk: string; other: string; left: number }
       /** The entries taken in that another machine said, where it is known which, once each. */
       said: { at: string; on: string }[]
     }
@@ -1010,7 +1011,11 @@ export class SharedConversation {
     return {
       from: copy.name,
       took: appendix.length,
-      merged: { trunk: merged.fork.trunk, other: merged.fork.other },
+      merged: {
+        trunk: merged.fork.trunk,
+        other: merged.fork.other,
+        left: merged.fork.left,
+      },
       said,
     }
   }

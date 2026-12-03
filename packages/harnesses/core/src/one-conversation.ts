@@ -170,6 +170,8 @@ export class OneConversation {
   private readonly said = new Set<string>()
   /** Since when the hub could not be reached, as this machine last said it. */
   private apartSince: number | null = null
+  /** The hub could not be reached since the two were last known to hold the same. */
+  private unmet = false
   /** An exchange or a settle in flight, so the beat never runs two. */
   private busy: Promise<unknown> | null = null
   /** Another machine's turn held the lease when the hub was last asked. */
@@ -241,6 +243,7 @@ export class OneConversation {
     // only ever adopts: it cannot tell whether what it was given is all there is.
     const settled = await this.opts.shared.settle(this.holding === 'hub' && this.whole)
     this.saySettled(settled)
+    if (this.holding === 'hub' && this.whole) this.unmet = false
     if (this.stale) {
       await this.opts.reload()
       this.stale = false
@@ -570,15 +573,23 @@ export class OneConversation {
       this.stale = true
       this.came.set(one.from, (this.came.get(one.from) ?? 0) + one.took)
       if ('merged' in one && one.merged) {
-        this.opts.say(
-          `While ${one.merged.trunk} and ${one.merged.other} could not reach each other, this conversation went on on both: what happened on ${one.merged.other} is now in it, after a marker, word for word.`,
-        )
+        const { trunk, other, left } = one.merged
+        // Only what this machine saw: a link never down is never called down.
+        const how = this.unmet
+          ? `While ${trunk} and ${other} could not reach each other, this conversation went on on both`
+          : `This conversation went on on both ${trunk} and ${other} before each had all the other said`
+        const in_ =
+          left === 0
+            ? 'is now in it, after a marker, word for word'
+            : `follows a marker, word for word, but for the last ${left === 1 ? 'turn' : `${left} turns`}, too long to copy in`
+        this.opts.say(`${how}: what happened on ${other} ${in_}.`)
       }
     }
     if (took) this.opts.took?.(settled)
   }
 
   private apart(hub: HubLink, starting?: 'starting', unanswered?: string): void {
+    if (!starting) this.unmet = true
     const since = hub.downSince ?? this.opts.now()
     if (this.apartSince !== null) return
     this.apartSince = since

@@ -293,7 +293,7 @@ describe("Claude Code's record, for one conversation on every machine", () => {
       const order = [
         'heron',
         'wren',
-        '[Tade] While mac and vps could not reach each other',
+        'this conversation went on on both mac and vps before each had all the other said',
         'kestrel',
         'which words?',
       ]
