@@ -43,6 +43,9 @@ export const MCP_WAITS = {
  */
 export const NO_CLAUDE_AI_CONNECTORS = { ENABLE_CLAUDEAI_MCP_SERVERS: 'false' } as const
 
+/** Each command starts where the run does, whatever the one before moved to: Claude Code's own setting. */
+export const STAYS_PUT = { CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: '1' } as const
+
 /** The option that stops Claude Code pinning the system prompt, where it has one. */
 export const SNAPSHOT_OPTION = '--system-prompt-snapshot'
 
@@ -140,6 +143,10 @@ export function headlessArgs(launch: HeadlessLaunch): string[] {
  *
  * **And none of claude.ai's connectors** (`NO_CLAUDE_AI_CONNECTORS`), set last
  * for the same reason as tool search.
+ *
+ * **A command's `cd` is its own** (`STAYS_PUT`): carried to the next call, it
+ * told the model where it now was 108 times on 3 December, and again at every
+ * start, since a start is always in `spec.cwd`. Whoever set it keeps theirs.
  */
 export function headlessEnv(account: NodeJS.ProcessEnv, spec: WorkerSpec): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...account }
@@ -150,7 +157,13 @@ export function headlessEnv(account: NodeJS.ProcessEnv, spec: WorkerSpec): NodeJ
   env[WORKER_ENV.task] = spec.task
   Object.assign(env, MCP_WAITS)
   if (spec.extras?.tools) env[WORKER_ENV.tools] = spec.extras.tools
-  return { ...env, ...spec.env, ENABLE_TOOL_SEARCH: 'false', ...NO_CLAUDE_AI_CONNECTORS }
+  return {
+    ...STAYS_PUT,
+    ...env,
+    ...spec.env,
+    ENABLE_TOOL_SEARCH: 'false',
+    ...NO_CLAUDE_AI_CONNECTORS,
+  }
 }
 
 /** One tool server as a session's `system/init` line says it stands. */

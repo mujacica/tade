@@ -99,6 +99,13 @@ describe('the environment', () => {
     expect(env.ENABLE_CLAUDEAI_MCP_SERVERS).toBe('false')
   })
 
+  it('starts each command where the run does, unless somebody said otherwise', () => {
+    const name = 'CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR'
+    expect(headlessEnv({}, spec)[name]).toBe('1')
+    expect(headlessEnv({ [name]: '0' }, spec)[name]).toBe('0')
+    expect(headlessEnv({}, { ...spec, env: { [name]: '0' } })[name]).toBe('0')
+  })
+
   it('says which run and task it is', () => {
     const env = headlessEnv({}, spec)
     expect(env.TADE_RUN_ID).toBe(spec.run)
