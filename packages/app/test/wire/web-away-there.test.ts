@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -86,6 +86,8 @@ async function made(over: Partial<PanelFacts> = {}) {
     now: () => NOW,
     listening: () => [],
     read: async () => [],
+    unread: () => false,
+    endStreams: () => {},
     letGo: (device) => letGo.push(device),
     news: () => {},
     reread: async () => {},
@@ -142,6 +144,22 @@ describe('this machine’s away view, for another machine’s tab', () => {
     const look = await half({}, 'mac')
     expect(look.code).toBeNull()
     expect(look.codes.map((one) => one.device)).toEqual([code.device])
+  })
+
+  it('mints nothing and takes nobody for unpaired while the list cannot be read, and says why', async () => {
+    const { home, half, letGo } = await made()
+    await mkdir(join(home, 'web-devices.jsonl'))
+    const code = await half({ press: 'code' }, 'mac')
+    expect(code.code).toBeNull()
+    expect(code.problem).toContain('could not be read')
+    // Who is paired here is still drawn.
+    expect(code.devices.map((one) => one.id)).toEqual([HERE.id])
+    const other = await half({ press: 'revoke', device: 'ffffffffffffffff' }, 'mac')
+    expect(other).toMatchObject({ cannot: null })
+    expect(other.problem).toContain('could not be read')
+    const all = await half({ press: 'revoke all' }, 'mac')
+    expect(all.problem).toContain('could not be read')
+    expect(letGo).toEqual([])
   })
 
   it('takes the code before back when it writes another, as the panel and `tade web pair` do', async () => {

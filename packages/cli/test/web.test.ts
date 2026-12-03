@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { PUSH_IS_WHILE_OPEN } from '@tade/core'
@@ -233,6 +233,37 @@ describe('tade web', () => {
     expect(said.stdout).toContain('iPhone disconnected')
     expect((await tade('web', 'devices')).stdout).toBe('no device is paired')
   })
+
+  it('says the list could not be read, and never that nobody is paired', async () => {
+    await tade('web', 'on')
+    mkdirSync(join(home, 'web-devices.jsonl'))
+    const asked = [
+      ['devices'],
+      ['devices', '--json'],
+      ['revoke', '00112233445566aa'],
+      ['revoke', '--all'],
+      ['pair'],
+    ]
+    for (const args of asked) {
+      const got = await tade('web', ...args)
+      expect(got.code, args.join(' ')).not.toBe(0)
+      expect(got.stderr, args.join(' ')).toContain('the paired-device list could not be read')
+      expect(got.stdout, args.join(' ')).toBe('')
+    }
+    const status = await tade('web', 'status')
+    expect(status.stdout).toContain('cannot say which devices are paired')
+    expect(status.stdout).not.toContain('no device is paired')
+    const json = JSON.parse((await tade('web', 'status', '--json')).stdout)
+    expect(json).toMatchObject({ devices: null, codes: null })
+    expect(json.unread).toContain('could not be read')
+    // Off still turns it off, and says nobody was disconnected.
+    const off = await tade('web', 'off')
+    expect(off.code).not.toBe(0)
+    expect(off.stdout).toContain('off')
+    expect(off.stdout).not.toContain('no device was paired')
+    expect(off.stderr).toContain('no device was disconnected')
+    expect(config()).toContain('enabled: false')
+  }, 60_000)
 
   it('refuses a device it has never heard of, rather than writing a line about it', async () => {
     const said = await tade('web', 'revoke', 'ffffffffffffffff')

@@ -23,6 +23,7 @@ import {
   codeFor,
   connectWhere,
   type Device,
+  DevicesUnread,
   devicesPath,
   mintConnectTicket,
   mintOwner,
@@ -124,8 +125,13 @@ export function registerWeb(program: Command, io: Io, setExit: (code: number) =>
         [{ key: 'surfaces.web.enabled', value: false }],
         io.err,
       )
-      const gone = await revokeAll(tadeHome(), new Date())
+      const gone = await listed(io, setExit, () => revokeAll(tadeHome(), new Date()))
       io.out('off')
+      if (gone === null) {
+        io.err('so no device was disconnected: run this again once it can be read')
+        io.out(await takesEffect())
+        return
+      }
       io.out(
         gone.length === 0
           ? 'no device was paired'
@@ -187,7 +193,8 @@ export function registerWeb(program: Command, io: Io, setExit: (code: number) =>
     )
     .option('--json', 'machine-readable output')
     .action(async (opts: { json?: boolean }) => {
-      const read = await readDevices(tadeHome())
+      const read = await listed(io, setExit, () => readDevices(tadeHome()))
+      if (read === null) return
       const live = read.devices.filter((one) => one.revoked === null)
       if (opts.json) {
         io.out(JSON.stringify(live.map(asJson), null, 2))
@@ -231,7 +238,11 @@ export function registerWeb(program: Command, io: Io, setExit: (code: number) =>
     .action(async (device: string | undefined, opts: { all?: boolean }) => {
       const home = tadeHome()
       if (opts.all === true) {
-        const gone = await revokeAll(home, new Date())
+        const gone = await listed(io, setExit, () => revokeAll(home, new Date()))
+        if (gone === null) {
+          io.err('so no device was disconnected: run this again once it can be read')
+          return
+        }
         io.out(gone.length === 0 ? 'no device was paired' : `${gone.length} device(s) disconnected`)
         await sayIfOlder(io)
         return
@@ -241,7 +252,8 @@ export function registerWeb(program: Command, io: Io, setExit: (code: number) =>
         setExit(Exit.invalidInput)
         return
       }
-      const read = await readDevices(home)
+      const read = await listed(io, setExit, () => readDevices(home))
+      if (read === null) return
       const found = read.devices.find((one) => one.id === device && one.revoked === null)
       const code = read.pending.find((one) => one.id === device)
       if (found === undefined && code !== undefined) {
@@ -353,9 +365,11 @@ export interface Looked {
   read: boolean
   /** Where a phone would go. Empty where nothing could reach it. */
   urls: readonly string[]
-  devices: ReturnType<typeof asJson>[]
+  devices: ReturnType<typeof asJson>[] | null
+  /** Why the device list could not be read, when it could not: then nothing in it is known. */
+  unread: string | null
   /** Codes `tade web pair` wrote that nobody has used, and are still good. */
-  codes: { device: string; host: string; until: string }[]
+  codes: { device: string; host: string; until: string }[] | null
   /** Lines of the device list that could not be read. */
   skipped: number
 }
@@ -379,7 +393,13 @@ async function look(): Promise<Looked> {
         keepsView: false,
         pushing: false,
       }
-  const read = await readDevices(home)
+  // Not known is null, all the way to `--json`: never an empty list.
+  let unread: string | null = null
+  const read = await readDevices(home).catch((err: unknown) => {
+    if (!(err instanceof DevicesUnread)) throw err
+    unread = err.message
+    return null
+  })
   const trusted = surface.trustedHosts.map((host) => `https://${host}/`)
   const windowOpen = (await heldBy(home)) !== null
   return {
@@ -399,15 +419,17 @@ async function look(): Promise<Looked> {
     urls: surface.enabled
       ? [...trusted, ...(surface.bind === 'loopback' ? [`http://localhost:${surface.port}/`] : [])]
       : [],
-    devices: read.devices.filter((one) => one.revoked === null).map(asJson),
-    codes: read.pending
-      .filter((code) => code.until > Date.now())
-      .map((code) => ({
-        device: code.id,
-        host: code.host,
-        until: new Date(code.until).toISOString(),
-      })),
-    skipped: read.skipped,
+    unread,
+    devices: read?.devices.filter((one) => one.revoked === null).map(asJson) ?? null,
+    codes:
+      read?.pending
+        .filter((code) => code.until > Date.now())
+        .map((code) => ({
+          device: code.id,
+          host: code.host,
+          until: new Date(code.until).toISOString(),
+        })) ?? null,
+    skipped: read?.skipped ?? 0,
   }
 }
 
@@ -491,11 +513,13 @@ function lines(said: Looked): string[] {
     if (said.keptBy !== null) out.push(alwaysOpenHere(said.keptBy))
   }
   out.push(
-    said.devices.length === 0
-      ? 'no device is paired'
-      : `${said.devices.length} device(s) paired — \`tade web devices\``,
+    said.devices === null
+      ? `${said.unread}, so this cannot say which devices are paired`
+      : said.devices.length === 0
+        ? 'no device is paired'
+        : `${said.devices.length} device(s) paired — \`tade web devices\``,
   )
-  if (said.codes.length > 0)
+  if (said.codes !== null && said.codes.length > 0)
     out.push(`${said.codes.length} code(s) from \`tade web pair\` not used yet`)
   if (said.skipped > 0) out.push(`${said.skipped} line(s) of the device list could not be read`)
   return out
@@ -521,6 +545,22 @@ function asJson(device: Device) {
             used: new Date(device.passkey.proved).toISOString(),
             synced: device.passkey.synced,
           },
+  }
+}
+
+/** What reads the device list, or null with why said where it could not be read. */
+async function listed<T>(
+  io: Io,
+  setExit: (code: number) => void,
+  read: () => Promise<T>,
+): Promise<T | null> {
+  try {
+    return await read()
+  } catch (err) {
+    if (!(err instanceof DevicesUnread)) throw err
+    io.err(err.message)
+    setExit(Exit.error)
+    return null
   }
 }
 
@@ -565,13 +605,16 @@ async function pairCode(
     return false
   }
   const host = new URL(base).host
-  const written = await writeCode(
-    tadeHome(),
-    // Every paired device is the person's own: a code says where it goes
-    // and what to call it, never what it may have.
-    { host, label: pairing.label },
-    Date.now(),
+  const written = await listed(io, setExit, () =>
+    writeCode(
+      tadeHome(),
+      // Every paired device is the person's own: a code says where it goes
+      // and what to call it, never what it may have.
+      { host, label: pairing.label },
+      Date.now(),
+    ),
   )
+  if (written === null) return false
   const url = `${base}#t=${written.secret}`
   const until = new Date(written.until).toISOString()
   if (pairing.json) {

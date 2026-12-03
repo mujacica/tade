@@ -788,7 +788,9 @@ reading less: **the boundary is the scrubbing**, which holds for every device wh
   deadline, one in flight per lane, at most `MOST_PER_DEVICE` lanes per device. No watch, no read —
   `test/wire/web-lanes.test.ts` counts them — and a crafted name for no task watches nothing.
 - **The device list is read at every request**, so a revoked device is gone at the next ask, not at
-  the next beat.
+  the next beat. **A list that cannot be read is not an empty one** (`DevicesUnread`; only a missing
+  file is nobody paired): the door answers `unread`, never `no_session`, streams end with nothing
+  said (`endQuietly`), and what the window acts on is `trusted` or `mustKnow` (`wire/web.ts`).
 - **What leaves is cleaned at the boundary** (`cleanScreen`): every machine path by `withoutPaths`'
   rule, every key Tade knows of by value (`knownKeys`: the config's, their variables, and every
   variable of the window's environment named like a credential — the environment agents inherit),

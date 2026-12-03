@@ -162,6 +162,11 @@ export const TROUBLES = {
     steps: ['Try again', 'Still broken? Run `tade logs` at the machine'],
   },
 }
+TROUBLES.unread = {
+  ...TROUBLES.starting,
+  title: 'Devices unreadable',
+  why: 'Its list cannot be read.',
+}
 
 /**
  * A feature the Tade answering is older than: the page knows the route, and a

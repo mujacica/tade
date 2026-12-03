@@ -410,6 +410,25 @@ describe('revoking', () => {
   })
 })
 
+describe('ending quietly', () => {
+  it('ends every stream of every kind with nothing said, and keeps what a page carries on from', () => {
+    const live = streams()
+    const one = open(live)
+    const work = fake()
+    const shell = fake()
+    live.work.open({ device: 'aaaa0000bbbb1111', until: NOW + 1_000, sink: work, now: NOW })
+    live.shells.open({ device: 'aaaa0000bbbb1111', until: NOW + 1_000, sink: shell, now: NOW })
+    live.push('aaaa0000bbbb1111', delta(5), NOW)
+    const before = [one.sink, work, shell].map((sink) => sink.wrote.length)
+    live.endQuietly()
+    for (const sink of [one.sink, work, shell]) expect(sink.ended).toBe(true)
+    expect([one.sink, work, shell].map((sink) => sink.wrote.length)).toEqual(before)
+    expect(live.listening()).toEqual([])
+    const back = open(live, { cursor: { epoch: EPOCH, rev: 4 }, rev: 5 })
+    expect(events(back.sink)).toEqual(['delta'])
+  })
+})
+
 describe('closing', () => {
   it('tells every stream why, and ends them', () => {
     const live = streams()

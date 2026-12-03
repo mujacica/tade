@@ -14,6 +14,7 @@ import {
   chatRows,
   connectWhere,
   type Device,
+  DevicesUnread,
   drawingDoor,
   factsOf,
   type Host,
@@ -263,7 +264,7 @@ export class Away implements Subject {
       },
       {
         tasks: () => this.collections().tasks,
-        devices: () => this.devices,
+        devices: () => this.trusted(),
         tell: (told) => void this.log(told),
         presentAt: () => this.presences.presentAt(),
       },
@@ -367,7 +368,7 @@ export class Away implements Subject {
           events: this.wire.live?.queueFacts().events ?? [],
         }),
         talking: () => this.talking(),
-        devices: () => this.devices,
+        devices: () => this.mustKnow(),
         conversation: () => this.conversation(),
         talk: this.deps.talk,
         now: () => this.wire.now(),
@@ -581,7 +582,7 @@ export class Away implements Subject {
     this.held = null
     this.beatAt = now
     for (const device of this.streams.projected()) {
-      const held = this.devices.find((one) => one.id === device)
+      const held = this.trusted().find((one) => one.id === device)
       if (held === undefined) continue
       const delta = this.projectorFor(reachOf(held)).beat(this.inputFor(reachOf(held)), now)
       // Marked as caught up, so a request arriving between beats answers from
@@ -606,7 +607,9 @@ export class Away implements Subject {
     // this thread; `web-sessions.ts` has the whole argument.
     void letGoOfRevoked(this.sessions())
     // And the notifications: nothing awaited — somebody else's latency.
-    this.push.beat()
+    // Not while who is paired is not known: none is sent, and none is let go as
+    // a signed-out device's.
+    if (this.unread === null) this.push.beat()
     // And the public listener's certificate and version, on clocks of their own.
     this.health.beat()
     this.publicAgain(now)
@@ -724,7 +727,7 @@ export class Away implements Subject {
    */
   async reread(): Promise<void> {
     const read = await this.readList()
-    if (read.skipped > 0) {
+    if (read !== null && read.skipped > 0) {
       this.problem = `${read.skipped} line(s) of the paired-device list could not be read`
     }
     this.wire.draw()
@@ -738,16 +741,46 @@ export class Away implements Subject {
    * The list, read and kept, unless a read that started later is already kept.
    * A beat reads it without being waited for, so its read can end after one
    * that started later, and would put back a device disconnected in between.
+   * Null where the list could not be read: `unread`, and never an empty list.
    */
-  private async readList(): Promise<Awaited<ReturnType<typeof readDevices>>> {
+  private async readList(): Promise<Awaited<ReturnType<typeof readDevices>> | null> {
     this.listAsked += 1
     const mine = this.listAsked
-    const read = await readDevices(this.wire.opts.home)
-    if (mine > this.listKept) {
-      this.listKept = mine
-      this.devices = read.devices
+    try {
+      const read = await readDevices(this.wire.opts.home)
+      if (mine > this.listKept) {
+        this.listKept = mine
+        this.devices = read.devices
+        this.unread = null
+      }
+      return read
+    } catch (err) {
+      if (!(err instanceof DevicesUnread)) throw err
+      if (mine > this.listKept) {
+        this.listKept = mine
+        if (this.unread === null) this.deps.news(err.message)
+        this.unread = err
+      }
+      return null
     }
-    return read
+  }
+
+  /**
+   * Why the list could not be read, or null where the last read of it could.
+   * Meanwhile `devices` is what the panel draws and nobody's authority: what
+   * may be sent, armed or asked reads `trusted` or `mustKnow`.
+   */
+  private unread: DevicesUnread | null = null
+
+  /** The devices somebody may act on: none while the list cannot be read. */
+  private trusted(): readonly Device[] {
+    return this.unread === null ? this.devices : []
+  }
+
+  /** The same for a request, which is told why instead. */
+  private mustKnow(): readonly Device[] {
+    if (this.unread !== null) throw this.unread
+    return this.devices
   }
 
   /** The devices whose new name could not be written down, said once each. */
@@ -930,7 +963,9 @@ export class Away implements Subject {
       home: this.wire.opts.home,
       now: () => this.wire.now(),
       listening: () => this.streams.listening(),
-      read: async () => (await this.readList()).devices,
+      read: async () => (await this.readList())?.devices ?? null,
+      unread: () => this.unread !== null,
+      endStreams: () => this.streams.endQuietly(),
       letGo: (device, why) => {
         this.forget(device)
         void this.log({ type: 'web_revoked', detail: { device, why } })
@@ -991,7 +1026,7 @@ export class Away implements Subject {
       devices: this.devices,
       live: new Set(this.streams.listening()),
       streams: this.streams.count,
-      problem: this.problem,
+      problem: this.unread?.message ?? this.problem,
       now,
     }
   }
@@ -1410,7 +1445,7 @@ export class Away implements Subject {
 
   /** One device as the list has it **now**, or undefined for one that is gone. */
   private paired(device: string): Device | undefined {
-    return this.devices.find((one) => one.id === device && one.revoked === null)
+    return this.trusted().find((one) => one.id === device && one.revoked === null)
   }
 
   private config(): Config {

@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { appendDevice, readDevices } from './devices.ts'
-import { type Refusal, refuse } from './errors.ts'
+import { appendDevice, DevicesUnread, type PendingCode, readDevices } from './devices.ts'
+import { type Refusal, refuse, refuseUnread } from './errors.ts'
 import { type Asking, PAIR_TRIES, pairKeyOf, type Window } from './guard.ts'
 import { claimWritten } from './pending.ts'
 import { inTime, labelOf, readBody } from './request.ts'
@@ -88,11 +88,24 @@ export async function carryPairing(
   if (!couldBeTicket(asked.ticket)) return ctx.answer(refuse('malformed'))
   const label = typeof asked.label === 'string' ? asked.label : ''
 
+  // **Before the claim, which burns**: while the list cannot be read nobody is
+  // let in by either kind of code, and the code is still good when it can.
+  let pending: readonly PendingCode[]
+  try {
+    pending = (await readDevices(ctx.home)).pending
+  } catch (error) {
+    if (!(error instanceof DevicesUnread)) throw error
+    tell({ type: 'web_denied', detail: { why: 'unread', from: asking.from } })
+    return ctx.answer(refuseUnread())
+  }
+
   const claim = ctx.tickets.claim(asked.ticket, now())
   // A value this window never minted may be a code the terminal wrote
   // (`pending.ts`): the person who ran `tade web pair` has already said yes,
   // so it goes its own way, and is burned on its claim just the same.
-  if (!claim.ok && claim.why === 'unknown') return carryWritten(res, asked.ticket, label, ctx)
+  if (!claim.ok && claim.why === 'unknown') {
+    return carryWritten(res, asked.ticket, label, pending, ctx)
+  }
   if (!claim.ok) {
     tell({ type: 'web_denied', detail: { why: claim.why, from: asking.from } })
     // The same answer to the phone whichever it was. Which it was is in the
@@ -151,16 +164,11 @@ async function carryWritten(
   res: ServerResponse,
   presented: string,
   label: string,
+  pending: readonly PendingCode[],
   ctx: Pairing,
 ): Promise<void> {
   const { asking, now, tell } = ctx
-  const claim = claimWritten(
-    presented,
-    (await readDevices(ctx.home)).pending,
-    ctx.tickets,
-    asking.host ?? '',
-    now(),
-  )
+  const claim = claimWritten(presented, pending, ctx.tickets, asking.host ?? '', now())
   const burn = claim.ok ? claim.code : claim.burn
   if (burn !== null) {
     try {

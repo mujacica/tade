@@ -9,7 +9,8 @@ import {
   type WebActing,
 } from './acting.ts'
 import { admit, type Standing } from './acts.ts'
-import { type Refusal, refuse } from './errors.ts'
+import { DevicesUnread } from './devices.ts'
+import { type Refusal, refuse, refuseUnread } from './errors.ts'
 import { proven } from './guard.ts'
 import type { Claimed, Receipts } from './receipts.ts'
 import type { Route } from './routes.ts'
@@ -220,6 +221,7 @@ export async function carryOut(route: Route, body: unknown, ctx: Acted): Promise
     if (error instanceof NotThere) return no(ctx, asked, refuse('no_such'))
     if (error instanceof NotWhole) return no(ctx, asked, refuse('not_whole'))
     if (error instanceof OutOfScope) return no(ctx, asked, refuse('out_of_scope'))
+    if (error instanceof DevicesUnread) return no(ctx, asked, refuseUnread())
     // **The harness cannot do it, or there is nothing there to do it to.** A
     // `404` with the sentence a path nobody built gets: the page is not
     // supposed to reach this at all, because every row says what may be asked

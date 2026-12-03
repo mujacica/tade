@@ -4,7 +4,8 @@ import type { Did } from './acted.ts'
 import { NotThere, OutOfScope, TooMuch } from './acting.ts'
 import type { Standing } from './acts.ts'
 import { FILE_BYTES, type WebAsking } from './asking.ts'
-import { type Refusal, refuse } from './errors.ts'
+import { DevicesUnread } from './devices.ts'
+import { type Refusal, refuse, refuseUnread } from './errors.ts'
 import { readBody } from './request.ts'
 import { trusted } from './surface.ts'
 
@@ -91,6 +92,7 @@ export async function carryFile(req: IncomingMessage, ctx: Handing): Promise<Han
   } catch (error) {
     if (error instanceof TooMuch) return no(ctx, refuse('too_big'))
     if (error instanceof OutOfScope) return no(ctx, refuse('out_of_scope'))
+    if (error instanceof DevicesUnread) return no(ctx, refuseUnread())
     if (error instanceof NotThere) return no(ctx, refuse('no_such'))
     return {
       ...no(ctx, refuse('broke', { request: ctx.request })),

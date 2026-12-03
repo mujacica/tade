@@ -11,7 +11,14 @@ import { assetsDir, readAssets } from './assets.ts'
 import { connectTicketHolds } from './connect-tickets.ts'
 import { ConnectStates, carryConnect, connectHere } from './connected.ts'
 import { copiesHeldOf } from './copies.ts'
-import { appendDevice, type Device, listing, readDevices } from './devices.ts'
+import {
+  appendDevice,
+  type Device,
+  DevicesUnread,
+  LIST_UNREAD,
+  listing,
+  readDevices,
+} from './devices.ts'
 import {
   type DocumentsKind,
   documentsWanted,
@@ -21,7 +28,7 @@ import {
 } from './documents.ts'
 import { DocumentsThere } from './documents-there.ts'
 import { chatHere } from './earlier.ts'
-import { bodyOf, type Refusal, refuse } from './errors.ts'
+import { bodyOf, type Refusal, refuse, refuseUnread } from './errors.ts'
 import { filesFor } from './files.ts'
 import { findHere, placeHere } from './finding.ts'
 import {
@@ -33,6 +40,7 @@ import {
   PAIR_WINDOW_MS,
   REFUSAL_WINDOW_MS,
   REFUSALS_BEFORE_SAYING,
+  type Verdict,
   Window,
 } from './guard.ts'
 import { carryFile, pictureHere } from './handed.ts'
@@ -182,6 +190,7 @@ export function webServer(opts: ServerOptions): WebServer {
   let publicTrouble: string | null = null
   let stopping = false
   let lastSkipped = 0
+  let lastUnread = false
 
   // Two windows, two different questions. The pairing one is per address and
   // is a rate limit; the refusal one is per address and decides when a stream
@@ -259,10 +268,22 @@ export function webServer(opts: ServerOptions): WebServer {
     // where no session was offered** (`mayBeSession`): the file only grows,
     // and a request with no cookie — or junk in one — is anybody's, as often
     // as they like; every such request is `no_session` whatever the file says.
-    const devices =
-      found.route.public === true || found.route.connects === 'back' || !mayBeSession(asking.cookie)
-        ? NO_DEVICES
-        : await readDevices(opts.home)
+    const needed = !(
+      found.route.public === true ||
+      found.route.connects === 'back' ||
+      !mayBeSession(asking.cookie)
+    )
+    let devices = NO_DEVICES
+    let unread = false
+    if (needed) {
+      try {
+        devices = await readDevices(opts.home)
+      } catch (error) {
+        if (!(error instanceof DevicesUnread)) throw error
+        unread = true
+      }
+      saidUnread(unread)
+    }
     saidSkipped(devices.skipped)
     const guarding: Guarding = {
       surface: opts.surface,
@@ -289,7 +310,14 @@ export function webServer(opts: ServerOptions): WebServer {
         (await connectTicketHolds(opts.home, asking.token, now())),
     }
 
-    const verdict = allowed(asking, found.route, guarding)
+    // **A list that could not be read lets nothing through**, and says which it
+    // is: `no_session` would be a claim about a file nobody read. What the guard
+    // refused for any other reason it still refuses for that one.
+    const guarded = allowed(asking, found.route, guarding)
+    const verdict: Verdict =
+      unread && (guarded.ok || guarded.refusal.error === 'no_session')
+        ? { ok: false, refusal: refuseUnread(), why: LIST_UNREAD }
+        : guarded
     if (!verdict.ok) {
       said(asking, found.route, verdict.why)
       // **A verb or a message refused at the door is written down too.** Everything else
@@ -1084,6 +1112,13 @@ export function webServer(opts: ServerOptions): WebServer {
         found: skipped,
       },
     })
+  }
+
+  /** That the device list could not be read: said once, and again only after a read that could. */
+  function saidUnread(unread: boolean): void {
+    if (unread === lastUnread) return
+    lastUnread = unread
+    if (unread) warn(LIST_UNREAD, 'the paired-device list')
   }
 
   /** A refusal, said once a peer is past the threshold rather than per request. */

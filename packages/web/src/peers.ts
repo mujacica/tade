@@ -406,6 +406,16 @@ export class Streams {
     this.rings.delete(device)
   }
 
+  /**
+   * Every stream ends with nothing said, so each page opens its own again: what
+   * is done while nobody can say whose session holds (`DevicesUnread`). Rings
+   * stay, so a page still paired carries on from where it got to.
+   */
+  endQuietly(): void {
+    for (const one of this.beside) one.endQuietly()
+    for (const peer of [...this.peers]) this.end(peer, null)
+  }
+
   /** The socket drained: this peer is keeping up again. */
   drained(peer: Peer, now: number): void {
     if (peer instanceof Held) peer.drained(now)

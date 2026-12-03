@@ -155,6 +155,10 @@ export class WorkStreams {
     for (const peer of [...this.peers]) if (peer.device === device) this.end(peer, frame)
   }
 
+  endQuietly(): void {
+    for (const peer of [...this.peers]) this.end(peer, null)
+  }
+
   closeAll(notice: keyof typeof NOTICES): void {
     const frame = sseFrame({ event: 'notice', data: { kind: notice, said: NOTICES[notice] } })
     for (const peer of [...this.peers]) this.end(peer, frame)

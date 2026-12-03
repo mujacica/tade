@@ -34,6 +34,7 @@ export const ERRORS = [
   'closing',
   'busy',
   'starting',
+  'unread',
   'broke',
 ] as const
 export type ErrorKind = (typeof ERRORS)[number]
@@ -131,7 +132,18 @@ const SAID: Readonly<Record<ErrorKind, { status: number; said: string }>> = {
   // the answer, so it is never `broke`: that one is reported as trouble, and
   // every restart of a hub would have been one report from each machine.
   starting: { status: 503, said: 'the orchestrator here is starting — try again shortly' },
+  // Who is paired is not known (`DevicesUnread`): never `no_session`, which a
+  // page takes as the end of its pairing and deletes what it kept.
+  unread: {
+    status: 503,
+    said: 'Tade cannot read its list of paired devices, so nothing is let through — try again shortly',
+  },
   broke: { status: 500, said: 'something went wrong here' },
+}
+
+/** The refusal while the device list cannot be read, with how long to wait. */
+export function refuseUnread(): Refusal {
+  return refuse('unread', { after: 5 })
 }
 
 /** The refusal for a kind, with its status and its sentence already decided. */

@@ -118,6 +118,8 @@ async function linked() {
       now: () => Date.now(),
       listening: () => [],
       read: async () => [],
+      unread: () => false,
+      endStreams: () => {},
       letGo: () => {},
       news: () => {},
       reread: async () => {},
