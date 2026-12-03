@@ -1007,7 +1007,7 @@ declare module '*/assets/next/work.js' {
   export function momentSaid(at: string | number | null | undefined, now: number): string
   export function hostsOf(store: Store, place: Place): Host[]
   export function queueView(host: Host, rows: readonly Row[], now: number): QueueView
-  export function pausedSaid(view: QueueView, now: number): string
+  export function pausedSaid(view: QueueView, now: number, press: boolean): string
   export interface Queues {
     views: readonly QueueView[]
     queued: number

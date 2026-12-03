@@ -201,14 +201,14 @@ function leadSaid(items, aside, { paused }) {
   return items.some((one) => one.next) ? '' : `Nothing can start yet. First: ${items[0].row.name}.`
 }
 
-/** Who paused a queue, when, and how to let it go: the band over it. */
-export function pausedSaid(view, now) {
+/** Who paused a queue, when, and how to let it go: the band over it. `press` is whether its Resume is here. */
+export function pausedSaid(view, now, press) {
   const { paused, host } = view
   if (paused === null) return ''
   const by = paused.by === null ? 'Paused' : `Paused by ${paused.by}`
   const at = paused.at === null ? '' : ` at ${momentSaid(paused.at, now)}`
   const all = paused.everywhere ? ', with every project’s queue' : ''
-  return `${by}${at}${all}. Nothing new starts by itself, and whoever works keeps working. Press Resume, or tell Tade to resume ${host.project}.`
+  return `${by}${at}${all}. Nothing new starts by itself, and whoever works keeps working. ${press ? 'Press Resume, or tell' : 'Tell'} Tade to resume ${host.project}.`
 }
 
 /** The Queue screen: every project's queue that has anything in it, or is paused. */
