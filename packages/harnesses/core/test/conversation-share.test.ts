@@ -29,6 +29,7 @@ import {
   HubStarting,
   LEASE_WAITED_AT_MOST_MS,
   OneConversation,
+  STARTING_WAITED_AT_MOST_MS,
   TurnHeld,
 } from '../src/one-conversation.ts'
 
@@ -790,6 +791,122 @@ describe('what goes wrong around a turn, said rather than lost', () => {
     })
     return { one, said }
   }
+
+  // A hub that is up and starting: how many asks it answers so, and a clock its waits move.
+  function startingHub(asks: number) {
+    const mac = machine('mac')
+    const vps = machine('vps')
+    const far = gated(vps, () => null)
+    const said: string[] = []
+    const at = { now: Date.parse('2026-12-03T21:50:00.000Z'), up: true, starting: asks, asked: 0 }
+    const one = new OneConversation({
+      shared: mac.shared,
+      hub: () => ({
+        name: 'vps',
+        up: at.up,
+        downSince: at.up ? null : at.now,
+        send: async (ask) => {
+          if (!at.up) throw new HubAway('vps is not linked')
+          if (ask.lease?.op === 'take') at.asked++
+          if (at.starting-- > 0) throw new HubStarting('vps')
+          return far.one.answer(ask)
+        },
+      }),
+      reload: async () => {},
+      say: (text) => said.push(text),
+      warn: (text) => said.push(`warn: ${text}`),
+      now: () => at.now,
+      clock: () => '21:50',
+      pause: async (ms) => {
+        at.now += ms
+      },
+    })
+    return { mac, vps, far, one, said, at }
+  }
+
+  const WAITS = "Waiting: vps's orchestrator is starting, and this goes once it is up."
+
+  it('waits for a hub that is starting instead of running apart, says so once, and starts from the hub’s turn', async () => {
+    const { mac, vps, one, said, at } = startingHub(40)
+    turn(vps, 'plums', '2026-12-03T21:49:00.000Z')
+    await one.before(true)
+    expect(one.leased).toBe(true)
+    expect(said).toEqual([WAITS])
+    expect(at.asked).toBe(41)
+    expect(idsOf(mac.record)).toEqual(idsOf(vps.record))
+    await one.after()
+  })
+
+  it('runs apart past the time it waits for a hub that never finishes starting, does not wait again until the hub answers, and then does', async () => {
+    const { one, said, at } = startingHub(Number.POSITIVE_INFINITY)
+    const from = at.now
+    await one.before(true)
+    expect(one.leased).toBe(false)
+    expect(at.now - from).toBeGreaterThanOrEqual(STARTING_WAITED_AT_MOST_MS)
+    expect(at.now - from).toBeLessThan(STARTING_WAITED_AT_MOST_MS + 10_000)
+    expect(said).toEqual([
+      WAITS,
+      "vps's orchestrator is starting: carrying on here; this conversation is merged with vps's when it is up.",
+    ])
+    await one.after()
+    const then = at.now
+    await one.before(true)
+    expect(at.now).toBe(then)
+    await one.after()
+    // It answered once: a later start of it is waited for again.
+    at.starting = 0
+    await one.idle(false)
+    at.starting = 3
+    await one.before(true)
+    expect(one.leased).toBe(true)
+    expect(at.now).toBeGreaterThan(then)
+    await one.after()
+    expect(said.filter((line) => line.startsWith('warn:'))).toEqual([])
+  })
+
+  it('never holds a phone’s request open for a hub that is starting', async () => {
+    const { one, said, at } = startingHub(1)
+    await expect(one.before(false)).rejects.toThrow("vps's orchestrator is starting")
+    expect(said).toEqual([])
+    at.starting = 0
+    await one.before(true)
+    expect(one.leased).toBe(true)
+    await one.after()
+  })
+
+  it('runs apart at once where the link goes down while it waits for the hub to start', async () => {
+    const { one, said, at } = startingHub(Number.POSITIVE_INFINITY)
+    const from = at.now
+    let looked = 0
+    const hub = (one as unknown as { opts: { hub: () => HubLink | null } }).opts
+    const was = hub.hub
+    hub.hub = () => {
+      if (++looked === 3) at.up = false
+      return was()
+    }
+    await one.before(true)
+    expect(one.leased).toBe(false)
+    expect(at.now - from).toBeLessThan(10_000)
+    expect(said[0]).toBe(WAITS)
+    expect(said[1]).toContain('carrying on here')
+    // Down for real, it is never waited for at all.
+    const then = at.now
+    await one.before(true)
+    expect(at.now).toBe(then)
+    await one.after()
+  })
+
+  it('takes the turn itself where no hub is named any more while it waited for one to start', async () => {
+    const { one, said } = startingHub(Number.POSITIVE_INFINITY)
+    let looked = 0
+    const hub = (one as unknown as { opts: { hub: () => HubLink | null } }).opts
+    const was = hub.hub
+    hub.hub = () => (++looked > 2 ? null : was())
+    await one.before(true)
+    expect(one.leased).toBe(true)
+    expect(said).toEqual([WAITS])
+    await one.after()
+  })
 
   it('carries on here when the link goes in the middle of an exchange, and writes down why', async () => {
     const mac = machine('mac')
