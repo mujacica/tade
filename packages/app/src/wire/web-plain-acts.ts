@@ -133,7 +133,7 @@ export function plainActing(doors: PlainDoors): PlainActing {
     pick: (call, from) => alone(() => pick(doors, call, from, said)),
     timer: (call, from) => alone(() => timer(doors.work, call, from, said)),
     retell: (call, from) => alone(() => retell(doors.work, call, from, said)),
-    branch: (call) => alone(() => branch(doors.work, call, said)),
+    branch: (call, from) => alone(() => branch(doors.work, call, from, said)),
   }
 }
 

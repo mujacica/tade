@@ -431,6 +431,30 @@ export const PLAIN: Record<PlainName, (wanted: PlainWanted) => PlainPage> = {
           }),
         ],
       }),
+      partOf('agents', 'Agents with a folder of their own', {
+        rows: [
+          rowOf('a:harbor-web/moorings', 'moorings', {
+            said: 'tade/moorings',
+            presses: [
+              pressOf('branch', 'Rename its branch', 'b2', {
+                about: 'harbor-web',
+                typed: { change: 'rename', task: 'harbor-web/moorings' },
+                asks: [askOf('branch', 'Its new name', { value: 'tade/moorings' })],
+              }),
+            ],
+          }),
+          rowOf('a:harbor-web/tide-tables', 'tide-tables', {
+            said: 'tade/tide-tables',
+            presses: [
+              pressOf('branch', 'Rename its branch', 'b3', {
+                about: 'harbor-web',
+                typed: { change: 'rename', task: 'harbor-web/tide-tables' },
+                off: 'It is pushed.',
+              }),
+            ],
+          }),
+        ],
+      }),
       partOf('branches', 'Branches', {
         rows: [
           rowOf('b:main', 'main', { said: 'Here now', tone: 'good' }),

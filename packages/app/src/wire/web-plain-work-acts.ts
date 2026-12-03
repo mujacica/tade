@@ -15,6 +15,7 @@ import { branchesIn } from '../checkout-look.ts'
 import { pullIn, renameIn, switchIn, type Wrote } from '../checkout-write.ts'
 import type { ScheduleView } from '../model.ts'
 import { why } from './context.ts'
+import { type AgentBranchDoors, renameAgentBranch } from './web-agent-branch.ts'
 import {
   type BranchesShown,
   branchRev,
@@ -33,13 +34,13 @@ import { gone, openedIn, treeAt, within } from './web-trees.ts'
 // the window holds, and what they press. Each press goes through the door the
 // window's own menu goes through, once the thing is still as the screen had it.
 
-export interface WorkDoors {
+export interface WorkDoors extends Omit<AgentBranchDoors, 'client'> {
   config(): Config
   queued(): readonly QueuedShown[]
   schedules(): readonly ScheduleView[]
   /** How many agents work in a project's own folder. */
   agentsIn(project: string): number
-  client: {
+  client: AgentBranchDoors['client'] & {
     changeQueued(req: {
       task: string
       change: 'after' | 'retell'
@@ -150,7 +151,13 @@ export async function branchesOf(
   }
 }
 
-export async function branch(doors: WorkDoors, call: BranchCall, said: Said): Promise<Outcome> {
+export async function branch(
+  doors: WorkDoors,
+  call: BranchCall,
+  from: From,
+  said: Said,
+): Promise<Outcome> {
+  if (call.task !== '') return renameAgentBranch(doors, call, from, said)
   const now = await branchesOf(doors, call.project)
   if (now === null) throw new NotThere(`${call.project} has no folder here that can be read`)
   const rev = branchRev(now)

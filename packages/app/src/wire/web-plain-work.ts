@@ -11,6 +11,7 @@ import {
   rowOf,
 } from '@tade/web'
 import type { ScheduleView } from '../model.ts'
+import type { AgentBranch } from './web-agent-branch.ts'
 
 // The work of a project that is not an agent's: what is queued, its schedules
 // and watches, the branch its folder is on, and words found in its files. Each
@@ -210,6 +211,7 @@ export function branchesPage(
   projects: readonly string[],
   shown: BranchesShown | null,
   wanted: PlainWanted,
+  agents: readonly AgentBranch[] = [],
 ): PlainPage {
   const at = shown?.project ?? openIn(projects, wanted.at)
   const page = { ...plainNone('branches', null), at, tabs: tabsOf(projects, at, false) }
@@ -254,6 +256,25 @@ export function branchesPage(
             }),
           ],
         }),
+        ...(agents.length === 0
+          ? []
+          : [
+              partOf('agents', 'Agents with a folder of their own', {
+                rows: agents.map((one) =>
+                  rowOf(`a:${one.task}`, one.title, {
+                    said: one.branch === '' ? 'No branch' : one.branch,
+                    presses: [
+                      pressOf('branch', 'Rename its branch', branchRev(one), {
+                        ...here,
+                        typed: { change: 'rename', task: one.task },
+                        asks: [askOf('branch', 'Its new name', { value: one.branch })],
+                        off: one.off,
+                      }),
+                    ],
+                  }),
+                ),
+              }),
+            ]),
         partOf('branches', 'Branches', {
           said: rows.length === 0 ? 'Nothing found.' : '',
           rows: rows.map((one) =>

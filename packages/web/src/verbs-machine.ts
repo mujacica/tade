@@ -145,6 +145,8 @@ const RetellBody = z
 const BranchBody = z
   .strictObject({
     ...OnProject,
+    /** An agent that has a folder of its own, where it is its branch. */
+    task: z.union([z.literal(''), TaskId]).default(''),
     change: z.enum(['switch', 'new', 'rename', 'pull']),
     branch: z.union([
       z.literal(''),
@@ -156,6 +158,11 @@ const BranchBody = z
     ]),
   })
   .refine((body) => (body.change === 'pull') === (body.branch === ''))
+  // An agent's folder stays on its branch: only what that is called changes.
+  .refine(
+    (body) =>
+      body.task === '' || (body.change === 'rename' && body.task.startsWith(`${body.project}/`)),
+  )
 
 /** One verb about the machine: what a key is bound to is every field it declared, in order. */
 function verb<T extends { was: string; key: string; rev: number }>(
@@ -450,15 +457,18 @@ const BRANCH_SAID = {
   pull: 'pulled a branch',
 }
 
-/** Change which branch a project's own folder is on. Nothing is pushed and nothing is forced. */
+/**
+ * Change which branch a project's own folder is on, or rename the one of an
+ * agent that has a folder of its own. Nothing is pushed and nothing is forced.
+ */
 export const BRANCH: Verb = onProject(
   'branch',
-  'switch, make, rename or pull the branch a project’s folder is on',
+  'switch, make, rename or pull the branch a project’s folder is on, or rename an agent’s own',
   BranchBody,
-  ({ change, branch }) => ({ change, branch }),
+  ({ task, change, branch }) => ({ change, branch, ...(task === '' ? {} : { task }) }),
   ({ change }) => BRANCH_SAID[change],
-  ({ project, was, change, branch }): Asked['run'] => {
-    const call: BranchCall = { project, was, change, branch }
+  ({ project, was, task, change, branch }): Asked['run'] => {
+    const call: BranchCall = { project, task, was, change, branch }
     return (acting, from) => acting.branch(call, from)
   },
 )

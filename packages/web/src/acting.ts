@@ -553,9 +553,11 @@ export interface RetellCall {
   words: string
 }
 
-/** The branch a project's own folder is on. */
+/** The branch a project's own folder is on, or the one of an agent that has a folder of its own. */
 export interface BranchCall {
   project: string
+  /** That agent; empty is the project's own folder. */
+  task: string
   was: string
   change: 'switch' | 'new' | 'rename' | 'pull'
   branch: string

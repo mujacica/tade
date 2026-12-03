@@ -262,6 +262,34 @@ interface Candidate {
 }
 
 /**
+ * Two ways to the task file, because a worktree is found by git and the file
+ * is filed under the task's id. The branch says which task it is; where the
+ * branch cannot — a worktree Tade opened detached, which has none yet — the
+ * folder Tade made it in is named after the task and says the same thing.
+ */
+function taskGuesses(project: string, branch: string, path: string): string[] {
+  const here = basename(path)
+  return [
+    branch ? `${project}/${branch.slice(TASK_BRANCH_PREFIX.length).replaceAll('/', '-')}` : '',
+    here.startsWith(`${project}-`) ? `${project}/${here.slice(project.length + 1)}` : '',
+    `${project}/${here}`,
+  ]
+}
+
+/** Which task folder a worktree on this branch is found by, of those `has` says are there. */
+export function taskFolderOf(
+  project: string,
+  branch: string,
+  path: string,
+  has: (folder: string) => boolean,
+): { guess: string; folder: string } | undefined {
+  return taskGuesses(project, branch, path)
+    .filter((one) => one !== '')
+    .map((one) => ({ guess: one, folder: taskFolder(one) }))
+    .find((one) => has(one.folder))
+}
+
+/**
  * Which task a worktree is, read off the task files already in hand.
  *
  * No I/O, and deliberately before any: working out which task a worktree is
@@ -276,20 +304,8 @@ function candidateOf(
   own: { files: Map<string, TaskFile | null>; used: Set<string> },
 ): Candidate | null {
   const branch = wt.branch ?? ''
-  // Two ways to the task file, because a worktree is found by git and the file
-  // is filed under the task's id. The branch says which task it is; where the
-  // branch cannot — a worktree Tade opened detached, which has none yet — the
-  // folder Tade made it in is named after the task and says the same thing.
-  const here = basename(wt.path)
-  const guesses = [
-    branch ? `${ref.name}/${branch.slice(TASK_BRANCH_PREFIX.length).replaceAll('/', '-')}` : '',
-    here.startsWith(`${ref.name}-`) ? `${ref.name}/${here.slice(ref.name.length + 1)}` : '',
-    `${ref.name}/${here}`,
-  ]
-  const found = guesses
-    .filter((one) => one !== '')
-    .map((one) => ({ guess: one, folder: taskFolder(one) }))
-    .find((one) => own.files.has(one.folder))
+  const guesses = taskGuesses(ref.name, branch, wt.path)
+  const found = taskFolderOf(ref.name, branch, wt.path, (folder) => own.files.has(folder))
   // A folder whose file would not read is still a task: it is one somebody has
   // to fix, and dropping it would make it a task that never existed.
   const tf = found ? (own.files.get(found.folder) ?? null) : null

@@ -137,6 +137,11 @@ const LOOKS: Look[] = [
     does: (page) => press(page, 'Change what it is told'),
   },
   { name: 'plain-branch', path: '?v=branches', does: (page) => press(page, 'New branch') },
+  {
+    name: 'plain-branch-agent',
+    path: '?v=branches',
+    does: (page) => press(page, 'Rename its branch'),
+  },
   { name: 'plain-reload', path: '?v=updates', does: (page) => press(page, 'Reload') },
   { name: 'plain-agent', path: '?v=start', does: (page) => press(page, 'New agent') },
   { name: 'plain-code', path: '?v=devices', does: (page) => press(page, 'Make a pairing link') },

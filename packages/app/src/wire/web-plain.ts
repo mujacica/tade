@@ -33,6 +33,7 @@ import { tilde, type Wiring } from './context.ts'
 import { evaluationsNow } from './evaluations.ts'
 import { pickPressed, racesHeld, usdByTask } from './races.ts'
 import type { Settings } from './settings.ts'
+import { type AgentFolder, agentBranches } from './web-agent-branch.ts'
 import { type PlainDoors, plainActing } from './web-plain-acts.ts'
 import { notesPage } from './web-plain-notes.ts'
 import {
@@ -145,6 +146,8 @@ export function plainWired(
       return run(id)
     },
     moved: () => void wire.live?.refresh(),
+    home: wire.opts.home,
+    folders: (project) => foldersOf(wire, project),
   }
   /** The project one of these screens is about: the first, where none is named. */
   const about = (at: string) => (names().includes(at) ? at : (names()[0] ?? ''))
@@ -166,7 +169,9 @@ export function plainWired(
     schedules: (wanted) => schedulesPage(schedules(), names(), wanted, when),
     branches: async (wanted) => {
       const at = about(wanted.at)
-      return branchesPage(names(), at === '' ? null : await branchesOf(work, at), wanted)
+      if (at === '') return branchesPage(names(), null, wanted)
+      const [shown, agents] = await Promise.all([branchesOf(work, at), agentBranches(work, at)])
+      return branchesPage(names(), shown, wanted, agents)
     },
     search: async (wanted) => {
       const at = about(wanted.at)
@@ -281,6 +286,19 @@ export function plainWired(
 }
 
 /** Whether a project's agents work in its own folder rather than one each. */
+/** The agents of a project that work in a folder of their own, as the last look found them. */
+function foldersOf(wire: Wiring, project: string): AgentFolder[] {
+  const live = wire.live
+  return (live?.tasks ?? []).flatMap(({ task, title }) => {
+    const worktree = live?.worktreeOf(task) ?? null
+    const facts = live?.factsOf(task) ?? null
+    if (worktree === null || facts?.workspace !== 'worktree') return []
+    if (!task.startsWith(`${project}/`)) return []
+    const review = (live?.seenActions(task)?.review ?? null) !== null
+    return [{ task, title: title || (task.split('/')[1] ?? task), worktree, review }]
+  })
+}
+
 const sharesFolder = (wire: Wiring, project: string): boolean =>
   workspaceFor(wire.opts.config, project) === 'checkout'
 
