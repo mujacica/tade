@@ -41,6 +41,17 @@ import { sessionIdFor, transcriptFor } from './transcript.ts'
 // path written some other way — `~/`, a folder with a space in it — is left
 // as it was, and its file does not travel.
 //
+// **What Claude Code told the model of the machine it runs on is not said on
+// another** (`OF_A_MACHINE`): where it works, its instruction files, its agent
+// types. It works out what to say of them from what the conversation says was
+// said already, so another machine's list undid this one's, and every change
+// of machines sent the whole of CLAUDE.md and every agent type again — 3
+// December: 40 changes and more, ten copies of it in one conversation. On the
+// way in such an entry keeps its place in the tree and sends nothing
+// (`setAside`), with what it was beside it, and is read back as it was
+// (`asWritten`): what travels and what is compared are the bytes they always
+// were, with a machine on an older Tade too.
+//
 // **Where `--resume` comes back to** was read out of the 2.1.311 that runs
 // here: the last `last-prompt` line's `leafUuid`, unless the record's last
 // entry descends from it, and the entry with the newest timestamp only where
@@ -102,6 +113,16 @@ type Entry = Record<string, unknown>
 /** What a pointer Tade wrote says was last asked: how it is told from Claude Code's own. */
 const TAKEN = 'what happened on another machine'
 
+/**
+ * The attachments that say what a machine is, and that Claude Code works out
+ * again from the ones before: each re-sent in full after another machine's.
+ * Nothing anybody said is one: `queued_command` is words, and stays.
+ */
+const OF_A_MACHINE = new Set(['agent_listing_delta', 'environment', 'instructions'])
+
+/** What such an entry of another machine's is here: a type Claude Code has no words for. */
+const SET_ASIDE = 'tade-other-machine'
+
 /** What a path into a record's side folder is written as in a canonical line. */
 const BESIDE = '<tade:beside>'
 
@@ -150,6 +171,23 @@ function parsed(line: string): Entry | string {
   return entry as Entry
 }
 
+/** An entry of another machine's as it stands here: one that says what that machine is sends nothing. */
+function setAside(entry: Entry): Entry {
+  const attachment = entry.attachment as Entry | null | undefined
+  if (entry.type !== 'attachment' || !OF_A_MACHINE.has(String(attachment?.type))) return entry
+  // Claude Code sends what it wrote in `rendered`, so that goes aside with it.
+  if (!Array.isArray(entry.rendered)) return entry
+  const { rendered } = entry
+  return { ...entry, attachment: { type: SET_ASIDE, attachment, rendered }, rendered: [] }
+}
+
+/** The entry as the machine that said it wrote it, key for key. */
+function asWritten(entry: Entry): Entry {
+  const aside = entry.attachment as Entry | null | undefined
+  if (entry.type !== 'attachment' || aside?.type !== SET_ASIDE) return entry
+  return { ...entry, attachment: aside.attachment, rendered: aside.rendered }
+}
+
 /** Whether a user entry is words said to it, rather than a tool's answer or its own command. */
 function opens(entry: Entry): boolean {
   if (entry.type !== 'user') return false
@@ -168,8 +206,9 @@ function opens(entry: Entry): boolean {
 
 export const CLAUDE_CONVERSATION: ConversationFormat = {
   read(line): ConversationLine {
-    const entry = parsed(line)
-    if (typeof entry === 'string') return { kind: 'unknown', why: entry }
+    const held = parsed(line)
+    if (typeof held === 'string') return { kind: 'unknown', why: held }
+    const entry = asWritten(held)
     const type = entry.type
     if (typeof type !== 'string') return { kind: 'unknown', why: 'a line with no type' }
     if (!('uuid' in entry)) {
@@ -191,7 +230,11 @@ export const CLAUDE_CONVERSATION: ConversationFormat = {
     const side = entry.isSidechain === true
     const message = (type === 'user' || type === 'assistant') && entry.isMeta !== true
     const { text, beside } = blanked(
-      typeof entry.cwd === 'string' ? JSON.stringify({ ...entry, cwd: '' }) : line,
+      typeof entry.cwd === 'string'
+        ? JSON.stringify({ ...entry, cwd: '' })
+        : entry === held
+          ? line
+          : JSON.stringify(entry),
     )
     return {
       kind: 'entry',
@@ -207,8 +250,14 @@ export const CLAUDE_CONVERSATION: ConversationFormat = {
   },
 
   localised(text, here) {
-    const entry = JSON.parse(text) as Entry
-    const line = typeof entry.cwd === 'string' ? JSON.stringify({ ...entry, cwd: here.cwd }) : text
+    const read = JSON.parse(text) as Entry
+    const entry = setAside(read)
+    const line =
+      typeof entry.cwd === 'string'
+        ? JSON.stringify({ ...entry, cwd: here.cwd })
+        : entry === read
+          ? text
+          : JSON.stringify(entry)
     const folder = here.beside
     if (folder === undefined) return line
     // Escaped as JSON would, since it lands inside a string of the line.
