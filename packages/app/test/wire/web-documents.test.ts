@@ -1,6 +1,6 @@
 import { mkdir, symlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { type Document, type TadeEvent, taskDocumentsDir } from '@tade/core'
+import { type Document, type TadeEvent, taskDir, taskDocumentsDir } from '@tade/core'
 import { DOCUMENT_PICTURE, DOCUMENT_PIECE } from '@tade/web'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
@@ -117,6 +117,16 @@ describe('one read', () => {
     }
   })
 
+  it('is read where it was kept before, in its task’s own folder', async () => {
+    const path = join(taskDir(home, TASK), 'old', 'plan.md')
+    await mkdir(dirname(path), { recursive: true })
+    await writeFile(path, 'kept before\n')
+    say('document_ready', TASK, { produces: path })
+    expect(await piece('plan.md')).toMatchObject({ why: null, words: 'kept before\n' })
+    await wrote('deep/in/it.md', 'deep\n')
+    expect(await piece('deep/in/it.md')).toMatchObject({ why: null, words: 'deep\n' })
+  })
+
   it('keeps letters of several bytes whole, and a last line with no end', async () => {
     const text = `${'größe — 文字 🙂 '.repeat(20)}\n`.repeat(300) + 'the end'
     await wrote('wide.md', text)
@@ -169,6 +179,12 @@ describe('one read', () => {
     await symlink(join(home, 'config.yaml'), path)
     say('document_ready', TASK, { produces: path })
     expect(await piece('linked.md')).toMatchObject({ why: 'gone', words: '' })
+    // A folder on the way to it that leads elsewhere, and a path that is in no folder of its task.
+    await symlink(home, pathOf('away'))
+    say('document_ready', TASK, { produces: pathOf('away/config.yaml') })
+    expect(await piece('away/config.yaml')).toMatchObject({ why: 'gone', words: '' })
+    say('document_ready', TASK, { produces: join(home, 'config.yaml') })
+    expect(await piece('config.yaml')).toMatchObject({ why: 'gone', words: '' })
     await mkdir(pathOf('folder.md'), { recursive: true })
     say('document_ready', TASK, { produces: pathOf('folder.md') })
     expect(await piece('folder.md')).toMatchObject({ why: 'gone' })

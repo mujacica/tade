@@ -5,6 +5,7 @@ import {
   type Document,
   documentsIn,
   type TadeEvent,
+  taskDir,
   taskDocumentsDir,
   waitingDocuments,
 } from '@tade/core'
@@ -141,6 +142,7 @@ export function documentsFor(held: DocumentsHeld): WebDocuments {
       const row = rowOf(one)
       if (one.state !== 'written') return noDocument(one.state, row)
       try {
+        if (!(await isOwn(held.home, one))) return noDocument('gone', row)
         const got = await pieceOf(one.path, from, file)
         if (typeof got === 'string') return noDocument(got, row)
         const { text } = cleanPiece(got, held.known())
@@ -243,6 +245,20 @@ async function pieceOf(
 /** Just past the last line's end in the first `most` bytes; 0 where there is none. */
 function lineEnd(bytes: Buffer, most: number): number {
   return bytes.subarray(0, most).lastIndexOf(0x0a) + 1
+}
+
+/**
+ * Whether a document's folder is still one of its task's own, every link in its
+ * way followed. Tade looked when it was handed over, and a link can be made after.
+ */
+async function isOwn(home: string, one: Document): Promise<boolean> {
+  const real = await realpath(dirname(one.path))
+  for (const folder of [taskDocumentsDir(home, one.task), taskDir(home, one.task)]) {
+    if (!isInside(folder, one.path)) continue
+    const root = await realpath(folder)
+    return real === root || isInside(root, real)
+  }
+  return false
 }
 
 /**

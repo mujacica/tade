@@ -348,6 +348,24 @@ describe('a document that is open', () => {
     expect(one.node.querySelector('.doc-foot')?.hidden).toBe(true)
   })
 
+  it('keeps what is decided to one line on a small screen until it is wanted', async () => {
+    const one = await paneWith(PLAN)
+    const box = one.node.querySelector('.doc-decide')
+    const fold = one.node.querySelector('.doc-fold')
+    const stands = () => [
+      box?.classList.contains('is-open'),
+      fold?.getAttribute('aria-expanded'),
+      fold?.textContent,
+    ]
+    expect(stands()).toEqual([false, 'false', 'Decide'])
+    await one.press('Decide')
+    expect(stands()).toEqual([true, 'true', 'Hide'])
+    await one.press('Hide')
+    expect(stands()).toEqual([false, 'false', 'Decide'])
+    const decided = await paneWith('doc:kestrel-etl/backfill:backfill.md')
+    expect(decided.node.querySelector('.doc-fold')?.textContent).toBe('Show')
+  })
+
   it('is approved by a press that asks once more, with the note as its words', async () => {
     const one = await paneWith(PLAN)
     await one.note('The second way')
