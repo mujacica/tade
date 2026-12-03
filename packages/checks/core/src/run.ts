@@ -11,7 +11,7 @@ import {
 } from './machine.ts'
 import type { Check, CheckLog, CheckRun, Covered, ProjectRef, Runner } from './port.ts'
 import { RunnerError, settled } from './port.ts'
-import { readRuns, writeRun } from './records.ts'
+import { logsNamed, writeRun } from './records.ts'
 import { clearRunning, type RunningCheck, type RunningNow, writeRunning } from './running.ts'
 import { HELD_MS, holdKept, joinQueue, KEPT_MS, STILL_MS, waitingNow } from './turn.ts'
 
@@ -227,7 +227,7 @@ export async function runChecks(request: RunRequest): Promise<CheckLog[]> {
     run.startedAt === null || run.state === 'skipped' ? run : { ...run, log: logs.name(run.check) }
   let ending: Promise<LogTrouble> | null = null
   const ended = () => {
-    ending ??= logs.end(async () => (await readRuns(records)).flatMap((run) => run.log ?? []))
+    ending ??= logs.end(() => logsNamed(records))
     return ending
   }
   const tell = (run: CheckRun) => {

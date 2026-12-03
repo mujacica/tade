@@ -54,6 +54,32 @@ export async function readRuns(records: string): Promise<CheckLog[]> {
 }
 
 /**
+ * The logs the kept runs name, for clearing away the rest. Where `readRuns`
+ * passes over what it cannot read, this throws: a log a run names may be in
+ * the part nobody could read, and what is cleared away is gone. No record at
+ * all is an answer, since no run names anything. A record is rewritten in place
+ * and always ends its last line, so one that does not is still being written.
+ */
+export async function logsNamed(records: string): Promise<string[]> {
+  let text: string
+  try {
+    text = await readFile(recordsPath(records), 'utf8')
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return []
+    throw err
+  }
+  if (!text.endsWith('\n')) throw new Error('the record of runs is half written')
+  const named: string[] = []
+  for (const line of text.split('\n')) {
+    if (line.trim() === '') continue
+    const run = asRun(safeParse(line))
+    if (!run) throw new Error('a line of the record of runs could not be read')
+    if (run.log !== undefined) named.push(run.log)
+  }
+  return named
+}
+
+/**
  * Write down a finished run, with its tail scrubbed of anything
  * credential-shaped and of where you live. A run that has not finished is not
  * written at all.

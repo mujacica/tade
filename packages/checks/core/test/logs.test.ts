@@ -1,8 +1,17 @@
-import { existsSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { isLogName, keepLogs, logPath, logsDir } from '../src/logs.ts'
+import { logsNamed, recordsPath } from '../src/records.ts'
 
 // Everything a check printed, kept whole: what is on disk is what was printed,
 // in order, with keys out, and no more of the disk than was said.
@@ -118,6 +127,67 @@ describe('what is kept of them', () => {
     expect(left).toContain('bbbbbb-00000003.log')
     expect(left).not.toContain('bbbbbb-00000004.log')
     expect(left).toContain('somebody-elses.txt')
+  })
+})
+
+describe('clearing them away by what the record names', () => {
+  const NAMED = 'aaaaaa-00000001.log'
+  const UNNAMED = 'aaaaaa-00000002.log'
+  const line = (log: string) =>
+    JSON.stringify({
+      id: 'a1b2c3d:tests:here:1',
+      check: 'tests',
+      commit: 'a1b2c3d',
+      state: 'passed',
+      where: { kind: 'here', runner: 'local', host: 'mbp' },
+      log,
+    })
+
+  /** Two logs two days old, and whatever record this puts beside them: what is left, and why. */
+  async function cleared(write: (path: string) => void) {
+    const records = tmp('tade-logs-')
+    const now = Date.now()
+    mkdirSync(logsDir(records))
+    for (const name of [NAMED, UNNAMED]) {
+      writeFileSync(join(logsDir(records), name), 'printed\n')
+      const at = new Date(now - 48 * 3_600_000)
+      utimesSync(join(logsDir(records), name), at, at)
+    }
+    write(recordsPath(records))
+    const said = await keepLogs(records, { now: () => now }).end(() => logsNamed(records))
+    return { left: readdirSync(logsDir(records)).sort(), why: said.tidying }
+  }
+
+  it('takes what no run names, where the record could be read', async () => {
+    const got = await cleared((path) => writeFileSync(path, `${line(NAMED)}\n\n`))
+    expect(got).toEqual({ left: [NAMED], why: null })
+  })
+
+  it('takes nothing where the record cannot be read, and says why', async () => {
+    // A folder where the file goes is unreadable to root as well.
+    const got = await cleared((path) => mkdirSync(path))
+    expect(got.left).toEqual([NAMED, UNNAMED])
+    expect(got.why).toMatch(/EISDIR/)
+  })
+
+  it('takes nothing where a line of it is half written', async () => {
+    for (const half of [`${line(UNNAMED)}\n${line(NAMED).slice(0, -20)}`, line(NAMED), '']) {
+      const got = await cleared((path) => writeFileSync(path, half))
+      expect(got, half).toEqual({
+        left: [NAMED, UNNAMED],
+        why: 'the record of runs is half written',
+      })
+    }
+    const cut = `${line(NAMED).slice(0, -20)}\n${line(UNNAMED)}\n`
+    const got = await cleared((path) => writeFileSync(path, cut))
+    expect(got).toEqual({
+      left: [NAMED, UNNAMED],
+      why: 'a line of the record of runs could not be read',
+    })
+  })
+
+  it('takes what is old where there is no record: no run names anything', async () => {
+    expect(await cleared(() => {})).toEqual({ left: [], why: null })
   })
 })
 
