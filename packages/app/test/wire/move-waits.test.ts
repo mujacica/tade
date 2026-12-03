@@ -1,4 +1,4 @@
-import { machineLabel } from '@tade/core'
+import { type FleetMachine, machineLabel, type TadeEvent } from '@tade/core'
 import { readTaskFile } from '@tade/workbench/tasks'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Wiring } from '../../src/wire/context.ts'
@@ -31,8 +31,9 @@ describe('what moved work waits on', () => {
     await until('which project there is this one', () =>
       moves.thereFor('app').some((one) => one.live),
     )
+    const here = (pair.mac as unknown as Reached).heart.wire.live
     const there = (pair.vps as unknown as Reached).heart.wire.live
-    return { pair, moves, there, go: () => moves.startThere('app/landing', 'vps', 'you') }
+    return { pair, moves, here, there, go: () => moves.startThere('app/landing', 'vps', 'you') }
   }
 
   const queued = (slug: string, ...after: string[]) =>
@@ -82,6 +83,31 @@ describe('what moved work waits on', () => {
     await pair.hand()
     await expect(go()).rejects.toThrow('laptop:app/gone')
     await staysHere()
+  }, 90_000)
+
+  it('reads a wait on a third machine out of what is kept of its journal here', async () => {
+    const { pair, here, there, go } = await linked()
+    if (!here || !there) throw new Error('no live view')
+    const line = (type: TadeEvent['type'], task: string, seq: number): TadeEvent =>
+      ({ seq, ts: new Date().toISOString(), type, task, detail: {} }) as unknown as TadeEvent
+    const laptop: FleetMachine = { name: 'laptop', heardAt: Date.now(), lines: [] }
+    // Kept on both, as the links hand it round.
+    for (const live of [here, there]) {
+      const read = live.readFleet.bind(live)
+      live.readFleet = async () => {
+        const fleet = await read()
+        return { ...fleet, machines: [...fleet.machines, laptop] }
+      }
+    }
+    await queued('landing', 'laptop:app/step')
+    await pair.hand()
+    await expect(go()).rejects.toThrow("laptop's journal here has no task called app/step")
+    laptop.lines = [line('task_created', 'app/step', 1), line('task_removed', 'app/step', 2)]
+    await expect(go()).rejects.toThrow('app/step was removed on laptop')
+    await staysHere()
+    laptop.lines = [line('task_created', 'app/step', 1)]
+    expect(await go()).toContain('went to vps as app/landing')
+    expect(await afterThere()).toEqual(['laptop:app/step'])
   }, 90_000)
 
   it('is not taken by a machine that has heard nothing of the one it waits on', async () => {

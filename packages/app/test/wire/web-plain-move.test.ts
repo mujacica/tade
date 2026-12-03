@@ -17,6 +17,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { runGit } from '../../../../test/fixtures/mkrepo.ts'
 import type { Wiring } from '../../src/wire/context.ts'
 import { movesUnsure, sentMark } from '../../src/wire/hand-over.ts'
+import { Moves, type MovesDeps } from '../../src/wire/moves.ts'
 import type { Remotes } from '../../src/wire/remotes.ts'
 import { plainWired } from '../../src/wire/web-plain.ts'
 import { moveAt } from '../../src/wire/web-plain-move.ts'
@@ -393,6 +394,20 @@ describe('work moved to another machine from a page', () => {
         { to: 'vps', as: 'app/landing', how: 'queued', by: 'you' },
       ])
       expect(startsAgain(moves)).toEqual({})
+    }, 90_000)
+
+    it('is offered again by the next window, out of the journal', async () => {
+      const { wire, moves, link, call, pair } = await lost(true)
+      const next = new Moves(wire, (moves as unknown as { deps: MovesDeps }).deps)
+      expect(startsAgain(next)).toEqual({})
+      next.beat()
+      await until('it was read', () => Object.keys(startsAgain(next) ?? {}).length > 0)
+      expect(startsAgain(next)).toEqual({ 'app/landing': 'vps' })
+      link.call = call
+      expect(await next.startThere('app/landing', 'vps', 'you')).toContain(
+        'had gone to vps already',
+      )
+      expect(await taken(pair)).toHaveLength(1)
     }, 90_000)
 
     it('sends it again where it never arrived, though it is set aside here', async () => {
