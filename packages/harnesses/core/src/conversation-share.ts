@@ -616,6 +616,8 @@ export class SharedConversation {
     took: number
     /** Neither side lacks anything the other holds: false where `rounds` ran out first. */
     complete: boolean
+    /** The far side holds every entry this one had to give. */
+    given: boolean
     refused?: string
     lease?: LeaseAnswer
   }> {
@@ -626,9 +628,11 @@ export class SharedConversation {
       null,
     )
     const answered = { there: opened.machine, ...(opened.lease ? { lease: opened.lease } : {}) }
-    if (opened.refused) return { ...answered, took: 0, complete: false, refused: opened.refused }
+    if (opened.refused) {
+      return { ...answered, took: 0, complete: false, given: false, refused: opened.refused }
+    }
     if (lease?.op === 'take' && opened.lease?.granted === false) {
-      return { ...answered, took: 0, complete: false }
+      return { ...answered, took: 0, complete: false, given: false }
     }
     const there = opened.machine.id
     const copy = await this.copyOf(opened.machine)
@@ -638,6 +642,7 @@ export class SharedConversation {
     const speaks = this.beside !== null && opened.files !== undefined
     let took = 0
     let whole = false
+    let given = false
     for (let round = 0; round < rounds; round++) {
       await this.own.look()
       const give = await this.giving(there)
@@ -665,7 +670,9 @@ export class SharedConversation {
           : {}),
       })
       const answer = this.answerOf(reply, opened.machine)
-      if (answer.refused) return { ...answered, took, complete: false, refused: answer.refused }
+      if (answer.refused) {
+        return { ...answered, took, complete: false, given, refused: answer.refused }
+      }
       this.hold.set(there, { ...answer.held, piece: answer.held.piece ?? 0 })
       const said = this.saidOf(answer, copy.name)
       this.lacking.set(there, said.lacks)
@@ -692,6 +699,7 @@ export class SharedConversation {
         answer.held.after === this.own.entries &&
         answer.held.h === this.own.chainAt(this.own.entries) &&
         !answer.held.piece
+      given = theyHold
       whole = theyHold && !answer.more && !answer.piece
       // Files go on moving after the entries are whole, until a round moves
       // none, this side owes the far one nothing it said it lacks, and wants
@@ -703,10 +711,10 @@ export class SharedConversation {
           said.piece !== undefined ||
           said.gone.length > 0)
       if (whole && !moved && !(speaks && (await this.unsettled(there, said.lacks, copy, wants)))) {
-        return { ...answered, took, complete: true }
+        return { ...answered, took, complete: true, given }
       }
     }
-    return { ...answered, took, complete: whole }
+    return { ...answered, took, complete: whole, given }
   }
 
   /**

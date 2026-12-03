@@ -172,6 +172,8 @@ export class OneConversation {
   private apartSince: number | null = null
   /** The hub could not be reached since the two were last known to hold the same. */
   private unmet = false
+  /** The end of this machine's last turn, while it is being given. */
+  private closing: Promise<void> | null = null
   /** An exchange or a settle in flight, so the beat never runs two. */
   private busy: Promise<unknown> | null = null
   /** Another machine's turn held the lease when the hub was last asked. */
@@ -233,6 +235,8 @@ export class OneConversation {
    * where another machine's turn holds the lease, rather than waiting.
    */
   async before(wait: boolean): Promise<void> {
+    // This machine's last turn is given first: its lease is let go under the same key.
+    while (this.closing) await this.closing
     // What the beat was doing finishes first; how it went is its own to say (`idle`).
     while (this.busy) await Promise.allSettled([this.busy])
     const hub = this.opts.hub()
@@ -348,12 +352,32 @@ export class OneConversation {
     }
   }
 
-  /** The turn is over: what it wrote goes to the hub, and the lease is let go. Never throws. */
+  /**
+   * The turn is over: what it wrote goes to the hub, and then the lease is let
+   * go. In that order: let go first, the hub's next turn began from however
+   * much of this one had crossed. Never throws.
+   */
   async after(): Promise<void> {
-    if (this.renewing) clearInterval(this.renewing)
-    this.renewing = null
+    const closing = this.close()
+    this.closing = closing
+    await closing
+    if (this.closing === closing) this.closing = null
+  }
+
+  private async close(): Promise<void> {
     const holding = this.holding
     this.holding = null
+    // Renewed until what it wrote has been given: giving it may outlast the lease.
+    const renewing = this.renewing
+    this.renewing = null
+    try {
+      await this.giveAndLetGo(holding)
+    } finally {
+      if (renewing) clearInterval(renewing)
+    }
+  }
+
+  private async giveAndLetGo(holding: 'hub' | 'here' | null): Promise<void> {
     if (holding === 'here') {
       this.lease.ask('release', this.opts.shared.me, this.key, this.opts.now())
       return
@@ -364,11 +388,20 @@ export class OneConversation {
       return
     }
     try {
-      await this.opts.shared.exchange(
+      const done = await this.opts.shared.exchange(
         (ask) => hub.send(ask),
-        holding === 'hub' ? { op: 'release', key: this.key } : undefined,
+        undefined,
         ROUNDS_AT_ONCE,
       )
+      if (!done.refused && !done.given) {
+        this.opts.say(
+          `This answer was too big to send to ${hub.name} whole. An answer there may start with only part of it; the rest is sent between turns.`,
+        )
+      }
+      if (holding === 'hub') {
+        const { me: from, harness } = this.opts.shared
+        await hub.send({ from, harness, lease: { op: 'release', key: this.key } })
+      }
       this.away = null
     } catch (err) {
       // Given next time; the lease runs out by itself meanwhile.
@@ -449,7 +482,7 @@ export class OneConversation {
    * the lease to be free here. The harness reads it all before the next turn.
    */
   async idle(working: boolean): Promise<void> {
-    if (this.busy || this.holding !== null || working) return
+    if (this.busy || this.closing || this.holding !== null || working) return
     const run = (async () => {
       const hub = this.opts.hub()
       if (hub?.up) {
