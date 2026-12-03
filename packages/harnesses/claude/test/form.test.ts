@@ -30,6 +30,10 @@ const asks = (id: string, questions: unknown = [one]) =>
 const text = (words: string) => ({ type: 'text', text: words })
 const result = (id: string) => said([{ type: 'tool_result', tool_use_id: id, content: 'x' }])
 const CUT = said([text('[Request interrupted by user for tool use]')])
+const ended = {
+  type: 'assistant',
+  message: { id: 'm3', role: 'assistant', stop_reason: 'end_turn', content: [text('Done.')] },
+}
 const LATER = [{ type: 'last-prompt' }, { type: 'mode', mode: 'normal' }, { type: 'attachment' }]
 
 function wrote(entries: readonly object[], tail = '', account = tmp('tade-claude-form-')) {
@@ -41,8 +45,8 @@ function wrote(entries: readonly object[], tail = '', account = tmp('tade-claude
 }
 const inThese = (entries: readonly object[], tail = '') => formIn(wrote(entries, tail).file)
 
-const up = (id: string, whole: boolean) => ({ asking: { call: id, whole } })
-const none = { asking: null }
+const up = (id: string, whole: boolean) => ({ asking: { call: id, whole }, turn: true })
+const none = { asking: null, turn: expect.any(Boolean) }
 const cannot = { why: expect.any(String) }
 
 describe('the question a transcript says is up', () => {
@@ -96,6 +100,18 @@ describe('the question a transcript says is up', () => {
       `not json\n${JSON.stringify(reply('m1', text('Done.')))}\n${JSON.stringify(reply('m2', asks('a')))}\n`,
     )
     expect(await formIn(file)).toEqual(up('a', true))
+  })
+
+  it.each([
+    ['nothing was said yet', [], false],
+    ['it was told something', [said('go'), ...LATER], true],
+    ['a tool is running', [reply('m1', call('b', 'Bash'))], true],
+    ['its question was answered', [reply('m1', asks('a')), result('a'), ...LATER], true],
+    ['its question was put away', [reply('m1', asks('a')), result('a'), CUT], false],
+    ['its reply ended', [said('go'), ended], false],
+    ['it ran a command of its own', [ended, said('<command-name>/rename</command-name>')], false],
+  ])('says whether a turn is under way where %s', async (_, entries, turn) => {
+    expect(await inThese(entries)).toEqual({ asking: null, turn })
   })
 
   it('is found behind more than is read at a time', async () => {

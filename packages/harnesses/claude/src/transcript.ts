@@ -262,31 +262,46 @@ export function turnIn(text: string): { since: number | null } | null {
       throw err
     }
     if (typeof entry !== 'object' || entry === null || entry.isSidechain === true) continue
-    if (entry.type === 'assistant') {
-      if (under) continue
-      const stop = entry.message?.stop_reason
-      // Still replying, or waiting on what it called; any other reason ended it.
-      if (stop === 'tool_use' || stop === null || stop === undefined) under = true
-      else return null
-      continue
-    }
-    if (entry.type !== 'user' || entry.isMeta === true || entry.isCompactSummary === true) continue
-    const content = entry.message?.content
-    if (Array.isArray(content) && content.some((part) => part?.type === 'tool_result')) {
-      under = true
-      continue
-    }
-    const said =
-      typeof content === 'string'
-        ? content
-        : Array.isArray(content)
-          ? content.map((part) => (part as { text?: unknown }).text ?? '').join('')
-          : ''
-    if (said.startsWith('<command-') || said.startsWith('<local-command-')) continue
-    if (said.startsWith('[Request interrupted by user')) return under ? { since: null } : null
-    return { since: momentOf(entry.timestamp) || null }
+    const line = turnLine(entry)
+    if (line === 'working') under = true
+    if (line === 'ended' && !under) return null
+    if (line === 'cut') return under ? { since: null } : null
+    if (line === 'said') return { since: momentOf(entry.timestamp) || null }
   }
   return under ? { since: null } : null
+}
+
+/**
+ * What one entry says of the turn, or null for nothing. `working` is a reply
+ * still under way, a tool it called, or that tool's answer; `said` is words to
+ * the agent; `ended` and `cut` are a turn that is over.
+ */
+export function turnLine(entry: {
+  type?: unknown
+  isSidechain?: unknown
+  isMeta?: unknown
+  isCompactSummary?: unknown
+  message?: { stop_reason?: unknown; content?: unknown } | null
+}): 'working' | 'said' | 'ended' | 'cut' | null {
+  if (entry.isSidechain === true) return null
+  if (entry.type === 'assistant') {
+    const stop = entry.message?.stop_reason
+    // Still replying, or waiting on what it called; any other reason ended it.
+    return stop === 'tool_use' || stop === null || stop === undefined ? 'working' : 'ended'
+  }
+  if (entry.type !== 'user' || entry.isMeta === true || entry.isCompactSummary === true) return null
+  const content = entry.message?.content
+  if (Array.isArray(content) && content.some((part) => part?.type === 'tool_result')) {
+    return 'working'
+  }
+  const said =
+    typeof content === 'string'
+      ? content
+      : Array.isArray(content)
+        ? content.map((part) => (part as { text?: unknown }).text ?? '').join('')
+        : ''
+  if (said.startsWith('<command-') || said.startsWith('<local-command-')) return null
+  return said.startsWith('[Request interrupted by user') ? 'cut' : 'said'
 }
 
 /**

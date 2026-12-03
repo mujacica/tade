@@ -1,6 +1,6 @@
 import { type FileHandle, open, readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { sessionIdFor, transcriptFor } from './transcript.ts'
+import { sessionIdFor, transcriptFor, turnLine } from './transcript.ts'
 
 // Whether a question is up in an agent's lane, out of what Claude Code writes
 // itself: for a window that opened on an agent that was already working, and
@@ -18,8 +18,8 @@ export interface Asking {
   whole: boolean
 }
 
-/** The form that is up, or null for none; `why` where it cannot be told. */
-export type Form = { asking: Asking | null } | { why: string }
+/** The form that is up, or null for none, and whether a turn is under way; `why` where it cannot be told. */
+export type Form = { asking: Asking | null; turn: boolean } | { why: string }
 
 /** The tools that put a form up and wait for a person. */
 export function isForm(tool: unknown): boolean {
@@ -45,7 +45,7 @@ export async function formOn(task: string, configDir: string, file?: string | nu
     // No record of it is nothing asked, where the folders could be looked in.
     const root = join(configDir, 'projects')
     for (const dir of await namesIn(root)) await namesIn(join(root, dir))
-    return { asking: null }
+    return { asking: null, turn: false }
   } catch (err) {
     return { why: `its transcript could not be read: ${(err as Error).message}` }
   }
@@ -108,11 +108,13 @@ export async function formIn(file: string): Promise<Form> {
   let reply: unknown = null
   // Something said after that reply.
   let words = false
+  let last: ReturnType<typeof turnLine> = null
   for await (const line of linesBack(file)) {
     if (!line.trim()) continue
     const entry = objectIn(line)
     if (entry === null) return { why: 'a line of its transcript could not be read' }
     if (entry.isSidechain === true) continue
+    last ??= turnLine(entry)
     const message = entry.message as { id?: unknown; content?: unknown } | null | undefined
     const content = message?.content
     const parts = (Array.isArray(content) ? content : []) as Record<string, unknown>[]
@@ -135,10 +137,11 @@ export async function formIn(file: string): Promise<Form> {
     }
   }
   const [asking] = open
-  if (asking === undefined) return { asking: null }
+  const turn = last === 'working' || last === 'said'
+  if (asking === undefined) return { asking: null, turn }
   if (open.length > 1) return { why: 'it has asked more than one thing at once' }
   if (words) return { why: 'something was said to it after a question it has no answer to' }
-  return { asking }
+  return { asking, turn }
 }
 
 /** How much of a transcript is read at a time, from its end. */

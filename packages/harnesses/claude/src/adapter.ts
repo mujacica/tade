@@ -325,6 +325,13 @@ const RETRY_MS = 5_000
 /** Why words that are no answer to it are not typed. */
 const HAS_A_FORM = 'the agent has a question up in its lane, so answer that first'
 
+/** Words for the end of a turn, refused untyped because another began first. They wait. */
+class TurnBeganError extends WorkerRefusedError {
+  constructor() {
+    super('nothing was typed: the agent began a turn first')
+  }
+}
+
 function cannotTell(why: string): string {
   return `Tade cannot tell whether the agent has a question up, because ${why}. Answer it in its own lane`
 }
@@ -354,6 +361,12 @@ function settleAsking(entry: Run, event: Record<string, unknown>): void {
     case 'StopFailure':
       entry.asking = null
   }
+}
+
+/** Whether a hook has told of a form other than `known`, the one there was. */
+function newForm(entry: Run, known: Asking | null): boolean {
+  const { asking } = entry
+  return asking !== null && asking !== 'unheard' && asking.call !== known?.call
 }
 
 export class ClaudeAdapter implements WorkerAdapter {
@@ -1322,8 +1335,14 @@ export class ClaudeAdapter implements WorkerAdapter {
     const flat = title.replace(/\s+/g, ' ').trim()
     if (!flat) return
     entry.named = true
-    if (entry.turn === 'idle') await this.type(entry, `/rename ${flat}`)
-    else entry.naming = flat
+    if (entry.turn !== 'idle') {
+      entry.naming = flat
+      return
+    }
+    await this.type(entry, `/rename ${flat}`).catch((err: unknown) => {
+      if (!(err instanceof TurnBeganError)) throw err
+      entry.naming ??= flat
+    })
   }
 
   async abort(run: RunId): Promise<void> {
@@ -1805,6 +1824,12 @@ export class ClaudeAdapter implements WorkerAdapter {
     // A hook may have said meanwhile, and it knows.
     if (entry.asking !== 'unheard') return entry.asking
     if ('why' in form) throw new WorkerRefusedError(`nothing was typed: ${cannotTell(form.why)}`)
+    // A turn no hook has told of, such as one a form answered in its lane goes
+    // on in: what waits for a turn to end is not said in it.
+    if (form.asking === null && form.turn && !answers && entry.turn === 'idle') {
+      entry.turn = 'running'
+      this.say(entry, { type: 'turn_started' })
+    }
     // Kept once it is answered, so the end of it is heard. Otherwise asked again:
     // one put up as this window opened may not have been written yet, and one a
     // person puts away runs no hook.
@@ -1822,9 +1847,23 @@ export class ClaudeAdapter implements WorkerAdapter {
     if (entry.child) return this.send(entry, message)
     // Said at once only where nothing waits before it.
     const first = entry.queued.length === 0 && entry.saying === null
-    if (entry.turn === 'idle' && first) return this.type(entry, message)
-    entry.queued.push(message)
-    if (entry.turn === 'idle') void this.flush(entry)
+    if (entry.turn !== 'idle' || !first) {
+      entry.queued.push(message)
+      if (entry.turn === 'idle') void this.flush(entry)
+      return
+    }
+    // Being said, so what is queued meanwhile waits behind it. Not given up by
+    // `takeUnsent`: whoever asked is told here how it went.
+    entry.saying = { words: '', typed: false, dropped: false }
+    try {
+      await this.type(entry, message)
+    } catch (err) {
+      if (!(err instanceof TurnBeganError) || this.runs.get(entry.handle.run) !== entry) throw err
+      entry.queued.unshift(message)
+    } finally {
+      entry.saying = null
+      if (entry.queued.length > 0 || entry.naming !== null) void this.flush(entry)
+    }
   }
 
   takeUnsent(run: RunId): { words: string; typed: boolean }[] {
@@ -1902,6 +1941,8 @@ export class ClaudeAdapter implements WorkerAdapter {
         return
       }
       entry.queued.unshift(...taken)
+      // Nothing is wrong: it waits for the end of that turn, as it would have.
+      if (err instanceof TurnBeganError) return
       // Once for each reason and for what waits: it is tried again and again.
       const told = `${why}\n${saying.words}`
       if (entry.told === told) return
@@ -1929,16 +1970,28 @@ export class ClaudeAdapter implements WorkerAdapter {
       if (form !== null && as.answers !== true) {
         throw new WorkerRefusedError(`nothing was typed: ${HAS_A_FORM}`)
       }
+      if (as.answers !== true && entry.turn !== 'idle') throw new TurnBeganError()
       if (form?.whole === false) {
         entry.asking = null
         await this.keys(entry, '\x1b')
         await new Promise((resolve) => setTimeout(resolve, FORM_CLOSES_MS))
+        if (newForm(entry, null)) {
+          throw new WorkerRefusedError(
+            `nothing was typed: its question was put away, and ${HAS_A_FORM}`,
+          )
+        }
       }
       // From here a key of it may have reached its lane, whatever comes of it.
       if (this.opts.type) as.typing?.()
       await this.keys(entry, `\x1b[200~${text}\x1b[201~`)
       // Enter on its own, once the paste has landed.
       await new Promise((resolve) => setTimeout(resolve, 40))
+      // A form put up since would take the Enter as its first answer.
+      if (newForm(entry, form)) {
+        throw new WorkerRefusedError(
+          'the words were typed and not sent, because the agent put a question up in its lane as they were: look there',
+        )
+      }
       await this.keys(entry, '\r')
     })
   }

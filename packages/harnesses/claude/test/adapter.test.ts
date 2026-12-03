@@ -10,7 +10,7 @@ import {
   utimesSync,
   writeFileSync,
 } from 'node:fs'
-import { writeFile } from 'node:fs/promises'
+import { open, writeFile } from 'node:fs/promises'
 import { connect, createServer, type Socket } from 'node:net'
 import { dirname, join } from 'node:path'
 import { type HarnessAccount, WorkerRefusedError, type WorkerSignal } from '@tade/harnesses-core'
@@ -94,6 +94,8 @@ describe('ClaudeAdapter', () => {
     const typed: string[] = []
     /** Which key fails, having been sent or not: the paste, or the Enter after it. */
     const breaking: { on: string | null } = { on: null }
+    /** What happens while a key is being sent, before anything after it is. */
+    const during: { key: ((text: string) => Promise<unknown>) | null } = { key: null }
     const account = tmp('tade-claude-account-')
     const runDir = tmp('tcc-')
     adapter = new ClaudeAdapter({
@@ -104,6 +106,7 @@ describe('ClaudeAdapter', () => {
       ...(account_ ? { account: account_ } : {}),
       type: async (_run, text) => {
         typed.push(text)
+        await during.key?.(text)
         if (breaking.on === text || (breaking.on === 'paste' && text !== '\r')) {
           throw new Error('the lane is gone')
         }
@@ -131,7 +134,7 @@ describe('ClaudeAdapter', () => {
         stdout ? JSON.parse(stdout) : null,
       )
     const kinds = () => signals.map((signal) => signal.type)
-    return { adapter, account, typed, breaking, signals, kinds, hook, env, spec, runDir }
+    return { adapter, account, typed, breaking, during, signals, kinds, hook, env, spec, runDir }
   }
 
   describe('the line that starts it', () => {
@@ -1023,6 +1026,82 @@ describe('ClaudeAdapter', () => {
       expect(typed.slice(2)).toEqual(pasted('fourth'))
     })
 
+    /**
+     * A look at whether a form is up, held part way: `sessions` is read in the
+     * middle of it, and a pipe there waits until it is written to. Answers once
+     * the look is held, with what lets it go on.
+     */
+    const lookHeld = async (was: Awaited<ReturnType<typeof setUp>>) => {
+      mkdirSync(join(was.account, 'sessions'), { recursive: true })
+      const pipe = join(was.account, 'sessions', `${process.pid}.json`)
+      execFileSync('mkfifo', [pipe])
+      const writing = await open(pipe, 'w')
+      return async () => {
+        rmSync(pipe)
+        await writing.close()
+      }
+    }
+
+    it('types nothing that waits into a turn that began as it looked for a form', async () => {
+      const was = await setUp()
+      await was.adapter.detach()
+      const { back, kinds, typed } = await comeBack(was)
+      await until(() => kinds().includes('idle'))
+      const held = lookHeld(was)
+      const said = back.queue(was.spec.run, 'later')
+      const named = back.name(was.spec.run, 'Refunds')
+      const goOn = await held
+      await was.hook({ hook_event_name: 'UserPromptSubmit', prompt: 'mine first' })
+      await goOn()
+      await Promise.all([said, named])
+      expect(typed).toEqual([])
+      await was.hook({ hook_event_name: 'Stop' })
+      await until(() => typed.length >= 4)
+      expect(typed).toEqual([...pasted('/rename Refunds'), ...pasted('later')])
+      expect(kinds()).not.toContain('unsent')
+    })
+
+    it('types nothing that waits into the turn a form answered in its lane goes on in', async () => {
+      const was = await setUp()
+      await was.hook({ hook_event_name: 'UserPromptSubmit', prompt: 'go' })
+      await was.adapter.detach()
+      const { back, kinds, typed } = await comeBack(was)
+      await back.queue(was.spec.run, 'later')
+      await until(() => kinds().includes('idle'))
+      transcribed(was, [asked, asking([which])])
+      await until(() => kinds().includes('unsent'))
+      const goOn = await lookHeld(was)
+      await was.hook({
+        hook_event_name: 'PostToolUse',
+        tool_name: 'AskUserQuestion',
+        tool_use_id: 'ask-1',
+      })
+      await goOn()
+      // Typed after whatever the look let through.
+      await back.steer(was.spec.run, 'now')
+      expect(typed).toEqual(pasted('now'))
+      await was.hook({ hook_event_name: 'Stop' })
+      await until(() => typed.length >= 4)
+      expect(typed.slice(2)).toEqual(pasted('later'))
+    })
+
+    it('types nothing that waits into a turn only its transcript tells of', async () => {
+      const was = await setUp()
+      await was.adapter.detach()
+      const { back, kinds, typed } = await comeBack(was)
+      await until(() => kinds().includes('idle'))
+      transcribed(was, [asked, asking([which])])
+      await expect(back.queue(was.spec.run, 'no')).rejects.toThrow(/has a question up/)
+      // Answered in its lane, and the hook that says so is still on its way.
+      transcribed(was, [asked, asking([which]), over])
+      await back.queue(was.spec.run, 'later')
+      expect(typed).toEqual([])
+      expect(kinds()).toEqual(['idle', 'turn_started'])
+      await was.hook({ hook_event_name: 'Stop' })
+      await until(() => typed.length >= 2)
+      expect(typed).toEqual(pasted('later'))
+    })
+
     it('keeps what it cannot tell may be typed, and says it once the transcript can be read', async () => {
       const was = await setUp()
       await was.hook({ hook_event_name: 'UserPromptSubmit', prompt: 'go' })
@@ -1119,6 +1198,45 @@ describe('ClaudeAdapter', () => {
   })
 
   describe('saying things to it', () => {
+    const asksNow = (call: string) => ({
+      hook_event_name: 'PreToolUse',
+      tool_name: 'AskUserQuestion',
+      tool_use_id: call,
+      tool_input: { questions: [{ question: 'Which?' }, { question: 'And?' }] },
+    })
+
+    it('presses no Enter into a form put up as its words were typed', async () => {
+      const { adapter, during, hook, spec, typed } = await setUp()
+      await hook({ hook_event_name: 'SessionStart' })
+      await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'go' })
+      during.key = () => hook(asksNow('ask-1'))
+      await expect(adapter.steer(spec.run, 'also the webhook')).rejects.toThrow(
+        /typed and not sent/,
+      )
+      expect(typed).toEqual(['\x1b[200~also the webhook\x1b[201~'])
+    })
+
+    it('types nothing where one form was put away and another came up', async () => {
+      const { adapter, during, hook, spec, typed } = await setUp()
+      await hook({ hook_event_name: 'SessionStart' })
+      await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'go' })
+      await hook(asksNow('ask-1'))
+      during.key = () => hook(asksNow('ask-2'))
+      await expect(adapter.steer(spec.run, 'both')).rejects.toThrow(/nothing was typed/)
+      expect(typed).toEqual(['\x1b'])
+    })
+
+    it('says what was queued behind words being typed after them', async () => {
+      const { adapter, hook, spec, typed } = await setUp()
+      await hook({ hook_event_name: 'SessionStart' })
+      await Promise.all([adapter.queue(spec.run, 'one'), adapter.queue(spec.run, 'two')])
+      await until(() => typed.length >= 4)
+      expect(typed.filter((keys) => keys !== '\r')).toEqual([
+        '\x1b[200~one\x1b[201~',
+        '\x1b[200~two\x1b[201~',
+      ])
+    })
+
     it('types into the running turn, pasted so several lines arrive as one', async () => {
       const { adapter, hook, spec, typed } = await setUp()
       await hook({ hook_event_name: 'SessionStart' })
