@@ -444,6 +444,115 @@ export function testWorkspaceDriver(
       expect(few).toContain('got:n11')
     })
 
+    // A page further back reads a stretch of a lane's lines, and says which
+    // they are by counting from the first one kept.
+    it('reads a stretch of its lines, the newest or further back, and says which they are', async () => {
+      const s = spec()
+      await driver.open(s)
+      await waitFor(s.id, 'ready')
+      for (let i = 0; i < 60; i++) await driver.write(s.id, line(`n${i}`))
+      await waitFor(s.id, 'got:n59')
+      const whole = (await capture(s.id, 1_000)).split('\n')
+      const newest = await driver.piece(s.id, { lines: 10 })
+      expect(newest.rows).toEqual(whole.slice(-10))
+      expect(newest.from).toBe(whole.length - 10)
+      expect(newest.screen.lines).toBe(whole.length)
+      expect(newest.screen).toEqual(await driver.screen(s.id))
+      const back = await driver.piece(s.id, { lines: 10, before: newest.from })
+      expect(back.from).toBe(newest.from - 10)
+      expect(back.rows).toEqual(whole.slice(-20, -10))
+      const first = await driver.piece(s.id, { lines: 10, before: 4 })
+      expect(first.from).toBe(0)
+      expect(first.rows).toEqual(whole.slice(0, 4))
+      expect((await driver.piece(s.id, { lines: 10, before: 0 })).rows).toEqual([])
+      const more = await driver.piece(s.id, { lines: 1_000 })
+      expect(more.from).toBe(0)
+      expect(more.rows).toEqual(whole)
+    })
+
+    it('reads a stretch with its colour where that is asked for', async () => {
+      const s = spec()
+      await driver.open(s)
+      await waitFor(s.id, 'ready')
+      await driver.write(s.id, line('paint'))
+      await waitFor(s.id, 'bold')
+      const at = async (styled: boolean) =>
+        (await driver.piece(s.id, { lines: 50, styled })).rows.join('\n')
+      await until(async () => (await at(true)).includes(String.fromCharCode(27)))
+      expect(await at(false)).not.toContain(String.fromCharCode(27))
+    })
+
+    it('reads nothing of a lane that printed nothing, wherever it is asked to', async () => {
+      const s = spec({ command: '/bin/sh', args: ['-c', 'exec sleep 60'] })
+      await driver.open(s)
+      const screen = await driver.screen(s.id)
+      expect(screen.lines).toBe(0)
+      for (const before of [undefined, 0, 5, 500]) {
+        const piece = await driver.piece(s.id, { lines: 10, before })
+        expect(piece, `before ${before}`).toEqual({ from: 0, rows: [], screen })
+      }
+    })
+
+    // A page may ask with a number from before the lane was cleared, or from a
+    // look that is old: it is never answered with lines that are not there.
+    it('reads to the ends of its lines and never past them', async () => {
+      const s = spec()
+      await driver.open(s)
+      await waitFor(s.id, 'ready')
+      for (let i = 0; i < 40; i++) await driver.write(s.id, line(`n${i}`))
+      await waitFor(s.id, 'got:n39')
+      const whole = (await capture(s.id, 1_000)).split('\n')
+      const screen = await driver.screen(s.id)
+      const newest = { from: whole.length - 10, rows: whole.slice(-10), screen }
+      for (const before of [whole.length, whole.length + 1, whole.length + 900]) {
+        const piece = await driver.piece(s.id, { lines: 10, before })
+        expect(piece, `before ${before}`).toEqual(newest)
+      }
+      const oldest = await driver.piece(s.id, { lines: 900, before: 5 })
+      expect(oldest).toEqual({ from: 0, rows: whole.slice(0, 5), screen })
+      const above = await driver.piece(s.id, { lines: 10, before: -3 })
+      expect(above).toEqual({ from: 0, rows: [], screen })
+      const none = await driver.piece(s.id, { lines: 0, before: 5 })
+      expect(none).toEqual({ from: 5, rows: [], screen })
+    })
+
+    it('reads the same lines after it was resized, with the new size beside them', async () => {
+      const s = spec()
+      await driver.open(s)
+      await waitFor(s.id, 'ready')
+      for (let i = 0; i < 40; i++) await driver.write(s.id, line(`n${i}`))
+      await waitFor(s.id, 'got:n39')
+      const back = await driver.piece(s.id, { lines: 10, before: 20 })
+      await driver.resize(s.id, 60, 10)
+      await waitFor(s.id, 'size 60x10')
+      const after = await driver.piece(s.id, { lines: 10, before: 20 })
+      expect(after.rows).toEqual(back.rows)
+      expect(after.from).toBe(back.from)
+      expect(after.screen.rows).toBe(10)
+      const newest = await driver.piece(s.id, { lines: 10 })
+      expect(newest.rows.at(-1)).toBe('size 60x10')
+      expect(newest.screen).toEqual(await driver.screen(s.id))
+    })
+
+    it('is still read after what ran in it ended, and not once it was closed', async () => {
+      const s = spec()
+      await driver.open(s)
+      await waitFor(s.id, 'ready')
+      for (let i = 0; i < 40; i++) await driver.write(s.id, line(`n${i}`))
+      await waitFor(s.id, 'got:n39')
+      const back = await driver.piece(s.id, { lines: 10, before: 20 })
+      await driver.write(s.id, line('exit'))
+      await until(async () => (await driver.get(s.id))?.alive === false)
+      const after = await driver.piece(s.id, { lines: 10, before: 20 })
+      expect(after.rows).toEqual(back.rows)
+      const whole = (await capture(s.id, 1_000)).split('\n')
+      expect((await driver.piece(s.id, { lines: 10 })).rows).toEqual(whole.slice(-10))
+      await driver.close(s.id)
+      await expect(driver.piece(s.id, { lines: 10 })).rejects.toBeInstanceOf(LaneClosedError)
+      const ghost = `${prefix}/ghost` as LaneId
+      await expect(driver.piece(ghost, { lines: 10 })).rejects.toBeInstanceOf(LaneNotFoundError)
+    })
+
     // A window draws a scrollbar and a cursor from these two numbers, and
     // nothing in the captured text can tell it either: how far back the lane
     // goes, and where what you type lands in what it just drew.

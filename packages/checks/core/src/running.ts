@@ -1,6 +1,7 @@
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { holdUntilExit, letGoOf } from './held.ts'
+import { isLogName } from './logs.ts'
 import type { CheckState } from './port.ts'
 
 // A run while it is still going, so a person can watch it.
@@ -23,6 +24,8 @@ export interface RunningCheck {
   /** When it started, as an ISO time; null while it is still queued. */
   startedAt: string | null
   finishedAt: string | null
+  /** The file what it prints goes to (`logs.ts`), once it has started. */
+  log?: string
 }
 
 /** A run going on in a worktree now. */
@@ -112,6 +115,7 @@ async function readRunning(records: string): Promise<RunningNow | null> {
       state: each.state as CheckState,
       startedAt: typeof each.startedAt === 'string' ? each.startedAt : null,
       finishedAt: typeof each.finishedAt === 'string' ? each.finishedAt : null,
+      ...(typeof each.log === 'string' && isLogName(each.log) ? { log: each.log } : {}),
     })
   }
   return {

@@ -1,0 +1,215 @@
+/* A document read whole, and the presses that answer an agent's questions. */
+.doc {
+  align-content: start;
+}
+.doc-pages,
+.doc-again,
+.doc-pages > .ui-md {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.doc-pages > .ui-md {
+  font-size: 16px;
+  line-height: 1.6;
+}
+.doc-pages > .ui-md + .ui-md {
+  margin-top: 14px;
+}
+.doc-pages .ui-md-h {
+  margin-top: 24px;
+}
+.doc-pages > .ui-md:first-child > :first-child .ui-md-h:first-child {
+  margin-top: 0;
+}
+.doc-pages h3 {
+  font-size: 24px;
+  line-height: 1.25;
+}
+.doc-pages h4 {
+  font-size: 19px;
+}
+.doc-pages h5 {
+  font-size: 17px;
+}
+.doc-picture {
+  display: block;
+}
+.doc-picture img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+.doc-again {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: center;
+  border-left: 8px solid var(--amber);
+  padding-left: 10px;
+}
+.doc-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: center;
+}
+.doc-again[hidden],
+.doc-foot[hidden] {
+  display: none;
+}
+.doc-decide h3.is-done {
+  border-left-color: var(--line2);
+}
+.doc-pane .doc-decide {
+  padding-bottom: calc(14px + var(--sab));
+}
+.doc-decide .asked-of {
+  min-height: 44px;
+}
+.doc-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.doc-fold {
+  display: none;
+}
+.docs-screen .col > .btn {
+  justify-self: start;
+}
+.decide .btn:disabled {
+  opacity: 0.5;
+}
+.doc-decide .composer textarea {
+  min-height: 38px;
+}
+.doc-asked {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.doc-decide .quiet {
+  overflow-wrap: anywhere;
+}
+.doc-decide .btn {
+  white-space: normal;
+  text-align: left;
+}
+.slot-btn:empty {
+  display: none;
+}
+.all-docs {
+  display: none;
+}
+
+/* A question: each option a press. */
+.opts-of,
+.opts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.opts-of {
+  gap: 18px;
+}
+.opts-of[hidden] {
+  display: none;
+}
+fieldset.ask {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+fieldset.ask + fieldset.ask {
+  margin-top: 0;
+}
+.ask legend {
+  padding: 0;
+  margin-bottom: 8px;
+  overflow-wrap: anywhere;
+}
+.opt {
+  text-align: left;
+  border: 1px solid var(--line2);
+  border-radius: var(--r);
+  padding: 9px 12px;
+  min-height: 44px;
+  background: var(--bg);
+  overflow-wrap: anywhere;
+}
+.opt:hover {
+  background: var(--hover);
+}
+.opt.on {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+.opt:disabled {
+  color: var(--dim);
+}
+.opt b {
+  display: block;
+  font-weight: 600;
+}
+.opt span {
+  color: var(--dim);
+  white-space: pre-wrap;
+}
+.opt-other {
+  width: 100%;
+  margin-top: 8px;
+  min-height: 40px;
+  border: 1px solid var(--line2);
+  border-radius: var(--r);
+  padding: 8px 12px;
+  background: var(--bg);
+}
+@media (max-width: 1100px) {
+  .all-docs {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 18px;
+    margin-top: 12px;
+    border-top: 1px solid var(--line);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+/* One line of what is decided, until it is wanted. */
+@media (max-width: 720px), (max-height: 720px) {
+  .doc-fold {
+    display: inline-flex;
+  }
+  .doc-decide:not(.is-open) .in > :not(.doc-top) {
+    display: none;
+  }
+}
+@media (max-width: 720px) {
+  .doc-pane .mh .sub {
+    padding-left: 8px;
+  }
+  /* The end of the list has it, and the document needs the row. */
+  .doc-pane .to-all {
+    display: none;
+  }
+}
+@media (pointer: coarse) {
+  .opt-other,
+  .doc-decide .composer textarea {
+    font-size: 16px;
+    min-height: 44px;
+  }
+}
+/* Too short for the document and what is decided of it at once: the pane scrolls. */
+@media (max-height: 520px) {
+  .doc-pane .doc-decide {
+    padding-bottom: 8px;
+  }
+  .doc-pane:has(> .is-open) > .scroll {
+    flex: 1 0 180px;
+  }
+}

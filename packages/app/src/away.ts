@@ -313,6 +313,7 @@ export function projectIn(
   line: ProjectLine | undefined = undefined,
   watching: readonly string[] = [],
   desk: DeskIn | null = null,
+  merges = false,
 ): ProjectIn {
   // `root` is deliberately not read at all, rather than read and dropped.
   const title = titles[project.name] ?? ''
@@ -323,7 +324,7 @@ export function projectIn(
     changes: line?.changes ?? 0,
     watching,
     desk,
-    ...projectAble(true),
+    ...projectAble(true, merges),
   }
 }
 
@@ -620,6 +621,8 @@ export interface AwayParts {
   watching?: ReadonlyMap<string, readonly string[]>
   /** What the Desk draws of each project past its tasks (`away-desk.ts`); none where not looked. */
   desks?: ReadonlyMap<string, DeskIn>
+  /** Whether the person's merge setting lets anything merge (`extensions.review.merge`). */
+  merges?: boolean
 }
 
 /** Every collection one projection is built from, as one value. */
@@ -690,6 +693,7 @@ export function awayCollections(parts: AwayParts): AwayCollections {
           parts.projectLines.get(project.name),
           parts.watching?.get(project.name),
           parts.desks?.get(project.name) ?? null,
+          parts.merges ?? false,
         ),
       ),
       ...closedIn(parts.projectLines, open),

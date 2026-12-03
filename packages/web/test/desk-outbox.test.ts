@@ -147,6 +147,17 @@ describe('a message', () => {
     ])
   })
 
+  it('waits, kept, while the machine cannot read its devices, and goes when it can', async () => {
+    const at = world([no('unread'), yes])
+    at.box.send('hello')
+    await at.settled()
+    expect(at.states()).toEqual(['hello:waiting'])
+    expect(at.kept.waiting()).toMatchObject([{ key: 'key1' }])
+    at.timers.at(-1)?.does()
+    await at.settled()
+    expect(at.states()).toEqual(['hello:sent'])
+  })
+
   it('waits longer each time there is no connection, and never longer than it says', async () => {
     const at = world(Array.from({ length: 9 }, () => none))
     at.box.send('hello')

@@ -10,8 +10,8 @@ import { shortClockOf, signInLabel } from '../figures.js'
 import { queueSaid } from '../glyphs.js'
 import { machineShort, machinesOf, storesDrawn } from '../machines.js'
 import { intakeWaiting, projectsOf, queuedHere, rowsOf } from '../store.js'
-import { inFilter } from './place.js'
-import { agentDoing } from './words.js'
+import { docIdOf, inFilter } from './place.js'
+import { agentDoing, docWants } from './words.js'
 
 /**
  * The groups of the For you list, in order. `open` is whether one starts open:
@@ -76,6 +76,10 @@ export function everyRow(store) {
   const linked = new Map(ways.map((one) => [one.name, one]))
   for (const one of storesDrawn(store, null)) {
     const queue = new Map(queuedHere(one.store).map((row) => [row.task, row]))
+    const docs = projectsOf(one.store).flatMap((project) =>
+      (project.desk?.documents?.waiting ?? []).map((doc) => docRow(one.machine, doc, one.up)),
+    )
+    rows.push(...docs)
     for (const task of rowsOf(one.store, 'tasks')) {
       const queued = queue.get(task.id) ?? null
       queue.delete(task.id)
@@ -95,6 +99,8 @@ export function everyRow(store) {
         queued,
         at: sinceOf(task),
         what: agentDoing(task, queued, group),
+        // What it wrote that nobody has decided about.
+        docs: docs.filter((each) => each.doc.task === task.id),
       })
     }
     // Queued work whose task is not on this device: still in the queue, and said.
@@ -133,6 +139,26 @@ export function everyRow(store) {
     }
   }
   return rows
+}
+
+/** One document as a row, as an agent is one: the address opens it by its id. */
+export function docRow(machine, doc, up) {
+  const id = docIdOf(doc.task, doc.name)
+  return {
+    kind: 'doc',
+    key: keyOf(machine, id),
+    id,
+    machine,
+    up,
+    project: doc.task.slice(0, doc.task.indexOf('/')),
+    name: doc.name,
+    group: up ? 'need' : 'away',
+    task: null,
+    queued: null,
+    doc,
+    at: timeOf(doc.at),
+    what: docWants(doc, nameOf(doc.task)),
+  }
 }
 
 /** A row's key: its machine and its id, with a mark between that neither can hold. */
@@ -210,6 +236,11 @@ const OPEN = new Set(GROUPS.filter((group) => group.open).map((group) => group.k
 /** How many pieces of work wait in the queues, held and parked ones too. */
 export function queuedIn(rows, place) {
   return rows.filter((row) => row.queued !== null && row.up && inFilter(place, row)).length
+}
+
+/** How many documents nobody has decided about, on machines that answer. */
+export function docsIn(rows, place) {
+  return rows.filter((row) => row.kind === 'doc' && row.up && inFilter(place, row)).length
 }
 
 /** How many rows of a group there are, in the filter or anywhere. */

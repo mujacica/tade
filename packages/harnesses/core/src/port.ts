@@ -244,6 +244,18 @@ export const WorkerSignal = z.discriminatedUnion('type', [
     server: z.string(),
     why: z.string(),
   }),
+  /**
+   * Words kept for this agent that could not be said to it. `waiting` is tried
+   * again; `unsure` may have been said, so it is never said again.
+   */
+  z.object({
+    type: z.literal('unsent'),
+    run: RunId,
+    at: z.number(),
+    words: z.string(),
+    why: z.string(),
+    stands: z.enum(['waiting', 'unsure']),
+  }),
   /** No turn in flight and nothing queued: the agent is waiting on a human. */
   z.object({ type: z.literal('idle'), run: RunId, at: z.number() }),
   z.object({
@@ -939,6 +951,17 @@ export interface WorkerAdapter {
   steer(run: RunId, message: string): Promise<void>
   /** Deliver a message after the current turn finishes. */
   queue(run: RunId, message: string): Promise<void>
+  /**
+   * Why words must not be put straight into this task's lane, past the
+   * adapter, or null where they may: asked before that fallback, of a harness
+   * whose lane can hold something words would answer by mistake.
+   */
+  whyNotTyped?(task: string): Promise<string | null>
+  /**
+   * Words still kept for a run that is being let go of, in order, given up:
+   * none of them is said after this. `typed` where one may have been already.
+   */
+  takeUnsent?(run: RunId): readonly { words: string; typed: boolean }[]
   /** Answer a pending `permission_request`. */
   decide(run: RunId, requestId: string, decision: PermissionDecision): Promise<void>
   /** Answer an `extension_call` with what the tool said. */
@@ -1000,6 +1023,15 @@ export class WorkerNotFoundError extends Error {
   constructor(run: string) {
     super(`no such run: ${run}`)
     this.name = 'WorkerNotFoundError'
+  }
+}
+
+/** Words that were not said to an agent, because saying them could do harm. Never said another way instead. */
+export class WorkerRefusedError extends Error {
+  readonly code = 'WORKER_REFUSED'
+  constructor(why: string) {
+    super(why)
+    this.name = 'WorkerRefusedError'
   }
 }
 

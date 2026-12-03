@@ -185,7 +185,7 @@ export function answered(held: Held, status: number, type: string, now: number):
   }
   if (status === 503) {
     return {
-      held: lost(held, 'failed', 'the remote has as many live connections as it takes', now),
+      held: lost(held, 'failed', 'the remote is not taking connections right now', now),
       next: 'drop',
     }
   }

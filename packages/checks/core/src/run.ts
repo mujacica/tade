@@ -1,5 +1,6 @@
 import { coverageOf } from './coverage.ts'
 import { type LockHolder, waitForRunLock } from './lock.ts'
+import { keepLogs, type LogTrouble } from './logs.ts'
 import {
   type Holders,
   holdersSaid,
@@ -10,7 +11,7 @@ import {
 } from './machine.ts'
 import type { Check, CheckLog, CheckRun, Covered, ProjectRef, Runner } from './port.ts'
 import { RunnerError, settled } from './port.ts'
-import { writeRun } from './records.ts'
+import { logsNamed, writeRun } from './records.ts'
 import { clearRunning, type RunningCheck, type RunningNow, writeRunning } from './running.ts'
 import { HELD_MS, holdKept, joinQueue, KEPT_MS, STILL_MS, waitingNow } from './turn.ts'
 
@@ -91,8 +92,7 @@ export async function runChecks(request: RunRequest): Promise<CheckLog[]> {
   const toRun = plan.filter((check) => !check.skip)
   if (toRun.length === 0) {
     const all = covering(skipped, await coverageOf(project.root, commit), plan)
-    await record(records, all, request)
-    return all
+    return await record(records, all, request)
   }
 
   // The locks are taken when the machine is what is being asked for: a check
@@ -216,8 +216,21 @@ export async function runChecks(request: RunRequest): Promise<CheckLog[]> {
     checks: watched,
   }
   let told: Promise<void> = writeRunning(records, watching)
+  // Everything each check prints, kept whole: named on its run when it ends,
+  // and on the watched record from when it starts.
+  const logs = keepLogs(records, {
+    now,
+    ...(request.home === undefined ? {} : { home: request.home }),
+  })
+  const logged = <T extends CheckRun>(run: T): T =>
+    run.startedAt === null || run.state === 'skipped' ? run : { ...run, log: logs.name(run.check) }
+  let ending: Promise<LogTrouble> | null = null
+  const ended = () => {
+    ending ??= logs.end(() => logsNamed(records))
+    return ending
+  }
   const tell = (run: CheckRun) => {
-    watched = watched.map((one) => (one.check === run.check ? asRunning(run) : one))
+    watched = watched.map((one) => (one.check === run.check ? asRunning(logged(run)) : one))
     // Chained rather than raced: two writes of one file must land in the
     // order the states happened, or a watcher sees a finished check go back
     // to running.
@@ -233,13 +246,22 @@ export async function runChecks(request: RunRequest): Promise<CheckLog[]> {
         tell(run)
         request.onRun?.(run)
       },
-      onOutput: (check, chunk) => request.onOutput?.(check, chunk),
+      onOutput: (check, chunk) => {
+        logs.add(check, chunk)
+        request.onOutput?.(check, chunk)
+      },
       ...(slot ? { env: { [SLOT_ENV]: slot.path } } : {}),
     })
-    const all = covering([...skipped, ...ran], covered, plan)
-    await record(records, all, request)
-    return all
+    const trouble = await ended()
+    const all = covering(
+      [...skipped, ...ran.map((run) => kept(logged(run), trouble))],
+      covered,
+      plan,
+    )
+    return await record(records, all, request)
   } finally {
+    // A run that was thrown out of has no record to say it in: its own trouble is the one told.
+    await ended()
     await told.catch(() => {})
     await clearRunning(records, watching)
     if (slot && !('held' in slot)) await slot.release()
@@ -292,6 +314,7 @@ function asRunning(run: CheckRun): RunningCheck {
     state: run.state,
     startedAt: run.startedAt,
     finishedAt: run.finishedAt,
+    ...(run.log === undefined ? {} : { log: run.log }),
   }
 }
 
@@ -314,16 +337,31 @@ function covering(
   }))
 }
 
+/** A run with what could not be kept of its log said on it: a log cut short is not named as whole. */
+function kept(run: CheckLog, trouble: LogTrouble): CheckLog {
+  if (run.log === undefined) return run
+  const why = trouble.unkept.get(run.check)
+  if (why !== undefined) {
+    const { log: _, ...rest } = run
+    return { ...rest, logTrouble: `its whole log could not be kept: ${why}` }
+  }
+  return trouble.tidying === null
+    ? run
+    : { ...run, logTrouble: `older logs could not be cleared away: ${trouble.tidying}` }
+}
+
 async function record(
   records: string,
   runs: readonly CheckLog[],
   request: RunRequest,
-): Promise<void> {
+): Promise<CheckLog[]> {
+  const out: CheckLog[] = []
   for (const run of runs) {
-    if (!settled(run.state)) continue
-    await writeRun(records, run, {
+    const recordTrouble = await writeRun(records, run, {
       ...(request.keep === undefined ? {} : { keep: request.keep }),
       ...(request.home === undefined ? {} : { home: request.home }),
     })
+    out.push(recordTrouble === null ? run : { ...run, recordTrouble })
   }
+  return out
 }

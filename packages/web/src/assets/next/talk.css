@@ -232,6 +232,17 @@ body.on-talk .tade {
 .talk-clip {
   color: var(--dim);
 }
+.talk-mic {
+  color: var(--dim);
+  touch-action: none;
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.talk-mic.is-on {
+  background: var(--amber);
+  color: #171716;
+}
 .send.is-quiet {
   opacity: 0.45;
 }

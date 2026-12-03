@@ -52,6 +52,8 @@ The port is `packages/drivers/core/src/port.ts`; the reference implementation is
   no cursor moves, no clears — because the window draws them straight into a pane. A backend with a
   screen model (tmux `capture-pane -e`) gives this for free; one without has to build it from cells,
   as the pty driver does from its headless xterm.
+- **`piece` reads a stretch of the lines, with the screen's numbers of the same moment.** It costs
+  what it reads, however far back, and asking for one never counts as a lane being watched.
 - **A capture is a whole frame, and where the newest one is half drawn it is the one before it.** A
   window draws what it is handed four times a second on a beat that has nothing to do with the
   program's, so a capture taken while a repaint is arriving is the top of the new frame over the

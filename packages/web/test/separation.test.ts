@@ -554,13 +554,12 @@ describe('the sentences', () => {
     // says it acts as them before it says what the buttons never reach.
     expect(ACTING_IS_NOT_YOU).toContain('Every device you pair is yours and acts as you')
     for (const never of [
-      'change a setting',
       'read a credential',
-      'run a command',
-      'start an agent',
+      'turn a tool on',
+      'publish a template',
+      'change what this page itself may do',
+      'run a command that is not the project’s own checks or an update',
       'push',
-      'merge',
-      'overrule a check',
     ]) {
       expect(ACTING_IS_NOT_YOU, never).toContain(never)
     }
@@ -572,7 +571,12 @@ describe('the sentences', () => {
     // queue. Said, because a sentence that only listed what never happens
     // would leave somebody thinking they could not.
     expect(ACTING_IS_NOT_YOU).toContain('An agent starts on the words you put in a queue')
-    expect(ACTING_IS_NOT_YOU).toContain('start an agent on your words any other way')
+    expect(ACTING_IS_NOT_YOU).toContain('or at once as a new agent')
+    expect(ACTING_IS_NOT_YOU).toContain('the last three ask for your passkey again')
+    // A terminal is a shell like any other, so it is the one way past the list.
+    expect(ACTING_IS_NOT_YOU).toContain('open a terminal on this machine, type in it and close it')
+    expect(ACTING_IS_NOT_YOU).toContain('what is typed there runs as you')
+    expect(ACTING_IS_NOT_YOU).toContain('Apart from what is typed in a terminal, acting can never')
   })
 
   it('names what every verb there is actually does, so the sentence cannot fall behind', () => {
@@ -601,6 +605,22 @@ describe('the sentences', () => {
       add: 'put work in a queue in your own words',
       queues: 'pause a whole queue',
       clock: 'a schedule or a watch',
+      decide: 'decide about a document',
+      check: 'run a project’s own checks',
+      overrule: 'overrule a red one for a reason',
+      merge: 'merge a review where the merge setting allows it',
+      set: 'change a setting',
+      note: 'write or forget a note',
+      tool: 'turn an extension or a tool server off',
+      update: 'update what tade runs',
+      chat: 'open or close a chat',
+      open: 'open a folder as a project',
+      template: 'change a draft template',
+      agent: 'start a new agent in your own words',
+      pick: 'pick one of a race',
+      timer: 'run, rename or remove a schedule or a watch',
+      retell: 'change what queued work is told or waits for',
+      branch: 'switch, make, rename or pull a project’s branch',
     }
     expect(Object.keys(names).sort()).toEqual(VERBS.map((verb) => verb.name).sort())
     for (const [verb, clause] of Object.entries(names)) {

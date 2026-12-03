@@ -14,6 +14,7 @@ describe('the Desk’s address', () => {
       { ...HOME, projects: ['a b', 'é&=?#/%'], machines: ['', 'cellar'], byProject: true },
       { ...HOME, task: 'tade/fix/one', machine: 'cellar' },
       { ...HOME, task: 'ask:github:12', projects: ['tade'] },
+      { ...HOME, view: 'settings', at: 'agents/one two', machines: ['cellar'] },
       { ...HOME, view: 'projects' },
       { ...HOME, view: 'project', project: 'a b/c', machines: ['cellar'] },
       { ...HOME, view: 'project', project: 'tade', task: 'tade/fix' },

@@ -48,6 +48,9 @@ closes, which is the thing this design exists to avoid.
 - Accept `WorkerCommand`s back: `decision`, `steer`, `queue`, `abort`, `shutdown`, `name`, `model`,
   `extension_result`. `name` and `model` change only this agent's session: never the harness's default
   for new sessions, which is how one agent's model once leaked into every other.
+- Where words typed into its lane could answer a form by mistake, refuse with `WorkerRefusedError` when
+  you cannot tell whether one is up, and answer `whyNotTyped` the same: Tade's fallback of typing at the
+  lane asks it first. Claude Code's is `form.ts`, read out of its own transcript after a restart.
 - Honour `WorkerSpec.extras`: instructions appended to the agent's own, the list of extension tools
   it may call (register them, and send `extension_call` when one is used, waiting for
   `extension_result`), and the skills and native extensions extensions ship for this harness.

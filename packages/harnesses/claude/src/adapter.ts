@@ -47,6 +47,7 @@ import {
   type WorkerImage,
   type WorkerModel,
   WorkerNotFoundError,
+  WorkerRefusedError,
   type WorkerSignal,
   type WorkerSignalListener,
   type WorkerSpec,
@@ -75,6 +76,7 @@ import {
   windowIn,
 } from './compact.ts'
 import { CLAUDE_CONVERSATION, recordFor, takeInto } from './conversation.ts'
+import { type Asking, formOn, isForm, isWhole } from './form.ts'
 import {
   headlessArgs,
   headlessEnv,
@@ -227,6 +229,8 @@ export interface ClaudeAdapterOptions {
   account?: HarnessAccount
   /** For tests: whose home the default account is in. */
   home?: string
+  /** For tests: how long what could not be said to an agent waits before it is tried again. */
+  retryMs?: number
 }
 
 interface Waiter<T> {
@@ -270,6 +274,12 @@ interface Run {
   turn: 'starting' | 'running' | 'idle'
   /** Said while a turn ran, to be said once it ends. */
   queued: string[]
+  /** What of it is being said now: `typed` once a key of it was sent, `dropped` where it must not be. */
+  saying: { words: string; typed: boolean; dropped: boolean } | null
+  /** Why what is queued waits, as it was last told, so each is told once. */
+  told: string
+  /** When what is queued is tried again. */
+  again: NodeJS.Timeout | null
   /** A name chosen while a turn ran, given once it ends. */
   naming: string | null
   /**
@@ -294,6 +304,51 @@ interface Run {
   counting: NodeJS.Timeout | null
   /** Its own yes/no is up in its lane for a person, until the next hook says how it went. */
   prompting?: boolean
+  /**
+   * A question it has up in its lane, until it is answered. `unheard` is one
+   * taken back, until a hook says: its transcript is asked instead (`form.ts`).
+   */
+  asking: Asking | null | 'unheard'
+}
+
+/** How long Claude Code is given to put a form away and draw its box again. */
+const FORM_CLOSES_MS = 400
+
+/** How long what could not be said to an idle agent waits before it is tried again. */
+const RETRY_MS = 5_000
+
+/** Why words that are no answer to it are not typed. */
+const HAS_A_FORM = 'the agent has a question up in its lane, so answer that first'
+
+function cannotTell(why: string): string {
+  return `Tade cannot tell whether the agent has a question up, because ${why}. Answer it in its own lane`
+}
+
+/** A question it puts to a person, kept from when it is asked until it is over. */
+function settleAsking(entry: Run, event: Record<string, unknown>): void {
+  const call = typeof event.tool_use_id === 'string' ? event.tool_use_id : ''
+  switch (event.hook_event_name) {
+    case 'PreToolUse':
+      if (isForm(event.tool_name)) {
+        entry.asking = { call, whole: isWhole(event.tool_name, event.tool_input) }
+      }
+      return
+    case 'PostToolUse':
+    case 'PostToolUseFailure':
+      // Another call's: a helper of its own goes on working while it waits.
+      if (entry.asking === 'unheard' && isForm(event.tool_name)) {
+        // Over, and a turn taken to be over is under way: what it was asked in.
+        entry.asking = null
+        if (entry.turn === 'idle') entry.turn = 'running'
+      }
+      if (entry.asking !== 'unheard' && entry.asking?.call === call) entry.asking = null
+      return
+    case 'SessionStart':
+    case 'UserPromptSubmit':
+    case 'Stop':
+    case 'StopFailure':
+      entry.asking = null
+  }
 }
 
 export class ClaudeAdapter implements WorkerAdapter {
@@ -383,6 +438,7 @@ export class ClaudeAdapter implements WorkerAdapter {
       env,
       type: opts.type,
       onWarning: opts.onWarning ?? (() => {}),
+      retryMs: opts.retryMs ?? RETRY_MS,
       home,
       account: opts.account,
     }
@@ -791,6 +847,9 @@ export class ClaudeAdapter implements WorkerAdapter {
         cwd: spec.cwd,
         turn: 'starting',
         queued: [],
+        saying: null,
+        told: '',
+        again: null,
         naming: null,
         typing: Promise.resolve(),
         held: new Map(),
@@ -806,6 +865,7 @@ export class ClaudeAdapter implements WorkerAdapter {
         model: spec.model ? modelName(spec.model) : null,
         context: null,
         counting: null,
+        asking: spec.alreadyRunning ? 'unheard' : null,
       }
       this.runs.set(spec.run, run)
       const under = spec.alreadyRunning ? turnIn(text) : null
@@ -890,6 +950,9 @@ export class ClaudeAdapter implements WorkerAdapter {
       cwd: spec.cwd,
       turn: 'starting',
       queued: [],
+      saying: null,
+      told: '',
+      again: null,
       naming: null,
       held: new Map(),
       calls: new Map(),
@@ -901,6 +964,7 @@ export class ClaudeAdapter implements WorkerAdapter {
       model: spec.model ? modelName(spec.model) : null,
       context: null,
       counting: null,
+      asking: null,
       typing: Promise.resolve(),
       stderr: '',
       bare: asked ? null : { seen: false, tried: off.length > 0, unsigned: false },
@@ -1243,6 +1307,8 @@ export class ClaudeAdapter implements WorkerAdapter {
     // Escape, as a key and not as text. Claude Code runs no hook when a turn
     // is cut short, so the end of it is said here.
     await this.inTurn(entry, () => this.keys(entry, '\x1b'))
+    // It closes a form too, which its transcript has not said yet.
+    entry.asking = null
     this.settle(entry, 'aborted')
   }
 
@@ -1366,6 +1432,9 @@ export class ClaudeAdapter implements WorkerAdapter {
   private async onHook(entry: Run, event: Record<string, unknown>): Promise<unknown> {
     const str = (key: string) => (typeof event[key] === 'string' ? (event[key] as string) : null)
     this.settlePrompt(entry, event.hook_event_name)
+    const was = entry.turn
+    settleAsking(entry, event)
+    if (was === 'idle' && entry.turn === 'running') this.say(entry, { type: 'turn_started' })
     switch (event.hook_event_name) {
       case 'SessionStart': {
         entry.turn = 'idle'
@@ -1688,14 +1757,47 @@ export class ClaudeAdapter implements WorkerAdapter {
     // as the next turn, which is what "after this one" means anyway.
     if (entry.child) return this.send(entry, message)
     // In a lane, before the session has begun, there is nothing to type into.
-    if (entry.turn === 'starting') entry.queued.push(message)
-    else await this.type(entry, message)
+    if (entry.turn === 'starting') return void entry.queued.push(message)
+    await this.type(entry, message, { answers: true })
+  }
+
+  /** The form it has up, as its hooks said, else as its transcript says now. Throws where neither can. */
+  private async formUp(entry: Run, answers: boolean): Promise<Asking | null> {
+    if (entry.asking !== 'unheard') return entry.asking
+    const form = await formOn(entry.handle.task, this.opts.configDir, entry.transcript)
+    // A hook may have said meanwhile, and it knows.
+    if (entry.asking !== 'unheard') return entry.asking
+    if ('why' in form) throw new WorkerRefusedError(`nothing was typed: ${cannotTell(form.why)}`)
+    // Kept once it is answered, so the end of it is heard. Otherwise asked again:
+    // one put up as this window opened may not have been written yet, and one a
+    // person puts away runs no hook.
+    if (form.asking !== null && answers) entry.asking = form.asking
+    return form.asking
+  }
+
+  async whyNotTyped(task: string): Promise<string | null> {
+    const form = await formOn(task, this.opts.configDir)
+    if ('why' in form) return cannotTell(form.why)
+    return form.asking === null ? null : HAS_A_FORM
   }
 
   private async queueOn(entry: Run, message: string): Promise<void> {
     if (entry.child) return this.send(entry, message)
-    if (entry.turn === 'idle') await this.type(entry, message)
-    else entry.queued.push(message)
+    // Said at once only where nothing waits before it.
+    const first = entry.queued.length === 0 && entry.saying === null
+    if (entry.turn === 'idle' && first) return this.type(entry, message)
+    entry.queued.push(message)
+    if (entry.turn === 'idle') void this.flush(entry)
+  }
+
+  takeUnsent(run: RunId): { words: string; typed: boolean }[] {
+    const entry = this.runs.get(run)
+    if (!entry || entry.child) return []
+    const { saying } = entry
+    if (saying && !saying.typed) saying.dropped = true
+    const unsent = saying?.words ? [{ words: saying.words, typed: saying.typed }] : []
+    for (const words of entry.queued.splice(0)) unsent.push({ words, typed: false })
+    return unsent
   }
 
   /** Say something to a headless run, in the protocol's own words. */
@@ -1708,28 +1810,94 @@ export class ClaudeAdapter implements WorkerAdapter {
     if (wrote === undefined) throw new WorkerNotFoundError(entry.handle.run)
   }
 
+  /**
+   * Say what waited for the turn to end. What was refused before a key of it was
+   * sent waits on, first in line; once one was sent it is never said again.
+   */
   private async flush(entry: Run): Promise<void> {
-    if (entry.turn !== 'idle' || !this.runs.has(entry.handle.run)) return
+    if (entry.turn !== 'idle' || !this.runs.has(entry.handle.run) || entry.saying) return
+    if (entry.again) clearTimeout(entry.again)
+    entry.again = null
     // Taken at once, before anything waits: a second flush finds nothing left.
-    const naming = entry.naming
+    const { naming } = entry
     entry.naming = null
-    const said = entry.queued.splice(0).join('\n\n')
-    if (naming) await this.type(entry, `/rename ${naming}`).catch(() => {})
-    if (!said) return
-    await this.type(entry, said).catch((err: unknown) =>
-      this.say(entry, {
-        type: 'problem',
-        text: `could not say a queued message to Claude Code: ${(err as Error).message}`,
-      }),
-    )
+    const taken = entry.queued.splice(0)
+    const saying = { words: taken.join('\n\n'), typed: false, dropped: false }
+    entry.saying = saying
+    if (naming) {
+      let typed = false
+      const typing = () => {
+        typed = true
+      }
+      await this.type(entry, `/rename ${naming}`, { typing }).catch(() => {
+        if (!typed) entry.naming ??= naming
+      })
+    }
+    if (saying.words) await this.sayQueued(entry, saying, taken)
+    entry.saying = null
+    // Kept: tried again at the end of the next turn (`settle`), or before, once it can be.
+    const waits = entry.queued.length > 0 || entry.naming !== null
+    if (!waits || entry.turn !== 'idle' || !this.runs.has(entry.handle.run)) return
+    entry.again = setTimeout(() => void this.flush(entry), this.opts.retryMs)
+    entry.again.unref?.()
+  }
+
+  private async sayQueued(
+    entry: Run,
+    saying: NonNullable<Run['saying']>,
+    taken: readonly string[],
+  ): Promise<void> {
+    const typing = () => {
+      // Let go of, or said to be given up, while it waited to be typed.
+      if (saying.dropped) throw new WorkerRefusedError('the agent was let go of first')
+      saying.typed = true
+    }
+    try {
+      await this.type(entry, saying.words, { typing })
+      entry.told = ''
+    } catch (err) {
+      if (saying.dropped || this.runs.get(entry.handle.run) !== entry) return
+      const why = (err as Error).message
+      if (saying.typed) {
+        entry.told = ''
+        this.say(entry, { type: 'unsent', words: saying.words, why, stands: 'unsure' })
+        return
+      }
+      entry.queued.unshift(...taken)
+      // Once for each reason and for what waits: it is tried again and again.
+      const told = `${why}\n${saying.words}`
+      if (entry.told === told) return
+      entry.told = told
+      this.say(entry, { type: 'unsent', words: saying.words, why, stands: 'waiting' })
+    }
   }
 
   /**
    * Type a message into its terminal and send it. Pasted, so a message of
    * several lines arrives as one rather than as a line and then the rest.
    */
-  private type(entry: Run, text: string): Promise<void> {
+  private type(
+    entry: Run,
+    text: string,
+    as: { answers?: boolean; typing?: () => void } = {},
+  ): Promise<void> {
     return this.inTurn(entry, async () => {
+      // One message answers one question with one answer. Typed into a form of
+      // several, or one that takes several answers, it is written in its box and
+      // never sent (2.1.334, tried in a lane): so the form is put away first, and
+      // the agent reads the words as the next message. What is no answer is never
+      // typed into a form.
+      const form = await this.formUp(entry, as.answers === true)
+      if (form !== null && as.answers !== true) {
+        throw new WorkerRefusedError(`nothing was typed: ${HAS_A_FORM}`)
+      }
+      if (form?.whole === false) {
+        entry.asking = null
+        await this.keys(entry, '\x1b')
+        await new Promise((resolve) => setTimeout(resolve, FORM_CLOSES_MS))
+      }
+      // From here a key of it may have reached its lane, whatever comes of it.
+      if (this.opts.type) as.typing?.()
       await this.keys(entry, `\x1b[200~${text}\x1b[201~`)
       // Enter on its own, once the paste has landed.
       await new Promise((resolve) => setTimeout(resolve, 40))
@@ -1776,6 +1944,7 @@ export class ClaudeAdapter implements WorkerAdapter {
   private async forget(entry: Run): Promise<void> {
     this.runs.delete(entry.handle.run)
     if (entry.counting) clearTimeout(entry.counting)
+    if (entry.again) clearTimeout(entry.again)
     // Nothing left to answer them: a held call is refused rather than left
     // hanging, and Claude Code's hook says so under `policy`.
     for (const waiter of entry.held.values()) {

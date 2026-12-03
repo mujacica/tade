@@ -7,6 +7,9 @@ import type { CredentialCache, ExecResult, Forge, ForgeApp, ForgeOptions } from 
 import { CREDENTIAL_KEEP_MS, credentialCache, hostOf, repoOf } from '@tade/forges-core'
 import { execa } from 'execa'
 
+/** What a review is, for whoever reads one through the extension that asks for it. */
+export type { Patch, Review, ReviewDetail } from '@tade/forges-core'
+
 // The forges there are, by name: the one registry every call site goes
 // through, so adding GitLab is an implementation and a line here — never a
 // `new` somewhere that assumed there was only ever GitHub.

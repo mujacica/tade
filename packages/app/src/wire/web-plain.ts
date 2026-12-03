@@ -1,0 +1,313 @@
+import { homedir } from 'node:os'
+import { dirname } from 'node:path'
+import {
+  type Asker,
+  HARNESS_CHOICES,
+  readDraft,
+  readPersonas,
+  readPublished,
+  readTemplates,
+  workspaceFor,
+} from '@tade/core'
+import {
+  BUDGET,
+  evaluationsFor,
+  inTime,
+  intakeRow,
+  type PlainName,
+  type PlainPage,
+  type PlainWanted,
+  plainNone,
+  plainOut,
+  runRow,
+  type SnapshotInput,
+  sourceRow,
+  type WebPlain,
+} from '@tade/web'
+import { type ChatSessions, chatCwd, chatSessions, chatsFrom } from '@tade/workbench'
+import { projects } from '../model.ts'
+import { expand, listFolders, readRecents, recentProjects } from '../projects.ts'
+import { scheduleViews } from '../queue.ts'
+import { tilde, type Wiring } from './context.ts'
+import { evaluationsNow } from './evaluations.ts'
+import { pickPressed, racesHeld, usdByTask } from './races.ts'
+import type { Settings } from './settings.ts'
+import { type PlainDoors, plainActing } from './web-plain-acts.ts'
+import { notesPage } from './web-plain-notes.ts'
+import {
+  chatsPage,
+  evaluationsPage,
+  foldersPage,
+  foldersRev,
+  intakePage,
+  startPage,
+} from './web-plain-rest.ts'
+import { settingRev, settingsPage } from './web-plain-settings.ts'
+import { type TemplateShown, templatesPage } from './web-plain-templates.ts'
+import { extensionsPage, type ToolsShown } from './web-plain-tools.ts'
+import { type UpdatesShown, updatesPage } from './web-plain-updates.ts'
+import { usageNow, usagePage } from './web-plain-usage.ts'
+import { branchesPage, queuedPage, schedulesPage, searchPage } from './web-plain-work.ts'
+import { branchesOf, searched, type WorkDoors } from './web-plain-work-acts.ts'
+
+// The plain screens of a page, read out of what the window already holds, and
+// the presses on them. Each page is one function of plain values (`web-plain-*`);
+// what is here is where those values come from, and that nothing leaves without
+// the keys taken out (`plainOut`).
+//
+// **A look that failed says so**: what could not be read is `trouble`, never a
+// page with nothing on it.
+
+/** How long a harness is given to say which chats it keeps. */
+const LOOK_MS = 10_000
+/** How many folders of one folder are read for a page. */
+const FOLDERS_MOST = 500
+
+/** What a window adds, past what every Tade holds. Absent, the press says why not. */
+export interface PlainFace {
+  updates?: {
+    shown(): UpdatesShown
+    look(): Promise<void>
+    check(): Promise<string>
+    run(what: string): Promise<string>
+  }
+  tools?: {
+    shown(): Promise<ToolsShown>
+    turnOff(kind: 'extension' | 'server', name: string, by: string): Promise<string>
+  }
+  showChat?(id: string): Promise<void>
+  /** Run a schedule or a watch now. */
+  runNow?(id: string): Promise<string>
+}
+
+export interface PlainOf {
+  settings: Pick<Settings, 'reachable' | 'write'>
+  known(): readonly string[]
+  /** The requests, their sources and the runs, as the window holds them. */
+  factory(): Pick<SnapshotInput, 'intake' | 'sources' | 'runs'>
+  face(): PlainFace
+  agent: PlainDoors['agent']
+  openAt: PlainDoors['openAt']
+  projectRev: PlainDoors['projectRev']
+  closes(name: string): boolean
+}
+
+export function plainWired(
+  wire: Wiring,
+  of: PlainOf,
+): { plain: WebPlain; acting: ReturnType<typeof plainActing> } {
+  const client = wire.opts.client
+  const names = () => {
+    const open = wire.opts.config.projects
+    const drawn = projects(wire.state).filter((name) => Object.hasOwn(open, name))
+    return [...drawn, ...Object.keys(open).filter((name) => !drawn.includes(name))]
+  }
+  const opened = () =>
+    names().flatMap((name) => {
+      const rev = of.projectRev(name)
+      return rev === null ? [] : [{ name, rev, closes: of.closes(name) }]
+    })
+  /** What a project is shown as: the setting its Rename changes. */
+  const titleOf = (name: string) => {
+    for (const group of of.settings.reachable()) {
+      const one = group.settings.find((each) => each.path === `projects.${name}.title`)
+      if (one !== undefined) return { value: one.value, was: settingRev(group, one) }
+    }
+    return undefined
+  }
+  const when = (at: number): string => new Date(at).toISOString().slice(0, 16).replace('T', ' ')
+  const schedules = () => scheduleViews(client.schedules(), wire.live ?? null, wire.now())
+  const work: WorkDoors = {
+    config: () => wire.opts.config,
+    queued: () =>
+      (wire.live?.queued ?? []).map(({ task, project, parked, start }) => ({
+        task,
+        project,
+        parked,
+        start,
+      })),
+    schedules,
+    agentsIn: (project) =>
+      client
+        .runs()
+        .filter((run) => String(run.task).startsWith(`${project}/`) && sharesFolder(wire, project))
+        .length,
+    client,
+    runNow: (id) => {
+      const run = of.face().runNow
+      if (run === undefined) return Promise.reject(new Error('Nothing here can run it now.'))
+      return run(id)
+    },
+    moved: () => void wire.live?.refresh(),
+  }
+  /** The project one of these screens is about: the first, where none is named. */
+  const about = (at: string) => (names().includes(at) ? at : (names()[0] ?? ''))
+  const sessions = async (): Promise<ChatSessions | null> =>
+    inTime(
+      chatSessions(client, {
+        harnesses: HARNESS_CHOICES.filter((one) => one.ready).map((one) => one.id),
+        folders: [chatCwd({})],
+      }),
+      LOOK_MS,
+      null,
+    )
+
+  const pages: Record<PlainName, (wanted: PlainWanted) => Promise<PlainPage> | PlainPage> = {
+    settings: (wanted) => settingsPage(of.settings.reachable(), wanted),
+    usage: (wanted) => usagePage(wanted, (window, by) => usageNow(wire, window, by)),
+    start: (wanted) => startPage(opened(), wanted),
+    queued: (wanted) => queuedPage(work.queued(), names(), wanted),
+    schedules: (wanted) => schedulesPage(schedules(), names(), wanted, when),
+    branches: async (wanted) => {
+      const at = about(wanted.at)
+      return branchesPage(names(), at === '' ? null : await branchesOf(work, at), wanted)
+    },
+    search: async (wanted) => {
+      const at = about(wanted.at)
+      const find = wanted.find.trim()
+      const found =
+        at === '' || find === '' ? null : await searched(work.config, at, find, of.known())
+      return searchPage(names(), at, found, wanted)
+    },
+    notes: (wanted) => notesPage(client.recallAll({ retired: true }), names(), wanted),
+    extensions: async (wanted) => {
+      const tools = of.face().tools
+      if (tools === undefined) return plainNone('extensions', 'off')
+      return extensionsPage(await tools.shown(), wanted)
+    },
+    templates: async (wanted) => templatesPage(await templates(client.home, wanted.at), wanted),
+    updates: async (wanted) => {
+      const updates = of.face().updates
+      if (updates === undefined) return plainNone('updates', 'off')
+      await updates.look()
+      return updatesPage(updates.shown(), wanted, when)
+    },
+    chats: async (wanted) =>
+      chatsPage(
+        {
+          open: chatsFrom(client.lanes().filter((lane) => lane.alive)),
+          found: await sessions(),
+          harnesses: HARNESS_CHOICES.filter((one) => one.ready),
+          where: tilde,
+          when,
+        },
+        wanted,
+      ),
+    folders: (wanted) => {
+      const configured = wire.opts.config.projects
+      const dir = expand(wanted.at === '' ? '~' : wanted.at, homedir())
+      const folders = listFolders(dir, '', FOLDERS_MOST)
+      const up = dirname(dir)
+      return foldersPage(
+        {
+          rev: foldersRev(names()),
+          open: opened().map((one) => {
+            const title = titleOf(one.name)
+            return title === undefined ? one : { ...one, title }
+          }),
+          recent: recentProjects(readRecents(wire.opts.home), configured).map((one) => ({
+            name: one.name,
+            path: tilde(one.root),
+            open: names().includes(one.name),
+          })),
+          dir: tilde(dir),
+          up: up === dir ? null : tilde(up),
+          folders: folders.map((one) => ({
+            name: one.name,
+            path: tilde(one.path),
+            repo: one.git !== null,
+          })),
+        },
+        wanted,
+      )
+    },
+    evaluations: (wanted) =>
+      evaluationsPage(
+        evaluationsFor(
+          () => evaluationsNow(wire, 'all')?.evaluations ?? null,
+          () => racesHeld(wire, usdByTask(wire)),
+        ),
+        wanted,
+      ),
+    intake: (wanted) => intakePage(intakeOf(of.factory()), wanted),
+  }
+
+  return {
+    plain: {
+      read: async (page, wanted) => {
+        try {
+          return plainOut(await pages[page](wanted), of.known())
+        } catch (err) {
+          wire.note(
+            new Error(
+              `the away view could not read ${page}: ${err instanceof Error ? err.message : err}`,
+            ),
+          )
+          return plainNone(page, 'trouble')
+        }
+      },
+    },
+    acting: plainActing({
+      home: client.home,
+      settings: of.settings,
+      client,
+      known: of.known,
+      projects: names,
+      face: of.face,
+      sessions,
+      agent: of.agent,
+      openAt: of.openAt,
+      projectRev: of.projectRev,
+      work,
+      races: () => racesHeld(wire, {}),
+      pick: (task, by) => pickPressed(wire, task, by as Asker),
+    }),
+  }
+}
+
+/** Whether a project's agents work in its own folder rather than one each. */
+const sharesFolder = (wire: Wiring, project: string): boolean =>
+  workspaceFor(wire.opts.config, project) === 'checkout'
+
+/** The templates there are, and the one that is open with its draft or its newest version. */
+async function templates(home: string, name: string) {
+  const { templates: all } = await readTemplates(home)
+  const names = all.map((one) => ({ name: one.name, versions: one.versions }))
+  if (!all.some((one) => one.name === name)) return { names, open: null }
+  const { personas } = await readPersonas(home)
+  const draft = await readDraft(home, name)
+  const versions = all.find((one) => one.name === name)?.versions ?? []
+  const base = { name, versions, personas }
+  let open: TemplateShown
+  if (!('problem' in draft)) {
+    open = { ...base, template: draft.template, snapshot: null, problem: null }
+  } else if ('missing' in draft) {
+    const published = await readPublished(home, name)
+    open =
+      'problem' in published
+        ? { ...base, template: null, snapshot: null, problem: published.problem }
+        : {
+            ...base,
+            template: published.template,
+            snapshot: published.builtIn
+              ? 'Tade ships this one. Give yours another name.'
+              : 'A published version never changes.',
+            problem: null,
+          }
+  } else open = { ...base, template: null, snapshot: null, problem: draft.problem }
+  return { names, open }
+}
+
+/** The requests through the rows a device is sent already, newest first. */
+function intakeOf(held: Pick<SnapshotInput, 'intake' | 'sources' | 'runs'>) {
+  return {
+    intake: [...held.intake]
+      .sort((a, b) => b.at - a.at)
+      .map((one) => {
+        const row = intakeRow(one, BUDGET)
+        return { ...row, title: row.title === null || row.title.more ? '' : row.title.words }
+      }),
+    sources: held.sources.map((one) => sourceRow(one)),
+    runs: held.runs.map((one) => runRow(one, BUDGET)),
+  }
+}

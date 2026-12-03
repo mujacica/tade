@@ -654,6 +654,8 @@ export class Agents implements Subject {
   private async startTask(
     project: string,
     intent: string,
+    by = 'you',
+    asked?: string,
   ): Promise<{ id: string; past: string | null }> {
     // A name is never used twice: pi keeps a conversation by the task's name,
     // so a new agent given an old one's would carry on its conversation.
@@ -679,7 +681,8 @@ export class Agents implements Subject {
           slug,
           intent,
           detached,
-          by: 'you',
+          by,
+          ...(asked === undefined ? {} : { asked }),
         })
       } catch (err) {
         if (/already exists|used before/.test(why(err))) continue
@@ -695,6 +698,25 @@ export class Agents implements Subject {
       return { id: task.id, past: lane.over ? pastLimitSays(project, lane.over) : null }
     }
     throw new Error(`every name like ${stem} is taken in ${project}`)
+  }
+
+  /**
+   * `+ New agent` pressed on a page: the same start, by that device. The journal
+   * is what makes it once — the same press arriving again finds the work it made.
+   */
+  async startAsked(req: {
+    project: string
+    words: string
+    by: string
+    asked: string
+  }): Promise<{ id: string; past: string | null; again: boolean }> {
+    const made = await this.wire.opts.client.events({ types: ['task_created'] })
+    const before = made.find(
+      (line) => line.detail.asked === req.asked && line.detail.by === req.by,
+    )?.task
+    if (before) return { id: before, past: null, again: true }
+    const done = await this.startTask(req.project, req.words.trim(), req.by, req.asked)
+    return { ...done, again: false }
   }
 
   /**

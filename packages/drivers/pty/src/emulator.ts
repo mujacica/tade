@@ -1,6 +1,6 @@
 import { createRequire } from 'node:module'
 import { runInNewContext } from 'node:vm'
-import type { LanePointing, LaneScreen, LaneScrolling } from '@tade/drivers-core'
+import type { LanePointing, LaneScreen, LaneScrolling, Piece } from '@tade/drivers-core'
 import { type Frame, type Order, type Report, WATCH_MS } from './protocol.ts'
 
 // @xterm/headless is CommonJS with no ESM named exports.
@@ -127,6 +127,9 @@ export class Emulators {
       case 'look':
         void this.look(order.key, order.ask)
         return
+      case 'piece':
+        void this.piece(order)
+        return
       case 'release':
         this.release(order.key)
         return
@@ -251,6 +254,15 @@ export class Emulators {
       return
     }
     this.tell({ is: 'view', key, ask, seq: current(lane), view: viewOf(term) })
+  }
+
+  /** A stretch of its lines, once: a whole frame where one is being drawn, and nothing kept ready after. */
+  private async piece(order: Extract<Order, { do: 'piece' }>): Promise<void> {
+    const { key, ask } = order
+    const lane = this.lanes.get(key)
+    if (lane?.term) await settled(lane)
+    const term = lane?.term
+    this.tell({ is: 'piece', key, ask, piece: term ? pieceOf(term, order) : null })
   }
 
   /**
@@ -416,6 +428,29 @@ function frameOf(
   // scrollback, and painting every one of them to keep the last forty was
   // most of what echoing a keystroke cost.
   const last = lastWritten(buffer, term.rows)
+  return {
+    lines,
+    styled,
+    rows: rowsIn(term, Math.max(0, last - lines + 1), last + 1, styled).join('\n'),
+    alternate: buffer.type === 'alternate',
+    view: viewOf(term, last),
+  }
+}
+
+/** A stretch of its lines, and the numbers of the same screen. */
+function pieceOf(
+  term: XTerm,
+  asked: { lines: number; before: number | null; styled: boolean },
+): Piece {
+  const last = lastWritten(term.buffer.active, term.rows)
+  const to = Math.max(0, Math.min(last + 1, asked.before ?? last + 1))
+  const from = Math.max(0, to - asked.lines)
+  return { from, rows: rowsIn(term, from, to, asked.styled), screen: viewOf(term, last) }
+}
+
+/** The lines from one up to another, each as a capture has it. */
+function rowsIn(term: XTerm, from: number, to: number, styled: boolean): string[] {
+  const buffer = term.buffer.active
   // One cell object for the whole frame, loaded in place for every cell,
   // which is what xterm's own typings ask of anybody reading a lot of them.
   // A 200-column pane kept forty rows, several times a second, and every
@@ -423,17 +458,11 @@ function frameOf(
   // frame, thrown away as fast as they were made.
   const cell = buffer.getNullCell()
   const rows: string[] = []
-  for (let i = Math.max(0, last - lines + 1); i <= last; i++) {
+  for (let i = from; i < to; i++) {
     const row = buffer.getLine(i)
     rows.push(row ? (styled ? styledLine(row, term.cols, cell) : row.translateToString(true)) : '')
   }
-  return {
-    lines,
-    styled,
-    rows: rows.join('\n'),
-    alternate: buffer.type === 'alternate',
-    view: viewOf(term, last),
-  }
+  return rows
 }
 
 /**

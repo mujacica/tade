@@ -120,7 +120,7 @@ function ownerOf(root: string): string | null {
 /**
  * The names this repository's own code gives what it makes in a temp folder:
  * every prefix handed to `tmp()` or `mkdtemp` starts with one of these, and
- * `own-tmp.test.ts` fails when a new one does not. They are exact where a
+ * `own-files.test.ts` fails when a new one does not. They are exact where a
  * word is shared. Real pi makes `pi-editor-` and `pi-share-` in the temp
  * folder, and any MCP server may make an `mcp-` one, so either of those, made
  * by an agent working beside the suite, would turn the run red.

@@ -2,14 +2,17 @@ import { MACHINE_NAMED, TaskId, THINKING_LEVELS } from '@tade/core'
 import { z } from 'zod'
 import {
   BOUNDS,
+  DECISIONS,
   type From,
   type Outcome,
+  OVERRULES,
   projectOf,
   QUEUE_ASKS,
   type QueueAsk,
   type WebActing,
 } from './acting.ts'
 import type { Scope } from './surface.ts'
+import { MACHINE_VERBS } from './verbs-machine.ts'
 
 // Every verb a paired device may ask for, as a closed table.
 //
@@ -193,6 +196,46 @@ const ClockBody = z.strictObject({
   change: Turned,
 })
 
+const DecideBody = z
+  .strictObject({
+    ...OnProject,
+    task: TaskId,
+    /** Compared with the documents the journal says were written, and never opened. */
+    name: z.string().min(1).max(300),
+    decision: z.enum(DECISIONS),
+    said: z.string().max(BOUNDS.said).default(''),
+  })
+  .refine((body) => projectOf(body.task) === body.project)
+  .refine((body) => body.decision !== 'answer' || body.said.trim() !== '')
+
+/** Where the checks are: a task's own tree, or the project's checkout where it names none. */
+const Tree = z.union([z.literal(''), TaskId])
+
+const CheckBody = z
+  .strictObject({ ...OnProject, task: Tree })
+  .refine((body) => body.task === '' || projectOf(body.task) === body.project)
+
+const OverruleBody = z
+  .strictObject({
+    ...OnProject,
+    task: Tree,
+    scope: z.enum(OVERRULES),
+    /** How long it lasts. Nought for the next push alone. */
+    hours: z.int().min(0).max(4),
+    reason: authored(BOUNDS.reason),
+  })
+  .refine((body) => body.task === '' || projectOf(body.task) === body.project)
+  // A push or a task is somebody's; what covers everybody's has an end.
+  .refine((body) => (body.scope === 'this project') === (body.task === ''))
+  .refine((body) => (body.scope === 'next push') === (body.hours === 0))
+
+const MergeBody = z.strictObject({
+  ...OnProject,
+  /** Its number in the project's own repository, and never an address. */
+  review: z.int().positive(),
+  confirm: z.literal(true),
+})
+
 /**
  * One asked-for act, parsed, bound and ready.
  *
@@ -205,6 +248,8 @@ export interface Asked {
   /** The task, or the empty string for a verb about a whole project. */
   task: string
   project: string
+  /** It is about this machine, and names neither a task nor a project. */
+  machine?: true
   was: string
   key: string
   rev: number
@@ -240,14 +285,21 @@ export interface Verb {
   /** What it is, in a sentence, for anything that lists the verbs. */
   about: string
   /**
-   * What it is about: one task, or one whole project.
+   * What it is about: one task, one whole project, or this machine.
    *
    * Declared rather than read off a body, so a row can say what may be asked
    * of it over exactly the verbs that are about it — a task's `can` and
    * `cannot` cover every `task` verb and a project's every `project` one, and
    * neither carries the other's.
    */
-  on: 'task' | 'project'
+  on: 'task' | 'project' | 'machine'
+  /**
+   * Only a device's, never another machine's own link: what a person decides
+   * here, at a screen that showed it to them.
+   */
+  person?: true
+  /** From the public name, only with a passkey used minutes ago (`FRESH_MS`). */
+  fresh?: true
   read(body: unknown): Reading
 }
 
@@ -815,25 +867,122 @@ export const CLOCK: Verb = {
 }
 
 /**
+ * Decide about a document. `steer`: it says words to an agent that is running,
+ * or starts work somebody already planned to wait for exactly this.
+ */
+export const DECIDE: Verb = {
+  name: 'decide',
+  needs: 'steer',
+  about: 'answer a document’s agent, approve it, or say that nothing follows',
+  on: 'project',
+  read(body) {
+    const got = DecideBody.safeParse(body)
+    if (!got.success) return { ok: false }
+    const call = got.data
+    return onProjectOf(
+      'decide',
+      call,
+      `task=${call.task}\nname=${call.name}\ndecision=${call.decision}\nsaid=${call.said}`,
+      { answer: 'answered about', approve: 'approved', nothing: 'closed' }[call.decision] +
+        ' a document',
+      (acting, from) =>
+        acting.decide(
+          {
+            project: call.project,
+            was: call.was,
+            task: call.task,
+            name: call.name,
+            decision: call.decision,
+            said: call.said,
+          },
+          from,
+        ),
+    )
+  },
+}
+
+/**
+ * Run a project's checks, in its checkout or one task's own tree. `agents`: it
+ * puts the machine to work on the project's own commands, as it says them — the
+ * body says which project, and nothing of what is run.
+ */
+export const CHECK: Verb = {
+  name: 'check',
+  needs: 'agents',
+  about: 'run a project’s own checks, in their turn, and write down what they found',
+  on: 'project',
+  person: true,
+  read(body) {
+    const got = CheckBody.safeParse(body)
+    if (!got.success) return { ok: false }
+    const call = got.data
+    return onProjectOf('check', call, `task=${call.task}`, 'ran the checks', (acting, from) =>
+      acting.check({ project: call.project, was: call.was, task: call.task }, from),
+    )
+  },
+}
+
+/** Overrule a red check for a reason. `projects`: it lets a push past the project's own rule. */
+export const OVERRULE: Verb = {
+  name: 'overrule',
+  needs: 'projects',
+  about: 'overrule a red check for a reason, which is written down and leaves it red',
+  on: 'project',
+  person: true,
+  read(body) {
+    const got = OverruleBody.safeParse(body)
+    if (!got.success) return { ok: false }
+    const { project, was, task, scope, hours, reason } = got.data
+    return onProjectOf(
+      'overrule',
+      got.data,
+      `task=${task}\nscope=${scope}\nhours=${hours}\nreason=${reason}`,
+      'overruled a red check',
+      (acting, from) => acting.overrule({ project, was, task, scope, hours, reason }, from),
+    )
+  },
+}
+
+/** Merge a review, where the merge setting allows it. `projects`, and two presses. */
+export const MERGE: Verb = {
+  name: 'merge',
+  needs: 'projects',
+  about: 'merge a review that is green and approved, where the merge setting allows it',
+  on: 'project',
+  person: true,
+  read(body) {
+    const got = MergeBody.safeParse(body)
+    if (!got.success) return { ok: false }
+    const { project, was, review } = got.data
+    return onProjectOf('merge', got.data, `review=${review}`, 'merged a review', (acting, from) =>
+      acting.merge({ project, was, review }, from),
+    )
+  },
+}
+
+/**
  * The verbs there are, and the whole of what a paired device may ever do.
  *
- * Sixteen, and the order is the order they arrived in rather than a ranking:
+ * Twenty-one, and the order is the order they arrived in rather than a ranking:
  * park went first because it was the smallest act that proved the path, the
  * next four are the scope matrix filled in, then an agent stopped and a
  * project closed, the next five are the rest of the window's own agent
  * menu that another machine's window presses there (`remote-agent.ts`,
- * `remote-project.ts`) and the overview's cards press here, and the last four
+ * `remote-project.ts`) and the overview's cards press here, and the next four
  * are the Desk's project screen and Queue: work put in and moved, a whole queue
- * and a schedule paused. The rest a phone
+ * and a schedule paused, then what is decided of a document, and the last three
+ * are how work is finished: its checks run, a red one overruled for a reason that
+ * is written down, and a review merged where the merge setting allows it — each
+ * a person's, and refused to another machine's link (`person`). The rest a phone
  * does in the window's own panels, in the full view. What they have in common is
  * the shape the first one established — a target, the state it expects, and a
  * method on `WebActing` — and what they have in common is also the limit:
  * **none of them takes a path, a command, a credential or a setting**, and
  * none starts an agent on words a device sent: `add` makes queued work of them,
  * which the queue's own rule starts. A model or an account is a *name* out of
- * what the machine itself offered, asked again at the act. There is no push, no merge, no check
- * override and no grant, because there is no method
- * here one could be called through.
+ * what the machine itself offered, asked again at the act. There is no push and no
+ * grant, because there is no method here one could be called through. What a
+ * check runs is what the project says, and none of it is in a body.
  *
  * One in the matrix is deliberately not here, for a reason that is not
  * "nobody got to it":
@@ -868,6 +1017,11 @@ export const VERBS: readonly Verb[] = [
   ADD,
   QUEUES,
   CLOCK,
+  DECIDE,
+  CHECK,
+  OVERRULE,
+  MERGE,
+  ...MACHINE_VERBS,
 ]
 
 /** The verb of that name, or null. The one lookup, and it is closed. */

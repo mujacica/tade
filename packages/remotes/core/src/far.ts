@@ -6,6 +6,8 @@ import {
   appendDevice,
   type CarryLine,
   carryingAt,
+  type Device,
+  DevicesUnread,
   type DiskAsk,
   type IntakeIn,
   type MachineAnswer,
@@ -593,7 +595,15 @@ class Far implements FarEnd {
     const server = this.server
     if (server === null) return
     const now = Date.now()
-    const { devices } = await readDevices(this.home)
+    let devices: readonly Device[]
+    try {
+      devices = (await readDevices(this.home)).devices
+    } catch (err) {
+      // As the window does: nobody is signed out, and nothing is read meanwhile.
+      if (!(err instanceof DevicesUnread)) throw err
+      server.streams.endQuietly()
+      return
+    }
     for (const device of devices) {
       // A device signed out by the CLI is let go of on the beat, as the window does.
       if (device.revoked !== null) server.streams.revoke(device.id, 'signed out')

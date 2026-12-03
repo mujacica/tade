@@ -420,12 +420,22 @@ describe('an agent’s screen', () => {
     const box = page.node.querySelector('.decide') as StillElement
     expect(box.hidden).not.toBe(true)
     expect(box.querySelector('h3')?.textContent).toBe('It asks you')
-    expect(box.querySelectorAll('li')).toHaveLength(2)
-    expect(box.querySelector('.cut')?.textContent).toContain('Answer it in the box below.')
+    const opts = box.querySelectorAll('button.opt')
+    expect(opts).toHaveLength(2)
+    expect(page.saidIn('.decide .cut')).toContain('Press your answer, or write other words below.')
+    // One press answers it, and it is drawn as sent until its record has it.
+    click(opts[1])
+    await settled()
+    expect(page.posts().at(-1)).toMatchObject({
+      path: '/api/act/steer',
+      body: { said: 'iOS 17 and later' },
+    })
+    expect(page.saidIn('.decide .came')).toBe('Answered: iOS 17 and later')
     const plan = new DeskRecord('p', [{ kind: 'question', call: 'q', asks: [], plan: 'This.' }])
     const other = pane({ [asks]: plan })
     await other.open('camera-crash')
     expect(other.saidIn('.decide h3')).toBe('Its plan waits for you')
+    expect(other.saidIn('.decide .cut')).toContain('Answer it in the box below.')
   })
 
   it('draws the command it waits on above its presses, as before', async () => {
@@ -644,6 +654,38 @@ describe('its menu', () => {
     expect(dialog.textContent).toContain('it is running. n')
     expect(dialog.textContent).toContain('only at the machine')
     expect(dialog.querySelector('a')?.getAttribute('href')).toContain('/draw/?agent=')
+  })
+
+  it('goes to what it changed, from the menu and from the head', async () => {
+    const changes = item('changes', 'Changes', { kind: 'page', does: 'changes' })
+    const { dialog, page } = await menu({ items: [changes], why: null })
+    const href = '/next?v=changes&j=parcel-api&w=parcel-api/refill-limiter'
+    expect(dialog.querySelector('a')?.getAttribute('href')).toBe(href)
+    const link = page.node.querySelector('.to-changes')
+    expect(link?.getAttribute('href')).toBe(href)
+    expect(link?.hidden).toBe(false)
+    // Of the agent that is open, and not of the one before it.
+    await page.open('camera-crash')
+    expect(page.node.querySelector('.to-changes')?.getAttribute('href')).toBe(
+      '/next?v=changes&j=fieldnotes-ios&w=fieldnotes-ios/camera-crash',
+    )
+    // A request from outside has no work to show.
+    await page.open('refill-limiter', { kind: 'asked' })
+    expect(page.node.querySelector('.to-changes')?.hidden).toBe(true)
+  })
+
+  it('goes to a terminal where it works, on this machine alone', async () => {
+    const { page } = await menu()
+    const link = () => page.node.querySelectorAll('a').find((one) => one.textContent === 'Terminal')
+    expect(link()?.getAttribute('href')).toBe(
+      '/next?v=terminals&j=parcel-api&w=parcel-api/refill-limiter',
+    )
+    expect(link()?.hidden).toBe(false)
+    // Another machine's shells are typed into at that machine.
+    await page.open('refill-limiter', { machine: 'attic' })
+    expect(link()?.hidden).toBe(true)
+    await page.open('refill-limiter', { kind: 'asked' })
+    expect(link()?.hidden).toBe(true)
   })
 
   it('renames, and picks a level, and closes when it is done', async () => {

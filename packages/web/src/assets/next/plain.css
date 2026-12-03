@@ -1,0 +1,150 @@
+/* The plain screens: settings, usage, notes and the rest, drawn one way. */
+.plain-screen .tree-nav {
+  max-width: 100%;
+}
+.plain-others {
+  display: none;
+}
+@media (max-width: 720px) {
+  .plain-others {
+    display: inline-flex;
+  }
+  .plain-all:not(.is-open) {
+    display: none;
+  }
+}
+.plain-screen .parts {
+  display: grid;
+  gap: 22px;
+}
+.plain-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.plain-row {
+  display: grid;
+  gap: 6px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+.plain-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  margin: 0;
+}
+.plain-name {
+  font-weight: 600;
+}
+.plain-name[href]:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.plain-said,
+.plain-facts dt {
+  color: var(--dim);
+}
+.plain-facts {
+  display: grid;
+  grid-template-columns: minmax(6rem, max-content) minmax(0, 1fr);
+  gap: 2px 14px;
+  margin: 0;
+  font-size: 13px;
+}
+.plain-facts dd {
+  margin: 0;
+}
+.plain-said.is-good,
+.plain-facts .is-good {
+  color: var(--add);
+}
+.plain-said.is-warn,
+.plain-facts .is-warn {
+  color: var(--ink);
+}
+.plain-said.is-bad,
+.plain-facts .is-bad {
+  color: var(--del);
+}
+.plain-row *,
+.plain-part .lead {
+  overflow-wrap: anywhere;
+}
+.plain-long {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.plain-presses {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+.plain-part > .plain-presses,
+.plain-find {
+  padding: 10px 0 2px;
+}
+.plain-off {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.plain-form {
+  display: grid;
+  gap: 10px;
+  flex: 1 0 100%;
+  max-width: 40rem;
+  padding: 10px 0 4px;
+}
+.plain-field {
+  display: grid;
+  gap: 4px;
+}
+.plain-field > span:first-child {
+  color: var(--dim);
+  font-size: 13px;
+}
+.plain-field :is(input, textarea, select),
+.plain-screen .find-in {
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--line2);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+}
+.plain-field textarea {
+  min-height: 7rem;
+  resize: vertical;
+}
+.plain-screen .find-in {
+  max-width: 28rem;
+}
+.plain-screen [hidden] {
+  display: none;
+}
+@media (max-width: 720px), (pointer: coarse) {
+  .plain-screen .btn,
+  .plain-field :is(input, textarea, select),
+  .plain-screen .find-in {
+    min-height: 44px;
+  }
+  .plain-field :is(input, textarea, select),
+  .plain-screen .find-in {
+    font-size: 16px;
+  }
+}
+@media (pointer: coarse) {
+  .plain-name[href] {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    min-width: 44px;
+  }
+}

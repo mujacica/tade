@@ -13,6 +13,7 @@ import {
   TooMuch,
   type WebActing,
 } from '../src/acting.ts'
+import { DevicesUnread } from '../src/devices.ts'
 import { Receipts } from '../src/receipts.ts'
 import { ACTS, type Route } from '../src/routes.ts'
 import type { Surface } from '../src/surface.ts'
@@ -343,6 +344,7 @@ describe('what the window says back', () => {
       ['out_of_scope', new OutOfScope('not yours')],
       ['not_offered', new NotOffered('cannot')],
       ['too_big', new TooMuch('too much')],
+      ['unread', new DevicesUnread(new Error('disk'))],
     ] as const) {
       const made = window_({ park: () => Promise.reject(thrown) })
       const answered = await carryOut(ROUTE, BODY, await context(made.acting, {}, `acted-${error}`))

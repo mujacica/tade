@@ -5,11 +5,28 @@
 // second tab can hold another filter. Nothing here touches the page: an address
 // in, a place out, and the same address back (`test/desk-place.test.ts`).
 
+import { PLAIN_VIEWS } from './plain.js'
+
 /** The one path, whatever is picked: the rest is the query. */
 export const DESK = '/next'
 
 /** The screens the Desk has so far. One that takes the pane whole is in `screens.js` too. */
-export const VIEWS = ['you', 'tade', 'queue', 'projects', 'project']
+export const VIEWS = ['you', 'tade', 'queue', 'projects', 'project', 'docs', 'terminals']
+
+/** The screens of one tree's work: a project's checkout, or a task's own. */
+export const TREE_VIEWS = ['changes', 'commits', 'checks', 'reviews', 'files']
+
+/** Whether a place is one of them. */
+export const onTree = (place) => TREE_VIEWS.includes(place.view)
+
+/**
+ * Whether a place is the terminals: all of them, or a project's or a task's
+ * (`project`, `of`) with one open (`at`).
+ */
+export const onShells = (place) => place.view === 'terminals'
+
+/** Whether a place is one of the plain screens (`plain.js`), which have one thing open or none. */
+export const onPlain = (place) => PLAIN_VIEWS.includes(place.view)
 
 /** How this machine is written in the address: no machine's name can be this (`MACHINE_NAMED`). */
 export const HERE_WORD = '~'
@@ -19,6 +36,10 @@ export const HOME = Object.freeze({
   view: 'you',
   /** The project whose screen it is, where the screen is a project's. */
   project: null,
+  /** The task whose tree it is, its machine, and the one thing open in it. */
+  of: '',
+  on: '',
+  at: '',
   task: null,
   machine: '',
   projects: Object.freeze([]),
@@ -33,13 +54,19 @@ export function placeOf(search) {
   const query = new URLSearchParams(search)
   const asked = query.get('v') ?? 'you'
   const named = query.get('j')
-  const project = asked === 'project' && named !== null && named !== '' ? named : null
+  const tree = TREE_VIEWS.includes(asked)
+  const shells = asked === 'terminals'
+  const takes = tree || shells || asked === 'project'
+  const project = takes && named !== null && named !== '' ? named : null
   // A project's screen with no project is the list of them.
-  const view = asked === 'project' && project === null ? 'projects' : asked
+  const view = takes && !shells && project === null ? 'projects' : asked
   const task = query.get('t')
   return {
-    view: VIEWS.includes(view) ? view : 'you',
+    view: [VIEWS, TREE_VIEWS, PLAIN_VIEWS].some((all) => all.includes(view)) ? view : 'you',
     project,
+    of: tree || (shells && project !== null) ? (query.get('w') ?? '') : '',
+    on: tree ? (query.get('wm') ?? '') : '',
+    at: tree || shells || PLAIN_VIEWS.includes(asked) ? (query.get('at') ?? '') : '',
     task: task === null || task === '' ? null : task,
     machine: query.get('on') ?? '',
     projects: uniq(query.getAll('p').filter((one) => one !== '')),
@@ -57,7 +84,22 @@ export function placeOf(search) {
 export function pathOf(place) {
   const query = new URLSearchParams()
   if (place.view !== 'you') query.set('v', place.view)
-  if (place.view === 'project' && place.project !== null) query.set('j', place.project)
+  const tree = onTree(place)
+  const shells = onShells(place)
+  if ((tree || shells || place.view === 'project') && place.project !== null) {
+    query.set('j', place.project)
+  }
+  if (shells && place.project !== null && place.of !== '') query.set('w', place.of)
+  if (tree) {
+    for (const [name, held] of [
+      ['w', place.of],
+      ['wm', place.on],
+      ['at', place.at],
+    ]) {
+      if (held !== undefined && held !== '') query.set(name, held)
+    }
+  }
+  if ((onPlain(place) || shells) && place.at !== '') query.set('at', place.at)
   for (const one of uniq(place.projects)) query.append('p', one)
   for (const one of uniq(place.machines)) query.append('m', one === '' ? HERE_WORD : one)
   if (place.byProject) query.set('by', 'project')
@@ -65,8 +107,38 @@ export function pathOf(place) {
     query.set('t', place.task)
     if (place.machine !== '') query.set('on', place.machine)
   }
-  const said = query.toString().replaceAll('%2F', '/').replaceAll('%7E', '~')
+  const said = query.toString().replaceAll('%2F', '/').replaceAll('%7E', '~').replaceAll('%3A', ':')
   return said === '' ? DESK : `${DESK}?${said}`
+}
+
+/** One screen of a tree's work: `{ project, of, on }`, and the one thing open in it. */
+export const treePlace = (place, tree, view, at = '') => ({
+  ...place,
+  view,
+  project: tree.project,
+  of: tree.of,
+  on: tree.on,
+  at,
+  task: null,
+  machine: '',
+})
+
+/** The terminals of a project, or beside a task of it, with one of them open. */
+export const shellPlace = (project, of = '', at = '') => ({
+  ...HOME,
+  view: 'terminals',
+  project,
+  of,
+  at,
+})
+
+/** How a document is named in the address, beside agents and requests. */
+export const docIdOf = (task, name) => `doc:${task}:${name}`
+
+/** The document an address names, or null where it names something else. */
+export function docOf(id) {
+  const said = /^doc:([^:/]+\/[^:/]+):(.+)$/.exec(id ?? '')
+  return said === null ? null : { task: said[1], name: said[2] }
 }
 
 /** A list with one name put in or taken out. */

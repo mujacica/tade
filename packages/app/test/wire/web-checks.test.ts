@@ -1,7 +1,7 @@
-import { mkdtemp, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { type CheckLog, readRuns, writeRun } from '@tade/checks-core'
+import { type CheckLog, readRuns, recordsPath, writeRun } from '@tade/checks-core'
 import { recordsDir, type Task, type Workspace } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import { checkTreeIn } from '../../src/away-checks.ts'
@@ -229,5 +229,15 @@ describe('a record’s stamp', () => {
     await expect(stampOf(join(file, 'under'))).rejects.toThrow()
     await writeRun(recordsDir(home, 'app'), run())
     expect(await stampOf(recordsDir(home, 'app'))).toMatch(/^\d+:\d/)
+  })
+
+  it('moves when a run is kept beside a record that could not be read', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'tade-records-'))
+    const dir = recordsDir(home, 'app')
+    await mkdir(recordsPath(dir), { recursive: true })
+    const before = await stampOf(dir)
+    await writeRun(dir, run())
+    expect(await stampOf(dir)).not.toBe(before)
+    expect(await readRuns(dir)).toHaveLength(1)
   })
 })

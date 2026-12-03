@@ -1,0 +1,442 @@
+// The plain screens: settings, usage, notes and the rest, drawn one way. Each
+// is read when it is opened and after each press, and drawn as it came: parts,
+// rows, facts, and the presses the machine said may be pressed.
+
+import { afterAnswer } from '../acts.js'
+import { keyOf } from '../controls.js'
+import { classOn, el, felt, into, keyed, textIn } from '../dom.js'
+import { OFF, ON, PUSH_SAID, pushState, subscribe, unsubscribe } from '../push.js'
+import { RESTART_PATH } from '../restart.js'
+import { button, foldable, sureButton } from './make.js'
+import { HOME, pathOf, treePlace } from './place.js'
+import { bodyOf, filledIn, PLAIN_VIEWS, PLAIN_WORDS, plainPath, plainWhy } from './plain.js'
+import {
+  accountsAsked,
+  accountsPage,
+  devicesPage,
+  reloadPart,
+  reloadSaid,
+  toldOf,
+} from './plain-own.js'
+
+/** The screens with something to look for in them. */
+const FINDS = ['settings', 'notes', 'search', 'branches']
+
+const fileOf = ({ project, path }) =>
+  pathOf(treePlace(HOME, { project, of: '', on: '' }, 'files', path))
+
+export function plainScreen(ctx, shell) {
+  const tabs = el('nav', { class: 'tree-nav', attrs: { 'aria-label': 'Which part' } })
+  const by = el('nav', { class: 'tree-nav plain-by', attrs: { 'aria-label': 'Split by' } })
+  const all = el('nav', { class: 'tree-nav plain-all', attrs: { 'aria-label': 'Screens' } })
+  // On a phone every screen's name would fill half of it, so there they fold.
+  const others = button('Other screens', { kind: 'bare plain-others' })
+  const unfold = (is) => {
+    all.classList.toggle('is-open', is)
+    others.setAttribute('aria-expanded', is ? 'true' : 'false')
+  }
+  others.addEventListener('click', () => unfold(!all.classList.contains('is-open')))
+  unfold(false)
+  into(shell.acts, others)
+  shell.head.after(all, tabs, by)
+  const findBox = el('div', { class: 'plain-find' })
+  const find = el('input', {
+    class: 'find-in',
+    attrs: {
+      type: 'search',
+      'aria-label': 'Find here',
+      placeholder: 'Find here',
+      autocomplete: 'off',
+    },
+  })
+  into(findBox, find)
+  const said = el('p', { class: 'quiet', attrs: { role: 'status' } })
+  const why = el('div', { class: 'piece-foot' })
+  const whySaid = el('p', { class: 'quiet' })
+  into(why, whySaid, button('Try again', { does: () => void read() }))
+  const parts = el('div', { class: 'parts' })
+  const more = button('Show more', { does: () => void readOn() })
+  const came = el('p', { class: 'came', attrs: { role: 'status' } })
+  came.hidden = true
+  into(shell.col, findBox, said, came, why, parts, more)
+
+  let place = null
+  let page = null
+  let shown = []
+  let asked = 0
+  let wanted = ''
+  let open = null
+  let lost = null
+
+  const where = () => ({ at: place?.at ?? '', find: wanted })
+
+  async function read() {
+    if (place === null) return
+    const mine = ++asked
+    const name = place.view
+    const got = await (OWN[name] ?? machine)(name)
+    if (mine !== asked || place?.view !== name) return
+    page = got
+    shown = page.parts
+    draw()
+  }
+
+  /** How many terminals the machine said a reload would end: nothing is ended on another number. */
+  let stops = 0
+  const bad = (answer) => ({ ...EMPTY, why: ctx.sentence(answer) })
+  async function machine(name) {
+    const answer = await ctx.ask('GET', plainPath(name, where()))
+    return answer.status === 200 ? answer.body : bad(answer)
+  }
+  /** The screens other doors answer, by their word. */
+  const OWN = {
+    async updates() {
+      const got = await machine('updates')
+      return got.why === null ? { ...got, parts: [...got.parts, reloadPart(stops)] } : got
+    },
+    async accounts() {
+      const answer = await ctx.ask('POST', '/api/accounts', accountsAsked(place.at))
+      return answer.status === 200 ? accountsPage(answer.body) : bad(answer)
+    },
+    async devices() {
+      const [answer, state] = await Promise.all([
+        ctx.ask('POST', '/api/away', {}),
+        pushState(ctx.shell()),
+      ])
+      return answer.status === 200 ? ownDevices(answer.body, state) : bad(answer)
+    },
+  }
+  const ownDevices = (body, state) =>
+    devicesPage(body, ctx.session()?.device ?? '', toldOf(state, { ON, OFF, PUSH_SAID }), ctx.now())
+
+  /** A press whose door is its own: what it answers is the screen as it is now. */
+  async function sendOwn(press, filled) {
+    if (press.post.does === 'notify') {
+      const state = await pushState(ctx.shell())
+      if (state === ON) await unsubscribe(ctx.ask)
+      else if (state === OFF) await subscribe(ctx.shell(), ctx.ask)
+      return read()
+    }
+    if (press.post.does === 'reload') {
+      say('Sending…', true)
+      const answer = await ctx.ask('POST', RESTART_PATH, { stops })
+      const got = answer.status === 200 ? answer.body : null
+      stops = got?.stops ?? 0
+      if (got === null) say(ctx.sentence(answer), false)
+      else if (got.restarting) say('Tade is starting again.', true)
+      else if (got.said !== null) say(got.said, false)
+      else say(reloadSaid(stops), true)
+      return read()
+    }
+    if (press.post.does === 'sign-out') {
+      const id = ctx.session()?.device ?? ''
+      const answer = await ctx.ask('DELETE', `/api/devices/${encodeURIComponent(id)}`)
+      if (answer.status === 200 || answer.status === 204) return ctx.signedOut()
+      return say(ctx.sentence(answer), false)
+    }
+    const { path, body } = press.post
+    say('Sending…', true)
+    const mine = ++asked
+    const answer = await ctx.ask('POST', path, { ...body, ...filled })
+    if (mine !== asked) return
+    if (answer.status !== 200) return say(ctx.sentence(answer), false)
+    const accounts = place.view === 'accounts'
+    const words = accounts ? answer.body.said : (answer.body.cannot ?? answer.body.problem)
+    const wrong = accounts ? answer.body.trouble === true : words !== null
+    say(words ?? 'Done.', !wrong)
+    if (!wrong) open = null
+    page = accounts
+      ? accountsPage(answer.body)
+      : ownDevices(answer.body, await pushState(ctx.shell()))
+    shown = page.parts
+    draw()
+  }
+
+  async function readOn() {
+    if (page?.next === null || page?.next === undefined) return
+    const mine = ++asked
+    const answer = await ctx.ask('GET', plainPath(place.view, { ...where(), from: page.next }))
+    if (mine !== asked || answer.status !== 200) return
+    shown = joined(shown, answer.body.parts)
+    page = { ...answer.body, parts: shown }
+    draw()
+  }
+
+  let typing = null
+  find.addEventListener('input', () => {
+    clearTimeout(typing)
+    typing = setTimeout(() => {
+      wanted = find.value.trim()
+      void read()
+    }, 250)
+  })
+
+  async function send(press, filled, node) {
+    if (press.post !== undefined) return sendOwn(press, filled)
+    const is = JSON.stringify([press.verb, press.about, press.was, press.typed, filled])
+    const key = lost !== null && lost.is === is ? lost.key : keyOf()
+    say('Sending…', true)
+    const answer = await ctx.ask(
+      'POST',
+      `/api/act/${press.verb}`,
+      bodyOf(press, filled, key, ctx.revOf()),
+    )
+    lost = answer.status === 0 ? { is, key } : null
+    const got = afterAnswer(answer, ctx.sentence(answer))
+    const fix = got.trouble?.fix
+    say(fix === undefined ? got.said : `${got.said} ${fix}.`, got.ok)
+    if (got.ok) {
+      felt()
+      open = null
+      node?.blur()
+    }
+    await read()
+  }
+
+  function say(words, ok) {
+    came.hidden = words === ''
+    textIn(came, words)
+    came.classList.toggle('is-bad', !ok)
+  }
+
+  function pressNode(press, holder) {
+    if (press.off !== '') {
+      const off = button(press.words)
+      off.disabled = true
+      off.title = press.off
+      return into(
+        el('span', { class: 'plain-off' }),
+        off,
+        el('span', { class: 'quiet', text: press.off }),
+      )
+    }
+    if (press.asks.length > 0) {
+      const made = button(press.words, {
+        does: () => {
+          open = open === holder ? null : holder
+          holder.tadePress = press
+          draw()
+        },
+      })
+      made.setAttribute(
+        'aria-expanded',
+        open === holder && holder.tadePress === press ? 'true' : 'false',
+      )
+      return made
+    }
+    const does = () => void send(press, {}, null)
+    return press.sure === ''
+      ? button(press.words, { does })
+      : sureButton(press.words, does, { sure: press.sure })
+  }
+
+  function formNode(press) {
+    const form = el('form', { class: 'plain-form' })
+    const fields = press.asks.map((ask) => {
+      const label = el('label', { class: 'plain-field' })
+      const name = el('span', { text: ask.label })
+      if (ask.kind === 'pick') {
+        const pick = el('select', { attrs: { name: ask.name } })
+        for (const option of ask.options) {
+          const made = el('option', { text: option.words, attrs: { value: option.value } })
+          if (option.value === ask.value) made.setAttribute('selected', '')
+          pick.append(made)
+        }
+        const note = el('span', { class: 'quiet' })
+        const noteIn = () => {
+          textIn(note, ask.options.find((one) => one.value === pick.value)?.note ?? '')
+        }
+        pick.addEventListener('change', noteIn)
+        noteIn()
+        return into(label, name, pick, note)
+      }
+      const input =
+        ask.kind === 'text'
+          ? el('textarea', { attrs: { name: ask.name, rows: '5' } })
+          : el('input', {
+              attrs: {
+                name: ask.name,
+                type: ask.kind === 'secret' ? 'password' : 'text',
+                autocomplete: 'off',
+                autocapitalize: 'off',
+                spellcheck: 'false',
+              },
+            })
+      input.value = ask.value
+      return into(label, name, input)
+    })
+    const problem = el('p', { class: 'is-bad', attrs: { role: 'alert' } })
+    problem.hidden = true
+    const save = button('Save', { kind: 'main' })
+    save.setAttribute('type', 'submit')
+    const cancel = button('Cancel', {
+      does: () => {
+        open = null
+        draw()
+      },
+    })
+    form.addEventListener('submit', (event) => {
+      event.preventDefault()
+      const values = Object.fromEntries(new FormData(form).entries())
+      const { filled, missing } = filledIn(press.asks, values)
+      problem.hidden = missing.length === 0
+      textIn(problem, missing.length === 0 ? '' : `Fill in ${missing.join(', ')}.`)
+      if (missing.length > 0) return
+      save.disabled = true
+      void send(press, filled, save).finally(() => {
+        save.disabled = false
+      })
+    })
+    return into(form, ...fields, problem, into(el('div', { class: 'plain-presses' }), save, cancel))
+  }
+
+  function rowNode() {
+    const item = el('li', { class: 'plain-row' })
+    const head = el('p', { class: 'plain-head' })
+    into(head, el('a', { class: 'plain-name' }), el('span', { class: 'plain-said' }))
+    const facts = el('dl', { class: 'plain-facts' })
+    const long = foldable('plain-long')
+    const out = el('a', { class: 'review-out', attrs: { rel: 'noreferrer', target: '_blank' } })
+    const presses = el('div', { class: 'plain-presses' })
+    item.tadeLong = long
+    return into(item, head, facts, long.node, out, presses)
+  }
+
+  function rowIn(item, row) {
+    const [head, facts, , out, presses] = item.children
+    const [name, word] = head.children
+    textIn(name, row.name)
+    if (row.file !== null && row.file !== undefined) name.setAttribute('href', fileOf(row.file))
+    else if (row.to === null) name.removeAttribute('href')
+    else name.setAttribute('href', pathOf({ ...HOME, view: row.to.page, at: row.to.at }))
+    textIn(word, row.said)
+    word.className = `plain-said ${row.tone === '' ? '' : `is-${row.tone}`}`.trim()
+    facts.replaceChildren(
+      ...row.facts.flatMap((one) => [
+        el('dt', { text: one.name }),
+        el('dd', { class: one.tone === '' ? '' : `is-${one.tone}`, text: one.words }),
+      ]),
+    )
+    facts.hidden = row.facts.length === 0
+    item.tadeLong.say(row.long)
+    item.tadeLong.node.hidden = row.long === ''
+    out.hidden = row.url === ''
+    if (row.url !== '') out.setAttribute('href', row.url)
+    textIn(out, row.url)
+    pressesIn(presses, row.presses, item)
+  }
+
+  function pressesIn(box, presses, holder) {
+    const is = JSON.stringify([presses, open === holder ? holder.tadePress : null])
+    if (box.tadeIs === is) return
+    box.tadeIs = is
+    const form =
+      open === holder && holder.tadePress !== undefined ? formNode(holder.tadePress) : null
+    box.replaceChildren(
+      ...presses.map((press) => pressNode(press, holder)),
+      ...(form === null ? [] : [form]),
+    )
+    box.hidden = presses.length === 0
+    if (form !== null) form.querySelector('input, textarea, select')?.focus()
+  }
+
+  function partNode() {
+    const node = el('section', { class: 'sec plain-part' })
+    const head = el('header')
+    into(head, el('h3'))
+    const lead = el('p', { class: 'quiet lead' })
+    const rows = el('ul', { class: 'plain-rows' })
+    return into(node, head, lead, el('div', { class: 'plain-presses' }), rows)
+  }
+
+  function partIn(node, part) {
+    const [head, lead, presses, rows] = node.children
+    textIn(head.firstChild, part.title)
+    head.hidden = part.title === ''
+    textIn(lead, part.said)
+    lead.hidden = part.said === ''
+    pressesIn(presses, part.presses, node)
+    keyed(rows, part.rows, (one) => one.key, rowNode, rowIn)
+  }
+
+  function navIn(node, list) {
+    node.hidden = list.length < 2
+    keyed(
+      node,
+      list,
+      (one) => one.at,
+      () => el('a', { class: 'tree-tab' }),
+      (link, one) => {
+        textIn(link, one.words)
+        link.setAttribute('href', pathOf({ ...HOME, view: place.view, at: one.at }))
+        link.classList.toggle('on', one.on)
+        if (one.on) link.setAttribute('aria-current', 'page')
+        else link.removeAttribute('aria-current')
+      },
+    )
+  }
+
+  function draw() {
+    if (page === null || place === null) return
+    keyed(
+      all,
+      PLAIN_VIEWS.map((view) => ({ view })),
+      (one) => one.view,
+      () => el('a', { class: 'tree-tab' }),
+      (link, one) => {
+        textIn(link, PLAIN_WORDS[one.view].name)
+        link.setAttribute('href', pathOf({ ...HOME, view: one.view }))
+        classOn(link, 'on', one.view === place.view)
+        if (one.view === place.view) link.setAttribute('aria-current', 'page')
+        else link.removeAttribute('aria-current')
+      },
+    )
+    navIn(tabs, page.tabs)
+    navIn(by, page.by)
+    textIn(said, page.said)
+    said.hidden = page.said === ''
+    why.hidden = page.why === null
+    textIn(whySaid, page.why === null ? '' : plainWhy(page.why))
+    keyed(parts, shown, (one) => one.key, partNode, partIn)
+    more.hidden = page.next === null
+  }
+
+  return {
+    node: shell.node,
+    title: shell.title,
+    close() {
+      asked++
+      place = null
+    },
+    update({ place: next }) {
+      const moved = place === null || place.view !== next.view || place.at !== next.at
+      place = next
+      textIn(shell.title, PLAIN_WORDS[next.view].name)
+      findBox.hidden = !FINDS.includes(next.view)
+      if (!moved) return
+      open = null
+      unfold(false)
+      wanted = ''
+      find.value = ''
+      say('', true)
+      page = { ...EMPTY, said: 'Reading…' }
+      shown = []
+      shell.scroll.scrollTop = 0
+      draw()
+      void read()
+    },
+  }
+}
+
+const EMPTY = { tabs: [], by: [], said: '', parts: [], next: null, why: null }
+
+/** The rows of two pages of the same parts, in order. */
+function joined(one, two) {
+  const out = one.map((part) => ({ ...part }))
+  for (const part of two) {
+    const held = out.find((each) => each.key === part.key)
+    if (held === undefined) out.push(part)
+    else held.rows = [...held.rows, ...part.rows]
+  }
+  return out
+}

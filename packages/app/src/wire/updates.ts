@@ -33,6 +33,7 @@ import {
   typedFor,
 } from '../updates.ts'
 import { type Actions, notify, type Subject, saidLately, type Wiring, why } from './context.ts'
+import type { UpdatesShown } from './web-plain-updates.ts'
 import { NO_WINDOW } from './web-restart.ts'
 
 // Keeping what Tade runs current, from the window: what the Updates page reads,
@@ -295,6 +296,34 @@ export class Updates implements Subject {
     const action = updateActions(this.look, this.busy).find((one) => one.id === id)
     if (!action?.command || !action.about) return
     void this.run(stepsNamed(this.look, [action.about]))
+  }
+
+  /** What a page away from here draws of them (`web-plain-updates.ts`). */
+  shown(): UpdatesShown {
+    const going = this.going
+    return {
+      look: this.look,
+      busy: this.busy,
+      running: going ? { done: going.done, of: going.steps.length } : null,
+      runs: this.deps.faceless !== true,
+    }
+  }
+
+  /** Ask what is current, for a page: what it came to, in a sentence. */
+  async askNow(): Promise<string> {
+    if (this.busy) return 'It is being asked already.'
+    if (!(await this.ask())) return 'What is current could not be asked.'
+    const behind = behindIn(this.look).length
+    return behind === 0 ? 'Everything that could be asked is current.' : `${behind} can be updated.`
+  }
+
+  /** Type an update into the `updates` terminal here: one program by name, or `all`. Not waited for. */
+  runNamed(what: string): string {
+    if (this.going) return 'An update is running already.'
+    const steps = what === 'all' ? behindIn(this.look) : stepsNamed(this.look, [what])
+    if (steps.length === 0) return 'There is nothing to update there.'
+    void this.run(steps)
+    return `Updating ${steps.map((one) => one.title).join(', ')} in a terminal at the machine.`
   }
 
   /**

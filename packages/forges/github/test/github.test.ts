@@ -266,6 +266,13 @@ describe('merging', () => {
     expect(replay.bodies.at(-1)).toEqual({ merge_method: 'squash' })
   })
 
+  it('names the commit that was read, and a head that moved is refused', async () => {
+    const { forge, replay } = make()
+    const ref = { repo: 'acme/api', number: 412, host: 'github.com' }
+    await forge.merge(ref, 'squash', 'a'.repeat(40))
+    expect(replay.bodies.at(-1)).toEqual({ merge_method: 'squash', sha: 'a'.repeat(40) })
+  })
+
   it('reads a squashed review as merged, and its commits are nowhere in the base', async () => {
     const { forge, replay } = make()
     // What a squash merge looks like afterwards: GitHub says MERGED, and the

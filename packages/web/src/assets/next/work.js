@@ -115,6 +115,7 @@ export function queueView(host, rows, now) {
     n: at + 1,
     next: paused === null && ready[0] === row,
     you: (row.queued.state.approval ?? []).length > 0,
+    docs: docsFor(row, rows),
     why: whySaid(row, { ...about, turn: ready.indexOf(row) }),
   }))
   return {
@@ -133,6 +134,15 @@ export function queueView(host, rows, now) {
     })),
     lead: leadSaid(items, held, about),
   }
+}
+
+/** The documents a queued row waits for a person to approve, where they are here. */
+function docsFor(row, rows) {
+  const on = row.queued.state.approval ?? []
+  if (on.length === 0) return []
+  return rows.filter(
+    (one) => one.kind === 'doc' && one.machine === row.machine && on.includes(one.doc.task),
+  )
 }
 
 /** Why one piece has not started, in one line. */

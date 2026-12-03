@@ -8,6 +8,7 @@ import {
   confirms,
   controlsFor,
   howSaid,
+  MACHINE_SHOWN,
   MENU_SHOWN,
   NEEDS,
   NOT_WHOLE,
@@ -71,6 +72,11 @@ describe('what kind of act each verb is, written twice', () => {
         .sort(),
     )
     expect(SHOWN.filter((verb) => MENU_SHOWN.includes(verb))).toEqual([])
+    expect([...MACHINE_SHOWN].sort()).toEqual(
+      VERBS.filter((verb) => verb.on === 'machine')
+        .map((verb) => verb.name)
+        .sort(),
+    )
     expect([...PROJECT_SHOWN].sort()).toEqual(
       VERBS.filter((verb) => verb.on === 'project')
         .map((verb) => verb.name)
@@ -395,14 +401,48 @@ describe('the Desk\u2019s presses on a project', () => {
       queues: bodyFor('queues', project, key, 7, { change: 'pause' }),
       clock: bodyFor('clock', project, key, 7, { clock: project.desk.clocks[0], change: 'pause' }),
     }
+    const doc = { task: 'tade/plan', name: 'plan.md', rev: 'd1.u' }
+    const decide = bodyFor('decide', project, key, 7, { doc, decision: 'nothing' })
     const every = { project: 'tade', key, rev: 7 }
     expect(made.add).toEqual({ ...every, was: 'o1.c3', words: 'write the notes' })
     // The queue's own and the schedule's own: a project that opened since has neither moved.
     expect(made.queues).toEqual({ ...every, was: 'q0.n2', change: 'pause' })
     expect(made.clock).toEqual({ ...every, was: 's0.n1', clock: 'nightly', change: 'pause' })
-    for (const [verb, body] of Object.entries(made))
+    expect(decide).toEqual({
+      ...every,
+      was: 'd1.u',
+      task: 'tade/plan',
+      name: 'plan.md',
+      decision: 'nothing',
+      said: '',
+    })
+    const tree = { task: 'tade/plan', rev: 'k1' }
+    const finish = {
+      check: bodyFor('check', project, key, 7, { tree: { task: '', rev: 'k0' } }),
+      overrule: bodyFor('overrule', project, key, 7, {
+        tree,
+        scope: 'this task',
+        hours: 4,
+        reason: 'the network is down',
+      }),
+      merge: bodyFor('merge', project, key, 7, { review: { number: 412, rev: 'm1' } }),
+    }
+    // What each names is the tree's own and the review's own, never the project's.
+    expect(finish.check).toEqual({ ...every, was: 'k0', task: '' })
+    expect(finish.overrule).toMatchObject({ was: 'k1', task: 'tade/plan', hours: 4 })
+    expect(finish.merge).toEqual({ ...every, was: 'm1', review: 412, confirm: true })
+    for (const [verb, body] of Object.entries({ ...made, decide, ...finish }))
       expect(verbFor(verb)?.read(body).ok, verb).toBe(true)
-    expect(PROJECT_SHOWN).toEqual(['close', ...Object.keys(made)])
+    // The last two are drawn by the plain screens, out of what the machine sends.
+    expect(PROJECT_SHOWN).toEqual([
+      'close',
+      ...Object.keys({ ...made, decide, ...finish }),
+      'agent',
+      'pick',
+      'timer',
+      'retell',
+      'branch',
+    ])
   })
 
   it('sends a revision no machine can agree with where an older one sent none', () => {

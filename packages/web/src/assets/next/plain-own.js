@@ -1,0 +1,293 @@
+// Two plain screens whose answers come from doors there already were: the
+// accounts agents run as, and the devices that may open this page. Each answer
+// is put into the same shape the machine sends for the others, and a press
+// here names its own door (`post`) instead of a verb.
+
+const part = (key, title, over = {}) => ({ key, title, said: '', rows: [], presses: [], ...over })
+const row = (key, name, over = {}) => ({
+  key,
+  name,
+  said: '',
+  tone: '',
+  facts: [],
+  long: '',
+  url: '',
+  to: null,
+  file: null,
+  presses: [],
+  ...over,
+})
+const press = (words, post, over = {}) => ({
+  verb: '',
+  about: '',
+  was: '',
+  typed: {},
+  asks: [],
+  sure: '',
+  off: '',
+  words,
+  post,
+  ...over,
+})
+const ask = (name, label, kind = 'line', over = {}) => ({
+  name,
+  label,
+  kind,
+  value: '',
+  options: [],
+  empty: false,
+  ...over,
+})
+const page = (name, over) => ({
+  page: name,
+  at: '',
+  tabs: [],
+  by: [],
+  said: '',
+  parts: [],
+  next: null,
+  why: null,
+  ...over,
+})
+const fact = (name, words, tone = '') => ({ name, words, tone })
+
+const ACCOUNTS = '/api/accounts'
+
+/** What asks for the accounts of one machine. */
+export const accountsAsked = (at) => ({ ...(at === '' ? {} : { machine: at }), do: 'look' })
+
+export function accountsPage(answer) {
+  const to = answer.machine === null ? {} : { machine: answer.machine }
+  const call = (words, body, over) =>
+    press(words, { path: ACCOUNTS, body: { ...to, ...body } }, over)
+  const at = answer.machine ?? ''
+  const all = answer.accounts ?? []
+  const harnesses = [...new Map(all.map((one) => [one.harness, one])).values()]
+  return page('accounts', {
+    at,
+    tabs: answer.machines.map((one) => ({
+      at: one.id ?? '',
+      words: one.label,
+      on: (one.id ?? '') === at,
+    })),
+    said:
+      answer.accounts === null ? (answer.said ?? 'That machine could not be asked.') : answer.keys,
+    parts: harnesses.map((harness) =>
+      part(harness.harness, harness.title, {
+        said: harness.canAdd ? '' : (harness.why ?? ''),
+        presses: harness.canAdd
+          ? [
+              call(
+                'Add an account',
+                { do: 'add', harness: harness.harness },
+                {
+                  asks: [
+                    ask('name', 'Its name'),
+                    ask('kind', 'Signed in by', 'pick', {
+                      value: 'subscription',
+                      options: [
+                        { value: 'subscription', words: 'A plan', note: '' },
+                        { value: 'api-key', words: 'An API key', note: '' },
+                      ],
+                    }),
+                  ],
+                },
+              ),
+            ]
+          : [],
+        rows: all
+          .filter((one) => one.harness === harness.harness)
+          .map((one) => accountRow(one, call)),
+      }),
+    ),
+  })
+}
+
+function accountRow(one, call) {
+  const name = one.name ?? one.ownName ?? 'Its own sign-in'
+  return row(`${one.harness}:${one.name ?? ''}`, name, {
+    said: one.problem !== null ? 'Not working' : one.signedIn ? 'Signed in' : 'Not signed in',
+    tone: one.problem !== null ? 'bad' : one.signedIn ? '' : 'warn',
+    facts: [
+      ...(one.who === null ? [] : [fact('As', one.who)]),
+      ...(one.plan === null ? [] : [fact('Plan', one.plan)]),
+      ...(one.problem === null ? [] : [fact('Problem', one.problem, 'bad')]),
+      ...(one.windows.length === 0 ? [fact('Used', 'not known')] : []),
+      ...one.windows.map((each) =>
+        fact(each.label, `${Math.round(each.used)}% used`, each.used >= 90 ? 'bad' : ''),
+      ),
+      fact('Agents now', String(one.agents)),
+      ...(one.projects.length === 0 ? [] : [fact('Projects', one.projects.join(', '))]),
+      ...(one.forNewAgents ? [fact('New agents', 'use this one')] : []),
+      ...(one.install === null ? [] : [fact('To install it', one.install)]),
+    ],
+    presses: [
+      ...(one.forNewAgents
+        ? []
+        : [call('Use it for new agents', { do: 'use', harness: one.harness, account: one.name })]),
+      ...(one.name === null
+        ? [
+            call(
+              'Rename',
+              { do: 'name', harness: one.harness },
+              {
+                asks: [
+                  ask('name', 'What to call it', 'line', { value: one.ownName ?? '', empty: true }),
+                ],
+              },
+            ),
+          ]
+        : []),
+      ...(one.name !== null && one.kind === 'api-key'
+        ? [
+            call(
+              'Set its key',
+              { do: 'key', account: one.name },
+              { asks: [ask('key', 'The key', 'secret')] },
+            ),
+          ]
+        : []),
+      ...(one.signedIn
+        ? [
+            call(
+              'Sign out',
+              { do: 'sign-out', harness: one.harness, account: one.name },
+              {
+                sure: 'Sign it out? Press again',
+              },
+            ),
+          ]
+        : []),
+      ...(one.name === null
+        ? []
+        : [
+            call('Remove', { do: 'remove', account: one.name }, { sure: 'Remove it? Press again' }),
+          ]),
+    ],
+  })
+}
+
+const AWAY = '/api/away'
+
+/** `away` is the machine's answer, `mine` this device's id, `told` the notification standing. */
+export function devicesPage(away, mine, told, now) {
+  const call = (words, body, over) => press(words, { path: AWAY, body }, over)
+  return page('devices', {
+    said: away.problem ?? '',
+    parts: [
+      part('this', 'This device', {
+        rows: [
+          row('told', 'Notifications', {
+            said: told.on ? 'On' : 'Off',
+            long: told.said,
+            presses: told.can
+              ? [press(told.on ? 'Turn them off' : 'Turn them on', { does: 'notify' })]
+              : [],
+          }),
+        ],
+        presses: [
+          press('Sign out this device', { does: 'sign-out' }, { sure: 'Sign out? Press again' }),
+        ],
+      }),
+      part('reach', 'Reached at', {
+        said: away.listening ? '' : 'Nothing listens now.',
+        rows: [
+          ...away.reachable.map((one) => row(`at:${one}`, one)),
+          ...(away.public === null
+            ? []
+            : [
+                row('public', away.public.name, {
+                  said: away.public.up ? 'Up' : 'Not up',
+                  tone: away.public.up ? '' : 'bad',
+                  facts: away.public.lines.map((one) => fact('', one.said, one.loud ? 'bad' : '')),
+                }),
+              ]),
+        ],
+      }),
+      part('pair', 'Pair a device', {
+        said: away.cannot ?? '',
+        rows:
+          away.code === null
+            ? away.codes.map((one) =>
+                row(`code:${one.device}`, 'A code waits to be used', {
+                  said: `${Math.ceil(one.secondsLeft / 60)} min left`,
+                }),
+              )
+            : [
+                row('code', 'Open this link on the other device', {
+                  said: `${Math.ceil(away.code.secondsLeft / 60)} min left`,
+                  long: away.code.url,
+                }),
+              ],
+        presses: [call('Make a pairing link', { press: 'code' })],
+      }),
+      part('devices', 'Devices', {
+        said: away.devices.length === 0 ? 'None is paired.' : '',
+        rows: away.devices.map((one) =>
+          row(one.id, one.label, {
+            said: one.id === mine ? 'This one' : one.live ? 'Open now' : '',
+            facts: [
+              fact('From', one.from),
+              fact('Paired', whenSaid(one.pairedAt, now)),
+              ...(one.readsOnly === undefined ? [] : [fact('Reads only', one.readsOnly, 'warn')]),
+              ...(one.owner === true ? [fact('Is', 'another machine')] : []),
+            ],
+            presses:
+              one.id === mine
+                ? []
+                : [
+                    call(
+                      'Sign it out',
+                      { press: 'revoke', device: one.id },
+                      {
+                        sure: 'Sign it out? Press again',
+                      },
+                    ),
+                  ],
+          }),
+        ),
+        presses: [
+          call(
+            'Sign out every device',
+            { press: 'revoke all' },
+            {
+              sure: 'Sign out every device, this one too? Press again',
+            },
+          ),
+        ],
+      }),
+    ],
+  })
+}
+
+/** Where notifications stand on this device, in words. */
+export const toldOf = (state, { ON, OFF, PUSH_SAID }) => ({
+  on: state === ON,
+  can: state === ON || state === OFF,
+  said: state === ON || state === OFF ? '' : (PUSH_SAID[state] ?? 'This machine sends none.'),
+})
+
+const DAY = 86_400_000
+const whenSaid = (at, now) => {
+  const days = Math.floor((now - at) / DAY)
+  return days <= 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`
+}
+
+/** What ends with a reload, in words. */
+export const reloadSaid = (stops) =>
+  stops === 1
+    ? 'Nothing is done yet. 1 terminal would stop.'
+    : `Nothing is done yet. ${stops} terminals would stop.`
+
+/** Starting Tade again: a second press on the number that would stop, where any would. */
+export const reloadPart = (stops) =>
+  part('reload', 'Reload Tade', {
+    said: 'It starts again on the code that is on disk now.',
+    presses: [
+      press(
+        stops === 0 ? 'Reload' : `Reload and stop ${stops}`,
+        { does: 'reload' },
+        { sure: stops === 0 ? 'Reload? Press again' : `Stop ${stops} and reload? Press again` },
+      ),
+    ],
+  })

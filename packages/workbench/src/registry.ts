@@ -19,6 +19,8 @@ import {
   LaneNotFoundError,
   type LaneScreen,
   type LaneSpec,
+  type Piece,
+  type PieceOptions,
   type PointerReport,
   type ResizeOptions,
   type WheelTurn,
@@ -478,6 +480,12 @@ export class LaneRegistry {
   async capture(id: LaneId, lines: number, styled = false): Promise<string> {
     this.requireAlive(id)
     return this.driver.capture(id, { lines, ...(styled ? { styled } : {}) })
+  }
+
+  /** A stretch of a lane's lines, the newest or further back, with its screen's numbers. */
+  async piece(id: LaneId, opts: PieceOptions): Promise<Piece> {
+    this.requireAlive(id)
+    return this.driver.piece(id, opts)
   }
 
   /** How far back that lane can be read, where typing appears, and whose the scrolling is. */

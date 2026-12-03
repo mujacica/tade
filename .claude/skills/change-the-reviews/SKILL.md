@@ -325,6 +325,9 @@ anything that writes, call `forget()` so the next reader polls. `for: ['orchestr
 - **Merging is a person's.** `extensions.review.merge` is `never` by default, `review_merge` refuses
   on it by name, and even set it will not merge what is not green and approved. Nothing in the port
   merges by itself — `mark()` changes what the forge *shows*, and that is all.
+  A merge carries the `head` that was read: one whose branch has moved is `refused`, so a press made
+  before a push never merges what came after it. From a device it is the verb `merge`
+  (`wire/web-finish.ts`), a person's session only, with the setting read first.
 - **CI is watched on the branches the project has, not only on the reviews you opened.** A project
   that pushes straight to its base branch opens no review, so `review.checks-failed` — which reads
   what the forge says about *reviews* — never saw the run deciding whether the branch everybody pulls

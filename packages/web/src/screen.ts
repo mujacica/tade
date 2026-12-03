@@ -252,6 +252,35 @@ export function cleanText(text: string, known: readonly string[]): { text: strin
   return { text: masked(flat, mask, 0), taken: countRuns(blocked) + runs(mask) }
 }
 
+/**
+ * One piece of a file, cleaned by the same rule, its paths left for whoever
+ * shortens them: `before` and `after` are what stands on either side of it, so
+ * a key or a credential that runs over the piece's edge is found, and only the
+ * piece comes back. Each of the three starts and ends at the end of a line.
+ */
+export function cleanPiece(
+  { before, piece, after }: { before: string; piece: string; after: string },
+  known: readonly string[],
+): { text: string; taken: number } {
+  const [first, middle, last] = [before, piece, after].map(linesOnly) as [string, string, string]
+  const flat = `${first}${middle}${last}`
+  const mask = new Uint8Array(flat.length)
+  markBlocks(flat.split('\n'), mask)
+  markKnown(flat, keysOf(known), mask)
+  markShapes(flat, mask)
+  const mine = mask.subarray(first.length, first.length + middle.length)
+  return { text: masked(middle, mask, first.length), taken: runs(mine) }
+}
+
+/** Text with every character that is not one taken out and its lines kept. */
+function linesOnly(text: string): string {
+  return text
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((row) => textOnly(row.replace(/\t/g, '  ')))
+    .join('\n')
+}
+
 /** The keys worth looking for, longest first so a key inside a key goes whole. */
 function keysOf(known: readonly string[]): string[] {
   const kept = new Set<string>()

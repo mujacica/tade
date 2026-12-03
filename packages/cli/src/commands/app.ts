@@ -242,6 +242,7 @@ export function registerApp(program: Command, io: Io, setExit: (code: number) =>
           keptBy: keptByService(process.env, process.platform),
           status: looking,
           ...(canHear ? { recorder, transcriber } : {}),
+          hears: transcriber,
           report,
           // The mark up while it opened stops where the window starts drawing.
           takingScreen: handOverOpening,

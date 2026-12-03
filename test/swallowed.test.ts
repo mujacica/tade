@@ -175,14 +175,13 @@ const ALLOWED: Record<string, number> = {
   'packages/app/src/wire/web-beat.ts': 1,
   'packages/app/src/wire/web-checks.ts': 1,
   'packages/app/src/wire/web-push.ts': 2,
-  'packages/app/src/wire/web-sessions.ts': 1,
   'packages/app/src/wire/window.ts': 2,
   'packages/checks/core/src/ci.ts': 2,
   'packages/checks/core/src/coverage.ts': 1,
   'packages/checks/core/src/hooks.ts': 1,
   'packages/checks/core/src/lock.ts': 1,
   'packages/checks/core/src/machine.ts': 1,
-  'packages/checks/core/src/records.ts': 2,
+  'packages/checks/core/src/records.ts': 1,
   'packages/checks/core/src/run.ts': 1,
   'packages/checks/core/src/running.ts': 5,
   'packages/checks/local/src/index.ts': 1,
@@ -375,7 +374,7 @@ const ALLOWED: Record<string, number> = {
   // `held`: a line that is not JSON is skipped, as a journal's bad line is —
   // a ticket lost to it is refused like a run-out one, and a new link mints another.
   'packages/web/src/connect-tickets.ts': 1,
-  'packages/web/src/devices.ts': 3,
+  'packages/web/src/devices.ts': 2,
   'packages/web/src/drawn.ts': 1,
   'packages/web/src/endpoint.ts': 1,
   'packages/web/src/factory.ts': 1,
@@ -422,7 +421,7 @@ const ALLOWED: Record<string, number> = {
   'packages/workbench/src/task-said.ts': 1,
   'packages/workbench/src/tasks.ts': 5,
   'packages/workbench/src/templates.ts': 1,
-  'packages/workbench/src/workbench.ts': 32,
+  'packages/workbench/src/workbench.ts': 31,
   'packages/workbench/src/workers.ts': 4,
 }
 

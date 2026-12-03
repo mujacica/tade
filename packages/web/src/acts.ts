@@ -84,7 +84,10 @@ export function admit(asked: Asked, standing: Standing): Admitted {
 
   // 2. The project it names. Every paired device is the person's own and
   //    reaches every project, so this is only that there is one.
-  if (asked.project === '') return no('malformed', `${asked.verb} names no project`)
+  // One about this machine names none, and says so itself.
+  if (asked.project === '' && asked.machine !== true) {
+    return no('malformed', `${asked.verb} names no project`)
+  }
 
   // 3. The origin, again — and this is the one that is *only* ever a re-check,
   //    because the network a device is on changes under it. The guard asked it

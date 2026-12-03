@@ -1,0 +1,210 @@
+/* The terminals. The panel is dark in both themes: what runs in it chose its colours for one. */
+.term {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  background: #1c1c1c;
+  color: #d0d0d0;
+}
+.term[hidden] {
+  display: none;
+}
+.term-screen {
+  flex: 1;
+  min-height: 72px;
+  position: relative;
+  display: flex;
+}
+.term-box {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  overflow-anchor: none;
+  padding: 6px 8px;
+  overscroll-behavior: contain;
+  -webkit-text-size-adjust: none;
+}
+.term-box:focus-visible {
+  outline: 2px solid #ffaf00;
+  outline-offset: -2px;
+}
+.term-in {
+  position: relative;
+}
+.term-rows {
+  font: 400 13px / 18px var(--mono);
+  font-variant-ligatures: none;
+}
+.term-row {
+  height: 18px;
+  white-space: pre;
+}
+.term-row a {
+  text-decoration: underline;
+}
+.term-wide {
+  display: inline-block;
+  width: 2ch;
+}
+.term-probe {
+  position: absolute;
+  visibility: hidden;
+  white-space: pre;
+}
+.term-cursor {
+  position: absolute;
+  box-shadow: inset 0 0 0 1px #8a8a8a;
+  pointer-events: none;
+}
+.term.is-typing .term-cursor {
+  background: #ffaf0099;
+  box-shadow: none;
+}
+/* 16 px, or a phone zooms the page to it. Where the typing is, and never in the way of it. */
+.term-type {
+  position: absolute;
+  left: 8px;
+  bottom: 4px;
+  width: 2px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  opacity: 0.01;
+  resize: none;
+  overflow: hidden;
+  background: transparent;
+  color: transparent;
+  caret-color: transparent;
+  font: 400 16px / 20px var(--mono);
+  pointer-events: none;
+}
+.term-type:focus-visible {
+  outline: 0;
+}
+.term.is-typing .term-screen {
+  box-shadow: inset 0 2px 0 #ffaf00;
+}
+.term-newest {
+  position: absolute;
+  right: 18px;
+  bottom: 10px;
+}
+.term-lost {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  top: 8px;
+  padding: 6px 10px;
+  border-radius: var(--r);
+  background: #3a2f12;
+  color: #ffd98a;
+}
+.term.is-over .term-screen {
+  flex-direction: column;
+}
+.term.is-over .term-lost {
+  position: static;
+  margin: 8px;
+}
+.term.is-over .term-box {
+  min-height: 0;
+}
+.term-why,
+.term-hint {
+  padding: 8px 12px;
+  color: #a2a29c;
+  border-top: 1px solid #2c2c2b;
+}
+.term-keys {
+  display: none;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 6px 8px calc(6px + var(--sab));
+  border-top: 1px solid #2c2c2b;
+}
+.term-more {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.term-more[hidden],
+.term-keys[hidden] {
+  display: none;
+}
+.term .btn.term-key {
+  flex: 1 0 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 4px;
+  justify-content: center;
+  background: #2b2b2a;
+  color: #ededea;
+  border-color: #454543;
+  font-family: var(--mono);
+}
+.term .btn.term-key[aria-pressed="true"] {
+  background: #ffaf00;
+  color: #171716;
+}
+.term-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.term-group {
+  display: grid;
+  gap: 4px;
+}
+@media (pointer: coarse) {
+  .term-keys:not([hidden]) {
+    display: flex;
+  }
+  .term-hint {
+    display: none;
+  }
+  /* On a touch screen it is a bar to tap: what is typed there goes to the terminal. */
+  .term-type {
+    position: static;
+    flex: none;
+    width: auto;
+    height: 44px;
+    padding: 12px;
+    opacity: 1;
+    pointer-events: auto;
+    border-top: 1px solid #2c2c2b;
+    color: #d0d0d0;
+    caret-color: #ffaf00;
+  }
+  .term-type::placeholder {
+    color: #a2a29c;
+  }
+  .term.is-typing .term-type {
+    box-shadow: inset 0 2px 0 #ffaf00;
+  }
+  .term-group .plain-name,
+  .term-group .btn,
+  .term-tabs .tree-tab {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
+}
+@media (max-width: 720px) {
+  /* The bar of screens is under it, and has the phone's own band. */
+  body.on-screen .term-keys {
+    padding-bottom: 6px;
+  }
+  /* The keys are up: what is typed into has the room. */
+  .keyboard-up .terminals-screen .mh .acts,
+  .keyboard-up .term-tabs {
+    display: none;
+  }
+  body.on-screen .terminals-screen .back {
+    display: inline-flex;
+  }
+}

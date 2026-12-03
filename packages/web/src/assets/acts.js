@@ -41,7 +41,24 @@ export const MENU_SHOWN = ['start', 'remove', 'rename', 'model', 'thinking', 'ac
  * it. A project row carries `can` and `cannot` over exactly these, as a task
  * row does over `SHOWN`.
  */
-export const PROJECT_SHOWN = ['close', 'add', 'queues', 'clock']
+export const PROJECT_SHOWN = [
+  'close',
+  'add',
+  'queues',
+  'clock',
+  'decide',
+  'check',
+  'overrule',
+  'merge',
+  'agent',
+  'pick',
+  'timer',
+  'retell',
+  'branch',
+]
+
+/** The verbs about this machine, which the Desk's plain screens draw (`next/plain-screen.js`). */
+export const MACHINE_SHOWN = ['set', 'note', 'tool', 'update', 'chat', 'open', 'template']
 
 /**
  * What kind of act each verb is (`SCOPES`), as the page's copy of `VERBS`.
@@ -73,6 +90,23 @@ export const NEEDS = {
   add: 'agents',
   queues: 'steer',
   clock: 'steer',
+  decide: 'steer',
+  check: 'agents',
+  overrule: 'projects',
+  merge: 'projects',
+  // The plain screens'.
+  set: 'projects',
+  note: 'steer',
+  tool: 'projects',
+  update: 'projects',
+  chat: 'agents',
+  open: 'projects',
+  template: 'projects',
+  agent: 'agents',
+  pick: 'agents',
+  timer: 'agents',
+  retell: 'agents',
+  branch: 'agents',
 }
 
 /**
@@ -178,6 +212,18 @@ export function bodyFor(verb, row, key, rev, typed) {
   if (verb === 'queues') return { ...whole, was: row.desk?.queue?.rev ?? '', change: typed.change }
   if (verb === 'clock') {
     return { ...whole, was: typed.clock.rev, clock: typed.clock.id, change: typed.change }
+  }
+  if (verb === 'decide') {
+    const { doc, decision, said } = typed
+    return { ...whole, was: doc.rev, task: doc.task, name: doc.name, decision, said: said ?? '' }
+  }
+  if (verb === 'check') return { ...whole, was: typed.tree.rev, task: typed.tree.task }
+  if (verb === 'overrule') {
+    const { tree, scope, hours, reason } = typed
+    return { ...whole, was: tree.rev, task: tree.task, scope, hours, reason }
+  }
+  if (verb === 'merge') {
+    return { ...whole, was: typed.review.rev, review: typed.review.number, confirm: true }
   }
   const every = { task: row.id, was: row.rev, key, rev }
   switch (verb) {

@@ -61,6 +61,8 @@ import {
 } from '@tade/core'
 import type {
   LaneScreen,
+  Piece,
+  PieceOptions,
   PointerReport,
   ResizeOptions,
   WheelTurn,
@@ -91,6 +93,7 @@ import {
   type WorkerHandle,
   type WorkerModel,
   WorkerNotFoundError,
+  WorkerRefusedError,
 } from '@tade/harnesses-core'
 import { git, readCommits } from '@tade/status'
 import type { Reporter } from '@tade/telemetry'
@@ -1017,6 +1020,11 @@ export class Workbench {
   /** The lane's screen. `styled` keeps its colour, for drawing it the way it looks. */
   capture(lane: LaneId, lines = 100, styled = false): Promise<string> {
     return this.registry.capture(lane, lines, styled)
+  }
+
+  /** A stretch of a lane's lines, the newest or further back, and where they are. */
+  piece(lane: LaneId, opts: PieceOptions): Promise<Piece> {
+    return this.registry.piece(lane, opts)
   }
 
   /** How far back that screen can be read, where typing appears, and whose the scrolling is. */
@@ -2486,7 +2494,11 @@ export class Workbench {
     if (!this.registry.get(lane)?.alive) throw new Error(`no agent running on ${task}`)
     try {
       await this.workers.steer(lane as RunId, message)
-    } catch {
+    } catch (err) {
+      // Words its harness would not type are not typed past it either.
+      if (err instanceof WorkerRefusedError) throw err
+      const why = await this.whyNotTyped(task, lane)
+      if (why !== null) throw new WorkerRefusedError(`nothing was typed: ${why}`)
       // The newline is the send: without it the words sit in pi's input box.
       await this.registry.write(lane, Buffer.from(`${message}\n`, 'utf8'))
     }
@@ -2684,6 +2696,13 @@ export class Workbench {
 
   promptRun(run: RunId, message: string): Promise<void> {
     return this.workers.prompt(run, message)
+  }
+
+  /** Why its harness says words must not be put straight into its lane; null where they may. */
+  private async whyNotTyped(task: string, lane: LaneId): Promise<string | null> {
+    const kept = this.registry.get(lane)
+    const harness = kept?.harness ?? (await this.harnessOf(task as TaskId))
+    return (await this.adapterFor(harness, kept?.account).whyNotTyped?.(task)) ?? null
   }
 
   /**

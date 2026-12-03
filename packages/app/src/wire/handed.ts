@@ -1,4 +1,5 @@
-import { scratchSaid, type TadeEvent } from '@tade/core'
+import { scratchSaid, type TadeEvent, unsentSaid } from '@tade/core'
+import { withoutCredentials } from '@tade/web'
 import { eventTell } from '../inbox.ts'
 import { withTranscript } from '../model.ts'
 import { tadeDid } from '../transcript.ts'
@@ -30,6 +31,12 @@ export function tellNow(wire: Wiring, orchestrator: Tellable, event: TadeEvent):
   const scratch = scratchSaid(event)
   if (scratch)
     wire.put(withTranscript(wire.state, tadeDid(wire.state.transcript, scratch, wire.now())))
+  // Words for an agent that were not said to it: waiting, perhaps typed, or lost.
+  const unsent = unsentSaid(event, (words) =>
+    withoutCredentials(words, knownHere(wire, wire.opts.config)),
+  )
+  if (unsent)
+    wire.put(withTranscript(wire.state, tadeDid(wire.state.transcript, unsent, wire.now())))
   const told = eventTell(event, wire.live?.queueFacts().events ?? [], () =>
     knownHere(wire, wire.opts.config),
   )

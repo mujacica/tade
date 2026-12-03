@@ -1,6 +1,7 @@
 import { noSpend, type Project, type TadeEvent, type Task } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import { type DeskHeld, desksIn } from '../src/away-desk.ts'
+import { documentIn } from '../src/wire/web-documents.ts'
 
 // What the Desk's project screen is sent of a project past its tasks, as the
 // pure mapping it is: out of what the window holds, and `null` where it holds
@@ -30,6 +31,8 @@ const held = (tasks: Task[], over: Partial<DeskHeld> = {}): DeskHeld => ({
   week: null,
   events: [],
   clocks: [],
+  documents: [],
+  documentIn: (one) => documentIn('/home/somebody/.tade', one, []),
   now: NOW,
   ...over,
 })

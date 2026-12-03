@@ -371,6 +371,7 @@ export function inlineOf(text, depth = 0) {
           t: 'link',
           href: hrefOf(link.address),
           picture: one === '!',
+          src: one === '!' ? link.address : null,
           c: inlineOf(link.words, depth + 1),
         })
         at = link.end
@@ -536,7 +537,8 @@ export function whereOf(href, words) {
 function linkNode(part) {
   const words = inlineNodes(part.c)
   if (part.href === null) {
-    const node = el('span')
+    // A picture beside the words, for a screen that has it.
+    const node = el('span', { attrs: { 'data-picture': part.src } })
     node.append(...words)
     return node
   }

@@ -1,4 +1,4 @@
-import { appendFile, chmod, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { appendFile, chmod, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import { hostOf } from './guard.ts'
@@ -499,14 +499,31 @@ function wasClear(line: Paired): boolean {
   return line.scopes.every((scope) => scope === 'read')
 }
 
-/** The devices in the file, or none at all where there is no file yet. */
+/** What is said where the list is there and cannot be read. */
+export const LIST_UNREAD = 'the paired-device list could not be read'
+
+/**
+ * The list is there and could not be read: who is paired is not known, which
+ * is never nobody. A reader that took it for nobody would tell every page it
+ * was signed out, and a page told that deletes what was typed and not sent.
+ */
+export class DevicesUnread extends Error {
+  constructor(cause: unknown) {
+    const code = (cause as NodeJS.ErrnoException | null)?.code
+    super(`${LIST_UNREAD}${typeof code === 'string' ? ` (${code})` : ''}`, { cause })
+    this.name = 'DevicesUnread'
+  }
+}
+
+/** The devices in the file: none where there is no file, `DevicesUnread` where one cannot be read. */
 export async function readDevices(
   home: string,
 ): Promise<{ devices: Device[]; skipped: number; pending: PendingCode[] }> {
   let text: string
   try {
     text = await readFile(devicesPath(home), 'utf8')
-  } catch {
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw new DevicesUnread(err)
     return { devices: [], skipped: 0, pending: [] }
   }
   return devicesIn(text)
@@ -579,8 +596,14 @@ export async function revokeAll(home: string, at: Date): Promise<string[]> {
 export async function writeDevices(home: string, lines: readonly DeviceLine[]): Promise<void> {
   const path = devicesPath(home)
   await mkdir(dirname(path), { recursive: true })
-  await writeFile(path, lines.map((line) => `${JSON.stringify(line)}\n`).join(''), { mode: 0o600 })
-  await chmod(path, 0o600)
+  // Moved into place, because the real file only grows: a window's beat that
+  // read it emptied, halfway through being written, would close every stream.
+  const fresh = `${path}.fresh`
+  await writeFile(fresh, lines.map((line) => `${JSON.stringify(line)}\n`).join(''), {
+    mode: 0o600,
+  })
+  await chmod(fresh, 0o600)
+  await rename(fresh, path)
 }
 
 /**

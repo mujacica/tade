@@ -1,0 +1,305 @@
+import { constants } from 'node:fs'
+import { type FileHandle, open, realpath } from 'node:fs/promises'
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import {
+  type Document,
+  documentsIn,
+  type TadeEvent,
+  taskDir,
+  taskDocumentsDir,
+  waitingDocuments,
+} from '@tade/core'
+import {
+  BUDGET,
+  cleanPiece,
+  cleanText,
+  DOCUMENT_ASIDE,
+  DOCUMENT_PICTURE,
+  DOCUMENT_PIECE,
+  DOCUMENTS_PAGE,
+  type DocumentIn,
+  type DocumentPiece,
+  type DocumentRow,
+  documentRow,
+  noDocument,
+  noDocuments,
+  noPicture,
+  type Places,
+  pictureType,
+  pieceEnd,
+  shortenPaths,
+  type WebDocuments,
+} from '@tade/web'
+import { bySaid } from '../away-desk.ts'
+
+// The window's half of the documents a page reads (`@tade/web`'s
+// `documents.ts`): which there are, out of the journal's own lines the window
+// holds, and one file read a bounded piece at a time. A picture is asked for by
+// what the document wrote, and only a file inside that task's documents folder
+// is ever opened, every link in its way followed first.
+
+export interface DocumentsHeld {
+  home: string
+  /** The journal's lines a fold of the documents reads; null before the window has read them. */
+  events(): readonly TadeEvent[] | null
+  known(): readonly string[]
+  places(task: string): Places
+  now(): number
+  /** A file that could not be read, said at the machine. */
+  trouble(task: string, err: Error): void
+}
+
+/** The folds kept, by the list they were made from: it is read on every beat and by every page. */
+const FOLDED = new WeakMap<readonly TadeEvent[], { size: number; all: Document[] }>()
+
+/** Every document, as the journal's lines say, folded once for one list of them. */
+export function documentsHeld(events: readonly TadeEvent[]): Document[] {
+  const kept = FOLDED.get(events)
+  if (kept?.size === events.length) return kept.all
+  const all = documentsIn(events)
+  FOLDED.set(events, { size: events.length, all })
+  return all
+}
+
+/** What one is called inside its task's folder; its file's own name where it is in another. */
+export function documentName(home: string, one: Pick<Document, 'task' | 'path'>): string {
+  const inside = relative(taskDocumentsDir(home, one.task), one.path)
+  if (inside === '' || isAbsolute(inside) || inside.split(sep).includes('..')) {
+    return basename(one.path)
+  }
+  return inside.split(sep).join('/')
+}
+
+export function documentIn(home: string, one: Document, known: readonly string[]): DocumentIn {
+  const clean = (text: string): string => cleanText(text, known).text
+  return {
+    task: one.task,
+    name: documentName(home, one),
+    at: Date.parse(one.at) || 0,
+    state: one.state,
+    bytes: one.bytes,
+    asked: clean(one.asked),
+    summary: clean(one.summary),
+    finished: one.finished,
+    followed: one.followed,
+    decided:
+      one.triaged === null
+        ? null
+        : {
+            by: bySaid(one.triaged.by === 'person' ? 'you' : one.triaged.by),
+            words: clean(one.triaged.decided),
+            at: Date.parse(one.triaged.at) || 0,
+            approved: one.triaged.approved,
+          },
+  }
+}
+
+/** Undecided first, then newest first. */
+function inOrder(all: readonly Document[], waiting: ReadonlySet<Document>): Document[] {
+  return [...all].sort(
+    (a, b) =>
+      Number(waiting.has(b)) - Number(waiting.has(a)) ||
+      b.at.localeCompare(a.at) ||
+      a.path.localeCompare(b.path),
+  )
+}
+
+export function documentsFor(held: DocumentsHeld): WebDocuments {
+  const all = (): Document[] | null => {
+    const events = held.events()
+    return events === null ? null : documentsHeld(events)
+  }
+  const found = (task: string, name: string): Document | 'early' | 'none' => {
+    const every = all()
+    if (every === null) return 'early'
+    return (
+      every.findLast((one) => one.task === task && documentName(held.home, one) === name) ?? 'none'
+    )
+  }
+  const rowOf = (one: Document): DocumentRow =>
+    documentRow(documentIn(held.home, one, held.known()), BUDGET)
+  const unread = (task: string, err: unknown) =>
+    held.trouble(task, err instanceof Error ? err : new Error(String(err)))
+
+  return {
+    async list({ from }) {
+      const every = all()
+      if (every === null) return noDocuments('early')
+      const waiting = new Set(waitingDocuments(every, held.now()))
+      const page = inOrder(every, waiting).slice(from, from + DOCUMENTS_PAGE)
+      return {
+        ...noDocuments(null),
+        documents: page.map(rowOf),
+        all: every.length,
+        waiting: waiting.size,
+        from,
+      }
+    },
+
+    async piece({ task, name, from, file }) {
+      const one = found(task, name)
+      if (typeof one === 'string') return noDocument(one)
+      const row = rowOf(one)
+      if (one.state !== 'written') return noDocument(one.state, row)
+      try {
+        if (!(await isOwn(held.home, one))) return noDocument('gone', row)
+        const got = await pieceOf(one.path, from, file)
+        if (typeof got === 'string') return noDocument(got, row)
+        const { text } = cleanPiece(got, held.known())
+        return { ...got.at, row, words: shortenPaths(text, held.places(task)), why: null }
+      } catch (err) {
+        if (isGone(err)) return noDocument('gone', row)
+        unread(task, err)
+        return noDocument('unread', row)
+      }
+    },
+
+    async picture({ task, name, src }) {
+      const one = found(task, name)
+      if (typeof one === 'string' || one.state !== 'written') return noPicture('none')
+      try {
+        const path = await pictureAt(held.home, one, src)
+        if (path === null) return noPicture('none')
+        const read = await readWhole(path, DOCUMENT_PICTURE)
+        if (read === null) return noPicture('too big')
+        const type = pictureType(read)
+        if (type === null) return noPicture('none')
+        return { type, data: read.toString('base64'), why: null }
+      } catch (err) {
+        if (isGone(err)) return noPicture('gone')
+        unread(task, err)
+        return noPicture('unread')
+      }
+    },
+  }
+}
+
+/**
+ * A file, and never what a link in its place leads to: an agent writes these,
+ * and what it links to is not its document. Never waited on, as a pipe would be.
+ */
+function opened(path: string): Promise<FileHandle> {
+  return open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+}
+
+async function fileIn(handle: FileHandle) {
+  const stat = await handle.stat()
+  if (!stat.isFile()) throw Object.assign(new Error('it is not a file'), { code: 'EISDIR' })
+  return stat
+}
+
+const isGone = (err: unknown): boolean => {
+  const code = (err as NodeJS.ErrnoException).code
+  return code === 'ENOENT' || code === 'ENOTDIR' || code === 'EISDIR' || code === 'ELOOP'
+}
+
+interface Read {
+  before: string
+  piece: string
+  after: string
+  at: Pick<DocumentPiece, 'from' | 'next' | 'bytes' | 'file'>
+}
+
+/**
+ * One piece of a file, from `from` to a place it may end, and what stands on
+ * either side of it, each ending at a line's end. Never more of the file than
+ * that, however long it is.
+ */
+async function pieceOf(
+  path: string,
+  from: number,
+  file: string,
+): Promise<Read | 'moved' | 'not text' | 'long line'> {
+  const handle = await opened(path)
+  try {
+    const { size, mtimeMs, ino } = await fileIn(handle)
+    const which = `${ino}.${size}.${Math.trunc(mtimeMs)}`
+    if (file !== '' && file !== which) return 'moved'
+    const start = Math.min(from, size)
+    const first = Math.max(0, start - DOCUMENT_ASIDE)
+    const length = Math.min(size, start + DOCUMENT_PIECE + DOCUMENT_ASIDE) - first
+    const buffer = Buffer.alloc(length)
+    const { bytesRead } = await handle.read(buffer, 0, length, first)
+    const bytes = buffer.subarray(0, bytesRead)
+    if (bytes.includes(0)) return 'not text'
+    const mine = bytes.subarray(start - first)
+    const last = start + mine.length >= size && mine.length <= DOCUMENT_PIECE
+    const room = mine.subarray(0, last ? mine.length : lineEnd(mine, DOCUMENT_PIECE))
+    // A line longer than a piece: nothing of it can be shown without cutting a key in two.
+    if (room.length === 0 && mine.length > 0) return 'long line'
+    const text = room.toString('utf8')
+    const piece = last ? text : text.slice(0, pieceEnd(text) ?? text.length)
+    const took = last ? mine.length : Buffer.byteLength(piece)
+    const next = start + took
+    return {
+      before: bytes.subarray(0, start - first).toString('utf8'),
+      piece,
+      after: mine.subarray(took).toString('utf8'),
+      at: { from: start, next: next < size ? next : null, bytes: size, file: which },
+    }
+  } finally {
+    await handle.close()
+  }
+}
+
+/** Just past the last line's end in the first `most` bytes; 0 where there is none. */
+function lineEnd(bytes: Buffer, most: number): number {
+  return bytes.subarray(0, most).lastIndexOf(0x0a) + 1
+}
+
+/**
+ * Whether a document's folder is still one of its task's own, every link in its
+ * way followed. Tade looked when it was handed over, and a link can be made after.
+ */
+async function isOwn(home: string, one: Document): Promise<boolean> {
+  const real = await realpath(dirname(one.path))
+  for (const folder of [taskDocumentsDir(home, one.task), taskDir(home, one.task)]) {
+    if (!isInside(folder, one.path)) continue
+    const root = await realpath(folder)
+    return real === root || isInside(root, real)
+  }
+  return false
+}
+
+/**
+ * Where a picture a document shows is, or null where it is not one of its
+ * task's own: an address, a path from the root, a way out of the folder, or a
+ * link that leads out of it.
+ */
+async function pictureAt(home: string, one: Document, src: string): Promise<string | null> {
+  const said = plain(src)
+  if (said === null || isAbsolute(said) || /^[a-z][a-z0-9+.-]*:/i.test(said)) return null
+  if (/[\\\0]/.test(said)) return null
+  const folder = taskDocumentsDir(home, one.task)
+  const at = resolve(dirname(one.path), said)
+  if (!isInside(folder, at)) return null
+  const [root, real] = await Promise.all([realpath(folder), realpath(at)])
+  return isInside(root, real) ? real : null
+}
+
+/** An address as it is written in markdown, without what comes after `?` or `#`. */
+function plain(src: string): string | null {
+  try {
+    return decodeURIComponent(src.replace(/[?#].*$/s, ''))
+  } catch (err) {
+    // A `%` that is no escape: it names no file.
+    if (err instanceof URIError) return null
+    throw err
+  }
+}
+
+const isInside = (folder: string, path: string): boolean => path.startsWith(join(folder, sep))
+
+/** A whole file of at most `most` bytes; null where it is longer. */
+async function readWhole(path: string, most: number): Promise<Buffer | null> {
+  const handle = await opened(path)
+  try {
+    const { size } = await fileIn(handle)
+    if (size > most) return null
+    const buffer = Buffer.alloc(size)
+    const { bytesRead } = await handle.read(buffer, 0, size, 0)
+    return buffer.subarray(0, bytesRead)
+  } finally {
+    await handle.close()
+  }
+}

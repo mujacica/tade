@@ -22,10 +22,13 @@ import { typing } from '../switch.js'
 import { forgetUnsent } from '../unsent.js'
 import { headActs, press } from './acts.js'
 import { asker, sentence, stream } from './ask.js'
+import { docsPaneOf } from './docs-pane.js'
 import {
   countOf,
   crossed,
+  docsIn,
   everyRow,
+  keyOf,
   limitsOf,
   machinesIn,
   openedIn,
@@ -38,10 +41,27 @@ import { frameOf, limitsOf as limitsNode, themeActions } from './frame.js'
 import { listOf } from './list.js'
 import { filterOf, findOf } from './over.js'
 import { paneOf } from './pane.js'
-import { DESK, filtered, HOME, inFilter, pathOf, placeOf } from './place.js'
+import {
+  DESK,
+  docOf,
+  filtered,
+  HOME,
+  inFilter,
+  onPlain,
+  onShells,
+  onTree,
+  pathOf,
+  placeOf,
+  shellPlace,
+  TREE_VIEWS,
+  treePlace,
+} from './place.js'
+import { PLAIN_VIEWS, PLAIN_WORDS } from './plain.js'
+import { reviewRows } from './review-rows.js'
 import { PANE_VIEWS, screensOf } from './screens.js'
 import { talkScreen } from './talk.js'
 import { followSystem, themeKept, themeOn } from './theme.js'
+import { TREE_WORDS } from './tree-screen.js'
 import { hostsOf } from './work.js'
 import { standingOn } from './work-acts.js'
 
@@ -77,12 +97,17 @@ const ctx = {
     paint()
   },
   now: () => Date.now(),
+  rows: () => rows,
+  go: (next, how) => go(next, how),
   filter: (part) => go({ ...place, ...part, task: null, machine: '' }, 'replace'),
   byProject: () => go({ ...place, byProject: !place.byProject }, 'replace'),
   screen: (view) => go({ ...place, view, task: null, machine: '' }, 'push'),
   back: () => {
     if (history.state?.opened === true) history.back()
     else if (place.task !== null) go({ ...place, task: null, machine: '' }, 'replace')
+    else if (onTree(place)) go(outOf(place), 'replace')
+    else if (onShells(place)) go(outOfShells(place), 'replace')
+    else if (onPlain(place)) go(place.at === '' ? HOME : { ...place, at: '' }, 'replace')
     else go({ ...place, view: 'projects', project: null }, 'replace')
   },
   peek: (link) => {
@@ -91,11 +116,17 @@ const ctx = {
   },
   findable: () => findable(),
   deep: (typed, heard) => talk.search(typed, heard),
+  freshen: () => freshen(),
+  shell: () => held.shell,
+  signedOut: () => signedOut(),
   openSaid: (one) => {
     ctx.screen('tade')
     void one.open()
   },
 }
+
+/** Reviews that wait for the person and are nobody's task here. */
+const offered = reviewRows(ctx)
 
 const proving = passkeys({
   ask,
@@ -107,6 +138,7 @@ const restarting = restarter(ctx, () => paint())
 const frame = frameOf(ctx)
 const list = listOf(ctx)
 const pane = paneOf(ctx)
+const docs = docsPaneOf(ctx)
 const screens = screensOf(ctx)
 const filter = filterOf(ctx)
 const find = findOf(ctx)
@@ -114,7 +146,12 @@ const talk = talkScreen(ctx)
 /** The plan limits again, at the foot of the list, where there is no sidebar to say them. */
 const foot = limitsNode()
 foot.node.classList.add('limits-foot')
-list.node.append(foot.node)
+/** Where there is no sidebar, the way to every document. */
+const allDocs = el('a', { class: 'all-docs', text: 'All documents' })
+allDocs.setAttribute('href', pathOf({ ...HOME, view: 'docs' }))
+const allSettings = el('a', { class: 'all-docs', text: 'Settings and the rest' })
+allSettings.setAttribute('href', pathOf({ ...HOME, view: 'settings' }))
+list.node.append(allDocs, allSettings, foot.node)
 frame.list.append(list.node)
 
 const narrow = () => globalThis.matchMedia('(max-width: 720px)').matches
@@ -125,11 +162,26 @@ const narrow = () => globalThis.matchMedia('(max-width: 720px)').matches
 function go(next, how) {
   const path = pathOf(next)
   place = next
-  const opened = next.task !== null || next.view === 'project'
+  const opened =
+    next.task !== null || next.view === 'project' || onTree(next) || onShells(next) || onPlain(next)
   if (how === 'push') history.pushState({ opened }, '', path)
   else if (how === 'replace') history.replaceState(history.state, '', path)
   if (next.task !== null) auto = null
   paint()
+}
+
+/** One step out of a tree's screen: its list, then its agent or its project. */
+function outOf(from) {
+  if (from.at !== '') return { ...from, at: '' }
+  if (from.of !== '') return { ...HOME, task: from.of, machine: from.on }
+  return { ...HOME, view: 'project', project: from.project }
+}
+
+/** One step out of the terminals: where they were opened from. */
+function outOfShells(from) {
+  if (from.project === null) return HOME
+  if (from.of !== '') return { ...HOME, task: from.of }
+  return { ...HOME, view: 'project', project: from.project }
 }
 
 /** A row's link, wherever it is pressed: opened here, unless a new tab was asked for. */
@@ -144,7 +196,8 @@ function wireLinks() {
     event.preventDefault()
     const next = placeOf(url.search)
     go(next, next.task !== null && place.task !== null && !narrow() ? 'replace' : 'push')
-    if (next.task !== null && narrow()) pane.node.focus({ preventScroll: true })
+    if (next.task !== null && narrow())
+      (docOf(next.task) === null ? pane : docs).node.focus({ preventScroll: true })
     else if (next.view !== 'you' && next.task === null)
       (onTalk() ? talk : screens).node.focus({ preventScroll: true })
   })
@@ -176,6 +229,7 @@ function wireKeys() {
     else if (after && key === 'q') ctx.screen('queue')
     else if (after && key === 'p') ctx.screen('projects')
     else if (after && key === 't') ctx.screen('tade')
+    else if (after && key === 'd') ctx.screen('docs')
     else if (key === 'g') g = performance.now()
     else if (key === '/') find.open()
     else if (key === 'f' && event.shiftKey) ctx.filter({ projects: [], machines: [] })
@@ -190,11 +244,14 @@ function wireKeys() {
     } else if (key === 'r') {
       if (onTalk()) talk.type()
       else if (onScreen()) screens.type()
+      else if (!docs.node.hidden) docs.type()
       else pane.type()
     } else if (key === 's' && !pane.node.hidden) pane.search()
     else if (key === 'm' && !pane.node.hidden) pane.menu()
+    else if (key === 'm' && onScreen()) screens.press()
     else if (event.key === 'Escape') {
-      if (place.task !== null || place.view === 'project') ctx.back()
+      const out = place.view === 'project' || onTree(place) || onShells(place) || onPlain(place)
+      if (place.task !== null || out) ctx.back()
       else if (filtered(place)) ctx.filter({ projects: [], machines: [] })
       return
     } else return
@@ -203,6 +260,18 @@ function wireKeys() {
 }
 
 // ── everything there is to find ─────────────────────────────────────────────
+
+/** What each kind of row is called in Find. */
+const KINDS = { task: 'Agent', queue: 'Queue', ask: 'Request', doc: 'Document', review: 'Review' }
+
+/** What each of a project's own screens has, for Find. */
+const TREE_SAYS = {
+  changes: 'What is changed and not committed',
+  commits: 'Each commit and what it changed',
+  checks: 'How they stand, each whole log, running them, and the automatic review',
+  reviews: 'What is out for review, with its conversations',
+  files: 'Every file of it',
+}
 
 function findable() {
   const open = opened()
@@ -227,8 +296,14 @@ function findable() {
       key: `row:${row.key}`,
       name: row.name,
       said: `${row.project}${row.machine === '' ? '' : ` on ${row.machine}`}, ${row.what}`,
-      group: row.kind === 'task' ? 'Agent' : row.kind === 'queue' ? 'Queue' : 'Request',
-      does: () => go({ ...HOME, task: row.id, machine: row.machine }, 'push'),
+      group: KINDS[row.kind],
+      does: () =>
+        go(
+          row.tree === undefined
+            ? { ...HOME, task: row.id, machine: row.machine }
+            : { ...HOME, ...row.tree },
+          'push',
+        ),
     })),
     ...hostsOf(held.store, HOME)
       .filter((host) => standingOn(host, 'queues', held.session).kind === 'yes')
@@ -252,6 +327,16 @@ function findable() {
       group: 'Project',
       does: () => go({ ...place, view: 'project', project: one.name, ...NOTHING }, 'push'),
     })),
+    ...hostsOf(held.store, HOME).flatMap((host) =>
+      TREE_VIEWS.map((view) => ({
+        key: `tree:${view}:${host.key}`,
+        name: `${TREE_WORDS[view]} of ${host.project}`,
+        said: `${TREE_SAYS[view]}${host.machine === '' ? '' : `, on ${host.machine}`}`,
+        group: 'Project',
+        does: () =>
+          go(treePlace(HOME, { project: host.project, of: '', on: host.machine }, view), 'push'),
+      })),
+    ),
     ...projectsIn(held.store, rows).map((one) => ({
       key: `project:${one.name}`,
       name: one.name,
@@ -288,6 +373,13 @@ function findable() {
       does: () => ctx.screen('projects'),
     },
     {
+      key: 'go:docs',
+      name: 'Documents',
+      said: 'What agents wrote for you, and what was decided',
+      group: 'Screen',
+      does: () => ctx.screen('docs'),
+    },
+    {
       key: 'go:tade',
       name: 'Tade',
       said: 'The conversation with Tade',
@@ -295,9 +387,32 @@ function findable() {
       does: () => ctx.screen('tade'),
     },
     {
+      key: 'go:terminals',
+      name: 'Terminals',
+      said: 'Open a shell on this machine and type in it',
+      group: 'Screen',
+      does: () => go({ ...HOME, view: 'terminals' }, 'push'),
+    },
+    ...hostsOf(held.store, HOME)
+      .filter((host) => host.machine === '')
+      .map((host) => ({
+        key: `terminals:${host.key}`,
+        name: `Terminals of ${host.project}`,
+        said: 'Open a shell in it',
+        group: 'Project',
+        does: () => go(shellPlace(host.project), 'push'),
+      })),
+    ...PLAIN_VIEWS.map((view) => ({
+      key: `go:${view}`,
+      name: PLAIN_WORDS[view].name,
+      said: PLAIN_WORDS[view].said,
+      group: 'Screen',
+      does: () => go({ ...HOME, view }, 'push'),
+    })),
+    {
       key: 'go:full',
       name: 'Full view',
-      said: 'Every panel of the window: reviews, checks, schedules, notes, settings',
+      said: 'Every panel of the window',
       group: 'Screen',
       does: () => location.assign(open === null ? '/draw/' : agentPath(open.id, open.machine)),
     },
@@ -336,9 +451,32 @@ function opened() {
   if (still !== undefined) return still
   const first = sectionsOf(rows, place)
     .flatMap((section) => (section.open ? section.rows : []))
-    .at(0)
+    .find((row) => row.kind !== 'review')
   auto = first?.key ?? null
   return first ?? null
+}
+
+/**
+ * The document that is open: an undecided one is a row like any other, and any
+ * other is only its name until it is read.
+ */
+function docOpen(open) {
+  if (open?.kind === 'doc') {
+    return { ...open, of: { task: open.doc.task, name: open.doc.name }, live: true }
+  }
+  const of = docOf(place.task)
+  if (of === null) return null
+  const project = of.task.slice(0, of.task.indexOf('/'))
+  const { machine } = place
+  return {
+    kind: 'doc',
+    key: keyOf(machine, place.task),
+    machine,
+    project,
+    of,
+    live: false,
+    doc: null,
+  }
 }
 
 /** Whether one of the screens has the pane, rather than an agent. */
@@ -348,7 +486,11 @@ const onTalk = () => place.view === 'tade' && place.task === null
 /** What up and down move through. */
 const moving = () => (onScreen() ? screens : list)
 const NOTHING = { task: null, machine: '' }
-const screenNow = () => ({ view: place.view, project: place.project })
+/** The screen that is open, where a filter over it means something. */
+const screenNow = () =>
+  onTree(place) || onShells(place) || onPlain(place)
+    ? { view: 'you' }
+    : { view: place.view, project: place.project }
 
 let painting = false
 
@@ -365,15 +507,21 @@ function paint() {
 function draw() {
   const now = Date.now()
   rows = everyRow(held.store)
+  offered.due(now)
+  rows.push(...offered.rows(rows))
   const open = opened()
   const how = standing()
+  const screen = onScreen()
+  const read = screen || onTalk() ? null : docOpen(open)
   const counts = {
     need: countOf(rows, 'need', place),
     queue: queuedIn(rows, place),
+    docs: docsIn(rows, place),
   }
   const all = {
     need: countOf(rows, 'need'),
     queue: queuedIn(rows, HOME),
+    docs: docsIn(rows, HOME),
   }
   const limits = limitsOf(held.store)
   const machines = machinesIn(held.store, rows, how === 'live')
@@ -397,19 +545,20 @@ function draw() {
   list.update({
     sections: sectionsOf(rows, place),
     place,
-    open: open?.key ?? null,
+    open: read?.key ?? open?.key ?? null,
     now,
     none: noneSaid(),
   })
   foot.update(limits, now)
   filter.update({ place, projects, machines })
-  const screen = onScreen()
   screens.node.hidden = !screen
-  pane.node.hidden = screen || onTalk()
+  pane.node.hidden = screen || onTalk() || read !== null
   const alone = narrow()
   if (screen) screens.update({ store: held.store, rows, place, now, alone })
-  else if (!onTalk()) pane.update({ row: open, now, none: noPaneSaid(), alone })
-  if (screen || onTalk()) pane.rest()
+  else screens.rest()
+  if (!screen && !pane.node.hidden) pane.update({ row: open, now, none: noPaneSaid(), alone })
+  if (pane.node.hidden) pane.rest()
+  docs.update({ row: held.store.had ? read : null, rows, place, now, alone })
   talk.update({ store: held.store, rows, now, on: onTalk(), alone })
   titleIn()
 }
@@ -565,6 +714,7 @@ async function start() {
     frame.side.node,
     frame.list,
     pane.node,
+    docs.node,
     screens.node,
     talk.node,
     frame.tabs.node,

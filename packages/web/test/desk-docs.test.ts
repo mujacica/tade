@@ -1,0 +1,622 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { StillDocument, type StillElement, StillEvent } from '../scripts/still-dom.ts'
+import {
+  answerOf,
+  askFormOf,
+  isAnswered,
+  isOne,
+  pickedIn,
+  pressable,
+} from '../src/assets/next/asking.js'
+import {
+  decidedSaid,
+  docPath,
+  docSections,
+  readerOf,
+  sizeSaid,
+  startsOf,
+  wroteSaid,
+} from '../src/assets/next/docs.js'
+import { docsPaneOf } from '../src/assets/next/docs-pane.js'
+import { countOf, docsIn, everyRow, sectionsOf } from '../src/assets/next/folds.js'
+import { docIdOf, docOf, HOME, pathOf, placeOf } from '../src/assets/next/place.js'
+import { screensOf } from '../src/assets/next/screens.js'
+import { WHYS, whySaid } from '../src/assets/next/words.js'
+import { hostsOf, queueView } from '../src/assets/next/work.js'
+import { queueActs } from '../src/assets/next/work-acts.js'
+import { applySnapshot, emptyStore } from '../src/assets/store.js'
+import { DOCUMENT_WHYS, type DocumentsKind, documentsWanted } from '../src/documents.ts'
+import { projector } from '../src/reading.ts'
+import {
+  aDocument,
+  DECIDED,
+  docsInput,
+  documentsWorld,
+  row,
+  UNDECIDED,
+  WORDS,
+} from './desk-docs-world.ts'
+import { NOW, reach } from './fixtures.ts'
+
+// Documents and questions on the Desk: what the page works out, then its nodes
+// in the stand-in document, over the world's own documents. How they look is
+// `scripts/browser-desk-docs.ts`.
+
+const was = ['document', 'addEventListener'].map(
+  (name) => [name, Reflect.get(globalThis, name)] as const,
+)
+let doc: StillDocument
+beforeEach(() => {
+  doc = new StillDocument()
+  Object.defineProperty(globalThis, 'document', { value: doc, configurable: true, writable: true })
+  Reflect.set(globalThis, 'addEventListener', () => {})
+})
+afterEach(() => {
+  for (const [name, value] of was)
+    Object.defineProperty(globalThis, name, { value, configurable: true, writable: true })
+})
+
+const settled = async () => {
+  for (let n = 0; n < 60; n += 1) await Promise.resolve()
+}
+const click = (node: StillElement | null | undefined) =>
+  node?.dispatchEvent(new StillEvent('click'))
+
+function storeOf() {
+  const store = emptyStore()
+  applySnapshot(store, projector(docsInput({ reach: reach() }), NOW).snapshot())
+  return store
+}
+const PLAN = 'doc:atlas-docs/search-plan:plan.md'
+const DEVICE = { device: 'dev_7f3a9c21' }
+
+/** The machine as a page asks it, over the world's documents. */
+function machine(world = documentsWorld()) {
+  const asked: { method: string; path: string; body: any }[] = []
+  let post: { status: number; body: unknown } = {
+    status: 200,
+    body: { did: true, said: 'approved' },
+  }
+  const store = storeOf()
+  return {
+    world,
+    asked,
+    store,
+    posts: () => asked.filter((one) => one.method === 'POST'),
+    answers: (next: typeof post) => {
+      post = next
+    },
+    ctx: {
+      ask: async (method: string, path: string, body?: unknown) => {
+        asked.push({ method, path, body })
+        if (method === 'POST') return post
+        const url = new URL(path, 'http://here')
+        const kinds: Record<string, DocumentsKind> = {
+          '/api/documents': 'list',
+          '/api/document/read': 'piece',
+          '/api/document/picture': 'picture',
+        }
+        const kind = kinds[url.pathname]
+        const wanted = kind === undefined ? null : documentsWanted(kind, url.searchParams)
+        if (kind === undefined || wanted === null) return { status: 404, body: null }
+        return { status: 200, body: await (world[kind] as (one: unknown) => unknown)(wanted) }
+      },
+      session: () => DEVICE,
+      store: () => store,
+      revOf: () => 7,
+      sentence: () => 'It said no',
+      paint: () => {},
+      back: () => {},
+      filter: () => {},
+      openFilter: () => {},
+      place: () => ({ ...HOME, view: 'docs' }),
+      now: () => NOW,
+    },
+  }
+}
+
+describe('what the page works out', () => {
+  it('has the machine’s own words for why there is nothing', () => {
+    expect(WHYS).toEqual(DOCUMENT_WHYS)
+    expect(whySaid('that machine is not answering')).toBe('that machine is not answering')
+  })
+
+  it('names a document in the address, and reads it back', () => {
+    const id = docIdOf('app/plan', 'deep/a b.md')
+    const at = { ...HOME, task: id, machine: 'cellar' }
+    expect(pathOf(at)).toBe('/next?t=doc:app/plan:deep/a+b.md&on=cellar')
+    expect(placeOf('?t=doc:app/plan:deep/a+b.md&on=cellar')).toEqual(at)
+    expect(docOf(id)).toEqual({ task: 'app/plan', name: 'deep/a b.md' })
+    for (const other of [null, 'app/plan', 'ask:x', 'doc:app:plan.md'])
+      expect(docOf(other)).toBeNull()
+    expect(placeOf('?v=docs').view).toBe('docs')
+    expect(docPath('cel lar', 'picture', { src: 'a b' })).toBe(
+      '/api/there/documents/cel%20lar/picture?src=a+b',
+    )
+  })
+
+  it('puts the undecided in what needs a person, and nowhere else', () => {
+    const rows = everyRow(storeOf())
+    const docs = rows.filter((one) => one.kind === 'doc')
+    expect(docs.map((one) => one.name).sort()).toEqual(['labels.md', 'plan.md', 'what-is-wrong.md'])
+    expect(docs.every((one) => one.group === 'need')).toBe(true)
+    expect(docsIn(rows, HOME)).toBe(3)
+    expect(docsIn(rows, { ...HOME, projects: ['atlas-docs'] })).toBe(1)
+    const needs = sectionsOf(rows, HOME)[0]
+    expect(needs?.rows.length).toBe(countOf(rows, 'need'))
+    const said = Object.fromEntries(docs.map((one) => [one.name, one.what]))
+    expect(said['plan.md']).toMatch(/^Answer search-plan: Should the search index/)
+    expect(said['what-is-wrong.md']).toMatch(/^Read what safari-export wrote: Why/)
+    expect(said['labels.md']).toBe('labels said it wrote it: its file was never written')
+  })
+
+  it('lists every one, the undecided first and as they are now', () => {
+    const rows = everyRow(storeOf())
+    const old = { ...row(UNDECIDED[0] ?? aDocument()), decided: null, asked: null }
+    const held = new Map([['', { documents: [old, ...DECIDED.map(row)] }]])
+    const [open, over] = docSections(held, rows, HOME, NOW)
+    expect([open?.word, over?.word]).toEqual(['To decide', 'Decided'])
+    expect(open?.rows.map((one) => one.name)).toEqual(['plan.md', 'what-is-wrong.md', 'labels.md'])
+    expect(open?.rows[0].doc.asked).not.toBeNull()
+    expect(over?.rows.map((one) => [one.name, one.group])).toEqual([
+      ['backfill.md', 'done'],
+      ['icons.md', 'done'],
+      ['old.md', 'done'],
+    ])
+    expect(over?.rows[0].what).toMatch(/^You approved it, .*: The second way, at night$/)
+    expect(over?.rows[1].what).toMatch(/^Tade decided, .*: Nothing follows$/)
+    expect(docSections(held, rows, { ...HOME, projects: ['pantry-app'] }, NOW)).toHaveLength(1)
+  })
+
+  it('says what is known of one, and nothing that is not', () => {
+    const one = row(aDocument())
+    expect(wroteSaid(one, NOW)).toMatch(/^Written by search-plan, .*, 18 KB$/)
+    expect(wroteSaid({ ...one, bytes: null }, NOW)).not.toContain('B')
+    expect([null, 900, 2_400_000].map(sizeSaid)).toEqual(['', '900 bytes', '2.4 MB'])
+    expect(decidedSaid(one, NOW)).toBe('')
+    const approved = { by: 'you', words: 'Approved', at: NOW, approved: true }
+    expect(decidedSaid(row(aDocument({ decided: approved })), NOW)).toMatch(
+      /^You approved it, \S+$/,
+    )
+  })
+
+  it('offers on a queued row what it waits for a person to approve', () => {
+    const store = storeOf()
+    const rows = everyRow(store)
+    const host = hostsOf(store, { ...HOME, projects: ['atlas-docs'] }).find(
+      (one) => one.machine === '',
+    )
+    if (host === undefined) throw new Error('no project')
+    const view = queueView(host, rows, NOW)
+    const item = view.items[0]
+    expect(item?.you).toBe(true)
+    expect(item?.why).toContain('for you to approve what search-plan wrote')
+    const act = queueActs(view, item, DEVICE).find((one) => one.verb === 'decide')
+    expect(act).toMatchObject({
+      word: 'Approve plan.md',
+      off: false,
+      typed: { decision: 'approve', said: '', doc: { name: 'plan.md' } },
+    })
+    expect(act?.sure).toBe('Approve plan.md? Press again')
+    expect(startsOf(rows, row(UNDECIDED[0] ?? aDocument()), '')).toEqual([item?.row.name])
+    // On another machine it is said to be decided there.
+    const far = queueActs({ ...view, host: { ...host, machine: 'cellar' } }, item, DEVICE)
+    expect(far.find((one) => one.verb === 'decide')).toMatchObject({ off: true })
+  })
+})
+
+describe('reading one', () => {
+  const at = { machine: '', task: 'atlas-docs/search-plan', name: 'plan.md' }
+  function reading() {
+    const here = machine()
+    let moved = 0
+    const reader = readerOf(here.ctx, () => {
+      moved += 1
+    })
+    return { ...here, reader, moved: () => moved }
+  }
+
+  it('is all of it, a piece at a time, each asked for once', async () => {
+    const { reader, asked } = reading()
+    reader.open(at)
+    reader.more()
+    await settled()
+    while (reader.held().next !== null) {
+      reader.more()
+      reader.more()
+      await settled()
+    }
+    reader.more()
+    reader.open(at)
+    const said = reader.held().pieces.map((one: { words: string }) => one.words)
+    expect(said.length).toBeGreaterThan(3)
+    expect(said.join('')).toBe(WORDS['plan.md'])
+    expect(asked).toHaveLength(said.length)
+  })
+
+  it('starts again where it was written meanwhile, and says it where it was all read', async () => {
+    const { reader, world } = reading()
+    reader.open(at)
+    await settled()
+    const key = `${at.task} ${at.name}`
+    world.written.set(key, { ...aDocument(), at: NOW })
+    reader.more()
+    await settled()
+    expect(reader.held().pieces).toHaveLength(1)
+    expect(reader.held().row.at).toBe(new Date(NOW).toISOString())
+    world.written.set(key, { ...aDocument(), at: NOW + 1 })
+    reader.look()
+    await settled()
+    expect(reader.held()).toMatchObject({ moved: true })
+    expect(reader.held().row.at).toBe(new Date(NOW).toISOString())
+    reader.again()
+    await settled()
+    expect(reader.held()).toMatchObject({ moved: false })
+  })
+
+  it('says what went wrong, and asks again', async () => {
+    const here = machine()
+    const ask = here.ctx.ask
+    let down = true
+    const ctx = {
+      ask: (method: string, path: string) =>
+        down ? Promise.resolve({ status: 0, body: null }) : ask(method, path),
+    }
+    const reader = readerOf(ctx, () => {})
+    reader.look()
+    reader.open(at)
+    await settled()
+    expect(reader.held()).toMatchObject({ failed: true, pieces: [] })
+    reader.more()
+    down = false
+    reader.retry()
+    await settled()
+    expect(reader.held()).toMatchObject({ failed: false, why: null })
+    here.world.written.set(`${at.task} ${at.name}`, aDocument({ state: 'deleted' }))
+    reader.look()
+    await settled()
+    expect(reader.held()).toMatchObject({ why: 'deleted', next: null })
+    reader.retry()
+    await settled()
+    reader.close()
+    expect(reader.held().pieces).toEqual([])
+  })
+})
+
+/** The pane with one document open. */
+async function paneWith(id: string, over: object = {}) {
+  const here = machine()
+  const rows = everyRow(here.store)
+  const pane = docsPaneOf(here.ctx)
+  const node = pane.node as StillElement
+  doc.body.append(node)
+  const of = docOf(id)
+  if (of === null) throw new Error(id)
+  const live = rows.find((one) => one.id === id)
+  const open = async (more: object = {}) => {
+    const row = {
+      key: id,
+      id,
+      machine: '',
+      project: of.task.split('/')[0],
+      doc: null,
+      ...live,
+      of,
+      live: live !== undefined,
+      ...over,
+      ...more,
+    }
+    pane.update({ row, rows, place: HOME, now: NOW, alone: true })
+    await settled()
+  }
+  await open()
+  const button = (words: string) =>
+    node.querySelectorAll('button').find((one) => one.textContent.startsWith(words))
+  return {
+    ...here,
+    pane,
+    node,
+    open,
+    button,
+    text: () => node.textContent,
+    rows,
+    async note(words: string) {
+      const input = node.querySelector('textarea') as StillElement
+      input.value = words
+      input.dispatchEvent(new StillEvent('input'))
+      await settled()
+    },
+    async press(words: string, times = 1) {
+      for (let n = 0; n < times; n += 1) click(button(words))
+      await settled()
+    },
+  }
+}
+
+describe('a document that is open', () => {
+  it('is drawn whole: its words, its table and its picture', async () => {
+    const one = await paneWith(PLAN)
+    for (const words of ['How the site is searched', '14. A part of it'])
+      expect(one.text()).toContain(words)
+    expect(one.node.querySelectorAll('td')).toHaveLength(8)
+    const img = one.node.querySelector('img')
+    expect(img?.getAttribute('alt')).toBe('The search box as it is now')
+    expect(img?.getAttribute('src')).toMatch(/^data:image\/png;base64,iVBOR/)
+    expect(one.node.querySelector('h2')?.getAttribute('aria-level')).toBe('1')
+    expect(one.text()).toContain('It asks you')
+    expect(one.text()).toContain('Waiting for your approval: ')
+    expect(one.node.querySelector('.doc-foot')?.hidden).toBe(true)
+  })
+
+  it('keeps what is decided to one line on a small screen until it is wanted', async () => {
+    const one = await paneWith(PLAN)
+    const box = one.node.querySelector('.doc-decide')
+    const fold = one.node.querySelector('.doc-fold')
+    const stands = () => [
+      box?.classList.contains('is-open'),
+      fold?.getAttribute('aria-expanded'),
+      fold?.textContent,
+    ]
+    expect(stands()).toEqual([false, 'false', 'Decide'])
+    await one.press('Decide')
+    expect(stands()).toEqual([true, 'true', 'Hide'])
+    await one.press('Hide')
+    expect(stands()).toEqual([false, 'false', 'Decide'])
+    const decided = await paneWith('doc:kestrel-etl/backfill:backfill.md')
+    expect(decided.node.querySelector('.doc-fold')?.textContent).toBe('Show')
+  })
+
+  it('is approved by a press that asks once more, with the note as its words', async () => {
+    const one = await paneWith(PLAN)
+    await one.note('The second way')
+    await one.press('Approve')
+    expect(one.posts()).toEqual([])
+    expect(one.text()).toContain('Press again')
+    await one.press('Approve')
+    expect(one.posts()).toMatchObject([
+      {
+        path: '/api/act/decide',
+        body: {
+          project: 'atlas-docs',
+          task: 'atlas-docs/search-plan',
+          name: 'plan.md',
+          decision: 'approve',
+          said: 'The second way',
+          was: row(UNDECIDED[0] ?? aDocument()).rev,
+        },
+      },
+    ])
+    expect(one.node.querySelector('textarea')?.value).toBe('')
+    expect(one.text()).toContain('approved')
+  })
+
+  it('sends the same press again with the same key where nothing came back', async () => {
+    const one = await paneWith(PLAN)
+    one.answers({ status: 0, body: null })
+    await one.press('Nothing follows', 2)
+    await one.press('Nothing follows', 2)
+    await one.note('Not now')
+    await one.press('Nothing follows', 2)
+    const keys = one.posts().map((each) => each.body.key)
+    expect(keys[0]).toBe(keys[1])
+    expect(keys[2]).not.toBe(keys[0])
+    expect(one.node.querySelector('textarea')?.value).toBe('Not now')
+  })
+
+  it('answers its agent only with words, and only where one is running', async () => {
+    const one = await paneWith(PLAN)
+    expect(one.button('Answer its agent')?.hidden).toBe(true)
+    expect(one.text()).toContain('Its agent is not running')
+    const agent = { kind: 'task', machine: '', id: 'atlas-docs/search-plan', up: true }
+    one.rows.push({ ...agent, task: { can: [{ verb: 'steer', how: 'now' }], cannot: [] } })
+    await one.open()
+    expect(one.button('Answer its agent')).toMatchObject({ hidden: false, disabled: true })
+    await one.press('Answer its agent')
+    expect(one.posts()).toEqual([])
+    await one.note('x'.repeat(2_001))
+    expect(one.text()).toContain('1 character too long to send')
+    await one.press('Nothing follows', 2)
+    expect(one.posts()).toEqual([])
+    await one.note('Every hour')
+    await one.press('Answer its agent')
+    expect(one.posts()[0]?.body).toMatchObject({ decision: 'answer', said: 'Every hour' })
+  })
+
+  it('that was decided says what, and can still be approved', async () => {
+    const icons = await paneWith('doc:pantry-app/icons:icons.md')
+    expect(icons.text()).toContain('Tade decided')
+    expect(icons.button('Nothing follows')?.hidden).toBe(true)
+    expect(icons.button('Approve')).toBeDefined()
+    const backfill = await paneWith('doc:kestrel-etl/backfill:backfill.md')
+    expect(backfill.text()).toContain('You approved it')
+    expect(backfill.button('Approve')).toBeUndefined()
+  })
+
+  it('with no file says so, and only nothing can follow', async () => {
+    const one = await paneWith('doc:parcel-api/labels:labels.md')
+    expect(one.text()).toContain('There is nothing to read here: its file was never written.')
+    expect(one.button('Approve')).toBeUndefined()
+    expect(one.button('Nothing follows')?.hidden).toBe(false)
+    const gone = await paneWith('doc:pantry-app/old:old.md')
+    expect(gone.text()).toContain('its file was deleted')
+    const none = await paneWith('doc:pantry-app/none:none.md')
+    expect(none.text()).toContain('there is no such document')
+    expect(none.node.querySelector('.decide')?.hidden).toBe(true)
+  })
+
+  it('written again since is read again before it is decided', async () => {
+    const one = await paneWith(PLAN)
+    const at = new Date(NOW).toISOString()
+    await one.open({ doc: { ...row(UNDECIDED[0] ?? aDocument()), at, rev: 'd9.u' } })
+    expect(one.text()).toContain('It was written again since you opened it.')
+    expect(one.button('Approve')).toBeUndefined()
+    one.world.written.set('atlas-docs/search-plan plan.md', aDocument({ at: NOW }))
+    await one.press('Read the new one')
+    expect(one.button('Approve')).toBeDefined()
+  })
+
+  it('on another machine is read, and decided there', async () => {
+    const one = await paneWith(PLAN, { machine: 'cellar', doc: row(aDocument()) })
+    expect(one.asked[0]?.path).toMatch(/^\/api\/there\/documents\/cellar\/piece\?/)
+    expect(one.text()).toContain('You cannot decide here')
+    expect(one.button('Nothing follows')?.hidden).toBe(true)
+  })
+})
+
+describe('the list of documents', () => {
+  it('reads every machine’s, and the rest on a press', async () => {
+    const here = machine()
+    const screens = screensOf(here.ctx)
+    const node = screens.node as StillElement
+    doc.body.append(node)
+    const rows = everyRow(here.store)
+    const paint = async () => {
+      screens.update({
+        store: here.store,
+        rows,
+        place: { ...HOME, view: 'docs' },
+        now: NOW,
+        alone: false,
+      })
+      await settled()
+    }
+    await paint()
+    await paint()
+    const screen = node.querySelector('.docs-screen') as StillElement
+    expect(screen.textContent).toContain('3 to decide')
+    const names = () => screen.querySelectorAll('a.row b').map((one) => one.textContent)
+    expect(names()).toEqual(['plan.md', 'what-is-wrong.md', 'labels.md', 'backfill.md'])
+    const more = screen.querySelectorAll('button').find((one) => one.textContent === 'Show 2 more')
+    click(more)
+    await settled()
+    await paint()
+    expect(names()).toHaveLength(6)
+    expect(screen.textContent).not.toContain('Show 2 more')
+    const hrefs = screen.querySelectorAll('a.row').map((one) => one.getAttribute('href'))
+    expect(hrefs[0]).toBe('/next?v=docs&t=doc:atlas-docs/search-plan:plan.md')
+    expect(here.asked.filter((one) => one.path === '/api/documents?from=0')).toHaveLength(1)
+    expect(screen.textContent).toContain('attic is not answering')
+  })
+})
+
+const text = (words: string, more = 0) => ({ words, more, text: 0 })
+const ask = (said: string, labels: string[], many = false) => ({
+  ask: text(said),
+  short: '',
+  many,
+  options: labels.map((label) => ({ label: text(label), about: null })),
+})
+const question = (...asks: object[]) => ({ key: 'e1', kind: 'question', plan: null, asks }) as any
+const ONE = question(ask('Which colour?', ['Red', 'Blue']))
+const TWO = question(
+  ask('Which colour?', ['Red', 'Blue']),
+  ask('Toppings?', ['Ham', 'Olives'], true),
+)
+
+describe('a question', () => {
+  it('is answered by one press, or by the picks of several together', () => {
+    expect([ONE, TWO].map(isOne)).toEqual([true, false])
+    expect(isOne(question(ask('Toppings?', ['Ham'], true)))).toBe(false)
+    expect(pressable(ONE)).toBe(true)
+    expect(pressable({ ...ONE, plan: text('# Plan') })).toBe(false)
+    expect(pressable(question(ask('What is it?', [])))).toBe(false)
+    const cut = question({ ...ask('Which?', []), options: [{ label: text('Re', 9), about: null }] })
+    expect(pressable(cut)).toBe(false)
+    const picks = [
+      { on: [1], words: '' },
+      { on: [0, 1], words: ' and cheese ' },
+    ]
+    expect(answerOf(TWO, picks)).toBe('Which colour?\nBlue\n\nToppings?\nHam, Olives, and cheese')
+    expect(isAnswered(TWO, picks)).toBe(true)
+    expect(isAnswered(TWO, [picks[0], { on: [], words: ' ' }] as never)).toBe(false)
+    const long = question(ask('a'.repeat(1_990), ['Red']), ask('b', ['Ham']))
+    expect(
+      answerOf(long, [
+        { on: [0], words: '' },
+        { on: [0], words: '' },
+      ]),
+    ).toBe('Question 1: Red\nQuestion 2: Ham')
+    expect(pickedIn({ on: [0], words: 'x' }, 1, false)).toEqual({ on: [1], words: 'x' })
+    expect(pickedIn({ on: [0], words: '' }, 0, false).on).toEqual([])
+    expect(pickedIn({ on: [1], words: '' }, 0, true).on).toEqual([0, 1])
+    expect(pickedIn({ on: [0, 1], words: '' }, 0, true).on).toEqual([1])
+  })
+
+  function form(came = { ok: true }) {
+    const sent: string[] = []
+    const made = askFormOf({
+      send: async (words) => {
+        sent.push(words)
+        return came
+      },
+    })
+    const view = {
+      whole: (one: object) => ({ ...one, busy: false, failed: false }),
+      rest: () => {},
+    }
+    const node = made.node as StillElement
+    const opts = () => node.querySelectorAll('button.opt')
+    const open = (is: unknown, may = true) => made.update(is, view, may, 'row')
+    return { made, node, sent, opts, open, line: made.line as StillElement }
+  }
+
+  it('sends the option that was pressed, once', async () => {
+    const one = form()
+    one.open(ONE)
+    expect(one.opts().map((each) => each.textContent)).toEqual(['Red', 'Blue'])
+    expect(one.line.hidden).toBe(true)
+    click(one.opts()[1])
+    click(one.opts()[0])
+    await settled()
+    click(one.opts()[0])
+    expect(one.sent).toEqual(['Blue'])
+    expect(one.opts()[0]).toMatchObject({ disabled: true })
+    // The next one it asks is its own.
+    one.open({ ...ONE, key: 'e2' })
+    expect(one.opts()[0]).toMatchObject({ disabled: false })
+    one.open(null)
+    expect(one.node.hidden).toBe(true)
+  })
+
+  it('may be pressed again where it was not sent', async () => {
+    const one = form({ ok: false })
+    one.open(ONE)
+    click(one.opts()[0])
+    await settled()
+    click(one.opts()[0])
+    expect(one.sent).toEqual(['Red', 'Red'])
+  })
+
+  it('that is several is sent once each has an answer', async () => {
+    const one = form()
+    one.open(TWO)
+    const send = one.line.querySelector('button') as StillElement
+    expect(send).toMatchObject({ disabled: true })
+    click(one.opts()[0])
+    click(one.opts()[1])
+    expect(one.opts().map((each) => each.getAttribute('aria-pressed'))).toEqual([
+      'false',
+      'true',
+      'false',
+      'false',
+    ])
+    expect(one.line.textContent).toContain('1 of 2 answered')
+    const other = one.node.querySelectorAll('input')[1] as StillElement
+    other.value = 'cheese'
+    other.dispatchEvent(new StillEvent('input'))
+    click(one.opts()[3])
+    expect(send).toMatchObject({ disabled: false })
+    click(send)
+    await settled()
+    click(send)
+    expect(one.sent).toEqual(['Which colour?\nBlue\n\nToppings?\nOlives, cheese'])
+  })
+
+  it('that cannot be answered from here is only read', () => {
+    const one = form()
+    one.open(ONE, false)
+    expect(one.opts()).toEqual([])
+    expect(one.node.textContent).toContain('Which colour?')
+    expect(one.node.querySelectorAll('li')).toHaveLength(2)
+  })
+})

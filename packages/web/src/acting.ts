@@ -10,8 +10,8 @@ import type { Scope } from './surface.ts'
 // liveness and the task files. A registry would offer a choice nobody has.
 //
 // **It is a method per verb, and that is the whole design.** There is no
-// `run(name, payload)`, no `call(tool, args)`, no path, no command and no
-// setting — not "they are refused", but *there is nowhere to put one*.
+// `run(name, payload)`, no `call(tool, args)` and no command — not "they are
+// refused", but *there is nowhere to put one*.
 // A verb reaches the window only by somebody adding a method here and an entry
 // to `VERBS` (`verbs.ts`), which is two lines a reviewer reads in the same
 // diff as the argument for them. The `never remote` lines are
@@ -30,11 +30,20 @@ import type { Scope } from './surface.ts'
 //   window works out where that task's own files are, so there is no path on
 //   the wire to contain, no `..` to refuse and no symlink to resolve;
 // - no command, so nothing to run;
-// - no push, merge, review answer or check override;
-// - no setting, no credential, no extension, no MCP server, no device and no
-//   intake grant — the thing that grants authority is never reachable from
-//   inside the authority it granted. Running an agent as another account
-//   names one **by its name**, among what this machine already set up;
+// - no push and no review answer. A check is **run** by the project's name, its
+//   own commands and none of a device's; a red one is **overruled** by a reason
+//   that is written down, and stays red; a review is **merged** by its number
+//   and only where the person's own merge setting allows it, which no route
+//   changes. All three are a person's: another machine's link is refused them;
+// - **a setting by its name, and only where the window's own page writes it**
+//   (`set`): through the one path, never one that decides what this page may do
+//   or who may ask for work, and never a key read back. Like an extension or a
+//   tool server turned on and an update run, it is a person's alone and, from
+//   the public name, asks for a passkey used minutes ago (`FRESH_MS`). No
+//   device is paired and no intake grant is given by a verb;
+// - one folder (`open`), which the window checks as its own Open project does,
+//   and nothing of what is in it. Running an agent as another account names one
+//   **by its name**, among what this machine already set up;
 // - no reach into the `ToolHost`, which is a Unix socket in
 //   `@tade/orchestrator` for the window's own children and is not this
 //   (`test/separation.test.ts`).
@@ -287,6 +296,50 @@ export interface ClockCall extends ProjectTarget {
   change: 'pause' | 'resume'
 }
 
+/** What may be decided about a document, as a page's three buttons say it. */
+export const DECISIONS = ['answer', 'approve', 'nothing'] as const
+export type Decision = (typeof DECISIONS)[number]
+
+/**
+ * Decide about a document: the person's own decision, written down as theirs
+ * and as `tade_document_triage` writes one. `was` is the document's own
+ * revision, so what is decided is what was read. `answer` says the words to its
+ * agent first; `approve` is what work planned to wait for it starts on.
+ */
+export interface DecideCall extends ProjectTarget {
+  /** The task that produced it, in this project, and the name its row carries. */
+  task: string
+  name: string
+  decision: Decision
+  /** Verbatim and bounded; empty where a button alone says it. Never for `answer`. */
+  said: string
+}
+
+/** Run the checks of a project's checkout, or of one task's own tree. */
+export interface CheckCall extends ProjectTarget {
+  /** The task, or the empty string for the project's checkout. */
+  task: string
+}
+
+/** What an override covers, in the words the record of one already has. */
+export const OVERRULES = ['next push', 'this task', 'this project'] as const
+export type Overrule = (typeof OVERRULES)[number]
+
+/** Let a push past a red check, for a reason. The check stays red. */
+export interface OverruleCall extends ProjectTarget {
+  task: string
+  scope: Overrule
+  /** How long it lasts; nought for the next push alone. */
+  hours: number
+  /** Why, verbatim. */
+  reason: string
+}
+
+/** Merge one review of a project's own repository. `was` says which commit was read. */
+export interface MergeCall extends ProjectTarget {
+  review: number
+}
+
 /**
  * Where one task's agent stands, as its lane says.
  *
@@ -390,6 +443,119 @@ export interface WebActing {
   add(call: AddCall, from: From): Promise<Outcome>
   queues(call: QueuesCall, from: From): Promise<Outcome>
   clock(call: ClockCall, from: From): Promise<Outcome>
+  decide(call: DecideCall, from: From): Promise<Outcome>
+  check(call: CheckCall, from: From): Promise<Outcome>
+  overrule(call: OverruleCall, from: From): Promise<Outcome>
+  merge(call: MergeCall, from: From): Promise<Outcome>
+  set(call: SetCall, from: From): Promise<Outcome>
+  note(call: NoteCall, from: From): Promise<Outcome>
+  tool(call: ToolCall, from: From): Promise<Outcome>
+  update(call: UpdateCall, from: From): Promise<Outcome>
+  chat(call: ChatCall, from: From): Promise<Outcome>
+  open(call: OpenCall, from: From): Promise<Outcome>
+  template(call: TemplateCall, from: From): Promise<Outcome>
+  agent(call: AgentCall, from: From): Promise<Outcome>
+  timer(call: TimerCall, from: From): Promise<Outcome>
+  retell(call: RetellCall, from: From): Promise<Outcome>
+  branch(call: BranchCall, from: From): Promise<Outcome>
+  pick(call: PickCall, from: From): Promise<Outcome>
+}
+
+/** One setting, by its dotted name, and what it should be. Empty puts it back. */
+export interface SetCall {
+  was: string
+  setting: string
+  value: string
+}
+
+/** One note: added, said again, given a headline, or taken back. */
+export interface NoteCall {
+  was: string
+  change: 'add' | 'words' | 'headline' | 'forget'
+  note: string
+  words: string
+  scope: string
+}
+
+/** An extension or a tool server, turned off: turning one on is at the machine. */
+export interface ToolCall {
+  was: string
+  kind: 'extension' | 'server'
+  name: string
+}
+
+/** `check`, `all`, or one program's command. */
+export interface UpdateCall {
+  was: string
+  what: string
+}
+
+/** A chat opened with a harness, brought back or closed, by the list's own key. */
+export interface ChatCall {
+  was: string
+  change: 'open' | 'bring' | 'close'
+  chat: string
+}
+
+/** A folder, and what to call it; `create` makes one where nothing is there. */
+export interface OpenCall {
+  was: string
+  path: string
+  name: string
+  create: boolean
+}
+
+export const TEMPLATE_ASKS = ['field', 'add', 'remove'] as const
+
+/** One change to a draft: a field of it or of a step, a step more or less. Publishing is at the machine. */
+export interface TemplateCall {
+  was: string
+  name: string
+  change: (typeof TEMPLATE_ASKS)[number]
+  step: number
+  field: string
+  value: string
+}
+
+/** A new agent in a project. The press's own key is what makes it once. */
+export interface AgentCall {
+  project: string
+  was: string
+  words: string
+  key: string
+}
+
+/** One schedule or watch: run now, called something else, or removed. */
+export interface TimerCall {
+  project: string
+  was: string
+  clock: string
+  change: 'run' | 'rename' | 'remove'
+  name: string
+}
+
+/** One queued piece: what its agent is told, or what it waits for. */
+export interface RetellCall {
+  project: string
+  was: string
+  task: string
+  change: 'told' | 'waits'
+  words: string
+}
+
+/** The branch a project's own folder is on. */
+export interface BranchCall {
+  project: string
+  was: string
+  change: 'switch' | 'new' | 'rename' | 'pull'
+  branch: string
+}
+
+/** One entrant of a race. */
+export interface PickCall {
+  project: string
+  was: string
+  task: string
 }
 
 /** That the thing moved on since the caller looked. Thrown by a verb. */
@@ -527,6 +693,8 @@ export const BOUNDS = {
   title: 200,
   /** Work put in a queue: a brief, as long as one handed over may be (`TAKE_WORDS_MOST`). */
   words: 8_000,
+  /** Why a red check was overruled: what is failing, and why it is not this work's. */
+  reason: 1_000,
 } as const
 
 /**

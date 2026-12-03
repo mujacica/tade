@@ -11,7 +11,7 @@ import {
   runProgram,
   secretPath,
 } from '@tade/core'
-import { askFindings, askJudgeReplays } from './findings.ts'
+import { askFindings, askJudgeReplays, askReadings } from './findings.ts'
 import { firstComment, yourFolders } from './folders.ts'
 import type { WatchOffer } from './offer.ts'
 import type {
@@ -1154,6 +1154,11 @@ export class ExtensionHost {
     timeoutMs?: number,
   ): Promise<{ findings: JudgeFinding[]; problems: string[]; asked: number }> {
     return askFindings(this.ready(), timeoutMs)
+  }
+
+  /** Every reading a ready extension's judge has made (`askReadings`). */
+  readings(): ReturnType<typeof askReadings> {
+    return askReadings(this.ready())
   }
 
   /** What candidate judges answered when asked again (`askJudgeReplays`). */

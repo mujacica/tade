@@ -4,6 +4,7 @@ import {
   aboutRoot,
   agentLaneOf,
   closedIn,
+  NO_MERGE,
   projectAble,
   projectLines,
 } from '../src/away-lifecycle.ts'
@@ -105,6 +106,10 @@ describe('the projects that may be opened again', () => {
           { verb: 'add', why: 'the project is closed' },
           { verb: 'queues', why: 'the project is closed' },
           { verb: 'clock', why: 'the project is closed' },
+          { verb: 'decide', why: 'the project is closed' },
+          { verb: 'check', why: 'the project is closed' },
+          { verb: 'overrule', why: 'the project is closed' },
+          { verb: 'merge', why: 'the project is closed' },
         ],
       },
     ])
@@ -117,9 +122,22 @@ describe('the projects that may be opened again', () => {
     for (const open of [true, false]) {
       const made = projectAble(open)
       const named = [...made.can, ...made.cannot].map((one) => one.verb).sort()
-      expect(named).toEqual(['add', 'clock', 'close', 'queues'])
+      expect(named).toEqual([
+        'add',
+        'check',
+        'clock',
+        'close',
+        'decide',
+        'merge',
+        'overrule',
+        'queues',
+      ])
       for (const one of made.cannot) expect(one.why.length).toBeGreaterThan(5)
     }
+    // Merging is the person's setting: off, it says where it is turned on.
+    expect(projectAble(true).cannot).toEqual([{ verb: 'merge', why: NO_MERGE }])
+    expect(projectAble(true, true).can.map((one) => one.verb)).toContain('merge')
+    expect(projectAble(false, true).can).toEqual([])
   })
 })
 

@@ -16,6 +16,8 @@ import {
   type LanePointing,
   type LaneScreen,
   type LaneSpec,
+  type Piece,
+  type PieceOptions,
   type PointerReport,
   pasteBytes,
   pointerBytes,
@@ -511,6 +513,22 @@ export class PtyDriver implements WorkspaceDriver {
     return { ...known, cursor: { ...known.cursor } }
   }
 
+  async piece(id: LaneId, opts: PieceOptions): Promise<Piece> {
+    const lane = this.live(id)
+    const report = await this.ask((ask) => ({
+      do: 'piece',
+      key: lane.key,
+      ask,
+      lines: opts.lines,
+      before: opts.before ?? null,
+      styled: opts.styled ?? false,
+    }))
+    if (lane.closed) throw new LaneClosedError(id)
+    const piece = report?.is === 'piece' ? report.piece : null
+    if (!piece) throw cannotTell(id)
+    return piece
+  }
+
   async wheel(id: LaneId, turn: WheelTurn): Promise<void> {
     const lane = this.live(id)
     // Nothing at all to a program that never asked for the mouse: what it
@@ -760,7 +778,7 @@ export class PtyDriver implements WorkspaceDriver {
   }
 
   private heard(report: Report): void {
-    if (report.is === 'held') {
+    if (report.is === 'held' || report.is === 'piece') {
       this.asks.get(report.ask)?.(report)
       return
     }

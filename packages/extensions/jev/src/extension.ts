@@ -1246,6 +1246,7 @@ export const jevExtension: TadeExtension = {
     findingsOf((await whoseRecordOf(ctx, 10_000)).reviews).map((one) => ({
       key: one.key,
       question: one.question,
+      asked: titleOf(one.question),
       project: one.project,
       tasks: one.tasks,
       at: one.at,
@@ -1254,6 +1255,15 @@ export const jevExtension: TadeExtension = {
       stillThere: one.stillThere,
       account: one.account && { did: one.account.did, said: one.account.said, at: one.account.at },
       verdict: one.verdict && { was: one.verdict.was, at: one.verdict.at },
+    })),
+  readings: async (ctx) =>
+    (await whoseRecordOf(ctx, 10_000)).reviews.map((one) => ({
+      project: one.project,
+      tasks: one.tasks,
+      at: Date.parse(one.at) || 0,
+      head: one.head,
+      files: one.files,
+      part: one.part,
     })),
   // What candidate judges answered when asked again (`jev_replay`), for the Evaluations page.
   judgeReplays: async (ctx) => judgeReplayFacts(ctx.home),

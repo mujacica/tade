@@ -1,4 +1,5 @@
 import {
+  type Asker,
   joined,
   LINES_LOOKED_BACK,
   type Plan,
@@ -150,17 +151,20 @@ export function raceTools(wire: Wiring, plan: (plan: Plan) => Promise<string>): 
 }
 
 /** Pick an entrant on the person's press in the comparison panel. Says what it did, or why not. */
-export async function pickPressed(wire: Wiring, task: string): Promise<string> {
+export async function pickPressed(wire: Wiring, task: string, by: Asker = 'you'): Promise<string> {
   const race = racesHeld(wire, {}).find((one) => one.racers.some((r) => r.facts.task === task))
   if (!race) throw new Error(`${task} is not in a race any more`)
-  return picked(wire, await pick(wire, race, task, 'you', 'picked in the window'))
+  return picked(
+    wire,
+    await pick(wire, race, task, by, by === 'you' ? 'picked in the window' : 'picked on the Desk'),
+  )
 }
 
 function pick(
   wire: Wiring,
   race: Race,
   task: string,
-  by: 'you' | 'orchestrator',
+  by: Asker,
   why: string,
 ): Promise<{ task: string; closed: string[] }> {
   const client = wire.opts.client

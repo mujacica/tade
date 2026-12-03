@@ -9,7 +9,9 @@ import {
   type WebActing,
 } from './acting.ts'
 import { admit, type Standing } from './acts.ts'
-import { type Refusal, refuse } from './errors.ts'
+import { DevicesUnread } from './devices.ts'
+import { type Refusal, refuse, refuseUnread } from './errors.ts'
+import { proven } from './guard.ts'
 import type { Claimed, Receipts } from './receipts.ts'
 import type { Route } from './routes.ts'
 import { type Asked, boundTo, targetOf, verbFor } from './verbs.ts'
@@ -97,6 +99,9 @@ export type Answered = {
   warning: string | null
 }
 
+/** How old a passkey's use may be for a verb that asks for a fresh one, from the public name. */
+export const FRESH_MS = 10 * 60_000
+
 /** Everything one act is decided against. */
 export interface Acted extends Standing {
   acting: WebActing
@@ -105,6 +110,8 @@ export interface Acted extends Standing {
   device: string
   /** Whether that device is another machine's own link, which may say whose press it carries. */
   owner?: boolean
+  /** When this device last used its passkey, or null for never: what `fresh` asks. */
+  proved?: number | null
   now: number
   /** The id of the one journal line that would hold a `broke`'s detail. */
   request: string
@@ -131,6 +138,22 @@ export async function carryOut(route: Route, body: unknown, ctx: Acted): Promise
   // Whose press this is may be said by the machine that carried it, and by nobody else.
   if (asked.via !== undefined && ctx.owner !== true) {
     return nothing(ctx, refuse('malformed'), asked.verb)
+  }
+
+  // A person's alone: the link is another machine, whatever it says was pressed there.
+  if (verb.person === true && ctx.owner === true) return no(ctx, asked, refuse('out_of_scope'))
+
+  // A passkey used minutes ago, from the public name, for what changes more than work.
+  if (
+    verb.fresh === true &&
+    !proven(
+      ctx.origin,
+      ctx.proved ?? null,
+      { ...ctx.surface, passkeyMs: Math.min(FRESH_MS, ctx.surface.passkeyMs) },
+      ctx.now,
+    )
+  ) {
+    return no(ctx, asked, refuse('unproven'))
   }
 
   const allowed = admit(asked, ctx)
@@ -198,6 +221,7 @@ export async function carryOut(route: Route, body: unknown, ctx: Acted): Promise
     if (error instanceof NotThere) return no(ctx, asked, refuse('no_such'))
     if (error instanceof NotWhole) return no(ctx, asked, refuse('not_whole'))
     if (error instanceof OutOfScope) return no(ctx, asked, refuse('out_of_scope'))
+    if (error instanceof DevicesUnread) return no(ctx, asked, refuseUnread())
     // **The harness cannot do it, or there is nothing there to do it to.** A
     // `404` with the sentence a path nobody built gets: the page is not
     // supposed to reach this at all, because every row says what may be asked
@@ -238,7 +262,7 @@ function did(ctx: Acted, asked: Asked, outcome: Outcome, why: string): Answered 
 /** The project, on the line of a verb about a whole one, and who pressed it there, where it was carried. */
 function projectOf(asked: Asked): { project?: string; via?: string } {
   return {
-    ...(asked.task === '' ? { project: asked.project } : {}),
+    ...(asked.task === '' && asked.project !== '' ? { project: asked.project } : {}),
     ...(asked.via === undefined ? {} : { via: asked.via }),
   }
 }

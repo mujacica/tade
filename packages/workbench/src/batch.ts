@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
-import { readFile, writeFile } from 'node:fs/promises'
-import { join, resolve, sep } from 'node:path'
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve, sep } from 'node:path'
 import {
   type Check,
   type CheckLog,
@@ -134,6 +135,8 @@ export async function checkedOutAt(opts: {
   if (!top.ok || resolve(top.stdout.trim()) !== resolve(dir)) {
     return { problem: `${dir} is not a repository of its own, so nothing was checked out in it` }
   }
+  // Only a run of named paths brings one (`treeOfPaths`), and for itself alone.
+  await rm(installedHook(dir), { force: true })
   for (const args of [
     ['checkout', '--quiet', '--detach', '--force', opts.commit],
     // Untracked files a run left: a batch reads exactly the commit. Ignored
@@ -145,6 +148,62 @@ export async function checkedOutAt(opts: {
       return { problem: `git ${args[0]} in the batch tree failed: ${firstLine(moved.stderr)}` }
   }
   return { dir }
+}
+
+/**
+ * The commit with the checkout's own copies of `paths` in it and nothing else
+ * of the checkout's, put into the batch tree: its tree id, or why not. What a
+ * commit of exactly those paths would hold, so a run there reads no other
+ * agent's uncommitted file. It is git that puts it there — modes, links, what
+ * is gone — through an index of its own, and its objects go into the batch
+ * tree's store, never the checkout's. A path that never was is nothing.
+ */
+export async function withPathsOf(
+  opts: { root: string; commit: string; paths: readonly string[] },
+  dir: string,
+): Promise<{ tree: string } | { problem: string }> {
+  const made = await mkdtemp(join(tmpdir(), 'tade-paths-'))
+  try {
+    const env = {
+      GIT_INDEX_FILE: join(made, 'index'),
+      GIT_OBJECT_DIRECTORY: join(dir, '.git', 'objects'),
+    }
+    // Each step on its own line: in a pipe, a listing that failed would read
+    // as nothing to bring, and the run would pass over a change it never saw.
+    const ran = await runProgram(
+      'sh',
+      [
+        '-c',
+        [
+          'set -e',
+          'git read-tree "$1"',
+          'list=$2',
+          'shift 2',
+          'git ls-files -z --cached --others --exclude-standard -- "$@" > "$list"',
+          'git update-index -z --add --remove --replace --stdin < "$list"',
+          'git write-tree',
+        ].join('\n'),
+        'sh',
+        opts.commit,
+        join(made, 'list'),
+        ...opts.paths,
+      ],
+      { cwd: opts.root, timeoutMs: GIT_MS, env: { ...process.env, ...env } },
+    )
+    const tree = ran.stdout.trim()
+    if (ran.code !== 0 || tree === '') {
+      return {
+        problem: `the paths could not be read out of the checkout: ${ran.timedOut ? 'git ran out of time' : firstLine(ran.stderr)}`,
+      }
+    }
+    const put = await git(dir, ['read-tree', '--reset', '-u', tree], GIT_MS)
+    if (!put.ok) {
+      return { problem: `the paths could not be put in the batch tree: ${firstLine(put.stderr)}` }
+    }
+    return { tree }
+  } finally {
+    await rm(made, { recursive: true, force: true })
+  }
 }
 
 /** Run the project's setup in the batch tree where its inputs changed. Null when it is ready. */
@@ -324,7 +383,7 @@ async function checkoutFor(
 
 export function treeBusy(held: LockHolder, project: string): string {
   const since = held.at ? ` (since ${held.at})` : ''
-  return `the full checks of ${project} are already running in its own tree: ${held.what || 'something'}${since}. Wait for them rather than starting a second run.`
+  return `checks of ${project} are already running in its own tree: ${held.what || 'something'}${since}. Wait for them rather than starting a second run.`
 }
 
 /**
@@ -335,7 +394,10 @@ export function treeBusy(held: LockHolder, project: string): string {
  * `related`, in a shared checkout whose full checks are batched, comes here
  * too, with its own name as `by` and a wait: what it is about to push is HEAD,
  * and the checkout holds other agents' uncommitted files, which a run there
- * reads and goes red over.
+ * reads and goes red over. So does its related run of named `paths`, for the
+ * same reason, over HEAD and those paths — HEAD as it is once the tree is ours,
+ * since the paths are read then too and an older commit under them would be a
+ * tree nobody is about to commit.
  */
 export async function runBatch(opts: {
   config: Config
@@ -348,31 +410,40 @@ export async function runBatch(opts: {
   /** Who asked: `batch` for the window's batch, a task for an agent's run. */
   by?: string
   only?: readonly string[]
+  /** The related run of these, as they are in the checkout, instead of the full checks. */
+  paths?: readonly string[]
   waitMs?: number
   signal?: AbortSignal
   onWait?: (ahead: Holders) => void
   onRun?: (run: CheckRun) => void
 }): Promise<Batch> {
+  const paths = opts.paths ?? []
   const without = await nodeWithoutTypeScript({ root: opts.root, commit: opts.commit })
   if (without !== null) return { problem: without }
   const waitMs = opts.waitMs ?? 0
   const deadline = Date.now() + waitMs
-  const turn = await takeTree(opts, `full checks at ${opts.commit.slice(0, 8)}`, waitMs)
+  const what = paths.length > 0 ? 'related checks' : 'full checks'
+  const turn = await takeTree(opts, `${what} at ${opts.commit.slice(0, 8)}`, waitMs)
   if ('held' in turn) return { problem: treeBusy(turn.held, opts.project), busy: true }
   try {
-    const tree = await treeAt(opts)
+    const commit = paths.length > 0 ? await headOf(opts.root) : opts.commit
+    if (typeof commit !== 'string') return commit
+    const tree = await (paths.length > 0
+      ? treeOfPaths({ ...opts, commit, paths })
+      : treeAt({ ...opts, commit }))
     if ('problem' in tree) return tree
     const runs = await runProjectChecks({
       config: opts.config,
       project: opts.project,
       worktree: opts.root,
       runIn: tree.dir,
-      commit: opts.commit,
+      commit,
       by: opts.by ?? BATCH_BY,
       home: opts.userHome,
       tadeHome: opts.home,
       waitMs: Math.max(0, deadline - Date.now()),
       ...(opts.only ? { only: opts.only } : {}),
+      ...(paths.length > 0 ? { related: true, paths } : {}),
       ...(opts.signal ? { signal: opts.signal } : {}),
       ...(opts.onWait ? { onWait: opts.onWait } : {}),
       ...(opts.onRun ? { onRun: opts.onRun } : {}),
@@ -386,6 +457,42 @@ export async function runBatch(opts: {
   } finally {
     await turn.release()
   }
+}
+
+/** Where git keeps a commit hook nobody committed, as the reading looks for it (`readHooks`). */
+function installedHook(root: string): string {
+  return join(root, '.git', 'hooks', 'pre-commit')
+}
+
+async function headOf(root: string): Promise<string | { problem: string }> {
+  const head = await git(root, ['rev-parse', '--verify', 'HEAD'], GIT_MS)
+  return head.ok
+    ? head.stdout.trim()
+    : { problem: `HEAD could not be read: ${firstLine(head.stderr)}` }
+}
+
+/** The batch tree at the commit with the checkout's `paths` in it, prepared. */
+async function treeOfPaths(opts: {
+  config: Config
+  home: string
+  project: string
+  root: string
+  commit: string
+  paths: readonly string[]
+}): Promise<BatchTree> {
+  const at = await checkedOutAt(opts)
+  if ('problem' in at) return at
+  const put = await withPathsOf(opts, at.dir)
+  if ('problem' in put) return put
+  // A hook kept in `.git/hooks` is in no commit and no clone has it: left
+  // behind, the quick look would be without the check a commit is held to.
+  const hook = installedHook(opts.root)
+  if (existsSync(hook)) {
+    await mkdir(dirname(installedHook(at.dir)), { recursive: true })
+    await copyFile(hook, installedHook(at.dir))
+  }
+  // By the tree with the paths in it: a manifest among them is a new install.
+  return (await prepared({ ...opts, commit: put.tree }, at.dir)) ?? at
 }
 
 /** One commit a batch covered: what it is, and whose by its trailer. */

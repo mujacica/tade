@@ -113,17 +113,25 @@ export const AWAY_IS_WHILE_OPEN =
 export const ACTING_IS_NOT_YOU =
   'Every device you pair is yours and acts as you. On the work here it can answer what an agent ' +
   'is waiting on, tell one something, put work in a queue in your own words, hold or release ' +
-  'queued work, move it up or down, pause a whole queue, a schedule or a watch, mark work ' +
-  'finished, stop an ' +
+  'queued work, move it up or down, pause a whole queue, a schedule or a watch, decide about a document, run a project’s ' +
+  'own checks, overrule a red one for a reason that is written down, merge a review where the ' +
+  'merge setting allows it, mark work finished, stop an ' +
   'agent, start one — saying nothing to it, where it left off if it ran before — rename it, ' +
   'switch its model, change how hard it thinks, run it as another account, remove an agent with its worktree and branch, ' +
   'and close a project: closing deletes nothing and stops nothing, but the project’s own ' +
-  'settings go with it. An approval shows the command it is about, with this machine’s paths ' +
+  'settings go with it. It can also start a new agent in your own words, open a folder as a project, ' +
+  'pick one of a race, open or close a chat, write or forget a note, run, rename or remove a schedule or a watch, ' +
+  'change what queued work is told or waits for, switch, make, rename or pull a project’s branch, ' +
+  'change a draft template, turn an ' +
+  'extension or a tool server off, update what Tade runs, and change a setting. From your public name, ' +
+  'the last three ask for your passkey again. It can open a terminal on this machine, type in it and close it: ' +
+  'what is typed there runs as you, as it would here. An approval shows the command it is about, with this machine’s paths ' +
   'shortened — where the task works as ./, your home as ~, any other path cut to its last name ' +
   '— and every key Tade holds taken out. An agent starts on the words you put in a queue, by the ' +
-  'queue’s own rule or when you press Start. Acting can never change a setting, read a ' +
-  'credential, run a command, start an agent on your words any other way, push, merge or ' +
-  'overrule a check; what your device reaches past that, it reaches by talking to Tade or in the full view, as you ' +
+  'queue’s own rule or when you press Start, or at once as a new agent. Apart from what is typed in a terminal, acting can never read a ' +
+  'credential, turn a tool on, publish a template, change what this page itself may do, what agents may do without asking or what a review may be ' +
+  'given, run a command ' +
+  'that is not the project’s own checks or an update Tade lists, or push; what your device reaches past that, it reaches by talking to Tade or in the full view, as you ' +
   'would here. Acting needs this machine itself or an https origin you named in Trusted ' +
   'hostnames, so a device paired over a network in the clear only ever reads — and every act is ' +
   'in the journal under the device that took it.'

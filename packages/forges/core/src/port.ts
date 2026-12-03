@@ -484,8 +484,13 @@ export interface Forge {
       reviewers?: readonly string[]
     },
   ): Promise<void>
-  /** Only ever when a person asked for exactly this. `queue` needs `capabilities.mergeQueue`. */
-  merge(ref: ReviewRef, how: 'merge' | 'squash' | 'rebase' | 'queue'): Promise<void>
+  /**
+   * Only ever when a person asked for exactly this. `queue` needs `capabilities.mergeQueue`.
+   *
+   * `head` is the commit they read: where it is said, a review whose head has moved
+   * is a `refused`, so nothing pushed since is merged by a press made before it.
+   */
+  merge(ref: ReviewRef, how: 'merge' | 'squash' | 'rebase' | 'queue', head?: string): Promise<void>
   /**
    * The tickets in one repository, newest movement last. Needs
    * `capabilities.tickets`.

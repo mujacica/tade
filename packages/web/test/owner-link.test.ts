@@ -4,6 +4,7 @@ import { appendDevice, readDevices } from '../src/devices.ts'
 import { mintOwner, type Owner } from '../src/owner.ts'
 import { CSRF_HEADER } from '../src/request.ts'
 import { VERBS } from '../src/verbs.ts'
+import { MACHINE_VERBS } from '../src/verbs-machine.ts'
 import { blocked, input, NOW } from './fixtures.ts'
 import {
   type Answer,
@@ -52,15 +53,34 @@ const BODIES: Readonly<Record<string, Record<string, unknown>>> = {
   add: { words: 'write the migration notes' },
   queues: { change: 'pause' },
   clock: { clock: 'nightly', change: 'pause' },
+  decide: { task: TASK, name: 'plan.md', decision: 'nothing' },
+  check: { task: '' },
+  set: { setting: 'workers.harness', value: 'pi' },
+  note: { change: 'add', note: '', words: 'a note', scope: '' },
+  tool: { kind: 'server', name: 'linear', on: false },
+  update: { what: 'check' },
+  chat: { change: 'open', chat: '' },
+  open: { path: '~/code', name: '', create: false },
+  template: { name: 'fix', change: 'add', step: -1, field: '', value: '' },
+  agent: { words: 'fix it' },
+  pick: { task: TASK },
+  timer: { clock: 'nightly', change: 'run', name: '' },
+  retell: { task: TASK, change: 'told', words: 'do it' },
+  branch: { change: 'switch', branch: 'main' },
+  overrule: { task: TASK, scope: 'next push', hours: 0, reason: 'flaky' },
+  merge: { review: 412, confirm: true },
 }
 
 function bodyOf(verb: string, n: number): Record<string, unknown> {
   const own = BODIES[verb]
   if (own === undefined) throw new Error(`no body written for ${verb}`)
+  const on = VERBS.find((one) => one.name === verb)?.on
   const target =
-    VERBS.find((one) => one.name === verb)?.on === 'project'
-      ? { project: PROJECT, was: 'o1.c0' }
-      : { task: TASK, was: 'p0' }
+    on === 'machine'
+      ? { machine: 'here', was: 'r1' }
+      : on === 'project'
+        ? { project: PROJECT, was: 'o1.c0' }
+        : { task: TASK, was: 'p0' }
   return { ...target, key: `key${String(n).padStart(13, '0')}`, rev: 0, ...own }
 }
 
@@ -153,12 +173,25 @@ describe('a machine the person paired as owner', () => {
     const made = projectorFor(reach)
     made.beat({ ...first, lifetime: { ...first.lifetime, epoch: one.epoch } }, NOW)
     let n = 0
-    for (const verb of VERBS) {
+    const asks = VERBS.filter((verb) => verb.person !== true)
+    for (const verb of asks) {
       const answer = await actAs(one, owner, verb.name, n++)
       expect(answer.status, `${verb.name}: ${answer.text}`).toBe(200)
       expect(said(answer), verb.name).toMatchObject({ did: true, said: `${verb.name} done` })
     }
-    expect(asked).toEqual(VERBS.map((verb) => verb.name))
+    expect(asked).toEqual(asks.map((verb) => verb.name))
+  })
+
+  it('is refused what is a person’s own to decide: the checks, a red one and a merge', async () => {
+    const { one, asked, port } = await listening()
+    const owner = await mintOwner(one.home, { port, label: 'mac', from: '' }, Date.now())
+    const persons = VERBS.filter((verb) => verb.person === true).map((verb) => verb.name)
+    expect(persons).toEqual(['check', 'overrule', 'merge', ...MACHINE_VERBS.map((one) => one.name)])
+    for (const [n, verb] of persons.entries()) {
+      const answer = await actAs(one, owner, verb, n)
+      expect(answer.status, `${verb}: ${answer.text}`).toBe(403)
+    }
+    expect(asked).toEqual([])
   })
 
   it('gets it on its next start when an older Tade paired it, without pairing again', async () => {

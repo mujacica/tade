@@ -1,4 +1,4 @@
-import { join } from 'node:path'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
   type CheckLog,
@@ -32,7 +32,7 @@ import {
   type TadeExtension,
   type ToolContext,
 } from '@tade/extensions-core'
-import { checksAt, runBatch, runProjectChecks } from '@tade/workbench'
+import { checksAt, runBatch, runProjectChecks, sharesCheckout } from '@tade/workbench'
 
 // The checks a project runs on itself, as tools an agent and the orchestrator
 // can call.
@@ -193,7 +193,7 @@ export const checksExtension: TadeExtension = {
         const only = Array.isArray(input.only) ? input.only.map(String) : []
         const wait = Number(input.wait) > 0 ? Math.min(600, Number(input.wait)) * 1_000 : 0
         const related = input.related === true
-        const paths = pathsOf(input.paths, related)
+        const paths = pathsOf(input.paths, related, where.worktree)
         const by = ctx.caller.kind === 'agent' ? ctx.caller.task : ctx.caller.kind
         const onWait = (ahead: Holders) =>
           ctx.progress(`waiting for the machine: ${holdersSaid(ahead)} ahead of this run`)
@@ -207,19 +207,24 @@ export const checksExtension: TadeExtension = {
         // a push is HEAD: run in the checkout, it read every other agent's
         // uncommitted files and went red over them. So it runs where the
         // window's batch does — a tree of Tade's own at exactly HEAD — and is
-        // recorded as the checkout's, so the rollup at HEAD reads it.
+        // recorded as the checkout's, so the rollup at HEAD reads it. A related
+        // run of named paths runs there too, at HEAD and those paths: picked by
+        // them and run in the checkout, its tests still read everybody's files.
+        const pathsAlone =
+          paths.length > 0 && sharesCheckout(where.config, where.project, where.worktree)
         const ownTree =
-          !related &&
-          (
-            await checksAt({
-              config: where.config,
-              project: where.project,
-              worktree: where.worktree,
-              tadeHome: ctx.home,
-              task: where.task,
-              commit: where.commit,
-            })
-          ).batched
+          pathsAlone ||
+          (!related &&
+            (
+              await checksAt({
+                config: where.config,
+                project: where.project,
+                worktree: where.worktree,
+                tadeHome: ctx.home,
+                task: where.task,
+                commit: where.commit,
+              })
+            ).batched)
         let ran: CheckLog[]
         if (ownTree) {
           const batch = await runBatch({
@@ -231,6 +236,7 @@ export const checksExtension: TadeExtension = {
             commit: where.commit,
             by,
             only,
+            ...(pathsAlone ? { paths } : {}),
             waitMs: wait,
             signal: ctx.signal,
             onWait,
@@ -273,11 +279,13 @@ export const checksExtension: TadeExtension = {
         }
         const failed = ran.filter((run) => run.state === 'failed' || run.state === 'timed out')
         const lines = [
-          `## ${where.project} at ${where.commit.slice(0, 8)}${related ? ' — the related run' : ''}`,
+          `## ${where.project} at ${(ran[0]?.commit ?? where.commit).slice(0, 8)}${related ? ' — the related run' : ''}`,
           '',
           ...(ownTree
             ? [
-                'Run in a tree of its own at this commit, so nothing uncommitted in the checkout is in it.',
+                pathsAlone
+                  ? 'Run in a tree of its own at this commit with the paths you named, so nothing else uncommitted in the checkout is in it.'
+                  : 'Run in a tree of its own at this commit, so nothing uncommitted in the checkout is in it.',
                 '',
               ]
             : []),
@@ -499,9 +507,11 @@ const MOST_PATHS = 200
 
 /**
  * The paths a related run is handed, checked: each a path from the repository
- * root, never something the command could read as an option of its own.
+ * root, never something the command could read as an option of its own. A whole
+ * path into the checkout is made one from its root, since the run may be in a
+ * tree of its own, where it would name a file outside it.
  */
-function pathsOf(given: unknown, related: boolean): string[] {
+function pathsOf(given: unknown, related: boolean, root: string): string[] {
   const paths = Array.isArray(given) ? given.map(String).filter((path) => path.trim() !== '') : []
   if (paths.length === 0) return []
   if (!related) throw new Error('paths are for a related run: pass related: true with them')
@@ -509,10 +519,16 @@ function pathsOf(given: unknown, related: boolean): string[] {
     throw new Error(`${paths.length} paths is not a related run; run the full checks instead`)
   }
   const bad = paths.find((path) => path.startsWith('-') || /[\0\n\r]/.test(path))
-  if (bad !== undefined)
-    throw new Error(`${JSON.stringify(bad)} is not a path from the repository root`)
-  return paths
+  if (bad !== undefined) throw notAPath(bad)
+  return paths.map((path) => {
+    const from = relative(root, resolve(root, path))
+    if (from === '..' || from.startsWith(`..${sep}`) || isAbsolute(from)) throw notAPath(path)
+    return isAbsolute(path) ? from || '.' : path
+  })
 }
+
+const notAPath = (path: string): Error =>
+  new Error(`${JSON.stringify(path)} is not a path from the repository root`)
 
 function meansRed(rule: ChecksConfig): string {
   return rule.on_red === 'hold'

@@ -33,7 +33,8 @@ description: How to run a project's own checks through Tade before committing or
 7. **Where the full run is batched, the related run is what finishing needs.** What you are told
    says so when it is: `checks_run` with `related: true` runs the commit hook and `related`, the
    tests your change touches, picked from the import graph — pass `paths`, the files you changed,
-   so another agent's half-written work is not in it. Then commit and call your work done. The
+   so another agent's half-written work is not in it: in a shared checkout it then runs in a tree of
+   its own, at HEAD and those paths, so name every file your change needs. Then commit and call your work done. The
    full checks run once for every batch of commits, on HEAD, in a tree of their own; a red one
    comes back to the task whose commit broke it. A green related run is never the full checks
    passing: the rollup stays `unknown` and the page says *related tests passed, full run pending*.

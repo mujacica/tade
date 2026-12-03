@@ -14,6 +14,7 @@ import {
   chatRows,
   connectWhere,
   type Device,
+  DevicesUnread,
   drawingDoor,
   factsOf,
   type Host,
@@ -28,6 +29,7 @@ import {
   type Places,
   type Projector,
   projector,
+  projectRev,
   pusher,
   type Reach,
   reachOf,
@@ -41,10 +43,12 @@ import {
   type Told,
   turnsAway,
   type WebAnswers,
+  type WebDocuments,
   type WebEarlier,
   type WebFinding,
   type WebReading,
   type WebServer,
+  type WebVoice,
   type WebWorkFinding,
   type WindowDoor,
   webServer,
@@ -68,6 +72,7 @@ import { drawing } from './drawing.ts'
 import { evaluationsAnswer } from './evaluations.ts'
 import { seenName } from './machines-seen.ts'
 import type { RecordDoor } from './record-door.ts'
+import { vocabulary } from './voice.ts'
 import { armingFor, seenFrom } from './web-asking.ts'
 import { awayThereFrom } from './web-away-there.ts'
 import { type AwayHeld, nothingYet, partsFrom, talkFor, upSinceOf } from './web-beat.ts'
@@ -77,23 +82,29 @@ import { CheckRecords } from './web-checks.ts'
 import { connectingFor } from './web-connect.ts'
 import type { AwayDeps } from './web-deps.ts'
 import { diskFrom } from './web-disk.ts'
+import { documentsFor } from './web-documents.ts'
 import { pagesBack } from './web-earlier.ts'
 import { pictureSaid } from './web-files.ts'
 import { type Finding, findingFor } from './web-finding.ts'
 import { builtFrom, turnTo } from './web-follow.ts'
 import { halvesFor } from './web-halves.ts'
 import { knownHere, Lanes } from './web-lanes.ts'
+import { projectSeen } from './web-lifecycle.ts'
 import { carryConnect, carryLink, isConnect, isLink } from './web-link.ts'
 import { ownedFor } from './web-owned.ts'
 import { awayView, codeShownOn, keepCode, mintPairing, type PanelFacts } from './web-panel.ts'
+import { plainWired } from './web-plain.ts'
 import { Presences } from './web-presence.ts'
 import { PublicHealth } from './web-public.ts'
 import { pushFor, type WebPush } from './web-push.ts'
 import { orchestratorRestartFrom, restartingFrom } from './web-restart.ts'
 import { letGoOfRevoked, revokeEvery, revokeOne, type Sessions } from './web-sessions.ts'
+import { Shells } from './web-shells.ts'
 import { sideFrom } from './web-side.ts'
 import { OrchestratorSignIn } from './web-sign-in.ts'
 import { heard, toldTo } from './web-told.ts'
+import { type TreesWired, treesWired } from './web-trees-half.ts'
+import { webVoice } from './web-voice.ts'
 import { workFor } from './web-work.ts'
 
 /**
@@ -180,6 +191,8 @@ export class Away implements Subject {
   private held: AwayHeld | null = null
   /** Agents' screens, read only while a device granted them is looking. */
   private readonly lanes: Lanes
+  /** The terminals open on a page, while the listener is up. */
+  private shells: Shells | null = null
   /** The conversation's large calls, being cleaned off this thread (`web-calls.ts`). */
   private readonly calls = new Calls((err) => this.wire.note(err))
   /** The orchestrator's own sign-in, driven from the person's own phone. */
@@ -252,7 +265,7 @@ export class Away implements Subject {
       },
       {
         tasks: () => this.collections().tasks,
-        devices: () => this.devices,
+        devices: () => this.trusted(),
         tell: (told) => void this.log(told),
         presentAt: () => this.presences.presentAt(),
       },
@@ -331,6 +344,8 @@ export class Away implements Subject {
     this.wanted = builtFrom(surface)
     if (!surface.enabled || this.server !== null) return
     this.problem = null
+    const trees = this.treesHalf()
+    const plain = this.plainHalf()
     const server = webServer({
       home: this.wire.opts.home,
       surface,
@@ -347,12 +362,14 @@ export class Away implements Subject {
         seen: (task) => this.factsOn(task),
         projects: () => this.collections().projects,
         lifecycle: this.deps.lifecycle,
+        finish: trees.finish,
+        plain: plain.acting,
         queue: () => ({
           items: this.wire.live?.queued ?? [],
           events: this.wire.live?.queueFacts().events ?? [],
         }),
         talking: () => this.talking(),
-        devices: () => this.devices,
+        devices: () => this.mustKnow(),
         conversation: () => this.conversation(),
         talk: this.deps.talk,
         now: () => this.wire.now(),
@@ -361,6 +378,11 @@ export class Away implements Subject {
       earlier: this.earlierHalf(),
       ...this.findingHalf(),
       ...this.workHalf(),
+      ...this.documentsHalf(),
+      ...this.shellsHalf(),
+      voice: this.voiceHalf(),
+      trees: trees.trees,
+      plain: plain.plain,
       saidPicture: (id) =>
         this.talking() ? pictureSaid(this.wire.state.transcript, id) : Promise.resolve(null),
       present: (device, at) => this.presences.seen(device, at),
@@ -476,7 +498,7 @@ export class Away implements Subject {
       this.problem = `nothing could listen on port ${surface.port}`
       this.deps.news(`the away view could not listen on port ${surface.port}`)
     }
-    this.devices = (await readDevices(this.wire.opts.home)).devices
+    await this.readList()
     await this.push.open()
   }
 
@@ -528,6 +550,8 @@ export class Away implements Subject {
     this.parts.clear()
     if (server === null) return
     await server.close()
+    this.shells?.stop()
+    this.shells = null
     await this.log({ type: 'web_enabled', detail: { enabled: false } })
   }
 
@@ -563,7 +587,7 @@ export class Away implements Subject {
     this.held = null
     this.beatAt = now
     for (const device of this.streams.projected()) {
-      const held = this.devices.find((one) => one.id === device)
+      const held = this.trusted().find((one) => one.id === device)
       if (held === undefined) continue
       const delta = this.projectorFor(reachOf(held)).beat(this.inputFor(reachOf(held)), now)
       // Marked as caught up, so a request arriving between beats answers from
@@ -588,7 +612,9 @@ export class Away implements Subject {
     // this thread; `web-sessions.ts` has the whole argument.
     void letGoOfRevoked(this.sessions())
     // And the notifications: nothing awaited — somebody else's latency.
-    this.push.beat()
+    // Not while who is paired is not known: none is sent, and none is let go as
+    // a signed-out device's.
+    if (this.unread === null) this.push.beat()
     // And the public listener's certificate and version, on clocks of their own.
     this.health.beat()
     this.publicAgain(now)
@@ -705,12 +731,61 @@ export class Away implements Subject {
    * a beat.
    */
   async reread(): Promise<void> {
-    const read = await readDevices(this.wire.opts.home)
-    this.devices = read.devices
-    if (read.skipped > 0) {
+    const read = await this.readList()
+    if (read !== null && read.skipped > 0) {
       this.problem = `${read.skipped} line(s) of the paired-device list could not be read`
     }
     this.wire.draw()
+  }
+
+  /** How many reads of the list were started, and which of them is the one kept. */
+  private listAsked = 0
+  private listKept = 0
+
+  /**
+   * The list, read and kept, unless a read that started later is already kept.
+   * A beat reads it without being waited for, so its read can end after one
+   * that started later, and would put back a device disconnected in between.
+   * Null where the list could not be read: `unread`, and never an empty list.
+   */
+  private async readList(): Promise<Awaited<ReturnType<typeof readDevices>> | null> {
+    this.listAsked += 1
+    const mine = this.listAsked
+    try {
+      const read = await readDevices(this.wire.opts.home)
+      if (mine > this.listKept) {
+        this.listKept = mine
+        this.devices = read.devices
+        this.unread = null
+      }
+      return read
+    } catch (err) {
+      if (!(err instanceof DevicesUnread)) throw err
+      if (mine > this.listKept) {
+        this.listKept = mine
+        if (this.unread === null) this.deps.news(err.message)
+        this.unread = err
+      }
+      return null
+    }
+  }
+
+  /**
+   * Why the list could not be read, or null where the last read of it could.
+   * Meanwhile `devices` is what the panel draws and nobody's authority: what
+   * may be sent, armed or asked reads `trusted` or `mustKnow`.
+   */
+  private unread: DevicesUnread | null = null
+
+  /** The devices somebody may act on: none while the list cannot be read. */
+  private trusted(): readonly Device[] {
+    return this.unread === null ? this.devices : []
+  }
+
+  /** The same for a request, which is told why instead. */
+  private mustKnow(): readonly Device[] {
+    if (this.unread !== null) throw this.unread
+    return this.devices
   }
 
   /** The devices whose new name could not be written down, said once each. */
@@ -893,9 +968,9 @@ export class Away implements Subject {
       home: this.wire.opts.home,
       now: () => this.wire.now(),
       listening: () => this.streams.listening(),
-      keep: (devices) => {
-        this.devices = devices
-      },
+      read: async () => (await this.readList())?.devices ?? null,
+      unread: () => this.unread !== null,
+      endStreams: () => this.streams.endQuietly(),
       letGo: (device, why) => {
         this.forget(device)
         void this.log({ type: 'web_revoked', detail: { device, why } })
@@ -956,7 +1031,7 @@ export class Away implements Subject {
       devices: this.devices,
       live: new Set(this.streams.listening()),
       streams: this.streams.count,
-      problem: this.problem,
+      problem: this.unread?.message ?? this.problem,
       now,
     }
   }
@@ -1098,6 +1173,91 @@ export class Away implements Subject {
     const door = this.wire.opts.record
     if (door === undefined) return {}
     return { finding: findingFor(this.onRecord(door)) }
+  }
+
+  /** The documents this machine's work produced, as a page reads them. */
+  private documentsHalf(): { documents?: WebDocuments } {
+    return {
+      documents: documentsFor({
+        home: this.wire.opts.home,
+        events: () => this.wire.live?.queueFacts().events ?? null,
+        known: () => this.lanes.keys(() => knownHere(this.wire, this.config())),
+        places: (task) => this.placesOf(task),
+        now: () => this.wire.now(),
+        trouble: (task, err) =>
+          this.wire.note(
+            new Error(`the away view could not read a document of ${task}: ${err.message}`),
+          ),
+      }),
+    }
+  }
+
+  /** What a project's work has come to, read and finished from a page. */
+  private treesHalf(): TreesWired {
+    return treesWired(this.wire, {
+      config: () => this.config(),
+      known: () => this.lanes.keys(() => knownHere(this.wire, this.config())),
+      places: (task) => this.placesOf(task),
+    })
+  }
+
+  /** This machine's terminals, and the one act on them (`web-shells.ts`). */
+  private shellsHalf(): { shells: Shells; shellActs: Shells } {
+    const { client } = this.wire.opts
+    const shells = new Shells({
+      client,
+      projects: () => new Set(Object.keys(this.config().projects)),
+      worktreeOf: (task) => this.wire.live?.worktreeOf(task) ?? null,
+      nameOf: (task) =>
+        this.wire.state.panes.find((pane) => pane.task === task)?.name ??
+        task.split('/').at(-1) ??
+        task,
+      acting: () => surfaceOf(this.config().surfaces.web).acting,
+      known: () => this.known(),
+      moved: () => {
+        void this.wire.live
+          ?.refresh()
+          .catch((err: unknown) => this.wire.note(err instanceof Error ? err : new Error(why(err))))
+      },
+      trouble: (err) => this.wire.note(err),
+      now: () => this.wire.now(),
+    })
+    this.shells = shells
+    return { shells, shellActs: shells }
+  }
+
+  /** Something said on a page, heard here (`web-voice.ts`). */
+  private voiceHalf(): WebVoice {
+    const { hears, transcriber } = this.wire.opts
+    return webVoice({
+      transcriber: hears ?? transcriber,
+      vocabulary: () => {
+        const words = vocabulary(this.wire.live?.tasks ?? [])
+        return [...words.tasks, ...words.projects]
+      },
+      scrub: (text) => this.scrub(text),
+      trouble: (err) => this.wire.note(err),
+    })
+  }
+
+  /** The plain screens, read and pressed from a page (`web-plain.ts`). */
+  private plainHalf(): ReturnType<typeof plainWired> {
+    return plainWired(this.wire, {
+      settings: this.deps.settings,
+      known: () => this.lanes.keys(() => knownHere(this.wire, this.config())),
+      factory: () => this.collections(),
+      face: () => this.deps.plain ?? {},
+      agent: (req) => this.deps.lifecycle.agents().startAsked(req),
+      openAt: (req) => this.deps.lifecycle.projects().openAt(req),
+      projectRev: (name) => {
+        const facts = projectSeen(this.collections().projects, name)
+        return facts === null ? null : projectRev(facts)
+      },
+      closes: (name) =>
+        this.collections()
+          .projects.find((one) => one.name === name)
+          ?.can.some((can) => can.verb === 'close') ?? false,
+    })
   }
 
   /** Agents' own words and work, where their records can be read. */
@@ -1290,7 +1450,7 @@ export class Away implements Subject {
 
   /** One device as the list has it **now**, or undefined for one that is gone. */
   private paired(device: string): Device | undefined {
-    return this.devices.find((one) => one.id === device && one.revoked === null)
+    return this.trusted().find((one) => one.id === device && one.revoked === null)
   }
 
   private config(): Config {

@@ -1,14 +1,16 @@
 import {
   atOnceIn,
+  type Document,
   type Finished,
   noSpend,
   type Project,
   type Spend,
   startOfToday,
   type TadeEvent,
+  waitingDocuments,
   wholeQueue,
 } from '@tade/core'
-import type { ClockIn, DeskBranchIn, DeskIn } from '@tade/web'
+import type { ClockIn, DeskBranchIn, DeskIn, DocumentIn } from '@tade/web'
 import type { ScheduleView } from './model.ts'
 
 // What the Desk draws of each project past its tasks, out of what the window
@@ -32,12 +34,16 @@ export interface DeskHeld {
   /** The whole journal's queue lines. */
   events: readonly TadeEvent[]
   clocks: readonly (ScheduleView & { turned?: { by: string; at: string; times: number } })[]
+  /** Every document the journal says its work produced, and one as its row says it. */
+  documents: readonly Document[]
+  documentIn(one: Document): DocumentIn
   now: number
 }
 
 /** Each project's facts, by name. */
 export function desksIn(held: DeskHeld): Map<string, DeskIn> {
   const since = startOfToday(held.now)
+  const documents = waitingIn(held)
   const done = new Map<string, { task: string; at: number; by: string }[]>()
   for (const [task, one] of held.finished) {
     const at = Date.parse(one.at)
@@ -70,7 +76,21 @@ export function desksIn(held: DeskHeld): Map<string, DeskIn> {
         changes: whole.changes,
       },
       clocks: held.clocks.filter((one) => one.project === name).map(clockIn),
+      documents: documents.get(name) ?? [],
     })
+  }
+  return out
+}
+
+/** The documents nobody has decided about, newest first, by project. */
+function waitingIn(held: DeskHeld): Map<string, DocumentIn[]> {
+  const out = new Map<string, DocumentIn[]>()
+  const waiting = waitingDocuments(held.documents, held.now)
+  for (const one of waiting.sort((a, b) => b.at.localeCompare(a.at))) {
+    const project = one.task.slice(0, Math.max(0, one.task.indexOf('/')))
+    const list = out.get(project) ?? []
+    list.push(held.documentIn(one))
+    out.set(project, list)
   }
   return out
 }
@@ -112,7 +132,7 @@ function clockIn(one: DeskHeld['clocks'][number]): ClockIn {
 }
 
 /** Who did something to a queue or a schedule, in words: never a device's id. */
-function bySaid(by: string): string {
+export function bySaid(by: string): string {
   if (by === 'you') return 'you'
   if (by === 'orchestrator') return 'Tade'
   if (by.startsWith('device ')) return 'you, from another device'

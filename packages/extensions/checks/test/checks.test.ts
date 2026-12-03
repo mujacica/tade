@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ExtensionHost } from '@tade/extensions-core'
 import { extensionConformance } from '@tade/extensions-core/conformance'
@@ -226,17 +226,18 @@ describe('running them', () => {
 
 describe('the related run', () => {
   /** A project with a commit hook and a `test:related` script that says what it was handed. */
-  function related() {
-    const where = project()
-    mkdirSync(join(where.root, '.githooks'), { recursive: true })
-    writeFileSync(join(where.root, '.githooks', 'pre-commit'), 'echo the hook ran\n')
-    writeFileSync(join(where.root, 'related.sh'), 'echo "related to: $*"\n')
-    writeFileSync(
-      join(where.root, 'package.json'),
-      JSON.stringify({ scripts: { 'test:related': 'sh related.sh' } }),
-    )
-    writeFileSync(join(where.root, 'pnpm-lock.yaml'), '')
-    return where
+  function related(script = 'echo "related to: $*"\n') {
+    const repo = mkrepo()
+    repo.commit('the gate', {
+      [CI_WORKFLOW]: WORKFLOW,
+      '.githooks/pre-commit': 'echo the hook ran\n',
+      'related.sh': script,
+      'package.json': JSON.stringify({ scripts: { 'test:related': 'sh related.sh' } }),
+      'pnpm-lock.yaml': '',
+    })
+    const home = tmp('tade-checks-home-')
+    writeFileSync(join(home, 'config.yaml'), `projects:\n  demo:\n    root: ${repo.root}\n`)
+    return { root: repo.root, home, repo }
   }
 
   it('runs the commit hook and the related tests, handed the paths, and never the full checks', async () => {
@@ -286,6 +287,89 @@ describe('the related run', () => {
     expect(log.text).not.toContain('theirs.ts')
     // And the checkout's own index is exactly as the other agent left it.
     expect(repo.git('diff', '--cached', '--name-only')).toBe('theirs.ts\n')
+  })
+
+  it('runs named paths on HEAD and those paths alone, whatever else is uncommitted', async () => {
+    // Picked by the paths and run in the checkout, its tests read every other
+    // agent's half-written file and went red over them.
+    const where = related('cat mine.ts kept.ts; ls; test ! -e theirs.ts && test ! -e gone.ts\n')
+    const { repo } = where
+    repo.commit('files', { 'kept.ts': 'kept as committed\n', 'gone.ts': 'x', 'run.sh': 'x' })
+    writeFileSync(join(repo.root, 'mine.ts'), 'mine, not committed\n')
+    rmSync(join(repo.root, 'gone.ts'))
+    writeFileSync(join(repo.root, 'kept.ts'), 'half an edit of somebody else’s')
+    writeFileSync(join(repo.root, 'theirs.ts'), 'half written')
+    repo.git('add', 'theirs.ts')
+    const before = repo.git('status', '--porcelain')
+    const host = await load(where)
+    const caller = { kind: 'agent' as const, task: 'demo/one', project: 'demo', cwd: repo.root }
+    const run = (paths: string[]) => host.call('checks_run', { related: true, paths }, { caller })
+
+    // A whole path into the checkout is that file, not one outside the tree.
+    const answer = await run([join(repo.root, 'mine.ts'), 'gone.ts', 'never-was.ts'])
+    expect(answer.text).toContain('✓ `related` passed')
+    expect(answer.text).toContain('with the paths you named')
+    const log = await host.call('checks_log', { check: 'related' }, { caller })
+    expect(log.text).toContain('mine, not committed')
+    expect(log.text).toContain('kept as committed')
+    expect(repo.git('status', '--porcelain')).toBe(before)
+
+    // What an earlier run was handed is not in the next one, and it can fail.
+    expect((await run(['kept.ts'])).text).toContain('✗ `related` failed')
+    const second = await host.call('checks_log', { check: 'related' }, { caller })
+    expect(second.text).not.toContain('mine, not committed')
+    expect(second.text).toContain('half an edit')
+
+    // And the run speaks for the commit of exactly those paths.
+    await run(['mine.ts', 'gone.ts'])
+    repo.git('add', 'mine.ts')
+    repo.git('commit', '--quiet', '--only', '-m', 'mine', '--', 'mine.ts', 'gone.ts')
+    const stood = await host.call('checks_list', {}, { caller })
+    expect(stood.text).toContain('related tests passed, full run pending')
+  })
+
+  it('refuses a path outside the project', async () => {
+    const where = related()
+    const host = await load(where)
+    for (const path of ['../elsewhere.ts', '/etc/hosts', 'src/../../elsewhere.ts']) {
+      await expect(
+        host.call(
+          'checks_run',
+          { related: true, paths: [path] },
+          { caller: { kind: 'orchestrator' } },
+        ),
+        path,
+      ).rejects.toThrow(/not a path from the repository root/)
+    }
+  })
+
+  it('runs a hook nobody committed too, which no clone has', async () => {
+    const repo = mkrepo()
+    repo.commit('a script', { 'a.ts': 'a' })
+    writeFileSync(join(repo.root, '.git', 'hooks', 'pre-commit'), 'echo the installed hook\n')
+    const home = tmp('tade-checks-home-')
+    writeFileSync(join(home, 'config.yaml'), `projects:\n  demo:\n    root: ${repo.root}\n`)
+    const host = await load({ root: repo.root, home })
+    const answer = await host.call(
+      'checks_run',
+      { related: true, paths: ['a.ts'] },
+      { caller: { kind: 'orchestrator' } },
+    )
+    expect(answer.text).toContain('✓ `pre-commit` passed')
+  })
+
+  it('says so where the paths could not be read, rather than passing without them', async () => {
+    const where = related()
+    const host = await load(where)
+    // A pathspec git refuses, so nothing was brought and nothing was run.
+    await expect(
+      host.call(
+        'checks_run',
+        { related: true, paths: [':(nonsense)a.ts'] },
+        { caller: { kind: 'orchestrator' } },
+      ),
+    ).rejects.toThrow(/paths could not be read out of the checkout/)
+    expect(existsSync(join(where.home, 'projects', 'demo', 'checks.jsonl'))).toBe(false)
   })
 
   it('leaves the rollup unknown and says so beside it, never green', async () => {

@@ -100,6 +100,24 @@ export interface CaptureOptions {
   styled?: boolean
 }
 
+/** What of a lane's lines to read: the newest, or a stretch further back. */
+export interface PieceOptions {
+  /** How many lines, at most. */
+  lines: number
+  /** The line it ends before, counted from the first one kept. Absent, it ends at the newest. */
+  before?: number
+  /** Keep colour and emphasis, as a capture does. */
+  styled?: boolean
+}
+
+/** A stretch of a lane's lines, and the screen it is a stretch of, read together. */
+export interface Piece {
+  /** The first line here, counted from the first one kept. */
+  from: number
+  rows: string[]
+  screen: LaneScreen
+}
+
 /**
  * Who moves what a lane shows, which is the program in it to decide and
  * nobody else's to guess.
@@ -205,6 +223,12 @@ export interface WorkspaceDriver {
    * program made it and no promise here can improve on it.
    */
   capture(lane: LaneId, opts: CaptureOptions): Promise<string>
+  /**
+   * A stretch of the same lines, with the numbers beside them as they were at
+   * that moment. Costs what it reads: a stretch far back never reads what is
+   * between it and the screen, and asking keeps nothing being read.
+   */
+  piece(lane: LaneId, opts: PieceOptions): Promise<Piece>
   /** How far back that snapshot can go, where typing appears in it, and whose the scrolling is. */
   screen(lane: LaneId): Promise<LaneScreen>
   /**

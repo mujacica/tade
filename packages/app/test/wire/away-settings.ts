@@ -53,6 +53,7 @@ export function settingsDoor(wire: Wiring, writeKey: AwayDeps['settings']['write
   const door = new Settings(wire, NOTHING_ELSE)
   return {
     rows: () => door.rows(),
+    reachable: () => door.reachable(),
     write: (path: string, value: string, by?: string) => door.write(path, value, by),
     writeKey,
   }

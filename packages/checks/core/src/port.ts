@@ -215,6 +215,16 @@ export interface CheckRun {
    * this was written down — absent is "not recorded", never "none failed".
    */
   failing?: Failing
+  /**
+   * The file everything it printed is kept in (`logs.ts`), by name. Absent on a
+   * forge's run, on one that never ran, and on every run recorded before this
+   * was kept; a name whose file is gone is a run whose tail is all there is.
+   */
+  log?: string
+  /** Why its whole log is not kept, or why older ones could not be cleared away. */
+  logTrouble?: string
+  /** What of the record of runs could not be read when it was written down (`writeRun`). Absent where all could. */
+  recordTrouble?: string
 }
 
 /** The files a run named as failing: at most `FAILING_KEPT`, and how many more it named. */

@@ -1,6 +1,9 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { randomBytes } from 'node:crypto'
+import { mkdir, open, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { scrub } from '@tade/telemetry'
+import { waitForRunLock } from './lock.ts'
+import { isLogName } from './logs.ts'
 import type { Check, CheckLog, CheckRun, Covered, CoveredPath, Failing } from './port.ts'
 import { settled } from './port.ts'
 import { FAILING_KEPT } from './tail.ts'
@@ -32,53 +35,302 @@ export function recordsPath(records: string): string {
   return join(records, 'checks.jsonl')
 }
 
-/** Every finished run this directory has a record of, oldest first. */
-export async function readRuns(records: string): Promise<CheckLog[]> {
+/** Where a run goes while the record itself cannot be read (`writeRun`). */
+export function besidePath(records: string): string {
+  return join(records, 'checks.beside.jsonl')
+}
+
+const BESIDE = /^checks\.beside(\.[a-z0-9]+-[a-z0-9]+)?\.jsonl$/
+
+/**
+ * Every file of runs kept beside the record: `besidePath`, and one each for a
+ * run that could not have the lock. Those are a run apiece and never written
+ * again, so whoever has the lock can take one away without taking a run
+ * somebody was adding to it.
+ */
+export async function besidePaths(records: string): Promise<string[]> {
+  const names = await readdir(records).catch((err: unknown) => {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return [] as string[]
+    throw err
+  })
+  return names
+    .filter((name) => BESIDE.test(name))
+    .sort()
+    .map((name) => join(records, name))
+}
+
+/** Where a run goes by itself: a name nothing else has, in the order they were written. */
+function alonePath(records: string): string {
+  const name = `${Date.now().toString(36)}-${randomBytes(4).toString('hex')}`
+  return join(records, `checks.beside.${name}.jsonl`)
+}
+
+/** Where the lock a save holds is: one of its own, never the one a run holds (`lock.ts`). */
+export function savingDir(records: string): string {
+  return join(records, 'checks.saving')
+}
+
+/** How long a save waits for another: one takes milliseconds, so past this something is stuck. */
+export const SAVE_WAIT_MS = 5_000
+
+/** And how often it looks while it waits. */
+const SAVE_LOOK_MS = 10
+
+/**
+ * One file of runs, read: its runs, or why it could not be read. No file is no
+ * runs. A line that will not parse is skipped, so one bad write does not lose
+ * every run before it; a file that holds something and not one run is unread.
+ */
+async function lookAt(path: string): Promise<{ runs: CheckLog[]; unread: string | null }> {
   let text: string
   try {
-    text = await readFile(recordsPath(records), 'utf8')
-  } catch {
-    // Never run, or a file we cannot read: the same answer either way.
-    return []
+    text = await readFile(path, 'utf8')
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { runs: [], unread: null }
+    return { runs: [], unread: err instanceof Error ? err.message : String(err) }
   }
-  const out: CheckLog[] = []
+  const runs = text.split('\n').flatMap((line) => asRun(safeParse(line)) ?? [])
+  return {
+    runs,
+    unread: runs.length === 0 && text.trim() !== '' ? 'no line of it is a run' : null,
+  }
+}
+
+/** Both files' runs, oldest first. One in both, left by a stop between two writes, is one run. */
+function together(record: readonly CheckLog[], beside: readonly CheckLog[]): CheckLog[] {
+  const had = new Set(record.map((run) => JSON.stringify(run)))
+  return [...record, ...beside.filter((run) => !had.has(JSON.stringify(run)))]
+}
+
+/** The runs kept beside the record: them, the files they were in, and which could not be read. */
+async function lookBeside(records: string) {
+  const own = besidePath(records)
+  const seen: { runs: CheckLog[]; read: string[]; unread: string | null; own: string | null } = {
+    runs: [],
+    read: [],
+    unread: null,
+    own: null,
+  }
+  let paths = [own]
+  try {
+    paths = await besidePaths(records)
+  } catch (err) {
+    seen.unread = whyOf(err)
+  }
+  for (const path of paths) {
+    const one = await lookAt(path)
+    seen.runs = together(seen.runs, one.runs)
+    // An empty one may be about to be written, so it is nobody's to take away.
+    if (one.runs.length > 0) seen.read.push(path)
+    seen.unread ??= one.unread
+    if (path === own) seen.own = one.unread
+  }
+  return seen
+}
+
+/** Every finished run this directory has a record of, oldest first. What cannot be read is passed over. */
+export async function readRuns(records: string): Promise<CheckLog[]> {
+  // Beside first: a run brought into the record between the two is then seen twice, never missed.
+  const beside = await lookBeside(records)
+  const record = await lookAt(recordsPath(records))
+  return together(record.runs, beside.runs)
+}
+
+/**
+ * The logs the kept runs name, for clearing away the rest. Where `readRuns`
+ * passes over what it cannot read, this throws: a log a run names may be in
+ * the part nobody could read, and what is cleared away is gone. No record at
+ * all is an answer, since no run names anything. A record always ends its last
+ * line, so one that does not is not whole.
+ */
+export async function logsNamed(records: string): Promise<string[]> {
+  // Beside first, as `readRuns` reads them.
+  const named: string[] = []
+  for (const path of [...(await besidePaths(records)), recordsPath(records)]) {
+    named.push(...(await namedIn(path)))
+  }
+  return named
+}
+
+async function namedIn(path: string): Promise<string[]> {
+  let text: string
+  try {
+    text = await readFile(path, 'utf8')
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return []
+    throw err
+  }
+  if (!text.endsWith('\n')) throw new Error('the record of runs is half written')
+  const named: string[] = []
   for (const line of text.split('\n')) {
     if (line.trim() === '') continue
-    // A line that will not parse is skipped rather than thrown over: one bad
-    // write must not lose every run before it.
     const run = asRun(safeParse(line))
-    if (run) out.push(run)
+    if (!run) throw new Error('a line of the record of runs could not be read')
+    if (run.log !== undefined) named.push(run.log)
   }
-  return out
+  return named
 }
 
 /**
  * Write down a finished run, with its tail scrubbed of anything
  * credential-shaped and of where you live. A run that has not finished is not
  * written at all.
+ *
+ * A record that could not be read is never replaced: it is left exactly as it
+ * is and the run goes into a file beside it, which readers read too. Read as no
+ * runs, it was rewritten as this one run and everything before it was lost.
+ * Once it can be read again, the runs beside it are brought into it. One that
+ * could not be replaced is left the same way. Answers what went wrong, in
+ * words, which the run's own line says too.
+ *
+ * It is read, written and renamed under a lock of its own: two saves at once
+ * each read the record and wrote it with their own run, and the later rename
+ * lost the earlier's (45 of 80 were kept). A save that cannot have the lock
+ * keeps its run in a file by itself.
  */
 export async function writeRun(
   records: string,
   run: CheckLog,
-  opts: { keep?: number; home?: string } = {},
-): Promise<void> {
-  if (!settled(run.state)) return
+  opts: { keep?: number; home?: string; move?: typeof rename; waitMs?: number } = {},
+): Promise<string | null> {
+  if (!settled(run.state)) return null
   const path = recordsPath(records)
+  const aside = besidePath(records)
   const keep = Math.max(1, opts.keep ?? DEFAULT_KEEP)
-  const line = JSON.stringify({
-    ...run,
-    tail: scrub(run.tail, opts.home ?? '').slice(-DEFAULT_TAIL),
-    // Scrubbed like the tail, and bounded here too whoever made the run.
-    failing: run.failing && {
-      files: run.failing.files.slice(0, FAILING_KEPT).map((file) => scrub(file, opts.home ?? '')),
-      more: run.failing.more + Math.max(0, run.failing.files.length - FAILING_KEPT),
-    },
-  })
-  const kept = [...(await readRuns(records))].slice(-(keep - 1)).map((one) => JSON.stringify(one))
-  await mkdir(dirname(path), { recursive: true })
+  const move = opts.move ?? rename
+  const worded = (said: string | null) => said && scrub(said, opts.home ?? '')
+  const lineOf = (trouble: string | null) =>
+    JSON.stringify({
+      ...run,
+      tail: scrub(run.tail, opts.home ?? '').slice(-DEFAULT_TAIL),
+      // Scrubbed like the tail, and bounded here too whoever made the run.
+      failing: run.failing && {
+        files: run.failing.files.slice(0, FAILING_KEPT).map((file) => scrub(file, opts.home ?? '')),
+        more: run.failing.more + Math.max(0, run.failing.files.length - FAILING_KEPT),
+      },
+      logTrouble: run.logTrouble && scrub(run.logTrouble, opts.home ?? ''),
+      recordTrouble: trouble ?? undefined,
+    })
   // Rewritten rather than appended so the rotation is the write: a file that
   // grew until somebody noticed is the other way this goes.
-  await writeFile(path, `${[...kept, line].join('\n')}\n`, { mode: 0o600 })
+  const rewritten = (before: readonly CheckLog[], trouble: string | null) => {
+    const kept = keep === 1 ? [] : before.slice(-(keep - 1)).map((one) => JSON.stringify(one))
+    return `${[...kept, lineOf(trouble)].join('\n')}\n`
+  }
+  const byItself = async (trouble: string | null) => {
+    const own = alonePath(records)
+    const text = `${lineOf(trouble)}\n`
+    // Its name is nobody else's, so where no rename works it can be written straight there.
+    const why =
+      (await failing(replaceWhole(own, text, move))) &&
+      (await failing(writeFile(own, text, { flag: 'wx', mode: 0o600 })))
+    return why === null
+      ? trouble
+      : worded(
+          `this run could not be written down (${why}); the record of earlier runs was left as it is`,
+        )
+  }
+  await mkdir(dirname(path), { recursive: true })
+  // The lock's wait never holds a process open by itself (`pause`), and one with
+  // nothing else to do ended in the middle of it with its run in nobody's hands.
+  const awake = setInterval(() => {}, SAVE_WAIT_MS)
+  const lock = await waitForRunLock(savingDir(records), 'saving a run', {
+    waitMs: opts.waitMs ?? SAVE_WAIT_MS,
+    everyMs: SAVE_LOOK_MS,
+  })
+    .catch((err: unknown) => ({ broken: whyOf(err) }))
+    .finally(() => clearInterval(awake))
+  if (!('release' in lock)) {
+    const why =
+      'broken' in lock
+        ? lock.broken
+        : `process ${lock.held.pid} was still saving to it, since ${lock.held.at}`
+    return byItself(
+      worded(
+        `the record of earlier runs could not be had to itself (${why}), so this run was kept beside it`,
+      ),
+    )
+  }
+  try {
+    const record = await lookAt(path)
+    const beside = await lookBeside(records)
+    let trouble = worded(unreadSaid(record.unread, beside.unread))
+    if (record.unread === null) {
+      const before = together(record.runs, beside.runs)
+      const why = await failing(replaceWhole(path, rewritten(before, trouble), move))
+      if (why === null) {
+        const left = await failing(takeAway(beside.read))
+        return left === null
+          ? trouble
+          : worded(`the runs kept beside the record could not be cleared away (${left})`)
+      }
+      trouble = worded(
+        `the record of earlier runs could not be replaced (${why}), so it was left as it is and this run was kept beside it`,
+      )
+    }
+    if (beside.own === null) {
+      const why = await failing(replaceWhole(aside, rewritten(beside.runs, trouble), move))
+      if (why === null) {
+        const left = await failing(takeAway(beside.read.filter((one) => one !== aside)))
+        return left === null
+          ? trouble
+          : worded(
+              `${trouble}; nor could the runs brought together there be cleared away (${left})`,
+            )
+      }
+    }
+    return await byItself(trouble)
+  } finally {
+    // The run is written down by now, and one not let go of is said by the next
+    // save that cannot have it: thrown here, the runs after this one were lost.
+    await failing(lock.release())
+  }
+}
+
+async function takeAway(paths: readonly string[]): Promise<void> {
+  for (const path of paths) await rm(path, { force: true })
+}
+
+let writes = 0
+
+/**
+ * A file replaced whole: written aside, put on the disk, then renamed over it.
+ * Written in place, a write that stopped partway left a cut record and every
+ * run before it was lost. What was not renamed is taken away again.
+ */
+async function replaceWhole(path: string, text: string, move: typeof rename): Promise<void> {
+  const aside = `${path}.${process.pid}-${writes++}.writing`
+  try {
+    const file = await open(aside, 'w', 0o600)
+    try {
+      await file.writeFile(text)
+      await file.sync()
+    } finally {
+      await file.close()
+    }
+    await move(aside, path)
+  } catch (err) {
+    await rm(aside, { force: true }).catch((left: unknown) => {
+      throw new Error(
+        `${whyOf(err)}; nor could what was written of it be taken away (${whyOf(left)})`,
+      )
+    })
+    throw err
+  }
+}
+
+const whyOf = (err: unknown): string => (err instanceof Error ? err.message : String(err))
+
+/** Why it failed, or null where it did not. */
+const failing = (going: Promise<unknown>): Promise<string | null> => going.then(() => null, whyOf)
+
+function unreadSaid(record: string | null, beside: string | null): string | null {
+  if (record !== null) {
+    return `the record of earlier runs could not be read (${record}), so it was left as it is and this run was kept beside it`
+  }
+  return beside === null
+    ? null
+    : `the runs kept beside the record could not be read (${beside}), so they were left as they are`
 }
 
 /**
@@ -214,6 +466,9 @@ function asRun(value: unknown): CheckLog | null {
     // coverage — which says the run is about its own commit and no other.
     covered: asCovered(raw.covered),
     ...withFailing(asFailing(raw.failing)),
+    ...(typeof raw.log === 'string' && isLogName(raw.log) ? { log: raw.log } : {}),
+    ...(typeof raw.logTrouble === 'string' ? { logTrouble: raw.logTrouble } : {}),
+    ...(typeof raw.recordTrouble === 'string' ? { recordTrouble: raw.recordTrouble } : {}),
   }
 }
 

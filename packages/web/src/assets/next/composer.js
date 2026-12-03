@@ -1,5 +1,5 @@
-// The box that says something to Tade: its words, its pictures and files, Send,
-// and Stop while Tade is answering.
+// The box that says something to Tade: its words, typed or spoken (`mic.js`), its
+// pictures and files, Send, and Stop while Tade is answering.
 //
 // **What was typed stays until it is sent.** The draft is this page's and not a
 // screen's, so going to an agent and back keeps it, and nothing the machine
@@ -11,6 +11,7 @@ import { isLogin, signInSheet } from '../sign-in.js'
 import { draftStore, reasonFor } from '../talk.js'
 import { isPicture, readFile, refusedFor } from './attach.js'
 import { button } from './make.js'
+import { micOf } from './mic.js'
 import { lostSaid } from './outbox.js'
 
 /** How long a message may be (`ASK_BOUND`). Longer is said, and never cut. */
@@ -78,15 +79,24 @@ export function composerOf(ctx, on) {
   // Said here too: a phone may close a page without asking anything first.
   const loose = el('p', { class: 'quiet talk-loose', text: NOT_KEPT, attrs: { role: 'status' } })
   loose.hidden = true
-  into(row, attach, input, stop, send)
-  into(field, chips, row)
-  into(node, field, came, why, loose, picker)
-
   const say = (words, bad = false) => {
     came.hidden = words === ''
     classOn(came, 'is-bad', bad)
     textIn(came, words)
   }
+  // What was said is put after what is typed, to be read before it is sent.
+  const mic = micOf(ctx, {
+    say,
+    put(words) {
+      const had = input.value.trimEnd()
+      put(had === '' ? words : `${had} ${words}`)
+      input.focus()
+    },
+  })
+  into(row, attach, input, mic.node, stop, send)
+  into(field, chips, row)
+  into(node, field, came, why, loose, picker)
+
   const fit = () => {
     const tall = input.value !== ''
     input.style.height = ''

@@ -1,0 +1,535 @@
+// The terminals: the ones there are, and one of them open. A real shell on this
+// machine, drawn and typed into, with the keys a phone's keyboard does not have.
+//
+// What may be typed is decided by the machine at every act (`shells.ts`). What
+// is here only says why not before somebody tries.
+
+import { actsOf } from '../acts.js'
+import { keyOf } from '../controls.js'
+import { classOn, el, into, keyed, textIn } from '../dom.js'
+import { button, sureButton } from './make.js'
+import { HOME, pathOf, shellPlace } from './place.js'
+import { gridOf } from './shell-grid.js'
+import {
+  bytesFor,
+  followOf,
+  heldBytes,
+  heldLines,
+  KEYS,
+  linesPathOf,
+  MORE_KEYS,
+  pressed,
+  refusalSaid,
+  shellAt,
+  shellOfAt,
+  shellsIn,
+  sizeIn,
+  typingOf,
+} from './shells.js'
+import { hostsOf } from './work.js'
+
+/** How often the list of them is asked for while it is looked at. */
+const LIST_MS = 5_000
+/** How long a size has to stand before the terminal is told. */
+const SETTLE_MS = 250
+
+export const NO_ACTS = {
+  clear: 'This page was paired over a plain connection, so it can read but not type.',
+  off: 'Acting from this page is off on this machine, so a terminal can be read but not typed into.',
+}
+const ENDED = 'This terminal is closed.'
+
+export function shellScreen(ctx, shell) {
+  const { node, title, sub, acts, scroll, col } = shell
+  const tabs = el('nav', { class: 'tree-nav term-tabs', attrs: { 'aria-label': 'Terminals' } })
+  const came = el('p', { class: 'came head-came', attrs: { role: 'status' } })
+  came.hidden = true
+  shell.head.after(tabs, came)
+  const groups = el('div', { class: 'parts' })
+  const none = el('p', { class: 'empty' })
+  into(col, none, groups)
+
+  const panel = el('div', { class: 'term' })
+  panel.hidden = true
+  into(node, panel)
+
+  let place = null
+  let list = null
+  let listAt = 0
+  let on = false
+  /** The one that is open, as the machine names it, and what is held of it. */
+  let one = null
+  /** The place it was opened for: the address, but for which of them is open. */
+  let oneIn = ''
+  let follow = null
+  let over = ''
+  let ctrl = false
+  let backing = false
+  let sized = ''
+  let sizing = null
+  const held = heldLines()
+
+  const say = (words, bad = false) => {
+    came.hidden = words === ''
+    textIn(came, words)
+    classOn(came, 'is-bad', bad)
+  }
+
+  const typing = typingOf({
+    ask: ctx.ask,
+    keyOf,
+    one: () => ({ id: one.id, since: one.since }),
+    sentence: ctx.sentence,
+    said: (words) => say(words, words !== ''),
+  })
+
+  // ── the terminal itself ───────────────────────────────────────────────────
+
+  const grid = gridOf({
+    follows: (is) => {
+      newest.hidden = is
+    },
+    back: () => void back(),
+  })
+  const newest = button('Newest', { kind: 'term-newest', icon: 'chevron', does: () => grid.end() })
+  newest.hidden = true
+  const lost = el('p', { class: 'term-lost', attrs: { role: 'status' } })
+  lost.hidden = true
+  const field = el('textarea', {
+    class: 'term-type',
+    attrs: {
+      'aria-label': 'Type in the terminal. Ctrl and ] leaves it.',
+      autocapitalize: 'off',
+      autocomplete: 'off',
+      autocorrect: 'off',
+      spellcheck: 'false',
+      enterkeyhint: 'send',
+      placeholder: 'Tap here to type',
+      rows: '1',
+    },
+  })
+  const keys = el('div', { class: 'term-keys', attrs: { role: 'toolbar', 'aria-label': 'Keys' } })
+  const screen = el('div', { class: 'term-screen' })
+  into(screen, lost, grid.node, newest)
+  const why = el('p', { class: 'quiet term-why' })
+  why.hidden = true
+  const hint = el('p', {
+    class: 'quiet term-hint',
+    text: 'Click the terminal to type. Ctrl and ] leaves it.',
+  })
+  into(panel, screen, why, hint, field, keys)
+
+  const send = (data, pasted = false) => {
+    if (one === null || over !== '' || whyNot() !== '') return
+    grid.end()
+    typing.type(data, pasted)
+  }
+  const hold = (is) => {
+    ctrl = is
+    holdKey?.setAttribute('aria-pressed', is ? 'true' : 'false')
+  }
+  let holdKey = null
+  const keyOfRow = (key) => {
+    const made = button(key.label, {
+      kind: 'term-key',
+      label: key.name,
+      does: () => {
+        if (key.holds) {
+          hold(!ctrl)
+          return
+        }
+        hold(false)
+        if (key.paste) void paste()
+        else send(bytesFor(key))
+      },
+    })
+    // The field keeps the focus, so a phone's keyboard stays up.
+    made.addEventListener('pointerdown', (event) => event.preventDefault())
+    if (key.holds) {
+      holdKey = made
+      made.setAttribute('aria-pressed', 'false')
+    }
+    return made
+  }
+  const rest = el('div', { class: 'term-more' })
+  rest.hidden = true
+  const fold = button('more', { kind: 'term-key', label: 'More keys' })
+  fold.setAttribute('aria-expanded', 'false')
+  fold.addEventListener('pointerdown', (event) => event.preventDefault())
+  fold.addEventListener('click', () => {
+    rest.hidden = !rest.hidden
+    fold.setAttribute('aria-expanded', rest.hidden ? 'false' : 'true')
+  })
+  into(keys, ...KEYS.map(keyOfRow), fold, rest)
+  into(rest, ...MORE_KEYS.map(keyOfRow))
+  if (typeof navigator.clipboard?.readText === 'function') {
+    into(rest, keyOfRow({ label: 'paste', name: 'Paste', paste: true }))
+  }
+
+  async function paste() {
+    try {
+      send((await navigator.clipboard.readText()).replace(/\r?\n/g, '\r'), true)
+    } catch (err) {
+      const no = err?.name === 'NotAllowedError'
+      say(
+        no
+          ? 'The browser did not allow pasting. Hold your finger on the field and paste there.'
+          : 'The browser did not hand over what was copied.',
+        true,
+      )
+    }
+  }
+
+  const letters = (data) => {
+    if (ctrl && [...data].length === 1) {
+      hold(false)
+      send(heldBytes(data))
+    } else send(data.replace(/\r?\n/g, '\r'))
+  }
+  field.addEventListener('beforeinput', (event) => {
+    if (event.isComposing) return
+    const kinds = {
+      deleteContentBackward: 'Backspace',
+      deleteContentForward: 'Delete',
+      insertLineBreak: 'Enter',
+      insertParagraph: 'Enter',
+    }
+    const key = kinds[event.inputType]
+    if (key !== undefined) {
+      event.preventDefault()
+      send(bytesFor({ key }))
+      return
+    }
+    const data = event.data ?? ''
+    if (data === '' || !event.cancelable) return
+    event.preventDefault()
+    letters(data)
+  })
+  // What got past it lands in the field, which is emptied: a word put together on the way.
+  const landed = () => {
+    const words = field.value
+    field.value = ''
+    if (words !== '') letters(words)
+  }
+  field.addEventListener('input', (event) => {
+    if (!event.isComposing) landed()
+  })
+  field.addEventListener('compositionend', landed)
+  field.addEventListener('paste', (event) => {
+    event.preventDefault()
+    const words = event.clipboardData?.getData('text/plain') ?? ''
+    send(words.replace(/\r?\n/g, '\r'), true)
+  })
+  field.addEventListener('keydown', (event) => {
+    if (event.isComposing) return
+    const key = pressed(event)
+    // Every key here is the terminal's and none is the page's, but the way out.
+    event.stopPropagation()
+    if (key === null) return
+    event.preventDefault()
+    hold(false)
+    if (key.leave) grid.node.focus()
+    else send(key.bytes)
+  })
+  field.addEventListener('focus', () => {
+    classOn(panel, 'is-typing', true)
+    fit()
+  })
+  field.addEventListener('blur', () => classOn(panel, 'is-typing', false))
+  const focus = () => field.focus({ preventScroll: true })
+  grid.node.addEventListener('click', (event) => {
+    // A link is followed and a selection is kept; anything else is somebody about to type.
+    if (event.target.closest?.('a') !== null) return
+    if (String(getSelection() ?? '') === '') focus()
+  })
+  grid.node.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter') return
+    event.preventDefault()
+    focus()
+  })
+
+  /** The terminal told the size of the box, where this page may tell it anything. */
+  function fit() {
+    clearTimeout(sizing)
+    sizing = setTimeout(async () => {
+      const frame = held.frame()
+      if (!on || one === null || over !== '' || frame === null || whyNot() !== '') return
+      const box = grid.node
+      // Cells are measured and never guessed: a face may still be on its way.
+      const size = sizeIn(box.clientWidth - 16, box.clientHeight - 12, grid.measure())
+      if (box.clientHeight === 0) return
+      grid.draw(held, { anew: false, touched: new Set() })
+      const want = `${shellAt(one)}:${size.cols}x${size.rows}`
+      if (size.cols === frame.cols && size.rows === frame.rows) return
+      if (want === sized && frame.cols === size.cols) return
+      sized = want
+      await typing.send({ do: 'resize', id: one.id, since: one.since, ...size })
+    }, SETTLE_MS)
+  }
+  if (typeof ResizeObserver === 'function') new ResizeObserver(fit).observe(grid.node)
+
+  async function back() {
+    if (backing || one === null || !held.more()) return
+    backing = true
+    const mine = one
+    const answer = await ctx.ask('GET', linesPathOf(one, held.first()))
+    if (mine === one && answer.status === 200 && answer.body.why === null) {
+      const n = held.back(answer.body)
+      // What is there is not what came before this any more: read again from where it is.
+      if (n === null) start(one)
+      else grid.back(held, n)
+    }
+    backing = false
+  }
+
+  function start(next) {
+    stop()
+    one = next
+    over = ''
+    say('')
+    held.forget()
+    grid.clear()
+    grid.label(`What ${next.name ?? 'the terminal'} shows`)
+    follow = followOf({
+      one: next,
+      took: (frame) => {
+        const had = held.frame() !== null
+        const changed = held.took(frame)
+        // Only what is read at its end is let go of.
+        if (grid.follows()) held.trim()
+        if (!had) grid.measure()
+        grid.draw(held, changed)
+        if (!had) fit()
+        lost.hidden = true
+      },
+      over: (reason, words) => {
+        over = reason === 'unread' ? '' : words || ENDED
+        textIn(lost, words)
+        lost.hidden = false
+        if (reason === 'gone') listAt = 0
+        ctx.paint()
+      },
+      lost: (is) => {
+        if (over !== '') return
+        if (is) textIn(lost, 'Not connected. What is here may be old.')
+        lost.hidden = !is
+      },
+      ended: () => ctx.freshen(),
+    })
+  }
+
+  function stop() {
+    follow?.close()
+    follow = null
+    one = null
+    sized = ''
+    typing.clear()
+    hold(false)
+    clearTimeout(sizing)
+    newest.hidden = true
+    lost.hidden = true
+  }
+
+  // ── which there are ───────────────────────────────────────────────────────
+
+  async function look() {
+    listAt = ctx.now()
+    const answer = await ctx.ask('GET', '/api/shells')
+    if (answer.status === 200) list = answer.body
+    else if (list === null) list = { shells: [], why: ctx.sentence(answer), acts: false }
+    ctx.paint()
+  }
+
+  function whyNot() {
+    if (!actsOf(ctx.session()).steer) return NO_ACTS.clear
+    return list !== null && list.acts !== true ? NO_ACTS.off : ''
+  }
+
+  async function open(project, task) {
+    say('Opening…')
+    const box = panel.hidden ? scroll : grid.node
+    const cell = panel.hidden ? { width: 8, height: 18 } : grid.measure()
+    const size = sizeIn(box.clientWidth - 16, box.clientHeight - 12, cell)
+    const answer = await typing.send({ do: 'open', project, task, ...size })
+    if (answer.status !== 200) {
+      say(refusalSaid(answer, ctx.sentence), true)
+      return
+    }
+    say('')
+    await look()
+    ctx.go(
+      shellPlace(project, task, answer.body.rev),
+      place?.project === project ? 'replace' : 'push',
+    )
+    focus()
+  }
+
+  async function close() {
+    const mine = one
+    if (mine === null) return
+    const answer = await typing.send({ do: 'close', id: mine.id, since: mine.since })
+    if (answer.status !== 200) {
+      say(refusalSaid(answer, ctx.sentence), true)
+      return
+    }
+    await look()
+    if (one !== mine) return
+    stop()
+    ctx.go(shellPlace(place.project, place.of), 'replace')
+  }
+
+  const another = button('Open another', { does: () => void open(place.project, place.of) })
+  const shut = sureButton('Close', () => void close(), { sure: 'Close? What runs in it stops' })
+  into(acts, another, shut)
+
+  const named = (task) => ctx.rows().find((row) => row.id === task && row.machine === '')?.name
+
+  function listIn(view) {
+    title.textContent !== 'Terminals' && textIn(title, 'Terminals')
+    const shells = list?.shells ?? []
+    textIn(sub, shells.length === 0 ? '' : shells.length === 1 ? '1 open' : `${shells.length} open`)
+    const mine = hostsOf(view.store, HOME).filter((host) => host.machine === '')
+    none.hidden = list !== null && list.why === null && mine.length > 0
+    textIn(none, list === null ? 'Asking the machine…' : noneSaid(list.why))
+    keyed(
+      groups,
+      list !== null && list.why === null ? mine : [],
+      (host) => host.key,
+      () => {
+        const part = el('section', { class: 'sec term-group' })
+        const head = el('header', { class: 'term-head' })
+        const press = button('Open a terminal')
+        press.addEventListener('click', () => void open(part.tadeProject, ''))
+        into(head, el('h3'), press)
+        return into(part, head, el('ul', { class: 'plain-rows' }))
+      },
+      (part, host) => {
+        part.tadeProject = host.project
+        const [head, rows] = part.children
+        textIn(head.firstChild, host.project)
+        head.lastChild.hidden = whyNot() !== ''
+        head.lastChild.setAttribute('aria-label', `Open a terminal in ${host.project}`)
+        keyed(
+          rows,
+          shells.filter((one) => one.project === host.project),
+          shellAt,
+          () =>
+            into(
+              el('li', { class: 'plain-row' }),
+              el('a', { class: 'plain-name' }),
+              el('span', { class: 'plain-said' }),
+            ),
+          (row, shown) => {
+            textIn(row.firstChild, shown.name)
+            row.firstChild.setAttribute(
+              'href',
+              pathOf(shellPlace(shown.project, shown.task, shellAt(shown))),
+            )
+            row.lastChild.hidden = shown.task === ''
+            textIn(
+              row.lastChild,
+              shown.task === '' ? '' : `Beside ${named(shown.task) ?? shown.task}`,
+            )
+          },
+        )
+        rows.hidden = rows.childElementCount === 0
+      },
+    )
+  }
+
+  function openIn() {
+    const own = shellsIn(list?.shells ?? [], place.project, place.of)
+    const asked = shellOfAt(place.at)
+    // The one that is shown stays, ended or not, until another is chosen: the next
+    // one's screen in its place would be typed into by somebody typing to this one.
+    const here = pathOf(shellPlace(place.project, place.of))
+    const stays = one !== null && oneIn === here && (asked === null || shellAt(one) === place.at)
+    const want = stays
+      ? one
+      : asked === null
+        ? (own[0] ?? null)
+        : (own.find((each) => shellAt(each) === place.at) ?? (list === null ? null : asked))
+    textIn(title, place.of === '' ? place.project : (named(place.of) ?? place.of))
+    textIn(sub, place.of === '' ? 'Terminals' : `Terminals, ${place.project}`)
+    tabs.hidden = own.every((each) => want !== null && shellAt(each) === shellAt(want))
+    keyed(
+      tabs,
+      own,
+      shellAt,
+      () => el('a', { class: 'tree-tab' }),
+      (tab, each) => {
+        textIn(tab, each.name)
+        tab.setAttribute('href', pathOf(shellPlace(place.project, place.of, shellAt(each))))
+        const is = want !== null && shellAt(each) === shellAt(want)
+        classOn(tab, 'on', is)
+        if (is) tab.setAttribute('aria-current', 'page')
+        else tab.removeAttribute('aria-current')
+      },
+    )
+    if (want === null) {
+      if (one !== null) stop()
+    } else if (one === null || shellAt(one) !== shellAt(want)) {
+      start(want)
+      oneIn = here
+    }
+    const no = whyNot()
+    panel.hidden = want === null
+    scroll.hidden = want !== null
+    none.hidden = want !== null
+    textIn(
+      none,
+      list === null ? 'Asking the machine…' : noneSaid(list.why) || 'No terminal is open here.',
+    )
+    keyed(groups, [], () => '')
+    another.hidden = no !== '' || list === null
+    textIn(
+      another.querySelector('.btn-words'),
+      own.length === 0 ? 'Open a terminal' : 'Open another',
+    )
+    shut.hidden = no !== '' || want === null || over !== ''
+    why.hidden = no === '' || list === null
+    textIn(why, no)
+    const quiet = no !== '' || over !== ''
+    // Once it ended its notice has a row of its own, over nothing it showed.
+    classOn(panel, 'is-over', over !== '')
+    field.hidden = quiet
+    hint.hidden = quiet
+    keys.hidden = quiet
+  }
+
+  return {
+    node,
+    title,
+    type: () => {
+      if (!panel.hidden) focus()
+    },
+    update(view) {
+      on = true
+      const was = place
+      place = view.place
+      if (was === null || was.project !== place.project || was.of !== place.of) say('')
+      // Asked again where the screen is opened, and now and then while it is looked at.
+      if (ctx.now() - listAt > LIST_MS) void look()
+      tabs.hidden = true
+      if (place.project === null) {
+        if (one !== null) stop()
+        panel.hidden = true
+        scroll.hidden = false
+        another.hidden = true
+        shut.hidden = true
+        listIn(view)
+      } else openIn()
+    },
+    /** Not the screen any more: nothing is followed, and the next look asks again. */
+    close() {
+      if (!on) return
+      on = false
+      listAt = 0
+      stop()
+      panel.hidden = true
+    },
+  }
+}
+
+const noneSaid = (why) =>
+  why === null ? '' : why === 'off' ? 'This Tade does not show its terminals here.' : why

@@ -479,7 +479,12 @@ export class WorkerSupervisor {
     const adapter = this.adapterOf(run)
     // A refusal is scoped to the run it was given in, so this drops that too.
     this.forget(run)
-    await adapter.stop(run)
+    const unsent = adapter.takeUnsent?.(run) ?? []
+    try {
+      await adapter.stop(run)
+    } finally {
+      await this.noteUnsent(run, state.task, unsent, 'the agent was stopped first')
+    }
     await this.log.append({ type: 'run_exited', task: state.task, run, detail: { stopped: true } })
   }
 
@@ -515,19 +520,41 @@ export class WorkerSupervisor {
     const adapter = this.adapterOf(run)
     this.forget(run)
     if (task) this.vitalsByTask.delete(task)
+    const unsent = adapter.takeUnsent?.(run) ?? []
     // The harness holds the run too, and would refuse to supervise it again.
     // Its process is already gone, so stopping it only lets go.
     await adapter.stop(run).catch(() => {})
+    await this.noteUnsent(run, task, unsent, 'the agent ended first')
     await this.log.append({ type: 'run_exited', task, run, detail: { code } })
   }
 
   /** Close the window: let go of every agent, ending none of them. */
   async detach(): Promise<void> {
     for (const run of this.runs.values()) run.stop()
+    const unsent = [...this.runs].map(
+      ([run, { adapter, task }]) =>
+        [run as RunId, task, adapter.takeUnsent?.(run as RunId) ?? []] as const,
+    )
     this.runs.clear()
     this.turns.clear()
     this.pendingApprovals.clear()
     for (const adapter of Object.values(this.adapters)) await adapter.detach()
+    for (const [run, task, words] of unsent) {
+      await this.noteUnsent(run, task, words, 'Tade was closed first, and the agent works on')
+    }
+  }
+
+  /** Words a run was let go of before it was given them, written down with what they were. */
+  private async noteUnsent(
+    run: RunId,
+    task: TaskId | null,
+    unsent: readonly { words: string; typed: boolean }[],
+    why: string,
+  ): Promise<void> {
+    for (const { words, typed } of unsent) {
+      const detail = { stands: typed ? 'unsure' : 'lost', why, said: words }
+      await this.log.append({ type: 'message_unsent', task, run, detail })
+    }
   }
 
   async shutdown(): Promise<void> {
@@ -626,6 +653,12 @@ export class WorkerSupervisor {
         const made = await producedDetail(this.home, task)
         const detail = { by: 'agent', summary: signal.summary, ...made }
         await this.log.append({ type: 'task_done', task, run, detail })
+        return
+      }
+      case 'unsent': {
+        const { stands, why, words } = signal
+        const detail = { stands, why, said: words }
+        await this.log.append({ type: 'message_unsent', task, run, detail })
         return
       }
       case 'idle':

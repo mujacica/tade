@@ -98,6 +98,22 @@ const acting: WebActing = {
   add: (call) => did('add', call),
   queues: (call) => did('queues', call),
   clock: (call) => did('clock', call),
+  decide: (call) => did('decide', call),
+  check: (call) => did('check', call),
+  overrule: (call) => did('overrule', call),
+  merge: (call) => did('merge', call),
+  set: (call) => did('set', call),
+  note: (call) => did('note', call),
+  tool: (call) => did('tool', call),
+  update: (call) => did('update', call),
+  chat: (call) => did('chat', call),
+  open: (call) => did('open', call),
+  template: (call) => did('template', call),
+  agent: (call) => did('agent', call),
+  pick: (call) => did('pick', call),
+  timer: (call) => did('timer', call),
+  retell: (call) => did('retell', call),
+  branch: (call) => did('branch', call),
 }
 
 /** A machine in each state one can have, beside those of the world, and a name as long as one may be. */
@@ -473,7 +489,7 @@ async function queuePressed(page: Page, origin: string): Promise<void> {
   await page.waitForSelector('.ck .btn')
   await page.click('.ck .btn')
   await said('pause a schedule', () => last()?.verb === 'clock' && last()?.change === 'pause')
-  await page.click('.project-screen .acts .btn')
+  await page.click('.project-screen .acts .btn:has-text("Only this project")')
   await page.waitForTimeout(300)
   note(
     'only this project',
@@ -506,7 +522,9 @@ async function timed(made: Engine, origin: string, state: object): Promise<void>
   note(
     'weight',
     'phone',
-    Number(bytes) < 320 * 1024,
+    // A project's own work (its changes, checks, reviews and files) is 26 KB of it, the plain
+    // screens about 11, and the terminals with hold to talk about 15.
+    Number(bytes) < 384 * 1024,
     `${Math.round(Number(bytes) / 1024)} KB of files`,
   )
   await context.close()

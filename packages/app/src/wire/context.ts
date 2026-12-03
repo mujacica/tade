@@ -252,6 +252,12 @@ export interface AppOptions {
   speaker?: Speaker
   /** Push-to-talk becomes speech when both of these are given. */
   transcriber?: Transcriber
+  /**
+   * The machine's own transcriber for something said on a paired device, whose
+   * microphone is its own: there whether or not this machine has one, and asked
+   * whether it can hear each time. `transcriber` where it is not given.
+   */
+  hears?: Transcriber
   recorder?: Recorder
   /**
    * Where anything the grammar does not recognise goes. Without it, free text

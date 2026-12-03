@@ -1,0 +1,444 @@
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import type { Outcome, WebActing } from '../src/acting.ts'
+import { copyFrame } from '../src/copies.ts'
+import { Streams } from '../src/peers.ts'
+import { PROTOCOL_VERSION } from '../src/protocol.ts'
+import type { Reach } from '../src/reach.ts'
+import { projector } from '../src/reading.ts'
+import { webServer } from '../src/server.ts'
+import { sseFrame } from '../src/stream.ts'
+import { OFF } from '../src/surface.ts'
+import { Tickets } from '../src/tickets.ts'
+import { VERBS } from '../src/verbs.ts'
+import { exitFor, said, sayReport, worstOf } from '../test/browser-plan.ts'
+import {
+  CHECKS,
+  LOG,
+  PROJECT,
+  REVIEWS,
+  TASK,
+  treeAsked,
+  treesInput,
+  treesWorld,
+} from '../test/desk-trees-world.ts'
+import { deskCopies } from '../test/desk-world.ts'
+import { NOW } from '../test/fixtures.ts'
+import {
+  contextOf,
+  type Engine,
+  engine,
+  findings,
+  measured,
+  note,
+  type Page,
+  paired,
+  SCRATCH,
+  SIZES,
+  type Size,
+  shots,
+  spoken,
+  uncut,
+} from './desk-harness.ts'
+
+// A project's work on the Desk, in a real browser, at every size it is for: its
+// changes, commits, checks and their logs, reviews and files, and the presses
+// that run, overrule and merge. It looks, and it uses them. Run as
+// `browser-desk.ts` is, by hand and never in CI.
+
+let trees = treesWorld()
+let refuse: string | null = null
+const asked: Record<string, unknown>[] = []
+const did = (verb: string, call: { was: string }): Promise<Outcome> => {
+  asked.push({ verb, ...call })
+  return Promise.resolve(
+    refuse === null
+      ? { did: true, rev: call.was, said: `${verb}: done.` }
+      : { did: false, rev: call.was, said: refuse },
+  )
+}
+const acting = Object.fromEntries([
+  ['unlocked', () => true],
+  ...VERBS.map(({ name }) => [name, (call: { was: string }) => did(name, call)]),
+]) as unknown as WebActing
+
+const held = new Map<string, ReturnType<typeof projector>>()
+
+async function serve(home: string) {
+  const tickets = new Tickets()
+  const server = webServer({
+    home,
+    surface: { ...OFF, enabled: true, port: 0, acting: true, talking: true, installing: false },
+    acting,
+    streams: new Streams(),
+    trees: { read: (kind, wanted) => trees.read(kind, wanted) },
+    // The other machine's own answer, as it comes over the link.
+    workThere: { read: async (_machine, path) => treeAsked(trees, path) },
+    readingFor: (reach: Reach) => {
+      const made = held.get(reach.device) ?? projector(treesInput(true, { reach }), NOW)
+      held.set(reach.device, made)
+      return Object.assign(Object.create(made) as typeof made, {
+        copies: () =>
+          deskCopies().map(({ machine, snapshot }) =>
+            sseFrame(copyFrame({ v: PROTOCOL_VERSION, machine, kind: 'whole', snapshot })),
+          ),
+      })
+    },
+    tickets,
+    tell: () => {},
+    confirm: async () => ({ let: true }),
+  })
+  const bound = await server.listen()
+  const at = bound.find((one) => one.startsWith('127.0.0.1')) ?? ''
+  return { server, origin: `http://${at}`, tickets }
+}
+
+function world(): void {
+  trees = treesWorld()
+  asked.length = 0
+  refuse = null
+}
+
+/** Every check that is asked here passed. */
+function green(): void {
+  trees.state = 'pass'
+  trees.checks = [CHECKS[1]!]
+}
+
+/** Only the looks with this in their name: `--look=findings`. */
+const LOOK = process.argv.find((one) => one.startsWith('--look='))?.slice('--look='.length) ?? ''
+
+const MINE = `j=${PROJECT}&w=${TASK}`
+const OWN = `j=${PROJECT}`
+const LOG_AT = 'tests+abc123-0011aabb.log'
+
+const LOOKS: { name: string; path: string; before?(): void; does?(page: Page): Promise<void> }[] = [
+  { name: 'tree-changes', path: `?v=changes&${MINE}` },
+  {
+    name: 'tree-changes-down',
+    path: `?v=changes&${MINE}`,
+    does: async (page) => {
+      for (const one of ['pnpm-lock', 'docs/', 'public/']) await press(page, '.file-fold', one)
+      await down(page)
+    },
+  },
+  { name: 'tree-green', path: `?v=changes&${MINE}`, before: green },
+  {
+    name: 'tree-red-there',
+    path: `?v=changes&${MINE}`,
+    before: () => {
+      green()
+      trees.reviews[0] = { ...REVIEWS[0]!, checks: 'failed' }
+    },
+  },
+  {
+    name: 'tree-not-run',
+    path: `?v=changes&${MINE}`,
+    before: () => {
+      trees.state = 'unknown'
+      trees.checks = [CHECKS[2]!]
+    },
+  },
+  {
+    name: 'tree-red-sure',
+    path: `?v=changes&${MINE}`,
+    does: (page) => press(page, '.band.merge button', 'Merge'),
+  },
+  {
+    name: 'tree-sure',
+    path: `?v=changes&${MINE}`,
+    before: green,
+    does: (page) => press(page, '.band.merge button', 'Merge'),
+  },
+  {
+    name: 'tree-refused',
+    path: `?v=changes&${MINE}`,
+    before: () => {
+      green()
+      refuse = 'GitHub refused: the branch is protected, and 1 more approval is needed'
+    },
+    does: async (page) => {
+      await press(page, '.band.merge button', 'Merge')
+      await press(page, '.band.merge button', 'Merge')
+      await page.waitForTimeout(300)
+    },
+  },
+  {
+    name: 'tree-shared',
+    path: `?v=changes&${MINE}`,
+    before: () => {
+      trees.shared = true
+    },
+  },
+  {
+    name: 'tree-findings-part',
+    path: `?v=changes&${MINE}`,
+    before: () => {
+      trees.findings = [trees.findings[1]!]
+      trees.judged = {
+        all: 1,
+        part: '3 files were too long to read whole',
+        trouble: 'the judge did not answer in time',
+      }
+    },
+    does: (page) =>
+      page
+        .evaluate(`document.querySelector('.tree-changes .findings').scrollIntoView()`)
+        .then(() => {}),
+  },
+  {
+    name: 'tree-findings',
+    path: `?v=checks&${OWN}`,
+    does: (page) =>
+      page
+        .evaluate(`document.querySelector('.checks-all .findings').scrollIntoView()`)
+        .then(() => {}),
+  },
+  { name: 'tree-own', path: `?v=changes&${OWN}` },
+  { name: 'tree-there', path: `?v=changes&${MINE}&wm=cellar` },
+  { name: 'tree-commits', path: `?v=commits&${MINE}` },
+  { name: 'tree-commit', path: `?v=commits&${MINE}&at=${'1'.padStart(40, 'c')}` },
+  { name: 'tree-checks', path: `?v=checks&${MINE}` },
+  {
+    name: 'tree-overrule',
+    path: `?v=checks&${OWN}`,
+    does: async (page) => {
+      await press(page, 'button', 'Overrule the red')
+      await page.fill('.overrule textarea', 'The link farm is down everywhere, and ours is not.')
+      await page.evaluate(`document.querySelector('.overrule').scrollIntoView({ block: 'end' })`)
+    },
+  },
+  {
+    name: 'tree-running',
+    path: `?v=checks&${OWN}`,
+    before: () => {
+      trees.over = {
+        running: { since: '', by: 'you', done: 1, total: 3 },
+        overruled: {
+          by: 'you',
+          reason: 'The link farm is down everywhere',
+          at: '',
+          scope: 'this project',
+          until: new Date(NOW + 3_600_000).toISOString(),
+        },
+      }
+    },
+  },
+  { name: 'tree-log', path: `?v=checks&${MINE}&at=${LOG_AT}` },
+  { name: 'tree-log-end', path: `?v=checks&${MINE}&at=types` },
+  { name: 'tree-reviews', path: `?v=reviews&${OWN}` },
+  { name: 'tree-review', path: `?v=reviews&${OWN}&at=412` },
+  {
+    name: 'tree-review-down',
+    path: `?v=reviews&${OWN}&at=412`,
+    does: (page) =>
+      page
+        .evaluate(`document.querySelector('.thread')?.scrollIntoView({ block: 'start' })`)
+        .then(() => {}),
+  },
+  { name: 'tree-review-red', path: `?v=reviews&${OWN}&at=415` },
+  { name: 'tree-files', path: `?v=files&${OWN}` },
+  { name: 'tree-file', path: `?v=files&${OWN}&at=src/links/check.ts` },
+  {
+    name: 'tree-slow',
+    path: `?v=changes&${OWN}`,
+    before: () => {
+      trees.why = { changes: 'slow', checks: 'unread' }
+    },
+  },
+  { name: 'tree-project', path: `?v=project&j=${PROJECT}` },
+  { name: 'tree-agent', path: `?t=${TASK}` },
+  { name: 'tree-for-you', path: '' },
+]
+
+async function down(page: Page): Promise<void> {
+  await page.evaluate(
+    `{ const one = document.querySelector('.tree-screen .scroll'); one.scrollTop = 700 }`,
+  )
+  await page.waitForTimeout(200)
+}
+
+async function press(page: Page, selector: string, words: string): Promise<void> {
+  await page.evaluate(
+    `[...document.querySelectorAll(${JSON.stringify(selector)})].find((one) => one.checkVisibility() && one.textContent.trim().startsWith(${JSON.stringify(words)}))?.click()`,
+  )
+  await page.waitForTimeout(250)
+}
+
+async function opened(made: Engine, size: Size, dark: boolean, state: object) {
+  const context = await contextOf(made, size, dark, state)
+  const page = await context.newPage()
+  const noise: string[] = []
+  page.on('pageerror', (one) => noise.push(one.message ?? ''))
+  page.on('console', (one) => {
+    if (one.type?.() === 'error') noise.push(one.text?.() ?? '')
+  })
+  return { context, page, noise }
+}
+
+async function go(page: Page, origin: string, path: string): Promise<void> {
+  await page.goto(`${origin}/next${path}`)
+  await page.waitForSelector('.row, .screen .mh', {
+    state: 'attached',
+    timeout: 8_000,
+  })
+  await page.waitForTimeout(700)
+}
+
+async function looked(
+  made: Engine,
+  origin: string,
+  state: object,
+  size: Size,
+  dark: boolean,
+): Promise<void> {
+  const { context, page, noise } = await opened(made, size, dark, state)
+  for (const look of LOOKS.filter((one) => one.name.includes(LOOK))) {
+    const where = `${look.name} @ ${size.name} ${dark ? 'dark' : 'light'}`
+    try {
+      world()
+      look.before?.()
+      await go(page, origin, look.path)
+      await look.does?.(page)
+      if (shots !== null) {
+        await mkdir(shots, { recursive: true })
+        await page.screenshot({
+          path: join(shots, `${look.name}-${size.name}-${dark ? 'dark' : 'light'}.png`),
+        })
+      }
+      await uncut(page, where)
+      await spoken(page, where)
+      await measured(page, size, where)
+    } catch (problem) {
+      note('drawn', where, false, said(problem))
+    }
+  }
+  // What was refused is a 409, which the browser says itself.
+  const loud = noise.filter((one) => !/status of 4/.test(one))
+  note(
+    'quiet',
+    `${size.name} ${dark ? 'dark' : 'light'}`,
+    loud.length === 0,
+    loud.slice(0, 3).join('; ') || 'nothing thrown or logged',
+  )
+  await context.close()
+}
+
+const has = async (page: Page, selector: string, words: string) =>
+  (await page.evaluate(
+    `[...document.querySelectorAll(${JSON.stringify(selector)})].some((one) => one.checkVisibility() && one.textContent.includes(${JSON.stringify(words)}))`,
+  )) === true
+
+/** Read, run, overruled and merged, by keyboard and by press. */
+async function used(made: Engine, origin: string, state: object): Promise<void> {
+  world()
+  const { context, page, noise } = await opened(made, SIZES[6], false, state)
+  const ready = async () => page.waitForTimeout(600)
+  await go(page, origin, `?t=${TASK}`)
+  await press(page, '.to-changes', 'Changes')
+  await ready()
+  note('opened', 'used', page.url().includes('v=changes'), page.url())
+  note('diff', 'used', await has(page, '.dl.is-add', 'AbortSignal'), 'its first diff is drawn')
+  await press(page, '.file-fold', 'pnpm-lock.yaml')
+  await ready()
+  for (let n = 0; n < 12; n += 1) await press(page, '.file-body button', 'Show more of it')
+  const rows = Number(await page.evaluate(`document.querySelectorAll('.dl.is-add').length`))
+  note('whole', 'used', rows === 3_009, `${rows} lines added are drawn`)
+  await page.keyboard.press('m')
+  await page.keyboard.press('m')
+  note('red', 'used', asked.length === 0, `${asked.length} sent by its key with a check red`)
+  green()
+  await go(page, origin, `?v=changes&${MINE}`)
+  await page.keyboard.press('m')
+  await page.waitForTimeout(200)
+  note('asks twice', 'used', asked.length === 0, `${asked.length} sent after one press`)
+  await page.keyboard.press('m')
+  await page.waitForTimeout(400)
+  const merged = asked.at(-1) ?? {}
+  note('merged', 'used', merged.verb === 'merge' && merged.review === 412, JSON.stringify(merged))
+  world()
+  await go(page, origin, `?v=checks&${MINE}`)
+  await press(page, '.run-checks button', 'Run the checks')
+  await page.waitForTimeout(400)
+  note('ran', 'used', asked.at(-1)?.verb === 'check', JSON.stringify(asked.at(-1)))
+  await press(page, '.check a', 'Read its log')
+  await ready()
+  const end = (await page.evaluate(
+    `{ const one = document.querySelector('.tree-screen .scroll'); one.scrollHeight - one.scrollTop - one.clientHeight }`,
+  )) as number
+  note('log', 'used', end < 60, `a log opens ${end}px from its end`)
+  for (let n = 0; n < 8; n += 1) await press(page, '.text button', 'Show what came before')
+  const log = await page.evaluate(`document.querySelector('.text-body').textContent`)
+  note('whole log', 'used', log === LOG, `${String(log).length} of ${LOG.length} characters`)
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(400)
+  note('back', 'used', page.url().endsWith(`v=checks&j=${PROJECT}&w=${TASK}`), page.url())
+  await press(page, 'button', 'Overrule the red')
+  await page.keyboard.type('It is down everywhere')
+  await press(page, '.overrule button', 'Overrule it')
+  await press(page, '.overrule button', 'Overrule it')
+  await page.waitForTimeout(400)
+  const over = asked.at(-1) ?? {}
+  note(
+    'overruled',
+    'used',
+    over.verb === 'overrule' &&
+      over.reason === 'It is down everywhere' &&
+      over.scope === 'next push',
+    JSON.stringify(over),
+  )
+  // Found by name.
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('/')
+  await page.keyboard.type(`files of ${PROJECT}`)
+  await page.keyboard.press('Enter')
+  await ready()
+  note('found', 'used', page.url().includes(`v=files&j=${PROJECT}`), page.url())
+  await press(page, '.entry a', 'src/')
+  await ready()
+  await press(page, '.entry a', 'index.ts')
+  await ready()
+  note('file', 'used', await has(page, '.text-body', 'links/check.ts'), 'a file is drawn')
+  await page.goBack()
+  await page.waitForTimeout(400)
+  note('back', 'used', page.url().endsWith('at=src/'), page.url())
+  // The review that waits for the person is a row, and opens on its screen.
+  await go(page, origin, '')
+  await ready()
+  await press(page, 'a.row', '#415')
+  await page.evaluate(
+    `[...document.querySelectorAll('a.row')].find((one) => one.textContent.includes('#415'))?.click()`,
+  )
+  await ready()
+  note(
+    'review',
+    'used',
+    page.url().includes('v=reviews') && page.url().includes('at=415'),
+    page.url(),
+  )
+  note('quiet', 'used', noise.length === 0, noise.join('; ') || 'nothing thrown')
+  await context.close()
+}
+
+async function run(): Promise<void> {
+  const made = await engine()
+  if (made === null) return
+  await mkdir(SCRATCH, { recursive: true })
+  const home = await mkdtemp(join(SCRATCH, 'tade-away-trees-'))
+  const { server, origin, tickets } = await serve(home)
+  try {
+    const state = await paired(made, origin, tickets)
+    const only = process.argv.includes('--quick') ? [SIZES[0], SIZES[6]] : SIZES
+    for (const size of only)
+      for (const dark of [true, false]) await looked(made, origin, state, size, dark)
+    await used(made, origin, state)
+  } finally {
+    await made.close()
+    await server.close()
+    await rm(home, { recursive: true, force: true })
+  }
+}
+
+await run().catch((problem) => note('trees', '—', false, said(problem)))
+console.log(sayReport(findings))
+process.exitCode = exitFor(worstOf(findings))

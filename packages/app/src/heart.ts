@@ -123,7 +123,7 @@ export type ProjectsFace = Pick<ProjectsDeps, 'rememberWindow'>
 /** The conversation's screen: where it is scrolled, what is said aloud, the line it was typed on. */
 export type OrchestratorFace = Omit<OrchestratorDeps, 'useConfig' | 'nobodyHere'>
 /** The pairing link's `Copy`, which is a clipboard; a restart's two halves; the window shared with a phone. */
-export type AwayFace = Pick<AwayDeps, 'copy' | 'reloadStops' | 'reloadAll' | 'window'>
+export type AwayFace = Pick<AwayDeps, 'copy' | 'reloadStops' | 'reloadAll' | 'window' | 'plain'>
 
 /**
  * What the links to other machines borrow of a face: its screens for a flow
@@ -734,6 +734,7 @@ export class Heart {
       earlier: () => this.earlier.more(),
       theirs: () => this.earlier.said(),
       ...face.away,
+      plain: { ...face.away.plain, runNow: (id) => this.schedules.runNow(id, true) },
       decided: (allow) => this.agents.decide(allow),
       news: (words) => this.told.note(words),
       // The conversation, through the one subject that holds it: `Talking` is

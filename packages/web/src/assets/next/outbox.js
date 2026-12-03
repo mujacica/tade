@@ -16,7 +16,7 @@
 // are handed in (`test/desk-outbox.test.ts`).
 
 /** Answers that mean *not now*: the same message goes again by itself. */
-const AGAIN = new Set(['stale', 'slow_down', 'busy', 'closing', 'starting'])
+const AGAIN = new Set(['stale', 'slow_down', 'busy', 'closing', 'starting', 'unread'])
 
 /** Answers that mean the machine cannot say whether it has it. */
 const UNSURE = new Set(['unsure', 'broke'])

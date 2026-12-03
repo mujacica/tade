@@ -10,6 +10,7 @@ import {
   boundTo,
   CLOCK,
   CLOSE,
+  DECIDE,
   DONE,
   KEY,
   MODEL,
@@ -55,6 +56,9 @@ const PROJECT = {
   rev: 4,
 }
 
+/** What a verb about this machine carries: a word saying so, and neither of them. */
+const MACHINE = { machine: 'here', was: 'r1', key: 'abcdefgh12345678', rev: 4 }
+
 /** A park body: `EVERY` plus the one field park declares. */
 const BODY = { ...EVERY, parked: true }
 
@@ -84,6 +88,41 @@ const BODIES: Readonly<Record<string, Record<string, unknown>>> = {
   add: { ...PROJECT, words: 'write the migration notes' },
   queues: { ...PROJECT, change: 'pause' },
   clock: { ...PROJECT, clock: 'tade-nightly', change: 'pause' },
+  decide: {
+    ...PROJECT,
+    task: 'tade/plan',
+    name: 'plan.md',
+    decision: 'approve',
+    said: 'the second one',
+  },
+  check: { ...PROJECT, task: '' },
+  overrule: {
+    ...PROJECT,
+    task: 'tade/plan',
+    scope: 'next push',
+    hours: 0,
+    reason: 'the network test is down everywhere',
+  },
+  merge: { ...PROJECT, review: 412, confirm: true },
+  set: { ...MACHINE, setting: 'workers.harness', value: 'the value typed' },
+  note: { ...MACHINE, change: 'add', note: '', words: 'the note typed', scope: '' },
+  tool: { ...MACHINE, kind: 'server', name: 'linear', on: false },
+  update: { ...MACHINE, what: 'check' },
+  chat: { ...MACHINE, change: 'open', chat: 'claude-code' },
+  open: { ...MACHINE, path: '~/code/tade', name: 'the name typed', create: false },
+  template: {
+    ...MACHINE,
+    name: 'fix',
+    change: 'field',
+    step: -1,
+    field: 'title',
+    value: 'the title typed',
+  },
+  agent: { ...PROJECT, words: 'the agent’s words' },
+  pick: { ...PROJECT, task: 'tade/one' },
+  timer: { ...PROJECT, clock: 'nightly', change: 'run', name: '' },
+  retell: { ...PROJECT, task: 'tade/one', change: 'told', words: 'do it' },
+  branch: { ...PROJECT, change: 'switch', branch: 'main' },
 }
 
 /** That verb's own valid body, with whatever a test wants changed. */
@@ -99,7 +138,17 @@ const TYPED = [
   'the migration runs',
   'the migration agent',
   'write the migration notes',
+  'the second one',
+  'the network test is down everywhere',
+  'the value typed',
+  'the note typed',
+  'the name typed',
+  'the title typed',
+  'the agent’s words',
 ]
+
+/** The fields among those below that a person decided one verb takes. */
+const DELIBERATE = ['set setting', 'open path']
 
 function asked(over: Record<string, unknown> = {}) {
   const got = PARK.read({ ...BODY, ...over })
@@ -125,8 +174,8 @@ describe('the verb table', () => {
     // honest rather than the comment above it.
     for (const verb of VERBS) {
       expect(verb.read(bodyFor(verb)).ok, `${verb.name} body`).toBe(true)
-      // The target is a task, or the project for a verb about a whole one.
-      for (const name of ['was', verb.on === 'task' ? 'task' : 'project', 'key', 'rev']) {
+      // The target is a task, the project for a verb about a whole one, or this machine.
+      for (const name of ['was', verb.on, 'key', 'rev']) {
         const body = bodyFor(verb, { [name]: undefined })
         expect(verb.read(body).ok, `${verb.name} with no ${name}`).toBe(false)
       }
@@ -168,6 +217,27 @@ describe('the verb table', () => {
         ['add', 'agents'],
         ['queues', 'steer'],
         ['clock', 'steer'],
+        // What is decided of a document: words to an agent that runs already, or
+        // work somebody planned to wait for exactly this.
+        ['decide', 'steer'],
+        // Finishing: the machine put to work, a push let past a rule, and work
+        // joined with everybody's.
+        ['check', 'agents'],
+        ['overrule', 'projects'],
+        ['merge', 'projects'],
+        // About this machine, and two more about a project.
+        ['set', 'projects'],
+        ['note', 'steer'],
+        ['tool', 'projects'],
+        ['update', 'projects'],
+        ['chat', 'agents'],
+        ['open', 'projects'],
+        ['template', 'projects'],
+        ['agent', 'agents'],
+        ['pick', 'agents'],
+        ['timer', 'agents'],
+        ['retell', 'agents'],
+        ['branch', 'agents'],
       ]),
     )
     // And none of them is `read`, which would skip what an act is asked.
@@ -215,6 +285,9 @@ describe('the verb table', () => {
         // machine itself offered**, asked again at the act (`agent-doors.ts`) —
         // and no other verb takes it at all.
         if (verb.name === name) continue
+        // And two a person asked for: one setting, through the one path settings
+        // are written by, and a folder of theirs, which the window checks.
+        if (DELIBERATE.includes(`${verb.name} ${name}`)) continue
         expect(verb.read(bodyFor(verb, { [name]: 'anything' })).ok, `${verb.name} ${name}`).toBe(
           false,
         )
@@ -423,6 +496,24 @@ describe('the lifecycle verbs', () => {
       'add',
       'queues',
       'clock',
+      'decide',
+      'check',
+      'overrule',
+      'merge',
+      'agent',
+      'pick',
+      'timer',
+      'retell',
+      'branch',
+    ])
+    expect(VERBS.filter((verb) => verb.on === 'machine').map((verb) => verb.name)).toEqual([
+      'set',
+      'note',
+      'tool',
+      'update',
+      'chat',
+      'open',
+      'template',
     ])
     const got = CLOSE.read({ ...PROJECT, confirm: true })
     if (!got.ok) throw new Error('that body did not parse')
@@ -503,6 +594,31 @@ describe('the Desk\u2019s verbs', () => {
     expect(CLOCK.read({ ...PROJECT, clock: 'x'.repeat(201), change: 'pause' }).ok).toBe(false)
   })
 
+  it('decides about a document of that project, by a word and never a path', () => {
+    const body = bodyFor(DECIDE)
+    for (const decision of ['answer', 'approve', 'nothing']) {
+      expect(DECIDE.read({ ...body, decision }).ok, decision).toBe(true)
+    }
+    for (const decision of ['merge', 'Approve', '', null]) {
+      expect(DECIDE.read({ ...body, decision }).ok, String(decision)).toBe(false)
+    }
+    // An answer is words; the other two may be a button alone.
+    for (const said of ['', '  ', undefined]) {
+      expect(DECIDE.read({ ...body, decision: 'answer', said }).ok).toBe(false)
+      expect(DECIDE.read({ ...body, decision: 'nothing', said }).ok).toBe(true)
+    }
+    expect(DECIDE.read({ ...body, said: 'x'.repeat(BOUNDS.said + 1) }).ok).toBe(false)
+    expect(DECIDE.read({ ...body, task: 'shop/plan' }).ok).toBe(false)
+    expect(DECIDE.read({ ...body, name: '' }).ok).toBe(false)
+    // Another document, another decision and other words are each another act.
+    const bound = (over: object) => {
+      const got = DECIDE.read({ ...body, ...over })
+      return got.ok ? boundTo('00112233445566aa', got.asked) : null
+    }
+    const all = [{}, { name: 'b.md' }, { decision: 'nothing' }, { said: 'the first' }].map(bound)
+    expect(new Set(all).size).toBe(4)
+  })
+
   it('reaches its own method, with the press\u2019s key where the machine writes it down', async () => {
     const calls: { verb: string; call: unknown }[] = []
     const record = (verb: string) => (call: unknown) => {
@@ -514,8 +630,9 @@ describe('the Desk\u2019s verbs', () => {
       add: record('add'),
       queues: record('queues'),
       clock: record('clock'),
+      decide: record('decide'),
     })
-    for (const verb of [PLACE, ADD, QUEUES, CLOCK]) {
+    for (const verb of [PLACE, ADD, QUEUES, CLOCK, DECIDE]) {
       const got = verb.read(bodyFor(verb))
       if (!got.ok) throw new Error(`${verb.name} did not parse`)
       await got.asked.run(acting, { how: 'remote', device: '00112233445566aa' })
@@ -538,6 +655,17 @@ describe('the Desk\u2019s verbs', () => {
       {
         verb: 'clock',
         call: { project: 'tade', was: 'o1.c0', clock: 'tade-nightly', change: 'pause' },
+      },
+      {
+        verb: 'decide',
+        call: {
+          project: 'tade',
+          was: 'o1.c0',
+          task: 'tade/plan',
+          name: 'plan.md',
+          decision: 'approve',
+          said: 'the second one',
+        },
       },
     ])
   })
@@ -624,6 +752,22 @@ describe('the route table', () => {
       '/api/act/add',
       '/api/act/queues',
       '/api/act/clock',
+      '/api/act/decide',
+      '/api/act/check',
+      '/api/act/overrule',
+      '/api/act/merge',
+      '/api/act/set',
+      '/api/act/note',
+      '/api/act/tool',
+      '/api/act/update',
+      '/api/act/chat',
+      '/api/act/open',
+      '/api/act/template',
+      '/api/act/agent',
+      '/api/act/pick',
+      '/api/act/timer',
+      '/api/act/retell',
+      '/api/act/branch',
     ])
     for (const route of ACTS) {
       expect(route.method).toBe('POST')

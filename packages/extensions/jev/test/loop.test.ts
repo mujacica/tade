@@ -432,5 +432,16 @@ describe('what the record hands the window', () => {
       said: 'covered by test/refund.test.ts',
     })
     expect(findings[0]?.verdict).toEqual({ was: 'false positive', at: expect.any(String) })
+    expect(findings[0]?.asked).toBe(titleOf(findings[0]?.question ?? ''))
+  })
+
+  it('is every reading too, so a change nobody read is told from one that raised nothing', async () => {
+    const { loaded } = await flagged()
+    const { readings, problems, asked: judges } = await loaded.readings()
+    expect({ problems, judges }).toEqual({ problems: [], judges: 1 })
+    expect(readings).toMatchObject([{ project: 'shop', tasks: ['shop/add-refunds'], part: null }])
+    expect(readings[0]?.at).toBeGreaterThan(0)
+    expect(readings[0]?.files).toBeGreaterThan(0)
+    expect(readings[0]?.head).toMatch(/^[0-9a-f]{40}$/)
   })
 })

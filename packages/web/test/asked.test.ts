@@ -9,6 +9,7 @@ import {
   type StopCall,
   type WebAsking,
 } from '../src/asking.ts'
+import { DevicesUnread } from '../src/devices.ts'
 import { Receipts } from '../src/receipts.ts'
 import type { Surface } from '../src/surface.ts'
 import { homeFor } from './harness.ts'
@@ -250,6 +251,13 @@ describe('a message that is refused', () => {
     expect(answered.refusal?.error).toBe('out_of_scope')
     expect(answered.refusal?.status).toBe(403)
     // A no, so there is nothing for anybody to look into.
+    expect(answered.warning).toBeNull()
+  })
+
+  it('answers a device list that stopped being readable on the way as that', async () => {
+    const made = window_({ ask: () => Promise.reject(new DevicesUnread(new Error('disk'))) })
+    const answered = await carryAsk('ask', BODY, await context(made.asking, {}, 'ask-unread'))
+    expect(answered.refusal).toMatchObject({ error: 'unread', status: 503, after: 5 })
     expect(answered.warning).toBeNull()
   })
 

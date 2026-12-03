@@ -49,7 +49,7 @@ function setup() {
   } as unknown as Wiring
   const world = { projects: [{ name: 'app', root: '/r', tasks: [] }] } as unknown as Workspace
   return {
-    facts: () => desksHeld(wire, live, world).get('app'),
+    facts: () => desksHeld(wire, live, world, () => []).get('app'),
     reads: () => reads,
     later: (ms: number) => {
       now += ms

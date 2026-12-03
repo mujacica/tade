@@ -1,4 +1,4 @@
-import { appendDevice, type Device, readDevices, revokeAll, type Tickets } from '@tade/web'
+import { appendDevice, type Device, revokeAll, type Tickets } from '@tade/web'
 
 // The three ways a paired device stops being one, and the one thing all three
 // have in common: a stream it holds is closed and nothing of it is kept.
@@ -36,8 +36,12 @@ export interface Sessions {
   now: () => number
   /** Every device with a stream open right now. */
   listening: () => readonly string[]
-  /** The list as it has just been read, for the window to keep. */
-  keep: (devices: readonly Device[]) => void
+  /** The list as the file has it now, kept (`readList`), or null where it could not be read. */
+  read: () => Promise<readonly Device[] | null>
+  /** Whether the last read of it could not be done, so who is paired is not known. */
+  unread: () => boolean
+  /** End every stream with nothing said: its page opens it again (`Streams.endQuietly`). */
+  endStreams: () => void
   /**
    * Close this device's streams, drop everything held for it, and write it
    * down.
@@ -75,9 +79,18 @@ export async function revokeOne(deps: Sessions, id: string): Promise<void> {
  * what it says.
  */
 export async function revokeEvery(deps: Sessions, tickets: Tickets): Promise<void> {
-  const gone = await revokeAll(deps.home, new Date(deps.now()))
-  for (const id of gone) deps.letGo(id, 'everything disconnected')
+  // Before the list, which may not be readable: a code must not outlive the press.
   tickets.clear()
+  let gone: string[]
+  try {
+    gone = await revokeAll(deps.home, new Date(deps.now()))
+  } catch (err) {
+    // Nobody could be written down as disconnected, which the panel says; no
+    // page is left open on it either.
+    deps.endStreams()
+    throw err
+  }
+  for (const id of gone) deps.letGo(id, 'everything disconnected')
   deps.news(gone.length === 0 ? 'no device was paired' : `${gone.length} device(s) disconnected`)
   await deps.reread()
 }
@@ -118,16 +131,19 @@ export function lostSessions(
  * Read the device list, keep it, and let go of every stream it no longer
  * answers for.
  *
- * **A list that could not be read at all leaves every stream alone**: an
- * unreadable file is not a file saying nobody is paired, and closing every
- * page because a disk hiccuped is the failure this direction avoids. The next
- * beat asks again.
+ * **A list that could not be read ends every stream and tells no page it was
+ * signed out**: it is not a file saying nobody is paired, and a page told so
+ * deletes what was typed in it. Ended, because who may still read one is not
+ * known; quietly, so a page opens its own again and is refused until the list
+ * can be read. Asked again every beat until it can, streams or none.
  */
 export async function letGoOfRevoked(deps: Sessions): Promise<void> {
   const listening = deps.listening()
-  if (listening.length === 0) return
-  const read = await readDevices(deps.home).catch(() => null)
-  if (read === null) return
-  deps.keep(read.devices)
-  for (const lost of lostSessions(listening, read.devices)) deps.letGo(lost.device, lost.why)
+  if (listening.length === 0 && !deps.unread()) return
+  const devices = await deps.read()
+  if (devices === null) {
+    deps.endStreams()
+    return
+  }
+  for (const lost of lostSessions(listening, devices)) deps.letGo(lost.device, lost.why)
 }

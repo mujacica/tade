@@ -93,8 +93,10 @@ async function press(
   }
   if (asked.press === 'revoke') {
     const known = facts.devices.some((one) => one.id === asked.device && one.revoked === null)
-    const pending = (await readDevices(deps.home)).pending.some((one) => one.id === asked.device)
-    if (!known && !pending) return { code: null, cannot: 'no such device is paired there' }
+    // One known here is signed out even while the list cannot be read.
+    const named = async () =>
+      (await readDevices(deps.home)).pending.some((one) => one.id === asked.device)
+    if (!known && !(await named())) return { code: null, cannot: 'no such device is paired there' }
     await revokeOne(deps.sessions(), asked.device)
     return { code: null, cannot: null }
   }

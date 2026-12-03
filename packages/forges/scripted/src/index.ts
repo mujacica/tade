@@ -343,12 +343,15 @@ export function makeScriptedForge(options: ScriptedForgeOptions = {}): ScriptedF
       if (what.draft) one.state = 'draft'
       wrote.push({ kind: 'marked', ref, what: { ...what } })
     },
-    async merge(ref, how) {
+    async merge(ref, how, head) {
       writable()
       if (how === 'queue' && !capabilities.mergeQueue) {
         throw new ForgeError('unsupported', 'this forge has no merge queue')
       }
       const one = found(ref)
+      if (head !== undefined && one.head.sha !== head) {
+        throw new ForgeError('refused', 'its head moved: what would be merged is not what was read')
+      }
       one.state = 'merged'
       wrote.push({ kind: 'merged', ref, how })
     },

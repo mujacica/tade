@@ -178,7 +178,10 @@ export function project(over: Partial<ProjectIn> = {}): ProjectIn {
     title: 'Sentry',
     open: true,
     changes: 1,
-    can: ['close', 'add', 'queues', 'clock'].map((verb) => ({ verb, how: 'now' as const })),
+    can: ['close', 'add', 'queues', 'clock', 'decide'].map((verb) => ({
+      verb,
+      how: 'now' as const,
+    })),
     cannot: [{ verb: 'open', why: 'it is open' }],
     watching: [],
     desk: desk(),

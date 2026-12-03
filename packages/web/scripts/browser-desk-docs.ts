@@ -1,0 +1,432 @@
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import type { Outcome, WebActing } from '../src/acting.ts'
+import { copyFrame } from '../src/copies.ts'
+import { type DocumentsKind, documentsWanted } from '../src/documents.ts'
+import { Streams } from '../src/peers.ts'
+import { PROTOCOL_VERSION } from '../src/protocol.ts'
+import type { Reach } from '../src/reach.ts'
+import { projector } from '../src/reading.ts'
+import { webServer } from '../src/server.ts'
+import { sseFrame } from '../src/stream.ts'
+import { OFF } from '../src/surface.ts'
+import { Tickets } from '../src/tickets.ts'
+import { VERBS } from '../src/verbs.ts'
+import { exitFor, said, sayReport, worstOf } from '../test/browser-plan.ts'
+import { aDocument, docsInput, documentsWorld, UNDECIDED, WORDS } from '../test/desk-docs-world.ts'
+import { DeskRecord, deskWork, deskWorkOf } from '../test/desk-work-world.ts'
+import { deskCopies } from '../test/desk-world.ts'
+import { NOW } from '../test/fixtures.ts'
+import {
+  contextOf,
+  type Engine,
+  engine,
+  findings,
+  measured,
+  note,
+  type Page,
+  paired,
+  SCRATCH,
+  SIZES,
+  type Size,
+  shots,
+  spoken,
+  uncut,
+} from './desk-harness.ts'
+
+// Documents and questions on the Desk, in a real browser, at every size they
+// are for: the list, a document read whole, what is decided of it, the queue
+// row that waits for it, and an agent's question as presses. It looks, and it
+// uses them. Run as `browser-desk.ts` is, by hand and never in CI.
+
+const PLAN = 'doc:atlas-docs/search-plan:plan.md'
+const ASKS = 'fieldnotes-ios/camera-crash'
+
+let documents = documentsWorld(6_000)
+let record = deskWork({ question: true })
+let refuse: string | null = null
+const asked: Record<string, unknown>[] = []
+const did = (verb: string, call: { was: string }): Promise<Outcome> => {
+  asked.push({ verb, ...call })
+  return Promise.resolve(
+    refuse === null
+      ? { did: true, rev: call.was, said: verb === 'decide' ? 'approved' : `${verb}: done` }
+      : { did: false, rev: call.was, said: refuse },
+  )
+}
+const acting = Object.fromEntries([
+  ['unlocked', () => true],
+  ...VERBS.map(({ name }) => [name, (call: { was: string }) => did(name, call)]),
+]) as unknown as WebActing
+
+const held = new Map<string, ReturnType<typeof projector>>()
+
+async function serve(home: string) {
+  const tickets = new Tickets()
+  const work = deskWorkOf(() => record)
+  const server = webServer({
+    home,
+    surface: { ...OFF, enabled: true, port: 0, acting: true, talking: true, installing: false },
+    acting,
+    streams: new Streams(),
+    work,
+    documents: {
+      list: (wanted) => documents.list(wanted),
+      piece: (wanted) => documents.piece(wanted),
+      picture: (wanted) => documents.picture(wanted),
+    },
+    workThere: {
+      // The other machine's own answer, as it comes over the link.
+      read: async (_machine, path) => {
+        const url = new URL(path, 'http://there')
+        const kind = (
+          { '/api/documents': 'list', '/api/document/read': 'piece' } as Record<
+            string,
+            DocumentsKind
+          >
+        )[url.pathname]
+        if (kind === undefined) return 'down'
+        const wanted = documentsWanted(kind, url.searchParams)
+        const body =
+          kind === 'list'
+            ? await documents.list(wanted as { from: number })
+            : await documents.piece(wanted as Parameters<typeof documents.piece>[0])
+        return { status: 200, body }
+      },
+    },
+    readingFor: (reach: Reach) => {
+      const made = held.get(reach.device) ?? projector(docsInput({ reach }), NOW)
+      held.set(reach.device, made)
+      return Object.assign(Object.create(made) as typeof made, {
+        copies: () =>
+          deskCopies().map(({ machine, snapshot }) =>
+            sseFrame(copyFrame({ v: PROTOCOL_VERSION, machine, kind: 'whole', snapshot })),
+          ),
+      })
+    },
+    tickets,
+    tell: () => {},
+    confirm: async () => ({ let: true }),
+  })
+  const bound = await server.listen()
+  const at = bound.find((one) => one.startsWith('127.0.0.1')) ?? ''
+  return { server, origin: `http://${at}`, tickets }
+}
+
+function world(): void {
+  documents = documentsWorld(6_000)
+  record = deskWork({ question: true })
+  asked.length = 0
+  refuse = null
+}
+
+const MANY = {
+  kind: 'question' as const,
+  call: 'many',
+  plan: null,
+  asks: [
+    {
+      ask: 'Which of the two formats should the labels be written in, now that the printer takes both of them and the old one is slower?',
+      short: 'Format',
+      many: false,
+      options: [
+        { label: 'PDF', about: 'Every printer takes it, and it is the bigger file.' },
+        { label: 'ZPL', about: null },
+      ],
+    },
+    {
+      ask: 'Which sizes?',
+      short: 'Sizes',
+      many: true,
+      options: [
+        { label: 'A6', about: null },
+        { label: '4 by 6 inches', about: null },
+        { label: `A_name_with_no_break_${'in_it_'.repeat(14)}`, about: null },
+      ],
+    },
+  ],
+}
+
+const LOOKS: { name: string; path: string; before?(): void; does?(page: Page): Promise<void> }[] = [
+  { name: 'docs-for-you', path: '' },
+  { name: 'docs-list', path: '?v=docs' },
+  {
+    name: 'docs-list-all',
+    path: '?v=docs',
+    does: async (page) => {
+      await press(page, 'button', 'Show ')
+    },
+  },
+  { name: 'docs-none', path: '?v=docs&p=signal-bot' },
+  { name: 'doc', path: `?t=${PLAN}` },
+  {
+    name: 'doc-foot',
+    path: `?t=${PLAN}`,
+    does: (page) => toFoot(page),
+  },
+  {
+    name: 'doc-sure',
+    path: `?t=${PLAN}`,
+    does: async (page) => {
+      await press(page, '.doc-fold', 'Decide')
+      await page.fill('.doc-decide textarea', 'By a job, every hour.\nAnd say when it last ran.')
+      await press(page, '.doc-decide button', 'Approve')
+    },
+  },
+  {
+    name: 'doc-refused',
+    path: `?t=${PLAN}`,
+    before: () => {
+      refuse = 'this was decided about already: you, at 14:02'
+    },
+    does: async (page) => {
+      await press(page, '.doc-fold', 'Decide')
+      await press(page, '.doc-decide button', 'Nothing follows')
+      await press(page, '.doc-decide button', 'Nothing follows')
+      await page.waitForTimeout(300)
+    },
+  },
+  {
+    name: 'doc-open',
+    path: `?t=${PLAN}`,
+    does: (page) => press(page, '.doc-fold', 'Decide'),
+  },
+  {
+    name: 'doc-decided',
+    path: '?t=doc:kestrel-etl/backfill:backfill.md',
+    does: (page) => press(page, '.doc-fold', 'Show'),
+  },
+  { name: 'doc-missing', path: '?t=doc:parcel-api/labels:labels.md' },
+  { name: 'doc-gone', path: '?t=doc:pantry-app/none:none.md' },
+  { name: 'doc-there', path: `?t=${PLAN}&on=cellar` },
+  {
+    name: 'doc-long',
+    path: '?t=doc:harbor-web/safari-export:what-is-wrong.md',
+    before: () => {
+      const key = 'harbor-web/safari-export what-is-wrong.md'
+      const was = documents.written.get(key) ?? UNDECIDED[1]
+      documents.written.set(key, {
+        ...aDocument(was),
+        asked: `${'Is it this, or that, or neither of the two? '.repeat(30)}${'no_break_at_all_'.repeat(12)}`,
+      })
+    },
+    does: (page) => press(page, '.doc-fold', 'Decide'),
+  },
+  {
+    name: 'doc-agent',
+    path: '?t=doc:harbor-web/safari-export:what-is-wrong.md',
+  },
+  {
+    name: 'doc-queue',
+    path: '?v=queue&p=atlas-docs',
+    does: async (page) => {
+      await press(page, '.qm', 'search-build')
+      await page.evaluate(`document.querySelector('.qr.open')?.scrollIntoView({ block: 'center' })`)
+      await page.waitForTimeout(200)
+    },
+  },
+  { name: 'ask-one', path: `?t=${ASKS}` },
+  {
+    name: 'ask-many',
+    path: `?t=${ASKS}`,
+    before: () => {
+      record = new DeskRecord('m', [MANY])
+    },
+    does: async (page) => {
+      await press(page, 'button.opt', 'PDF')
+    },
+  },
+]
+
+async function press(page: Page, selector: string, words: string): Promise<void> {
+  await page.evaluate(
+    `[...document.querySelectorAll(${JSON.stringify(selector)})].find((one) => one.checkVisibility() && one.textContent.startsWith(${JSON.stringify(words)}))?.click()`,
+  )
+  await page.waitForTimeout(250)
+}
+
+async function toFoot(page: Page): Promise<void> {
+  for (let n = 0; n < 8; n += 1) {
+    await page.evaluate(
+      `{ const one = document.querySelector('.doc-pane .scroll'); one.scrollTop = one.scrollHeight }`,
+    )
+    await page.waitForTimeout(150)
+  }
+}
+
+async function opened(made: Engine, size: Size, dark: boolean, state: object) {
+  const context = await contextOf(made, size, dark, state)
+  const page = await context.newPage()
+  const noise: string[] = []
+  page.on('pageerror', (one) => noise.push(one.message ?? ''))
+  page.on('console', (one) => {
+    if (one.type?.() === 'error') noise.push(one.text?.() ?? '')
+  })
+  return { context, page, noise }
+}
+
+async function go(page: Page, origin: string, path: string): Promise<void> {
+  await page.goto(`${origin}/next${path}`)
+  await page.waitForSelector('.row, .screen .mh, .doc-pane .mh', {
+    state: 'attached',
+    timeout: 8_000,
+  })
+  await page.waitForTimeout(700)
+}
+
+async function looked(
+  made: Engine,
+  origin: string,
+  state: object,
+  size: Size,
+  dark: boolean,
+): Promise<void> {
+  const { context, page, noise } = await opened(made, size, dark, state)
+  for (const look of LOOKS) {
+    const where = `${look.name} @ ${size.name} ${dark ? 'dark' : 'light'}`
+    try {
+      world()
+      look.before?.()
+      await go(page, origin, look.path)
+      await look.does?.(page)
+      if (shots !== null) {
+        await mkdir(shots, { recursive: true })
+        await page.screenshot({
+          path: join(shots, `${look.name}-${size.name}-${dark ? 'dark' : 'light'}.png`),
+        })
+      }
+      await uncut(page, where)
+      await spoken(page, where)
+      await measured(page, size, where)
+    } catch (problem) {
+      note('drawn', where, false, said(problem))
+    }
+  }
+  // What was refused is a 409, which the browser says itself.
+  const loud = noise.filter((one) => !/status of 4/.test(one))
+  note(
+    'quiet',
+    `${size.name} ${dark ? 'dark' : 'light'}`,
+    loud.length === 0,
+    loud.slice(0, 3).join('; ') || 'nothing thrown or logged',
+  )
+  await context.close()
+}
+
+const has = async (page: Page, selector: string, words: string) =>
+  (await page.evaluate(
+    `[...document.querySelectorAll(${JSON.stringify(selector)})].some((one) => one.checkVisibility() && one.textContent.includes(${JSON.stringify(words)}))`,
+  )) === true
+
+/** Read to its end, and decided, by keyboard and by press. */
+async function used(made: Engine, origin: string, state: object): Promise<void> {
+  world()
+  const { context, page, noise } = await opened(made, SIZES[6], false, state)
+  await go(page, origin, '')
+  await page.keyboard.press('g')
+  await page.keyboard.press('d')
+  await page.waitForTimeout(600)
+  note('key', 'used', await has(page, '.docs-screen h2', 'Documents'), 'g then d opens the list')
+  await page.keyboard.press('j')
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(900)
+  note('opened', 'used', await has(page, '.doc-pane h2', 'plan.md'), page.url())
+  await toFoot(page)
+  const whole = WORDS['plan.md'] ?? ''
+  const parts = Number(await page.evaluate(`document.querySelectorAll('.doc-pages h4').length`))
+  note('whole', 'used', parts === (whole.match(/^## /gm) ?? []).length, `${parts} parts drawn`)
+  const wide = await page.evaluate(`document.querySelector('.doc-picture img')?.naturalWidth`)
+  note('picture', 'used', wide === 320, `a picture ${wide} px wide`)
+  await page.keyboard.press('r')
+  await page.keyboard.type('Every hour')
+  await page.keyboard.press('Escape')
+  await press(page, '.doc-decide button', 'Approve')
+  note('asks twice', 'used', asked.length === 0, `${asked.length} sent after one press`)
+  await press(page, '.doc-decide button', 'Approve')
+  await page.waitForTimeout(400)
+  const { verb, decision, said: words, task } = asked.at(-1) ?? {}
+  note(
+    'approved',
+    'used',
+    verb === 'decide' && decision === 'approve' && words === 'Every hour',
+    `${verb} ${decision} ${task}: ${words}`,
+  )
+  await page.goBack()
+  await page.waitForTimeout(400)
+  note('back', 'used', page.url().endsWith('?v=docs'), page.url())
+  // Written again while it is open: said, and read again on a press.
+  await go(page, origin, `?t=${PLAN}`)
+  documents.written.set('atlas-docs/search-plan plan.md', aDocument({ at: NOW }))
+  await page.fill('.doc-decide textarea', 'x')
+  await press(page, '.doc-decide button', 'Nothing follows')
+  await press(page, '.doc-decide button', 'Nothing follows')
+  await page.waitForTimeout(500)
+  note(
+    'again',
+    'used',
+    await has(page, '.doc-again', 'written again'),
+    'it says it was written again',
+  )
+  await press(page, '.doc-again button', 'Read the new one')
+  await page.waitForTimeout(400)
+  note('again', 'used', !(await has(page, '.doc-again', 'written again')), 'and it is read again')
+  // The queue's own press.
+  await go(page, origin, '?v=queue&p=atlas-docs')
+  await press(page, '.qm', 'search-build')
+  asked.length = 0
+  await press(page, '.qr.open button', 'Approve plan.md')
+  await press(page, '.qr.open button', 'Approve plan.md')
+  await page.waitForTimeout(400)
+  note(
+    'queue',
+    'used',
+    asked.length === 1 && asked[0]?.decision === 'approve',
+    JSON.stringify(asked[0] ?? null).slice(0, 160),
+  )
+  // A question: one press, then several picks together.
+  await go(page, origin, `?t=${ASKS}`)
+  asked.length = 0
+  await press(page, 'button.opt', 'iOS 17')
+  await page.waitForTimeout(400)
+  note('answered', 'used', asked.at(-1)?.said === 'iOS 17 and later', JSON.stringify(asked.at(-1)))
+  record = new DeskRecord('m', [MANY])
+  await go(page, origin, `?t=${ASKS}`)
+  asked.length = 0
+  await press(page, 'button.opt', 'ZPL')
+  await press(page, 'button.opt', 'A6')
+  await press(page, 'button.opt', '4 by 6')
+  await press(page, '.decide .row-btn button', 'Answer')
+  await page.waitForTimeout(400)
+  const sent = String(asked.at(-1)?.said ?? '')
+  note(
+    'answered several',
+    'used',
+    sent.endsWith('\nZPL\n\nWhich sizes?\nA6, 4 by 6 inches'),
+    sent.slice(-60),
+  )
+  note('quiet', 'used', noise.length === 0, noise.join('; ') || 'nothing thrown')
+  await context.close()
+}
+
+async function run(): Promise<void> {
+  const made = await engine()
+  if (made === null) return
+  await mkdir(SCRATCH, { recursive: true })
+  const home = await mkdtemp(join(SCRATCH, 'tade-away-docs-'))
+  const { server, origin, tickets } = await serve(home)
+  try {
+    const state = await paired(made, origin, tickets)
+    const only = process.argv.includes('--quick') ? [SIZES[0], SIZES[6]] : SIZES
+    for (const size of only)
+      for (const dark of [true, false]) await looked(made, origin, state, size, dark)
+    await used(made, origin, state)
+  } finally {
+    await made.close()
+    await server.close()
+    await rm(home, { recursive: true, force: true })
+  }
+}
+
+await run().catch((problem) => note('docs', '—', false, said(problem)))
+console.log(sayReport(findings))
+process.exitCode = exitFor(worstOf(findings))

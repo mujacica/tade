@@ -1,0 +1,261 @@
+import { z } from 'zod'
+import { cleanText } from './screen.ts'
+
+// The plain screens of a page: settings, what was used and paid, notes,
+// extensions, templates, updates, chats and the like. Each is read when somebody
+// opens it, as the same few parts — headings, rows, a few facts, what may be
+// pressed — so there is one drawing of all of them.
+//
+// **What may be pressed is said here and done elsewhere.** A press names a verb
+// out of the closed table and that verb's own fields, and the server asks the
+// table again whatever a page sends: nothing here can make a verb there is not.
+//
+// **Keys come out in one place** (`plainOut`): every word a person reads goes
+// through the rule the rest of the away view has. What a verb is asked with is
+// names and ids of Tade's own and is left as it is, and a value that would not
+// come through the cleaning whole is not offered to be edited: saving a
+// shortened path would write the shortened path.
+
+export const PLAIN_PAGES = [
+  'start',
+  'queued',
+  'schedules',
+  'branches',
+  'search',
+  'settings',
+  'usage',
+  'notes',
+  'extensions',
+  'templates',
+  'updates',
+  'chats',
+  'folders',
+  'evaluations',
+  'intake',
+] as const
+export type PlainName = (typeof PLAIN_PAGES)[number]
+
+export const isPlain = (name: string): name is PlainName =>
+  (PLAIN_PAGES as readonly string[]).includes(name)
+
+/** How many rows one answer carries over all its parts: past it there is a next page. */
+export const PLAIN_ROWS = 200
+/** The most one text may be. Nothing is cut to it: what is longer says it is not here. */
+export const PLAIN_WORDS = 256 * 1024
+export const TOO_LONG = 'It is too long to read here.'
+
+export const TONES = ['', 'good', 'warn', 'bad', 'quiet'] as const
+export type Tone = (typeof TONES)[number]
+
+/** One thing to fill in before a press. */
+export interface PlainAsk {
+  /** The verb's own field it fills in. */
+  name: string
+  label: string
+  kind: 'line' | 'text' | 'secret' | 'pick'
+  value: string
+  options: { value: string; words: string; note: string }[]
+  /** May be left empty. */
+  empty: boolean
+}
+
+/** What a press sends besides what is filled in: fields of the verb's own. */
+export type Typed = Readonly<Record<string, string | number | boolean>>
+
+export interface PlainPress {
+  verb: string
+  words: string
+  /** The project or the task it is about; empty is this machine. */
+  about: string
+  was: string
+  typed: Typed
+  asks: PlainAsk[]
+  /** What the second press says, where it asks once more. Empty is at once. */
+  sure: string
+  /** Why it cannot be pressed now, or the empty string. */
+  off: string
+}
+
+export interface PlainRow {
+  key: string
+  name: string
+  said: string
+  tone: Tone
+  facts: { name: string; words: string; tone: Tone }[]
+  /** Longer words: folded, and never cut. */
+  long: string
+  /** Out to the web, and only `https`. */
+  url: string
+  /** Another of these screens, or this one at another place. */
+  to: { page: PlainName; at: string } | null
+  /** A file of a project's own folder, opened on the Desk. */
+  file: { project: string; path: string } | null
+  presses: PlainPress[]
+}
+
+export interface PlainPart {
+  key: string
+  title: string
+  said: string
+  rows: PlainRow[]
+  presses: PlainPress[]
+}
+
+export interface PlainPage {
+  page: PlainName
+  /** Where in it this is: a tab, a name. Opaque to the page. */
+  at: string
+  tabs: { at: string; words: string; on: boolean }[]
+  /** A second row of them, where there are two things to choose. */
+  by: { at: string; words: string; on: boolean }[]
+  said: string
+  parts: PlainPart[]
+  /** Where the next page starts; null at the end. */
+  next: string | null
+  /** Why there is nothing, or null. */
+  why: string | null
+}
+
+export const plainNone = (page: PlainName, why: string | null): PlainPage => ({
+  page,
+  at: '',
+  tabs: [],
+  by: [],
+  said: '',
+  parts: [],
+  next: null,
+  why,
+})
+
+const Wanted = z.strictObject({
+  at: z.string().max(300).default(''),
+  find: z.string().max(200).default(''),
+  from: z
+    .string()
+    .regex(/^\d{1,9}$/)
+    .default('0'),
+})
+export interface PlainWanted {
+  at: string
+  find: string
+  from: number
+}
+
+/** What a request asks for, or null where it asks for nothing there is. */
+export function plainWanted(query: URLSearchParams): PlainWanted | null {
+  const read = Wanted.safeParse(Object.fromEntries(query))
+  return read.success ? { ...read.data, from: Number(read.data.from) } : null
+}
+
+/** The window's half. None of it changes anything. */
+export interface WebPlain {
+  read(page: PlainName, wanted: PlainWanted): Promise<PlainPage>
+}
+
+// --- making one -----------------------------------------------------------------
+
+export function rowOf(key: string, name: string, over: Partial<PlainRow> = {}): PlainRow {
+  return {
+    key,
+    name,
+    said: '',
+    tone: '',
+    facts: [],
+    long: '',
+    url: '',
+    to: null,
+    file: null,
+    presses: [],
+    ...over,
+  }
+}
+
+export function partOf(key: string, title: string, over: Partial<PlainPart> = {}): PlainPart {
+  return { key, title, said: '', rows: [], presses: [], ...over }
+}
+
+export function pressOf(
+  verb: string,
+  words: string,
+  was: string,
+  over: Partial<PlainPress> = {},
+): PlainPress {
+  return { verb, words, about: '', was, typed: {}, asks: [], sure: '', off: '', ...over }
+}
+
+export function askOf(name: string, label: string, over: Partial<PlainAsk> = {}): PlainAsk {
+  return { name, label, kind: 'line', value: '', options: [], empty: false, ...over }
+}
+
+/** One page of the rows of every part in order, and where the next one starts. */
+export function plainPaged(parts: readonly PlainPart[], from: number, most = PLAIN_ROWS) {
+  let at = 0
+  const out: PlainPart[] = []
+  for (const part of parts) {
+    const rows = part.rows.filter((_, n) => at + n >= from && at + n < from + most)
+    const here = rows.length > 0 || (part.rows.length === 0 && at >= from && at <= from + most)
+    if (here) out.push({ ...part, rows })
+    at += part.rows.length
+  }
+  return { parts: out, next: at > from + most ? String(from + most) : null }
+}
+
+/** The page as it leaves: every word cleaned, and nothing of it cut. */
+export function plainOut(page: PlainPage, known: readonly string[]): PlainPage {
+  // The same words come again and again — a fallback, a heading — and are read once.
+  const held = new Map<string, string>()
+  const clean = (text: string): string => {
+    if (text === '') return ''
+    if (text.length > PLAIN_WORDS) return TOO_LONG
+    let got = held.get(text)
+    if (got === undefined) {
+      got = cleanText(text, known).text
+      held.set(text, got)
+    }
+    return got
+  }
+  const ask = (one: PlainAsk): PlainAsk => ({
+    ...one,
+    label: clean(one.label),
+    // A secret is never sent, and what the cleaning would change is not offered to be saved.
+    value: one.kind === 'secret' || clean(one.value) !== one.value ? '' : one.value,
+    options: one.options
+      .filter((each) => clean(each.value) === each.value)
+      .map((each) => ({ value: each.value, words: clean(each.words), note: clean(each.note) })),
+  })
+  const press = (one: PlainPress): PlainPress => ({
+    ...one,
+    words: clean(one.words),
+    sure: clean(one.sure),
+    off: clean(one.off),
+    asks: one.asks.map(ask),
+  })
+  const tab = (one: PlainPage['tabs'][number]) => ({ ...one, words: clean(one.words) })
+  return {
+    ...page,
+    tabs: page.tabs.map(tab),
+    by: page.by.map(tab),
+    said: clean(page.said),
+    why: page.why === null ? null : clean(page.why),
+    parts: page.parts.map((part) => ({
+      ...part,
+      title: clean(part.title),
+      said: clean(part.said),
+      presses: part.presses.map(press),
+      rows: part.rows.map((row) => ({
+        ...row,
+        name: clean(row.name),
+        said: clean(row.said),
+        long: clean(row.long),
+        file: row.file !== null && clean(row.file.path) === row.file.path ? row.file : null,
+        url: /^https:\/\/[^\s]+$/.test(row.url) && clean(row.url) === row.url ? row.url : '',
+        facts: row.facts.map((one) => ({
+          name: clean(one.name),
+          words: clean(one.words),
+          tone: one.tone,
+        })),
+        presses: row.presses.map(press),
+      })),
+    })),
+  }
+}

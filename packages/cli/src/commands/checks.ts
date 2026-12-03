@@ -115,7 +115,7 @@ export function registerChecks(program: Command, io: Io, setExit: (code: number)
         const run = at.find((one) => one.check === check.id)
         io.out(
           run
-            ? `  ${glyphOf(run.state)} ${check.id.padEnd(10)} ${run.state.padEnd(10)} ${whereOf(run)}${run.summary ? ` — ${printable(run.summary)}` : ''}${carriedNote(run, covering.carried?.has(run.id) ?? false)}`
+            ? `  ${glyphOf(run.state)} ${check.id.padEnd(10)} ${run.state.padEnd(10)} ${whereOf(run)}${run.summary ? ` — ${printable(run.summary)}` : ''}${run.recordTrouble ? ` — ${printable(run.recordTrouble)}` : ''}${carriedNote(run, covering.carried?.has(run.id) ?? false)}`
             : `  ◦ ${check.id.padEnd(10)} has not run at this commit`,
         )
       }
@@ -164,7 +164,7 @@ export function registerChecks(program: Command, io: Io, setExit: (code: number)
           // A summary is what that output counted or its last line, or what a
           // forge said, and it lands among Tade's own words: printed as text.
           io.out(
-            `${glyphOf(run.state)} ${run.check} ${run.state}${run.summary ? ` — ${printable(run.summary)}` : ''}`,
+            `${glyphOf(run.state)} ${run.check} ${run.state}${run.summary ? ` — ${printable(run.summary)}` : ''}${run.recordTrouble ? ` — ${printable(run.recordTrouble)}` : ''}`,
           )
         }
         if (ran.some((run) => run.state === 'failed' || run.state === 'timed out')) {

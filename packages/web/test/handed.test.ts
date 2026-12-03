@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { OutOfScope, TooMuch } from '../src/acting.ts'
 import { FILE_BYTES, type HandedFile, type WebAsking } from '../src/asking.ts'
+import { DevicesUnread } from '../src/devices.ts'
 import { FILE_BODY_MAX, pictureHere } from '../src/handed.ts'
 import { ask, closeAll, homeFor, pair, start } from './harness.ts'
 
@@ -101,6 +102,8 @@ describe('handing a file over', () => {
     expect((await hand(full.asking, file('x'))).answer.status).toBe(413)
     const gone = window_({ keep: () => Promise.reject(new OutOfScope('not paired')) })
     expect((await hand(gone.asking, file('x'))).answer.status).toBe(403)
+    const unread = window_({ keep: () => Promise.reject(new DevicesUnread(new Error('disk'))) })
+    expect((await hand(unread.asking, file('x'))).answer.status).toBe(503)
     const broke = window_({ keep: () => Promise.reject(new Error('the disk is full')) })
     const { one, answer } = await hand(broke.asking, file('x'))
     expect(answer.status).toBe(500)
