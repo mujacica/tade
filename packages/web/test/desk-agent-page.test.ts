@@ -31,6 +31,9 @@ let heard: Map<string, ((event: object) => void)[]> = new Map()
 /** What this browser keeps, and whether it is full. */
 let stored: Map<string, string> = new Map()
 let full = false
+/** A phone on its side, and who is told when it is turned. */
+let low = false
+let turned: (() => void)[] = []
 let doc: StillDocument
 let made: { path: string; on: Map<string, (event: { data: string }) => void>; closed: boolean }[] =
   []
@@ -70,7 +73,14 @@ beforeEach(() => {
     writable: true,
   })
   full = false
-  Reflect.set(globalThis, 'matchMedia', () => ({ matches: true }))
+  low = false
+  turned = []
+  Reflect.set(globalThis, 'matchMedia', (query: string) => ({
+    get matches() {
+      return query.includes('max-height') ? low : true
+    },
+    addEventListener: (_kind: string, hear: () => void) => turned.push(hear),
+  }))
   Reflect.set(
     globalThis,
     'EventSource',
@@ -1104,6 +1114,85 @@ describe('its menu', () => {
     expect(link()?.hidden).toBe(true)
     await page.open('refill-limiter', { kind: 'asked' })
     expect(link()?.hidden).toBe(true)
+  })
+
+  const items = (dialog: StillElement) =>
+    dialog.querySelectorAll('.wmenu-item').map((one) => one.firstElementChild?.textContent)
+  const onHead = (node: StillElement) =>
+    node.querySelectorAll('.acts > *').map((one) => one.textContent)
+
+  it('has what the line on a phone on its side has no room for, and each once', async () => {
+    const upright = await menu()
+    const all = onHead(upright.page.node)
+    expect(all.slice(0, 2)).toEqual(['Changes', 'Terminal'])
+    expect(items(upright.dialog).slice(0, 2)).toEqual(['Open its whole screen', 'Changes'])
+    low = true
+    const { page, dialog, pick } = await menu({
+      items: [...MENU, item('done', 'Mark finished', { kind: 'verb', verb: 'done' })],
+      why: null,
+    })
+    expect(onHead(page.node)).toEqual(['Stop'])
+    expect([...items(dialog)].slice(0, 4)).toEqual(all.filter((one) => one !== 'Stop'))
+    expect(items(dialog).filter((one) => one === 'Changes')).toHaveLength(1)
+    expect(items(dialog)).not.toContain('Mark finished')
+    expect(items(dialog)).toContain('Remove agent')
+    const link = dialog.querySelectorAll('a').find((one) => one.textContent === 'Terminal')
+    expect(link?.getAttribute('href')).toContain('v=terminals')
+    await pick('Done')
+    expect(page.posts()).toEqual([])
+    await pick('Done? Press again')
+    expect(page.posts().at(-1)?.path).toBe('/api/act/done')
+    expect([dialog.open, page.saidIn('.head-came')]).toEqual([false, 'done'])
+  })
+
+  it('has them where the machine’s own is not answered, or is another machine’s', async () => {
+    low = true
+    const none = await menu({ items: [], why: 'the machine took too long' })
+    expect(items(none.dialog)).toEqual(['Changes', 'Terminal', 'Done', 'Set aside'])
+    expect(none.dialog.textContent).toContain('the machine took too long.')
+    const { page, dialog } = none
+    await page.open('tax-rounding')
+    const more = page.node
+      .querySelectorAll('button')
+      .find((one) => one.getAttribute('aria-label') === 'More about this agent')
+    expect(more?.hidden).toBe(false)
+    const before = page.asked.filter((one) => one.path.endsWith('/menu')).length
+    page.it.menu()
+    await settled()
+    expect(items(dialog)[0]).toBe('Changes')
+    expect(items(dialog)).not.toContain('Terminal')
+    expect(page.asked.filter((one) => one.path.endsWith('/menu'))).toHaveLength(before)
+    low = false
+    for (const hear of turned) hear()
+    expect(more?.hidden).toBe(true)
+  })
+
+  it('is as it was once the phone is upright again', async () => {
+    const { page } = await menu()
+    const was = [onHead(page.node), page.saidIn('.mh h2'), page.saidIn('.todo summary')]
+    const turn = (is: boolean) => {
+      low = is
+      for (const hear of turned) hear()
+    }
+    turn(true)
+    expect(onHead(page.node)).toEqual(['Stop'])
+    expect(page.saidIn('.wtop .about summary h2')).toBe('refill-limiter')
+    expect(page.node.querySelector('.wtop .todo')).not.toBe(null)
+    // One of the two is open over the work, and never both.
+    const about = page.node.querySelector('.about') as StillElement
+    const todo = page.node.querySelector('.todo') as StillElement
+    about.open = true
+    about.dispatchEvent(new StillEvent('toggle'))
+    todo.open = true
+    todo.dispatchEvent(new StillEvent('toggle'))
+    expect([about.open, todo.open]).toEqual([false, true])
+    turn(false)
+    expect([onHead(page.node), page.saidIn('.mh h2'), page.saidIn('.todo summary')]).toEqual(was)
+    expect(page.node.querySelector('.wtop .todo')).toBe(null)
+    // A request has no line of its own there.
+    turn(true)
+    await page.open('refill-limiter', { kind: 'asked' })
+    expect(page.saidIn('.mh h2')).toBe('refill-limiter')
   })
 
   it('renames, and picks a level, and closes when it is done', async () => {

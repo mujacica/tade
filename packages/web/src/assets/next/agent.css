@@ -9,6 +9,16 @@
   min-width: 36px;
   justify-content: center;
 }
+.wtop {
+  display: contents;
+}
+.about-name {
+  flex: 1;
+}
+.about-who {
+  display: none;
+  color: var(--dim);
+}
 .about {
   flex: none;
   border-bottom: 1px solid var(--line);
@@ -438,35 +448,129 @@
     flex-shrink: 0;
   }
 }
-/* A phone on its side: the list is beside it and the bar under it, which keeps
-   clear of the phone's own band. What does not fit, the pane scrolls to. */
+/* A phone on its side: the list is beside it and the bar under it. The name, the
+   state, the to-do list and one press are a line over the work (`seat`, pane.js);
+   it and the box stay, and what does not fit between them is scrolled to. */
 @media (min-width: 721px) and (max-width: 1100px) and (max-height: 520px) {
-  .pane:has(> .work) {
+  .pane:has(> .is-line) {
     overflow-y: auto;
-  }
-  .pane > .work {
-    flex: 1 0 76px;
-  }
-  .pane > .work:has(> .wfind:not([hidden])) {
-    flex-basis: 180px;
-  }
-  .pane > .work > .wfind {
-    max-height: 65%;
-  }
-  .pane:has(> .work) > .mh .acts {
-    gap: 4px;
-  }
-  .pane:has(> .work) > .mh .acts .btn {
-    padding: 0 9px;
-  }
-  .pane:has(> .work) > .dock {
-    padding-bottom: 6px;
   }
   .pane:has(> .decide:not([hidden])) {
     margin-bottom: 0;
   }
-  .pane:has(> .decide:not([hidden])) > .work {
-    flex-basis: 120px;
+  .pane:has(> .decide:not([hidden])) > .decide {
+    max-height: 66%;
+  }
+  .wtop.is-line {
+    flex: none;
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    background: var(--bg);
+    border-bottom: 1px solid var(--line);
+    padding-right: 18px;
+  }
+  .is-line .mh {
+    display: contents;
+  }
+  .is-line .sub,
+  .is-line .todo > summary > .ic,
+  .is-line .todo-now {
+    display: none;
+  }
+  .is-line .mtools {
+    margin: 0;
+    gap: 0;
+  }
+  .is-line .acts .btn {
+    padding: 0 10px;
+  }
+  .is-line .acts .btn.is-asked {
+    max-width: 104px;
+    padding: 0 6px;
+    white-space: normal;
+    line-height: 1.2;
+  }
+  .is-line .head-came {
+    flex-basis: 100%;
+    order: 1;
+    border: 0;
+  }
+  .is-line > .about {
+    flex: 1 1 0;
+    min-width: 0;
+    border: 0;
+  }
+  .is-line > .about > summary {
+    gap: 4px;
+    padding: 3px 4px 3px 14px;
+  }
+  .is-line .about-name {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .is-line .about-name h2 {
+    font-size: 15px;
+    line-height: 19px;
+  }
+  .is-line .state {
+    gap: 6px;
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .is-line .about-who {
+    display: block;
+  }
+  .is-line > .todo {
+    padding: 0;
+    border: 0;
+  }
+  .is-line > .todo > summary {
+    min-width: 52px;
+    min-height: 44px;
+    justify-content: center;
+    text-align: center;
+    font-size: 13px;
+    line-height: 16px;
+    padding: 0 5px;
+    border: 1px solid var(--line2);
+    border-radius: var(--r);
+  }
+  .is-line .todo-word {
+    display: block;
+  }
+  .is-line .about-body,
+  .is-line > .todo > ul {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    max-width: none;
+    max-height: 50dvh;
+    margin: 0;
+    padding: 4px 18px 12px;
+    background: var(--bg);
+    border-bottom: 1px solid var(--line2);
+  }
+  .pane:has(> .is-line > [open]) > .work {
+    visibility: hidden;
+  }
+  .is-line ~ .work,
+  .pane:has(> .decide:not([hidden])) > .is-line ~ .work {
+    flex: 1 0 120px;
+  }
+  .is-line ~ .work > .wfind {
+    max-height: 65%;
+  }
+  .is-line ~ .dock {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    background: var(--bg);
+    padding-bottom: 6px;
   }
 }
 /* With the keys up there is room for the box and the newest words. */

@@ -22,6 +22,9 @@ import { HOME, machineNamed, pathOf, shellPlace, treePlace } from './place.js'
 import { boxesOf, boxName } from './unsent.js'
 import { agoSaid, STEER_MOST } from './words.js'
 
+/** A phone on its side: one line over the work, as `agent.css` draws it. */
+const LOW = '(min-width: 721px) and (max-width: 1100px) and (max-height: 520px)'
+
 export { STEER_MOST }
 
 /** Said over the box of an agent that may have what is in it already. */
@@ -62,7 +65,7 @@ export function paneOf(ctx) {
     kind: 'bare',
     icon: 'more',
     label: 'More about this agent',
-    does: () => menu.open(row),
+    does: () => menu.open(row, ownActs()),
   })
   const changes = el('a', { class: 'btn to-changes', text: 'Changes' })
   const terminal = el('a', { class: 'btn', text: 'Terminal' })
@@ -83,7 +86,10 @@ export function paneOf(ctx) {
     class: 'about-body scrolls',
     attrs: { tabindex: '0', role: 'region', 'aria-label': 'What is known of it' },
   })
-  into(about, into(aboutLine, icon('chevron')), aboutBody)
+  const aboutName = el('div', { class: 'about-name' })
+  const who = el('p', { class: 'about-who' })
+  into(aboutBody, who)
+  into(about, into(aboutLine, icon('chevron'), aboutName), aboutBody)
 
   const state = el('p', { class: 'state' })
   const facts = el('div', { class: 'facts' })
@@ -105,7 +111,22 @@ export function paneOf(ctx) {
   const decide = decideOf()
   const dock = dockOf()
   const empty = el('p', { class: 'empty pane-empty' })
-  into(node, head, about, scroll, work.node, decide.node, work.todo, dock.node, empty, menu.node)
+  const over = into(el('div', { class: 'wtop' }), head, about)
+  into(node, over, scroll, work.node, decide.node, work.todo, dock.node, empty, menu.node)
+  const low = globalThis.matchMedia?.(LOW)
+  low?.addEventListener?.('change', () => {
+    if (row === null) return
+    seat()
+    actsIn()
+  })
+  // There they open over the work, so one at a time.
+  for (const [one, other] of [
+    [about, work.todo],
+    [work.todo, about],
+  ])
+    one.addEventListener('toggle', () => {
+      if (one.open && low?.matches) other.open = false
+    })
 
   let row = null
   let view = null
@@ -401,20 +422,49 @@ export function paneOf(ctx) {
     }
   }
 
+  /** On a phone on its side: the name, the state and the to-do list on the line of the presses. */
+  function seat() {
+    const one = row?.kind === 'task' && low?.matches === true
+    more.hidden = row === null || !(menuOf(row) || one)
+    if (over.classList.contains('is-line') === one) return
+    classOn(over, 'is-line', one)
+    if (one) {
+      aboutName.prepend(title)
+      over.prepend(about, work.todo)
+    } else {
+      back.after(title)
+      headSaid.after(about)
+      decide.node.after(work.todo)
+    }
+  }
+
+  /** The presses on the head. Closing one for good is in its menu, where there is a menu. */
+  const listed = () =>
+    headActs(row, ctx.session()).filter((one) => one.verb !== 'remove' || !menuOf(row))
+  /** The one that stays where there is room for one. */
+  const kept = (list) => list.find((one) => one.verb === 'stop') ?? list[0]
+
+  /** What its menu has because the line has no room for it. */
+  function ownActs() {
+    if (!over.classList.contains('is-line')) return []
+    const list = listed()
+    const links = [changes, terminal]
+      .filter((one) => !one.hidden)
+      .map((one) => ({ word: one.textContent, href: one.getAttribute('href') }))
+    return [...links, ...list.filter((one) => one !== kept(list))]
+  }
+
   function actsIn() {
-    // Closing one for good is in its menu, where there is a menu.
-    const list =
-      row === null
-        ? []
-        : headActs(row, ctx.session()).filter((one) => one.verb !== 'remove' || !menuOf(row))
-    const is = `${row?.key}|${list.map((one) => `${one.verb}${one.word}`).join(',')}`
+    const all = row === null ? [] : listed()
+    const line = over.classList.contains('is-line')
+    const list = line ? all.filter((one) => one === kept(all)) : all
+    const is = `${row?.key}|${line}|${list.map((one) => `${one.verb}${one.word}`).join(',')}`
     // Only when they change, so one being asked twice keeps its question.
     if (is === actsAre) return
     actsAre = is
     // With the presses, so on a phone the head has one row of them.
     acts.replaceChildren(
-      changes,
-      terminal,
+      ...(line ? [] : [changes, terminal]),
       ...list.map((one) =>
         one.sure
           ? sureButton(one.word, () => void does(one.verb, one.typed, headSaid), {
@@ -468,7 +518,7 @@ export function paneOf(ctx) {
   function placeIn(agent) {
     const want = agent ? aboutBody : col
     if (facts.parentNode !== want) {
-      if (agent) into(aboutLine, state)
+      if (agent) into(aboutName, state)
       else col.append(state)
       into(want, facts, asked.node, notes, elsewhere)
     }
@@ -527,6 +577,7 @@ export function paneOf(ctx) {
         textIn(title, row.name)
         const on = row.machine === '' ? '' : ` on ${machineNamed(row.machine)}`
         textIn(sub, `${row.project}${on}`)
+        textIn(who, `${row.project}${on}`)
         placeIn(agent)
         factsIn()
         const words = wantedSaid(row)
@@ -534,7 +585,7 @@ export function paneOf(ctx) {
         asked.say(words)
         elsewhere.hidden = !agent
         elsewhereIn(elsewhere, row)
-        more.hidden = !menuOf(row)
+        seat()
         changes.hidden = !agent
         if (agent) changes.setAttribute('href', changesOf(row))
         // A shell where it works, on this machine alone.
@@ -544,7 +595,7 @@ export function paneOf(ctx) {
       // Before the work is drawn, so what is over and under it has its room already.
       dock.update()
       actsIn()
-      menu.update(row)
+      menu.update(row, row === null ? [] : ownActs())
       work.update({ ...next, row: agent ? row : null }, true)
       if (row === null) decide.update()
       else aroundIn()
@@ -560,7 +611,7 @@ export function paneOf(ctx) {
     put: (key, words) => dock.put(key, words),
     search: () => work.search(),
     menu: () => {
-      if (row !== null && menuOf(row)) menu.open(row)
+      if (row !== null && !more.hidden) menu.open(row, ownActs())
     },
   }
 }

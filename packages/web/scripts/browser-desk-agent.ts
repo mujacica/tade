@@ -429,6 +429,10 @@ async function looked(
         const far = await off(page)
         note('opens at the newest', where, far < 3, `${far} px from the foot`)
       }
+      if (look.name === 'agent' && size.name === 'phone-side') {
+        const high = Number(await page.evaluate(`document.querySelector('.work').clientHeight`))
+        note('half', where, high >= size.height / 2, `its work is ${high} of ${size.height}px`)
+      }
       await look.does?.(page)
       if (shots !== null) {
         await mkdir(shots, { recursive: true })

@@ -208,6 +208,40 @@ const EDGES = `(() => {
 /** The heading's own padding is 16 px on a small screen and its body's is 18. */
 const EDGES_APART = 2.5
 
+/** Three lines of a conversation, where nothing asks and nothing is opened over it. */
+const ROOM = 72
+const ROOMS = `(() => {
+  const seen = (what) => [...document.querySelectorAll(what)].filter((one) => one.checkVisibility())
+  if (seen('.decide, .about[open], .todo[open]').length > 0) return []
+  return seen('.work:has(.work-scroll), .talk-scroll').map((one) => Math.round(one.getBoundingClientRect().height))
+})()`
+
+/**
+ * How far in from each side of an open dialog what is in it starts, and how much
+ * of that side one of the phone's bands covers.
+ */
+const KEPT = (insets: { top: number; right: number; left: number }) => `(() => {
+  const dialog = document.querySelector('dialog[open]')
+  if (dialog === null) return []
+  const box = dialog.getBoundingClientRect()
+  const all = [...dialog.children].filter((one) => one.checkVisibility()).map((one) => {
+    const [r, style] = [one.getBoundingClientRect(), getComputedStyle(one)]
+    return {
+      top: r.top - box.top + parseFloat(style.paddingTop),
+      left: r.left - box.left + parseFloat(style.paddingLeft),
+      right: box.right - r.right + parseFloat(style.paddingRight),
+    }
+  })
+  const most = (side) => Math.max(0, ...all.map((one) => one[side]))
+  return [
+    { side: 'top', kept: all[0]?.top ?? 0, covered: Math.max(0, ${insets.top} - box.top) },
+    { side: 'left', kept: most('left'), covered: Math.max(0, ${insets.left} - box.left) },
+    { side: 'right', kept: most('right'), covered: Math.max(0, box.right - innerWidth + ${insets.right}) },
+  ]
+})()`
+/** What a dialog may keep clear of its own accord. */
+const OWN = 28
+
 /** The page's shape at one size: what runs off, what is too small to press. */
 export async function measured(page: Page, size: Size, where: string): Promise<void> {
   const [top, right, bottom, left] = size.insets
@@ -228,6 +262,17 @@ export async function measured(page: Page, size: Size, where: string): Promise<v
     const apart = Math.abs(head - body)
     const at = `its heading starts at ${Math.round(head)}px and what is under it at ${Math.round(body)}px`
     note('edges', where, apart <= EDGES_APART, at)
+  }
+  for (const high of (await page.evaluate(ROOMS)) as number[])
+    note('room', where, high >= ROOM, `the conversation is ${high}px high`)
+  const kept = (await page.evaluate(KEPT({ top, right, left }))) as {
+    side: string
+    kept: number
+    covered: number
+  }[]
+  for (const one of kept) {
+    const said = `${Math.round(one.kept)}px clear at its ${one.side}, where a band covers ${Math.round(one.covered)}px`
+    note('bands', where, one.kept <= one.covered + OWN, said)
   }
   const say = (check: string, bad: string[], good: string) =>
     note(check, where, bad.length === 0, bad.length === 0 ? good : bad.slice(0, 4).join('; '))

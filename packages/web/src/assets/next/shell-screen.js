@@ -159,6 +159,8 @@ export function shellScreen(ctx, shell) {
   fold.addEventListener('click', () => {
     rest.hidden = !rest.hidden
     fold.setAttribute('aria-expanded', rest.hidden ? 'false' : 'true')
+    // Where the screen is too short for all of them, the new ones are what is seen.
+    if (!rest.hidden) keys.scrollIntoView?.({ block: 'end' })
   })
   into(keys, ...KEYS.map(keyOfRow), fold, rest)
   into(rest, ...MORE_KEYS.map(keyOfRow))

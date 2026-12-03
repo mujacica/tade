@@ -397,7 +397,10 @@ function todoOf() {
     class: 'scrolls',
     attrs: { tabindex: '0', 'aria-label': 'Its to-do list' },
   })
-  into(node, into(line, icon('chevron'), el('span')), list)
+  const [word, far, now] = ['word', 'far', 'now'].map((part) =>
+    el('span', { class: `todo-${part}` }),
+  )
+  into(node, into(line, icon('chevron'), into(el('span'), word, far, now)), list)
   node.hidden = true
   let held = []
   const draw = () => {
@@ -426,7 +429,12 @@ function todoOf() {
     update(todo) {
       held = todo
       node.hidden = todo.length === 0
-      textIn(line.lastChild, todoSaid(todo))
+      // On a phone on its side only how far it is has room, and the list says the rest.
+      const said = todoSaid(todo)
+      const [from, to] = [said.indexOf(':') + 2, said.indexOf(' done')]
+      textIn(word, said.slice(0, from))
+      textIn(far, said.slice(from, to))
+      textIn(now, said.slice(to))
       draw()
     },
   }
