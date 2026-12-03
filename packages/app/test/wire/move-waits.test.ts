@@ -79,9 +79,9 @@ describe('what moved work waits on', () => {
 
   it('keeps it here where it waits on a machine nothing is known of', async () => {
     const { pair, go } = await linked()
-    await queued('landing', 'laptop:app/gone')
+    await queued('landing', 'third:app/gone')
     await pair.hand()
-    await expect(go()).rejects.toThrow('laptop:app/gone')
+    await expect(go()).rejects.toThrow('third:app/gone')
     await staysHere()
   }, 90_000)
 
@@ -90,24 +90,24 @@ describe('what moved work waits on', () => {
     if (!here || !there) throw new Error('no live view')
     const line = (type: TadeEvent['type'], task: string, seq: number): TadeEvent =>
       ({ seq, ts: new Date().toISOString(), type, task, detail: {} }) as unknown as TadeEvent
-    const laptop: FleetMachine = { name: 'laptop', heardAt: Date.now(), lines: [] }
+    const third: FleetMachine = { name: 'third', heardAt: Date.now(), lines: [] }
     // Kept on both, as the links hand it round.
     for (const live of [here, there]) {
       const read = live.readFleet.bind(live)
       live.readFleet = async () => {
         const fleet = await read()
-        return { ...fleet, machines: [...fleet.machines, laptop] }
+        return { ...fleet, machines: [...fleet.machines, third] }
       }
     }
-    await queued('landing', 'laptop:app/step')
+    await queued('landing', 'third:app/step')
     await pair.hand()
-    await expect(go()).rejects.toThrow("laptop's journal here has no task called app/step")
-    laptop.lines = [line('task_created', 'app/step', 1), line('task_removed', 'app/step', 2)]
-    await expect(go()).rejects.toThrow('app/step was removed on laptop')
+    await expect(go()).rejects.toThrow("third's journal here has no task called app/step")
+    third.lines = [line('task_created', 'app/step', 1), line('task_removed', 'app/step', 2)]
+    await expect(go()).rejects.toThrow('app/step was removed on third')
     await staysHere()
-    laptop.lines = [line('task_created', 'app/step', 1)]
+    third.lines = [line('task_created', 'app/step', 1)]
     expect(await go()).toContain('went to vps as app/landing')
-    expect(await afterThere()).toEqual(['laptop:app/step'])
+    expect(await afterThere()).toEqual(['third:app/step'])
   }, 90_000)
 
   it('is not taken by a machine that has heard nothing of the one it waits on', async () => {
