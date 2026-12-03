@@ -662,7 +662,10 @@ export class Heart {
       now: () => this.now(),
       say: (said) => this.told.note(said),
       // Constructed below; a copy read back off the disk before then is folded at the first beat.
-      moved: () => this.fleetTalk?.fold(),
+      moved: () => {
+        this.fleetTalk?.fold()
+        this.away?.copiesMoved()
+      },
     })
     this.sync = projectSyncFor(this.wire, () => this.told, this.duties)
     this.inventory = new Inventories(this.wire, {
@@ -670,10 +673,15 @@ export class Heart {
       synced: () => this.feeds.synced(),
       ...(face.inventories ?? {}),
     })
-    this.feeds = fleetFeedsFor(this.wire, (said) => {
-      this.put(notice(this.current, said, this.now()))
-      this.draw()
-    })
+    this.feeds = fleetFeedsFor(
+      this.wire,
+      (said) => {
+        this.put(notice(this.current, said, this.now()))
+        this.draw()
+      },
+      // A wait on another machine's work is settled by a look, so one begins now.
+      () => this.looked?.soon(),
+    )
     this.conversation = new FleetConversation(this.wire, {
       say: (said) => {
         this.put(notice(this.current, said, this.now()))
@@ -775,15 +783,25 @@ export class Heart {
       copies: () =>
         copiesJoined(
           this.projections.copies(),
-          this.remotes.held().map((held) => ({ name: held.remote, projection: held.projection })),
+          this.remotes.held().map((held) => {
+            const starting = this.remotes.startingOn(held.remote)
+            return {
+              name: held.remote,
+              projection: held.projection,
+              ...(starting !== undefined && { starting }),
+            }
+          }),
         ),
     })
     this.remotes = remotesFor(this.wire, {
       ...face.remotes,
+      startsMoved: () => this.away.copiesMoved(),
       seen: (held) => {
         this.machinesSeen.linked(held)
         // The hub's turn, streaming, drawn here as it arrives.
         this.fleetTalk.fold()
+        // And its agents, on every page open here.
+        this.away.copiesMoved()
         // What waits for the hub goes the moment its link is back.
         this.hubTalk.beat()
         // An `outbox` frame from a hub: what waits there for this machine is collected now.
@@ -810,6 +828,7 @@ export class Heart {
     this.duties.withReach((name) => this.remotes.reachFor(name))
     // And so do acts on another machine (`tade_remote_act`).
     this.acts.withReach((name) => this.remotes.reachFor(name))
+    this.acts.withStarting((machine, task, word) => this.remotes.startAsked(machine, task, word))
     // And every machine's accounts, for Settings › Accounts here and on the phone.
     this.accounts.withReach((name) => this.remotes.reachFor(name))
     // And a parting is fetched afresh over them before a merge is proposed for it.
@@ -1043,6 +1062,7 @@ export class Heart {
       },
       onEvent: (event) => {
         this.put(onEvent(this.current, event, this.now()))
+        this.feeds.heard(event.type)
         this.heard(event)
         face.heard(event)
       },

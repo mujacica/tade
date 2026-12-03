@@ -26,6 +26,8 @@ export const SIDE_MS = 1_000
 export interface RemoteSideDeps {
   /** The link holding a machine, or null where none does. */
   reach(machine: string): { link: RemoteLink; live: boolean } | null
+  /** The revision of its projection held now, or null before one: how new an answer is beside it. */
+  rev(machine: string): number | null
   /** Whether the agent in front's ACTIONS tab is shown, so that machine is asked for it. */
   actions?(): boolean
 }
@@ -75,9 +77,26 @@ export class RemoteSide {
     return this.shownFor(place)?.where?.path ?? null
   }
 
+  /**
+   * What a link holds moved. The machine you stand in is asked again once the
+   * revision it was last asked at is not the one held, and no oftener than the
+   * beat asks; meanwhile what its projection says of its agents is drawn over
+   * the answer (`side.ts`), so nothing waits on this.
+   */
+  moved(machine: string): void {
+    const place = elsewhereOf(this.wire.state)
+    if (place?.machine !== machine || this.shown === null) return
+    if (this.shown.rev !== this.deps.rev(machine)) this.beat()
+  }
+
   /** Asked now rather than on the next beat: something pressed there moved it. */
   soon(): void {
     this.askedAt = 0
+  }
+
+  /** The revision what is shown of a place was asked at, for one that is kept. */
+  private revOf(key: string): number | null {
+    return this.shown !== null && keyOf(this.shown) === key ? this.shown.rev : null
   }
 
   private async read(place: Place): Promise<void> {
@@ -96,25 +115,34 @@ export class RemoteSide {
     }
     this.asking = key
     this.askedAt = this.wire.now()
+    // Taken before it is asked: what the machine says after this may be in the answer, or may not.
+    const rev = this.deps.rev(place.machine)
     const was = this.shown !== null && keyOf(this.shown) === key ? this.shown.there : null
     try {
       const answer = await reach.link.request(place.machine, '/api/side', ask, { again: true })
       const now = elsewhereOf(this.wire.state)
       if (now === null || keyOf(now) !== key) return
       if (answer.status !== 200) {
-        this.shown = { ...placeOf(place), there: was, said: saidOf(answer.status, place.machine) }
+        const said = saidOf(answer.status, place.machine)
+        this.shown = { ...placeOf(place), there: was, said, rev: this.revOf(key) }
         return
       }
       const read = SideAnswerSchema.safeParse(answer.body)
       this.shown = read.success
-        ? { ...placeOf(place), there: sideThere(read.data), said: null }
+        ? { ...placeOf(place), there: sideThere(read.data), said: null, rev }
         : {
             ...placeOf(place),
             there: was,
             said: `${place.machine} answered with a side this Tade cannot read`,
+            rev: this.revOf(key),
           }
     } catch (err) {
-      this.shown = { ...placeOf(place), there: was, said: printable(why(err)) }
+      this.shown = {
+        ...placeOf(place),
+        there: was,
+        said: printable(why(err)),
+        rev: this.revOf(key),
+      }
     } finally {
       if (this.asking === key) this.asking = null
       // Why there is no answer is said once, where somebody reads it, and

@@ -304,6 +304,17 @@ over loopback) and `ssh`.
   (`namesElsewhere`); a take whose name the two made apart is renamed and said, one that came by a
   take before is refused. The property test and the 20,000-line ceilings are
   `workbench/test/feeds.test.ts`; two real `tade serve` over sshd are the rehearsal's last case.
+- **What happens there is drawn here as it happens, never on a beat.** A journal line that moves how a
+  task stands brings a look (`look-soon.ts`, `Live.soon`, 400 ms apart at the least), the look is the
+  frame on the stream, and a held projection that moved is a frame here. A line a wait on another
+  machine reads (`FLEET_WAIT_READS`) brings a *quick* exchange (`FleetFeeds.soon`, one a second at the
+  most): one request, with what each is missing in it. **A new kind of line that changes a row goes in
+  `LOOKS_AT`**, or it is two seconds late on every other screen. A press that starts work is drawn as
+  `starting` until its machine answers (`starting.ts`) and as nothing more; on the Desk page the word
+  goes beside that machine's copy (a `starting` frame, `web/copies.ts`), never in it. Work
+  it has not reported has a row of its own there (`next/asked-rows.js`, read only once there is some),
+  with the key the reported row will have, and what came of it in its place: `no`, or `unknown`. The limits are
+  `app/test/wire/there-at-once.test.ts`, over a link with a 300 ms round trip (`slow-wire.ts`).
 - **The orchestrator's conversation is one on every machine** where its harness can keep one
   (`add-worker-adapter`'s *Being the thing you talk to*). Each machine keeps its own record, which
   only ever grows, and a copy of each other machine's conversation entries beside its journal's copy

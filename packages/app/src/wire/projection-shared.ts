@@ -42,7 +42,7 @@ import { seenName } from './machines-seen.ts'
 export const KEEP_EVERY_MS = 30_000
 
 /** How often this machine tells each machine it links to its projection, at most. */
-export const TELL_EVERY_MS = 2_000
+export const TELL_EVERY_MS = 500
 
 /** How long a machine whose Tade has no door for it, or refused what it was told, is left alone. */
 const QUIET_MS = 60_000
@@ -242,8 +242,8 @@ interface Told {
 /**
  * This machine's projection, told every machine it links to: the sender.
  *
- * On the links' own beat, never awaited by a frame: at most every two
- * seconds per machine, one telling in flight to each, whole first and then
+ * On the links' own beat, never awaited by a frame: at most every half
+ * second per machine, one telling in flight to each, whole first and then
  * each change against what it was last told. A link that is down is told
  * nothing and told it whole once it is back; a `gap` is the same.
  */
@@ -254,6 +254,8 @@ export class ProjectionShared {
   private readonly failed = new Map<string, string>()
   /** Whether a projection too big to send has been said, until a whole one fits again. */
   private tooLarge = false
+  /** The beat's own ask made again, for a machine it came too soon for. */
+  private later: NodeJS.Timeout | null = null
 
   constructor(deps: ProjectionSharedDeps) {
     this.deps = deps
@@ -274,7 +276,12 @@ export class ProjectionShared {
         one.sent = null
         continue
       }
-      if (one.busy || now - one.at < TELL_EVERY_MS) continue
+      if (one.busy || now - one.at < TELL_EVERY_MS) {
+        // Asked again when it may be told: what moved meanwhile waits for no
+        // next beat. One left alone for a while (`QUIET_MS`) is the beat's.
+        if (one.at <= now) this.again(names, reach)
+        continue
+      }
       own ??= this.deps.own()
       if (own === null) return
       const told = toldOf(one.sent, own)
@@ -285,6 +292,25 @@ export class ProjectionShared {
         one.busy = false
       })
     }
+  }
+
+  /** One ask made again, a telling's wait from now; asked for while one waits, it is that one. */
+  private again(
+    names: readonly string[],
+    reach: (name: string) => { link: RemoteLink; live: boolean } | null,
+  ): void {
+    if (this.later !== null) return
+    this.later = setTimeout(() => {
+      this.later = null
+      this.beat(names, reach)
+    }, TELL_EVERY_MS)
+    this.later.unref?.()
+  }
+
+  /** Nothing more is told: the window is closing. */
+  stop(): void {
+    if (this.later !== null) clearTimeout(this.later)
+    this.later = null
   }
 
   private async tell(

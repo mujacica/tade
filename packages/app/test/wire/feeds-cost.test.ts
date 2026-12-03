@@ -1,11 +1,11 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Answer } from '@tade/remotes-core'
+import type { Answer, RemoteLink } from '@tade/remotes-core'
 import { EventLog } from '@tade/workbench/events'
 import { ensureMachine } from '@tade/workbench/machine-file'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
-import { FleetFeeds } from '../../src/wire/feeds.ts'
+import { FleetFeeds, QUICK_APART_MS } from '../../src/wire/feeds.ts'
 
 // What an exchange between two machines costs as this machine's own journal
 // grows. Each one read every `remote_synced` line ever written, and most write
@@ -133,6 +133,76 @@ describe('what an exchange costs', () => {
     expect(more).toBeLessThan(whole)
     // Two lines an exchange at the most: what it wrote, and what was settled meanwhile.
     expect(mac.handed() - read).toBeLessThanOrEqual(EXCHANGES * 2)
+  })
+})
+
+describe('an exchange brought by what happened', () => {
+  it(`is never closed, and begins no oftener than one in ${QUICK_APART_MS} ms while lines keep coming`, async () => {
+    const vps = await side('vps')
+    const mac = await side('mac')
+    const asked: { at: number; close: boolean }[] = []
+    const door = reach(vps)()
+    const counted = () => ({
+      ...door,
+      link: {
+        request: (name: string, path: string, body: { close?: boolean; have?: unknown }) => {
+          // An exchange opens by saying what is held; a round after it is the same exchange.
+          if (body.have !== undefined)
+            asked.push({ at: performance.now(), close: body.close === true })
+          return (door.link as RemoteLink).request(name, path, body as never)
+        },
+      } as never,
+    })
+    // The first is whole, and closed: where the two stand.
+    await mac.feeds.beat(['vps'], counted)
+    expect(asked.at(-1)?.close).toBe(true)
+    const first = asked.length
+    // What an agent says and spends is nothing a wait reads.
+    mac.feeds.heard('usage')
+    mac.feeds.heard('output')
+    let n = 0
+    while (asked.length < first + 3) {
+      await mac.log.append({ type: 'task_done', task: `p/t${n++}`, detail: {} })
+      mac.feeds.heard('task_done')
+      await new Promise((resolve) => setTimeout(resolve, 5))
+    }
+    mac.feeds.stop()
+    const quick = asked.slice(first)
+    expect(quick.every((one) => !one.close)).toBe(true)
+    for (let i = 1; i < quick.length; i++) {
+      const apart = (quick[i]?.at ?? 0) - (quick[i - 1]?.at ?? 0)
+      expect(apart).toBeGreaterThan(QUICK_APART_MS - 50)
+    }
+  })
+
+  it('follows a task there standing differently, and nothing else its projection says', async () => {
+    const vps = await side('vps')
+    const mac = await side('mac')
+    let asked = 0
+    const door = reach(vps)()
+    const counted = () => ({
+      ...door,
+      link: {
+        request: (name: string, path: string, body: unknown) => {
+          asked++
+          return (door.link as RemoteLink).request(name, path, body as never)
+        },
+      } as never,
+    })
+    const held = (mark: string, spend: number) =>
+      ({
+        projection: {
+          tasks: [{ id: 'app/one', mark, state: 'working', parked: false, spend }],
+        },
+      }) as never
+    await mac.feeds.beat(['vps'], counted)
+    const first = asked
+    mac.feeds.linkMoved('vps', held('working', 1))
+    mac.feeds.linkMoved('vps', held('working', 2))
+    mac.feeds.linkMoved('vps', held('done', 3))
+    while (asked === first) await new Promise((resolve) => setTimeout(resolve, 5))
+    mac.feeds.stop()
+    expect(asked).toBe(first + 1)
   })
 })
 

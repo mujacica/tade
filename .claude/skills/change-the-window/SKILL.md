@@ -273,7 +273,9 @@ regions in a cycle now.
   decides itself is done at once and never waited on a look for: an approval's card goes on the press
   (`answering`, kept gone by `stillAnswered` until a look no longer shows that request), a new tab is
   read off the registry (`Live.tabsNow`), a picker opens on what its harness said last and says it is
-  asking. The flash goes *before* the refresh, never after it.
+  asking. The flash goes *before* the refresh, never after it. Work another machine is asked to start
+  says `starting` on its row from the press (`starting.ts`): its mark, lane and count stay that
+  machine's last word, a refusal takes it back, and a machine that is not linked draws none.
 - **Every exchange shows its reasoning** (`→ verb · task · "why"`). A wrong guess must be visible and
   correctable, never silently obeyed.
 - **A surface is options and values; the explanation lives where somebody asks for it.** Every drawn

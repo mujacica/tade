@@ -3,8 +3,9 @@ import type { Snapshot } from '@tade/web'
 import { describe, expect, it } from 'vitest'
 import type { Target } from '../src/hits.ts'
 import { goElsewhere, machineOf } from '../src/machines.ts'
-import { initialState, withProjects } from '../src/model.ts'
-import { hereTarget, seenThere, thereTarget } from '../src/side.ts'
+import { type AgentPane, initialState, withProjects } from '../src/model.ts'
+import { hereTarget, type SideThere, seenThere, thereTarget } from '../src/side.ts'
+import { withStarting } from '../src/starting.ts'
 import { there } from '../src/there.ts'
 import { frame, NOW } from './screens/scenarios/fixtures.ts'
 
@@ -113,5 +114,125 @@ describe('a project there whose Tade does not answer for its side', () => {
 
   it('is nothing to stand in where you stand here', () => {
     expect(seenThere(withProjects(initialState(), ['checkout']), frame())).toBeNull()
+  })
+})
+
+describe('a project there, answered for, while its projection moves on', () => {
+  const row = (mark: string, state: string, id = TASK) => ({
+    id,
+    project: 'tade',
+    name: id.split('/')[1],
+    mark,
+    state,
+    reason: mark === 'idle' ? 'agent idle, waiting for input' : 'agent running',
+    rev: 'r1',
+    lane: 'running',
+  })
+  const machine = (rev: number, tasks: unknown[]) =>
+    machineOf(
+      {
+        ...heldFor('vps'),
+        link: { kind: 'live' as const, since: NOW },
+        heardAt: NOW,
+        projection: {
+          v: 1,
+          fresh: { at: new Date(NOW).toISOString(), epoch: 'e1', rev },
+          projects: [{ name: 'tade', open: true }],
+          tasks,
+          queue: [],
+        } as unknown as Snapshot,
+      },
+      0,
+    )
+  const pane = (over: Partial<AgentPane> = {}): AgentPane => ({
+    task: TASK,
+    project: 'tade',
+    name: 'door',
+    title: 'The door',
+    branch: 'tade/door',
+    lane: 'tade/door/agent',
+    state: 'working',
+    waiting: false,
+    approval: null,
+    lanes: [],
+    ...over,
+  })
+  const side = (panes: AgentPane[]): SideThere => ({
+    project: 'tade',
+    looking: false,
+    panes,
+    spent: null,
+    changes: null,
+    base: null,
+    files: null,
+    marks: {},
+    where: null,
+    notes: [],
+    retired: [],
+    schedules: [],
+    intake: [],
+    intakeEmpty: { short: '', long: '' },
+    agent: null,
+    actions: null,
+  })
+  const state = goElsewhere(withProjects(initialState(), ['checkout']), {
+    machine: 'vps',
+    project: 'tade',
+  })
+  const drawn = (there: SideThere, asked: number | null, one: ReturnType<typeof machine>) =>
+    seenThere(
+      state,
+      frame({
+        machines: { here: 'this Mac', remotes: [one] },
+        side: { machine: 'vps', project: 'tade', there, said: null, rev: asked },
+      }),
+    )?.state.panes ?? []
+
+  it('draws each agent as the newer of the two says, and the rest as it was answered', () => {
+    const answered = side([pane()])
+    const [now] = drawn(answered, 3, machine(4, [row('idle', 'blocked')]))
+    expect(now).toMatchObject({ state: 'blocked', title: 'The door', branch: 'tade/door' })
+    // Asked at the revision held: the answer is at least as new.
+    expect(drawn(answered, 4, machine(4, [row('idle', 'blocked')]))[0]).toEqual(pane())
+    // Not known how new it is: the answer.
+    expect(drawn(answered, null, machine(4, [row('idle', 'blocked')]))[0]).toEqual(pane())
+  })
+
+  it('has what was made since, not what has gone, and queued work that began is an agent', () => {
+    const queued = pane({
+      state: 'queued',
+      queued: { state: { kind: 'ready' }, after: [], prompt: '', touches: [], at: null },
+    })
+    const gone = pane({ task: 'tade/gone', name: 'gone' })
+    const panes = drawn(
+      side([queued, gone]),
+      3,
+      machine(4, [row('working', 'working'), row('working', 'working', 'tade/new')]),
+    )
+    expect(panes.map((one) => [one.task, one.queued ?? null, one.state])).toEqual([
+      [TASK, null, 'working'],
+      ['tade/new', null, 'working'],
+    ])
+  })
+
+  it('hands back the same panes while neither moves', () => {
+    const answered = side([pane()])
+    const one = machine(4, [row('idle', 'blocked')])
+    expect(drawn(answered, 3, one)).toBe(drawn(answered, 3, one))
+  })
+
+  it('says what was asked to start, whichever is newer, and draws it as nothing more', () => {
+    const queued = pane({
+      state: 'queued',
+      lane: null,
+      queued: { state: { kind: 'ready' }, after: [], prompt: '', touches: [], at: null },
+    })
+    const still = { ...row('stopped', 'queued'), lane: 'none' }
+    const asked = withStarting({ here: 'this Mac', remotes: [machine(4, [still])] }, [
+      { machine: 'vps', task: TASK, word: 'starting', was: null, answered: null },
+    ]).remotes[0] as ReturnType<typeof machine>
+    const [now] = drawn(side([queued]), 4, asked)
+    expect(now).toMatchObject({ starting: 'starting', state: 'queued', lane: null })
+    expect(now?.queued).not.toBeNull()
   })
 })

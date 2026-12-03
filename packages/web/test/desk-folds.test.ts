@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { BOUNDS } from '../src/acting.ts'
 import { shortClockOf } from '../src/assets/figures.js'
+import { askedRows } from '../src/assets/next/asked-rows.js'
 import {
   countOf,
   crossed,
@@ -23,7 +24,7 @@ import { HOME } from '../src/assets/next/place.js'
 import { isDark, keepTheme, nextTheme, THEMES, themeKept } from '../src/assets/next/theme.js'
 import { agentDoing, agoSaid, untilSaid } from '../src/assets/next/words.js'
 import { applyCopy, applySnapshot, emptyStore } from '../src/assets/store.js'
-import { copyFrame } from '../src/copies.ts'
+import { copyFrame, type Starts } from '../src/copies.ts'
 import type { SnapshotInput } from '../src/input.ts'
 import { PROTOCOL_VERSION } from '../src/protocol.ts'
 import { projector } from '../src/reading.ts'
@@ -46,6 +47,117 @@ function storeOf(over: Partial<SnapshotInput> = {}) {
 const names = (rows: readonly Row[]) => rows.map((row) => row.name)
 const held = (rows: Row[], key: string) =>
   names(sectionsOf(rows, HOME).find((section) => section.key === key)?.rows ?? [])
+
+describe('work another machine was asked to start', () => {
+  type Store = ReturnType<typeof storeOf>
+  const say = (store: Store, machine: string, tasks: Starts | null) =>
+    applyCopy(store, { v: PROTOCOL_VERSION, machine, kind: 'starting', tasks })
+  const asked: Starts[string] = { said: 'starting', how: 'asked' }
+  const others = new Set(deskCopies().map((one) => one.machine))
+  const listed = (store: Store) => {
+    const rows = everyRow(store)
+    const made = askedRows(store, rows)
+    return { rows, made, list: sectionsOf([...rows, ...made], HOME).flatMap((one) => one.rows) }
+  }
+  const up = (store: Store) => {
+    const row = everyRow(store).find(
+      (one) => one.kind === 'task' && one.up && others.has(one.machine),
+    )
+    if (row === undefined) throw new Error('no other machine is up in this world')
+    return row
+  }
+
+  it('says so on the row it has, which is marked and counted as that machine last said', () => {
+    const store = storeOf()
+    const was = up(store)
+    say(store, was.machine, { [was.id]: asked })
+    const { rows, made } = listed(store)
+    const is = rows.find((row) => row.key === was.key)
+    expect(is).toMatchObject({ what: 'Starting', group: was.group, task: was.task })
+    expect(made).toEqual([])
+    expect(rows.filter((row) => row.what === 'Starting')).toHaveLength(1)
+  })
+
+  it('has a row for what its machine has not reported, in no count and nowhere to go', () => {
+    const store = storeOf()
+    const { machine } = up(store)
+    const before = everyRow(store)
+    say(store, machine, { 'app/brand-new': asked })
+    const { rows, list } = listed(store)
+    expect(rows).toEqual(before)
+    const row = list.find((one) => one.id === 'app/brand-new')
+    expect(row).toMatchObject({
+      name: 'brand-new',
+      project: 'app',
+      what: 'Starting',
+      mark: 'asked',
+    })
+    expect(openedIn(rows, { ...HOME, machine, task: 'app/brand-new' })).toBeNull()
+    expect(countOf(rows, 'queue')).toBe(countOf(before, 'queue'))
+    say(store, machine, null)
+    expect(listed(store).list.some((one) => one.id === 'app/brand-new')).toBe(false)
+  })
+
+  it('becomes the reported row in the same place, once', () => {
+    const store = storeOf()
+    const row = up(store)
+    const copy = deskCopies().find((one) => one.machine === row.machine)
+    if (copy === undefined) throw new Error('no copy of it')
+    say(store, row.machine, { 'app/brand-new': asked })
+    const was = listed(store).list
+    const reported = {
+      ...copy.snapshot,
+      tasks: [
+        ...copy.snapshot.tasks,
+        {
+          ...row.task,
+          id: 'app/brand-new',
+          project: 'app',
+          name: 'brand-new',
+          mark: 'stopped',
+          state: 'queued',
+          approval: null,
+          question: false,
+        },
+      ],
+    }
+    applyCopy(store, {
+      v: PROTOCOL_VERSION,
+      machine: row.machine,
+      kind: 'whole',
+      snapshot: reported,
+    })
+    say(store, row.machine, { 'app/brand-new': asked })
+    const is = listed(store).list
+    expect(is.map((one) => one.key)).toEqual(was.map((one) => one.key))
+    expect(is.find((one) => one.id === 'app/brand-new')).toMatchObject({
+      kind: 'task',
+      what: 'Starting',
+    })
+  })
+
+  it('says in its place that it was refused, that its machine is gone, and what is not known', () => {
+    const store = storeOf()
+    const { machine } = up(store)
+    say(store, machine, {
+      'app/no': { said: 'Not started. It is full', how: 'no' },
+      'app/who-knows': { said: 'Not known whether it started', how: 'unknown' },
+    })
+    const said = Object.fromEntries(listed(store).made.map((one) => [one.id, [one.mark, one.what]]))
+    expect(said).toEqual({
+      'app/no': ['fail', 'Not started. It is full'],
+      'app/who-knows': ['asked', 'Not known whether it started'],
+    })
+    const away = everyRow(store).find((row) => row.kind === 'task' && !row.up)
+    if (away === undefined) throw new Error('every machine is up in this world')
+    say(store, away.machine, { 'app/brand-new': asked, [away.id]: asked })
+    const { made, rows } = listed(store)
+    expect(made.find((one) => one.id === 'app/brand-new')?.what).toBe(
+      `Asked to start, but ${away.machine} is not answering`,
+    )
+    expect(rows.some((row) => row.what === 'Starting')).toBe(false)
+  })
+})
 
 describe('the For you list', () => {
   const store = storeOf()
@@ -139,8 +251,14 @@ describe('a group', () => {
   })
 
   it('has a word for its mark, each its own', () => {
-    expect(Object.keys(MARK_WORDS).sort()).toEqual(GROUPS.map((one) => one.key).sort())
-    expect(new Set(Object.values(MARK_WORDS)).size).toBe(GROUPS.length)
+    // `asked` is no group: it is what its machine has not reported yet.
+    expect(
+      Object.keys(MARK_WORDS)
+        .filter((key) => key !== 'asked')
+        .sort(),
+    ).toEqual(GROUPS.map((one) => one.key).sort())
+    // One more than the groups: what was asked of a machine that has not said.
+    expect(new Set(Object.values(MARK_WORDS)).size).toBe(GROUPS.length + 1)
   })
 })
 

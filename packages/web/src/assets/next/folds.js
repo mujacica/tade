@@ -40,6 +40,7 @@ export const MARK_WORDS = {
   done: 'finished',
   off: 'not running',
   away: 'its machine is not answering',
+  asked: 'asked to start',
 }
 
 const MARK_GROUPS = {

@@ -9,9 +9,9 @@ import {
   streamPath,
   takeCopy,
 } from '../src/assets/store.js'
-import { Copies, copiesHeldOf, copyOf } from '../src/copies.ts'
+import { Copies, type CopyFrame, copiesHeldOf, copyOf, type Starts } from '../src/copies.ts'
 import { applyDelta } from '../src/delta.ts'
-import type { Snapshot } from '../src/protocol.ts'
+import { PROTOCOL_VERSION, type Snapshot } from '../src/protocol.ts'
 import { projector } from '../src/reading.ts'
 import { input, NOW, reach, task } from './fixtures.ts'
 
@@ -295,5 +295,69 @@ describe('a stream that opens again', () => {
     const many = Array.from({ length: 40 }, (_, n) => `held=${EPOCH}:1:m${n}`).join('&')
     expect(copiesHeldOf(`/api/stream?${many}`).size).toBe(32)
     expect(copiesHeldOf('/api/stream').size).toBe(0)
+  })
+})
+
+describe('work another machine was asked to start', () => {
+  // As it crosses: text.
+  const wire = (frames: CopyFrame[]) => JSON.parse(JSON.stringify(frames)) as CopyFrame[]
+  const ID = snapshot().tasks[0]?.id ?? ''
+  const STARTS: Starts = { [ID]: { said: 'starting', how: 'asked' } }
+  const asked = { name: 'ipax', projection: snapshot(), starting: STARTS }
+  const still = { name: 'ipax', projection: asked.projection }
+  const startingOf = (store: ReturnType<typeof emptyStore>) =>
+    (copiesOf(store)[0]?.copy as { starting?: unknown } | undefined)?.starting
+
+  it('is said once beside the copy, and taken back once', () => {
+    const copies = new Copies()
+    copies.beat([still])
+    expect(copies.beat([asked])).toEqual([
+      { v: PROTOCOL_VERSION, machine: 'ipax', kind: 'starting', tasks: STARTS },
+    ])
+    expect(copies.beat([asked])).toEqual([])
+    const no: Starts = { [ID]: { said: 'Not started. It is full', how: 'no' } }
+    expect(copies.beat([{ ...asked, starting: no }])).toMatchObject([{ tasks: no }])
+    expect(copies.beat([still])).toMatchObject([{ kind: 'starting', tasks: null }])
+    expect(copies.beat([still])).toEqual([])
+  })
+
+  it('follows a whole copy, and goes with a machine that went', () => {
+    const copies = new Copies()
+    expect(copies.beat([asked]).map((one) => one.kind)).toEqual(['whole', 'starting'])
+    expect(copies.wholes().map((one) => one.kind)).toEqual(['whole', 'starting'])
+    expect(copies.beat([]).map((one) => one.kind)).toEqual(['gone'])
+    expect(copies.beat([still]).map((one) => one.kind)).toEqual(['whole'])
+  })
+
+  it('moves neither the row nor the revision of the copy', () => {
+    const store = emptyStore()
+    const copies = new Copies()
+    for (const frame of wire(copies.beat([still]))) applyCopy(store, frame)
+    const was = copiesOf(store)[0]?.copy
+    const before = JSON.stringify([rowsOf(was ?? emptyStore(), 'tasks'), was?.rev])
+    for (const frame of wire(copies.beat([asked]))) expect(applyCopy(store, frame)).toBeNull()
+    expect(startingOf(store)).toEqual(STARTS)
+    const is = copiesOf(store)[0]?.copy
+    expect(JSON.stringify([rowsOf(is ?? emptyStore(), 'tasks'), is?.rev])).toBe(before)
+  })
+
+  it('is never left on a page whose stream closed before it was taken back', () => {
+    const store = emptyStore()
+    const copies = new Copies()
+    for (const frame of wire(copies.beat([asked]))) applyCopy(store, frame)
+    copies.beat([still])
+    for (const frame of wire(copies.resumed(copiesHeldOf(streamPath(store))))) {
+      applyCopy(store, frame)
+    }
+    expect(startingOf(store)).toBeNull()
+  })
+
+  it('reaches a page that comes back level with the copy', () => {
+    const store = emptyStore()
+    const copies = new Copies()
+    for (const frame of wire(copies.beat([still]))) applyCopy(store, frame)
+    copies.beat([asked])
+    const opening = wire(copies.resumed(copiesHeldOf(streamPath(store))))
+    expect(opening.map((one) => one.kind)).toEqual(['starting'])
   })
 })

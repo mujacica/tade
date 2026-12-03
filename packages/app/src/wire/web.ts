@@ -143,7 +143,10 @@ const PUBLIC_AGAIN_MS = 15_000
 // `test/away.test.ts` asserts that as a count of calls rather than as a sentence.
 
 /** How often this machine's own projection is built while its listener is off and nothing beats it. */
-const OWN_EVERY_MS = 1_000
+const OWN_EVERY_MS = 500
+
+/** How often another machine's copy moves on for the pages open here, at most, between beats. */
+const COPIES_EVERY_MS = 150
 
 /**
  * What this machine's own projection is built for when it is told another
@@ -174,6 +177,8 @@ export class Away implements Subject {
   /** What was last sent of the newest lines between beats, and when the next are due. */
   private readonly parts = new Parts()
   private partsDue: ReturnType<typeof setTimeout> | null = null
+  /** The other machines' copies moving on before the next beat (`copiesMoved`). */
+  private copiesDue: ReturnType<typeof setTimeout> | null = null
   /** The device waiting to be let in, and how to answer it. */
   private asking: {
     ask: PairingAsk
@@ -549,6 +554,8 @@ export class Away implements Subject {
     this.asking = null
     if (this.partsDue !== null) clearTimeout(this.partsDue)
     this.partsDue = null
+    if (this.copiesDue !== null) clearTimeout(this.copiesDue)
+    this.copiesDue = null
     this.parts.clear()
     if (server === null) return
     await server.close()
@@ -667,6 +674,21 @@ export class Away implements Subject {
       this.streams.part(this.parts.of(rows), this.wire.now())
     }, PARTS_EVERY_MS)
     this.partsDue.unref()
+  }
+
+  /**
+   * Another machine's copy moved: every page sent the copies is sent this one
+   * in a moment rather than on the beat, at most every `COPIES_EVERY_MS`
+   * however fast they move. Where no page is open, nothing is compared.
+   */
+  copiesMoved(): void {
+    if (this.copiesDue !== null || this.server === null) return
+    if (this.streams.projected().length === 0) return
+    this.copiesDue = setTimeout(() => {
+      this.copiesDue = null
+      if (this.server !== null) this.beatCopies(this.wire.now())
+    }, COPIES_EVERY_MS)
+    this.copiesDue.unref()
   }
 
   /**

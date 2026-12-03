@@ -900,6 +900,11 @@ declare module '*/assets/next/review-rows.js' {
   }
 }
 
+declare module '*/assets/next/asked-rows.js' {
+  import type { Row } from '*/assets/next/folds.js'
+  export function askedRows(store: unknown, rows: readonly Row[]): Row[]
+}
+
 declare module '*/assets/next/folds.js' {
   import type { Place } from '*/assets/next/place.js'
   import type { Store } from '*/assets/store.js'
