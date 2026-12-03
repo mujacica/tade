@@ -157,6 +157,37 @@ describe('work moved to another machine from a page', () => {
     expect(await taken(pair)).toHaveLength(1)
   }, 90_000)
 
+  it('moves it once where two presses arrive at the same moment', async () => {
+    const { pair, pressOn, send } = await linked()
+    await queued()
+    const press = await pressOn()
+    const both = await Promise.allSettled([send(press), send(press, { key: 'zzzzzzzz12345678' })])
+    const went = both.filter((one) => one.status === 'fulfilled' && one.value.did)
+    expect(went).toHaveLength(1)
+    expect(await taken(pair)).toHaveLength(1)
+    expect(await pair.events('mac', 'task_moved')).toHaveLength(1)
+    expect(await readTaskFile(mac.home, 'app/landing')).toBeNull()
+  }, 90_000)
+
+  it('says where it went even where that cannot be written down here', async () => {
+    const { pair, pressOn, send, wire } = await linked()
+    await queued()
+    const press = await pressOn()
+    const log = wire.opts.client.log
+    const append = log.append.bind(log)
+    log.append = async (event) => {
+      if (event.type === 'task_moved') throw new Error('the disk is full')
+      return append(event)
+    }
+    const got = await send(press)
+    log.append = append
+    expect(got.said).toContain('app/landing went to vps')
+    expect(got.said).toContain('the disk is full')
+    expect(await taken(pair)).toHaveLength(1)
+    // Kept aside here, so this queue cannot start it as well.
+    expect((await readTaskFile(mac.home, 'app/landing'))?.parked).toBe(true)
+  }, 90_000)
+
   it('is refused where anything shown has changed since, and sends nothing', async () => {
     const { pair, pressOn, send } = await linked()
     await queued()
