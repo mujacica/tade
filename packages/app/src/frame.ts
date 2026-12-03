@@ -508,6 +508,8 @@ export interface Frame {
    * repository (`wire/moves.ts`). Absent or empty, its card offers none.
    */
   startsOn?: Readonly<Record<string, readonly string[]>>
+  /** Queued work sent to a machine that never answered, by task: only that one is offered, to ask it. */
+  startsAgain?: Readonly<Record<string, string>>
   /**
    * Every other machine's queued work, out of the copies of their journals kept
    * here (`queuedThere`): drawn in the SMART QUEUE under that machine's own

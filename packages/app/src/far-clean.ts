@@ -366,6 +366,7 @@ const FRAME: Rule<Frame & FarExtras> = {
     // Their agents' approvals were cleaned by the machine that sent them.
     machines: 'kept',
     startsOn: 'kept',
+    startsAgain: 'kept',
     queuedThere: 'kept',
     talkTabs: 'kept',
     races: 'kept',

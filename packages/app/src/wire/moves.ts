@@ -12,6 +12,7 @@ import {
   REMOTE_MOVE_REACH,
   remoteNamedBy,
   runProgram,
+  type StartCondition,
   type TaskFile,
   type Wait,
   waitOn,
@@ -34,6 +35,8 @@ import {
   handedNote,
   handOversOpen,
   handSays,
+  type MoveUnsure,
+  movesUnsure,
   projectOf,
   pushedPast,
   pushedTo,
@@ -84,6 +87,12 @@ import {
 // machine taking it and it being removed here; refused there, it is picked up
 // again here as it was. Taken there, `task_moved` says where it went and the
 // task is removed here, which keeps its document if it made one.
+//
+// **Where no answer came, it stays set aside, and that machine is asked first**
+// (`lastTry`): by the id it was sent under, whether it has it. It has: the move
+// is finished here. It has not: it is sent again, under the same id. It cannot
+// say: nothing changes. Never to another machine meanwhile, so it is never
+// started twice, and never picked up here by Tade, so never lost.
 //
 // **A running task is handed over** (`handOver`, and `hand-over.ts` for the
 // git and the words): asked there first (`check`), so an agent is never
@@ -186,6 +195,8 @@ export interface Placing {
   madeParked?: boolean
   /** The person asked for it to start there now, past a paused or a full queue there. */
   start?: boolean
+  /** It is set aside here by the last time it was sent, which that machine says never arrived. */
+  again?: boolean
   /** What a screen showed would go (`planned`): throws where this is not that any more. */
   agreed?: (plan: QueuedPlan) => void
 }
@@ -244,6 +255,8 @@ export class Moves {
   private readonly handing = new Map<string, Handing>()
   /** The hand-overs an earlier window left open, picked up from the journal once. */
   private resuming: Promise<void> | null = null
+  /** Moves nobody answered, for the card to offer asking that machine again. */
+  private readonly unsure = new Map<string, MoveUnsure>()
   /** A whole project moved there, a press at a time (`project-moves.ts`). */
   readonly projects: ProjectMoves
 
@@ -270,6 +283,9 @@ export class Moves {
         .remotes.filter((one) => this.deps.reach(one.name)?.live === true)
         .map((one) => one.name),
     )
+    const startsAgain = Object.fromEntries(
+      [...this.unsure].map(([task, one]) => [task, one.machine]),
+    )
     if (live.size === 0) return {}
     const startsOn: Record<string, readonly string[]> = {}
     for (const project of Object.keys(this.wire.opts.config.projects)) {
@@ -277,7 +293,7 @@ export class Moves {
       const up = there.filter((machine) => live.has(machine))
       if (up.length > 0) startsOn[project] = up
     }
-    return { startsOn }
+    return { startsOn, startsAgain }
   }
 
   actions(): Actions {
@@ -401,7 +417,9 @@ export class Moves {
     let asked: HandOverAsked[]
     try {
       const types = ['task_handing', 'task_moved', 'task_removed'] as const
-      asked = handOversOpen(await this.wire.opts.client.log.read({ types }))
+      const lines = await this.wire.opts.client.log.read({ types })
+      for (const [task, one] of movesUnsure(lines)) this.unsure.set(task, one)
+      asked = handOversOpen(lines)
     } catch (err) {
       this.deps.say(
         `What was being handed to another machine could not be read from the journal (${why(err)}), so nothing an earlier window began is finished here.`,
@@ -879,17 +897,11 @@ export class Moves {
     })
   }
 
-  /** Queued work as it would go, or why it cannot. Changes nothing. */
-  private async planQueued(
-    task: string,
-    machine: string,
-    by: By,
-    how: Placing,
-  ): Promise<QueuedPlan> {
-    const home = this.wire.opts.home
+  /** A queued task's own file, where it is queued here and has not started. */
+  private async queuedFile(task: string): Promise<TaskFile & { start: StartCondition }> {
     // Asked of the task file and the journal, never of the last look, which
     // may be a moment behind work planned just now.
-    const file = await readTaskFile(home, task)
+    const file = await readTaskFile(this.wire.opts.home, task)
     const client = this.wire.opts.client
     const started =
       client.runs().some((run) => run.task === task) ||
@@ -897,8 +909,19 @@ export class Moves {
     if (file === null || !file.start || started) {
       throw new Error(`There is no queued work called ${task} here.`)
     }
+    return { ...file, start: file.start }
+  }
+
+  /** Queued work as it would go, or why it cannot. Changes nothing. */
+  private async planQueued(
+    task: string,
+    machine: string,
+    by: By,
+    how: Placing,
+  ): Promise<QueuedPlan> {
+    const file = await this.queuedFile(task)
     await this.notFromOutside(file, task)
-    if (file.parked && !how.madeParked) {
+    if (file.parked && !how.madeParked && !how.again) {
       throw new Error(
         `${task} is parked here, which is a decision still to be made on this machine: pick it up, or decide about it, before it goes anywhere.`,
       )
@@ -1005,24 +1028,88 @@ export class Moves {
       .map((machine) => ({ machine, live: this.deps.reach(machine)?.live === true }))
   }
 
-  private async moveQueued(task: string, machine: string, by: By, how: Placing): Promise<string> {
+  /**
+   * What became of the last time queued work was sent, where no answer came:
+   * finished here where that machine has it, which is said; else whether it is
+   * still set aside by that move and by nobody since. Throws where nobody can
+   * say, or where it was sent to another machine.
+   */
+  private async lastTry(
+    task: string,
+    machine: string,
+    by: By,
+  ): Promise<{ said: string } | { again: boolean; asked: boolean }> {
+    const client = this.wire.opts.client
+    const types = ['task_handing', 'task_moved', 'task_removed', 'state_change'] as const
+    const lines = await client.log.read({ task, types })
+    const last = movesUnsure(lines.filter((line) => line.type !== 'state_change')).get(task)
+    if (last === undefined) return { again: false, asked: false }
+    const file = await this.queuedFile(task)
+    const stays = file.parked ? ' It stays parked here.' : ''
+    const unknown = `${task} was sent to ${last.machine} and no answer came, so whether it is there is not known.`
+    if (last.machine !== machine) {
+      throw new Error(`${unknown} Start on ${last.machine} again asks it first.${stays}`)
+    }
+    const answer = last.id === '' ? null : await this.asked(task, machine, last.id)
+    if (answer === null) {
+      throw new Error(
+        `${unknown} ${machine} cannot be asked now: try again once it is linked.${stays}`,
+      )
+    }
+    if (!answer.took) {
+      throw new Error(
+        `${unknown} Asked again, it said: ${printable(answer.said)}. Look at its queue.${stays}`,
+      )
+    }
+    if (answer.already) {
+      if (!file.parked) await this.asideFound(task, machine, printable(answer.task), by)
+      const after = (await this.waitsThere(file.start.after, machine)).map((one) => one.task)
+      const as = printable(answer.task)
+      const had = `${task} had gone to ${machine} already, as ${as}.`
+      return { said: await this.went({ task, machine, as, by, after }, had) }
+    }
+    // Parked or picked up by anybody since it was sent is a decision of theirs.
+    const at = lines.findLastIndex((line) => line.type === 'task_handing')
+    const since = lines.slice(at).some((line) => line.type === 'state_change')
+    return { again: file.parked && !since, asked: true }
+  }
+
+  /** Set aside work that was picked up here since and is found there, before it can start here too. */
+  private async asideFound(task: string, machine: string, as: string, by: By): Promise<void> {
+    await this.wire.opts.client.parkTask(task, true, { by, was: false })
+    const lines = await this.wire.opts.client.log.read({ task, types: ['queue_started'] })
+    if (lines.length === 0 && !this.running(task)) return
+    throw new Error(
+      `${machine} has ${task} already, as ${as}, and it has started here since: stop one of them.`,
+    )
+  }
+
+  private async moveQueued(task: string, machine: string, by: By, asked: Placing): Promise<string> {
+    const last = await this.lastTry(task, machine, by)
+    if ('said' in last) return last.said
+    const how = last.again ? { ...asked, again: true } : asked
     const plan = await this.planQueued(task, machine, by, how)
     const { take, left, reach } = plan
-    const project = projectOf(task)
     // Nothing is waited for between this and its being set aside.
     how.agreed?.(plan)
     // Set aside while it moves, so this queue cannot start it meanwhile —
     // against what was read, so a park somebody made since is not undone.
     // Work made to be placed was made parked, and whoever made it decides what
     // becomes of it where it is not taken.
-    if (!how.madeParked) {
+    if (!how.madeParked && !how.again) {
       try {
         await this.wire.opts.client.parkTask(task, true, { by, was: false })
       } catch (err) {
         throw new Error(`${task} could not be set aside to move: ${why(err)}`)
       }
     }
-    const back = async () => (how.madeParked ? '' : await this.pickUp(task, by))
+    // Sent once before, it is not picked up: whoever set it aside decides that.
+    const back = async () =>
+      how.again
+        ? '. It is still parked here: pick it up to start it here'
+        : how.madeParked
+          ? ''
+          : await this.pickUp(task, by)
     const answer = await this.askOnceMore(reach, machine, take).catch((err: unknown) => {
       if (err instanceof NoAnswer) return err
       return new Error(why(err))
@@ -1034,9 +1121,38 @@ export class Moves {
     }
     if (answer instanceof Error) throw new Error(`${answer.message}${await back()}`)
     if (!answer.took) {
+      // Asked by its id and refused, it is not there: nothing is unknown about it now.
+      if (last.asked) await this.known(task, machine, printable(answer.said))
       throw new Error(`${machine} did not take ${task}: ${printable(answer.said)}${await back()}`)
     }
     const as = printable(answer.task)
+    const behind = left.length > 0 ? ` ${leftSays(left)}.` : ''
+    return await this.went(
+      {
+        task,
+        machine,
+        as,
+        by,
+        after: take.after.map((one) => one.task),
+        ...(how.placed ? { placed: how.placed } : {}),
+      },
+      `${task} went to ${machine} as ${as}: ${printable(answer.said)}${behind}`,
+    )
+  }
+
+  /** Queued work that machine has: written down, and removed here. What happened, in a sentence. */
+  private async went(
+    of: {
+      task: string
+      machine: string
+      as: string
+      by: By
+      after: readonly string[]
+      placed?: string
+    },
+    went: string,
+  ): Promise<string> {
+    const { task, machine, as, by, after, placed } = of
     try {
       await this.wire.opts.client.log.append({
         type: 'task_moved',
@@ -1046,18 +1162,17 @@ export class Moves {
           as,
           how: 'queued',
           by,
-          ...(how.placed ? { placed: how.placed } : {}),
-          ...(take.after.length > 0 ? { after: take.after.map((one) => one.task) } : {}),
+          ...(placed ? { placed } : {}),
+          ...(after.length > 0 ? { after } : {}),
         },
       })
     } catch (err) {
       // It is there all the same, so it is never said to have failed.
       return `${task} went to ${machine} as ${as}. That could not be written down here (${why(err)}), so it stays parked here: remove it.`
     }
-    const removed = await removeHere(this.wire, task, project)
+    this.unsure.delete(task)
+    const removed = await removeHere(this.wire, task, projectOf(task))
     void this.wire.live?.refresh()
-    const behind = left.length > 0 ? ` ${leftSays(left)}.` : ''
-    const went = `${task} went to ${machine} as ${as}: ${printable(answer.said)}${behind}`
     return removed === null
       ? `${went} It is no longer queued here.`
       : `${went} It could not be removed here (${removed}), so it stays parked here: remove it.`
@@ -1100,6 +1215,7 @@ export class Moves {
   /** Written down that nobody knows whether it is there, for whoever looks next (`movesUnsure`). */
   private async notKnown(task: string, machine: string, id: string): Promise<void> {
     const ended = `${machine} was asked to take it and no answer came, so whether it is there is not known.`
+    this.unsure.set(task, { machine, id })
     try {
       await this.wire.opts.client.log.append({
         type: 'task_handing',
@@ -1108,6 +1224,18 @@ export class Moves {
       })
     } catch (err) {
       this.deps.say(`${task}: ${ended} That could not be written down (${why(err)}).`)
+    }
+  }
+
+  /** Written down that it did not go, where that was not known (`notKnown`). */
+  private async known(task: string, machine: string, said: string): Promise<void> {
+    this.unsure.delete(task)
+    const ended = `${machine} did not take it: ${said}`
+    try {
+      const detail = { to: machine, ended }
+      await this.wire.opts.client.log.append({ type: 'task_handing', task, detail })
+    } catch (err) {
+      this.deps.say(`${task}: ${ended}. That could not be written down (${why(err)}).`)
     }
   }
 

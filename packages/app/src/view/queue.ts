@@ -820,7 +820,7 @@ export function renderQueued(
     }
     // Started on another machine instead: there, in its
     // project that is this repository, and gone from this queue.
-    const elsewhere = startsOnFor(state, frame.startsOn, pane.task)
+    const elsewhere = startsOnFor(state, frame.startsOn, pane.task, frame.startsAgain)
     if (elsewhere.length > 0) {
       rows.push(blank(width))
       line((r) => {

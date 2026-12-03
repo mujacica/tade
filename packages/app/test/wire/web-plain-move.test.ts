@@ -359,6 +359,124 @@ describe('work moved to another machine from a page', () => {
     expect(said(await page('app/landing', 'other'))).toContain('It was sent to vps')
   }, 90_000)
 
+  describe('sent again from the window, after no answer came', () => {
+    /** Sent once with the answer lost: having arrived there, or never having left. */
+    async function lost(arrives: boolean) {
+      const one = await linked()
+      await queued()
+      const call = one.link.call.bind(one.link)
+      one.link.call = async (remote, path, body) => {
+        if (path !== '/api/take') return call(remote, path, body)
+        if (arrives) await call(remote, path, body)
+        throw new Error('the connection was cut')
+      }
+      const moves = one.remotes.moved()
+      if (moves === null) throw new Error('nothing moves')
+      const go = (to = 'vps') => moves.startThere('app/landing', to, 'you')
+      await expect(go()).rejects.toThrow('the connection was cut')
+      expect((await readTaskFile(mac.home, 'app/landing'))?.parked).toBe(true)
+      return { ...one, call, moves, go }
+    }
+    const startsAgain = (moves: { facts(): { startsAgain?: unknown } }) => moves.facts().startsAgain
+
+    it('finishes the move where that machine has it, and makes no second one', async () => {
+      const { pair, link, call, moves, go } = await lost(true)
+      expect(startsAgain(moves)).toEqual({ 'app/landing': 'vps' })
+      // Still no answer: nothing is known, so nothing changes.
+      await expect(go()).rejects.toThrow('the connection was cut')
+      expect((await readTaskFile(mac.home, 'app/landing'))?.parked).toBe(true)
+      link.call = call
+      expect(await go()).toContain('app/landing had gone to vps already, as app/landing')
+      expect(await taken(pair)).toHaveLength(1)
+      expect(await readTaskFile(mac.home, 'app/landing')).toBeNull()
+      expect((await pair.events('mac', 'task_moved')).map((one) => one.detail)).toEqual([
+        { to: 'vps', as: 'app/landing', how: 'queued', by: 'you' },
+      ])
+      expect(startsAgain(moves)).toEqual({})
+    }, 90_000)
+
+    it('sends it again where it never arrived, though it is set aside here', async () => {
+      const { pair, link, call, go } = await lost(false)
+      expect(await taken(pair)).toEqual([])
+      link.call = call
+      expect(await go()).toContain('app/landing went to vps as app/landing')
+      expect(await taken(pair)).toHaveLength(1)
+      expect(await readTaskFile(mac.home, 'app/landing')).toBeNull()
+    }, 90_000)
+
+    it('keeps it set aside where that machine then says no, and it is known again', async () => {
+      const { pair, link, call, moves, go } = await lost(false)
+      link.call = async (remote, path, body) =>
+        path === '/api/take' && (body as { check?: boolean }).check !== true
+          ? { status: 200, body: { took: false, said: 'its disk is full' } }
+          : call(remote, path, body)
+      await expect(go()).rejects.toThrow('its disk is full. It is still parked here')
+      expect((await readTaskFile(mac.home, 'app/landing'))?.parked).toBe(true)
+      expect(movesUnsure(await pair.events('mac', 'task_handing')).size).toBe(0)
+      expect(startsAgain(moves)).toEqual({})
+      // Parked is a person's to lift now, as any other parked work is.
+      link.call = call
+      await expect(go()).rejects.toThrow('is parked here')
+      expect(await taken(pair)).toEqual([])
+    }, 90_000)
+
+    it('is not sent past a park somebody made since', async () => {
+      const { pair, link, call, go } = await lost(false)
+      link.call = call
+      await mac.client.parkTask('app/landing', false, { by: 'you', was: true })
+      await mac.client.parkTask('app/landing', true, { by: 'you', was: false })
+      await expect(go()).rejects.toThrow('is parked here')
+      expect(await taken(pair)).toEqual([])
+    }, 90_000)
+
+    it('finishes it where it was picked up here since, and leaves one that has started', async () => {
+      const { link, call, go } = await lost(true)
+      link.call = call
+      await mac.client.parkTask('app/landing', false, { by: 'you', was: true })
+      const runs = mac.client.runs.bind(mac.client)
+      const client = mac.client as unknown as Record<string, unknown>
+      // Started in the moment that machine was being asked.
+      link.call = async (remote, path, body) => {
+        const got = await call(remote, path, body)
+        client.runs = () => [{ run: 'run-1', task: 'app/landing', harness: 'pi' }]
+        return got
+      }
+      await expect(go()).rejects.toThrow('has started here since: stop one of them')
+      expect(await readTaskFile(mac.home, 'app/landing')).not.toBeNull()
+      client.runs = runs
+      link.call = call
+      expect(await go()).toContain('had gone to vps already')
+      expect(await readTaskFile(mac.home, 'app/landing')).toBeNull()
+    }, 90_000)
+
+    it('is settled even where it came from outside, and never sent again', async () => {
+      const { pair, link, call, go } = await lost(false)
+      const item = { item: 'linear:1', source: 'linear', external_id: '1' }
+      await mac.client.log.append({ type: 'intake_received', detail: item })
+      await mac.client.log.append({
+        type: 'intake_accepted',
+        task: 'app/landing',
+        detail: { ...item, mode: 'start', tasks: ['app/landing'] },
+      })
+      link.call = call
+      await expect(go()).rejects.toThrow('asked for from outside this machine')
+      expect(await taken(pair)).toEqual([])
+    }, 90_000)
+
+    it('goes to no other machine meanwhile, and the orchestrator’s move is the same one', async () => {
+      const { pair, link, call, moves, go } = await lost(true)
+      link.call = call
+      const named = moves as unknown as { machineNamed(name: string): string }
+      named.machineNamed = (name) => name
+      await expect(go('other')).rejects.toThrow('Start on vps again asks it first')
+      const asked = 'start the landing page on the vps'
+      await mac.client.log.append({ type: 'said', task: null, detail: { text: asked } })
+      const said = await moves.tools().move({ task: 'app/landing', machine: 'vps', asked })
+      expect(said).toContain('had gone to vps already')
+      expect(await taken(pair)).toHaveLength(1)
+    }, 90_000)
+  })
+
   it('puts it back as it was where the other machine says no', async () => {
     const { pressOn, send, link, pair } = await linked()
     await queued()
