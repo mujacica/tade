@@ -16,6 +16,7 @@ import { parse as parseYaml } from 'yaml'
 import { theirLine } from './documents.ts'
 import type { EventLog } from './events.ts'
 import { FleetWaits } from './fleet-waits.ts'
+import { type MovedAsk, startsHere } from './moved-away.ts'
 import { pickUpToStart } from './parked.ts'
 import { aloneOn, readTaskFile, rewriteTaskFile, taskFilePath } from './tasks.ts'
 
@@ -66,6 +67,8 @@ export interface QueueChangeRequest {
 export interface QueueChanger {
   home: string
   log: Pick<EventLog, 'append' | 'read'>
+  /** Asks the machine work was sent to with no answer whether it has it (`moved-away.ts`). */
+  movedAsk?: MovedAsk | null
 }
 
 /** What is done to one piece of queued work and never to a whole project's queue. */
@@ -92,7 +95,12 @@ export async function changeQueued(
   // nothing is written — as do words passed as theirs that are not, checked
   // before anything is picked up.
   const past = req.change === 'start' && req.task ? await pastLimit(tade, req) : false
-  if (req.change === 'start' && req.task) await pickUpToStart(tade, req.task, req.by)
+  if (req.change === 'start' && req.task) {
+    const { task, by, said } = req
+    const pickedUp = await pickUpToStart(tade, task, by, said)
+    // Not parked, and still nobody knows whether it is here or there.
+    if (!pickedUp) await startsHere(tade, task, { by, ...(said ? { said } : {}) })
+  }
   const order = (req.order ?? []).map((task) => task.trim()).filter((task) => task !== '')
   if (req.change === 'order' && order.length === 0) {
     throw new Error('an order is a list of queued work, first to last: say which comes first')

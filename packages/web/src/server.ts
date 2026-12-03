@@ -7,7 +7,7 @@ import { type MenuStanding, menuHere } from './agent-menu.ts'
 import { AnswersThere } from './answer-there.ts'
 import { answerHere } from './answering.ts'
 import { carryAsk } from './asked.ts'
-import { assetsDir, readAssets } from './assets.ts'
+import { assetsDir } from './assets.ts'
 import { connectTicketHolds } from './connect-tickets.ts'
 import { ConnectStates, carryConnect, connectHere } from './connected.ts'
 import { copiesHeldOf } from './copies.ts'
@@ -1203,7 +1203,7 @@ export function webServer(opts: ServerOptions): WebServer {
     handle,
     async listen(): Promise<readonly string[]> {
       if (!opts.surface.enabled) return []
-      const found = await readAssets()
+      const found = await files.read()
       if (opts.surface.acting || opts.surface.talking) await readReceipts()
       // **A folder with no files in it is said, not served.** `readAssets`
       // answers a folder it could not read the same way it answers an empty

@@ -1446,6 +1446,10 @@ declare module '*/assets/next/outbox.js' {
   }
 }
 
+declare module '*/assets/next/plain-screen.js' {
+  export function plainScreen(ctx: unknown, shell: unknown): { update(view: unknown): void }
+}
+
 declare module '*/assets/next/ask.js' {
   export function asker(held: {
     session: { csrf: string } | null

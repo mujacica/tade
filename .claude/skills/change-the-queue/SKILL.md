@@ -573,6 +573,13 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
   twice. Each hand-over has an id (`task_handing`'s `id`, the take's `handOver`), so a re-ask is
   answered `already` and finished as handed; a no from a Tade too old to read the id (asked again
   without it on its `400`) to a hand-over an earlier window may have asked is said as not known.
+  **Work whose move got no answer may be there too** (`task_handing` with `unsure`, `movesUnsure`),
+  so before it is picked up or starts here `startsHere` (`workbench/src/moved-away.ts`) asks that
+  machine by the id it was sent under, from every door — `park`, `changeQueued`, `startQueued`. It has
+  it: finished as moved, nothing starts. It never came: ordinary work again. Nobody can say: whoever
+  asked is told, and only a press of theirs made after that starts it (the orchestrator's is a line of
+  the person's said after it; the queue has none). `web-take.ts` answers about a take it is still
+  making only once it is made, or "not yet" would read as "never came".
   The Mac finishes it, never the remote unasked — only this machine can tell the push was the last
   and stop the agent here. **Waits go with the work**: what it waits on travels in the take written
   as the machine there reads it (`waitsThere` — a task here as `<this label>:<project>/<task>`), and

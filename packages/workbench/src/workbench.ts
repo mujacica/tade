@@ -127,6 +127,7 @@ import { type Taken, takeIntake } from './intake.ts'
 import { type HomeLock, lockHome } from './lock.ts'
 import { ensureMachine, type MachineFile } from './machine-file.ts'
 import { Memory, type Noted } from './memory.ts'
+import { type MovedAsk, type MovedDoors, startsHere } from './moved-away.ts'
 import { type RetireRequest, retireNote, settleNotes } from './notes.ts'
 import { notStartable, type ParkedBy, park } from './parked.ts'
 import { makePlan, type PlanMade } from './plans.ts'
@@ -340,6 +341,8 @@ export class Workbench {
   readonly memory: Memory
   /** Who this machine is to the person's others: its id and its journal's epoch (`machine-file.ts`). */
   readonly machine: MachineFile
+  /** Asks another machine whether it has work it never answered for; the window's, which holds the links. */
+  movedAsk: MovedAsk | null = null
   /** The schedules as told: `kept` rather than `schedules`, which is the method that lists them. */
   private readonly kept: Schedules
   /** Whose subscription each sign-in said it is when last asked (`accounts`), by harness and name. */
@@ -1337,6 +1340,8 @@ export class Workbench {
   }): Promise<LaneRecord & { over?: PastLimit }> {
     const file = await readTaskFile(this.home, req.task)
     if (!file?.start || file.parked) throw notStartable(req.task, file)
+    // Sent to another machine with no answer, it starts by no rule alone.
+    await startsHere(this.movedDoors(), req.task, null)
     if (file.workspace !== 'checkout' && req.from && req.from.length > 0) {
       await beginFrom(this.home, req.worktree, req.task, req.from)
     }
@@ -1536,9 +1541,14 @@ export class Workbench {
     return makeFoundWork(this, { id, project: schedule.project }, found, outcome.agent, proposed)
   }
 
+  /** What picking work up and starting it ask about a move nobody answered: `moved-away.ts`. */
+  private movedDoors(): MovedDoors {
+    return { home: this.home, log: this.log, movedAsk: this.movedAsk }
+  }
+
   /** A person's choice about queued work, written down for the queue to read: `queue-changes.ts`. */
   changeQueued(req: QueueChangeRequest): Promise<StartCondition | null> {
-    return changeQueued({ home: this.home, log: this.log }, req)
+    return changeQueued(this.movedDoors(), req)
   }
 
   /** A person dropping the waits of queued work on machines silent for days: `queue-changes.ts`. */
@@ -1679,7 +1689,7 @@ export class Workbench {
 
   /** Set a task aside, or pick it back up. Who asked, and what they saw: `parked.ts`. */
   parkTask(task: string, parked: boolean, how: ParkedBy = {}): Promise<ParkResult> {
-    return park({ home: this.home, log: this.log }, task, parked, how)
+    return park(this.movedDoors(), task, parked, how)
   }
 
   // --- notes

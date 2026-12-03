@@ -3,11 +3,14 @@ import { basename, join } from 'node:path'
 import {
   atOnceIn,
   expandHome,
+  followWait,
   joined,
   parseWait,
   queuePaused,
   runProgram,
   taskDir,
+  waitsElsewhere,
+  waitThere,
 } from '@tade/core'
 import type { Take, TakeAnswer, WebTaking } from '@tade/web'
 import { guardName, setTitle, TASK_BRANCH_PREFIX } from '@tade/workbench/tasks'
@@ -138,8 +141,57 @@ async function takenBefore(wire: Wiring, id: string, handOver: string): Promise<
   }
 }
 
+/**
+ * Why a wait it comes with could never be seen met here, or null: nothing has
+ * ever been heard here of the machine it names, so it would hold with no day
+ * on which dropping it is offered (`silentDays`). What is only behind is not
+ * refused: it holds, says so, and is settled as that machine is heard.
+ */
+async function unheardWait(wire: Wiring, asked: string, take: Take): Promise<string | null> {
+  if (!take.after.some((dep) => waitsElsewhere(dep.task))) return null
+  try {
+    const fleet = await wire.live?.readFleet()
+    const own = await wire.opts.client.log.read({ types: ['task_moved', 'task_taken'] })
+    for (const dep of take.after) {
+      const followed = followWait(dep.task, fleet, own)
+      if (followed.kind === 'here') continue
+      const held = waitThere(dep.task, followed, wire.now())
+      if (held.heardAt !== null) continue
+      const it = held.why ?? `nothing has been heard here of ${held.machine}`
+      return `${asked} waits on ${dep.task}, and ${it}, so it could wait here for ever: try again once ${held.machine} has been heard here, or change that wait first`
+    }
+    return null
+  } catch (err) {
+    return `what ${asked} waits on could not be read here (${why(err)})`
+  }
+}
+
 /** The window's `WebTaking`. */
 export function takingFrom(wire: Wiring): WebTaking {
+  const takes = takingOnce(wire)
+  // What is being made now, by its id. Made there takes as long as a fetch, and
+  // the asker may have lost its link meanwhile: asked whether it is here, "not
+  // yet" would be read as "it never came" and started there as well.
+  const making = new Map<string, Promise<TakeAnswer>>()
+  return async (take, device) => {
+    const id = take.handOver
+    if (id === undefined) return takes(take, device)
+    // Each one waits for the one before it, and then finds what that made.
+    for (let first = making.get(id); first !== undefined; first = making.get(id)) {
+      await Promise.allSettled([first])
+    }
+    if (take.check) return takes(take, device)
+    const mine = takes(take, device)
+    making.set(id, mine)
+    try {
+      return await mine
+    } finally {
+      making.delete(id)
+    }
+  }
+}
+
+function takingOnce(wire: Wiring): WebTaking {
   return async (take, device) => {
     const asked = `${take.project}/${take.name}`
     const projects = wire.opts.config.projects
@@ -153,6 +205,8 @@ export function takingFrom(wire: Wiring): WebTaking {
       const before = await takenBefore(wire, asked, take.handOver)
       if (before !== null) return before
     }
+    const unheard = await unheardWait(wire, asked, take)
+    if (unheard !== null) return no(unheard)
     let named: { id: string; renamed: string | null }
     try {
       named = await nameHere(wire, asked, take.from)

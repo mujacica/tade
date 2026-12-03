@@ -45,6 +45,11 @@ async function machines() {
       refresh: async () => {
         refreshed++
       },
+      // The machine that hands work over is linked, so it has been heard.
+      readFleet: async () => ({
+        self: 'vps',
+        machines: [{ name: 'mac', heardAt: Date.now(), lines: [] }],
+      }),
     },
     opts: { home, config: ConfigSchema.parse(config), client },
   } as unknown as Wiring
@@ -240,6 +245,56 @@ describe('work handed to this machine, as its window makes it', () => {
     expect(file?.start?.after).toEqual([{ task: 'mac:tade/schema', why: 'it needs the new table' }])
     const [taken] = await lines(one.client, 'task_taken')
     expect(taken?.detail).toMatchObject({ placed, after: ['mac:tade/schema'] })
+  })
+
+  it('answers one asked after while it is still being made with how that came out, and makes one', async () => {
+    const one = await machines()
+    let go = (): void => {}
+    const held = new Promise<void>((done) => {
+      go = done
+    })
+    const create = one.client.createTask.bind(one.client)
+    let making = 0
+    one.client.createTask = async (req) => {
+      making++
+      await held
+      return create(req)
+    }
+    const taking = takingFrom(one.wire)
+    const id = 'ab12cd34-0000-4000-8000-000000000000'
+    const first = taking(take({ handOver: id }), 'ab12cd34ab12cd34')
+    // Asked whether it is there, and sent again, before the first has been made.
+    const asked = taking(take({ handOver: id, check: true }), 'ab12cd34ab12cd34')
+    const again = taking(take({ handOver: id }), 'ab12cd34ab12cd34')
+    let early = false
+    void asked.then(() => {
+      early = true
+    })
+    for (let i = 0; i < 200 && making === 0; i++) await new Promise((done) => setTimeout(done, 5))
+    expect(making).toBe(1)
+    expect(early).toBe(false)
+    go()
+    expect(await first).toMatchObject({ took: true, task: 'tade/fix-it' })
+    for (const answer of [await asked, await again]) {
+      expect(answer).toMatchObject({ took: true, task: 'tade/fix-it', already: true })
+    }
+    expect(making).toBe(1)
+    expect(await lines(one.client, 'task_taken')).toHaveLength(1)
+  })
+
+  it('refuses a wait on a machine it has heard nothing of, and makes nothing', async () => {
+    const one = await machines()
+    for (const check of [true, false]) {
+      const answer = await takingFrom(one.wire)(
+        take({ check, after: [{ task: 'laptop:tade/schema', why: 'asked' }] }),
+        'ab12cd34ab12cd34',
+      )
+      expect(answer.took).toBe(false)
+      expect(answer.took ? '' : answer.said).toContain('laptop:tade/schema')
+      expect(answer.took ? '' : answer.said).toContain('it could wait here for ever')
+    }
+    expect(await readTaskFile(one.home, 'tade/fix-it')).toBeNull()
+    expect(await lines(one.client, 'task_taken')).toEqual([])
   })
 
   it('fetches a pushed branch with its own credentials and begins a worktree on it', async () => {

@@ -421,12 +421,15 @@ describe("Claude Code's record, for one conversation on every machine", () => {
     expect(JSON.parse(lines().at(-1) ?? '{}')).toMatchObject({ leafUuid: parent })
   })
 
-  // 64 MB of the record's end is read for where its two ends part (`PARTED_WITHIN`).
+  // So much of the record's end is read for where its two ends part (`PARTED_WITHIN`).
   // Nearer than that a join is seen for what it is; past it, nobody can tell.
+  // The first is the limit itself; the others a smaller one, for files a test can write.
   it.each([
-    { mb: 60, stays: false },
-    { mb: 66, stays: true },
-  ])('is joined where the split is $mb MB back, or stays where it was: $stays', async (one) => {
+    { mb: 100, within: undefined, stays: false },
+    { mb: 6, within: 8, stays: false },
+    { mb: 10, within: 8, stays: true },
+  ])('is joined where the split is $mb MB back (limit $within), or stays: $stays', async (one) => {
+    const within = one.within && one.within * 1024 * 1024
     const account = tmp('tade-claude-far-')
     const cwd = await realpath(tmp('tade-claude-far-work-'))
     const { mac, vps } = branches(cwd, '/srv/tade')
@@ -452,12 +455,40 @@ describe("Claude Code's record, for one conversation on every machine", () => {
     ]
     let said = 0
     const before = statSync(record).size
-    await takeInto(TASK, cwd, account, joined, to, () => said++)
+    await takeInto(TASK, cwd, account, joined, to, () => said++, within)
     const added = readFileSync(record).subarray(before).toString('utf8').trim().split('\n')
     expect(said).toBe(one.stays ? 1 : 0)
     // What came is written down either way; only where it goes on from differs.
     expect(added.join('\n')).toContain(to)
     expect(JSON.parse(added.at(-1) ?? '{}')).toMatchObject({ leafUuid: one.stays ? tip : to })
+  })
+
+  // Claude Code's own notes alone, past what is read for a split: where this
+  // side was is still found, and the other half's turn is not gone on from.
+  it.each([
+    { said: 'on the other half', parent: id(6), stays: true },
+    { said: 'on this one', parent: id(4), stays: false },
+  ])('knows where it was past 70 MB of notes, for a turn $said', async ({ parent, stays }) => {
+    const account = tmp('tade-claude-notes-')
+    const cwd = await realpath(tmp('tade-claude-notes-work-'))
+    const { mac, vps } = branches(cwd, '/srv/tade')
+    const record = await recordFor(TASK, cwd, account)
+    await takeInto(TASK, cwd, account, [...canonical(vps), ...canonical(mac).slice(2)], id(4))
+    for (let n = 0; n < 70; n++) {
+      const kept = { type: 'mode', mode: 'x'.repeat(1024 * 1024), sessionId: SESSION }
+      appendFileSync(record, `${JSON.stringify(kept)}\n`)
+    }
+    const next = [
+      user(id(51), parent, 'said since', '2026-11-23T14:00:00.000Z', ''),
+      reply(id(52), id(51), 'Done.', '2026-11-23T14:00:01.000Z', ''),
+    ]
+    let said = 0
+    const before = statSync(record).size
+    await takeInto(TASK, cwd, account, next, id(52), () => said++, 64 * 1024 * 1024)
+    const added = readFileSync(record).subarray(before).toString('utf8').trim().split('\n')
+    expect(added.join('\n')).toContain('Done.')
+    expect(JSON.parse(added.at(-1) ?? '{}')).toMatchObject({ leafUuid: stays ? id(4) : id(52) })
+    expect(said).toBe(stays ? 1 : 0)
   })
 
   // The other limit (`POINTED_WITHIN`, 8 MB) is of what follows the last entry.

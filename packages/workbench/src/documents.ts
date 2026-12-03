@@ -154,23 +154,28 @@ async function triageAlone(deps: DocumentDeps, req: TriageRequest): Promise<Docu
  * theirs when they said "Yes, go with B — and keep it small".
  *
  * `what` is the act it is quoted for — retiring a note asks the same question
- * (`notes.ts`) — and `missing` the refusal when nothing was quoted at all.
+ * (`notes.ts`) — and `missing` the refusal when nothing was quoted at all. With
+ * `since`, only a line said after that moment counts (`moved-away.ts`).
  */
 export async function theirLine(
   deps: Pick<DocumentDeps, 'log'>,
   quoted: string,
   what = 'approval',
   missing = 'an approval is the person’s: pass the line of theirs that approves it, word for word, as said — and where they have not said one, ask them',
+  since: number | null = null,
 ): Promise<string> {
   const plain = (text: string) => text.toLowerCase().replace(/\s+/g, ' ').trim()
   const want = plain(quoted)
   if (!want) throw new Error(missing)
   const lines = await deps.log.read({ types: ['said'], limit: LINES_LOOKED_BACK }).catch(() => [])
   const theirs = lines.flatMap((event) =>
-    typeof event.detail.text === 'string' ? [event.detail.text] : [],
+    typeof event.detail.text === 'string' && (since === null || Date.parse(event.ts) > since)
+      ? [event.detail.text]
+      : [],
   )
   // And, for an act another machine of theirs sent here, what they said there (`carried-words.ts`).
-  theirs.push(...quotedWords())
+  // Not where the line has to be newer than something here: when it was said is not carried.
+  if (since === null) theirs.push(...quotedWords())
   const line = theirs.find((one) => plain(one).includes(want))
   if (!line) {
     throw new Error(

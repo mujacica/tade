@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { machineLabel, taskDir } from '@tade/core'
+import { machineLabel, movesUnsure, taskDir } from '@tade/core'
 import type { RemoteLink } from '@tade/remotes-core'
 import {
   type Asked,
@@ -12,11 +12,12 @@ import {
   Unsure,
   verbFor,
 } from '@tade/web'
-import { readTaskFile } from '@tade/workbench/tasks'
+import { readTaskFile, setParked } from '@tade/workbench/tasks'
 import { afterEach, describe, expect, it } from 'vitest'
 import { runGit } from '../../../../test/fixtures/mkrepo.ts'
 import type { Wiring } from '../../src/wire/context.ts'
-import { movesUnsure, sentMark } from '../../src/wire/hand-over.ts'
+import { sentMark } from '../../src/wire/hand-over.ts'
+import { Moves, type MovesDeps } from '../../src/wire/moves.ts'
 import type { Remotes } from '../../src/wire/remotes.ts'
 import { plainWired } from '../../src/wire/web-plain.ts'
 import { moveAt } from '../../src/wire/web-plain-move.ts'
@@ -359,6 +360,75 @@ describe('work moved to another machine from a page', () => {
     expect(said(await page('app/landing', 'other'))).toContain('It was sent to vps')
   }, 90_000)
 
+  describe('sent again from the Desk, after no answer came', () => {
+    /** Sent once with the request never arriving. */
+    async function lost() {
+      const one = await linked()
+      await queued()
+      const press = await one.pressOn()
+      const call = one.link.call.bind(one.link)
+      one.link.call = async (remote, path, body) => {
+        if (path === '/api/take' && (body as { check?: boolean }).check !== true) {
+          throw new Error('the connection was cut')
+        }
+        return call(remote, path, body)
+      }
+      await expect(one.send(press)).rejects.toBeInstanceOf(Unsure)
+      expect(await taken(one.pair)).toEqual([])
+      expect((await readTaskFile(mac.home, 'app/landing'))?.parked).toBe(true)
+      return { ...one, call }
+    }
+
+    it('is shown whole again and sent by the same id, without being picked up first', async () => {
+      const { pair, page, pressOn, send, link, call } = await lost()
+      const before = (await pair.events('mac', 'task_handing')).at(-1)?.detail.unsure
+      link.call = call
+      const shown = words(await page())
+      expect(shown).toContain(WORDS)
+      expect(shown).toContain('It is set aside here already')
+      const press = await pressOn()
+      expect(press.off ?? '').toBe('')
+      const got = await send(press, { key: 'zzzzzzzz12345678' })
+      expect(got).toMatchObject({ did: true })
+      expect(await taken(pair)).toHaveLength(1)
+      const [there] = await pair.events('vps', 'task_taken')
+      expect(there?.detail.handOver).toBe(before)
+      expect(await readTaskFile(mac.home, 'app/landing')).toBeNull()
+    }, 90_000)
+
+    it('is moved once where the first had arrived after all, between the page and the press', async () => {
+      const { pair, pressOn, send, link, call } = await lost()
+      let late: unknown = null
+      link.call = async (remote, path, body) => {
+        if (path === '/api/take') late = body
+        return call(remote, path, body)
+      }
+      const press = await pressOn()
+      // The same request, landing late.
+      const id = (await pair.events('mac', 'task_handing')).at(-1)?.detail.unsure
+      const remote = (pair.mac as unknown as Reached).heart.remotes.reachFor('vps')?.remote
+      if (remote === undefined) throw new Error('no link')
+      await call(remote, '/api/take', { ...(late as object), check: false, handOver: id })
+      expect(await taken(pair)).toHaveLength(1)
+      await expect(send(press)).rejects.toThrow('vps has it already')
+      expect(await taken(pair)).toHaveLength(1)
+    }, 90_000)
+
+    it('stays where somebody parked it since, or where it cannot be asked', async () => {
+      const { pair, page, link, call } = await lost()
+      link.call = async () => {
+        throw new Error('the connection was cut')
+      }
+      expect((await page()).parts[0]?.presses).toEqual([])
+      link.call = call
+      await mac.client.parkTask('app/landing', true, { by: 'you' })
+      const shown = await page()
+      expect(said(shown)).toContain('It is parked')
+      expect(shown.parts[0]?.presses).toEqual([])
+      expect(await taken(pair)).toEqual([])
+    }, 90_000)
+  })
+
   describe('sent again from the window, after no answer came', () => {
     /** Sent once with the answer lost: having arrived there, or never having left. */
     async function lost(arrives: boolean) {
@@ -393,6 +463,20 @@ describe('work moved to another machine from a page', () => {
         { to: 'vps', as: 'app/landing', how: 'queued', by: 'you' },
       ])
       expect(startsAgain(moves)).toEqual({})
+    }, 90_000)
+
+    it('is offered again by the next window, out of the journal', async () => {
+      const { wire, moves, link, call, pair } = await lost(true)
+      const next = new Moves(wire, (moves as unknown as { deps: MovesDeps }).deps)
+      expect(startsAgain(next)).toEqual({})
+      next.beat()
+      await until('it was read', () => Object.keys(startsAgain(next) ?? {}).length > 0)
+      expect(startsAgain(next)).toEqual({ 'app/landing': 'vps' })
+      link.call = call
+      expect(await next.startThere('app/landing', 'vps', 'you')).toContain(
+        'had gone to vps already',
+      )
+      expect(await taken(pair)).toHaveLength(1)
     }, 90_000)
 
     it('sends it again where it never arrived, though it is set aside here', async () => {
@@ -432,7 +516,8 @@ describe('work moved to another machine from a page', () => {
     it('finishes it where it was picked up here since, and leaves one that has started', async () => {
       const { link, call, go } = await lost(true)
       link.call = call
-      await mac.client.parkTask('app/landing', false, { by: 'you', was: true })
+      // In its own file, past every door that asks first (`startsHere`).
+      await setParked(mac.home, 'app/landing', false)
       const runs = mac.client.runs.bind(mac.client)
       const client = mac.client as unknown as Record<string, unknown>
       // Started in the moment that machine was being asked.
@@ -663,7 +748,7 @@ describe('a move nobody answered', () => {
 
   it('is remembered by its machine and id until a later line says more', () => {
     const asked = line('task_handing', 'app/a', { to: 'vps', ended: 'no answer', unsure: 'id-1' })
-    expect(movesUnsure([asked])).toEqual(new Map([['app/a', { machine: 'vps', id: 'id-1' }]]))
+    expect(movesUnsure([asked]).get('app/a')).toMatchObject({ machine: 'vps', id: 'id-1' })
     expect(movesUnsure([asked, line('task_moved', 'app/a', { to: 'vps' })])).toEqual(new Map())
     expect(movesUnsure([asked, line('task_handing', 'app/a', { to: 'vps' })])).toEqual(new Map())
     expect(movesUnsure([line('task_handing', 'app/b', { to: 'vps', ended: 'no' })]).size).toBe(0)

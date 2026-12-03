@@ -97,6 +97,9 @@ describe('moving work to another machine', () => {
     expect(tool?.parameters).toMatchObject({ required: ['task', 'machine', 'asked'] })
     // What a model reads says the conversation does not go with it.
     expect(tool?.description).toContain('Nothing of the conversation moves')
+    // And what becomes of its waits, as the move does it: carried, not refused.
+    expect(tool?.description).toContain('What queued work waits on goes with it')
+    expect(tool?.description).not.toContain('no wait crosses machines')
     const answer = await tool?.run(
       { task: 'docs/landing', machine: 'vps', asked: 'start the landing page on the vps', x: 1 },
       'call-1',
