@@ -88,8 +88,12 @@ export interface ConversationFormat {
    * keeps none.
    */
   besideOf?(record: string): string
-  /** A copy of an entry under another id and parent: every other byte as it was. */
-  copied(text: string, to: { id: string; parent: string }): string
+  /**
+   * A copy of an entry under another id and parent. `merge` is the marker it
+   * follows, for a harness with an id of its own that a copy may not share.
+   * Every other byte as it was.
+   */
+  copied(text: string, to: { id: string; parent: string; merge: string }): string
   /** The entry Tade writes before the copies, in the shape of `like` (the trunk's last entry). */
   marker(m: { id: string; parent: string; text: string; at: string; like: string }): string
   /**
@@ -308,7 +312,7 @@ export function mergeOwn(
   let parent = marker
   for (const entry of kept.flat()) {
     const id = fresh(`copy2:${marker}:${entry.id}`)
-    added.push(format.copied(entry.text, { id, parent }))
+    added.push(format.copied(entry.text, { id, parent, merge: marker }))
     parent = id
   }
   return {

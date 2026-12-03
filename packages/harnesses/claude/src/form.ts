@@ -145,7 +145,7 @@ export async function formIn(file: string): Promise<Form> {
 const CHUNK = 64 * 1024
 
 /** A file's lines, last first, and no more of it than was asked for. */
-async function* linesBack(file: string): AsyncGenerator<string> {
+export async function* linesBack(file: string): AsyncGenerator<string> {
   const handle: FileHandle = await open(file, 'r')
   try {
     let end = (await handle.stat()).size

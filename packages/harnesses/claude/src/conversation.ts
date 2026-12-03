@@ -7,6 +7,7 @@ import {
   derivedHex,
   ifMissing,
 } from '@tade/harnesses-core'
+import { linesBack } from './form.ts'
 import { folderFor } from './sessions.ts'
 import { sessionIdFor, transcriptFor } from './transcript.ts'
 
@@ -26,7 +27,7 @@ import { sessionIdFor, transcriptFor } from './transcript.ts'
 // of a month's orchestrator record does — so replacing one field keeps every
 // other key where it was and every other byte as it was. The fields touched:
 // `cwd` (blanked to compare, set to this machine's on the way in), and on a
-// copy `uuid` and `parentUuid`. The session id needs nothing: it is made from
+// copy `uuid`, `parentUuid` and the message's id. The session id needs nothing: it is made from
 // the task's name (`sessionIdFor`), so it is the same on every machine.
 //
 // **A large tool result is kept beside the record**, in the folder named for
@@ -97,6 +98,12 @@ const KEPT = new Set([
 ])
 
 type Entry = Record<string, unknown>
+
+/** What a pointer Tade wrote says was last asked: how it is told from Claude Code's own. */
+const TAKEN = 'what happened on another machine'
+
+/** How much of a record's end is read for that pointer, at most. */
+const POINTED_WITHIN = 8 * 1024 * 1024
 
 /** What a path into a record's side folder is written as in a canonical line. */
 const BESIDE = '<tade:beside>'
@@ -217,7 +224,15 @@ export const CLAUDE_CONVERSATION: ConversationFormat = {
   },
 
   copied(text, to) {
-    return JSON.stringify({ ...(JSON.parse(text) as Entry), parentUuid: to.parent, uuid: to.id })
+    const read = JSON.parse(text) as Entry
+    const entry: Entry = { ...read, parentUuid: to.parent, uuid: to.id }
+    const message = entry.message as { id?: unknown } | null | undefined
+    if (entry.type !== 'assistant' || typeof message?.id !== 'string') return JSON.stringify(entry)
+    // Lines of one message keep one id between them, and it is not the
+    // original's: Claude Code takes two lines of one message id for one
+    // message, and came back along the original's branch instead of the copy's.
+    const id = `msg_tade_${derivedHex(`message:${to.merge}:${message.id}`).slice(0, 24)}`
+    return JSON.stringify({ ...entry, message: { ...message, id } })
   },
 
   marker({ id, parent, text, at, like }) {
@@ -302,8 +317,31 @@ export async function takeInto(
     await new Promise((resolve) => setImmediate(resolve))
   }
   const like = lines.at(-1) as string
-  const point = leaf
-    ? CLAUDE_CONVERSATION.pointer(leaf, 'what happened on another machine', like)
-    : null
+  const point = leaf ? CLAUDE_CONVERSATION.pointer(leaf, TAKEN, like) : null
   await appendLines(record, point ? [...written, point] : written)
+}
+
+/**
+ * The pointer of the last take (`takeInto`) written again where it no longer
+ * is the last: Claude Code writes where it was itself as it ends, which is
+ * after a take, and came back to its own branch. Asked of the record's end
+ * each time a run starts, so it holds over a restart of Tade too. An entry
+ * written since the take is a turn that came after it, and is left to stand.
+ */
+export async function pointAgain(record: string): Promise<void> {
+  let read = 0
+  let pointed = false
+  for await (const line of linesBack(record)) {
+    read += line.length
+    if (read > POINTED_WITHIN) return
+    if (line === '') continue
+    const entry = parsed(line)
+    if (typeof entry === 'string' || 'uuid' in entry) return
+    if (entry.type !== 'last-prompt') continue
+    if (entry.lastPrompt === TAKEN) {
+      if (pointed) await appendLines(record, [line])
+      return
+    }
+    pointed = true
+  }
 }

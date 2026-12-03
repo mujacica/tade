@@ -25,6 +25,17 @@ import {
 // and harder to break. The format is private: anything not recognised is
 // skipped, and a transcript that cannot be read is a gap, never an error.
 
+/**
+ * Whether an entry is a merge's copy of one the record also holds: an id made
+ * here (`idFor`, a version 5 UUID, which Claude Code never makes) on anything
+ * but Tade's marker. What is drawn and what is counted is the original's.
+ */
+export function isCopy(entry: Record<string, unknown>): boolean {
+  if (typeof entry.uuid !== 'string' || entry.uuid[14] !== '5') return false
+  const content = (entry.message as { content?: unknown } | null | undefined)?.content
+  return !(typeof content === 'string' && content.startsWith('[Tade] '))
+}
+
 /** Where Claude Code keeps its settings, sign-in and transcripts, unless told otherwise. */
 export function defaultConfigDir(home = homedir()): string {
   return join(home, '.claude')
@@ -87,6 +98,7 @@ export function spentIn(text: string): HarnessSpend {
     if (typeof entry !== 'object' || entry === null) continue
     const { type, message } = entry as { type?: unknown; message?: unknown }
     if (type !== 'assistant' || typeof message !== 'object' || message === null) continue
+    if (isCopy(entry as Record<string, unknown>)) continue
     const { id, model, usage } = message as { id?: unknown; model?: unknown; usage?: Usage }
     if (!usage || typeof usage !== 'object') continue
     if (typeof id === 'string') {
@@ -245,6 +257,8 @@ export function historyLine(
     string,
     unknown
   >
+  // A line copied onto the other machine's branch is drawn where it was said.
+  if (isCopy(entry as Record<string, unknown>)) return null
   // A summary it wrote of itself after compacting is not something anybody said.
   if (isSidechain === true || isMeta === true || isCompactSummary === true) return null
   if (type !== 'user' && type !== 'assistant') return null

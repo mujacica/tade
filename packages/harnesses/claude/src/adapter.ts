@@ -75,7 +75,7 @@ import {
   tokensIn,
   windowIn,
 } from './compact.ts'
-import { CLAUDE_CONVERSATION, recordFor, takeInto } from './conversation.ts'
+import { CLAUDE_CONVERSATION, pointAgain, recordFor, takeInto } from './conversation.ts'
 import { type Asking, formOn, isForm, isWhole } from './form.ts'
 import {
   headlessArgs,
@@ -902,6 +902,13 @@ export class ClaudeAdapter implements WorkerAdapter {
     await trustFolder(spec.cwd, this.opts.configDir).catch(() => {})
     const files = this.filesFor(spec, { hooks: false })
     const going = await transcriptFor(spec.task, this.opts.configDir)
+    if (going !== null) {
+      await pointAgain(going).catch((err: unknown) =>
+        this.opts.onWarning(
+          `the end of the conversation could not be read, so it may go on from before what another machine said: ${err instanceof Error ? err.message : String(err)}`,
+        ),
+      )
+    }
     const session = sessionIdFor(spec.task)
     const offered = await this.options()
     const env = headlessEnv(this.accountEnv(), spec)
@@ -1342,6 +1349,8 @@ export class ClaudeAdapter implements WorkerAdapter {
     }
     endHeadless(entry.child)
     await this.forget(entry)
+    // It writes its record as it ends, and two of them may not write it at once.
+    await gone(entry.child)
     await this.start({ ...spec, prompt: '' })
   }
 
@@ -2189,6 +2198,26 @@ export function describeToolCall(tool: string, input: unknown): string {
       return `${tool} ${first('file_path', 'notebook_path')}`
     default:
       return `${tool} ${JSON.stringify(fields).slice(0, 200)}`
+  }
+}
+
+/** How long a run ended here is waited for, so nothing waits on it for good. */
+const GONE_WITHIN_MS = 10_000
+
+/** Everything of a headless run that was ended has gone: its process group, or the wait. */
+async function gone(child: ChildProcess): Promise<void> {
+  const { pid } = child
+  if (pid === undefined) return
+  for (const until = Date.now() + GONE_WITHIN_MS; Date.now() < until; ) {
+    try {
+      process.kill(-pid, 0)
+    } catch (err) {
+      // Nothing left of the group; a Mac says EPERM where only what has ended is.
+      const { code } = err as NodeJS.ErrnoException
+      if (code === 'ESRCH' || code === 'EPERM') return
+      throw err
+    }
+    await new Promise((resolve) => setTimeout(resolve, 20))
   }
 }
 
