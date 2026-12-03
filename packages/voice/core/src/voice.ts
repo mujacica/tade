@@ -157,8 +157,8 @@ export interface VoiceOptions {
    * sentence, or null when none of them does. Asked before the orchestrator.
    */
   extension?: (said: string) => Promise<string | null>
-  /** Anything the grammar doesn't recognise, if an orchestrator is running. */
-  ask?: (text: string) => Promise<string>
+  /** Anything the grammar doesn't recognise, with the files it came with, if an orchestrator is running. */
+  ask?: (text: string, files: readonly string[]) => Promise<string>
   /**
    * What the orchestrator last said, read before anything is made of a yes.
    * Without it there is no orchestrator a yes could be for.
@@ -269,7 +269,7 @@ export class VoiceSurface {
   }
 
   /** Handle one thing you said. Returns what was said back. */
-  async handle(utterance: string): Promise<string> {
+  async handle(utterance: string, files: readonly string[] = []): Promise<string> {
     const at = this.now()
     this.spokeReply = false
     this.fromModel = false
@@ -322,7 +322,14 @@ export class VoiceSurface {
       }
     }
     if (!needsTarget(intent)) {
-      return this.finish(utterance, intent.kind, await this.act(intent, utterance), null, null, at)
+      return this.finish(
+        utterance,
+        intent.kind,
+        await this.act(intent, utterance, files),
+        null,
+        null,
+        at,
+      )
     }
 
     const target = await this.resolve(intent)
@@ -444,7 +451,7 @@ export class VoiceSurface {
     }
   }
 
-  private async act(intent: Intent, utterance: string): Promise<string> {
+  private async act(intent: Intent, utterance: string, files: readonly string[]): Promise<string> {
     switch (intent.kind) {
       case 'status':
         return this.opts.status(intent.scope)
@@ -520,7 +527,7 @@ export class VoiceSurface {
         if (typeof heard === 'string') return heard
         if (this.opts.ask) {
           this.fromModel = true
-          return this.opts.ask(utterance)
+          return this.opts.ask(utterance, files)
         }
         return "I didn't catch that."
       }

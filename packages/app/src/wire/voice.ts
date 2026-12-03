@@ -193,8 +193,8 @@ export class Voice implements Subject {
   }
 
   /** Everything addressed to Tade, once it has been written down. */
-  handle(said: string): Promise<string> {
-    return this.surface?.handle(said) ?? Promise.resolve('')
+  handle(said: string, files: readonly string[]): Promise<string> {
+    return this.surface?.handle(said, files) ?? Promise.resolve('')
   }
 
   /** Say a piece of an answer as it streams. */
