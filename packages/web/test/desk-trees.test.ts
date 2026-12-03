@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StillDocument, type StillElement, StillEvent } from '../scripts/still-dom.ts'
 import { BOUNDS } from '../src/acting.ts'
 import { everyRow, keyOf } from '../src/assets/next/folds.js'
@@ -168,6 +168,11 @@ function page(merges = true) {
     /** Draw, let what was asked come back, and draw that. */
     async at(next: typeof place = place) {
       place = next
+      draw()
+      // Its files are read the first time it is opened.
+      await vi.waitFor(() => {
+        if (screens.node.textContent.includes('Opening…')) throw new Error('not read yet')
+      })
       for (let n = 0; n < 4; n += 1) {
         draw()
         await settled()
@@ -1508,6 +1513,8 @@ describe('reviews in the list', () => {
     expect(pathOf({ ...HOME, ...listed[0]?.tree })).toBe(`/next?v=reviews&j=${PROJECT}&at=415`)
     // Its row in a list goes to its own screen, and a task's still to the task.
     const tasks = everyRow(all.store)
+    // Opened, so that its files are read.
+    await all.at({ ...HOME, view: 'project', project: PROJECT })
     all.screens.update({
       store: all.store,
       rows: [...tasks, ...listed],

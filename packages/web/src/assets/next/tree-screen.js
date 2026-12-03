@@ -5,7 +5,7 @@ import { el, into, keyed, textIn } from '../dom.js'
 import { standing } from './acts.js'
 import { nameOf } from './folds.js'
 import { button, markIn, markOf } from './make.js'
-import { HOME, machineNamed, pathOf, TREE_VIEWS, treePlace } from './place.js'
+import { HOME, machineNamed, pathOf, TREE_VIEWS, TREE_WORDS, treePlace } from './place.js'
 import { checksPart, runPress, standPart } from './tree-checks.js'
 import { filesPart, textPart } from './tree-files.js'
 import { findingsPart } from './tree-findings.js'
@@ -27,23 +27,7 @@ import {
 } from './trees.js'
 import { hostsOf } from './work.js'
 
-/** What each screen is called. */
-export const TREE_WORDS = {
-  changes: 'Changes',
-  commits: 'Commits',
-  checks: 'Checks',
-  reviews: 'Reviews',
-  files: 'Files',
-}
-
 export function treeScreen(ctx, shell) {
-  const back = button('', {
-    kind: 'bare back',
-    icon: 'back',
-    label: 'Back',
-    does: () => ctx.back(),
-  })
-  shell.head.prepend(back)
   const agent = el('a', { class: 'btn', text: 'Open its work' })
   const project = el('a', { class: 'btn', text: 'Open its project' })
   into(shell.acts, agent, project)

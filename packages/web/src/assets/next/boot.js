@@ -54,6 +54,7 @@ import {
   placeOf,
   shellPlace,
   TREE_VIEWS,
+  TREE_WORDS,
   treePlace,
 } from './place.js'
 import { PLAIN_VIEWS, PLAIN_WORDS } from './plain.js'
@@ -61,7 +62,6 @@ import { reviewRows } from './review-rows.js'
 import { PANE_VIEWS, screensOf } from './screens.js'
 import { talkScreen } from './talk.js'
 import { followSystem, themeKept, themeOn } from './theme.js'
-import { TREE_WORDS } from './tree-screen.js'
 import { hostsOf } from './work.js'
 import { standingOn } from './work-acts.js'
 

@@ -1171,6 +1171,23 @@ declare module '*/assets/next/talk.js' {
   export function talkScreen(ctx: unknown): { node: any; update(view: unknown): void }
 }
 
+declare module '*/assets/next/later.js' {
+  interface LaterScreen {
+    node: any
+    title: any
+    update(view: unknown): void
+    type(): void
+    press(): void
+    close(): void
+  }
+  export function laterScreen(
+    ctx: { paint(): void },
+    shell: unknown,
+    read: () => Promise<(ctx: unknown, shell: unknown) => unknown>,
+    named: (place: unknown) => string | null,
+  ): LaterScreen
+}
+
 declare module '*/assets/next/screens.js' {
   export const PANE_VIEWS: readonly string[]
   export function screensOf(ctx: unknown): { node: any; update(view: unknown): void }
