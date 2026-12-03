@@ -9,6 +9,7 @@ import {
   REMOTE_MOVE_REACH,
   remoteNamedBy,
   runProgram,
+  type TaskFile,
   type Wait,
   waitOn,
   waitsElsewhere,
@@ -33,6 +34,7 @@ import {
   projectOf,
   pushedPast,
   pushedTo,
+  sentMark,
 } from './hand-over.ts'
 import { ProjectMoves } from './project-moves.ts'
 import {
@@ -165,6 +167,10 @@ interface Handing extends HandedFrom {
   resumed: boolean
   /** Told again since it was opened part way through (`retell`). */
   retold: boolean
+  /** What a screen showed of it before a press (`sentMark`): it goes only as that. */
+  shown: string | null
+  /** Asked there with no answer, so asked again with the same id until one comes. */
+  unsure: boolean
 }
 
 /** Queued work sent to another machine by whoever made it, rather than by a press on its card. */
@@ -175,7 +181,41 @@ export interface Placing {
   madeParked?: boolean
   /** The person asked for it to start there now, past a paused or a full queue there. */
   start?: boolean
+  /** What a screen showed would go (`planned`): throws where this is not that any more. */
+  agreed?: (plan: QueuedPlan) => void
 }
+
+/** Queued work as it would go: the very request, and what is too big to go with it. */
+export interface QueuedPlan {
+  kind: 'queued'
+  task: string
+  machine: string
+  /** Its project there. */
+  there: string
+  take: Take
+  left: readonly string[]
+  reach: Reach
+}
+
+/** A running task as it would be handed over, before its agent is told anything. */
+export interface HandPlan {
+  kind: 'running'
+  task: string
+  machine: string
+  there: string
+  from: HandedFrom
+  /** What its agent here is told. */
+  says: string
+  /** The commit it is at now, which is the earliest it could begin from there. */
+  head: string
+  /** What the machine there would be sent, beginning at that commit. */
+  take: Take
+  left: readonly string[]
+  reach: Reach
+}
+
+/** A link that was up when it was asked for, and the machine as it opened it. */
+export type Reach = { link: RemoteLink; remote: Remote }
 
 /** What the orchestrator's `tade_task_move` is answered with. */
 export interface MoveTools {
@@ -266,8 +306,7 @@ export class Moves {
             `Nothing they have said names ${machine}, so I will not: ${REMOTE_MOVE_REACH.because}.`,
           )
         }
-        const running = this.wire.opts.client.runs().some((run) => run.task === req.task)
-        return running
+        return this.running(req.task)
           ? this.handOver(req.task, machine, 'orchestrator')
           : this.startThere(req.task, machine, 'orchestrator', req.start ? { start: true } : {})
       },
@@ -388,6 +427,8 @@ export class Moves {
           toldAt: one.head,
           resumed: true,
           retold: false,
+          shown: one.shown,
+          unsure: false,
         })
         this.deps.say(
           `${task} was being handed to ${machine} when Tade last closed, so I am looking again: once its work is on origin, ${machine} begins on it and the agent here stops. If that has not happened within ${HAND_MS / 60_000} minutes, nothing changes and I say so.`,
@@ -403,14 +444,19 @@ export class Moves {
   }
 
   /** A hand-over let go of without moving: forgotten, written down so no window picks it up, and said. */
-  private async letGo(task: string, machine: string, said: string): Promise<void> {
+  private async letGo(
+    task: string,
+    machine: string,
+    said: string,
+    unsure: string | null = null,
+  ): Promise<void> {
     this.handing.delete(task)
     let unwritten = ''
     try {
       await this.wire.opts.client.log.append({
         type: 'task_handing',
         task,
-        detail: { to: machine, ended: said },
+        detail: { to: machine, ended: said, ...(unsure === null ? {} : { unsure }) },
       })
     } catch (err) {
       unwritten = ` That could not be written down (${why(err)}), so the next window looks at it again.`
@@ -431,7 +477,12 @@ export class Moves {
    * to commit and push, and looked at on the beat until it has (`look`).
    * Answers what was set going; throws why not.
    */
-  async handOver(task: string, machine: string, by: By): Promise<string> {
+  async handOver(
+    task: string,
+    machine: string,
+    by: By,
+    agreed?: (plan: HandPlan) => void,
+  ): Promise<string> {
     this.machineNamed(machine)
     // What an earlier window left open first, so one is never asked twice.
     await this.resume()
@@ -440,13 +491,14 @@ export class Moves {
     }
     this.moving.add(task)
     try {
-      return await this.tellToPush(task, machine, by)
+      return await this.tellToPush(task, machine, by, agreed)
     } finally {
       this.moving.delete(task)
     }
   }
 
-  private async tellToPush(task: string, machine: string, by: By): Promise<string> {
+  /** A running task as it would be handed over, or why it cannot be. Tells nobody anything. */
+  private async planHand(task: string, machine: string): Promise<HandPlan> {
     const client = this.wire.opts.client
     if (!client.runs().some((run) => run.task === task)) {
       throw new Error(
@@ -461,26 +513,52 @@ export class Moves {
       )
     }
     // What waits on it here follows it there (`followWait`), so nothing is refused for it.
-    const project = projectOf(task)
-    const there = this.projectThere(project, machine)
+    const there = this.projectThere(projectOf(task), machine)
     const reach = this.deps.reach(machine)
     if (reach === null || !reach.live) {
       throw new Error(`${machine} is not linked now, so nothing was moved.`)
     }
     const { cwd, workspace } = await this.whereItWorks(task)
-    const slug = task.slice(task.indexOf('/') + 1)
-    const own = `${TASK_BRANCH_PREFIX}${slug}`
+    const own = `${TASK_BRANCH_PREFIX}${task.slice(task.indexOf('/') + 1)}`
     const branch = workspace === 'worktree' ? ((await branchAt(cwd)) ?? own) : own
     const at = await runProgram('git', ['-C', cwd, 'rev-parse', 'HEAD'], { timeoutMs: 10_000 })
     if (at.code !== 0) throw new Error(`${task}'s work has no commit to begin from.`)
     const head = at.stdout.trim()
+    const from: HandedFrom = { task, machine, branch, cwd, workspace }
+    const { take, left } = await this.handTake(file, { ...from, there, id: null }, head)
+    return {
+      kind: 'running',
+      task,
+      machine,
+      there,
+      from,
+      says: handSays(from),
+      head,
+      take,
+      left,
+      reach,
+    }
+  }
+
+  private async tellToPush(
+    task: string,
+    machine: string,
+    by: By,
+    agreed?: (plan: HandPlan) => void,
+  ): Promise<string> {
+    const client = this.wire.opts.client
+    const plan = await this.planHand(task, machine)
+    const { from, head, there, take } = plan
+    const { branch } = from
+    const project = projectOf(task)
+    const slug = take.name
     // Asked first, so an agent is never stopped for a name already used there.
-    const asked = await askThere(reach, machine, {
-      from: machineLabel(),
+    const asked = await askThere(plan.reach, machine, {
+      from: take.from,
       was: task,
       project: there,
       name: slug,
-      intent: file.intent_spoken.slice(0, TAKE_WORDS_MOST),
+      intent: take.intent.slice(0, TAKE_WORDS_MOST),
       prompt: '',
       context: '',
       links: [],
@@ -489,8 +567,9 @@ export class Moves {
       check: true,
     })
     if (!asked.took) throw new Error(`${machine} would not take ${task}: ${printable(asked.said)}`)
-    const from: HandedFrom = { task, machine, branch, cwd, workspace }
-    await client.steerAgent(task, handSays(from))
+    // Nothing is waited for between this and its agent being told.
+    agreed?.(plan)
+    await client.steerAgent(task, plan.says)
     const now = this.wire.now()
     const id = randomUUID()
     // Written down, so Tade closing before the push lands is not the end of
@@ -501,7 +580,15 @@ export class Moves {
       await client.log.append({
         type: 'task_handing',
         task,
-        detail: { to: machine, there, branch, by, id, head },
+        detail: {
+          to: machine,
+          there,
+          branch,
+          by,
+          id,
+          head,
+          ...(agreed === undefined ? {} : { shown: sentMark(take) }),
+        },
       })
     } catch (err) {
       kept = ` It could not be written down (${why(err)}), so if Tade closes before then, nothing finishes it.`
@@ -520,6 +607,8 @@ export class Moves {
       toldAt: head,
       resumed: false,
       retold: false,
+      shown: agreed === undefined ? null : sentMark(take),
+      unsure: false,
     })
     return `Told ${task} to commit and push to ${branch} for ${machine}. Once its work is on origin and its turn is over, ${machine} begins on it as ${there}/${slug} and the agent here stops — its conversation does not move. If that has not happened within ${HAND_MS / 60_000} minutes, nothing changes and I say so.${kept}`
   }
@@ -531,6 +620,15 @@ export class Moves {
     const { task, machine } = handing
     try {
       if (now - handing.from > HAND_MS) {
+        if (handing.unsure) {
+          await this.letGo(
+            task,
+            machine,
+            `Whether ${machine} has ${task} is not known: it was asked, and ${handing.waiting}. Look at its queue there. Its agent goes on here.`,
+            handing.id ?? '',
+          )
+          return
+        }
         await this.letGo(
           task,
           machine,
@@ -581,9 +679,24 @@ export class Moves {
         return
       }
       this.handing.delete(task)
-      const handed = await this.handed(handing, reach, pushed.head)
+      let handed: { went: boolean; said: string; unsure?: boolean }
+      try {
+        handed = await this.handed(handing, reach, pushed.head)
+      } catch (err) {
+        if (!(err instanceof NoAnswer) || handing.id === null) throw err
+        // Not a no: it may be there. Asked again by the same id, it is told.
+        this.handing.set(task, handing)
+        if (!handing.unsure) {
+          this.deps.say(
+            `${machine} was asked to take ${task} and no answer came, so whether it has it is not known. I ask again by the same id, which is never taken twice.`,
+          )
+        }
+        handing.unsure = true
+        handing.waiting = 'no answer came'
+        return
+      }
       if (handed.went) this.deps.say(handed.said)
-      else await this.letGo(task, machine, handed.said)
+      else await this.letGo(task, machine, handed.said, handed.unsure ? (handing.id ?? '') : null)
     } catch (err) {
       await this.letGo(
         task,
@@ -616,16 +729,13 @@ export class Moves {
     }
   }
 
-  /** Its work is on origin: made there, and the agent here stopped. Whether it went, and what happened in a sentence. */
-  private async handed(
-    handing: Handing,
-    reach: { link: RemoteLink; remote: Remote },
+  /** What a hand-over sends, beginning there at `head`: read off the task now. */
+  private async handTake(
+    file: TaskFile,
+    of: { task: string; machine: string; branch: string; there: string; id: string | null },
     head: string,
-  ): Promise<{ went: boolean; said: string }> {
-    const { task, machine, branch } = handing
-    const client = this.wire.opts.client
-    const file = await readTaskFile(this.wire.opts.home, task)
-    if (file === null) throw new Error('its task file is gone')
+  ): Promise<Pick<HandPlan, 'take' | 'left'>> {
+    const { task, branch } = of
     const context = await contextOf(this.wire, task, file)
     const here = machineLabel()
     const { files, left } = await filesOf(this.wire, task)
@@ -633,7 +743,7 @@ export class Moves {
     const take: Take = {
       from: here,
       was: task,
-      project: handing.there,
+      project: of.there,
       name: task.slice(task.indexOf('/') + 1),
       intent: file.intent_spoken,
       prompt: carryOnSays({ machine: here, branch }),
@@ -645,7 +755,26 @@ export class Moves {
       after: [],
       begins: { branch, head },
       check: false,
-      ...(handing.id === null ? {} : { handOver: handing.id }),
+      ...(of.id === null ? {} : { handOver: of.id }),
+    }
+    return { take, left }
+  }
+
+  /** Its work is on origin: made there, and the agent here stopped. Whether it went, and what happened in a sentence. */
+  private async handed(
+    handing: Handing,
+    reach: { link: RemoteLink; remote: Remote },
+    head: string,
+  ): Promise<{ went: boolean; said: string; unsure?: boolean }> {
+    const { task, machine, branch } = handing
+    const client = this.wire.opts.client
+    const file = await readTaskFile(this.wire.opts.home, task)
+    if (file === null) throw new Error('its task file is gone')
+    const { take, left } = await this.handTake(file, handing, head)
+    if (handing.shown !== null && sentMark(take) !== handing.shown) {
+      throw new Error(
+        'what would go with it is not what was shown when it was asked for: ask again',
+      )
     }
     if (take.context.length > TAKE_CONTEXT_MOST || take.intent.length > TAKE_WORDS_MOST) {
       throw new Error(`its context is longer than one request to ${machine} carries`)
@@ -655,12 +784,13 @@ export class Moves {
       const left = `Its work is on origin at ${branch}, and its agent goes on here.`
       // Asked by an earlier window too, of a machine that could not say which
       // hand-over it was: the name it refuses may be the one it was given then.
+      const unsure = (handing.resumed || handing.unsure) && !readId
       return {
         went: false,
-        said:
-          handing.resumed && !readId
-            ? `Whether ${machine} has ${task} cannot be told: it said ${printable(answer.said)}, which may be the name it was given when a window here asked before Tade closed — look at its queue. ${left}`
-            : `${machine} did not take ${task}: ${printable(answer.said)}. ${left}`,
+        unsure,
+        said: unsure
+          ? `Whether ${machine} has ${task} cannot be told: it said ${printable(answer.said)}, which may be the name it was given when a window here asked before Tade closed — look at its queue. ${left}`
+          : `${machine} did not take ${task}: ${printable(answer.said)}. ${left}`,
       }
     }
     const as = printable(answer.task)
@@ -743,7 +873,13 @@ export class Moves {
     })
   }
 
-  private async moveQueued(task: string, machine: string, by: By, how: Placing): Promise<string> {
+  /** Queued work as it would go, or why it cannot. Changes nothing. */
+  private async planQueued(
+    task: string,
+    machine: string,
+    by: By,
+    how: Placing,
+  ): Promise<QueuedPlan> {
     const home = this.wire.opts.home
     // Asked of the task file and the journal, never of the last look, which
     // may be a moment behind work planned just now.
@@ -803,6 +939,64 @@ export class Moves {
     if (take.intent.length > TAKE_WORDS_MOST || take.prompt.length > TAKE_WORDS_MOST) {
       throw new Error(`${task}'s words are longer than one request to ${machine} carries.`)
     }
+    return { kind: 'queued', task, machine, there, take, left, reach }
+  }
+
+  /**
+   * What a move would send and to where, for a screen to show whole before
+   * anybody presses — a running task handed over, any other as queued work.
+   */
+  async planned(task: string, machine: string, by: By): Promise<QueuedPlan | HandPlan> {
+    this.machineNamed(machine)
+    if (this.moving.has(task) || this.handing.has(task)) {
+      throw new Error(`${task} is already being moved`)
+    }
+    return this.running(task)
+      ? this.planHand(task, machine)
+      : this.planQueued(task, machine, by, {})
+  }
+
+  /** Whether a machine took a task by an id it was sent under; null where it cannot be asked. */
+  async asked(task: string, machine: string, id: string): Promise<TakeAnswer | null> {
+    this.machineNamed(machine)
+    const reach = this.deps.reach(machine)
+    if (reach === null || !reach.live) return null
+    const there = this.projectThere(projectOf(task), machine)
+    return await askThere(reach, machine, {
+      from: machineLabel(),
+      was: task,
+      project: there,
+      name: task.slice(task.indexOf('/') + 1),
+      intent: '',
+      prompt: '',
+      context: '',
+      links: [],
+      after: [],
+      check: true,
+      handOver: id,
+    })
+  }
+
+  /** Whether a task's agent is running here. */
+  running(task: string): boolean {
+    return this.wire.opts.client.runs().some((run) => run.task === task)
+  }
+
+  /** The machines holding a project's repository, and whether each is linked now. */
+  thereFor(project: string): { machine: string; live: boolean }[] {
+    const names = [...new Set(this.deps.sameAs(project).map((one) => one.machine))]
+    const linked = new Set(this.deps.machines().remotes.map((one) => one.name))
+    return names
+      .filter((machine) => linked.has(machine))
+      .map((machine) => ({ machine, live: this.deps.reach(machine)?.live === true }))
+  }
+
+  private async moveQueued(task: string, machine: string, by: By, how: Placing): Promise<string> {
+    const plan = await this.planQueued(task, machine, by, how)
+    const { take, left, reach } = plan
+    const project = projectOf(task)
+    // Nothing is waited for between this and its being set aside.
+    how.agreed?.(plan)
     // Set aside while it moves, so this queue cannot start it meanwhile —
     // against what was read, so a park somebody made since is not undone.
     // Work made to be placed was made parked, and whoever made it decides what
@@ -815,30 +1009,37 @@ export class Moves {
       }
     }
     const back = async () => (how.madeParked ? '' : await this.pickUp(task, by))
-    let answer: TakeAnswer
-    try {
-      answer = await this.askOnceMore(reach, machine, take)
-    } catch (err) {
-      // No answer is not a no: it may be queued there, so it stays parked here.
-      if (err instanceof NoAnswer) throw err
-      throw new Error(`${why(err)}${await back()}`)
+    const answer = await this.askOnceMore(reach, machine, take).catch((err: unknown) => {
+      if (err instanceof NoAnswer) return err
+      return new Error(why(err))
+    })
+    // No answer is not a no: it may be queued there, so it stays parked here.
+    if (answer instanceof NoAnswer) {
+      await this.notKnown(task, machine, take.handOver ?? '')
+      throw answer
     }
+    if (answer instanceof Error) throw new Error(`${answer.message}${await back()}`)
     if (!answer.took) {
       throw new Error(`${machine} did not take ${task}: ${printable(answer.said)}${await back()}`)
     }
     const as = printable(answer.task)
-    await this.wire.opts.client.log.append({
-      type: 'task_moved',
-      task,
-      detail: {
-        to: machine,
-        as,
-        how: 'queued',
-        by,
-        ...(how.placed ? { placed: how.placed } : {}),
-        ...(take.after.length > 0 ? { after: take.after.map((one) => one.task) } : {}),
-      },
-    })
+    try {
+      await this.wire.opts.client.log.append({
+        type: 'task_moved',
+        task,
+        detail: {
+          to: machine,
+          as,
+          how: 'queued',
+          by,
+          ...(how.placed ? { placed: how.placed } : {}),
+          ...(take.after.length > 0 ? { after: take.after.map((one) => one.task) } : {}),
+        },
+      })
+    } catch (err) {
+      // It is there all the same, so it is never said to have failed.
+      return `${task} went to ${machine} as ${as}. That could not be written down here (${why(err)}), so it stays parked here: remove it.`
+    }
     const removed = await removeHere(this.wire, task, project)
     void this.wire.live?.refresh()
     const behind = left.length > 0 ? ` ${leftSays(left)}.` : ''
@@ -880,6 +1081,20 @@ export class Moves {
     throw new Error(
       `${machine} has ${there.map((one) => one.project).join(' and ')}, each ${project}'s repository, and which one is not mine to guess: move it there by talking to ${machine}'s orchestrator.`,
     )
+  }
+
+  /** Written down that nobody knows whether it is there, for whoever looks next (`movesUnsure`). */
+  private async notKnown(task: string, machine: string, id: string): Promise<void> {
+    const ended = `${machine} was asked to take it and no answer came, so whether it is there is not known.`
+    try {
+      await this.wire.opts.client.log.append({
+        type: 'task_handing',
+        task,
+        detail: { to: machine, ended, unsure: id },
+      })
+    } catch (err) {
+      this.deps.say(`${task}: ${ended} That could not be written down (${why(err)}).`)
+    }
   }
 
   /** Picked up again here, as it was before it was set aside to move: what to add where it could not be. */

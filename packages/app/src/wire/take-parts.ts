@@ -101,6 +101,28 @@ export async function filesOf(
   return { files, left }
 }
 
+/**
+ * Whether that machine would take exactly this and where it would stand there,
+ * asked before anything is done. Not asked again with less: a Tade that cannot
+ * read all of it could not be sent all of it.
+ */
+export async function askWhether(
+  reach: { link: RemoteLink; remote: Remote },
+  machine: string,
+  take: Take,
+): Promise<TakeAnswer> {
+  // The files by name alone: what they hold is not read until it goes.
+  const files = take.files?.map((one) => ({ name: one.name, data: '' }))
+  const asked = { ...take, ...(files === undefined ? {} : { files }), check: true }
+  const answer = await call(reach, machine, asked)
+  if (older(answer)) {
+    throw new Error(
+      `${machine}'s Tade is older than this one and cannot read all of this work. Update it there (tade update), then try again.`,
+    )
+  }
+  return answerOf(machine, answer)
+}
+
 /** What a Tade older than these reads as a field it has not got. */
 const NEWER = ['produces', 'effort', 'touches', 'title', 'files', 'start'] as const
 

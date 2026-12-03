@@ -183,6 +183,7 @@ const answering: WebActing = {
   pick: (call) => did(call),
   timer: (call) => did(call),
   retell: (call) => did(call),
+  move: (call) => did(call),
   branch: (call) => did(call),
 }
 

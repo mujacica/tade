@@ -103,6 +103,10 @@ export function agentMenuOf(ctx, on) {
             does: () => void copied(row.task?.branch ?? ''),
           })
         }
+        if (act.does === 'move') {
+          const href = pathOf({ ...HOME, view: 'move', at: `to/${act.to}/${row.id}` })
+          return el('a', { class: `btn ${kind}`, text: item.label, attrs: { href } })
+        }
         return act.does === 'changes'
           ? el('a', {
               class: `btn ${kind}`,

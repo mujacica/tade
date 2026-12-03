@@ -127,6 +127,7 @@ const BODIES: Readonly<Record<string, Record<string, unknown>>> = {
   pick: { ...PROJECT, task: 'tade/one' },
   timer: { ...PROJECT, clock: 'nightly', change: 'run', name: '' },
   retell: { ...PROJECT, task: 'tade/one', change: 'told', words: 'do it' },
+  move: { ...PROJECT, task: 'tade/one', to: 'vps' },
   branch: { ...PROJECT, change: 'switch', branch: 'main' },
 }
 
@@ -246,6 +247,7 @@ describe('the verb table', () => {
         ['timer', 'agents'],
         ['retell', 'agents'],
         ['branch', 'agents'],
+        ['move', 'projects'],
       ]),
     )
     // And none of them is `read`, which would skip what an act is asked.
@@ -514,6 +516,7 @@ describe('the lifecycle verbs', () => {
       'timer',
       'retell',
       'branch',
+      'move',
     ])
     expect(VERBS.filter((verb) => verb.on === 'machine').map((verb) => verb.name)).toEqual([
       'set',
@@ -821,6 +824,7 @@ describe('the route table', () => {
       '/api/act/timer',
       '/api/act/retell',
       '/api/act/branch',
+      '/api/act/move',
     ])
     for (const route of ACTS) {
       expect(route.method).toBe('POST')

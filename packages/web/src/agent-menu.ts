@@ -51,7 +51,7 @@ export interface MenuChoiceIn {
  *   from `value`;
  * - `choose` — a list, and the act carries the chosen `id`;
  * - `page` — the page's own: open the agent's screen or its changes, copy
- *   its branch;
+ *   its branch, or show all of handing it to a machine (`to`);
  * - `here` — only at the machine (an editor on its screen), so drawn off with
  *   the window's reason and never sent.
  */
@@ -60,6 +60,7 @@ export type MenuAct =
   | { kind: 'type'; verb: string; value: string }
   | { kind: 'choose'; verb: string; choices: MenuChoiceIn[]; why: string | null }
   | { kind: 'page'; does: 'open' | 'copy-branch' | 'changes' }
+  | { kind: 'page'; does: 'move'; to: string }
   | { kind: 'here' }
 
 /** One item, as the window's menu has it, and what it does from away. */

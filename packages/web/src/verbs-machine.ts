@@ -1,9 +1,10 @@
-import { TaskId } from '@tade/core'
+import { MACHINE_NAMED, TaskId } from '@tade/core'
 import { z } from 'zod'
 import {
   type AgentCall,
   type BranchCall,
   type ChatCall,
+  type MoveCall,
   type NoteCall,
   type OpenCall,
   type PickCall,
@@ -140,6 +141,10 @@ const RetellBody = z
     words: z.string().max(WORDS),
   })
   .refine((body) => body.change === 'waits' || body.words.trim() !== '')
+  .refine((body) => body.task.startsWith(`${body.project}/`))
+/** Where it goes, by the name this machine has for it. Compared with the linked ones. */
+const MoveBody = z
+  .strictObject({ ...OnProject, task: TaskId, to: z.string().regex(MACHINE_NAMED) })
   .refine((body) => body.task.startsWith(`${body.project}/`))
 /** A branch's name as git takes one, and never one git would read as an option. */
 const BranchBody = z
@@ -473,6 +478,27 @@ export const BRANCH: Verb = onProject(
   },
 )
 
+/**
+ * Move queued work to a machine this one links to, or hand a running task over.
+ * It names the two and carries nothing of the work: `was` is a digest of all
+ * that was shown, made again at the press (see `ENABLE`).
+ */
+export const MOVE: Verb = {
+  ...onProject(
+    'move',
+    'move queued work to a machine this one links to, or hand a running task over, after all of it was shown',
+    MoveBody,
+    ({ task, to }) => ({ task, to }),
+    () => 'moved work to another machine',
+    ({ project, was, task, to }): Asked['run'] => {
+      const call: MoveCall = { project, was, task, to }
+      return (acting, from) => acting.move(call, from)
+    },
+  ),
+  needs: 'projects',
+  proof: 'always',
+}
+
 export const MACHINE_VERBS: readonly Verb[] = [
   SET,
   NOTE,
@@ -488,4 +514,5 @@ export const MACHINE_VERBS: readonly Verb[] = [
   TIMER,
   RETELL,
   BRANCH,
+  MOVE,
 ]

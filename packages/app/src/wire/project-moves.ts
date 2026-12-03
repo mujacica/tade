@@ -244,7 +244,7 @@ export class ProjectMoves {
  * and nothing waiting on it — the rule `startsOnFor` draws by, asked of the
  * last look.
  */
-function movableQueued(
+export function movableQueued(
   one: { task: string; parked: boolean; start: { after: readonly { task: string }[] } },
   queued: readonly { start: { after: readonly { task: string }[] } }[],
 ): boolean {

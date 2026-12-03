@@ -56,6 +56,7 @@ export const PROJECT_SHOWN = [
   'timer',
   'retell',
   'branch',
+  'move',
 ]
 
 /** The verbs about this machine, which the Desk's plain screens draw (`next/plain-screen.js`). */
@@ -121,6 +122,7 @@ export const NEEDS = {
   timer: 'agents',
   retell: 'agents',
   branch: 'agents',
+  move: 'projects',
 }
 
 /**

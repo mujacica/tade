@@ -20,6 +20,7 @@ import { cleanText } from './screen.ts'
 export const PLAIN_PAGES = [
   'start',
   'queued',
+  'move',
   'schedules',
   'branches',
   'search',

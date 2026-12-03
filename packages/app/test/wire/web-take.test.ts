@@ -385,11 +385,22 @@ describe('work handed to this machine, as its window makes it', () => {
       task: 'tade/fix-it',
       said: 'tade/fix-it can be taken here.',
       pushes: null,
+      waits: null,
     })
     expect(await readTaskFile(one.home, 'tade/fix-it')).toBeNull()
     expect((await one.client.log.read({})).length).toBe(before)
     expect(() => one.vps.git('rev-parse', '--verify', 'refs/remotes/origin/tade/fix-it')).toThrow()
     expect(one.refreshed()).toBe(0)
+  })
+
+  it('answers a check with whether it would wait here, as making it would', async () => {
+    const one = await machines()
+    await one.client.changeQueued({ change: 'pause', project: 'tade', by: 'you' })
+    const check = (over: Partial<Take> = {}) =>
+      takingFrom(one.wire)(take({ check: true, ...over }), 'ab12cd34ab12cd34')
+    expect(await check()).toMatchObject({ took: true, waits: 'paused' })
+    expect(await check({ start: true })).toMatchObject({ took: true, waits: null })
+    expect(await readTaskFile(one.home, 'tade/fix-it')).toBeNull()
   })
 
   it('keeps the task file a task file another Tade reads', async () => {

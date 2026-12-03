@@ -223,7 +223,14 @@ function rev(whole: Whole, known: readonly string[]): { was: string } | { off: s
 export function wholePart(
   whole: Whole,
   known: readonly string[],
-  press: { verb: 'enable' | 'publish'; words: string; typed: Record<string, string>; done: string },
+  press: {
+    verb: 'enable' | 'publish' | 'move'
+    words: string
+    /** The project it is about; this machine, where it is left out. */
+    about?: string
+    typed: Record<string, string>
+    done: string
+  },
 ): PlainPart {
   const read = rev(whole, known)
   const says = whole.done ? press.done : 'off' in read ? read.off : ''
@@ -234,6 +241,7 @@ export function wholePart(
       ? []
       : [
           pressOf(press.verb, press.words, 'was' in read ? read.was : '', {
+            about: press.about ?? '',
             typed: press.typed,
             off: 'off' in read ? AT_MACHINE : '',
             sure: 'Press again, then use your passkey',
@@ -244,7 +252,7 @@ export function wholePart(
 }
 
 /** What was shown is still all of it: throws where it is not. */
-function same(whole: Whole, was: string, known: readonly string[]): void {
+export function same(whole: Whole, was: string, known: readonly string[]): void {
   const read = rev(whole, known)
   if ('off' in read) throw new AtMachine(read.off)
   if (read.was !== was) throw new Moved(`${whole.title} has changed since it was shown`, read.was)

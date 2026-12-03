@@ -116,6 +116,7 @@ const acting: WebActing = {
   pick: (call) => did('pick', call),
   timer: (call) => did('timer', call),
   retell: (call) => did('retell', call),
+  move: (call) => did('move', call),
   branch: (call) => did('branch', call),
 }
 

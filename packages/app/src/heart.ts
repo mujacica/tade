@@ -745,7 +745,12 @@ export class Heart {
       earlier: () => this.earlier.more(),
       theirs: () => this.earlier.said(),
       ...face.away,
-      plain: { ...face.away.plain, runNow: (id) => this.schedules.runNow(id, true) },
+      plain: {
+        ...face.away.plain,
+        runNow: (id) => this.schedules.runNow(id, true),
+        // Work moved to a machine this one links to, with a screen here or without.
+        moves: () => this.remotes.moved(),
+      },
       decided: (allow) => this.agents.decide(allow),
       news: (words) => this.told.note(words),
       // The conversation, through the one subject that holds it: `Talking` is

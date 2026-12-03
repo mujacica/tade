@@ -167,6 +167,17 @@ const LOOKS: Look[] = [
     passkey: true,
     does: (page) => press(page, 'Publish it', true),
   },
+  // The rows a move is made from, all of one move, and why one stays here.
+  { name: 'plain-move-here', path: '?v=move&at=to/studio/harbor-web/export' },
+  { name: 'plain-move-kept', path: '?v=move&at=to/studio/harbor-web/kept', passkey: true },
+  { name: 'plain-move-one', path: '?v=move&at=to/studio/harbor-web/export', passkey: true },
+  { name: 'plain-move-hand', path: '?v=move&at=to/studio/harbor-web/the-table', passkey: true },
+  {
+    name: 'plain-move-sure',
+    path: '?v=move&at=to/studio/harbor-web/the-table',
+    passkey: true,
+    does: (page) => press(page, 'Hand over to studio', true),
+  },
   { name: 'plain-account', path: '?v=accounts', does: (page) => press(page, 'Add an account') },
 ]
 
@@ -347,6 +358,60 @@ async function proved(made: Engine, origin: string, state: object): Promise<void
   await context.close()
 }
 
+/** Moved only after all of it was drawn, by the second press, with the passkey's answer. */
+async function movedAway(made: Engine, origin: string, state: object): Promise<void> {
+  asked.length = 0
+  const context = await contextOf(made, SIZES[6], false, state)
+  await withPasskey(context)
+  const sent: string[] = []
+  await context.route('**/api/act/move', async (route) => {
+    sent.push(route.request().postData() ?? '')
+    const got = await route.fetch()
+    await route.fulfill({ status: got.status(), body: await got.text() })
+  })
+  const page = await context.newPage()
+  await go(page, origin, '?v=queued')
+  await page.evaluate(
+    `[...document.querySelectorAll('.plain-screen a.btn')].find((one) => one.textContent.startsWith('Move'))?.click()`,
+  )
+  await page.waitForTimeout(600)
+  note('from the queue', 'moved', page.url().includes('v=move'), page.url())
+  await page.evaluate(
+    `[...document.querySelectorAll('.plain-screen a.btn')].find((one) => one.getAttribute('href')?.includes('harbor-web/export') || one.getAttribute('href')?.includes('harbor-web%2Fexport'))?.click()`,
+  )
+  await page.waitForTimeout(600)
+  const words = String(await page.evaluate(`document.querySelector('.plain-blocks')?.innerText`))
+  note(
+    'all of it',
+    'moved',
+    words.includes('Fix the export button') && words.includes('is paused, so it waits there'),
+    words.slice(-80),
+  )
+  await press(page, 'Move to studio')
+  note(
+    'asks twice',
+    'moved',
+    sent.length === 0 && (await page.evaluate('globalThis.tadeGot')) === 0,
+    'one press moves nothing',
+  )
+  await press(page, 'Press again, then use your passkey')
+  await page.waitForTimeout(500)
+  const body = JSON.parse(sent[0] ?? '{}') as Record<string, unknown>
+  note(
+    'the passkey goes with it',
+    'moved',
+    body.task === 'harbor-web/export' &&
+      body.to === 'studio' &&
+      body.project === 'harbor-web' &&
+      body.was === 'w-move' &&
+      body.machine === undefined &&
+      typeof body.proof === 'object',
+    sent[0]?.slice(0, 160) ?? 'nothing was sent',
+  )
+  note('the machine decides', 'moved', !asked.some((one) => one.verb === 'move'), 'refused here')
+  await context.close()
+}
+
 async function run(): Promise<void> {
   const made = await engine()
   if (made === null) return
@@ -360,6 +425,7 @@ async function run(): Promise<void> {
       for (const dark of [true, false]) await looked(made, origin, state, size, dark)
     await used(made, origin, state)
     await proved(made, origin, state)
+    await movedAway(made, origin, state)
   } finally {
     await made.close()
     await server.close()
