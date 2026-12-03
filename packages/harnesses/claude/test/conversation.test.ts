@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, chmodSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { realpath } from 'node:fs/promises'
 import { join } from 'node:path'
 import { until } from '@tade/drivers-core/conformance'
@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { type FakeAnthropic, startFakeAnthropic } from '../../../../test/fixtures/fake-anthropic.ts'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { ClaudeAdapter } from '../src/adapter.ts'
-import { CLAUDE_CONVERSATION, recordFor, takeInto } from '../src/conversation.ts'
+import { CLAUDE_CONVERSATION, pointAgain, recordFor, takeInto } from '../src/conversation.ts'
 import { historyLine, sessionIdFor, spentIn } from '../src/transcript.ts'
 import { workLine } from '../src/work.ts'
 
@@ -419,6 +419,87 @@ describe("Claude Code's record, for one conversation on every machine", () => {
     await takeInto(TASK, cwd, account, [marker, ...copies], parent, () => said++)
     expect(said).toBe(1)
     expect(JSON.parse(lines().at(-1) ?? '{}')).toMatchObject({ leafUuid: parent })
+  })
+
+  // 64 MB of the record's end is read for where its two ends part (`PARTED_WITHIN`).
+  // Nearer than that a join is seen for what it is; past it, nobody can tell.
+  it.each([
+    { mb: 60, stays: false },
+    { mb: 66, stays: true },
+  ])('is joined where the split is $mb MB back, or stays where it was: $stays', async (one) => {
+    const account = tmp('tade-claude-far-')
+    const cwd = await realpath(tmp('tade-claude-far-work-'))
+    const { mac, vps } = branches(cwd, '/srv/tade')
+    const record = await recordFor(TASK, cwd, account)
+    await takeInto(TASK, cwd, account, [...canonical(vps), ...canonical(mac).slice(2)], id(4))
+    // This side goes on, a megabyte a line.
+    let tip = id(4)
+    for (let n = 0; n < one.mb; n++) {
+      const line = user(id(1000 + n), tip, 'x'.repeat(1024 * 1024), '2026-11-23T13:00:00.000Z', cwd)
+      appendFileSync(record, `${line}\n`)
+      tip = id(1000 + n)
+    }
+    const { pointer, idFor, marker, copied } = CLAUDE_CONVERSATION
+    const like = canonical(mac)[0] as string
+    appendFileSync(record, `${pointer(tip, 'as it ended', like)}\n`)
+    const merge = idFor('a join')
+    const first = canonical(mac)[2] as string
+    const to = idFor(`copy2:${merge}:${id(3)}`)
+    const at = '2026-11-23T14:00:02.000Z'
+    const joined = [
+      marker({ id: merge, parent: id(6), text: '[Tade] joined', at, like }),
+      copied(first, { id: to, parent: merge, merge }),
+    ]
+    let said = 0
+    const before = statSync(record).size
+    await takeInto(TASK, cwd, account, joined, to, () => said++)
+    const added = readFileSync(record).subarray(before).toString('utf8').trim().split('\n')
+    expect(said).toBe(one.stays ? 1 : 0)
+    // What came is written down either way; only where it goes on from differs.
+    expect(added.join('\n')).toContain(to)
+    expect(JSON.parse(added.at(-1) ?? '{}')).toMatchObject({ leafUuid: one.stays ? tip : to })
+  })
+
+  // The other limit (`POINTED_WITHIN`, 8 MB) is of what follows the last entry.
+  it.each([
+    { mb: 7, again: true },
+    { mb: 9, again: false },
+  ])('points at the take again past $mb MB of bookkeeping: $again', async ({ mb, again }) => {
+    const account = tmp('tade-claude-point-')
+    const cwd = await realpath(tmp('tade-claude-point-work-'))
+    const record = await recordFor(TASK, cwd, account)
+    await takeInto(TASK, cwd, account, canonical(branches(cwd, '/srv/tade').vps), id(6))
+    for (let n = 0; n < mb; n++) {
+      const kept = { type: 'mode', mode: 'x'.repeat(1024 * 1024), sessionId: SESSION }
+      appendFileSync(record, `${JSON.stringify(kept)}\n`)
+    }
+    const own = { type: 'last-prompt', lastPrompt: 'hi', leafUuid: id(2), sessionId: SESSION }
+    appendFileSync(record, `${JSON.stringify(own)}\n`)
+    const before = readFileSync(record)
+    await pointAgain(record)
+    const after = readFileSync(record)
+    expect(after.subarray(0, before.length).equals(before)).toBe(true)
+    const added = after.subarray(before.length).toString('utf8').trim()
+    if (again) expect(JSON.parse(added)).toMatchObject({ type: 'last-prompt', leafUuid: id(6) })
+    else expect(added).toBe('')
+  })
+
+  // Nobody is kept from reading a file as root.
+  it.skipIf(process.getuid?.() === 0)('takes nothing into a record it cannot read', async () => {
+    const account = tmp('tade-claude-unread-')
+    const cwd = await realpath(tmp('tade-claude-unread-work-'))
+    const { mac } = branches(cwd, '/srv/tade')
+    const record = await recordFor(TASK, cwd, account)
+    await takeInto(TASK, cwd, account, canonical(mac), id(4))
+    const before = readFileSync(record)
+    const next = [user(id(7), id(4), 'more', '2026-11-23T14:00:00.000Z', '')]
+    // Written to it could be: only the reading fails.
+    chmodSync(record, 0o200)
+    let said = 0
+    await expect(takeInto(TASK, cwd, account, next, id(7), () => said++)).rejects.toThrow('EACCES')
+    chmodSync(record, 0o600)
+    expect(said).toBe(0)
+    expect(readFileSync(record).equals(before)).toBe(true)
   })
 
   describe.runIf(installed())('against the claude here', () => {

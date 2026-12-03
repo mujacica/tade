@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { chmodSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { realpath } from 'node:fs/promises'
 import { join } from 'node:path'
 import { until } from '@tade/drivers-core/conformance'
@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { type FakeAnthropic, startFakeAnthropic } from '../../../../test/fixtures/fake-anthropic.ts'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { ClaudeAdapter } from '../src/adapter.ts'
+import { sessionIdFor } from '../src/transcript.ts'
 
 // A conversation started again after its process left a command running in
 // the background: Claude Code is told that the command stopped, and ends an
@@ -88,6 +89,45 @@ describe('a conversation started again while a background command was running', 
     await until(() => signals.some((one) => one.type === 'idle'), { timeout: 10_000 })
     expect(saysIn(signals)).toEqual(['Booked.', 'turn_done', 'idle'])
   })
+
+  // Nobody is kept from reading a file as root.
+  it.skipIf(process.getuid?.() === 0)(
+    'says in words that the end of its record cannot be read, writes nothing to it, and starts',
+    async () => {
+      const account = tmp('tade-claude-unread-account-')
+      mkdirSync(join(account, 'projects', 'here'), { recursive: true })
+      const record = join(account, 'projects', 'here', `${sessionIdFor(TASK)}.jsonl`)
+      const taken = 'what happened on another machine'
+      const lines = [
+        { type: 'user', uuid: 'a', message: { role: 'user', content: 'hi' } },
+        { type: 'last-prompt', lastPrompt: taken, leafUuid: 'a' },
+        { type: 'last-prompt', lastPrompt: 'hi', leafUuid: 'b' },
+      ]
+      const text = lines.map((line) => `${JSON.stringify(line)}\n`).join('')
+      writeFileSync(record, text)
+      // Written to it could be: only the reading fails.
+      chmodSync(record, 0o200)
+      const warned: string[] = []
+      const one = new ClaudeAdapter({
+        bin: fakeClaude(),
+        runDir: tmp('tcc-resumed-'),
+        configDir: account,
+        onWarning: (message) => warned.push(message),
+      })
+      adapter = one
+      const signals: WorkerSignal[] = []
+      one.onSignal(RUN, (signal) => signals.push(signal))
+      await one.start({ run: RUN, task: TASK, cwd: tmp('tade-claude-unread-work-'), prompt: '' })
+      await one.prompt(RUN, 'forward it to whatsapp')
+      await until(() => signals.some((one) => one.type === 'idle'), { timeout: 10_000 })
+      chmodSync(record, 0o600)
+      expect(warned.filter((said) => said.includes('it may go on from before'))).toEqual([
+        expect.stringMatching(/^the end of the conversation could not be read, .*EACCES/),
+      ])
+      expect(readFileSync(record, 'utf8')).toBe(text)
+      expect(saysIn(signals)).toEqual(['Booked.', 'turn_done', 'idle'])
+    },
+  )
 
   it.runIf(installed())(
     'is answered by the claude here before its turn ends',
