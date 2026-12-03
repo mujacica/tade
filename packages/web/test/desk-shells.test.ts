@@ -357,7 +357,7 @@ describe('what is typed', () => {
     const { typing, asks, said } = typed()
     typing.type('ab')
     typing.type('cde')
-    await asks[0]?.answer(403, { error: 'origin' })
+    await asks[0]?.answer(403, { error: 'bad_origin' })
     expect(asks).toHaveLength(1)
     expect(said.at(-1)).toBe('refused 403 5 characters were not typed.')
     expect(typing.waiting()).toBe(false)
@@ -372,6 +372,13 @@ describe('what is typed', () => {
     typing.type('b')
     await asks[1]?.answer(409, { error: 'unsure' })
     expect(said.at(-1)).toMatch(/ 1 character was not typed\.$/)
+    // What something in between answered is no answer either; a no of Tade's is.
+    typing.type('ab')
+    await asks[2]?.answer(502)
+    expect(said.at(-1)).toBe('Not known whether it was done. Look before you do it again.')
+    typing.type('ab')
+    await asks[3]?.answer(403, { error: 'locked' })
+    expect(said.at(-1)).toMatch(/ 2 characters were not typed\.$/)
   })
 
   it('gives up in the end, and says so', async () => {
@@ -379,7 +386,7 @@ describe('what is typed', () => {
     typing.type('x')
     for (let n = 0; n <= AGAIN_MS.length; n++) await asks[n]?.answer(0)
     expect(asks).toHaveLength(AGAIN_MS.length + 1)
-    expect(said.at(-1)).toBe('refused 0 1 character was not typed.')
+    expect(said.at(-1)).toBe('Not known whether it was done. Look before you do it again.')
   })
 
   it('pasted is an act of its own, and a long one is several', async () => {

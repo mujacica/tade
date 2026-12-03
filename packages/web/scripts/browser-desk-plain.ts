@@ -265,6 +265,24 @@ async function used(made: Engine, origin: string, state: object): Promise<void> 
   await page.waitForTimeout(400)
   const set = asked.at(-1) ?? {}
   note('set', 'used', set.verb === 'set' && set.value === 'pi', JSON.stringify(set))
+  // Something in between answers: it may have been done, and by hand it is the same press.
+  const keys: string[] = []
+  await context.route('**/api/act/set', async (route) => {
+    const real = route as unknown as { request(): { postDataJSON(): { key: string } } }
+    keys.push(real.request().postDataJSON().key)
+    await route.fulfill({ status: 502, body: '<h1>Bad gateway</h1>' })
+  })
+  await go(page, origin, '?v=settings')
+  await press(page, 'Change')
+  for (const turn of ['first', 'second']) {
+    await page.evaluate(
+      `{ const pick = document.querySelector('.plain-form select'); pick.value = 'pi'; pick.form.requestSubmit() }`,
+    )
+    await page.waitForTimeout(500)
+    const came = String(await page.evaluate(`document.querySelector('.plain-screen').innerText`))
+    note(`maybe set, ${turn}`, 'used', came.includes('may have been done already'), 'it says so')
+  }
+  note('the same press', 'used', keys.length === 2 && keys[0] === keys[1], keys.join(', '))
   await go(page, origin, '?v=notes')
   await press(page, 'Forget it')
   note('asks twice', 'used', asked.at(-1)?.verb === 'set', 'one press forgets nothing')

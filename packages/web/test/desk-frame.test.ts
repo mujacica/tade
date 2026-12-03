@@ -138,6 +138,16 @@ describe('the top heading, on a phone and beside the list', () => {
     expect(at(false, true)).toEqual([])
   })
 
+  it('says Tade may have stopped where what came back was not its own answer', async () => {
+    const talk = talkScreen(ctx)
+    talk.update({ store, rows, now: NOW, on: true, alone: true })
+    const stop = talk.node.querySelector('.talk-stop')
+    stop.disabled = false
+    stop.click()
+    await new Promise((done) => setTimeout(done, 0))
+    expect(talk.node.textContent).toContain('this may have been done already')
+  })
+
   it('is followed by names that start with what is shown', () => {
     const all = frame().side.node as StillElement
     const links = all.querySelectorAll('.side-project a')

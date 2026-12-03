@@ -15,6 +15,8 @@
 // Nothing here touches the page: what asks, what the clock says and what waits
 // are handed in (`test/desk-outbox.test.ts`).
 
+import { unheard } from '../trouble.js'
+
 /** Answers that mean *not now*: the same message goes again by itself. */
 const AGAIN = new Set(['stale', 'slow_down', 'busy', 'closing', 'starting', 'unread'])
 
@@ -83,7 +85,8 @@ export function outboxOf(deps) {
       return
     }
     // Refused now is not refused before: an answer that was lost may have been a yes.
-    const maybe = came.kind === 'unsure' || (one.maybe && came.kind === 'refused')
+    const maybe =
+      came.kind === 'unsure' || came.kind === 'maybe' || (one.maybe && came.kind === 'refused')
     put(one, { state: maybe ? 'maybe' : came.kind, said: came.said, maybe })
     one.unsure = came.kind === 'unsure'
     // What was typed after it may not depend on it: each is its own message.
@@ -128,6 +131,8 @@ export function outboxOf(deps) {
     if (status === 200 || (status >= 500 && typeof body?.error !== 'string'))
       return { kind: 'again', maybe: true, said: 'No answer came back. It is tried again.' }
     if (UNSURE.has(body?.error)) return { kind: 'unsure', said: deps.sentence(answer) }
+    // No word of Tade's: the same message again, on a press.
+    if (unheard(answer)) return { kind: 'maybe', said: 'No answer came from Tade.' }
     return notYes(answer)
   }
 

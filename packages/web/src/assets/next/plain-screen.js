@@ -2,11 +2,12 @@
 // is read when it is opened and after each press, and drawn as it came: parts,
 // rows, facts, and the presses the machine said may be pressed.
 
-import { afterAnswer } from '../acts.js'
 import { keyOf } from '../controls.js'
-import { classOn, el, felt, into, keyed, textIn } from '../dom.js'
+import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { OFF, ON, PUSH_SAID, pushState, subscribe, unsubscribe } from '../push.js'
 import { RESTART_PATH } from '../restart.js'
+import { unheard } from '../trouble.js'
+import { deliver, maybeSaid } from './acts.js'
 import { button, foldable, sureButton } from './make.js'
 import { HOME, pathOf, treePlace } from './place.js'
 import { bodyOf, filledIn, PLAIN_VIEWS, PLAIN_WORDS, plainPath, plainWhy } from './plain.js'
@@ -85,6 +86,7 @@ export function plainScreen(ctx, shell) {
 
   /** How many terminals the machine said a reload would end: nothing is ended on another number. */
   let stops = 0
+  const failed = (answer) => say(unheard(answer) ? maybeSaid() : ctx.sentence(answer), false)
   const bad = (answer) => ({ ...EMPTY, why: ctx.sentence(answer) })
   async function machine(name) {
     const answer = await ctx.ask('GET', plainPath(name, where()))
@@ -124,7 +126,7 @@ export function plainScreen(ctx, shell) {
       const answer = await ctx.ask('POST', RESTART_PATH, { stops })
       const got = answer.status === 200 ? answer.body : null
       stops = got?.stops ?? 0
-      if (got === null) say(ctx.sentence(answer), false)
+      if (got === null) failed(answer)
       else if (got.restarting) say('Tade is starting again.', true)
       else if (got.said !== null) say(got.said, false)
       else say(reloadSaid(stops), true)
@@ -134,14 +136,14 @@ export function plainScreen(ctx, shell) {
       const id = ctx.session()?.device ?? ''
       const answer = await ctx.ask('DELETE', `/api/devices/${encodeURIComponent(id)}`)
       if (answer.status === 200 || answer.status === 204) return ctx.signedOut()
-      return say(ctx.sentence(answer), false)
+      return failed(answer)
     }
     const { path, body } = press.post
     say('Sending…', true)
     const mine = ++asked
     const answer = await ctx.ask('POST', path, { ...body, ...filled })
     if (mine !== asked) return
-    if (answer.status !== 200) return say(ctx.sentence(answer), false)
+    if (answer.status !== 200 || unheard(answer)) return failed(answer)
     const accounts = place.view === 'accounts'
     const words = accounts ? answer.body.said : (answer.body.cannot ?? answer.body.problem)
     const wrong = accounts ? answer.body.trouble === true : words !== null
@@ -206,13 +208,10 @@ export function plainScreen(ctx, shell) {
 
   async function sendBody(press, is, key, body, node) {
     say('Sending…', true)
-    const answer = await ctx.ask('POST', `/api/act/${press.verb}`, body)
-    lost = answer.status === 0 ? { is, key } : null
-    const got = afterAnswer(answer, ctx.sentence(answer))
-    const fix = got.trouble?.fix
-    say(fix === undefined ? got.said : `${got.said} ${fix}.`, got.ok)
+    const got = await deliver(ctx, press.verb, body)
+    lost = got.lost === true ? { is, key } : null
+    say(got.said, got.ok)
     if (got.ok) {
-      felt()
       open = null
       node?.blur()
     }

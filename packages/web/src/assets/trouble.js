@@ -1,22 +1,15 @@
 // What went wrong, in a few words, why, and what to do about it.
 //
 // **The page's own words, keyed by the refusal's kind** (`src/errors.ts`'s
-// `error`), never the body it came in: an answer that is not Tade's — a proxy's
-// page, a dropped connection, a kind this page does not know — is drawn as the
-// one line this page has for *it cannot tell*, so nothing a server or a network
-// in between wrote ever reaches the page. The one thing read out of a body
-// besides its kind is `needs`, and only the names this file knows (`NAMES`):
-// `https`. Pure: no `document`, so every kind is
-// a line of a test rather than something somebody has to make happen.
+// `error`), never the body it came in: an answer that is not Tade's is drawn as
+// the one line this page has for *it cannot tell*, so nothing a network in
+// between wrote reaches the page. Besides its kind only `needs` is read, and of
+// it only `NAMES`. Pure: no `document`.
 //
-// **Four parts and no paragraph**: `title` says what happened, `why` its cause
-// in one sentence, `fix` the thing to do in a few words, and `steps` the
-// small *how to fix this* list — where to click at the machine, the command to
-// run, or what to pair — in the order they are done; `fix` is the line a toast
-// says. Every one of them is
-// something the person does themselves. `ui.js`'s `problemIn` and
-// `stateBoxIn` draw them red, with an icon, as one component everywhere a
-// press or a read failed.
+// **Four parts**: `title` says what happened, `why` its cause in one sentence,
+// `fix` the thing to do in a few words, which a toast says, and `steps` the
+// *how to fix this* list in order, all the person's own to do. `ui.js`'s
+// `problemIn` and `stateBoxIn` draw them.
 
 /** Where the away view is set up and a code is shown, in the window's own words. */
 export const AWAY_PLACE = 'Settings › Away view'
@@ -261,6 +254,16 @@ export function troubleOf(answer, where = '') {
   if (where === 'pair' && Object.hasOwn(PAIRING, kind)) return PAIRING[kind]
   if (kind === 'locked') return lockedOf(needsOf(answer.body))
   return Object.hasOwn(TROUBLES, kind) ? TROUBLES[kind] : UNKNOWN_TROUBLE
+}
+
+/**
+ * Whether what came back is no answer of Tade's own: nothing at all, a yes cut
+ * short, or whatever something in between said. What was asked may have been done.
+ */
+export function unheard({ status, body }) {
+  if (status === 200) return body === null || typeof body !== 'object'
+  const error = body?.error
+  return typeof error !== 'string' || (error !== 'there' && !Object.hasOwn(TROUBLES, error))
 }
 
 /**

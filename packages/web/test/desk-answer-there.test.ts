@@ -151,6 +151,10 @@ describe('the answer', () => {
     for (const lost of [
       { status: 0, body: null },
       { status: 502, body: null },
+      { status: 502, body: { error: 'Bad gateway' } },
+      { status: 403, body: null },
+      { status: 408, body: { error: 'timeout', said: 'x' } },
+      { status: 200, body: null },
       { status: 409, body: { error: 'unsure', said: 'unsure' } },
     ]) {
       const row = waiting()

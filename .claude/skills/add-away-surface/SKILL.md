@@ -767,6 +767,9 @@ which are about another *machine*, never a device.
   **before** it is asked: one Tade may have is shown as that when the page opens again and goes only
   on a press, with the same key. A picture or a file is never stored, so a message that had one
   waits for it. Each change reads what is there and writes its own part, or two tabs drop each other's.
+- **An answer that is not Tade's own is not a no** (`unheard`, `trouble.js`): a proxy's page, a kind this
+  page does not know or a yes cut short may have been done. A Desk press goes through `deliver`
+  (`next/acts.js`), which says so and keeps its key; a press with a door of its own asks `unheard`.
 - **A `200` is not a yes: `did: false` is Tade answering it itself** (`/settings`). The outbox shows
   the answer and calls the message unsent.
 - **The two cache names are spelt in the page as well as in `installable.ts`**, held equal by

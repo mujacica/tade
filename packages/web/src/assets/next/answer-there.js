@@ -9,6 +9,7 @@
 import { afterAnswer, bodyFor } from '../acts.js'
 import { keyOf } from '../controls.js'
 import { felt } from '../dom.js'
+import { unheard } from '../trouble.js'
 
 /** How often, and for how long, one that is still being asked is asked about. */
 export const AGAIN_MS = 5_000
@@ -68,7 +69,8 @@ export async function answerThere(ctx, row, allow, told = () => {}, pause = wait
       return { ok: false, said: got.body.said }
     }
     // Refused at this machine's door, before anything was sent.
-    if (tries === 0 && got.status >= 400 && got.status < 500 && got.body?.error !== 'unsure') {
+    const atDoor = got.status >= 400 && got.status < 500 && got.body?.error !== 'unsure'
+    if (tries === 0 && atDoor && !unheard(got)) {
       held.delete(id)
       const no = afterAnswer(got, ctx.sentence(got))
       const fix = no.trouble?.fix

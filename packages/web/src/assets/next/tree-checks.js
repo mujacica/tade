@@ -2,7 +2,6 @@
 // the press that runs them, and what overrules a red one. A run takes its turn
 // on its machine like any other; what is overruled stays red.
 
-import { keyOf } from '../controls.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { button, foldable, markIn, markOf, sureButton } from './make.js'
 import { pathOf, treePlace } from './place.js'
@@ -14,22 +13,9 @@ import { pressOn, standingOn } from './work-acts.js'
 /** How long the reason for overruling may be (`BOUNDS.reason`). */
 export const REASON_MOST = 1_000
 
-/** Press one about a tree, keeping the press's key while nobody knows what came of it. */
-function presser(ctx) {
-  let lost = null
-  return async (host, verb, typed) => {
-    const is = JSON.stringify([host.key, verb, typed])
-    const key = lost !== null && lost.is === is ? lost.key : keyOf()
-    const got = await pressOn(ctx, host, verb, typed, key)
-    lost = got.lost === true ? { is, key } : null
-    return got
-  }
-}
-
 /** The press that runs them, with what came of it, wherever it is drawn. */
 export function runPress(ctx, again) {
   const node = el('div', { class: 'run-checks' })
-  const send = presser(ctx)
   let view = null
   let sending = false
   const press = button('Run the checks', { does: () => void go() })
@@ -44,7 +30,7 @@ export function runPress(ctx, again) {
     classOn(came, 'is-bad', false)
     came.hidden = false
     const { host, page, tree } = view
-    const got = await send(host, 'check', { tree: { rev: page.rev, task: tree.of } })
+    const got = await pressOn(ctx, host, 'check', { tree: { rev: page.rev, task: tree.of } })
     sending = false
     textIn(came, got.said)
     classOn(came, 'is-bad', !got.ok)
@@ -255,8 +241,6 @@ function logPart(ctx) {
   }
 }
 
-// ── overruling ──────────────────────────────────────────────────────────────
-
 function overrulePart(ctx, again) {
   const node = el('section', { class: 'overrule' })
   const open = button('Overrule the red', { does: () => opens(true) })
@@ -284,7 +268,6 @@ function overrulePart(ctx, again) {
   into(form, asks, pick, into(el('div', { class: 'composer' }), input), long, line)
   into(node, open, form, came)
   form.hidden = true
-  const send = presser(ctx)
   let view = null
   let key = ''
   let hours = 1
@@ -318,7 +301,7 @@ function overrulePart(ctx, again) {
     came.hidden = false
     update()
     const { host, page, tree } = view
-    const got = await send(host, 'overrule', {
+    const got = await pressOn(ctx, host, 'overrule', {
       tree: { rev: page.rev, task: tree.of },
       scope: tree.of === '' ? 'this project' : 'next push',
       hours: tree.of === '' ? hours : 0,

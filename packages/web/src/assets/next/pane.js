@@ -10,7 +10,7 @@ import { money, shortClockOf } from '../figures.js'
 import { checkMark, originSaid, queueSaid, reviewMark, toolNamed } from '../glyphs.js'
 import { icon } from '../icons.js'
 import { agentPath } from '../routes.js'
-import { headActs, press, standing } from './acts.js'
+import { headActs, maybes, press, standing } from './acts.js'
 import { agentMenuOf } from './agent-menu.js'
 import { agentWork } from './agent-work.js'
 import { answeredThere } from './answer-there.js'
@@ -119,7 +119,7 @@ export function paneOf(ctx) {
     where.hidden = words === ''
   }
 
-  async function does(verb, typed, where, key = keyOf()) {
+  async function does(verb, typed, where, key = undefined) {
     saidIn(where, 'Sending…', true)
     const mine = row.key
     const came = await press(ctx, row, verb, typed, undefined, key)
@@ -153,6 +153,7 @@ export function paneOf(ctx) {
     const before = [lost.get(to.key), ...kept.waiting()]
     const was = before.find((one) => one?.words === words && !unsure.has(one.key))
     const key = was?.key ?? keyOf()
+    if (was !== undefined) maybes.add(key)
     for (const one of kept.waiting()) if (one.key !== key) kept.drop(one.key)
     const one = { key, words, at: Date.now(), files: 0, maybe: true, state: 'maybe', said: '' }
     if (typed !== '' && kept.keys()?.has(key) === false) kept.add(one)
@@ -168,12 +169,7 @@ export function paneOf(ctx) {
     // What was typed since is kept.
     if (got.ok && boxes.words(name) === typed) boxes.keep(name, '')
     const here = row?.key === to.key
-    if (here && got.lost === true)
-      saidIn(
-        where,
-        'The machine is not answering. Your words are still here: send them again.',
-        false,
-      )
+    if (here && got.lost === true) saidIn(where, `${got.said} Your words are still here.`, false)
     if (here && got.unsure === true)
       saidIn(where, `${got.said} Look whether it is above before you send it again.`, false)
     if (!got.ok) return got

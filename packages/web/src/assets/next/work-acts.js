@@ -1,12 +1,9 @@
 // What can be pressed about a piece of queued work, a whole queue and a
-// schedule. The verbs and their bodies are the overview's (`../acts.js`), as an
-// agent's are (`acts.js`): offered only where the row says so, and asked again
-// by the machine. Another machine takes these at its own screen, or through Tade.
+// schedule, as about an agent (`acts.js`). Another machine takes these at its
+// own screen, or through Tade.
 
-import { actsOf, afterAnswer, bodyFor, standingOf } from '../acts.js'
-import { keyOf } from '../controls.js'
-import { felt } from '../dom.js'
-import { standing } from './acts.js'
+import { actsOf, standingOf } from '../acts.js'
+import { act, standing } from './acts.js'
 import { machineNamed } from './place.js'
 
 /** Whether a verb about the whole project can be pressed from here: yes, or why not. */
@@ -105,19 +102,9 @@ export function dropOf(view, key, over, below) {
 }
 
 /**
- * Press one about the whole project, and say what came of it: `{ ok, said }`.
- * `key` is the press's own: the same press sent again keeps it, so work put in
- * over a bad connection is put in once.
+ * Press one about the whole project, and say what came of it (`deliver`). `key`
+ * is the press's own: the same press sent again keeps it, so work put in over a
+ * bad connection is put in once.
  */
-export async function pressOn(ctx, host, verb, typed = {}, key = keyOf()) {
-  const answer = await ctx.ask(
-    'POST',
-    `/api/act/${verb}`,
-    bodyFor(verb, host.row, key, ctx.revOf(), typed),
-  )
-  if (answer.status === 200) felt()
-  const came = afterAnswer(answer, ctx.sentence(answer))
-  const fix = came.trouble?.fix
-  const said = { ok: came.ok, said: fix === undefined ? came.said : `${came.said} ${fix}.` }
-  return answer.status === 0 ? { ...said, lost: true } : said
-}
+export const pressOn = (ctx, host, verb, typed = {}, key = undefined) =>
+  act(ctx, host.row, verb, typed, key)

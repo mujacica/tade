@@ -582,6 +582,7 @@ declare module '*/assets/trouble.js' {
   export const UNKNOWN_TROUBLE: Required<Trouble>
   export function needsOf(body: unknown): string[]
   export function troubleOf(answer: Answer, where?: string): Required<Trouble> | null
+  export function unheard(answer: { status: number; body: unknown }): boolean
   export function theirsTrouble(answer: Answer): Required<Trouble> | null
   export function troubleSaid(trouble: Trouble): string
 }
@@ -1113,7 +1114,7 @@ declare module '*/assets/next/work-acts.js' {
     verb: string,
     typed?: Record<string, unknown>,
     key?: string,
-  ): Promise<{ ok: boolean; said: string }>
+  ): Promise<{ ok: boolean; said: string; lost?: boolean; unsure?: boolean }>
 }
 
 declare module '*/assets/next/words.js' {
