@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import type { RecordJob } from '../../src/wire/record.ts'
-import { RecordBusy, recordThread } from '../../src/wire/record-door.ts'
+import { RecordBusy, type RecordDoor, recordThread } from '../../src/wire/record-door.ts'
 
 // The thread itself: what it answers, when it is ended, and that a record with a
 // line of many megabytes never holds the window up.
@@ -35,7 +35,7 @@ async function doorOf(read: string, over: { askMs?: number; data?: unknown } = {
   doors.push(door)
   return door
 }
-const JOB: RecordJob = {
+const JOB: Extract<RecordJob, { kind: 'find' }> = {
   kind: 'find',
   words: ['needle'],
   from: 'end',
@@ -45,6 +45,18 @@ const JOB: RecordJob = {
   places: { work: null, tade: null, home: null },
 }
 const never = new AbortController().signal
+/** Everything found, asked on as the page does: one ask ends when its time is up, and says where. */
+async function everything(door: RecordDoor): Promise<string[]> {
+  const found: string[] = []
+  let from: string | null = 'end'
+  while (from !== null) {
+    const got = await door.ask({ ...JOB, from }, never)
+    if (!('found' in got)) throw new Error('that was no search')
+    found.push(...got.found.map((one) => one.said))
+    from = got.next
+  }
+  return found
+}
 const EMPTY = `async () => ({ items: [], earlier: null })`
 
 describe('the thread the record is searched on', () => {
@@ -120,9 +132,9 @@ describe('the thread the record is searched on', () => {
     for (let n = 0; n < 5; n += 1) {
       const delay = monitorEventLoopDelay({ resolution: 1 })
       delay.enable()
-      const got = await door.ask(JOB, never)
+      const found = await everything(door)
       delay.disable()
-      expect('found' in got && got.found.map((one) => one.said)).toEqual(['a needle first'])
+      expect(found).toEqual(['a needle first'])
       held.push(delay.max / 1e6)
     }
     expect(Math.min(...held)).toBeLessThan(50)

@@ -2,7 +2,7 @@ import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { type HistoryItem, historyIn } from '@tade/harnesses-core'
 import { type ChatIn, ChatPlaceSchema, FoundPageSchema } from '@tade/web'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { passageOf, type RecordJob, runRecordJob, spotOf } from '../../src/wire/record.ts'
 import { batchesOf } from '../../src/wire/web-finding.ts'
@@ -84,6 +84,35 @@ describe('finding something in the record', () => {
     // What was read is said, so an ask that carries on starts where this ended.
     expect(got.next).not.toBeNull()
     expect(got.pages).toEqual(['end'])
+  })
+
+  it('says there is more where its time ran out, and finds it when asked on', async () => {
+    const { read, asked } = await record(400, (n) =>
+      n === 0 ? [{ kind: 'reply', text: 'the oldest', at: AT }] : null,
+    )
+    vi.useFakeTimers({ toFake: ['Date'], now: AT })
+    try {
+      // A page that takes the whole of an ask's time, as a huge line does.
+      const slow: Read = async (ask) => {
+        const page = await read(ask)
+        vi.setSystemTime(Date.now() + 60_000)
+        return page
+      }
+      const got = await find(slow, ['oldest'])
+      expect(asked).toHaveLength(1)
+      // Nothing in what it read is not nothing there: only a null `next` says that.
+      expect(got).toMatchObject({ found: [], why: null, next: expect.any(String) })
+      let from = got.next
+      const found: string[] = []
+      while (from !== null) {
+        const more: Awaited<ReturnType<typeof find>> = await find(slow, ['oldest'], { from })
+        found.push(...more.found.map((one) => one.said))
+        from = more.next
+      }
+      expect(found).toEqual(['the oldest'])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('says it is done where there is no more', async () => {
