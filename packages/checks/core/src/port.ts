@@ -223,6 +223,8 @@ export interface CheckRun {
   log?: string
   /** Why its whole log is not kept, or why older ones could not be cleared away. */
   logTrouble?: string
+  /** What of the record of runs could not be read when it was written down (`writeRun`). Absent where all could. */
+  recordTrouble?: string
 }
 
 /** The files a run named as failing: at most `FAILING_KEPT`, and how many more it named. */

@@ -92,8 +92,7 @@ export async function runChecks(request: RunRequest): Promise<CheckLog[]> {
   const toRun = plan.filter((check) => !check.skip)
   if (toRun.length === 0) {
     const all = covering(skipped, await coverageOf(project.root, commit), plan)
-    await record(records, all, request)
-    return all
+    return await record(records, all, request)
   }
 
   // The locks are taken when the machine is what is being asked for: a check
@@ -259,8 +258,7 @@ export async function runChecks(request: RunRequest): Promise<CheckLog[]> {
       covered,
       plan,
     )
-    await record(records, all, request)
-    return all
+    return await record(records, all, request)
   } finally {
     // A run that was thrown out of has no record to say it in: its own trouble is the one told.
     await ended()
@@ -356,12 +354,14 @@ async function record(
   records: string,
   runs: readonly CheckLog[],
   request: RunRequest,
-): Promise<void> {
+): Promise<CheckLog[]> {
+  const out: CheckLog[] = []
   for (const run of runs) {
-    if (!settled(run.state)) continue
-    await writeRun(records, run, {
+    const recordTrouble = await writeRun(records, run, {
       ...(request.keep === undefined ? {} : { keep: request.keep }),
       ...(request.home === undefined ? {} : { home: request.home }),
     })
+    out.push(recordTrouble === null ? run : { ...run, recordTrouble })
   }
+  return out
 }

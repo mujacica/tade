@@ -1,9 +1,26 @@
-import { appendFileSync, readFileSync, statSync } from 'node:fs'
+import {
+  appendFileSync,
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmdirSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import type { Check, CheckLog } from '../src/port.ts'
-import { readRuns, recordsPath, relatedAt, rollup, writeRun } from '../src/records.ts'
-import { pendingWords } from '../src/say.ts'
+import {
+  besidePath,
+  logsNamed,
+  readRuns,
+  recordsPath,
+  relatedAt,
+  rollup,
+  writeRun,
+} from '../src/records.ts'
+import { checkLine, pendingWords } from '../src/say.ts'
 import { FAILING_KEPT } from '../src/tail.ts'
 
 const run = (over: Partial<CheckLog> = {}): CheckLog => ({
@@ -94,6 +111,101 @@ describe('the run record', () => {
     appendFileSync(recordsPath(worktree), 'not json at all\n')
     await writeRun(worktree, run({ id: 'second', check: 'format' }))
     expect((await readRuns(worktree)).map((one) => one.check)).toEqual(['tests', 'format'])
+  })
+})
+
+describe('writing a run where the record cannot be read', () => {
+  const ids = async (dir: string) => (await readRuns(dir)).map((one) => one.id)
+
+  // Root reads a file whatever its mode, so only somebody else can be refused it.
+  it.skipIf(process.getuid?.() === 0)(
+    'never replaces one that can be written and not read, and brings the runs together after',
+    async () => {
+      const dir = tmp('tade-runs-')
+      for (const id of ['one', 'two']) expect(await writeRun(dir, run({ id }))).toBeNull()
+      const before = readFileSync(recordsPath(dir), 'utf8')
+      chmodSync(recordsPath(dir), 0o200)
+      const said = await writeRun(dir, run({ id: 'three' }), { home: dir })
+      await writeRun(dir, run({ id: 'four' }))
+      expect(said).toMatch(/^the record of earlier runs could not be read \(EACCES/)
+      expect(said).not.toContain(dir)
+      // Readable meanwhile, and the run says so wherever it is drawn.
+      expect(await ids(dir)).toEqual(['three', 'four'])
+      const [three] = await readRuns(dir)
+      expect(three?.recordTrouble).toBe(said)
+      expect(three && checkLine(three)).toContain('the record of earlier runs could not be read')
+      await expect(logsNamed(dir)).rejects.toThrow(/EACCES/)
+
+      chmodSync(recordsPath(dir), 0o600)
+      expect(readFileSync(recordsPath(dir), 'utf8')).toBe(before)
+      expect(statSync(besidePath(dir)).mode & 0o777).toBe(0o600)
+      expect(await ids(dir)).toEqual(['one', 'two', 'three', 'four'])
+      expect(await writeRun(dir, run({ id: 'five' }))).toBeNull()
+      expect(existsSync(besidePath(dir))).toBe(false)
+      expect(await ids(dir)).toEqual(['one', 'two', 'three', 'four', 'five'])
+    },
+  )
+
+  it('keeps the run beside a folder in the way, and as many of them as are kept', async () => {
+    const dir = tmp('tade-runs-')
+    mkdirSync(recordsPath(dir))
+    for (const id of ['one', 'two', 'three']) {
+      expect(await writeRun(dir, run({ id }), { keep: 2 })).toMatch(/EISDIR/)
+    }
+    expect(await ids(dir)).toEqual(['two', 'three'])
+    rmdirSync(recordsPath(dir))
+    expect(await writeRun(dir, run({ id: 'four' }))).toBeNull()
+    expect(await ids(dir)).toEqual(['two', 'three', 'four'])
+  })
+
+  it('leaves one that holds something and not one run, and the runs beside it the same', async () => {
+    const dir = tmp('tade-runs-')
+    writeFileSync(recordsPath(dir), 'nothing anybody can read')
+    writeFileSync(besidePath(dir), 'nor this')
+    expect(await writeRun(dir, run({ id: 'one' }))).toContain('no line of it is a run')
+    expect(readFileSync(recordsPath(dir), 'utf8')).toBe('nothing anybody can read')
+    expect(readFileSync(besidePath(dir), 'utf8')).toMatch(/^nor this\n/)
+    expect(await ids(dir)).toEqual(['one'])
+  })
+
+  it('leaves what is beside it where only that cannot be read, and says so', async () => {
+    const dir = tmp('tade-runs-')
+    writeFileSync(besidePath(dir), 'not a run')
+    expect(await writeRun(dir, run({ id: 'one' }))).toMatch(/^the runs kept beside the record/)
+    expect(readFileSync(besidePath(dir), 'utf8')).toBe('not a run')
+    expect(await ids(dir)).toEqual(['one'])
+  })
+
+  it('loses no good line to one half written, at the end or in the middle', async () => {
+    for (const half of ['{"id":"cut', '{"id":"cut\n']) {
+      const dir = tmp('tade-runs-')
+      for (const id of ['one', 'two']) await writeRun(dir, run({ id }))
+      appendFileSync(recordsPath(dir), half)
+      if (half.endsWith('\n')) {
+        appendFileSync(recordsPath(dir), `${JSON.stringify(run({ id: 'after' }))}\n`)
+      }
+      expect(await writeRun(dir, run({ id: 'new' }))).toBeNull()
+      const after = half.endsWith('\n') ? ['after'] : []
+      expect(await ids(dir)).toEqual(['one', 'two', ...after, 'new'])
+    }
+  })
+
+  it('is an ordinary first run where there is no record, or an empty one', async () => {
+    for (const empty of [false, true]) {
+      const dir = tmp('tade-runs-')
+      if (empty) writeFileSync(recordsPath(dir), '')
+      expect(await writeRun(dir, run({ id: 'one' }))).toBeNull()
+      expect(await ids(dir)).toEqual(['one'])
+      expect(existsSync(besidePath(dir))).toBe(false)
+      expect((await readRuns(dir))[0]?.recordTrouble).toBeUndefined()
+    }
+  })
+
+  it('counts a run once that a stop left in both', async () => {
+    const dir = tmp('tade-runs-')
+    await writeRun(dir, run({ id: 'one' }))
+    writeFileSync(besidePath(dir), readFileSync(recordsPath(dir)))
+    expect(await ids(dir)).toEqual(['one'])
   })
 })
 

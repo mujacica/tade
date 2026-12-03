@@ -8,7 +8,7 @@ import type { CheckRun } from './port.ts'
 export function checkLine(run: CheckRun): string {
   return `- ${glyphOf(run.state)} \`${run.check}\` ${run.state} (${whereOf(run)})${
     run.summary ? ` — ${run.summary}` : ''
-  }`
+  }${run.recordTrouble ? ` — ${run.recordTrouble}` : ''}`
 }
 
 /** A run's state as one character: green, red or going. */

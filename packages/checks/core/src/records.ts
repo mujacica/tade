@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { appendFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { scrub } from '@tade/telemetry'
 import { isLogName } from './logs.ts'
@@ -33,24 +33,42 @@ export function recordsPath(records: string): string {
   return join(records, 'checks.jsonl')
 }
 
-/** Every finished run this directory has a record of, oldest first. */
-export async function readRuns(records: string): Promise<CheckLog[]> {
+/** Where a run goes while the record itself cannot be read (`writeRun`). */
+export function besidePath(records: string): string {
+  return join(records, 'checks.beside.jsonl')
+}
+
+/**
+ * One file of runs, read: its runs, or why it could not be read. No file is no
+ * runs. A line that will not parse is skipped, so one bad write does not lose
+ * every run before it; a file that holds something and not one run is unread.
+ */
+async function lookAt(path: string): Promise<{ runs: CheckLog[]; unread: string | null }> {
   let text: string
   try {
-    text = await readFile(recordsPath(records), 'utf8')
-  } catch {
-    // Never run, or a file we cannot read: the same answer either way.
-    return []
+    text = await readFile(path, 'utf8')
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { runs: [], unread: null }
+    return { runs: [], unread: err instanceof Error ? err.message : String(err) }
   }
-  const out: CheckLog[] = []
-  for (const line of text.split('\n')) {
-    if (line.trim() === '') continue
-    // A line that will not parse is skipped rather than thrown over: one bad
-    // write must not lose every run before it.
-    const run = asRun(safeParse(line))
-    if (run) out.push(run)
+  const runs = text.split('\n').flatMap((line) => asRun(safeParse(line)) ?? [])
+  return {
+    runs,
+    unread: runs.length === 0 && text.trim() !== '' ? 'no line of it is a run' : null,
   }
-  return out
+}
+
+/** Both files' runs, oldest first. One in both, left by a stop between two writes, is one run. */
+function together(record: readonly CheckLog[], beside: readonly CheckLog[]): CheckLog[] {
+  const had = new Set(record.map((run) => JSON.stringify(run)))
+  return [...record, ...beside.filter((run) => !had.has(JSON.stringify(run)))]
+}
+
+/** Every finished run this directory has a record of, oldest first. What cannot be read is passed over. */
+export async function readRuns(records: string): Promise<CheckLog[]> {
+  const record = await lookAt(recordsPath(records))
+  const beside = await lookAt(besidePath(records))
+  return together(record.runs, beside.runs)
 }
 
 /**
@@ -61,9 +79,14 @@ export async function readRuns(records: string): Promise<CheckLog[]> {
  * and always ends its last line, so one that does not is still being written.
  */
 export async function logsNamed(records: string): Promise<string[]> {
+  const files = [recordsPath(records), besidePath(records)]
+  return (await Promise.all(files.map(namedIn))).flat()
+}
+
+async function namedIn(path: string): Promise<string[]> {
   let text: string
   try {
-    text = await readFile(recordsPath(records), 'utf8')
+    text = await readFile(path, 'utf8')
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return []
     throw err
@@ -83,15 +106,26 @@ export async function logsNamed(records: string): Promise<string[]> {
  * Write down a finished run, with its tail scrubbed of anything
  * credential-shaped and of where you live. A run that has not finished is not
  * written at all.
+ *
+ * A record that could not be read is never replaced: it is left exactly as it
+ * is and the run goes into a file beside it, which readers read too. Read as no
+ * runs, it was rewritten as this one run and everything before it was lost.
+ * Once it can be read again, the runs beside it are brought into it. Answers
+ * what could not be read, in words, which the run's own line says too.
  */
 export async function writeRun(
   records: string,
   run: CheckLog,
   opts: { keep?: number; home?: string } = {},
-): Promise<void> {
-  if (!settled(run.state)) return
+): Promise<string | null> {
+  if (!settled(run.state)) return null
   const path = recordsPath(records)
+  const aside = besidePath(records)
   const keep = Math.max(1, opts.keep ?? DEFAULT_KEEP)
+  const record = await lookAt(path)
+  const beside = await lookAt(aside)
+  const said = unreadSaid(record.unread, beside.unread)
+  const trouble = said && scrub(said, opts.home ?? '')
   const line = JSON.stringify({
     ...run,
     tail: scrub(run.tail, opts.home ?? '').slice(-DEFAULT_TAIL),
@@ -101,12 +135,31 @@ export async function writeRun(
       more: run.failing.more + Math.max(0, run.failing.files.length - FAILING_KEPT),
     },
     logTrouble: run.logTrouble && scrub(run.logTrouble, opts.home ?? ''),
+    recordTrouble: trouble ?? undefined,
   })
-  const kept = [...(await readRuns(records))].slice(-(keep - 1)).map((one) => JSON.stringify(one))
   await mkdir(dirname(path), { recursive: true })
+  if (record.unread !== null && beside.unread !== null) {
+    // Neither may be replaced: added at the end, and what was there stays.
+    await appendFile(aside, `\n${line}\n`, { mode: 0o600 })
+    return trouble
+  }
+  const before = record.unread === null ? together(record.runs, beside.runs) : beside.runs
+  const kept = keep === 1 ? [] : before.slice(-(keep - 1)).map((one) => JSON.stringify(one))
   // Rewritten rather than appended so the rotation is the write: a file that
   // grew until somebody noticed is the other way this goes.
-  await writeFile(path, `${[...kept, line].join('\n')}\n`, { mode: 0o600 })
+  const into = record.unread === null ? path : aside
+  await writeFile(into, `${[...kept, line].join('\n')}\n`, { mode: 0o600 })
+  if (into === path && beside.unread === null) await rm(aside, { force: true })
+  return trouble
+}
+
+function unreadSaid(record: string | null, beside: string | null): string | null {
+  if (record !== null) {
+    return `the record of earlier runs could not be read (${record}), so it was left as it is and this run was kept beside it`
+  }
+  return beside === null
+    ? null
+    : `the runs kept beside the record could not be read (${beside}), so they were left as they are`
 }
 
 /**
@@ -244,6 +297,7 @@ function asRun(value: unknown): CheckLog | null {
     ...withFailing(asFailing(raw.failing)),
     ...(typeof raw.log === 'string' && isLogName(raw.log) ? { log: raw.log } : {}),
     ...(typeof raw.logTrouble === 'string' ? { logTrouble: raw.logTrouble } : {}),
+    ...(typeof raw.recordTrouble === 'string' ? { recordTrouble: raw.recordTrouble } : {}),
   }
 }
 
