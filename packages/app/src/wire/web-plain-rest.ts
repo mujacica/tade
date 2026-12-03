@@ -368,7 +368,8 @@ export const raceRev = (one: {
   won: { task: string } | null
   racers: readonly { task: string; closed: boolean }[]
 }): string =>
-  `r${short([one.won?.task ?? '', ...one.racers.map((each) => `${each.task} ${each.closed}`)].join('\n'))}`
+  // In no order: the page places them with what they cost, and a press without.
+  `r${short([one.won?.task ?? '', ...one.racers.map((each) => `${each.task} ${each.closed}`).sort()].join('\n'))}`
 
 function racePart(one: RaceOut) {
   return partOf(`race:${one.project}/${one.name}`, `${one.name} in ${one.project}`, {

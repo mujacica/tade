@@ -384,5 +384,8 @@ async function template(
   if ('problem' in edit) return { did: false, rev: now, said: said(edit.problem) }
   const written = await writeDraft(doors.home, edit.template)
   if ('problem' in written) return { did: false, rev: now, said: said(written.problem) }
-  return { did: true, rev: templateRev(edit.template), said: 'Saved.' }
+  // As the file has it now: writing one puts its fields in an order of its own.
+  const saved = await readDraft(doors.home, call.name)
+  const rev = templateRev('problem' in saved ? edit.template : saved.template)
+  return { did: true, rev, said: 'Saved.' }
 }

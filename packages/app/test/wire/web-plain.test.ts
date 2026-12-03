@@ -1,0 +1,640 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { parseTemplate, type Race, readDraft, templateDirs, writeDraft } from '@tade/core'
+import { evaluationsFor, type PlainPage, type PlainPress } from '@tade/web'
+import { describe, expect, it } from 'vitest'
+import { tmp } from '../../../../test/fixtures/mkrepo.ts'
+import { plainActing } from '../../src/wire/web-plain-acts.ts'
+import {
+  type ChatsShown,
+  chatsPage,
+  chatsRev,
+  evaluationsPage,
+  intakePage,
+} from '../../src/wire/web-plain-rest.ts'
+import { templateRev, templatesPage } from '../../src/wire/web-plain-templates.ts'
+import { extensionsPage } from '../../src/wire/web-plain-tools.ts'
+import { updatesPage, updatesRev } from '../../src/wire/web-plain-updates.ts'
+import { usagePage } from '../../src/wire/web-plain-usage.ts'
+import { queuedPage, waitsTyped } from '../../src/wire/web-plain-work.ts'
+
+// The plain screens as functions of plain values, and their presses over the
+// window's doors: what is not known is never drawn as nought, and a press made
+// against what has moved does nothing.
+
+const WANTED = { at: '', find: '', from: 0 }
+const FROM = { how: 'remote' as const, device: '00112233445566aa' }
+const rowsOf = (page: PlainPage) => page.parts.flatMap((part) => part.rows)
+const pressesOf = (page: PlainPage): PlainPress[] => [
+  ...page.parts.flatMap((part) => part.presses),
+  ...rowsOf(page).flatMap((row) => row.presses),
+]
+type Doors = Parameters<typeof plainActing>[0]
+const doing = (over: Partial<Record<keyof Doors, unknown>>) =>
+  plainActing({ known: () => [], face: () => ({}), ...over } as unknown as Doors)
+
+describe('a race', () => {
+  const racer = (task: string, place: number, over: Record<string, unknown> = {}) => ({
+    place,
+    won: false,
+    closed: false,
+    facts: {
+      task,
+      finished: false,
+      state: 'working',
+      checks: null,
+      strayed: null,
+      findings: null,
+      size: null,
+      usd: null,
+      harness: 'pi',
+      model: 'a-model',
+    },
+    ...over,
+  })
+  const race = (racers: unknown[], won: Race['won'] = null) =>
+    ({
+      name: 'fix-it',
+      project: 'app',
+      said: 'Fix it',
+      began: '2026-12-03T09:00:00.000Z',
+      racers,
+      won,
+      finished: 0,
+      usd: { sum: null, atLeast: false },
+    }) as unknown as Race
+  const pageOf = (one: Race) =>
+    evaluationsPage(
+      evaluationsFor(
+        () => null,
+        () => [one],
+      ),
+      WANTED,
+    )
+  const two = [racer('app/one', 1), racer('app/two', 2)]
+
+  it('is picked once, whatever order its entrants are placed in', async () => {
+    const picked: string[] = []
+    const press = pressesOf(pageOf(race(two)))[0] as PlainPress
+    expect(press.words).toBe('Pick this one')
+    const acting = doing({
+      // The other way round, as a read with no costs in it may place them.
+      races: () => [race([...two].reverse())],
+      pick: async (task: string, by: string) => {
+        picked.push(`${task} by ${by}`)
+        return `${task} is picked.`
+      },
+    })
+    const call = { project: 'app', was: press.was, task: 'app/one' }
+    expect(await acting.pick(call, FROM)).toMatchObject({ did: true, said: 'app/one is picked.' })
+    expect(picked).toEqual([`app/one by device ${FROM.device}`])
+    await expect(acting.pick({ ...call, was: 'r1' }, FROM)).rejects.toThrow('moved on')
+    await expect(acting.pick({ ...call, project: 'other' }, FROM)).rejects.toThrow('not in a race')
+  })
+
+  it('is not picked twice', async () => {
+    const won = { task: 'app/two', by: 'you', why: null, at: '' } as unknown as Race['won']
+    const decided = race(two, won)
+    const page = pageOf(decided)
+    expect(pressesOf(page)).toEqual([])
+    expect(page.parts[0]?.said).toContain('Picked: app/two.')
+    const acting = doing({ races: () => [decided], pick: () => Promise.reject(new Error('never')) })
+    const { was } = pressesOf(pageOf(race(two)))[0] as PlainPress
+    await expect(acting.pick({ project: 'app', was, task: 'app/one' }, FROM)).rejects.toThrow()
+  })
+
+  it('says what is not read yet, rather than that there is none', () => {
+    const nothing = evaluationsFor(() => null)
+    expect(evaluationsPage(nothing, WANTED).parts[0]?.said).toBe('Not read yet.')
+    expect(evaluationsPage(nothing, { ...WANTED, at: 'cards' }).why).toBe('early')
+    expect(evaluationsPage(nothing, { ...WANTED, at: 'judge' }).why).toBe('early')
+  })
+
+  it('draws a scorecard with nothing recorded as that, and never as nought', () => {
+    const rate = { said: 'not recorded' }
+    const card = {
+      key: 'pi',
+      label: 'pi',
+      named: true,
+      tasks: 3,
+      done: rate,
+      landed: rate,
+      firstPushGreen: rate,
+      redsHere: null,
+      findings: null,
+    }
+    const out = {
+      ...evaluationsFor(() => null),
+      read: true,
+      total: card,
+      by: { harness: [card], model: [], persona: [], template: [] },
+      calibration: {
+        said: 'Questions',
+        questions: [
+          {
+            question: 'Is it tested?',
+            worth: 'too few',
+            tone: 'costs',
+            fired: 2,
+            open: 1,
+            said: '—',
+          },
+        ],
+      },
+    } as unknown as Parameters<typeof evaluationsPage>[0]
+    const facts = rowsOf(evaluationsPage(out, { ...WANTED, at: 'cards' }))[0]?.facts
+    expect(facts).toContainEqual({ name: 'Red runs here', words: 'nothing ran here', tone: '' })
+    expect(facts).toContainEqual({ name: 'Findings', words: 'nothing reads here', tone: '' })
+    const model = evaluationsPage(out, { ...WANTED, at: 'cards/model' })
+    expect(model.parts.find((part) => part.key === 'by')?.said).toBe('Nothing yet.')
+    const judge = rowsOf(evaluationsPage(out, { ...WANTED, at: 'judge' }))
+    expect(judge).toMatchObject([{ name: 'Is it tested?', tone: 'warn' }])
+  })
+})
+
+describe('chats', () => {
+  const lane = {
+    id: 'chats/3/agent',
+    task: 'chats/3',
+    harness: 'pi',
+    alive: true,
+    spec: { cwd: '/w' },
+    startedAt: 1,
+    openedAt: 1,
+  }
+  const shown = (over: Partial<ChatsShown>): ChatsShown => ({
+    open: [],
+    found: { closed: [], others: [], problems: [] },
+    harnesses: [{ id: 'pi', title: 'Pi' }],
+    where: (path) => path,
+    when: (at) => `at ${at}`,
+    ...over,
+  })
+
+  it('say that they could not be asked, rather than that there are none', () => {
+    const part = chatsPage(shown({ found: null }), WANTED).parts.find((one) => one.key === 'closed')
+    expect(part?.said).toBe('They could not be asked.')
+  })
+
+  it('are closed once, and only as the screen had them', async () => {
+    const lanes = [lane]
+    const stopped: string[] = []
+    const acting = doing({
+      client: {
+        lanes: () => lanes,
+        stopAgent: async (task: string) => {
+          stopped.push(task)
+          lanes.length = 0
+        },
+      },
+      sessions: async () => null,
+    })
+    const was = chatsRev([{ id: lane.id }])
+    const close = { change: 'close' as const, chat: `open:${lane.id}`, was }
+    await expect(acting.chat({ ...close, chat: 'open:other' }, FROM)).rejects.toThrow('not open')
+    expect(await acting.chat(close, FROM)).toMatchObject({ did: true })
+    expect(stopped).toEqual(['chats/3'])
+    await expect(acting.chat(close, FROM)).rejects.toThrow('changed since')
+    const bring = { change: 'bring' as const, chat: 'closed:chats/9', was: chatsRev([]) }
+    await expect(acting.chat(bring, FROM)).rejects.toThrow('not there any more')
+  })
+
+  it('say why one could not be opened', async () => {
+    const acting = doing({
+      client: {
+        lanes: () => {
+          throw new Error('the lanes cannot be read')
+        },
+      },
+    })
+    await expect(acting.chat({ change: 'open', chat: '', was: 'c1' }, FROM)).rejects.toThrow(
+      'cannot be read',
+    )
+  })
+})
+
+describe('every kind of chat', () => {
+  it('is listed with its own press, and what could not be asked is said', () => {
+    const open = { id: 'chats/3/agent', name: 'pi 3', cwd: '/w', openedAt: 1 }
+    const page = chatsPage(
+      {
+        open: [open],
+        found: {
+          closed: [{ task: 'chats/2', name: 'pi 2', cwd: '/w', closedAt: null, first: 'hello' }],
+          others: [
+            { harness: 'codex', account: null, cwd: '/v', session: 's', at: 2, first: 'hi' },
+          ],
+          problems: ['codex could not be asked.'],
+        },
+        harnesses: [{ id: 'pi', title: 'Pi' }],
+        where: (path: string) => path,
+        when: (at: number) => `at ${at}`,
+      } as never,
+      WANTED,
+    )
+    expect(pressesOf(page).map((one) => one.typed.change)).toEqual([
+      'open',
+      'close',
+      'bring',
+      'bring',
+    ])
+    expect(page.parts.find((one) => one.key === 'closed')?.said).toBe('codex could not be asked.')
+  })
+})
+
+describe('templates', () => {
+  const DRAFT = `template: mine
+version: 1
+title: One change
+project_input: project
+said_input: summary
+name_suffix: ticket
+inputs:
+  project: { kind: project }
+  ticket: { kind: slug }
+  summary: { kind: text }
+agents:
+  - name: fix
+    persona: implementer
+    prompt: Fix it.
+`
+  async function drafted() {
+    const home = tmp('tade-plain-template-')
+    const read = parseTemplate('mine', DRAFT)
+    if (!read.ok) throw new Error('the draft does not parse')
+    await writeDraft(home, read.template)
+    const kept = await readDraft(home, 'mine')
+    if ('problem' in kept) throw new Error(kept.problem)
+    return { home, template: kept.template }
+  }
+  const call = { name: 'mine', step: -1, field: '', value: '' }
+
+  it('change a draft’s field, add a step and remove it, in its own file', async () => {
+    const { home, template } = await drafted()
+    const acting = doing({ home })
+    let was = templateRev(template)
+    const edit = { ...call, change: 'field' as const, field: 'title', value: 'Two changes', was }
+    const done = await acting.template(edit, FROM)
+    expect(done).toMatchObject({ did: true, said: 'Saved.' })
+    expect(readFileSync(join(templateDirs(home).drafts, 'mine.yaml'), 'utf8')).toContain(
+      'Two changes',
+    )
+    // The same press again is made against what is not there any more.
+    await expect(acting.template(edit, FROM)).rejects.toThrow('changed since')
+    was = done.rev
+    const added = await acting.template({ ...call, change: 'add', was }, FROM)
+    const steps = async () => {
+      const draft = await readDraft(home, 'mine')
+      return 'problem' in draft ? -1 : draft.template.agents.length
+    }
+    expect(await steps()).toBe(2)
+    await acting.template({ ...call, change: 'remove', step: 1, was: added.rev }, FROM)
+    expect(await steps()).toBe(1)
+  })
+
+  it('refuse a field there is not, in the store’s own words, and write nothing', async () => {
+    const { home, template } = await drafted()
+    const was = templateRev(template)
+    const got = await doing({ home }).template(
+      { ...call, change: 'field', field: 'no-such-field', value: 'x', was },
+      FROM,
+    )
+    expect(got).toMatchObject({ did: false, rev: was })
+  })
+
+  it('offer no press on a published one, and say why one cannot be read', async () => {
+    const { template } = await drafted()
+    const open = {
+      name: 'mine',
+      template,
+      snapshot: 'A published version never changes.',
+      problem: null,
+      versions: [1],
+      personas: new Map(),
+    }
+    const names = [{ name: 'mine', versions: [1] }]
+    expect(pressesOf(templatesPage({ names, open }, WANTED))).toEqual([])
+    const draft = templatesPage({ names, open: { ...open, snapshot: null } }, WANTED)
+    expect(pressesOf(draft).map((one) => one.verb)).toContain('template')
+    const bad = { ...open, template: null, problem: 'It does not parse.' }
+    expect(templatesPage({ names, open: bad }, WANTED).parts[0]?.said).toBe('It does not parse.')
+    expect(templatesPage({ names, open: null }, WANTED).parts[0]?.said).toBe('Choose one above.')
+  })
+})
+
+describe('requests from outside', () => {
+  const shown = {
+    intake: [
+      {
+        item: 'github:1',
+        source: 'github',
+        externalId: '1',
+        project: 'app',
+        state: 'proposed',
+        because: 'It waits for you.',
+        mode: 'propose',
+        moved: true,
+        unsent: [{ saying: 'started', problem: 'refused' }],
+        tasks: ['app/one'],
+        title: '',
+      },
+    ],
+    sources: [
+      {
+        source: 'linear',
+        state: 'off',
+        because: 'Nothing accepts it.',
+        projects: [],
+        trouble: 'It answers no one.',
+        every: null,
+        lookedAt: null,
+      },
+    ],
+    runs: [
+      {
+        run: 'fix-1',
+        projects: ['app'],
+        finished: 0,
+        total: 1,
+        checks: 'unknown',
+        usd: null,
+        from: null,
+        steps: [
+          {
+            task: 'app/one',
+            name: 'fix',
+            state: 'queued',
+            finished: false,
+            checks: 'unknown',
+            waits: [{ task: 'app/two' }],
+          },
+        ],
+      },
+    ],
+  }
+
+  it('are read in three lists and pressed in none', () => {
+    const at = (tab: string) => intakePage(shown, { ...WANTED, at: tab })
+    for (const tab of ['', 'sources', 'runs']) expect(pressesOf(at(tab)), tab).toEqual([])
+    expect(rowsOf(at(''))[0]).toMatchObject({ name: '1', tone: 'warn' })
+    expect(JSON.stringify(at(''))).toContain('It changed after its work was made')
+    expect(rowsOf(at('sources'))[0]?.facts).toContainEqual({
+      name: 'Last look',
+      words: 'never',
+      tone: '',
+    })
+    // What nobody looked at is not known, and never green.
+    expect(rowsOf(at('runs'))[0]?.facts).toContainEqual({
+      name: 'Checks',
+      words: 'not known',
+      tone: '',
+    })
+    const none = { intake: [], sources: [], runs: [] }
+    for (const tab of ['', 'sources', 'runs'])
+      expect(intakePage(none, { ...WANTED, at: tab }).parts[0]?.said, tab).toBe('There are none.')
+  })
+})
+
+describe('usage', () => {
+  const runtime = { ms: 0, running: false }
+  const money = { usd: 0, usdExact: 0, usdEstimated: 0, usdListed: 0, usdOnPlan: 0 }
+  const view = (over: Record<string, unknown>) =>
+    ({
+      ...money,
+      tokens: 0,
+      tokensUnpriced: 0,
+      hasCost: false,
+      runtime,
+      rows: [],
+      plan: [],
+      budgets: [],
+      ...over,
+    }) as never
+
+  it('is not known before the record has been read, and never nought', () => {
+    expect(usagePage(WANTED, () => null)).toMatchObject({ why: 'early', parts: [] })
+  })
+
+  it('says which claim each sum of money is, and draws a dash where nothing cost a thing', () => {
+    const nothing = usagePage(WANTED, () => view({}))
+    expect(rowsOf(nothing)[0]).toMatchObject({ key: 'total', name: '—' })
+    const three = usagePage(WANTED, () =>
+      view({
+        usd: 14.5,
+        usdExact: 12,
+        usdEstimated: 2,
+        usdListed: 0.5,
+        hasCost: true,
+        tokens: 2_500_000,
+        tokensUnpriced: 900,
+        runtime: { ms: 60_000, running: true },
+        rows: [
+          {
+            ...money,
+            label: 'app/one',
+            model: 'a-model',
+            tokens: 4_200,
+            priced: 'none',
+            usdOnPlan: 3,
+            runtime,
+          },
+        ],
+      }),
+    )
+    const [total, row] = rowsOf(three)
+    expect(total?.name).toBe('$15: $12 billed, $2.00 guessed by the harness, $0.50 priced by Tade')
+    expect(total?.facts).toContainEqual({ name: 'With no price', words: '900 tokens', tone: '' })
+    // What a plan covers is beside the money and never in it.
+    expect(row?.said).toBe('—')
+    expect(row?.facts).toContainEqual({
+      name: 'At list price, on a plan',
+      words: '≈$3.00',
+      tone: '',
+    })
+  })
+
+  it('says what a plan could not tell, and what is left of a budget', () => {
+    const page = usagePage({ ...WANTED, at: 'week/model' }, () =>
+      view({
+        plan: [
+          { label: 'work', windows: [], cannotTell: 'It did not say.' },
+          { label: 'own', windows: [{ label: '5h', used: 95, resetsIn: null }], cannotTell: null },
+        ],
+        budgets: [
+          { project: 'app', usd: 5, tokens: 10, budget: { usd_per_day: 4 }, share: 1.2 },
+          { project: 'api', usd: 0, tokens: 10, budget: { tokens_per_day: 5_000 }, share: 0 },
+          { project: 'web', usd: 1, tokens: 10, budget: null, share: null },
+          { project: 'idle', usd: 0, tokens: 0, budget: null, share: null },
+        ],
+      }),
+    )
+    const rows = rowsOf(page)
+    expect(rows.find((one) => one.key === 'work')?.said).toBe('It did not say.')
+    expect(rows.find((one) => one.key === 'own')?.facts[0]).toMatchObject({ tone: 'bad' })
+    expect(rows.find((one) => one.key === 'app')).toMatchObject({
+      said: '$5.00 of $4.00 a day',
+      tone: 'bad',
+    })
+    expect(rows.find((one) => one.key === 'api')?.said).toContain('5.0k tokens a day')
+    expect(rows.find((one) => one.key === 'web')?.said).toBe('No budget')
+    expect(rows.find((one) => one.key === 'idle')).toBeUndefined()
+  })
+})
+
+describe('extensions and tool servers', () => {
+  const extension = (name: string, state: string, problem: string | null = null) => ({
+    name,
+    title: name,
+    state,
+    source: 'tade',
+    problem,
+    tools: [{ name: `${name}_look` }],
+    description: 'What it is',
+  })
+  const shown = {
+    extensions: [
+      extension('sentry', 'ready'),
+      extension('weather', 'off'),
+      extension('bad', 'broken', 'It threw.'),
+      { ...extension('brokered', 'ready'), source: 'mcp' },
+    ],
+    servers: [
+      {
+        name: 'linear',
+        title: 'Linear',
+        on: false,
+        decided: false,
+        problem: null,
+        install: 'npm i linear',
+        how: 'npx linear --all-of-it',
+        tools: [],
+        description: 'Issues',
+        note: 'Read this',
+      },
+    ],
+    written: [{ name: 'mine', why: 'Because', path: '~/x.ts', on: true }],
+  } as never
+
+  it('are turned off and never on, and a broken one is said to be', () => {
+    const page = extensionsPage(shown, WANTED)
+    expect(rowsOf(page).map((row) => row.name)).toEqual(['sentry', 'weather', 'bad'])
+    const [on, off, broken] = rowsOf(page)
+    expect(on?.presses).toMatchObject([{ words: 'Turn it off', typed: { on: false }, off: '' }])
+    expect(off?.presses).toMatchObject([
+      { typed: { on: false }, off: 'It is turned on at the machine.' },
+    ])
+    expect(broken).toMatchObject({ tone: 'bad', presses: [] })
+    const server = rowsOf(extensionsPage(shown, { ...WANTED, at: 'servers' }))[0]
+    // The whole command, whoever turns it on.
+    expect(server?.facts).toContainEqual({
+      name: 'Runs',
+      words: 'npx linear --all-of-it',
+      tone: '',
+    })
+    expect(server).toMatchObject({ said: 'Not turned on yet', presses: [{ typed: { on: false } }] })
+    const written = rowsOf(extensionsPage(shown, { ...WANTED, at: 'written' }))
+    expect(written).toMatchObject([{ name: 'mine', said: 'On' }])
+  })
+})
+
+describe('queued work', () => {
+  it('says what each waits for and keeps the reason it had', () => {
+    const start = {
+      after: [
+        { task: 'app/plan', why: 'it decides', approved: true },
+        { task: 'app/two', why: '' },
+      ],
+      prompt: 'Do it',
+      touches: [],
+    } as never
+    const page = queuedPage(
+      [{ task: 'app/one', project: 'app', parked: true, start }],
+      ['app'],
+      WANTED,
+    )
+    expect(rowsOf(page)[0]).toMatchObject({
+      said: 'Parked',
+      facts: [
+        { words: 'app/plan and your approval of its document (it decides)' },
+        { words: 'app/two' },
+      ],
+    })
+    expect(
+      waitsTyped(
+        'plan\napp/three, app/three',
+        [{ task: 'app/plan', why: 'it decides', approved: true }],
+        'app',
+      ),
+    ).toEqual([
+      { task: 'app/plan', why: 'it decides', approved: true },
+      { task: 'app/three', why: 'asked for on the Desk' },
+    ])
+  })
+})
+
+describe('updates', () => {
+  const look = (at: number) =>
+    ({
+      at,
+      asked: true,
+      tade: {
+        newer: '1.2.0 is out',
+        version: '1.1.0',
+        branch: null,
+        commit: null,
+        from: 'npm',
+        where: 'npm',
+        install: null,
+        cannotTell: null,
+        update: { command: 'npm i -g tade-sh' },
+      },
+      programs: [
+        {
+          need: { command: 'tmux', title: 'tmux', oldest: '3.0' },
+          behind: false,
+          latest: null,
+          version: null,
+          tooOld: null,
+          cannotTell: 'It did not answer.',
+          update: { cannot: 'Update it by hand.' },
+        },
+      ],
+    }) as never
+  const held = (over: Record<string, unknown> = {}) =>
+    ({ look: look(5), busy: false, running: null, runs: true, ...over }) as never
+
+  it('show the whole command, and say what could not be told', () => {
+    const page = updatesPage(held(), WANTED, (at) => `at ${at}`)
+    const [tade, tmux] = rowsOf(page)
+    expect(tade).toMatchObject({ long: 'npm i -g tade-sh', tone: 'warn' })
+    expect(tmux).toMatchObject({ said: 'Not here', long: 'Update it by hand.', presses: [] })
+    expect(tmux?.facts).toContainEqual({ name: 'Why', words: 'It did not answer.', tone: '' })
+    expect(updatesPage(held({ look: null }), WANTED, String).said).toBe('Not read yet.')
+    const going = updatesPage(held({ running: { done: 1, of: 2 } }), WANTED, String)
+    expect(going.said).toBe('Updating: 1 of 2 done.')
+    expect(pressesOf(going).map((one) => one.words)).toEqual(['Check what is current'])
+  })
+
+  it('say why one is not run where nobody is in front of a terminal', () => {
+    const update = pressesOf(updatesPage(held({ runs: false }), WANTED, String)).find(
+      (one) => one.words === 'Update it',
+    )
+    expect(update?.off).toContain('terminal at the machine')
+  })
+
+  it('are run by the name the look had', async () => {
+    const ran: string[] = []
+    const updates = {
+      shown: () => held(),
+      run: async (what: string) => {
+        ran.push(what)
+        return 'It runs.'
+      },
+    }
+    const acting = doing({ face: () => ({ updates }) })
+    const was = updatesRev(held())
+    expect(await acting.update({ what: 'tade', was }, FROM)).toMatchObject({ did: true })
+    await expect(acting.update({ what: 'tade', was: 'u1' }, FROM)).rejects.toThrow('asked again')
+    expect(ran).toEqual(['tade'])
+  })
+})
