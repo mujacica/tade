@@ -14,7 +14,7 @@ import {
   type WorkThread,
   workMoment,
 } from '@tade/harnesses-core'
-import { PICTURE, resultText } from './transcript.ts'
+import { isCopy, PICTURE, resultText } from './transcript.ts'
 
 // An agent's own words and work, out of Claude Code's transcript.
 //
@@ -55,6 +55,8 @@ export function workLine(
   const entry = objectIn(text)
   if (entry === null) return null
   if (entry.isSidechain === true && !side) return null
+  // A line copied onto the other machine's branch is drawn where it was said.
+  if (isCopy(entry)) return null
   const at = workMoment(entry.timestamp)
   switch (entry.type) {
     case 'user':

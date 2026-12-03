@@ -1,9 +1,7 @@
-// The reading pane: one agent, queued task or request, whole. Its state, what
-// it was asked, what was said, what it wants to run, and the presses.
-//
+// The reading pane: one agent, queued task or request, whole, and the presses.
 // What an agent did and says is `agent-work.js`. A command waiting to be allowed
-// is drawn whole above its presses, and where the machine left any of it out the
-// page says how much and only offers Deny.
+// is drawn whole above its presses, and where any of it was left out the page
+// says how much and only offers Deny.
 
 import { shownWhole } from '../acts.js'
 import { keyOf } from '../controls.js'
@@ -17,14 +15,20 @@ import { agentMenuOf } from './agent-menu.js'
 import { agentWork } from './agent-work.js'
 import { answeredThere } from './answer-there.js'
 import { askFormOf, isOne, pressable } from './asking.js'
+import { NOT_KEPT } from './composer.js'
 import { GROUPS, MARK_WORDS } from './folds.js'
 import { button, foldable, markIn, markOf, sureButton, topHeading } from './make.js'
 import { HOME, machineNamed, pathOf, shellPlace, treePlace } from './place.js'
+import { boxesOf, boxName } from './unsent.js'
 import { agoSaid, STEER_MOST } from './words.js'
 
 export { STEER_MOST }
 
-/** What the send press says about what is typed to an agent: whether it goes, and why not. */
+/** Said over the box of an agent that may have what is in it already. */
+export const MAYBE_WENT =
+  'This may have been sent already. Look whether it is above before you send it again.'
+
+/** Whether what is typed to an agent can be sent, and why not. */
 export function steerSaid(words) {
   const n = words.length - STEER_MOST
   if (n > 0)
@@ -87,8 +91,17 @@ export function paneOf(ctx) {
   const notes = el('div', { class: 'about-notes' })
   const elsewhere = el('p', { class: 'quiet' })
 
+  const boxes = boxesOf(ctx, () => {
+    dock.again()
+    decide.again()
+  })
   const work = agentWork(ctx, { changed: () => row !== null && aroundIn() })
-  const menu = agentMenuOf(ctx, { done: (said) => saidIn(headSaid, said, true) })
+  const menu = agentMenuOf(ctx, {
+    done(said, verb, of) {
+      saidIn(headSaid, said, true)
+      if (verb === 'remove') boxes.forget(boxName(of.key))
+    },
+  })
   const decide = decideOf()
   const dock = dockOf()
   const empty = el('p', { class: 'empty pane-empty' })
@@ -99,8 +112,6 @@ export function paneOf(ctx) {
   let actsAre = ''
   /** The row that had something to ask at the last paint. */
   let asking = null
-
-  // ── the presses ───────────────────────────────────────────────────────────
 
   function saidIn(where, words, ok) {
     textIn(where, words)
@@ -114,20 +125,48 @@ export function paneOf(ctx) {
     const came = await press(ctx, row, verb, typed, undefined, key)
     // Said on the agent it was about, and nowhere else.
     if (row?.key === mine) saidIn(where, came.said, came.ok)
+    // Nobody could clear what was typed to one that is gone.
+    if (came.ok && verb === 'remove') boxes.forget(boxName(mine))
     return came
   }
 
-  /** The message that got no answer, and its key: sent again as it is, it is the same one. */
-  let lost = null
-  /** Say something to the agent that is open, and have its work show it as sent. */
-  async function told(words, where, done = '') {
+  /** The message to each agent that got no answer, with its key. */
+  const lost = new Map()
+  /** The keys of those in the air, and of those the machine cannot tell about. */
+  const inAir = new Set()
+  const unsure = new Set()
+  /** Sent by a page that was closed, or left, before the answer. */
+  const maybeWent = (name) =>
+    boxes
+      .of(name)
+      .waiting()
+      .some((one) => !inAir.has(one.key))
+  /**
+   * Say something to the agent that is open, and have its work show it as sent.
+   * Words of the box `name` are written down there first, so a page closed before
+   * the answer still knows they may have gone, and by which key.
+   */
+  async function told(words, where, name, done = '') {
     const to = row
-    const same = lost !== null && lost.row === to.key && lost.words === words
-    const key = same ? lost.key : keyOf()
+    const kept = boxes.of(name)
+    const typed = boxes.words(name)
+    const before = [lost.get(to.key), ...kept.waiting()]
+    const was = before.find((one) => one?.words === words && !unsure.has(one.key))
+    const key = was?.key ?? keyOf()
+    for (const one of kept.waiting()) if (one.key !== key) kept.drop(one.key)
+    const one = { key, words, at: Date.now(), files: 0, maybe: true, state: 'maybe', said: '' }
+    if (typed !== '' && kept.keys()?.has(key) === false) kept.add(one)
     const mark = work.mark()
+    inAir.add(key)
     const got = await does('steer', { said: words }, where, key)
+    inAir.delete(key)
     // Not known is not the same message again: it may have it, so somebody looks first.
-    lost = got.lost === true ? { row: to.key, words, key } : null
+    if (got.lost === true) lost.set(to.key, { words, key })
+    else lost.delete(to.key)
+    if (got.unsure === true) unsure.add(key)
+    if (got.lost !== true && got.unsure !== true) kept.drop(key)
+    // What was typed since is kept.
+    if (got.ok && boxes.words(name) === typed) boxes.keep(name, '')
     const here = row?.key === to.key
     if (here && got.lost === true)
       saidIn(
@@ -154,7 +193,15 @@ export function paneOf(ctx) {
       class: 'cmdline',
       attrs: { tabindex: '0', 'aria-label': 'What it wants to run' },
     })
-    const form = askFormOf({ send: (words) => told(words, came, 'Answered') })
+    const form = askFormOf({
+      send: (words, name) => told(words, came, name, 'Answered'),
+      words: boxes.words,
+      keep(name, words) {
+        boxes.keep(name, words)
+        dock.loose()
+      },
+    })
+    let ended
     const cut = el('p', { class: 'quiet cut' })
     const line = el('div', { class: 'row-btn' })
     const came = el('p', { class: 'came', attrs: { role: 'status' } })
@@ -192,6 +239,7 @@ export function paneOf(ctx) {
       reset() {
         came.hidden = true
       },
+      again: form.again,
       update: () => draw(),
     }
 
@@ -201,7 +249,14 @@ export function paneOf(ctx) {
       const open = row === null || approval !== null ? null : work.asked()
       box.hidden = row === null || (row.group !== 'need' && open === null)
       const type = row !== null && standing(row, 'steer', ctx.session()).kind === 'yes'
-      form.update(box.hidden ? null : open, open === null ? null : work.askedView(), type, row?.key)
+      const ends = work.ends()
+      const askName = (...call) => boxName(row.key, 'ask', ...call)
+      // Words for a question that is gone go with it.
+      if (ends !== undefined && ends !== ended) boxes.forget(askName(), askName(ends))
+      ended = ends
+      const name = open === null ? null : askName(open.call)
+      const other = form.update(open, open === null ? null : work.askedView(), type, name)
+      if (other && maybeWent(name)) saidIn(came, MAYBE_WENT, false)
       if (box.hidden) return
       const can = standing(row, 'answer', ctx.session())
       const command = approval?.command ?? null
@@ -266,8 +321,12 @@ export function paneOf(ctx) {
     const long = el('p', { class: 'came', attrs: { role: 'status' } })
     long.hidden = true
     into(field, input, send)
-    into(box, field, long, came, why)
-    const kept = new Map()
+    const loosely = el('p', { class: 'quiet', text: NOT_KEPT, attrs: { role: 'status' } })
+    const loose = () => {
+      loosely.hidden = !boxes.isLoose(boxName(row?.key))
+    }
+    into(box, field, long, came, loosely, why)
+    const draftOf = (key) => boxes.words(boxName(key))
     const fit = () => {
       // Empty, it is one line by its own rule: nothing hidden has a height to read.
       input.style.height = ''
@@ -278,11 +337,9 @@ export function paneOf(ctx) {
       if (!steerSaid(words).goes || send.disabled || row === null) return
       const to = row
       send.disabled = true
-      const got = await told(words, came)
+      const got = await told(words, came, boxName(to.key))
       send.disabled = false
       if (!got.ok) return
-      // What was typed since is kept.
-      if (kept.get(to.key) === words) kept.delete(to.key)
       if (row?.key === to.key && input.value === words) {
         input.value = ''
         came.hidden = true
@@ -294,8 +351,8 @@ export function paneOf(ctx) {
       void go()
     })
     input.addEventListener('input', () => {
-      if (input.value === '') kept.delete(row?.key)
-      else kept.set(row?.key, input.value)
+      if (row !== null) boxes.keep(boxName(row.key), input.value)
+      loose()
       tell()
       fit()
     })
@@ -304,12 +361,8 @@ export function paneOf(ctx) {
       saidIn(long, can.said, false)
       classOn(send, 'is-quiet', !can.goes)
     }
-    // What is typed to an agent is kept while this page is open, and nowhere else.
-    globalThis.addEventListener('beforeunload', (event) => {
-      if ([...kept.values()].some((words) => words.trim() !== '')) event.preventDefault()
-    })
     input.addEventListener('keydown', (event) => {
-      // Enter sends where there is a keyboard with a shift to hold; on a phone it is a new line.
+      // Enter sends where there is a shift to hold; on a phone it is a new line.
       const keyboard = globalThis.matchMedia?.('(pointer: fine)').matches === true
       if (event.key !== 'Enter' || event.shiftKey || event.isComposing || !keyboard) return
       event.preventDefault()
@@ -318,10 +371,21 @@ export function paneOf(ctx) {
     return {
       node: box,
       focus: () => input.focus(),
-      /** Another row: what was typed for it comes back, and what was typed here is kept. */
+      /** More words for one agent, after what is in its box already. */
+      put(key, words) {
+        const was = draftOf(key).trimEnd()
+        boxes.keep(boxName(key), was === '' ? words : `${was}\n${words}`)
+        if (row?.key === key) this.reset()
+      },
+      loose,
+      again() {
+        if (input.value !== draftOf(row?.key)) this.reset()
+      },
       reset() {
-        input.value = kept.get(row?.key) ?? ''
+        input.value = draftOf(row?.key)
         came.hidden = true
+        loose()
+        if (maybeWent(boxName(row?.key))) saidIn(came, MAYBE_WENT, false)
         tell()
         fit()
       },
@@ -348,7 +412,7 @@ export function paneOf(ctx) {
         ? []
         : headActs(row, ctx.session()).filter((one) => one.verb !== 'remove' || !menuOf(row))
     const is = `${row?.key}|${list.map((one) => `${one.verb}${one.word}`).join(',')}`
-    // Rebuilt only when the presses change, so one being asked twice keeps its question.
+    // Only when they change, so one being asked twice keeps its question.
     if (is === actsAre) return
     actsAre = is
     // With the presses, so on a phone the head has one row of them.
@@ -370,8 +434,6 @@ export function paneOf(ctx) {
 
   /** Whether its own menu can be asked for: an agent on this machine. */
   const menuOf = (one) => one.kind === 'task' && one.machine === ''
-
-  // ── the facts ─────────────────────────────────────────────────────────────
 
   const stateMark = markOf('off')
   const stateWord = el('b')
@@ -406,7 +468,7 @@ export function paneOf(ctx) {
     )
   }
 
-  /** An agent's facts are in the fold over its work; anything else's are all there is to read. */
+  /** An agent's facts are in the fold over its work. */
   function placeIn(agent) {
     const want = agent ? aboutBody : col
     if (facts.parentNode !== want) {
@@ -495,10 +557,11 @@ export function paneOf(ctx) {
     rest: () => {
       if (view !== null) work.update({ ...view, row: row?.kind === 'task' ? row : null }, false)
     },
-    /** The keys the pane answers: allow, deny, the message box, the search and the menu. */
+    /** The keys the pane answers. */
     allow: () => decide.yes(),
     deny: () => decide.no(),
     type: () => dock.focus(),
+    put: (key, words) => dock.put(key, words),
     search: () => work.search(),
     menu: () => {
       if (row !== null && menuOf(row)) menu.open(row)
@@ -538,14 +601,14 @@ function stateSaid(row, now) {
   return ago === '' ? said : `${said}, ${ago === 'now' ? 'just now' : `for ${ago}`}`
 }
 
-/** What it was asked to do, in the person's own words; the title where that is all there is. */
+/** What it was asked to do, in the person's own words, or its title. */
 function wantedSaid(row) {
   if (row.kind === 'ask') return row.asked.material?.words ?? row.asked.materialSays ?? ''
   const words = row.task?.intent?.words ?? row.task?.title?.words ?? ''
   return row.task?.intent?.more === true ? `${words} …` : words
 }
 
-/** The checks in words: red with what is red, and what nobody ran named rather than passed over. */
+/** The checks in words: what is red, and what nobody ran. */
 function checksSaid(checks) {
   if (checks?.state === undefined) return ''
   const failed = checks.failed ?? []
@@ -557,7 +620,7 @@ function checksSaid(checks) {
   return parts.join(', ')
 }
 
-/** The facts under the state: only what is known, each said once. */
+/** The facts under the state: only what is known. */
 export function factsOf(row, now) {
   const list = []
   const add = (key, said, more = {}) => {

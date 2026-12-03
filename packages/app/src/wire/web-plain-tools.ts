@@ -11,6 +11,7 @@ import {
   rowOf,
 } from '@tade/web'
 import type { McpServerShown } from '../panels/extensions/state.ts'
+import { type Whole, wholePart } from './web-plain-whole.ts'
 
 // Extensions, tool servers and what Tade wrote for itself, for a page: what
 // each is, whether it is on, what it offers, and the one switch. What one is
@@ -33,11 +34,7 @@ export function extensionsPage(shown: ToolsShown, wanted: PlainWanted): PlainPag
   return {
     ...plainNone('extensions', null),
     at: wanted.at === 'servers' || wanted.at === 'written' ? wanted.at : '',
-    tabs: [
-      { at: '', words: 'Extensions', on: !servers && !written },
-      { at: 'servers', words: 'Tool servers', on: servers },
-      { at: 'written', words: 'Written by Tade', on: written },
-    ],
+    tabs: tabsOf(servers ? 'servers' : written ? 'written' : ''),
     ...plainPaged(
       [partOf('all', '', { said: rows.length === 0 ? 'There are none.' : '', rows })],
       wanted.from,
@@ -49,14 +46,55 @@ export function extensionsPage(shown: ToolsShown, wanted: PlainWanted): PlainPag
 export const onRev = (kind: 'extension' | 'server', on: boolean): string =>
   `${kind[0]}${on ? 'on' : 'off'}`
 
-/** Off from here, and on at the machine alone: turning one on grants it (`LOCAL_ONLY_ACTS`). */
+/** Off at once; on is read first, all of it, on a page of its own. */
 function switchOf(kind: 'extension' | 'server', name: string, on: boolean): PlainPress {
-  return pressOf('tool', on ? 'Turn it off' : 'Turn it on', onRev(kind, on), {
+  if (!on) {
+    return pressOf('enable', 'Turn it on', '', {
+      to: { page: 'extensions', at: `on/${kind}/${name}` },
+    })
+  }
+  return pressOf('tool', 'Turn it off', onRev(kind, on), {
     typed: { kind, name, on: false },
-    sure: on ? 'Turn it off? It is turned on again at the machine. Press again' : '',
-    off: on ? '' : 'It is turned on at the machine.',
+    sure: 'Turn it off? Press again',
+    proof: 'public',
   })
 }
+
+/** Which one a page is asked to show all of, or null where it is asked for none. */
+export function switchAt(at: string): { kind: 'extension' | 'server'; name: string } | null {
+  const found = /^on\/(extension|server)\/([A-Za-z0-9_-]+)$/.exec(at)
+  if (found === null) return null
+  return { kind: found[1] === 'server' ? 'server' : 'extension', name: found[2] ?? '' }
+}
+
+/** All of one, and the press that turns it on. */
+export function turnOnPage(
+  asked: { kind: 'extension' | 'server'; name: string },
+  whole: Whole,
+  wanted: PlainWanted,
+  known: readonly string[],
+): PlainPage {
+  return {
+    ...plainNone('extensions', null),
+    at: wanted.at,
+    tabs: tabsOf(asked.kind === 'server' ? 'servers' : ''),
+    parts: [
+      wholePart(whole, known, {
+        verb: 'enable',
+        words: 'Turn it on',
+        typed: asked,
+        done: 'It is on.',
+      }),
+    ],
+  }
+}
+
+const tabsOf = (at: string) =>
+  [
+    { at: '', words: 'Extensions' },
+    { at: 'servers', words: 'Tool servers' },
+    { at: 'written', words: 'Written by Tade' },
+  ].map((one) => ({ ...one, on: one.at === at }))
 
 function extensionRow(one: LoadedExtension): PlainRow {
   const on = one.state !== 'off'

@@ -3,6 +3,7 @@ import { dirname } from 'node:path'
 import {
   type Asker,
   HARNESS_CHOICES,
+  previewPublish,
   readDraft,
   readPersonas,
   readPublished,
@@ -32,6 +33,7 @@ import { tilde, type Wiring } from './context.ts'
 import { evaluationsNow } from './evaluations.ts'
 import { pickPressed, racesHeld, usdByTask } from './races.ts'
 import type { Settings } from './settings.ts'
+import { type AgentFolder, agentBranches } from './web-agent-branch.ts'
 import { type PlainDoors, plainActing } from './web-plain-acts.ts'
 import { notesPage } from './web-plain-notes.ts'
 import {
@@ -43,10 +45,11 @@ import {
   startPage,
 } from './web-plain-rest.ts'
 import { settingRev, settingsPage } from './web-plain-settings.ts'
-import { type TemplateShown, templatesPage } from './web-plain-templates.ts'
-import { extensionsPage, type ToolsShown } from './web-plain-tools.ts'
+import { publishAt, publishPage, type TemplateShown, templatesPage } from './web-plain-templates.ts'
+import { extensionsPage, switchAt, type ToolsShown, turnOnPage } from './web-plain-tools.ts'
 import { type UpdatesShown, updatesPage } from './web-plain-updates.ts'
 import { usageNow, usagePage } from './web-plain-usage.ts'
+import { publishWhole, type Whole } from './web-plain-whole.ts'
 import { branchesPage, queuedPage, schedulesPage, searchPage } from './web-plain-work.ts'
 import { branchesOf, searched, type WorkDoors } from './web-plain-work-acts.ts'
 
@@ -74,6 +77,10 @@ export interface PlainFace {
   tools?: {
     shown(): Promise<ToolsShown>
     turnOff(kind: 'extension' | 'server', name: string, by: string): Promise<string>
+    /** All of one, or null where there is none by that name. */
+    whole(kind: 'extension' | 'server', name: string): Promise<Whole | null>
+    /** Writes before it waits for anything. */
+    turnOn(kind: 'extension' | 'server', name: string, by: string): Promise<string>
   }
   showChat?(id: string): Promise<void>
   /** Run a schedule or a watch now. */
@@ -139,6 +146,8 @@ export function plainWired(
       return run(id)
     },
     moved: () => void wire.live?.refresh(),
+    home: wire.opts.home,
+    folders: (project) => foldersOf(wire, project),
   }
   /** The project one of these screens is about: the first, where none is named. */
   const about = (at: string) => (names().includes(at) ? at : (names()[0] ?? ''))
@@ -160,7 +169,9 @@ export function plainWired(
     schedules: (wanted) => schedulesPage(schedules(), names(), wanted, when),
     branches: async (wanted) => {
       const at = about(wanted.at)
-      return branchesPage(names(), at === '' ? null : await branchesOf(work, at), wanted)
+      if (at === '') return branchesPage(names(), null, wanted)
+      const [shown, agents] = await Promise.all([branchesOf(work, at), agentBranches(work, at)])
+      return branchesPage(names(), shown, wanted, agents)
     },
     search: async (wanted) => {
       const at = about(wanted.at)
@@ -173,9 +184,18 @@ export function plainWired(
     extensions: async (wanted) => {
       const tools = of.face().tools
       if (tools === undefined) return plainNone('extensions', 'off')
+      const asked = switchAt(wanted.at)
+      const whole = asked === null ? null : await tools.whole(asked.kind, asked.name)
+      if (asked !== null && whole !== null) return turnOnPage(asked, whole, wanted, of.known())
       return extensionsPage(await tools.shown(), wanted)
     },
-    templates: async (wanted) => templatesPage(await templates(client.home, wanted.at), wanted),
+    templates: async (wanted) => {
+      const name = publishAt(wanted.at)
+      if (name === null) return templatesPage(await templates(client.home, wanted.at), wanted)
+      const { personas } = await readPersonas(client.home)
+      const now = await previewPublish({ home: client.home, name, personas })
+      return publishPage(name, publishWhole(name, now), wanted, of.known())
+    },
     updates: async (wanted) => {
       const updates = of.face().updates
       if (updates === undefined) return plainNone('updates', 'off')
@@ -266,6 +286,19 @@ export function plainWired(
 }
 
 /** Whether a project's agents work in its own folder rather than one each. */
+/** The agents of a project that work in a folder of their own, as the last look found them. */
+function foldersOf(wire: Wiring, project: string): AgentFolder[] {
+  const live = wire.live
+  return (live?.tasks ?? []).flatMap(({ task, title }) => {
+    const worktree = live?.worktreeOf(task) ?? null
+    const facts = live?.factsOf(task) ?? null
+    if (worktree === null || facts?.workspace !== 'worktree') return []
+    if (!task.startsWith(`${project}/`)) return []
+    const review = (live?.seenActions(task)?.review ?? null) !== null
+    return [{ task, title: title || (task.split('/')[1] ?? task), worktree, review }]
+  })
+}
+
 const sharesFolder = (wire: Wiring, project: string): boolean =>
   workspaceFor(wire.opts.config, project) === 'checkout'
 

@@ -1,5 +1,5 @@
 import { request } from 'node:http'
-import { digestOf, type Snapshot, writeDevices } from '@tade/web'
+import { digestOf, type Snapshot, type Starts, writeDevices } from '@tade/web'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   COOKIE,
@@ -104,6 +104,61 @@ describe('another machine’s copy on the person’s own phone', () => {
     await until('the change after it', () => machineFrames(resumed.text()).length === 1)
     expect(machineFrames(resumed.text())[0]).toMatchObject({ kind: 'change', from: 5 })
     resumed.close()
+  })
+
+  it('is sent in a moment when its machine moves, with no beat, and once for two moves together', async () => {
+    let held: Snapshot | null = null
+    const one = await machine({ copies: () => [{ name: 'ipax', projection: held }] })
+    await paired(one.home, one.port)
+    await one.away.open()
+    held = ipax(one, 4, 'Fix the parser')
+    // Nobody looking: nothing is put off until later.
+    one.away.copiesMoved()
+    const stream = await listen(one.port)
+    await until('the stream to open', () => stream.text().includes('event: snapshot'))
+    await one.refresh()
+    await until('the copy, whole', () => machineFrames(stream.text()).length === 1)
+    held = ipax(one, 5, 'Fix the parser again')
+    one.away.copiesMoved()
+    held = ipax(one, 6, 'Fix the parser once more')
+    one.away.copiesMoved()
+    await until('its change, with no beat', () => machineFrames(stream.text()).length === 2)
+    expect(machineFrames(stream.text())[1]).toMatchObject({ kind: 'change', from: 4 })
+    // The next move is the next frame: the two above were the one.
+    held = ipax(one, 7, 'Fix the parser for good')
+    one.away.copiesMoved()
+    await until('the change after it', () => machineFrames(stream.text()).length === 3)
+    expect(machineFrames(stream.text())[2]).toMatchObject({ kind: 'change', from: 6 })
+    stream.close()
+  })
+
+  it('says what was asked of its machine to start within 300 ms, with no beat, and takes it back', async () => {
+    let starting: Starts | undefined
+    let held: Snapshot | null = null
+    const one = await machine({
+      copies: () => [{ name: 'ipax', projection: held, ...(starting && { starting }) }],
+    })
+    await paired(one.home, one.port)
+    await one.away.open()
+    held = ipax(one, 4, 'Fix the parser')
+    const stream = await listen(one.port)
+    await until('the stream to open', () => stream.text().includes('event: snapshot'))
+    await one.refresh()
+    await until('the copy, whole', () => machineFrames(stream.text()).length === 1)
+    const pressed = performance.now()
+    starting = { 'app/one': { said: 'starting', how: 'asked' } }
+    one.away.copiesMoved()
+    await until('the word', () => machineFrames(stream.text()).length === 2)
+    expect(performance.now() - pressed).toBeLessThan(300)
+    expect(machineFrames(stream.text())[1]).toMatchObject({
+      kind: 'starting',
+      tasks: { 'app/one': { said: 'starting', how: 'asked' } },
+    })
+    starting = undefined
+    one.away.copiesMoved()
+    await until('it taken back', () => machineFrames(stream.text()).length === 3)
+    expect(machineFrames(stream.text())[2]).toMatchObject({ kind: 'starting', tasks: null })
+    stream.close()
   })
 })
 

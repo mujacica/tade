@@ -1611,6 +1611,21 @@ export class Workbench {
     return branch
   }
 
+  /**
+   * A task's branch is called something else now: written down, because it is
+   * what a restored home finds the branch by (`worktreesAgain`).
+   */
+  async branchRenamed(req: {
+    task: string
+    branch: string
+    was: string
+    /** Who asked (`byOf`). */
+    by: string
+  }): Promise<void> {
+    const { task, ...detail } = req
+    await this.log.append({ type: 'task_named', task, detail })
+  }
+
   /** Remove a task. Refuses to destroy uncommitted or unmerged work. */
   async removeTask(req: RemoveTaskRequest): Promise<RemoveResult> {
     const lost = await removedDocument(this, req.task ?? null)

@@ -45,7 +45,20 @@ export interface CopyIn {
   name: string
   /** What it last said, or null where it has never been heard and nothing was kept. */
   projection: Snapshot | null
+  /** What was asked of it to start, by task id: what is said of each until it reports it. */
+  starting?: Starts
 }
+
+/** What is said of one start asked of another machine. */
+export interface StartSaid {
+  /** A word while it is asked (`starting`), or what came of it, as a sentence. */
+  said: string
+  /** Still asked; or over, with no row to show for it: not started, or not known. */
+  how: 'asked' | 'no' | 'unknown'
+}
+
+/** Every start asked of one machine, by task id. */
+export type Starts = Readonly<Record<string, StartSaid>>
 
 /** What one `machine` frame says. */
 export type CopyFrame =
@@ -55,6 +68,18 @@ export type CopyFrame =
   | { v: typeof PROTOCOL_VERSION; machine: string; kind: 'change'; from: number; delta: Delta }
   /** The machine is no longer one this door holds a copy of. */
   | { v: typeof PROTOCOL_VERSION; machine: string; kind: 'gone' }
+  /**
+   * What was asked of it to start from here, all of it each time: beside the
+   * copy and never in it, because the copy is that machine's own answer and
+   * its revisions are that machine's. A whole copy drops it, so it follows one.
+   */
+  | {
+      v: typeof PROTOCOL_VERSION
+      machine: string
+      kind: 'starting'
+      /** Null for none. */
+      tasks: Starts | null
+    }
 
 /** A copy as a page is sent it: without the two things that are one already. */
 export function copyOf(snapshot: Snapshot): Snapshot {
@@ -93,6 +118,8 @@ interface Sent {
  */
 export class Copies {
   private readonly held = new Map<string, Sent>()
+  /** What each page was last told is starting, by machine; a machine with nothing starting is not in it. */
+  private readonly starting = new Map<string, Starts>()
 
   /**
    * What moved since the last beat, as frames: a machine heard for the first
@@ -129,9 +156,19 @@ export class Copies {
             },
       )
     }
+    for (const copy of copies) {
+      if (!now.has(copy.name)) continue
+      const tasks = copy.starting ?? null
+      const whole = frames.some((one) => one.machine === copy.name && one.kind === 'whole')
+      const told = whole ? null : (this.starting.get(copy.name) ?? null)
+      if (tasks === null) this.starting.delete(copy.name)
+      else this.starting.set(copy.name, tasks)
+      if (!sameStarts(told, tasks)) frames.push(startingFrame(copy.name, tasks))
+    }
     for (const name of [...this.held.keys()]) {
       if (now.has(name)) continue
       this.held.delete(name)
+      this.starting.delete(name)
       frames.push({ v: PROTOCOL_VERSION, machine: name, kind: 'gone' })
     }
     return frames
@@ -148,8 +185,15 @@ export class Copies {
     const frames: CopyFrame[] = []
     for (const [machine, { sent }] of this.held) {
       const at = held.get(machine)
-      if (at?.epoch === sent.fresh.epoch && at.rev === sent.fresh.rev) continue
+      const tasks = this.starting.get(machine)
+      if (at?.epoch === sent.fresh.epoch && at.rev === sent.fresh.rev) {
+        // A page holding words of its own claims no revision (`streamPath`), so
+        // only what it has not heard is owed here.
+        if (tasks !== undefined) frames.push(startingFrame(machine, tasks))
+        continue
+      }
       frames.push({ v: PROTOCOL_VERSION, machine, kind: 'whole', snapshot: sent })
+      if (tasks !== undefined) frames.push(startingFrame(machine, tasks))
     }
     for (const machine of held.keys()) {
       if (!this.held.has(machine)) frames.push({ v: PROTOCOL_VERSION, machine, kind: 'gone' })
@@ -159,20 +203,32 @@ export class Copies {
 
   /** Every copy, whole: what a page that fell behind is sent again. */
   wholes(): CopyFrame[] {
-    return [...this.held].map(
-      ([machine, { sent }]): CopyFrame => ({
-        v: PROTOCOL_VERSION,
-        machine,
-        kind: 'whole',
-        snapshot: sent,
-      }),
-    )
+    return [...this.held].flatMap(([machine, { sent }]): CopyFrame[] => {
+      const tasks = this.starting.get(machine)
+      return [
+        { v: PROTOCOL_VERSION, machine, kind: 'whole', snapshot: sent },
+        ...(tasks === undefined ? [] : [startingFrame(machine, tasks)]),
+      ]
+    })
   }
 
   /** What a stream opens with (`resumed`), as the text it is written. */
   opening(held: ReadonlyMap<string, Cursor> | null = null): string[] {
     return this.resumed(held).map((frame) => sseFrame(copyFrame(frame)))
   }
+}
+
+function startingFrame(machine: string, tasks: Starts | null): CopyFrame {
+  return { v: PROTOCOL_VERSION, machine, kind: 'starting', tasks }
+}
+
+function sameStarts(a: Starts | null, b: Starts | null): boolean {
+  if (a === null || b === null) return a === b
+  const ids = Object.keys(a)
+  return (
+    ids.length === Object.keys(b).length &&
+    ids.every((id) => a[id]?.said === b[id]?.said && a[id]?.how === b[id]?.how)
+  )
 }
 
 /**

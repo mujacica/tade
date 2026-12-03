@@ -77,6 +77,29 @@
   margin: 0;
   white-space: pre-wrap;
 }
+.plain-blocks {
+  display: grid;
+  gap: 14px;
+  padding: 6px 0;
+}
+.plain-block {
+  min-width: 0;
+}
+.plain-block h4 {
+  margin: 0 0 2px;
+  color: var(--dim);
+  font-size: 13px;
+  font-weight: 400;
+}
+.plain-block pre {
+  margin: 0;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.plain-block .is-code {
+  font: 400 14px / 1.5 var(--mono);
+}
 .plain-presses {
   display: flex;
   flex-wrap: wrap;

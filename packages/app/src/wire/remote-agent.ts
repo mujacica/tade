@@ -52,6 +52,7 @@ import { NotKnown, pressed } from './press-there.ts'
 import { RemoteDisk, type RemoteDiskDeps } from './remote-disk.ts'
 import { RemoteSide } from './remote-side.ts'
 import { RemoteTerminals } from './remote-terminals.ts'
+import type { Asking } from './starting-there.ts'
 
 // An agent on another machine, opened from this window:
 // looked at, typed into, told something, and stopped, parked, answered
@@ -114,6 +115,8 @@ export interface RemoteAgentDeps {
     method: string
     params: Record<string, unknown>
   }): Promise<string>
+  /** Work there asked to start, drawn as starting until its machine says how it went. */
+  starting?(machine: string, task: string, word: string): Asking
   /** The viewer and the branch panel, which what is read from that machine's disk opens in. */
   files?(): ReturnType<RemoteDiskDeps['files']>
   /** Something put on the clipboard, said in the strip. */
@@ -195,6 +198,7 @@ export class RemoteAgents implements Subject, ThereDoor {
     this.terminals = new RemoteTerminals(wire, { reach: (machine) => deps.reach(machine) })
     this.side = new RemoteSide(wire, {
       reach: (machine) => deps.reach(machine),
+      rev: (machine) => deps.machines().remotes.find((one) => one.name === machine)?.rev ?? null,
       actions: () => this.showingActions(),
     })
     this.disk = new RemoteDisk(wire, {
@@ -227,6 +231,7 @@ export class RemoteAgents implements Subject, ThereDoor {
   /** What a link holds moved: a terminal there that lost its connection may be run again. */
   moved(name: string, held: Held): void {
     this.terminals.moved(name, held)
+    this.side.moved(name)
   }
 
   /** The window's beat: the screen asked for again, while somebody looks at one. */
@@ -1031,21 +1036,32 @@ export class RemoteAgents implements Subject, ThereDoor {
     }
     const key = randomBytes(12).toString('base64url')
     const rev = looked.machine.rev
-    const answer = await pressed({
-      machine,
-      reach: (name) => this.deps.reach(name),
-      path: `/api/act/${verb}`,
-      body: () => ({
-        task: agent.id,
-        was: agent.rev,
-        key,
-        // How far that machine had got as last heard: what it compares an old picture by.
-        rev: this.found(id)?.machine.rev ?? rev,
-        ...extra,
-      }),
-      checking,
-    })
-    return saidOf(answer, machine, verb)
+    const starts = verb === 'start' || (verb === 'queue' && extra.change === 'start')
+    const asking = starts ? this.deps.starting?.(machine, agent.id, 'starting') : undefined
+    try {
+      const answer = await pressed({
+        machine,
+        reach: (name) => this.deps.reach(name),
+        path: `/api/act/${verb}`,
+        body: () => ({
+          task: agent.id,
+          was: agent.rev,
+          key,
+          // How far that machine had got as last heard: what it compares an old picture by.
+          rev: this.found(id)?.machine.rev ?? rev,
+          ...extra,
+        }),
+        checking,
+      })
+      const said = saidOf(answer, machine, verb)
+      asking?.yes()
+      return said
+    } catch (err) {
+      // Refused, or never answered: its row goes back to what that machine last
+      // said, and why goes on to whoever pressed it.
+      asking?.no()
+      throw err
+    }
   }
 
   private say(said: string): void {

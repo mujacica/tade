@@ -2,6 +2,8 @@ import { readFile } from 'node:fs/promises'
 import {
   type CarryLine,
   changesIn,
+  type EventType,
+  FLEET_WAIT_READS,
   machineLabel,
   pinnedIn,
   printable,
@@ -13,15 +15,17 @@ import {
   syncStateOf,
   textOf,
 } from '@tade/core'
-import { LinkError, type Remote, type RemoteLink } from '@tade/remotes-core'
+import { type Held, LinkError, type Remote, type RemoteLink } from '@tade/remotes-core'
 import type { WebFeeds } from '@tade/web'
 import {
   answerFeeds,
   Feeds as FeedStore,
   type FeedsAsk,
+  type FeedsLast,
   FeedsRefused,
   type FeedsShared,
   type Forked,
+  lastOf,
   type MachineNamed,
   shareFeeds,
 } from '@tade/workbench/feeds'
@@ -42,6 +46,14 @@ import { seenName } from './machines-seen.ts'
 // lines here — and a third machine's, relayed through it. Where both sides
 // already hold the same lines that is one request and its close.
 //
+// **And at once, where a wait may be settled by it.** Queued work waits on
+// another machine's task by that machine's journal (`fleet-waits.ts`), so a
+// line here of a kind a wait reads is offered now (`heard`), and a task that
+// stands differently there — which its projection says, on the stream already
+// open — is asked about now (`linkMoved`). Quick: what each is missing goes
+// with the one request, and where the two stand is left to the exchange that
+// was coming anyway. At most one a second to a machine.
+//
 // **Where two machines stand is the state hash** over feeds, notes and kept
 // settings (`syncStateOf`): kept beside the other machine's copy
 // (`sync.json`) for `tade machines`, drawn on Settings › Machines and the
@@ -56,6 +68,9 @@ const AGAIN_MS = 60_000
 
 /** How soon after this machine's own journal moved it is offered again, at most. */
 const MOVED_EVERY_MS = 15_000
+
+/** How far apart two quick exchanges with one machine begin, at least. */
+export const QUICK_APART_MS = 1_000
 
 /** The far side's door for it (`@tade/web`'s `shared-feeds.ts`). */
 const DOOR = '/api/feeds/share'
@@ -94,7 +109,11 @@ export interface FleetFeedsDeps {
   say: (said: string) => void
   draw: () => void
   now: () => number
+  /** Lines of another machine's journal came in here: a wait on its work may be settled. */
+  took?: () => void
 }
+
+const WAIT_READS: ReadonlySet<EventType> = new Set(FLEET_WAIT_READS)
 
 /** One machine's journal, linked: what the near half needs of each remote. */
 export type FeedsReach = (
@@ -125,6 +144,18 @@ export class FleetFeeds {
   /** This machine's own journal's length, as the last share saw it. */
   private ownAt = -1
   private ownMovedAt = 0
+  /** Where each exchange left a remote, for the next one's first request. */
+  private readonly last = new Map<string, FeedsLast>()
+  /** How each linked machine's tasks stood, as its projection last said (`linkMoved`). */
+  private readonly rows = new Map<string, { of: unknown; said: string }>()
+  /** The machines linked here and how to reach them, as the last beat said. */
+  private linked: { names: readonly string[]; reach: FeedsReach } | null = null
+  /** A quick exchange waiting to begin, by machine; and those asked for while one was under way. */
+  private readonly soonTimers = new Map<string, NodeJS.Timeout>()
+  private readonly soonAt = new Map<string, number>()
+  private readonly again = new Set<string>()
+  /** What `config.yaml` was changed by, and the newest line it was read up to (`changes`). */
+  private readonly changed: { lines: CarryLine[]; to: number } = { lines: [], to: 0 }
 
   constructor(deps: FleetFeedsDeps) {
     this.deps = deps
@@ -167,7 +198,7 @@ export class FleetFeeds {
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err
     }
-    const changes = changesIn(await this.deps.lines(['config_changed']))
+    const changes = changesIn(await this.changes())
     const settings: Record<string, string> = {}
     for (const [path, register] of registersHere(written, changes, this.deps.secrets())) {
       if (register.value === undefined) continue
@@ -176,12 +207,26 @@ export class FleetFeeds {
     return { notes: sumOf(this.deps.notes()), settings, pinned: pinnedIn(written) }
   }
 
+  /**
+   * Every change to the settings here, oldest first: read whole once, and then
+   * only the lines since. Two exchanges at once may both be handed a line.
+   */
+  private async changes(): Promise<readonly CarryLine[]> {
+    const lines = await this.deps.lines(['config_changed'], this.changed.to)
+    for (const line of lines) {
+      if (line.seq <= this.changed.to) continue
+      this.changed.to = line.seq
+      this.changed.lines.push(line)
+    }
+    return this.changed.lines
+  }
+
   // ── The far half ────────────────────────────────────────────────────────
 
   /** The heart's `WebFeeds`: another machine's exchange answered here. */
   web(): WebFeeds {
-    return async (body, _device, label) =>
-      answerFeeds(await this.feeds(), body as FeedsAsk, {
+    return async (body, _device, label) => {
+      const answer = await answerFeeds(await this.feeds(), body as FeedsAsk, {
         extras: () => this.extras(),
         now: this.deps.now(),
         forked: (fork) => this.forked(fork),
@@ -194,6 +239,9 @@ export class FleetFeeds {
             forks: 0,
           }),
       })
+      if (answer.took.some((one) => one.lines > 0)) this.deps.took?.()
+      return answer
+    }
   }
 
   // ── The near half ───────────────────────────────────────────────────────
@@ -208,8 +256,67 @@ export class FleetFeeds {
     this.at.delete(name)
     this.owed.delete(name)
     this.troubled.delete(name)
+    this.last.delete(name)
+    this.rows.delete(name)
+    this.unsoon(name)
     for (const [id, one] of this.stood)
       if (one.way === 'to' && one.name === name) this.stood.delete(id)
+  }
+
+  /** A line was written in this machine's journal: offered at once, where a wait on another machine may read it. */
+  heard(type: EventType): void {
+    if (!WAIT_READS.has(type)) return
+    for (const name of this.linked?.names ?? []) this.soon(name)
+  }
+
+  /**
+   * What a link holds moved: the machine's journal is asked for at once where
+   * a task there stands differently from how it last did — and not for what
+   * its agents say or spend.
+   */
+  linkMoved(name: string, held: Pick<Held, 'projection'>): void {
+    const tasks = held.projection?.tasks
+    if (tasks === undefined || this.rows.get(name)?.of === tasks) return
+    const said = JSON.stringify(tasks.map((one) => [one.id, one.mark, one.state, one.parked]))
+    const was = this.rows.get(name)
+    this.rows.set(name, { of: tasks, said })
+    // The first is the link coming up, which shares anyway (`up`).
+    if (was !== undefined && was.said !== said) this.soon(name)
+  }
+
+  /** Nothing more is shared: the window is closing. */
+  stop(): void {
+    this.linked = null
+    for (const name of [...this.soonTimers.keys()]) this.unsoon(name)
+  }
+
+  private unsoon(name: string): void {
+    const timer = this.soonTimers.get(name)
+    if (timer) clearTimeout(timer)
+    this.soonTimers.delete(name)
+    this.again.delete(name)
+  }
+
+  /** A quick exchange with one machine, now or as soon as it may be; one waiting already is that one. */
+  private soon(name: string): void {
+    if (this.linked === null || this.soonTimers.has(name)) return
+    if (this.busy.has(name)) {
+      this.again.add(name)
+      return
+    }
+    // By the clock, not the app's: how often a machine may be asked is the question.
+    const wait = Math.max(0, (this.soonAt.get(name) ?? 0) + QUICK_APART_MS - Date.now())
+    const timer = setTimeout(() => {
+      this.soonTimers.delete(name)
+      const linked = this.linked
+      if (linked === null || !linked.names.includes(name)) return
+      if (linked.reach(name)?.live !== true) return
+      this.soonAt.set(name, Date.now())
+      // The first there ever was says where the two stand, whoever asked for it.
+      void this.share(name, linked.reach, this.last.has(name))
+    }, wait)
+    timer.unref?.()
+    this.soonTimers.set(name, timer)
   }
 
   /**
@@ -219,6 +326,7 @@ export class FleetFeeds {
   beat(names: readonly string[], reach: FeedsReach): Promise<void> {
     const started: Promise<unknown>[] = []
     const now = this.deps.now()
+    this.linked = { names, reach }
     const moved = this.ownMoved(now)
     for (const name of names) {
       const held = reach(name)
@@ -252,19 +360,29 @@ export class FleetFeeds {
     return this.ownMovedAt > 0 && now - this.ownMovedAt < AGAIN_MS
   }
 
-  /** One exchange with one remote: what came of it, or null where none could be made. Never throws. */
-  async share(name: string, reach: FeedsReach): Promise<FeedsShared | null> {
+  /**
+   * One exchange with one remote: what came of it, or null where none could be
+   * made. `quick` is the lines alone, and leaves the exchange that says where
+   * the two stand to come when it would have. Never throws.
+   */
+  async share(name: string, reach: FeedsReach, quick = false): Promise<FeedsShared | null> {
     const held = reach(name)
     if (held === null || this.busy.has(name)) return null
     this.busy.add(name)
+    const last = this.last.get(name)
     try {
       const feeds = await this.feeds()
       const done = await shareFeeds(feeds, (body) => held.link.request(name, DOOR, body), {
         name,
         extras: () => this.extras(),
         now: this.deps.now,
+        ...(last === undefined ? {} : { last }),
+        ...(quick ? { quick } : {}),
       })
+      this.last.set(name, lastOf(feeds, done))
+      if (done.took > 0) this.deps.took?.()
       for (const fork of done.forks) await this.forked(fork)
+      if (quick && done.forks.length === 0) return done
       await this.stand(done.there, done.here, done.thereSummary, {
         way: 'to',
         name,
@@ -285,8 +403,10 @@ export class FleetFeeds {
       }
       return null
     } finally {
-      this.at.set(name, this.deps.now())
+      if (!quick) this.at.set(name, this.deps.now())
       this.busy.delete(name)
+      // Something moved while it was under way, which it may have read too early to carry.
+      if (this.again.delete(name)) this.soon(name)
     }
   }
 
@@ -465,7 +585,11 @@ function why(err: unknown): string {
 }
 
 /** The heart's journals of other machines, read off its wiring. */
-export function fleetFeedsFor(wire: Wiring, say: (said: string) => void): FleetFeeds {
+export function fleetFeedsFor(
+  wire: Wiring,
+  say: (said: string) => void,
+  took: () => void = () => {},
+): FleetFeeds {
   return new FleetFeeds({
     home: wire.opts.home,
     configPath: () => configPathOf(wire.opts),
@@ -480,5 +604,6 @@ export function fleetFeedsFor(wire: Wiring, say: (said: string) => void): FleetF
     say,
     draw: () => wire.draw(),
     now: () => wire.now(),
+    took,
   })
 }

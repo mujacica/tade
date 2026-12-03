@@ -75,6 +75,7 @@ export function actingStub(over: Partial<WebActing> = {}): WebActing {
     check: no('check'),
     overrule: no('overrule'),
     merge: no('merge'),
+    comment: no('comment'),
     set: no('set'),
     note: no('note'),
     tool: no('tool'),
@@ -82,6 +83,8 @@ export function actingStub(over: Partial<WebActing> = {}): WebActing {
     chat: no('chat'),
     open: no('open'),
     template: no('template'),
+    enable: no('enable'),
+    publish: no('publish'),
     agent: no('agent'),
     pick: no('pick'),
     timer: no('timer'),
@@ -266,6 +269,7 @@ export async function start(
       | 'finding'
       | 'asking'
       | 'saidPicture'
+      | 'sentPicture'
       | 'shells'
       | 'shellActs'
       | 'voice'

@@ -96,6 +96,7 @@ export function paneOf(agent: RemoteAgent, project: RemoteProject): AgentPane {
         }
       : null,
     lanes: [],
+    ...(agent.starting === undefined ? {} : { starting: agent.starting }),
   }
 }
 

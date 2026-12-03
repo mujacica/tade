@@ -400,6 +400,105 @@
   overflow-wrap: anywhere;
 }
 
+/* A line that can be told to its agent. */
+.is-pick .dl[role="option"] {
+  cursor: pointer;
+}
+.is-pick .dl[role="option"]:hover {
+  background: var(--hover);
+}
+.wline-in {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 12px 18px 16px;
+  overflow-y: auto;
+}
+.wline-at,
+.wline-line {
+  font: 400 13px / 1.5 var(--mono);
+  overflow-wrap: anywhere;
+}
+.wline-line {
+  margin: 0;
+  max-height: 4.5em;
+  overflow-y: auto;
+  white-space: pre-wrap;
+  border-left: 3px solid var(--line2);
+  padding-left: 10px;
+}
+.wline-at {
+  flex: 1 1 100%;
+}
+.wline-in textarea {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 1px solid var(--line2);
+  border-radius: var(--r);
+  padding: 9px 12px;
+  resize: vertical;
+}
+.wline-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+.wline-part {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.wline-part[hidden] {
+  display: none;
+}
+.say-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 14px;
+  margin: 0;
+}
+.say-facts dt {
+  color: var(--dim);
+}
+.say-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.say-talk {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 10px;
+  border-left: 3px solid var(--line2);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.say-talk[hidden] {
+  display: none;
+}
+.say-text,
+.say-words {
+  font: inherit;
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.say-of {
+  color: var(--dim);
+}
+.say-words {
+  border: 1px solid var(--line2);
+  border-radius: var(--r);
+  padding: 9px 12px;
+}
+@media (max-width: 720px) {
+  .over.wline {
+    padding: 0 var(--sar) var(--sab) var(--sal);
+  }
+}
+
 /* A log, or a file. */
 .text {
   display: grid;
@@ -444,6 +543,9 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 12px;
+}
+.thread > .btn {
+  margin-top: 8px;
 }
 .thread.is-over ol {
   color: var(--dim);

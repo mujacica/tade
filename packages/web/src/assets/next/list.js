@@ -79,7 +79,7 @@ export function listOf(ctx) {
   function rowIn(item, row, section) {
     const link = item.firstChild
     const [mark, first, time, said] = link.children
-    markIn(mark, row.group)
+    markIn(mark, row.mark ?? row.group)
     textIn(first.firstChild, row.name)
     // Under a project's own heading the project is said already; the machine never is.
     const where = [
@@ -95,6 +95,8 @@ export function listOf(ctx) {
     classOn(link, 'on', on)
     if (on) link.setAttribute('aria-current', 'true')
     else link.removeAttribute('aria-current')
+    // What its machine has not reported is nowhere to go.
+    if (row.mark) return link.removeAttribute('href')
     const href = pathOf(
       row.tree === undefined
         ? { ...drawn.place, task: row.id, machine: row.machine }
@@ -119,7 +121,7 @@ export function listOf(ctx) {
     },
     /** Move the focus a row up or down, from the one that has it or the one open. */
     move(by) {
-      const links = [...node.querySelectorAll('a.row')]
+      const links = [...node.querySelectorAll('a.row[href]')]
       if (links.length === 0) return
       const at = links.indexOf(document.activeElement)
       const from = at !== -1 ? at : links.findIndex((one) => one.classList.contains('on'))

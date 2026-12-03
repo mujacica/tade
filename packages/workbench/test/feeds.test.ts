@@ -19,8 +19,10 @@ import {
   answerFeeds,
   Feeds,
   type FeedsAsk,
+  type FeedsLast,
   type Forked,
   GIVE_BYTES,
+  lastOf,
   readFeeds,
   shareFeeds,
 } from '../src/feeds.ts'
@@ -78,10 +80,15 @@ function wire(far: Machine, drop?: { after: number }) {
   return { call, asked: () => asked, forks }
 }
 
-function exchange(near: Machine, far: Machine, drop?: { after: number }) {
+function exchange(
+  near: Machine,
+  far: Machine,
+  how: { drop?: { after: number }; last?: FeedsLast; quick?: boolean } = {},
+) {
+  const { drop, ...opts } = how
   const link = wire(far, drop)
   return {
-    done: shareFeeds(near.feeds, link.call, { name: far.name, extras, now }),
+    done: shareFeeds(near.feeds, link.call, { name: far.name, extras, now, ...opts }),
     link,
   }
 }
@@ -157,6 +164,28 @@ describe('one exchange', () => {
     const quiet = await again.done
     expect(quiet).toMatchObject({ took: 0, gave: 0, left: 0 })
     expect(again.link.asked()).toBe(2)
+    await mac.log.close()
+    await vps.log.close()
+  })
+
+  it('quick, from where the last one left the two: one request takes and gives what is new', async () => {
+    const mac = await machine('mac')
+    const vps = await machine('vps')
+    await write(mac, 10)
+    await write(vps, 10)
+    const last = lastOf(mac.feeds, await exchange(mac, vps).done)
+    await mac.log.append({ type: 'task_done', task: 'p/here', detail: {} })
+    await vps.log.append({ type: 'task_done', task: 'p/there', detail: {} })
+    const quick = exchange(mac, vps, { last, quick: true })
+    expect(await quick.done).toMatchObject({ took: 1, gave: 1, left: 0 })
+    expect(quick.link.asked()).toBe(1)
+    expect(copyOf(vps, mac)).toEqual(travelling(mac))
+    expect(copyOf(mac, vps)).toEqual(travelling(vps))
+    // A guess that is out of date moves nothing twice, and nothing is a fork.
+    await mac.log.append({ type: 'task_done', task: 'p/again', detail: {} })
+    const stale = await exchange(mac, vps, { last, quick: true }).done
+    expect(stale).toMatchObject({ gave: 1, forks: [], refused: [] })
+    expect(copyOf(vps, mac)).toEqual(travelling(mac))
     await mac.log.close()
     await vps.log.close()
   })
@@ -424,7 +453,7 @@ describe('partitions', () => {
         }
         const [near, far] = pairs[Math.floor(pick() * pairs.length)] as [Machine, Machine]
         const drop = pick() < 0.4 ? { after: 1 + Math.floor(pick() * 3) } : undefined
-        await exchange(near, far, drop).done.catch(() => null)
+        await exchange(near, far, drop === undefined ? {} : { drop }).done.catch(() => null)
       }
       // Every link holds again: exchanged until nothing moves.
       for (let round = 0; round < 6; round++) {

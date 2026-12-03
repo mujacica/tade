@@ -1,10 +1,17 @@
 import type { InboxRow } from '@tade/core'
-import { printable } from '@tade/core/pure'
+import { markOf, printable } from '@tade/core/pure'
 import type { SideAnswer, SideAsk } from '@tade/web'
 import type { FileEntry } from './files.ts'
 import type { ActionsView, Change, Frame, NoteShown, TaskSpent } from './frame.ts'
 import type { Target } from './hits.ts'
-import { elsewhereOf, type Machine, type Place, placeIn, type RemoteProject } from './machines.ts'
+import {
+  elsewhereOf,
+  type Machine,
+  type Place,
+  placeIn,
+  type RemoteAgent,
+  type RemoteProject,
+} from './machines.ts'
 import type { AgentPane, AppState, ScheduleView } from './model.ts'
 import type { AgentOffers, MenuSubject } from './panels/menu/state.ts'
 import { paneOf, queuedOf, refOf, scheduleOf, there } from './there.ts'
@@ -71,6 +78,8 @@ export interface SideShown {
   there: SideThere | null
   /** Why there is none, where there is none: as text. */
   said: string | null
+  /** The revision of that machine's projection when this was asked, or null where none was held. */
+  rev: number | null
 }
 
 /** Every string in a value, reduced to text: what another machine wrote is never a key. */
@@ -332,7 +341,9 @@ export function seenThere(
   // projection says — its agents, its queued work, its schedules — through
   // the same views, every other section as not looked at yet.
   const side = answered ?? (found?.project ? projected(found.machine, found.project) : null)
-  const panes = side === null ? [] : lanedPanes(side, place.agent, place.lane)
+  const shown =
+    answered !== null && found?.project ? newerOf(answered, found, frame.side?.rev) : side
+  const panes = shown === null ? [] : lanedPanes(shown, place.agent, place.lane)
   const focused =
     place.agent !== undefined && panes.some((pane) => pane.task === place.agent)
       ? place.agent
@@ -421,6 +432,77 @@ function projected(machine: Machine, project: RemoteProject): SideThere {
   const side = fromProjection(machine, project)
   of.set(project, side)
   return side
+}
+
+const NEWER = new WeakMap<SideThere, { project: RemoteProject; newer: boolean; side: SideThere }>()
+
+/**
+ * What a machine answered for its side, with how its agents stand as its
+ * projection says: the projection is pushed as it moves, and the answer is
+ * asked for once a second, a round trip ago. Where the projection is newer
+ * than the asking, its word on each agent is the one drawn; where it is not,
+ * only what this window asked to start (`starting.ts`) is said over it.
+ */
+function newerOf(
+  side: SideThere,
+  found: { machine: Machine; project: RemoteProject | null },
+  asked: number | null | undefined,
+): SideThere {
+  const project = found.project
+  if (project === null) return side
+  const newer =
+    asked !== null && asked !== undefined && found.machine.rev !== null
+      ? found.machine.rev > asked
+      : false
+  const was = NEWER.get(side)
+  if (was !== undefined && was.project === project && was.newer === newer) return was.side
+  const rows = new Map(project.agents.map((agent) => [agent.id, agent]))
+  const known = new Set(side.panes.map((pane) => pane.task))
+  let moved = false
+  const panes = side.panes.flatMap((pane) => {
+    const row = rows.get(pane.task)
+    // A row it did not send is one its budget left out, unless it sent them all.
+    if (row === undefined) {
+      if (!newer || project.more > 0) return [pane]
+      moved = true
+      return []
+    }
+    const now = standingOf(pane, row, project, newer)
+    if (now !== pane) moved = true
+    return [now]
+  })
+  for (const row of project.agents) {
+    if (known.has(row.id) || (!newer && row.starting === undefined)) continue
+    moved = true
+    panes.push(row.queued ? queuedOf(row, project) : paneOf(row, project))
+  }
+  // The same object where nothing differs, so nothing drawn from it is drawn again.
+  const out = moved ? { ...side, panes } : side
+  NEWER.set(side, { project, newer, side: out })
+  return out
+}
+
+/** One pane as its machine answered it, standing as its row says. */
+function standingOf(
+  pane: AgentPane,
+  row: RemoteAgent,
+  project: RemoteProject,
+  newer: boolean,
+): AgentPane {
+  const said = row.starting === undefined ? pane : { ...pane, starting: row.starting }
+  if (!newer) return said
+  const queued = pane.queued != null
+  if (markOf(pane) === row.mark && queued === row.queued) return said
+  const now = row.queued ? queuedOf(row, project) : paneOf(row, project)
+  return {
+    ...said,
+    state: now.state,
+    ...(now.reason === undefined ? {} : { reason: now.reason }),
+    waiting: now.waiting,
+    approval: now.approval,
+    finished: row.mark === 'done' ? (pane.finished ?? null) : null,
+    queued: row.queued ? (now.queued ?? null) : null,
+  }
 }
 
 const LANED = new WeakMap<SideThere, { agent?: string; lane?: string; panes: AgentPane[] }>()

@@ -1,8 +1,10 @@
-import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { appendFile, mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
+import { crc32, deflateSync } from 'node:zlib'
 import type { Outcome, WebActing } from '../src/acting.ts'
 import type { MenuItemIn } from '../src/agent-menu.ts'
 import { copyFrame } from '../src/copies.ts'
+import { devicesPath } from '../src/devices.ts'
 import { Streams } from '../src/peers.ts'
 import { PROTOCOL_VERSION } from '../src/protocol.ts'
 import type { Reach } from '../src/reach.ts'
@@ -50,6 +52,31 @@ const ASKS = 'fieldnotes-ios/camera-crash'
 const APPROVE = 'parcel-api/webhook-retries'
 const there = 'tally-billing/tax-rounding'
 
+/** A picture of `wide` by `high`, as a file of its own. */
+function pictureOf(wide: number, high: number): Buffer {
+  const part = (kind: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(kind), data])
+    const out = Buffer.alloc(body.length + 8)
+    out.writeUInt32BE(data.length)
+    body.copy(out, 4)
+    out.writeUInt32BE(crc32(body), body.length + 4)
+    return out
+  }
+  const head = Buffer.alloc(13)
+  head.writeUInt32BE(wide, 0)
+  head.writeUInt32BE(high, 4)
+  head.set([8, 2], 8)
+  const rows = Buffer.alloc((wide * 3 + 1) * high)
+  for (let y = 0; y < high; y += 1)
+    for (let x = 0; x < wide; x += 1)
+      rows.set([60 + (x * 140) / wide, 110, 90 + (y * 130) / high], y * (wide * 3 + 1) + 1 + x * 3)
+  const start = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+  const data = part('IDAT', deflateSync(rows))
+  return Buffer.concat([start, part('IHDR', head), data, part('IEND', Buffer.alloc(0))])
+}
+
+/** What was asked for of the pictures sent, and whether there are any now. */
+const picked: string[] = []
 /** Whose work is whose now. */
 const records = new Map<string, DeskRecord | null>()
 const helper = deskHelper()
@@ -91,6 +118,7 @@ const acting = Object.fromEntries([
     'check',
     'overrule',
     'merge',
+    'comment',
   ].map((verb) => [verb, (call: { task?: string; was: string }) => did(verb, call)]),
 ]) as unknown as WebActing
 
@@ -153,6 +181,12 @@ async function serve(home: string) {
     acting,
     streams,
     work,
+    sentPicture: async (task, wanted) => {
+      picked.push(`${task} ${wanted.record} ${wanted.n}-${wanted.at}`)
+      // The second is wide, the third is tall and the fourth is gone.
+      const is = [pictureOf(800, 500), pictureOf(2400, 300), pictureOf(300, 1600)][wanted.at]
+      return is === undefined ? null : { type: 'image/png', bytes: is }
+    },
     menus: { menu: async () => ({ items: MENU }) },
     workThere: {
       // The other machine's own answer, as it comes over the link.
@@ -601,6 +635,55 @@ async function found(made: Engine, origin: string, state: object): Promise<void>
   await context.close()
 }
 
+/** Pictures sent to it: drawn where they can be, named where not, and never asked for by a path. */
+async function pictures(made: Engine, origin: string, state: object): Promise<void> {
+  for (const size of SIZES) {
+    world()
+    picked.length = 0
+    const images = ['one', 'wide', 'tall', 'gone'].map((name) => `/home/you/shots/${name}.png`)
+    const said: DeskEvent[] = [
+      { kind: 'sent', text: 'It looks like this now.', images: [...images, 'picture'] },
+      { kind: 'reply', message: null, text: 'I see it.', part: null },
+    ]
+    records.set(WORKING, new DeskRecord('pics', said))
+    records.set(there, new DeskRecord('pics', said))
+    const { context, page, noise } = await open(made, origin, state, size)
+    const where = `pictures ${size.name}`
+    await page.waitForTimeout(600)
+    const drawn = (await page.evaluate(`(() => {
+      const you = document.querySelector('.work .you')
+      const room = document.querySelector('.work-scroll').getBoundingClientRect()
+      return {
+        drawn: [...you.querySelectorAll('img')].map((one) => one.naturalWidth).join(' '),
+        wide: [...you.querySelectorAll('.pic, .file')].every((one) => {
+          const at = one.getBoundingClientRect()
+          return at.left >= room.left && at.right <= room.right + 0.5
+        }),
+        names: [...you.querySelectorAll('.file, .pic .quiet')].map((one) => one.textContent).join(', '),
+        leads: [...you.querySelectorAll('a')].map((one) => one.getAttribute('href')).join(' '),
+      }
+    })()`)) as Record<string, string>
+    note('drawn', where, drawn.drawn === '800 2400 300', drawn.drawn ?? '')
+    note('in the room', where, Boolean(drawn.wide), 'nothing wider than the conversation')
+    note('named', where, drawn.names === '…/gone.png, A picture', drawn.names ?? '')
+    note('no path', where, !`${drawn.leads}${picked}`.includes('shots'), drawn.leads ?? '')
+    note('once each', where, picked.length === 4, picked.join(', '))
+    await measured(page, size, where)
+    await uncut(page, where)
+    await spoken(page, where)
+    if (shots !== null) await page.screenshot({ path: join(shots, `pictures-${size.name}.png`) })
+    await page.goto(`${origin}/next?t=${there}&on=cellar`)
+    await page.waitForSelector('.work .ti-you', { state: 'attached', timeout: 8_000 })
+    await page.waitForTimeout(400)
+    const far = Number(await page.evaluate(`document.querySelectorAll('.work img').length`))
+    note('not another machine’s', where, far === 0 && picked.length === 4, `${far} drawn there`)
+    // The one that is gone is an answer the browser writes down by itself.
+    const real = noise.filter((one) => !one.includes('404'))
+    note('quiet', where, real.length === 0, real.join('; ') || 'nothing thrown')
+    await context.close()
+  }
+}
+
 /** A message: sent, kept where it did not go, and never sent twice. */
 async function sent(made: Engine, origin: string, state: object): Promise<void> {
   world()
@@ -712,6 +795,165 @@ async function sent(made: Engine, origin: string, state: object): Promise<void> 
   await context.close()
 }
 
+const KEPT = `(localStorage.getItem('tade.next.unsent') ?? 'nothing')`
+const BOX = `document.querySelector('.pane .dock textarea').value`
+/** Whether closing the page now would ask first. */
+const WARNS = `(() => { const one = new Event('beforeunload', { cancelable: true }); dispatchEvent(one); return one.defaultPrevented })()`
+
+/** What was typed to an agent, with the page closed and opened again. */
+async function unsent(made: Engine, origin: string, state: object): Promise<void> {
+  for (const size of SIZES) {
+    world()
+    const { context, page, noise } = await open(made, origin, state, size)
+    const where = `unsent ${size.name}`
+    const says = async (check: string, body: string, ok: (said: string) => boolean) => {
+      const said = String(await page.evaluate(body))
+      note(check, where, ok(said), said.slice(0, 160))
+    }
+    const again = async (path = WORKING) => {
+      await page.goto(`${origin}/next?t=${path}`)
+      await page.waitForSelector('.work .ti-you', { state: 'attached', timeout: 8_000 })
+      await page.waitForTimeout(400)
+    }
+    const shaped = async (name: string) => {
+      await measured(page, size, `${where} ${name}`)
+      await uncut(page, `${where} ${name}`)
+      if (shots !== null) await page.screenshot({ path: join(shots, `${name}-${size.name}.png`) })
+    }
+    const box = '.pane .dock textarea'
+    await page.fill(box, 'half a thought')
+    await says('no warning', WARNS, (said) => said === 'false')
+    await again(APPROVE)
+    await says('not another agent’s', BOX, (said) => said === '')
+    await again()
+    await says('it is back', BOX, (said) => said === 'half a thought')
+    await shaped('unsent-draft')
+    await page.fill(box, '')
+    await says('cleared', KEPT, (said) => said === 'nothing')
+    // No answer came, and the page was closed: it may have been sent.
+    let cut = true
+    await context.route('**/api/act/steer', async (route) => {
+      if (cut) await route.fulfill({ status: 502, body: 'no' })
+      else await (route as unknown as { continue(): Promise<void> }).continue()
+    })
+    await page.fill(box, 'was this sent?')
+    await page.click('.pane .dock .send')
+    await page.waitForTimeout(500)
+    await again()
+    await page.waitForTimeout(800)
+    note('not by itself', where, asked.length === 0, `${asked.length} asked`)
+    await says('the words are back', BOX, (said) => said === 'was this sent?')
+    await shaped('unsent-maybe')
+    cut = false
+    await page.click('.pane .dock .send')
+    await page.waitForTimeout(700)
+    note('on a press', where, asked.length === 1, `${asked.length} asked`)
+    await says('and is gone', KEPT, (said) => said === 'nothing')
+    const real = noise.filter((one) => !one.includes('Failed to load'))
+    note('quiet', where, real.length === 0, real.join('; ') || 'nothing thrown')
+    await context.close()
+  }
+}
+
+/** The other words of a question, with another agent opened and the page closed. */
+async function unsentAnswer(made: Engine, origin: string, state: object): Promise<void> {
+  for (const size of SIZES) {
+    world()
+    const asking = { ask: '', short: '', many: true, options: [{ label: 'This', about: null }] }
+    const asks = ['Which one is it?', 'And when?'].map((ask) => ({ ...asking, ask }))
+    const asksIt = (call: string) => {
+      const record = new DeskRecord(call, [{ kind: 'question', call, plan: null, asks }])
+      records.set(ASKS, record)
+      return record
+    }
+    asksIt('one')
+    const { context, page, noise } = await open(made, origin, state, size)
+    const where = `unsent answer ${size.name}`
+    const says = async (check: string, body: string, ok: (said: string) => boolean) => {
+      const said = String(await page.evaluate(body))
+      note(check, where, ok(said), said.slice(0, 160))
+    }
+    const at = async (path: string) => {
+      await page.goto(`${origin}/next?t=${path}`)
+      await page.waitForSelector('.pane .dock textarea', { state: 'attached', timeout: 8_000 })
+      await page.waitForTimeout(600)
+    }
+    const first = '.ask:nth-child(1) .opt-other'
+    const second = '.ask:nth-child(2) .opt-other'
+    const boxes = `[...document.querySelectorAll('.opt-other')].filter((one) => one.checkVisibility()).map((one) => one.value).join('|')`
+    const shaped = async (name: string) => {
+      await measured(page, size, `${where} ${name}`)
+      await uncut(page, `${where} ${name}`)
+      if (shots !== null) await page.screenshot({ path: join(shots, `${name}-${size.name}.png`) })
+    }
+    await at(ASKS)
+    await page.fill(second, 'not before Friday')
+    await says('no warning', WARNS, (said) => said === 'false')
+    await at(WORKING)
+    await at(ASKS)
+    await says('it is back, under its own', boxes, (said) => said === '|not before Friday')
+    await says('not in the message box', BOX, (said) => said === '')
+    await shaped('unsent-answer')
+    await page.fill(second, '')
+    await says('cleared', KEPT, (said) => said === 'nothing')
+    // No answer came, and the page was closed: it may have been sent.
+    let cut = true
+    await context.route('**/api/act/steer', async (route) => {
+      const real = route as unknown as { abort(): Promise<void>; continue(): Promise<void> }
+      await (cut ? real.abort() : real.continue())
+    })
+    await page.fill(first, 'neither')
+    await page.fill(second, 'later')
+    await page.click('.decide .row-btn .btn.main')
+    await page.waitForTimeout(500)
+    await at(ASKS)
+    note('not by itself', where, asked.length === 0, `${asked.length} asked`)
+    await says('the words are back', boxes, (said) => said === 'neither|later')
+    await says('it says so', `document.querySelector('.decide').textContent`, (said) =>
+      said.includes('This may have been sent already.'),
+    )
+    await shaped('unsent-answer-maybe')
+    cut = false
+    await page.click('.decide .row-btn .btn.main')
+    await page.waitForTimeout(700)
+    note('on a press', where, asked.length === 1, `${asked.length} asked`)
+    await says('and is gone', KEPT, (said) => said === 'nothing')
+    // Answered somewhere else: what was written for it goes.
+    const record = asksIt('two')
+    await at(ASKS)
+    await page.fill(first, 'too late')
+    await says('kept', KEPT, (said) => said.includes('too late'))
+    record.add({ kind: 'answered', call: 'two', ok: true, answers: [], text: 'This' })
+    await page.waitForTimeout(800)
+    await says('gone with its question', KEPT, (said) => said === 'nothing')
+    const real = noise.filter((one) => !one.includes('Failed to load'))
+    note('quiet', where, real.length === 0, real.join('; ') || 'nothing thrown')
+    await context.close()
+  }
+}
+
+/** The last: it signs the device out, with words typed to two agents. */
+async function signedOut(made: Engine, origin: string, state: object, home: string) {
+  world()
+  const { context, page } = await open(made, origin, state)
+  await page.fill('.pane .dock textarea', 'for one')
+  await page.goto(`${origin}/next?t=${APPROVE}`)
+  await page.waitForSelector('.pane .dock textarea', { state: 'attached', timeout: 8_000 })
+  await page.waitForTimeout(400)
+  await page.fill('.pane .dock textarea', 'for another')
+  const before = String(await page.evaluate(KEPT))
+  const device = JSON.parse(before).device
+  await appendFile(
+    devicesPath(home),
+    `${JSON.stringify({ kind: 'revoked', device, at: new Date().toISOString(), why: 'revoked at the machine' })}\n`,
+  )
+  await page.click('.pane .dock .send')
+  await page.waitForURL((url) => url.pathname === '/pair', { timeout: 10_000 })
+  const left = String(await page.evaluate(KEPT))
+  note('signed out', 'desk', before.includes('for one') && left === 'nothing', left)
+  await context.close()
+}
+
 async function run(): Promise<void> {
   const made = await engine()
   if (made === null) return
@@ -728,6 +970,10 @@ async function run(): Promise<void> {
     await readBack(made, origin, state)
     await found(made, origin, state)
     await sent(made, origin, state)
+    await unsent(made, origin, state)
+    await unsentAnswer(made, origin, state)
+    await pictures(made, origin, state)
+    await signedOut(made, origin, state, home)
   } finally {
     await made.close()
     await server.close()

@@ -2,8 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StillDocument, type StillElement, StillEvent } from '../scripts/still-dom.ts'
 import { agentItems } from '../src/assets/next/agent-items.js'
 import { agentRows } from '../src/assets/next/agent-row.js'
-import { everyRow } from '../src/assets/next/folds.js'
-import { paneOf } from '../src/assets/next/pane.js'
+import { everyRow, keyOf } from '../src/assets/next/folds.js'
+import { MAYBE_WENT, paneOf } from '../src/assets/next/pane.js'
+import { boxName, unsentOf } from '../src/assets/next/unsent.js'
 import { applyCopy, applySnapshot, emptyStore } from '../src/assets/store.js'
 import { copyFrame } from '../src/copies.ts'
 import { PROTOCOL_VERSION } from '../src/protocol.ts'
@@ -22,9 +23,14 @@ const KEPT = [
   'matchMedia',
   'EventSource',
   'addEventListener',
+  'localStorage',
 ] as const
 const was = KEPT.map((name) => [name, Reflect.get(globalThis, name)] as const)
 let frames: (() => void)[] = []
+let heard: Map<string, ((event: object) => void)[]> = new Map()
+/** What this browser keeps, and whether it is full. */
+let stored: Map<string, string> = new Map()
+let full = false
 let doc: StillDocument
 let made: { path: string; on: Map<string, (event: { data: string }) => void>; closed: boolean }[] =
   []
@@ -46,7 +52,24 @@ beforeEach(() => {
   Object.defineProperty(doc, 'visibilityState', { value: 'visible' })
   Object.defineProperty(globalThis, 'document', { value: doc, configurable: true, writable: true })
   Reflect.set(globalThis, 'requestAnimationFrame', (run: () => void) => frames.push(run))
-  Reflect.set(globalThis, 'addEventListener', () => {})
+  heard = new Map()
+  Reflect.set(globalThis, 'addEventListener', (kind: string, hear: (event: object) => void) =>
+    heard.set(kind, [...(heard.get(kind) ?? []), hear]),
+  )
+  stored = new Map()
+  Object.defineProperty(globalThis, 'localStorage', {
+    value: {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem(key: string, value: string) {
+        if (full) throw new Error('QuotaExceededError')
+        stored.set(key, value)
+      },
+      removeItem: (key: string) => stored.delete(key),
+    },
+    configurable: true,
+    writable: true,
+  })
+  full = false
   Reflect.set(globalThis, 'matchMedia', () => ({ matches: true }))
   Reflect.set(
     globalThis,
@@ -165,6 +188,43 @@ describe('an item of an agent’s work', () => {
     expect(thought.querySelector('strong')?.textContent).toBe('so')
   })
 
+  it('that has a picture sent to it shows it, and its name where it cannot be shown', async () => {
+    const record = new DeskRecord('r', [
+      { kind: 'sent', text: 'look', images: ['picture', '/w/a.png', '/w/b.txt', '/w/c.jpg'] },
+    ])
+    const picture = vi.fn((n: number, at: number) => `/api/pic/${n}-${at}`)
+    const { node, rows } = kind(await drawn(record, { ...VIEW, picture }), 'you')
+    expect(picture.mock.calls).toEqual([
+      [0, 1],
+      [0, 3],
+    ])
+    const shown = node.querySelectorAll('a')
+    expect(shown.map((one) => one.getAttribute('href'))).toEqual(['/api/pic/0-1', '/api/pic/0-3'])
+    expect(shown.map((one) => one.getAttribute('rel'))).toEqual(['noreferrer', 'noreferrer'])
+    const images = node.querySelectorAll('img')
+    expect(images.map((one) => [one.getAttribute('src'), one.getAttribute('alt')])).toEqual([
+      ['/api/pic/0-1', '…/a.png'],
+      ['/api/pic/0-3', '…/c.jpg'],
+    ])
+    const names = () => node.querySelectorAll('.file').map((one) => one.textContent)
+    expect(names()).toEqual(['A picture', '…/b.txt'])
+    // Kept while it is off the screen, so it is not asked for again.
+    expect(rows.keeps(node)).toBe(true)
+    // Where it is refused or gone its name stays, and leads nowhere.
+    images[0]?.dispatchEvent(new StillEvent('error'))
+    expect(node.querySelector('.pic .quiet')?.textContent).toBe('…/a.png')
+    expect(node.querySelectorAll('a').map((one) => one.getAttribute('href'))).toEqual([
+      null,
+      '/api/pic/0-3',
+    ])
+    // Another machine's, a helper's and one that has not arrived are names alone.
+    for (const view of [VIEW, { ...VIEW, picture: () => null }]) {
+      const bare = kind(await drawn(record, view), 'you').node
+      expect(bare.querySelectorAll('img')).toHaveLength(0)
+      expect(bare.querySelectorAll('.file')).toHaveLength(4)
+    }
+  })
+
   it('that is a run of steps folds all but the last, and a step opens onto what came of it', async () => {
     const { node, rows, item } = kind(await drawn(deskWork()), 'calls')
     const names = () => node.querySelectorAll('.ac').length
@@ -261,6 +321,7 @@ function pane(
 ) {
   const asked: { method: string; path: string; body: Record<string, unknown> | undefined }[] = []
   let answer: { status: number; body: unknown } = { status: 200, body: { ok: true, said: 'done' } }
+  let first = () => {}
   const work = deskWorkOf((task, thread) =>
     thread !== null ? deskHelper() : (records[task] ?? null),
   )
@@ -274,7 +335,10 @@ function pane(
       asked.push({ method, path, body })
       const own = over(path)
       if (own !== null) return { status: 200, body: own }
-      if (method === 'POST') return answer
+      if (method === 'POST') {
+        first()
+        return answer
+      }
       const url = new URL(path, 'http://here')
       const task = /agent\/(?:cellar\/)?([^/]+\/[^/]+)\/work/.exec(url.pathname)?.[1]
       if (task === undefined) return { status: 200, body: { conversation: null } }
@@ -319,6 +383,10 @@ function pane(
     input,
     answered: (next: typeof answer) => {
       answer = next
+    },
+    /** Done as a press reaches the machine, before it answers. */
+    before: (does: () => void) => {
+      first = does
     },
     async open(name: string | null, change: object = {}) {
       const row = name === null ? null : { ...rowNamed(name), ...change }
@@ -597,6 +665,300 @@ describe('a message to it', () => {
   })
 })
 
+describe('what is typed to it and not sent', () => {
+  const type = (page: ReturnType<typeof pane>, words: string) => {
+    page.input.value = words
+    page.input.dispatchEvent(new StillEvent('input'))
+  }
+  const kept = () => stored.get('tade.next.unsent') ?? ''
+  /** Whether closing the page now would ask first. */
+  const warns = () => {
+    const event = { defaultPrevented: false, preventDefault: () => {} }
+    event.preventDefault = () => {
+      event.defaultPrevented = true
+    }
+    for (const hear of heard.get('beforeunload') ?? []) hear(event)
+    return event.defaultPrevented
+  }
+  const open = async (over: Record<string, DeskRecord | null> = { [WORKING]: deskWork() }) => {
+    heard = new Map()
+    const page = pane(over)
+    await page.open('refill-limiter')
+    return page
+  }
+  const came = (page: ReturnType<typeof pane>) =>
+    page.node.querySelector('.dock .came:not([hidden])')?.textContent ?? ''
+
+  it('is there when the page opens again, for that agent alone', async () => {
+    const first = await open()
+    type(first, 'half a thou')
+    expect(warns()).toBe(false)
+    const page = await open()
+    expect(page.input.value).toBe('half a thou')
+    expect(page.posts()).toEqual([])
+    await page.open('camera-crash')
+    expect(page.input.value).toBe('')
+    // The same name on another machine is another agent.
+    await page.open('refill-limiter', { key: 'cellar\u001fparcel-api/refill-limiter' })
+    expect(page.input.value).toBe('')
+    type(page, 'for the other machine')
+    const last = await open()
+    expect(last.input.value).toBe('half a thou')
+  })
+
+  it('has what was said of a line after it, for that agent, and sends nothing', async () => {
+    const page = await open()
+    type(page, 'half a thou\n')
+    page.it.put(keyOf('', WORKING), 'src/a.ts:12: Why this?')
+    expect(page.input.value).toBe('half a thou\nsrc/a.ts:12: Why this?')
+    // One that is not open has it once it is.
+    page.it.put(keyOf('', 'fieldnotes-ios/camera-crash'), 'src/b.ts:3: And this?')
+    expect(page.input.value).toBe('half a thou\nsrc/a.ts:12: Why this?')
+    await page.open('camera-crash')
+    expect(page.input.value).toBe('src/b.ts:3: And this?')
+    expect(page.posts()).toEqual([])
+    // In a browser that keeps nothing too, while the page is open.
+    full = true
+    page.it.put(keyOf('', 'fieldnotes-ios/camera-crash'), 'src/b.ts:4: This?')
+    expect(page.input.value).toBe('src/b.ts:3: And this?\nsrc/b.ts:4: This?')
+    expect(warns()).toBe(true)
+  })
+
+  it('goes once it is sent or cleared', async () => {
+    const page = await open()
+    await page.send('say this')
+    expect(page.posts()).toHaveLength(1)
+    expect(kept()).toBe('')
+    type(page, 'not this')
+    type(page, '')
+    expect(kept()).toBe('')
+  })
+
+  it('may have been sent where the page closed before an answer, says so, and is never two', async () => {
+    const first = await open()
+    first.answered({ status: 0, body: null })
+    await first.send('once')
+    const key = first.posts()[0]?.body?.key
+    const page = await open()
+    expect(page.input.value).toBe('once')
+    expect(came(page)).toBe(MAYBE_WENT)
+    // Nothing goes by itself, and on a press it is the same message.
+    expect(page.posts()).toEqual([])
+    await page.send('once')
+    expect(page.posts()[0]?.body?.key).toBe(key)
+    expect(kept()).toBe('')
+    await page.open('camera-crash')
+    await page.open('refill-limiter')
+    expect(came(page)).toBe('')
+  })
+
+  it('is written down before it is asked, so a page that is gone by then still knows', async () => {
+    const page = await open()
+    let held = ''
+    page.before(() => {
+      held = kept()
+    })
+    await page.send('in the air')
+    expect(JSON.parse(held).talks[`agent:\u001f${WORKING}`].waiting).toEqual([
+      expect.objectContaining({ words: 'in the air', maybe: true, files: 0 }),
+    ])
+    expect(kept()).toBe('')
+  })
+
+  it('that the machine refused is a draft again; that it cannot tell about is asked about', async () => {
+    const first = await open()
+    first.answered({ status: 409, body: { error: 'stale' } })
+    await first.send('not now')
+    let page = await open()
+    expect([page.input.value, came(page)]).toEqual(['not now', ''])
+    page.answered({ status: 503, body: { error: 'unsure', said: 'x' } })
+    await page.send('not now')
+    page = await open()
+    expect([page.input.value, came(page)]).toEqual(['not now', MAYBE_WENT])
+    // Cleared, what may have gone is cleared with it.
+    type(page, '')
+    expect(kept()).toBe('')
+    expect(came(await open())).toBe('')
+  })
+
+  it('follows another tab that sent it, and one that typed on', async () => {
+    const page = await open()
+    type(page, 'the same box')
+    const tell = (key: string | null) => {
+      for (const hear of heard.get('storage') ?? []) hear({ key })
+    }
+    const other = JSON.parse(kept())
+    other.talks[`agent:\u001f${WORKING}`].draft.words = 'the same box, and more'
+    stored.set('tade.next.unsent', JSON.stringify(other))
+    tell('tade.next.theme')
+    expect(page.input.value).toBe('the same box')
+    tell('tade.next.unsent')
+    expect(page.input.value).toBe('the same box, and more')
+    stored.clear()
+    tell(null)
+    expect(page.input.value).toBe('')
+  })
+
+  describe('in the boxes of its question', () => {
+    const ASKS = 'fieldnotes-ios/camera-crash'
+    const ask = (said: string, ...labels: string[]) => ({
+      ask: said,
+      short: '',
+      many: true,
+      options: labels.map((label) => ({ label, about: null })),
+    })
+    const asking = (call: string) => ({
+      kind: 'question' as const,
+      call,
+      plan: null,
+      asks: [ask('Which?', 'This', 'That'), ask('When?', 'Now')],
+    })
+    const record = (...calls: string[]) => new DeskRecord('r', calls.map(asking))
+    const start = async (its: DeskRecord | null, name = 'camera-crash') => {
+      heard = new Map()
+      const page = pane({ [ASKS]: its, [WORKING]: deskWork() })
+      await page.open(name)
+      const inputs = () =>
+        page.node.querySelectorAll('.opt-other').filter((one) => one.closest('[hidden]') === null)
+      return {
+        page,
+        words: () => inputs().map((one) => one.value),
+        write(at: number, words: string) {
+          const input = inputs()[at] as StillElement
+          input.value = words
+          input.dispatchEvent(new StillEvent('input'))
+        },
+        async answer() {
+          click(found(page.node, 'Answer'))
+          await settled()
+        },
+        came: () => page.node.querySelector('.decide .came:not([hidden])')?.textContent ?? '',
+      }
+    }
+
+    it('is back when another agent was opened, and when the page opens again', async () => {
+      const one = await start(record('q1'))
+      one.write(1, 'tomorrow')
+      expect(warns()).toBe(false)
+      await one.page.open('refill-limiter')
+      await one.page.open('camera-crash')
+      expect(one.words()).toEqual(['', 'tomorrow'])
+      const two = await start(record('q1'))
+      expect(two.words()).toEqual(['', 'tomorrow'])
+      // The message box is its own, and so is the same name on another machine.
+      expect(two.page.input.value).toBe('')
+      const key = 'cellar\u001ffieldnotes-ios/camera-crash'
+      await two.page.open('camera-crash', { key })
+      expect(two.words()).toEqual(['', ''])
+      expect(two.page.posts()).toEqual([])
+      expect(one.page.posts()).toEqual([])
+    })
+
+    it('goes once it is sent or cleared, and is not another question’s', async () => {
+      const one = await start(record('q1'))
+      one.write(0, 'neither')
+      one.write(0, '')
+      expect(kept()).toBe('')
+      one.write(0, 'neither')
+      one.write(1, 'later')
+      await one.answer()
+      expect(one.page.posts()[0]?.body?.said).toBe('Which?\nneither\n\nWhen?\nlater')
+      expect(kept()).toBe('')
+    })
+
+    it('goes once its question is gone, and stays where that cannot be told', async () => {
+      const one = await start(record('q1'))
+      one.write(0, 'neither')
+      type(one.page, 'in the box')
+      // Its record could not be read: nothing is known of the question.
+      await start(null)
+      expect(kept()).toContain('neither')
+      await start(record('q1', 'q2'))
+      expect(kept()).not.toContain('neither')
+      expect(kept()).toContain('in the box')
+      const two = await start(record('q1'))
+      two.write(1, 'later')
+      const answered = record('q1')
+      answered.add({ kind: 'answered', call: 'q1', ok: true, answers: [], text: 'Now' })
+      await start(answered)
+      expect(kept()).not.toContain('later')
+      expect(kept()).toContain('in the box')
+    })
+
+    it('stays where its agent is not at it just now', async () => {
+      const one = await start(record('q1'))
+      one.write(0, 'neither')
+      await one.page.open('refill-limiter')
+      await one.page.open('camera-crash', { group: 'idle' })
+      expect(one.words()).toEqual([])
+      await one.page.open('camera-crash')
+      expect(one.words()).toEqual(['neither', ''])
+    })
+
+    it('may have been sent where no answer came, says so, and is the same message again', async () => {
+      const one = await start(record('q1'))
+      one.page.answered({ status: 0, body: null })
+      one.write(0, 'neither')
+      one.write(1, 'later')
+      await one.answer()
+      const key = one.page.posts()[0]?.body?.key
+      const two = await start(record('q1'))
+      expect(two.words()).toEqual(['neither', 'later'])
+      expect(two.came()).toBe(MAYBE_WENT)
+      expect(two.page.posts()).toEqual([])
+      await two.answer()
+      expect(two.page.posts()[0]?.body?.key).toBe(key)
+      expect(kept()).toBe('')
+    })
+
+    it('that was only pressed is no words, and is not kept', async () => {
+      const one = await start(record('q1'))
+      one.page.answered({ status: 0, body: null })
+      const opts = one.page.node.querySelectorAll('button.opt')
+      click(opts[0])
+      click(opts[2])
+      await one.answer()
+      expect(one.page.posts()).toHaveLength(1)
+      expect(kept()).toBe('')
+    })
+
+    it('in a browser that keeps nothing is there while the page is, and says so', async () => {
+      full = true
+      const one = await start(record('q1'))
+      one.write(0, 'only here')
+      expect(warns()).toBe(true)
+      expect(one.page.node.querySelector('.dock .quiet:not([hidden])')?.textContent).toBe(
+        'This browser is not keeping this. Closing the page loses it.',
+      )
+      await one.page.open('refill-limiter')
+      expect(one.page.node.querySelector('.dock .quiet:not([hidden])')?.textContent ?? '').toBe('')
+      await one.page.open('camera-crash')
+      expect(one.words()).toEqual(['only here', ''])
+      one.write(1, 'now')
+      await one.answer()
+      expect(warns()).toBe(false)
+    })
+  })
+
+  it('in a browser that keeps nothing is there while the page is, and says so', async () => {
+    full = true
+    const page = await open()
+    type(page, 'only here')
+    expect(warns()).toBe(true)
+    expect(page.saidIn('.dock')).toContain('This browser is not keeping this.')
+    await page.open('camera-crash')
+    expect(page.input.value).toBe('')
+    expect(
+      page.node.querySelectorAll('.dock .quiet').filter((one) => !one.hidden && one.textContent),
+    ).toEqual([])
+    await page.open('refill-limiter')
+    expect(page.input.value).toBe('only here')
+    await page.send('only here')
+    expect(page.input.value).toBe('')
+    expect(warns()).toBe(false)
+  })
+})
+
 describe('its menu', () => {
   const item = (id: string, label: string, act: object, over: object = {}) => ({
     id,
@@ -654,6 +1016,29 @@ describe('its menu', () => {
     expect(dialog.textContent).toContain('it is running. n')
     expect(dialog.textContent).toContain('only at the machine')
     expect(dialog.querySelector('a')?.getAttribute('href')).toContain('/draw/?agent=')
+  })
+
+  it('closes an agent with what was typed to it, and with nobody else’s', async () => {
+    const { page, pick } = await menu()
+    const type = (words: string) => {
+      page.input.value = words
+      page.input.dispatchEvent(new StillEvent('input'))
+    }
+    type('to one that is closed')
+    const under = boxName(keyOf('', WORKING), 'line', 'a.ts:1: ')
+    unsentOf(under, () => DEVICE.device).setDraft('of a line of its work', 0)
+    await page.open('camera-crash')
+    type('to one that stays')
+    await page.open('refill-limiter')
+    page.it.menu()
+    await settled()
+    await pick('Remove agent')
+    expect(stored.get('tade.next.unsent')).toContain('to one that is closed')
+    await pick('Remove agent? Press again')
+    expect(page.posts().at(-1)?.path).toBe('/api/act/remove')
+    expect(stored.get('tade.next.unsent')).not.toContain('to one that is closed')
+    expect(stored.get('tade.next.unsent')).not.toContain('of a line of its work')
+    expect(stored.get('tade.next.unsent')).toContain('to one that stays')
   })
 
   it('goes to what it changed, from the menu and from the head', async () => {

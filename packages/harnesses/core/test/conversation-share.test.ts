@@ -294,7 +294,7 @@ describe('each machine’s half of one conversation', () => {
     expect(await vps.shared.settle(true)).toMatchObject([{ from: 'mac', merged: null }])
     expect(new Set(idsOf(vps.record))).toEqual(new Set(idsOf(mac.record)))
     for (const record of [mac.record, vps.record]) {
-      expect(readFileSync(record, 'utf8').match(/\[Tade\] While/g)).toHaveLength(1)
+      expect(readFileSync(record, 'utf8').match(/\[Tade\] Between/g)).toHaveLength(1)
     }
     // And again: nothing left to take on either side.
     await mac.shared.exchange(via(vps))

@@ -757,6 +757,22 @@ declare module '*/assets/next/plain.js' {
   export function plainWhy(why: string): string
 }
 
+declare module '*/assets/next/proof.js' {
+  type PlainPress = import('../src/plain.ts').PlainPress
+  type Answer = { status: number; body: any }
+  export const NO_PASSKEY: string
+  export function worksHere(you: unknown): boolean
+  export function proofNeed(press: Pick<PlainPress, 'proof'>, you: unknown): 'yes' | 'no' | 'off'
+  export function prover(of: {
+    ask(method: string, path: string, body: unknown): Promise<Answer>
+    credentials?: () => { get(options: any): Promise<unknown> }
+    now?: () => number
+  }): {
+    ready(is: string, verb: string, body: Record<string, unknown>): Promise<Answer | null>
+    use(is: string): Promise<{ body?: Record<string, unknown>; said?: string; again?: boolean }>
+  }
+}
+
 declare module '*/assets/next/plain-own.js' {
   export function accountsAsked(at: string): Record<string, string>
   // The same parts the machine sends for the others, with a door in each press.
@@ -773,6 +789,13 @@ declare module '*/assets/next/plain-own.js' {
     state: string,
     words: { ON: string; OFF: string; PUSH_SAID: Readonly<Record<string, string>> },
   ): { on: boolean; can: boolean; said: string }
+}
+
+declare module '*/assets/next/tree-line.js' {
+  export function lineSaid(
+    of: { path: string; line: number; removed?: boolean; sha?: string },
+    words: string,
+  ): string
 }
 
 declare module '*/assets/next/trees.js' {
@@ -855,6 +878,12 @@ declare module '*/assets/next/trees.js' {
   export function opensFirst(files: readonly Body[], most?: number): Set<string>
 }
 
+declare module '*/assets/next/tree-say.js' {
+  export const COMMENT_MOST: number
+  export function cameOf(answer: { status: number; body: unknown }): 'posted' | 'no' | 'unknown'
+  export function unsentWhy(words: string): string
+}
+
 declare module '*/assets/next/tree-reviews.js' {
   export function mergeBand(
     ctx: unknown,
@@ -875,6 +904,16 @@ declare module '*/assets/next/review-rows.js' {
     due(now: number): void
     rows(rows: readonly Row[]): Row[]
   }
+}
+
+declare module '*/assets/next/list.js' {
+  type Still = import('../scripts/still-dom.ts').StillElement
+  export function listOf(ctx: unknown): { node: Still; update(view: unknown): void }
+}
+
+declare module '*/assets/next/asked-rows.js' {
+  import type { Row } from '*/assets/next/folds.js'
+  export function askedRows(store: unknown, rows: readonly Row[]): Row[]
 }
 
 declare module '*/assets/next/folds.js' {
@@ -1135,6 +1174,7 @@ declare module '*/assets/next/screens.js' {
 
 declare module '*/assets/next/pane.js' {
   export const STEER_MOST: number
+  export const MAYBE_WENT: string
   export function steerSaid(words: string): { goes: boolean; said: string }
   export function paneOf(ctx: unknown): {
     node: any
@@ -1143,6 +1183,7 @@ declare module '*/assets/next/pane.js' {
     allow(): void
     deny(): void
     type(): void
+    put(key: string, words: string): void
     search(): void
     menu(): void
   }
@@ -1234,7 +1275,7 @@ declare module '*/assets/next/agent-items.js' {
       threads?: readonly any[]
       waiting?: readonly any[]
     },
-  ): { items: any[]; todo: any[]; asked: any }
+  ): { items: any[]; todo: any[]; asked: any; ends: string | undefined }
   export function todoSaid(todo: readonly any[]): string
   export function textSaid(text: any): string
   export function helperSaid(item: any): string
@@ -1433,6 +1474,18 @@ declare module '*/assets/next/unsent.js' {
     add(one: Kept): boolean
     mark(one: Kept): boolean
     drop(key: string): boolean
+    forget(but?: string): boolean
+  }
+  export function boxName(key: string | undefined, ...under: string[]): string
+  export function boxesOf(
+    ctx: { session(): { device: string } | null },
+    changed: () => void,
+  ): {
+    of(name: string): ReturnType<typeof unsentOf>
+    words(name: string): string
+    isLoose(name: string): boolean
+    keep(name: string, words: string): void
+    forget(name: string, but?: string): void
   }
 }
 
@@ -1675,11 +1728,16 @@ declare module '*/assets/next/asking.js' {
   export function pressable(open: unknown): boolean
   export function isOne(open: unknown): boolean
   export function answerOf(open: unknown, picks: readonly Pick[]): string
-  export function isAnswered(open: unknown, picks: readonly Pick[]): boolean
+  export function unanswered(open: unknown, picks: readonly Pick[]): unknown[]
   export function pickedIn(pick: Pick, n: number, many: boolean): Pick
-  export function askFormOf(on: { send(words: string): Promise<{ ok: boolean; said?: string }> }): {
+  export function askFormOf(on: {
+    send(words: string, name: string): Promise<{ ok: boolean; said?: string }>
+    words(name: string): string
+    keep(name: string, words: string): void
+  }): {
     node: any
     line: any
-    update(open: unknown, view: unknown, may: boolean, of: string): void
+    again(): void
+    update(open: unknown, view: unknown, may: boolean, name: string | null): boolean
   }
 }

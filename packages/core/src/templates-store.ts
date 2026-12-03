@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { parse as parseYaml, stringify as stringifyYaml } from 'yaml'
 import { isPersonaName, type Persona, parsePersona } from './personas.ts'
 import { joined } from './queue.ts'
@@ -505,20 +505,30 @@ export type PublishResult =
   | { kind: 'unchanged'; version: number; hash: string; path: string }
   | { kind: 'refused'; problems: string[] }
 
+/** What publishing a draft would write now, or why it would write nothing. */
+export type PublishPreview =
+  | {
+      kind: 'ready'
+      version: number
+      hash: string
+      path: string
+      snapshot: string
+      warnings: string[]
+    }
+  | Exclude<PublishResult, { kind: 'published' }>
+
 /**
- * Publish a draft: validate it, fold its personas in, and write the snapshot —
- * or refuse, with every reason.
+ * What publishing would do, and the very bytes it would write: the draft with
+ * its personas folded in. It writes nothing.
  *
- * Only ever called from the CLI, by a person at this machine. The validation
- * here is the template's own shape; whether it stands up against the real tree
- * is `dry-run`'s answer, and the recipe says to read one before publishing,
- * because that is a human rule and belongs where humans read.
+ * `publishTemplate` is this and then the write, so whoever was shown it was
+ * shown what is published.
  */
-export async function publishTemplate(req: {
+export async function previewPublish(req: {
   home: string
   name: string
   personas: ReadonlyMap<string, Persona>
-}): Promise<PublishResult> {
+}): Promise<PublishPreview> {
   const { home, name } = req
   const refused = templateNameProblem(name)
   if (refused) return { kind: 'refused', problems: [refused] }
@@ -567,9 +577,36 @@ export async function publishTemplate(req: {
       ],
     }
   }
-  await mkdir(join(dirs.published, name), { recursive: true })
+  return { kind: 'ready', version, hash, path, snapshot, warnings: checked.warnings }
+}
+
+/**
+ * Publish a draft: validate it, fold its personas in, and write the snapshot —
+ * or refuse, with every reason.
+ *
+ * Only ever called for a person: the CLI, the window's page, and the Desk after
+ * the whole of it was shown there, which names those bytes in `expect` so a
+ * draft written again since is refused. The validation here is the template's
+ * own shape; whether it stands up against the real tree is `dry-run`'s answer,
+ * and the recipe says to read one before publishing, because that is a human
+ * rule and belongs where humans read.
+ */
+export async function publishTemplate(req: {
+  home: string
+  name: string
+  personas: ReadonlyMap<string, Persona>
+  /** The hash of what somebody was shown. Anything else is not published. */
+  expect?: string
+}): Promise<PublishResult> {
+  const found = await previewPublish(req)
+  if (found.kind !== 'ready') return found
+  const { version, hash, path, snapshot, warnings } = found
+  if (req.expect !== undefined && req.expect !== hash) {
+    return { kind: 'refused', problems: [`${req.name} has changed since it was shown`] }
+  }
+  await mkdir(dirname(path), { recursive: true })
   await writeFile(path, snapshot, 'utf8')
-  return { kind: 'published', version, hash, path, warnings: checked.warnings }
+  return { kind: 'published', version, hash, path, warnings }
 }
 
 /**

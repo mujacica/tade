@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { z } from 'zod'
 
 // What a project's work has come to, for a page: what changed, its commits, its
@@ -257,7 +258,21 @@ export interface ReviewThread {
   line: number | null
   resolved: boolean
   outdated: boolean
+  /** What a reply inside it must still find true (`sayRev`). Opaque. */
+  rev: string
   comments: { by: string; bot: boolean; at: string; body: string }[]
+}
+
+/** Who a comment from here goes out as, and where it goes. */
+export interface ReviewSaying {
+  /** The account on the forge, or the empty string where none may write there. */
+  as: string
+  /** The repository and its host: `acme/api on github.com`. */
+  where: string
+  /** What a comment on all of it must still find true. Opaque. */
+  rev: string
+  /** Why nothing can be written from here, or the empty string. */
+  why: string
 }
 
 export interface ReviewPage {
@@ -274,6 +289,7 @@ export interface ReviewPage {
   unmerged: string
   /** What a merge must still find true: its head, and how it stands. Opaque. */
   rev: string
+  saying: ReviewSaying
   why: Why
 }
 
@@ -358,6 +374,7 @@ export const NOTHING: { [K in TreeKind]: (why: Why) => TreeAnswers[K] } = {
     from: 0,
     unmerged: '',
     rev: 'm',
+    saying: { as: '', where: '', rev: '', why: '' },
     why,
   }),
   patch: noTreePiece,
@@ -380,6 +397,28 @@ export function checksRev(facts: {
 /** What a merge assumes: the commit that was read, and how the review stood. */
 export function reviewRev(facts: { head: string; state: string; decision: string }): string {
   return `m${facts.head.slice(0, 40)}.${facts.state[0] ?? ''}${facts.decision[0] ?? ''}`
+}
+
+/**
+ * What a comment assumes: where it goes, who it goes out as, and how the review
+ * and that conversation stood. Posting one moves it, so the same press again
+ * finds something else there.
+ */
+export function sayRev(facts: {
+  host: string
+  repo: string
+  number: number
+  state: string
+  title: string
+  updated: string
+  as: string
+  thread: { id: string; resolved: boolean; comments: readonly string[] } | null
+}): string {
+  const { host, repo, number, state, title, updated, as, thread } = facts
+  const all = [host, repo, number, state, title, updated, as]
+  const said = thread === null ? [] : [thread.id, thread.resolved, ...thread.comments]
+  const digest = createHash('sha256').update(JSON.stringify([all, said]))
+  return `c${digest.digest('hex').slice(0, 40)}`
 }
 
 const Project = z

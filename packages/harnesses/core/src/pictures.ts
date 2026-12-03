@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { isAbsolute, join, relative, sep } from 'node:path'
 import { forgetOldPictures } from '@tade/core'
+import { runFolderName } from './forget.ts'
 import type { WorkerImage } from './port.ts'
 
 /**
@@ -34,6 +35,27 @@ export function promptWithImages(
     return path
   })
   return `${message}\n\n${paths.map((path) => `[picture: ${path}]`).join('\n')}`
+}
+
+/**
+ * A path out of an agent's record as the one `promptWithImages` would have
+ * written for that run: `<harness>/<run's folder>/attachments/<its own name>`
+ * under `runDir`, said as those four parts, or null for any other path. Only
+ * the words of the path are read: what is there is for whoever opens it.
+ */
+export function keptPicture(runDir: string, run: string, path: string): string[] | null {
+  if (!isAbsolute(path) || !isAbsolute(runDir)) return null
+  const parts = relative(runDir, path).split(sep)
+  const [harness = '', folder, attachments, name = ''] = parts
+  const is =
+    // Written as it is meant: nothing walked out and back in.
+    join(runDir, ...parts) === path &&
+    parts.length === 4 &&
+    /^[a-z][a-z0-9-]{0,40}$/.test(harness) &&
+    folder === runFolderName(run) &&
+    attachments === 'attachments' &&
+    /^[0-9a-f-]{36}\.[a-z0-9]{1,8}$/.test(name)
+  return is ? parts : null
 }
 
 /**

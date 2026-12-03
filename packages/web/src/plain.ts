@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { cleanText } from './screen.ts'
 
@@ -74,6 +75,10 @@ export interface PlainPress {
   sure: string
   /** Why it cannot be pressed now, or the empty string. */
   off: string
+  /** Whether this press uses the passkey itself (`Verb.proof`): never, on the public name, always. */
+  proof: '' | 'public' | 'always'
+  /** Another place this opens instead of pressing anything. */
+  to: { page: PlainName; at: string } | null
 }
 
 export interface PlainRow {
@@ -97,6 +102,8 @@ export interface PlainPart {
   key: string
   title: string
   said: string
+  /** Words drawn whole and never folded, above the rows: what a press here would do. */
+  blocks: { name: string; words: string; code: boolean }[]
   rows: PlainRow[]
   presses: PlainPress[]
 }
@@ -171,7 +178,7 @@ export function rowOf(key: string, name: string, over: Partial<PlainRow> = {}): 
 }
 
 export function partOf(key: string, title: string, over: Partial<PlainPart> = {}): PlainPart {
-  return { key, title, said: '', rows: [], presses: [], ...over }
+  return { key, title, said: '', blocks: [], rows: [], presses: [], ...over }
 }
 
 export function pressOf(
@@ -180,7 +187,19 @@ export function pressOf(
   was: string,
   over: Partial<PlainPress> = {},
 ): PlainPress {
-  return { verb, words, about: '', was, typed: {}, asks: [], sure: '', off: '', ...over }
+  return {
+    verb,
+    words,
+    about: '',
+    was,
+    typed: {},
+    asks: [],
+    sure: '',
+    off: '',
+    proof: '',
+    to: null,
+    ...over,
+  }
 }
 
 export function askOf(name: string, label: string, over: Partial<PlainAsk> = {}): PlainAsk {
@@ -198,6 +217,20 @@ export function plainPaged(parts: readonly PlainPart[], from: number, most = PLA
     at += part.rows.length
   }
   return { parts: out, next: at > from + most ? String(from + most) : null }
+}
+
+/** What a device is shown before it turns something on or publishes it. */
+export type Block = PlainPart['blocks'][number]
+
+/** The whole of something in a word that moves when any of it does, or null where not all of it shows. */
+export function wholeOf(
+  blocks: readonly Pick<Block, 'name' | 'words'>[],
+  known: readonly string[],
+): string | null {
+  const all = blocks.flatMap((one) => [one.name, one.words])
+  const size = all.reduce((most, one) => most + one.length, 0)
+  if (size > PLAIN_WORDS || all.some((one) => cleanText(one, known).text !== one)) return null
+  return `w${createHash('sha256').update(JSON.stringify(all)).digest('hex').slice(0, 40)}`
 }
 
 /** The page as it leaves: every word cleaned, and nothing of it cut. */
@@ -241,6 +274,11 @@ export function plainOut(page: PlainPage, known: readonly string[]): PlainPage {
       ...part,
       title: clean(part.title),
       said: clean(part.said),
+      blocks: part.blocks.map((one) => ({
+        ...one,
+        name: clean(one.name),
+        words: clean(one.words),
+      })),
       presses: part.presses.map(press),
       rows: part.rows.map((row) => ({
         ...row,

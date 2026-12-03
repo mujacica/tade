@@ -306,7 +306,8 @@ summary::-webkit-details-marker {
   border: 2px solid var(--faint);
   border-radius: 50%;
 }
-.mk-queue {
+.mk-queue,
+.mk-asked {
   border: 1.5px dashed var(--faint);
   border-radius: 50%;
 }

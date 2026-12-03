@@ -515,13 +515,14 @@ describe('extensions and tool servers', () => {
     written: [{ name: 'mine', why: 'Because', path: '~/x.ts', on: true }],
   } as never
 
-  it('are turned off and never on, and a broken one is said to be', () => {
+  it('are turned off at once, and on from a page that shows all of one', () => {
     const page = extensionsPage(shown, WANTED)
     expect(rowsOf(page).map((row) => row.name)).toEqual(['sentry', 'weather', 'bad'])
     const [on, off, broken] = rowsOf(page)
     expect(on?.presses).toMatchObject([{ words: 'Turn it off', typed: { on: false }, off: '' }])
+    // No press here turns one on: it is a way to where all of it is shown.
     expect(off?.presses).toMatchObject([
-      { typed: { on: false }, off: 'It is turned on at the machine.' },
+      { was: '', typed: {}, to: { page: 'extensions', at: 'on/extension/weather' } },
     ])
     expect(broken).toMatchObject({ tone: 'bad', presses: [] })
     const server = rowsOf(extensionsPage(shown, { ...WANTED, at: 'servers' }))[0]
@@ -531,7 +532,10 @@ describe('extensions and tool servers', () => {
       words: 'npx linear --all-of-it',
       tone: '',
     })
-    expect(server).toMatchObject({ said: 'Not turned on yet', presses: [{ typed: { on: false } }] })
+    expect(server).toMatchObject({
+      said: 'Not turned on yet',
+      presses: [{ to: { page: 'extensions', at: 'on/server/linear' } }],
+    })
     const written = rowsOf(extensionsPage(shown, { ...WANTED, at: 'written' }))
     expect(written).toMatchObject([{ name: 'mine', said: 'On' }])
   })

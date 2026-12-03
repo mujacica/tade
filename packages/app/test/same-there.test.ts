@@ -234,7 +234,7 @@ describe('a project on another machine, drawn as one here', () => {
           vitals: null,
           offers: null,
           machines: { here: 'this Mac', remotes: [machineOf(held, 0)] },
-          side: { machine: 'ipax', project: 'checkout', there, said: null },
+          side: { machine: 'ipax', project: 'checkout', there, said: null, rev: null },
         },
       }
     } finally {

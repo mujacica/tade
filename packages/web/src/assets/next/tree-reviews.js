@@ -212,6 +212,38 @@ function reviewPart(ctx) {
   const changed = filesPart(ctx, () => {})
   files.list.replaceWith(changed.node)
   into(talk.node, more)
+  const comment = button('Comment', { does: () => void say(null) })
+  const mute = el('p', { class: 'quiet lead', attrs: { role: 'status' } })
+  into(talk.head, into(el('span', { class: 'r' }), comment))
+  talk.head.after(mute)
+  /** Where a comment is written, read once there is one to write (`tree-say.js`). */
+  let saying = null
+  let unread = ''
+  async function say(thread) {
+    const { tree } = view
+    const review = reader.held()?.review
+    if (!review) return
+    unread = ''
+    try {
+      const { sayOf } = await import('./tree-say.js')
+      if (saying === null) {
+        saying = sayOf(ctx, () => reader.again())
+        into(node, saying.node)
+      }
+      saying.open(tree, review, thread)
+    } catch (err) {
+      const why = err instanceof Error ? err.message : String(err)
+      unread = `You cannot write here: part of this page did not load. ${why}`
+      ctx.paint()
+    }
+  }
+  /** Why nothing is written from here, or the empty string. */
+  function muteWhy(host, page) {
+    if (host === null) return 'its project is not open there now'
+    const may = standingOn(host, 'comment', ctx.session())
+    if (may.kind !== 'yes') return may.why || 'this machine does not take it'
+    return page.saying?.as ? '' : page.saying?.why || 'this machine does not take it'
+  }
   into(held, verdicts.node, checks.node, talk.node, files.node)
   into(node, back, title, meta, out, none, retry, band.node, held)
   let view = null
@@ -223,8 +255,21 @@ function reviewPart(ctx) {
     return into(item, markOf('idle'), words)
   }
 
+  function threadNode() {
+    const reply = button('Reply', { does: () => void say(item.tadeThread) })
+    const item = into(
+      el('li', { class: 'thread' }),
+      el('p', { class: 'thread-at' }),
+      el('ol'),
+      reply,
+    )
+    return item
+  }
+
   function threadIn(item, thread) {
-    const [where, list] = item.children
+    const [where, list, reply] = item.children
+    item.tadeThread = thread
+    reply.hidden = comment.hidden
     const at = thread.line === null ? thread.path : `${thread.path}, line ${thread.line}`
     const said = [
       thread.path === '' ? 'About all of it' : at,
@@ -254,6 +299,7 @@ function reviewPart(ctx) {
     close() {
       reader.close()
       own.close()
+      saying?.close()
     },
     update(next) {
       view = next
@@ -335,15 +381,13 @@ function reviewPart(ctx) {
           )
         },
       )
+      const silent = muteWhy(next.host, page)
+      comment.hidden = silent !== ''
+      textIn(mute, silent === '' ? unread : `You cannot comment here: ${silent}`)
+      mute.hidden = mute.textContent === ''
       textIn(talk.count, page.all === 0 ? '' : `${page.open} of ${page.all} not resolved`)
       talk.say(page.all === 0 ? 'Nobody has written on it.' : '')
-      keyed(
-        talk.list,
-        page.threads,
-        (one) => one.id,
-        () => into(el('li', { class: 'thread' }), el('p', { class: 'thread-at' }), el('ol')),
-        threadIn,
-      )
+      keyed(talk.list, page.threads, (one) => one.id, threadNode, threadIn)
       const rest = page.all - page.threads.length
       more.hidden = rest <= 0
       more.disabled = reader.reading()

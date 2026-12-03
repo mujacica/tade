@@ -34,12 +34,13 @@ function diffLine(row) {
     el('span', { class: 'dl-s', text: sign }),
     el('code', { text: row.words }),
   )
+  if (n !== null) node.tadeLine = { line: n, removed: row.kind === 'del', words: row.words }
   return node
 }
 
-/** Pieces of one diff, drawn under each other with their line numbers carried on. */
-function diffOf() {
-  const node = el('div', { class: 'diff' })
+/** Pieces of one diff, or of one file, under each other with their line numbers carried on. */
+function diffOf(rowsOf = diffRows, klass = 'diff') {
+  const node = el('div', { class: klass })
   let drawn = []
   let at = freshDiff()
   return {
@@ -52,11 +53,20 @@ function diffOf() {
         at = freshDiff()
       }
       for (const piece of pieces.slice(drawn.length)) {
-        node.append(...diffRows(piece.words, at).map(diffLine))
+        node.append(...rowsOf(piece.words, at).map(diffLine))
         drawn.push(piece)
+        node.tadeDrawn = {}
       }
     },
   }
+}
+
+/** A file's own lines. Its first piece is its start, and each ends where a line does. */
+function fileRows(words, at) {
+  const rows = words.split('\n')
+  if (rows.at(-1) === '') rows.pop()
+  at.now ??= 1
+  return rows.map((row) => ({ kind: 'same', old: null, now: at.now++, words: row }))
 }
 
 /** Why there is nothing, what is being read, and the presses for the rest of it. */
@@ -91,9 +101,10 @@ export function pieceFoot(reader, words) {
 }
 
 /**
- * A list of changed files. `update({ tree, kind, asked, files, next, key })`:
+ * A list of changed files. `update({ tree, kind, asked, files, next, key, see })`:
  * `kind` and `asked` are what each one's diff is asked for with, and `key` says
- * which change it is, so another's starts again.
+ * which change it is, so another's starts again. `see(node, path)` is told of
+ * each diff that was drawn.
  */
 export function filesPart(ctx, more) {
   const node = el('div', { class: 'cfiles' })
@@ -152,6 +163,7 @@ export function filesPart(ctx, more) {
     const held = one.reader.held()
     one.changed.hidden = one.stamp === stampOf(one.file)
     one.diff.update(held.pieces)
+    view.see?.(one.diff.node, one.file.path)
     one.foot.update()
   }
 
@@ -201,14 +213,15 @@ const stampOf = (file) => `${file.what} ${file.added} ${file.removed} ${file.was
 
 /**
  * One long text, a piece at a time: a log, read back from its end, or a file,
- * read on from its start.
+ * read on from its start, whose lines are numbered (`file`).
  */
-export function textPart(ctx, changed, words) {
+export function textPart(ctx, changed, words, file = false) {
   const node = el('div', { class: 'text' })
   const reader = pieceReader(ctx, () => changed())
   const why = el('p', { class: 'quiet text-why', attrs: { role: 'status' } })
   const earlier = button('Show what came before', { does: () => reader.earlier() })
-  const body = el('pre', { class: 'text-body' })
+  const numbered = file ? diffOf(fileRows, 'text-body diff') : null
+  const body = numbered?.node ?? el('pre', { class: 'text-body' })
   const foot = pieceFoot(reader, words)
   into(node, why, earlier, body, foot.node)
   return {
@@ -218,13 +231,15 @@ export function textPart(ctx, changed, words) {
     body,
     update() {
       const held = reader.held()
-      keyed(
-        body,
-        held.pieces,
-        (one) => one.key,
-        () => el('span'),
-        (span, one) => textIn(span, one.words),
-      )
+      if (numbered !== null) numbered.update(held.pieces)
+      else
+        keyed(
+          body,
+          held.pieces,
+          (one) => one.key,
+          () => el('span'),
+          (span, one) => textIn(span, one.words),
+        )
       body.hidden = held.pieces.length === 0
       const said = held.moved
         ? 'It changed while you read it, so it is read again from here.'

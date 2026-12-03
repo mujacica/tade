@@ -136,6 +136,7 @@ const PANE: Rule<AgentPane> = {
     effort: 'kept',
     servers: 'kept',
     conflicts: 'kept',
+    starting: 'kept',
   },
 }
 
@@ -213,6 +214,7 @@ const FRAME: Rule<Frame & FarExtras> = {
         machine: 'kept',
         project: 'kept',
         said: 'kept',
+        rev: 'kept',
         there: {
           fields: {
             project: 'kept',

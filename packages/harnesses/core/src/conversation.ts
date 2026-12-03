@@ -88,8 +88,12 @@ export interface ConversationFormat {
    * keeps none.
    */
   besideOf?(record: string): string
-  /** A copy of an entry under another id and parent: every other byte as it was. */
-  copied(text: string, to: { id: string; parent: string }): string
+  /**
+   * A copy of an entry under another id and parent. `merge` is the marker it
+   * follows, for a harness with an id of its own that a copy may not share.
+   * Every other byte as it was.
+   */
+  copied(text: string, to: { id: string; parent: string; merge: string }): string
   /** The entry Tade writes before the copies, in the shape of `like` (the trunk's last entry). */
   marker(m: { id: string; parent: string; text: string; at: string; like: string }): string
   /**
@@ -291,7 +295,9 @@ export function mergeOwn(
     made.add(id)
     return id
   }
-  const marker = fresh(`merge:${leafOf.id}:${otherOwn[0]?.id ?? ''}:${otherOwn.at(-1)?.id ?? ''}`)
+  // Seeds change with what is written under them: a machine on an older Tade
+  // that made the same merge would otherwise hold other words under this id.
+  const marker = fresh(`merge2:${leafOf.id}:${otherOwn[0]?.id ?? ''}:${otherOwn.at(-1)?.id ?? ''}`)
   const said = markerWords({
     trunk: trunk.name,
     other: other.name,
@@ -305,8 +311,8 @@ export function mergeOwn(
   ]
   let parent = marker
   for (const entry of kept.flat()) {
-    const id = fresh(`copy:${marker}:${entry.id}`)
-    added.push(format.copied(entry.text, { id, parent }))
+    const id = fresh(`copy2:${marker}:${entry.id}`)
+    added.push(format.copied(entry.text, { id, parent, merge: marker }))
     parent = id
   }
   return {
@@ -337,7 +343,8 @@ export function markerWords(m: {
   const span = `${clock(m.from)}–${clock(m.to)} UTC`
   const all = m.copied + m.left
   const turns = `${all} turn${all === 1 ? '' : 's'}`
-  const head = `[Tade] While ${m.trunk} and ${m.other} could not reach each other, ${span}, this conversation went on on both. What follows is what happened on ${m.other} (${turns}), copied word for word after what happened on ${m.trunk}.`
+  // Never why: a fork alone does not say whether a link was down (`OneConversation`).
+  const head = `[Tade] Between ${span}, this conversation went on on both ${m.trunk} and ${m.other} before each had all the other said. What follows is what happened on ${m.other} (${turns}), copied word for word after what happened on ${m.trunk}.`
   if (m.left === 0) return head
   return `${head} Only the first ${m.copied} fit here; the last ${m.left} stay in this conversation's record on both machines, uncopied, and the person can be asked about them.`
 }

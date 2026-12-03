@@ -314,7 +314,7 @@ export class Lanes {
  * named like a key is a value an agent that runs `env` prints — and that is
  * the single most likely way a key ends up on a screen.
  */
-const NAMED_LIKE_A_KEY =
+export const NAMED_LIKE_A_KEY =
   /(?:secret|token|passw(?:or)?d|pwd|api_?key|access_?key|private_?key|credential|auth|dsn|cookie|session)/i
 
 /** One declared key: what the config holds, and the variables read before it. */

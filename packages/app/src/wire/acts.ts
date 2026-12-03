@@ -10,10 +10,12 @@ import {
 } from '@tade/core'
 import { type Answer, LinkError, RELINK_MS, type Remote, type RemoteLink } from '@tade/remotes-core'
 import { type ActBody, type ActState, readOutboxAnswer } from '@tade/web'
+import { nameTaken, notKnown, notStarted, startIn } from '../starting.ts'
 import { type ActReceipts, boundOf, stable } from './act-receipts.ts'
 import { actingFor } from './acting.ts'
 import { clockOf, saidLately, type Wiring, why } from './context.ts'
 import { seenName } from './machines-seen.ts'
+import type { Asking } from './starting-there.ts'
 
 // One orchestrator on every machine, acting on any of them: an act aimed at
 // another machine runs **through that machine's own gate**, never this one's.
@@ -187,6 +189,9 @@ export interface ActAnswer {
 /** An act nobody can say the end of: it may have been done there. */
 class Unresolved extends Error {}
 
+/** An act nothing can have come of: never sent, never taken, or answered no. */
+class NotDone extends Error {}
+
 export type ActsReach = (name: string) => { link: RemoteLink; remote: Remote; live: boolean } | null
 
 export interface MachineActsDeps {
@@ -240,6 +245,8 @@ export class MachineActs {
   /** This machine's own gate, once its orchestrator's tools are up: until then an act is refused, said. */
   private runner: ActRunner | null = null
   private reach: ActsReach | null = null
+  /** Work asked to start on a machine linked to, drawn as starting meanwhile (`starting.ts`). */
+  private starting: ((machine: string, task: string, word: string) => Asking) | null = null
 
   constructor(wire: Wiring, deps: MachineActsDeps) {
     this.wire = wire
@@ -259,6 +266,11 @@ export class MachineActs {
   /** How the window reaches its remotes. Never set under `tade serve`, which dials nobody. */
   withReach(reach: ActsReach): void {
     this.reach = reach
+  }
+
+  /** How this window draws work another machine was asked to start. Never set under `tade serve`. */
+  withStarting(starting: (machine: string, task: string, word: string) => Asking): void {
+    this.starting = starting
   }
 
   // ── Sending ───────────────────────────────────────────────────────────────
@@ -289,15 +301,19 @@ export class MachineActs {
         `Nothing they have said names ${machine}, so I will not: ${REMOTE_ACT_REACH.because}.`,
       )
     }
-    return this.send(machine, {
-      // A key of its own, never the call's: a call's id may be one another
-      // conversation used, and a key used twice is answered with the first.
-      key: randomBytes(12).toString('base64url'),
-      method: req.method,
-      params: req.params,
-      quoted: quotedFor(said, req.params),
-      from: machineLabel(),
-    })
+    return this.send(
+      machine,
+      {
+        // A key of its own, never the call's: a call's id may be one another
+        // conversation used, and a key used twice is answered with the first.
+        key: randomBytes(12).toString('base64url'),
+        method: req.method,
+        params: req.params,
+        quoted: quotedFor(said, req.params),
+        from: machineLabel(),
+      },
+      { pressed: false },
+    )
   }
 
   /**
@@ -313,13 +329,17 @@ export class MachineActs {
     method: string
     params: Record<string, unknown>
   }): Promise<string> {
-    const answer = await this.send(req.machine.trim(), {
-      key: req.key,
-      method: req.method,
-      params: req.params,
-      quoted: [],
-      from: machineLabel(),
-    })
+    const answer = await this.send(
+      req.machine.trim(),
+      {
+        key: req.key,
+        method: req.method,
+        params: req.params,
+        quoted: [],
+        from: machineLabel(),
+      },
+      { pressed: true },
+    )
     return typeof answer === 'string' ? answer : JSON.stringify(answer)
   }
 
@@ -328,7 +348,7 @@ export class MachineActs {
    * refusal there thrown here. The same thing asked for again after an answer
    * that never came is that act, by its key.
    */
-  private async send(machine: string, fresh: Act): Promise<unknown> {
+  private async send(machine: string, fresh: Act, how: { pressed: boolean }): Promise<unknown> {
     const what = `${machine}\0${fresh.method}\0${stable(fresh.params)}`
     const now = this.wire.now()
     for (const [key, one] of this.unresolved)
@@ -340,16 +360,24 @@ export class MachineActs {
         `that is ${Math.ceil(size / 1000)} KB, and one act to ${machine} carries ${ACT_MOST / 1000} KB, so nothing was sent: say it shorter`,
       )
     }
-    this.refuseDown(machine)
+    const start = this.reach?.(machine) ? startIn(act.method, act.params, how.pressed) : null
+    const asking = start === null ? undefined : this.starting?.(machine, start.task, start.word)
     let answer: ActAnswer
     try {
+      this.refuseDown(machine)
       answer = await this.carried(machine, act)
     } catch (err) {
+      asking?.no(err instanceof NotDone ? notStarted(err.message) : notKnown(machine))
       if (err instanceof Unresolved) this.unresolved.set(what, { key: act.key, at: now })
       throw err
     }
     this.unresolved.delete(what)
-    if (!answer.ok) throw new Error(`${machine}: ${answer.text}`)
+    if (!answer.ok) {
+      if (answer.state === 'unsure') asking?.no(notKnown(machine))
+      else asking?.no(nameTaken(answer.text) ? undefined : notStarted(printable(answer.text)))
+      throw new Error(`${machine}: ${answer.text}`)
+    }
+    asking?.yes()
     return answer.text
   }
 
@@ -358,7 +386,7 @@ export class MachineActs {
     const held = this.reach?.(machine)
     if (held) return this.asked(machine, act)
     if (this.linksHere(machine)) return this.queued(seenName(machine), act)
-    throw new Error(`${machine} is not a machine this one links to, or one that links here`)
+    throw new NotDone(`${machine} is not a machine this one links to, or one that links here`)
   }
 
   /**
@@ -390,7 +418,7 @@ export class MachineActs {
         last = printable(err.message)
         // Nothing can have arrived and it is not on its way back: said now, not waited on.
         if (!err.sent && !sent && this.reach?.(machine)?.live !== true) {
-          throw new Error(`${last}, so nothing was done there: ask again once it is back`)
+          throw new NotDone(`${last}, so nothing was done there: ask again once it is back`)
         }
         continue
       }
@@ -405,7 +433,7 @@ export class MachineActs {
         continue
       }
       if (came.status === 404) {
-        throw new Error(
+        throw new NotDone(
           `${machine} runs a Tade that cannot be acted on from here: upgrade Tade there`,
         )
       }
@@ -414,7 +442,7 @@ export class MachineActs {
         last = `it answered ${came.status}${words}`
         continue
       }
-      throw new Error(`${machine} would not take it (${came.status})${words}`)
+      throw new NotDone(`${machine} would not take it (${came.status})${words}`)
     }
     if (going) {
       throw new Unresolved(
@@ -428,7 +456,7 @@ export class MachineActs {
   private unknown(machine: string, sent: boolean, last: string, seconds: number): Error {
     const why = last === '' ? '' : ` (${last})`
     if (!sent) {
-      return new Error(
+      return new NotDone(
         `${machine} could not be reached within ${seconds}s${why}, so nothing was done there: ask again once it is back`,
       )
     }
@@ -451,7 +479,7 @@ export class MachineActs {
     if (!seen || seen.state === 'up') return
     const at = seen.since ?? seen.at
     if (seen.state === 'lost' && this.wire.now() - at < RELINK_MS) return
-    throw new Error(
+    throw new NotDone(
       `${machine} is ${seen.state} since ${clockOf(at)}, so nothing was done there: ask again once it is back`,
     )
   }

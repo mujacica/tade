@@ -1,15 +1,10 @@
-// What was typed to Tade on the Desk and is not sent: a draft, and the messages
-// still waiting to go, kept in this browser so closing the page loses none.
+// What was typed on the Desk and is not sent, kept in this browser past the page: a
+// draft and the messages waiting to go, by conversation. Each agent's is one, and each
+// question of its and each line of its work is one under that. **They are somebody's
+// own words**: the least there can be, and when it goes, is in `add-away-surface`.
 //
-// **The one thing a page keeps that is somebody's own words**, decided by the
-// person (2 Dec): anyone who can open this browser could read them. So it is
-// the least there can be. Words, and never a picture or a file: only how many
-// there were. One message goes the moment it is sent or cleared. All of it goes
-// when the device is signed out, and what another pairing kept is never read.
-//
-// Every change reads what is there now and writes only its own part, so two
-// tabs never drop each other's. Deleting all of it is `../unsent.js`, which
-// today's page does too.
+// Every change reads what is there and writes its own part, so two tabs never drop
+// each other's. Deleting all of it is `../unsent.js`.
 
 import { isOver, removeUnsent, UNSENT_KEY } from '../unsent.js'
 
@@ -33,14 +28,14 @@ function messageIn(one) {
   return { key, words, at, files, maybe, state, said }
 }
 
-/** What is kept, by conversation, for this pairing. Null where it is another's, or no such thing. */
+/** What this pairing keeps, by conversation. Null where it is another's, or no such thing. */
 export function keptIn(text, device) {
   let read = null
   try {
     read = JSON.parse(text)
   } catch (err) {
     if (!(err instanceof SyntaxError)) throw err
-    // Not something this page wrote, or half of it: kept by nobody.
+    // Not something this page wrote, or half of it.
     return null
   }
   if (read?.v !== 1 || read.device !== device || typeof read.talks !== 'object') return null
@@ -72,7 +67,7 @@ function readNow(device) {
   if (text === null) return new Map()
   const talks = keptIn(text, device)
   if (talks !== null) return talks
-  // Another pairing's words, or nothing this reads: never shown, and not left there.
+  // Another pairing's, or nothing this reads: never shown, and not left there.
   removeUnsent()
   return new Map()
 }
@@ -95,7 +90,7 @@ function write(device, talks) {
   }
 }
 
-/** What one conversation keeps. `device()` is this pairing, or null before it is known. */
+/** What one keeps. `device()` is this pairing, or null before it is known. */
 export function unsentOf(name, device) {
   const look = () => {
     const mine = device()
@@ -136,5 +131,47 @@ export function unsentOf(name, device) {
       return wrote
     },
     drop: without,
+    /** This and what is under it, but `but`: what it was about is gone. */
+    forget(but) {
+      const now = look()
+      if (now === null) return false
+      for (const key of now.talks.keys()) if (isOf(key, name, but)) now.talks.delete(key)
+      return write(device(), now.talks)
+    },
+  }
+}
+
+export const boxName = (key, ...under) => [`agent:${key}`, ...under].join('\u001f')
+const isOf = (key, name, but) => key !== but && (key === name || key.startsWith(`${name}\u001f`))
+
+/**
+ * Boxes whose words are kept, by name. What this browser would not keep is there
+ * while the page is open, which asks before it closes. `changed()` is another tab's
+ * doing: its box is the same one.
+ */
+export function boxesOf(ctx, changed) {
+  const loose = new Map()
+  const of = (name) => unsentOf(name, () => ctx.session()?.device ?? null)
+  globalThis.addEventListener('beforeunload', (event) => {
+    if ([...loose.values()].some((words) => words.trim() !== '')) event.preventDefault()
+  })
+  globalThis.addEventListener('storage', (event) => {
+    if ((event.key === null || event.key === UNSENT_KEY) && !isOver()) changed()
+  })
+  return {
+    of,
+    words: (name) => loose.get(name) ?? of(name).draft().words,
+    isLoose: (name) => [...loose.keys()].some((key) => isOf(key, name)),
+    keep(name, words) {
+      const there = of(name)
+      if (there.setDraft(words, 0) || words === '') loose.delete(name)
+      else loose.set(name, words)
+      // Cleared, one that may have gone is cleared with it.
+      if (words === '') for (const one of there.waiting()) there.drop(one.key)
+    },
+    forget(name, but) {
+      for (const key of loose.keys()) if (isOf(key, name, but)) loose.delete(key)
+      of(name).forget(but)
+    },
   }
 }

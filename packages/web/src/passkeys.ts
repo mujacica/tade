@@ -51,6 +51,8 @@ export interface Challenge {
   /** The `Origin` it was set for, exactly. The answer must be made there. */
   origin: string
   rpId: string
+  /** The one act it was set for (`provedFor`), where it was set for one. */
+  act?: string
 }
 
 /**
@@ -66,14 +68,22 @@ export class Challenges {
   private readonly held = new Map<string, Challenge>()
 
   /** A new challenge for this device, replacing any it had. */
-  set(device: string, ceremony: Ceremony, origin: string, rpId: string, now: number): Challenge {
+  set(
+    device: string,
+    ceremony: Ceremony,
+    origin: string,
+    rpId: string,
+    now: number,
+    act?: string,
+  ): Challenge {
     for (const [id, one] of this.held) if (now >= one.until) this.held.delete(id)
-    const challenge = {
+    const challenge: Challenge = {
       ceremony,
       challenge: randomBytes(32).toString('base64url'),
       until: now + CHALLENGE_MS,
       origin,
       rpId,
+      ...(act === undefined ? {} : { act }),
     }
     this.held.set(device, challenge)
     return challenge

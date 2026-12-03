@@ -33,6 +33,7 @@ interface Press {
   was: string
   typed: Record<string, string>
   off: string
+  to?: object | null
   asks: { name: string; kind: string; value: string; options: { value: string }[] }[]
   post?: { path?: string; body?: Record<string, unknown>; does?: string }
 }
@@ -65,7 +66,8 @@ describe('the plain screens', () => {
     let n = 0
     for (const page of PLAIN_PAGES) {
       const made = PLAIN[page]({ at: '', find: '', from: 0 })
-      for (const press of pressesOf(made).filter((one) => one.off === '')) {
+      // One that opens another place presses nothing.
+      for (const press of pressesOf(made).filter((one) => one.off === '' && !one.to)) {
         const body = bodyOf(press, filledBy(press), KEY, 4)
         expect(verbFor(press.verb)?.read(body).ok, JSON.stringify(body)).toBe(true)
         n += 1

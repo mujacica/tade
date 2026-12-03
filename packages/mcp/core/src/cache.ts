@@ -1,6 +1,7 @@
+import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { OfferedTool, ServerAbout } from './port.ts'
+import type { OfferedTool, ServerAbout, ServerDeclaration } from './port.ts'
 
 // What a server offered, last time anybody asked.
 //
@@ -26,6 +27,23 @@ export interface CachedServer {
   tools: readonly OfferedTool[]
   /** When it was asked, as an ISO time. The page says it, so it is never invented. */
   asked: string
+  /**
+   * Which server it was, as `declarationMark` says: a list kept from before its
+   * command or address changed is another program's. Absent in one an older
+   * Tade wrote.
+   */
+  of?: string
+}
+
+/** What a server is started or reached with, in a word that moves when any of it does. */
+export function declarationMark(server: ServerDeclaration): string {
+  const { transport, command, args, url, env, header, auth, authName, variables, scope } = server
+  const sorted = (one: Readonly<Record<string, string>>) =>
+    Object.entries(one).sort(([a], [b]) => (a < b ? -1 : 1))
+  const is = [transport, command, args, url, sorted(env), sorted(header)]
+  return createHash('sha256')
+    .update(JSON.stringify([...is, auth, authName, variables, scope]))
+    .digest('hex')
 }
 
 /** Where one server's cache lives. */
@@ -69,6 +87,7 @@ export function parseCache(text: string): CachedServer | null {
     },
     tools,
     asked,
+    ...(typeof one.of === 'string' ? { of: one.of } : {}),
   }
 }
 

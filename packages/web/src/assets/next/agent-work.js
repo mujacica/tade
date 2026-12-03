@@ -1,7 +1,6 @@
-// An agent's work, whole: its words, its steps, its helpers, what it asked and
-// what it set itself to do, drawn as it happens. It stays at the newest line
-// unless the person reads further up (`vlist.js`), and everything before is
-// read as they get near it (`agent-feed.js`).
+// An agent's work, whole, drawn as it happens. It stays at the newest line unless
+// the person reads further up (`vlist.js`), and everything before is read as they
+// get near it (`agent-feed.js`).
 
 import { el, into, keyed, textIn } from '../dom.js'
 import { icon } from '../icons.js'
@@ -49,7 +48,7 @@ export function agentWork(ctx, on) {
   let view = null
   let showing = false
   let feed = null
-  /** Counts up with each agent opened, so nothing of one is drawn for another. */
+  /** Counts up, so nothing of one agent is drawn for another. */
   let opened = 0
   /** Feeds of helpers' own work, and the ones open on the page. */
   let helpers = new Map()
@@ -61,6 +60,7 @@ export function agentWork(ctx, on) {
   let drawnTo = -1
   let due = false
   let made = { items: [], todo: [], asked: null }
+  let ends
   /** What was sent from here, by agent. */
   const sent = new Map()
 
@@ -89,6 +89,7 @@ export function agentWork(ctx, on) {
     now: view.now,
     whole: feed.whole,
     rest: (text) => void feed.rest(text),
+    picture: (n, at) => pictureAt(n, at),
     helper: (id) => helperOf(id),
     opens(id, is) {
       if (!id || open.has(id) === is) return
@@ -97,6 +98,13 @@ export function agentWork(ctx, on) {
       helperOf(id).look(is && looked())
     },
   })
+
+  /** Where a picture it was sent is asked for, by where it was said. Another machine's are not. */
+  function pictureAt(n, at) {
+    const record = feed.held.record()
+    if (row.machine !== '' || !record || untold()) return null
+    return `${workPath(row.id)}/picture/${n}-${at}?record=${encodeURIComponent(record)}`
+  }
 
   function feedFor(thread) {
     const mine = opened
@@ -121,8 +129,6 @@ export function agentWork(ctx, on) {
     return one
   }
 
-  // ── whether somebody is looking ───────────────────────────────────────────
-
   const looked = () => showing && row !== null && document.visibilityState === 'visible'
 
   function lookNow() {
@@ -132,8 +138,6 @@ export function agentWork(ctx, on) {
   }
 
   document.addEventListener('visibilitychange', lookNow)
-
-  // ── where a harness gives no events ───────────────────────────────────────
 
   /** Whether what is drawn is the conversation as it is told, rather than its events. */
   const untold = () =>
@@ -160,8 +164,6 @@ export function agentWork(ctx, on) {
     }
   }
   setInterval(() => void look(), LOOK_MS)
-
-  // ── reading back, reading on, and going to a place ────────────────────────
 
   /** Read what is before or after, where the reader is near the end of what is here. */
   function near() {
@@ -212,8 +214,6 @@ export function agentWork(ctx, on) {
   /** What is drawn of an event that has no line of its own: the line before it. */
   const nearest = (n) => made.items.filter((one) => Number.isFinite(one.n) && one.n <= n).at(-1)
 
-  // ── the paint ─────────────────────────────────────────────────────────────
-
   /** Draw on the next frame, once, however much came in together. */
   function soon() {
     if (due) return
@@ -255,6 +255,7 @@ export function agentWork(ctx, on) {
       threads: feed.meta().threads,
       waiting: held.more() ? [] : waiting(events),
     })
+    ends = feed.read() && feed.why() === null && !held.more() && !told ? made.ends : undefined
     const base = `${opened}.${feed.era()}${told ? 'p' : ''}`
     for (const item of made.items) item.key = `${base}${item.key}`
     // What it waits on is whole in its own place, under the list.
@@ -333,6 +334,7 @@ export function agentWork(ctx, on) {
         failed = false
         reading = false
         drawnTo = -1
+        ends = undefined
         find.reset()
         items.update([])
         items.toFoot()
@@ -345,6 +347,8 @@ export function agentWork(ctx, on) {
     /** The question it waits on, whole, or null. */
     asked: () => (feed?.held.more() ? null : made.asked),
     askedView: () => drawing(),
+    /** The question its record ends in, '' for none, nothing where that cannot be told. */
+    ends: () => ends,
     /** What is not told of it, each a sentence. */
     cannot: () => (feed === null ? [] : cannotSaid(feed.meta().can)),
     /** How many secrets were taken out of what is here. */

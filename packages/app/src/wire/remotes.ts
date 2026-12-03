@@ -17,7 +17,7 @@ import {
   writtenAt,
 } from '@tade/core'
 import type { Held, MakeRemoteLink, Remote, RemoteLink } from '@tade/remotes-core'
-import type { Snapshot } from '@tade/web'
+import type { Snapshot, StartSaid } from '@tade/web'
 import type { TakenWrite } from '@tade/workbench/carry'
 import { heldIn } from '@tade/workbench/config-changes'
 import type { HeldChange, NoteChange } from '@tade/workbench/memory'
@@ -101,6 +101,7 @@ import { closeThere, remoteProjectItems } from './remote-project.ts'
 import { type RemoteReads, remoteReads } from './remote-reads.ts'
 import { RemoteTalks, type RemoteTalkTools } from './remote-talk.ts'
 import type { Settings } from './settings.ts'
+import { type Asking, StartingThere } from './starting-there.ts'
 import type { WatchTwinsHere } from './watch-where.ts'
 import { MACHINE } from './web-panel.ts'
 
@@ -214,6 +215,8 @@ export interface RemotesDeps {
    * written of it.
    */
   seen?: (held: Held) => void
+  /** What was asked of another machine to start moved: the pages open here are told. */
+  startsMoved?: () => void
   /**
    * This machine's own figures (`host-figures.ts`), said to every remote with
    * this machine's word that it is up. Absent, none are said.
@@ -263,6 +266,15 @@ export class Remotes implements Subject {
     about: number
     machines: Machines
   } | null = null
+  /** What was asked to start on them and not yet said to have (`starting-there.ts`). */
+  private readonly starts = new StartingThere({
+    now: () => this.deps.now(),
+    draw: () => {
+      if (this.stopped) return
+      this.deps.draw()
+      this.deps.startsMoved?.()
+    },
+  })
   /** How far this clock is ahead of each remote's, as of the projection it was told with. */
   private readonly skews = new Map<string, { projection: object; skew: number }>()
   /** An agent there, looked at, typed into and acted on (`remote-agent.ts`), where the window has one. */
@@ -638,6 +650,25 @@ export class Remotes implements Subject {
 
   /** What every remote holds, folded, in the order the config names them. */
   machines(): Machines {
+    return this.starts.over(this.heard())
+  }
+
+  /** What is said of the starts asked of one machine, by task id: what a page here is told of it. */
+  startingOn(machine: string): Record<string, StartSaid> | undefined {
+    return this.starts.on(machine, this.heard())
+  }
+
+  /**
+   * Work asked to start on a machine, drawn there as starting from now until
+   * its row there says how it stands; how the asking went is told on what
+   * comes back.
+   */
+  startAsked(machine: string, task: string, word: string): Asking {
+    return this.starts.begin(machine, task, word, this.heard())
+  }
+
+  /** The machines, as each last said it stands. */
+  private heard(): Machines {
     const names = Object.keys(this.fromFile ?? this.deps.remotes())
     const helds = names.map(
       (name) => this.links.get(this.holder.get(name) ?? '')?.held(name) ?? null,
@@ -961,6 +992,8 @@ export class Remotes implements Subject {
    */
   async stop(): Promise<void> {
     this.talks?.closing()
+    this.feeds?.stop()
+    this.projection?.stop()
     if (!this.stopped) await Promise.all([...this.links.values()].map((link) => link.goodbye()))
     this.stopped = true
     await Promise.all([...this.links.values()].map((link) => link.shutdown()))
@@ -1052,6 +1085,7 @@ export class Remotes implements Subject {
     if (held !== null) this.agents?.moved(name, held)
     if (held !== null) this.notes?.moved(name, held)
     if (held !== null) this.mirrors?.moved(name, held)
+    if (held !== null) this.feeds?.linkMoved(name, held)
     this.deps.draw()
     if (held !== null) {
       const word = wordOf(held)
@@ -1155,6 +1189,8 @@ export function remotesFor(
     copyQuietly?: (text: string) => Promise<boolean>
     /** The record of which machines are up (`machines-seen.ts`), which a link's moves are written to. */
     seen?: (held: Held) => void
+    /** What was asked of another machine to start moved: the pages open here are told. */
+    startsMoved?: () => void
     /** This machine's own figures, said to every remote with its word that it is up. */
     figures?: () => unknown
     /** The hub that owns this machine's conversation, none of which is written down here. */
@@ -1261,6 +1297,7 @@ export function remotesFor(
     lastInputAt: () => wire.state.lastKeyAt,
     now: () => wire.now(),
     ...(subjects.seen && { seen: subjects.seen }),
+    ...(subjects.startsMoved && { startsMoved: subjects.startsMoved }),
     ...(subjects.figures && { figures: subjects.figures }),
     ...(subjects.ownedBy && { ownedBy: subjects.ownedBy }),
     log: async (told) => {
@@ -1273,6 +1310,7 @@ export function remotesFor(
       const copy = subjects.copy
       return new RemoteAgents(wire, {
         ...reachingOf(remotes),
+        starting: (machine, task, word) => remotes.startAsked(machine, task, word),
         ...(acts && { pressed: (req) => acts().pressed(req) }),
         // A file, a change or the branches there, read and opened in this window's own panels.
         ...(subjects.files && { files: subjects.files }),

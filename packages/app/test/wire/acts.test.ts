@@ -674,6 +674,89 @@ describe('an act asked again', () => {
     expect(vps.ran).toHaveLength(0)
   })
 
+  describe('that starts work', () => {
+    /** What was drawn of each start: its word as it was asked, then how it ended. */
+    function drawn(mac: Side) {
+      const said: unknown[] = []
+      mac.acts.withStarting((machine, task, word) => {
+        said.push(`${machine} ${task} ${word}`)
+        return { yes: () => said.push('yes'), no: (came) => said.push(came) }
+      })
+      return said
+    }
+    const start = (mac: Side) =>
+      mac.acts.pressed({
+        machine: 'vps',
+        key: 'key-of-the-press',
+        method: 'task/create',
+        params: { project: 'app', slug: 'one', intent: 'one' },
+      })
+    const ASKED = 'vps app/one starting'
+
+    it('says yes where it was done there', async () => {
+      const mac = machine('mac', [], { vps: REMOTE })
+      const vps = machine('vps', [])
+      over(mac, vps, () => 'through')
+      const said = drawn(mac)
+      await start(mac)
+      expect(said).toEqual([ASKED, 'yes'])
+    })
+
+    it('says it was not started, and why, where that machine refuses', async () => {
+      const mac = machine('mac', [], { vps: REMOTE })
+      const vps = machine('vps', [])
+      vps.acts.useRunner(async () => {
+        throw new Error('the disk is full')
+      })
+      over(mac, vps, () => 'through')
+      const said = drawn(mac)
+      await expect(start(mac)).rejects.toThrow('vps: the disk is full')
+      expect(said).toEqual([ASKED, { how: 'no', said: 'Not started. the disk is full' }])
+    })
+
+    it('says nothing of a name already used, which is asked for again as the next one', async () => {
+      const mac = machine('mac', [], { vps: REMOTE })
+      const vps = machine('vps', [])
+      vps.acts.useRunner(async () => {
+        throw new Error('task already exists: app/one')
+      })
+      over(mac, vps, () => 'through')
+      const said = drawn(mac)
+      await expect(start(mac)).rejects.toThrow('already exists')
+      expect(said).toEqual([ASKED, undefined])
+    })
+
+    it('says it was not started where the machine was down before anything was sent', async () => {
+      const mac = machine('mac', [], { vps: REMOTE })
+      const vps = machine('vps', [])
+      over(mac, vps, () => 'down')
+      const reach = { live: false, remote: { name: 'vps' } as never, link: {} as never }
+      mac.acts.withReach((name) => (name === 'vps' ? reach : null))
+      const at = Date.parse('2026-11-23T14:02:00')
+      mac.seen.push({ machine: 'vps', way: 'to', state: 'closed', at, since: null })
+      const said = drawn(mac)
+      await expect(start(mac)).rejects.toThrow('nothing was done there')
+      expect(said).toMatchObject([ASKED, { how: 'no' }])
+      expect(JSON.stringify(said)).toContain('vps is closed since 14:02')
+    })
+
+    it('says it is not known where the answer never came', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+      try {
+        const mac = machine('mac', [], { vps: REMOTE })
+        const vps = machine('vps', [])
+        over(mac, vps, () => 'answer lost')
+        const said = drawn(mac)
+        const pressed = start(mac).catch((err: Error) => err.message)
+        await vi.advanceTimersByTimeAsync(ACT_WAITS_MS + 5_000)
+        expect(await pressed).toContain('it may have been done there')
+        expect(said).toMatchObject([ASKED, { how: 'unknown' }])
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+  })
+
   it('asks again of a machine in trouble, and never of one that says no', async () => {
     const mac = machine('mac', lines, { vps: REMOTE })
     const vps = machine('vps', [])

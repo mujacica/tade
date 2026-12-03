@@ -198,6 +198,20 @@ describe('the branch a project’s folder is on', () => {
     expect(on(one)).toBe(was)
   })
 
+  it('of an agent is only ever renamed, and only one that has a folder of its own', async () => {
+    const one = await ready()
+    const was = on(one)
+    const rename = pressIn(await read(one, 'branches'), 'Rename this branch')
+    const of = (task: string, change = 'rename') =>
+      send(one, { ...rename, typed: { change, task } }, { branch: 'other' })
+    expect((await of(one.task, 'switch')).status).toBe(400)
+    expect((await of(one.task, 'new')).status).toBe(400)
+    expect((await of('elsewhere/refunds')).status).toBe(400)
+    // It works in the project's own folder.
+    expect((await of(one.task)).status).not.toBe(200)
+    expect(on(one)).toBe(was)
+  })
+
   it('says git’s own reason where it would not pull', async () => {
     const one = await ready()
     const got = await send(one, pressIn(await read(one, 'branches'), 'Pull'))

@@ -3,6 +3,7 @@ import {
   noFound,
   noPiece,
   PROTOCOL_VERSION,
+  type SentPictureWanted,
   shortLine,
   WORK_FOUND,
   type WorkBatch,
@@ -54,9 +55,12 @@ type FollowJob = OnWork & {
   waitMs: number
 }
 
+/** Where one picture of one message is, as the record says it: for the window alone, which asks more of it. */
+type PictureJob = { kind: 'picture'; source: WorkSource; wanted: SentPictureWanted }
+
 /** One thing asked of the thread. */
-export type WorkJob = PageJob | PieceJob | FindJob | FollowJob
-/** JSON for a page or a piece; a batch for what came after a number. */
+export type WorkJob = PageJob | PieceJob | FindJob | FollowJob | PictureJob
+/** JSON for a page, a piece or a picture's path; a batch for what came after a number. */
 export type WorkAnswer = string | WorkBatch
 
 /** What the thread reads with. */
@@ -80,6 +84,7 @@ export async function runWorkJob(
   const adapter = reading.adapter(job.source)
   if (job.kind === 'page') return pageOf(job, adapter, reading)
   if (job.kind === 'piece') return JSON.stringify(await pieceOf(job, adapter, reading))
+  if (job.kind === 'picture') return JSON.stringify(await pictureOf(job, adapter))
   if (job.kind === 'find') return JSON.stringify(await foundIn(job, adapter, reading, stopped))
   return followed(job, adapter, reading, stopped)
 }
@@ -155,6 +160,18 @@ async function pieceOf(
   }
   const whole = reading.text.whole
   return whole === null ? noPiece('gone') : workPiece(whole, from)
+}
+
+/** The path the record names one picture of one message by, or null where it has no such one. */
+async function pictureOf({ source, wanted }: PictureJob, adapter: WorkAdapter) {
+  const page = await adapter.work(source.task, source.cwd, {
+    thread: null,
+    record: wanted.record,
+    after: wanted.n - 1,
+    limit: 1,
+  })
+  const one = page.reset ? undefined : page.events.find((event) => event.n === wanted.n)
+  return one?.kind === 'sent' ? (one.images[wanted.at] ?? null) : null
 }
 
 /** How many events a search reads at once, and how long one ask may look. */

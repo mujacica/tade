@@ -124,6 +124,43 @@ describe('the Mac telling ipax, over the link', () => {
     expect(held.copies()[0]?.projection?.fresh.rev).toBe(5)
   })
 
+  it('tells what moved too soon after a telling with no beat of its own, and no oftener than it may', async () => {
+    const held = new ProjectionsHeld({ home: home(), now: () => 0, say: () => {} })
+    const link = linkTo(held)
+    const at: number[] = []
+    let rev = 4
+    const shared = new ProjectionShared({
+      own: () => snap(rev, ['a', `b${rev}`]),
+      now: () => performance.now() + 10_000,
+      say: () => {},
+    })
+    const reach = () => {
+      const one = link.reach()
+      const request = (name: string, path: string, body: unknown) => {
+        at.push(performance.now())
+        return one.link.request(name, path, body as never)
+      }
+      return { link: { request } as unknown as RemoteLink, live: one.live }
+    }
+    shared.beat(['ipax'], reach)
+    await until('the first telling', () => tasksOf(held).length === 2)
+    // It moves all the while, and the beat comes far too often for any of it to be told at once.
+    while (at.length < 4) {
+      rev += 1
+      shared.beat(['ipax'], reach)
+      await new Promise((resolve) => setTimeout(resolve, 5))
+    }
+    for (let n = 1; n < at.length; n++) {
+      expect((at[n] ?? 0) - (at[n - 1] ?? 0)).toBeGreaterThan(TELL_EVERY_MS - 50)
+    }
+    // The last move is told by the ask made again: nothing beats from here.
+    rev += 1
+    const last = `b${rev}`
+    shared.beat(['ipax'], reach)
+    await until('the last move, with no beat', () => tasksOf(held).includes(last))
+    shared.stop()
+  })
+
   it('tells it whole again after a gap: a receiver that holds nothing', async () => {
     const held = new ProjectionsHeld({ home: home(), now: () => 0, say: () => {} })
     let own = snap(4, ['a'])

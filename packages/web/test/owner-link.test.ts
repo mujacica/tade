@@ -62,6 +62,8 @@ const BODIES: Readonly<Record<string, Record<string, unknown>>> = {
   chat: { change: 'open', chat: '' },
   open: { path: '~/code', name: '', create: false },
   template: { name: 'fix', change: 'add', step: -1, field: '', value: '' },
+  enable: { kind: 'server', name: 'linear' },
+  publish: { name: 'fix' },
   agent: { words: 'fix it' },
   pick: { task: TASK },
   timer: { clock: 'nightly', change: 'run', name: '' },
@@ -69,6 +71,7 @@ const BODIES: Readonly<Record<string, Record<string, unknown>>> = {
   branch: { change: 'switch', branch: 'main' },
   overrule: { task: TASK, scope: 'next push', hours: 0, reason: 'flaky' },
   merge: { review: 412, confirm: true },
+  comment: { review: 412, thread: '', as: 'mona', words: 'the words typed' },
 }
 
 function bodyOf(verb: string, n: number): Record<string, unknown> {
@@ -182,11 +185,17 @@ describe('a machine the person paired as owner', () => {
     expect(asked).toEqual(asks.map((verb) => verb.name))
   })
 
-  it('is refused what is a person’s own to decide: the checks, a red one and a merge', async () => {
+  it('is refused what is a person’s own to decide: the checks, a red one, a merge and a comment', async () => {
     const { one, asked, port } = await listening()
     const owner = await mintOwner(one.home, { port, label: 'mac', from: '' }, Date.now())
     const persons = VERBS.filter((verb) => verb.person === true).map((verb) => verb.name)
-    expect(persons).toEqual(['check', 'overrule', 'merge', ...MACHINE_VERBS.map((one) => one.name)])
+    expect(persons).toEqual([
+      'check',
+      'overrule',
+      'merge',
+      'comment',
+      ...MACHINE_VERBS.map((one) => one.name),
+    ])
     for (const [n, verb] of persons.entries()) {
       const answer = await actAs(one, owner, verb, n)
       expect(answer.status, `${verb}: ${answer.text}`).toBe(403)

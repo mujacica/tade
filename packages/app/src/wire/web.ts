@@ -48,6 +48,7 @@ import {
   type WebEarlier,
   type WebFinding,
   type WebReading,
+  type WebSentPicture,
   type WebServer,
   type WebVoice,
   type WebWorkFinding,
@@ -99,6 +100,7 @@ import { Presences } from './web-presence.ts'
 import { PublicHealth } from './web-public.ts'
 import { pushFor, type WebPush } from './web-push.ts'
 import { orchestratorRestartFrom, restartingFrom } from './web-restart.ts'
+import { sentPictures } from './web-sent-pictures.ts'
 import { letGoOfRevoked, revokeEvery, revokeOne, type Sessions } from './web-sessions.ts'
 import { Shells } from './web-shells.ts'
 import { sideFrom } from './web-side.ts'
@@ -142,7 +144,10 @@ const PUBLIC_AGAIN_MS = 15_000
 // `test/away.test.ts` asserts that as a count of calls rather than as a sentence.
 
 /** How often this machine's own projection is built while its listener is off and nothing beats it. */
-const OWN_EVERY_MS = 1_000
+const OWN_EVERY_MS = 500
+
+/** How often another machine's copy moves on for the pages open here, at most, between beats. */
+const COPIES_EVERY_MS = 150
 
 /**
  * What this machine's own projection is built for when it is told another
@@ -173,6 +178,8 @@ export class Away implements Subject {
   /** What was last sent of the newest lines between beats, and when the next are due. */
   private readonly parts = new Parts()
   private partsDue: ReturnType<typeof setTimeout> | null = null
+  /** The other machines' copies moving on before the next beat (`copiesMoved`). */
+  private copiesDue: ReturnType<typeof setTimeout> | null = null
   /** The device waiting to be let in, and how to answer it. */
   private asking: {
     ask: PairingAsk
@@ -550,6 +557,8 @@ export class Away implements Subject {
     this.asking = null
     if (this.partsDue !== null) clearTimeout(this.partsDue)
     this.partsDue = null
+    if (this.copiesDue !== null) clearTimeout(this.copiesDue)
+    this.copiesDue = null
     this.parts.clear()
     if (server === null) return
     await server.close()
@@ -668,6 +677,21 @@ export class Away implements Subject {
       this.streams.part(this.parts.of(rows), this.wire.now())
     }, PARTS_EVERY_MS)
     this.partsDue.unref()
+  }
+
+  /**
+   * Another machine's copy moved: every page sent the copies is sent this one
+   * in a moment rather than on the beat, at most every `COPIES_EVERY_MS`
+   * however fast they move. Where no page is open, nothing is compared.
+   */
+  copiesMoved(): void {
+    if (this.copiesDue !== null || this.server === null) return
+    if (this.streams.projected().length === 0) return
+    this.copiesDue = setTimeout(() => {
+      this.copiesDue = null
+      if (this.server !== null) this.beatCopies(this.wire.now())
+    }, COPIES_EVERY_MS)
+    this.copiesDue.unref()
   }
 
   /**
@@ -1264,13 +1288,22 @@ export class Away implements Subject {
   }
 
   /** Agents' own words and work, where their records can be read. */
-  private workHalf(): { work?: WebWorkFinding } {
+  private workHalf(): { work?: WebWorkFinding; sentPicture?: WebSentPicture } {
     const door = this.wire.opts.work
     if (door === undefined) return {}
+    const source = (task: string) => this.wire.opts.client.agentWork(task)
     return {
+      sentPicture: sentPictures({
+        door,
+        source,
+        trouble: (task, err) =>
+          this.wire.note(
+            new Error(`the away view could not read a picture sent to ${task}: ${err.message}`),
+          ),
+      }),
       work: workFor({
         door,
-        source: (task) => this.wire.opts.client.agentWork(task),
+        source,
         known: () => this.lanes.keys(() => knownHere(this.wire, this.config())),
         places: (task) => this.placesOf(task),
         trouble: (task, err) =>

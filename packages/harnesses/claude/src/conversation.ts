@@ -7,6 +7,7 @@ import {
   derivedHex,
   ifMissing,
 } from '@tade/harnesses-core'
+import { linesBack } from './form.ts'
 import { folderFor } from './sessions.ts'
 import { sessionIdFor, transcriptFor } from './transcript.ts'
 
@@ -26,7 +27,7 @@ import { sessionIdFor, transcriptFor } from './transcript.ts'
 // of a month's orchestrator record does — so replacing one field keeps every
 // other key where it was and every other byte as it was. The fields touched:
 // `cwd` (blanked to compare, set to this machine's on the way in), and on a
-// copy `uuid` and `parentUuid`. The session id needs nothing: it is made from
+// copy `uuid`, `parentUuid` and the message's id. The session id needs nothing: it is made from
 // the task's name (`sessionIdFor`), so it is the same on every machine.
 //
 // **A large tool result is kept beside the record**, in the folder named for
@@ -97,6 +98,12 @@ const KEPT = new Set([
 ])
 
 type Entry = Record<string, unknown>
+
+/** What a pointer Tade wrote says was last asked: how it is told from Claude Code's own. */
+const TAKEN = 'what happened on another machine'
+
+/** How much of a record's end is read for that pointer, at most. */
+const POINTED_WITHIN = 8 * 1024 * 1024
 
 /** What a path into a record's side folder is written as in a canonical line. */
 const BESIDE = '<tade:beside>'
@@ -217,7 +224,15 @@ export const CLAUDE_CONVERSATION: ConversationFormat = {
   },
 
   copied(text, to) {
-    return JSON.stringify({ ...(JSON.parse(text) as Entry), parentUuid: to.parent, uuid: to.id })
+    const read = JSON.parse(text) as Entry
+    const entry: Entry = { ...read, parentUuid: to.parent, uuid: to.id }
+    const message = entry.message as { id?: unknown } | null | undefined
+    if (entry.type !== 'assistant' || typeof message?.id !== 'string') return JSON.stringify(entry)
+    // Lines of one message keep one id between them, and it is not the
+    // original's: Claude Code takes two lines of one message id for one
+    // message, and came back along the original's branch instead of the copy's.
+    const id = `msg_tade_${derivedHex(`message:${to.merge}:${message.id}`).slice(0, 24)}`
+    return JSON.stringify({ ...entry, message: { ...message, id } })
   },
 
   marker({ id, parent, text, at, like }) {
@@ -277,7 +292,8 @@ export async function recordFor(task: string, cwd: string, configDir: string): P
 /**
  * Canonical lines appended to a task's record here, each with this machine's
  * working directory, then a `last-prompt` naming `leaf`, so `--resume` comes
- * back to the end of what was appended. Only ever appends.
+ * back to the end of what was appended — or, where that end leaves out what was
+ * said here, naming where this record was (`ownSide`). Only ever appends.
  */
 export async function takeInto(
   task: string,
@@ -285,9 +301,13 @@ export async function takeInto(
   configDir: string,
   lines: readonly string[],
   leaf: string | null,
+  /** Told where the record stays on its own side of a split instead of going on from `leaf`. */
+  split: () => void = () => {},
 ): Promise<void> {
   if (lines.length === 0) return
   const record = await recordFor(task, cwd, configDir)
+  const own = leaf === null ? null : await ownSide(record, lines, leaf)
+  if (own !== null) split()
   const here = await realpath(cwd).catch(ifMissing(cwd))
   const beside = CLAUDE_CONVERSATION.besideOf?.(record)
   const written: string[] = []
@@ -302,8 +322,153 @@ export async function takeInto(
     await new Promise((resolve) => setImmediate(resolve))
   }
   const like = lines.at(-1) as string
-  const point = leaf
-    ? CLAUDE_CONVERSATION.pointer(leaf, 'what happened on another machine', like)
-    : null
+  const at = own ?? leaf
+  const point = at ? CLAUDE_CONVERSATION.pointer(at, TAKEN, like) : null
   await appendLines(record, point ? [...written, point] : written)
+}
+
+/**
+ * The pointer of the last take (`takeInto`) written again where it no longer
+ * is the last: Claude Code writes where it was itself as it ends, which is
+ * after a take, and came back to its own branch. Asked of the record's end
+ * each time a run starts, so it holds over a restart of Tade too. An entry
+ * written since the take is a turn that came after it, and is left to stand.
+ */
+export async function pointAgain(record: string): Promise<void> {
+  let read = 0
+  let pointed = false
+  for await (const line of linesBack(record)) {
+    read += line.length
+    if (read > POINTED_WITHIN) return
+    if (line === '') continue
+    const entry = parsed(line)
+    if (typeof entry === 'string' || 'uuid' in entry) return
+    if (entry.type !== 'last-prompt') continue
+    if (entry.lastPrompt === TAKEN) {
+      if (pointed) await appendLines(record, [line])
+      return
+    }
+    pointed = true
+  }
+}
+
+/** How much of a record's end is read for where two ends of it part, at most. */
+const PARTED_WITHIN = 64 * 1024 * 1024
+
+/** One entry as `ownSide` walks it. */
+interface Step {
+  parent: string | null
+  /** Where in the record it is: higher is later. */
+  place: number
+  opens: boolean
+  marker: boolean
+}
+
+/**
+ * Where the record comes back to now, where going on from `leaf` would leave
+ * that out: the two ends part, and the first thing said on this side since is
+ * neither on `leaf`'s path nor copied onto it. Null where `leaf` is safe to go
+ * on from: every turn of another machine's, and every join.
+ *
+ * A conversation that runs on two branches, each on its own machine, is one
+ * each machine holds all of, so nothing else tells it apart from a turn to take
+ * in — and taking it in left 54 of a machine's calls out of what its model read
+ * (3 December). What cannot be told within `PARTED_WITHIN` stays where it is.
+ */
+async function ownSide(
+  record: string,
+  lines: readonly string[],
+  leaf: string,
+): Promise<string | null> {
+  const steps = new Map<string, Step>()
+  let pointed: string | null | undefined
+  let last: string | null = null
+  let read = 0
+  let place = 0
+  const note = (line: string, at: number): void => {
+    const entry = parsed(line)
+    if (typeof entry === 'string') return
+    if (entry.type === 'last-prompt') {
+      if (at < 0 && pointed === undefined) pointed = String(entry.leafUuid ?? '') || null
+      return
+    }
+    if (typeof entry.uuid !== 'string') return
+    const content = (entry.message as { content?: unknown } | undefined)?.content
+    steps.set(entry.uuid, {
+      // Past a summary of itself, the entry it was written after.
+      parent: (entry.parentUuid ?? entry.logicalParentUuid ?? null) as string | null,
+      place: at,
+      opens: entry.isSidechain !== true && entry.isMeta !== true && opens(entry),
+      marker: typeof content === 'string' && content.startsWith('[Tade] '),
+    })
+    if (at < 0 && last === null && entry.isSidechain !== true) last = entry.uuid
+  }
+  for (const [n, line] of lines.entries()) note(line, n)
+  /** From `id` back to the beginning, or to what has not been read. */
+  const walk = (id: string | null) => {
+    const path: string[] = []
+    let at = id
+    for (let step = at && steps.get(at); at && step; step = at ? steps.get(at) : undefined) {
+      path.push(at)
+      at = step.parent
+    }
+    return { path, whole: at === null }
+  }
+  /** Undefined where more of the record has to be read first. */
+  const told = (whole: boolean): string | null | undefined => {
+    if (last === null) return whole ? null : undefined
+    const newest = walk(last)
+    let tip: string = last
+    if (pointed && !newest.path.includes(pointed)) {
+      // Not read back as far as what it points at: it may descend from it yet.
+      if (!whole && (!steps.has(pointed) || !newest.whole)) return undefined
+      if (steps.has(pointed)) tip = pointed
+    }
+    const mine = walk(tip)
+    const theirs = walk(leaf)
+    const on = new Set(theirs.path)
+    const common = mine.path.findIndex((id) => on.has(id))
+    if (common < 0 && !whole) return undefined
+    const apart = common < 0 ? mine.path : mine.path.slice(0, common)
+    const first = apart.findLast((id) => steps.get(id)?.opens && !steps.get(id)?.marker)
+    if (first === undefined) return null
+    const since = common < 0 ? theirs.path.length : theirs.path.indexOf(mine.path[common] as string)
+    const { idFor } = CLAUDE_CONVERSATION
+    // What was said here since, in the record's order: where a join's list of it begins and ends.
+    const from = Math.min(...apart.map((id) => steps.get(id)?.place ?? 0))
+    const here = [...steps.keys()]
+      .filter((id) => !on.has(id) && (steps.get(id)?.place ?? 0) >= from)
+      .sort((a, b) => (steps.get(a)?.place ?? 0) - (steps.get(b)?.place ?? 0))
+    for (const marker of theirs.path.slice(0, since)) {
+      const step = steps.get(marker)
+      if (!step?.marker) continue
+      // As this Tade makes the ids, and as one before it did.
+      if (on.has(idFor(`copy2:${marker}:${first}`))) return null
+      if (on.has(idFor(`copy:${marker}:${first}`))) return null
+      // Joined, with nothing of it short enough to copy: the marker's id names what it is of.
+      for (const start of here.slice(0, 5)) {
+        for (const end of here) {
+          const ends = `${step.parent}:${start}:${end}`
+          if (idFor(`merge2:${ends}`) === marker || idFor(`merge:${ends}`) === marker) return null
+        }
+      }
+    }
+    return tip
+  }
+  try {
+    for await (const line of linesBack(record)) {
+      if (line === '') continue
+      read += line.length
+      if (read > PARTED_WITHIN) break
+      note(line, --place)
+      if (place % 200 !== 0) continue
+      const answer = told(false)
+      if (answer !== undefined) return answer
+    }
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null
+    throw err
+  }
+  const answer = told(read <= PARTED_WITHIN)
+  return answer === undefined ? (pointed ?? last) : answer
 }

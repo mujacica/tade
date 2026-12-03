@@ -494,6 +494,14 @@ export class Feeds {
     return this.feedOf(machine)?.file.hAt(seq) ?? null
   }
 
+  /** How far the copy held here of another machine's feed goes, or null for none held. */
+  standOf(machine: string): { epoch: Epoch; seq: number; h: string } | null {
+    const copy = this.copies.get(machine)
+    return copy === undefined
+      ? null
+      : { epoch: copy.meta.epoch, seq: copy.file.seq, h: copy.file.chain }
+  }
+
   /** The life of one feed held here, or null for one this home has none of. */
   epochOf(machine: string): Epoch | null {
     return this.feedOf(machine)?.epoch ?? null
@@ -882,22 +890,48 @@ export async function shareFeeds(
     name: string
     extras: () => Promise<Omit<SyncSummary, 'feeds'>>
     now?: () => number
+    /**
+     * Where the far side's copy of this machine's journal stood at the last
+     * exchange, and which machine it is: what each is missing then goes with
+     * the first request instead of a round trip after it.
+     */
+    last?: FeedsLast
+    /** Only the lines, as soon as they can be had: no closing summary, so neither side writes down where the two stand. */
+    quick?: boolean
   },
 ): Promise<FeedsShared> {
   const now = opts.now ?? Date.now
   const from = { id: feeds.me.id, name: feeds.me.name }
   const ask = async (body: FeedsAsk) => answerOf(await call(body), opts.name)
-  const here = await feeds.summaries()
-  const first = await ask({ from, have: here, sync: await opts.extras(), give: [], want: [] })
+  const guess = opts.last === undefined ? null : await guessed(feeds, opts.last)
+  const first = await ask({
+    from,
+    have: await feeds.summaries(),
+    sync: await opts.extras(),
+    give: guess?.give ?? [],
+    want: guess?.want ?? [],
+  })
   if (first.have === undefined) {
     throw new FeedsRefused('failed', `${opts.name} did not say which journals it holds`)
   }
   const there = first.machine
+  const early = { took: 0, gave: 0, forks: [] as Forked[] }
+  for (const want of guess?.want ?? []) {
+    const given = first.lines.find((each) => each.machine === want.machine)
+    // Anything but the lines right after this copy's is the rounds' to settle.
+    if (given === undefined || given.after !== want.after || given.h !== want.h) continue
+    const done = await feeds.take(given, there, now())
+    early.took += done.took.lines
+    if (done.forked !== null) early.forks.push(done.forked)
+  }
+  for (const took of first.took) early.gave += took.lines
+  // Read after what came with the answer: where this side stands now.
+  const here = await feeds.summaries()
   const out: FeedsShared = {
     there,
-    took: 0,
-    gave: 0,
-    forks: [],
+    took: early.took,
+    gave: early.gave,
+    forks: early.forks,
     refused: [],
     left: 0,
     here: { feeds: here, ...(await opts.extras()) },
@@ -997,6 +1031,10 @@ export async function shareFeeds(
     if (give.length === 0 && answer.lines.length === 0) break
   }
   out.left = giving.length + wanting.length
+  if (opts.quick === true) {
+    out.here = { ...out.here, feeds: await feeds.summaries() }
+    return out
+  }
   // The closing summaries: where both now stand, written down on both sides.
   const hereNow = await feeds.summaries()
   const extras = await opts.extras()
@@ -1014,6 +1052,45 @@ export async function shareFeeds(
     out.thereSummary = { feeds: closing.have, ...(closing.sync ?? out.thereSummary) }
   }
   return out
+}
+
+/** Where an exchange left the far side, for the next one's first request. */
+export interface FeedsLast {
+  there: string
+  /** Its copy of this machine's journal, or null where it held none. */
+  mine: { seq: number; h: string } | null
+}
+
+/** What an exchange left, for the next (`FeedsLast`): its closing word where there was one. */
+export function lastOf(feeds: Feeds, done: FeedsShared): FeedsLast {
+  const mine = done.thereSummary.feeds.find((one) => one.machine === feeds.me.id)
+  return { there: done.there.id, mine: mine === undefined ? null : { seq: mine.seq, h: mine.h } }
+}
+
+/**
+ * What goes with the first request, by where the last exchange left the two:
+ * the lines after the far side's copy of this journal, and an ask for the
+ * lines after this side's copy of its. A guess that is wrong costs nothing
+ * but its bytes: the far side checks each line's chain, and the rounds after
+ * go by the summaries, as they would have.
+ */
+async function guessed(feeds: Feeds, last: FeedsLast): Promise<{ give: Given[]; want: Want[] }> {
+  const copy = feeds.standOf(last.there)
+  const want: Want[] =
+    copy === null ? [] : [{ machine: last.there, epoch: copy.epoch, after: copy.seq, h: copy.h }]
+  const { mine } = last
+  if (mine === null) return { give: [], want }
+  // Read up to now, so what was just written is what goes.
+  await feeds.own.catchUp()
+  if (feeds.hAt(feeds.me.id, mine.seq) !== mine.h || feeds.own.seq <= mine.seq) {
+    return { give: [], want }
+  }
+  const page = await givePage(feeds, [
+    { machine: feeds.me.id, after: mine.seq, h: mine.h, piece: 0 },
+  ])
+  // A line too long for one request is the rounds' to send in pieces.
+  const give = page.map((one) => one.given).filter((one) => one.piece === undefined)
+  return { give, want }
 }
 
 function nameOf(summaries: readonly FeedSummary[], machine: string): string {

@@ -295,15 +295,18 @@ describe('the work it became, once it is going', () => {
 })
 
 describe('what has no route at all', () => {
-  it('never serves a setting, a grant or a publish', async () => {
+  it('never serves a setting or a grant, and publishes nothing it is only asked to', async () => {
     // The absences, asked of a running listener rather than of the table: each
     // is an act at the machine, and a path that is not in the table is a `404`
     // that tells whoever is probing nothing either way.
     const { one } = await floorMachine()
     await paired(one.home, one.port)
-    for (const name of ['settings', 'config', 'grant', 'publish', 'templates']) {
+    for (const name of ['settings', 'config', 'grant', 'account-new', 'templates']) {
       const answer = await act(one.port, name, {})
       expect(answer.status, name).toBe(404)
     }
+    // Publishing is a press with the passkey, and this door has none to ask for.
+    const press = { machine: 'here', was: 'w1', key: 'abcdefgh12345678', rev: 0, name: 'mine' }
+    expect((await act(one.port, 'publish', press)).status).toBe(403)
   })
 })

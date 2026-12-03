@@ -8,8 +8,8 @@ import { dayOf } from './talk-items.js'
 const went = (result) => (result.ok === true ? 'ok' : result.ok === false ? 'failed' : 'unknown')
 
 /**
- * `{ items, todo, asked, working }`. `opts`: `working` whether its agent is at
- * it now, `breaks` the numbers a run of steps starts anew at, `threads` the
+ * `{ items, todo, asked, ends }`: `ends` is the question it ends in, '' for none and
+ * nothing where that is not here. `opts`: `working` whether its agent is at it now, `breaks` the numbers a run of steps starts anew at, `threads` the
  * helpers whose own work can be read, `waiting` what was sent from here and is
  * not in the record yet.
  */
@@ -25,7 +25,6 @@ export function agentItems(events, opts = {}) {
   const helps = new Set(events.filter((one) => one.kind === 'helper').map((one) => one.call))
   /** The steps of the turn that is going: the ones that can still answer. */
   let open = []
-  let last = null
 
   const add = (item) => {
     items.push(item)
@@ -49,7 +48,16 @@ export function agentItems(events, opts = {}) {
     const of = (text) => (text === null ? null : { ...text, n })
     switch (one.kind) {
       case 'sent':
-        add({ key: `e${n}`, kind: 'you', at, n, text: of(one.text), images: one.images ?? [] })
+        add({
+          key: `e${n}`,
+          kind: 'you',
+          at,
+          n,
+          text: of(one.text),
+          images: one.images ?? [],
+          // An older Tade says none.
+          pictures: one.pictures ?? [],
+        })
         break
       case 'reply':
       case 'thought': {
@@ -138,20 +146,21 @@ export function agentItems(events, opts = {}) {
           })
         }
         break
-      case 'question': {
-        const item = add({
-          key: `e${n}`,
-          kind: 'question',
-          at,
-          n,
-          asks: one.asks,
-          plan: of(one.plan),
-          answered: null,
-        })
-        questions.set(one.call, item)
-        last = item
+      case 'question':
+        questions.set(
+          one.call,
+          add({
+            key: `e${n}`,
+            kind: 'question',
+            call: one.call,
+            at,
+            n,
+            asks: one.asks,
+            plan: of(one.plan),
+            answered: null,
+          }),
+        )
         break
-      }
       case 'answered': {
         const item = questions.get(one.call)
         if (item !== undefined) item.answered = one
@@ -208,16 +217,14 @@ export function agentItems(events, opts = {}) {
   for (const one of waiting) items.push({ key: `w${one.key}`, kind: 'waiting', waiting: one })
   dated(items)
   // A question is open while nothing came after it but its helpers.
-  const asked =
-    last !== null &&
-    last.answered === null &&
-    working &&
-    items
-      .slice(items.indexOf(last) + 1)
-      .every((one) => one.kind === 'helper' || one.kind === 'waiting')
-      ? last
-      : null
-  return { items, todo: [...todo.values()], asked }
+  const end = items.findLast((one) => one.kind !== 'helper' && one.kind !== 'waiting')
+  const ends = end?.kind === 'question' && end.answered === null ? end : null
+  return {
+    items,
+    todo: [...todo.values()],
+    asked: working ? ends : null,
+    ends: end && (ends?.call ?? ''),
+  }
 }
 
 const HELPER_OF = { ok: 'done', failed: 'failed', unknown: 'unknown', none: 'stopped' }

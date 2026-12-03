@@ -270,6 +270,10 @@ describe('the items of an agent’s work', () => {
     expect(agentItems([question], { working: true }).asked).toMatchObject({ key: 'e1' })
     expect(agentItems([question], { working: false }).asked).toBeNull()
     expect(agentItems([question, reply(2, 'x')], { working: true }).asked).toBeNull()
+    // What its record ends in is told apart from what is not here to be told.
+    expect(agentItems([question], { working: false }).ends).toBe('q')
+    expect(agentItems([question, reply(2, 'x')], { working: true }).ends).toBe('')
+    expect(agentItems([], { working: true }).ends).toBeUndefined()
     const over = agentItems([question, answered], { working: true })
     expect(over.asked).toBeNull()
     expect(over.items[0].answered.answers).toHaveLength(1)

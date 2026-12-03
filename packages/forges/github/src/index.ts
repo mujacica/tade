@@ -352,6 +352,11 @@ export function makeGithubForge(options: ForgeOptions): Forge {
       if (kind === 'RATE_LIMITED') {
         throw new ForgeError('rate', first.message ?? 'rate limited', { retryAt: now() + 60_000 })
       }
+      // An error GitHub gives no type is its own trouble: "something went wrong"
+      // after a write may have written it.
+      if (kind === '' && /^\s*mutation/.test(query)) {
+        throw new ForgeError('server', first.message ?? `${host} did not say whether it did it`)
+      }
       throw new ForgeError('refused', first.message ?? 'GitHub refused the query')
     }
     return body?.data ?? null
@@ -662,14 +667,20 @@ export function makeGithubForge(options: ForgeOptions): Forge {
 
     async say(ref, what) {
       if (!what.body.trim()) throw new ForgeError('refused', 'there is nothing to say')
+      // Anything but GitHub's own yes or no is "nobody knows" (`port.ts`).
+      const unknown = () => new ForgeError('server', `${host} did not say whether it was posted`)
       if (what.thread) {
-        await graphql(REPLY, { thread: what.thread, body: what.body })
+        const put = (await graphql(REPLY, { thread: what.thread, body: what.body })) as {
+          addPullRequestReviewThreadReply?: unknown
+        } | null
+        if (!put?.addPullRequestReviewThreadReply) throw unknown()
         return
       }
-      await request(rest(`/repos/${ref.repo}/issues/${ref.number}/comments`), {
+      const put = await request(rest(`/repos/${ref.repo}/issues/${ref.number}/comments`), {
         method: 'POST',
         body: { body: what.body },
       })
+      if (put.status !== 201) throw unknown()
     },
 
     async patch(ref, limit): Promise<Patch> {

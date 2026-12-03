@@ -10,6 +10,7 @@ import { type Answered, Passkeys } from '../src/passkeyed.ts'
 import { CHALLENGE_MS, ENROL_MS, PROVE_TRIES, PROVE_WINDOW_MS } from '../src/passkeys.ts'
 import type { Told } from '../src/serving.ts'
 import { type Origin, type Surface, surfaceOf } from '../src/surface.ts'
+import { provedFor, verbFor } from '../src/verbs.ts'
 import { userIdOf } from '../src/webauthn.ts'
 import { type Ceremony, SoftAuthenticator } from './authenticator.ts'
 
@@ -261,5 +262,156 @@ describe('a request that asks for neither', () => {
     expect(refusal(await from({ scheme: 'http' }))).toBe('locked')
     const elsewhere = await phone('old.example.com')
     expect(refusal(await elsewhere.send('passkey challenge', '{}'))).toBe('not_offered')
+  })
+})
+
+describe('a passkey used for one press', () => {
+  const BODY = { machine: 'here', was: 'w1', key: 'abcdefgh12345678', rev: 4 }
+  const ENABLE = { ...BODY, kind: 'server', name: 'linear' }
+  const asked = (verb: string, body: object) => JSON.stringify({ act: { verb, body: { ...body } } })
+  const actFor = (verb: string, body: object) => {
+    const read = verbFor(verb)?.read(body)
+    if (read === undefined || !read.ok) throw new Error(`${verb} did not parse`)
+    return provedFor(DEVICE, read.asked)
+  }
+  const ACT = actFor('enable', ENABLE)
+
+  async function set(p: Phone, verb = 'enable', body: object = ENABLE) {
+    const got = await p.send('passkey challenge', asked(verb, body))
+    if ('refusal' in got) throw new Error(got.refusal.error)
+    return got.body as { ceremony: string; options: { challenge: string } }
+  }
+  const proved = async (p: Phone, act: string, proof: unknown, at: Origin = PUBLIC) =>
+    (await p.keys.proveAct(at, await p.device(), act, proof))?.error ?? 'proved'
+
+  it('is good for that press, once, and written down', async () => {
+    const { p, box } = await enrolled()
+    const got = await set(p)
+    expect(got.ceremony).toBe('get')
+    const proof = box.prove(about(got.options))
+    expect(await proved(p, ACT, proof)).toBe('proved')
+    expect(lines(p).at(-1)).toMatchObject({ ceremony: 'get', state: 'proved' })
+    // The very same answer again: its challenge is gone.
+    expect(await proved(p, ACT, proof)).toBe('unproven')
+  })
+
+  it('is no good for another thing, another press or another screen', async () => {
+    for (const other of [
+      actFor('enable', { ...ENABLE, name: 'sentry' }),
+      actFor('enable', { ...ENABLE, kind: 'extension' }),
+      actFor('enable', { ...ENABLE, was: 'w2' }),
+      actFor('enable', { ...ENABLE, key: 'zzzzzzzz12345678' }),
+      actFor('tool', { ...ENABLE, on: false }),
+      actFor('publish', { ...BODY, name: 'linear' }),
+    ]) {
+      const { p, box } = await enrolled()
+      const { options } = await set(p)
+      expect(await proved(p, other, box.prove(about(options)))).not.toBe('proved')
+      // And it is spent: it does not do the one it was for either.
+      expect(await proved(p, ACT, box.prove(about(options)))).toBe('unproven')
+    }
+  })
+
+  it('is good for one comment’s very words, where they go and who they go out as', async () => {
+    const said = {
+      project: 'app',
+      was: 'c1',
+      key: 'abcdefgh12345678',
+      rev: 4,
+      review: 412,
+      thread: 'PRRT_1',
+      as: 'mona',
+      words: 'Exactly this',
+    }
+    for (const over of [
+      { words: 'Exactly this.' },
+      { review: 413 },
+      { thread: '' },
+      { as: 'lee' },
+      { was: 'c2' },
+      { key: 'zzzzzzzz12345678' },
+      {},
+    ]) {
+      const { p, box } = await enrolled()
+      const { options } = await set(p, 'comment', said)
+      const got = await proved(
+        p,
+        actFor('comment', { ...said, ...over }),
+        box.prove(about(options)),
+      )
+      if (Object.keys(over).length === 0) expect(got).toBe('proved')
+      else expect(got, JSON.stringify(over)).not.toBe('proved')
+    }
+  })
+
+  it('is never the bar’s, nor the bar’s for it', async () => {
+    const { p, box } = await enrolled()
+    const bar = await p.challenge()
+    expect(await proved(p, ACT, box.prove(about(bar.options)))).toBe('unproven')
+    const act = await set(p)
+    const answered = await p.send('passkey answer', JSON.stringify(box.prove(about(act.options))))
+    expect(refusal(answered)).not.toBe('answered')
+    // Neither replaced the other: the press's is still there.
+    expect(await proved(p, ACT, box.prove(about(act.options)))).toBe('proved')
+  })
+
+  it('is refused unsigned, signed by another key, too old, or with no challenge', async () => {
+    const { p, box } = await enrolled()
+    expect(await proved(p, ACT, undefined)).toBe('unproven')
+    const other = await set(p)
+    expect(await proved(p, ACT, new SoftAuthenticator().prove(about(other.options)))).not.toBe(
+      'proved',
+    )
+    const shaped = await set(p)
+    expect(await proved(p, ACT, { id: 'x', was: shaped.options.challenge })).not.toBe('proved')
+    const old = await set(p)
+    p.clock.at += CHALLENGE_MS + 1
+    expect(await proved(p, ACT, box.prove(about(old.options)))).toBe('unproven')
+  })
+
+  it('is slowed down after too many that did not hold', async () => {
+    const { p, box } = await enrolled()
+    for (let n = 0; n < PROVE_TRIES; n++) {
+      const { options } = await set(p)
+      await proved(p, ACT, new SoftAuthenticator().prove(about(options)))
+    }
+    // Asking is slowed with the same count, so a good one waits too.
+    expect(await proved(p, ACT, box.prove(about({ challenge: 'x' })))).toBe('slow_down')
+    p.clock.at += PROVE_WINDOW_MS + 1
+    const { options } = await set(p)
+    expect(await proved(p, ACT, box.prove(about(options)))).toBe('proved')
+  })
+
+  it('is set only for a press that uses one, and only with a passkey to use', async () => {
+    const { p } = await enrolled()
+    for (const body of [
+      asked('note', { ...BODY, change: 'add', note: '', words: 'x', scope: '' }),
+      asked('enable', { ...ENABLE, command: 'sh' }),
+      asked('nothing', ENABLE),
+      JSON.stringify({ act: { verb: 'enable', body: ENABLE }, more: 1 }),
+    ]) {
+      expect(refusal(await p.send('passkey challenge', body)), body).toBe('malformed')
+    }
+    // It never makes one: a device without a passkey is sent to the machine.
+    const without = await phone()
+    expect(refusal(await without.send('passkey challenge', asked('enable', ENABLE)))).toBe(
+      'at_machine',
+    )
+    expect(await proved(without, ACT, {})).toBe('at_machine')
+  })
+
+  it('works nowhere a passkey does not', async () => {
+    const { p, box } = await enrolled()
+    const { options } = await set(p)
+    const proof = box.prove(about(options))
+    for (const at of [
+      { scheme: 'http', host: '127.0.0.1', listener: 'loopback' },
+      { scheme: 'https', host: 'box.tail.ts.net', listener: 'loopback' },
+      { scheme: 'https', host: 'other.example.com', listener: 'public' },
+    ] satisfies Origin[]) {
+      expect(await proved(p, ACT, proof, at), at.host).toBe('at_machine')
+    }
+    expect(await proved(p, ACT, proof, { ...PUBLIC, scheme: 'http' })).not.toBe('proved')
+    expect(await proved(p, ACT, proof)).toBe('proved')
   })
 })

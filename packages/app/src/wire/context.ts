@@ -4,6 +4,7 @@ import type { Terminal } from '@earendil-works/pi-tui'
 import type { Arm, CertificateLook, Config, DomainSeen, Holding, ToldPrint } from '@tade/core'
 import type { ExtensionHost, ExtensionWorkbench } from '@tade/extensions-core'
 import type { HarnessModels, HistoryAsk, HistoryPage, ToolAnswer } from '@tade/harnesses-core'
+import type { ServerWhole } from '@tade/mcp-core'
 import type { MakeRemoteLink } from '@tade/remotes-core'
 import type { StatusCollector } from '@tade/status'
 import type { Reporter } from '@tade/telemetry'
@@ -372,6 +373,8 @@ export interface AppOptions {
    * are, because turning one on is a setting like any other.
    */
   mcpServers?: (config: Config) => readonly McpServerShown[]
+  /** The same servers in full, read before one is turned on from a device. */
+  mcpWhole?: (config: Config) => readonly ServerWhole[]
   /**
    * End the sessions of each MCP server the config now has off — a program's
    * process with them — and open none of them again in this window

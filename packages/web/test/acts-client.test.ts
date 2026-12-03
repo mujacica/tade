@@ -437,6 +437,8 @@ describe('the Desk\u2019s presses on a project', () => {
     expect(PROJECT_SHOWN).toEqual([
       'close',
       ...Object.keys({ ...made, decide, ...finish }),
+      // Its body is made where it is written (`next/tree-say.js`).
+      'comment',
       'agent',
       'pick',
       'timer',

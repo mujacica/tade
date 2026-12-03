@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { type Acted, carryOut, FRESH_MS } from '../src/acted.ts'
-import type { Outcome } from '../src/acting.ts'
+import { AtMachine, type Outcome } from '../src/acting.ts'
+import { refuse } from '../src/errors.ts'
 import {
   askOf,
   isPlain,
@@ -15,6 +16,7 @@ import {
   pressOf,
   rowOf,
   TOO_LONG,
+  wholeOf,
 } from '../src/plain.ts'
 import { Receipts } from '../src/receipts.ts'
 import { ACTS } from '../src/routes.ts'
@@ -203,6 +205,35 @@ describe('a press on this machine', () => {
     }
   })
 
+  it('turns one on by its name alone, and carries nothing to turn on', () => {
+    const body = { ...rest, kind: 'server', name: 'linear' }
+    expect(reads('enable', body)).toBe(true)
+    for (const more of [{ command: 'sh' }, { url: 'https://x' }, { on: true }, { tools: ['x'] }]) {
+      expect(reads('enable', { ...body, ...more }), JSON.stringify(more)).toBe(false)
+    }
+    // This machine's own, never another's through it; and a name, never a place.
+    expect(reads('enable', { ...body, machine: 'cellar' })).toBe(false)
+    for (const name of ['', '../linear', 'a/b', 'a.b']) {
+      expect(reads('enable', { ...body, name }), name).toBe(false)
+    }
+    for (const kind of ['account', 'key', 'provider', 'persona', '']) {
+      expect(reads('enable', { ...body, kind }), kind).toBe(false)
+    }
+    // Its passkey is asked for everywhere, so where none works it is refused.
+    expect(verbFor('enable')?.proof).toBe('always')
+    expect(verbFor('publish')?.proof).toBe('always')
+    expect(verbFor('tool')?.proof).toBe('public')
+  })
+
+  it('publishes a template by its name alone, and carries none of it', () => {
+    const body = { ...rest, name: 'one-change' }
+    expect(reads('publish', body)).toBe(true)
+    expect(reads('publish', { ...body, name: 'one.change_2' })).toBe(true)
+    for (const more of [{ text: 'x' }, { version: 2 }, { machine: 'cellar' }, { name: '../x' }]) {
+      expect(reads('publish', { ...body, ...more }), JSON.stringify(more)).toBe(false)
+    }
+  })
+
   it('changes a draft and has no body that publishes one', () => {
     const body = { ...rest, name: 'fix', step: -1, field: '', value: '' }
     expect(reads('template', { ...body, change: 'add' })).toBe(true)
@@ -229,6 +260,172 @@ describe('a press on this machine', () => {
     expect(set.said).not.toContain(KEY)
     expect(got('update', { what: 'all' }).said).toBe('ran an update')
     expect(got('chat', { change: 'close', chat: 'open:1' }).said).toBe('closed a chat')
+  })
+})
+
+describe('all of it', () => {
+  const blocks = [
+    { name: 'What it runs', words: 'linear-mcp\n"--stdio"' },
+    { name: 'Tools', words: 'mcp_linear_search' },
+  ]
+
+  it('is a word that moves with any of it', () => {
+    const was = wholeOf(blocks, [])
+    expect(was).toMatch(/^w[0-9a-f]{40}$/)
+    expect(wholeOf(blocks, [])).toBe(was)
+    for (const other of [
+      [blocks[0], { name: 'Tools', words: 'mcp_linear_searc' }],
+      [blocks[0], { name: 'Tool', words: 'mcp_linear_search' }],
+      [blocks[0]],
+      [blocks[1], blocks[0]],
+    ]) {
+      expect(wholeOf(other as typeof blocks, [])).not.toBe(was)
+    }
+  })
+
+  it('is nothing where any of it would be changed on its way out', () => {
+    for (const words of [
+      KEY,
+      '/usr/local/bin/linear-mcp',
+      'a\ttab',
+      'one\u202etwo',
+      'a\u200bb',
+      'mine-is-hidden-here',
+      'x'.repeat(PLAIN_WORDS),
+    ]) {
+      expect(wholeOf([...blocks, { name: 'n', words }], ['hidden-here']), words.slice(0, 20)).toBe(
+        null,
+      )
+    }
+  })
+})
+
+describe('a press that uses the passkey', () => {
+  const NOW = Date.parse('2026-12-03T09:00:00.000Z')
+  const body = { machine: 'here', was: 'r1', key: 'abcdefgh12345678', rev: 4 }
+  const routeOf = (verb: string) => ACTS.find((one) => one.verb === verb) as (typeof ACTS)[number]
+  const on = { ...body, kind: 'server', name: 'linear' }
+  const off = { ...on, on: false }
+
+  async function context(what: string, over: Partial<Acted> = {}) {
+    const asked: string[] = []
+    const proofs: { act: string; proof: unknown }[] = []
+    const did = (verb: string) => (): Promise<Outcome> => {
+      asked.push(verb)
+      return Promise.resolve({ did: true, rev: 'r2', said: 'done' })
+    }
+    const receipts = new Receipts({ home: await homeFor(what), epoch: 'one' })
+    await receipts.open()
+    const ctx: Acted = {
+      acting: actingStub({ enable: did('enable'), tool: did('tool'), publish: did('publish') }),
+      receipts,
+      surface: {
+        ...BASE,
+        acting: true,
+        publicName: 'tade.example.com',
+        passkeyMs: 12 * 3_600_000,
+        trustedHosts: ['tade.example.com'],
+      },
+      unlocked: true,
+      rev: 4,
+      origin: { scheme: 'https', host: 'tade.example.com', listener: 'public' },
+      device: '00112233445566aa',
+      proved: NOW - 1_000,
+      now: NOW,
+      request: 'req-1',
+      prove: (act, proof) => {
+        proofs.push({ act, proof })
+        return Promise.resolve(proof === 'good' ? null : refuse('unproven'))
+      },
+      ...over,
+    }
+    return { ctx, asked, proofs }
+  }
+
+  it('is refused without the passkey’s answer, however lately it was used', async () => {
+    const { ctx, asked } = await context('proof-none')
+    for (const proof of [undefined, 'bad', null]) {
+      expect((await carryOut(routeOf('enable'), { ...on, proof }, ctx)).refusal?.error).toBe(
+        'unproven',
+      )
+    }
+    expect(asked).toEqual([])
+  })
+
+  it('is done with one, for exactly what is asked and on what was shown', async () => {
+    const { ctx, asked, proofs } = await context('proof-good')
+    expect((await carryOut(routeOf('enable'), { ...on, proof: 'good' }, ctx)).refusal).toBeNull()
+    expect(asked).toEqual(['enable'])
+    for (const word of ['enable', 'linear', 'r1', body.key, ctx.device]) {
+      expect(proofs[0]?.act).toContain(word)
+    }
+  })
+
+  it('is done once, however often it arrives, and a repeat is asked for the passkey again', async () => {
+    const { ctx, asked, proofs } = await context('proof-twice')
+    const press = { ...on, proof: 'good' }
+    await carryOut(routeOf('enable'), press, ctx)
+    expect((await carryOut(routeOf('enable'), press, ctx)).refusal).toBeNull()
+    expect((await carryOut(routeOf('enable'), on, ctx)).refusal?.error).toBe('unproven')
+    expect(asked).toEqual(['enable'])
+    expect(proofs).toHaveLength(3)
+  })
+
+  it('is the machine’s where nothing can ask for a passkey', async () => {
+    for (const [verb, sent] of [
+      ['enable', on],
+      ['publish', { ...body, name: 'fix' }],
+    ] as const) {
+      const { ctx, asked } = await context(`proof-here-${verb}`)
+      const { prove: _, ...without } = ctx
+      const here: Acted = {
+        ...without,
+        origin: { scheme: 'http', host: '127.0.0.1', listener: 'loopback' },
+      }
+      expect((await carryOut(routeOf(verb), sent, here)).refusal?.error).toBe('at_machine')
+      expect(asked).toEqual([])
+    }
+  })
+
+  it('turns one off without one at this machine’s own door, and with one from the public name', async () => {
+    const { ctx, asked } = await context('proof-off')
+    expect((await carryOut(routeOf('tool'), off, ctx)).refusal?.error).toBe('unproven')
+    const here: Acted = {
+      ...ctx,
+      origin: { scheme: 'http', host: '127.0.0.1', listener: 'loopback' },
+    }
+    expect((await carryOut(routeOf('tool'), off, here)).refusal).toBeNull()
+    expect(asked).toEqual(['tool'])
+  })
+
+  it('never spends the passkey on what would be refused anyway', async () => {
+    const press = { ...on, proof: 'good' }
+    const untrusted: Acted['origin'] = {
+      scheme: 'https',
+      host: 'elsewhere.example.com',
+      listener: 'loopback',
+    }
+    for (const [what, over] of [
+      ['locked', { unlocked: false }],
+      ['owner', { owner: true }],
+      ['origin', { origin: untrusted }],
+      ['stale', { rev: 400 }],
+    ] as const) {
+      const { ctx, asked, proofs } = await context(`proof-${what}`, over)
+      expect((await carryOut(routeOf('enable'), press, ctx)).refusal, what).not.toBeNull()
+      expect([asked, proofs], what).toEqual([[], []])
+    }
+  })
+
+  it('says do it at the machine where the machine says so', async () => {
+    const { ctx } = await context('proof-at')
+    ctx.acting = actingStub({ enable: () => Promise.reject(new AtMachine('not all of it')) })
+    const got = await carryOut(routeOf('enable'), { ...on, proof: 'good' }, ctx)
+    expect(got.refusal?.error).toBe('at_machine')
+  })
+
+  it('leaves a body of any other act alone: a proof is no field of one', async () => {
+    expect(verbFor('note')?.read({ ...body, proof: 'good' }).ok).toBe(false)
   })
 })
 

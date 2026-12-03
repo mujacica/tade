@@ -1,8 +1,9 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { extensionConformance } from '../src/conformance.ts'
+import { folderFiles } from '../src/folders.ts'
 import { ExtensionHost, type ExtensionRun } from '../src/host.ts'
 import type { TadeExtension } from '../src/port.ts'
 import { object, string } from '../src/schema.ts'
@@ -201,6 +202,57 @@ describe('loading extensions', () => {
       ['off', 'left out by --safe'],
     ])
     expect(safe.list()[0]).toMatchObject({ name: 'weather', state: 'ready' })
+  })
+
+  it('says one of yours in full only while its folder is the code that was loaded', async () => {
+    const root = tmp('tade-ext-')
+    const folder = join(root, 'greeting')
+    mkdirSync(join(folder, 'lib'), { recursive: true })
+    const code = `export default { name: 'greeting', title: 'Greeting', description: 'Hi.' }\n`
+    writeFileSync(join(folder, 'extension.ts'), code)
+    writeFileSync(join(folder, 'lib', 'a.ts'), 'export const a = 1\n')
+    mkdirSync(join(root, 'waiting'), { recursive: true })
+    writeFileSync(join(root, 'waiting', 'extension.ts'), 'throw new Error("never run")\n')
+    const loaded = await ExtensionHost.load({
+      builtin: [weather()],
+      root,
+      config: { extensions: { greeting: { enabled: true } }, projects },
+      home: '/home',
+    })
+    const files = () => loaded.whole('greeting')?.files ?? null
+    expect(files()).toEqual([
+      { path: 'extension.ts', words: code },
+      { path: 'lib/a.ts', words: 'export const a = 1\n' },
+    ])
+    // One of Tade's own has no folder to show, and one nobody ran has nothing said of it.
+    expect(loaded.whole('weather')).toMatchObject({ imported: true, files: null })
+    expect(loaded.whole('waiting')).toMatchObject({ imported: false, files: null })
+    expect(loaded.whole('nobody')).toBeNull()
+    writeFileSync(join(folder, 'lib', 'a.ts'), 'export const a = 2\n')
+    expect(files()).toBeNull()
+    writeFileSync(join(folder, 'lib', 'a.ts'), 'export const a = 1\n')
+    expect(files()).not.toBeNull()
+    writeFileSync(join(folder, 'more.ts'), '')
+    expect(files()).toBeNull()
+  })
+
+  it('shows no folder of which a part would be left out', () => {
+    const folder = tmp('tade-ext-')
+    writeFileSync(join(folder, 'extension.ts'), 'export default {}\n')
+    expect(folderFiles(folder)).toHaveLength(1)
+    const only = (name: string, put: (path: string) => void) => {
+      const path = join(folder, name)
+      put(path)
+      expect(folderFiles(folder), name).toBeNull()
+      rmSync(path)
+      expect(folderFiles(folder), name).toHaveLength(1)
+    }
+    only('link.ts', (path) => symlinkSync('/etc/hostname', path))
+    only('picture.png', (path) => writeFileSync(path, Buffer.from([0xff, 0xfe, 0x00, 0x80])))
+    only('long.ts', (path) => writeFileSync(path, 'x'.repeat(200_001)))
+    expect(folderFiles(join(folder, 'nowhere'))).toBeNull()
+    for (let n = 0; n < 60; n++) writeFileSync(join(folder, `f${n}.ts`), '')
+    expect(folderFiles(folder)).toBeNull()
   })
 
   it('refuses one of yours that calls itself something other than its folder', async () => {

@@ -65,6 +65,8 @@ export function emptyStore() {
     had: false,
     // Every other machine's copy, a store each, by its name in `machines`.
     copies: new Map(),
+    // In a copy: what is said of the starts asked of that machine, never its own answer; null for none.
+    starting: null,
   }
 }
 
@@ -139,9 +141,10 @@ export function applyCopy(store, frame) {
     store.copies.set(frame.machine, copy)
     return null
   }
-  if (frame.kind !== 'change') return null
   const copy = store.copies.get(frame.machine)
   if (copy === undefined) return null
+  if (frame.kind === 'starting') copy.starting = frame.tasks
+  if (frame.kind !== 'change') return null
   if (copy.rev !== frame.from) {
     copy.behind = true
     return null
@@ -178,12 +181,13 @@ export function copiesOf(store) {
 /** How many copies a page says it holds when it opens its stream: the door reads no more. */
 const HELD_MOST = 32
 
-/** The stream's address, with the revision of each copy held (`copiesHeldOf`); one `behind` is not claimed. */
+/** The stream's address, with the revision of each copy held (`copiesHeldOf`); one `behind`, or with work said to be starting, is not claimed: it comes whole. */
 export function streamPath(store) {
   const query = new URLSearchParams()
   for (const [machine, copy] of store.copies) {
     if (query.getAll('held').length >= HELD_MOST) break
-    if (copy.behind === true || copy.fresh === null || typeof copy.rev !== 'number') continue
+    if (copy.behind || copy.starting || copy.fresh === null || typeof copy.rev !== 'number')
+      continue
     query.append('held', `${copy.fresh.epoch}:${copy.rev}:${machine}`)
   }
   const said = query.toString()

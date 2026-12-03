@@ -148,6 +148,7 @@ function docsFor(row, rows) {
 /** Why one piece has not started, in one line. */
 function whySaid(row, about) {
   const { state } = row.queued
+  if (row.starting) return row.what
   switch (state.kind) {
     case 'ready':
       if (about.paused !== null) return 'Ready, but this queue is paused'

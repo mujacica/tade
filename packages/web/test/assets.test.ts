@@ -238,7 +238,7 @@ describe('what the client may never do', () => {
       // screen is in (`mode.js`), how the full view's sidebar is
       // (`full-side.js`) and whether the Desk is dark or light
       // (`next/theme.js`). **The fourth keeps the person's own words**, on
-      // their yes: what they typed to Tade on the Desk and have not sent
+      // their yes: what they typed to Tade or an agent on the Desk and have not sent
       // (`next/unsent.js`, deleted by `unsent.js`; `desk-unsent.test.ts`,
       // `UNSENT_IS_KEPT`). A fifth file
       // reaching for it is a fifth thing on a device's disk that nobody listed.

@@ -164,7 +164,7 @@ describe('merging two branches of one conversation', () => {
       for (const id of [...ids(a.lines), ...ids(b.lines)]) expect(all.has(id)).toBe(true)
       const fork = merged.fork
       if (!fork) return
-      const markers = merged.lines.filter((line) => line.includes('[Tade] While'))
+      const markers = merged.lines.filter((line) => line.includes('[Tade] Between'))
       expect(markers).toHaveLength(1)
       const otherLines = fork.other === 'mac' ? a.lines : b.lines
       const own = new Set(ids(fork.other === 'mac' ? b.lines : a.lines))

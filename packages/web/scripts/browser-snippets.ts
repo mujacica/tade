@@ -417,7 +417,9 @@ export function DUO_SHAPE(
     if (r.width === 0 && r.height === 0) continue
     // A link inside somebody's own words is text, not a target.
     if (one.closest('.said') !== null) continue
-    if (r.height < TAP - 0.5 || r.width < TAP - 0.5) {
+    // So is a line of code: what it opens has presses of their full size for the lines beside it.
+    const isLine = one.matches('.is-pick .dl[role="option"]')
+    if (!isLine && (r.height < TAP - 0.5 || r.width < TAP - 0.5)) {
       note(small, named(one) + ' ' + Math.round(r.width * 10) / 10 + '×' + Math.round(r.height * 10) / 10)
     }
     const shown = within(r, clipOf(one, true))

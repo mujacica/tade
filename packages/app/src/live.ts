@@ -74,6 +74,7 @@ import {
   RUNTIME_READS,
   readHistories,
 } from './histories.ts'
+import { LOOKS_AT, lookIn } from './look-soon.ts'
 import type { QueuedView, TaskSnapshot } from './model.ts'
 import { notesShown } from './notes-shown.ts'
 import { branchOf } from './projects.ts'
@@ -294,6 +295,9 @@ export class Live {
   /** And each checkout as the last look that could read it, for one that could not (`TreeReads`). */
   private readonly treeReads = new TreeReads()
   private timer: NodeJS.Timeout | null = null
+  /** A look something that happened here brings, waiting to begin (`soon`), and when the last one did. */
+  private soonTimer: NodeJS.Timeout | null = null
+  private soonAt = Number.NEGATIVE_INFINITY
   private refreshing: Promise<void> | null = null
   /** The whole-history lists being read (`histories.ts`), which the first look waits on. */
   private reading: Promise<void> = Promise.resolve()
@@ -1079,9 +1083,33 @@ export class Live {
     this.opts.onTerminals?.(tabs)
   }
 
+  /**
+   * Look in a moment rather than at the next beat: something happened here that
+   * moves how a task stands (`look-soon.ts`). Any number of asks before it
+   * begins are that one look. Timed by the clock, not the app's: how often
+   * this machine may be asked is the question, and a test's clock stands still.
+   */
+  soon(): void {
+    if (this.soonTimer !== null || this.timer === null) return
+    this.soonTimer = setTimeout(
+      () => {
+        this.soonTimer = null
+        this.soonAt = Date.now()
+        // One begun before whatever this is for may have read it as it was: waited out, and asked again.
+        const under = this.refreshing
+        if (under === null) void this.refresh(false)
+        else void under.then(() => this.refresh(false))
+      },
+      lookIn(Date.now(), this.soonAt),
+    )
+    this.soonTimer.unref?.()
+  }
+
   async stop(): Promise<void> {
     if (this.timer) clearInterval(this.timer)
     this.timer = null
+    if (this.soonTimer) clearTimeout(this.soonTimer)
+    this.soonTimer = null
     if (!this.opts.status) await this.looker.close()
   }
 
@@ -1317,6 +1345,7 @@ export class Live {
     if (inboxReads(event)) this.inbox.push(event)
     if (overrideLine(event)) this.overrides.push(event)
     if (this.journal.length > JOURNAL) this.journal.splice(0, this.journal.length - JOURNAL)
+    if (LOOKS_AT.has(event.type)) this.soon()
     this.opts.onEvent?.(event)
   }
 

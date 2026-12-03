@@ -62,6 +62,34 @@ export interface DeclaredServer {
   yours: readonly string[]
 }
 
+/**
+ * One server in full, on or off: everything it would be started or reached
+ * with, and which tools it brings. What is read before one is turned on from a
+ * device, where nothing of it may be left out.
+ */
+export interface ServerWhole {
+  name: string
+  title: string
+  description: string
+  on: boolean
+  problem: string | null
+  note: string | null
+  from: DeclaredFrom
+  /** Which of its settings the person wrote themselves. */
+  yours: readonly string[]
+  declaration: ServerDeclaration
+  fetches: boolean
+  /**
+   * What it offered when it was last asked, **as it is declared now** — or null
+   * where nobody has asked this one, and so nobody can say which it brings.
+   */
+  offered: {
+    asked: string
+    tools: readonly { name: string; from: string; summary: string }[]
+    dropped: readonly { name: string; why: string }[]
+  } | null
+}
+
 export interface DeclareOptions {
   /** What `mcp.servers` says. */
   servers?: Readonly<Record<string, ServerSettings | undefined>> | undefined

@@ -10,12 +10,14 @@ import {
   boundTo,
   CLOCK,
   CLOSE,
+  COMMENT,
   DECIDE,
   DONE,
   KEY,
   MODEL,
   PARK,
   PLACE,
+  provedFor,
   QUEUE,
   QUEUES,
   REMOVE,
@@ -104,9 +106,12 @@ const BODIES: Readonly<Record<string, Record<string, unknown>>> = {
     reason: 'the network test is down everywhere',
   },
   merge: { ...PROJECT, review: 412, confirm: true },
+  comment: { ...PROJECT, review: 412, thread: 'PRRT_x', as: 'mona', words: 'the words typed' },
   set: { ...MACHINE, setting: 'workers.harness', value: 'the value typed' },
   note: { ...MACHINE, change: 'add', note: '', words: 'the note typed', scope: '' },
   tool: { ...MACHINE, kind: 'server', name: 'linear', on: false },
+  enable: { ...MACHINE, kind: 'server', name: 'linear' },
+  publish: { ...MACHINE, name: 'one-change' },
   update: { ...MACHINE, what: 'check' },
   chat: { ...MACHINE, change: 'open', chat: 'claude-code' },
   open: { ...MACHINE, path: '~/code/tade', name: 'the name typed', create: false },
@@ -225,6 +230,7 @@ describe('the verb table', () => {
         ['check', 'agents'],
         ['overrule', 'projects'],
         ['merge', 'projects'],
+        ['comment', 'projects'],
         // About this machine, and two more about a project.
         ['set', 'projects'],
         ['note', 'steer'],
@@ -233,6 +239,8 @@ describe('the verb table', () => {
         ['chat', 'agents'],
         ['open', 'projects'],
         ['template', 'projects'],
+        ['enable', 'projects'],
+        ['publish', 'projects'],
         ['agent', 'agents'],
         ['pick', 'agents'],
         ['timer', 'agents'],
@@ -500,6 +508,7 @@ describe('the lifecycle verbs', () => {
       'check',
       'overrule',
       'merge',
+      'comment',
       'agent',
       'pick',
       'timer',
@@ -514,6 +523,8 @@ describe('the lifecycle verbs', () => {
       'chat',
       'open',
       'template',
+      'enable',
+      'publish',
     ])
     const got = CLOSE.read({ ...PROJECT, confirm: true })
     if (!got.ok) throw new Error('that body did not parse')
@@ -592,6 +603,45 @@ describe('the Desk\u2019s verbs', () => {
     expect(QUEUES.read({ ...PROJECT, change: 'resume' }).ok).toBe(true)
     expect(CLOCK.read({ ...PROJECT, clock: '', change: 'pause' }).ok).toBe(false)
     expect(CLOCK.read({ ...PROJECT, clock: 'x'.repeat(201), change: 'pause' }).ok).toBe(false)
+  })
+
+  it('writes a comment as it was typed, bound to its review, conversation and account', () => {
+    const body = bodyFor(COMMENT)
+    const ok = (over: object) => COMMENT.read({ ...body, ...over }).ok
+    expect(ok({})).toBe(true)
+    expect(ok({ thread: '' })).toBe(true)
+    expect(ok({ words: 'a\tb\nc \u{1f44d}' })).toBe(true)
+    for (const words of [
+      '',
+      ' \n',
+      'x'.repeat(BOUNDS.comment + 1),
+      'a\0b',
+      'a\u001b[2Jb',
+      'a\rb',
+      7,
+    ])
+      expect(ok({ words }), JSON.stringify(words).slice(0, 20)).toBe(false)
+    for (const as of ['', 'mo na', 'mona\n', 'x'.repeat(101)]) expect(ok({ as }), as).toBe(false)
+    for (const thread of ['a b', 'x'.repeat(201), null]) expect(ok({ thread })).toBe(false)
+    for (const review of [0, -1, 1.5, '412']) expect(ok({ review })).toBe(false)
+    for (const more of ['approve', 'resolve', 'event', 'confirm', 'task', 'was2'])
+      expect(ok({ [more]: 'x' }), more).toBe(false)
+    const bound = (over: object) => {
+      const got = COMMENT.read({ ...body, ...over })
+      return got.ok ? provedFor('00112233445566aa', got.asked) : null
+    }
+    const all = [
+      {},
+      { words: 'other' },
+      { words: 'the words typed ' },
+      { thread: '' },
+      { review: 9 },
+      { as: 'lee' },
+      { was: 'c9' },
+      { thread: '', words: 'PRRT_x' },
+    ]
+    expect(new Set(all.map(bound)).size).toBe(all.length)
+    expect(COMMENT).toMatchObject({ person: true, proof: 'public' })
   })
 
   it('decides about a document of that project, by a word and never a path', () => {
@@ -756,6 +806,7 @@ describe('the route table', () => {
       '/api/act/check',
       '/api/act/overrule',
       '/api/act/merge',
+      '/api/act/comment',
       '/api/act/set',
       '/api/act/note',
       '/api/act/tool',
@@ -763,6 +814,8 @@ describe('the route table', () => {
       '/api/act/chat',
       '/api/act/open',
       '/api/act/template',
+      '/api/act/enable',
+      '/api/act/publish',
       '/api/act/agent',
       '/api/act/pick',
       '/api/act/timer',

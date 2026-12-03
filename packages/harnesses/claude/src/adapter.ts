@@ -75,7 +75,7 @@ import {
   tokensIn,
   windowIn,
 } from './compact.ts'
-import { CLAUDE_CONVERSATION, recordFor, takeInto } from './conversation.ts'
+import { CLAUDE_CONVERSATION, pointAgain, recordFor, takeInto } from './conversation.ts'
 import { type Asking, formOn, isForm, isWhole } from './form.ts'
 import {
   headlessArgs,
@@ -255,6 +255,8 @@ interface Run {
   bare?: { seen: boolean; tried: boolean; unsigned: boolean } | null
   /** Tade asked for the turn to stop, so the end of it is not a failure. */
   aborting?: boolean
+  /** Something was said to it, headless, whose turn has not ended. */
+  owed?: boolean
   /**
    * A `/compact` Tade sent, until its `result`: why it failed, once it says,
    * and whether it has begun — the `result` of a turn that ended just before
@@ -404,6 +406,8 @@ export class ClaudeAdapter implements WorkerAdapter {
     account: HarnessAccount | undefined
   }
   private planLimits: PlanLimits | null = null
+  /** That the conversation is split, said once. */
+  private splitSaid = false
   private offered: Map<string, string> | null = null
   /** What each headless run was started with, so it can be started again on its record (`reload`). */
   private readonly started = new Map<string, WorkerSpec>()
@@ -417,7 +421,12 @@ export class ClaudeAdapter implements WorkerAdapter {
   readonly conversation: ConversationReplica = {
     format: CLAUDE_CONVERSATION,
     recordFor: (task, cwd) => recordFor(task, cwd, this.opts.configDir),
-    take: (task, cwd, lines, leaf) => takeInto(task, cwd, this.opts.configDir, lines, leaf),
+    take: (task, cwd, lines, leaf) =>
+      takeInto(task, cwd, this.opts.configDir, lines, leaf, () => {
+        if (this.splitSaid) return
+        this.splitSaid = true
+        this.opts.onWarning(SPLIT)
+      }),
     reload: (run) => this.reload(run),
   }
 
@@ -900,6 +909,13 @@ export class ClaudeAdapter implements WorkerAdapter {
     await trustFolder(spec.cwd, this.opts.configDir).catch(() => {})
     const files = this.filesFor(spec, { hooks: false })
     const going = await transcriptFor(spec.task, this.opts.configDir)
+    if (going !== null) {
+      await pointAgain(going).catch((err: unknown) =>
+        this.opts.onWarning(
+          `the end of the conversation could not be read, so it may go on from before what another machine said: ${err instanceof Error ? err.message : String(err)}`,
+        ),
+      )
+    }
     const session = sessionIdFor(spec.task)
     const offered = await this.options()
     const env = headlessEnv(this.accountEnv(), spec)
@@ -1089,6 +1105,14 @@ export class ClaudeAdapter implements WorkerAdapter {
         return
       }
       case 'result': {
+        // Told of a background command of the process before it, it ends a turn
+        // in which it asked its model nothing. Taken for the end of what was
+        // said meanwhile, that answered a person with "finished without saying
+        // anything" and let go of the turn lease while their answer ran.
+        if (toldOnly(event)) {
+          run.turn = run.owed ? 'running' : 'idle'
+          return
+        }
         // Taken before anything is said: whoever hears this turn end may ask
         // for a compaction there and then, and that one is settled by its own
         // `result`, never by the turn's it was asked at the end of. Settled by
@@ -1131,6 +1155,7 @@ export class ClaudeAdapter implements WorkerAdapter {
             : {}),
         })
         run.turn = 'idle'
+        run.owed = false
         this.say(run, { type: 'idle' })
         return
       }
@@ -1331,6 +1356,8 @@ export class ClaudeAdapter implements WorkerAdapter {
     }
     endHeadless(entry.child)
     await this.forget(entry)
+    // It writes its record as it ends, and two of them may not write it at once.
+    await gone(entry.child)
     await this.start({ ...spec, prompt: '' })
   }
 
@@ -1808,6 +1835,7 @@ export class ClaudeAdapter implements WorkerAdapter {
     }
     const wrote = entry.child?.stdin?.write(`${JSON.stringify(said)}\n`)
     if (wrote === undefined) throw new WorkerNotFoundError(entry.handle.run)
+    entry.owed = true
   }
 
   /**
@@ -2178,6 +2206,35 @@ export function describeToolCall(tool: string, input: unknown): string {
     default:
       return `${tool} ${JSON.stringify(fields).slice(0, 200)}`
   }
+}
+
+const SPLIT =
+  'This conversation is split in two: what another machine said last leaves out what was said here. The orchestrator stays on its own side, and reads nothing of the other, until the two are joined.'
+
+/** How long a run ended here is waited for, so nothing waits on it for good. */
+const GONE_WITHIN_MS = 10_000
+
+/** Everything of a headless run that was ended has gone: its process group, or the wait. */
+async function gone(child: ChildProcess): Promise<void> {
+  const { pid } = child
+  if (pid === undefined) return
+  for (const until = Date.now() + GONE_WITHIN_MS; Date.now() < until; ) {
+    try {
+      process.kill(-pid, 0)
+    } catch (err) {
+      // Nothing left of the group; a Mac says EPERM where only what has ended is.
+      const { code } = err as NodeJS.ErrnoException
+      if (code === 'ESRCH' || code === 'EPERM') return
+      throw err
+    }
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+}
+
+/** A turn's end that is only a task notification read, its model asked nothing (2.1.326 to 2.1.335). */
+function toldOnly(event: Record<string, unknown>): boolean {
+  const origin = event.origin as { kind?: unknown } | null | undefined
+  return origin?.kind === 'task-notification' && event.num_turns === 0
 }
 
 /** A name from what was asked: its first line, politeness taken off, eight words at most. */

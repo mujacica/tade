@@ -1,15 +1,17 @@
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { realpath } from 'node:fs/promises'
+import { join } from 'node:path'
 import { until } from '@tade/drivers-core/conformance'
 import type { WorkerSignal } from '@tade/harnesses-core'
-import { appendixFor, mergeConversations } from '@tade/harnesses-core'
+import { appendixFor, historyIn, mergeConversations } from '@tade/harnesses-core'
 import { afterEach, describe, expect, it } from 'vitest'
 import { type FakeAnthropic, startFakeAnthropic } from '../../../../test/fixtures/fake-anthropic.ts'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { ClaudeAdapter } from '../src/adapter.ts'
-import { CLAUDE_CONVERSATION } from '../src/conversation.ts'
-import { sessionIdFor } from '../src/transcript.ts'
+import { CLAUDE_CONVERSATION, recordFor, takeInto } from '../src/conversation.ts'
+import { historyLine, sessionIdFor, spentIn } from '../src/transcript.ts'
+import { workLine } from '../src/work.ts'
 
 // Claude Code's record read and written for one conversation on every
 // machine, and — against the real `claude` here and a scripted model — the
@@ -243,6 +245,182 @@ describe("Claude Code's record, for one conversation on every machine", () => {
     )
   })
 
+  it('gives a copied message an id of its own, one for all its lines, and changes nothing else', () => {
+    const said = JSON.parse(reply(id(6), id(5), 'plover', '2026-11-23T12:00:01.000Z', ''))
+    const line = JSON.stringify(said)
+    const to = { id: id(9), parent: id(8), merge: id(7) }
+    const copy = JSON.parse(CLAUDE_CONVERSATION.copied(line, to))
+    expect(copy).toEqual({
+      ...said,
+      uuid: id(9),
+      parentUuid: id(8),
+      message: { ...said.message, id: expect.stringMatching(/^msg_tade_[0-9a-f]{24}$/) },
+    })
+    const block = JSON.parse(CLAUDE_CONVERSATION.copied(line, { ...to, id: id(10) }))
+    expect(block.message.id).toBe(copy.message.id)
+    const elsewhere = JSON.parse(CLAUDE_CONVERSATION.copied(line, { ...to, merge: id(11) }))
+    expect(elsewhere.message.id).not.toBe(copy.message.id)
+  })
+
+  it('draws each line of a joined conversation once, and counts each answer once', async () => {
+    const { mac, vps } = branches('/Users/me/tade', '/srv/tade')
+    const merged = mergeConversations(
+      CLAUDE_CONVERSATION,
+      { name: 'mac', lines: mac },
+      { name: 'vps', lines: vps },
+    )
+    if (!merged.ok || !merged.fork) throw new Error('expected a fork')
+    const record = join(tmp('tade-claude-joined-'), 'record.jsonl')
+    writeFileSync(record, `${merged.lines.join('\n')}\n`)
+    const page = await historyIn(record, { limit: 100 }, (line) => historyLine(line))
+    const said = page.items.flatMap((one) => ('text' in one ? [one.text] : []))
+    expect(new Set(said).size).toBe(said.length)
+    expect(said.join('\n')).toContain('kestrel')
+    const work = merged.lines.flatMap((line) => workLine(line) ?? [])
+    const replies = work.flatMap((one) => (one.kind === 'reply' ? [one.text] : []))
+    expect(new Set(replies).size).toBe(replies.length)
+    const originals = new Set([...canonical(mac), ...canonical(vps)])
+    expect(spentIn(merged.lines.join('\n'))).toEqual(spentIn([...originals].join('\n')))
+  })
+
+  it('copies nothing twice when it is joined again', () => {
+    const { mac, vps } = branches('/Users/me/tade', '/srv/tade')
+    const one = mergeConversations(
+      CLAUDE_CONVERSATION,
+      { name: 'mac', lines: mac },
+      { name: 'vps', lines: vps },
+    )
+    if (!one.ok || !one.fork) throw new Error('expected a fork')
+    const joined = { name: 'mac', lines: one.lines }
+    const same = mergeConversations(CLAUDE_CONVERSATION, joined, { name: 'vps', lines: vps })
+    expect(same).toEqual({ ok: true, fork: null, lines: canonical(one.lines) })
+    // The vps went on from its own end before it had the join.
+    const tip = JSON.parse(canonical(vps).at(-1) ?? '{}').uuid as string
+    const more = [
+      user(id(21), tip, 'and the word plover', '2026-11-23T13:00:00.000Z', ''),
+      reply(id(22), id(21), 'Noted: plover.', '2026-11-23T13:00:01.000Z', ''),
+    ]
+    const two = mergeConversations(CLAUDE_CONVERSATION, joined, {
+      name: 'vps',
+      lines: [...vps, ...more],
+    })
+    if (!two.ok || !two.fork) throw new Error('expected a fork')
+    const path = onPath(two.lines, two.fork.leaf)
+    for (const word of ['wren', 'kestrel', 'and the word plover', 'Noted: plover.']) {
+      const first = canonical([...mac, ...vps, ...more]).find((line) => line.includes(word))
+      const content = JSON.stringify(JSON.parse(first ?? '{}').message?.content)
+      expect([
+        word,
+        path.filter((one) => JSON.stringify(one.message.content) === content).length,
+      ]).toEqual([word, 1])
+    }
+  })
+
+  // Which of two ends a record goes on from, over histories no two alike: turns in
+  // step, turns apart and joined, and a turn too long for a join to copy any of.
+  it.each(Array.from({ length: 60 }, (_, seed) => seed))(
+    'goes on from what the other machine said, joined or in step (history %i)',
+    async (seed) => {
+      let state = seed + 1
+      const roll = (): number => {
+        state = (state * 48_271) % 2_147_483_647
+        return state / 2_147_483_647
+      }
+      const accounts = [tmp('tade-claude-a-'), tmp('tade-claude-b-')]
+      const cwd = await realpath(tmp('tade-claude-hist-work-'))
+      const split: string[] = []
+      const held: string[][] = [[], []]
+      const tips: (string | null)[] = [null, null]
+      let n = 0
+      const says = async (side: number, size: number): Promise<void> => {
+        const [q, a] = [id(100 + n), id(101 + n)]
+        n += 2
+        const at = (ms: number) => new Date(1_796_000_000_000 + n * 1_000 + ms).toISOString()
+        const lines = [
+          user(q, tips[side] ?? null, `q${n} ${'x'.repeat(size)}`, at(0), ''),
+          reply(a, q, `a${n}`, at(1), ''),
+        ]
+        await takeInto(TASK, cwd, accounts[side] as string, lines, a, () => split.push(`own ${n}`))
+        held[side]?.push(...lines)
+        tips[side] = a
+      }
+      const gives = async (to: number, lines: string[], leaf: string): Promise<void> => {
+        const have = new Set((held[to] ?? []).map((line) => JSON.parse(line).uuid))
+        const fresh = lines.filter((line) => !have.has(JSON.parse(line).uuid))
+        const said = () => split.push(`taken ${n} by ${to}`)
+        await takeInto(TASK, cwd, accounts[to] as string, fresh, leaf, said)
+        held[to]?.push(...fresh)
+        tips[to] = leaf
+      }
+      for (let round = 0; round < 6; round++) {
+        const first = roll() < 0.5 ? 0 : 1
+        if (round > 0 && roll() < 0.5) {
+          await says(first, 10)
+          // The later of the two is the one copied: too long for it, now and then.
+          await says(1 - first, roll() < 0.4 ? 300 * 1024 : 10)
+          if (roll() < 0.5) await says(1 - first, 10)
+          const joined = mergeConversations(
+            CLAUDE_CONVERSATION,
+            { name: 'mac', lines: held[0] ?? [] },
+            { name: 'vps', lines: held[1] ?? [] },
+          )
+          if (!joined.ok || !joined.fork) throw new Error('expected a fork')
+          await gives(0, joined.lines, joined.fork.leaf)
+          await gives(1, joined.lines, joined.fork.leaf)
+        } else {
+          await says(first, 10)
+          await gives(1 - first, held[first] ?? [], tips[first] ?? '')
+        }
+      }
+      expect(split).toEqual([])
+    },
+    60_000,
+  )
+
+  it('stays on its own side of a split, writes down all of the other, and goes on once joined', async () => {
+    const account = tmp('tade-claude-split-')
+    const cwd = await realpath(tmp('tade-claude-split-work-'))
+    const { mac, vps } = branches(cwd, '/srv/tade')
+    const record = await recordFor(TASK, cwd, account)
+    const tipOf = (lines: readonly string[]) => JSON.parse(lines.at(-1) ?? '{}').uuid as string
+    const [macTip, vpsTip] = [tipOf(canonical(mac)), tipOf(canonical(vps))]
+    // Both hold all of both, and the mac is on its own.
+    const common = new Set(canonical(mac))
+    const theirs = canonical(vps).filter((line) => !common.has(line))
+    await takeInto(TASK, cwd, account, [...theirs, ...canonical(mac)], macTip)
+    let said = 0
+    const next = [
+      user(id(51), vpsTip, 'said on the vps since', '2026-11-23T14:00:00.000Z', ''),
+      reply(id(52), id(51), 'Done there.', '2026-11-23T14:00:01.000Z', ''),
+    ]
+    await takeInto(TASK, cwd, account, next, id(52), () => said++)
+    const lines = () => readFileSync(record, 'utf8').trim().split('\n')
+    expect(said).toBe(1)
+    expect(JSON.parse(lines().at(-1) ?? '{}')).toMatchObject({ leafUuid: macTip })
+    expect(lines().join('\n')).toContain('Done there.')
+    // A join that keeps the other side's end and copies this one's onto it.
+    const merge = CLAUDE_CONVERSATION.idFor('a join')
+    const copies: string[] = []
+    let parent = merge
+    for (const line of canonical(mac).filter((one) => !canonical(vps).includes(one))) {
+      const to = CLAUDE_CONVERSATION.idFor(`copy2:${merge}:${JSON.parse(line).uuid}`)
+      copies.push(CLAUDE_CONVERSATION.copied(line, { id: to, parent, merge }))
+      parent = to
+    }
+    const text = '[Tade] joined'
+    const at = '2026-11-23T14:00:02.000Z'
+    const marker = CLAUDE_CONVERSATION.marker({
+      id: merge,
+      parent: id(52),
+      text,
+      at,
+      like: next[0] as string,
+    })
+    await takeInto(TASK, cwd, account, [marker, ...copies], parent, () => said++)
+    expect(said).toBe(1)
+    expect(JSON.parse(lines().at(-1) ?? '{}')).toMatchObject({ leafUuid: parent })
+  })
+
   describe.runIf(installed())('against the claude here', () => {
     let model: FakeAnthropic | null = null
     let adapter: ClaudeAdapter | null = null
@@ -293,7 +471,7 @@ describe("Claude Code's record, for one conversation on every machine", () => {
       const order = [
         'heron',
         'wren',
-        '[Tade] While mac and vps could not reach each other',
+        'this conversation went on on both mac and vps before each had all the other said',
         'kestrel',
         'which words?',
       ]
@@ -320,6 +498,124 @@ describe("Claude Code's record, for one conversation on every machine", () => {
       expect(again).toContain('plover')
       expect(again).toContain('kestrel')
     }, 150_000)
+
+    it('goes on from the end of a join after it is started again, tool calls and all', async () => {
+      model = await startFakeAnthropic({ finalText: 'ok' })
+      const account = tmp('tade-claude-branch-')
+      writeFileSync(`${account}/settings.json`, JSON.stringify({ apiKeyHelper: 'echo sk-fake' }))
+      writeFileSync(`${account}/.claude.json`, JSON.stringify({ hasCompletedOnboarding: true }))
+      const cwd = await realpath(tmp('tade-claude-branch-work-'))
+      const one = new ClaudeAdapter({ runDir: tmp('tcc-branch-'), configDir: account })
+      adapter = one
+      const { mac, vps } = branches(cwd, '/srv/tade')
+      // The other side ends as a real turn does: a call, what it answered, and words.
+      const tip = JSON.parse(canonical(vps).at(-1) ?? '{}').uuid as string
+      const call = JSON.parse(reply(id(32), id(31), '', '2026-11-23T12:30:01.000Z', ''))
+      call.message.content = [
+        { type: 'tool_use', id: 'toolu_branch', name: 'Bash', input: { command: 'echo osprey' } },
+      ]
+      call.message.stop_reason = 'tool_use'
+      const answer = JSON.parse(user(id(33), id(32), '', '2026-11-23T12:30:02.000Z', ''))
+      answer.message.content = [
+        { type: 'tool_result', tool_use_id: 'toolu_branch', content: 'osprey' },
+      ]
+      answer.sourceToolAssistantUUID = id(32)
+      const ended = [
+        ...vps,
+        user(id(31), tip, 'which bird?', '2026-11-23T12:30:00.000Z', ''),
+        JSON.stringify(call),
+        JSON.stringify(answer),
+        reply(id(34), id(33), 'The bird is a dunlin.', '2026-11-23T12:30:03.000Z', ''),
+      ]
+      const merged = mergeConversations(
+        CLAUDE_CONVERSATION,
+        { name: 'mac', lines: mac },
+        { name: 'vps', lines: ended },
+      )
+      if (!merged.ok || !merged.fork) throw new Error('expected a fork')
+      await one.conversation.take(TASK, cwd, merged.lines, merged.fork.leaf)
+
+      const run = 'tade/orchestrator-test/branch'
+      const signals: WorkerSignal[] = []
+      one.onSignal(run, (signal) => signals.push(signal))
+      const env = { ANTHROPIC_BASE_URL: model.url, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' }
+      await one.start({ run, task: TASK, cwd, prompt: '', env })
+      const seen: string[] = []
+      for (const words of ['question one', 'question two', 'question three']) {
+        const before = model.requests.length
+        signals.length = 0
+        await one.prompt(run, words)
+        await until(() => signals.some((s) => s.type === 'idle'), { timeout: 60_000 })
+        seen.push(JSON.stringify(mainRequest(model, before)?.messages ?? []))
+        await one.conversation.reload(run)
+      }
+      for (const sent of seen) {
+        const counted = ['wren', 'before each had all the other said', 'toolu_branch', 'dunlin']
+        expect(counted.map((word) => sent.includes(word))).toEqual([true, true, true, true])
+        // A call and what it answered: each once.
+        expect(sent.split('toolu_branch')).toHaveLength(3)
+        expect(sent.split('The bird is a dunlin.')).toHaveLength(2)
+      }
+      expect(seen[2]).toContain('question one')
+    }, 150_000)
+
+    it('goes on from the joined conversation where its own turn was the one copied', async () => {
+      model = await startFakeAnthropic({ finalText: 'ok' })
+      const account = tmp('tade-claude-other-')
+      writeFileSync(`${account}/settings.json`, JSON.stringify({ apiKeyHelper: 'echo sk-fake' }))
+      writeFileSync(`${account}/.claude.json`, JSON.stringify({ hasCompletedOnboarding: true }))
+      const cwd = await realpath(tmp('tade-claude-other-work-'))
+      const one = new ClaudeAdapter({ runDir: tmp('tcc-other-'), configDir: account })
+      adapter = one
+      const { mac, vps } = branches(cwd, '/srv/tade')
+      await one.conversation.take(TASK, cwd, canonical(vps), null)
+      const run = 'tade/orchestrator-test/other'
+      const signals: WorkerSignal[] = []
+      one.onSignal(run, (signal) => signals.push(signal))
+      const env = { ANTHROPIC_BASE_URL: model.url, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' }
+      await one.start({ run, task: TASK, cwd, prompt: '', env })
+      const ask = async (words: string) => {
+        const before = model?.requests.length ?? 0
+        signals.length = 0
+        await one.prompt(run, words)
+        await until(() => signals.some((s) => s.type === 'idle'), { timeout: 60_000 })
+        return JSON.stringify(mainRequest(model as FakeAnthropic, before)?.messages ?? [])
+      }
+      await ask('said on the vps')
+      // The other machine joined the two and went on, and this one takes it in.
+      const record = await one.conversation.recordFor(TASK, cwd)
+      const mine = canonical(readFileSync(record, 'utf8').trim().split('\n'))
+      const merged = mergeConversations(
+        CLAUDE_CONVERSATION,
+        { name: 'mac', lines: canonical(mac) },
+        { name: 'vps', lines: mine },
+      )
+      if (!merged.ok || !merged.fork) throw new Error('expected a fork')
+      expect(merged.fork.other).toBe('vps')
+      const more = [
+        user(id(41), merged.fork.leaf, 'and the word plover', '2027-01-01T13:00:00.000Z', ''),
+        reply(id(42), id(41), 'Noted: plover.', '2027-01-01T13:00:01.000Z', ''),
+      ]
+      const appendix = appendixFor(CLAUDE_CONVERSATION, mine, [...merged.lines, ...more])
+      await one.conversation.take(TASK, cwd, appendix, id(42))
+      await one.conversation.reload(run)
+      const sent = await ask('and now?')
+      const lines = [...canonical(mac), ...mine, ...canonical(more)].map((line) => JSON.parse(line))
+      const texts = lines
+        .filter((one) => one.type === 'user' || one.type === 'assistant')
+        .flatMap(({ message }) =>
+          typeof message.content === 'string'
+            ? [message.content]
+            : message.content.map((part: { text?: string }) => part.text ?? ''),
+        )
+      expect(texts).toEqual(expect.arrayContaining(['said on the vps', 'Noted: plover.']))
+      const there = JSON.parse(sent) as { content: unknown }[]
+      const said = there.map((one) => JSON.stringify(one.content))
+      for (const text of new Set(texts.filter((one) => one.length > 3))) {
+        const word = JSON.stringify(text)
+        expect([text, said.filter((one) => one.includes(word)).length]).toEqual([text, 1])
+      }
+    }, 150_000)
   })
 })
 
@@ -338,4 +634,12 @@ function mainRequest(model: FakeAnthropic, from = 0): { messages?: unknown[] } |
     .slice(from)
     .filter((request) => Array.isArray(request.tools) && request.tools.length > 0)
     .at(-1) as { messages?: unknown[] } | undefined
+}
+
+/** The entries the harness comes back along: from the leaf to the beginning. */
+function onPath(lines: readonly string[], leaf: string): { message: { content: unknown } }[] {
+  const entries = new Map(lines.map((line) => [JSON.parse(line).uuid as string, JSON.parse(line)]))
+  const path = []
+  for (let at = entries.get(leaf); at !== undefined; at = entries.get(at.parentUuid)) path.push(at)
+  return path
 }

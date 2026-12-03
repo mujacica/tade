@@ -12,4 +12,5 @@ export {
   type ServerShown,
   type ShownOptions,
   shownServers,
+  wholeServers,
 } from './shown.ts'

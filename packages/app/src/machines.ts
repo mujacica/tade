@@ -80,6 +80,8 @@ export interface RemoteAgent {
   /** The harness and the model its last run was on, as its row says; null where it did not. */
   harness?: string | null
   model?: string | null
+  /** What this window asked of it and that machine has not said it did (`starting.ts`), in a word. */
+  starting?: string
 }
 
 export interface RemoteProject {

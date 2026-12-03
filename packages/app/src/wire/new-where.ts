@@ -3,6 +3,7 @@ import { slugify } from '@tade/voice-core'
 import type { Machine, Machines, Place } from '../machines.ts'
 import { type MenuItem, menuPanel } from '../panels/menu/state.ts'
 import { promptPanel } from '../panels/small/state.ts'
+import { nameTaken } from '../starting.ts'
 import {
   type Actions,
   flash,
@@ -119,7 +120,7 @@ export async function startThere(
       made = await act(machine, 'task/create', { project, slug, intent: said })
     } catch (err) {
       // A name used there before is never used again: the next one.
-      if (/already exists|used before/.test(why(err))) continue
+      if (nameTaken(why(err))) continue
       throw err
     }
     const task = createdIn(made)

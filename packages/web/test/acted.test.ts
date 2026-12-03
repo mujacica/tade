@@ -11,9 +11,11 @@ import {
   OutOfScope,
   type ParkCall,
   TooMuch,
+  Unsure,
   type WebActing,
 } from '../src/acting.ts'
 import { DevicesUnread } from '../src/devices.ts'
+import { refuse } from '../src/errors.ts'
 import { Receipts } from '../src/receipts.ts'
 import { ACTS, type Route } from '../src/routes.ts'
 import type { Surface } from '../src/surface.ts'
@@ -445,5 +447,118 @@ describe('an act about a whole project', () => {
     const other = await carryOut(CLOSE, { ...BODY_CLOSE, project: 'shop' }, ctx)
     expect(other.refusal?.error).toBe('reused')
     expect(closes).toBe(1)
+  })
+})
+
+describe('a comment on a review', () => {
+  const COMMENT = ACTS.find((route) => route.verb === 'comment') as Route
+  const SENT = {
+    project: 'app',
+    review: 412,
+    thread: 'PRRT_1',
+    as: 'mona',
+    words: 'Exactly *this*',
+    was: 'c1',
+    key: 'commentkey123456',
+    rev: 4,
+  }
+  const PUBLIC = { scheme: 'https', host: 'tade.example.com', listener: 'public' } as const
+  function writing(answer: () => Promise<Outcome>) {
+    const calls: object[] = []
+    const acting = actingStub({
+      unlocked: () => true,
+      comment: (call) => {
+        calls.push(call)
+        return answer()
+      },
+    })
+    return { calls, acting }
+  }
+  const posted = () => Promise.resolve<Outcome>({ did: true, rev: 'c2', said: 'Posted.' })
+
+  it('reaches the window as it was typed, and the journal without its words', async () => {
+    const { acting, calls } = writing(posted)
+    const answered = await carryOut(COMMENT, SENT, await context(acting, {}, 'comment-ok'))
+    expect(answered.body).toMatchObject({ did: true })
+    const { key: _key, rev: _rev, ...typed } = SENT
+    expect(calls).toEqual([typed])
+    expect(answered.did).toMatchObject({
+      tool: 'comment',
+      state: 'wrote a comment on a review',
+    })
+    expect(JSON.stringify(answered.did)).not.toContain('Exactly')
+  })
+
+  it('is never posted twice by one key, and never under it with other words', async () => {
+    const { acting, calls } = writing(posted)
+    const ctx = await context(acting, {}, 'comment-twice')
+    await carryOut(COMMENT, SENT, ctx)
+    expect((await carryOut(COMMENT, SENT, ctx)).did.why).toBe('already done')
+    for (const over of [{ words: 'Other' }, { thread: '' }, { review: 9 }, { as: 'lee' }])
+      expect((await carryOut(COMMENT, { ...SENT, ...over }, ctx)).refusal?.error).toBe('reused')
+    expect(calls).toHaveLength(1)
+  })
+
+  it('stays not known where the window could not say, however often it is asked', async () => {
+    const { acting, calls } = writing(() => Promise.reject(new Unsure('it took too long')))
+    const ctx = await context(acting, {}, 'comment-unsure')
+    for (let n = 0; n < 3; n += 1) {
+      const answered = await carryOut(COMMENT, SENT, ctx)
+      expect(answered.refusal?.error).toBe('unsure')
+      expect(answered.warning).toBeNull()
+    }
+    expect(calls).toHaveLength(1)
+  })
+
+  it('is refused to another machine, a page not trusted, a read-only device and while locked', async () => {
+    const { acting, calls } = writing(posted)
+    const CLEAR = { scheme: 'http', host: '10.0.0.4', listener: 'private' } as const
+    for (const [over, error] of [
+      [{ owner: true }, 'out_of_scope'],
+      [{ origin: CLEAR }, 'locked'],
+      [{ unlocked: false }, 'locked'],
+    ] as const) {
+      const ctx = await context(acting, over as Partial<Acted>, `comment-${error}`)
+      expect((await carryOut(COMMENT, SENT, ctx)).refusal?.error, error).toBe(error)
+    }
+    expect(calls).toEqual([])
+  })
+
+  it('asks for the passkey at the public door, for exactly what is sent', async () => {
+    const { acting, calls } = writing(posted)
+    const acts: string[] = []
+    const at = async (over: Partial<Acted>, what: string) =>
+      context(
+        acting,
+        {
+          origin: PUBLIC,
+          surface: {
+            ...SURFACE,
+            publicName: PUBLIC.host,
+            trustedHosts: [PUBLIC.host],
+            passkeyMs: 3_600_000,
+          },
+          proved: Date.parse('2026-10-09T08:59:00.000Z'),
+          ...over,
+        },
+        what,
+      )
+    // None there, and one that did not hold.
+    expect((await carryOut(COMMENT, SENT, await at({}, 'comment-none'))).refusal?.error).toBe(
+      'at_machine',
+    )
+    const bad = { prove: async () => refuse('unproven') }
+    expect((await carryOut(COMMENT, SENT, await at(bad, 'comment-bad'))).refusal?.error).toBe(
+      'unproven',
+    )
+    expect(calls).toEqual([])
+    const prove = async (act: string) => {
+      acts.push(act)
+      return null
+    }
+    for (const over of [{}, { words: 'Other' }, { thread: '' }, { review: 9 }, { as: 'lee' }])
+      await carryOut(COMMENT, { ...SENT, ...over }, await at({ prove }, 'comment-proved'))
+    expect(calls).toHaveLength(5)
+    expect(new Set(acts).size).toBe(5)
   })
 })

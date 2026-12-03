@@ -12,7 +12,7 @@ import {
   secretPath,
 } from '@tade/core'
 import { askFindings, askJudgeReplays, askReadings } from './findings.ts'
-import { firstComment, yourFolders } from './folders.ts'
+import { type FolderFile, firstComment, folderFiles, folderMark, yourFolders } from './folders.ts'
 import type { WatchOffer } from './offer.ts'
 import type {
   Audience,
@@ -97,6 +97,23 @@ export interface LoadedExtension {
   actions: readonly ExtensionAction[]
   /** Keys under `extensions.<name>` it does not read: a typo, most likely. */
   unknownSettings: string[]
+}
+
+/** One extension in full: what is read before it is turned on from a device. */
+export interface ExtensionWhole {
+  loaded: LoadedExtension
+  /** Whether it has been imported, without which nobody knows what it brings. */
+  imported: boolean
+  /**
+   * For one of yours, every file of its folder — null where not all of it can
+   * be shown, or where it is not the code that was imported any more.
+   */
+  files: readonly FolderFile[] | null
+  watches: readonly string[]
+  /** Sections it keeps in the window. */
+  lists: readonly string[]
+  /** What it adds to each harness an agent runs in. */
+  harness: readonly string[]
 }
 
 /** One field of an extension's setup, as a surface draws it. */
@@ -198,6 +215,8 @@ interface Entry {
    * was not, so nothing about it can change until Tade starts again.
    */
   imported: boolean
+  /** One of yours, as its folder was when it was imported (`folderMark`). */
+  mark: string | null
 }
 
 /**
@@ -322,6 +341,8 @@ export class ExtensionHost {
       /** What it says it is, read from its file rather than run. */
       about: string
       name: string
+      /** One of yours as its folder was, read before it was imported. */
+      mark?: string | null
     }[] = (opts.builtin ?? []).map((extension) => ({
       extension,
       source: 'built-in' as const,
@@ -357,6 +378,7 @@ export class ExtensionHost {
         })
         continue
       }
+      const mark = folderMark(folderFiles(folder))
       try {
         const module = (await import(pathToFileURL(join(folder, 'extension.ts')).href)) as {
           default?: unknown
@@ -374,6 +396,7 @@ export class ExtensionHost {
           off: null,
           about: '',
           name,
+          mark,
         })
       } catch (err) {
         found.push({
@@ -434,6 +457,7 @@ export class ExtensionHost {
           },
           ctx: host.context(one.name, settings),
           imported: false,
+          mark: null,
         })
         continue
       }
@@ -450,7 +474,7 @@ export class ExtensionHost {
           : null
       taken.add(extension.name)
       const ctx = host.context(extension.name, settings, extension.settings ?? [])
-      const entry: Entry = { extension, loaded: base, ctx, imported: true }
+      const entry: Entry = { extension, loaded: base, ctx, imported: true, mark: one.mark ?? null }
       if (shape || clash || named)
         entry.loaded = { ...base, state: 'broken', problem: shape ?? clash ?? named }
       else await host.evaluate(entry, settings)
@@ -877,6 +901,30 @@ export class ExtensionHost {
   /** Every extension found, working or not, in the order they load. */
   list(): LoadedExtension[] {
     return this.entries.map((entry) => entry.loaded)
+  }
+
+  /**
+   * One extension in full, as it would run if it were turned on now, or null
+   * where there is none. Nothing is imported or run to say it.
+   */
+  whole(name: string): ExtensionWhole | null {
+    const entry = this.entries.find(
+      (one) => one.loaded.name === name && one.loaded.source !== 'mcp',
+    )
+    if (entry === undefined) return null
+    const { loaded, imported } = entry
+    const yours = loaded.source === 'yours'
+    const files = yours && imported && loaded.path !== null ? folderFiles(loaded.path) : null
+    return {
+      loaded,
+      imported,
+      files: entry.mark !== null && folderMark(files) === entry.mark ? files : null,
+      watches: (entry.extension.watches ?? []).map((one) => one.title),
+      lists: (entry.extension.lists ?? []).map((one) => one.title),
+      harness: Object.entries(entry.extension.harness ?? {}).flatMap(([id, pieces]) =>
+        [...(pieces.extensions ?? []), ...(pieces.skills ?? [])].map((one) => `${id}: ${one}`),
+      ),
+    }
   }
 
   /**

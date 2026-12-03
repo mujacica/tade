@@ -17,7 +17,7 @@ import { installedServers as codexServers } from '@tade/harnesses-codex/installe
 import { piBinary } from '@tade/harnesses-pi/adapter'
 import { installedPieces } from '@tade/harnesses-pi/installed'
 import { credentials } from '@tade/harnesses-pi/models'
-import { shownServers } from '@tade/mcp-broker'
+import { shownServers, wholeServers } from '@tade/mcp-broker'
 import {
   brokerFor,
   extensionWorkbench,
@@ -300,6 +300,7 @@ export function registerApp(program: Command, io: Io, setExit: (code: number) =>
               home,
               servers: now.mcp.servers,
             }),
+          mcpWhole: (now) => wholeServers(brokerFor({ config: now, home, safe }).servers, { home }),
           // And the sessions of the ones that are on, held here since the
           // window opened: a server turned off has its session ended at once.
           endServers: (servers) => mcp.useServers(servers),
