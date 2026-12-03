@@ -1,4 +1,5 @@
 import { type ChildProcess, spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import {
   chmodSync,
   existsSync,
@@ -22,7 +23,11 @@ import { Workbench } from '../src/workbench.ts'
 // What becomes of the temporary folder a removed task's agent was given: saved
 // from, deleted, or kept with why — and what is written down about each.
 
-const TASK = 'shop/refunds'
+// Its own name every time: a process is known as a task's by that name, looked
+// for over the whole machine, so any other test's or run's process carrying the
+// same one is its agent's here too.
+const SLUG = `refunds-${randomUUID().slice(0, 8)}`
+const TASK = `shop/${SLUG}`
 
 const children: ChildProcess[] = []
 afterEach(() => {
@@ -158,7 +163,7 @@ describe('a folder with unfinished work', () => {
     await settle()
     expect(existsSync(folder)).toBe(false)
     const saved = savedDir(home, TASK)
-    expect(saved).toBe(join(home, 'projects', 'shop', 'saved', 'refunds'))
+    expect(saved).toBe(join(home, 'projects', 'shop', 'saved', SLUG))
     expect(readdirSync(saved).sort()).toEqual(['clone.patch', 'saved.txt'])
     expect(events.map((event) => event.type)).toEqual(['scratch_saved', 'scratch_deleted'])
     expect(events[0]?.detail).toMatchObject({ folder, saved, checkouts: 1 })
@@ -216,7 +221,7 @@ describe('a folder that is kept', () => {
   it('is one whose lane runs, or is to be opened again', async () => {
     const running = await world([{ id: `${TASK}/agent`, task: TASK, alive: true }])
     await running.settle()
-    await stays(running, /its lane shop\/refunds\/agent is still running/)
+    await stays(running, new RegExp(`its lane ${TASK}/agent is still running`))
     const lost = await world([{ id: `${TASK}/agent`, task: TASK, alive: false, lost: true }])
     await lost.settle()
     await stays(lost, /still running/)
@@ -342,7 +347,7 @@ describe('removing a task', () => {
       mkdirSync(join(filed, 'scratchpad'), { recursive: true })
       return filed
     }
-    const refunds = await given('shop/refunds', true)
+    const refunds = await given(TASK, true)
     const returns = await given('shop/returns', true)
     const never = await given('shop/never-ran', false)
     runGit(refunds, 'init', '-q', 'scratchpad/try')
@@ -350,7 +355,7 @@ describe('removing a task', () => {
 
     const remove = (task: string) =>
       open.removeTask({ root: repo.root, worktree: repo.root, branch: 'main', task })
-    expect(await remove('shop/refunds')).toMatchObject({ removed: true })
+    expect(await remove(TASK)).toMatchObject({ removed: true })
     expect(await remove('shop/never-ran')).toMatchObject({ removed: true })
     await open.scratchSettled()
 
@@ -363,14 +368,11 @@ describe('removing a task', () => {
       types: ['task_removed', 'scratch_saved', 'scratch_deleted'],
     })
     expect(lines.map((line) => [line.type, line.task])).toEqual([
-      ['task_removed', 'shop/refunds'],
+      ['task_removed', TASK],
       ['task_removed', 'shop/never-ran'],
-      ['scratch_saved', 'shop/refunds'],
-      ['scratch_deleted', 'shop/refunds'],
+      ['scratch_saved', TASK],
+      ['scratch_deleted', TASK],
     ])
-    expect(readdirSync(savedDir(home, 'shop/refunds')).sort()).toEqual([
-      'saved.txt',
-      'scratchpad_try.patch',
-    ])
+    expect(readdirSync(savedDir(home, TASK)).sort()).toEqual(['saved.txt', 'scratchpad_try.patch'])
   })
 })
