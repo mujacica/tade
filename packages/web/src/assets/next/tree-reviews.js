@@ -7,13 +7,18 @@ import { keyOf } from '../controls.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { markdownIn } from '../markdown.js'
 import { button, kbd, markIn, markOf, sureButton } from './make.js'
-import { pathOf, treePlace } from './place.js'
+import { machineNamed, pathOf, treePlace } from './place.js'
 import { filesPart } from './tree-files.js'
 import { listReader, readySaid, reviewGroup, reviewSaid, whySaid } from './trees.js'
 import { momentSaid } from './work.js'
 import { pressOn, standingOn } from './work-acts.js'
 
-/** The band over a change that is out for review: whether it is ready, and the press. */
+/**
+ * The band over a change that is out for review: whether it is ready, and the
+ * press. Where a required check is red where the work is, whatever the forge
+ * says, it is never called ready: its press is a plain one that says so twice,
+ * and its key does nothing.
+ */
 export function mergeBand(ctx, again) {
   const node = el('section', { class: 'band merge', attrs: { 'aria-label': 'Merging it' } })
   const words = el('p')
@@ -26,6 +31,7 @@ export function mergeBand(ctx, again) {
   into(node, words, slot, came)
   let view = null
   let made = ''
+  let kind = 'no'
   let lost = null
   let sending = false
   const about = () => `${view.tree.on} ${view.tree.project} ${view.page.review.number}`
@@ -53,13 +59,31 @@ export function mergeBand(ctx, again) {
     again()
   }
 
+  function pressFor(review, is) {
+    if (is.kind === 'red') {
+      return sureButton('Merge with red checks', () => void go(), {
+        sure: `Merge ${review.said} with red checks? Press again`,
+      })
+    }
+    const press = sureButton('Merge', () => void go(), {
+      kind: 'main',
+      sure: `Merge ${review.said}? Press again`,
+    })
+    press.append(kbd('M'))
+    return press
+  }
+
   return {
     node,
     /** The key for it: the first press asks, the second merges. */
     press() {
-      if (!node.hidden) slot.firstChild?.click()
+      if (!node.hidden && kind === 'ready') slot.firstChild?.click()
     },
-    /** `{ tree, host, page }`, with `page` one review as it was read. */
+    /**
+     * `{ tree, host, page, checks, read }`, with `page` one review as it was read
+     * and `checks` those of the tree it is out of. Until those were asked for and
+     * answered (`read`) there is no press.
+     */
     update(next) {
       view = next
       const { page, host } = next
@@ -69,22 +93,22 @@ export function mergeBand(ctx, again) {
         host === null
           ? { kind: 'no', why: 'its project is not open there now' }
           : standingOn(host, 'merge', ctx.session())
-      const is = readySaid(page, may)
-      textIn(word, is.ready ? 'Ready to merge' : 'Not ready to merge')
-      word.hidden = page.review.state === 'merged'
+      const where = next.tree.on === '' ? 'here' : `on ${machineNamed(next.tree.on)}`
+      const is = next.read
+        ? readySaid(page, may, next.checks, where)
+        : { kind: 'no', word: '', said: `Reading the checks ${where}…` }
+      kind = page.review.state === 'merged' ? 'no' : is.kind
+      textIn(word, is.word)
+      word.hidden = is.word === ''
       textIn(said, is.said)
-      classOn(node, 'is-ready', is.ready)
-      const want = is.ready ? `${about()} ${page.rev}` : ''
+      classOn(node, 'is-ready', kind === 'ready')
+      classOn(node, 'is-red', kind === 'red')
+      const want = kind === 'no' ? '' : `${kind} ${is.said} ${about()} ${page.rev}`
       if (want !== made) {
         // Another review, or this one moved: a press already asked is asked again.
         made = want
-        const press = sureButton('Merge', () => void go(), {
-          kind: 'main',
-          sure: `Merge ${page.review.said}? Press again`,
-        })
-        press.append(kbd('M'))
-        slot.replaceChildren(...(is.ready ? [press] : []))
-        if (is.ready) came.hidden = true
+        slot.replaceChildren(...(kind === 'no' ? [] : [pressFor(page.review, is)]))
+        if (kind !== 'no') came.hidden = true
       }
       if (slot.firstChild !== null) slot.firstChild.disabled = sending
     },
@@ -164,6 +188,9 @@ export function reviewsPart(ctx) {
   }
 }
 
+/** Checks of another branch say nothing about this one. */
+const NOT_ITS = { state: 'unknown', checks: [], running: null }
+
 function reviewPart(ctx) {
   const node = el('div', { class: 'review' })
   const reader = listReader(ctx, 'review', 'threads', () => ctx.paint())
@@ -174,6 +201,8 @@ function reviewPart(ctx) {
   const none = el('p', { class: 'quiet', attrs: { role: 'status' } })
   const retry = button('Try again', { does: () => reader.again() })
   const band = mergeBand(ctx, () => reader.again())
+  /** The checks where its work is: its task's own tree, or the project's where that is its branch. */
+  const own = listReader(ctx, 'checks', 'checks', () => ctx.paint())
   const held = el('div', { class: 'review-held' })
   const verdicts = partOf('What people said of it')
   const checks = partOf('Its checks')
@@ -222,7 +251,10 @@ function reviewPart(ctx) {
   return {
     node,
     press: () => band.press(),
-    close: () => reader.close(),
+    close() {
+      reader.close()
+      own.close()
+    },
     update(next) {
       view = next
       const { tree, place, now, number } = next
@@ -249,7 +281,19 @@ function reviewPart(ctx) {
       textIn(none, why)
       none.hidden = why === ''
       retry.hidden = !(reader.failed() || (page !== null && page.why !== null))
-      band.update({ ...next, page })
+      if (row === null) own.close()
+      else {
+        own.open({ project: tree.project, of: row.task, on: tree.on })
+        own.fresh(now)
+      }
+      const stood = own.held()
+      const its = row !== null && (row.task !== '' || stood?.tree?.branch === row.branch)
+      band.update({
+        ...next,
+        page,
+        checks: its ? stood : stood && { ...stood, ...NOT_ITS },
+        read: stood !== null || own.failed(),
+      })
       held.hidden = row === null
       if (row === null) return
       verdicts.say(page.verdicts.length === 0 ? 'Nobody has said yes or no yet.' : '')

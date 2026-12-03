@@ -12,7 +12,16 @@ import { OFF } from '../src/surface.ts'
 import { Tickets } from '../src/tickets.ts'
 import { VERBS } from '../src/verbs.ts'
 import { exitFor, said, sayReport, worstOf } from '../test/browser-plan.ts'
-import { LOG, PROJECT, TASK, treeAsked, treesInput, treesWorld } from '../test/desk-trees-world.ts'
+import {
+  CHECKS,
+  LOG,
+  PROJECT,
+  REVIEWS,
+  TASK,
+  treeAsked,
+  treesInput,
+  treesWorld,
+} from '../test/desk-trees-world.ts'
 import { deskCopies } from '../test/desk-world.ts'
 import { NOW } from '../test/fixtures.ts'
 import {
@@ -90,6 +99,12 @@ function world(): void {
   refuse = null
 }
 
+/** Every check that is asked here passed. */
+function green(): void {
+  trees.state = 'pass'
+  trees.checks = [CHECKS[1]!]
+}
+
 const MINE = `j=${PROJECT}&w=${TASK}`
 const OWN = `j=${PROJECT}`
 const LOG_AT = 'tests+abc123-0011aabb.log'
@@ -104,15 +119,39 @@ const LOOKS: { name: string; path: string; before?(): void; does?(page: Page): P
       await down(page)
     },
   },
+  { name: 'tree-green', path: `?v=changes&${MINE}`, before: green },
+  {
+    name: 'tree-red-there',
+    path: `?v=changes&${MINE}`,
+    before: () => {
+      green()
+      trees.reviews[0] = { ...REVIEWS[0]!, checks: 'failed' }
+    },
+  },
+  {
+    name: 'tree-not-run',
+    path: `?v=changes&${MINE}`,
+    before: () => {
+      trees.state = 'unknown'
+      trees.checks = [CHECKS[2]!]
+    },
+  },
+  {
+    name: 'tree-red-sure',
+    path: `?v=changes&${MINE}`,
+    does: (page) => press(page, '.band.merge button', 'Merge'),
+  },
   {
     name: 'tree-sure',
     path: `?v=changes&${MINE}`,
+    before: green,
     does: (page) => press(page, '.band.merge button', 'Merge'),
   },
   {
     name: 'tree-refused',
     path: `?v=changes&${MINE}`,
     before: () => {
+      green()
       refuse = 'GitHub refused: the branch is protected, and 1 more approval is needed'
     },
     does: async (page) => {
@@ -279,14 +318,19 @@ async function used(made: Engine, origin: string, state: object): Promise<void> 
   const rows = Number(await page.evaluate(`document.querySelectorAll('.dl.is-add').length`))
   note('whole', 'used', rows === 3_009, `${rows} lines added are drawn`)
   await page.keyboard.press('m')
+  await page.keyboard.press('m')
+  note('red', 'used', asked.length === 0, `${asked.length} sent by its key with a check red`)
+  green()
+  await go(page, origin, `?v=changes&${MINE}`)
+  await page.keyboard.press('m')
   await page.waitForTimeout(200)
   note('asks twice', 'used', asked.length === 0, `${asked.length} sent after one press`)
   await page.keyboard.press('m')
   await page.waitForTimeout(400)
   const merged = asked.at(-1) ?? {}
   note('merged', 'used', merged.verb === 'merge' && merged.review === 412, JSON.stringify(merged))
-  await press(page, '.tree-tab', 'Checks')
-  await ready()
+  world()
+  await go(page, origin, `?v=checks&${MINE}`)
   await press(page, '.run-checks button', 'Run the checks')
   await page.waitForTimeout(400)
   note('ran', 'used', asked.at(-1)?.verb === 'check', JSON.stringify(asked.at(-1)))

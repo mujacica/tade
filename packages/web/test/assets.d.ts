@@ -801,9 +801,18 @@ declare module '*/assets/next/trees.js' {
   export function readySaid(
     page: Body,
     may: { kind: string; why?: string },
-  ): { ready: boolean; said: string }
+    checks: Body | null,
+    where?: string,
+  ): { kind: 'no' | 'red' | 'ready'; word: string; said: string }
   export function crumbsOf(path: string): { name: string; at: string }[]
   export function opensFirst(files: readonly Body[], most?: number): Set<string>
+}
+
+declare module '*/assets/next/tree-reviews.js' {
+  export function mergeBand(
+    ctx: unknown,
+    again: () => void,
+  ): { node: unknown; press(): void; update(next: unknown): void }
 }
 
 declare module '*/assets/next/tree-checks.js' {

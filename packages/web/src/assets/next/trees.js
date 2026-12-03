@@ -445,15 +445,57 @@ export function reviewFor(page, tree, branch) {
   return open.find((one) => one.branch === branch) ?? null
 }
 
-/** What a merge band says: whether it is ready, and what is in the way. */
-export function readySaid(page, may) {
-  if (page.review === null) return { ready: false, said: '' }
-  if (page.review.state === 'merged') return { ready: false, said: 'It is merged.' }
-  if (page.unmerged !== '') return { ready: false, said: page.unmerged }
-  if (may.kind !== 'yes') {
-    return { ready: false, said: may.why === '' ? 'You cannot merge it here.' : whySaid(may.why) }
+/**
+ * How the checks stand on the machine the work is on: `{ side, said, names }`.
+ * `side` is `red` where anything required failed, and `green` only where all of
+ * it is known to have passed. `page` is null where nothing could be read.
+ */
+function hereSaid(page, where) {
+  if (page === null || page.why !== null) return { side: '', said: `not known ${where}`, names: [] }
+  const names = page.checks
+    .filter((one) => one.required && checkGroup(one.state) === 'fail')
+    .map((one) => one.title)
+  if (page.state === 'fail' || names.length > 0) {
+    return { side: 'red', said: `red ${where}`, names }
   }
-  return { ready: true, said: page.review.title }
+  if (page.running !== null) return { side: '', said: `still running ${where}`, names }
+  if (page.state === 'pass') return { side: 'green', said: `green ${where}`, names }
+  const none = page.checks.every((one) => one.state === 'not run')
+  return { side: '', said: `${none ? 'not run' : 'not all run'} ${where}`, names }
+}
+
+/** The same at the forge, by the name a person knows it by. */
+function thereSaid(review) {
+  const host = review.url === '' ? '' : new URL(review.url).host
+  const at = host === '' ? 'where the review is' : `on ${host === 'github.com' ? 'GitHub' : host}`
+  const said = { passed: 'green', failed: 'red', running: 'still running' }[review.checks]
+  return `${said ?? 'not known'} ${at}`
+}
+
+/**
+ * What a merge band says. `kind` is `no` where it cannot be merged, `red` where
+ * the forge would take it and a required check is red where the work is, and
+ * `ready`. Both sides are named wherever they do not both say green.
+ */
+export function readySaid(page, may, checks, where = 'here') {
+  const { review } = page
+  if (review === null) return { kind: 'no', word: '', said: '' }
+  if (review.state === 'merged') return { kind: 'no', word: '', said: 'It is merged.' }
+  const here = hereSaid(checks, where)
+  const there = thereSaid(review)
+  const both = `The checks are ${there} and ${here.said}.`
+  const no = (said) => ({ kind: 'no', word: 'Not ready to merge', said })
+  if (page.unmerged !== '') {
+    const differ = here.side === 'red' || (here.side === 'green' && review.checks === 'failed')
+    return no(differ ? `${page.unmerged} ${both}` : page.unmerged)
+  }
+  if (may.kind !== 'yes') return no(may.why === '' ? 'You cannot merge it here.' : whySaid(may.why))
+  if (here.side === 'red') {
+    const said = here.names.length === 0 ? '' : `Failed ${where}: ${here.names.join(', ')}.`
+    return { kind: 'red', word: capital(`${here.said}, ${there}`), said }
+  }
+  const said = here.side === 'green' ? review.title : both
+  return { kind: 'ready', word: 'Ready to merge', said }
 }
 
 /** A folder's path in pieces, each with the folder it opens. */

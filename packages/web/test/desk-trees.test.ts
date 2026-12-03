@@ -6,6 +6,7 @@ import { HOME, onTree, pathOf, placeOf, treePlace } from '../src/assets/next/pla
 import { REVIEWS_MS, reviewRows } from '../src/assets/next/review-rows.js'
 import { PANE_VIEWS, screensOf } from '../src/assets/next/screens.js'
 import { logAt, logOf, REASON_MOST } from '../src/assets/next/tree-checks.js'
+import { mergeBand } from '../src/assets/next/tree-reviews.js'
 import {
   changesSaid,
   checkGroup,
@@ -352,17 +353,66 @@ describe('what the page works out', () => {
   it('is ready to merge only where the machine, the forge and this device all say so', () => {
     const ready = { review: REVIEWS[0], unmerged: '' }
     const yes = { kind: 'yes' }
-    expect(readySaid(ready, yes).ready).toBe(true)
-    expect(readySaid({ ...ready, unmerged: 'Its checks are red.' }, yes)).toEqual({
-      ready: false,
-      said: 'Its checks are red.',
+    const green = { ...NOTHING.checks(null), state: 'pass', checks: [CHECKS[1]] }
+    const asked = (
+      over: object,
+      may: { kind: string; why?: string } = yes,
+      checks: object | null = green,
+    ) => readySaid({ ...ready, ...over }, may, checks)
+    expect(asked({})).toEqual({
+      kind: 'ready',
+      word: 'Ready to merge',
+      said: REVIEWS[0]!.title,
     })
-    expect(readySaid(ready, { kind: 'no', why: 'merging is off' }).said).toBe('Merging is off.')
-    expect(readySaid(ready, { kind: 'no', why: '' }).ready).toBe(false)
-    expect(readySaid({ ...ready, review: { ...REVIEWS[0], state: 'merged' } }, yes).said).toBe(
-      'It is merged.',
+    expect(asked({ unmerged: 'Nobody has approved it yet.' })).toEqual({
+      kind: 'no',
+      word: 'Not ready to merge',
+      said: 'Nobody has approved it yet.',
+    })
+    expect(asked({}, { kind: 'no', why: 'merging is off' }).said).toBe('Merging is off.')
+    expect(asked({}, { kind: 'no', why: '' }).kind).toBe('no')
+    expect(asked({ review: { ...REVIEWS[0], state: 'merged' } }).said).toBe('It is merged.')
+    expect(asked({ review: null }).kind).toBe('no')
+  })
+
+  it('names the side that is red, and never calls it ready where that is this one', () => {
+    const yes = { kind: 'yes' }
+    const ready = { review: REVIEWS[0]!, unmerged: '' }
+    const at = (over: object) => ({ ...NOTHING.checks(null), ...over })
+    const red = at({ state: 'fail', checks: CHECKS })
+    expect(readySaid(ready, yes, red)).toEqual({
+      kind: 'red',
+      word: 'Red here, green on GitHub',
+      said: 'Failed here: tests.',
+    })
+    // Red still, while another runs, whatever they add up to by then.
+    expect(
+      readySaid(ready, yes, { ...red, state: 'unknown', running: {} }, 'on cellar'),
+    ).toMatchObject({ kind: 'red', word: 'Red on cellar, green on GitHub' })
+    expect(readySaid(ready, yes, at({ state: 'fail' }))).toMatchObject({ kind: 'red', said: '' })
+    // One nobody requires is not in the way.
+    const extra = { ...CHECKS[0]!, required: false }
+    expect(readySaid(ready, yes, at({ state: 'pass', checks: [extra] })).kind).toBe('ready')
+    // The reverse: the forge says no, and the machine keeps the press away.
+    const there = { review: { ...REVIEWS[0]!, checks: 'failed' }, unmerged: 'Its checks are red.' }
+    expect(readySaid(there, yes, at({ state: 'pass', checks: [CHECKS[1]] }))).toEqual({
+      kind: 'no',
+      word: 'Not ready to merge',
+      said: 'Its checks are red. The checks are red on GitHub and green here.',
+    })
+    // Not known is never said as green.
+    const said = (checks: object | null, over: object = {}) =>
+      readySaid({ ...ready, review: { ...REVIEWS[0]!, ...over } }, yes, checks).said
+    expect(said(at({ checks: [CHECKS[2]] }))).toBe(
+      'The checks are green on GitHub and not run here.',
     )
-    expect(readySaid({ ...ready, review: null }, yes).ready).toBe(false)
+    expect(said(at({ checks: [CHECKS[1], CHECKS[2]] }))).toMatch(/and not all run here\.$/)
+    expect(said(at({ running: {} }))).toMatch(/and still running here\.$/)
+    expect(said(at({ why: 'slow' }))).toMatch(/and not known here\.$/)
+    expect(said(null, { url: '', checks: 'none' })).toBe(
+      'The checks are not known where the review is and not known here.',
+    )
+    expect(said(null, { url: 'https://git.acme.dev/x/1' })).toMatch(/green on git\.acme\.dev/)
   })
 
   it('opens each folder on a path, and one log by its check and its name', () => {
@@ -553,6 +603,8 @@ describe('the changes screen', () => {
 
   it('has its review’s one state and one press, which asks twice', async () => {
     const all = page()
+    all.world.state = 'pass'
+    all.world.checks = [CHECKS[1]!]
     await all.at()
     expect(all.one('.band.merge')?.textContent).toContain('Ready to merge')
     all.screens.press()
@@ -566,6 +618,71 @@ describe('the changes screen', () => {
     expect(path).toBe('/api/act/merge')
     expect(body).toMatchObject({ project: PROJECT, review: 412, confirm: true })
     expect(body.was).toMatch(/^m/)
+  })
+
+  it('is not ready where a check is red here: a plain press, said twice, and no key', async () => {
+    const all = page()
+    await all.at()
+    const band = () => all.one('.band.merge')
+    const press = () => band()?.querySelector('button')
+    expect(band()?.textContent).toContain('Red here, green on GitHub')
+    expect(band()?.textContent).not.toContain('eady to merge')
+    expect(press()?.textContent).toBe('Merge with red checks')
+    expect(press()?.className).not.toContain('main')
+    for (let n = 0; n < 3; n += 1) all.screens.press()
+    await settled()
+    expect(press()?.textContent).toBe('Merge with red checks')
+    expect(all.posts).toEqual([])
+    click(press())
+    expect(press()?.textContent).toBe('Merge #412 with red checks? Press again')
+    expect(all.posts).toEqual([])
+    click(press())
+    await settled()
+    expect(all.posts).toHaveLength(1)
+    expect(all.posts[0]?.body).toMatchObject({ review: 412, confirm: true })
+  })
+
+  it('asks again where a check went red after the first press', async () => {
+    const all = page()
+    all.world.state = 'pass'
+    all.world.checks = [CHECKS[1]!]
+    await all.at()
+    all.screens.press()
+    expect(all.one('.band.merge')?.textContent).toContain('Press again')
+    all.world.state = 'fail'
+    all.world.checks = [CHECKS[0]!]
+    all.later(LIST_MS + 1)
+    await all.at()
+    expect(all.one('.band.merge')?.textContent).not.toContain('Press again')
+    all.screens.press()
+    all.screens.press()
+    expect(all.posts).toEqual([])
+  })
+
+  it('has no press until the checks were asked for, and says where nobody could read them', async () => {
+    const all = page()
+    all.world.why = { checks: 'slow' }
+    await all.at()
+    expect(all.one('.band.merge')?.textContent).toContain('green on GitHub and not known here')
+    const made = mergeBand({ ...all.ctx, paint: () => {} }, () => {})
+    const review = await treeAsked(all.world, `/api/tree/review?project=${PROJECT}&number=412`)
+    made.update({ tree: TREE, host: null, page: review.body, checks: null, read: false })
+    const node = made.node as unknown as StillElement
+    expect(node.textContent).toContain('Reading the checks here…')
+    expect(node.querySelector('button')).toBeNull()
+  })
+
+  it('says the same on the review’s own screen, by the checks of the work it is out of', async () => {
+    const all = page()
+    await all.at(treePlace(HOME, OWN, 'reviews', '412'))
+    const band = () => all.one('.tree-reviews .band.merge')
+    expect(band()?.textContent).toContain('Red here, green on GitHub')
+    // Another branch's checks, the project's own, say nothing about it.
+    all.world.reviews[0] = { ...all.world.reviews[0]!, task: '' }
+    all.later(LIST_MS + 1)
+    await all.at(treePlace(HOME, OWN, 'reviews', '412'))
+    await all.at(treePlace(HOME, OWN, 'reviews', '412'))
+    expect(band()?.textContent).toContain('green on GitHub and not run here')
   })
 
   it('never offers a merge where the setting, the review or the device says no', async () => {
@@ -585,6 +702,8 @@ describe('the changes screen', () => {
 
   it('asks a merge again where the review moved while it was asked', async () => {
     const all = page()
+    all.world.state = 'pass'
+    all.world.checks = [CHECKS[1]!]
     await all.at()
     all.screens.press()
     all.world.review = { rev: 'm2.oa' }
@@ -597,6 +716,8 @@ describe('the changes screen', () => {
 
   it('keeps a press’s own key while nobody knows what came of it', async () => {
     const all = page()
+    all.world.state = 'pass'
+    all.world.checks = [CHECKS[1]!]
     await all.at()
     all.answers({ status: 0, body: null })
     all.screens.press()
@@ -837,6 +958,10 @@ describe('the reviews screen', () => {
     all.press('Show 3 more')
     await all.at()
     expect(all.all('.thread')).toHaveLength(TREE_PAGES.threads + 3)
+    all.world.state = 'pass'
+    all.world.checks = [CHECKS[1]!]
+    all.later(LIST_MS + 1)
+    await all.at()
     all.screens.press()
     all.screens.press()
     await settled()

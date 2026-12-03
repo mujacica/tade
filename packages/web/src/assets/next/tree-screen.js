@@ -209,7 +209,13 @@ function changesPart(ctx, checks) {
         review.open(tree, { number: String(found.number) })
         review.fresh(now)
       }
-      band.update({ tree, host, page: found === null ? null : review.held() })
+      band.update({
+        tree,
+        host,
+        page: found === null ? null : review.held(),
+        checks: page,
+        read: page !== null || view.failed,
+      })
       out.hidden = found === null
       if (found !== null) {
         textIn(out, `${found.said} ${found.title}`)

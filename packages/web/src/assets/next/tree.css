@@ -73,6 +73,9 @@
 .band.merge.is-ready {
   border-left-color: var(--amber);
 }
+.band.merge.is-red {
+  border-left-color: var(--del);
+}
 .band.merge b {
   display: block;
   font-weight: 650;
