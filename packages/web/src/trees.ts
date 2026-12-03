@@ -20,6 +20,7 @@ export const TREE_PAGES = {
   commits: 40,
   folder: 400,
   threads: 20,
+  findings: 40,
 } as const
 /** How much of a diff, a log or a file one piece reads, and looks at on either side, in bytes. */
 export const TREE_PIECE = 48 * 1024
@@ -186,6 +187,40 @@ export interface ChecksPage {
   why: Why
 }
 
+/** One thing the automatic review asked about a change, and what was said of it. */
+export interface FindingOut {
+  key: string
+  /** The question in its own words. Never how sure it was: that is no reason. */
+  asked: string
+  /** The file it was most about, or the empty string. */
+  file: string
+  task: string
+  at: string
+  /** The newest reading of that change still raises it. */
+  stands: boolean
+  /** What the agent whose change it is said: its word, and not a verdict. */
+  account: { did: string; said: string; at: string } | null
+  /** Which way somebody else judged it. Never their sentence. */
+  verdict: { was: string; at: string } | null
+}
+
+export interface FindingsPage {
+  findings: FindingOut[]
+  all: number
+  /** How many stand and have no verdict. */
+  open: number
+  from: number
+  /** `none` is nothing here that reads changes, which is not a reading that found nothing. */
+  judge: 'here' | 'none'
+  /** The newest reading of this task's change; null where none was made, or a project is asked about. */
+  read: { at: string; commit: string; files: number; moved: boolean } | null
+  /** What that reading left out, in its own words, or the empty string. */
+  part: string
+  /** What could not be looked at now, or the empty string. */
+  trouble: string
+  why: Why
+}
+
 /** One review, as a list says it. */
 export interface ReviewRow {
   number: number
@@ -258,6 +293,7 @@ export interface TreeAnswers {
   diff: TreePiece
   checks: ChecksPage
   log: TreePiece
+  findings: FindingsPage
   reviews: ReviewsPage
   review: ReviewPage
   patch: TreePiece
@@ -299,6 +335,17 @@ export const NOTHING: { [K in TreeKind]: (why: Why) => TreeAnswers[K] } = {
     why,
   }),
   log: noTreePiece,
+  findings: (why) => ({
+    findings: [],
+    all: 0,
+    open: 0,
+    from: 0,
+    judge: 'none',
+    read: null,
+    part: '',
+    trouble: '',
+    why,
+  }),
   reviews: (why) => ({ reviews: [], one: 'review', many: 'reviews', why }),
   review: (why) => ({
     review: null,
@@ -380,6 +427,7 @@ const WANTED = {
     ...Piece,
     end: z.union([z.literal(''), Whole]).default(''),
   }),
+  findings: z.strictObject({ ...Tree, ...From }),
   reviews: z.strictObject({ project: Project }),
   review: z.strictObject({ project: Project, number: Whole, ...From }),
   patch: z.strictObject({ project: Project, number: Whole, path: Path, ...Piece }),

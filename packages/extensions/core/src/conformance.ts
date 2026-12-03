@@ -306,6 +306,20 @@ export function extensionConformance(
       expect(new Set(keys).size).toBe(keys.length)
     })
 
+    it('says what its judges read from its own record, and what of it they left out', async () => {
+      if (!extension.readings) return
+      const host = await load()
+      const { readings, problems } = await host.readings()
+      expect(Array.isArray(readings)).toBe(true)
+      for (const problem of problems) expect(typeof problem).toBe('string')
+      for (const one of readings) {
+        expect(Array.isArray(one.tasks)).toBe(true)
+        expect(typeof one.head).toBe('string')
+        // Part of it left out is a sentence, and all of it read is null: never the empty string.
+        if (one.part !== null) expect(one.part).toBeTruthy()
+      }
+    })
+
     it('says how far the orchestrator reaches into a setting with a sentence, and never asks for a key', () => {
       // A reach is read where somebody is refused, so one without its sentence
       // is a refusal that says nothing; and a credential, or the variable one

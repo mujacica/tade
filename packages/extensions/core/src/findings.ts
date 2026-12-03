@@ -1,4 +1,10 @@
-import type { ExtensionContext, JudgeFinding, JudgeReplayFact, TadeExtension } from './port.ts'
+import type {
+  ExtensionContext,
+  JudgeFinding,
+  JudgeReading,
+  JudgeReplayFact,
+  TadeExtension,
+} from './port.ts'
 
 // What every judge an extension runs has raised, gathered for the window.
 //
@@ -23,6 +29,15 @@ export async function askFindings(
 ): Promise<{ findings: JudgeFinding[]; problems: string[]; asked: number }> {
   const { found, problems, asked } = await askEach(ready, (one) => one.findings, timeoutMs)
   return { findings: found, problems, asked }
+}
+
+/** Every reading the ready extensions' judges made, asked the way findings are. */
+export async function askReadings(
+  ready: readonly { extension: TadeExtension; ctx: ExtensionContext }[],
+  timeoutMs = FINDINGS_TIMEOUT_MS,
+): Promise<{ readings: JudgeReading[]; problems: string[]; asked: number }> {
+  const { found, problems, asked } = await askEach(ready, (one) => one.readings, timeoutMs)
+  return { readings: found, problems, asked }
 }
 
 /**

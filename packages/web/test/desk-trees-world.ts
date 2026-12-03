@@ -4,6 +4,8 @@ import {
   type ChecksPage,
   type CommitRow,
   checksRev,
+  type FindingOut,
+  type FindingsPage,
   isTreeKind,
   NOTHING,
   noTreePiece,
@@ -240,6 +242,45 @@ const THREADS: ReviewPage['threads'] = Array.from({ length: TREE_PAGES.threads +
   ],
 }))
 
+const finding = (over: Partial<FindingOut>): FindingOut => ({
+  key: `${TASK}:swallowed_error`,
+  asked: 'Does the change catch an error and carry on without saying so?',
+  file: 'src/links/check.ts',
+  task: TASK,
+  at: ago(60),
+  stands: true,
+  account: null,
+  verdict: null,
+  ...over,
+})
+
+/** What the automatic review asked: not answered, answered, judged, and raised no more. */
+export const FINDINGS: readonly FindingOut[] = [
+  finding({}),
+  finding({
+    key: `${TASK}:test_missing`,
+    asked: 'Is behaviour changed with no test that would fail without the change?',
+    account: {
+      did: 'not real',
+      said: 'The redirect case is tested in test/links/check.test.ts, in the first test. It fails without the change because the old code called any answer of 400 or more broken.',
+      at: ago(20),
+    },
+  }),
+  finding({
+    key: `${TASK}:secret`,
+    asked: 'Does the change add a password, key or token?',
+    file: '',
+    account: { did: 'fixed', said: 'It is read from the environment now.', at: ago(30) },
+    verdict: { was: 'confirmed', at: ago(10) },
+  }),
+  finding({
+    key: `${TASK}:todo`,
+    asked: 'Does the change leave work for later without saying where it is written down?',
+    stands: false,
+    verdict: { was: 'false positive', at: ago(10) },
+  }),
+]
+
 export const FILES: Record<string, string> = {
   'README.md': '# atlas-docs\n\nThe site.\n',
   'package.json': '{ "name": "atlas-docs" }\n',
@@ -285,6 +326,8 @@ export interface TreesWorld extends WebTrees {
   state: ChecksPage['state']
   over: Partial<ChecksPage>
   review: Partial<ReviewPage>
+  findings: FindingOut[]
+  judged: Partial<FindingsPage>
   shared: boolean
   /** Why one kind cannot be read, where it cannot. */
   why: Partial<Record<TreeKind, string>>
@@ -365,6 +408,18 @@ export function treesWorld(): TreesWorld {
       const got = await piece(words, { ...wanted, mark: '' })
       return { ...got, mark: 'l', going: world.going === wanted.log }
     },
+    findings: (wanted) => ({
+      findings: world.findings.slice(wanted.from, wanted.from + 3),
+      all: world.findings.length,
+      open: 2,
+      from: wanted.from,
+      judge: 'here',
+      read: wanted.task === '' ? null : { at: ago(60), commit: HEAD, files: 5, moved: false },
+      part: '',
+      trouble: '',
+      why: null,
+      ...world.judged,
+    }),
     reviews: ({ project }) => ({
       ...NOTHING.reviews(null),
       reviews: project === PROJECT ? world.reviews : [],
@@ -428,6 +483,8 @@ export function treesWorld(): TreesWorld {
     state: 'fail',
     over: {},
     review: {},
+    findings: [...FINDINGS],
+    judged: {},
     shared: false,
     why: {},
     going: null,

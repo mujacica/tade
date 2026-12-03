@@ -87,6 +87,41 @@
   flex-basis: 100%;
 }
 
+/* What the automatic review raised. */
+.findings {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
+}
+.tree-changes .findings {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 14px;
+}
+.findings[hidden] {
+  display: none;
+}
+.findings h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+}
+.findings-said {
+  display: grid;
+  gap: 2px;
+}
+.findings > :is(.btn, .more) {
+  justify-self: start;
+}
+.finding .finding-answer {
+  display: block;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.finding b {
+  overflow-wrap: anywhere;
+}
+
 /* How its checks stand. */
 .aside-checks {
   display: grid;

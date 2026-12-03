@@ -33,6 +33,7 @@ const ASKS: Record<TreeKind, string> = {
   diff: `project=shop&path=src/a b.ts&was=src/old.ts&sha=${SHA}&from=9&mark=m`,
   checks: 'project=shop&task=shop/refunds',
   log: 'project=shop&check=ci / tests&log=0a-1.log&end=0',
+  findings: 'project=shop&task=shop/refunds&from=40',
   reviews: 'project=shop',
   review: 'project=shop&number=12',
   patch: 'project=shop&number=12&path=a.ts',

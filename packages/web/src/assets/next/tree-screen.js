@@ -9,6 +9,7 @@ import { button, markIn, markOf } from './make.js'
 import { HOME, machineNamed, pathOf, TREE_VIEWS, treePlace } from './place.js'
 import { checksPart, runPress, standPart } from './tree-checks.js'
 import { filesPart, textPart } from './tree-files.js'
+import { findingsPart } from './tree-findings.js'
 import { mergeBand, partOf, reviewsPart } from './tree-reviews.js'
 import {
   changesSaid,
@@ -183,7 +184,16 @@ function changesPart(ctx, checks) {
   const ask = el('a', { class: 'btn', text: 'Ask for a change' })
   const none = noneLine(changes)
   const files = filesPart(ctx, () => changes.more(changes.held()?.files.length ?? 0))
-  into(node, band.node, out, aside, into(el('div', { class: 'stand-row' }), head, ask), none.node)
+  const raised = findingsPart(ctx)
+  into(
+    node,
+    band.node,
+    out,
+    aside,
+    raised.node,
+    into(el('div', { class: 'stand-row' }), head, ask),
+    none.node,
+  )
   into(node, files.node)
 
   return {
@@ -193,9 +203,14 @@ function changesPart(ctx, checks) {
       changes.close()
       reviews.close()
       review.close()
+      raised.close()
     },
     update(view) {
       const { tree, place, host, row, now, page } = view
+      // Nothing reads a project's checkout but as the work of its agents.
+      raised.node.hidden = tree.of === ''
+      if (tree.of === '') raised.close()
+      else raised.update(view)
       changes.open(tree)
       changes.fresh(now)
       reviews.open(tree)

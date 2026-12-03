@@ -7,6 +7,7 @@ import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { button, foldable, markIn, markOf, sureButton } from './make.js'
 import { pathOf, treePlace } from './place.js'
 import { textPart } from './tree-files.js'
+import { findingsPart } from './tree-findings.js'
 import { checkGroup, checkSaid, overruledSaid, RUNNING_MS, standSaid, whySaid } from './trees.js'
 import { pressOn, standingOn } from './work-acts.js'
 
@@ -113,7 +114,8 @@ export function checksPart(ctx, checks) {
   const overrule = overrulePart(ctx, () => checks.again())
   const log = logPart(ctx)
   const all = el('div', { class: 'checks-all' })
-  into(all, top, list, unread, overrule.node)
+  const raised = findingsPart(ctx)
+  into(all, top, list, unread, overrule.node, raised.node)
   into(node, all, log.node)
   let view = null
 
@@ -174,8 +176,12 @@ export function checksPart(ctx, checks) {
       textIn(unread, said.map((one) => whySaid(one)).join(' '))
       unread.hidden = said.length === 0
       overrule.update(next)
+      raised.update(next)
     },
-    close: () => log.close(),
+    close() {
+      log.close()
+      raised.close()
+    },
   }
 }
 

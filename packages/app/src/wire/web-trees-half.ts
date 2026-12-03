@@ -49,6 +49,7 @@ export function treesWired(wire: Wiring, of: TreesOf): TreesWired {
     known: () => of.known(),
     places: (task) => of.places(task),
     now: () => wire.now(),
+    judged: () => wire.opts.extensions ?? null,
     calls: (task) => wire.opts.client.events({ types: ['tool_call'], task }),
     asked,
     reviews: {

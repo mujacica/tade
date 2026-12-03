@@ -498,6 +498,61 @@ export function readySaid(page, may, checks, where = 'here') {
   return { kind: 'ready', word: 'Ready to merge', said }
 }
 
+/** What its agent said about a finding, or that it has not. */
+export function answerSaid(one) {
+  if (one.account === null) return 'Its agent has not answered.'
+  const did = one.account.did === 'fixed' ? 'it fixed it' : 'it is not real'
+  return `Its agent says ${did}: ${one.account.said}`
+}
+
+/** Which way a finding was judged, or the empty string where nobody has. */
+export function verdictSaid(one, now) {
+  if (one.verdict === null) return ''
+  const was = one.verdict.was === 'confirmed' ? 'it is real' : 'it was a false alarm'
+  return `Judged ${momentSaid(one.verdict.at, now)}: ${was}.`
+}
+
+/** Where and when a finding was raised, and whether the newest reading still raises it. */
+export function raisedSaid(one, now, ofProject) {
+  return joined([
+    one.file,
+    one.at === '' ? '' : momentSaid(one.at, now),
+    ofProject ? one.task : '',
+    one.stands ? '' : 'no longer raised',
+  ])
+}
+
+/**
+ * What was read of a change, a line each. Nothing read, part read and could not
+ * look are never "nothing found", and each says so.
+ */
+export function readingSaid(page, tree, now) {
+  if (page.why !== null) return [whySaid(page.why)]
+  const { read, part, all, trouble } = page
+  const stop = (said) => said.replace(/[.\s]+$/, '')
+  if (page.judge === 'none' && trouble === '') {
+    return ['Nothing on that machine reads changes automatically.']
+  }
+  const lines = trouble === '' ? [] : [`It could not look: ${stop(trouble)}.`]
+  if (tree.of === '') {
+    if (all === 0 && trouble === '') lines.push('It raised nothing in what it has read.')
+    return lines
+  }
+  if (read === null) {
+    if (trouble === '') lines.push('It has not read this change.')
+    return lines
+  }
+  const when = read.at === '' ? '' : `, ${momentSaid(read.at, now)}`
+  lines.push(`It read ${many(read.files, 'file')}${when}.`)
+  if (part !== '') lines.push(`It read only part of it: ${stop(part)}.`)
+  if (read.moved) lines.push('It has not read the newest work.')
+  if (all === 0) {
+    const whole = part === '' && !read.moved && trouble === ''
+    lines.push(whole ? 'It raised nothing.' : 'It raised nothing in what it read.')
+  }
+  return lines
+}
+
 /** A folder's path in pieces, each with the folder it opens. */
 export function crumbsOf(path) {
   const parts = path.split('/').filter((one) => one !== '')

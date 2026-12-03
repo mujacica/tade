@@ -795,6 +795,10 @@ declare module '*/assets/next/trees.js' {
   export function standSaid(page: Body): { word: string; said: string; group: string }
   export function checkSaid(one: Body, now: number): string
   export function overruledSaid(one: Body | null, now: number): string
+  export function answerSaid(one: Body): string
+  export function verdictSaid(one: Body, now: number): string
+  export function raisedSaid(one: Body, now: number, ofProject: boolean): string
+  export function readingSaid(page: Body, tree: Tree, now: number): string[]
   export function reviewSaid(one: Body, now: number): string
   export function reviewGroup(one: Body): string
   export function reviewFor(page: Body | null, tree: Tree, branch: string): Row | null

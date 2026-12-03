@@ -246,7 +246,7 @@ const KINDS = { task: 'Agent', queue: 'Queue', ask: 'Request', doc: 'Document', 
 const TREE_SAYS = {
   changes: 'What is changed and not committed',
   commits: 'Each commit and what it changed',
-  checks: 'How they stand, each whole log, and running them',
+  checks: 'How they stand, each whole log, running them, and the automatic review',
   reviews: 'What is out for review, with its conversations',
   files: 'Every file of it',
 }

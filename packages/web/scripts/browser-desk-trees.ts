@@ -105,6 +105,9 @@ function green(): void {
   trees.checks = [CHECKS[1]!]
 }
 
+/** Only the looks with this in their name: `--look=findings`. */
+const LOOK = process.argv.find((one) => one.startsWith('--look='))?.slice('--look='.length) ?? ''
+
 const MINE = `j=${PROJECT}&w=${TASK}`
 const OWN = `j=${PROJECT}`
 const LOG_AT = 'tests+abc123-0011aabb.log'
@@ -166,6 +169,30 @@ const LOOKS: { name: string; path: string; before?(): void; does?(page: Page): P
     before: () => {
       trees.shared = true
     },
+  },
+  {
+    name: 'tree-findings-part',
+    path: `?v=changes&${MINE}`,
+    before: () => {
+      trees.findings = [trees.findings[1]!]
+      trees.judged = {
+        all: 1,
+        part: '3 files were too long to read whole',
+        trouble: 'the judge did not answer in time',
+      }
+    },
+    does: (page) =>
+      page
+        .evaluate(`document.querySelector('.tree-changes .findings').scrollIntoView()`)
+        .then(() => {}),
+  },
+  {
+    name: 'tree-findings',
+    path: `?v=checks&${OWN}`,
+    does: (page) =>
+      page
+        .evaluate(`document.querySelector('.checks-all .findings').scrollIntoView()`)
+        .then(() => {}),
   },
   { name: 'tree-own', path: `?v=changes&${OWN}` },
   { name: 'tree-there', path: `?v=changes&${MINE}&wm=cellar` },
@@ -266,7 +293,7 @@ async function looked(
   dark: boolean,
 ): Promise<void> {
   const { context, page, noise } = await opened(made, size, dark, state)
-  for (const look of LOOKS) {
+  for (const look of LOOKS.filter((one) => one.name.includes(LOOK))) {
     const where = `${look.name} @ ${size.name} ${dark ? 'dark' : 'light'}`
     try {
       world()

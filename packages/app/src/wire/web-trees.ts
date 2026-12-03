@@ -37,6 +37,7 @@ import { diffSince, untrackedIn } from '../checkout-look.ts'
 import type { Change } from '../frame.ts'
 import { commitsFrom, diffFrom, withUntracked } from '../reality.ts'
 import type { RunsAsked } from './runs-asked.ts'
+import { findingsAt, type Judged } from './web-findings.ts'
 
 // The window's half of what a page reads of a project's work (`@tade/web`'s
 // `trees.ts`): what changed and its diff, its commits, its checks and their
@@ -73,6 +74,8 @@ export interface TreesHeld {
   now(): number
   /** The journal's tool calls of one task, where an override for one push has to know of a push. */
   calls(task: string): Promise<readonly TadeEvent[]>
+  /** What the judges here have raised and read; null where nothing here can be asked. */
+  judged(): Judged | null
   /** The runs asked for here that have not started, or did not. */
   asked: RunsAsked
   reviews: Pick<Reads, 'reviews' | 'review' | 'patch'>
@@ -128,6 +131,7 @@ export function treesFor(held: TreesHeld): WebTrees {
     diff: (wanted) => diff(held, wanted),
     checks: (wanted) => checks(held, wanted),
     log: (wanted) => log(held, wanted),
+    findings: (wanted) => findingsAt(held, wanted),
     folder: (wanted) => folder(held, wanted),
     file: (wanted) => file(held, wanted),
     ...held.reviews,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { askFindings } from '../src/findings.ts'
+import { askFindings, askReadings } from '../src/findings.ts'
 import type { ExtensionContext, JudgeFinding, TadeExtension } from '../src/port.ts'
 
 const ctx = {} as ExtensionContext
@@ -47,5 +47,22 @@ describe('what every judge found', () => {
       'late: it did not answer in time',
       'odd: it answered something that is not a list',
     ])
+  })
+})
+
+describe('what every judge read', () => {
+  const read = { project: 'app', tasks: ['app/x'], at: 1, head: 'a1', files: 2, part: null }
+
+  it('gathers each extension’s readings, and says which could not answer', async () => {
+    const base = { title: 'a', description: 'a' }
+    const asked = await askReadings([
+      { extension: { ...base, name: 'jev', readings: async () => [read] }, ctx },
+      {
+        extension: { ...base, name: 'broken', readings: () => Promise.reject(new Error('no')) },
+        ctx,
+      },
+      { extension: { ...base, name: 'quiet' }, ctx },
+    ])
+    expect(asked).toEqual({ readings: [read], problems: ['a: no'], asked: 2 })
   })
 })

@@ -767,6 +767,78 @@ describe('the changes screen', () => {
   })
 })
 
+describe('what the automatic review raised', () => {
+  const said = (all: ReturnType<typeof page>) => all.one('.findings-said')?.textContent ?? ''
+
+  it('is beside the checks: the question, its agent’s answer, the verdict, and no press', async () => {
+    const all = page()
+    await all.at()
+    const rows = all.all('.tree-changes .finding')
+    expect(rows).toHaveLength(3)
+    expect(rows[0]?.textContent).toContain('Its agent has not answered.')
+    expect(rows[1]?.textContent).toContain('Its agent says it is not real: The redirect case')
+    expect(rows[2]?.textContent).toContain('it fixed it: It is read from the environment now.')
+    expect(rows[2]?.textContent).toContain('it is real')
+    expect(said(all)).toContain('It read 5 files')
+    expect(all.one('.tree-changes .findings')?.textContent).not.toMatch(/0\.\d|%/)
+    expect(rows.flatMap((one) => [...one.querySelectorAll('button')])).toHaveLength(0)
+    all.press('Show 1 more')
+    await all.at()
+    const last = all.all('.tree-changes .finding')[3]
+    expect(last?.textContent).toContain('no longer raised')
+    expect(last?.textContent).toContain('it was a false alarm')
+  })
+
+  it.each([
+    ['nothing reads', { judge: 'none' }, 'Nothing on that machine reads changes', false],
+    ['never read', { read: null }, 'It has not read this change.', false],
+    [
+      'part read',
+      { part: '2 files were too big' },
+      'only part of it: 2 files were too big.',
+      false,
+    ],
+    ['could not look', { trouble: 'it did not answer' }, 'It could not look: it did not', false],
+    [
+      'newer work',
+      { read: { at: '', commit: '', files: 1, moved: true } },
+      'It has not read the newest work.',
+      false,
+    ],
+    ['all of it', {}, 'It raised nothing.', true],
+  ] as const)('%s is told apart from nothing found', async (_, judged, words, nothing) => {
+    const all = page()
+    all.world.findings = []
+    all.world.judged = judged
+    await all.at()
+    expect(said(all).split(words)).toHaveLength(2)
+    await all.at()
+    expect(said(all).split(words)).toHaveLength(2)
+    expect(said(all).includes('It raised nothing.')).toBe(nothing)
+  })
+
+  it('says why it could not be read, and has a whole project’s on a screen of its own', async () => {
+    const all = page()
+    all.world.why = { findings: 'slow' }
+    await all.at()
+    expect(said(all)).toContain('It took too long to read.')
+    all.world.why = {}
+    await all.at(treePlace(HOME, OWN, 'checks'))
+    expect(all.all('.finding')).toHaveLength(3)
+    expect(all.one('.finding')?.textContent).toContain(TASK)
+  })
+
+  it('draws an agent’s words as words', async () => {
+    const all = page()
+    all.world.findings = [
+      { ...all.world.findings[0]!, account: { did: 'fixed', said: '<img src=x>', at: '' } },
+    ]
+    await all.at()
+    expect(all.one('.finding img')).toBeNull()
+    expect(all.one('.finding')?.textContent).toContain('<img src=x>')
+  })
+})
+
 describe('the commits screen', () => {
   it('lists them in pages, and opens one with its files', async () => {
     const all = page()

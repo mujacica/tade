@@ -54,7 +54,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 /** Which of a kind's parts may be null, and which is a list of what. */
 const NULLABLE = new Set(['tree', 'commit', 'review', 'next', 'before', 'bytes', 'why'])
-const RECORDS = new Set(['running', 'overruled'])
+const RECORDS = new Set(['running', 'overruled', 'read'])
 
 /** Whether it has every part the page reads, each of the kind it reads it as. */
 function sameShape(model: object, body: unknown, kind: TreeKind): body is Record<string, unknown> {
@@ -85,6 +85,7 @@ const ROWS: Record<string, readonly string[]> = {
   reviews: ['title', 'url', 'state'],
   verdicts: ['by', 'kind'],
   threads: ['id', 'path'],
+  findings: ['key', 'asked', 'file', 'task', 'at'],
   entries: ['name', 'what'],
 }
 
@@ -99,6 +100,8 @@ function isRow(value: unknown, kind: TreeKind, list: string): boolean {
       ) && isStrings(value.failing)
     )
   }
+  if (list === 'findings')
+    return saidOr(value.account, ['did', 'said']) && saidOr(value.verdict, ['was'])
   if (list === 'reviews') return typeof value.said === 'string'
   if (list === 'threads') {
     return (
@@ -110,6 +113,11 @@ function isRow(value: unknown, kind: TreeKind, list: string): boolean {
   }
   return true
 }
+
+/** What somebody said of a finding: not said yet, or its words and when. */
+const saidOr = (value: unknown, words: readonly string[]): boolean =>
+  value === null ||
+  (isRecord(value) && [...words, 'at'].every((name) => typeof value[name] === 'string'))
 
 const isStrings = (value: unknown): boolean =>
   Array.isArray(value) && value.every((one) => typeof one === 'string')

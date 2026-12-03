@@ -17,6 +17,7 @@ export const held = (home: string, over: Partial<TreesHeld> = {}): TreesHeld => 
   places: () => ({ work: null, tade: home, home: '/home/somebody' }),
   now: () => Date.parse('2026-12-03T10:00:00Z'),
   calls: async (): Promise<readonly TadeEvent[]> => [],
+  judged: () => null,
   asked: new RunsAsked(() => 0),
   reviews: {
     reviews: async () => NOTHING.reviews('off'),

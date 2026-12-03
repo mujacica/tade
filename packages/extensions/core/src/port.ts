@@ -158,6 +158,8 @@ export interface JudgeFinding {
   key: string
   /** The question's own id. */
   question: string
+  /** The question in its own words, where its judge says them. */
+  asked?: string
   project: string
   /** The tasks whose work the change was. */
   tasks: readonly string[]
@@ -172,6 +174,22 @@ export interface JudgeFinding {
   account: { did: 'fixed' | 'not real'; said: string; at: string } | null
   /** That somebody judged it, and which way. */
   verdict: { was: 'confirmed' | 'false positive'; at: string } | null
+}
+
+/**
+ * One reading of a change by a judge, whatever it raised: so a change nobody
+ * read is told from one that was read and raised nothing.
+ */
+export interface JudgeReading {
+  project: string
+  /** The tasks whose work the change was. */
+  tasks: readonly string[]
+  at: number
+  /** The commit it read up to. */
+  head: string
+  files: number
+  /** What it left out, in its own words; null where it read all of it. */
+  part: string | null
 }
 
 /**
@@ -651,6 +669,8 @@ export interface TadeExtension {
    * Evaluations and a paired phone read findings without knowing whose they are.
    */
   findings?(ctx: ExtensionContext): Promise<readonly JudgeFinding[]>
+  /** The readings its judge has made, out of the same record — never by asking. */
+  readings?(ctx: ExtensionContext): Promise<readonly JudgeReading[]>
   /** What candidate judges answered when asked again, out of its own record — never by asking. */
   judgeReplays?(ctx: ExtensionContext): Promise<readonly JudgeReplayFact[]>
   /** What belongs in the brief, when anything does. */
