@@ -102,9 +102,6 @@ type Entry = Record<string, unknown>
 /** What a pointer Tade wrote says was last asked: how it is told from Claude Code's own. */
 const TAKEN = 'what happened on another machine'
 
-/** How much of a record's end is read for that pointer, at most. */
-const POINTED_WITHIN = 8 * 1024 * 1024
-
 /** What a path into a record's side folder is written as in a canonical line. */
 const BESIDE = '<tade:beside>'
 
@@ -334,13 +331,12 @@ export async function takeInto(
  * after a take, and came back to its own branch. Asked of the record's end
  * each time a run starts, so it holds over a restart of Tade too. An entry
  * written since the take is a turn that came after it, and is left to stand.
+ * Read back to that entry or that pointer, however many notes of Claude Code's
+ * own come after it: stopped short of, it came back to its own branch unsaid.
  */
 export async function pointAgain(record: string): Promise<void> {
-  let read = 0
   let pointed = false
   for await (const line of linesBack(record)) {
-    read += line.length
-    if (read > POINTED_WITHIN) return
     if (line === '') continue
     const entry = parsed(line)
     if (typeof entry === 'string' || 'uuid' in entry) return
