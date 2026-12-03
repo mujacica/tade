@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { describeEvent } from '../src/attention.ts'
 import type { TadeEvent } from '../src/events.ts'
 import { describeWork, summariseWork } from '../src/summary.ts'
+import { unsentSaid } from '../src/unsent.ts'
 
 // "What has it been up to?" is a different question from "what moved last",
 // and it is answered from the journal alone.
@@ -283,5 +285,46 @@ describe('an agent that could not reach Tade', () => {
     const summary = summariseWork([tool('bash')], 'checkout/refunds', NOW)
     expect(summary.unheard).toBeNull()
     expect(describeWork(summary, NOW)).not.toContain('reach Tade')
+  })
+})
+
+const unsentLine = (detail: Record<string, unknown>, type: TadeEvent['type'] = 'message_unsent') =>
+  ({
+    seq: 1,
+    ts: '2026-12-03T10:00:00.000Z',
+    type,
+    urgency: 'notable',
+    task: 'shop/refunds',
+    lane: null,
+    run: null,
+    detail,
+  }) as TadeEvent
+
+describe('words an agent was not given', () => {
+  it.each([
+    ['waiting', 'waits: a form is up. It is tried again', 'has a message that waits'],
+    [
+      'unsure',
+      'may have been typed or not: a form is up. It is not sent again',
+      'may not have got',
+    ],
+    ['lost', 'was not delivered: a form is up. It is not sent again', 'did not get'],
+  ])('reads as %s, with the words only where they were asked for', (stands, said, brief) => {
+    const event = unsentLine({ stands, why: 'a form is up.', said: 'use key sk-1' })
+    expect(unsentSaid(event)).toContain(said)
+    expect(unsentSaid(event)).not.toContain('sk-1')
+    expect(unsentSaid(event, (words) => words.replace('sk-1', '…'))).toMatch(
+      /The message: use key …$/,
+    )
+    expect(describeEvent(event)).toContain(brief)
+    const now = Date.parse(event.ts)
+    const work = describeWork(summariseWork([event], 'shop/refunds', now), now)
+    expect(work).toContain(said)
+    expect(work).not.toContain('sk-1')
+  })
+
+  it('says nothing for another line, and says so where nobody said why', () => {
+    expect(unsentSaid(unsentLine({}, 'failed'))).toBeNull()
+    expect(unsentSaid(unsentLine({ stands: 'lost' }))).toContain('nobody said why')
   })
 })

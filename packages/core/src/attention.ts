@@ -268,6 +268,12 @@ export function describeEvent(event: TadeEvent): string {
       return event.detail.mended
         ? `could not reach Tade, and was ${String(event.detail.mended)}`
         : 'cannot reach Tade, and could not be mended'
+    case 'message_unsent':
+      return event.detail.stands === 'waiting'
+        ? 'has a message that waits to be typed'
+        : event.detail.stands === 'unsure'
+          ? 'may not have got a message'
+          : 'did not get a message'
     case 'proposal_decided':
       return `was proposed, and the decision was ${String(event.detail.decision ?? 'made')}`
     case 'leftovers_reported': {

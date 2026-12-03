@@ -92,6 +92,8 @@ describe('ClaudeAdapter', () => {
     called?: string,
   ) => {
     const typed: string[] = []
+    /** Which key fails, having been sent or not: the paste, or the Enter after it. */
+    const breaking: { on: string | null } = { on: null }
     const account = tmp('tade-claude-account-')
     const runDir = tmp('tcc-')
     adapter = new ClaudeAdapter({
@@ -102,7 +104,11 @@ describe('ClaudeAdapter', () => {
       ...(account_ ? { account: account_ } : {}),
       type: async (_run, text) => {
         typed.push(text)
+        if (breaking.on === text || (breaking.on === 'paste' && text !== '\r')) {
+          throw new Error('the lane is gone')
+        }
       },
+      retryMs: 30,
     })
     const cwd = tmp('tade-claude-cwd-')
     const spec = {
@@ -125,7 +131,7 @@ describe('ClaudeAdapter', () => {
         stdout ? JSON.parse(stdout) : null,
       )
     const kinds = () => signals.map((signal) => signal.type)
-    return { adapter, account, typed, signals, kinds, hook, env, spec, runDir }
+    return { adapter, account, typed, breaking, signals, kinds, hook, env, spec, runDir }
   }
 
   describe('the line that starts it', () => {
@@ -625,6 +631,7 @@ describe('ClaudeAdapter', () => {
           typed.push(text)
         },
         onWarning: (message) => warnings.push(message),
+        retryMs: 30,
       })
       adapter = back
       const signals: WorkerSignal[] = []
@@ -981,6 +988,67 @@ describe('ClaudeAdapter', () => {
       expect(typed).toEqual(['\x1b', ...pasted('A')])
     })
 
+    it('keeps what a form refused as it came back, in order, until the form is answered', async () => {
+      const was = await setUp()
+      await was.hook({ hook_event_name: 'UserPromptSubmit', prompt: 'go' })
+      await was.adapter.detach()
+      const { back, kinds, typed, signals } = await comeBack(was)
+      await back.queue(was.spec.run, 'first')
+      await back.queue(was.spec.run, 'second')
+      await until(() => kinds().includes('idle'))
+      // Asked as the window opened: what it said by then was nothing.
+      transcribed(was, [asked, asking([which])])
+      await until(() => kinds().includes('unsent'))
+      await back.queue(was.spec.run, 'third')
+      expect(typed).toEqual([])
+      expect(signals.find((one) => one.type === 'unsent')).toMatchObject({
+        stands: 'waiting',
+        words: 'first\n\nsecond',
+        why: expect.stringContaining('has a question up'),
+      })
+      // Answered in its lane: a turn is under way, so nothing is said in it.
+      await was.hook({
+        hook_event_name: 'PostToolUse',
+        tool_name: 'AskUserQuestion',
+        tool_use_id: 'ask-1',
+      })
+      expect(typed).toEqual([])
+      await was.hook({ hook_event_name: 'Stop' })
+      await until(() => typed.length >= 2)
+      expect(typed).toEqual(pasted('first\n\nsecond\n\nthird'))
+      await was.hook({ hook_event_name: 'UserPromptSubmit', prompt: 'first' })
+      await was.hook({ hook_event_name: 'Stop' })
+      await back.queue(was.spec.run, 'fourth')
+      await until(() => typed.length >= 4)
+      expect(typed.slice(2)).toEqual(pasted('fourth'))
+    })
+
+    it('keeps what it cannot tell may be typed, and says it once the transcript can be read', async () => {
+      const was = await setUp()
+      await was.hook({ hook_event_name: 'UserPromptSubmit', prompt: 'go' })
+      await was.adapter.detach()
+      const at = join(
+        was.account,
+        'projects',
+        '-work-checkout',
+        `${sessionIdFor(was.spec.task)}.jsonl`,
+      )
+      mkdirSync(at, { recursive: true })
+      const { back, kinds, typed, signals } = await comeBack(was)
+      await back.queue(was.spec.run, 'later')
+      await until(() => kinds().includes('unsent'))
+      expect(signals.find((one) => one.type === 'unsent')).toMatchObject({
+        stands: 'waiting',
+        why: expect.stringContaining('cannot tell'),
+      })
+      rmSync(at, { recursive: true })
+      transcribed(was, [asked, replied])
+      await until(() => typed.length >= 2)
+      expect(typed).toEqual(pasted('later'))
+      // Told once, however often it was tried.
+      expect(kinds().filter((kind) => kind === 'unsent')).toHaveLength(1)
+    })
+
     it('leaves nothing where Tade heard it', async () => {
       const was = await setUp()
       await was.hook({ hook_event_name: 'Stop' })
@@ -1070,6 +1138,88 @@ describe('ClaudeAdapter', () => {
       await until(() => typed.length === 4)
       expect(typed[0]).toContain('/rename Refund retries')
       expect(typed[2]).toContain('then open a PR')
+    })
+
+    const working = async () => {
+      const at = await setUp()
+      await at.hook({ hook_event_name: 'SessionStart' })
+      await at.hook({ hook_event_name: 'UserPromptSubmit', prompt: 'go' })
+      return at
+    }
+    const unsent = (signals: WorkerSignal[]) =>
+      signals.flatMap((one) => (one.type === 'unsent' ? [[one.stands, one.words]] : []))
+    const form = {
+      hook_event_name: 'PreToolUse',
+      tool_name: 'AskUserQuestion',
+      tool_use_id: 'ask-1',
+      tool_input: { questions: [{ question: 'Which?', options: [{ label: 'A' }] }] },
+    }
+
+    it.each([['paste'], ['\r']])(
+      'never says again what may have been typed: %j failed',
+      async (on) => {
+        const { adapter, breaking, hook, spec, typed, signals } = await working()
+        await adapter.queue(spec.run, 'then open a PR')
+        breaking.on = on
+        await hook({ hook_event_name: 'Stop' })
+        await until(() => unsent(signals).length > 0)
+        expect(unsent(signals)).toEqual([['unsure', 'then open a PR']])
+        breaking.on = null
+        // The next turn's end types what came after it, and not it.
+        await adapter.queue(spec.run, 'and then stop')
+        await until(
+          () => typed.at(-1) === '\r' && typed.some((one) => one.includes('and then stop')),
+        )
+        expect(typed.filter((one) => one.includes('open a PR'))).toHaveLength(1)
+        expect(adapter.takeUnsent(spec.run)).toEqual([])
+      },
+    )
+
+    it('keeps a new name and what is queued while a form is up, and says each once', async () => {
+      const { adapter, hook, spec, typed, signals } = await working()
+      await adapter.queue(spec.run, 'first')
+      await adapter.name(spec.run, 'Refund retries')
+      await hook({ hook_event_name: 'Stop' })
+      // Up before what waited was said.
+      await hook(form)
+      await until(() => unsent(signals).length > 0)
+      await adapter.queue(spec.run, 'second')
+      expect(typed).toEqual([])
+      await hook({
+        hook_event_name: 'PostToolUse',
+        tool_name: 'AskUserQuestion',
+        tool_use_id: 'ask-1',
+      })
+      await until(() => typed.length >= 4)
+      expect(typed).toEqual([
+        '\x1b[200~/rename Refund retries\x1b[201~',
+        '\r',
+        '\x1b[200~first\n\nsecond\x1b[201~',
+        '\r',
+      ])
+      expect(unsent(signals)[0]).toEqual(['waiting', 'first'])
+    })
+
+    it('gives up what waits when it is let go of, in order, and types none of it after', async () => {
+      const { adapter, hook, spec, typed, signals } = await working()
+      await adapter.queue(spec.run, 'first')
+      await hook({ hook_event_name: 'Stop' })
+      await hook(form)
+      await until(() => unsent(signals).length > 0)
+      await adapter.queue(spec.run, 'second')
+      const given = adapter.takeUnsent(spec.run)
+      expect(given.map((one) => one.typed)).not.toContain(true)
+      expect(given.map((one) => one.words).join('\n\n')).toBe('first\n\nsecond')
+      await hook({
+        hook_event_name: 'PostToolUse',
+        tool_name: 'AskUserQuestion',
+        tool_use_id: 'ask-1',
+      })
+      // What is queued from here is what is typed, and only that.
+      await adapter.queue(spec.run, 'third')
+      await until(() => typed.length >= 2)
+      expect(typed).toEqual(['\x1b[200~third\x1b[201~', '\r'])
+      expect(adapter.takeUnsent('nobody')).toEqual([])
     })
 
     it('stops a turn with Escape, and says so itself', async () => {

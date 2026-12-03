@@ -3,6 +3,7 @@ import { ago } from './history.ts'
 import { leftoversIn } from './leftovers.ts'
 import type { TaskState } from './model.ts'
 import { scratchSaid } from './scratch.ts'
+import { unsentSaid } from './unsent.ts'
 
 // What an agent has actually been doing.
 //
@@ -47,6 +48,8 @@ export interface WorkSummary {
   interrupted: string | null
   /** That it could not reach Tade, and what was done about it, the last time it was found so. */
   unheard?: string | null
+  /** The last that was said of words it was not given. */
+  unsent?: string | null
   /** What became of its temporary folder once it was removed, where somebody may have to look. */
   scratch?: string | null
   /** Why it failed, if it did. */
@@ -79,6 +82,7 @@ export function summariseWork(
     waiting: null,
     interrupted: null,
     unheard: null,
+    unsent: null,
     scratch: null,
     failed: null,
     left: [],
@@ -120,6 +124,9 @@ export function summariseWork(
         summary.unheard = event.detail.mended
           ? `It could not reach Tade for a while — every Tade call it made was refused — until it was ${String(event.detail.mended)}.`
           : 'It cannot reach Tade: every Tade call it makes is refused, and it could not be mended.'
+        break
+      case 'message_unsent':
+        summary.unsent = unsentSaid(event)
         break
       case 'scratch_saved':
       case 'scratch_kept':
@@ -214,6 +221,7 @@ export function describeWork(summary: WorkSummary, now: number): string {
       `This machine slept for ${summary.interrupted} part way through, and it was told to carry on.`,
     )
   if (summary.unheard) sentences.push(summary.unheard)
+  if (summary.unsent) sentences.push(summary.unsent)
   if (summary.scratch) sentences.push(summary.scratch)
   if (summary.failed) sentences.push(`It failed: ${summary.failed}.`)
   if (summary.moved) sentences.push(summary.moved)

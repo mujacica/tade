@@ -7,6 +7,7 @@ import {
   seenSaid,
   type TadeEvent,
   THEIR_WORDS,
+  unsentSaid,
 } from '@tade/core'
 import { withoutCredentials } from '@tade/web'
 import type { Machine, Machines } from './machines.ts'
@@ -201,6 +202,10 @@ export function eventNews(
   if (event.type === 'agent_unheard' && typeof event.detail.mended === 'string') {
     return `${event.task}'s agent could not reach Tade — ${unheardWhy(event)} — so every Tade call it made, tade_done and checks_run included, was refused as "Tade isn't open". It was ${event.detail.mended}, and can reach Tade now; anything it said it could not report, it can be asked for again.`
   }
+  // Words for its agent that were not said to it. Not the words: they may be a
+  // comment's or another agent's, and the person has them in the window.
+  const unsent = unsentSaid(event)
+  if (unsent) return unsent
   // Something of a removed task is left on this disk: where, and why.
   const scratch = scratchSaid(event)
   if (scratch) return scratch

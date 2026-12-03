@@ -24,6 +24,45 @@ describe('WorkerSupervisor', () => {
     expect(started?.task).toBe('app/refunds')
   })
 
+  describe('words an agent was not given', () => {
+    const kept = [
+      { words: 'one', typed: false },
+      { words: 'two', typed: true },
+    ]
+    const stands = async (log: EventLog) =>
+      (await logged(log, 'message_unsent')).map(({ task, detail }) => [
+        task,
+        detail.stands,
+        detail.said,
+        detail.why,
+      ])
+
+    it('are written down as waiting, with why', async () => {
+      const { log, adapter } = await setup('bypass')
+      close = () => log.close()
+      adapter.emit('r1', { type: 'unsent', words: 'one', why: 'a form is up', stands: 'waiting' })
+      await until(async () => (await stands(log)).length > 0)
+      expect(await stands(log)).toEqual([['app/refunds', 'waiting', 'one', 'a form is up']])
+    })
+
+    it.each([
+      ['stopped', 'the agent was stopped first'],
+      ['ended', 'the agent ended first'],
+      ['detached', 'Tade was closed first, and the agent works on'],
+    ])('are written down with the words when it is %s first', async (how, why) => {
+      const { log, adapter, supervisor } = await setup('bypass')
+      close = () => log.close()
+      adapter.unsent.set('r1', [...kept])
+      if (how === 'stopped') await supervisor.stop('r1')
+      else if (how === 'ended') await supervisor.gone('r1', 1)
+      else await supervisor.detach()
+      expect(await stands(log)).toEqual([
+        ['app/refunds', 'lost', 'one', why],
+        ['app/refunds', 'unsure', 'two', why],
+      ])
+    })
+  })
+
   describe('bypass (the default)', () => {
     it('answers every request immediately, without asking', async () => {
       const { log, adapter, supervisor } = await setup('bypass')

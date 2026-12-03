@@ -374,6 +374,13 @@ export const EventType = z.enum([
    * Tade being closed and from outside like an agent at work.
    */
   'agent_unheard',
+  /**
+   * Words for an agent that were not said to it: kept and tried again, perhaps
+   * typed and so not sent again, or never delivered because it ended. The words
+   * are in `said`, the one place they still are once its lane is let go of
+   * (`unsent.ts`), and telemetry never sends them.
+   */
+  'message_unsent',
   /** What a turn consumed, in tokens and money. */
   'usage',
   /**
@@ -833,6 +840,7 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   // Notable, not blocking: the window has already mended it, or tried to and
   // tells the orchestrator now (`eventTell`) — nothing waits on a person.
   agent_unheard: 'notable',
+  message_unsent: 'notable',
   // Routine rather than trace: spend is read back out of the journal, and
   // trace is the first thing dropped when a subscriber falls behind.
   usage: 'routine',

@@ -244,6 +244,18 @@ export const WorkerSignal = z.discriminatedUnion('type', [
     server: z.string(),
     why: z.string(),
   }),
+  /**
+   * Words kept for this agent that could not be said to it. `waiting` is tried
+   * again; `unsure` may have been said, so it is never said again.
+   */
+  z.object({
+    type: z.literal('unsent'),
+    run: RunId,
+    at: z.number(),
+    words: z.string(),
+    why: z.string(),
+    stands: z.enum(['waiting', 'unsure']),
+  }),
   /** No turn in flight and nothing queued: the agent is waiting on a human. */
   z.object({ type: z.literal('idle'), run: RunId, at: z.number() }),
   z.object({
@@ -945,6 +957,11 @@ export interface WorkerAdapter {
    * whose lane can hold something words would answer by mistake.
    */
   whyNotTyped?(task: string): Promise<string | null>
+  /**
+   * Words still kept for a run that is being let go of, in order, given up:
+   * none of them is said after this. `typed` where one may have been already.
+   */
+  takeUnsent?(run: RunId): readonly { words: string; typed: boolean }[]
   /** Answer a pending `permission_request`. */
   decide(run: RunId, requestId: string, decision: PermissionDecision): Promise<void>
   /** Answer an `extension_call` with what the tool said. */

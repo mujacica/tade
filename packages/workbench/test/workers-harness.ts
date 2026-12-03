@@ -221,6 +221,13 @@ export class FakeAdapter implements WorkerAdapter {
     this.steered.push({ run, message })
   }
   async queue(): Promise<void> {}
+  /** What is still kept for each run, given up once. */
+  readonly unsent = new Map<string, { words: string; typed: boolean }[]>()
+  takeUnsent(run: RunId) {
+    const kept = this.unsent.get(run) ?? []
+    this.unsent.delete(run)
+    return kept
+  }
   async decide(run: RunId, requestId: string, decision: PermissionDecision): Promise<void> {
     this.decisions.push({ run, requestId, decision })
   }
