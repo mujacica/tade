@@ -900,6 +900,11 @@ declare module '*/assets/next/review-rows.js' {
   }
 }
 
+declare module '*/assets/next/list.js' {
+  type Still = import('../scripts/still-dom.ts').StillElement
+  export function listOf(ctx: unknown): { node: Still; update(view: unknown): void }
+}
+
 declare module '*/assets/next/asked-rows.js' {
   import type { Row } from '*/assets/next/folds.js'
   export function askedRows(store: unknown, rows: readonly Row[]): Row[]
