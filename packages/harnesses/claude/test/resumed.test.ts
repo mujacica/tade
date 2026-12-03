@@ -4,11 +4,11 @@ import { realpath } from 'node:fs/promises'
 import { join } from 'node:path'
 import { until } from '@tade/drivers-core/conformance'
 import type { WorkerSignal } from '@tade/harnesses-core'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { type FakeAnthropic, startFakeAnthropic } from '../../../../test/fixtures/fake-anthropic.ts'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { ClaudeAdapter } from '../src/adapter.ts'
-import { sessionIdFor } from '../src/transcript.ts'
+import { SpendRead, sessionIdFor } from '../src/transcript.ts'
 
 // A conversation started again after its process left a command running in
 // the background: Claude Code is told that the command stopped, and ends an
@@ -88,6 +88,32 @@ describe('a conversation started again while a background command was running', 
     await one.prompt(RUN, 'forward it to whatsapp')
     await until(() => signals.some((one) => one.type === 'idle'), { timeout: 10_000 })
     expect(saysIn(signals)).toEqual(['Booked.', 'turn_done', 'idle'])
+  })
+
+  // 750 MB of it was read through at every change of machines, for a sum nobody asked for.
+  it('is started again without its record being counted', async () => {
+    const account = tmp('tade-claude-uncounted-account-')
+    mkdirSync(join(account, 'projects', 'here'), { recursive: true })
+    const said = { type: 'user', uuid: 'a', message: { role: 'user', content: 'hi' } }
+    const record = join(account, 'projects', 'here', `${sessionIdFor(TASK)}.jsonl`)
+    writeFileSync(record, `${JSON.stringify(said)}\n`)
+    const looked = vi.spyOn(SpendRead.prototype, 'look')
+    const one = new ClaudeAdapter({
+      bin: fakeClaude(),
+      runDir: tmp('tcc-resumed-'),
+      configDir: account,
+    })
+    adapter = one
+    const signals: WorkerSignal[] = []
+    one.onSignal(RUN, (signal) => signals.push(signal))
+    const cwd = tmp('tade-claude-uncounted-work-')
+    await one.start({ run: RUN, task: TASK, cwd, prompt: '' })
+    await one.conversation.reload(RUN)
+    await one.prompt(RUN, 'forward it to whatsapp')
+    await until(() => signals.some((one) => one.type === 'idle'), { timeout: 10_000 })
+    expect(saysIn(signals)).toEqual(['Booked.', 'turn_done', 'idle'])
+    expect(looked).not.toHaveBeenCalled()
+    looked.mockRestore()
   })
 
   // Nobody is kept from reading a file as root.

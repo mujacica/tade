@@ -983,7 +983,10 @@ export class ClaudeAdapter implements WorkerAdapter {
       named: Boolean(spec.title),
       titled: Boolean(spec.called),
       transcript: going,
-      spent: await spentOn(spec.task, this.opts.configDir),
+      // What it spent is its `result` line's to say (`sayResultUsage`): the
+      // record is not counted for it. Counted at every start, one of 750 MB
+      // held every change of machines up 4 s and more, for nothing read.
+      spent: noHarnessSpend(),
       spending: null,
       cost: 0,
       model: spec.model ? modelName(spec.model) : null,
