@@ -373,13 +373,14 @@ export function ask(
   if (over.body !== undefined) headers['content-length'] = String(Buffer.byteLength(over.body))
   const [address, port] = one.host.split(':')
   return new Promise<Answer>((done, failed) => {
+    let answer: Answer | null = null
     const req = request(
       { host: address, port: Number(port), path, method: over.method ?? 'GET', headers },
       (res) => {
         const chunks: Buffer[] = []
         res.on('data', (chunk: Buffer) => chunks.push(chunk))
-        res.on('end', () =>
-          done({
+        res.on('end', () => {
+          answer = {
             status: res.statusCode ?? 0,
             headers: Object.fromEntries(
               Object.entries(res.headers).map(([name, value]) => [
@@ -388,11 +389,21 @@ export function ask(
               ]),
             ),
             text: Buffer.concat(chunks).toString('utf8'),
-          }),
-        )
+          }
+        })
       },
     )
-    req.on('error', failed)
+    // Over on `close`, not at the answer's end: a refusal can come back before
+    // the body has all been sent, and a server closed then breaks the send. Node
+    // 22 has taken its own listener off the socket by that point, so the
+    // `write EPIPE` would be nobody's.
+    req.on('close', () => {
+      if (answer !== null) done(answer)
+      else failed(new Error(`${path} was closed with no answer`))
+    })
+    req.on('error', (error) => {
+      if (answer === null) failed(error)
+    })
     if (over.body !== undefined) req.write(over.body)
     req.end()
   })
