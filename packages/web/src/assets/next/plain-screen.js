@@ -134,7 +134,8 @@ export function plainScreen(ctx, shell) {
     }
     if (press.post.does === 'sign-out') {
       const id = ctx.session()?.device ?? ''
-      const answer = await ctx.ask('DELETE', `/api/devices/${encodeURIComponent(id)}`)
+      // With a body, as the machine takes nothing that changes anything but as JSON.
+      const answer = await ctx.ask('DELETE', `/api/devices/${encodeURIComponent(id)}`, {})
       if (answer.status === 200 || answer.status === 204) return ctx.signedOut()
       return failed(answer)
     }
