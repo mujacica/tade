@@ -421,12 +421,15 @@ describe("Claude Code's record, for one conversation on every machine", () => {
     expect(JSON.parse(lines().at(-1) ?? '{}')).toMatchObject({ leafUuid: parent })
   })
 
-  // 64 MB of the record's end is read for where its two ends part (`PARTED_WITHIN`).
+  // So much of the record's end is read for where its two ends part (`PARTED_WITHIN`).
   // Nearer than that a join is seen for what it is; past it, nobody can tell.
+  // The first is the limit itself; the others a smaller one, for files a test can write.
   it.each([
-    { mb: 60, stays: false },
-    { mb: 66, stays: true },
-  ])('is joined where the split is $mb MB back, or stays where it was: $stays', async (one) => {
+    { mb: 100, within: undefined, stays: false },
+    { mb: 6, within: 8, stays: false },
+    { mb: 10, within: 8, stays: true },
+  ])('is joined where the split is $mb MB back (limit $within), or stays: $stays', async (one) => {
+    const within = one.within && one.within * 1024 * 1024
     const account = tmp('tade-claude-far-')
     const cwd = await realpath(tmp('tade-claude-far-work-'))
     const { mac, vps } = branches(cwd, '/srv/tade')
@@ -452,7 +455,7 @@ describe("Claude Code's record, for one conversation on every machine", () => {
     ]
     let said = 0
     const before = statSync(record).size
-    await takeInto(TASK, cwd, account, joined, to, () => said++)
+    await takeInto(TASK, cwd, account, joined, to, () => said++, within)
     const added = readFileSync(record).subarray(before).toString('utf8').trim().split('\n')
     expect(said).toBe(one.stays ? 1 : 0)
     // What came is written down either way; only where it goes on from differs.
@@ -481,7 +484,7 @@ describe("Claude Code's record, for one conversation on every machine", () => {
     ]
     let said = 0
     const before = statSync(record).size
-    await takeInto(TASK, cwd, account, next, id(52), () => said++)
+    await takeInto(TASK, cwd, account, next, id(52), () => said++, 64 * 1024 * 1024)
     const added = readFileSync(record).subarray(before).toString('utf8').trim().split('\n')
     expect(added.join('\n')).toContain('Done.')
     expect(JSON.parse(added.at(-1) ?? '{}')).toMatchObject({ leafUuid: stays ? id(4) : id(52) })

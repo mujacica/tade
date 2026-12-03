@@ -303,10 +303,11 @@ export async function takeInto(
   leaf: string | null,
   /** Told where the record stays on its own side of a split instead of going on from `leaf`. */
   split: () => void = () => {},
+  within = PARTED_WITHIN,
 ): Promise<void> {
   if (lines.length === 0) return
   const record = await recordFor(task, cwd, configDir)
-  const own = leaf === null ? null : await ownSide(record, lines, leaf)
+  const own = leaf === null ? null : await ownSide(record, lines, leaf, within)
   if (own !== null) split()
   const here = await realpath(cwd).catch(ifMissing(cwd))
   const beside = CLAUDE_CONVERSATION.besideOf?.(record)
@@ -356,7 +357,7 @@ export async function pointAgain(record: string): Promise<void> {
  * How much of a record's end is read for where two ends of it part, at most —
  * and as much more as there is to its last entry, which says where it is.
  */
-const PARTED_WITHIN = 64 * 1024 * 1024
+const PARTED_WITHIN = 256 * 1024 * 1024
 
 /** One entry as `ownSide` walks it. */
 interface Step {
@@ -382,6 +383,7 @@ async function ownSide(
   record: string,
   lines: readonly string[],
   leaf: string,
+  within: number,
 ): Promise<string | null> {
   const steps = new Map<string, Step>()
   let pointed: string | null | undefined
@@ -389,6 +391,8 @@ async function ownSide(
   let read = 0
   let whole = true
   let place = 0
+  // Asked less often the further back it is: each time costs all that was read.
+  let ask = 200
   const note = (line: string, at: number): void => {
     const entry = parsed(line)
     if (typeof entry === 'string') return
@@ -419,7 +423,7 @@ async function ownSide(
     return { path, whole: at === null }
   }
   /** Undefined where more of the record has to be read first. */
-  const told = (whole: boolean): string | null | undefined => {
+  const told = async (whole: boolean): Promise<string | null | undefined> => {
     if (last === null) return whole ? null : undefined
     const newest = walk(last)
     let tip: string = last
@@ -451,7 +455,9 @@ async function ownSide(
       if (on.has(idFor(`copy:${marker}:${first}`))) return null
       // Joined, with nothing of it short enough to copy: the marker's id names what it is of.
       for (const start of here.slice(0, 5)) {
-        for (const end of here) {
+        for (const [n, end] of here.entries()) {
+          // Two hashes each: the window draws between every thousand of them.
+          if (n % 1000 === 999) await new Promise((resolve) => setImmediate(resolve))
           const ends = `${step.parent}:${start}:${end}`
           if (idFor(`merge2:${ends}`) === marker || idFor(`merge:${ends}`) === marker) return null
         }
@@ -463,19 +469,20 @@ async function ownSide(
     for await (const line of linesBack(record)) {
       if (line === '') continue
       read += line.length
-      if (read > PARTED_WITHIN && last !== null) {
+      if (read > within && last !== null) {
         whole = false
         break
       }
       note(line, --place)
-      if (place % 200 !== 0) continue
-      const answer = told(false)
+      if (-place < ask) continue
+      ask *= 2
+      const answer = await told(false)
       if (answer !== undefined) return answer
     }
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null
     throw err
   }
-  const answer = told(whole)
+  const answer = await told(whole)
   return answer === undefined ? (pointed ?? last) : answer
 }
