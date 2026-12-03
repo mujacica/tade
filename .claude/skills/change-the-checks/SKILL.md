@@ -40,7 +40,7 @@ and that record.
 | `packages/core/src/batches.ts` | `batchDue`, `nextToTry`, `culpritOf`: when a batch runs, and whose commit broke a red one — pure |
 | `packages/workbench/src/batch.ts` | `treeAt`, `runBatch`, `coveredBy`, `narrowingCommand`, `narrowRed`: the batch's own tree, and narrowing in it |
 | `packages/app/src/wire/batches.ts` | `Batches`: the heart's pass, so `tade serve` runs it too, and a red batch made one proposal |
-| `scripts/related.ts` | Tade's own `pnpm test:related`: vitest's import graph over the changed paths |
+| `scripts/related.ts` | Tade's own `pnpm test:related`: the tests that import a changed path (`related-graph.ts`) or read it or its folder as text (`related-reads.ts`) |
 | `packages/core/src/checks.ts` | `checksFor`, `batchedFor`, `runsBefore`, `checksTold`, `CHECK_IT_YOURSELF`, `overrideFor`, `overridesFrom`, `overrideProblem` |
 | `packages/core/src/config.ts` | `ChecksConfigSchema`: `before`, `on_red`, `full`, `only`, `run_here`, `parallel`, `keep`, `ci`; `test_command` on a project |
 | `packages/core/src/gone.ts` | `CHECKS_ARE_READ`: `checks.from_ci` is ignored and said |
@@ -176,8 +176,9 @@ and that record.
   change touches (`test:related`, read by `readRelated` as a fact the manifest states) gets a
   `related` check: never required, never in a full run (`planFor` leaves it out unless asked for by
   name), and the related run is the commit hook and it and nothing else (`planFor(…, { related:
-  true })`). Which tests is the project's import graph — Tade's own is vitest's (`scripts/related.ts`)
-  — and **never a model's or a judge's**: choosing what not to run is the opposite of adding caution.
+  true })`). Which tests is read out of the code — Tade's own (`scripts/related.ts`) are those that import
+  a changed path, and those that read it or its folder as text (`related-reads.ts`, worked out from
+  how each test builds its paths from `import.meta`; nobody keeps a list) — and **never a model's or a judge's**: choosing what not to run is the opposite of adding caution.
   It passing leaves the rollup `unknown`; what is said beside it is `pendingWords` — "related tests
   passed, full run pending" — on the ACTIONS heading, in `checks_list` and in `tade checks`, never a
   green. `paths`, each `shellQuote`d and nothing that starts with `-`, narrow the related check, and
