@@ -133,10 +133,7 @@ describe('a line of the conversation', () => {
     const words = 'Ask `camera-crash` and `webhook-retries`.'
     const { node } = one([said('reply', 1, words)])
     const hrefs = node.querySelectorAll('.ref').map((link) => link.getAttribute('href'))
-    expect(hrefs).toEqual([
-      '/next?t=fieldnotes-ios/camera-crash',
-      '/next?t=parcel-api/webhook-retries',
-    ])
+    expect(hrefs).toEqual(['/?t=fieldnotes-ios/camera-crash', '/?t=parcel-api/webhook-retries'])
     const writing = one([said('reply', 1, `${words} `, { streaming: true })])
     expect(writing.node.querySelector('.ref')).toBeNull()
   })

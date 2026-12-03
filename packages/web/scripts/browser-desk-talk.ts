@@ -35,7 +35,7 @@ import {
   uncut,
 } from './desk-harness.ts'
 
-// The conversation with Tade at `/next?v=tade`, in a real browser: looked at
+// The conversation with Tade at `/?v=tade`, in a real browser: looked at
 // at every size, and used — words being written, reading back, sending with no
 // signal, a picture, stop, and the column that is always there on a wide one.
 //
@@ -451,11 +451,11 @@ async function signedOut(made: Engine, origin: string, state: object): Promise<v
   await page.waitForTimeout(800)
   note('signed out', 'the Desk opened after', (await kept()) === 'nothing', await kept())
   await page.evaluate(`localStorage.setItem('tade.next.unsent', 'left')`)
-  note('signed out', 'today’s page opened after', (await kept()) === 'nothing', await kept())
+  note('signed out', 'pairing opened after', (await kept()) === 'nothing', await kept())
   await context.close()
 }
 
-const OPEN = '/next?v=tade'
+const OPEN = '/?v=tade'
 const ready = (page: Page) =>
   page.waitForSelector('.tade .ti', { state: 'attached', timeout: 8_000 })
 const open = async (made: Engine, origin: string, state: object, at = 6) => {
@@ -1011,7 +1011,7 @@ async function wide(made: Engine, origin: string, state: object): Promise<void> 
   world(deskLines())
   const context = await contextOf(made, SIZES[7] as (typeof SIZES)[number], true, state)
   const page = await context.newPage()
-  await page.goto(`${origin}/next`)
+  await page.goto(`${origin}/`)
   await ready(page)
   await page.waitForTimeout(400)
   const at = await page.evaluate(
@@ -1038,7 +1038,7 @@ async function wide(made: Engine, origin: string, state: object): Promise<void> 
   await context.close()
   const narrow: Context = await contextOf(made, SIZES[6] as (typeof SIZES)[number], true, state)
   const other = await narrow.newPage()
-  await other.goto(`${origin}/next`)
+  await other.goto(`${origin}/`)
   await other.waitForSelector('.row')
   const hidden = await other.evaluate(`getComputedStyle(document.querySelector('.tade')).display`)
   note('and not on a narrower one', 'desk', hidden === 'none', String(hidden))

@@ -48,7 +48,7 @@ describe('where the terminals are', () => {
     const all = placeOf('?v=terminals')
     expect(all).toEqual({ ...HOME, view: 'terminals' })
     expect(onShells(all)).toBe(true)
-    expect(pathOf(all)).toBe('/next?v=terminals')
+    expect(pathOf(all)).toBe('/?v=terminals')
     for (const place of [
       shellPlace('parcel'),
       shellPlace('parcel', 'parcel/api'),

@@ -150,10 +150,9 @@ export function etagOf(bytes: Buffer): string {
 /**
  * The asset a request path is for, or null.
  *
- * **Every screen's path is the shell**, and which paths those are is asked of
- * the route table rather than listed again here: two lists of the same thing is
- * a deep link that `404`s on the day somebody adds a screen to only one of
- * them. Everything else under `/assets/` is looked up by the rest of its path —
+ * **Which path is which document** is asked of the route table rather than
+ * listed again here: two lists of the same thing is a link that `404`s on the
+ * day somebody adds one to only one of them. Everything else under `/assets/` is looked up by the rest of its path —
  * a lookup, not a join.
  *
  * A document path carries a project or a task name in it and **nothing here
@@ -163,7 +162,6 @@ export function etagOf(bytes: Buffer): string {
  */
 export function assetFor(path: string, assets: ReadonlyMap<string, Asset>): Asset | null {
   const route = routeFor('GET', path)?.route
-  if (route?.document === true) return assets.get('index.html') ?? null
   if (route?.page !== undefined) return assets.get(route.page) ?? null
   if (!path.startsWith('/assets/')) return null
   const name = path.slice('/assets/'.length)

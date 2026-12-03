@@ -243,20 +243,19 @@ export const LOG_IN_IS_HERE =
 export const FROM_AWAY: Readonly<Record<string, string>> = {
   '/new':
     'A new agent from here is asked of Tade in words: say what it should do, and where, without the /new.',
-  '/stop':
-    'Stopping an agent from here is in the full view: tap it on the overview, then Stop in its menu there.',
-  '/open': 'Tap an agent on the overview here and it opens in the full view.',
-  '/project': "Adding a repository is done at the machine: type /project on Tade's own line there.",
-  '/settings':
-    'Settings is a panel of the window: open Full view in the header, then ctrl+, on its key row.',
+  '/stop': 'To stop an agent from here, open it and choose Stop in its menu.',
+  '/open': 'Tap an agent in the list here and it opens.',
+  '/project':
+    'A repository is added from here under Find, Open or close a project. At the machine, type /project on Tade’s own line.',
+  '/settings': 'Settings are here: open Find and choose Settings.',
   '/login': LOG_IN_IS_HERE,
   '/away':
-    "The devices let in are a panel of the window, in the full view; pairing a new one is /away on Tade's own line at the machine.",
-  '/workflows': 'Workflows are a panel of the window: open Full view in the header.',
-  '/evals': 'Evaluations are a panel of the window: open Full view in the header.',
-  '/plans': 'Plans are a panel of the window: open Full view in the header.',
-  '/race': 'Races are on the window’s Evaluations panel: open Full view in the header.',
-  '/help': "The window's keys are in the full view, on its key row; F1 there lists them.",
+    'The devices let in are here: open Find and choose Devices. A new one is paired from there too.',
+  '/workflows': 'Workflows are here: open Find and choose Templates.',
+  '/evals': 'Evaluations are here: open Find and choose Races and evaluations.',
+  '/plans': 'Plans are here: open Find and choose Requests from outside. They are its Runs tab.',
+  '/race': 'Races are here: open Find and choose Races and evaluations.',
+  '/help': 'Everything this page can do is in Find. Its keys are the machine’s own window’s only.',
   '/quit':
     "Closing the window is done at the machine: type /quit on Tade's own line there. Agents carry on if they can.",
 }

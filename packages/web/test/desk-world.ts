@@ -19,7 +19,7 @@ import {
   task,
 } from './fixtures.ts'
 
-// A made-up world for the Desk (`/next`): ten projects, three machines, and work
+// A made-up world for the Desk: ten projects, three machines, and work
 // in every state at once, so a picture of the page and a measure of what it
 // costs are both of a busy day. Every name and word in it is invented.
 

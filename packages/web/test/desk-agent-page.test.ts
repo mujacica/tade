@@ -1077,7 +1077,7 @@ describe('its menu', () => {
   it('goes to what it changed, from the menu and from the head', async () => {
     const changes = item('changes', 'Changes', { kind: 'page', does: 'changes' })
     const { dialog, page } = await menu({ items: [changes], why: null })
-    const href = '/next?v=changes&j=parcel-api&w=parcel-api/refill-limiter'
+    const href = '/?v=changes&j=parcel-api&w=parcel-api/refill-limiter'
     expect(dialog.querySelector('a')?.getAttribute('href')).toBe(href)
     const link = page.node.querySelector('.to-changes')
     expect(link?.getAttribute('href')).toBe(href)
@@ -1085,7 +1085,7 @@ describe('its menu', () => {
     // Of the agent that is open, and not of the one before it.
     await page.open('camera-crash')
     expect(page.node.querySelector('.to-changes')?.getAttribute('href')).toBe(
-      '/next?v=changes&j=fieldnotes-ios&w=fieldnotes-ios/camera-crash',
+      '/?v=changes&j=fieldnotes-ios&w=fieldnotes-ios/camera-crash',
     )
     // A request from outside has no work to show.
     await page.open('refill-limiter', { kind: 'asked' })
@@ -1096,7 +1096,7 @@ describe('its menu', () => {
     const { page } = await menu()
     const link = () => page.node.querySelectorAll('a').find((one) => one.textContent === 'Terminal')
     expect(link()?.getAttribute('href')).toBe(
-      '/next?v=terminals&j=parcel-api&w=parcel-api/refill-limiter',
+      '/?v=terminals&j=parcel-api&w=parcel-api/refill-limiter',
     )
     expect(link()?.hidden).toBe(false)
     // Another machine's shells are typed into at that machine.

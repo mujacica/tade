@@ -168,13 +168,7 @@ function sideOf(ctx) {
     themeIn()
   })
   themeIn()
-  into(
-    foot,
-    limits.node,
-    live,
-    theme,
-    el('a', { class: 'foot-press', text: 'Today’s page', attrs: { href: '/' } }),
-  )
+  into(foot, limits.node, live, theme)
   into(node, brand, nav, projects.node, machines.node, foot)
   return {
     node,

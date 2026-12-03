@@ -115,21 +115,24 @@ describe('what an unauthenticated request can get', () => {
     expect(html).toContain('boot.js')
   })
 
-  it('is the pairing page, which is the same shell', async () => {
+  it('is the pairing page, a document of its own', async () => {
     const one = await start()
     const answer = await ask(one, '/pair', { headers: { 'sec-fetch-site': 'none' } })
     expect(answer.status).toBe(200)
-    expect(answer.text).toContain('boot.js')
+    expect(answer.text).toContain('/assets/next/pair.js')
+    expect(answer.text).not.toContain('boot.js')
   })
 
   it('is the Desk’s document, which is public and has nothing of the work in it', async () => {
     const one = await start()
-    const answer = await ask(one, '/next?p=tade', { headers: { 'sec-fetch-site': 'none' } })
+    const answer = await ask(one, '/?p=tade', { headers: { 'sec-fetch-site': 'none' } })
     expect(answer.status).toBe(200)
+    // And at the address it had before, the same bytes.
+    expect((await ask(one, '/next?p=tade')).text).toBe(answer.text)
     expect(answer.text).toContain('/assets/next/boot.js')
     // The same headers as the shell: nothing from outside, and no inline script.
     expect(answer.headers['content-security-policy']).toBe(
-      (await ask(one, '/')).headers['content-security-policy'],
+      (await ask(one, '/pair')).headers['content-security-policy'],
     )
     for (const leak of ['tade/', 'checkout', 'blocked', '$', 'usd'])
       expect(answer.text.toLowerCase(), leak).not.toContain(leak)
@@ -137,7 +140,7 @@ describe('what an unauthenticated request can get', () => {
 
   it('is the assets, and no data is in them either', async () => {
     const one = await start()
-    for (const path of ['/assets/boot.js', '/assets/away.css', '/assets/frame.css']) {
+    for (const path of ['/assets/next/boot.js', '/assets/next/desk.css', '/assets/store.js']) {
       const answer = await ask(one, path)
       expect(answer.status, path).toBe(200)
       const text = answer.text
@@ -180,7 +183,7 @@ describe('what an unauthenticated request can get', () => {
 describe('the headers on every answer', () => {
   it('carry the content policy, with nothing inline anywhere', async () => {
     const one = await start()
-    for (const path of ['/', '/assets/boot.js', '/api/snapshot']) {
+    for (const path of ['/pair', '/assets/next/boot.js', '/api/snapshot']) {
       const answer = await ask(one, path)
       expect(answer.headers['content-security-policy'], path).toBe(CSP)
       expect(CSP).not.toContain('unsafe-inline')
@@ -229,7 +232,7 @@ describe('the worker, as a browser is served it', () => {
     const shell = JSON.parse(line.slice('self.SHELL = '.length))
     expect(shell.serving).toBe(true)
     expect(shell.files).toContain('/')
-    expect(shell.files).toContain('/assets/boot.js')
+    expect(shell.files).toContain('/assets/next/boot.js')
     expect(shell.version).toMatch(/^[\w-]{16}$/)
     expect(shell.cache).toContain(shell.version)
     // And the source itself, unchanged, under it.

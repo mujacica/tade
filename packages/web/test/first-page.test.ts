@@ -53,7 +53,7 @@ describe('the folder, read for whoever asks', () => {
     const bytes = Buffer.from(body)
     return { path: 'index.html', bytes, type: 'text/html; charset=utf-8', etag: etagOf(bytes) }
   }
-  const folder = (body: string) => new Map([['index.html', fileOf(body)]])
+  const folder = (body: string) => new Map([['next/index.html', fileOf(body)]])
   async function page(files: ReturnType<typeof filesFor>): Promise<string> {
     let sent = ''
     const res = {

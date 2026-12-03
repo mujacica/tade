@@ -69,9 +69,9 @@ beforeEach(() => {
     document: doc,
     self: globalThis,
     location: {
-      href: 'http://still.invalid/next',
+      href: 'http://still.invalid/',
       origin: 'http://still.invalid',
-      pathname: '/next',
+      pathname: '/',
       search: '',
       hash: '',
       reload() {},

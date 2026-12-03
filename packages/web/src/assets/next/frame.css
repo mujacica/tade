@@ -9,11 +9,6 @@ body {
   padding-left: var(--sal);
   padding-right: var(--sar);
 }
-body:has(> .wait),
-body:has(> .outside) {
-  display: block;
-  overflow: auto;
-}
 .tabs {
   display: none;
 }

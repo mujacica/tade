@@ -397,7 +397,7 @@ async function open(
   page.on('console', (one) => {
     if (one.type?.() === 'error') noise.push(one.text?.() ?? '')
   })
-  await page.goto(`${origin}/next?t=${path}`)
+  await page.goto(`${origin}/?t=${path}`)
   await page.waitForSelector('.work .ti-you', { state: 'attached', timeout: 8_000 })
   await page.waitForTimeout(400)
   return { context, page, noise }
@@ -422,7 +422,7 @@ async function looked(
     try {
       world()
       look.before?.()
-      await page.goto(`${origin}/next?t=${look.path}`)
+      await page.goto(`${origin}/?t=${look.path}`)
       await page.waitForSelector('.pane .mh:not([hidden])', { timeout: 8_000 })
       await page.waitForTimeout(700)
       if (look.before === undefined) {
@@ -672,7 +672,7 @@ async function pictures(made: Engine, origin: string, state: object): Promise<vo
     await uncut(page, where)
     await spoken(page, where)
     if (shots !== null) await page.screenshot({ path: join(shots, `pictures-${size.name}.png`) })
-    await page.goto(`${origin}/next?t=${there}&on=cellar`)
+    await page.goto(`${origin}/?t=${there}&on=cellar`)
     await page.waitForSelector('.work .ti-you', { state: 'attached', timeout: 8_000 })
     await page.waitForTimeout(400)
     const far = Number(await page.evaluate(`document.querySelectorAll('.work img').length`))
@@ -813,7 +813,7 @@ async function unsent(made: Engine, origin: string, state: object): Promise<void
       note(check, where, ok(said), said.slice(0, 160))
     }
     const again = async (path = WORKING) => {
-      await page.goto(`${origin}/next?t=${path}`)
+      await page.goto(`${origin}/?t=${path}`)
       await page.waitForSelector('.work .ti-you', { state: 'attached', timeout: 8_000 })
       await page.waitForTimeout(400)
     }
@@ -901,7 +901,7 @@ async function unsentAnswer(made: Engine, origin: string, state: object): Promis
       note(check, where, ok(said), said.slice(0, 160))
     }
     const at = async (path: string) => {
-      await page.goto(`${origin}/next?t=${path}`)
+      await page.goto(`${origin}/?t=${path}`)
       await page.waitForSelector('.pane .dock textarea', { state: 'attached', timeout: 8_000 })
       await page.waitForTimeout(600)
     }
@@ -964,7 +964,7 @@ async function signedOut(made: Engine, origin: string, state: object, home: stri
   world()
   const { context, page } = await open(made, origin, state)
   await page.fill('.pane .dock textarea', 'for one')
-  await page.goto(`${origin}/next?t=${APPROVE}`)
+  await page.goto(`${origin}/?t=${APPROVE}`)
   await page.waitForSelector('.pane .dock textarea', { state: 'attached', timeout: 8_000 })
   await page.waitForTimeout(400)
   await page.fill('.pane .dock textarea', 'for another')

@@ -44,7 +44,7 @@ async function menuWith(off: string | null): Promise<StillElement> {
 
 it('goes to all of a hand-over, for that task and that machine', async () => {
   const node = await menuWith(null)
-  expect(node.querySelector('a')?.getAttribute('href')).toBe('/next?v=move&at=to/vps/app/fix')
+  expect(node.querySelector('a')?.getAttribute('href')).toBe('/?v=move&at=to/vps/app/fix')
 })
 
 it('is no way there while the machine says why not', async () => {

@@ -39,7 +39,9 @@ const SCRIPT = join(import.meta.dirname, '..', 'scripts', 'browser.ts')
 
 describe('the plan', () => {
   it('looks at every screen the machine serves', () => {
-    const documents = ROUTES.filter((route) => route.document === true)
+    const documents = ROUTES.filter(
+      (route) => route.page !== undefined && route.name !== 'desk before',
+    )
     expect(LOOKS).toHaveLength(documents.length)
     for (const route of documents) {
       expect(

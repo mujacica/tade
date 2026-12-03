@@ -1,6 +1,6 @@
 // Where the Desk is: which screen, which agent is open, and what is filtered.
 //
-// **All of it is in the address** — `/next?v=queue&p=tade&m=laptop&t=tade/fix` —
+// **All of it is in the address** — `/?v=queue&p=tade&m=laptop&t=tade/fix` —
 // so a reload, a bookmark and the back button all land where you were, and a
 // second tab can hold another filter. Nothing here touches the page: an address
 // in, a place out, and the same address back (`test/desk-place.test.ts`).
@@ -8,7 +8,7 @@
 import { PLAIN_VIEWS } from './plain.js'
 
 /** The one path, whatever is picked: the rest is the query. */
-export const DESK = '/next'
+export const DESK = '/'
 
 /** The screens the Desk has so far. One that takes the pane whole is in `screens.js` too. */
 export const VIEWS = ['you', 'tade', 'queue', 'projects', 'project', 'docs', 'terminals']
@@ -87,6 +87,22 @@ export function placeOf(search) {
     ),
     byProject: query.get('by') === 'project',
   }
+}
+
+/** Between a machine's name and its task, in the full view's old links. */
+const BETWEEN = '\u001f'
+
+/**
+ * The place an address names, at `/` or at one that led here before: the Desk's
+ * own first address (`/next`) and the full view's (`/draw/?agent=…`), whose agent
+ * may be another machine's (`@machine<between>project/task`).
+ */
+export function placeAt(pathname, search) {
+  if (!pathname.startsWith('/draw')) return placeOf(search)
+  const asked = new URLSearchParams(search).get('agent') ?? ''
+  const cut = asked.startsWith('@') ? asked.indexOf(BETWEEN) : -1
+  const task = cut < 0 ? asked : asked.slice(cut + 1)
+  return task === '' ? HOME : { ...HOME, task, machine: cut < 0 ? '' : asked.slice(1, cut) }
 }
 
 /** The address of a place: the same place, written one way. */

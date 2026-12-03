@@ -266,7 +266,7 @@ async function opened(made: Engine, size: Size, dark: boolean, state: object) {
 }
 
 async function go(page: Page, origin: string, path: string): Promise<void> {
-  await page.goto(`${origin}/next${path}`)
+  await page.goto(`${origin}/${path}`)
   await page.waitForSelector('.row, .screen .mh, .doc-pane .mh', {
     state: 'attached',
     timeout: 8_000,

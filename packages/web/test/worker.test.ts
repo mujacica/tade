@@ -1,9 +1,16 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createContext, runInContext } from 'node:vm'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { assetsDir, etagOf, readAssets, WORKER_FILE } from '../src/assets.ts'
-import { cacheName, type Shell, shellOf, VIEW_CACHE, workerBytes } from '../src/installable.ts'
+import {
+  cacheName,
+  OLD_PAGE,
+  type Shell,
+  shellOf,
+  VIEW_CACHE,
+  workerBytes,
+} from '../src/installable.ts'
 
 // The service worker, **run**.
 //
@@ -151,7 +158,7 @@ function run(shell: Shell, caches: FakeCaches, offline = false) {
     // by what the fake is asked for.
     fetch: async (asked: { url: string }) => {
       if (offline) throw new TypeError('Failed to fetch')
-      return { body: `network:${asked.url}` }
+      return { body: `network:${asked.url}`, status: asked.url.endsWith('/gone-page') ? 404 : 200 }
     },
   })
   runInContext(workerBytes(Buffer.from(SOURCE, 'utf8'), shell).toString('utf8'), context)
@@ -208,6 +215,7 @@ function run(shell: Shell, caches: FakeCaches, offline = false) {
           respondWith: (p: Promise<{ body: string }>) => {
             answered = p
           },
+          waitUntil: (p: Promise<unknown>) => void p,
         })
       }
       return answered === null ? null : await answered
@@ -226,15 +234,33 @@ function machineServing(bodies: Record<string, string>): {
       return [name, { path: name, bytes, type: 'text/plain', etag: etagOf(bytes) }]
     }),
   )
-  const served = new Map<string, string>([['/', bodies['index.html'] ?? '']])
+  const served = new Map<string, string>([
+    ['/', bodies['next/index.html'] ?? ''],
+    ['/pair', bodies['next/pair.html'] ?? ''],
+  ])
   for (const [name, body] of Object.entries(bodies)) {
-    if (name !== 'index.html') served.set(`/assets/${name}`, body)
+    if (!name.endsWith('.html')) served.set(`/assets/${name}`, body)
   }
   return { shell: shellOf(assets, { serving: true }), caches: new FakeCaches(served) }
 }
 
-const FIRST = { 'index.html': '<html>one', 'away.css': 'body{}', 'boot.js': 'one()' }
-const SECOND = { 'index.html': '<html>two', 'away.css': 'body{}', 'boot.js': 'two()' }
+const FIRST = {
+  'next/index.html': '<html>one',
+  'next/pair.html': '<html>pair',
+  'next/desk.css': 'body{}',
+  'next/boot.js': 'one()',
+}
+const SECOND = { ...FIRST, 'next/index.html': '<html>two', 'next/boot.js': 'two()' }
+
+/** A device that installed the old site: its own copy, as the old worker left it. */
+async function withOldSite(caches: FakeCaches): Promise<string> {
+  const name = cacheName('before')
+  const cache = await caches.open(name)
+  cache.held.set('/', '<html>old')
+  cache.held.set('/assets/boot.js', 'old()')
+  cache.held.set(OLD_PAGE, 'overview()')
+  return name
+}
 
 describe('what it caches, and what it will not', () => {
   it('precaches the shell under a name made of its own version', async () => {
@@ -245,8 +271,9 @@ describe('what it caches, and what it will not', () => {
     expect(cache).toBeDefined()
     expect([...(cache?.held.keys() ?? [])].sort()).toEqual([
       '/',
-      '/assets/away.css',
-      '/assets/boot.js',
+      '/assets/next/boot.js',
+      '/assets/next/desk.css',
+      '/pair',
     ])
   })
 
@@ -256,7 +283,7 @@ describe('what it caches, and what it will not', () => {
     // which looks like a design somebody shipped rather than a failed install.
     const { shell, caches } = machineServing(FIRST)
     const missing = new FakeCaches(
-      new Map([...caches.served].filter(([at]) => at !== '/assets/boot.js')),
+      new Map([...caches.served].filter(([at]) => at !== '/assets/next/boot.js')),
     )
     const worker = run(shell, missing)
     await expect(worker.install()).rejects.toThrow()
@@ -267,45 +294,41 @@ describe('what it caches, and what it will not', () => {
     const { shell, caches } = machineServing(FIRST)
     const worker = run(shell, caches)
     await worker.install()
-    expect(await worker.ask('https://machine.example/assets/away.css')).toEqual({ body: 'body{}' })
+    expect(await worker.ask('https://machine.example/assets/next/desk.css')).toEqual({
+      body: 'body{}',
+    })
   })
 
-  it('answers any navigation with the shell, whatever path it was for', async () => {
-    // The machine serves the same bytes at every screen's path too, so this is
-    // not the worker inventing a rule — and a path that is not a screen gets
-    // the shell and the page's own *nothing here*, which beats the browser's
-    // offline page for a typo.
+  it('opens the Desk and pairing out of the cache, at every address the Desk has', async () => {
     const { shell, caches } = machineServing(FIRST)
-    const worker = run(shell, caches)
-    await worker.install()
-    for (const path of ['/t/tade/away', '/queue', '/not-a-screen']) {
-      expect(await worker.ask(`https://machine.example${path}`, { mode: 'navigate' })).toEqual({
-        body: '<html>one',
-      })
-    }
-  })
-
-  it('leaves the full view’s document to the machine: its own page, never the shell', async () => {
-    // `/draw/` carries the import map the window's drawing loads through, which
-    // the shell does not, so a full view answered with the shell is a page that
-    // cannot draw the window (§10 T4).
-    const { shell, caches } = machineServing(FIRST)
-    const worker = run(shell, caches)
-    await worker.install()
-    expect(await worker.ask('https://machine.example/draw/', { mode: 'navigate' })).toBeNull()
-  })
-
-  it('leaves the Desk’s document to the machine, and draws the shell where there is none', async () => {
-    // `/next` is never kept, so it is asked for each time: what comes back is
-    // the machine's, and where nothing does, the shell says so and asks again.
-    const { shell, caches } = machineServing(FIRST)
-    const worker = run(shell, caches)
-    await worker.install()
-    const at = 'https://machine.example/next?p=tade'
-    expect(await worker.ask(at, { mode: 'navigate' })).toEqual({ body: `network:${at}` })
+    await run(shell, caches).install()
     const alone = run(shell, caches, true)
-    expect(await alone.ask(at, { mode: 'navigate' })).toEqual({ body: '<html>one' })
-    expect(shell.files.some((file) => file.startsWith('/assets/next/'))).toBe(false)
+    for (const path of ['/', '/?v=queue', '/next', '/next?p=tade'])
+      expect(await alone.ask(`https://machine.example${path}`, { mode: 'navigate' }), path).toEqual(
+        {
+          body: '<html>one',
+        },
+      )
+    const pair = 'https://machine.example/pair'
+    expect(await alone.ask(pair, { mode: 'navigate' })).toEqual({ body: '<html>pair' })
+  })
+
+  it('leaves any other page to the machine, and draws the Desk where there is none', async () => {
+    // A connect page is the machine's own. With nothing answering, the Desk says
+    // so rather than the browser; and an address of a page that went is the Desk.
+    const { shell, caches } = machineServing(FIRST)
+    const worker = run(shell, caches)
+    await worker.install()
+    const alone = run(shell, caches, true)
+    for (const path of ['/connect/slack', '/connect/sentry']) {
+      const at = `https://machine.example${path}`
+      expect(await worker.ask(at, { mode: 'navigate' }), path).toMatchObject({
+        body: `network:${at}`,
+      })
+      expect(await alone.ask(at, { mode: 'navigate' }), path).toEqual({ body: '<html>one' })
+    }
+    const gone = 'https://machine.example/gone-page'
+    expect(await worker.ask(gone, { mode: 'navigate' })).toEqual({ body: '<html>one' })
   })
 
   it('does not touch an API request, a mutation or another origin', async () => {
@@ -322,7 +345,7 @@ describe('what it caches, and what it will not', () => {
     expect(await worker.ask('https://machine.example/api/act/park', { method: 'POST' })).toBeNull()
     expect(await worker.ask('https://elsewhere.example/assets/boot.js')).toBeNull()
     expect(
-      await worker.ask('https://machine.example/assets/away.css', { method: 'POST' }),
+      await worker.ask('https://machine.example/assets/next/desk.css', { method: 'POST' }),
     ).toBeNull()
     // And nothing anywhere put one in a cache.
     for (const cache of caches.all.values()) {
@@ -334,13 +357,13 @@ describe('what it caches, and what it will not', () => {
     const { shell, caches } = machineServing(FIRST)
     const worker = run(shell, caches)
     await worker.install()
-    caches.all.get(cacheName(shell.version))?.held.delete('/assets/away.css')
-    expect(await worker.ask('https://machine.example/assets/away.css')).toEqual({
-      body: 'network:https://machine.example/assets/away.css',
+    caches.all.get(cacheName(shell.version))?.held.delete('/assets/next/desk.css')
+    expect(await worker.ask('https://machine.example/assets/next/desk.css')).toMatchObject({
+      body: 'network:https://machine.example/assets/next/desk.css',
     })
     // A miss is never refilled behind somebody's back: the only thing allowed
     // to decide what is cached is an install with a version on it.
-    expect(caches.all.get(cacheName(shell.version))?.held.has('/assets/away.css')).toBe(false)
+    expect(caches.all.get(cacheName(shell.version))?.held.has('/assets/next/desk.css')).toBe(false)
   })
 })
 
@@ -384,6 +407,40 @@ describe('upgrading, rolling back, and being turned off', () => {
     expect(worker.state.skipped).toBe(0)
     await worker.message({ tade: 'update' })
     expect(worker.state.skipped).toBe(1)
+  })
+
+  it('takes the place of the old site at once, so the next opening is the Desk', async () => {
+    const { shell, caches } = machineServing(FIRST)
+    const old = await withOldSite(caches)
+    const worker = run(shell, caches)
+    await worker.install()
+    // Nothing on the machine goes with the old site any more: not left waiting.
+    expect(worker.state.skipped).toBe(1)
+    await worker.activate()
+    expect(worker.state.claimed).toBe(1)
+    // Half way through opening, the old page still gets its own files, offline too.
+    const alone = run(shell, caches, true)
+    const file = 'https://machine.example/assets/boot.js'
+    expect(await alone.ask(file)).toEqual({ body: 'old()' })
+    expect(caches.all.has(old)).toBe(true)
+    // The next opening is the Desk, and then the old copy is gone.
+    expect(await alone.ask('https://machine.example/', { mode: 'navigate' })).toEqual({
+      body: '<html>one',
+    })
+    await vi.waitFor(() => expect(caches.all.has(old)).toBe(false))
+    expect(caches.all.has(cacheName(shell.version))).toBe(true)
+  })
+
+  it('leaves the old site where it is when its own files cannot be fetched', async () => {
+    const { shell, caches } = machineServing(FIRST)
+    const missing = new FakeCaches(
+      new Map([...caches.served].filter(([at]) => at !== '/assets/next/boot.js')),
+    )
+    const old = await withOldSite(missing)
+    const worker = run(shell, missing)
+    await expect(worker.install()).rejects.toThrow()
+    expect(worker.state.skipped).toBe(0)
+    expect(missing.all.get(old)?.held.get('/')).toBe('<html>old')
   })
 
   it('goes back to an older shell as readily as forward to a newer one', async () => {
@@ -505,12 +562,13 @@ describe('what the source may never contain', () => {
     expect(CODE).not.toContain('/api')
   })
 
-  it('skips waiting in exactly two places, and neither serves anything', () => {
-    // Read as text as well as run, because a third one is the line that would
-    // make a shell swap itself under whatever somebody is typing — and the two
-    // that are here are the message handler (a person pressed the button) and
-    // the uninstalling worker's install (there is nothing to swap).
-    expect(CODE.match(/skipWaiting/g)?.length).toBe(2)
+  it('skips waiting in exactly three places, and in none under a page of its own', () => {
+    // Read as text as well as run, because one more is the line that would
+    // make a shell swap itself under whatever somebody is typing — and those
+    // that are here are the message handler (a person pressed the button), the
+    // uninstalling worker's install (there is nothing to swap), and the copy of
+    // the old site, whose open page keeps its own files (`fromOld`).
+    expect(CODE.match(/skipWaiting/g)?.length).toBe(3)
   })
 })
 

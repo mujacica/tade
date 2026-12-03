@@ -165,16 +165,9 @@ describe('the microphone', () => {
     const policy = async (path: string) =>
       (await ask(one, path, { headers: { cookie: paired.cookie } })).headers['permissions-policy']
     const none = 'camera=(), microphone=(), geolocation=()'
-    expect(await policy('/next')).toBe('camera=(), microphone=(self), geolocation=()')
-    for (const path of [
-      '/',
-      '/pair',
-      '/assets/next/boot.js',
-      '/api/voice',
-      '/sw.js',
-      '/draw/',
-      '/x',
-    ]) {
+    for (const path of ['/', '/next'])
+      expect(await policy(path), path).toBe('camera=(), microphone=(self), geolocation=()')
+    for (const path of ['/pair', '/assets/next/boot.js', '/api/voice', '/sw.js', '/draw/', '/x']) {
       expect(await policy(path), path).toBe(none)
     }
   })

@@ -556,6 +556,39 @@ declare module '*/assets/passkey.js' {
   export function refusedBy(error: unknown): string
 }
 
+declare module '*/assets/next/pair.js' {
+  type Step = { title: string; sub: string }
+  export const FLOWS: { handheld: readonly Step[]; computer: readonly Step[] }
+  export const STEP_COUNT: number
+  export const IN_AFTER_MS: number
+  export const MEANS: string
+  export function ticketOf(hash: string): string | null
+  export function formOf(agent: string | undefined, coarse: boolean | undefined): string
+  export function stepOf(ticket: boolean, phase: string): number
+  export function deviceWord(agent: string | undefined): string
+  export function pairPage(of: {
+    ask: (...said: unknown[]) => Promise<{ status: number; body: unknown }>
+    ticket: string | null
+    agent: string | undefined
+    coarse: boolean | undefined
+    enter: () => void
+    again: () => void
+  }): { node: HTMLElement; standing(status: number): void }
+  export function startPairing(): void
+}
+
+declare module '*/assets/next/unreached.js' {
+  export function lastSaid(view: unknown, now: number): string | null
+  export function unreached(of: {
+    ask: (signal: AbortSignal) => Promise<{ status: number; body: unknown }>
+    answered: (mine: { status: number; body: unknown }) => boolean
+    kept: () => Promise<unknown>
+    now: () => number
+    later?: (run: () => void, ms: number) => unknown
+    unlater?: (timer: unknown) => void
+  }): { node: HTMLElement; wake(): void }
+}
+
 declare module '*/assets/pair.js' {
   type Step = { key: string; title: string; sub: string; icon: string }
   export const FLOWS: { handheld: readonly Step[]; computer: readonly Step[] }
@@ -717,6 +750,7 @@ declare module '*/assets/next/place.js' {
   export const DESK: string
   export const HOME: Place
   export function placeOf(search: string): Place
+  export function placeAt(pathname: string, search: string): Place
   export function pathOf(place: Place): string
   export function toggled(list: readonly string[], one: string): string[]
   export function filtered(place: Place): boolean

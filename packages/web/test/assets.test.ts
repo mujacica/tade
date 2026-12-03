@@ -314,15 +314,11 @@ describe('reading them into a map', () => {
     expect(assetsDir()).not.toContain('%')
   })
 
-  it('serves the shell for both of the document paths', async () => {
+  it('serves the Desk at its path and the one it had before, and pairing at its own', async () => {
     const assets = await readAssets()
-    expect(assetFor('/', assets)?.path).toBe('index.html')
-    expect(assetFor('/pair', assets)?.path).toBe('index.html')
-  })
-
-  it('serves the Desk’s own document at its one path, and only there', async () => {
-    const assets = await readAssets()
+    expect(assetFor('/', assets)?.path).toBe('next/index.html')
     expect(assetFor('/next', assets)?.path).toBe('next/index.html')
+    expect(assetFor('/pair', assets)?.path).toBe('next/pair.html')
     // Everything picked is in the query, so there is no path below it to serve.
     for (const path of ['/next/', '/next/tade', '/next/index.html'])
       expect(assetFor(path, assets), path).toBeNull()

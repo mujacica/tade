@@ -77,7 +77,7 @@ function asking(over: Partial<Asking> = {}): Asking {
 const READ = route('snapshot')
 const PAIR = route('pair')
 const SIGN_OUT = route('sign out')
-const SHELL = route('shell')
+const SHELL = route('desk')
 
 function route(name: string): Route {
   const found = ROUTES.find((one) => one.name === name)

@@ -83,9 +83,9 @@ function filled(path: string): string {
  * names the projection fixtures actually use, so the project and task screens
  * are looked at with something on them rather than empty.
  */
-export const LOOKS: readonly Look[] = ROUTES.filter((route) => route.document === true).map(
-  (route) => ({ path: filled(route.path), name: route.name.replace(/\s+/g, '-') }),
-)
+export const LOOKS: readonly Look[] = ROUTES.filter(
+  (route) => route.page !== undefined && route.name !== 'desk before',
+).map((route) => ({ path: filled(route.path), name: route.name.replace(/\s+/g, '-') }))
 
 /** What a check came to. `unrun` is a first-class answer and never a pass. */
 export type Verdict = 'pass' | 'fail' | 'unrun'

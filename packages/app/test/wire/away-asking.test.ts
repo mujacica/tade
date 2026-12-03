@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import type { Arm } from '@tade/core'
 import { chatRev, digestOf, writeDevices } from '@tade/web'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -160,6 +161,17 @@ describe('the window’s slash commands typed on the away view’s line', () => 
   it('has an answer for every command the window has, so a new one cannot become a sentence', () => {
     const names = actions(initialState()).map((action) => action.name)
     expect(Object.keys(FROM_AWAY).sort()).toEqual([...names].sort())
+  })
+
+  it('names only what the Desk has, by the words it has there', () => {
+    const dir = new URL('../../../web/src/assets/next/', import.meta.url)
+    const plain = readFileSync(new URL('plain.js', dir), 'utf8')
+    for (const [name, said] of Object.entries(FROM_AWAY)) {
+      expect(said, name).not.toMatch(/full view|overview|panel of the window/i)
+      const named = /(?:Find and choose|under Find,) ([A-Z][\w ]+?)\./.exec(said)?.[1]
+      if (named !== undefined) expect(plain, name).toContain(`name: '${named}'`)
+    }
+    expect(answeredHere('/settings')).toContain('choose Settings')
   })
 
   it('is only the command: a sentence about one, a path or another slash word is still Tade’s', () => {

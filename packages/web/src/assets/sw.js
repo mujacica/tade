@@ -14,9 +14,31 @@ self.addEventListener('install', (event) => {
     event.waitUntil(self.skipWaiting())
     return
   }
-  // Atomic: one file that cannot be fetched fails the install and the old worker stays.
-  event.waitUntil(self.caches.open(SHELL.cache).then((cache) => cache.addAll(SHELL.files)))
+  event.waitUntil(take())
 })
+
+/**
+ * Every file, or none: one that cannot be fetched fails the install and the old
+ * worker stays. Then it waits to be told (`update`), but for a copy of the old
+ * site, which nothing on the machine goes with any more: that one is replaced at
+ * once, so the next opening is the Desk.
+ */
+async function take() {
+  const cache = await self.caches.open(SHELL.cache)
+  await cache.addAll(SHELL.files)
+  if ((await oldSites()).length > 0) await self.skipWaiting()
+}
+
+/** The caches of ours that hold the old site. */
+async function oldSites() {
+  const held = []
+  for (const name of await self.caches.keys()) {
+    if (!name.startsWith(SHELL.prefix) || name === SHELL.cache) continue
+    const cache = await self.caches.open(name)
+    if ((await cache.match(SHELL.old)) !== undefined) held.push(name)
+  }
+  return held
+}
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(settle())
@@ -31,7 +53,10 @@ async function settle() {
     await self.registration.unregister()
     return
   }
-  await drop((name) => name !== SHELL.cache && name !== SHELL.view)
+  // The old site may be half way through opening, from its own copy: that copy
+  // stays until the Desk has opened (`fromOld`).
+  const old = await oldSites()
+  await drop((name) => name !== SHELL.cache && name !== SHELL.view && !old.includes(name))
   await self.clients.claim()
 }
 
@@ -57,26 +82,50 @@ self.addEventListener('fetch', (event) => {
   if (asked.method !== 'GET') return
   const url = new URL(asked.url)
   if (url.origin !== self.location.origin) return
-  // The full view is a document of its own, made with the window's drawing and
-  // its import map (`/draw/`): the machine's to answer, never the shell.
-  if (asked.mode === 'navigate' && url.pathname.startsWith('/draw/')) return
-  // The Desk is a document of its own too, never kept: the machine's, and the
-  // shell where the machine cannot be reached, which says so and asks again.
-  if (asked.mode === 'navigate' && url.pathname === '/next') {
-    event.respondWith(fetch(asked).catch(() => fromShell('/', asked)))
+  const navigates = asked.mode === 'navigate'
+  const wanted = navigates && DESKS.includes(url.pathname) ? '/' : url.pathname
+  if (SHELL.files.includes(wanted)) {
+    event.respondWith(fromShell(wanted, asked))
+    if (navigates && wanted === '/') event.waitUntil(forgetOld())
     return
   }
-  // A navigation is the shell, whatever path it was for, as the machine serves it.
-  const wanted = asked.mode === 'navigate' ? '/' : url.pathname
-  if (!SHELL.files.includes(wanted)) return
-  event.respondWith(fromShell(wanted, asked))
+  if (navigates) event.respondWith(fromMachine(asked))
+  else if (url.pathname.startsWith('/assets/')) event.respondWith(fromOld(url.pathname, asked))
 })
+
+/** Where the Desk is, and where it was before. */
+const DESKS = ['/', '/next']
 
 /** The shell's own copy, or the network where the browser evicted it — never refilled here. */
 async function fromShell(wanted, asked) {
   const cache = await self.caches.open(SHELL.cache)
   const held = await cache.match(wanted)
   return held ?? fetch(asked)
+}
+
+/** A page the machine answers itself, and the Desk where it has none there or cannot be reached. */
+async function fromMachine(asked) {
+  try {
+    const answer = await fetch(asked)
+    return answer.status === 404 ? await fromShell('/', asked) : answer
+  } catch {
+    return await fromShell('/', asked)
+  }
+}
+
+/** A file this shell does not have: the old site's, from its own copy, or the machine's. */
+async function fromOld(path, asked) {
+  for (const name of await oldSites()) {
+    const held = await (await self.caches.open(name)).match(path)
+    if (held !== undefined) return held
+  }
+  return fetch(asked)
+}
+
+/** The Desk opened: no copy of the old site is needed again. */
+async function forgetOld() {
+  const old = await oldSites()
+  if (old.length > 0) await drop((name) => old.includes(name))
 }
 
 /** A notification: always shown, drawn from its payload alone, one a tag. */

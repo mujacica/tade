@@ -110,7 +110,7 @@ describe('the publish directory', () => {
     const assets = await readAssets(where)
     expect(assets.size).toBeGreaterThan(5)
     const shell = assetFor('/', assets)
-    expect(shell?.path).toBe('index.html')
+    expect(shell?.path).toBe('next/index.html')
 
     // Every `src=` and `href=` the shell names, resolved against the **staged**
     // files rather than the checkout's.
@@ -126,7 +126,7 @@ describe('the publish directory', () => {
       const text = asset.bytes.toString('utf8')
       for (const found of text.matchAll(/\bfrom\s*['"](\.[^'"]+)['"]/g)) {
         // Resolved against the importing module's own folder, as a browser
-        // resolves it: `../dom.js` from `pages/checks.js` is `dom.js`.
+        // resolves it: `../dom.js` from `next/boot.js` is `dom.js`.
         const spec = posix.join(posix.dirname(name), found[1] ?? '')
         expect(assetFor(`/assets/${spec}`, assets), `${name} imports ${spec}`).not.toBeNull()
       }

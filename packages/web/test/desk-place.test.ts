@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { filterSaid, HOME, inFilter, pathOf, placeOf, toggled } from '../src/assets/next/place.js'
+import {
+  filterSaid,
+  HOME,
+  inFilter,
+  pathOf,
+  placeAt,
+  placeOf,
+  toggled,
+} from '../src/assets/next/place.js'
 
 // Where the Desk is, in the address and back.
 
@@ -23,8 +31,8 @@ describe('the Desk’s address', () => {
   })
 
   it('is short, and nothing where nothing is picked', () => {
-    expect(pathOf(HOME)).toBe('/next')
-    expect(pathOf({ ...HOME, task: 'tade/fix', machines: [''] })).toBe('/next?m=~&t=tade/fix')
+    expect(pathOf(HOME)).toBe('/')
+    expect(pathOf({ ...HOME, task: 'tade/fix', machines: [''] })).toBe('/?m=~&t=tade/fix')
   })
 
   it('is one address for one filter, whatever order it was ticked in', () => {
@@ -38,7 +46,7 @@ describe('the Desk’s address', () => {
     // A project's name means something on a project's screen, and nowhere else.
     expect(placeOf('?v=queue&j=tade')).toEqual({ ...HOME, view: 'queue' })
     expect(placeOf('?v=project&j=')).toEqual({ ...HOME, view: 'projects' })
-    expect(pathOf({ ...HOME, project: 'tade' })).toBe('/next')
+    expect(pathOf({ ...HOME, project: 'tade' })).toBe('/')
   })
 })
 
@@ -64,5 +72,22 @@ describe('the filter', () => {
       'All projects on this machine, cellar',
     )
     expect(filterSaid({ ...HOME, projects: ['a'], machines: ['cellar'] })).toBe('Only a on cellar')
+  })
+})
+
+describe('an address that led here before', () => {
+  it('is the same place, written the Desk’s way', () => {
+    expect(pathOf(placeAt('/next', '?v=queue&p=tade'))).toBe('/?v=queue&p=tade')
+    expect(placeAt('/', '?t=tade/fix')).toEqual(placeOf('?t=tade/fix'))
+  })
+
+  it('of the full view opens the agent it named, on the machine it named', () => {
+    expect(placeAt('/draw/', '')).toEqual(HOME)
+    expect(pathOf(placeAt('/draw/', '?agent=tade%2Ffix'))).toBe('/?t=tade/fix')
+    expect(pathOf(placeAt('/draw/', `?agent=${encodeURIComponent('@vps\u001ftade/fix')}`))).toBe(
+      '/?t=tade/fix&on=vps',
+    )
+    // Words that are no machine's are a task that is not here, which the page says.
+    expect(placeAt('/draw', '?agent=@vps')).toEqual({ ...HOME, task: '@vps' })
   })
 })

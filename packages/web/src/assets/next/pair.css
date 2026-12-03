@@ -1,0 +1,98 @@
+/* Pairing a device (`pair.js`): four steps, the one you are on marked, and its controls. */
+.pair {
+  padding-inline: max(24px, 50% - 230px);
+  gap: 18px;
+  justify-items: stretch;
+}
+.steps {
+  display: grid;
+  gap: 2px;
+}
+.step {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  padding: 8px 0;
+}
+.step-dot {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--line2);
+  border-radius: 50%;
+  font-size: 13px;
+  color: var(--dim);
+}
+.step[data-state="done"] .step-dot {
+  border-color: var(--add);
+  color: var(--add);
+}
+.step[data-state="now"] .step-dot {
+  border-color: var(--main);
+  background: var(--main);
+  color: var(--main-ink);
+}
+.step-words {
+  display: grid;
+  line-height: 1.35;
+  padding-top: 3px;
+}
+.step-title {
+  color: var(--ink);
+  font-weight: 600;
+}
+.step[data-state="next"] .step-title {
+  color: var(--dim);
+  font-weight: 400;
+}
+.step-sub {
+  font-size: 13px;
+}
+.pair-form,
+.pair-trouble {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+.pair-trouble {
+  padding: 14px;
+  border: 1px solid var(--del);
+  border-radius: var(--r);
+  color: var(--ink);
+}
+.pair-trouble h2 {
+  font-size: 16px;
+  color: var(--del);
+}
+.pair-trouble ol {
+  list-style: decimal;
+  padding-left: 20px;
+}
+.pair label {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  font-size: 13px;
+}
+.pair input {
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 10px;
+  border: 1px solid var(--line2);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 16px;
+}
+.pair .btn {
+  min-height: 44px;
+}
+.pair-said {
+  color: var(--ink);
+  font-weight: 600;
+}
+.pair-other {
+  justify-self: start;
+}

@@ -71,13 +71,13 @@ describe('the shape of the table', () => {
     // A worker may only control paths under the folder it was served from, so
     // `/sw.js` is the only place one can be served for a page whose screens
     // are all at the root. It is public like the shell, carries no data and is
-    // not a `document` — `assets.ts` reads that flag to decide which of the
+    // not a `page` — `assets.ts` reads that field to decide which of the
     // two kinds of made answer a path is.
     const worker = ROUTES.filter((route) => route.name === 'worker')
     expect(worker.map((route) => `${route.method} ${route.path}`)).toEqual(['GET /sw.js'])
     expect(worker[0]?.public).toBe(true)
     expect(worker[0]?.mutates).toBe(false)
-    expect(worker[0]?.document).toBeUndefined()
+    expect(worker[0]?.page).toBeUndefined()
     expect(worker[0]?.path.split('/').length).toBe(2)
   })
 
@@ -467,9 +467,9 @@ describe('reading a conversation further back', () => {
 
 describe('matching a path to a route', () => {
   it('finds the route for a method and a path', () => {
-    expect(routeFor('GET', '/')?.route.name).toBe('shell')
+    expect(routeFor('GET', '/')?.route.name).toBe('desk')
     expect(routeFor('GET', '/pair')?.route.name).toBe('pair page')
-    expect(routeFor('GET', '/next')?.route.name).toBe('desk')
+    expect(routeFor('GET', '/next')?.route.name).toBe('desk before')
     expect(routeFor('POST', '/api/pair')?.route.name).toBe('pair')
     expect(routeFor('GET', '/api/snapshot')?.route.name).toBe('snapshot')
   })

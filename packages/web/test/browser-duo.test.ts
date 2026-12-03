@@ -29,7 +29,7 @@ describe('the Duo plan', () => {
   })
 
   it('looks at pages the machine serves, among them every one the person named', () => {
-    const served = ROUTES.filter((route) => route.document === true).map(
+    const served = ROUTES.filter((route) => route.page !== undefined).map(
       (route) => new RegExp(`^${route.path.replace(/:[a-z]+/g, '[^/]+')}$`),
     )
     for (const look of DUO_LOOKS) {

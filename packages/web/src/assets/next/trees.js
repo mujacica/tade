@@ -3,7 +3,10 @@
 // at a time. Nothing here touches the page (`test/desk-trees.test.ts`).
 
 import { onTree } from './place.js'
+import { capital, joined, many, treePath } from './tree-words.js'
 import { momentSaid } from './work.js'
+
+export { capital, reviewSaid, treePath } from './tree-words.js'
 
 /** Why there is nothing to read: the machine's own words (`TREE_WHYS`, held equal by a test). */
 export const TREE_SAID = {
@@ -27,28 +30,11 @@ export function whySaid(why) {
   return `${capital(said).replace(/[.\s]+$/, '')}.`
 }
 
-export const capital = (said) => (said === '' ? '' : said[0].toUpperCase() + said.slice(1))
-const many = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`
-const joined = (list) => list.filter((one) => one !== '').join(', ')
-
 /** The tree a place is about. */
 export const treeOf = (place) =>
   onTree(place) ? { project: place.project, of: place.of, on: place.on } : null
 export const sameTree = (a, b) =>
   a !== null && b !== null && a.project === b.project && a.of === b.of && a.on === b.on
-
-/** What is asked of a project, whichever of its trees is open. */
-const OF_PROJECT = new Set(['reviews', 'review', 'patch'])
-
-/** Where one thing is asked for: this machine's route, or another's through this one. */
-export function treePath(tree, kind, asked = {}) {
-  const path =
-    tree.on === '' ? `/api/tree/${kind}` : `/api/there/tree/${encodeURIComponent(tree.on)}/${kind}`
-  const query = new URLSearchParams({ project: tree.project })
-  if (tree.of !== '' && !OF_PROJECT.has(kind)) query.set('task', tree.of)
-  for (const [name, said] of Object.entries(asked)) if (said !== '') query.set(name, String(said))
-  return `${path}?${query}`
-}
 
 // ── reading ─────────────────────────────────────────────────────────────────
 
@@ -401,30 +387,6 @@ export function overruledSaid(one, now) {
   if (one === null) return ''
   const until = one.until === '' ? 'for the next push' : `until ${momentSaid(one.until, now)}`
   return `Overruled by ${one.by}, ${until}: ${one.reason.replace(/[.\s]+$/, '')}. It is still red.`
-}
-
-const REVIEW_CHECKS = {
-  passed: 'checks green',
-  failed: 'checks red',
-  running: 'checks running',
-  none: 'no checks',
-}
-const REVIEW_ASKED = {
-  approved: 'approved',
-  'changes requested': 'changes asked for',
-  'review required': 'not approved yet',
-  none: 'not approved yet',
-}
-
-/** A review's own line. */
-export function reviewSaid(one, now) {
-  return joined([
-    `${capital(one.state)} by ${one.author}`,
-    REVIEW_CHECKS[one.checks] ?? `checks ${one.checks}`,
-    REVIEW_ASKED[one.decision] ?? one.decision,
-    one.conflicts ? 'has conflicts' : '',
-    one.updated === '' ? '' : momentSaid(one.updated, now),
-  ])
 }
 
 /** A review's mark. */

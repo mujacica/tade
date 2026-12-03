@@ -160,68 +160,50 @@ export interface Route {
   press?: ConnectPress
   /** Which callback it is, where the source sends the browser back. */
   back?: ConnectBack
-  /**
-   * Whether this path is answered with the shell.
-   *
-   * `assets.ts` asks the table rather than keeping its own list of the document
-   * paths, because two lists of the same thing is a screen that deep-links to a
-   * `404` on the day somebody adds one to only the other.
-   */
-  document?: true
   /** Whether its document may ask for the microphone: the Desk's alone, for a spoken message. */
   hears?: true
   /**
-   * The document this path is answered with, where it is not the shell: the
-   * Desk at `/next` (`assets/next/`), a page of its own beside today's.
+   * The document this path is answered with, a file under `assets/`: the Desk's
+   * or pairing's. Public and the same bytes for everybody.
    */
   page?: string
 }
 
-/** A path answered with the shell: one `GET`, public, carrying no data. */
-function shellAt(path: string, name: string): Route {
-  return { method: 'GET', path, name, needs: 'read', mutates: false, public: true, document: true }
+/** A path answered with a document: one `GET`, public, carrying no data. */
+function pageAt(path: string, name: string, page: string): Route {
+  return { method: 'GET', path, name, needs: 'read', mutates: false, public: true, page }
 }
 
+/** A path answered with the Desk, whose document alone may ask for the microphone. */
+const deskAt = (path: string, name: string): Route => ({
+  ...pageAt(path, name, 'next/index.html'),
+  hears: true,
+})
+
 export const ROUTES: readonly Route[] = [
-  // **The page's two screens, both answered with the same bytes**: the
-  // overview and pairing (§10 T5 of the Duo plan — everything else is a panel
-  // of the window, in the full view at `/draw/`). Public, and the thing that
-  // makes that safe is that the shell carries no data at all: it is a script
-  // that asks `/api/snapshot`, and that route is a `401` without a session.
+  // **The two documents**: the Desk and pairing. Public, and the thing that
+  // makes that safe is that they carry no data at all: each is a script that
+  // asks a route, and every route with data is a `401` without a session.
   // `test/server.test.ts` asserts the bytes of every public answer contain
-  // nothing of the projection.
+  // nothing of the projection. What is picked and filtered on the Desk is in
+  // its query, which this machine never reads.
   //
   // Enumerated rather than matched with a wildcard: a wildcard would make this
   // table stop being the list of what the away view answers — which is the
-  // thing somebody checks read-only against in forty lines — and it would turn
-  // every mistyped path, an old bookmark of a page that went among them, into
-  // a page that loads and then says it knows nothing, instead of the `404` it
-  // is.
-  shellAt('/', 'shell'),
-  shellAt('/pair', 'pair page'),
-  // **The Desk, beside today's page** until it takes its place: its own
-  // document with its own files (`assets/next/`), and one path — what is
-  // picked and filtered is in the query, which this machine never reads.
-  // Public like the shell and for the same reason: it carries no data.
-  {
-    method: 'GET',
-    path: '/next',
-    name: 'desk',
-    needs: 'read',
-    mutates: false,
-    public: true,
-    page: 'next/index.html',
-    hears: true,
-  },
+  // thing somebody checks read-only against in forty lines — and would turn
+  // every mistyped path into a page, instead of the `404` it is.
+  deskAt('/', 'desk'),
+  pageAt('/pair', 'pair page', 'next/pair.html'),
+  // Where the Desk was before it was the page at `/`: an old bookmark opens it.
+  deskAt('/next', 'desk before'),
   // The service worker, at the root because that is what decides its scope: a
   // worker is only allowed to control paths under the folder it was served
   // from, so one served out of `/assets/` could never answer for `/`. Public
   // like the shell and for the same reason — it is the shell's own file list
   // and a version, and it can draw nothing.
   //
-  // Not a `document`: it is answered with the worker rather than with
-  // `index.html`, and `assets.ts` asks that flag to decide which. Not an
-  // asset either, because what is served here is the file in the folder with
+  // Not a `page`: it is answered with the worker rather than with a document,
+  // and `assets.ts` asks that field to decide which. Not an asset either, because what is served here is the file in the folder with
   // a line of JSON in front of it (`installable.ts`).
   {
     method: 'GET',

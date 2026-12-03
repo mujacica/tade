@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { agentPath, PAGE_OF, PLAIN, pathOf, TITLES, viewOf } from '../src/assets/routes.js'
 import { titleFor } from '../src/assets/shell.js'
-import { ROUTES, routeFor } from '../src/routes.ts'
+import { routeFor } from '../src/routes.ts'
 
 // The page's own router, and the one property that cannot be checked in a
 // browser without reloading it: **every screen is a path the server serves.**
@@ -33,32 +33,6 @@ describe('every screen is a path the machine serves', () => {
     expect(VIEWS.sort()).toEqual(['now', 'pair'])
     expect(PLAIN).toEqual(['pair'])
     expect(PAGE_OF).toEqual({ now: 'overview' })
-  })
-
-  it('serves the shell at every view the router knows', () => {
-    for (const view of VIEWS) {
-      const path = pathOf({ view })
-      const found = routeFor('GET', path)
-      expect(found, `${view} → ${path}`).not.toBeNull()
-      expect(found?.route.document, `${view} → ${path}`).toBe(true)
-    }
-  })
-
-  it('knows a screen for every document path the machine serves', () => {
-    // The other direction: a path the server answers with the shell and the
-    // router does not know is a page that loads and then says it knows nothing.
-    const documents = ROUTES.filter((one) => one.document === true)
-    expect(documents.map((one) => one.path)).toEqual(['/', '/pair'])
-    for (const route of documents) expect(viewOf(route.path).view, route.path).not.toBe('nowhere')
-  })
-
-  it('serves no document route under any method but GET', () => {
-    for (const route of ROUTES.filter((one) => one.document === true)) {
-      expect(route.method, route.path).toBe('GET')
-      expect(route.mutates, route.path).toBe(false)
-      // Public, and what makes that safe is that the shell carries no data.
-      expect(route.public, route.path).toBe(true)
-    }
   })
 
   it('serves no page that went: an old bookmark is a 404, not a shell that says nothing', () => {

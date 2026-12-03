@@ -222,7 +222,7 @@ describe('what the page works out', () => {
       expect(PANE_VIEWS).toContain(view)
       for (const at of ['', 'src/a b.ts', 'tests abc-1.log', '412']) {
         const place = treePlace(HOME, { project: 'app', of: 'app/fix', on: 'cellar' }, view, at)
-        expect(placeOf(pathOf(place).slice('/next'.length))).toEqual(place)
+        expect(placeOf(pathOf(place).slice('/'.length))).toEqual(place)
         expect(onTree(place)).toBe(true)
       }
     }
@@ -886,7 +886,7 @@ describe('the commits screen', () => {
     await all.at()
     expect(all.all('.tree-commits .ck')).toHaveLength(TREE_PAGES.commits + 4)
     const href = all.one('.tree-commits .ck a')?.getAttribute('href') ?? ''
-    await all.at(placeOf(href.slice('/next'.length)))
+    await all.at(placeOf(href.slice('/'.length)))
     expect(all.one('.commit h3')?.textContent).toMatch(/^A redirect is an answer/)
     expect(all.all('.file-fold')).toHaveLength(2)
     expect(all.all('.dl.is-add')).toHaveLength(9)
@@ -1000,7 +1000,7 @@ describe('the checks screen', () => {
     const all = page()
     await all.at(at())
     const href = all.one('.check > a')?.getAttribute('href') ?? ''
-    await all.at(placeOf(href.slice('/next'.length)))
+    await all.at(placeOf(href.slice('/'.length)))
     expect(all.one('.log h3')?.textContent).toBe('tests')
     expect(all.one('.text-body')?.textContent).toContain('8811 passed')
     for (
@@ -1510,7 +1510,7 @@ describe('reviews in the list', () => {
       name: `#415 ${REVIEWS[1]?.title}`,
       what: 'Review it: Open by sam, checks red, not approved yet',
     })
-    expect(pathOf({ ...HOME, ...listed[0]?.tree })).toBe(`/next?v=reviews&j=${PROJECT}&at=415`)
+    expect(pathOf({ ...HOME, ...listed[0]?.tree })).toBe(`/?v=reviews&j=${PROJECT}&at=415`)
     // Its row in a list goes to its own screen, and a task's still to the task.
     const tasks = everyRow(all.store)
     // Opened, so that its files are read.
