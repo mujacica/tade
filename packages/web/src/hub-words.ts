@@ -16,7 +16,7 @@ import { KEY } from './verbs.ts'
 // them again with the same key for as long as it is not, and they are said once.
 //
 // Three things are asked of one door:
-// - `words`: a line the person typed there (`said`), or what that machine's
+// - `words`: a line the person typed there (`line`), or what that machine's
 //   Tade tells the orchestrator (`told`: a proposal, a finding, finished work);
 // - `standing`: whether that machine's conversation is this one's, so this
 //   machine acts on it without its being named and folds no turn of its own.
@@ -36,7 +36,7 @@ const BODY_MOST = 2 * 1024 * 1024
 const WordsText = z.strictObject({
   kind: z.literal('words'),
   key: z.string().regex(KEY),
-  what: z.enum(['said', 'told']),
+  what: z.enum(['line', 'told']),
   text: z
     .string()
     .max(WORDS_MOST)

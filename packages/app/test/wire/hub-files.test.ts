@@ -14,7 +14,7 @@ const message = (key: string, text = `words of ${key}`) => ({
   key,
   hub: 'vps',
   at: 1,
-  what: 'said' as const,
+  what: 'line' as const,
   text,
   above: '',
   typed: true,
@@ -25,7 +25,7 @@ const taken = (key: string, text = `words of ${key}`) => ({
   device: '00000000000000aa',
   machine: 'mac',
   at: Date.now(),
-  what: 'said' as const,
+  what: 'line' as const,
   text,
   above: '',
   typed: true,
@@ -127,7 +127,7 @@ describe('killed with no warning', () => {
       await box.open()
       for (let n = box.waiting().length; ; n++) {
         const key = 'key-' + String(n).padStart(8, '0')
-        const one = { key, hub: 'vps', device: 'd', machine: 'mac', at: 1, what: 'said', text: 'x'.repeat(2000), above: '', typed: true, files: [] }
+        const one = { key, hub: 'vps', device: 'd', machine: 'mac', at: 1, what: 'line', text: 'x'.repeat(2000), above: '', typed: true, files: [] }
         if (kind === 'inbox') await box.take(one)
         else { const { files, device, machine, ...out } = one; await box.put(out, []) }
         process.stdout.write(key + '\\n')

@@ -14,7 +14,7 @@ afterEach(closeAll)
 const WORDS = {
   kind: 'words',
   key: 'a-key-of-its-own',
-  what: 'said',
+  what: 'line',
   text: 'look at the zebra',
   above: 'You are looking at app.',
   ago: 12,

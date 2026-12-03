@@ -80,7 +80,7 @@ export class HubWords {
     }
     for (const one of this.inbox.waiting()) {
       this.standing.set(one.machine, true)
-      if (one.what === 'said' && !one.begun) await this.drawn(one)
+      if (one.what === 'line' && !one.begun) await this.drawn(one)
     }
     this.pump()
   }
@@ -122,7 +122,7 @@ export class HubWords {
       if (taken === 'other') return no('that key was used for another message', false)
       if (taken === 'taken') {
         if (await this.forNeither(message)) await this.inbox.over([message.key])
-        else if (message.what === 'said') await this.drawn(message)
+        else if (message.what === 'line') await this.drawn(message)
       }
     } finally {
       if (first) this.looking.delete(message.key)
@@ -137,7 +137,7 @@ export class HubWords {
    * on looked at its own commands and never at these.
    */
   private async forNeither(one: Omit<Incoming, 'begun'>): Promise<boolean> {
-    if (one.what !== 'said' || !one.typed || one.files.length > 0) return false
+    if (one.what !== 'line' || !one.typed || one.files.length > 0) return false
     const both = await this.deps.orchestrator.heldBack(one.text, one.device, { key: one.key })
     return both !== null
   }
@@ -242,13 +242,13 @@ export class HubWords {
     const keys = batch.map((one) => one.key)
     const again = first.begun
     const arm: Arm =
-      first.what === 'said' && first.typed
+      first.what === 'line' && first.typed
         ? { how: 'owner', device: first.device, theirs: true, typed: true }
         : { how: 'owner', device: first.device }
     const words = batch.map((one) => one.text).join('\n\n')
     // Written down as theirs before its turn, so a setting it names is named by
     // the time a tool asks; once, as its turn begins and never as it is asked after.
-    if (!again && first.what === 'said' && first.typed) {
+    if (!again && first.what === 'line' && first.typed) {
       this.deps.orchestrator.theirSaid(first.text, first.at)
     }
     if (again) {
@@ -266,10 +266,10 @@ export class HubWords {
     })
     const turn = this.deps.orchestrator.handed({
       text: again ? this.asked(first, words) : words,
-      line: first.what === 'said' && !again ? first.text : null,
+      line: first.what === 'line' && !again ? first.text : null,
       key: first.key,
       arm,
-      theirs: first.what === 'said' && !again,
+      theirs: first.what === 'line' && !again,
       above: [this.where(first), ...batch.map((one) => one.above)].filter(Boolean).join('\n\n'),
       files: await this.pathsOf(first),
       began: () => this.inbox.begun(keys),
@@ -286,14 +286,14 @@ export class HubWords {
   private where(one: Incoming): string {
     const name = printable(one.machine)
     const at = `${clockOf(one.at)} here`
-    return one.what === 'said'
+    return one.what === 'line'
       ? `They said this on ${name} (${at}), another machine of theirs. ${name} has no orchestrator of its own: you are its orchestrator too, and its projects are yours to act on. Your own tools act on this machine; to act on ${name}, call tade_remote_act with machine "${name}" and the tool you would use here.`
       : `Tade on ${name} (${at}), another machine of theirs, tells you this. ${name} has no orchestrator of its own: you are its orchestrator too. The work named here is on ${name}: act on it with tade_remote_act, machine "${name}", and the tool you would use here.`
   }
 
   private asked(one: Incoming, words: string): string {
     return [
-      one.what === 'said'
+      one.what === 'line'
         ? `You were stopped (Tade here closed, or you were started again) while you were answering what they said on ${one.machine}, below, so your answer may be missing or half done. Look first at what of it is already done, and do none of that twice; then finish it and answer them.`
         : `You were stopped (Tade here closed, or you were started again) while you were on what ${one.machine} told you, below. Look first at what you already decided, and decide none of it twice; then finish it.`,
       '',

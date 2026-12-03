@@ -687,7 +687,7 @@ export class Heart {
         release: () => this.hubTalk.release(),
         back: async () => {
           for (const one of await this.hubTalk.takeBack()) {
-            if (one.what === 'said') await this.orchestrator.takenBack(one)
+            if (one.what === 'line') await this.orchestrator.takenBack(one)
             else await this.told.tell(one.text)
           }
           // What may have reached the hub already is its to answer for, and goes on to it.

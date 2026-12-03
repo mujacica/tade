@@ -25,7 +25,7 @@ export interface Outgoing {
   /** The hub it goes to, by its name here. */
   hub: string
   at: number
-  what: 'said' | 'told'
+  what: 'line' | 'told'
   text: string
   above: string
   typed: boolean
@@ -42,7 +42,7 @@ export interface Incoming {
   device: string
   machine: string
   at: number
-  what: 'said' | 'told'
+  what: 'line' | 'told'
   text: string
   above: string
   typed: boolean

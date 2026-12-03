@@ -168,7 +168,7 @@ describe('the hub owns the conversation', { timeout: 180_000 }, () => {
     const words = {
       kind: 'words',
       key: 'the-same-key-1',
-      what: 'said',
+      what: 'line',
       text: 'only once',
       above: '',
       ago: 0,

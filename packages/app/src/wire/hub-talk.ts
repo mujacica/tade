@@ -64,7 +64,7 @@ export interface HubTalkDeps {
 
 /** A message taken back, to be said to this machine's own orchestrator. */
 export interface TakenBack {
-  what: 'said' | 'told'
+  what: 'line' | 'told'
   text: string
   files: string[]
 }
@@ -103,7 +103,7 @@ export class HubTalk {
       this.say(`What waits here for the hub could not be read back: ${why(err)}`, true)
       return
     }
-    for (const one of this.outbox.waiting()) if (one.what === 'said') this.drawn(one)
+    for (const one of this.outbox.waiting()) if (one.what === 'line') this.drawn(one)
     this.pump()
   }
 
@@ -118,7 +118,7 @@ export class HubTalk {
       hand: async ({ said, above, files, device, typed }) => {
         const from = device === null ? 'you' : byOf({ how: 'remote', device })
         const key = this.mark(said, from, newKey())
-        await this.put('said', said, this.aboveFor(above), files, typed, key)
+        await this.put('line', said, this.aboveFor(above), files, typed, key)
       },
       // Never a turn of this machine's: what a device says is handed on as well (`hand`).
       askFrom: async () => {
@@ -197,7 +197,7 @@ export class HubTalk {
 
   /** In the order it was asked for, whatever each takes: a file to copy is no reason to be overtaken. */
   private put(
-    what: 'said' | 'told',
+    what: 'line' | 'told',
     text: string,
     above: string,
     files: readonly string[],
@@ -208,7 +208,7 @@ export class HubTalk {
   }
 
   private async putNow(
-    what: 'said' | 'told',
+    what: 'line' | 'told',
     text: string,
     above: string,
     files: readonly string[],
