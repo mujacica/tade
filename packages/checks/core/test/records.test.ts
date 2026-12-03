@@ -1,13 +1,16 @@
+import { spawnSync } from 'node:child_process'
 import {
   appendFileSync,
   chmodSync,
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   rmdirSync,
   statSync,
   writeFileSync,
 } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import type { Check, CheckLog } from '../src/port.ts'
@@ -206,6 +209,84 @@ describe('writing a run where the record cannot be read', () => {
     await writeRun(dir, run({ id: 'one' }))
     writeFileSync(besidePath(dir), readFileSync(recordsPath(dir)))
     expect(await ids(dir)).toEqual(['one'])
+  })
+})
+
+describe('a write that stops partway', () => {
+  const ids = async (dir: string) => (await readRuns(dir)).map((one) => one.id)
+  const SRC = new URL('../src/records.ts', import.meta.url).href
+
+  /** A record of three runs, longer than the stopped write may be, and what it holds. */
+  async function three() {
+    const dir = tmp('tade-runs-')
+    for (const id of ['one', 'two', 'three']) {
+      await writeRun(dir, run({ id, tail: 'x '.repeat(1_900) }))
+    }
+    return { dir, before: readFileSync(recordsPath(dir), 'utf8') }
+  }
+
+  /** `writeRun` of a fourth run in a process of its own, started by this shell line. */
+  const inProcess = (shell: string, dir: string, opts: string) =>
+    spawnSync(
+      'sh',
+      [
+        '-c',
+        shell,
+        process.execPath,
+        `const { writeRun } = await import(${JSON.stringify(SRC)})
+         console.log(await writeRun(${JSON.stringify(dir)}, ${JSON.stringify(run({ id: 'four' }))}, ${opts}))`,
+      ],
+      { encoding: 'utf8', cwd: fileURLToPath(new URL('..', import.meta.url)) },
+    )
+
+  it('keeps the record, and the new run beside it, where the system cuts the write off', async () => {
+    const { dir, before } = await three()
+    const ran = inProcess('ulimit -f 4; exec "$0" --input-type=module -e "$1"', dir, '{}')
+    expect(ran.stdout, ran.stderr).toMatch(/could not be replaced \(EFBIG/)
+    expect(readFileSync(recordsPath(dir), 'utf8')).toBe(before)
+    expect(await ids(dir)).toEqual(['one', 'two', 'three', 'four'])
+    expect(readdirSync(dir).filter((name) => name.endsWith('.writing'))).toEqual([])
+    expect(await writeRun(dir, run({ id: 'five' }))).toBeNull()
+    expect(await ids(dir)).toEqual(['one', 'two', 'three', 'four', 'five'])
+  })
+
+  it('keeps the record where the process is killed before the rename', async () => {
+    const { dir, before } = await three()
+    const kill = `{ move: () => { process.kill(process.pid, 'SIGKILL'); return new Promise(() => {}) } }`
+    const ran = inProcess('exec "$0" --input-type=module -e "$1"', dir, kill)
+    expect(ran.signal, ran.stderr).toBe('SIGKILL')
+    expect(readdirSync(dir).some((name) => name.endsWith('.writing'))).toBe(true)
+    expect(readFileSync(recordsPath(dir), 'utf8')).toBe(before)
+    expect(await ids(dir)).toEqual(['one', 'two', 'three'])
+    expect(await writeRun(dir, run({ id: 'five' }))).toBeNull()
+    expect(await ids(dir)).toEqual(['one', 'two', 'three', 'five'])
+  })
+
+  it('keeps the record where the rename fails, and the run beside it, and says so', async () => {
+    const { dir, before } = await three()
+    const move = async () => {
+      throw new Error('EXDEV: no rename today')
+    }
+    const said = await writeRun(dir, run({ id: 'four' }), { move })
+    expect(said).toMatch(/^the record of earlier runs could not be replaced \(EXDEV/)
+    expect(await writeRun(dir, run({ id: 'five' }), { move })).toBe(said)
+    expect(readFileSync(recordsPath(dir), 'utf8')).toBe(before)
+    expect(await ids(dir)).toEqual(['one', 'two', 'three', 'four', 'five'])
+    expect((await readRuns(dir)).at(-1)?.recordTrouble).toBe(said)
+    expect(await writeRun(dir, run({ id: 'six' }))).toBeNull()
+    expect(await ids(dir)).toEqual(['one', 'two', 'three', 'four', 'five', 'six'])
+    expect(readdirSync(dir)).toEqual(['checks.jsonl'])
+  })
+
+  it('says a run could not be written down at all, and keeps the record', async () => {
+    const { dir, before } = await three()
+    mkdirSync(besidePath(dir))
+    const move = async () => {
+      throw new Error('EXDEV: no rename today')
+    }
+    const said = await writeRun(dir, run({ id: 'four' }), { move })
+    expect(said).toMatch(/^this run could not be written down \(EISDIR/)
+    expect(readFileSync(recordsPath(dir), 'utf8')).toBe(before)
   })
 })
 

@@ -1,4 +1,4 @@
-import { appendFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { appendFile, mkdir, open, readFile, rename, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { scrub } from '@tade/telemetry'
 import { isLogName } from './logs.ts'
@@ -75,8 +75,8 @@ export async function readRuns(records: string): Promise<CheckLog[]> {
  * The logs the kept runs name, for clearing away the rest. Where `readRuns`
  * passes over what it cannot read, this throws: a log a run names may be in
  * the part nobody could read, and what is cleared away is gone. No record at
- * all is an answer, since no run names anything. A record is rewritten in place
- * and always ends its last line, so one that does not is still being written.
+ * all is an answer, since no run names anything. A record always ends its last
+ * line, so one that does not is not whole.
  */
 export async function logsNamed(records: string): Promise<string[]> {
   const files = [recordsPath(records), besidePath(records)]
@@ -110,13 +110,14 @@ async function namedIn(path: string): Promise<string[]> {
  * A record that could not be read is never replaced: it is left exactly as it
  * is and the run goes into a file beside it, which readers read too. Read as no
  * runs, it was rewritten as this one run and everything before it was lost.
- * Once it can be read again, the runs beside it are brought into it. Answers
- * what could not be read, in words, which the run's own line says too.
+ * Once it can be read again, the runs beside it are brought into it. One that
+ * could not be replaced is left the same way. Answers what went wrong, in
+ * words, which the run's own line says too.
  */
 export async function writeRun(
   records: string,
   run: CheckLog,
-  opts: { keep?: number; home?: string } = {},
+  opts: { keep?: number; home?: string; move?: typeof rename } = {},
 ): Promise<string | null> {
   if (!settled(run.state)) return null
   const path = recordsPath(records)
@@ -124,34 +125,87 @@ export async function writeRun(
   const keep = Math.max(1, opts.keep ?? DEFAULT_KEEP)
   const record = await lookAt(path)
   const beside = await lookAt(aside)
-  const said = unreadSaid(record.unread, beside.unread)
-  const trouble = said && scrub(said, opts.home ?? '')
-  const line = JSON.stringify({
-    ...run,
-    tail: scrub(run.tail, opts.home ?? '').slice(-DEFAULT_TAIL),
-    // Scrubbed like the tail, and bounded here too whoever made the run.
-    failing: run.failing && {
-      files: run.failing.files.slice(0, FAILING_KEPT).map((file) => scrub(file, opts.home ?? '')),
-      more: run.failing.more + Math.max(0, run.failing.files.length - FAILING_KEPT),
-    },
-    logTrouble: run.logTrouble && scrub(run.logTrouble, opts.home ?? ''),
-    recordTrouble: trouble ?? undefined,
-  })
-  await mkdir(dirname(path), { recursive: true })
-  if (record.unread !== null && beside.unread !== null) {
-    // Neither may be replaced: added at the end, and what was there stays.
-    await appendFile(aside, `\n${line}\n`, { mode: 0o600 })
-    return trouble
-  }
-  const before = record.unread === null ? together(record.runs, beside.runs) : beside.runs
-  const kept = keep === 1 ? [] : before.slice(-(keep - 1)).map((one) => JSON.stringify(one))
+  const move = opts.move ?? rename
+  const worded = (said: string | null) => said && scrub(said, opts.home ?? '')
+  const lineOf = (trouble: string | null) =>
+    JSON.stringify({
+      ...run,
+      tail: scrub(run.tail, opts.home ?? '').slice(-DEFAULT_TAIL),
+      // Scrubbed like the tail, and bounded here too whoever made the run.
+      failing: run.failing && {
+        files: run.failing.files.slice(0, FAILING_KEPT).map((file) => scrub(file, opts.home ?? '')),
+        more: run.failing.more + Math.max(0, run.failing.files.length - FAILING_KEPT),
+      },
+      logTrouble: run.logTrouble && scrub(run.logTrouble, opts.home ?? ''),
+      recordTrouble: trouble ?? undefined,
+    })
   // Rewritten rather than appended so the rotation is the write: a file that
   // grew until somebody noticed is the other way this goes.
-  const into = record.unread === null ? path : aside
-  await writeFile(into, `${[...kept, line].join('\n')}\n`, { mode: 0o600 })
-  if (into === path && beside.unread === null) await rm(aside, { force: true })
-  return trouble
+  const rewritten = (before: readonly CheckLog[], trouble: string | null) => {
+    const kept = keep === 1 ? [] : before.slice(-(keep - 1)).map((one) => JSON.stringify(one))
+    return `${[...kept, lineOf(trouble)].join('\n')}\n`
+  }
+  await mkdir(dirname(path), { recursive: true })
+  let trouble = worded(unreadSaid(record.unread, beside.unread))
+  if (record.unread === null) {
+    const before = together(record.runs, beside.runs)
+    const why = await failing(replaceWhole(path, rewritten(before, trouble), move))
+    if (why === null) {
+      if (beside.unread !== null) return trouble
+      const left = await failing(rm(aside, { force: true }))
+      return left === null
+        ? null
+        : worded(`the runs kept beside the record could not be cleared away (${left})`)
+    }
+    trouble = worded(
+      `the record of earlier runs could not be replaced (${why}), so it was left as it is and this run was kept beside it`,
+    )
+  }
+  if (beside.unread === null) {
+    const why = await failing(replaceWhole(aside, rewritten(beside.runs, trouble), move))
+    if (why === null) return trouble
+  }
+  // Nothing there may be replaced: added at the end, and what was there stays.
+  const why = await failing(appendFile(aside, `\n${lineOf(trouble)}\n`, { mode: 0o600 }))
+  return why === null
+    ? trouble
+    : worded(
+        `this run could not be written down (${why}); the record of earlier runs was left as it is`,
+      )
 }
+
+let writes = 0
+
+/**
+ * A file replaced whole: written aside, put on the disk, then renamed over it.
+ * Written in place, a write that stopped partway left a cut record and every
+ * run before it was lost. What was not renamed is taken away again.
+ */
+async function replaceWhole(path: string, text: string, move: typeof rename): Promise<void> {
+  const aside = `${path}.${process.pid}-${writes++}.writing`
+  try {
+    const file = await open(aside, 'w', 0o600)
+    try {
+      await file.writeFile(text)
+      await file.sync()
+    } finally {
+      await file.close()
+    }
+    await move(aside, path)
+  } catch (err) {
+    await rm(aside, { force: true }).catch((left: unknown) => {
+      throw new Error(
+        `${whyOf(err)}; nor could what was written of it be taken away (${whyOf(left)})`,
+      )
+    })
+    throw err
+  }
+}
+
+const whyOf = (err: unknown): string => (err instanceof Error ? err.message : String(err))
+
+/** Why it failed, or null where it did not. */
+const failing = (going: Promise<unknown>): Promise<string | null> => going.then(() => null, whyOf)
 
 function unreadSaid(record: string | null, beside: string | null): string | null {
   if (record !== null) {
