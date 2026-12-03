@@ -1,6 +1,6 @@
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { logsDir, writeRun } from '@tade/checks-core'
+import { logsDir, recordsPath, writeRun } from '@tade/checks-core'
 import { recordsDir, type TadeEvent } from '@tade/core'
 import {
   checksRev,
@@ -297,6 +297,28 @@ describe('the checks', () => {
     expect(got.rev).not.toBe(before.rev)
     const moved = { head: repo.head(), state: 'fail', running: false, newest: Date.parse(at(65)) }
     expect(got.rev).toBe(checksRev(moved as Parameters<typeof checksRev>[0]))
+  })
+
+  it('say where the record of earlier runs could not be read, with any key taken out', async () => {
+    const line = (over: Record<string, unknown>) => {
+      const path = recordsPath(records())
+      mkdirSync(dirname(path), { recursive: true })
+      writeFileSync(path, `${JSON.stringify(run(over))}\n`)
+    }
+    const recordTrouble = `the record of earlier runs could not be read (EACCES ${KEY})`
+    line({ recordTrouble })
+    const alone = (await read('checks')).checks[0]?.summary ?? ''
+    expect(alone).toMatch(/^3 failed · the record of earlier runs could not be read \(EACCES /)
+    expect(alone).not.toContain(KEY)
+    // Beside what could not be kept of its log, and neither in the other's place.
+    line({ logTrouble: 'its whole log could not be kept: the disk is full', recordTrouble })
+    const both = (await read('checks')).checks[0]?.summary ?? ''
+    expect(both).toContain('its whole log could not be kept: the disk is full')
+    expect(both).toContain('the record of earlier runs could not be read')
+    expect(both).not.toContain(KEY)
+    // A run with neither says neither.
+    line({})
+    expect((await read('checks')).checks[0]?.summary).toBe('3 failed')
   })
 
   it('say what was overruled and by whom, until it is spent', async () => {

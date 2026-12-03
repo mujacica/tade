@@ -441,7 +441,9 @@ export async function checksOf(
       state: live ? live.state : (run?.state ?? 'not run'),
       required: check.required,
       skip: clean(check.skip ?? ''),
-      summary: live ? '' : clean([run?.summary, run?.logTrouble].filter(Boolean).join(' · ')),
+      summary: live
+        ? ''
+        : clean([run?.summary, run?.logTrouble, run?.recordTrouble].filter(Boolean).join(' · ')),
       seconds: live ? null : took,
       since: live?.startedAt ?? '',
       at: live ? '' : (run?.finishedAt ?? ''),
