@@ -494,8 +494,13 @@
   padding: 9px 12px;
 }
 @media (max-width: 720px) {
+  /* The sides are the heading's and the body's own, so the line under the heading runs across. */
   .over.wline {
-    padding: 0 var(--sar) var(--sab) var(--sal);
+    padding-bottom: var(--sab);
+  }
+  .wline-in {
+    padding-left: calc(18px + var(--sal));
+    padding-right: calc(18px + var(--sar));
   }
 }
 
