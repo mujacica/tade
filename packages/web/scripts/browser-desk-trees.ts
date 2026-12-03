@@ -32,7 +32,6 @@ import {
   measured,
   note,
   type Page,
-  PHONE_SIDE,
   paired,
   SCRATCH,
   SIZES,
@@ -694,7 +693,7 @@ async function run(): Promise<void> {
   const { server, origin, tickets } = await serve(home)
   try {
     const state = await paired(made, origin, tickets)
-    const only = process.argv.includes('--quick') ? [SIZES[0], SIZES[6]] : [...SIZES, PHONE_SIDE]
+    const only = process.argv.includes('--quick') ? [SIZES[0], SIZES[6]] : SIZES
     for (const size of only)
       for (const dark of [true, false]) await looked(made, origin, state, size, dark)
     await used(made, origin, state)

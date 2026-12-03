@@ -25,19 +25,9 @@ export const SIZES = [
   { name: 'duo-large', width: 951, height: 669, touch: true, insets: [0, 0, 21, 0] },
   { name: 'desk', width: 1440, height: 900, touch: false, insets: [0, 0, 0, 0] },
   { name: 'wide', width: 1920, height: 1080, touch: false, insets: [0, 0, 0, 0] },
+  { name: 'phone-side', width: 844, height: 390, touch: true, insets: [0, 47, 21, 47] },
 ] as const
-/**
- * A phone on its side: the one size from 721 to 1100 px wide with a band at its
- * left. The tree screens are looked at on it, for their dialogs.
- */
-export const PHONE_SIDE = {
-  name: 'phone-side',
-  width: 844,
-  height: 390,
-  touch: true,
-  insets: [0, 47, 21, 47],
-} as const
-export type Size = (typeof SIZES)[number] | typeof PHONE_SIDE
+export type Size = (typeof SIZES)[number]
 
 export const findings: Finding[] = []
 export const note = (check: string, where: string, ok: boolean, what: string) =>

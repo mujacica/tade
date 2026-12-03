@@ -438,6 +438,37 @@
     flex-shrink: 0;
   }
 }
+/* A phone on its side: the list is beside it and the bar under it, which keeps
+   clear of the phone's own band. What does not fit, the pane scrolls to. */
+@media (min-width: 721px) and (max-width: 1100px) and (max-height: 520px) {
+  .pane:has(> .work) {
+    overflow-y: auto;
+  }
+  .pane > .work {
+    flex: 1 0 76px;
+  }
+  .pane > .work:has(> .wfind:not([hidden])) {
+    flex-basis: 180px;
+  }
+  .pane > .work > .wfind {
+    max-height: 65%;
+  }
+  .pane:has(> .work) > .mh .acts {
+    gap: 4px;
+  }
+  .pane:has(> .work) > .mh .acts .btn {
+    padding: 0 9px;
+  }
+  .pane:has(> .work) > .dock {
+    padding-bottom: 6px;
+  }
+  .pane:has(> .decide:not([hidden])) {
+    margin-bottom: 0;
+  }
+  .pane:has(> .decide:not([hidden])) > .work {
+    flex-basis: 120px;
+  }
+}
 /* With the keys up there is room for the box and the newest words. */
 .keyboard-up .about:not([open]),
 .keyboard-up .todo:not([open]) {

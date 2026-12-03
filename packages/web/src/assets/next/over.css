@@ -171,6 +171,13 @@
   height: var(--room);
 }
 
+/* In the middle of the screen it is 620 px wide, and only what a band covers of that is kept clear. */
+@media (min-width: 721px) and (max-width: 1100px) {
+  .over {
+    --sal: max(0px, env(safe-area-inset-left, 0px) - (100vw - 620px) / 2);
+    --sar: max(0px, env(safe-area-inset-right, 0px) - (100vw - 620px) / 2);
+  }
+}
 /* Clear of the phone's own bands, where the page is under them. */
 @media (max-width: 1100px) {
   .over-head,
