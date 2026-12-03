@@ -17,7 +17,7 @@ let lines: TadeEvent[]
 let troubles: string[]
 
 beforeEach(async () => {
-  home = await tmp('web-documents')
+  home = await tmp('tade-web-documents')
   lines = []
   troubles = []
 })
