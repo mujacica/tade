@@ -183,6 +183,11 @@ backend that is a separate program rather than a library:
 - **Ask the backend to keep dead processes.** `remain-on-exit on` leaves the pane holding its exit
   status, which is the only way to report an exit code. Set it before opening anything, or a
   fast-exiting command is gone before the option applies.
+- **Start no program on a timer.** The poll that sees a lane end runs forty times a second, and
+  starting a tmux for each held the thread that draws for a third of the time. It is asked through
+  one client that stays (`control.ts`, tmux's control mode), and by starting a tmux only where that
+  client cannot be had. Never ask it for what a program printed: a line of that can read as the end
+  of an answer.
 - **Address lanes by the backend's own id** (`@3`, from `new-window -P -F '#{window_id}'`), never by
   a name you chose: names get sanitised, truncated and renamed.
 - **Keep the lane id where the backend keeps state** (tmux user options, `@tade-lane`), so `adopt`

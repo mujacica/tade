@@ -32,9 +32,10 @@ import {
   wheelBytes,
 } from '@tade/drivers-core'
 import { attachLine, availableAs, OLDEST, windowName } from './attach.ts'
+import { Control } from './control.ts'
 import { exitStatus, lookAgain, serverPid, signalNumber } from './ended.ts'
 import { drawn, PANE_FORMAT, type Pane, pointingOf, readPane, scrollingOf } from './pane.ts'
-import { literal, OutputFolder, piping, quote, written } from './pipe.ts'
+import { literal, OutputFolder, piping, quote, shellArg, written } from './pipe.ts'
 import { Screens, type Size, sameSize, VIEWER_FORMAT, type Viewer, viewerFrom } from './screens.ts'
 import { makeSession, sessionExists } from './session.ts'
 
@@ -166,6 +167,8 @@ export class TmuxDriver implements WorkspaceDriver {
   private readonly lanes = new Map<string, Lane>()
   private readonly opts: Required<Omit<TmuxDriverOptions, 'env'>> & { env: NodeJS.ProcessEnv }
   private readonly outputs = new OutputFolder()
+  /** The tmux client the poll asks through (`control.ts`), while there are lanes to ask about. */
+  private control: Control | null = null
   private timer: NodeJS.Timeout | null = null
   private started = false
   private making: Promise<void> | null = null
@@ -726,8 +729,7 @@ export class TmuxDriver implements WorkspaceDriver {
    * next instance sets up its own.
    */
   async detach(): Promise<void> {
-    if (this.timer) clearInterval(this.timer)
-    this.timer = null
+    this.stopLooking()
     // Closing is this window going: a lane it was setting the size of is the
     // terminal's that is left.
     for (const lane of this.lanes.values()) {
@@ -751,8 +753,7 @@ export class TmuxDriver implements WorkspaceDriver {
   }
 
   async shutdown(): Promise<void> {
-    if (this.timer) clearInterval(this.timer)
-    this.timer = null
+    this.stopLooking()
     for (const id of [...this.lanes.keys()]) await this.close(id as LaneId)
     this.lanes.clear()
     if (this.started) {
@@ -782,8 +783,18 @@ export class TmuxDriver implements WorkspaceDriver {
   private start(): void {
     this.started = true
     if (this.timer) return
+    const { socket, session, env, trouble } = this.opts
+    this.control ??= new Control({ socket, session, env, trouble, answerMs: TMUX_MS })
     this.timer = setInterval(() => void this.poll(), this.opts.pollMs)
     this.timer.unref?.()
+  }
+
+  /** No more looks, and the client they were asked through let go of. */
+  private stopLooking(): void {
+    if (this.timer) clearInterval(this.timer)
+    this.timer = null
+    this.control?.close()
+    this.control = null
   }
 
   private async panePid(window: string): Promise<number | null> {
@@ -845,30 +856,29 @@ export class TmuxDriver implements WorkspaceDriver {
   private async reap(): Promise<void> {
     const live = [...this.lanes.values()].filter((l) => !l.closed && !l.exited)
     if (live.length === 0) return
-    const rows = await this.tmux([
-      'list-panes',
-      '-s',
-      '-t',
-      this.opts.session,
-      '-F',
-      // The server's own pid rides along on every row, so telling it to look
-      // again costs nothing: asking for it separately would be a process per
-      // poll, forty times a second, to learn a number that never changes.
+    const rows = await this.look([
       [
-        '#{window_id}',
-        '#{pane_dead}',
-        '#{pane_dead_status}',
-        '#{pane_dead_signal}',
-        '#{pane_pipe}',
-        '#{pid}',
-        '#{window_width}',
-        '#{window_height}',
-      ].join(FIELD),
-      // In the same process, as everything here must be: who is looking.
-      ';',
-      'list-clients',
-      '-F',
-      VIEWER_FORMAT,
+        'list-panes',
+        '-s',
+        '-t',
+        this.opts.session,
+        '-F',
+        // The server's own pid rides along on every row, so telling it to look
+        // again costs nothing: it never changes, and asking for it apart would
+        // be another question forty times a second.
+        [
+          '#{window_id}',
+          '#{pane_dead}',
+          '#{pane_dead_status}',
+          '#{pane_dead_signal}',
+          '#{pane_pipe}',
+          '#{pid}',
+          '#{window_width}',
+          '#{window_height}',
+        ].join(FIELD),
+      ],
+      // And who is looking, in the same look.
+      ['list-clients', '-F', VIEWER_FORMAT],
     ]).catch(() => '')
     const listed = rows.split('\n')
     const viewers = viewersIn(listed)
@@ -943,6 +953,17 @@ export class TmuxDriver implements WorkspaceDriver {
         if (!lane.closed) this.opts.trouble(err instanceof Error ? err : new Error(String(err)))
       })
     }
+  }
+
+  /** What the poll asks: of the client kept for it, or of a tmux started for it where there is none. */
+  private async look(commands: string[][]): Promise<string> {
+    const { control } = this
+    if (control?.ready()) {
+      const asked = commands.map((words) => control.ask(words.map(shellArg).join(' ')))
+      const said = await Promise.all(asked).catch((err: unknown) => control.failed(err))
+      if (said) return said.join('\n')
+    }
+    return this.tmux(commands.flatMap((words, n) => (n === 0 ? words : [';', ...words])))
   }
 
   /** Read a lane's output file between two offsets. Missing is not an error. */
