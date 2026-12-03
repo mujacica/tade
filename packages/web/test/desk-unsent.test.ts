@@ -98,6 +98,19 @@ describe('what is kept', () => {
     expect(store.held.size).toBe(0)
   })
 
+  it('is forgotten for one that is gone, and for nobody else', async () => {
+    const kept = await opened()
+    const gone = page.unsentOf('agent:x', () => device)
+    kept.setDraft('mine', 0)
+    gone.setDraft('to somebody gone', 0)
+    gone.add(message('a'))
+    expect(gone.forget()).toBe(true)
+    expect(store.held.get(KEY)).not.toContain('agent:x')
+    expect(kept.draft().words).toBe('mine')
+    device = null
+    expect(gone.forget()).toBe(false)
+  })
+
   it('is each tab’s own part: one never drops or brings back another’s', async () => {
     const one = await opened()
     const two = page.unsentOf('tade', () => device)

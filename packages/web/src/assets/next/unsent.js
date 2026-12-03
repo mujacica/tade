@@ -1,5 +1,6 @@
-// What was typed to Tade on the Desk and is not sent: a draft, and the messages
-// still waiting to go, kept in this browser so closing the page loses none.
+// What was typed on the Desk, to Tade or to an agent, and is not sent: a draft,
+// and the messages still waiting to go, kept in this browser so closing the page
+// loses none. Each agent's, on each machine, is a conversation of its own here.
 //
 // **The one thing a page keeps that is somebody's own words**, decided by the
 // person (2 Dec): anyone who can open this browser could read them. So it is
@@ -136,5 +137,7 @@ export function unsentOf(name, device) {
       return wrote
     },
     drop: without,
+    /** All of this conversation: whoever it was with is gone. */
+    forget: () => change(() => ({ draft: NO_DRAFT, waiting: [] })),
   }
 }

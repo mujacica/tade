@@ -530,6 +530,7 @@ describe('the sentences', () => {
   it('say the Desk keeps unsent words, who could read them, and when they go', () => {
     // *No text at all* is true of the view and not of the device, so the one
     // exception is said beside it, with the half nobody likes first.
+    expect(UNSENT_IS_KEPT).toContain('to Tade or to an agent')
     expect(UNSENT_IS_KEPT).toContain('anyone who can open that browser can read')
     expect(UNSENT_IS_KEPT).toContain('when it is sent or you clear it')
     expect(UNSENT_IS_KEPT).toContain('unpaired or its session ends')

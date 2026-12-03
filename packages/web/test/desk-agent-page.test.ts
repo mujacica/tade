@@ -3,7 +3,7 @@ import { StillDocument, type StillElement, StillEvent } from '../scripts/still-d
 import { agentItems } from '../src/assets/next/agent-items.js'
 import { agentRows } from '../src/assets/next/agent-row.js'
 import { everyRow } from '../src/assets/next/folds.js'
-import { paneOf } from '../src/assets/next/pane.js'
+import { MAYBE_WENT, paneOf } from '../src/assets/next/pane.js'
 import { applyCopy, applySnapshot, emptyStore } from '../src/assets/store.js'
 import { copyFrame } from '../src/copies.ts'
 import { PROTOCOL_VERSION } from '../src/protocol.ts'
@@ -22,9 +22,14 @@ const KEPT = [
   'matchMedia',
   'EventSource',
   'addEventListener',
+  'localStorage',
 ] as const
 const was = KEPT.map((name) => [name, Reflect.get(globalThis, name)] as const)
 let frames: (() => void)[] = []
+let heard: Map<string, ((event: object) => void)[]> = new Map()
+/** What this browser keeps, and whether it is full. */
+let stored: Map<string, string> = new Map()
+let full = false
 let doc: StillDocument
 let made: { path: string; on: Map<string, (event: { data: string }) => void>; closed: boolean }[] =
   []
@@ -46,7 +51,24 @@ beforeEach(() => {
   Object.defineProperty(doc, 'visibilityState', { value: 'visible' })
   Object.defineProperty(globalThis, 'document', { value: doc, configurable: true, writable: true })
   Reflect.set(globalThis, 'requestAnimationFrame', (run: () => void) => frames.push(run))
-  Reflect.set(globalThis, 'addEventListener', () => {})
+  heard = new Map()
+  Reflect.set(globalThis, 'addEventListener', (kind: string, hear: (event: object) => void) =>
+    heard.set(kind, [...(heard.get(kind) ?? []), hear]),
+  )
+  stored = new Map()
+  Object.defineProperty(globalThis, 'localStorage', {
+    value: {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem(key: string, value: string) {
+        if (full) throw new Error('QuotaExceededError')
+        stored.set(key, value)
+      },
+      removeItem: (key: string) => stored.delete(key),
+    },
+    configurable: true,
+    writable: true,
+  })
+  full = false
   Reflect.set(globalThis, 'matchMedia', () => ({ matches: true }))
   Reflect.set(
     globalThis,
@@ -261,6 +283,7 @@ function pane(
 ) {
   const asked: { method: string; path: string; body: Record<string, unknown> | undefined }[] = []
   let answer: { status: number; body: unknown } = { status: 200, body: { ok: true, said: 'done' } }
+  let first = () => {}
   const work = deskWorkOf((task, thread) =>
     thread !== null ? deskHelper() : (records[task] ?? null),
   )
@@ -274,7 +297,10 @@ function pane(
       asked.push({ method, path, body })
       const own = over(path)
       if (own !== null) return { status: 200, body: own }
-      if (method === 'POST') return answer
+      if (method === 'POST') {
+        first()
+        return answer
+      }
       const url = new URL(path, 'http://here')
       const task = /agent\/(?:cellar\/)?([^/]+\/[^/]+)\/work/.exec(url.pathname)?.[1]
       if (task === undefined) return { status: 200, body: { conversation: null } }
@@ -319,6 +345,10 @@ function pane(
     input,
     answered: (next: typeof answer) => {
       answer = next
+    },
+    /** Done as a press reaches the machine, before it answers. */
+    before: (does: () => void) => {
+      first = does
     },
     async open(name: string | null, change: object = {}) {
       const row = name === null ? null : { ...rowNamed(name), ...change }
@@ -597,6 +627,141 @@ describe('a message to it', () => {
   })
 })
 
+describe('what is typed to it and not sent', () => {
+  const type = (page: ReturnType<typeof pane>, words: string) => {
+    page.input.value = words
+    page.input.dispatchEvent(new StillEvent('input'))
+  }
+  const kept = () => stored.get('tade.next.unsent') ?? ''
+  /** Whether closing the page now would ask first. */
+  const warns = () => {
+    const event = { defaultPrevented: false, preventDefault: () => {} }
+    event.preventDefault = () => {
+      event.defaultPrevented = true
+    }
+    for (const hear of heard.get('beforeunload') ?? []) hear(event)
+    return event.defaultPrevented
+  }
+  const open = async (over: Record<string, DeskRecord | null> = { [WORKING]: deskWork() }) => {
+    heard = new Map()
+    const page = pane(over)
+    await page.open('refill-limiter')
+    return page
+  }
+  const came = (page: ReturnType<typeof pane>) =>
+    page.node.querySelector('.dock .came:not([hidden])')?.textContent ?? ''
+
+  it('is there when the page opens again, for that agent alone', async () => {
+    const first = await open()
+    type(first, 'half a thou')
+    expect(warns()).toBe(false)
+    const page = await open()
+    expect(page.input.value).toBe('half a thou')
+    expect(page.posts()).toEqual([])
+    await page.open('camera-crash')
+    expect(page.input.value).toBe('')
+    // The same name on another machine is another agent.
+    await page.open('refill-limiter', { key: 'cellar\u001fparcel-api/refill-limiter' })
+    expect(page.input.value).toBe('')
+    type(page, 'for the other machine')
+    const last = await open()
+    expect(last.input.value).toBe('half a thou')
+  })
+
+  it('goes once it is sent or cleared', async () => {
+    const page = await open()
+    await page.send('say this')
+    expect(page.posts()).toHaveLength(1)
+    expect(kept()).toBe('')
+    type(page, 'not this')
+    type(page, '')
+    expect(kept()).toBe('')
+  })
+
+  it('may have been sent where the page closed before an answer, says so, and is never two', async () => {
+    const first = await open()
+    first.answered({ status: 0, body: null })
+    await first.send('once')
+    const key = first.posts()[0]?.body?.key
+    const page = await open()
+    expect(page.input.value).toBe('once')
+    expect(came(page)).toBe(MAYBE_WENT)
+    // Nothing goes by itself, and on a press it is the same message.
+    expect(page.posts()).toEqual([])
+    await page.send('once')
+    expect(page.posts()[0]?.body?.key).toBe(key)
+    expect(kept()).toBe('')
+    await page.open('camera-crash')
+    await page.open('refill-limiter')
+    expect(came(page)).toBe('')
+  })
+
+  it('is written down before it is asked, so a page that is gone by then still knows', async () => {
+    const page = await open()
+    let held = ''
+    page.before(() => {
+      held = kept()
+    })
+    await page.send('in the air')
+    expect(JSON.parse(held).talks[`agent:\u001f${WORKING}`].waiting).toEqual([
+      expect.objectContaining({ words: 'in the air', maybe: true, files: 0 }),
+    ])
+    expect(kept()).toBe('')
+  })
+
+  it('that the machine refused is a draft again; that it cannot tell about is asked about', async () => {
+    const first = await open()
+    first.answered({ status: 409, body: { error: 'stale' } })
+    await first.send('not now')
+    let page = await open()
+    expect([page.input.value, came(page)]).toEqual(['not now', ''])
+    page.answered({ status: 503, body: { error: 'unsure', said: 'x' } })
+    await page.send('not now')
+    page = await open()
+    expect([page.input.value, came(page)]).toEqual(['not now', MAYBE_WENT])
+    // Cleared, what may have gone is cleared with it.
+    type(page, '')
+    expect(kept()).toBe('')
+    expect(came(await open())).toBe('')
+  })
+
+  it('follows another tab that sent it, and one that typed on', async () => {
+    const page = await open()
+    type(page, 'the same box')
+    const tell = (key: string | null) => {
+      for (const hear of heard.get('storage') ?? []) hear({ key })
+    }
+    const other = JSON.parse(kept())
+    other.talks[`agent:\u001f${WORKING}`].draft.words = 'the same box, and more'
+    stored.set('tade.next.unsent', JSON.stringify(other))
+    tell('tade.next.theme')
+    expect(page.input.value).toBe('the same box')
+    tell('tade.next.unsent')
+    expect(page.input.value).toBe('the same box, and more')
+    stored.clear()
+    tell(null)
+    expect(page.input.value).toBe('')
+  })
+
+  it('in a browser that keeps nothing is there while the page is, and says so', async () => {
+    full = true
+    const page = await open()
+    type(page, 'only here')
+    expect(warns()).toBe(true)
+    expect(page.saidIn('.dock')).toContain('This browser is not keeping this.')
+    await page.open('camera-crash')
+    expect(page.input.value).toBe('')
+    expect(
+      page.node.querySelectorAll('.dock .quiet').filter((one) => !one.hidden && one.textContent),
+    ).toEqual([])
+    await page.open('refill-limiter')
+    expect(page.input.value).toBe('only here')
+    await page.send('only here')
+    expect(page.input.value).toBe('')
+    expect(warns()).toBe(false)
+  })
+})
+
 describe('its menu', () => {
   const item = (id: string, label: string, act: object, over: object = {}) => ({
     id,
@@ -654,6 +819,26 @@ describe('its menu', () => {
     expect(dialog.textContent).toContain('it is running. n')
     expect(dialog.textContent).toContain('only at the machine')
     expect(dialog.querySelector('a')?.getAttribute('href')).toContain('/draw/?agent=')
+  })
+
+  it('closes an agent with what was typed to it, and with nobody else’s', async () => {
+    const { page, pick } = await menu()
+    const type = (words: string) => {
+      page.input.value = words
+      page.input.dispatchEvent(new StillEvent('input'))
+    }
+    type('to one that is closed')
+    await page.open('camera-crash')
+    type('to one that stays')
+    await page.open('refill-limiter')
+    page.it.menu()
+    await settled()
+    await pick('Remove agent')
+    expect(stored.get('tade.next.unsent')).toContain('to one that is closed')
+    await pick('Remove agent? Press again')
+    expect(page.posts().at(-1)?.path).toBe('/api/act/remove')
+    expect(stored.get('tade.next.unsent')).not.toContain('to one that is closed')
+    expect(stored.get('tade.next.unsent')).toContain('to one that stays')
   })
 
   it('goes to what it changed, from the menu and from the head', async () => {

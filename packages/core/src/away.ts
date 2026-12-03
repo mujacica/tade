@@ -243,10 +243,11 @@ export const LAST_VIEW_IS_A_COPY =
  * whose *no text at all* would otherwise read as the whole of it.
  */
 export const UNSENT_IS_KEPT =
-  'The Desk keeps one more thing on a device, whatever this is set to: what you typed to Tade ' +
-  'there and have not sent, as text anyone who can open that browser can read. Each message goes ' +
-  'from it when it is sent or you clear it, and all of it goes when that device is unpaired or ' +
-  'its session ends, the next time it reaches this machine. Pictures and files are never kept.'
+  'The Desk keeps one more thing on a device, whatever this is set to: what you typed there, ' +
+  'to Tade or to an agent, and have not sent, as text anyone who can open that browser can ' +
+  'read. Each message goes from it when it is sent or you clear it, and all of it goes when ' +
+  'that device is unpaired or its session ends, the next time it reaches this machine. ' +
+  'Pictures and files are never kept.'
 
 /** The short clause, for the one line a control gets. */
 export const LAST_VIEW_IS_A_COPY_SHORT = 'counts and a timestamp on that device’s disk, no text'

@@ -12,17 +12,24 @@ import { money, shortClockOf } from '../figures.js'
 import { checkMark, originSaid, queueSaid, reviewMark, toolNamed } from '../glyphs.js'
 import { icon } from '../icons.js'
 import { agentPath } from '../routes.js'
+import { isOver, UNSENT_KEY } from '../unsent.js'
 import { headActs, press, standing } from './acts.js'
 import { agentMenuOf } from './agent-menu.js'
 import { agentWork } from './agent-work.js'
 import { answeredThere } from './answer-there.js'
 import { askFormOf, isOne, pressable } from './asking.js'
+import { NOT_KEPT } from './composer.js'
 import { GROUPS, MARK_WORDS } from './folds.js'
 import { button, foldable, markIn, markOf, sureButton, topHeading } from './make.js'
 import { HOME, machineNamed, pathOf, shellPlace, treePlace } from './place.js'
+import { unsentOf } from './unsent.js'
 import { agoSaid, STEER_MOST } from './words.js'
 
 export { STEER_MOST }
+
+/** Said over the box of an agent that may have what is in it already. */
+export const MAYBE_WENT =
+  'This may have been sent already. Look whether it is above before you send it again.'
 
 /** What the send press says about what is typed to an agent: whether it goes, and why not. */
 export function steerSaid(words) {
@@ -88,7 +95,12 @@ export function paneOf(ctx) {
   const elsewhere = el('p', { class: 'quiet' })
 
   const work = agentWork(ctx, { changed: () => row !== null && aroundIn() })
-  const menu = agentMenuOf(ctx, { done: (said) => saidIn(headSaid, said, true) })
+  const menu = agentMenuOf(ctx, {
+    done(said, verb, of) {
+      saidIn(headSaid, said, true)
+      if (verb === 'remove') unsentTo(of.key).forget()
+    },
+  })
   const decide = decideOf()
   const dock = dockOf()
   const empty = el('p', { class: 'empty pane-empty' })
@@ -114,20 +126,40 @@ export function paneOf(ctx) {
     const came = await press(ctx, row, verb, typed, undefined, key)
     // Said on the agent it was about, and nowhere else.
     if (row?.key === mine) saidIn(where, came.said, came.ok)
+    // One that is gone can be told nothing, and nobody could clear what was typed to it.
+    if (came.ok && verb === 'remove') unsentTo(mine).forget()
     return came
   }
 
-  /** The message that got no answer, and its key: sent again as it is, it is the same one. */
-  let lost = null
-  /** Say something to the agent that is open, and have its work show it as sent. */
-  async function told(words, where, done = '') {
+  /** What this browser keeps of what was typed to one agent. */
+  const unsentTo = (key) => unsentOf(`agent:${key}`, () => ctx.session()?.device ?? null)
+  /** The message to each agent that got no answer, and its key: sent again as it is, it is the same one. */
+  const lost = new Map()
+  /** The keys of those in the air, and of those the machine cannot tell about. */
+  const inAir = new Set()
+  const unsure = new Set()
+  /**
+   * Say something to the agent that is open, and have its work show it as sent.
+   * `kept` is where it is written down before it is asked, so a page closed
+   * before the answer still knows it may have gone, and by which key.
+   */
+  async function told(words, where, { done = '', kept = null } = {}) {
     const to = row
-    const same = lost !== null && lost.row === to.key && lost.words === words
-    const key = same ? lost.key : keyOf()
+    const before = [lost.get(to.key), ...(kept?.waiting() ?? [])]
+    const was = before.find((one) => one?.words === words && !unsure.has(one.key))
+    const key = was?.key ?? keyOf()
+    for (const one of kept?.waiting() ?? []) if (one.key !== key) kept.drop(one.key)
+    const one = { key, words, at: Date.now(), files: 0, maybe: true, state: 'maybe', said: '' }
+    if (kept !== null && kept.keys()?.has(key) === false) kept.add(one)
     const mark = work.mark()
+    inAir.add(key)
     const got = await does('steer', { said: words }, where, key)
+    inAir.delete(key)
     // Not known is not the same message again: it may have it, so somebody looks first.
-    lost = got.lost === true ? { row: to.key, words, key } : null
+    if (got.lost === true) lost.set(to.key, { words, key })
+    else lost.delete(to.key)
+    if (got.unsure === true) unsure.add(key)
+    if (got.lost !== true && got.unsure !== true) kept?.drop(key)
     const here = row?.key === to.key
     if (here && got.lost === true)
       saidIn(
@@ -154,7 +186,7 @@ export function paneOf(ctx) {
       class: 'cmdline',
       attrs: { tabindex: '0', 'aria-label': 'What it wants to run' },
     })
-    const form = askFormOf({ send: (words) => told(words, came, 'Answered') })
+    const form = askFormOf({ send: (words) => told(words, came, { done: 'Answered' }) })
     const cut = el('p', { class: 'quiet cut' })
     const line = el('div', { class: 'row-btn' })
     const came = el('p', { class: 'came', attrs: { role: 'status' } })
@@ -266,8 +298,20 @@ export function paneOf(ctx) {
     const long = el('p', { class: 'came', attrs: { role: 'status' } })
     long.hidden = true
     into(field, input, send)
-    into(box, field, long, came, why)
-    const kept = new Map()
+    /** What this browser would not keep, by agent: there while this page is open, and nowhere else. */
+    const loose = new Map()
+    const loosely = el('p', { class: 'quiet', text: NOT_KEPT, attrs: { role: 'status' } })
+    loosely.hidden = true
+    into(box, field, long, came, loosely, why)
+    const draftOf = (key) => loose.get(key) ?? unsentTo(key).draft().words
+    const keep = (key, words) => {
+      const there = unsentTo(key)
+      if (there.setDraft(words, 0) || words === '') loose.delete(key)
+      else loose.set(key, words)
+      // Cleared, one that may have gone is cleared with it.
+      if (words === '') for (const one of there.waiting()) there.drop(one.key)
+      if (row?.key === key) loosely.hidden = !loose.has(key)
+    }
     const fit = () => {
       // Empty, it is one line by its own rule: nothing hidden has a height to read.
       input.style.height = ''
@@ -278,11 +322,11 @@ export function paneOf(ctx) {
       if (!steerSaid(words).goes || send.disabled || row === null) return
       const to = row
       send.disabled = true
-      const got = await told(words, came)
+      const got = await told(words, came, { kept: unsentTo(to.key) })
       send.disabled = false
       if (!got.ok) return
       // What was typed since is kept.
-      if (kept.get(to.key) === words) kept.delete(to.key)
+      if (draftOf(to.key) === words) keep(to.key, '')
       if (row?.key === to.key && input.value === words) {
         input.value = ''
         came.hidden = true
@@ -294,8 +338,7 @@ export function paneOf(ctx) {
       void go()
     })
     input.addEventListener('input', () => {
-      if (input.value === '') kept.delete(row?.key)
-      else kept.set(row?.key, input.value)
+      if (row !== null) keep(row.key, input.value)
       tell()
       fit()
     })
@@ -304,9 +347,18 @@ export function paneOf(ctx) {
       saidIn(long, can.said, false)
       classOn(send, 'is-quiet', !can.goes)
     }
-    // What is typed to an agent is kept while this page is open, and nowhere else.
+    // What is typed to an agent is kept past the page (`unsent.js`), but not by
+    // every browser, and not once it is full.
     globalThis.addEventListener('beforeunload', (event) => {
-      if ([...kept.values()].some((words) => words.trim() !== '')) event.preventDefault()
+      if ([...loose.values()].some((words) => words.trim() !== '')) event.preventDefault()
+    })
+    // Another tab sent it, cleared it or typed on: this box is the same one.
+    globalThis.addEventListener('storage', (event) => {
+      if (event.key !== null && event.key !== UNSENT_KEY) return
+      if (row === null || isOver() || input.value === draftOf(row.key)) return
+      input.value = draftOf(row.key)
+      tell()
+      fit()
     })
     input.addEventListener('keydown', (event) => {
       // Enter sends where there is a keyboard with a shift to hold; on a phone it is a new line.
@@ -318,10 +370,18 @@ export function paneOf(ctx) {
     return {
       node: box,
       focus: () => input.focus(),
-      /** Another row: what was typed for it comes back, and what was typed here is kept. */
       reset() {
-        input.value = kept.get(row?.key) ?? ''
+        input.value = row === null ? '' : draftOf(row.key)
         came.hidden = true
+        loosely.hidden = row === null || !loose.has(row.key)
+        // Sent by a page that was closed, or left, before it was answered.
+        if (
+          row !== null &&
+          unsentTo(row.key)
+            .waiting()
+            .some((one) => !inAir.has(one.key))
+        )
+          saidIn(came, MAYBE_WENT, false)
         tell()
         fit()
       },

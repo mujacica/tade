@@ -10,7 +10,7 @@ import { button, sureButton } from './make.js'
 import { dialogOf } from './over.js'
 import { HOME, pathOf, treePlace } from './place.js'
 
-/** `on`: `done(said)` once something was done. */
+/** `on`: `done(said, verb, row)` once something was done. */
 export function agentMenuOf(ctx, on) {
   const node = dialogOf('wmenu', 'More about this agent')
   const head = el('div', { class: 'over-head' })
@@ -32,11 +32,12 @@ export function agentMenuOf(ctx, on) {
   async function does(verb, typed, where) {
     say('Sending…')
     for (const one of where) one.disabled = true
-    const got = await press(ctx, row, verb, typed)
+    const of = row
+    const got = await press(ctx, of, verb, typed)
     for (const one of where) one.disabled = false
     say(got.said, !got.ok)
     if (!got.ok) return
-    on.done(got.said)
+    on.done(got.said, verb, of)
     node.close()
   }
 

@@ -1151,6 +1151,7 @@ declare module '*/assets/next/screens.js' {
 
 declare module '*/assets/next/pane.js' {
   export const STEER_MOST: number
+  export const MAYBE_WENT: string
   export function steerSaid(words: string): { goes: boolean; said: string }
   export function paneOf(ctx: unknown): {
     node: any
@@ -1449,6 +1450,7 @@ declare module '*/assets/next/unsent.js' {
     add(one: Kept): boolean
     mark(one: Kept): boolean
     drop(key: string): boolean
+    forget(): boolean
   }
 }
 

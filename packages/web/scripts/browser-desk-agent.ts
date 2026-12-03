@@ -1,8 +1,9 @@
-import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { appendFile, mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Outcome, WebActing } from '../src/acting.ts'
 import type { MenuItemIn } from '../src/agent-menu.ts'
 import { copyFrame } from '../src/copies.ts'
+import { devicesPath } from '../src/devices.ts'
 import { Streams } from '../src/peers.ts'
 import { PROTOCOL_VERSION } from '../src/protocol.ts'
 import type { Reach } from '../src/reach.ts'
@@ -712,6 +713,88 @@ async function sent(made: Engine, origin: string, state: object): Promise<void> 
   await context.close()
 }
 
+const KEPT = `(localStorage.getItem('tade.next.unsent') ?? 'nothing')`
+const BOX = `document.querySelector('.pane .dock textarea').value`
+/** Whether closing the page now would ask first. */
+const WARNS = `(() => { const one = new Event('beforeunload', { cancelable: true }); dispatchEvent(one); return one.defaultPrevented })()`
+
+/** What was typed to an agent, with the page closed and opened again. */
+async function unsent(made: Engine, origin: string, state: object): Promise<void> {
+  for (const size of SIZES) {
+    world()
+    const { context, page, noise } = await open(made, origin, state, size)
+    const where = `unsent ${size.name}`
+    const says = async (check: string, body: string, ok: (said: string) => boolean) => {
+      const said = String(await page.evaluate(body))
+      note(check, where, ok(said), said.slice(0, 160))
+    }
+    const again = async (path = WORKING) => {
+      await page.goto(`${origin}/next?t=${path}`)
+      await page.waitForSelector('.work .ti-you', { state: 'attached', timeout: 8_000 })
+      await page.waitForTimeout(400)
+    }
+    const shaped = async (name: string) => {
+      await measured(page, size, `${where} ${name}`)
+      await uncut(page, `${where} ${name}`)
+      if (shots !== null) await page.screenshot({ path: join(shots, `${name}-${size.name}.png`) })
+    }
+    const box = '.pane .dock textarea'
+    await page.fill(box, 'half a thought')
+    await says('no warning', WARNS, (said) => said === 'false')
+    await again(APPROVE)
+    await says('not another agent’s', BOX, (said) => said === '')
+    await again()
+    await says('it is back', BOX, (said) => said === 'half a thought')
+    await shaped('unsent-draft')
+    await page.fill(box, '')
+    await says('cleared', KEPT, (said) => said === 'nothing')
+    // No answer came, and the page was closed: it may have been sent.
+    let cut = true
+    await context.route('**/api/act/steer', async (route) => {
+      if (cut) await route.fulfill({ status: 502, body: 'no' })
+      else await (route as unknown as { continue(): Promise<void> }).continue()
+    })
+    await page.fill(box, 'was this sent?')
+    await page.click('.pane .dock .send')
+    await page.waitForTimeout(500)
+    await again()
+    await page.waitForTimeout(800)
+    note('not by itself', where, asked.length === 0, `${asked.length} asked`)
+    await says('the words are back', BOX, (said) => said === 'was this sent?')
+    await shaped('unsent-maybe')
+    cut = false
+    await page.click('.pane .dock .send')
+    await page.waitForTimeout(700)
+    note('on a press', where, asked.length === 1, `${asked.length} asked`)
+    await says('and is gone', KEPT, (said) => said === 'nothing')
+    const real = noise.filter((one) => !one.includes('Failed to load'))
+    note('quiet', where, real.length === 0, real.join('; ') || 'nothing thrown')
+    await context.close()
+  }
+}
+
+/** The last: it signs the device out, with words typed to two agents. */
+async function signedOut(made: Engine, origin: string, state: object, home: string) {
+  world()
+  const { context, page } = await open(made, origin, state)
+  await page.fill('.pane .dock textarea', 'for one')
+  await page.goto(`${origin}/next?t=${APPROVE}`)
+  await page.waitForSelector('.pane .dock textarea', { state: 'attached', timeout: 8_000 })
+  await page.waitForTimeout(400)
+  await page.fill('.pane .dock textarea', 'for another')
+  const before = String(await page.evaluate(KEPT))
+  const device = JSON.parse(before).device
+  await appendFile(
+    devicesPath(home),
+    `${JSON.stringify({ kind: 'revoked', device, at: new Date().toISOString(), why: 'revoked at the machine' })}\n`,
+  )
+  await page.click('.pane .dock .send')
+  await page.waitForURL((url) => url.pathname === '/pair', { timeout: 10_000 })
+  const left = String(await page.evaluate(KEPT))
+  note('signed out', 'desk', before.includes('for one') && left === 'nothing', left)
+  await context.close()
+}
+
 async function run(): Promise<void> {
   const made = await engine()
   if (made === null) return
@@ -728,6 +811,8 @@ async function run(): Promise<void> {
     await readBack(made, origin, state)
     await found(made, origin, state)
     await sent(made, origin, state)
+    await unsent(made, origin, state)
+    await signedOut(made, origin, state, home)
   } finally {
     await made.close()
     await server.close()
