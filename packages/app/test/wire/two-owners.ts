@@ -138,6 +138,12 @@ let made = 0
 export class Brain {
   readonly wired: Wired
   readonly name: string
+  /**
+   * Its record, in the home it was made in: an answer that comes after its test
+   * ended is never written into the next test's home.
+   */
+  readonly record: string
+  private readonly home: string
   /** Every message it was given, across its starts. */
   readonly prompts: string[] = []
   /** The pictures each came with. */
@@ -154,10 +160,8 @@ export class Brain {
   constructor(wired: Wired, name: string) {
     this.wired = wired
     this.name = name
-  }
-
-  get record(): string {
-    return join(this.wired.home, 'record.jsonl')
+    this.home = wired.home
+    this.record = join(this.home, 'record.jsonl')
   }
 
   /** The person's words it was given, in order, each as often as it was. */
@@ -193,7 +197,7 @@ export class Brain {
   }
 
   write(role: 'user' | 'assistant', text: string): void {
-    mkdirSync(this.wired.home, { recursive: true })
+    mkdirSync(this.home, { recursive: true })
     const all = this.last ?? this.entries().at(-1)?.id ?? null
     const id = derivedHex(`${this.name}-${made++}-${text}`).slice(0, 12)
     appendFileSync(

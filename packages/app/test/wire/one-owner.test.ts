@@ -575,6 +575,12 @@ describe('the hub owns the conversation', { timeout: 180_000 }, () => {
     expect(opening).toBeLessThan(1_000)
     expect(talking).toBeLessThan(1_000)
     expect(again).toBeLessThan(1_000)
+    // No copy of it on the mac, under any name: neither what was said before nor now.
+    expect(pair.ownStarts).toBe(0)
+    await until('nothing left to send', () => heartOf(pair.macApp!).hubTalk.waiting === 0)
+    await pair.macClosed()
+    expect(filesWith(mac.home, line.slice(0, 1_000))).toEqual([])
+    expect(filesWith(mac.home, 'ANSWER to')).toEqual([])
     expect(readdirSync(mac.home)).not.toContain('record.jsonl')
   }, 600_000)
 })
