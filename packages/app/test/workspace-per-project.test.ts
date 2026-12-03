@@ -299,7 +299,8 @@ describe('what the window reads out of a task file, for the queue', () => {
     })
     if (!one || !other) throw new Error('the plan made nothing')
     await client.parkTask(one.id, true)
-    await live.refresh()
+    // Making the tasks began a look of its own (`Live.soon`), which may have read them before this.
+    await live.refreshSince()
 
     // It is still queued work — a task with a start condition is, and hiding
     // it would leave a person with nothing to pick back up.
@@ -314,7 +315,7 @@ describe('what the window reads out of a task file, for the queue', () => {
 
     // Picked up again, by the one act that undoes it.
     await client.parkTask(one.id, false)
-    await live.refresh()
+    await live.refreshSince()
     expect(readyToStart(live.queued, live.queueFacts(), new Map()).sort()).toEqual(
       [one.id, other.id].sort(),
     )
