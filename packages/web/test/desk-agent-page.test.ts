@@ -674,6 +674,20 @@ describe('its menu', () => {
     expect(page.node.querySelector('.to-changes')?.hidden).toBe(true)
   })
 
+  it('goes to a terminal where it works, on this machine alone', async () => {
+    const { page } = await menu()
+    const link = () => page.node.querySelectorAll('a').find((one) => one.textContent === 'Terminal')
+    expect(link()?.getAttribute('href')).toBe(
+      '/next?v=terminals&j=parcel-api&w=parcel-api/refill-limiter',
+    )
+    expect(link()?.hidden).toBe(false)
+    // Another machine's shells are typed into at that machine.
+    await page.open('refill-limiter', { machine: 'attic' })
+    expect(link()?.hidden).toBe(true)
+    await page.open('refill-limiter', { kind: 'asked' })
+    expect(link()?.hidden).toBe(true)
+  })
+
   it('renames, and picks a level, and closes when it is done', async () => {
     const { dialog, page, pick } = await menu()
     await pick('Rename')
