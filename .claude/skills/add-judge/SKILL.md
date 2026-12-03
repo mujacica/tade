@@ -222,7 +222,9 @@ and by whom is the whole of it (`loop.ts`).
      change. One that was judged never folds, and one whose commits are not all in the later reading
      stands beside it.
    - **A verdict from before the mark** is on the newest finding there was when it was written, counted
-     once; it closes the ones raised before it and nothing raised since. An account from before it is
+     once; it closes the ones raised before it. One raised since stays closed only where the reading
+     that raised it is from before the mark too (no `Review.change`): that is the cut-off, so turning
+     the rule on opened none of the five hundred that counted as closed. An account from before it is
      on that same finding. The lines are never rewritten.
    - Confirmed, and confirmed again about the same change grown, is one mistake and not two
      (`OpenFinding.within`, `mistakesIn`).

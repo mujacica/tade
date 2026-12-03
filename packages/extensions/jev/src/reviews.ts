@@ -38,6 +38,12 @@ export interface Review {
    * everybody's work since the oldest task branched, and not what was read.
    */
   commits?: string[]
+  /**
+   * The change that was read (`changeOf`), written down since verdicts are about
+   * one change. A reading without it is from before, and what it raised stays
+   * closed wherever it counted as closed then (`findingsOf`).
+   */
+  change?: string
   /** The version that answered. */
   version: string
   /** The version of the questions it answered: `RUBRIC` when they were asked. */
@@ -259,6 +265,7 @@ export function readReviews(home: string): Review[] {
       ...(Array.isArray(line.commits) && line.commits.length > 0
         ? { commits: line.commits.map(String) }
         : {}),
+      ...(typeof line.change === 'string' ? { change: line.change } : {}),
       version: String(line.version ?? ''),
       // A line written before there was a rubric version says so as nothing,
       // which is the honest answer: it is not the rubric of the day it is read.

@@ -6,7 +6,7 @@ import { findingsOf, sweepFindings, sweepOf } from '../src/loop.ts'
 import { mistakesIn } from '../src/mistakes.ts'
 import { precisionOf } from '../src/precision.ts'
 import { RUBRIC } from '../src/questions.ts'
-import { type Review, readReviews, recordReview, recordVerdict } from '../src/reviews.ts'
+import { changeOf, type Review, readReviews, recordReview, recordVerdict } from '../src/reviews.ts'
 import { oneAgents } from '../src/stuck.ts'
 import { host, NOW, named, offline, typesafe } from './harness.ts'
 
@@ -104,6 +104,8 @@ describe('the finding of 3 Dec, and the verdict of 29 Sep', () => {
     unit,
     base: 'ff6693d8',
     head: 'af387f65',
+    // Read by a Tade that writes down which change it read.
+    change: 'written',
   })
   const LATER = Date.parse('2026-12-04T09:00:00Z')
 
@@ -160,10 +162,38 @@ describe('the finding of 3 Dec, and the verdict of 29 Sep', () => {
         verdict: { did_what_was_asked: verdict('confirmed', '2026-09-03T09:00:00Z') },
       },
       // The first one read again after it: not a new change, so not open again.
-      reading('2026-09-04T09:00:00Z', { base: 'a1', head: 'a2' }),
-      reading('2026-09-05T09:00:00Z', { base: 'c1', head: 'c2' }),
+      reading('2026-09-04T09:00:00Z', { base: 'a1', head: 'a2', change: 'written' }),
+      reading('2026-09-05T09:00:00Z', { base: 'c1', head: 'c2', change: 'written' }),
     ])
     expect(tally(readReviews(home))).toMatchObject({ fired: 2, judged: 1, confirmed: 1, open: 1 })
+  })
+
+  it('opens nothing that counted as closed before a reading said which change it read', () => {
+    const home = mkrepo().home
+    const { change: _, ...old } = DECEMBER
+    written(home, [...SEPTEMBER, old])
+    // Raised after the verdict, but by a reading as old as it: closed then, and
+    // closed now, with nothing for the sweep to ask about.
+    expect(tally(readReviews(home))).toMatchObject({ fired: 1, judged: 1, open: 0 })
+    const swept = sweepOf(findingsOf(readReviews(home)), {
+      now: LATER,
+      after: 3_600_000,
+      gone: () => true,
+    })
+    expect(sweepFindings(swept, LATER)).toEqual([])
+    // The same commits read again now are still the closed finding...
+    written(home, [{ ...DECEMBER, at: '2026-12-04T08:00:00Z' }])
+    expect(tally(readReviews(home))).toMatchObject({ fired: 1, open: 0 })
+    // ...and the next change of that name is open.
+    written(home, [{ ...DECEMBER, at: '2026-12-04T08:30:00Z', base: 'af387f65', head: 'c0ffee00' }])
+    expect(tally(readReviews(home))).toMatchObject({ fired: 2, judged: 1, open: 1 })
+  })
+
+  it('leaves open an old finding nobody ever judged', () => {
+    const home = mkrepo().home
+    const { change: _, ...old } = DECEMBER
+    written(home, [old])
+    expect(tally(readReviews(home))).toMatchObject({ fired: 1, judged: 0, open: 1 })
   })
 })
 
@@ -302,6 +332,7 @@ describe('a change read again that nobody touched', () => {
     )
     expect((await look('jev.review')).found).toEqual([])
     expect(readReviews(repo.home)).toHaveLength(3)
+    for (const review of readReviews(repo.home)) expect(review.change).toBe(changeOf(review))
     const [one, ...rest] = findingsOf(readReviews(repo.home))
     expect(rest).toEqual([])
     expect(one?.verdict?.was).toBe('confirmed')

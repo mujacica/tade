@@ -144,6 +144,8 @@ interface Raising {
   review: Review
   /** When the first reading of the change raised it. */
   first: number
+  /** Whether that reading is from before a verdict was about one change. */
+  old: boolean
 }
 
 /**
@@ -187,7 +189,7 @@ function raised(reviews: readonly Review[]): { ofName: Map<string, Raising[]>; a
         had.review = review
         continue
       }
-      const made = { finding, review, first: at }
+      const made = { finding, review, first: at, old: review.change === undefined }
       found.set(key, made)
       const name = `${review.unit}:${finding.question}`
       const others = ofName.get(name)
@@ -236,8 +238,10 @@ function raisingsOf(reviews: readonly Review[]): OpenFinding[] {
  *     and the larger change is still to be answered for.
  *   · One a verdict with no mark closed. Those were written before 3 Dec 2026,
  *     about a name: each is counted once, on the newest finding there was when
- *     it was written, closes the ones raised before it, and says nothing about
- *     any raised since.
+ *     it was written, and closes the ones raised before it. One raised since by
+ *     a reading as old as that counted as closed then, and stays closed: five
+ *     hundred of them opened at once would be asked about for days. One raised
+ *     by a reading that says which change it read (`Review.change`) is open.
  */
 export function findingsOf(reviews: readonly Review[]): OpenFinding[] {
   const kept: OpenFinding[] = []
@@ -253,7 +257,7 @@ export function findingsOf(reviews: readonly Review[]): OpenFinding[] {
       }
       const closed = ones.some(
         ({ finding: { verdict } }) =>
-          verdict && !verdict.change && one.first <= (Date.parse(verdict.at) || 0),
+          verdict && !verdict.change && (one.old || one.first <= (Date.parse(verdict.at) || 0)),
       )
       if (closed) continue
       const over = within.at(-1)?.finding
