@@ -444,6 +444,44 @@ export function testWorkspaceDriver(
       expect(few).toContain('got:n11')
     })
 
+    // A page further back reads a stretch of a lane's lines, and says which
+    // they are by counting from the first one kept.
+    it('reads a stretch of its lines, the newest or further back, and says which they are', async () => {
+      const s = spec()
+      await driver.open(s)
+      await waitFor(s.id, 'ready')
+      for (let i = 0; i < 60; i++) await driver.write(s.id, line(`n${i}`))
+      await waitFor(s.id, 'got:n59')
+      const whole = (await capture(s.id, 1_000)).split('\n')
+      const newest = await driver.piece(s.id, { lines: 10 })
+      expect(newest.rows).toEqual(whole.slice(-10))
+      expect(newest.from).toBe(whole.length - 10)
+      expect(newest.screen.lines).toBe(whole.length)
+      expect(newest.screen).toEqual(await driver.screen(s.id))
+      const back = await driver.piece(s.id, { lines: 10, before: newest.from })
+      expect(back.from).toBe(newest.from - 10)
+      expect(back.rows).toEqual(whole.slice(-20, -10))
+      const first = await driver.piece(s.id, { lines: 10, before: 4 })
+      expect(first.from).toBe(0)
+      expect(first.rows).toEqual(whole.slice(0, 4))
+      expect((await driver.piece(s.id, { lines: 10, before: 0 })).rows).toEqual([])
+      const more = await driver.piece(s.id, { lines: 1_000 })
+      expect(more.from).toBe(0)
+      expect(more.rows).toEqual(whole)
+    })
+
+    it('reads a stretch with its colour where that is asked for', async () => {
+      const s = spec()
+      await driver.open(s)
+      await waitFor(s.id, 'ready')
+      await driver.write(s.id, line('paint'))
+      await waitFor(s.id, 'bold')
+      const at = async (styled: boolean) =>
+        (await driver.piece(s.id, { lines: 50, styled })).rows.join('\n')
+      await until(async () => (await at(true)).includes(String.fromCharCode(27)))
+      expect(await at(false)).not.toContain(String.fromCharCode(27))
+    })
+
     // A window draws a scrollbar and a cursor from these two numbers, and
     // nothing in the captured text can tell it either: how far back the lane
     // goes, and where what you type lands in what it just drew.

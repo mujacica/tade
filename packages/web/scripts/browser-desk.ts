@@ -489,7 +489,7 @@ async function queuePressed(page: Page, origin: string): Promise<void> {
   await page.waitForSelector('.ck .btn')
   await page.click('.ck .btn')
   await said('pause a schedule', () => last()?.verb === 'clock' && last()?.change === 'pause')
-  await page.click('.project-screen .acts .btn')
+  await page.click('.project-screen .acts .btn:has-text("Only this project")')
   await page.waitForTimeout(300)
   note(
     'only this project',
@@ -522,8 +522,9 @@ async function timed(made: Engine, origin: string, state: object): Promise<void>
   note(
     'weight',
     'phone',
-    // A project's own work (its changes, checks, reviews and files) is the last 26 KB of it.
-    Number(bytes) < 352 * 1024,
+    // A project's own work (its changes, checks, reviews and files) is 26 KB of it, the plain
+    // screens about 11, and the terminals with hold to talk about 15.
+    Number(bytes) < 384 * 1024,
     `${Math.round(Number(bytes) / 1024)} KB of files`,
   )
   await context.close()

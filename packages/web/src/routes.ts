@@ -40,7 +40,7 @@ import { VERBS } from './verbs.ts'
 // What is **not** here, in any table, matters as much as what is: no route
 // grants anything, no route publishes anything, no route starts an agent —
 // but the owner's `take`, which makes queued work the window starts by its own
-// rule (`taken.ts`) — no route takes a path or a command, and no route reaches
+// rule (`taken.ts`) — no route takes a path, and no route reaches
 // the `ToolHost`, and no route reads or writes a setting — a phone changes one
 // in the window's own Settings, drawn in the full view. A path that is not in
 // the table is a `404` and not a `403` — an off capability is not a thing to
@@ -96,6 +96,8 @@ export interface Route {
   says?: string
   /** Whether it is the one route that carries an answer to another machine (`answer-there.ts`). */
   answersThere?: true
+  /** Whether it is the one act on a terminal (`shells.ts`). */
+  shells?: true
   /**
    * What this route is of the window shared with a phone that draws it
    * (`windowed.ts`), where it is one of `WINDOW`: the `look` a full view sends
@@ -166,6 +168,8 @@ export interface Route {
    * `404` on the day somebody adds one to only the other.
    */
   document?: true
+  /** Whether its document may ask for the microphone: the Desk's alone, for a spoken message. */
+  hears?: true
   /**
    * The document this path is answered with, where it is not the shell: the
    * Desk at `/next` (`assets/next/`), a page of its own beside today's.
@@ -207,6 +211,7 @@ export const ROUTES: readonly Route[] = [
     mutates: false,
     public: true,
     page: 'next/index.html',
+    hears: true,
   },
   // The service worker, at the root because that is what decides its scope: a
   // worker is only allowed to control paths under the folder it was served
@@ -366,9 +371,18 @@ export const ROUTES: readonly Route[] = [
   // The plain screens: settings, usage, notes and the like (`plain.ts`), each
   // read when it is opened. A person's device's, and never another machine's.
   { method: 'GET', path: '/api/plain/:page', name: 'plain', needs: 'read', mutates: false },
+  // **The terminals of this machine** (`shells.ts`): which there are, one
+  // followed while it is open, and what is further back in it. A person's
+  // device's, and never another machine's; typing into one is `SHELL`'s.
+  { method: 'GET', path: '/api/shells', name: 'shells', needs: 'read', mutates: false },
+  { method: 'GET', path: '/api/shell/stream', name: 'shell stream', needs: 'read', mutates: false },
+  { method: 'GET', path: '/api/shell/lines', name: 'shell lines', needs: 'read', mutates: false },
+  // Whether this machine can hear, and why not (`voice.ts`). It listens to nothing.
+  { method: 'GET', path: '/api/voice', name: 'voice', needs: 'read', mutates: false },
   {
     method: 'GET',
     path: '/api/there/tree/:machine/:kind',
+
     name: 'tree there',
     needs: 'read',
     mutates: false,
@@ -566,12 +580,13 @@ export const ANSWERS_THERE: readonly Route[] = [
  * takes a name and dispatches on it: a name that is not in `SAYINGS` has no
  * path, and a path that has no route is a `404`.
  */
-export const ASKS: readonly Route[] = [...Object.keys(SAYINGS), 'file'].map((name) => ({
+export const ASKS: readonly Route[] = [...Object.keys(SAYINGS), 'file', 'voice'].map((name) => ({
   method: 'POST' as const,
   path: `/api/ask/${name}`,
   name: `ask ${name}`,
   // All are `ask`: stopping the turn you started is part of starting one, and a
-  // file handed over (`handed.ts`) is part of the message that will name it.
+  // file handed over (`handed.ts`) is part of the message that will name it —
+  // as something said out loud (`voice.ts`) is of the words it becomes.
   needs: 'ask' as Scope,
   mutates: true,
   says: name,
@@ -1077,6 +1092,22 @@ export const WINDOW: readonly Route[] = [
 ]
 
 /**
+ * The one act on a terminal (`shells.ts`): opened, typed into, resized, closed.
+ * Asked exactly what `window act` is, which types into the same lanes, and built
+ * only where acting is on.
+ */
+export const SHELL: readonly Route[] = [
+  {
+    method: 'POST',
+    path: '/api/shell/act',
+    name: 'shell act',
+    needs: 'steer',
+    mutates: true,
+    shells: true,
+  },
+]
+
+/**
  * The table this listener answers from, which is a fact about the config.
  *
  * Built once, when the server is made, which is why turning any of the
@@ -1089,7 +1120,7 @@ export const WINDOW: readonly Route[] = [
 export function routesFor(surface: Surface): readonly Route[] {
   return [
     ...ROUTES,
-    ...(surface.acting ? [...ACTS, ...ANSWERS_THERE] : []),
+    ...(surface.acting ? [...ACTS, ...ANSWERS_THERE, ...SHELL] : []),
     ...(surface.talking ? ASKS : []),
     ...(surface.pushing ? PUSHES : []),
     ...WINDOW.filter((route) => route.windows === 'look' || surface.acting),

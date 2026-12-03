@@ -573,6 +573,10 @@ describe('the sentences', () => {
     expect(ACTING_IS_NOT_YOU).toContain('An agent starts on the words you put in a queue')
     expect(ACTING_IS_NOT_YOU).toContain('or at once as a new agent')
     expect(ACTING_IS_NOT_YOU).toContain('the last three ask for your passkey again')
+    // A terminal is a shell like any other, so it is the one way past the list.
+    expect(ACTING_IS_NOT_YOU).toContain('open a terminal on this machine, type in it and close it')
+    expect(ACTING_IS_NOT_YOU).toContain('what is typed there runs as you')
+    expect(ACTING_IS_NOT_YOU).toContain('Apart from what is typed in a terminal, acting can never')
   })
 
   it('names what every verb there is actually does, so the sentence cannot fall behind', () => {

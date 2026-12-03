@@ -48,9 +48,11 @@ import {
   HOME,
   inFilter,
   onPlain,
+  onShells,
   onTree,
   pathOf,
   placeOf,
+  shellPlace,
   TREE_VIEWS,
   treePlace,
 } from './place.js'
@@ -95,6 +97,8 @@ const ctx = {
     paint()
   },
   now: () => Date.now(),
+  rows: () => rows,
+  go: (next, how) => go(next, how),
   filter: (part) => go({ ...place, ...part, task: null, machine: '' }, 'replace'),
   byProject: () => go({ ...place, byProject: !place.byProject }, 'replace'),
   screen: (view) => go({ ...place, view, task: null, machine: '' }, 'push'),
@@ -102,6 +106,7 @@ const ctx = {
     if (history.state?.opened === true) history.back()
     else if (place.task !== null) go({ ...place, task: null, machine: '' }, 'replace')
     else if (onTree(place)) go(outOf(place), 'replace')
+    else if (onShells(place)) go(outOfShells(place), 'replace')
     else if (onPlain(place)) go(place.at === '' ? HOME : { ...place, at: '' }, 'replace')
     else go({ ...place, view: 'projects', project: null }, 'replace')
   },
@@ -157,7 +162,8 @@ const narrow = () => globalThis.matchMedia('(max-width: 720px)').matches
 function go(next, how) {
   const path = pathOf(next)
   place = next
-  const opened = next.task !== null || next.view === 'project' || onTree(next) || onPlain(next)
+  const opened =
+    next.task !== null || next.view === 'project' || onTree(next) || onShells(next) || onPlain(next)
   if (how === 'push') history.pushState({ opened }, '', path)
   else if (how === 'replace') history.replaceState(history.state, '', path)
   if (next.task !== null) auto = null
@@ -168,6 +174,13 @@ function go(next, how) {
 function outOf(from) {
   if (from.at !== '') return { ...from, at: '' }
   if (from.of !== '') return { ...HOME, task: from.of, machine: from.on }
+  return { ...HOME, view: 'project', project: from.project }
+}
+
+/** One step out of the terminals: where they were opened from. */
+function outOfShells(from) {
+  if (from.project === null) return HOME
+  if (from.of !== '') return { ...HOME, task: from.of }
   return { ...HOME, view: 'project', project: from.project }
 }
 
@@ -237,8 +250,8 @@ function wireKeys() {
     else if (key === 'm' && !pane.node.hidden) pane.menu()
     else if (key === 'm' && onScreen()) screens.press()
     else if (event.key === 'Escape') {
-      if (place.task !== null || place.view === 'project' || onTree(place) || onPlain(place))
-        ctx.back()
+      const out = place.view === 'project' || onTree(place) || onShells(place) || onPlain(place)
+      if (place.task !== null || out) ctx.back()
       else if (filtered(place)) ctx.filter({ projects: [], machines: [] })
       return
     } else return
@@ -373,6 +386,22 @@ function findable() {
       group: 'Screen',
       does: () => ctx.screen('tade'),
     },
+    {
+      key: 'go:terminals',
+      name: 'Terminals',
+      said: 'Open a shell on this machine and type in it',
+      group: 'Screen',
+      does: () => go({ ...HOME, view: 'terminals' }, 'push'),
+    },
+    ...hostsOf(held.store, HOME)
+      .filter((host) => host.machine === '')
+      .map((host) => ({
+        key: `terminals:${host.key}`,
+        name: `Terminals of ${host.project}`,
+        said: 'Open a shell in it',
+        group: 'Project',
+        does: () => go(shellPlace(host.project), 'push'),
+      })),
     ...PLAIN_VIEWS.map((view) => ({
       key: `go:${view}`,
       name: PLAIN_WORDS[view].name,
@@ -383,7 +412,7 @@ function findable() {
     {
       key: 'go:full',
       name: 'Full view',
-      said: 'Every panel of the window, shells too',
+      said: 'Every panel of the window',
       group: 'Screen',
       does: () => location.assign(open === null ? '/draw/' : agentPath(open.id, open.machine)),
     },
@@ -459,7 +488,9 @@ const moving = () => (onScreen() ? screens : list)
 const NOTHING = { task: null, machine: '' }
 /** The screen that is open, where a filter over it means something. */
 const screenNow = () =>
-  onTree(place) || onPlain(place) ? { view: 'you' } : { view: place.view, project: place.project }
+  onTree(place) || onShells(place) || onPlain(place)
+    ? { view: 'you' }
+    : { view: place.view, project: place.project }
 
 let painting = false
 

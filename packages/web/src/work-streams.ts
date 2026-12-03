@@ -86,11 +86,21 @@ export class WorkStreams {
   private readonly peers: WorkPeer[] = []
   private readonly perDevice: number
   private readonly most: number
+  private readonly what: string
   private readonly tell: (told: Told) => void
 
-  constructor(opts: { perDevice?: number; total?: number; tell?: (told: Told) => void } = {}) {
+  constructor(
+    opts: {
+      perDevice?: number
+      total?: number
+      /** What one of these follows, for somebody reading. */
+      what?: 'agent' | 'terminal'
+      tell?: (told: Told) => void
+    } = {},
+  ) {
     this.perDevice = opts.perDevice ?? WORK_PER_DEVICE
     this.most = opts.total ?? WORK_TOTAL
+    this.what = opts.what ?? 'agent'
     this.tell = opts.tell ?? (() => {})
   }
 
@@ -110,7 +120,7 @@ export class WorkStreams {
   open(req: { device: string; until: number; sink: Sink; now: number }): WorkPeer | null {
     const mine = this.peers.filter((peer) => peer.device === req.device)
     if (mine.length >= this.perDevice) {
-      const said = `this device already follows ${this.perDevice} agents`
+      const said = `this device already follows ${this.perDevice} ${this.what}s`
       req.sink.write(STREAM_OPENING)
       req.sink.write(sseFrame({ event: 'too_many', data: { said } }))
       req.sink.end()
@@ -127,7 +137,7 @@ export class WorkStreams {
       if (now >= peer.until) {
         this.end(peer, sseFrame({ event: 'revoked', data: { why: REVOKED.expired } }))
       } else if (peer.stalledFor(now) > STALL_MS) {
-        const message = 'a page following an agent stopped reading, so its stream was closed'
+        const message = `a page following ${this.what === 'agent' ? 'an agent' : 'a terminal'} stopped reading, so its stream was closed`
         this.tell({ type: 'warning', detail: { message, device: peer.device } })
         this.end(peer, null)
       } else peer.keepAlive(now)

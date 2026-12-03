@@ -9,6 +9,7 @@ import {
 } from '@tade/orchestrator'
 import { makeCollector } from '@tade/status'
 import { watchProcess } from '@tade/telemetry'
+import { makeTranscriber } from '@tade/voice-stt'
 import { HomeBusyError, Workbench } from '@tade/workbench'
 import { lookAtCertificate } from '@tade/workbench/certificate'
 import type { Command } from 'commander'
@@ -192,6 +193,8 @@ export function registerServe(program: Command, io: Io, setExit: (code: number) 
             ...ownCheckoutOption(),
             keptBy: keptByService(process.env, process.platform),
             status: looking,
+            // Nobody speaks at this machine, and a paired device has a microphone of its own.
+            hears: makeTranscriber(cfg.config.surfaces.voice.stt),
             extensions,
             extensionWorkbench: forExtensions,
             report,

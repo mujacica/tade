@@ -265,6 +265,9 @@ export async function start(
       | 'finding'
       | 'asking'
       | 'saidPicture'
+      | 'shells'
+      | 'shellActs'
+      | 'voice'
     >
     /** The window's half of the doorbells, for a test of a webhook delivery. */
     hooks?: ServerOptions['hooks']

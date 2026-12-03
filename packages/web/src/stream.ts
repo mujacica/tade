@@ -107,6 +107,9 @@ export type StreamEvent = (typeof STREAM_EVENTS)[number]
 /** What a stream of one agent's work carries beside `notice`, `revoked` and `too_many` (`work-follow.ts`). */
 export const WORK_STREAM_EVENTS = ['start', 'work', 'unread'] as const
 
+/** What a stream of one terminal carries beside them (`shell-follow.ts`). */
+export const SHELL_STREAM_EVENTS = ['shell', 'over'] as const
+
 /** Where a client got to: the server lifetime it was talking to, and how far. */
 export interface Cursor {
   epoch: string
@@ -250,7 +253,7 @@ export class Ring {
 
 /** One frame, before it is text. */
 export interface Frame {
-  event: StreamEvent | (typeof WORK_STREAM_EVENTS)[number]
+  event: StreamEvent | (typeof WORK_STREAM_EVENTS)[number] | (typeof SHELL_STREAM_EVENTS)[number]
   data: unknown
   /** The cursor this frame is, for the events that advance one. */
   id?: string

@@ -37,10 +37,13 @@ export function laneDoor(
   client: Workbench,
 ): unknown {
   if (name === 'lanes') {
-    return (task?: string) =>
-      [...lanes]
+    // The agents a test says there are, beside the lanes the workbench really has.
+    return (task?: string) => [
+      ...client.lanes(task),
+      ...[...lanes]
         .filter(([one]) => task === undefined || one === task)
-        .map(([one, alive]) => ({ id: `${one}/agent`, task: one, kind: 'agent', alive }))
+        .map(([one, alive]) => ({ id: `${one}/agent`, task: one, kind: 'agent', alive, spec: {} })),
+    ]
   }
   if (name === 'stopAgent') {
     return async (task: string) => {

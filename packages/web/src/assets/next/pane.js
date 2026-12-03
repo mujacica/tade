@@ -19,7 +19,7 @@ import { answeredThere } from './answer-there.js'
 import { askFormOf, isOne, pressable } from './asking.js'
 import { GROUPS, MARK_WORDS } from './folds.js'
 import { button, foldable, markIn, markOf, sureButton, topHeading } from './make.js'
-import { HOME, machineNamed, pathOf, treePlace } from './place.js'
+import { HOME, machineNamed, pathOf, shellPlace, treePlace } from './place.js'
 import { agoSaid, STEER_MOST } from './words.js'
 
 export { STEER_MOST }
@@ -61,6 +61,7 @@ export function paneOf(ctx) {
     does: () => menu.open(row),
   })
   const changes = el('a', { class: 'btn to-changes', text: 'Changes' })
+  const terminal = el('a', { class: 'btn', text: 'Terminal' })
   into(tools, search, more)
   into(head, back, title, sub, tools, acts)
 
@@ -353,6 +354,7 @@ export function paneOf(ctx) {
     // With the presses, so on a phone the head has one row of them.
     acts.replaceChildren(
       changes,
+      terminal,
       ...list.map((one) =>
         one.sure
           ? sureButton(one.word, () => void does(one.verb, one.typed, headSaid), {
@@ -477,6 +479,9 @@ export function paneOf(ctx) {
         more.hidden = !menuOf(row)
         changes.hidden = !agent
         if (agent) changes.setAttribute('href', changesOf(row))
+        // A shell where it works, on this machine alone.
+        terminal.hidden = !agent || row.machine !== ''
+        if (agent) terminal.setAttribute('href', pathOf(shellPlace(row.project, row.id)))
       }
       // Before the work is drawn, so what is over and under it has its room already.
       dock.update()

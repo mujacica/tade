@@ -239,9 +239,10 @@ describe('the real folder', () => {
     // commits, checks and their logs, reviews with their conversations, files,
     // and the presses that run, overrule and merge, and under 158 with the plain
     // screens, about 11: settings, usage, accounts, devices, notes and the rest,
-    // drawn one way. All of it is fetched once.
+    // drawn one way, and under 168 with the terminals, about 12, and hold to talk,
+    // about 3. All of it is fetched once.
     // And its type, which a phone fetches once: two weights' worth of two families.
-    expect(wire).toBeLessThan(158 * 1024)
+    expect(wire).toBeLessThan(168 * 1024)
     expect(type).toBeLessThan(110 * 1024)
   })
 

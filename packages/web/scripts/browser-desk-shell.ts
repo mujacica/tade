@@ -1,0 +1,534 @@
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import type { WebActing } from '../src/acting.ts'
+import type { WebAsking } from '../src/asking.ts'
+import { Streams } from '../src/peers.ts'
+import type { Reach } from '../src/reach.ts'
+import { projector } from '../src/reading.ts'
+import { webServer } from '../src/server.ts'
+import type { ShellCall, ShellFrame, ShellRow, WebShellActing, WebShells } from '../src/shells.ts'
+import { OFF } from '../src/surface.ts'
+import { Tickets } from '../src/tickets.ts'
+import { VERBS } from '../src/verbs.ts'
+import type { WebVoice } from '../src/voice.ts'
+import { exitFor, said, sayReport, worstOf } from '../test/browser-plan.ts'
+import { deskInput } from '../test/desk-world.ts'
+import { NOW } from '../test/fixtures.ts'
+import {
+  contextOf,
+  type Engine,
+  engine,
+  findings,
+  measured,
+  note,
+  type Page,
+  paired,
+  SCRATCH,
+  SIZES,
+  type Size,
+  shots,
+  spoken,
+  uncut,
+} from './desk-harness.ts'
+
+// The Desk's terminals and its hold-to-talk in a real browser at every size:
+// looked at, opened, typed into with a keyboard and with the keys on the page,
+// scrolled back, closed, and something said into a microphone that is not one.
+// Run as `browser-desk.ts` is, by hand and never in CI. The terminal here is a
+// stand-in that prints what it is typed; `web-shells.test.ts` has a real one.
+
+const PROJECT = 'fieldnotes-ios'
+const TASK = 'fieldnotes-ios/camera-crash'
+const acted: ShellCall[] = []
+let heard = 0
+let words = { words: 'park the camera work until tomorrow', why: '' }
+let standing = { ready: true, why: '' }
+let unlocked = true
+
+/** One terminal that answers every line it is typed. */
+class Terminal {
+  lines: { text: string; rev: number }[] = []
+  rev = 1
+  cols = 80
+  rows = 24
+  over = false
+  private waits: (() => void)[] = []
+  readonly row: ShellRow
+
+  constructor(row: ShellRow) {
+    this.row = row
+    for (let n = 0; n < 260; n++) this.add(`\x1b[38;5;244m${n}\x1b[0m  src/capture/frame-${n}.ts`)
+    this.add('\x1b[1;32m✓\x1b[0m 148 tests passed \x1b[2m(3.1 s)\x1b[0m')
+    this.add('\x1b[31m✗\x1b[0m camera session closed twice  日本語 ok')
+    this.add(
+      'a long line that is wider than a phone is, all of it there to be read by scrolling sideways',
+    )
+    this.add('$ ')
+  }
+  add(text: string) {
+    this.lines.push({ text, rev: this.rev })
+  }
+  type(data: string) {
+    this.rev += 1
+    const last = this.lines.at(-1)
+    for (const char of data) {
+      const now = this.lines.at(-1) ?? last
+      if (now === undefined) return
+      if (char === '\r') {
+        this.add(`you said: ${now.text.slice(2)}`)
+        this.add('$ ')
+      } else if (char === '\x7f') now.text = now.text.slice(0, -1)
+      else now.text += char < ' ' ? `^${String.fromCharCode(char.charCodeAt(0) + 64)}` : char
+      now.rev = this.rev
+    }
+    this.tell()
+  }
+  size(cols: number, rows: number) {
+    this.rev += 1
+    this.cols = cols
+    this.rows = rows
+    this.tell()
+  }
+  tell() {
+    for (const one of this.waits.splice(0)) one()
+  }
+  async frame(since: number, signal: AbortSignal): Promise<ShellFrame | { why: 'gone' }> {
+    while (!signal.aborted && !this.over && since >= this.rev) {
+      await new Promise<void>((done) => {
+        this.waits.push(done)
+        signal.addEventListener('abort', () => done(), { once: true })
+      })
+    }
+    if (this.over || signal.aborted) return { why: 'gone' }
+    const all = this.lines.length
+    const top = Math.max(0, all - this.rows - 40)
+    return {
+      why: null,
+      record: 'R',
+      rev: this.rev,
+      all,
+      top,
+      reset: since === 0,
+      cols: this.cols,
+      rows: this.rows,
+      cursor: { line: all - 1, column: this.lines.at(-1)?.text.length ?? 0 },
+      own: false,
+      lines: this.lines
+        .slice(top)
+        .flatMap((line, n): [number, string][] =>
+          since === 0 || line.rev > since ? [[top + n, line.text]] : [],
+        ),
+    }
+  }
+}
+
+const terminals = new Map<string, Terminal>()
+function opened(project: string, task: string, name: string): Terminal {
+  const n = terminals.size + 1
+  const id = task === '' ? `${project}/terminals/${n}` : `${task}/shell-${n}`
+  const made = new Terminal({ id, since: n, project, task, name })
+  terminals.set(id, made)
+  return made
+}
+function fresh() {
+  terminals.clear()
+  acted.length = 0
+  unlocked = true
+  opened(PROJECT, '', 'terminal 1')
+  opened(PROJECT, '', 'watch the simulator')
+  opened(PROJECT, TASK, 'camera-crash shell')
+}
+
+const shells: WebShells = {
+  list: () => [...terminals.values()].flatMap((one) => (one.over ? [] : [one.row])),
+  follow: async (id, _since, cursor, signal) =>
+    (await terminals.get(id)?.frame(cursor?.rev ?? 0, signal)) ?? { why: 'gone' },
+  older: async (id, _since, before) => {
+    const lines = terminals.get(id)?.lines ?? []
+    const from = Math.max(0, before - 200)
+    return { why: null, from, lines: lines.slice(from, before + 4).map((one) => one.text) }
+  },
+}
+const shellActs: WebShellActing = {
+  unlocked: () => unlocked,
+  act: async (call) => {
+    acted.push(call)
+    if (call.do === 'open') {
+      const made = opened(call.project, call.task, `terminal ${terminals.size + 1}`)
+      return { did: true, rev: `${made.row.id}@${made.row.since}`, said: 'opened' }
+    }
+    const one = terminals.get(call.id)
+    if (call.do === 'type') one?.type(call.data)
+    if (call.do === 'resize') one?.size(call.cols, call.rows)
+    if (call.do === 'close' && one !== undefined) {
+      one.over = true
+      one.tell()
+    }
+    return { did: true, rev: call.id, said: call.do }
+  },
+}
+const voice: WebVoice = {
+  standing: async () => standing,
+  hear: async () => {
+    heard += 1
+    return words
+  },
+}
+const sent: string[] = []
+const asking: WebAsking = {
+  unlocked: () => true,
+  ask: async (one) => {
+    sent.push(JSON.stringify(one))
+    return { did: true, rev: 'b1', said: 'Tade is answering' }
+  },
+  stop: async () => ({ did: true, rev: 'b0', said: 'stopped it' }),
+  keep: async () => '',
+}
+const acting = Object.fromEntries([
+  ['unlocked', () => true],
+  ...VERBS.map(({ name }) => [name, async () => ({ did: true, rev: '', said: name })]),
+]) as unknown as WebActing
+
+const held = new Map<string, ReturnType<typeof projector>>()
+
+async function serve(home: string) {
+  const tickets = new Tickets()
+  const server = webServer({
+    home,
+    surface: { ...OFF, enabled: true, port: 0, acting: true, talking: true, installing: false },
+    acting,
+    asking,
+    shells,
+    shellActs,
+    voice,
+    streams: new Streams(),
+    readingFor: (reach: Reach) => {
+      const made = held.get(reach.device) ?? projector(deskInput({ reach }), NOW)
+      held.set(reach.device, made)
+      return made
+    },
+    tickets,
+    tell: () => {},
+    confirm: async () => ({ let: true }),
+  })
+  const bound = await server.listen()
+  const at = bound.find((one) => one.startsWith('127.0.0.1')) ?? ''
+  return { server, origin: `http://${at}`, tickets }
+}
+
+const LOOK = process.argv.find((one) => one.startsWith('--look='))?.slice('--look='.length) ?? ''
+const LOOKS: {
+  name: string
+  path: string
+  before?(): void
+  does?(page: Page): Promise<void>
+}[] = [
+  { name: 'shell-list', path: '?v=terminals' },
+  { name: 'shell-open', path: `?v=terminals&j=${PROJECT}` },
+  { name: 'shell-agent', path: `?v=terminals&j=${PROJECT}&w=${TASK}` },
+  {
+    name: 'shell-typing',
+    path: `?v=terminals&j=${PROJECT}`,
+    does: async (page) => {
+      await page.evaluate(`document.querySelector('.term-type').focus()`)
+      await press(page, 'more')
+    },
+  },
+  {
+    name: 'shell-back',
+    path: `?v=terminals&j=${PROJECT}`,
+    does: async (page) => {
+      await page.evaluate(`document.querySelector('.term-box').scrollTop = 350`)
+      await page.waitForTimeout(400)
+    },
+  },
+  {
+    name: 'shell-ended',
+    path: `?v=terminals&j=${PROJECT}`,
+    does: async (page) => {
+      const one = [...terminals.values()].at(0)
+      if (one !== undefined) one.over = true
+      one?.tell()
+      await page.waitForTimeout(400)
+    },
+  },
+  { name: 'shell-none', path: '?v=terminals&j=parcel-api' },
+  {
+    name: 'shell-no-acts',
+    path: `?v=terminals&j=${PROJECT}`,
+    before: () => {
+      unlocked = false
+    },
+  },
+  { name: 'shell-project', path: `?v=project&j=${PROJECT}` },
+  { name: 'shell-from-agent', path: `?t=${TASK}` },
+  { name: 'voice-box', path: '?v=tade' },
+]
+
+async function press(page: Page, starts: string): Promise<void> {
+  await page.evaluate(
+    `[...document.querySelectorAll('button')].find((one) => one.checkVisibility() && one.textContent.trim().startsWith(${JSON.stringify(starts)}))?.click()`,
+  )
+  await page.waitForTimeout(300)
+}
+
+async function go(page: Page, origin: string, path: string): Promise<void> {
+  await page.goto(`${origin}/next${path}`)
+  await page.waitForSelector('.mh', { state: 'attached', timeout: 8_000 })
+  await page.waitForTimeout(700)
+}
+
+async function looked(made: Engine, origin: string, state: object, size: Size, dark: boolean) {
+  const context = await contextOf(made, size, dark, state)
+  const page = await context.newPage()
+  const noise: string[] = []
+  page.on('pageerror', (one) => noise.push(one.message ?? ''))
+  page.on('console', (one) => {
+    if (one.type?.() === 'error') noise.push(one.text?.() ?? '')
+  })
+  for (const look of LOOKS.filter((one) => one.name.includes(LOOK))) {
+    const where = `${look.name} @ ${size.name} ${dark ? 'dark' : 'light'}`
+    try {
+      fresh()
+      look.before?.()
+      await go(page, origin, look.path)
+      await look.does?.(page)
+      if (shots !== null) {
+        await mkdir(shots, { recursive: true })
+        await page.screenshot({
+          path: join(shots, `${look.name}-${size.name}-${dark ? 'dark' : 'light'}.png`),
+        })
+      }
+      await uncut(page, where)
+      await spoken(page, where)
+      await measured(page, size, where)
+    } catch (problem) {
+      note('drawn', where, false, said(problem))
+    }
+  }
+  note(
+    'quiet',
+    `${size.name} ${dark ? 'dark' : 'light'}`,
+    noise.length === 0,
+    noise.slice(0, 3).join('; ') || 'nothing thrown or logged',
+  )
+  await context.close()
+}
+
+const typed = () => acted.flatMap((one) => (one.do === 'type' ? [one.data] : [])).join('')
+const shown = (page: Page) =>
+  page.evaluate(`document.querySelector('.term-rows')?.textContent ?? ''`) as Promise<string>
+
+/** Opened, typed into, scrolled back, left and closed; then something said. */
+async function used(made: Engine, origin: string, state: object): Promise<void> {
+  fresh()
+  const context = await contextOf(made, SIZES[6], false, state)
+  const page = await context.newPage()
+  await go(page, origin, `?t=${TASK}`)
+  await page.evaluate(
+    `[...document.querySelectorAll('.pane .acts a')].find((one) => one.textContent === 'Terminal').click()`,
+  )
+  await page.waitForTimeout(900)
+  note('from the agent', 'used', page.url().includes('v=terminals'), page.url())
+  const sized = acted.find((one) => one.do === 'resize')
+  note(
+    'fits the box',
+    'used',
+    sized !== undefined && 'cols' in sized && sized.cols > 80,
+    JSON.stringify(sized),
+  )
+  await page.click('.term-box')
+  await page.keyboard.type('pnpm test')
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(400)
+  note('typed', 'used', typed() === 'pnpm test\r', JSON.stringify(typed()))
+  note(
+    'answered',
+    'used',
+    (await shown(page)).includes('you said: pnpm test'),
+    'its answer is drawn',
+  )
+  acted.length = 0
+  for (const key of ['Escape', 'Tab', 'ArrowUp', 'Control+c', 'Control+k', 'Backspace']) {
+    await page.keyboard.press(key)
+  }
+  await page.waitForTimeout(400)
+  note(
+    'every key is its own',
+    'used',
+    typed() === '\x1b\t\x1b[A\x03\x0b\x7f',
+    JSON.stringify(typed()),
+  )
+  await page.evaluate(
+    `{ const given = new DataTransfer(); given.setData('text/plain', 'one\\ntwo'); document.querySelector('.term-type').dispatchEvent(new ClipboardEvent('paste', { clipboardData: given, cancelable: true })) }`,
+  )
+  await page.waitForTimeout(300)
+  const pasted = acted.findLast((one) => one.do === 'type')
+  note(
+    'pasted',
+    'used',
+    pasted?.do === 'type' && pasted.pasted && pasted.data === 'one\rtwo',
+    JSON.stringify(pasted),
+  )
+  acted.length = 0
+  await page.keyboard.press('Control+]')
+  await page.keyboard.type('x')
+  await page.waitForTimeout(300)
+  note('left', 'used', typed() === '', 'ctrl and ] leaves the keyboard to the page')
+  for (let n = 0; n < 4; n++) {
+    await page.evaluate(`document.querySelector('.term-box').scrollTop = 0`)
+    await page.waitForTimeout(300)
+  }
+  const back = await page.evaluate(
+    `[document.querySelectorAll('.term-row').length, document.querySelector('.term-row').textContent]`,
+  )
+  note(
+    'scrolled back',
+    'used',
+    String(back).startsWith('26') && String(back).includes('frame-0'),
+    String(back),
+  )
+  await page.evaluate(`document.querySelector('.term-newest').click()`)
+  await page.waitForTimeout(200)
+  const end = await page.evaluate(
+    `(() => { const one = document.querySelector('.term-box'); return one.scrollHeight - one.scrollTop - one.clientHeight })()`,
+  )
+  note('newest', 'used', Number(end) < 4, String(end))
+  await press(page, 'Open another')
+  await page.waitForTimeout(400)
+  note(
+    'opened',
+    'used',
+    acted.some((one) => one.do === 'open' && one.task === TASK),
+    page.url(),
+  )
+  await press(page, 'Close')
+  note('asks twice', 'used', !acted.some((one) => one.do === 'close'), 'one press closes nothing')
+  await press(page, 'Close? What runs')
+  await page.waitForTimeout(500)
+  note(
+    'closed',
+    'used',
+    acted.some((one) => one.do === 'close'),
+    page.url(),
+  )
+  // It ends by itself while somebody looks at it: it stays, and no other is typed into.
+  fresh()
+  acted.length = 0
+  await go(page, origin, `?v=terminals&j=${PROJECT}`)
+  const [first] = [...terminals.values()]
+  if (first !== undefined) first.over = true
+  first?.tell()
+  await page.waitForTimeout(6_000)
+  await page.keyboard.type('ls')
+  await page.waitForTimeout(500)
+  note(
+    'ended stays',
+    'used',
+    !acted.some((one) => one.do === 'type') &&
+      (await page.evaluate(`document.querySelector('.term-lost').textContent`)) !== '' &&
+      (await page.evaluate(`document.querySelector('.term-type').hidden`)) === true,
+    'nothing is typed into the next one',
+  )
+  await context.close()
+  await touched(made, origin, state)
+  await spokenTo(made, origin, state)
+}
+
+/** A phone: its keyboard's own letters, a ctrl that is held, and a press that keeps the keyboard up. */
+async function touched(made: Engine, origin: string, state: object): Promise<void> {
+  fresh()
+  const context = await contextOf(made, SIZES[0], true, state)
+  const page = await context.newPage()
+  await go(page, origin, `?v=terminals&j=${PROJECT}`)
+  await page.evaluate(`document.querySelector('.term-type').focus()`)
+  const letter = (text: string) =>
+    page.evaluate(
+      `document.querySelector('.term-type').dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertText', data: ${JSON.stringify(text)}, cancelable: true, bubbles: true }))`,
+    )
+  await letter('l')
+  await letter('s')
+  await press(page, 'ctrl')
+  await letter('c')
+  await letter('c')
+  await press(page, 'esc')
+  await press(page, '↑')
+  await page.waitForTimeout(400)
+  note(
+    'phone keys',
+    'touched',
+    typed() === 'ls\x03c\x1b[A'.replace('c\x1b', 'c\x1b\x1b'),
+    JSON.stringify(typed()),
+  )
+  const up = await page.evaluate(`document.activeElement.className`)
+  note('keyboard stays', 'touched', up === 'term-type', String(up))
+  await context.close()
+}
+
+/** Held, let go, and the words in the box with nothing sent. */
+async function spokenTo(made: Engine, origin: string, state: object): Promise<void> {
+  const context = await contextOf(made, SIZES[6], false, state)
+  const page = await context.newPage()
+  await go(page, origin, '?v=tade')
+  const hold = async (ms: number) => {
+    await page.evaluate(
+      `document.querySelector('.talk-mic').dispatchEvent(new PointerEvent('pointerdown', { button: 0, pointerId: 1, bubbles: true }))`,
+    )
+    await page.waitForTimeout(ms)
+    await page.evaluate(
+      `document.querySelector('.talk-mic').dispatchEvent(new PointerEvent('pointerup', { button: 0, pointerId: 1, bubbles: true }))`,
+    )
+    await page.waitForTimeout(1_200)
+  }
+  const box = () =>
+    page.evaluate(
+      `[document.querySelector('.talk-field textarea').value, document.querySelector('.talk-dock .came').textContent]`,
+    ) as Promise<[string, string]>
+  await hold(1_500)
+  note('heard', 'voice', heard === 1 && (await box())[0] === words.words, String(await box()))
+  note('not sent', 'voice', sent.length === 0, 'it is read before it is sent')
+  if (shots !== null) await page.screenshot({ path: join(shots, 'voice-words-desk-light.png') })
+  await hold(120)
+  note('a tap says how', 'voice', (await box())[1].startsWith('Hold it'), String(await box()))
+  words = { words: '', why: 'Nothing was heard.' }
+  await hold(900)
+  note('nothing heard', 'voice', (await box())[1] === 'Nothing was heard.', String(await box()))
+  standing = { ready: false, why: 'Voice is not set up on this machine.' }
+  await page.goto(`${origin}/next?v=tade`)
+  await page.waitForTimeout(900)
+  await hold(700)
+  note(
+    'not set up',
+    'voice',
+    (await box())[1].startsWith('Voice is not set up'),
+    String(await box()),
+  )
+  if (shots !== null) await page.screenshot({ path: join(shots, 'voice-none-desk-light.png') })
+  await context.close()
+}
+
+async function run(): Promise<void> {
+  const made = await engine([
+    '--use-fake-device-for-media-stream',
+    '--use-fake-ui-for-media-stream',
+  ])
+  if (made === null) return
+  await mkdir(SCRATCH, { recursive: true })
+  const home = await mkdtemp(join(SCRATCH, 'tade-away-shell-'))
+  const { server, origin, tickets } = await serve(home)
+  try {
+    const state = await paired(made, origin, tickets)
+    const only = process.argv.includes('--quick') ? [SIZES[0], SIZES[6]] : SIZES
+    for (const size of process.argv.includes('--use') ? [] : only)
+      for (const dark of [true, false]) await looked(made, origin, state, size, dark)
+    await used(made, origin, state)
+  } finally {
+    await made.close()
+    await server.close()
+    await rm(home, { recursive: true, force: true })
+  }
+}
+
+await run().catch((problem) => note('shell', '—', false, said(problem)))
+console.log(sayReport(findings))
+process.exitCode = exitFor(worstOf(findings))

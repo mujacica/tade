@@ -150,6 +150,8 @@ export interface StreamOptions {
 export class Streams {
   /** The pages following an agent's own work: theirs to end when these are (`work-streams.ts`). */
   readonly work: WorkStreams
+  /** The pages with a terminal open, ended the same way (`shell-follow.ts`). */
+  readonly shells: WorkStreams
   private readonly peers: Held[] = []
   private readonly rings = new Map<string, Ring>()
   private readonly perDevice: number
@@ -176,6 +178,12 @@ export class Streams {
       }
     }
     this.work = new WorkStreams({ tell: this.tell })
+    this.shells = new WorkStreams({ tell: this.tell, what: 'terminal' })
+  }
+
+  /** The streams that are not the projection's, which live and end as these do. */
+  private get beside(): readonly WorkStreams[] {
+    return [this.work, this.shells]
   }
 
   /** The server lifetime every frame belongs to. Minted once, per start. */
@@ -198,7 +206,12 @@ export class Streams {
    * decided against. Which projections to build is `projected`.
    */
   listening(): string[] {
-    return [...new Set([...this.peers.map((peer) => peer.device), ...this.work.listening()])]
+    return [
+      ...new Set([
+        ...this.peers.map((peer) => peer.device),
+        ...this.beside.flatMap((one) => one.listening()),
+      ]),
+    ]
   }
 
   /**
@@ -349,7 +362,7 @@ export class Streams {
    * is what "no unbounded timers" means mechanically rather than as a claim.
    */
   beat(now: number): void {
-    this.work.beat(now)
+    for (const one of this.beside) one.beat(now)
     for (const peer of [...this.peers]) {
       if (now >= peer.until) {
         this.end(peer, sseFrame({ event: 'revoked', data: { why: REVOKED.expired } }))
@@ -370,7 +383,7 @@ export class Streams {
 
   /** This device's session was pushed forward, so its streams live longer. */
   renewed(device: string, until: number): void {
-    this.work.renewed(device, until)
+    for (const one of this.beside) one.renewed(device, until)
     for (const peer of this.peers) {
       if (peer.device === device) peer.renew(until)
     }
@@ -386,7 +399,7 @@ export class Streams {
    */
   revoke(device: string, why: keyof typeof REVOKED = 'signed out'): void {
     const frame = sseFrame({ event: 'revoked', data: { why: REVOKED[why] } })
-    this.work.revoke(device, why)
+    for (const one of this.beside) one.revoke(device, why)
     for (const peer of [...this.peers]) {
       if (peer.device === device) this.end(peer, frame)
     }
@@ -475,7 +488,7 @@ export class Streams {
    */
   closeAll(notice: keyof typeof NOTICES): void {
     this.stopping = true
-    this.work.closeAll(notice)
+    for (const one of this.beside) one.closeAll(notice)
     const frame = sseFrame({ event: 'notice', data: { kind: notice, said: NOTICES[notice] } })
     for (const peer of [...this.peers]) this.end(peer, frame)
     this.rings.clear()

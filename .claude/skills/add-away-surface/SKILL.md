@@ -58,6 +58,8 @@ which are about another *machine*, never a device.
 | **the rest of an agent's own menu** — start, remove, rename, model, account, the ones another machine's window presses there (`remote-agent.ts`) — and **the menu itself** | `START`…`ACCOUNT` in `src/verbs.ts`, the window's verbs in `packages/app/src/wire/web-agent.ts` over its doors in `wire/agent-doors.ts` (the same calls the row's presses make, every name asked again of what the machine offers); the menu is the window's own `menuItems` mapped by `packages/app/src/away-menu.ts` (an item it cannot carry out is `here`, off with why — handing to another machine among them), read at `GET /api/agent/:project/:task/menu` (`src/agent-menu.ts`, cut by `menuFor`, which leaves out a verb not in the table); `MENU_SHOWN` in `acts.js` is the page's copy |
 | one agent looked into: the answer, its activity's words | `src/agent.ts` (`agentOf`, `activitySaid`), `AgentOutSchema` in `src/protocol.ts`, `GET /api/agent/:project/:task` in `src/routes.ts` |
 | what of an agent's screen may leave the machine | `src/screen.ts` — pure: the bounds, the wrap, the keys, the shapes, the paths |
+| **a real shell typed into from the Desk** (`?v=terminals`) | `src/shells.ts` (what is asked and sent, `carryShell`: the full view's own protections for typing, never fewer), `src/shell-follow.ts` (its stream, `GET /api/shell/stream`: a frame is what changed, its id is `record:rev`, so a page carries on from it), the `SHELL` table in `src/routes.ts` (built with acting alone); the window's `packages/app/src/wire/shell-lane.ts` (**which lanes are shells: an agent's never is**) and `web-shells.ts` (keys taken out, ones wrapped over two rows too). A shell is its lane **and when it opened**, so an act meant for a closed one is `gone`. This machine alone: a link to another machine gets none. The page's `assets/next/shells.js` (pure), `shell-grid.js`, `shell-screen.js`; `scripts/browser-desk-shell.ts` |
+| **hold to talk** | `src/voice.ts` (one clip, its size and length bounded, the words back and nothing sent), `POST /api/ask/voice` in `ASKS` and `GET /api/voice`; the window's `packages/app/src/wire/web-voice.ts` over the machine's own `Transcriber` (`AppOptions.hears`); the page's `assets/next/mic.js`, `wav.js`. **Only a route with `hears` is sent `microphone=(self)`, and only `/next` has it** |
 | **a command an agent on another machine waits on, answered from the Desk** | the door `src/answer-there.ts` (`POST /api/there/answer`, built with acting): only a machine this one links to as its owner, never one that links here (its outbox may not allow a command); one press, one key, done / not done / not known, and an approval answered once; `answers` on a machine's row says the page may offer it; the page's `src/assets/next/answer-there.js`; the other machine's `web_did` keeps who pressed as `via` (`pressed` on `ANSWER`, taken from an owner's link alone) |
 | **allowing only a command shown whole** | the page's one rule, `shownWhole` (`src/assets/acts.js`), read by today's cards and the Desk; the machine asks it again of the device's own snapshot (`src/whole.ts`, `not_whole`); the full view's cards in `packages/app/src/view/approval.ts` (`cardOf` with `wholeOnly`; a toast's `offersAllow`) and its intents in `wire/far-faces.ts`. Denying is never refused for it |
 | what of an approval's **command** may leave the machine | `src/command.ts` — pure: `shortenPaths` is the one rule for paths (where the task works `.`, Tade's home `~/.tade`, the home `~`, any other absolute path its last name behind `…/`), `commandOut` takes credentials out first (`withoutCredentials`, the screen's own rule) and reads the rest `'whole'`, `commandShown` cuts it to `budget.material` with a count; the window builds it in `wire/web-beat.ts` (`commandsFrom`, the only reader of `PendingApproval.summary` here) and the page draws it with `command`/`commandIn` (`ui.js`) above a card's presses (`quick.js`) and in an agent's lead |
@@ -795,8 +797,10 @@ reading less: **the boundary is the scrubbing**, which holds for every device wh
   key onto two rows and neither row holds it. The last `SCREEN.lines` rows, each cut at
   `SCREEN.width`, and the counts of what was left out. The other half has to be said too: anything
   else an agent printed is not taken out.
-- **Nothing types into a lane from away.** What a person says to an agent goes through `steer` or
-  through Tade (the strip's box is `talk.js`'s `composerOf`, the same ask flow).
+- **Nothing but a person types into a lane from away, and only into a shell.** What a person says to
+  an agent goes through `steer` or through Tade (the strip's box is `talk.js`'s `composerOf`, the
+  same ask flow). A shell is typed into on the Desk (`carryShell`) or in the full view, with the same
+  checks.
 - **The page stops asking when it is left** (`screen.leave()` from the router), and the harness
   counts the asks after leaving off the browser's own resource timeline.
 
@@ -879,7 +883,7 @@ source on, nothing tells a new agent anything (`steer` is a message into a conve
 **already** running, refused where no agent is; `start` is the window's Start agent, bringing back
 a lane the registry kept or starting one, and it says **nothing** — there is no field for an
 opening instruction, so what an agent started from away works on is what its task said at the
-machine), nothing runs a command, nothing pushes, merges, answers a
+machine), nothing runs a command but what a person types in a terminal, nothing pushes, merges, answers a
 review or overrules a check, nothing reaches a credential and nothing reaches the `ToolHost` — which is a Unix
 socket in `@tade/orchestrator` for the window's own children, and is **not this**
 (`test/separation.test.ts`). Each of those is a `never remote` line with an argument behind it; if a

@@ -1,4 +1,4 @@
-import type { LaneScreen } from '@tade/drivers-core'
+import type { LaneScreen, Piece } from '@tade/drivers-core'
 
 // What crosses between the pty driver and the thread its emulators run on
 // (`emulator.ts`), said once and loaded by both: types, and the one number
@@ -29,6 +29,7 @@ export type Order =
   | { do: 'resize'; key: number; seq: number; cols: number; rows: number }
   | { do: 'watch'; key: number; lines: number; styled: boolean }
   | { do: 'look'; key: number; ask: number }
+  | { do: 'piece'; key: number; ask: number; lines: number; before: number | null; styled: boolean }
   | { do: 'release'; key: number }
   | { do: 'held'; ask: number }
 
@@ -36,6 +37,7 @@ export type Order =
 export type Report =
   | ({ is: 'frame'; key: number } & Frame)
   | { is: 'view'; key: number; ask: number; seq: number; view: LaneScreen | null }
+  | { is: 'piece'; key: number; ask: number; piece: Piece | null }
   | { is: 'held'; ask: number; bytes: number }
 
 /** One screen, as a capture hands it over, and the numbers beside it. */

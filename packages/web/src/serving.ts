@@ -37,6 +37,7 @@ import type { WebActs } from './shared-acts.ts'
 import type { WebConversation } from './shared-conversation.ts'
 import type { WebFeeds } from './shared-feeds.ts'
 import type { WebNotes } from './shared-notes.ts'
+import type { WebShellActing, WebShells } from './shells.ts'
 import type { WebSide } from './side.ts'
 import type { WebSigningIn } from './signing-in.ts'
 import type { WebSince } from './since.ts'
@@ -45,6 +46,7 @@ import type { WebTaking } from './taken.ts'
 import type { Tickets } from './tickets.ts'
 import type { WebToolRead } from './tool-read.ts'
 import type { WebTrees } from './trees.ts'
+import type { WebVoice } from './voice.ts'
 import type { WebWatchSeen } from './watch-seen.ts'
 import type { WindowDoor } from './windowed.ts'
 import type { WebWorkFinding } from './work-find.ts'
@@ -373,6 +375,12 @@ export interface ServerOptions {
   documents?: WebDocuments
   /** The plain screens: settings, usage, notes and the like (`plain.ts`). Absent, none is read. */
   plain?: WebPlain
+  /** This machine's terminals, read (`shells.ts`). Absent, there are none to show. */
+  shells?: WebShells
+  /** The one act on them. Absent, or with acting off, there is no such route. */
+  shellActs?: WebShellActing
+  /** This machine's own transcriber (`voice.ts`). Absent, nothing is heard here. */
+  voice?: WebVoice
   /** What a project's work has come to (`trees.ts`). Absent, every answer says it is not read. */
   trees?: WebTrees
   /** The same of an agent on another machine (`work-there.ts`). Absent, no other machine is asked. */

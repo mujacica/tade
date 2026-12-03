@@ -46,6 +46,7 @@ import {
   type WebFinding,
   type WebReading,
   type WebServer,
+  type WebVoice,
   type WebWorkFinding,
   type WindowDoor,
   webServer,
@@ -69,6 +70,7 @@ import { drawing } from './drawing.ts'
 import { evaluationsAnswer } from './evaluations.ts'
 import { seenName } from './machines-seen.ts'
 import type { RecordDoor } from './record-door.ts'
+import { vocabulary } from './voice.ts'
 import { armingFor, seenFrom } from './web-asking.ts'
 import { awayThereFrom } from './web-away-there.ts'
 import { type AwayHeld, nothingYet, partsFrom, talkFor, upSinceOf } from './web-beat.ts'
@@ -95,10 +97,12 @@ import { PublicHealth } from './web-public.ts'
 import { pushFor, type WebPush } from './web-push.ts'
 import { orchestratorRestartFrom, restartingFrom } from './web-restart.ts'
 import { letGoOfRevoked, revokeEvery, revokeOne, type Sessions } from './web-sessions.ts'
+import { Shells } from './web-shells.ts'
 import { sideFrom } from './web-side.ts'
 import { OrchestratorSignIn } from './web-sign-in.ts'
 import { heard, toldTo } from './web-told.ts'
 import { type TreesWired, treesWired } from './web-trees-half.ts'
+import { webVoice } from './web-voice.ts'
 import { workFor } from './web-work.ts'
 
 /**
@@ -185,6 +189,8 @@ export class Away implements Subject {
   private held: AwayHeld | null = null
   /** Agents' screens, read only while a device granted them is looking. */
   private readonly lanes: Lanes
+  /** The terminals open on a page, while the listener is up. */
+  private shells: Shells | null = null
   /** The conversation's large calls, being cleaned off this thread (`web-calls.ts`). */
   private readonly calls = new Calls((err) => this.wire.note(err))
   /** The orchestrator's own sign-in, driven from the person's own phone. */
@@ -371,6 +377,8 @@ export class Away implements Subject {
       ...this.findingHalf(),
       ...this.workHalf(),
       ...this.documentsHalf(),
+      ...this.shellsHalf(),
+      voice: this.voiceHalf(),
       trees: trees.trees,
       plain: plain.plain,
       saidPicture: (id) =>
@@ -536,6 +544,8 @@ export class Away implements Subject {
     this.parts.clear()
     if (server === null) return
     await server.close()
+    this.shells?.stop()
+    this.shells = null
     await this.log({ type: 'web_enabled', detail: { enabled: false } })
   }
 
@@ -1131,6 +1141,45 @@ export class Away implements Subject {
       config: () => this.config(),
       known: () => this.lanes.keys(() => knownHere(this.wire, this.config())),
       places: (task) => this.placesOf(task),
+    })
+  }
+
+  /** This machine's terminals, and the one act on them (`web-shells.ts`). */
+  private shellsHalf(): { shells: Shells; shellActs: Shells } {
+    const { client } = this.wire.opts
+    const shells = new Shells({
+      client,
+      projects: () => new Set(Object.keys(this.config().projects)),
+      worktreeOf: (task) => this.wire.live?.worktreeOf(task) ?? null,
+      nameOf: (task) =>
+        this.wire.state.panes.find((pane) => pane.task === task)?.name ??
+        task.split('/').at(-1) ??
+        task,
+      acting: () => surfaceOf(this.config().surfaces.web).acting,
+      known: () => this.known(),
+      moved: () => {
+        void this.wire.live
+          ?.refresh()
+          .catch((err: unknown) => this.wire.note(err instanceof Error ? err : new Error(why(err))))
+      },
+      trouble: (err) => this.wire.note(err),
+      now: () => this.wire.now(),
+    })
+    this.shells = shells
+    return { shells, shellActs: shells }
+  }
+
+  /** Something said on a page, heard here (`web-voice.ts`). */
+  private voiceHalf(): WebVoice {
+    const { hears, transcriber } = this.wire.opts
+    return webVoice({
+      transcriber: hears ?? transcriber,
+      vocabulary: () => {
+        const words = vocabulary(this.wire.live?.tasks ?? [])
+        return [...words.tasks, ...words.projects]
+      },
+      scrub: (text) => this.scrub(text),
+      trouble: (err) => this.wire.note(err),
     })
   }
 

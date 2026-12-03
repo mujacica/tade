@@ -47,6 +47,7 @@ import {
 import { onlyItsAppShows } from './file-read.ts'
 import { Here } from './here.ts'
 import { launch } from './launch.ts'
+import { shellBeside } from './shell-lane.ts'
 import { Viewed } from './viewed.ts'
 
 // The file you have open, the diff beside it, and the branch underneath.
@@ -589,21 +590,13 @@ export class Files implements Subject {
       this.wire.draw()
       return
     }
-    const taken = new Set(pane.lanes.map((lane) => lane.id))
-    let id = `${pane.task}/shell`
-    for (let n = 2; taken.has(id); n++) id = `${pane.task}/shell-${n}`
-    const size = this.deps.paneSize()
     try {
-      await this.wire.opts.client.spawn({
-        id: id as LaneId,
-        task: pane.task as never,
-        kind: 'shell',
+      const id = await shellBeside(this.wire.opts.client, {
+        task: pane.task,
+        taken: pane.lanes.map((lane) => lane.id),
         cwd: worktree,
-        command: process.env.SHELL ?? '/bin/sh',
-        args: ['-l'],
-        cols: size.cols,
-        rows: size.rows,
         title: `${pane.name} shell`,
+        ...this.deps.paneSize(),
       })
       await this.wire.live?.refresh()
       this.wire.put(viewLane(this.wire.state, pane.task, id))

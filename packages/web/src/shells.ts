@@ -1,0 +1,266 @@
+import { z } from 'zod'
+import type { Did } from './acted.ts'
+import { type From, Moved, NotOffered, NotThere, type Outcome, TooMuch } from './acting.ts'
+import type { Standing } from './acts.ts'
+import { type Refusal, refuse } from './errors.ts'
+import type { Claimed, Receipts } from './receipts.ts'
+import { KEY } from './verbs.ts'
+import { admitWindow, TYPE_BOUND } from './windowed.ts'
+
+// The terminals of this machine, on the Desk: a real shell in a project's
+// folder or beside an agent, opened, typed into, resized, scrolled back, closed.
+//
+// **Only real shells.** An agent's own lane, a chat and a terminal to another
+// machine are none of these (`web-shells.ts` says which lanes are): an agent is
+// read as words, and what another machine allows is asked of that machine.
+//
+// **What a page is sent is the drawn screen, never the bytes**: the rows as the
+// driver draws them, with every key and credential taken out before they leave
+// (`withoutCredentials`), which is what the full view is sent of a lane.
+//
+// **What a page may do is one act, asked exactly what the full view's is**
+// (`windowed.ts`): built only where acting is on, `steer`, the setting read at
+// the act, a trusted origin, the passkey at the public door, the key claimed
+// before anything runs and a line written whatever came of it, which never has
+// what was typed. It is narrower in two ways: a machine's own link is refused,
+// and an act names the shell it was drawn from by when it started, so a name
+// used again is never typed into by a page that still shows the one before.
+
+/** The most one terminal may be. */
+const COLS = z.int().min(20).max(500)
+const ROWS = z.int().min(4).max(200)
+
+/** How many lines further back one page may ask for. */
+export const SHELL_PAGE = 200
+
+/** A lane's name as a page sends it back: looked up among the shells, and never part of a path. */
+const Id = z.string().min(1).max(300)
+const Since = z.number().nonnegative()
+
+const ShellAct = z.discriminatedUnion('do', [
+  z.strictObject({
+    do: z.literal('open'),
+    project: z.string().min(1).max(200),
+    /** The task whose work it is opened in; empty is the project's own folder. */
+    task: z.string().max(300),
+    cols: COLS,
+    rows: ROWS,
+  }),
+  z.strictObject({
+    do: z.literal('type'),
+    id: Id,
+    since: Since,
+    data: z.string().min(1).max(TYPE_BOUND),
+    pasted: z.boolean(),
+  }),
+  z.strictObject({ do: z.literal('resize'), id: Id, since: Since, cols: COLS, rows: ROWS }),
+  z.strictObject({ do: z.literal('close'), id: Id, since: Since }),
+])
+export type ShellCall = z.infer<typeof ShellAct>
+
+const ActBody = z.strictObject({ key: z.string().regex(KEY), act: ShellAct })
+
+/** One shell, as a page lists it. */
+export interface ShellRow {
+  id: string
+  /** When it started: an id is used again once its shell was closed. */
+  since: number
+  project: string
+  /** The task it is beside; empty for a project's own. */
+  task: string
+  name: string
+}
+
+/** Why there is nothing to show, for somebody reading. */
+export const SHELL_WHYS = {
+  off: 'This Tade does not show its terminals here.',
+  gone: 'This terminal is closed.',
+  unread: 'This terminal could not be read.',
+} as const
+export type ShellWhy = keyof typeof SHELL_WHYS
+
+/** One look at a shell: what of it changed since the revision the page holds. */
+export interface ShellFrame {
+  why: null
+  record: string
+  rev: number
+  /** How many lines there are, and which is the first this look is of. */
+  all: number
+  top: number
+  /** What was above the screen is not what it was: what a page kept of it goes. */
+  reset: boolean
+  cols: number
+  rows: number
+  /** Where typing appears. */
+  cursor: { line: number; column: number }
+  /** Its program took the whole screen, so there is nothing further back. */
+  own: boolean
+  lines: [number, string][]
+}
+
+/** Lines further back, oldest first, the first of them the `from`th kept. */
+export interface ShellLines {
+  why: ShellWhy | null
+  from: number
+  lines: string[]
+}
+
+/** Where a page got to: which reading of the shell, and which revision of it. */
+export interface ShellCursor {
+  record: string
+  rev: number
+}
+
+/** The window's half of reading them. Nothing here throws: what went wrong is a `why`. */
+export interface WebShells {
+  list(): readonly ShellRow[]
+  /** What changed since `cursor`, once something has; the whole of it for no cursor. */
+  follow(
+    id: string,
+    since: number,
+    cursor: ShellCursor | null,
+    signal: AbortSignal,
+  ): Promise<ShellFrame | { why: ShellWhy }>
+  /** The lines that end before one, and a few after it for the page to meet its own by. */
+  older(id: string, since: number, before: number): Promise<ShellLines>
+}
+
+/** The window's half of acting on one. Absent, there is no route. */
+export interface WebShellActing {
+  unlocked(): boolean
+  act(call: ShellCall, from: From): Promise<Outcome>
+}
+
+const RECORD = /^[\w-]{1,64}$/
+const NUMBER = /^\d{1,16}$/
+
+/** Which shell a query names, or null for one that names none. */
+export function shellNamed(query: URLSearchParams): { id: string; since: number } | null {
+  const id = Id.safeParse(query.get('id'))
+  const since = query.get('since') ?? ''
+  if (!id.success || !NUMBER.test(since)) return null
+  return { id: id.data, since: Number(since) }
+}
+
+/** The line a page asks for what is before, or null for what is not one. */
+export function shellBefore(query: URLSearchParams): number | null {
+  const said = query.get('before') ?? ''
+  return NUMBER.test(said) ? Number(said) : null
+}
+
+export const shellId = (cursor: ShellCursor): string => `${cursor.record}:${cursor.rev}`
+
+export function shellCursor(said: string | null | undefined): ShellCursor | null {
+  const [record = '', rev = '', more] = (said ?? '').split(':')
+  if (more !== undefined || !RECORD.test(record) || !NUMBER.test(rev)) return null
+  return { record, rev: Number(rev) }
+}
+
+/** Everything one act is decided against. */
+export interface Shelling extends Standing {
+  shells: WebShellActing
+  receipts: Receipts
+  device: string
+  /** Whether it is another machine's link, which types into nothing here. */
+  owner: boolean
+  now: number
+  request: string
+}
+
+/** What this act came to: what the device is told, and what is written down. */
+export interface Shelled {
+  body: Record<string, unknown> | null
+  refusal: Refusal | null
+  did: Did
+  warning: string | null
+}
+
+/** Carry one act out, or say why not. `body` is whatever `readBody` produced. */
+export async function carryShell(body: unknown, ctx: Shelling): Promise<Shelled> {
+  const parsed = ActBody.safeParse(body)
+  if (!parsed.success) return answered(ctx, 'shell', '', null, refuse('malformed'))
+  const { key, act } = parsed.data
+  const tool = `shell ${act.do}`
+  const on = act.do === 'open' ? act.task || act.project : act.id
+  const said = (outcome: Outcome | null, refusal: Refusal | null, why?: string) =>
+    answered(ctx, tool, on, outcome, refusal, why)
+
+  const allowed = admitWindow(ctx)
+  if (!allowed.ok) return said(null, allowed.refusal)
+  if (ctx.owner) return said(null, refuse('out_of_scope'))
+
+  // The device, the word and the whole act: kept as a digest, so what was typed is in no file.
+  const bound = [ctx.device, 'shell', JSON.stringify(act)].join('\n')
+  let claim: Claimed
+  try {
+    claim = await ctx.receipts.claim({
+      key,
+      bound,
+      device: ctx.device,
+      verb: tool,
+      task: '',
+      now: ctx.now,
+    })
+  } catch (error) {
+    // Nothing ran, because the record of being about to could not be written.
+    return {
+      ...said(null, refuse('broke', { request: ctx.request })),
+      warning: `the away view could not write down that ${tool} was asked for: ${String(error).slice(0, 200)}`,
+    }
+  }
+  if (claim.kind === 'reused') return said(null, refuse('reused'))
+  if (claim.kind === 'unsure') return said(null, refuse('unsure'))
+  if (claim.kind === 'again') return said(claim.outcome, null, 'already done')
+  if (claim.kind === 'running') {
+    try {
+      return said(await claim.outcome, null, 'already going')
+    } catch (error) {
+      return {
+        ...said(null, refuse('unsure')),
+        warning: `the away view does not know whether ${tool} was done: ${String(error).slice(0, 200)}`,
+      }
+    }
+  }
+
+  let outcome: Outcome
+  try {
+    outcome = await ctx.receipts.while(key, () =>
+      ctx.shells.act(act, { how: 'remote', device: ctx.device }),
+    )
+  } catch (error) {
+    if (error instanceof Moved) return said(null, refuse('gone', { rev: error.rev }))
+    if (error instanceof NotThere) return said(null, refuse('no_such'))
+    if (error instanceof NotOffered) return said(null, refuse('not_offered'))
+    if (error instanceof TooMuch) return said(null, refuse('too_big'))
+    return {
+      ...said(null, refuse('broke', { request: ctx.request })),
+      warning: `the away view could not carry out ${tool}: ${String(error).slice(0, 200)}`,
+    }
+  }
+  await ctx.receipts.came(key, bound, outcome, ctx.now)
+  return said(outcome, null, outcome.did ? 'done' : 'nothing to do')
+}
+
+/** What came of it, or why not, and the line that says so: names and Tade's words alone. */
+function answered(
+  ctx: Shelling,
+  tool: string,
+  on: string,
+  outcome: Outcome | null,
+  refusal: Refusal | null,
+  why = refusal?.error ?? '',
+): Shelled {
+  return {
+    body: outcome ? { did: outcome.did, rev: outcome.rev, said: outcome.said } : null,
+    refusal,
+    did: {
+      device: ctx.device,
+      tool,
+      task: '',
+      ...(on === '' ? {} : { about: on }),
+      state: outcome ? outcome.said : 'refused',
+      why,
+    },
+    warning: null,
+  }
+}

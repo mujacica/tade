@@ -731,6 +731,8 @@ declare module '*/assets/next/place.js' {
   export const TREE_VIEWS: readonly string[]
   export function onTree(place: Place): boolean
   export function treePlace(place: Place, tree: Tree, view: string, at?: string): Place
+  export function onShells(place: Place): boolean
+  export function shellPlace(project: string, of?: string, at?: string): Place
 }
 
 declare module '*/assets/next/plain.js' {
@@ -1481,6 +1483,110 @@ declare module '*/assets/next/attach.js' {
   export function shrinks(type: string, size: number, width: number, height: number): boolean
   export function renamed(name: string): string
   export function namedFor(file: { name: string; type: string }, n: number): string
+}
+
+declare module '*/assets/next/shells.js' {
+  /** A frame, loose: it is the server's own (`src/shells.ts`). */
+  type Frame = any
+  interface One {
+    id: string
+    since: number
+  }
+  export const TYPE_MOST: number
+  export const KEEP: number
+  export const AGAIN_MS: readonly number[]
+  interface Key {
+    label: string
+    name: string
+    key?: string
+    ctrl?: boolean
+    shift?: boolean
+    holds?: boolean
+  }
+  export const KEYS: readonly Key[]
+  export const MORE_KEYS: readonly Key[]
+  export function sizeIn(
+    width: number,
+    height: number,
+    cell: { width: number; height: number },
+  ): { cols: number; rows: number }
+  export function streamPathOf(one: One, from?: string): string
+  export function linesPathOf(one: One, before: number): string
+  export function shellAt(one: One): string
+  export function shellOfAt(at: string | null): One | null
+  export function shellsIn<T extends { project: string; task: string }>(
+    shells: readonly T[],
+    project: string,
+    task: string,
+  ): T[]
+  export function heldLines(): {
+    took(next: Frame): { anew: boolean; touched: Set<number> }
+    forget(): void
+    back(page: { from: number; lines: readonly string[] }): number | null
+    trim(): number
+    first(): number
+    lines(): string[]
+    frame(): Frame | null
+    more(): boolean
+  }
+  export function followOf(opts: {
+    one: One
+    took(frame: Frame): void
+    over(why: string, said: string): void
+    lost(is: boolean): void
+    ended?(): unknown
+    source?(path: string): unknown
+    later?(does: () => unknown, ms: number): unknown
+    unlater?(timer: unknown): void
+  }): { close(): void }
+  export function typingOf(opts: {
+    ask(method: string, path: string, body: any): Promise<{ status: number; body: any }>
+    keyOf(): string
+    one(): One
+    sentence(answer: any): string
+    said(words: string): void
+    later?(does: () => void, ms: number): void
+  }): {
+    type(data: string, pasted?: boolean): void
+    clear(): void
+    waiting(): boolean
+    send(act: unknown): Promise<{ status: number; body: any }>
+  }
+  export function refusalSaid(answer: any, sentence: (answer: any) => string): string
+  export function bytesFor(one: { key?: string; ctrl?: boolean; shift?: boolean }): string | null
+  export function pressed(event: unknown): { leave?: true; bytes?: string } | null
+  export function heldBytes(letter: string): string
+}
+
+declare module '*/assets/next/shell-screen.js' {
+  export const NO_ACTS: { clear: string; off: string }
+  export function shellScreen(
+    ctx: unknown,
+    shell: unknown,
+  ): { node: any; title: any; type(): void; update(view: any): void; close(): void }
+}
+
+declare module '*/assets/next/wav.js' {
+  export const RATE: number
+  export const MOST_MS: number
+  export function wavOf(samples: ArrayLike<number>): Uint8Array
+  export function base64Of(bytes: Uint8Array): string
+  export function micSaid(err: unknown): string
+  export function cannotRecord(world: any): string
+}
+
+declare module '*/assets/next/mic.js' {
+  export const HOLD: string
+  export const READ_IT: string
+  export function micOf(
+    ctx: unknown,
+    on: {
+      put(words: string): void
+      say(words: string, bad?: boolean): void
+      world?: any
+      now?(): number
+    },
+  ): { node: any; start(): Promise<void>; stop(): void; drop(): void; state(): string }
 }
 
 declare module '*/assets/next/composer.js' {

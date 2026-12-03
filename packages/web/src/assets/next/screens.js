@@ -5,10 +5,19 @@ import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { docsScreen } from './docs-screen.js'
 import { listOf } from './list.js'
 import { button, markOf, topHeading } from './make.js'
-import { filtered, filterSaid, HOME, machineNamed, pathOf, TREE_VIEWS } from './place.js'
+import {
+  filtered,
+  filterSaid,
+  HOME,
+  machineNamed,
+  pathOf,
+  shellPlace,
+  TREE_VIEWS,
+} from './place.js'
 import { PLAIN_VIEWS } from './plain.js'
 import { plainScreen } from './plain-screen.js'
 import { addPart, headOf, queuePart } from './queue-part.js'
+import { shellScreen } from './shell-screen.js'
 import { projectChecks, treeLinks, treeScreen } from './tree-screen.js'
 import {
   agentsSaid,
@@ -22,10 +31,18 @@ import {
 import { pressOn, standingOn } from './work-acts.js'
 
 /** The screens drawn here, by their word in the address. */
-export const PANE_VIEWS = ['queue', 'projects', 'project', 'docs', ...TREE_VIEWS, ...PLAIN_VIEWS]
+export const PANE_VIEWS = [
+  'queue',
+  'projects',
+  'project',
+  'docs',
+  'terminals',
+  ...TREE_VIEWS,
+  ...PLAIN_VIEWS,
+]
 
 /** The screen that draws each: a tree's five are one, and so are the plain ones. */
-const DRAWN = ['queue', 'projects', 'project', 'docs', 'tree', 'plain']
+const DRAWN = ['queue', 'projects', 'project', 'docs', 'terminals', 'tree', 'plain']
 const drawnBy = (view) =>
   TREE_VIEWS.includes(view) ? 'tree' : PLAIN_VIEWS.includes(view) ? 'plain' : view
 
@@ -36,6 +53,7 @@ export function screensOf(ctx) {
     projects: projectsScreen(ctx),
     project: projectScreen(ctx),
     docs: docsScreen(ctx, shellOf('docs-screen', 'Documents'), filterBar(ctx)),
+    terminals: shellScreen(ctx, shellOf('terminals-screen', 'Terminals', backPress(ctx))),
     tree: treeScreen(ctx, shellOf('tree-screen', '')),
     plain: plainScreen(ctx, shellOf('plain-screen', '', backPress(ctx))),
   }
@@ -46,6 +64,7 @@ export function screensOf(ctx) {
     /** `{ store, rows, place, now, alone }`, drawn only where one of these is the screen. */
     update(view) {
       now = drawnBy(view.place.view)
+      if (now !== 'terminals') screens.terminals.close()
       if (now !== 'tree') screens.tree.close()
       if (now !== 'plain') screens.plain.close()
       for (const key of DRAWN) screens[key].node.hidden = key !== now
@@ -57,6 +76,7 @@ export function screensOf(ctx) {
     press: () => screens[now].press?.(),
     /** Nothing here is on the screen: nothing is read on. */
     rest() {
+      screens.terminals.close()
       screens.tree.close()
       screens.plain.close()
     },
@@ -360,6 +380,9 @@ function hostPart(ctx) {
   const clocks = secOf('Schedules and watches')
   const checks = projectChecks(ctx)
   const links = treeLinks()
+  // This machine's alone: another one's shells are typed into at that machine.
+  const terminals = el('a', { class: 'btn', text: 'Terminals' })
+  links.node.append(terminals)
   const finished = secOf('Finished today')
   const clockCame = el('p', { class: 'came', attrs: { role: 'status' } })
   clockCame.hidden = true
@@ -433,6 +456,8 @@ function hostPart(ctx) {
       )
 
       links.update(ctx.place(), { project: host.project, of: '', on: host.machine })
+      terminals.hidden = host.machine !== ''
+      terminals.setAttribute('href', pathOf(shellPlace(host.project)))
       checks.update(host, ctx.place(), ctx.now())
 
       textIn(finished.count, one.finished.length === 0 ? '' : String(one.finished.length))

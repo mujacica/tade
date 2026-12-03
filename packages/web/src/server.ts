@@ -68,10 +68,13 @@ import {
   renewedCookie,
   sessionOf,
 } from './sessions.ts'
+import { followShell } from './shell-follow.ts'
+import { carryShell, shellBefore, shellCursor, shellNamed } from './shells.ts'
 import { cursorOf, windowOnlyOf } from './stream.ts'
 import { type Listener, type Origin, reachOf, sameHost } from './surface.ts'
 import { isTreeKind, NOTHING, treeWanted } from './trees.ts'
 import { TreesThere } from './trees-there.ts'
+import { carryVoice, NO_VOICE } from './voice.ts'
 import { wholeOnly } from './whole.ts'
 import { carryLook, carryWindow } from './windowed.ts'
 import { noPiece, noWork, workCursor, workTextWanted, workWanted } from './work.ts'
@@ -120,7 +123,7 @@ export {
 }
 
 /** The routes whose answer stays open, for which a session that is gone is a `204`. */
-const STREAMS = new Set(['stream', 'agent work stream'])
+const STREAMS = new Set(['stream', 'agent work stream', 'shell stream'])
 
 /** The task two segments of a path name. Looked up in what the window holds, never a path. */
 const taskIn = (params: Record<string, string>): string =>
@@ -299,7 +302,8 @@ export function webServer(opts: ServerOptions): WebServer {
       // A **verb or a message**, and each under its own type: an act and a
       // paragraph to a model are different things to read back, and the
       // question somebody has about a phone is which of the two it asked for.
-      const asked = found.route.verb ?? found.route.says
+      const asked =
+        found.route.verb ?? found.route.says ?? (found.route.shells ? 'shell' : undefined)
       if (asked !== undefined) {
         tell({
           type: found.route.says === undefined ? 'web_did' : 'web_asked',
@@ -356,7 +360,9 @@ export function webServer(opts: ServerOptions): WebServer {
       return
     }
     if (found.route.public === true && !found.route.mutates) {
-      if (!(await files.asset(req, res, path))) answer(res, refuse('no_such'))
+      if (!(await files.asset(req, res, path, found.route.hears))) {
+        answer(res, refuse('no_such'))
+      }
       return
     }
     if (found.route.name === 'pair') {
@@ -463,6 +469,21 @@ export function webServer(opts: ServerOptions): WebServer {
         return treeFrom(req, res, device, found.params)
       case 'plain':
         return plainPage(req, res, device, found.params)
+      case 'shells':
+        if (device.owner) return answer(res, refuse('out_of_scope'))
+        return json(res, {
+          shells: opts.shells?.list() ?? [],
+          why: opts.shells === undefined ? 'off' : null,
+          // Whether one may be acted on now: what a page says before somebody types.
+          acts: opts.surface.acting && (opts.shellActs?.unlocked() ?? false),
+        })
+      case 'shell stream':
+        return shellStream(req, res, device)
+      case 'shell lines':
+        return shellLines(req, res, device)
+      case 'voice':
+        if (device.owner) return answer(res, refuse('out_of_scope'))
+        return json(res, (await opts.voice?.standing()) ?? NO_VOICE)
       case 'chat':
         return json(
           res,
@@ -522,6 +543,7 @@ export function webServer(opts: ServerOptions): WebServer {
           return 'refusal' in said ? answer(res, said.refusal) : json(res, said.body)
         }
         if (found.route.windows === 'act') return windowAct(res, device, at)
+        if (found.route.shells === true) return shellAct(res, device, at)
         if (OWNED_DOOR.has(found.route.name)) {
           const said = await carryOwned(found.route.name, req, device, now(), opts, res)
           return 'refusal' in said ? answer(res, said.refusal) : json(res, said.body)
@@ -654,6 +676,62 @@ export function webServer(opts: ServerOptions): WebServer {
       next: (cursor, signal) => work.follow(task, wanted.thread, cursor, signal),
       now,
     })
+  }
+
+  /**
+   * One terminal, followed: an answer that stays open as `workStream`'s does,
+   * with the same end, for a person's device and no machine's (`shell-follow.ts`).
+   */
+  async function shellStream(req: IncomingMessage, res: Res, device: Device): Promise<void> {
+    if (device.owner) return answer(res, refuse('out_of_scope'))
+    const query = queryOf(req.url ?? '/')
+    const named = shellNamed(query)
+    if (named === null) return answer(res, refuse('malformed'))
+    const shells = opts.shells
+    if (shells === undefined) return answer(res, refuse('no_such'))
+    if (streams.shells.full) return answer(res, refuse('busy', { after: 5 }))
+    res.writeHead(200, headersFor('stream', 'text/event-stream; charset=utf-8'))
+    req.socket.setNoDelay(true)
+    req.resume()
+    const peer = streams.shells.open({
+      device: device.id,
+      until: device.until,
+      sink: { write: (text) => res.write(text), end: () => res.end() },
+      now: now(),
+    })
+    if (peer === null) return
+    res.on('drain', () => peer.drained())
+    const gone = (): void => streams.shells.gone(peer)
+    res.on('close', gone)
+    res.on('error', gone)
+    const from = shellCursor(header(req, 'last-event-id')) ?? shellCursor(query.get('from'))
+    followShell({ peer, streams: streams.shells, ...named, from, shells, now }).catch((err) => {
+      warn(`the away view lost a terminal: ${String(err).slice(0, 200)}`, 'a terminal on a page')
+    })
+  }
+
+  /** What is further back in one terminal. */
+  async function shellLines(req: IncomingMessage, res: Res, device: Device): Promise<void> {
+    if (device.owner) return answer(res, refuse('out_of_scope'))
+    const query = queryOf(req.url ?? '/')
+    const named = shellNamed(query)
+    const before = shellBefore(query)
+    if (named === null || before === null) return answer(res, refuse('malformed'))
+    const none = { why: 'off', from: before, lines: [] }
+    return json(res, (await opts.shells?.older(named.id, named.since, before)) ?? none)
+  }
+
+  /** One act on a terminal: `carryShell`, through `door`, written down as `shell <what>`. */
+  async function shellAct(res: Res, device: Device, at: At): Promise<void> {
+    const shells = opts.shellActs
+    if (shells === undefined) return answer(res, refuse('no_such'))
+    await readReceipts()
+    return door(
+      res,
+      at,
+      (body) => carryShell(body, { shells, ...standing(device, at, () => shells.unlocked()) }),
+      ({ task: _task, ...detail }) => ({ type: 'web_did', detail }),
+    )
   }
 
   /** The documents of this machine's work (`documents.ts`). */
@@ -826,6 +904,16 @@ export function webServer(opts: ServerOptions): WebServer {
         ...standing(device, at, () => asking.unlocked()),
       })
       return carried(res, at, handed, ({ task: _task, ...detail }) => ({
+        type: 'web_asked',
+        detail,
+      }))
+    }
+    if (says === 'voice') {
+      const voice = opts.voice
+      if (voice === undefined) return answer(res, refuse('no_such'))
+      const ctx = { voice, ...standing(device, at, () => asking.unlocked()) }
+      const heard = await carryVoice(at.req, ctx, goneSignal(res))
+      return carried(res, at, heard, ({ task: _task, ...detail }) => ({
         type: 'web_asked',
         detail,
       }))

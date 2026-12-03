@@ -61,6 +61,8 @@ import {
 } from '@tade/core'
 import type {
   LaneScreen,
+  Piece,
+  PieceOptions,
   PointerReport,
   ResizeOptions,
   WheelTurn,
@@ -1018,6 +1020,11 @@ export class Workbench {
   /** The lane's screen. `styled` keeps its colour, for drawing it the way it looks. */
   capture(lane: LaneId, lines = 100, styled = false): Promise<string> {
     return this.registry.capture(lane, lines, styled)
+  }
+
+  /** A stretch of a lane's lines, the newest or further back, and where they are. */
+  piece(lane: LaneId, opts: PieceOptions): Promise<Piece> {
+    return this.registry.piece(lane, opts)
   }
 
   /** How far back that screen can be read, where typing appears, and whose the scrolling is. */

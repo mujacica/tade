@@ -20,6 +20,8 @@ import {
   type LaneOutputListener,
   type LaneScreen,
   type LaneSpec,
+  type Piece,
+  type PieceOptions,
   type PointerReport,
   pastedText,
   pointerBytes,
@@ -380,29 +382,63 @@ export class TmuxDriver implements WorkspaceDriver {
     if (all.at(-1) === '') all.pop()
     const captured = all.length
     const pane = readPane(where)
-    const rows = drawn(all, pane.own)
-    const scrolling = scrollingOf(pane)
-    const pointing = pointingOf(pane)
-    const { x, y, height } = pane
-    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(height) || height <= 0) {
-      return {
-        lines: rows.length,
-        rows: lane.handle.rows,
-        cursor: { back: 0, column: 0 },
-        scrolling,
-        pointing,
+    return screenOf(pane, drawn(all, pane.own).length, captured, lane.handle.rows)
+  }
+
+  /**
+   * One invocation, as a capture is, and only the rows asked for: tmux counts
+   * from the top of the pane, its history the numbers below nought. The pane
+   * and its history are asked first, because which rows those are depends on
+   * how much is kept; what was printed since moves the answer and is in it.
+   */
+  async piece(id: LaneId, opts: PieceOptions): Promise<Piece> {
+    const lane = this.live(id)
+    const asked = `${PANE_FORMAT} #{history_size}`
+    const before = opts.before
+    let top = -opts.lines
+    let end = '-'
+    if (before !== undefined) {
+      const said = await this.tmux(['display-message', '-p', '-t', lane.window, asked])
+      const { kept } = paneWith(said)
+      if (before <= 0) top = 0
+      else {
+        top = Math.max(0, before - opts.lines) - kept
+        end = String(before - kept - 1)
       }
     }
-    // Where the visible screen starts in what was captured: everything above
-    // it is scrollback, and the cursor's row is counted from there.
-    const top = captured - height
-    return {
-      lines: rows.length,
-      rows: height,
-      cursor: { back: rows.length - 1 - (top + y), column: x },
-      scrolling,
-      pointing,
+    const out = await this.tmux([
+      'display-message',
+      '-p',
+      '-t',
+      lane.window,
+      asked,
+      ';',
+      'capture-pane',
+      '-p',
+      ...(opts.styled ? ['-e'] : []),
+      '-t',
+      lane.window,
+      '-S',
+      String(top),
+      '-E',
+      end,
+    ])
+    const all = out.split('\n')
+    const { pane, kept } = paneWith(all.shift() ?? '')
+    if (all.at(-1) === '') all.pop()
+    // tmux gives what there is where the first row asked for is above it all.
+    const first = Math.max(0, kept + top)
+    if (before === undefined) {
+      const rows = drawn(all, pane.own)
+      const depth = first + rows.length
+      const from = Math.max(first, depth - opts.lines)
+      const screen = screenOf(pane, depth, first + all.length, lane.handle.rows)
+      return { from, rows: rows.slice(from - first), screen }
     }
+    const height = Number.isFinite(pane.height) ? pane.height : lane.handle.rows
+    // Not read to its end, so how deep it is is its history and its screen.
+    const screen = screenOf(pane, kept + height, kept + height, lane.handle.rows)
+    return { from: first, rows: before <= 0 ? [] : all.slice(0, opts.lines), screen }
   }
 
   async wheel(id: LaneId, turn: WheelTurn): Promise<void> {
@@ -965,5 +1001,31 @@ function safely(fn: () => void): void {
     fn()
   } catch {
     // A broken subscriber must never take down a lane.
+  }
+}
+
+/** `PANE_FORMAT` with how many lines of history are kept after it. */
+function paneWith(said: string): { pane: Pane; kept: number } {
+  const kept = Number(said.trim().split(/\s+/).at(-1))
+  return { pane: readPane(said), kept: Number.isFinite(kept) ? kept : 0 }
+}
+
+/** The numbers beside a pane's rows: `lines` of them drawn, out of `captured` down to its foot. */
+function screenOf(pane: Pane, lines: number, captured: number, rows: number): LaneScreen {
+  const scrolling = scrollingOf(pane)
+  const pointing = pointingOf(pane)
+  const { x, y, height } = pane
+  if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(height) || height <= 0) {
+    return { lines, rows, cursor: { back: 0, column: 0 }, scrolling, pointing }
+  }
+  // Where the visible screen starts in what was captured: everything above
+  // it is scrollback, and the cursor's row is counted from there.
+  const top = captured - height
+  return {
+    lines,
+    rows: height,
+    cursor: { back: lines - 1 - (top + y), column: x },
+    scrolling,
+    pointing,
   }
 }

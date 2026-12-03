@@ -72,7 +72,7 @@ export interface Engine {
 }
 
 /** A browser, or null with the reason written down where there is none here. */
-export async function engine(): Promise<Engine | null> {
+export async function engine(args: readonly string[] = []): Promise<Engine | null> {
   try {
     const loaded = (await import(PLAYWRIGHT)) as {
       chromium: { launch(opts: object): Promise<Engine> }
@@ -81,6 +81,7 @@ export async function engine(): Promise<Engine | null> {
     return await loaded.chromium.launch({
       headless: true,
       chromiumSandbox: false,
+      ...(args.length === 0 ? {} : { args }),
       ...(path === undefined ? {} : { executablePath: path }),
     })
   } catch (problem) {

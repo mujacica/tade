@@ -709,7 +709,7 @@ export function act(
   verb: string,
   body: Record<string, unknown>,
 ): Promise<{ status: number; body: Record<string, unknown> }> {
-  return send(port, `/api/act/${verb}`, body)
+  return sendTo(port, `/api/act/${verb}`, body)
 }
 
 /** One answer to what an agent on another machine waits on, as the Desk sends it. */
@@ -717,11 +717,11 @@ export function answerThere(
   port: number,
   body: Record<string, unknown>,
 ): Promise<{ status: number; body: Record<string, unknown> }> {
-  return send(port, '/api/there/answer', body)
+  return sendTo(port, '/api/there/answer', body)
 }
 
 /** One `POST` with everything the guard asks of a mutation on it. */
-function send(
+export function sendTo(
   port: number,
   path: string,
   body: Record<string, unknown>,
@@ -775,7 +775,7 @@ export function ask(
   what: string,
   body: Record<string, unknown>,
 ): Promise<{ status: number; body: Record<string, unknown> }> {
-  return send(port, `/api/ask/${what}`, body)
+  return sendTo(port, `/api/ask/${what}`, body)
 }
 
 /** A device in the file: every paired device is the person's own. */
@@ -800,7 +800,7 @@ export function carried(
   port: number,
   body: Record<string, unknown>,
 ): Promise<{ status: number; body: Record<string, unknown> }> {
-  return send(port, '/api/carry', body)
+  return sendTo(port, '/api/carry', body)
 }
 
 /** One owner's word that its machine is up or closing, as its link sends it. */
@@ -808,7 +808,7 @@ export function seen(
   port: number,
   body: Record<string, unknown>,
 ): Promise<{ status: number; body: Record<string, unknown> }> {
-  return send(port, '/api/seen', body)
+  return sendTo(port, '/api/seen', body)
 }
 
 /** One owner's share of the person's notes, as its link sends it. */
@@ -816,7 +816,7 @@ export function shared(
   port: number,
   body: Record<string, unknown>,
 ): Promise<{ status: number; body: Record<string, unknown> }> {
-  return send(port, '/api/notes/share', body)
+  return sendTo(port, '/api/notes/share', body)
 }
 
 /**

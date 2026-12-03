@@ -1,0 +1,368 @@
+import { request } from 'node:http'
+import { afterEach, describe, expect, it } from 'vitest'
+import { type From, Moved, NotOffered, NotThere, type Outcome, TooMuch } from '../src/acting.ts'
+import { mintOwner } from '../src/owner.ts'
+import { Receipts } from '../src/receipts.ts'
+import { routesFor, SHELL } from '../src/routes.ts'
+import {
+  carryShell,
+  type ShellCall,
+  type ShellCursor,
+  type ShellFrame,
+  type Shelling,
+  type ShellWhy,
+  shellBefore,
+  shellCursor,
+  shellNamed,
+  type WebShellActing,
+  type WebShells,
+} from '../src/shells.ts'
+import { OFF, type Surface } from '../src/surface.ts'
+import { TYPE_BOUND } from '../src/windowed.ts'
+import { ask, BASE, closeAll, homeFor, pair, type Running, said, start } from './harness.ts'
+
+// This machine's terminals for a page: who may read one, what the one act on
+// one is asked, and that nothing typed is in anything that is kept.
+
+afterEach(closeAll)
+
+const DEVICE = '00112233445566aa'
+const KEY = 'abcdefgh12345678'
+const ON: Surface = { ...BASE, acting: true }
+const ROW = { id: 'app/terminals/1', since: 5, project: 'app', task: '', name: 'terminal 1' }
+const OPEN = { do: 'open', project: 'app', task: '', cols: 80, rows: 24 } as const
+const at = { id: ROW.id, since: ROW.since }
+const TYPE = { do: 'type', ...at, data: 'secret words\r', pasted: false } as const
+
+function acting(act?: (call: ShellCall) => Outcome) {
+  const calls: { call: ShellCall; from: From }[] = []
+  const shells: WebShellActing = {
+    unlocked: () => true,
+    act: async (call, from) => {
+      calls.push({ call, from })
+      return act?.(call) ?? { did: true, rev: 'r', said: call.do }
+    },
+  }
+  return { shells, calls }
+}
+
+async function context(shells: WebShellActing, over: Partial<Shelling> = {}): Promise<Shelling> {
+  const receipts = new Receipts({ home: await homeFor('shells'), epoch: 'one' })
+  await receipts.open()
+  return {
+    shells,
+    receipts,
+    surface: ON,
+    unlocked: true,
+    rev: 0,
+    origin: { scheme: 'http', host: '127.0.0.1', listener: 'loopback' },
+    device: DEVICE,
+    owner: false,
+    now: Date.parse('2026-12-03T09:00:00.000Z'),
+    request: 'req-1',
+    ...over,
+  }
+}
+
+describe('the one act on a terminal', () => {
+  it('is carried once, and the line is names alone', async () => {
+    const made = acting()
+    const ctx = await context(made.shells)
+    const one = await carryShell({ key: KEY, act: TYPE }, ctx)
+    expect(one.body).toEqual({ did: true, rev: 'r', said: 'type' })
+    expect(one.did).toEqual({
+      device: DEVICE,
+      tool: 'shell type',
+      task: '',
+      about: ROW.id,
+      state: 'type',
+      why: 'done',
+    })
+    const again = await carryShell({ key: KEY, act: TYPE }, ctx)
+    expect([again.body, again.did.why]).toEqual([one.body, 'already done'])
+    const other = await carryShell({ key: KEY, act: { ...TYPE, data: 'x' } }, ctx)
+    expect(other.refusal?.error).toBe('reused')
+    expect(made.calls).toEqual([{ call: TYPE, from: { how: 'remote', device: DEVICE } }])
+  })
+
+  it('is one answer for two asks at once, and not known where the first broke', async () => {
+    let go = (_: Outcome): void => {}
+    let fail = (_: Error): void => {}
+    const ctx = await context({
+      unlocked: () => true,
+      act: () =>
+        new Promise((done, failed) => {
+          go = done
+          fail = failed
+        }),
+    })
+    const both = [
+      carryShell({ key: KEY, act: TYPE }, ctx),
+      carryShell({ key: KEY, act: TYPE }, ctx),
+    ]
+    await new Promise((done) => setTimeout(done, 20))
+    go({ did: false, rev: 'r', said: 'it is that size' })
+    const [first, second] = await Promise.all(both)
+    expect([first?.did.why, second?.did.why].sort()).toEqual(['already going', 'nothing to do'])
+    const broken = [
+      carryShell({ key: `${KEY}b`, act: TYPE }, ctx),
+      carryShell({ key: `${KEY}b`, act: TYPE }, ctx),
+    ]
+    await new Promise((done) => setTimeout(done, 20))
+    fail(new Error('the disk is full'))
+    const errors = (await Promise.all(broken)).map((each) => each.refusal?.error)
+    expect(errors.sort()).toEqual(['broke', 'unsure'])
+    // What happened to it is not known, so it is never done again on a guess.
+    expect((await carryShell({ key: `${KEY}b`, act: TYPE }, ctx)).refusal?.error).toBe('unsure')
+  })
+
+  it('is refused with the setting off now, from an origin nobody trusts, and to a machine', async () => {
+    const made = acting()
+    for (const [over, error] of [
+      [{ unlocked: false }, 'locked'],
+      [{ surface: { ...ON, acting: false } }, 'locked'],
+      [{ origin: { scheme: 'http', host: 'evil.example', listener: 'lan' } }, 'locked'],
+      [{ owner: true }, 'out_of_scope'],
+    ] as const) {
+      const ctx = await context(made.shells, over as Partial<Shelling>)
+      const one = await carryShell({ key: KEY, act: TYPE }, ctx)
+      expect(one.refusal?.error, JSON.stringify(over)).toBe(error)
+      expect(one.did.state).toBe('refused')
+    }
+    expect(made.calls).toEqual([])
+  })
+
+  it('takes nothing but the four words it knows, whole and bounded', async () => {
+    const made = acting()
+    const ctx = await context(made.shells)
+    for (const act of [
+      { ...TYPE, do: 'run' },
+      { ...TYPE, more: 1 },
+      { ...TYPE, data: '' },
+      { ...TYPE, data: 'x'.repeat(TYPE_BOUND + 1) },
+      { ...OPEN, cols: 10 },
+      { ...OPEN, cwd: '/etc' },
+      { do: 'resize', ...at, cols: 80, rows: 1_000 },
+      { do: 'close', id: '', since: 1 },
+    ]) {
+      expect((await carryShell({ key: KEY, act }, ctx)).refusal?.error).toBe('malformed')
+    }
+    expect((await carryShell({ key: '../x', act: TYPE }, ctx)).refusal?.error).toBe('malformed')
+    expect(made.calls).toEqual([])
+    const opened = await carryShell({ key: KEY, act: OPEN }, ctx)
+    expect(opened.did).toMatchObject({ tool: 'shell open', about: 'app' })
+  })
+
+  it('says why it was not done, and that the window broke', async () => {
+    for (const [thrown, error] of [
+      [new Moved('gone', 'gone'), 'gone'],
+      [new NotThere('x'), 'no_such'],
+      [new NotOffered('x'), 'not_offered'],
+      [new TooMuch('x'), 'too_big'],
+    ] as const) {
+      const made = acting(() => {
+        throw thrown
+      })
+      const one = await carryShell({ key: KEY, act: OPEN }, await context(made.shells))
+      expect([one.refusal?.error, one.warning]).toEqual([error, null])
+    }
+    const made = acting(() => {
+      throw new Error('no pty left')
+    })
+    const broke = await carryShell({ key: KEY, act: TYPE }, await context(made.shells))
+    expect(broke.refusal?.error).toBe('broke')
+    expect(broke.warning).toBe('the away view could not carry out shell type: Error: no pty left')
+    const ctx = await context(acting().shells)
+    ctx.receipts.claim = () => Promise.reject(new Error('read-only'))
+    const kept = await carryShell({ key: KEY, act: TYPE }, ctx)
+    expect([kept.refusal?.error, kept.warning?.includes('asked for')]).toEqual(['broke', true])
+  })
+
+  it('has a route only where acting is on', () => {
+    expect(routesFor(OFF)).not.toContainEqual(SHELL[0])
+    expect(routesFor(ON)).toContainEqual(SHELL[0])
+    expect(SHELL).toEqual([
+      expect.objectContaining({ method: 'POST', needs: 'steer', mutates: true }),
+    ])
+    expect(SHELL[0]?.public).toBeUndefined()
+  })
+})
+
+describe('what a query says', () => {
+  it('is a shell, a line and a cursor, or nothing', () => {
+    const query = (text: string) => new URLSearchParams(text)
+    expect(shellNamed(query('id=app/terminals/1&since=5'))).toEqual(at)
+    for (const bad of ['', 'id=a', 'id=a&since=x', 'id=&since=1', 'id=a&since=-1']) {
+      expect(shellNamed(query(bad)), bad).toBeNull()
+    }
+    expect([shellBefore(query('before=12')), shellBefore(query('before=1e3'))]).toEqual([12, null])
+    expect(shellCursor('ab:3')).toEqual({ record: 'ab', rev: 3 })
+    for (const bad of [null, undefined, '', 'ab', 'ab:', 'ab:x', 'a b:1', 'ab:1:2']) {
+      expect(shellCursor(bad), String(bad)).toBeNull()
+    }
+  })
+})
+
+const frame = (rev: number, over: Partial<ShellFrame> = {}): ShellFrame => ({
+  why: null,
+  record: 'R',
+  rev,
+  all: 1,
+  top: 0,
+  reset: false,
+  cols: 80,
+  rows: 24,
+  cursor: { line: 0, column: 0 },
+  own: false,
+  lines: [[0, `at ${rev}`]],
+  ...over,
+})
+
+/** A window that has three looks at one terminal, and then says why there is no more. */
+function half(end: ShellWhy = 'gone') {
+  const asked: (ShellCursor | null)[] = []
+  const shells: WebShells = {
+    list: () => [ROW],
+    follow: async (id, _since, cursor) => {
+      asked.push(cursor)
+      if (id === 'throws') throw new Error('it broke')
+      const rev = (cursor?.rev ?? 0) + 1
+      return rev > 3 ? { why: end } : frame(rev)
+    },
+    older: async (_id, _since, before) => ({ why: null, from: before - 1, lines: ['x'] }),
+  }
+  return { shells, asked }
+}
+
+/** A stream read to its end. */
+function read(one: Running, path: string, headers: Record<string, string>) {
+  const [host, port] = one.host.split(':')
+  return new Promise<{ status: number; text: string }>((done, failed) => {
+    let text = ''
+    const req = request(
+      { host, port: Number(port), path, headers: { host: one.host, ...headers } },
+      (res) => {
+        res.setEncoding('utf8')
+        res.on('data', (chunk: string) => {
+          text += chunk
+        })
+        res.on('end', () => done({ status: res.statusCode ?? 0, text }))
+      },
+    )
+    req.on('error', failed)
+    req.end()
+  })
+}
+const STREAM = `/api/shell/stream?id=${ROW.id}&since=5`
+
+describe('a terminal, over a real listener', () => {
+  it('is listed and read back, and followed from where the page was', async () => {
+    const it = half()
+    const one = await start({}, { owned: { shells: it.shells } })
+    const { cookie } = await pair(one)
+    const headers = { cookie }
+    expect(said(await ask(one, '/api/shells', { headers }))).toEqual({
+      shells: [ROW],
+      why: null,
+      acts: false,
+    })
+    const lines = await ask(one, `/api/shell/lines?id=${ROW.id}&since=5&before=9`, { headers })
+    expect(said(lines)).toEqual({ why: null, from: 8, lines: ['x'] })
+    const whole = await read(one, STREAM, headers)
+    expect([...whole.text.matchAll(/^id: (.*)$/gm)].map((each) => each[1])).toEqual([
+      'R:1',
+      'R:2',
+      'R:3',
+    ])
+    expect(whole.text).toContain('"said":"This terminal is closed."')
+    await read(one, STREAM, { ...headers, 'last-event-id': 'R:2' })
+    await read(one, `${STREAM}&from=R:1`, headers)
+    const froms = it.asked.map((each) => each?.rev ?? 0)
+    expect(froms).toEqual([0, 1, 2, 3, 2, 3, 1, 2, 3])
+  })
+
+  it('says it could not be read, where the window’s half broke', async () => {
+    const one = await start({}, { owned: { shells: half().shells } })
+    const { cookie } = await pair(one)
+    const seen: unknown[] = []
+    const on = (err: unknown) => seen.push(err)
+    process.on('unhandledRejection', on)
+    const got = await read(one, '/api/shell/stream?id=throws&since=5', { cookie })
+    expect(got.text).toContain('This terminal could not be read.')
+    process.off('unhandledRejection', on)
+    expect(seen).toEqual([])
+    expect(one.told.some((line) => line.type === 'warning')).toBe(true)
+  })
+
+  it('is nobody’s without a session, nor another machine’s, and says nothing of one it has not', async () => {
+    const it = half()
+    const one = await start(
+      { acting: true },
+      { owned: { shells: it.shells, shellActs: acting().shells } },
+    )
+    for (const path of ['/api/shells', `/api/shell/lines?id=${ROW.id}&since=5&before=9`]) {
+      expect((await ask(one, path)).status, path).toBe(401)
+    }
+    const port = Number(one.host.split(':')[1])
+    const owner = await mintOwner(one.home, { port, label: 'mac', from: '' }, Date.now())
+    const headers = { host: owner.host, cookie: `tade_away=${owner.cookie}` }
+    for (const path of ['/api/shells', STREAM, `/api/shell/lines?id=${ROW.id}&since=5&before=9`]) {
+      const answer = await ask(one, path, { headers })
+      expect([answer.status, said(answer).error], path).toEqual([403, 'out_of_scope'])
+    }
+    expect(it.asked).toEqual([])
+    const { cookie } = await pair(one)
+    for (const path of ['/api/shell/stream', '/api/shell/lines?id=a&since=1']) {
+      expect(said(await ask(one, path, { headers: { cookie } })).error, path).toBe('malformed')
+    }
+  })
+
+  it('is not here where the window has no half, and no more than a few at once', async () => {
+    const one = await start({ acting: true })
+    const { cookie, csrf } = await pair(one)
+    const headers = { cookie }
+    expect(said(await ask(one, '/api/shells', { headers }))).toEqual({
+      shells: [],
+      why: 'off',
+      acts: false,
+    })
+    expect((await ask(one, STREAM, { headers })).status).toBe(404)
+    const lines = await ask(one, '/api/shell/lines?id=a&since=1&before=2', { headers })
+    expect(said(lines)).toEqual({ why: 'off', from: 2, lines: [] })
+    const body = JSON.stringify({ key: KEY, act: OPEN })
+    const mutating = {
+      ...headers,
+      origin: one.origin,
+      'content-type': 'application/json',
+      'x-tade-csrf': csrf,
+    }
+    const act = await ask(one, '/api/shell/act', { method: 'POST', headers: mutating, body })
+    expect(act.status).toBe(404)
+  })
+
+  it('is acted on through the guard, and refused acts are written down', async () => {
+    const made = acting()
+    const one = await start({ acting: true }, { owned: { shellActs: made.shells } })
+    const { cookie, csrf } = await pair(one)
+    const body = JSON.stringify({ key: KEY, act: TYPE })
+    const headers = {
+      cookie,
+      origin: one.origin,
+      'content-type': 'application/json',
+      'x-tade-csrf': csrf,
+    }
+    const post = (over: Record<string, string>) =>
+      ask(one, '/api/shell/act', { method: 'POST', headers: { ...headers, ...over }, body })
+    expect((await post({ origin: 'http://evil.example' })).status).toBe(403)
+    expect((await post({ 'x-tade-csrf': 'nope' })).status).toBe(403)
+    expect((await post({ 'content-type': 'text/plain' })).status).toBe(403)
+    expect((await post({ cookie: '' })).status).toBe(401)
+    expect(made.calls).toEqual([])
+    expect((await post({})).status).toBe(200)
+    expect(made.calls).toHaveLength(1)
+    const lines = one.told.filter((line) => line.type === 'web_did')
+    expect(lines.at(-1)?.detail).toMatchObject({ tool: 'shell type', about: ROW.id, why: 'done' })
+    expect(lines.length, 'the refused ones are written down too').toBeGreaterThan(1)
+    expect(JSON.stringify(one.told)).not.toContain('secret words')
+  })
+})

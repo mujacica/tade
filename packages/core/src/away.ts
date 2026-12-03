@@ -124,10 +124,11 @@ export const ACTING_IS_NOT_YOU =
   'change what queued work is told or waits for, switch, make, rename or pull a project’s branch, ' +
   'change a draft template, turn an ' +
   'extension or a tool server off, update what Tade runs, and change a setting. From your public name, ' +
-  'the last three ask for your passkey again. An approval shows the command it is about, with this machine’s paths ' +
+  'the last three ask for your passkey again. It can open a terminal on this machine, type in it and close it: ' +
+  'what is typed there runs as you, as it would here. An approval shows the command it is about, with this machine’s paths ' +
   'shortened — where the task works as ./, your home as ~, any other path cut to its last name ' +
   '— and every key Tade holds taken out. An agent starts on the words you put in a queue, by the ' +
-  'queue’s own rule or when you press Start, or at once as a new agent. Acting can never read a ' +
+  'queue’s own rule or when you press Start, or at once as a new agent. Apart from what is typed in a terminal, acting can never read a ' +
   'credential, turn a tool on, publish a template, change what this page itself may do, what agents may do without asking or what a review may be ' +
   'given, run a command ' +
   'that is not the project’s own checks or an update Tade lists, or push; what your device reaches past that, it reaches by talking to Tade or in the full view, as you ' +

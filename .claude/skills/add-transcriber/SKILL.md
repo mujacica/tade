@@ -12,6 +12,9 @@ Two ports, deliberately separate, in `packages/voice/core/src/port.ts`:
 | `Recorder` | capture a microphone into a WAV file | `ffmpeg`, `scripted` |
 | `Transcriber` | turn that file into words | `whisper-cpp`, `openai`, `groq`, `scripted` |
 
+A transcriber also turns a clip recorded on the Desk into words (`AppOptions.hears`,
+`packages/app/src/wire/web-voice.ts`). There is no recorder there: the browser made the file.
+
 They are separate because they fail separately: a missing model and a missing microphone need
 different sentences, and the same recorder feeds every engine.
 
