@@ -1,4 +1,4 @@
-import { createServer, type IncomingHttpHeaders, request, type Server } from 'node:http'
+import { Agent, createServer, type IncomingHttpHeaders, request, type Server } from 'node:http'
 import { type AddressInfo, connect } from 'node:net'
 import type { Duplex } from 'node:stream'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -70,12 +70,12 @@ async function farEnd(
 /** One request to the pages as a browser here makes it, with headers it is free to send. */
 function ask(
   url: string,
-  options: { method?: string; headers?: Record<string, string>; body?: string } = {},
+  options: { method?: string; headers?: Record<string, string>; body?: string; agent?: Agent } = {},
 ): Promise<{ status: number; headers: IncomingHttpHeaders; body: string }> {
   return new Promise((done, failed) => {
     const req = request(
       url,
-      { method: options.method ?? 'GET', headers: options.headers },
+      { method: options.method ?? 'GET', headers: options.headers, agent: options.agent },
       (res) => {
         let body = ''
         res.setEncoding('utf8')
@@ -237,6 +237,56 @@ describe('another machine’s connect pages, served here', () => {
     const answer = await ask(pages.url)
     expect(answer.status).toBe(504)
     expect(answer.body).toContain('vps did not answer within 0.2s')
+  })
+
+  it('hands back why a press was refused unread, every time, and a dropped one as dropped', async () => {
+    // Answered before its body was read, as a door refusing one too big does:
+    // no ticket to ask for (`400`), then the press refused as it arrives.
+    let reached = 0
+    far = createServer((req, res) => {
+      reached += 1
+      if (req.url === '/api/connect') {
+        res.writeHead(400).end()
+        req.resume()
+      } else if (req.url === '/connect/slack/drop') req.destroy()
+      else {
+        res.writeHead(413, { 'content-type': 'application/json' })
+        res.end('{"error":"too_big"}')
+      }
+    })
+    await new Promise<void>((done) => far?.listen(0, '127.0.0.1', done))
+    const port = (far.address() as AddressInfo).port
+    const dial = () =>
+      new Promise<Duplex>((done, failed) => {
+        const socket = connect({ host: '127.0.0.1', port })
+        socket.once('connect', () => done(socket))
+        socket.once('error', failed)
+      })
+    pages = await pagesOver(dial, REMOTE)
+    const here = new URL(pages.url).origin
+    /** Far more than a socket holds, so most of it is unsent when it is refused. */
+    const huge = JSON.stringify({ signing_secret: 'a'.repeat(5_000_000) })
+    // One connection from the browser, as a page's presses share one: the next
+    // press goes only once all of the last one's body has.
+    const browser = new Agent({ keepAlive: true, maxSockets: 1 })
+    const press = (path: string) =>
+      ask(`${here}${path}`, {
+        method: 'POST',
+        headers: { origin: here, 'content-type': 'application/json' },
+        body: huge,
+        agent: browser,
+      })
+    const tries = 20
+    for (let n = 0; n < tries; n++) {
+      const answer = await press('/connect/slack/keep')
+      expect(answer.status, `try ${n + 1}`).toBe(413)
+      expect(answer.body).toBe('{"error":"too_big"}')
+    }
+    expect(reached).toBe(tries * 2)
+    const dropped = await press('/connect/slack/drop')
+    expect(dropped.status).toBe(502)
+    expect(dropped.body).toContain('the connection to vps dropped before it answered')
+    browser.destroy()
   })
 
   it('stops listening when closed, with a browser’s kept-alive connection open, and twice is fine', async () => {

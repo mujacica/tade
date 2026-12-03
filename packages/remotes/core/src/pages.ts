@@ -132,6 +132,11 @@ async function pass(
   res.on('close', () => {
     clearTimeout(timer)
     stream?.destroy()
+    // What of the browser's body is still coming goes nowhere, as Node does with
+    // one nobody read: left piped to a stream gone, it stalls until the browser's
+    // connection times out under it, and the answer is never read there.
+    req.unpipe()
+    req.resume()
   })
   let ticket: string | null
   try {
@@ -146,6 +151,9 @@ async function pass(
     say(res, 502, err instanceof LinkError ? err.message : saidOf(err, remote))
     return
   }
+  // For as long as it lives: ending one still open is an error of its own to
+  // `ssh -W`'s stream, and once answered nobody else is listening for one.
+  stream.on('error', (err) => say(res, 502, saidOf(err, remote)))
   if (res.writableEnded || res.destroyed) {
     stream.destroy()
     return
@@ -162,7 +170,10 @@ async function pass(
       headers: {
         ...only(req.headers, NOT_THERE),
         ...(ticket === null ? {} : { [CSRF_HEADER]: ticket }),
-        connection: 'close',
+        // The answer ends the stream here (`res`'s close). Never `close`, which
+        // has the far end hang up as it answers: on a body it refused unread,
+        // the next write met that first, and "too big" was said as dropped.
+        connection: 'keep-alive',
       },
     },
     (back) => {
