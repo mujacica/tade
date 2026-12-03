@@ -59,12 +59,19 @@ export interface AgentDoors {
    * being opened already. Throws anything else.
    */
   reopenExactly(task: string, by: string): Promise<'opened' | 'busy' | 'nowhere'>
+  /** `+ New agent` in a person's own words, once however often one press arrives (`asked`). */
+  startAsked(req: {
+    project: string
+    words: string
+    by: string
+    asked: string
+  }): Promise<{ id: string; past: string | null; again: boolean }>
 }
 
 /** What closing and opening a project needs of the window's `Projects` subject. */
 export interface ProjectDoors {
   closeProject(name: string, by: string): Promise<string>
-  openAt(req: { path: string; name: string; create: boolean; by: string }): Promise<string>
+  openAt(req: { path: string; name?: string; create: boolean; by: string }): Promise<string>
 }
 
 /**

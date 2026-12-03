@@ -102,6 +102,18 @@ const acting: WebActing = {
   check: (call) => did('check', call),
   overrule: (call) => did('overrule', call),
   merge: (call) => did('merge', call),
+  set: (call) => did('set', call),
+  note: (call) => did('note', call),
+  tool: (call) => did('tool', call),
+  update: (call) => did('update', call),
+  chat: (call) => did('chat', call),
+  open: (call) => did('open', call),
+  template: (call) => did('template', call),
+  agent: (call) => did('agent', call),
+  pick: (call) => did('pick', call),
+  timer: (call) => did('timer', call),
+  retell: (call) => did('retell', call),
+  branch: (call) => did('branch', call),
 }
 
 /** A machine in each state one can have, beside those of the world, and a name as long as one may be. */

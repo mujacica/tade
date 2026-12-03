@@ -363,6 +363,9 @@ export const ROUTES: readonly Route[] = [
   // What a project's work has come to: changes, commits, checks and their logs,
   // reviews and files (`trees.ts`). Every kind is a read, and none is an act.
   { method: 'GET', path: '/api/tree/:kind', name: 'tree', needs: 'read', mutates: false },
+  // The plain screens: settings, usage, notes and the like (`plain.ts`), each
+  // read when it is opened. A person's device's, and never another machine's.
+  { method: 'GET', path: '/api/plain/:page', name: 'plain', needs: 'read', mutates: false },
   {
     method: 'GET',
     path: '/api/there/tree/:machine/:kind',

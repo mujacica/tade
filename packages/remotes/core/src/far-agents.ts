@@ -219,5 +219,17 @@ export function farActing(acted: FarAct[]): WebActing {
     check: did('check'),
     overrule: did('overrule'),
     merge: did('merge'),
+    set: did('set'),
+    note: did('note'),
+    tool: did('tool'),
+    update: did('update'),
+    chat: did('chat'),
+    open: did('open'),
+    template: did('template'),
+    agent: did('agent'),
+    pick: did('pick'),
+    timer: did('timer'),
+    retell: did('retell'),
+    branch: did('branch'),
   }
 }

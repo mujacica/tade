@@ -75,6 +75,18 @@ export function actingStub(over: Partial<WebActing> = {}): WebActing {
     check: no('check'),
     overrule: no('overrule'),
     merge: no('merge'),
+    set: no('set'),
+    note: no('note'),
+    tool: no('tool'),
+    update: no('update'),
+    chat: no('chat'),
+    open: no('open'),
+    template: no('template'),
+    agent: no('agent'),
+    pick: no('pick'),
+    timer: no('timer'),
+    retell: no('retell'),
+    branch: no('branch'),
     ...over,
   }
 }
@@ -202,6 +214,7 @@ export async function start(
     work?: ServerOptions['work']
     documents?: ServerOptions['documents']
     trees?: ServerOptions['trees']
+    plain?: ServerOptions['plain']
     workThere?: ServerOptions['workThere']
     home?: string
     /** Where the public listener's socket goes, for a test that sets a public name. */
@@ -298,6 +311,7 @@ export async function start(
     ...(opts.work === undefined ? {} : { work: opts.work }),
     ...(opts.documents === undefined ? {} : { documents: opts.documents }),
     ...(opts.trees === undefined ? {} : { trees: opts.trees }),
+    ...(opts.plain === undefined ? {} : { plain: opts.plain }),
     ...(opts.workThere === undefined ? {} : { workThere: opts.workThere }),
     ...(opts.confirmMs === undefined ? {} : { confirmMs: opts.confirmMs }),
     ...(opts.publicSocket === undefined ? {} : { publicSocket: opts.publicSocket }),

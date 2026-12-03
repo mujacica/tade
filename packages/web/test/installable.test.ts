@@ -237,9 +237,11 @@ describe('the real folder', () => {
     // documents and the presses that answer a question, about 8, and under 144
     // with what a project's work came to, about 22: its changes line by line,
     // commits, checks and their logs, reviews with their conversations, files,
-    // and the presses that run, overrule and merge. All of it is fetched once.
+    // and the presses that run, overrule and merge, and under 158 with the plain
+    // screens, about 11: settings, usage, accounts, devices, notes and the rest,
+    // drawn one way. All of it is fetched once.
     // And its type, which a phone fetches once: two weights' worth of two families.
-    expect(wire).toBeLessThan(144 * 1024)
+    expect(wire).toBeLessThan(158 * 1024)
     expect(type).toBeLessThan(110 * 1024)
   })
 

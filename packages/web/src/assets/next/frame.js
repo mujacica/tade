@@ -5,7 +5,7 @@
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { icon } from '../icons.js'
 import { button, kbd } from './make.js'
-import { filtered, filterSaid, HOME, pathOf, toggled } from './place.js'
+import { filtered, filterSaid, HOME, onPlain, pathOf, toggled } from './place.js'
 import { keepTheme, nextTheme, THEMES, themeKept } from './theme.js'
 import { untilSaid } from './words.js'
 
@@ -17,6 +17,8 @@ const SCREENS = [
   { key: 'projects', word: 'Projects', icon: 'folder', also: 'project' },
   // Five fit along a phone's foot: there it is at the end of the list, and in Find.
   { key: 'docs', word: 'Documents', icon: 'file', count: 'docs', side: true },
+  // Where the other plain screens are found too (`plain-screen.js`'s own list of them).
+  { key: 'settings', word: 'Settings and the rest', icon: 'more', side: true, plain: true },
 ]
 const TABS = SCREENS.filter((screen) => screen.side !== true)
 
@@ -112,7 +114,8 @@ function screensIn(links, view, screens = SCREENS) {
   for (const [at, screen] of screens.entries()) {
     const link = links[at]
     const { view: now } = view.place
-    const on = now === screen.key || now === screen.also
+    const on =
+      now === screen.key || now === screen.also || (screen.plain === true && onPlain(view.place))
     classOn(link, 'on', on)
     if (on) link.setAttribute('aria-current', 'page')
     else link.removeAttribute('aria-current')

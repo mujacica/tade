@@ -8,6 +8,7 @@ import {
   confirms,
   controlsFor,
   howSaid,
+  MACHINE_SHOWN,
   MENU_SHOWN,
   NEEDS,
   NOT_WHOLE,
@@ -71,6 +72,11 @@ describe('what kind of act each verb is, written twice', () => {
         .sort(),
     )
     expect(SHOWN.filter((verb) => MENU_SHOWN.includes(verb))).toEqual([])
+    expect([...MACHINE_SHOWN].sort()).toEqual(
+      VERBS.filter((verb) => verb.on === 'machine')
+        .map((verb) => verb.name)
+        .sort(),
+    )
     expect([...PROJECT_SHOWN].sort()).toEqual(
       VERBS.filter((verb) => verb.on === 'project')
         .map((verb) => verb.name)
@@ -427,7 +433,16 @@ describe('the Desk\u2019s presses on a project', () => {
     expect(finish.merge).toEqual({ ...every, was: 'm1', review: 412, confirm: true })
     for (const [verb, body] of Object.entries({ ...made, decide, ...finish }))
       expect(verbFor(verb)?.read(body).ok, verb).toBe(true)
-    expect(PROJECT_SHOWN).toEqual(['close', ...Object.keys({ ...made, decide, ...finish })])
+    // The last two are drawn by the plain screens, out of what the machine sends.
+    expect(PROJECT_SHOWN).toEqual([
+      'close',
+      ...Object.keys({ ...made, decide, ...finish }),
+      'agent',
+      'pick',
+      'timer',
+      'retell',
+      'branch',
+    ])
   })
 
   it('sends a revision no machine can agree with where an older one sent none', () => {

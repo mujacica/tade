@@ -46,6 +46,7 @@ import { wantsParts } from './parts.ts'
 import { Passkeys } from './passkeyed.ts'
 import { passkeyStanding } from './passkeys.ts'
 import { type Sink, Streams } from './peers.ts'
+import { isPlain, plainNone, plainWanted } from './plain.ts'
 import { carryPush } from './pushed.ts'
 import { Receipts } from './receipts.ts'
 import { fromSource, isServerCode, SETTLE_MS, serverDir, watchFolder } from './reloading.ts'
@@ -460,6 +461,8 @@ export function webServer(opts: ServerOptions): WebServer {
         return treeOf(req, res, found.params)
       case 'tree there':
         return treeFrom(req, res, device, found.params)
+      case 'plain':
+        return plainPage(req, res, device, found.params)
       case 'chat':
         return json(
           res,
@@ -691,6 +694,20 @@ export function webServer(opts: ServerOptions): WebServer {
     return got === null ? answer(res, refuse('malformed')) : jsonText(res, got)
   }
 
+  /** One plain screen of this machine's (`plain.ts`): a person's device, and no machine's. */
+  async function plainPage(
+    req: IncomingMessage,
+    res: Res,
+    device: Device,
+    { page = '' }: Readonly<Record<string, string>>,
+  ): Promise<void> {
+    if (device.owner) return answer(res, refuse('out_of_scope'))
+    if (!isPlain(page)) return answer(res, refuse('no_such'))
+    const wanted = plainWanted(queryOf(req.url ?? '/'))
+    if (wanted === null) return answer(res, refuse('malformed'))
+    return json(res, (await opts.plain?.read(page, wanted)) ?? plainNone(page, 'off'))
+  }
+
   /** What a project's work has come to on this machine (`trees.ts`). */
   async function treeOf(
     req: IncomingMessage,
@@ -895,6 +912,7 @@ export function webServer(opts: ServerOptions): WebServer {
       clear: device.clear,
       device: device.id,
       owner: device.owner,
+      proved: device.passkey?.proved ?? null,
       now: now(),
       request: at.request,
     }

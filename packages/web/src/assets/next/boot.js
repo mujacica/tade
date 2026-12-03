@@ -47,12 +47,14 @@ import {
   filtered,
   HOME,
   inFilter,
+  onPlain,
   onTree,
   pathOf,
   placeOf,
   TREE_VIEWS,
   treePlace,
 } from './place.js'
+import { PLAIN_VIEWS, PLAIN_WORDS } from './plain.js'
 import { reviewRows } from './review-rows.js'
 import { PANE_VIEWS, screensOf } from './screens.js'
 import { talkScreen } from './talk.js'
@@ -100,6 +102,7 @@ const ctx = {
     if (history.state?.opened === true) history.back()
     else if (place.task !== null) go({ ...place, task: null, machine: '' }, 'replace')
     else if (onTree(place)) go(outOf(place), 'replace')
+    else if (onPlain(place)) go(place.at === '' ? HOME : { ...place, at: '' }, 'replace')
     else go({ ...place, view: 'projects', project: null }, 'replace')
   },
   peek: (link) => {
@@ -108,6 +111,9 @@ const ctx = {
   },
   findable: () => findable(),
   deep: (typed, heard) => talk.search(typed, heard),
+  freshen: () => freshen(),
+  shell: () => held.shell,
+  signedOut: () => signedOut(),
   openSaid: (one) => {
     ctx.screen('tade')
     void one.open()
@@ -138,7 +144,9 @@ foot.node.classList.add('limits-foot')
 /** Where there is no sidebar, the way to every document. */
 const allDocs = el('a', { class: 'all-docs', text: 'All documents' })
 allDocs.setAttribute('href', pathOf({ ...HOME, view: 'docs' }))
-list.node.append(allDocs, foot.node)
+const allSettings = el('a', { class: 'all-docs', text: 'Settings and the rest' })
+allSettings.setAttribute('href', pathOf({ ...HOME, view: 'settings' }))
+list.node.append(allDocs, allSettings, foot.node)
 frame.list.append(list.node)
 
 const narrow = () => globalThis.matchMedia('(max-width: 720px)').matches
@@ -149,7 +157,7 @@ const narrow = () => globalThis.matchMedia('(max-width: 720px)').matches
 function go(next, how) {
   const path = pathOf(next)
   place = next
-  const opened = next.task !== null || next.view === 'project' || onTree(next)
+  const opened = next.task !== null || next.view === 'project' || onTree(next) || onPlain(next)
   if (how === 'push') history.pushState({ opened }, '', path)
   else if (how === 'replace') history.replaceState(history.state, '', path)
   if (next.task !== null) auto = null
@@ -229,7 +237,8 @@ function wireKeys() {
     else if (key === 'm' && !pane.node.hidden) pane.menu()
     else if (key === 'm' && onScreen()) screens.press()
     else if (event.key === 'Escape') {
-      if (place.task !== null || place.view === 'project' || onTree(place)) ctx.back()
+      if (place.task !== null || place.view === 'project' || onTree(place) || onPlain(place))
+        ctx.back()
       else if (filtered(place)) ctx.filter({ projects: [], machines: [] })
       return
     } else return
@@ -364,10 +373,17 @@ function findable() {
       group: 'Screen',
       does: () => ctx.screen('tade'),
     },
+    ...PLAIN_VIEWS.map((view) => ({
+      key: `go:${view}`,
+      name: PLAIN_WORDS[view].name,
+      said: PLAIN_WORDS[view].said,
+      group: 'Screen',
+      does: () => go({ ...HOME, view }, 'push'),
+    })),
     {
       key: 'go:full',
       name: 'Full view',
-      said: 'Every panel of the window: reviews, checks, schedules, notes, settings',
+      said: 'Every panel of the window, shells too',
       group: 'Screen',
       does: () => location.assign(open === null ? '/draw/' : agentPath(open.id, open.machine)),
     },
@@ -443,7 +459,7 @@ const moving = () => (onScreen() ? screens : list)
 const NOTHING = { task: null, machine: '' }
 /** The screen that is open, where a filter over it means something. */
 const screenNow = () =>
-  onTree(place) ? { view: 'you' } : { view: place.view, project: place.project }
+  onTree(place) || onPlain(place) ? { view: 'you' } : { view: place.view, project: place.project }
 
 let painting = false
 

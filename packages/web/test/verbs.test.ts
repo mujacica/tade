@@ -56,6 +56,9 @@ const PROJECT = {
   rev: 4,
 }
 
+/** What a verb about this machine carries: a word saying so, and neither of them. */
+const MACHINE = { machine: 'here', was: 'r1', key: 'abcdefgh12345678', rev: 4 }
+
 /** A park body: `EVERY` plus the one field park declares. */
 const BODY = { ...EVERY, parked: true }
 
@@ -101,6 +104,25 @@ const BODIES: Readonly<Record<string, Record<string, unknown>>> = {
     reason: 'the network test is down everywhere',
   },
   merge: { ...PROJECT, review: 412, confirm: true },
+  set: { ...MACHINE, setting: 'workers.harness', value: 'the value typed' },
+  note: { ...MACHINE, change: 'add', note: '', words: 'the note typed', scope: '' },
+  tool: { ...MACHINE, kind: 'server', name: 'linear', on: false },
+  update: { ...MACHINE, what: 'check' },
+  chat: { ...MACHINE, change: 'open', chat: 'claude-code' },
+  open: { ...MACHINE, path: '~/code/tade', name: 'the name typed', create: false },
+  template: {
+    ...MACHINE,
+    name: 'fix',
+    change: 'field',
+    step: -1,
+    field: 'title',
+    value: 'the title typed',
+  },
+  agent: { ...PROJECT, words: 'the agent’s words' },
+  pick: { ...PROJECT, task: 'tade/one' },
+  timer: { ...PROJECT, clock: 'nightly', change: 'run', name: '' },
+  retell: { ...PROJECT, task: 'tade/one', change: 'told', words: 'do it' },
+  branch: { ...PROJECT, change: 'switch', branch: 'main' },
 }
 
 /** That verb's own valid body, with whatever a test wants changed. */
@@ -118,7 +140,15 @@ const TYPED = [
   'write the migration notes',
   'the second one',
   'the network test is down everywhere',
+  'the value typed',
+  'the note typed',
+  'the name typed',
+  'the title typed',
+  'the agent’s words',
 ]
+
+/** The fields among those below that a person decided one verb takes. */
+const DELIBERATE = ['set setting', 'open path']
 
 function asked(over: Record<string, unknown> = {}) {
   const got = PARK.read({ ...BODY, ...over })
@@ -144,8 +174,8 @@ describe('the verb table', () => {
     // honest rather than the comment above it.
     for (const verb of VERBS) {
       expect(verb.read(bodyFor(verb)).ok, `${verb.name} body`).toBe(true)
-      // The target is a task, or the project for a verb about a whole one.
-      for (const name of ['was', verb.on === 'task' ? 'task' : 'project', 'key', 'rev']) {
+      // The target is a task, the project for a verb about a whole one, or this machine.
+      for (const name of ['was', verb.on, 'key', 'rev']) {
         const body = bodyFor(verb, { [name]: undefined })
         expect(verb.read(body).ok, `${verb.name} with no ${name}`).toBe(false)
       }
@@ -195,6 +225,19 @@ describe('the verb table', () => {
         ['check', 'agents'],
         ['overrule', 'projects'],
         ['merge', 'projects'],
+        // About this machine, and two more about a project.
+        ['set', 'projects'],
+        ['note', 'steer'],
+        ['tool', 'projects'],
+        ['update', 'projects'],
+        ['chat', 'agents'],
+        ['open', 'projects'],
+        ['template', 'projects'],
+        ['agent', 'agents'],
+        ['pick', 'agents'],
+        ['timer', 'agents'],
+        ['retell', 'agents'],
+        ['branch', 'agents'],
       ]),
     )
     // And none of them is `read`, which would skip what an act is asked.
@@ -242,6 +285,9 @@ describe('the verb table', () => {
         // machine itself offered**, asked again at the act (`agent-doors.ts`) —
         // and no other verb takes it at all.
         if (verb.name === name) continue
+        // And two a person asked for: one setting, through the one path settings
+        // are written by, and a folder of theirs, which the window checks.
+        if (DELIBERATE.includes(`${verb.name} ${name}`)) continue
         expect(verb.read(bodyFor(verb, { [name]: 'anything' })).ok, `${verb.name} ${name}`).toBe(
           false,
         )
@@ -454,6 +500,20 @@ describe('the lifecycle verbs', () => {
       'check',
       'overrule',
       'merge',
+      'agent',
+      'pick',
+      'timer',
+      'retell',
+      'branch',
+    ])
+    expect(VERBS.filter((verb) => verb.on === 'machine').map((verb) => verb.name)).toEqual([
+      'set',
+      'note',
+      'tool',
+      'update',
+      'chat',
+      'open',
+      'template',
     ])
     const got = CLOSE.read({ ...PROJECT, confirm: true })
     if (!got.ok) throw new Error('that body did not parse')
@@ -696,6 +756,18 @@ describe('the route table', () => {
       '/api/act/check',
       '/api/act/overrule',
       '/api/act/merge',
+      '/api/act/set',
+      '/api/act/note',
+      '/api/act/tool',
+      '/api/act/update',
+      '/api/act/chat',
+      '/api/act/open',
+      '/api/act/template',
+      '/api/act/agent',
+      '/api/act/pick',
+      '/api/act/timer',
+      '/api/act/retell',
+      '/api/act/branch',
     ])
     for (const route of ACTS) {
       expect(route.method).toBe('POST')

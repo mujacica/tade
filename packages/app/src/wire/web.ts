@@ -27,6 +27,7 @@ import {
   type Places,
   type Projector,
   projector,
+  projectRev,
   pusher,
   type Reach,
   reachOf,
@@ -84,9 +85,11 @@ import { type Finding, findingFor } from './web-finding.ts'
 import { builtFrom, turnTo } from './web-follow.ts'
 import { halvesFor } from './web-halves.ts'
 import { knownHere, Lanes } from './web-lanes.ts'
+import { projectSeen } from './web-lifecycle.ts'
 import { carryConnect, carryLink, isConnect, isLink } from './web-link.ts'
 import { ownedFor } from './web-owned.ts'
 import { awayView, codeShownOn, keepCode, mintPairing, type PanelFacts } from './web-panel.ts'
+import { plainWired } from './web-plain.ts'
 import { Presences } from './web-presence.ts'
 import { PublicHealth } from './web-public.ts'
 import { pushFor, type WebPush } from './web-push.ts'
@@ -334,6 +337,7 @@ export class Away implements Subject {
     if (!surface.enabled || this.server !== null) return
     this.problem = null
     const trees = this.treesHalf()
+    const plain = this.plainHalf()
     const server = webServer({
       home: this.wire.opts.home,
       surface,
@@ -351,6 +355,7 @@ export class Away implements Subject {
         projects: () => this.collections().projects,
         lifecycle: this.deps.lifecycle,
         finish: trees.finish,
+        plain: plain.acting,
         queue: () => ({
           items: this.wire.live?.queued ?? [],
           events: this.wire.live?.queueFacts().events ?? [],
@@ -367,6 +372,7 @@ export class Away implements Subject {
       ...this.workHalf(),
       ...this.documentsHalf(),
       trees: trees.trees,
+      plain: plain.plain,
       saidPicture: (id) =>
         this.talking() ? pictureSaid(this.wire.state.transcript, id) : Promise.resolve(null),
       present: (device, at) => this.presences.seen(device, at),
@@ -1125,6 +1131,26 @@ export class Away implements Subject {
       config: () => this.config(),
       known: () => this.lanes.keys(() => knownHere(this.wire, this.config())),
       places: (task) => this.placesOf(task),
+    })
+  }
+
+  /** The plain screens, read and pressed from a page (`web-plain.ts`). */
+  private plainHalf(): ReturnType<typeof plainWired> {
+    return plainWired(this.wire, {
+      settings: this.deps.settings,
+      known: () => this.lanes.keys(() => knownHere(this.wire, this.config())),
+      factory: () => this.collections(),
+      face: () => this.deps.plain ?? {},
+      agent: (req) => this.deps.lifecycle.agents().startAsked(req),
+      openAt: (req) => this.deps.lifecycle.projects().openAt(req),
+      projectRev: (name) => {
+        const facts = projectSeen(this.collections().projects, name)
+        return facts === null ? null : projectRev(facts)
+      },
+      closes: (name) =>
+        this.collections()
+          .projects.find((one) => one.name === name)
+          ?.can.some((can) => can.verb === 'close') ?? false,
     })
   }
 

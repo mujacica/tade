@@ -6,6 +6,8 @@ import { docsScreen } from './docs-screen.js'
 import { listOf } from './list.js'
 import { button, markOf, topHeading } from './make.js'
 import { filtered, filterSaid, HOME, machineNamed, pathOf, TREE_VIEWS } from './place.js'
+import { PLAIN_VIEWS } from './plain.js'
+import { plainScreen } from './plain-screen.js'
 import { addPart, headOf, queuePart } from './queue-part.js'
 import { projectChecks, treeLinks, treeScreen } from './tree-screen.js'
 import {
@@ -20,11 +22,12 @@ import {
 import { pressOn, standingOn } from './work-acts.js'
 
 /** The screens drawn here, by their word in the address. */
-export const PANE_VIEWS = ['queue', 'projects', 'project', 'docs', ...TREE_VIEWS]
+export const PANE_VIEWS = ['queue', 'projects', 'project', 'docs', ...TREE_VIEWS, ...PLAIN_VIEWS]
 
-/** The screen that draws each: a tree's five are one. */
-const DRAWN = ['queue', 'projects', 'project', 'docs', 'tree']
-const drawnBy = (view) => (TREE_VIEWS.includes(view) ? 'tree' : view)
+/** The screen that draws each: a tree's five are one, and so are the plain ones. */
+const DRAWN = ['queue', 'projects', 'project', 'docs', 'tree', 'plain']
+const drawnBy = (view) =>
+  TREE_VIEWS.includes(view) ? 'tree' : PLAIN_VIEWS.includes(view) ? 'plain' : view
 
 export function screensOf(ctx) {
   const node = el('main', { class: 'pane screen-pane', attrs: { tabindex: '-1' } })
@@ -34,6 +37,7 @@ export function screensOf(ctx) {
     project: projectScreen(ctx),
     docs: docsScreen(ctx, shellOf('docs-screen', 'Documents'), filterBar(ctx)),
     tree: treeScreen(ctx, shellOf('tree-screen', '')),
+    plain: plainScreen(ctx, shellOf('plain-screen', '', backPress(ctx))),
   }
   into(node, ...DRAWN.map((key) => screens[key].node))
   let now = 'queue'
@@ -43,6 +47,7 @@ export function screensOf(ctx) {
     update(view) {
       now = drawnBy(view.place.view)
       if (now !== 'tree') screens.tree.close()
+      if (now !== 'plain') screens.plain.close()
       for (const key of DRAWN) screens[key].node.hidden = key !== now
       screens[now].update(view)
       topHeading(screens[now].title, view.alone)
@@ -51,11 +56,16 @@ export function screensOf(ctx) {
     /** The one press a screen is for: a merge, a run of the checks. */
     press: () => screens[now].press?.(),
     /** Nothing here is on the screen: nothing is read on. */
-    rest: () => screens.tree.close(),
+    rest() {
+      screens.tree.close()
+      screens.plain.close()
+    },
     /** Up and down from nowhere: the first row there is. */
     move(by) {
       const found = [
-        ...screens[now].node.querySelectorAll('a.row, .qm, a.prow, .file-fold, .ck b a, .entry a'),
+        ...screens[now].node.querySelectorAll(
+          'a.row, .qm, a.prow, .file-fold, .ck b a, .entry a, .plain-row a, .plain-row button',
+        ),
       ]
       const rows = found.filter((one) => one.closest('[hidden]') === null)
       const at = rows.indexOf(document.activeElement)
@@ -67,6 +77,10 @@ export function screensOf(ctx) {
     turn: (host, change) => pressOn(ctx, host, 'queues', { change }),
   }
 }
+
+/** The way out of a screen that is not one of the five. */
+const backPress = (ctx) =>
+  button('', { kind: 'bare back', icon: 'back', label: 'Back', does: () => ctx.back() })
 
 /** A screen: a head with its name and counts, a column that scrolls, and a dock. */
 function shellOf(klass, words, back) {
@@ -254,20 +268,15 @@ const needSaid = (n) => (n === 1 ? '1 needs you' : `${n} need you`)
 // ── one project ─────────────────────────────────────────────────────────────
 
 function projectScreen(ctx) {
-  const back = button('', {
-    kind: 'bare back',
-    icon: 'back',
-    label: 'Back',
-    does: () => ctx.back(),
-  })
-  const shell = shellOf('project-screen', '', back)
+  const shell = shellOf('project-screen', '', backPress(ctx))
   const only = button('Only this project', { does: () => onlyThis() })
   const talk = el('a', {
     class: 'btn',
     text: 'Talk about it',
     attrs: { href: pathOf({ ...HOME, view: 'tade' }) },
   })
-  into(shell.acts, only, talk)
+  const start = el('a', { class: 'btn', text: 'New agent' })
+  into(shell.acts, start, only, talk)
   const work = listOf(ctx)
   const quiet = el('p', { class: 'quiet' })
   const hosts = el('div', { class: 'parts' })
@@ -303,6 +312,7 @@ function projectScreen(ctx) {
         add.reset()
       }
       textIn(shell.title, name)
+      start.setAttribute('href', pathOf({ ...HOME, view: 'start', at: name ?? '' }))
       const filteredTo = place.projects.length === 1 && place.projects[0] === name
       textIn(
         only.querySelector('.btn-words'),

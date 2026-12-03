@@ -367,10 +367,10 @@ describe('how far anything but a person reaches into a grant', () => {
     }
   })
 
-  it('is unreachable from a paired device, which can never change a setting at all', () => {
-    // The away view has no route to a setting, so a grant is not something a
-    // phone can be talked into writing either.
-    expect(ACTING_IS_NOT_YOU).toContain('never change a setting')
+  it('is unreachable from a paired device, which can never change a grant', () => {
+    // A device changes an ordinary setting and never one of these: what is
+    // refused is this very reach (`heldAtMachine`, `away-plain.test.ts`).
+    expect(ACTING_IS_NOT_YOU).toContain('what a review may be given')
   })
 })
 

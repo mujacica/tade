@@ -215,6 +215,18 @@ const recording: WebActing = {
   check: (call) => did('check', { task: call.project, was: call.was }),
   overrule: (call) => did('overrule', { task: call.project, was: call.was }),
   merge: (call) => did('merge', { task: call.project, was: call.was }),
+  set: (call) => did('set', { task: '', was: call.was }),
+  note: (call) => did('note', { task: '', was: call.was }),
+  tool: (call) => did('tool', { task: '', was: call.was }),
+  update: (call) => did('update', { task: '', was: call.was }),
+  chat: (call) => did('chat', { task: '', was: call.was }),
+  open: (call) => did('open', { task: '', was: call.was }),
+  template: (call) => did('template', { task: '', was: call.was }),
+  agent: (call) => did('agent', { task: '', was: call.was }),
+  pick: (call) => did('pick', { task: '', was: call.was }),
+  timer: (call) => did('timer', { task: '', was: call.was }),
+  retell: (call) => did('retell', { task: '', was: call.was }),
+  branch: (call) => did('branch', { task: '', was: call.was }),
 }
 
 function did(verb: string, call: { task: string; was: string }): Promise<Outcome> {

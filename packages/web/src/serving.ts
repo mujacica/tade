@@ -23,6 +23,7 @@ import type { WebInventoryTold } from './inventory-told.ts'
 import type { WebMachine } from './machine.ts'
 import type { WebOpening } from './opened.ts'
 import type { Streams } from './peers.ts'
+import type { WebPlain } from './plain.ts'
 import type { WebPressThere } from './pressed-there.ts'
 import type { Pieces, WebProjectionTold } from './projection-told.ts'
 import type { WebPushing } from './pushing.ts'
@@ -370,6 +371,8 @@ export interface ServerOptions {
   work?: WebWorkFinding
   /** The documents this machine's work produced (`documents.ts`). Absent, none can be read. */
   documents?: WebDocuments
+  /** The plain screens: settings, usage, notes and the like (`plain.ts`). Absent, none is read. */
+  plain?: WebPlain
   /** What a project's work has come to (`trees.ts`). Absent, every answer says it is not read. */
   trees?: WebTrees
   /** The same of an agent on another machine (`work-there.ts`). Absent, no other machine is asked. */

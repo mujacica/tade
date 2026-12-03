@@ -12,6 +12,7 @@ import {
   type WebActing,
 } from './acting.ts'
 import type { Scope } from './surface.ts'
+import { MACHINE_VERBS } from './verbs-machine.ts'
 
 // Every verb a paired device may ask for, as a closed table.
 //
@@ -247,6 +248,8 @@ export interface Asked {
   /** The task, or the empty string for a verb about a whole project. */
   task: string
   project: string
+  /** It is about this machine, and names neither a task nor a project. */
+  machine?: true
   was: string
   key: string
   rev: number
@@ -282,19 +285,21 @@ export interface Verb {
   /** What it is, in a sentence, for anything that lists the verbs. */
   about: string
   /**
-   * What it is about: one task, or one whole project.
+   * What it is about: one task, one whole project, or this machine.
    *
    * Declared rather than read off a body, so a row can say what may be asked
    * of it over exactly the verbs that are about it — a task's `can` and
    * `cannot` cover every `task` verb and a project's every `project` one, and
    * neither carries the other's.
    */
-  on: 'task' | 'project'
+  on: 'task' | 'project' | 'machine'
   /**
    * Only a device's, never another machine's own link: what a person decides
    * here, at a screen that showed it to them.
    */
   person?: true
+  /** From the public name, only with a passkey used minutes ago (`FRESH_MS`). */
+  fresh?: true
   read(body: unknown): Reading
 }
 
@@ -1016,6 +1021,7 @@ export const VERBS: readonly Verb[] = [
   CHECK,
   OVERRULE,
   MERGE,
+  ...MACHINE_VERBS,
 ]
 
 /** The verb of that name, or null. The one lookup, and it is closed. */

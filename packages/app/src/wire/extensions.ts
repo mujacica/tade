@@ -38,6 +38,7 @@ import { type Actions, type Subject, type Submits, tilde, type Wiring, why } fro
 import { Kept, unlessSame } from './kept.ts'
 import { listsShown, Rows } from './rows.ts'
 import type { Schedules } from './schedules.ts'
+import type { ToolsShown } from './web-plain-tools.ts'
 
 // Extensions, the servers brokered as extensions, and the page that says what
 // each is for.
@@ -374,14 +375,32 @@ export class Extensions implements Subject {
    * connects the next time Tade starts, because a client dialling into a
    * half-configured server inside a running window is the evening lost.
    */
-  private async turnServer(name: string, on: boolean): Promise<string> {
-    writeRecorded(this.wire, `mcp.servers.${name}.enabled`, on)
+  private async turnServer(name: string, on: boolean, by = 'window'): Promise<string> {
+    writeRecorded(this.wire, `mcp.servers.${name}.enabled`, on, by)
     await this.reloadExtensions()
     const server = this.serverNamed(name)
     const needs = on && server?.problem ? `, and needs setting up: ${server.problem}` : ''
     return on
       ? `${name} is on — it connects the next time Tade starts, and its tools are offered to every agent and the orchestrator${needs}`
       : `${name} is off — its session ends and its tools stop being offered`
+  }
+
+  /** What a page away from here draws of them (`web-plain-tools.ts`). */
+  async shownAway(): Promise<ToolsShown> {
+    await this.reread()
+    return {
+      extensions: this.wire.opts.extensions?.list() ?? [],
+      servers: this.servers,
+      written: this.writtenViews(),
+    }
+  }
+
+  /** One turned off from a page. Turning one on grants it, which is done here. */
+  async turnOffAway(kind: 'extension' | 'server', name: string, by: string): Promise<string> {
+    if (kind === 'server') return this.turnServer(name, false, by)
+    writeRecorded(this.wire, `extensions.${name}.enabled`, false, by)
+    await this.reloadExtensions()
+    return `${name} is off.`
   }
 
   /** The extensions, as the panel shows them. */

@@ -192,6 +192,7 @@ async function wiring(
     // the direction that makes a test reaching one fail.
     settings: {
       rows: () => [],
+      reachable: () => [],
       write: () => Promise.reject(new Error('this harness writes no settings')),
       writeKey: () => Promise.resolve(),
     },

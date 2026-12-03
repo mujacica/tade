@@ -375,6 +375,7 @@ declare module '*/assets/quick.js' {
 declare module '*/assets/acts.js' {
   export const SHOWN: readonly string[]
   export const MENU_SHOWN: readonly string[]
+  export const MACHINE_SHOWN: readonly string[]
   export const PROJECT_SHOWN: readonly string[]
   export const NEEDS: Readonly<Record<string, string>>
   export function actsOf(session: unknown): {
@@ -730,6 +731,46 @@ declare module '*/assets/next/place.js' {
   export const TREE_VIEWS: readonly string[]
   export function onTree(place: Place): boolean
   export function treePlace(place: Place, tree: Tree, view: string, at?: string): Place
+}
+
+declare module '*/assets/next/plain.js' {
+  type PlainAsk = import('../src/plain.ts').PlainAsk
+  type PlainPress = import('../src/plain.ts').PlainPress
+  export const PLAIN_WORDS: Readonly<Record<string, { name: string; said: string }>>
+  export const PLAIN_VIEWS: readonly string[]
+  export function plainPath(
+    page: string,
+    wanted?: { at?: string; find?: string; from?: string },
+  ): string
+  export function bodyOf(
+    press: Pick<PlainPress, 'typed' | 'was' | 'about'>,
+    filled: Record<string, string>,
+    key: string,
+    rev: number,
+  ): Record<string, unknown>
+  export function filledIn(
+    asks: readonly Pick<PlainAsk, 'name' | 'label' | 'value' | 'empty'>[],
+    values: Record<string, string>,
+  ): { filled: Record<string, string>; missing: string[] }
+  export function plainWhy(why: string): string
+}
+
+declare module '*/assets/next/plain-own.js' {
+  export function accountsAsked(at: string): Record<string, string>
+  // The same parts the machine sends for the others, with a door in each press.
+  export function accountsPage(answer: unknown): any
+  export function reloadPart(stops: number): any
+  export function reloadSaid(stops: number): string
+  export function devicesPage(
+    away: unknown,
+    mine: string,
+    told: { on: boolean; can: boolean; said: string },
+    now: number,
+  ): any
+  export function toldOf(
+    state: string,
+    words: { ON: string; OFF: string; PUSH_SAID: Readonly<Record<string, string>> },
+  ): { on: boolean; can: boolean; said: string }
 }
 
 declare module '*/assets/next/trees.js' {

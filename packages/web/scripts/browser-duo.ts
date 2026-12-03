@@ -169,6 +169,18 @@ const answering: WebActing = {
   check: (call) => did(call),
   overrule: (call) => did(call),
   merge: (call) => did(call),
+  set: (call) => did(call),
+  note: (call) => did(call),
+  tool: (call) => did(call),
+  update: (call) => did(call),
+  chat: (call) => did(call),
+  open: (call) => did(call),
+  template: (call) => did(call),
+  agent: (call) => did(call),
+  pick: (call) => did(call),
+  timer: (call) => did(call),
+  retell: (call) => did(call),
+  branch: (call) => did(call),
 }
 
 function did(call: { was: string }): Promise<Outcome> {

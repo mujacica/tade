@@ -619,7 +619,7 @@ export async function within(root: string, path: string): Promise<string | null>
 }
 
 /** A file in a tree, its folder asked again for a link made since `within` looked. */
-async function openedIn(real: string): Promise<FileHandle> {
+export async function openedIn(real: string): Promise<FileHandle> {
   if ((await realpath(dirname(real))) !== dirname(real)) {
     throw Object.assign(new Error('it moved'), { code: 'ENOENT' })
   }
@@ -646,7 +646,7 @@ const isGone = (err: unknown): boolean => {
 }
 
 /** Not there is an answer; anything else that went wrong is not. */
-function gone(err: unknown): null {
+export function gone(err: unknown): null {
   if (isGone(err)) return null
   throw err
 }

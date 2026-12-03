@@ -275,6 +275,20 @@ export class App {
           reloadAll: () => this.fleet.reload(),
           // The window itself, for a phone that draws its own copy of it.
           window: () => this.windowDoor(),
+          // What only a window has of the Desk's plain screens, asked when one is read.
+          plain: {
+            updates: {
+              shown: () => this.updates.shown(),
+              look: () => this.updates.lookAtWhatIsInstalled(),
+              check: () => this.updates.askNow(),
+              run: async (what) => this.updates.runNamed(what),
+            },
+            tools: {
+              shown: () => this.extensions.shownAway(),
+              turnOff: (kind, name, by) => this.extensions.turnOffAway(kind, name, by),
+            },
+            showChat: (id) => this.lanes.showTerminal(id),
+          },
         },
         remotes: {
           screens: () => this.screens,

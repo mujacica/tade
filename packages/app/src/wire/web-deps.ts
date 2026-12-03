@@ -13,6 +13,7 @@ import type { Settings } from './settings.ts'
 import type { Talking } from './web-asking.ts'
 import type { FactoryHeld } from './web-beat.ts'
 import type { Lifecycle } from './web-lifecycle.ts'
+import type { PlainFace } from './web-plain.ts'
 import type { SideDeps } from './web-side.ts'
 
 // What the away subject (`web.ts`) needs of the rest of the window, in a file
@@ -135,7 +136,9 @@ export interface AwayDeps {
   factory(): FactoryHeld
   /** Three methods of `Settings`, never the subject: the generated key, and the rows and the
    * one door a setting is written by, for a carry and the pages that connect a source. */
-  settings: Pick<Settings, 'rows' | 'write' | 'writeKey'>
+  settings: Pick<Settings, 'rows' | 'reachable' | 'write' | 'writeKey'>
+  /** What only a window has of the plain screens: updates, extensions, showing a chat (`web-plain.ts`). */
+  plain?: PlainFace
   /** The agents and projects subjects, for stopping and closing from away (`web-lifecycle.ts`). */
   lifecycle: Lifecycle
   /** The window's clipboard, for the pairing link's `Copy` (`web-link.ts`). */

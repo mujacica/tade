@@ -10,8 +10,8 @@ import type { Scope } from './surface.ts'
 // liveness and the task files. A registry would offer a choice nobody has.
 //
 // **It is a method per verb, and that is the whole design.** There is no
-// `run(name, payload)`, no `call(tool, args)`, no path, no command and no
-// setting — not "they are refused", but *there is nowhere to put one*.
+// `run(name, payload)`, no `call(tool, args)` and no command — not "they are
+// refused", but *there is nowhere to put one*.
 // A verb reaches the window only by somebody adding a method here and an entry
 // to `VERBS` (`verbs.ts`), which is two lines a reviewer reads in the same
 // diff as the argument for them. The `never remote` lines are
@@ -35,10 +35,15 @@ import type { Scope } from './surface.ts'
 //   that is written down, and stays red; a review is **merged** by its number
 //   and only where the person's own merge setting allows it, which no route
 //   changes. All three are a person's: another machine's link is refused them;
-// - no setting, no credential, no extension, no MCP server, no device and no
-//   intake grant — the thing that grants authority is never reachable from
-//   inside the authority it granted. Running an agent as another account
-//   names one **by its name**, among what this machine already set up;
+// - **a setting by its name, and only where the window's own page writes it**
+//   (`set`): through the one path, never one that decides what this page may do
+//   or who may ask for work, and never a key read back. Like an extension or a
+//   tool server turned on and an update run, it is a person's alone and, from
+//   the public name, asks for a passkey used minutes ago (`FRESH_MS`). No
+//   device is paired and no intake grant is given by a verb;
+// - one folder (`open`), which the window checks as its own Open project does,
+//   and nothing of what is in it. Running an agent as another account names one
+//   **by its name**, among what this machine already set up;
 // - no reach into the `ToolHost`, which is a Unix socket in
 //   `@tade/orchestrator` for the window's own children and is not this
 //   (`test/separation.test.ts`).
@@ -442,6 +447,115 @@ export interface WebActing {
   check(call: CheckCall, from: From): Promise<Outcome>
   overrule(call: OverruleCall, from: From): Promise<Outcome>
   merge(call: MergeCall, from: From): Promise<Outcome>
+  set(call: SetCall, from: From): Promise<Outcome>
+  note(call: NoteCall, from: From): Promise<Outcome>
+  tool(call: ToolCall, from: From): Promise<Outcome>
+  update(call: UpdateCall, from: From): Promise<Outcome>
+  chat(call: ChatCall, from: From): Promise<Outcome>
+  open(call: OpenCall, from: From): Promise<Outcome>
+  template(call: TemplateCall, from: From): Promise<Outcome>
+  agent(call: AgentCall, from: From): Promise<Outcome>
+  timer(call: TimerCall, from: From): Promise<Outcome>
+  retell(call: RetellCall, from: From): Promise<Outcome>
+  branch(call: BranchCall, from: From): Promise<Outcome>
+  pick(call: PickCall, from: From): Promise<Outcome>
+}
+
+/** One setting, by its dotted name, and what it should be. Empty puts it back. */
+export interface SetCall {
+  was: string
+  setting: string
+  value: string
+}
+
+/** One note: added, said again, given a headline, or taken back. */
+export interface NoteCall {
+  was: string
+  change: 'add' | 'words' | 'headline' | 'forget'
+  note: string
+  words: string
+  scope: string
+}
+
+/** An extension or a tool server, turned off: turning one on is at the machine. */
+export interface ToolCall {
+  was: string
+  kind: 'extension' | 'server'
+  name: string
+}
+
+/** `check`, `all`, or one program's command. */
+export interface UpdateCall {
+  was: string
+  what: string
+}
+
+/** A chat opened with a harness, brought back or closed, by the list's own key. */
+export interface ChatCall {
+  was: string
+  change: 'open' | 'bring' | 'close'
+  chat: string
+}
+
+/** A folder, and what to call it; `create` makes one where nothing is there. */
+export interface OpenCall {
+  was: string
+  path: string
+  name: string
+  create: boolean
+}
+
+export const TEMPLATE_ASKS = ['field', 'add', 'remove'] as const
+
+/** One change to a draft: a field of it or of a step, a step more or less. Publishing is at the machine. */
+export interface TemplateCall {
+  was: string
+  name: string
+  change: (typeof TEMPLATE_ASKS)[number]
+  step: number
+  field: string
+  value: string
+}
+
+/** A new agent in a project. The press's own key is what makes it once. */
+export interface AgentCall {
+  project: string
+  was: string
+  words: string
+  key: string
+}
+
+/** One schedule or watch: run now, called something else, or removed. */
+export interface TimerCall {
+  project: string
+  was: string
+  clock: string
+  change: 'run' | 'rename' | 'remove'
+  name: string
+}
+
+/** One queued piece: what its agent is told, or what it waits for. */
+export interface RetellCall {
+  project: string
+  was: string
+  task: string
+  change: 'told' | 'waits'
+  words: string
+}
+
+/** The branch a project's own folder is on. */
+export interface BranchCall {
+  project: string
+  was: string
+  change: 'switch' | 'new' | 'rename' | 'pull'
+  branch: string
+}
+
+/** One entrant of a race. */
+export interface PickCall {
+  project: string
+  was: string
+  task: string
 }
 
 /** That the thing moved on since the caller looked. Thrown by a verb. */

@@ -1,0 +1,232 @@
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import type { Outcome, WebActing } from '../src/acting.ts'
+import { Streams } from '../src/peers.ts'
+import type { Reach } from '../src/reach.ts'
+import { projector } from '../src/reading.ts'
+import { webServer } from '../src/server.ts'
+import { OFF } from '../src/surface.ts'
+import { Tickets } from '../src/tickets.ts'
+import { VERBS } from '../src/verbs.ts'
+import { exitFor, said, sayReport, worstOf } from '../test/browser-plan.ts'
+import { ACCOUNTS, AWAY, PLAIN } from '../test/desk-plain-world.ts'
+import { deskInput } from '../test/desk-world.ts'
+import { NOW } from '../test/fixtures.ts'
+import {
+  contextOf,
+  type Engine,
+  engine,
+  findings,
+  measured,
+  note,
+  type Page,
+  paired,
+  SCRATCH,
+  SIZES,
+  type Size,
+  shots,
+  spoken,
+  uncut,
+} from './desk-harness.ts'
+
+// The Desk's plain screens in a real browser at every size it is for: each one
+// looked at, a form opened and filled in, a press that asks once more. Run as
+// `browser-desk.ts` is, by hand and never in CI.
+
+const asked: Record<string, unknown>[] = []
+const did = (verb: string, call: { was: string }): Promise<Outcome> => {
+  asked.push({ verb, ...call })
+  return Promise.resolve({ did: true, rev: call.was, said: `${verb}: done.` })
+}
+const acting = Object.fromEntries([
+  ['unlocked', () => true],
+  ...VERBS.map(({ name }) => [name, (call: { was: string }) => did(name, call)]),
+]) as unknown as WebActing
+
+const held = new Map<string, ReturnType<typeof projector>>()
+
+async function serve(home: string) {
+  const tickets = new Tickets()
+  const server = webServer({
+    home,
+    surface: { ...OFF, enabled: true, port: 0, acting: true, talking: true, installing: false },
+    acting,
+    streams: new Streams(),
+    plain: { read: async (page, wanted) => PLAIN[page](wanted) },
+    accounts: {
+      carry: async (call) => {
+        asked.push({ ...call })
+        return { ...ACCOUNTS, said: call.do === 'look' ? null : `${call.do}: done.` }
+      },
+    },
+    awayThere: async (call) => {
+      asked.push({ ...call })
+      const code = {
+        url: `https://tade.example.com/pair#${'k'.repeat(90)}`,
+        device: 'new',
+        secondsLeft: 540,
+      }
+      return { ...AWAY(Date.now()), code: 'press' in call && call.press === 'code' ? code : null }
+    },
+    readingFor: (reach: Reach) => {
+      const made = held.get(reach.device) ?? projector(deskInput({ reach }), NOW)
+      held.set(reach.device, made)
+      return made
+    },
+    tickets,
+    tell: () => {},
+    confirm: async () => ({ let: true }),
+  })
+  const bound = await server.listen()
+  const at = bound.find((one) => one.startsWith('127.0.0.1')) ?? ''
+  return { server, origin: `http://${at}`, tickets }
+}
+
+/** Only the looks with this in their name: `--look=settings`. */
+const LOOK = process.argv.find((one) => one.startsWith('--look='))?.slice('--look='.length) ?? ''
+
+const LOOKS: { name: string; path: string; does?(page: Page): Promise<void> }[] = [
+  ...[...Object.keys(PLAIN), 'accounts', 'devices'].map((view) => ({
+    name: `plain-${view}`,
+    path: `?v=${view}`,
+  })),
+  { name: 'plain-set', path: '?v=settings', does: (page) => press(page, 'Change') },
+  { name: 'plain-key', path: '?v=settings', does: (page) => press(page, 'Set it') },
+  { name: 'plain-note', path: '?v=notes', does: (page) => press(page, 'Add a note') },
+  {
+    name: 'plain-retell',
+    path: '?v=queued',
+    does: (page) => press(page, 'Change what it is told'),
+  },
+  { name: 'plain-branch', path: '?v=branches', does: (page) => press(page, 'New branch') },
+  { name: 'plain-reload', path: '?v=updates', does: (page) => press(page, 'Reload') },
+  { name: 'plain-agent', path: '?v=start', does: (page) => press(page, 'New agent') },
+  { name: 'plain-code', path: '?v=devices', does: (page) => press(page, 'Make a pairing link') },
+  { name: 'plain-account', path: '?v=accounts', does: (page) => press(page, 'Add an account') },
+]
+
+async function press(page: Page, words: string): Promise<void> {
+  await page.evaluate(
+    `[...document.querySelectorAll('.plain-screen button')].find((one) => one.checkVisibility() && one.textContent.trim().startsWith(${JSON.stringify(words)}))?.click()`,
+  )
+  await page.waitForTimeout(300)
+}
+
+async function go(page: Page, origin: string, path: string): Promise<void> {
+  await page.goto(`${origin}/next${path}`)
+  await page.waitForSelector('.plain-screen .mh', { state: 'attached', timeout: 8_000 })
+  await page.waitForTimeout(600)
+}
+
+async function looked(made: Engine, origin: string, state: object, size: Size, dark: boolean) {
+  const context = await contextOf(made, size, dark, state)
+  const page = await context.newPage()
+  const noise: string[] = []
+  page.on('pageerror', (one) => noise.push(one.message ?? ''))
+  page.on('console', (one) => {
+    if (one.type?.() === 'error') noise.push(one.text?.() ?? '')
+  })
+  for (const look of LOOKS.filter((one) => one.name.includes(LOOK))) {
+    const where = `${look.name} @ ${size.name} ${dark ? 'dark' : 'light'}`
+    try {
+      await go(page, origin, look.path)
+      await look.does?.(page)
+      if (shots !== null) {
+        await mkdir(shots, { recursive: true })
+        await page.screenshot({
+          path: join(shots, `${look.name}-${size.name}-${dark ? 'dark' : 'light'}.png`),
+        })
+      }
+      await uncut(page, where)
+      await spoken(page, where)
+      await measured(page, size, where)
+    } catch (problem) {
+      note('drawn', where, false, said(problem))
+    }
+  }
+  note(
+    'quiet',
+    `${size.name} ${dark ? 'dark' : 'light'}`,
+    noise.length === 0,
+    noise.slice(0, 3).join('; ') || 'nothing thrown or logged',
+  )
+  await context.close()
+}
+
+/** Found by name, filled in, asked twice, read on and left again. */
+async function used(made: Engine, origin: string, state: object): Promise<void> {
+  asked.length = 0
+  const context = await contextOf(made, SIZES[6], false, state)
+  const page = await context.newPage()
+  await go(page, origin, '?v=settings')
+  await press(page, 'Change')
+  await page.evaluate(
+    `{ const pick = document.querySelector('.plain-form select'); pick.value = 'pi'; pick.form.requestSubmit() }`,
+  )
+  await page.waitForTimeout(400)
+  const set = asked.at(-1) ?? {}
+  note('set', 'used', set.verb === 'set' && set.value === 'pi', JSON.stringify(set))
+  await go(page, origin, '?v=notes')
+  await press(page, 'Forget it')
+  note('asks twice', 'used', asked.at(-1)?.verb === 'set', 'one press forgets nothing')
+  await press(page, 'Forget it? Press again')
+  await page.waitForTimeout(300)
+  note('forgot', 'used', asked.at(-1)?.change === 'forget', JSON.stringify(asked.at(-1)))
+  await press(page, 'Show more')
+  await page.waitForTimeout(300)
+  await go(page, origin, '?v=start')
+  await press(page, 'New agent')
+  await page.keyboard.type('Fix the export button')
+  await press(page, 'Save')
+  await page.waitForTimeout(300)
+  const agent = asked.at(-1) ?? {}
+  note(
+    'agent',
+    'used',
+    agent.verb === 'agent' && agent.words === 'Fix the export button',
+    JSON.stringify(agent),
+  )
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(300)
+  note('left', 'used', !page.url().includes('v=start'), page.url())
+  await go(page, origin, '?v=search')
+  await page.evaluate(`document.querySelector('.plain-find input').focus()`)
+  await page.keyboard.type('harbour')
+  await page.waitForTimeout(700)
+  const found = await page.evaluate(
+    `document.querySelector('.plain-row a[href]')?.getAttribute('href') ?? ''`,
+  )
+  note('words in files', 'used', String(found).includes('at=src/export.ts'), String(found))
+  await page.keyboard.press('Escape')
+  await page.evaluate('document.activeElement.blur()')
+  await page.keyboard.press('/')
+  await page.keyboard.type('usage and money')
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(400)
+  note('found', 'used', page.url().includes('v=usage'), page.url())
+  await context.close()
+}
+
+async function run(): Promise<void> {
+  const made = await engine()
+  if (made === null) return
+  await mkdir(SCRATCH, { recursive: true })
+  const home = await mkdtemp(join(SCRATCH, 'tade-away-plain-'))
+  const { server, origin, tickets } = await serve(home)
+  try {
+    const state = await paired(made, origin, tickets)
+    const only = process.argv.includes('--quick') ? [SIZES[0], SIZES[6]] : SIZES
+    for (const size of only)
+      for (const dark of [true, false]) await looked(made, origin, state, size, dark)
+    await used(made, origin, state)
+  } finally {
+    await made.close()
+    await server.close()
+    await rm(home, { recursive: true, force: true })
+  }
+}
+
+await run().catch((problem) => note('plain', '—', false, said(problem)))
+console.log(sayReport(findings))
+process.exitCode = exitFor(worstOf(findings))

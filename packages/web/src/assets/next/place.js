@@ -5,6 +5,8 @@
 // second tab can hold another filter. Nothing here touches the page: an address
 // in, a place out, and the same address back (`test/desk-place.test.ts`).
 
+import { PLAIN_VIEWS } from './plain.js'
+
 /** The one path, whatever is picked: the rest is the query. */
 export const DESK = '/next'
 
@@ -16,6 +18,9 @@ export const TREE_VIEWS = ['changes', 'commits', 'checks', 'reviews', 'files']
 
 /** Whether a place is one of them. */
 export const onTree = (place) => TREE_VIEWS.includes(place.view)
+
+/** Whether a place is one of the plain screens (`plain.js`), which have one thing open or none. */
+export const onPlain = (place) => PLAIN_VIEWS.includes(place.view)
 
 /** How this machine is written in the address: no machine's name can be this (`MACHINE_NAMED`). */
 export const HERE_WORD = '~'
@@ -50,11 +55,11 @@ export function placeOf(search) {
   const view = takes && project === null ? 'projects' : asked
   const task = query.get('t')
   return {
-    view: VIEWS.includes(view) || TREE_VIEWS.includes(view) ? view : 'you',
+    view: [VIEWS, TREE_VIEWS, PLAIN_VIEWS].some((all) => all.includes(view)) ? view : 'you',
     project,
     of: tree ? (query.get('w') ?? '') : '',
     on: tree ? (query.get('wm') ?? '') : '',
-    at: tree ? (query.get('at') ?? '') : '',
+    at: tree || PLAIN_VIEWS.includes(asked) ? (query.get('at') ?? '') : '',
     task: task === null || task === '' ? null : task,
     machine: query.get('on') ?? '',
     projects: uniq(query.getAll('p').filter((one) => one !== '')),
@@ -83,6 +88,7 @@ export function pathOf(place) {
       if (held !== undefined && held !== '') query.set(name, held)
     }
   }
+  if (onPlain(place) && place.at !== '') query.set('at', place.at)
   for (const one of uniq(place.projects)) query.append('p', one)
   for (const one of uniq(place.machines)) query.append('m', one === '' ? HERE_WORD : one)
   if (place.byProject) query.set('by', 'project')

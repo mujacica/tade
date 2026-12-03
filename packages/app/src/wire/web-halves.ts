@@ -19,6 +19,7 @@ import { decideActing } from './web-decide.ts'
 import { keptFiles } from './web-files.ts'
 import { type FinishDeps, finishActing } from './web-finish.ts'
 import { type Lifecycle, lifecycleActing, projectSeen } from './web-lifecycle.ts'
+import type { PlainActing } from './web-plain-acts.ts'
 import { queueActing } from './web-queue.ts'
 
 // The halves of the away view the window hands over, and the one rule they
@@ -52,6 +53,8 @@ export interface Halving {
   queue: () => { items: readonly Queued[]; events: readonly TadeEvent[] }
   /** What finishing work needs: a tree's checks, the reviews, and the doors to both. */
   finish: FinishDeps
+  /** The plain screens' presses: a setting, a note, a new agent and the like. */
+  plain: PlainActing
   talking: () => boolean
   /** The devices as they are **now**, so a grant narrowed a second ago counts. */
   devices: () => readonly Device[]
@@ -170,6 +173,7 @@ function actingFor(deps: Halving): ServerOptions['acting'] {
     ...queueActing({ ...doors, work: deps.tade }),
     ...decideActing({ ...doors, work: deps.tade }),
     ...finishActing(deps.finish),
+    ...deps.plain,
   }
 }
 

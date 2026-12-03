@@ -1,0 +1,186 @@
+import { duration, pricesFrom, type Runtime } from '@tade/core'
+import {
+  type PlainPage,
+  type PlainRow,
+  type PlainWanted,
+  partOf,
+  plainNone,
+  plainPaged,
+  rowOf,
+} from '@tade/web'
+import { projects } from '../model.ts'
+import {
+  SPEND_BY,
+  SPEND_WINDOWS,
+  type SpendBy,
+  type SpendRow,
+  type SpendView,
+  type SpendWindow,
+  spendView,
+} from '../spend.ts'
+import type { Wiring } from './context.ts'
+
+// What the agents used and what it cost, for a page: the Spend panel's own fold
+// and nothing counted here. Money somebody is billed, money a harness guessed
+// and money priced here from tokens each say which they are, and a plan's share
+// is never added to any of them.
+
+/** The same fold the Spend panel draws, or null until the journal has been read. */
+export function usageNow(wire: Wiring, window: SpendWindow, by: SpendBy): SpendView | null {
+  const live = wire.live
+  if (!live || live.spendToday() === null) return null
+  const { config, client } = wire.opts
+  return spendView(live.spending.events, {
+    window,
+    by,
+    now: wire.now(),
+    openedAt: wire.openedAt,
+    projects: projects(wire.state),
+    runs: live.runs,
+    plan: client.planUsage(),
+    prices: pricesFrom(config.prices),
+    accounts: config.accounts,
+    budgets: Object.fromEntries(
+      Object.entries(config.projects).map(([name, one]) => [name, one.budget]),
+    ),
+  })
+}
+
+export function usagePage(
+  wanted: PlainWanted,
+  read: (window: SpendWindow, by: SpendBy) => SpendView | null,
+): PlainPage {
+  const [w, b] = wanted.at.split('/')
+  const window = SPEND_WINDOWS.find((one) => one.id === w)?.id ?? 'today'
+  const by = SPEND_BY.find((one) => one.id === b)?.id ?? 'agent'
+  const view = read(window, by)
+  const page = {
+    ...plainNone('usage', view === null ? 'early' : null),
+    at: `${window}/${by}`,
+    tabs: SPEND_WINDOWS.map((one) => ({
+      at: `${one.id}/${by}`,
+      words: one.label,
+      on: one.id === window,
+    })),
+    by: SPEND_BY.map((one) => ({
+      at: `${window}/${one.id}`,
+      words: one.label,
+      on: one.id === by,
+    })),
+  }
+  if (view === null) return page
+  const over = SPEND_WINDOWS.find((one) => one.id === window)?.over ?? ''
+  return {
+    ...page,
+    ...plainPaged(
+      [
+        partOf('total', 'Total', { rows: [totalRow(view)] }),
+        partOf('rows', 'By what', {
+          said: view.rows.length === 0 ? `Nothing ${over}.` : '',
+          rows: view.rows.map((one) => spendRow(one)),
+        }),
+        partOf('plans', 'Plans', {
+          said: view.plan.length === 0 ? 'No plan reported.' : '',
+          rows: view.plan.map((one) =>
+            rowOf(one.label, one.label, {
+              said: one.cannotTell ?? '',
+              tone: one.cannotTell === null ? '' : 'quiet',
+              facts: one.windows.map((each) => ({
+                name: each.label,
+                words: `${Math.round(each.used)}% used${
+                  each.resetsIn === null ? '' : `, again in ${duration(each.resetsIn)}`
+                }`,
+                tone: each.used >= 90 ? ('bad' as const) : ('' as const),
+              })),
+            }),
+          ),
+        }),
+        partOf('budgets', 'Budgets today', {
+          rows: view.budgets
+            .filter((one) => one.budget !== null || one.usd > 0 || one.tokens > 0)
+            .map((one) =>
+              rowOf(one.project, one.project, {
+                said:
+                  one.budget === null ? 'No budget' : `${dollarsOf(one.usd)} of ${limitOf(one)}`,
+                tone: one.share !== null && one.share >= 1 ? 'bad' : '',
+                facts: [{ name: 'Tokens', words: tokensOf(one.tokens), tone: '' }],
+              }),
+            ),
+        }),
+      ],
+      wanted.from,
+    ),
+  }
+}
+
+function totalRow(view: SpendView): PlainRow {
+  return rowOf('total', moneyOf(view), {
+    facts: [
+      { name: 'Tokens', words: tokensOf(view.tokens), tone: '' },
+      { name: 'Working', words: timeOf(view.runtime), tone: '' },
+      ...(view.tokensUnpriced > 0
+        ? [
+            {
+              name: 'With no price',
+              words: `${tokensOf(view.tokensUnpriced)} tokens`,
+              tone: '' as const,
+            },
+          ]
+        : []),
+    ],
+  })
+}
+
+function spendRow(one: SpendRow): PlainRow {
+  return rowOf(one.label, one.label, {
+    said: moneyOf({ ...one, hasCost: one.usd > 0 || one.priced !== 'none' }),
+    facts: [
+      { name: 'Tokens', words: tokensOf(one.tokens), tone: '' },
+      ...(one.model === null ? [] : [{ name: 'Model', words: one.model, tone: '' as const }]),
+      ...(one.runtime === null
+        ? []
+        : [{ name: 'Working', words: timeOf(one.runtime), tone: '' as const }]),
+      ...(one.usdOnPlan > 0
+        ? [
+            {
+              name: 'At list price, on a plan',
+              words: `≈${dollarsOf(one.usdOnPlan)}`,
+              tone: '' as const,
+            },
+          ]
+        : []),
+    ],
+  })
+}
+
+/** Money with which claim it is: billed, guessed by the harness, or priced here. */
+function moneyOf(of: {
+  usd: number
+  usdExact: number
+  usdEstimated: number
+  usdListed: number
+  hasCost: boolean
+}): string {
+  if (!of.hasCost && of.usd === 0) return '—'
+  const parts = [
+    of.usdExact > 0 ? `${dollarsOf(of.usdExact)} billed` : '',
+    of.usdEstimated > 0 ? `${dollarsOf(of.usdEstimated)} guessed by the harness` : '',
+    of.usdListed > 0 ? `${dollarsOf(of.usdListed)} priced by Tade` : '',
+  ].filter((one) => one !== '')
+  if (parts.length === 0) return '—'
+  return parts.length === 1 ? (parts[0] as string) : `${dollarsOf(of.usd)}: ${parts.join(', ')}`
+}
+
+const dollarsOf = (usd: number): string => `$${usd < 10 ? usd.toFixed(2) : Math.round(usd)}`
+const tokensOf = (n: number): string =>
+  n < 1_000
+    ? `${n}`
+    : n < 1_000_000
+      ? `${(n / 1_000).toFixed(n < 10_000 ? 1 : 0)}k`
+      : `${(n / 1_000_000).toFixed(1)}M`
+const timeOf = (runtime: Runtime): string =>
+  runtime.ms > 0 ? `${duration(runtime.ms)}${runtime.running ? ', still going' : ''}` : '—'
+const limitOf = (one: SpendView['budgets'][number]): string =>
+  one.budget?.usd_per_day !== undefined
+    ? `${dollarsOf(one.budget.usd_per_day)} a day`
+    : `${tokensOf(one.budget?.tokens_per_day ?? 0)} tokens a day`
