@@ -1,33 +1,13 @@
-import {
-  duration as durationHere,
-  noSpend,
-  onPlanOf as onPlanHere,
-  planPressure as pressureHere,
-  pricedOf as pricedHere,
-  type Spend,
-  PLAN_TIGHT as TIGHT,
-  PLAN_WARM as WARM,
-} from '@tade/core'
+import { duration as durationHere, noSpend, onPlanOf as onPlanHere, type Spend } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import {
   ageSaid,
   clockOf,
-  count,
   duration,
   money,
   onPlan,
   onPlanOf,
-  PLAN_TIGHT,
-  PLAN_WARM,
-  planBar,
-  planPressure,
-  pricedOf,
-  SEGMENTS,
   shortClockOf,
-  sinceSaid,
-  tokens,
-  tokensSaid,
-  untilSaid,
 } from '../src/assets/figures.js'
 
 // Every way a figure on this page could be wrong rather than merely ugly.
@@ -60,18 +40,6 @@ describe('the rules that are the domain’s', () => {
     expect(duration(72 * 60_000)).toBe('1h 12m')
   })
 
-  it('names which kind of money a figure is, in both copies', () => {
-    const table: Spend[] = [
-      spend(),
-      spend({ usdExact: 1 }),
-      spend({ usdEstimated: 1 }),
-      spend({ usdListed: 1 }),
-      spend({ usdExact: 1, usdEstimated: 1 }),
-    ]
-    for (const one of table) expect(pricedOf(one)).toBe(pricedHere(one))
-    expect(pricedOf(spend({ usdExact: 1, usdEstimated: 1 }))).toBe('mixed')
-  })
-
   it('names what a plan’s own estimate is worth, in both copies', () => {
     for (const one of [
       spend(),
@@ -79,13 +47,6 @@ describe('the rules that are the domain’s', () => {
       spend({ usdOnPlan: 2.8, tokensOnPlanUnrated: 100 }),
     ]) {
       expect(onPlanOf(one)).toBe(onPlanHere(one))
-    }
-  })
-
-  it('holds the plan thresholds and the pressure rule in both copies', () => {
-    expect([PLAN_WARM, PLAN_TIGHT]).toEqual([WARM, TIGHT])
-    for (const used of [0, 10, 74, 75, 89, 90, 100, 140]) {
-      expect(planPressure(used), String(used)).toBe(pressureHere(used))
     }
   })
 })
@@ -146,55 +107,6 @@ describe('a plan’s equivalent, which is in no total', () => {
   })
 })
 
-describe('tokens', () => {
-  it('shortens without rounding up to a lie', () => {
-    expect(tokens(420)).toBe('420')
-    expect(tokens(880_000)).toBe('880k')
-    expect(tokens(1_900_000)).toBe('1.9M')
-  })
-
-  it('says what no dollar figure covers beside the total, never folded in', () => {
-    const said = tokensSaid(spend({ tokens: 1_900_000, tokensUnpriced: 880_000 }))
-    expect(said?.said).toBe('1.9M')
-    expect(said?.unpriced).toBe('880k unpriced')
-  })
-
-  it('is nothing at all where no tokens were reported', () => {
-    expect(tokensSaid(spend())).toBeNull()
-  })
-})
-
-describe('a plan window', () => {
-  it('is ten segments, so one segment is one tenth', () => {
-    expect(SEGMENTS).toBe(10)
-    const bar = planBar(74)
-    expect(bar.bar).toHaveLength(10)
-    expect(bar.bar).toBe('▰▰▰▰▰▰▰▱▱▱')
-    expect(bar.said).toBe('74%')
-    expect(bar.pressure).toBe('fine')
-  })
-
-  it('draws a window over its own ceiling as full and still says the real figure', () => {
-    // The share is the service's own number and the bar is ours: clamping the
-    // drawing is fine, clamping the figure would be editing what they said.
-    const bar = planBar(104)
-    expect(bar.bar).toBe('▰▰▰▰▰▰▰▰▰▰')
-    expect(bar.said).toBe('104%')
-    expect(bar.pressure).toBe('tight')
-  })
-
-  it('is never a negative bar', () => {
-    expect(planBar(-5).bar).toBe('▱▱▱▱▱▱▱▱▱▱')
-  })
-})
-
-describe('a count in a column', () => {
-  it('is a middle dot for nought, because a column of zeroes is noise', () => {
-    expect(count(0)).toBe('·')
-    expect(count(5)).toBe('5')
-  })
-})
-
 describe('an age', () => {
   it('is nothing at all for a moment that never happened', () => {
     // `0s` would be a claim that it moved just now.
@@ -238,34 +150,5 @@ describe('a clock', () => {
 
   it('is a dash for something that is not a moment', () => {
     expect(clockOf('not a date')).toBe('—')
-  })
-
-  it('counts to a moment, and says `now` for one that has passed', () => {
-    expect(untilSaid(new Date(NOW + 134 * 60_000).toISOString(), NOW)).toBe('2h 14m')
-    expect(untilSaid(new Date(NOW - 1).toISOString(), NOW)).toBe('now')
-    expect(untilSaid(null, NOW)).toBeNull()
-  })
-})
-
-describe('the period every money figure covers', () => {
-  it('names the instant the fold starts at, in the reader’s own clock', () => {
-    // The window folds from **its** midnight, so a task that cost forty
-    // dollars yesterday and nothing since arrives with no cost at all and is
-    // drawn as a dash whose word is *not recorded*. Said, the dash reads as
-    // what it is. The instant is rendered where the reader is, like every
-    // other moment on the page: a phone in another zone is looking at the
-    // same instant and should see its own clock for it.
-    const at = '2026-10-08T07:00:00.000Z'
-    expect(sinceSaid(at)).toBe(
-      `— these figures are what has been spent since ${shortClockOf(at)}, and nothing before it`,
-    )
-  })
-
-  it('says nothing at all where nothing has been folded yet', () => {
-    // `unknown` is first-class: a window that has had no beat has no period,
-    // and naming one would be a claim about a fold that has not happened.
-    expect(sinceSaid(null)).toBeNull()
-    expect(sinceSaid('')).toBeNull()
-    expect(sinceSaid('not a date')).toBeNull()
   })
 })

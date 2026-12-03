@@ -7,8 +7,7 @@ import { JOINED, UNICODE, WIDTHS } from '../../web/src/assets/full-widths.js'
 import { joinedTable, points, restrict, widthTable } from '../scripts/full-widths.ts'
 import { THEME as PICTURES, paintOf, colour256 as pictured, toCells } from '../scripts/terminal.ts'
 
-// The full view paints a row as the README's pictures do (§10 T4 of the Duo
-// plan): `full-cells.js` is `scripts/terminal.ts`'s SGR rules written again in
+// The Desk's terminals paint a row as the README's pictures do: `full-cells.js` is `scripts/terminal.ts`'s SGR rules written again in
 // the page's own JavaScript, because a browser cannot import a `.ts` file. So
 // the two are held equal here, over every row of every golden screen the
 // window draws — the rows a phone is handed are exactly these.
@@ -96,7 +95,7 @@ function joined(): string[] {
   ]
 }
 
-describe('a row as the full view lays it out', () => {
+describe('a row as the Desk’s terminals lay it out', () => {
   it('has pi-tui’s width tables, as `scripts/full-widths.ts` writes them', () => {
     // Red here means pi-tui measures differently now: run
     // `node packages/app/scripts/full-widths.ts` and commit what it writes.
@@ -116,7 +115,7 @@ describe('a row as the full view lays it out', () => {
   })
 })
 
-describe('a row as the full view paints it', () => {
+describe('a row as the Desk’s terminals paint it', () => {
   it('has the pictures’ theme and their 256 colours', () => {
     expect(THEME.background).toBe(PICTURES.background)
     expect(THEME.foreground).toBe(PICTURES.foreground)

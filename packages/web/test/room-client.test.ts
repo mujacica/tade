@@ -4,7 +4,7 @@ import { roomOn } from '../src/assets/room.js'
 // The shell fitted to the room the keyboard leaves (`room.js`), held without a
 // browser: a visual viewport that shrinks as iOS's does, and the root's class
 // and `--room` read back. What the shell looks like in that room is
-// `scripts/browser-duo.ts`'s, in WebKit at the Duo's four sizes.
+// `scripts/browser-desk.ts`'s, at the Duo's sizes.
 
 const KEPT = {
   visualViewport: Object.getOwnPropertyDescriptor(globalThis, 'visualViewport'),

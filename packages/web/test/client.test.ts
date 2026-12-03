@@ -9,12 +9,9 @@ import {
   connectionOf,
   GIVEN_UP_AFTER,
   outsideOf,
-  partsOf,
   STALE_AFTER_MS,
   standingOf,
 } from '../src/assets/live.js'
-import { barsFor } from '../src/assets/shell.js'
-import { emptyStore } from '../src/assets/store.js'
 import {
   BACKOFF_MS as BACKOFF,
   backoffAt as backoffHere,
@@ -107,34 +104,6 @@ describe('how long it waits before trying again', () => {
 })
 
 describe('what it says, and what it never says', () => {
-  const said = (standing: string, connection: unknown, at: string, now: number) => {
-    const parts = partsOf(standing, connection, at, now)
-    return `${parts.glyph} ${parts.words}`
-  }
-
-  it('shows the server’s own time, and the age only in the parenthesis', () => {
-    const at = '2026-10-08T14:29:40.000Z'
-    expect(said('live', { kind: 'live', sinceAt: NOW }, at, NOW)).toBe(`● live · as of ${at}`)
-    expect(said('stale', { kind: 'stale', sinceAt: NOW }, at, NOW + 34_000)).toContain('(34s)')
-  })
-
-  it('never says nothing is running when it could not ask', () => {
-    const line = said('unreachable', { kind: 'unreachable', sinceAt: NOW }, '11:07', NOW + 60_000)
-    expect(line).toContain('unreachable since 11:07')
-    expect(line).toContain('may be asleep')
-    // The rule, as a string check over the one line the page draws: nothing
-    // about this state is nought, empty, or stopped.
-    for (const word of ['nothing is running', 'no agents', '0 working', 'stopped']) {
-      expect(line.toLowerCase()).not.toContain(word)
-    }
-  })
-
-  it('says Tade’s own sentence when it was told why', () => {
-    expect(said('closed', { kind: 'closed', why: 'Tade is closing' }, '11:07', NOW)).toBe(
-      '⏸ Tade is closing',
-    )
-  })
-
   it('tells a tunnel that blinked apart from a machine that has gone', () => {
     // The same connection — not open — and two different things to say about
     // it. A page that called the whole of a dead afternoon "reconnecting"
@@ -173,13 +142,6 @@ describe('a page with no session', () => {
     for (const status of [500, 502, 503, 504, 404, 429]) {
       expect(outsideOf(status), String(status)).toBe('unreachable')
     }
-  })
-
-  it('says it is not paired, and never that it is reconnecting', () => {
-    const closed = connectionOf({ open: false, lastAt: NOW, ended: null }, NOW)
-    const parts = partsOf(outsideOf(401), closed, '—', NOW)
-    expect(parts.words).toBe('not paired')
-    expect(barsFor(outsideOf(401), closed, emptyStore(), NOW, 0)).toEqual([])
   })
 })
 

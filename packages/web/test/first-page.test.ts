@@ -34,7 +34,7 @@ describe('the first page after Tade starts', () => {
     const opened = counted.reads
     expect(opened).toBeGreaterThan(0)
     const got = await Promise.all(
-      ['/', '/next', '/sw.js', '/assets/away.css'].map((path) => ask(one, path)),
+      ['/', '/next', '/sw.js', '/assets/next/desk.css'].map((path) => ask(one, path)),
     )
     expect(got.map((answer) => answer.status)).toEqual([200, 200, 200, 200])
     expect(counted.reads - opened).toBe(0)

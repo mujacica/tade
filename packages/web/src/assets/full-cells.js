@@ -1,27 +1,16 @@
-// The window's rows as runs of painted text, for the full view to put in spans
-// (§10 T4 of the Duo plan). The window's own `draw` hands over whole rows of
-// text with SGR colour codes in them — never a stream of cursor moves — so no
-// terminal emulator is needed: a row is cut into runs that share one paint, and
-// each run becomes a span.
+// A terminal's rows as runs of painted text, for the Desk to put in spans: rows
+// of text with SGR colour codes in them, never a stream of cursor moves, so a
+// row is cut into runs that share one paint and each run becomes a span.
 //
 // **The paint is the README pictures' own.** `packages/app/scripts/terminal.ts`
-// turns the same rows into the cells every picture of the window is drawn
-// from: its theme, its sixteen colours, its cube, what bold, dim and reverse
-// come out as. A phone that coloured a row differently from the pictures would
-// be two products, so this is that file's `applySgr` and `paintOf` written out
-// again in JavaScript — a browser cannot import a `.ts` file, and the
-// alternative is a build step — and `test/full-cells.test.ts` holds the two
-// equal over every golden row the window draws.
-//
-// **Every solid colour is one of the window's xterm-256 tones**, which is what
-// `tokens.css` is made of too: the ground is `--ground`, and the amber, the
-// violet, the green and the red of a drawn row are the page's own.
+// turns the window's rows into the cells every picture of it is drawn from, and
+// this is that file's `applySgr` and `paintOf` written out again in JavaScript —
+// a browser cannot import a `.ts` file, and the alternative is a build step —
+// so `test/full-cells.test.ts` holds the two equal over every golden row.
 //
 // What is not paint is stepped over: a hyperlink's opening and closing
 // (`OSC 8`), which marks the run it covers with its URL so a tap can follow it,
 // and any other escape, which draws nothing.
-//
-// Pure: no DOM, so a test imports it as the page does.
 
 import { JOINED, WIDTHS } from './full-widths.js'
 

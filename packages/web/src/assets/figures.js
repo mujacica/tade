@@ -36,17 +36,6 @@
 //   page is not live, that moment is the server's own last word and the age
 //   carries it (`8m at 11:04`).
 
-/** Where a window stops being ordinary, and where it is about to stop somebody. */
-export const PLAN_WARM = 75
-export const PLAN_TIGHT = 90
-
-/** How worrying a share of a plan window is. `@tade/core`'s `planPressure`. */
-export function planPressure(used) {
-  if (used >= PLAN_TIGHT) return 'tight'
-  if (used >= PLAN_WARM) return 'warm'
-  return 'fine'
-}
-
 /**
  * A span of time the way people say it: `4s`, `12m`, `1h 20m`, `2d 3h`.
  *
@@ -61,16 +50,6 @@ export function duration(ms) {
   const hours = Math.floor(minutes / 60)
   if (hours < 24) return `${hours}h ${minutes % 60}m`
   return `${Math.floor(hours / 24)}d ${hours % 24}h`
-}
-
-/** Which kind of money this is. `@tade/core`'s `pricedOf`. */
-export function pricedOf(spend) {
-  const kinds = []
-  if (spend.usdExact > 0) kinds.push('exact')
-  if (spend.usdEstimated > 0) kinds.push('estimate')
-  if (spend.usdListed > 0) kinds.push('listed')
-  if (kinds.length > 1) return 'mixed'
-  return kinds[0] ?? 'none'
 }
 
 /** What a plan's own estimate is worth. `@tade/core`'s `onPlanOf`. */
@@ -104,8 +83,7 @@ export function money(spend) {
  * What a subscription's turns would have cost at list, or null for nothing to
  * say.
  *
- * **In no total**, which is the caller's job to honour and `away.css`'s
- * `.outside` to draw: it goes below a rule with the sentence. `≥` whenever some
+ * **In no total**, which is the caller's job to honour. `≥` whenever some
  * of those tokens ran on a model no rate here knows, because the figure is then
  * a floor.
  */
@@ -119,58 +97,6 @@ export function onPlan(spend) {
     floor,
     why: 'on a plan · not in the total',
   }
-}
-
-/** A count of tokens: `1.9M`, `880k`, `420`. Never rounded up to a lie. */
-export function tokens(count) {
-  if (count >= 1_000_000) return `${(count / 1_000_000).toFixed(1)}M`
-  if (count >= 1_000) return `${Math.round(count / 1_000)}k`
-  return String(count)
-}
-
-/**
- * The tokens, and what no dollar figure covers — said beside it rather than
- * folded in.
- *
- * "A figure missing an agent is worse than one marked incomplete": a total of
- * 1.9M tokens of which 880k had no rate is two facts, and collapsing them to
- * one is how a page claims to have priced work it could not price.
- */
-export function tokensSaid(spend) {
-  if (spend === null || spend === undefined || spend.tokens === 0) return null
-  const unpriced = spend.tokensUnpriced > 0 ? `${tokens(spend.tokensUnpriced)} unpriced` : ''
-  return { said: tokens(spend.tokens), unpriced }
-}
-
-/** How many segments of ten a share fills. Ten, so one segment is one tenth. */
-export const SEGMENTS = 10
-
-/**
- * A plan window as a bar: `▰▰▰▰▰▰▰▱▱▱ 74%`.
- *
- * The share is the service's own number and is clamped for drawing only — a
- * window a harness reports at 104% is drawn full and said as 104%, because the
- * figure is the service's and the bar is ours.
- */
-export function planBar(used) {
-  const share = Math.max(0, Math.min(100, used))
-  const full = Math.round((share / 100) * SEGMENTS)
-  return {
-    bar: '▰'.repeat(full) + '▱'.repeat(SEGMENTS - full),
-    said: `${Math.round(used)}%`,
-    pressure: planPressure(used),
-  }
-}
-
-/**
- * A count in a column: `·` for nought.
- *
- * A column of zeroes is noise, and the one thing a reader wants from a count
- * column is where the numbers are. The screen-reader word is the caller's —
- * `5` alone is read aloud as "five" with no noun.
- */
-export function count(n) {
-  return n === 0 ? '·' : String(n)
 }
 
 /**
@@ -214,28 +140,6 @@ export function shortClockOf(at) {
 }
 
 /**
- * What period every money figure on a screen covers, or null where nothing
- * can say.
- *
- * **A figure without its period is not a figure.** The window folds spend from
- * its own midnight, so a task that cost forty dollars yesterday and nothing
- * since arrives with no cost at all — which `money` draws as a dash and the
- * dash's own word calls *not recorded*. That is the three-dashes lie one
- * period out: the work was recorded, in a day this figure does not cover.
- *
- * The instant comes off the snapshot (`fresh.spendSince`) and is rendered in
- * the reader's own clock, like every other moment on the page, because the
- * phone is somewhere else and *today* is not the same day there. The page
- * never says *why* the instant is the one it is — that is the window's rule
- * and would be a second copy of it here.
- */
-export function sinceSaid(at) {
-  if (at === null || at === undefined || at === '') return null
-  if (Number.isNaN(Date.parse(at))) return null
-  return `— these figures are what has been spent since ${shortClockOf(at)}, and nothing before it`
-}
-
-/**
  * What a sign-in is called, as the window's strip and Spend page and
  * `tade_limits` call it (`@tade/core`'s `planLabel`): `claude-code` for the
  * harness's own, `claude-code @personal` for an added account or the name its
@@ -254,24 +158,4 @@ export function signInLabel(row, rows) {
   )
   const at = unnamed.findIndex((one) => one.id === row.id)
   return unnamed.length < 2 || at <= 0 ? row.harness : `${row.harness} #${at + 1}`
-}
-
-/**
- * Who runs as a sign-in by default, in a word each: `new agents` where the
- * machine's new agents do, `orchestrator` where the orchestrator does. Empty
- * where neither, and where it was not sent.
- */
-export function defaultsSaid(uses) {
-  if (uses === null || uses === undefined) return ''
-  return [uses.newAgents ? 'new agents' : '', uses.orchestrator ? 'orchestrator' : '']
-    .filter((word) => word !== '')
-    .join(' · ')
-}
-
-/** How long until a moment, or null where there is no moment to count to. */
-export function untilSaid(at, now) {
-  if (at === null || at === undefined || at === '') return null
-  const when = Date.parse(at)
-  if (Number.isNaN(when)) return null
-  return when <= now ? 'now' : duration(when - now)
 }

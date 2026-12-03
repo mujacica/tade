@@ -233,7 +233,11 @@ async function addresses(made: Engine, origin: string, state: object) {
 }
 
 /** The full view's own addresses, since it went. */
-const OLD_ADDRESSES: readonly (readonly [string, string])[] = []
+const OLD_ADDRESSES: readonly (readonly [string, string])[] = [
+  ['/draw', '/'],
+  ['/draw/', '/'],
+  ['/draw/?agent=parcel-api%2Frefund-flow', '/?t=parcel-api/refund-flow'],
+]
 
 /** The copy a device keeps: the Desk with the machine gone, at every address, and nothing of the work in it. */
 async function kept(made: Engine, origin: string, state: object, close: () => Promise<void>) {

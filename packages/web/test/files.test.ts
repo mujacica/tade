@@ -54,32 +54,32 @@ describe('which encoding a request is answered in', () => {
 describe('a file, compressed', () => {
   it('is the same bytes once decoded, smaller on the wire, and says how it varies', async () => {
     const one = await start()
-    const raw = (await readAssets()).get('away.css')
-    if (raw === undefined) throw new Error('no away.css in the folder')
-    const br = await fetched(one.host, '/assets/away.css', { 'accept-encoding': 'br' })
+    const raw = (await readAssets()).get('next/desk.css')
+    if (raw === undefined) throw new Error('no next/desk.css in the folder')
+    const br = await fetched(one.host, '/assets/next/desk.css', { 'accept-encoding': 'br' })
     expect(br.status).toBe(200)
     expect(br.headers['content-encoding']).toBe('br')
     expect(br.headers.vary).toBe('accept-encoding')
     expect(br.bytes.length).toBeLessThan(raw.bytes.length / 2)
     expect(brotliDecompressSync(br.bytes).equals(raw.bytes)).toBe(true)
-    const gz = await fetched(one.host, '/assets/away.css', { 'accept-encoding': 'gzip' })
+    const gz = await fetched(one.host, '/assets/next/desk.css', { 'accept-encoding': 'gzip' })
     expect(gunzipSync(gz.bytes).equals(raw.bytes)).toBe(true)
-    const plain = await fetched(one.host, '/assets/away.css')
+    const plain = await fetched(one.host, '/assets/next/desk.css')
     expect(plain.headers['content-encoding']).toBeUndefined()
     expect(plain.bytes.equals(raw.bytes)).toBe(true)
   })
 
   it('answers each encoding’s own validator with a 304, and never another’s', async () => {
     const one = await start()
-    const br = await fetched(one.host, '/assets/away.css', { 'accept-encoding': 'br' })
-    const plain = await fetched(one.host, '/assets/away.css')
+    const br = await fetched(one.host, '/assets/next/desk.css', { 'accept-encoding': 'br' })
+    const plain = await fetched(one.host, '/assets/next/desk.css')
     expect(br.headers.etag).not.toBe(plain.headers.etag)
-    const again = await fetched(one.host, '/assets/away.css', {
+    const again = await fetched(one.host, '/assets/next/desk.css', {
       'accept-encoding': 'br',
       'if-none-match': br.headers.etag ?? '',
     })
     expect(again.status).toBe(304)
-    const crossed = await fetched(one.host, '/assets/away.css', {
+    const crossed = await fetched(one.host, '/assets/next/desk.css', {
       'accept-encoding': 'br',
       'if-none-match': plain.headers.etag ?? '',
     })

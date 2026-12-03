@@ -42,7 +42,7 @@ import { VERBS } from './verbs.ts'
 // but the owner's `take`, which makes queued work the window starts by its own
 // rule (`taken.ts`) — no route takes a path, and no route reaches
 // the `ToolHost`, and no route reads or writes a setting — a phone changes one
-// in the window's own Settings, drawn in the full view. A path that is not in
+// in the window's own Settings. A path that is not in
 // the table is a `404` and not a `403` — an off capability is not a thing to
 // probe — so the absences cost nothing to keep.
 
@@ -98,13 +98,6 @@ export interface Route {
   answersThere?: true
   /** Whether it is the one act on a terminal (`shells.ts`). */
   shells?: true
-  /**
-   * What this route is of the window shared with a phone that draws it
-   * (`windowed.ts`), where it is one of `WINDOW`: the `look` a full view sends
-   * as it opens and renews, or the one `act` that carries an intent back.
-   * Carried rather than read back out of the path, for the reason `verb` is.
-   */
-  windows?: 'look' | 'act'
   /**
    * Whether it changes anything at all. Mutations carry the cross-site layers:
    * an exact `Origin`, JSON only, and the session's own token.
@@ -196,6 +189,9 @@ export const ROUTES: readonly Route[] = [
   pageAt('/pair', 'pair page', 'next/pair.html'),
   // Where the Desk was before it was the page at `/`: an old bookmark opens it.
   deskAt('/next', 'desk before'),
+  // Where the full view was, as its links and bookmarks were written: `/draw/?agent=…`.
+  deskAt('/draw', 'full view before'),
+  deskAt('/draw/', 'full view, its own address'),
   // The service worker, at the root because that is what decides its scope: a
   // worker is only allowed to control paths under the folder it was served
   // from, so one served out of `/assets/` could never answer for `/`. Public
@@ -221,21 +217,6 @@ export const ROUTES: readonly Route[] = [
     method: 'GET',
     path: '/assets',
     name: 'assets',
-    needs: 'read',
-    mutates: false,
-    public: true,
-    under: true,
-  },
-
-  // The window's own drawing code, for a browser that draws the window itself
-  // (the full view, `drawing.ts`): the document whose import map resolves it at
-  // `/draw/`, and the modules under a version. Public like the assets and for
-  // the same reason — it is Tade's own source, the same for everybody, and
-  // everything it draws it is handed by a route that needs a session.
-  {
-    method: 'GET',
-    path: '/draw',
-    name: 'drawing',
     needs: 'read',
     mutates: false,
     public: true,
@@ -1069,35 +1050,8 @@ export const HOOKS: readonly Route[] = HOOK_SOURCES.map((source) => ({
 }))
 
 /**
- * **The window itself, for a phone that draws its own copy** (`windowed.ts`,
- * §10 T3 of the Duo plan). The look is a read — it asks for the window's state
- * on this device's streams and changes nothing about the work, like `looking`
- * — so it is answered whatever acting says; the act is an act, asked a trusted
- * origin like every other, and built only where acting is on.
- */
-export const WINDOW: readonly Route[] = [
-  {
-    method: 'POST',
-    path: '/api/window/look',
-    name: 'window look',
-    needs: 'read',
-    mutates: true,
-    windows: 'look',
-  },
-  {
-    method: 'POST',
-    path: '/api/window/act',
-    name: 'window act',
-    needs: 'steer',
-    mutates: true,
-    windows: 'act',
-  },
-]
-
-/**
  * The one act on a terminal (`shells.ts`): opened, typed into, resized, closed.
- * Asked exactly what `window act` is, which types into the same lanes, and built
- * only where acting is on.
+ * Built only where acting is on.
  */
 export const SHELL: readonly Route[] = [
   {
@@ -1126,7 +1080,6 @@ export function routesFor(surface: Surface): readonly Route[] {
     ...(surface.acting ? [...ACTS, ...ANSWERS_THERE, ...SHELL] : []),
     ...(surface.talking ? ASKS : []),
     ...(surface.pushing ? PUSHES : []),
-    ...WINDOW.filter((route) => route.windows === 'look' || surface.acting),
     ...OWNED,
     ...CONNECTS,
     ...(surface.publicName === null ? [] : HOOKS),

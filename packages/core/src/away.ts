@@ -133,7 +133,7 @@ export const ACTING_IS_NOT_YOU =
   'queue’s own rule or when you press Start, or at once as a new agent. Apart from what is typed in a terminal, acting can never read a ' +
   'credential, add an extension or a tool server, change what this page itself may do, what agents may do without asking or what a review may be ' +
   'given, run a command ' +
-  'that is not the project’s own checks or an update Tade lists, or push; what your device reaches past that, it reaches by talking to Tade or in the full view, as you ' +
+  'that is not the project’s own checks or an update Tade lists, or push; what your device reaches past that, it reaches by talking to Tade, as you ' +
   'would here. Acting needs this machine itself or an https origin you named in Trusted ' +
   'hostnames, so a device paired over a network in the clear only ever reads — and every act is ' +
   'in the journal under the device that took it.'
@@ -151,8 +151,7 @@ export const ACTING_IS_NOT_YOU_SHORT = 'every paired device acts as you'
  * `packages/web/test/separation.test.ts` reads this list against the route
  * table rather than trusting the sentence. **Publishing a workflow and turning
  * on what is already here are two a person asked for** (3 Dec), with the passkey
- * for that press, once all of it was shown (`wire/web-plain-whole.ts`). The full
- * view is the window drawn on the device, so it does what the window does.
+ * for that press, once all of it was shown (`wire/web-plain-whole.ts`).
  *
  * It is said with what a device *can* do in the same breath, because a page
  * that only listed refusals would read as a surface nobody finished.
@@ -162,7 +161,7 @@ export const LOCAL_ONLY_ACTS =
   'this machine and have no route at all. A device can read what has been handed over, approve a ' +
   'request a grant here already allowed, follow what the work does, and, with your passkey for ' +
   'that press and all of it shown first, publish a workflow or turn on a tool that is here ' +
-  'already. The full view is this window itself, drawn there, and does what it does.'
+  'already.'
 
 /** The short clause, for the one line a control gets. */
 export const LOCAL_ONLY_SHORT = 'granting and adding tools stay acts at the machine'

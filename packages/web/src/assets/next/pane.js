@@ -9,7 +9,6 @@ import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { money, shortClockOf } from '../figures.js'
 import { checkMark, originSaid, queueSaid, reviewMark, toolNamed } from '../glyphs.js'
 import { icon } from '../icons.js'
-import { agentPath } from '../routes.js'
 import { headActs, maybes, press, standing } from './acts.js'
 import { agentMenuOf } from './agent-menu.js'
 import { agentWork } from './agent-work.js'
@@ -18,7 +17,7 @@ import { askFormOf, isOne, pressable } from './asking.js'
 import { NOT_KEPT } from './composer.js'
 import { GROUPS, MARK_WORDS } from './folds.js'
 import { button, foldable, markIn, markOf, sureButton, topHeading } from './make.js'
-import { HOME, machineNamed, pathOf, shellPlace, treePlace } from './place.js'
+import { HOME, machineNamed, pathOf, shellPlace, shellsThere, treePlace } from './place.js'
 import { boxesOf, boxName } from './unsent.js'
 import { agoSaid, STEER_MOST } from './words.js'
 
@@ -95,7 +94,6 @@ export function paneOf(ctx) {
   const facts = el('div', { class: 'facts' })
   const asked = foldable('asked')
   const notes = el('div', { class: 'about-notes' })
-  const elsewhere = el('p', { class: 'quiet' })
 
   const boxes = boxesOf(ctx, () => {
     dock.again()
@@ -302,7 +300,7 @@ export function paneOf(ctx) {
       if (open !== null) {
         notes.push(
           !type
-            ? 'Answer it at the machine, or in its whole screen.'
+            ? 'Answer it at the machine.'
             : !pressable(open)
               ? 'Answer it in the box below.'
               : isOne(open)
@@ -520,7 +518,7 @@ export function paneOf(ctx) {
     if (facts.parentNode !== want) {
       if (agent) into(aboutName, state)
       else col.append(state)
-      into(want, facts, asked.node, notes, elsewhere)
+      into(want, facts, asked.node, notes)
     }
   }
 
@@ -583,14 +581,16 @@ export function paneOf(ctx) {
         const words = wantedSaid(row)
         asked.node.hidden = words === ''
         asked.say(words)
-        elsewhere.hidden = !agent
-        elsewhereIn(elsewhere, row)
         seat()
         changes.hidden = !agent
         if (agent) changes.setAttribute('href', changesOf(row))
-        // A shell where it works, on this machine alone.
-        terminal.hidden = !agent || row.machine !== ''
-        if (agent) terminal.setAttribute('href', pathOf(shellPlace(row.project, row.id)))
+        // A shell where it works. Another machine's is opened at that machine.
+        terminal.hidden = !agent
+        if (agent)
+          terminal.setAttribute(
+            'href',
+            pathOf(row.machine === '' ? shellPlace(row.project, row.id) : shellsThere(row.machine)),
+          )
       }
       // Before the work is drawn, so what is over and under it has its room already.
       dock.update()
@@ -619,12 +619,6 @@ export function paneOf(ctx) {
 /** What its work has changed, on the screen for that. */
 const changesOf = (row) =>
   pathOf(treePlace(HOME, { project: row.project, of: row.id, on: row.machine }, 'changes'))
-
-/** Where the rest of it is. */
-function elsewhereIn(node, row) {
-  if (node.firstElementChild === null) into(node, el('a', { text: 'Open its whole screen' }))
-  node.firstElementChild.setAttribute('href', agentPath(row.id, row.machine))
-}
 
 /** What a row needs from you, as the heading over the presses. */
 function askedSaid(row) {

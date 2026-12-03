@@ -155,26 +155,20 @@ given the ones that concern their work.
 
 ## A remote control on your phone
 
-Pair a phone by scanning a code: one overview of every machine — which are up, every agent by
-machine and project with what it is doing now and for how long, what waits on you with its answers
-on the card, what is queued and why it waits, and what finished today — and the conversation with
-Tade beside it. Tap an agent and it opens in the full view. Every device you pair
-is yours and can do whatever you can at the machine; **Sign out** or `tade web revoke` takes it back.
+Pair a phone by scanning a code: every agent on every machine in one list — what waits on you first,
+with its answers, then what is working and for how long, and what finished — and beside it the one
+you opened, its words as they are written, and the conversation with Tade. Filter it by project or
+machine; the queue, documents, changes, checks, reviews, terminals and settings are each a screen,
+and Ctrl K finds any of them. Every device you pair is yours and acts as you; changing safety
+settings and linking machines stay at the machine. **Sign out** or `tade web revoke` takes it back.
 
-![Tade's away view on a laptop and then a phone: the machines, four tiles, an agent waiting with Allow and Deny, every agent with what it is doing and the conversation with Tade](https://raw.githubusercontent.com/mujacica/tade/main/images/away-page.svg)
+![Tade's page on a laptop and then a phone: every agent in one list, the one waiting first with Allow and Deny, and an agent's own words beside it](https://raw.githubusercontent.com/mujacica/tade/main/images/away-page.svg)
 
 `away 2/2 up` in the strip counts the machines your phone can reach, and opens the **AWAY VIEW**
 panel: a tab per machine — this Mac's, then each linked server's public one — with its code, its
 devices and **Sign out**, each done by that machine.
 
 ![The AWAY VIEW panel on ipax's tab: on at its public name, the code ipax wrote with its https link, and the devices paired there](https://raw.githubusercontent.com/mujacica/tade/main/images/away-machines.svg)
-
-Turn the phone sideways and it is the window itself — **Full view**, drawn by the phone from the
-state the machine sends, at its own size: taps are clicks, swipes scroll, and a key row has the
-keys a phone lacks. Upright is the overview; the switch in the header changes either, and the phone
-remembers.
-
-![The full view on a foldable phone held sideways: the Tade window drawn at 129 columns, the line between the agents and the agent at work on the fold](https://raw.githubusercontent.com/mujacica/tade/main/images/full-view.svg)
 
 ## Models and accounts
 

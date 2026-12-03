@@ -200,16 +200,13 @@ describe('what the page holds of each, frame by frame', () => {
   })
 
   it('is what the machine listener on the page acts on, closing its stream and opening it again', () => {
-    // `boot.js` runs the page when imported, so the listener is read as text:
-    // the decision is `takeCopy`'s, and the listener only acts on it.
-    const boot = readFileSync(new URL('../src/assets/boot.js', import.meta.url), 'utf8')
-    const at = boot.indexOf("source.addEventListener('machine'")
-    const listener = boot.slice(at, boot.indexOf('source.addEventListener(', at + 1))
+    // Read as text: the decision is `takeCopy`'s, and the listener only acts on it.
+    const boot = readFileSync(new URL('../src/assets/next/ask.js', import.meta.url), 'utf8')
+    const at = boot.indexOf("mine.addEventListener('machine'")
+    const listener = boot.slice(at, boot.indexOf('mine.addEventListener(', at + 1))
     expect(at).toBeGreaterThan(-1)
     expect(listener).toContain('takeCopy(store, frame)')
-    expect(listener).toMatch(
-      /if \(!reopen\) return\s+source\?\.close\(\)\s+setTimeout\(\(\) => void again\(\), backoffAt\(tries\)\)/,
-    )
+    expect(listener).toMatch(/if \(!reopen\) return\s+mine\.close\(\)\s+later\(\)/)
   })
 
   it('lets go of a machine that is gone, and refuses a version it does not speak', () => {

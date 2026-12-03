@@ -1,7 +1,6 @@
 // A conversation's lines drawn as one: the words as markdown, and a tool call as
 // a compact row that opens onto what it was handed and what it answered. The
-// conversation with Tade (`talk.js`) and an agent's (`pages/agent-said.js`)
-// both draw with this, so the two read alike.
+// conversation with Tade and an agent's both draw with this, so they read alike.
 //
 // **What is drawn here is nobody's words.** A reply, a call's arguments and a
 // tool's answer are text a model or a tool wrote, cleaned at the machine
@@ -58,21 +57,12 @@ export const BRIEF_FOLDS = 240
 
 let calls = 0
 
-/** How a page asks the machine for something: `boot.js`'s `ask`, handed over once. */
+/** How a page asks the machine for something: `next/boot.js`'s `ask`, handed over once. */
 let asking = null
 
-/** Where a call's whole answer is asked for: `boot.js` hands its `ask` over at start. */
+/** Where a call's whole answer is asked for: `next/boot.js` hands its `ask` over at start. */
 export function answersWith(ask) {
   asking = ask
-}
-
-/**
- * Something read with the page's own `ask` — a conversation's lines before
- * what a page holds (`earlier.js`) — or an unanswered read before `boot.js`
- * handed it over.
- */
-export function readFrom(path) {
-  return asking === null ? Promise.resolve({ status: 0, body: null }) : asking('GET', path)
 }
 
 /**

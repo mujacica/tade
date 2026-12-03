@@ -6,7 +6,7 @@
 // and listeners. That is what makes the page's own rules testable at all —
 // there is no DOM in this repository's `lib` and no jsdom in its lockfile, so
 // a rule that lived inside a listener could only be checked in a real browser
-// (`scripts/browser.ts`), and that harness is `unrun` on a machine with none.
+// (`scripts/browser-desk.ts`), and that harness is `unrun` on a machine with none.
 //
 // The three rules that break things quietly:
 //
@@ -25,52 +25,6 @@
 //   `403`, which is the right way round.
 
 import { troubleOf } from './trouble.js'
-
-/** The verbs a task's page draws a control for, in the order they are drawn. */
-export const SHOWN = ['answer', 'steer', 'queue', 'place', 'done', 'park', 'stop']
-
-/**
- * The verbs an agent's menu carries (`agent-menu.js`) rather than a block of
- * their own on its page: the rest of what the window's own row offers. With
- * `SHOWN` they are every verb about a task, and neither list has the other's.
- */
-export const MENU_SHOWN = ['start', 'remove', 'rename', 'model', 'thinking', 'account']
-
-/**
- * The verbs a project's screen draws a control for: the ones about the whole of
- * it. A project row carries `can` and `cannot` over exactly these, as a task
- * row does over `SHOWN`.
- */
-export const PROJECT_SHOWN = [
-  'close',
-  'add',
-  'queues',
-  'clock',
-  'decide',
-  'check',
-  'overrule',
-  'merge',
-  'comment',
-  'agent',
-  'pick',
-  'timer',
-  'retell',
-  'branch',
-  'move',
-]
-
-/** The verbs about this machine, which the Desk's plain screens draw (`next/plain-screen.js`). */
-export const MACHINE_SHOWN = [
-  'set',
-  'note',
-  'tool',
-  'update',
-  'chat',
-  'open',
-  'template',
-  'enable',
-  'publish',
-]
 
 /**
  * What kind of act each verb is (`SCOPES`), as the page's copy of `VERBS`.
@@ -144,21 +98,6 @@ export function actsOf(session) {
   }
 }
 
-/**
- * What one message sends.
- *
- * `was` is the **conversation's** own revision — what the screen said, echoed
- * back. A message is not refused for it: words typed while a turn started wait
- * for it to be over and are a turn of their own, never joining one they were
- * not meant for. A stop is the one that compares it, and a `409` redraws the
- * truth. The key is minted once per press and kept across a retry, which
- * is what makes the one failure a phone on a train actually has — send, lose
- * signal, send again — one turn rather than two.
- */
-export function askBody(talk, key, rev, said) {
-  return { was: talk?.rev ?? '', key, rev, said }
-}
-
 /** What stopping the turn sends: the same four fields, minus the words. */
 export function stopBody(talk, key, rev) {
   return { was: talk?.rev ?? '', key, rev }
@@ -193,23 +132,6 @@ export const NOT_WHOLE = 'Not all of it is shown here. Allow it at the machine.'
 export function shownWhole(task) {
   const command = task?.approval?.command ?? null
   return command !== null && command.text.trim() !== '' && command.notShown === 0
-}
-
-/** The answers one card draws, where `may` says it may be answered at all. */
-export function answersFor(task, may) {
-  const allow = may && shownWhole(task)
-  return { allow, deny: may, said: may && !allow ? NOT_WHOLE : '' }
-}
-
-/**
- * Every verb's standing on one row, in the order the page draws them.
- *
- * One pass, so a screen cannot ask about one verb and forget another: the page
- * walks this, and the list is `SHOWN` for a task and `PROJECT_SHOWN` for a
- * project.
- */
-export function controlsFor(row, acts, verbs = SHOWN) {
-  return verbs.map((verb) => ({ verb, ...standingOf(verb, row, acts) }))
 }
 
 /**
@@ -313,17 +235,4 @@ export function confirms(verb) {
   // Removing an agent deletes its worktree and branch: not undone by asking
   // again.
   return verb === 'done' || verb === 'stop' || verb === 'close' || verb === 'remove'
-}
-
-/**
- * What to say beside a control that would not take effect now.
- *
- * The harness's own word, mapped into a clause rather than drawn as a code:
- * `next-turn` is a real wait somebody should know about before they type a
- * paragraph into a box.
- */
-export function howSaid(how) {
-  if (how === 'next-turn') return 'when its turn ends'
-  if (how === 'restart') return 'by starting it again, keeping the conversation'
-  return ''
 }

@@ -1058,7 +1058,8 @@ describe('its menu', () => {
     expect(off.map((one) => one.textContent)).toEqual(['Changes', 'Start', 'Edit'])
     expect(dialog.textContent).toContain('it is running. n')
     expect(dialog.textContent).toContain('only at the machine')
-    expect(dialog.querySelector('a')?.getAttribute('href')).toContain('/draw/?agent=')
+    // Opening it is this page, so nothing here does that.
+    expect(dialog.textContent).not.toContain('whole screen')
   })
 
   it('closes an agent with what was typed to it, and with nobody else’s', async () => {
@@ -1102,7 +1103,7 @@ describe('its menu', () => {
     expect(page.node.querySelector('.to-changes')?.hidden).toBe(true)
   })
 
-  it('goes to a terminal where it works, on this machine alone', async () => {
+  it('goes to a terminal where it works, and of another machine to where that is opened', async () => {
     const { page } = await menu()
     const link = () => page.node.querySelectorAll('a').find((one) => one.textContent === 'Terminal')
     expect(link()?.getAttribute('href')).toBe(
@@ -1111,7 +1112,8 @@ describe('its menu', () => {
     expect(link()?.hidden).toBe(false)
     // Another machine's shells are typed into at that machine.
     await page.open('refill-limiter', { machine: 'attic' })
-    expect(link()?.hidden).toBe(true)
+    expect(link()?.hidden).toBe(false)
+    expect(link()?.getAttribute('href')).toBe('/?v=terminals&wm=attic')
     await page.open('refill-limiter', { kind: 'asked' })
     expect(link()?.hidden).toBe(true)
   })
@@ -1125,7 +1127,7 @@ describe('its menu', () => {
     const upright = await menu()
     const all = onHead(upright.page.node)
     expect(all.slice(0, 2)).toEqual(['Changes', 'Terminal'])
-    expect(items(upright.dialog).slice(0, 2)).toEqual(['Open its whole screen', 'Changes'])
+    expect(items(upright.dialog).slice(0, 2)).toEqual(['Changes', 'Copy branch'])
     low = true
     const { page, dialog, pick } = await menu({
       items: [...MENU, item('done', 'Mark finished', { kind: 'verb', verb: 'done' })],
@@ -1160,7 +1162,9 @@ describe('its menu', () => {
     page.it.menu()
     await settled()
     expect(items(dialog)[0]).toBe('Changes')
-    expect(items(dialog)).not.toContain('Terminal')
+    // Another machine's leads to the words that say where it is opened.
+    const there = dialog.querySelectorAll('a').find((one) => one.textContent === 'Terminal')
+    expect(there?.getAttribute('href')).toMatch(/^\/\?v=terminals&wm=./)
     expect(page.asked.filter((one) => one.path.endsWith('/menu'))).toHaveLength(before)
     low = false
     for (const hear of turned) hear()

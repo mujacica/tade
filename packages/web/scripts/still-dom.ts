@@ -325,9 +325,13 @@ export class StillElement extends StillNode {
   readonly offsetTop = 0
   readonly offsetLeft = 0
   readonly offsetParent = null
-  readonly clientHeight = 0
   readonly scrollWidth = 0
   readonly scrollHeight = 0
+
+  /** The window's height, which is the most any part of the page has. */
+  get clientHeight(): number {
+    return this.ownerDocument.tall
+  }
 
   /**
    * The room this element has: what a browser measured for it, where somebody
@@ -715,6 +719,8 @@ export class StillDocument extends Listening {
    * measure by `browser-stills.ts`.
    */
   measured: Readonly<Record<string, number>> = {}
+  /** How tall the window is: the room every list that draws only what fits is taken to have. */
+  tall = 0
   title = ''
   readonly visibilityState = 'visible'
   readonly hidden = false

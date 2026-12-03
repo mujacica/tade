@@ -1030,8 +1030,7 @@ export const COMMENT: Verb = {
  * are how work is finished: its checks run, a red one overruled for a reason that
  * is written down, a review merged where the merge setting allows it, and a
  * comment written on one — each a person's, and refused to another machine's
- * link (`person`). The rest a phone
- * does in the window's own panels, in the full view. What they have in common is
+ * link (`person`). What they have in common is
  * the shape the first one established — a target, the state it expects, and a
  * method on `WebActing` — and what they have in common is also the limit:
  * **none of them takes a path, a command, a credential or a setting**, and

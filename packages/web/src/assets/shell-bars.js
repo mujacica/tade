@@ -1,7 +1,7 @@
 // The bars the shell itself raises about the page — not about the work: a copy
 // this browser will not keep, the machine's code newer than what answers, the
 // page's own files changed, and a new version ready. What each says, pure;
-// `boot.js` holds the state that decides which are up and draws them with the
+// `next/boot.js` holds the state that decides which are up and draws them with the
 // rest of its bars.
 
 import { NOT_SECURE } from './install.js'
@@ -9,7 +9,7 @@ import { NOT_SECURE } from './install.js'
 /**
  * The shell's bars, in the order they stand.
  *
- * `standing` is what `boot.js` holds: why this browser kept no copy (`refused`,
+ * `standing` is what `next/boot.js` holds: why this browser kept no copy (`refused`,
  * null where it did), whether Tade runs older code than its own files
  * (`restart`) and where pressing to restart it stands (`restarting`, from
  * `restart.js`), whether the page's files changed on the machine (`changed`),

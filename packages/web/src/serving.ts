@@ -13,7 +13,6 @@ import type { WebConnecting } from './connected.ts'
 import type { WebDisk } from './disk.ts'
 import type { WebDocument } from './document.ts'
 import type { WebDocuments } from './documents.ts'
-import type { DrawingDoor } from './drawn.ts'
 import type { WebDuties } from './duties.ts'
 import type { WebEarlier } from './earlier.ts'
 import type { WebFinding } from './finding.ts'
@@ -50,7 +49,6 @@ import type { WebToolRead } from './tool-read.ts'
 import type { WebTrees } from './trees.ts'
 import type { WebVoice } from './voice.ts'
 import type { WebWatchSeen } from './watch-seen.ts'
-import type { WindowDoor } from './windowed.ts'
 import type { WebWorkFinding } from './work-find.ts'
 import type { WebWorkThere } from './work-there.ts'
 
@@ -144,12 +142,6 @@ export interface ServerOptions {
    * nothing under them. Even asked, it is only ever on from the repository.
    */
   liveReload?: boolean
-  /**
-   * The window's drawing code, for a browser that draws the window itself
-   * (`/draw`, `drawn.ts`). The window's listener hands one over; with none,
-   * `/draw` is a `404` like any file that is not here.
-   */
-  drawing?: DrawingDoor
   /**
    * Ask the person at the machine. The one authorisation nothing remote can
    * obtain, and the reason a stolen ticket is worth nothing.
@@ -251,12 +243,6 @@ export interface ServerOptions {
    * is sent. Absent, the route is the `404` of a path nobody wired.
    */
   looking?: (device: string, at: number) => void
-  /**
-   * The window itself, for a phone that draws its own copy (`windowed.ts`):
-   * where it looks and the one act it sends back. Absent — a heart with no
-   * window to share — both routes are the `404` of a path nobody wired.
-   */
-  window?: WindowDoor
   /**
    * Another machine's Tade carrying its setup here, as an owner (`carried.ts`):
    * the config as written, the one write path, the files and the sign-ins.

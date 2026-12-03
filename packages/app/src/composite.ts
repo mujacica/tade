@@ -9,8 +9,8 @@ import {
 //
 // It lives in pi-tui's `tui.js`, beside the renderer, and `tui.js` imports
 // `node:perf_hooks` and `terminal-image.js` (`child_process`, `os`): the one
-// helper the drawing needs from that file would bring Node into a browser that
-// draws the window (`browser.ts`). Everything it is made of is in `utils.js`,
+// helper the drawing needs from that file would bring Node into the pure files
+// (`test/pure.test.ts`). Everything it is made of is in `utils.js`,
 // which is pure, so this is its body, line for line, over those — and
 // `test/composite.test.ts` holds the two equal over every golden screen's rows
 // and the overlays drawn on them, so a pi-tui that changes its own fails there.

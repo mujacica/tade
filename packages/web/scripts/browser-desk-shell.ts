@@ -224,6 +224,7 @@ const LOOKS: {
   does?(page: Page): Promise<void>
 }[] = [
   { name: 'shell-list', path: '?v=terminals' },
+  { name: 'shell-there', path: '?v=terminals&wm=cellar' },
   { name: 'shell-open', path: `?v=terminals&j=${PROJECT}` },
   { name: 'shell-agent', path: `?v=terminals&j=${PROJECT}&w=${TASK}` },
   {

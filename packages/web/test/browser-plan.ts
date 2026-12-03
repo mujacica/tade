@@ -1,93 +1,16 @@
-import { ROUTES } from '../src/routes.ts'
-
 // What a real browser is asked, and how a run of it is reported.
 //
 // **Pure, and that is the point.** The offline suite cannot drive a browser, so
-// what it holds instead is this: that the plan covers every screen the server
-// serves, that 360px is in it, and — the one that matters — that **a run with no
-// browser on the machine reports every check as `unrun`, with a reason, and the
-// word `pass` appears nowhere in it.**
+// what it holds instead is how a run is reported: **a run with no browser on the
+// machine is `unrun`, with a reason, and the word `pass` appears nowhere in it.**
 //
 // A missing browser must never read as a passing suite. That is the whole
 // failure mode this file exists to make impossible: an a11y harness that
 // silently did nothing is worse than none, because the badge says otherwise.
 //
-// `scripts/browser.ts` is what runs it. Nothing here imports a browser, a test
-// runner or a `node:` module.
+// `scripts/browser-desk*.ts` are what run it. Nothing here imports a browser, a
+// test runner or a `node:` module.
 
-/** One width, and what the layout is meant to do at it. */
-export interface Width {
-  name: string
-  width: number
-  height: number
-  /**
-   * The phone: reduced motion, and the device the controls are tapped on.
-   *
-   * Sideways scrolling is a failure at **every** width, not only this one — a
-   * desk that scrolled sideways under three columns is as broken as a phone.
-   */
-  narrow?: true
-}
-
-/**
- * Three widths, content-driven like the breakpoints themselves.
- *
- * 360 is the floor the brief names and the one a phone in a case actually has,
- * where the overview is one column and `main` scrolls; 834 is a tablet in
- * portrait and 1440 a laptop, both past the 34rem the overview turns into two
- * columns at — the agents beside the conversation, each scrolling itself
- * (`pages/overview.css`) — at a tablet's height and at a laptop's.
- */
-export const WIDTHS: readonly Width[] = [
-  { name: 'phone', width: 360, height: 780, narrow: true },
-  { name: 'tablet', width: 834, height: 1112 },
-  { name: 'desk', width: 1440, height: 900 },
-]
-
-/** One screen to look at: the real path, and a name for a file and a report. */
-export interface Look {
-  path: string
-  name: string
-}
-
-/**
- * One parameter per name the fixtures actually use.
- *
- * A table rather than a chain of replacements, so a route with a parameter
- * nobody filled in fails the test that no path still has a `:` in it — which
- * is what stops a new screen being looked at as `/r/:run` and reported green
- * because the page drew its *nothing here* state.
- */
-const NAMES: Readonly<Record<string, string>> = {
-  ':machine': 'ipax',
-  ':project': 'sentry',
-  ':task': 'away-projection',
-  ':source': 'github',
-  ':id': '1402',
-  ':run': 'shop-1402',
-  ':name': 'reproduce-and-fix',
-}
-
-function filled(path: string): string {
-  return path
-    .split('/')
-    .map((part) => NAMES[part] ?? part)
-    .join('/')
-}
-
-/**
- * Every screen, as **the real path the server serves it at**.
- *
- * Built from the route table rather than written out, so a screen added to the
- * server and not to this list is impossible. A parameter is filled with the
- * names the projection fixtures actually use, so the project and task screens
- * are looked at with something on them rather than empty.
- */
-export const LOOKS: readonly Look[] = ROUTES.filter(
-  (route) => route.page !== undefined && route.name !== 'desk before',
-).map((route) => ({ path: filled(route.path), name: route.name.replace(/\s+/g, '-') }))
-
-/** What a check came to. `unrun` is a first-class answer and never a pass. */
 export type Verdict = 'pass' | 'fail' | 'unrun'
 
 export interface Finding {
@@ -99,62 +22,6 @@ export interface Finding {
   /** What happened, in a sentence. For `unrun`, **why** it could not be asked. */
   said: string
 }
-
-/** The checks a full run makes, named so an `unrun` report can list them all. */
-export const CHECKS = [
-  // A browser with no session is the pairing screen alone (`unpairedAt`, `browser.ts`).
-  'unpaired',
-  'pairing',
-  'landmarks',
-  'axe',
-  'sideways',
-  'targets',
-  'titles',
-  'granted',
-  'quiet',
-  'delta',
-  // The conversation with Tade read as a chat, in its own region of the
-  // overview (`browser-chat.ts`): it opens
-  // and follows at the newest line, lets go when scrolled up, and — `back` —
-  // a conversation longer than a page reads back to its first line, the view
-  // held still, with nothing missing and nothing saying it is elsewhere.
-  'chat',
-  'back',
-  // A call with no id to ask its answer by, opened with a tap: the whole of a
-  // long answer it came with, and nothing saying the rest is elsewhere.
-  'call',
-  // A call's line of over two thousand characters (`browser-chat.ts`): every
-  // character in its row, folded with `more` while closed and opened whole by
-  // a tap, and no other call's line clipped.
-  'brief',
-  // Nothing on any screen cut to fit (`CUT_ALLOWED`): no visible text with an
-  // ellipsis, a line clamp or a single line clipped at its box, and no rule in
-  // the page's stylesheets asking for one, but the folds the allow-list names —
-  // and each of those beside the mark that opens it.
-  'cut',
-  // What Tade is doing, while it answers (`browser-chat.ts`): a call's whole
-  // brief on the status line, wrapping, and a command of many lines whole in a
-  // box under the spinner that scrolls in place.
-  'doing',
-  // The three a control owns, and none of them is answerable offline. A tap is
-  // a real pointer on a real target; a keyboard is a real Tab order and a real
-  // Enter on a `<button>`; and what somebody typed surviving a refusal is a
-  // real `fetch` coming back `409` while a `<textarea>` still holds its value.
-  'controls',
-  'touch',
-  'typing',
-  // The three an installed shell owns. `install` is a real registration in a
-  // real browser; `offline-cold` is a deep link opened with the network off,
-  // which is the whole point of the thing; `no-api-cache` enumerates every
-  // cache on the device afterwards and is the claim most able to break
-  // quietly. An upgrade, a rollback and an uninstall are **not** here: each
-  // means different bytes at the same URL, and a listener reads its files once
-  // — so a harness would need a second origin, and a second origin is a
-  // different registration. `test/worker.test.ts` runs all three properly.
-  'install',
-  'offline-cold',
-  'no-api-cache',
-] as const
 
 /** Text the page may draw cut, how, and what shows the whole of it. */
 export interface Cut {
@@ -179,9 +46,6 @@ export interface Cut {
  * the check.
  */
 export const CUT_ALLOWED: readonly Cut[] = [
-  // A note folded to its first lines, with `more` under it that opens every
-  // character in place (`proseOf`, dom.js).
-  { selector: '.said.folded', how: 'clamp', mark: 'button.more' },
   // A call's line of over 240 characters while its row is closed, with `more`
   // beside it; opening the row opens the line whole (`foldIn`, conversation.js).
   { selector: '.ui-call-words.is-folded', how: 'clamp', mark: '.ui-call-more' },
@@ -201,7 +65,7 @@ export interface Clipped {
   folds: number
 }
 
-/** What the `cut` check says of a screen, today's page and the Desk alike. */
+/** What the `cut` check says of a screen. */
 export function cutFound(found: Clipped): { verdict: 'pass' | 'fail'; said: string } {
   const cuts = [...found.cut, ...found.rules.map((one) => `a rule asks for it: ${one}`)]
   return cuts.length > 0
@@ -213,17 +77,10 @@ export function cutFound(found: Clipped): { verdict: 'pass' | 'fail'; said: stri
 }
 
 /**
- * Sentences a page may not say to a paired device: every one is the person's
- * own and nothing is withheld from it, so a page that said one was drawing a
- * state no device is in.
- */
-export const NOT_FOR_A_GRANTED_DEVICE = ['not granted']
-
-/**
  * The steps nothing in this repository can take, written down so that a green
  * run is not read as more than it is.
  *
- * **A browser emulating a phone is not a phone.** Headless Chromium at 360px
+ * **A browser emulating a phone is not a phone.** Headless Chromium
  * registers a worker and loads offline, and none of that is evidence about
  * Safari's *Add to Home Screen*, about which icon iOS actually picks, about
  * what an installed window looks like with a notch in it, or about what
@@ -248,7 +105,7 @@ export const MANUAL: readonly string[] = [
   // `node:crypto` and `web-push.test.ts` checks the wiring against a push
   // service that is not one; what is left is whether Apple accepts it, which
   // is this.
-  'Turn Get notifications on at the machine. On the installed app, press the bell in the header. iOS should raise its own permission prompt — in Safari’s tab rather than the installed app it should not, and the bell should raise a bar saying why instead of looking broken.',
+  'Turn Get notifications on at the machine. On the installed app, open This device under Settings and the rest, and turn notifications on. iOS should raise its own permission prompt — in Safari’s tab rather than the installed app it should not, and the page should say why instead of looking broken.',
   'Lock the phone and make something want you: start an agent on a task whose tools need approving. One notification should arrive, saying how many pieces of work want you and naming nothing — no project, no task, no title.',
   'Turn Get work names in them on at the machine and do it again. The name should appear; with it off, it should not.',
   'Tap the notification. It should open the app where it was, not a new window and not the root of a browser.',
@@ -274,17 +131,6 @@ export const INSTALL = `pnpm add -D -w playwright@${PLAYWRIGHT_AT} axe-core@${AX
 export function axeRefused(installed: string): string | null {
   if (installed === AXE_CORE) return null
   return `axe-core ${installed} is installed and this harness is held to ${AXE_CORE}, whose rules its verdicts were written against — a different axe-core answers a different question about the same page. Install the pinned one: ${INSTALL}`
-}
-
-/**
- * Every check, unrun, with one reason — what a machine with no browser reports.
- *
- * One row per check rather than one line saying "skipped", because a report
- * that lists what it did not do is one somebody can act on, and a single
- * skipped line is one nobody reads.
- */
-export function allUnrun(why: string): Finding[] {
-  return CHECKS.map((check) => ({ check, where: '—', verdict: 'unrun' as const, said: why }))
 }
 
 /** The worst thing in a report, which is what an exit code is made of. */
@@ -338,32 +184,6 @@ export function exitFor(worst: Verdict): number {
 }
 
 /**
- * What a navigation in the harness waits for, and why it is not `networkidle`.
- *
- * **`networkidle` cannot ever fire on a signed-in away page.** The shell opens
- * a stream to `/api/stream` and keeps it open — that is the whole point of it —
- * so there is never a 500ms window with no connection in flight, and every
- * `goto` waiting for one sits there until it times out. The symptom is as bad
- * as a symptom gets, because it does not look like a bug in the waiting: the
- * report comes back with *every screen* failing on `landmarks` with the
- * harness's own `Timeout 30000ms exceeded`, and not one `axe`, target-size or
- * sideways-scroll check is ever reached. Measured on two browsers:
- * `networkidle` gave 78 pass / 80 fail with all eighty being that timeout;
- * `load` gives 466 pass / 0 fail over the same page.
- *
- * The one navigation that *did* pass under `networkidle` is the pairing page,
- * and that is the tell — it is the only one reached before the device has a
- * session, so it is the only one with no stream behind it.
- *
- * `load` is right rather than merely working: what the harness actually needs
- * is the document and its subresources, and everything dynamic after that is
- * already waited for properly — `waitForSelector('main')` right after the
- * navigation, and `until()` for anything the page has to have done. Playwright
- * discourages `networkidle` in its own documentation for this reason.
- */
-export const READY = 'load'
-
-/**
  * One line of what went wrong, which is what a row in the report has width
  * for.
  *
@@ -373,4 +193,16 @@ export const READY = 'load'
  */
 export function said(problem: unknown): string {
   return problem instanceof Error ? (problem.message.split('\n')[0] ?? '') : String(problem)
+}
+
+/** `env(safe-area-inset-x)` and `env(safe-area-inset-x, fallback)`, in any spacing. */
+const ENV = /env\(\s*safe-area-inset-(top|right|bottom|left)\s*(?:,[^()]*(?:\([^()]*\)[^()]*)*)?\)/g
+
+/**
+ * A stylesheet with every inset turned into a custom property the harness sets
+ * on the root, so the shipped rules are laid out with the phone's bands in
+ * them. Nothing else in the sheet changes.
+ */
+export function insetsAsVars(css: string): string {
+  return css.replace(ENV, (_, side: string) => `var(--duo-inset-${side}, 0px)`)
 }

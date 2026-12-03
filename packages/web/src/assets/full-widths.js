@@ -3,11 +3,6 @@
 // equal to what pi-tui says. Each table is runs of code points as
 // `from, to, width`.
 
-// The Unicode version of the Node that measured it: pi-tui reads marks and
-// emoji out of the runtime’s own Unicode data, so a Node with older data
-// measures the code points it has not been told of yet otherwise.
-export const UNICODE = '18.0'
-
 // Every run not one cell wide alone: two for a wide one, nought for one that
 // joins the glyph before it.
 // biome-ignore format: three to a line is the table.

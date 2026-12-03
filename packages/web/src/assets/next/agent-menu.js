@@ -4,7 +4,6 @@
 
 import { confirms } from '../acts.js'
 import { el, into, textIn } from '../dom.js'
-import { agentPath } from '../routes.js'
 import { press } from './acts.js'
 import { button, sureButton } from './make.js'
 import { dialogOf } from './over.js'
@@ -63,7 +62,9 @@ export function agentMenuOf(ctx, on) {
       )
       return
     }
-    if (got.body.items.length === 0)
+    // Opening it is this page, which is already open.
+    const items = got.body.items.filter(({ act }) => act.kind !== 'page' || act.does !== 'open')
+    if (items.length === 0)
       body.replaceChildren(
         ...head,
         el('p', {
@@ -71,7 +72,7 @@ export function agentMenuOf(ctx, on) {
           text: `${got.body.why ?? 'There is nothing to do here'}.`,
         }),
       )
-    else body.replaceChildren(...head, ...got.body.items.filter(isNew).map(itemOf))
+    else body.replaceChildren(...head, ...items.filter(isNew).map(itemOf))
   }
 
   /** What the line over the work had no room for, done as it is done there. */
@@ -131,21 +132,15 @@ export function agentMenuOf(ctx, on) {
           const href = pathOf({ ...HOME, view: 'move', at: `to/${act.to}/${row.id}` })
           return el('a', { class: `btn ${kind}`, text: item.label, attrs: { href } })
         }
-        return act.does === 'changes'
-          ? el('a', {
-              class: `btn ${kind}`,
-              text: item.label,
-              attrs: {
-                href: pathOf(
-                  treePlace(HOME, { project: row.project, of: row.id, on: row.machine }, 'changes'),
-                ),
-              },
-            })
-          : el('a', {
-              class: `btn ${kind}`,
-              text: 'Open its whole screen',
-              attrs: { href: agentPath(row.id, row.machine) },
-            })
+        return el('a', {
+          class: `btn ${kind}`,
+          text: item.label,
+          attrs: {
+            href: pathOf(
+              treePlace(HOME, { project: row.project, of: row.id, on: row.machine }, 'changes'),
+            ),
+          },
+        })
       default:
         return button(item.label, { kind })
     }

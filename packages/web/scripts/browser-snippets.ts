@@ -4,15 +4,14 @@
 // execute in a page, where `document` exists and this repository's `lib` has no
 // DOM; written as closures they would be code `tsc` has to pretend to
 // understand. As strings they are what they are — a payload handed over the
-// debugger protocol — and keeping them here leaves `browser.ts` as the thing
-// that drives a browser rather than a file half made of another language.
+// debugger protocol — and keeping them here leaves `desk-harness.ts` as the
+// thing that drives a browser rather than a file half made of another language.
 //
 // None of them changes anything about the page. Each reads what is on it and
-// answers a value: which controls are drawn, what the landmarks are, what is
-// focused, what is selected, what axe found.
+// answers a value: what axe found, what is cut, what runs off the screen.
 
 /**
- * Every animation that ends, ended: a screen's rise and its tiles' (`motion.css`).
+ * Every animation that ends, ended.
  *
  * What is measured — contrast, the size of a target — is the page a person
  * reads, not a frame into a fade: a box mid-translate measures 43.9999px tall
@@ -24,204 +23,28 @@ const SETTLED = `Promise.all(document.getAnimations()
   .map((one) => one.finished.catch(() => null)))`
 
 /**
- * What two cards waiting on you on the overview draw: which quick presses are
- * showing on each, the command above the first's, and which are too small to
- * hit.
- *
- * **Named by what each press says**, because that is what a person reads:
- * `Allow <tool>`, `Deny`, `Done`, `Set aside`, `Tell` (`quick.js`). A press a
- * card does not draw is `hidden`, so what is counted is what is laid out.
- *
- * **Measured once the screen has risen** (`SETTLED`), as `SHAPE` is: the
- * acting pass's phone keeps its motion, and a press caught mid-`rise` sits at
- * a fractional offset and measures 69.906×43.99988 — one run in five, on a
- * button that is 44px tall.
- */
-export function CONTROLS(card: string, other: string): string {
-  return `${SETTLED}.then(() => {
-  const TAP = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tap')) || 44
-  const named = (words) =>
-    words.startsWith('Allow') ? 'allow'
-      : words === 'Deny' ? 'deny'
-      : words === 'Done' ? 'done'
-      : words === 'Set aside' ? 'park'
-      : words === 'Tell' ? 'tell'
-      : words
-  const small = []
-  const presses = (selector) => {
-    const one = document.querySelector(selector)
-    if (one === null) return []
-    return [...one.querySelectorAll('.quick button, .quick a')]
-      .filter((press) => press.offsetParent !== null && !press.hidden)
-      .map((press) => {
-        const words = (press.textContent || '').trim()
-        const box = press.getBoundingClientRect()
-        if (box.height < TAP || box.width < TAP) {
-          small.push(words + ': ' + Math.round(box.width) + 'x' + Math.round(box.height))
-        }
-        return named(words)
-      })
-  }
-  const drawn = presses(${JSON.stringify(card)})
-  const others = presses(${JSON.stringify(other)})
-  const command = document.querySelector(${JSON.stringify(`${card} .quick-command`)})
-  return {
-    drawn,
-    other: others,
-    command: command === null || command.offsetParent === null ? '' : (command.textContent || '').trim(),
-    small,
-  }
-})`
-}
-
-/** That some press answered at all: the harness's window answers `<verb>: done`. */
-export const SAID_SOMETHING = `[...document.querySelectorAll('main [role="status"]')].some(
-  (one) => (one.textContent || '').includes('done')
-)`
-
-/**
- * Everything on the page that is a status, as text.
- *
- * **What this is for has one shape**: a node that carries both what came of
- * the last press and a fact about the harness that is true on every frame. The
- * delta two seconds later rewrites the second and takes the first with it, so
- * somebody taps, reads an answer, and watches it turn into a sentence they had
- * already read. Read twice across a wait longer than a beat, and compared —
- * rather than matched against a word, which would be a check against whatever
- * this harness's stand-in happens to answer.
- */
-export const STATUS = `[...document.querySelectorAll('main [role="status"]')]
-  .map((one) => (one.textContent || '').trim())
-  .filter((one) => one !== '')
-  .join(' | ')`
-
-/** That a press or the composer was refused as the world having moved, in Tade's own sentence. */
-export const SAID_MOVED = `[...document.querySelectorAll('main [role="status"]')].some(
-  (one) => (one.textContent || '').includes('changed while you were looking')
-)`
-
-/**
- * Everything about one screen that only a laid-out page can answer.
- *
- * One snippet rather than four, because four would mean four layout passes of
- * the same page and the answers would be about four different moments.
- */
-export const SHAPE = `${SETTLED}.then(() => (() => {
-  // The page's own floor, --tap: 44px to a thumb, 32px to a mouse at a desk.
-  const TAP = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--tap')) || 44
-  const small = []
-  for (const one of document.querySelectorAll('a, button')) {
-    const box = one.getBoundingClientRect()
-    if (box.width === 0 && box.height === 0) continue
-    // A link inside somebody's own words is text, not a target.
-    if (one.closest('.said') !== null) continue
-    if (box.height < TAP || box.width < 24) {
-      small.push(one.tagName.toLowerCase() + '.' + one.className + ' ' +
-        Math.round(box.width) + '×' + Math.round(box.height))
-    }
-  }
-  const first = document.querySelector('a, button')
-  return {
-    words: document.body.innerText || '',
-    landmarks: [...document.querySelectorAll('header, nav[aria-label], main')]
-      .map((one) => one.tagName.toLowerCase()),
-    mains: document.querySelectorAll('main').length,
-    live: document.querySelectorAll('[aria-live]').length,
-    skip: first === null ? '' : (first.textContent || ''),
-    sideways: document.scrollingElement ? document.scrollingElement.scrollWidth : 0,
-    room: window.innerWidth,
-    // The screen scrolls itself rather than the document (\`frame.css\`), so
-    // what is wider than the screen is wider than *it*, and the document's
-    // figure alone would say nothing ever does.
-    within: (() => {
-      const main = document.querySelector('main')
-      return main === null ? 0 : main.scrollWidth - main.clientWidth
-    })(),
-    small,
-  }
-})())`
-
-/**
  * axe, on the page as it stands, and **serious or critical only**.
  *
  * A harness that failed on every `moderate` is one somebody turns off. What is
  * asked here is the half that is not a matter of taste.
  *
- * **After the page has settled**: a screen rises in and its tiles follow
- * (`motion.css`), and contrast measured a frame into a fade is the contrast of
+ * **After the page has settled**: contrast measured a frame into a fade is the contrast of
  * text a person never reads at that opacity. So every animation that ends is
  * waited for first; the ones that never do — an agent breathing, a shimmer —
  * are not, and are measured as they are.
+ *
+ * **A terminal's own rows are not asked their contrast**: what is printed there, in
+ * the colour it asked for, is the program's. Every other rule still reads them.
  */
 export const AXE = `${SETTLED}.then(() => axe.run({ runOnly: { type: 'tag',
   values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] } })).then((answer) =>
   answer.violations
+    .map((one) => one.id !== 'color-contrast' ? one : { ...one,
+      nodes: one.nodes.filter((node) => !document.querySelector(node.target[0])?.closest('.term-row')) })
+    .filter((one) => one.nodes.length > 0)
     .filter((one) => one.impact === 'serious' || one.impact === 'critical')
     .map((one) => ({ id: one.id, impact: one.impact, nodes: one.nodes.length,
       at: one.nodes.map((node) => node.target.join(' ')).slice(0, 2).join(', ') })))`
-
-/**
- * Focus a row of the agents working and select its name, and say which row,
- * what was selected and what the row says. Only the working ones: the
- * overview's agents are every agent, and the delta moves the working.
- */
-export const HOLD = `(() => {
-  const rows = [...document.querySelectorAll('main .ov-agents li > a[data-state="working"]')]
-  const one = rows[1] || rows[0]
-  if (!one) return { key: '', words: '', said: '' }
-  one.focus()
-  const name = one.querySelector('.ov-agent-name')
-  const range = document.createRange()
-  range.selectNodeContents(name || one)
-  const picked = window.getSelection()
-  picked.removeAllRanges()
-  picked.addRange(range)
-  return {
-    key: one.closest('li').getAttribute('data-key') || '',
-    words: String(picked),
-    said: one.textContent,
-  }
-})()`
-
-/**
- * The page has drawn the reason the delta carried.
- *
- * **An expression and not a function**, like every other snippet here: they go
- * through `evaluate`, which needs no `eval` in the page — and the content
- * policy has no `unsafe-eval`, so `waitForFunction`, which polls by compiling
- * a string, cannot be used against this page at all.
- */
-export const RECEIVED = `document.body.innerText.includes('moved under your hands')`
-
-/** What is focused and selected now, and what the focused row says. */
-export const HOLD_AGAIN = `(() => {
-  const on = document.activeElement
-  const row = on && on.closest ? on.closest('li') : null
-  return {
-    key: row ? row.getAttribute('data-key') || '' : '',
-    words: String(window.getSelection()),
-    said: row ? row.textContent : '',
-    rows: document.querySelectorAll('main .ov-agents li').length,
-  }
-})()`
-
-/**
- * What a page with no session draws around the pairing form: any of the
- * overview's own parts, or the header's that only a device with a session is
- * drawn (`insideIn`).
- */
-export const OUTSIDE = `(() => {
-  const shown = (selector) => {
-    const one = document.querySelector(selector)
-    return one !== null && getComputedStyle(one).display !== 'none' && !one.hidden
-  }
-  return {
-    drawn: ['header ul.machines', 'header button.tap', 'nav.mode-switch', '.overview', '.talk']
-      .filter(shown),
-    words: document.body.innerText,
-    path: location.pathname,
-  }
-})()`
 
 /**
  * Every place the page cuts text, but the ones `allowed` names (`CUT_ALLOWED`).
@@ -290,7 +113,7 @@ export function CUT(allowed: readonly { selector: string; mark: string | null }[
 
 /**
  * One screen on the foldable Duo, measured as a thumb and an eye meet it
- * (`browser-duo.ts`): what runs off an edge, what is under the phone's own
+ * (`browser-desk.ts`): what runs off an edge, what is under the phone's own
  * bands, what is too small to hit, and what a tap at a press's middle does not
  * reach because something else is drawn over it.
  *

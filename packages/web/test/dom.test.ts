@@ -18,7 +18,7 @@ import { keyed } from '../src/assets/dom.js'
 // algorithm. The stand-in models the two bits of real behaviour it leans on —
 // `append` and `insertBefore` **move** a node that is already a child, and
 // `children` is live — and if it modelled those wrongly this test would lie,
-// which is why `scripts/browser.ts` drives the same code in a real browser
+// which is why `scripts/browser-desk.ts` drives the same code in a real browser
 // with a real delta and watches a real focus survive it.
 
 /** The six things `keyed` asks of a node, and nothing else. */

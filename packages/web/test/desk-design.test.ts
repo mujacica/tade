@@ -1,0 +1,87 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { barsFor, ENDING_WARNS_MS, endingBar } from '../src/assets/shell.js'
+import { emptyStore } from '../src/assets/store.js'
+import { assetsDir } from '../src/assets.ts'
+
+// Rules about everything the page is made of, asked of the files themselves.
+
+const DIR = assetsDir()
+const files = (readdirSync(DIR, { recursive: true }) as string[]).filter((name) =>
+  /\.(js|css|html)$/.test(name),
+)
+const read = (name: string) => readFileSync(join(DIR, name), 'utf8')
+const SCRIPTS = files.filter((name) => name.endsWith('.js'))
+const SHEETS = files.filter((name) => name.endsWith('.css'))
+const PAGES = files.filter((name) => name.endsWith('.html'))
+
+describe('what no sentence on the page may say', () => {
+  it('never promises a network is private, in any file', () => {
+    for (const name of files) {
+      const said = read(name).toLowerCase().replaceAll('not encrypted', '')
+      for (const word of ['encrypted', 'is secure', 'is private', 'is safe'])
+        expect(said, `${name} says ${word}`).not.toContain(word)
+    }
+  })
+
+  it('never says a figure nobody recorded is nought', () => {
+    // In a comment it is the rule itself.
+    for (const name of SCRIPTS)
+      for (const line of read(name).split('\n'))
+        if (!/^\s*(\/\/|\*|\/\*)/.test(line)) expect(line, name).not.toContain('$0.00')
+  })
+})
+
+describe('what is asked for is there', () => {
+  it('is every colour and size a sheet or a script uses', () => {
+    const declared = new Set(
+      [...SHEETS, ...SCRIPTS].flatMap((name) =>
+        [...read(name).matchAll(/(--[\w-]+)['"]?\s*[:,]/g)].map((one) => one[1]),
+      ),
+    )
+    for (const name of SHEETS)
+      for (const [, used = '', fallback] of read(name).matchAll(/var\((--[\w-]+)\s*(,)?/g))
+        if (fallback === undefined) expect([...declared], `${name} uses ${used}`).toContain(used)
+  })
+
+  it('is every icon a script names', () => {
+    const drawn = new Set(
+      [...read('next/index.html').matchAll(/id="i-([\w-]+)"/g)].map((m) => m[1]),
+    )
+    expect(drawn.size).toBeGreaterThan(5)
+    for (const name of SCRIPTS)
+      for (const [, icon = ''] of read(name).matchAll(/\bicon\('([\w-]+)'/g))
+        expect([...drawn], `${name} asks for ${icon}`).toContain(icon)
+  })
+})
+
+describe('what a person can do to the page', () => {
+  it('is to zoom it', () => {
+    for (const name of PAGES) {
+      expect(read(name), name).toContain('width=device-width')
+      expect(read(name), name).not.toMatch(/maximum-scale|user-scalable/)
+    }
+  })
+
+  it('is to have it keep still', () => {
+    const sheets = SHEETS.map(read).join('\n')
+    expect(sheets).toContain('prefers-reduced-motion')
+  })
+})
+
+describe('the bars about the page itself', () => {
+  it('are none on the first ask, when nothing was read and so nothing is behind', () => {
+    expect(barsFor('connecting', {}, emptyStore(), 0, 0)).toEqual([])
+    expect(barsFor('reconnecting', {}, emptyStore(), 0, 0)).toHaveLength(1)
+  })
+
+  it('say a session is ending three days ahead, and nothing once it has or cannot be read', () => {
+    const now = Date.parse('2026-12-03T12:00:00.000Z')
+    const at = (ms: number) => new Date(now + ms).toISOString()
+    expect(endingBar(at(ENDING_WARNS_MS + 60_000), now)).toBeNull()
+    expect(endingBar(at(ENDING_WARNS_MS - 60_000), now)).not.toBeNull()
+    expect(endingBar(at(-1), now)).toBeNull()
+    expect(endingBar('soon', now)).toBeNull()
+  })
+})

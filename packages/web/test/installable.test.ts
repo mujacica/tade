@@ -10,8 +10,6 @@ import {
   MANIFEST_FILE,
   OFF_VERSION,
   OLD_PAGE,
-  ofTheFullView,
-  ofTheOldPage,
   preludeOf,
   servedWorker,
   shellOf,
@@ -79,7 +77,7 @@ describe('the version is the shell’s own bytes', () => {
       'next/index.html': '<html>',
       'next/boot.js': 'go()',
       'next/desk.css': 'body{}',
-      'rows.js': 'rows()',
+      'more.js': 'more()',
     })
     const renamed = folder({
       'next/index.html': '<html>',
@@ -225,7 +223,7 @@ describe('the real folder', () => {
       expect(files).toContain(`/assets/${name}`)
     // Every file in the folder, the worker aside and each document counted once:
     // no second list to keep in step, but for the two old sites' own files.
-    const left = [...assets.keys()].filter((name) => !ofTheFullView(name) && !ofTheOldPage(name))
+    const left = [...assets.keys()]
     expect(files.length).toBe(left.length - 1)
     // What says a copy is the old site's is in none of this one.
     expect(files).not.toContain(OLD_PAGE)
@@ -292,11 +290,11 @@ describe('the real folder', () => {
     // the Projects, the conversation with Tade, an agent's work and the documents. One
     // project, a project's work, the terminals and the plain screens were 41 KB of it
     // until they were read when they are opened.
-    expect(wire).toBeLessThan(140 * 1024)
+    expect(wire).toBeLessThan(112 * 1024)
     // What is read once it is needed.
-    expect(after).toBeLessThan(60 * 1024)
+    expect(after).toBeLessThan(44 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
-    expect(type).toBeLessThan(110 * 1024)
+    expect(type).toBeLessThan(84 * 1024)
   })
 
   it('moves when the protocol the page speaks does', async () => {
@@ -326,9 +324,7 @@ describe('the real folder', () => {
     // over the wire would be a first visit somebody notices on a train, and
     // would mean the folder had grown something that does not belong in it.
     let wire = 0
-    // What the shell keeps: the full view's own files are not it (`ofTheFullView`).
-    for (const [name, one] of assets) {
-      if (ofTheFullView(name) || ofTheOldPage(name)) continue
+    for (const one of assets.values()) {
       wire +=
         encodingFor('br', one) === null
           ? one.bytes.length
@@ -337,6 +333,6 @@ describe('the real folder', () => {
     }
     // Everything the Desk has, screens nobody opened yet and type included: only
     // where an install was asked for. What a first visit waits for is above.
-    expect(wire).toBeLessThan(410 * 1024)
+    expect(wire).toBeLessThan(295 * 1024)
   })
 })

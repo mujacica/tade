@@ -1,6 +1,6 @@
-// The full view's width table, from pi-tui's (§10 T4 of the Duo plan).
+// The width table the Desk's terminals lay a row out with, from pi-tui's.
 //
-// The page at `/draw/` lays a row out in cells, and which characters take two
+// A terminal there is drawn in cells, and which characters take two
 // cells or none is pi-tui's to say: it is what the window measured when it drew
 // the row, and what `terminal.ts` reads when it draws the README's pictures.
 // A browser cannot import pi-tui, so its answer for every code point is written

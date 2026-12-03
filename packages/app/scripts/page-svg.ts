@@ -67,7 +67,7 @@ function page(still: Still): string {
   const size = sizeOf(still)
   return (
     `<div xmlns="${XHTML}" class="still-html ${size.scope}${still.rootClass === '' ? '' : ` ${escaped(still.rootClass)}`}"` +
-    ` style="width:${still.width}px;height:${still.height}px">` +
+    ` data-theme="${escaped(still.theme)}" style="width:${still.width}px;height:${still.height}px">` +
     `<div class="still-body${still.bodyClass === '' ? '' : ` ${escaped(still.bodyClass)}`}">${still.body}</div></div>`
   )
 }

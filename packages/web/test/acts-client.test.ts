@@ -1,23 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { HOWS } from '../src/acting.ts'
 import {
   actsOf,
   afterAnswer,
-  answersFor,
   bodyFor,
   confirms,
-  controlsFor,
-  howSaid,
-  MACHINE_SHOWN,
-  MENU_SHOWN,
   NEEDS,
   NOT_WHOLE,
-  PROJECT_SHOWN,
-  SHOWN,
   shownWhole,
   standingOf,
 } from '../src/assets/acts.js'
-import { draftStore, reasonFor, saidOn, whoSaid } from '../src/assets/talk.js'
+import { draftStore, reasonFor } from '../src/assets/talk.js'
 import * as errors from '../src/errors.ts'
 import { ERRORS } from '../src/errors.ts'
 import { VERBS, verbFor } from '../src/verbs.ts'
@@ -35,7 +27,7 @@ import { task } from './fixtures.ts'
 // The rest is what a renderer cannot be tested for in this repository. There is
 // no DOM in its `lib` and no jsdom in its lockfile, so the *decisions* a
 // control makes are pure functions in `acts.js` and this is where they are
-// asked — and `scripts/browser.ts` drives the nodes they build in a real
+// asked — and `scripts/browser-desk.ts` drives the nodes they build in a real
 // browser, with a real tap and a real keyboard.
 
 const ROW = {
@@ -52,6 +44,9 @@ const ROW = {
 
 const BOTH = { steer: true }
 
+/** The verbs about a task that a press on its page sends. */
+const SENT = ['answer', 'steer', 'queue', 'place', 'done', 'park', 'stop']
+
 describe('what kind of act each verb is, written twice', () => {
   it('agrees with the verb table, verb for verb', () => {
     // **Both directions.** A verb the page knows and the table does not is a
@@ -59,41 +54,6 @@ describe('what kind of act each verb is, written twice', () => {
     // not is one nobody can reach from a phone. Either is silent.
     expect(Object.keys(NEEDS).sort()).toEqual(VERBS.map((verb) => verb.name).sort())
     for (const verb of VERBS) expect(NEEDS[verb.name], verb.name).toBe(verb.needs)
-    for (const verb of SHOWN) expect(verbFor(verb), verb).not.toBeNull()
-  })
-
-  it('draws a control for every verb there is, and for nothing else', () => {
-    // A task's page draws the task verbs — as a block each, or in its menu —
-    // and a project's page the project ones: together they are the table, and
-    // none draws another's.
-    expect([...SHOWN, ...MENU_SHOWN].sort()).toEqual(
-      VERBS.filter((verb) => verb.on === 'task')
-        .map((verb) => verb.name)
-        .sort(),
-    )
-    expect(SHOWN.filter((verb) => MENU_SHOWN.includes(verb))).toEqual([])
-    expect([...MACHINE_SHOWN].sort()).toEqual(
-      VERBS.filter((verb) => verb.on === 'machine')
-        .map((verb) => verb.name)
-        .sort(),
-    )
-    expect([...PROJECT_SHOWN].sort()).toEqual(
-      VERBS.filter((verb) => verb.on === 'project')
-        .map((verb) => verb.name)
-        .sort(),
-    )
-  })
-
-  it('says what a wait means in words, for every way the wire can say one', () => {
-    // Each of the three the projection may send, turned into a clause rather
-    // than drawn as a code. `now` has nothing to add, which is the one that
-    // must come back empty: a control saying *now* beside it is noise on every
-    // row.
-    expect(howSaid('now')).toBe('')
-    for (const how of HOWS.filter((one) => one !== 'now')) {
-      expect(howSaid(how).length, how).toBeGreaterThan(4)
-    }
-    expect(howSaid('something else')).toBe('')
   })
 })
 
@@ -159,12 +119,6 @@ describe('whether one control is drawn, and what is said instead', () => {
       expect(standingOf('park', row, BOTH).kind, JSON.stringify(row)).toBe('no')
     }
   })
-
-  it('walks every verb once, in the order the page draws them', () => {
-    const made = controlsFor(ROW, BOTH)
-    expect(made.map((one) => one.verb)).toEqual([...SHOWN])
-    expect(new Set(made.map((one) => one.verb)).size).toBe(SHOWN.length)
-  })
 })
 
 describe('what a press sends', () => {
@@ -173,7 +127,7 @@ describe('what a press sends', () => {
     // act that did not carry what the screen said could not be refused for
     // being out of date, and a verb added without it would be the one that
     // undoes somebody's decision at the keyboard.
-    for (const verb of SHOWN) {
+    for (const verb of SENT) {
       const body = bodyFor(verb, ROW, 'abcdefgh12345678', 7, {})
       expect(body.was, verb).toBe(ROW.rev)
       expect(body.task, verb).toBe(ROW.id)
@@ -194,7 +148,7 @@ describe('what a press sends', () => {
       from: 2,
       before: '',
     }
-    for (const verb of SHOWN) {
+    for (const verb of SENT) {
       const body = bodyFor(verb, ROW, 'abcdefgh12345678', 7, typed)
       const found = verbFor(verb)
       expect(found, verb).not.toBeNull()
@@ -227,7 +181,7 @@ describe('what a press sends', () => {
     // The shape of every `never remote` line, asked of the page this time: a
     // body the page could build with one of these in it is a body the machine
     // would refuse, and the honest place to find that out is here.
-    for (const verb of SHOWN) {
+    for (const verb of SENT) {
       const body = bodyFor(verb, ROW, 'k'.repeat(8), 0, { order: ['a/b'], path: '/etc', cmd: 'ls' })
       for (const name of ['order', 'path', 'cmd', 'prompt', 'model', 'scopes']) {
         expect(name in body, `${verb} sent ${name}`).toBe(false)
@@ -248,21 +202,9 @@ describe('a command that is not shown whole', () => {
     { command: null, whole: false },
   ]
 
-  it('may be denied and never allowed, and says where it can be', () => {
-    for (const { command, whole } of COMMANDS) {
-      const why = JSON.stringify(command)
-      expect(answersFor(asking(command), true), why).toEqual({
-        allow: whole,
-        deny: true,
-        said: whole ? '' : NOT_WHOLE,
-      })
-      // Where it may not be answered from here at all, as another machine's, nothing is drawn.
-      expect(answersFor(asking(command), false), why).toEqual({
-        allow: false,
-        deny: false,
-        said: '',
-      })
-    }
+  it('is never one that may be allowed, nor is nothing waiting at all', () => {
+    for (const { command, whole } of COMMANDS)
+      expect(shownWhole(asking(command)), JSON.stringify(command)).toBe(whole)
     expect(shownWhole(null)).toBe(false)
     expect(shownWhole({ approval: null })).toBe(false)
   })
@@ -312,53 +254,18 @@ describe('what happens to what somebody typed', () => {
 })
 
 describe('which presses ask again first', () => {
-  it('is the one that asking again does not undo, the two that are destructive-adjacent, and no others', () => {
+  it('is the one that asking again does not undo, and the two that cut something off', () => {
     // Marking work finished starts whatever waits on it, which pressing the
     // same thing twice does not undo, so it takes a second tap. Stopping an
     // agent cuts off the turn it was in and closing a project takes its own
     // settings with it, so they take a second tap too.
-    expect(SHOWN.filter((verb) => confirms(verb))).toEqual(['done', 'stop'])
-    expect(PROJECT_SHOWN.filter((verb) => confirms(verb))).toEqual(['close'])
+    expect(SENT.filter((verb) => confirms(verb))).toEqual(['done', 'stop'])
+    expect(confirms('close')).toBe(true)
+    expect(confirms('add')).toBe(false)
   })
 })
 
 describe('the lifecycle, on a phone', () => {
-  const LIFE = { steer: false, agents: true, projects: true }
-
-  it('draws nothing for a device that cannot act, whatever the row says', () => {
-    // Paired in the clear: the controls are absent and so are their reasons.
-    const none = actsOf({ device: 'dev_7f3a9c21', clear: true })
-    for (const one of controlsFor(task(), none).filter((each) => ['stop'].includes(each.verb))) {
-      expect(one.kind, one.verb).toBe('off')
-    }
-    const project = {
-      name: 'tade',
-      rev: 'o1.c0',
-      open: true,
-      can: [{ verb: 'close', how: 'now' }],
-      cannot: [],
-    }
-    for (const one of controlsFor(project, none, PROJECT_SHOWN))
-      expect(one.kind, one.verb).toBe('off')
-  })
-
-  it('draws the stop where its agent runs, and its reason where it does not', () => {
-    const running = controlsFor(task(), LIFE)
-    expect(running.find((one) => one.verb === 'stop')?.kind).toBe('yes')
-    const stopped = controlsFor(
-      task({
-        lane: 'stopped',
-        can: [],
-        cannot: [{ verb: 'stop', why: 'its agent is already stopped' }],
-      }),
-      LIFE,
-    )
-    expect(stopped.find((one) => one.verb === 'stop')).toMatchObject({
-      kind: 'no',
-      why: 'its agent is already stopped',
-    })
-  })
-
   it('sends what each of the two declares, the literal included, and the row\u2019s own revision', () => {
     // A row as the wire carries one, with its revision on it.
     const row = { ...task(), rev: 'p0.a0.q0.g1.f0.knone.lrunning.r1' }
@@ -433,19 +340,6 @@ describe('the Desk\u2019s presses on a project', () => {
     expect(finish.merge).toEqual({ ...every, was: 'm1', review: 412, confirm: true })
     for (const [verb, body] of Object.entries({ ...made, decide, ...finish }))
       expect(verbFor(verb)?.read(body).ok, verb).toBe(true)
-    // The last two are drawn by the plain screens, out of what the machine sends.
-    expect(PROJECT_SHOWN).toEqual([
-      'close',
-      ...Object.keys({ ...made, decide, ...finish }),
-      // Its body is made where it is written (`next/tree-say.js`).
-      'comment',
-      'agent',
-      'pick',
-      'timer',
-      'retell',
-      'branch',
-      'move',
-    ])
   })
 
   it('sends a revision no machine can agree with where an older one sent none', () => {
@@ -455,24 +349,11 @@ describe('the Desk\u2019s presses on a project', () => {
   })
 })
 
-describe('the row the projection actually produces', () => {
-  it('carries both lists, so the page always has an answer', () => {
-    // Against the real fixture rather than the one above, because the thing
-    // that would break this is the projection stopping carrying a field.
-    const row = task()
-    expect(Array.isArray(row.can)).toBe(true)
-    expect(Array.isArray(row.cannot)).toBe(true)
-    for (const one of controlsFor(row, BOTH)) {
-      expect(['off', 'no', 'yes'], one.verb).toContain(one.kind)
-    }
-  })
-})
-
 // The conversation screen's own rules, as far as they can be asked offline.
 //
 // **What a browser is the only place for is named rather than claimed.** A tap
 // on a real target, a real `Enter` on a focused button, and a `<textarea>`
-// still holding its value after a `409` are `scripts/browser.ts`'s, and that
+// still holding its value after a `409` are `scripts/browser-desk.ts`'s, and that
 // harness reports `unrun` with a reason on a machine with no browser. What is
 // here is the three decisions that are functions: why there is no box, what a
 // line says, and what survives a navigation.
@@ -498,29 +379,6 @@ describe('the conversation screen', () => {
     // Before the first snapshot nothing has been read, and *not turned on* would
     // be the page's empty store said as the machine's setting.
     expect(reasonFor(undefined)).toBe('')
-  })
-
-  it('says who said each line, and never says a device was you', () => {
-    expect(whoSaid({ from: 'you' })).toBe('you, at the machine')
-    expect(whoSaid({ from: 'device aa11' })).toBe('device aa11')
-    // A turn that ran on another of the person's machines says which.
-    expect(whoSaid({ from: 'you', there: 'ipax' })).toBe('you, at ipax')
-    expect(whoSaid({ from: 'device aa11', there: 'ipax' })).toBe('device aa11 on ipax')
-    // Tade's own lines and the model's: the kind's own word already says it.
-    for (const from of ['', null, undefined]) expect(whoSaid({ from })).toBe('')
-  })
-
-  it('says what a tool line is, where it has no words of its own', () => {
-    // A tool carries a name and an outcome and never its arguments, so the row
-    // has no words — and a blank one reads as a reply that failed to load.
-    expect(saidOn({ kind: 'tool', text: null, outcome: 'running' })).toBe('still going')
-    expect(saidOn({ kind: 'tool', text: null, outcome: 'ok' })).toBe('')
-    expect(saidOn({ kind: 'reply', text: { words: 'two are working', more: false } })).toBe(
-      'two are working',
-    )
-    // Whole, whatever the flag says: nothing on the page writes three dots
-    // into somebody's words or marks them as cut.
-    expect(saidOn({ kind: 'asked', text: { words: 'all of it', more: true } })).toBe('all of it')
   })
 
   it('keeps a half-typed message across a navigation, and lets a send clear it', () => {

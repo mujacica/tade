@@ -28,8 +28,7 @@ import { ownUnit, restartAsService } from './serve-restart.ts'
 // and on it the queue, schedules and watches, intake, and the full checks once
 // a batch; the orchestrator, started as the window starts it
 // (`orchestrating.ts`) and told what happens; and the away view, with the
-// notifications it sends and the full view a phone draws the window in, which
-// needs the window's own subjects — over the same workbench and the same lock
+// notifications it sends — over the same workbench and the same lock
 // as `tade app`, so the two never run on one home at once and every "while a
 // window is open" is true of it. Nobody looking is declared rather than
 // pretended: it draws to a terminal that shows nothing and says nothing aloud. What the window would have drawn in the
@@ -50,7 +49,7 @@ import { ownUnit, restartAsService } from './serve-restart.ts'
 
 /** What runs here with no screen, said first. */
 export const SERVES =
-  'the beat, the queue, schedules and watches, intake, the batched full checks, the orchestrator, and the away view with its notifications and full view'
+  'the beat, the queue, schedules and watches, intake, the batched full checks, the orchestrator, and the away view with its notifications'
 
 /**
  * What does not run here yet, said beside it, because a person reading the

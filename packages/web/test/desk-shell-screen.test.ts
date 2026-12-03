@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { StillDocument, type StillElement, StillEvent } from '../scripts/still-dom.ts'
-import { HOME, shellPlace } from '../src/assets/next/place.js'
-import { NO_ACTS, shellScreen } from '../src/assets/next/shell-screen.js'
+import { HOME, shellPlace, shellsThere } from '../src/assets/next/place.js'
+import { NO_ACTS, shellScreen, thereSaid } from '../src/assets/next/shell-screen.js'
 import { applySnapshot, emptyStore } from '../src/assets/store.js'
 import { projector } from '../src/reading.ts'
 import { deskInput } from './desk-world.ts'
@@ -351,5 +351,26 @@ describe('the list of them', () => {
     await on.open({ ...HOME, view: 'terminals' })
     expect(on.find('.empty').textContent).toBe('This Tade does not show its terminals here.')
     expect(on.node.querySelectorAll('.term-group')).toEqual([])
+  })
+})
+
+describe('a terminal on another machine', () => {
+  it('is said to be opened on that machine, where it was asked for', async () => {
+    const it = screen()
+    await it.open(shellsThere('attic'))
+    expect(it.find('.plain-said').textContent).toBe(
+      'For a terminal on attic, open the Desk on attic itself.',
+    )
+    expect(it.find('.plain-said').hidden).toBe(false)
+    // This machine's own are still there to open, and one open says nothing of it.
+    await it.open(shellPlace(PROJECT))
+    expect(it.find('.plain-said').hidden).toBe(true)
+  })
+
+  it('is said of no machine in particular where one is linked, and not where none is', () => {
+    expect(thereSaid('', true)).toBe(
+      'For a terminal on another machine, open the Desk on that machine itself.',
+    )
+    expect(thereSaid('', false)).toBe('')
   })
 })

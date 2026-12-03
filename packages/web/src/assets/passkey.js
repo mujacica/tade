@@ -67,7 +67,7 @@ export function passkeyNeed(you) {
   // **The machine's answers, never this page's clock**: a phone's clock is
   // somebody else's, and an hour of drift would draw a bar the act then
   // contradicts. A proof that runs out with the page open is said by the act
-  // it refuses, which asks `/api/devices` again (`boot.js`).
+  // it refuses, which asks `/api/devices` again (`next/boot.js`).
   if (passkey.made !== true) {
     if (typeof passkey.makeBy === 'string') return 'make'
     return actsAtAll(you) ? 'missed' : null
@@ -117,7 +117,7 @@ function minutes(ms) {
 /**
  * The passkey half of the page: what it holds between presses, and the press.
  *
- * `ask` is `boot.js`'s, so the token and the same-origin rules are the page's
+ * `ask` is `next/boot.js`'s, so the token and the same-origin rules are the page's
  * own; `freshen` asks `/api/devices` again, which is how a proof reaches the
  * bar; `paint` draws. `credentials` is `navigator.credentials` unless a test
  * hands over another.

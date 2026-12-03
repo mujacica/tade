@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
-import { HOME, onShells, pathOf, placeOf, shellPlace } from '../src/assets/next/place.js'
+import {
+  HOME,
+  onShells,
+  pathOf,
+  placeOf,
+  shellPlace,
+  shellsThere,
+} from '../src/assets/next/place.js'
 import {
   AGAIN_MS,
   bytesFor,
@@ -56,6 +63,12 @@ describe('where the terminals are', () => {
     ]) {
       expect(placeOf(new URL(pathOf(place), 'http://x').search)).toEqual(place)
     }
+  })
+
+  it('of another machine are a place that says so, and never one of its projects', () => {
+    expect(pathOf(shellsThere('attic'))).toBe('/?v=terminals&wm=attic')
+    expect(placeOf('?v=terminals&wm=attic')).toEqual(shellsThere('attic'))
+    expect(placeOf('?v=terminals&j=parcel&wm=attic').on).toBe('')
   })
 
   it('is no task’s without a project, and no other screen’s', () => {

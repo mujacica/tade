@@ -202,7 +202,11 @@ export function findOf(ctx) {
   const none = el('p', { class: 'empty', text: 'Nothing here is called that.' })
   const looked = el('p', { class: 'looked', attrs: { role: 'status' } })
   const more = el('button', { class: 'more', attrs: { type: 'button' } })
-  const body = el('div', { class: 'over-body' })
+  // Reached with a key where it is longer than the screen: nothing in it may be.
+  const body = el('div', {
+    class: 'over-body',
+    attrs: { tabindex: '0', role: 'group', 'aria-label': 'What was found' },
+  })
   into(body, list, none, looked, more)
   into(node, line, body)
 

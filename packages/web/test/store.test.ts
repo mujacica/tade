@@ -1,9 +1,8 @@
-import { IDLE_REASON as CORE_IDLE, WAITING_STATES } from '@tade/core'
+import { WAITING_STATES } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import {
   applyDelta,
   applySnapshot,
-  asOf,
   emptyStore,
   intakeOf,
   intakeWaiting,
@@ -12,10 +11,7 @@ import {
   rowsOf,
   SPEAKS,
   talkOf,
-  taskAt,
   WAITING,
-  wantingIds,
-  wantsYou,
 } from '../src/assets/store.js'
 import { PROTOCOL_VERSION } from '../src/protocol.ts'
 import { projector } from '../src/reading.ts'
@@ -115,7 +111,7 @@ describe('merging a delta', () => {
     )
     expect(moved).not.toBeNull()
     expect(applyDelta(store, moved)).toBeNull()
-    const changed = taskAt(store, 'sentry', 'away-projection')
+    const changed = rowsOf(store, 'tasks').find((row) => row.id === 'sentry/away-projection')
     expect(changed.state).toBe('blocked')
     // And the fields the delta did not carry are **still there**: a shallow
     // merge that dropped them would be a page holding half a task.
@@ -131,7 +127,7 @@ describe('merging a delta', () => {
       NOW + 1000,
     )
     expect(applyDelta(store, more)).toBeNull()
-    const fresh = taskAt(store, 'tade', 'new-one')
+    const fresh = rowsOf(store, 'tasks').find((row) => row.id === 'tade/new-one')
     expect(fresh.name).toBe('new-one')
     expect(fresh.state).toBe('working')
     expect(fresh.checks).toBeDefined()
@@ -141,7 +137,9 @@ describe('merging a delta', () => {
     const { store, made } = held()
     const fewer = made.beat(input({ tasks: input().tasks.slice(1) }), NOW + 1000)
     expect(applyDelta(store, fewer)).toBeNull()
-    expect(taskAt(store, 'sentry', 'away-projection')).toBeNull()
+    expect(
+      rowsOf(store, 'tasks').find((row) => row.id === 'sentry/away-projection'),
+    ).toBeUndefined()
   })
 
   it('costs one assignment for a tick, and moves no row', () => {
@@ -166,72 +164,6 @@ describe('merging a delta', () => {
     expect(applyDelta(store, added)).toBeNull()
     const ids = rowsOf(store, 'tasks').map((one: { id: string }) => one.id)
     expect(ids).toEqual([...ids].sort())
-  })
-})
-
-describe('what wants you', () => {
-  it('is the projection’s own flag, ordered by who is waiting on a keypress', () => {
-    const store = emptyStore()
-    const made = projector(
-      input({
-        tasks: [
-          task({ id: 'a/review', state: 'review' }),
-          task({ id: 'a/failed', state: 'failed' }),
-          task({ id: 'a/blocked', state: 'blocked' }),
-          task({ id: 'a/working', state: 'working' }),
-        ],
-      }),
-      NOW,
-    )
-    applySnapshot(store, made.snapshot())
-    // Review is the window's *done*, and failed its own red mark: neither is
-    // the window's *needs you*, which is a decision waiting on a keypress.
-    expect(wantsYou(store).map((one: { id: string }) => one.id)).toEqual(['a/blocked'])
-    expect(wantingIds(store).has('a/working')).toBe(false)
-  })
-
-  it('is nothing at all where nothing is stopped', () => {
-    const store = emptyStore()
-    applySnapshot(store, projector(input({ tasks: [task()] }), NOW).snapshot())
-    expect(wantsYou(store)).toEqual([])
-  })
-  it('is what the window marked, and the page derives nothing of its own', () => {
-    // The window's mark rides on every row (`markOf`): a finished agent idle at
-    // its prompt is `done` there whatever `deriveState` said, so it is never
-    // counted here — and the page applies no second copy of the rule over it.
-    const tasks = [
-      task({ id: 'a/idle', state: 'blocked', reason: { kind: 'clause', said: CORE_IDLE } }),
-      task({
-        id: 'a/finished',
-        state: 'blocked',
-        reason: { kind: 'clause', said: CORE_IDLE },
-        finished: true,
-      }),
-      task({
-        id: 'a/dirty',
-        state: 'blocked',
-        reason: { kind: 'clause', said: 'turn ended with 2 uncommitted files' },
-      }),
-      task({ id: 'a/failed', state: 'failed' }),
-      task({ id: 'a/review', state: 'review' }),
-      task({ id: 'a/working', state: 'working' }),
-    ]
-    const made = projector(input({ tasks }), NOW).snapshot()
-    const marks = Object.fromEntries(made.tasks.map((row) => [row.id, row.mark]))
-    expect(marks['a/finished']).toBe('done')
-    expect(marks['a/idle']).toBe('idle')
-    expect(marks['a/review']).toBe('done')
-    const store = emptyStore()
-    applySnapshot(store, made)
-    expect(wantsYou(store).map((one: { id: string }) => one.id)).toEqual(['a/dirty'])
-    // What arrived is what is drawn: the page does not put a row's flag right.
-    const odd = {
-      ...made,
-      tasks: made.tasks.map((row) => ({ ...row, wantsYou: row.id === 'a/idle' })),
-    }
-    const again = emptyStore()
-    applySnapshot(again, odd)
-    expect(wantsYou(again).map((one: { id: string }) => one.id)).toEqual(['a/idle'])
   })
 })
 
@@ -282,7 +214,9 @@ describe('what a paired device holds', () => {
     applySnapshot(store, projector(input(), NOW).snapshot())
     expect(rowsOf(store, 'notes').length).toBeGreaterThan(0)
     expect(omitted(store, 'notes')).toBe(0)
-    expect(taskAt(store, 'sentry', 'away-projection').spend).not.toBeNull()
+    expect(
+      rowsOf(store, 'tasks').find((row) => row.id === 'sentry/away-projection').spend,
+    ).not.toBeNull()
   })
 })
 
@@ -291,28 +225,6 @@ describe('what was left out', () => {
     const { store } = held()
     expect(omitted(store, 'tasks')).toBe(0)
     expect(omitted(store, 'nothing-like-this')).toBe(0)
-  })
-})
-
-describe('the clock an age is counted against', () => {
-  it('is the device’s own while the stream is live, so ages tick', () => {
-    const { store } = held()
-    expect(asOf(store, 'live', NOW + 99_000)).toEqual({ at: NOW + 99_000, frozen: false })
-  })
-
-  it('is the server’s last word whenever it is not, so ages stop', () => {
-    // The one rule the freshness line exists for. An age counting up against a snapshot
-    // nothing can refresh is a page lying about somebody's morning.
-    const { store } = held()
-    for (const standing of ['stale', 'reconnecting', 'unreachable', 'closed']) {
-      const clock = asOf(store, standing, NOW + 99_000)
-      expect(clock.frozen, standing).toBe(true)
-      expect(clock.at, standing).toBe(Date.parse(store.fresh.at))
-    }
-  })
-
-  it('is the device’s own when there is no snapshot to freeze against', () => {
-    expect(asOf(emptyStore(), 'unreachable', NOW)).toEqual({ at: NOW, frozen: false })
   })
 })
 

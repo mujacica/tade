@@ -2,8 +2,7 @@ import { type RunIn, rollup } from '@tade/web'
 import type { PlanRow } from './plans.ts'
 
 // The plans as rows, out of `wire/plans.ts` because the golden scenarios make
-// their rows with it and load in a browser (`scripts/browser-goldens.ts`),
-// and that file's beat reaches the machine. `wire/plans.ts` hands it on.
+// their rows with it, and that file's beat reaches the machine. `wire/plans.ts` hands it on.
 
 /**
  * The plans as the screen reads them: each run with the rollups `runRow` makes

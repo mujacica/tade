@@ -4,6 +4,7 @@ import type { AgentIn } from '../src/agent.ts'
 import type { Device } from '../src/devices.ts'
 import type { SnapshotInput } from '../src/input.ts'
 import type { Reach } from '../src/reach.ts'
+import type { WorkPageOut } from '../src/work.ts'
 
 // The away view, run with no browser: the page's own `boot.js`, routed to each
 // screen a picture wants, over the projection of a made-up world — and what it
@@ -39,22 +40,10 @@ export interface Visit {
   height: number
   pointer: 'fine' | 'coarse'
   /**
-   * The docks this device keeps folded (`menu`, `side`, `tade`) — what a
-   * person who pressed `[`, `]` or `\` once has, and what `docks.js` reads
-   * back from its one key.
-   */
-  folded?: readonly string[]
-  /**
    * What a browser measured at this size, by selector, for the places in the
    * page that ask how much room they have (`StillDocument.measured`).
    */
   measured?: Readonly<Record<string, number>>
-  /**
-   * The heading of the one section of each screen the picture is about: its
-   * sibling sections are left out, so a part of a long screen is framed by
-   * what it is rather than by a rectangle a reader's fonts would move.
-   */
-  only?: string
   paths: readonly string[]
 }
 
@@ -65,6 +54,8 @@ export interface World {
   devices: readonly Device[]
   input: (reach: Reach) => SnapshotInput
   agent: (task: string) => AgentIn | null
+  /** The newest page of one agent's own words, where the world has any. */
+  work?: (task: string) => WorkPageOut | null
 }
 
 /** What one screen looked like: the frame's two outer elements' classes, and its body. */
@@ -75,6 +66,8 @@ export interface Still {
   pointer: 'fine' | 'coarse'
   /** The `<html>` element's classes, which the stylesheet reads as `:root`'s. */
   rootClass: string
+  /** The colours the page chose, off its `<html>`: `dark` or `light`. */
+  theme: string
   /** The `<body>`'s classes, and everything in it, as XHTML. */
   bodyClass: string
   body: string

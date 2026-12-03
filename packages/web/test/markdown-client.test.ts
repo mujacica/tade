@@ -1,18 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { StillDocument, type StillElement } from '../scripts/still-dom.ts'
 import { answersWith, callIn, callRow } from '../src/assets/conversation.js'
-import { keyed } from '../src/assets/dom.js'
-import {
-  blocksOf,
-  hrefOf,
-  inlineOf,
-  markdownIn,
-  PLAIN_READ,
-  partsOf,
-  plainOf,
-  TAGS,
-} from '../src/assets/markdown.js'
-import { createChatLine, fillChatLine, saidOn } from '../src/assets/talk.js'
+import { blocksOf, hrefOf, inlineOf, markdownIn, partsOf } from '../src/assets/markdown.js'
 
 // The conversation's words, drawn as markdown — and what makes that safe.
 //
@@ -25,8 +14,14 @@ import { createChatLine, fillChatLine, saidOn } from '../src/assets/talk.js'
 // In the stand-in document (`scripts/still-dom.ts`), which builds nodes the
 // way a browser's API does and has no HTML parser at all — so a test passing
 // here cannot be a test that a parser happened to sanitise. Whether a browser
-// runs any of it is the harness's (`scripts/browser.ts`), which loads the page
+// runs any of it is the harness's (`scripts/browser-desk.ts`), which loads the page
 // under a content policy with no `unsafe-inline`.
+
+/** Every element a reply may become. */
+const TAGS =
+  'a blockquote br code del div em h3 h4 h5 h6 hr li ol p pre span strong table tbody td th thead tr ul'.split(
+    ' ',
+  )
 
 const was = { document: Reflect.get(globalThis, 'document') }
 let doc: StillDocument
@@ -366,37 +361,7 @@ describe('a reply while it is written', () => {
   })
 })
 
-describe('a line of the conversation on one line', () => {
-  const said = (kind: string, words: string, more = false) =>
-    saidOn({ kind, text: { words, more }, tool: null, from: kind === 'asked' ? 'you' : null })
-
-  it("reads a model's words with the marks taken off, as the drawing takes them off", () => {
-    expect(said('reply', '**bold** and `code`')).toBe('bold and code')
-    expect(said('tade', '## Done\n\n- one *thing*\n- [the review](https://x.dev/1)')).toBe(
-      'Done one thing the review',
-    )
-    expect(said('reply', '| a | b |\n|---|---|\n| 1 | 2 |\n\n```ts\nconst x = 1\n```')).toBe(
-      'a b 1 2 const x = 1',
-    )
-    // A mark the drawing would leave, it leaves; and nothing is marked as cut.
-    expect(said('reply', '2 * 3 and a_b_c', true)).toBe('2 * 3 and a_b_c')
-    expect(plainOf('<script>x</script> ![a cat](https://x.dev/c.png)')).toBe(
-      '<script>x</script> picture a cat',
-    )
-  })
-
-  it("keeps a person's own marks, which were theirs to mean", () => {
-    expect(said('asked', '**not bold** `as typed`')).toBe('**not bold** `as typed`')
-  })
-
-  it('reads no further than a preview shows, however long the reply', () => {
-    expect(plainOf(`**${'w'.repeat(PLAIN_READ * 10)}**`).length).toBeLessThanOrEqual(PLAIN_READ)
-  })
-})
-
 describe('a tool call', () => {
-  const view = { asOf: '2026-10-08T14:30:00.000Z', frozen: false }
-
   /** What the page asked the machine, and the machine's answer to each. */
   const asked: string[] = []
   const answering = (answers: Record<string, unknown>) => {
@@ -666,57 +631,5 @@ describe('a tool call', () => {
     expect(row.querySelector('button').hidden).toBe(true)
     expect(row.querySelector('.ui-call-body').hidden).toBe(true)
     expect(row.querySelector('.is-still').textContent).toContain('Bash')
-  })
-
-  it('in a long conversation, fills a line again without making anything it already made', () => {
-    const list = doc.createElement('ul')
-    const lines = Array.from({ length: 120 }, (_, n) => ({
-      id: `2026-10-08T14:00:${String(n % 60).padStart(2, '0')}.000Z#${Math.floor(n / 60)}`,
-      at: '2026-10-08T14:00:00.000Z',
-      kind: n % 3 === 0 ? 'tool' : n % 3 === 1 ? 'reply' : 'asked',
-      from: n % 3 === 2 ? 'you' : null,
-      text:
-        n % 3 === 0
-          ? null
-          : { words: `line ${n} with \`code\` and a [link](https://a.example)`, more: false },
-      tool: n % 3 === 0 ? 'tade_status' : null,
-      outcome: n % 3 === 0 ? 'ok' : null,
-      call:
-        n % 3 === 0
-          ? { brief: 'x', input: { words: 'x: 1', more: false }, answered: 'none', id: null }
-          : null,
-      streaming: false,
-    }))
-    const fill = (rows: typeof lines) =>
-      keyed(
-        list,
-        rows,
-        (row) => row.id,
-        createChatLine,
-        (node, row) => fillChatLine(node, row, view),
-      )
-    fill(lines)
-    expect(list.children.length).toBe(120)
-    let made = 0
-    const make = doc.createElement.bind(doc)
-    doc.createElement = (tag: string) => {
-      made += 1
-      return make(tag)
-    }
-    fill(lines)
-    expect(made).toBe(0)
-    // The newest reply grows: only its own new part is drawn.
-    const last = lines.length - 2
-    const grown = lines.map((line, at) =>
-      at === last && line.text !== null
-        ? {
-            ...line,
-            text: { words: `${line.text.words}\n\nand **one** more`, more: false },
-            streaming: true,
-          }
-        : line,
-    )
-    fill(grown)
-    expect(made).toBeLessThan(6)
   })
 })

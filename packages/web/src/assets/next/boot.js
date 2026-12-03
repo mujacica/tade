@@ -14,7 +14,6 @@ import { passkeys } from '../passkey.js'
 import { looking, resend } from '../push.js'
 import { restarter } from '../restart.js'
 import { roomOn } from '../room.js'
-import { agentPath } from '../routes.js'
 import { barsFor, endingBar } from '../shell.js'
 import { shellBars } from '../shell-bars.js'
 import { copiesOf, emptyStore } from '../store.js'
@@ -424,13 +423,6 @@ function findable() {
       group: 'Screen',
       does: () => go({ ...HOME, view }, 'push'),
     })),
-    {
-      key: 'go:full',
-      name: 'Full view',
-      said: 'Every panel of the window',
-      group: 'Screen',
-      does: () => location.assign(open === null ? '/draw/' : agentPath(open.id, open.machine)),
-    },
     {
       key: 'go:all',
       name: 'Show every project and machine',

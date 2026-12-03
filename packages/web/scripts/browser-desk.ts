@@ -526,9 +526,9 @@ async function timed(made: Engine, origin: string, state: object): Promise<void>
   note(
     'weight',
     'phone',
-    // Its type is 98 KB of it. One project, a project's work, the terminals and the plain
+    // Its type is 46 KB of it. One project, a project's work, the terminals and the plain
     // screens are not in it: they are read when they are opened (`later.js`).
-    Number(bytes) < 352 * 1024,
+    Number(bytes) < 240 * 1024,
     `${Math.round(Number(bytes) / 1024)} KB of files`,
   )
   await context.close()

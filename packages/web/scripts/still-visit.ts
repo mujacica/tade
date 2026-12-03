@@ -3,6 +3,7 @@ import { keepingOf } from '../src/installable.ts'
 import { passkeyStanding } from '../src/passkeys.ts'
 import { projector } from '../src/reading.ts'
 import { OFF, reachOf } from '../src/surface.ts'
+import { noWork } from '../src/work.ts'
 import { type Still, type Visit, type World, worldAt } from './still.ts'
 import { Listening, StillDocument, StillElement, StillEvent, SVG } from './still-dom.ts'
 import { xhtmlOf } from './still-xhtml.ts'
@@ -16,7 +17,7 @@ import { xhtmlOf } from './still-xhtml.ts'
 //
 // Started with `TZ=UTC`, so a time the page spells is the same everywhere.
 
-const BOOT = new URL('../src/assets/boot.js', import.meta.url)
+const BOOT = new URL('../src/assets/next/boot.js', import.meta.url)
 
 async function visited(world: World, visit: Visit): Promise<Still[]> {
   const device = world.devices.find((one) => one.id === visit.device)
@@ -37,13 +38,13 @@ async function visited(world: World, visit: Visit): Promise<Still[]> {
       await page.settle()
     }
     drewItself(doc, path)
-    if (visit.only !== undefined) alone(doc, visit.only, path)
     shot.push({
       path,
       width: visit.width,
       height: visit.height,
       pointer: visit.pointer,
       rootClass: doc.documentElement.className,
+      theme: doc.documentElement.getAttribute('data-theme') ?? '',
       bodyClass: doc.body.className,
       body: doc.body.childNodes
         .map((node) => xhtmlOf(node, 'http://www.w3.org/1999/xhtml'))
@@ -55,39 +56,23 @@ async function visited(world: World, visit: Visit): Promise<Still[]> {
 }
 
 /**
- * That what is about to be a picture is the control room, live, on the screen
- * asked for — and a throw naming what it is instead.
+ * That what is about to be a picture is the Desk, live, with its work on it —
+ * and a throw naming what it is instead.
  *
  * The page draws something for every failure, which is right for a person and
- * wrong for a picture: a boot that threw is a page saying *Tade isn't
- * answering*, a refused session is the pairing screen, a refused snapshot is a
- * bar over a page that never went live, and a path the router does not know is
- * *Nothing here*. Each is a real screen, and a picture of one is a README
+ * wrong for a picture: a boot that threw says it could not be opened, a refused
+ * session is sent to pairing, and a refused snapshot is a bar over a page that
+ * never went live. Each is a real screen, and a picture of one is a README
  * showing a broken page with every test passing.
  */
 function drewItself(doc: StillDocument, path: string): void {
   const said = doc.body.textContent.replace(/\s+/g, ' ').trim().slice(0, 160)
-  if (doc.querySelector('header.top') === null || doc.querySelector('.frame') === null)
+  if (doc.querySelector('main.outside') !== null || doc.querySelector('.side') === null)
     throw new Error(`the page did not start at ${path}; it says: ${said}`)
-  if (/\b(Nothing here|Pair this device)\b/.test(doc.title))
-    throw new Error(`the page drew "${doc.title}" at ${path}`)
-  if (doc.querySelector('.dot.is-live') === null)
+  if (doc.querySelectorAll('.row').length === 0)
+    throw new Error(`the page at ${path} has no work on it; it says: ${said}`)
+  if ((doc.querySelector('.bars')?.children.length ?? 0) > 0)
     throw new Error(`the page at ${path} never went live; it says: ${said}`)
-}
-
-/**
- * The section headed `heading`, alone among its siblings: the others are taken
- * out, as the page leaves out a section with nothing in it. A heading the
- * screen does not have throws rather than becoming a picture of an empty page.
- */
-function alone(doc: StillDocument, heading: string, path: string): void {
-  const wanted = heading.toLowerCase()
-  const found = doc
-    .querySelectorAll('section.section')
-    .find((one) => one.querySelector('h2')?.textContent.trim().toLowerCase() === wanted)
-  if (found === undefined) throw new Error(`the page at ${path} has no section headed ${heading}`)
-  for (const sibling of [...(found.parentNode?.children ?? [])])
-    if (sibling !== found) sibling.remove()
 }
 
 /** A Response, as far as `boot.js`'s `ask` reads one. */
@@ -101,6 +86,7 @@ const answered = (status: number, body: unknown) =>
 function staged(world: World, device: Device, visit: Visit, reading: ReturnType<typeof projector>) {
   const doc = new StillDocument()
   doc.measured = visit.measured ?? {}
+  doc.tall = visit.height
   const sprite = doc.createElementNS(SVG, 'svg')
   sprite.setAttribute('class', 'sprite')
   doc.body.append(sprite)
@@ -108,8 +94,6 @@ function staged(world: World, device: Device, visit: Visit, reading: ReturnType<
   const streams: (Listening & { readyState: number; close: () => void })[] = []
   const at = { pathname: '/', hash: '', search: '' }
   const store = new Map<string, string>()
-  if (visit.folded !== undefined && visit.folded.length > 0)
-    store.set('tade.docks.folded', visit.folded.join(','))
 
   /** What the server answers each `GET` the page makes, out of the same functions. */
   const fetched = (path: string, init: { method?: string } = {}) => {
@@ -134,6 +118,13 @@ function staged(world: World, device: Device, visit: Visit, reading: ReturnType<
         ),
       )
     if (url.pathname === '/api/snapshot') return answered(200, reading.snapshot())
+    const work = /^\/api\/agent\/([^/]+)\/([^/]+)\/work$/.exec(url.pathname)
+    if (work !== null)
+      return answered(
+        200,
+        world.work?.(`${decodeURIComponent(work[1] ?? '')}/${decodeURIComponent(work[2] ?? '')}`) ??
+          noWork('none'),
+      )
     const agent = /^\/api\/agent\/([^/]+)\/([^/]+)$/.exec(url.pathname)
     if (agent !== null)
       return answered(
@@ -166,14 +157,23 @@ function staged(world: World, device: Device, visit: Visit, reading: ReturnType<
     return true
   }
 
+  /** The address, as the page reads it back. */
+  const put = (path: string) => {
+    const url = new URL(path, 'http://still.invalid')
+    at.pathname = url.pathname
+    at.search = url.search
+    at.hash = url.hash
+  }
+
   const history = {
     state: null as unknown,
-    pushState(_: unknown, __: string, path: string) {
-      at.pathname = path
+    pushState(state: unknown, _: string, path: string) {
+      history.state = state
+      put(path)
     },
     replaceState(state: unknown, _: string, path?: string) {
       history.state = state
-      if (path !== undefined) at.pathname = path
+      if (path !== undefined) put(path)
     },
     back() {},
   }
@@ -209,7 +209,11 @@ function staged(world: World, device: Device, visit: Visit, reading: ReturnType<
       addEventListener() {},
       removeEventListener() {},
     }),
-    requestAnimationFrame: nothing,
+    // The next frame comes once what is running has run, as a browser's does.
+    requestAnimationFrame: (draw: (at: number) => void) => {
+      setImmediate(() => draw(0))
+      return 0
+    },
     cancelAnimationFrame: nothing,
     setTimeout: nothing,
     clearTimeout: nothing,
@@ -247,7 +251,7 @@ function staged(world: World, device: Device, visit: Visit, reading: ReturnType<
     doc,
     window: win,
     go(path: string) {
-      at.pathname = path
+      put(path)
     },
     /** The stream opens and its first frame is the snapshot, as the server sends it. */
     connect() {

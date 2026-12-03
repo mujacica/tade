@@ -356,8 +356,6 @@ export interface Frame {
    * nothing has been read yet, and the pane draws neither.
    */
   paneScreen?: LaneView | null
-  /** Drawn on a phone: no card offers Allow beside a command it does not draw whole. */
-  wholeOnly?: boolean
   /**
    * How much of the command on the card in front the window's earlier frames
    * drew (`Painted`): its Allow is offered once that and this frame are all of it.

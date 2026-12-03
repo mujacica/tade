@@ -74,7 +74,7 @@ export function placeOf(search) {
     view: [VIEWS, TREE_VIEWS, PLAIN_VIEWS].some((all) => all.includes(view)) ? view : 'you',
     project,
     of: tree || (shells && project !== null) ? (query.get('w') ?? '') : '',
-    on: tree ? (query.get('wm') ?? '') : '',
+    on: tree || (shells && project === null) ? (query.get('wm') ?? '') : '',
     at: tree || shells || PLAIN_VIEWS.includes(asked) ? (query.get('at') ?? '') : '',
     task: task === null || task === '' ? null : task,
     machine: query.get('on') ?? '',
@@ -115,6 +115,7 @@ export function pathOf(place) {
     query.set('j', place.project)
   }
   if (shells && place.project !== null && place.of !== '') query.set('w', place.of)
+  if (shells && place.project === null && place.on !== '') query.set('wm', place.on)
   if (tree) {
     for (const [name, held] of [
       ['w', place.of],
@@ -156,6 +157,9 @@ export const shellPlace = (project, of = '', at = '') => ({
   of,
   at,
 })
+
+/** The terminals, saying where one on another machine is opened: none of those is typed into here. */
+export const shellsThere = (machine) => ({ ...HOME, view: 'terminals', on: machine })
 
 /** How a document is named in the address, beside agents and requests. */
 export const docIdOf = (task, name) => `doc:${task}:${name}`

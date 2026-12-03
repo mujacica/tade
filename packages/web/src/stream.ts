@@ -91,13 +91,6 @@ export const STREAM_EVENTS = [
   'machine',
   // An owner link's outbox holds something here (`Streams.wake`): collect it now.
   'outbox',
-  // The window's state, whole or what moved, for a device with the full view
-  // open (`windowed.ts`, `Streams.window`): only ever to the device that looked.
-  'window',
-  // Which start of this server the stream is from, first on the full view's
-  // stream: the page reloads when it is not the one its drawing came from
-  // (`drawn.ts`'s `tade-epoch`), and never for a connection that only blinked.
-  'epoch',
   // Part of something being written — the conversation with Tade today — sent
   // between beats to a page that asked (`parts.ts`). Moves no revision.
   'part',
@@ -137,19 +130,6 @@ export function cursorOf(id: string | null | undefined): Cursor | null {
   if (!/^[0-9a-fA-F-]{8,64}$/.test(epoch)) return null
   if (!/^\d{1,15}$/.test(rev)) return null
   return { epoch, rev: Number(rev) }
-}
-
-/**
- * Whether a stream's address asks for the window and nothing else
- * (`?only=window`): the full view's (`assets/full.js`), which draws the window
- * itself and reads none of the projection's frames — so it is sent no
- * snapshot, delta, resync or copy, and opening it builds no projection.
- * Anything else, or nothing, is the whole stream, which is always correct.
- */
-export function windowOnlyOf(url: string): boolean {
-  const at = url.indexOf('?')
-  if (at === -1) return false
-  return new URLSearchParams(url.slice(at + 1)).get('only') === 'window'
 }
 
 /** The `id:` a frame carries, which is the cursor a client will send back. */
@@ -392,11 +372,6 @@ export function snapshotFrame(snapshot: Snapshot): Frame {
 }
 
 /** A `delta` frame, stamped the same way. */
-/** Which start of the server a stream is from (`Streams.open`, for the full view). */
-export function epochFrame(epoch: string): string {
-  return sseFrame({ event: 'epoch', data: { epoch } })
-}
-
 export function deltaFrame(epoch: string, delta: Delta): Frame {
   return { event: 'delta', data: delta, id: idFor(epoch, delta.rev) }
 }

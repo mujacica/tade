@@ -1,9 +1,7 @@
 import { type AgentMark, IDLE_REASON, type Task, type TaskState, type Workspace } from '@tade/core'
 import { projector, reachOf } from '@tade/web'
 import { describe, expect, it } from 'vitest'
-import { AGENT_MARKS as PAGE_MARKS, rowMark } from '../../../web/src/assets/glyphs.js'
 import { awayCollections } from '../../src/away.ts'
-import { MARK_TONES, markGlyph } from '../../src/model.ts'
 import { type Beatable, beatParts } from '../../src/wire/web-beat.ts'
 
 // **What a phone draws beside an agent is what the window draws beside it.**
@@ -112,26 +110,5 @@ describe('an agent’s state on the away view', () => {
     const [row] = rows(world, held([], marks))
     expect(row?.mark).toBe('needs-you')
     expect(row?.wantsYou).toBe(true)
-  })
-
-  it('is drawn with the window’s glyph and tone for every mark', () => {
-    const tones = {
-      busy: 't-working',
-      hint: 't-quiet',
-      waiting: 't-wants',
-      bad: 't-failed',
-      done: 't-done',
-    }
-    for (const [mark, tone] of Object.entries(MARK_TONES)) {
-      const page = PAGE_MARKS[mark]
-      expect(page, mark).toBeDefined()
-      expect(page?.tone, mark).toBe(tones[tone])
-      // The window turns a spinner for working; every other shape is the same.
-      if (mark !== 'working') expect(page?.glyph, mark).toBe(markGlyph(mark as AgentMark))
-    }
-    expect(Object.keys(PAGE_MARKS).sort()).toEqual(Object.keys(MARK_TONES).sort())
-    // A row from a window that predates the field still draws its state.
-    expect(rowMark({ state: 'failed' }).word).toBe('failed')
-    expect(rowMark({ state: 'blocked', mark: 'done' }).word).toBe('done')
   })
 })

@@ -14,7 +14,10 @@ import type {
   SnapshotInput,
   SourceIn,
   TaskIn,
+  WorkIn,
+  WorkPageOut,
 } from '@tade/web'
+import { noWork, workOut } from '@tade/web'
 import type { World } from '../../../../web/scripts/still.ts'
 import { ableOn } from '../../../src/away.ts'
 import { NOW } from './fixtures.ts'
@@ -676,6 +679,60 @@ const STRIPE: AgentIn = {
   known: [],
 }
 
+/** The same agent's own words, a page of them, as the window cleans and sends them. */
+const STRIPE_SAID: readonly WorkIn[] = [
+  {
+    n: 1,
+    kind: 'sent',
+    text: 'Upgrade **stripe** to v15 and keep the webhook tests green.',
+    images: [],
+    at: ago(52),
+  },
+  {
+    n: 2,
+    kind: 'call',
+    call: 'read',
+    tool: 'Read',
+    input: { file_path: 'src/webhooks.ts' },
+    at: ago(6),
+  },
+  { n: 3, kind: 'result', call: 'read', ok: true, text: '84 lines', at: ago(6) },
+  {
+    n: 4,
+    kind: 'call',
+    call: 'edit',
+    tool: 'Edit',
+    input: { file_path: 'src/webhooks.ts' },
+    at: ago(4),
+  },
+  { n: 5, kind: 'result', call: 'edit', ok: true, text: 'done', at: ago(4) },
+  {
+    n: 6,
+    kind: 'reply',
+    message: 'm1',
+    text: [
+      'The webhook signature API changed in v15:',
+      '',
+      '- `constructEvent` is now `constructEventAsync`',
+      '- the tests still pin **stripe@14**',
+      '',
+      'Installing v15 before running them again.',
+    ].join('\n'),
+    part: null,
+    at: ago(3),
+  },
+]
+
+const STRIPE_WORK: WorkPageOut = {
+  ...noWork('none'),
+  why: null,
+  record: 'stripe',
+  next: STRIPE_SAID.length + 1,
+  events: STRIPE_SAID.map((one) =>
+    workOut(one, { known: [], places: { work: null, tade: null, home: null } }),
+  ),
+}
+
 /** A device, paired a while ago: every paired device is the person's own. */
 function device(id: string, label: string, pairedDaysAgo: number): Device {
   return {
@@ -820,4 +877,5 @@ export const PAGE_WORLD: World = {
   devices: [DESK, PHONE],
   input,
   agent: (id) => (id === 'checkout/stripe-v15' ? STRIPE : null),
+  work: (id) => (id === 'checkout/stripe-v15' ? STRIPE_WORK : null),
 }

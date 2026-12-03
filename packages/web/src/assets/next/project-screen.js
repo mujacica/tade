@@ -5,7 +5,7 @@
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { listOf } from './list.js'
 import { button, markOf } from './make.js'
-import { HOME, machineNamed, pathOf, shellPlace } from './place.js'
+import { HOME, machineNamed, pathOf, shellPlace, shellsThere } from './place.js'
 import { addPart, headOf, queuePart } from './queue-part.js'
 import { projectChecks, treeLinks } from './tree-screen.js'
 import { projectView } from './work.js'
@@ -103,7 +103,7 @@ function hostPart(ctx) {
   const clocks = secOf('Schedules and watches')
   const checks = projectChecks(ctx)
   const links = treeLinks()
-  // This machine's alone: another one's shells are typed into at that machine.
+  // Another machine's leads to where it is opened: at that machine (`shellsThere`).
   const terminals = el('a', { class: 'btn', text: 'Terminals' })
   links.node.append(terminals)
   const finished = secOf('Finished today')
@@ -179,8 +179,10 @@ function hostPart(ctx) {
       )
 
       links.update(ctx.place(), { project: host.project, of: '', on: host.machine })
-      terminals.hidden = host.machine !== ''
-      terminals.setAttribute('href', pathOf(shellPlace(host.project)))
+      terminals.setAttribute(
+        'href',
+        pathOf(host.machine === '' ? shellPlace(host.project) : shellsThere(host.machine)),
+      )
       checks.update(host, ctx.place(), ctx.now())
 
       textIn(finished.count, one.finished.length === 0 ? '' : String(one.finished.length))

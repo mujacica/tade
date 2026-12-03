@@ -29,7 +29,7 @@ import {
 // a second worker.
 //
 // What it cannot ask is whether a browser does any of this the way the spec
-// says. That is the browser harness's (`scripts/browser-pwa.ts`), and an
+// says. That is the browser harness's (`scripts/browser-desk-door.ts`), and an
 // iPhone's own install is a person's — `MANUAL` in `test/browser-plan.ts` says
 // which steps nothing here can take.
 

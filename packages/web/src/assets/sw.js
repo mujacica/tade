@@ -93,8 +93,8 @@ self.addEventListener('fetch', (event) => {
   else if (url.pathname.startsWith('/assets/')) event.respondWith(fromOld(url.pathname, asked))
 })
 
-/** Where the Desk is, and where it was before. */
-const DESKS = ['/', '/next']
+/** Where the Desk is, where it was before, and where the full view before it was. */
+const DESKS = ['/', '/next', '/draw', '/draw/']
 
 /** The shell's own copy, or the network where the browser evicted it — never refilled here. */
 async function fromShell(wanted, asked) {

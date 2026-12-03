@@ -1,7 +1,8 @@
 import type { LaneId } from '@tade/core'
 import type { Workbench } from '@tade/workbench'
 import { describe, expect, it } from 'vitest'
-import { SPAWNING_MS, until, windowUnderTest } from './harness.ts'
+import { ON_ANOTHER_MACHINE } from '../../src/faces.ts'
+import { FakeTerminal, SPAWNING_MS, until, windowUnderTest } from './harness.ts'
 
 // What a window nobody sits at (`tade serve`) reads of the agent in front of
 // it. Each read is a program started under tmux, which holds the thread its
@@ -39,20 +40,18 @@ describe('a window with no screen', () => {
       args: ['-e', 'let n = 0; setInterval(() => console.log("line", ++n), 20)'],
     })
 
-  it('reads no agent while nobody looks, reads the one in front once a phone does, and stops when it goes', async () => {
+  it('reads no agent while nobody looks, reads the one in front once another terminal does, and stops when it goes', async () => {
     const reads = reading()
     const window = await wired.start({}, { looked: false, unseen: true })
     await agent()
-    const door = window.windowDoor()
     await wired.beats(4)
     expect(reads()).toBe(0)
 
-    const look = () => door.look('phone', { columns: 132, rows: 39, rev: null })
-    look()
+    const face = window.attach(new FakeTerminal(), { capabilities: ON_ANOTHER_MACHINE })
     await until('the agent in front to be read', () => reads() > 0, SPAWNING_MS)
 
-    door.leave('phone')
-    // A look already begun as the phone left may still read.
+    face.detach()
+    // A look already begun as it left may still read.
     await wired.beats(1)
     const left = reads()
     await wired.beats(4)

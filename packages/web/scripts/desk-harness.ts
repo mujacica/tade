@@ -1,9 +1,17 @@
-import { fileURLToPath } from 'node:url'
+import { readFile } from 'node:fs/promises'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import type { Tickets } from '../src/tickets.ts'
-import { insetsAsVars } from '../test/browser-duo-plan.ts'
-import { type Clipped, CUT_ALLOWED, cutFound, type Finding, said } from '../test/browser-plan.ts'
+import {
+  axeRefused,
+  type Clipped,
+  CUT_ALLOWED,
+  cutFound,
+  type Finding,
+  insetsAsVars,
+  said,
+} from '../test/browser-plan.ts'
 import { NOW } from '../test/fixtures.ts'
-import { CUT, DUO_SHAPE } from './browser-snippets.ts'
+import { AXE, CUT, DUO_SHAPE } from './browser-snippets.ts'
 
 // What every look at the Desk in a real browser shares (`browser-desk.ts`,
 // `browser-desk-talk.ts`): the sizes it is for, a browser with that size's own
@@ -135,17 +143,60 @@ export async function contextOf(made: Engine, size: Size, dark: boolean, state: 
   return context
 }
 
-/** Nothing cut to fit on what is drawn now: the same check today's page is asked (`CUT`). */
+/** Nothing cut to fit on what is drawn now (`CUT`), and nothing axe calls serious or critical. */
 export async function uncut(page: Page, where: string): Promise<void> {
   const { verdict, said } = cutFound((await page.evaluate(CUT(CUT_ALLOWED))) as Clipped)
   note('cut', where, verdict === 'pass', said)
+  await axeOn(page, where)
+}
+
+/**
+ * `axe-core`'s own source, to run inside the page, or why there is none. It is
+ * not in this repository's lockfile, as Playwright is not: `TADE_AXE` is where
+ * it is, or it is found beside Playwright's own install line (`INSTALL`).
+ */
+const axe = (async (): Promise<{ source: string } | { why: string }> => {
+  const own = process.env.TADE_AXE
+  let at: string
+  try {
+    at = own === undefined ? import.meta.resolve('axe-core') : pathToFileURL(`${own}/axe.js`).href
+    const { version } = JSON.parse(await readFile(new URL('package.json', at), 'utf8')) as {
+      version?: string
+    }
+    const refused = axeRefused(version ?? 'of no stated version')
+    return refused === null ? { source: await readFile(new URL(at), 'utf8') } : { why: refused }
+  } catch (problem) {
+    return { why: `axe-core is not installed on this machine: ${said(problem)}` }
+  }
+})()
+let saidNoAxe = false
+
+/**
+ * **Evaluated, not injected as a `<script>`**: the page's own content policy has
+ * no `unsafe-inline`, and the debugger's own evaluation is not subject to it.
+ */
+async function axeOn(page: Page, where: string): Promise<void> {
+  const held = await axe
+  if ('why' in held) {
+    if (!saidNoAxe) findings.push({ check: 'axe', where: '—', verdict: 'unrun', said: held.why })
+    saidNoAxe = true
+    return
+  }
+  await page.evaluate(held.source)
+  const bad = (await page.evaluate(AXE)) as {
+    id: string
+    impact: string
+    nodes: number
+    at: string
+  }[]
+  const names = bad.map((one) => `${one.id} ${one.impact} ×${one.nodes} — ${one.at}`).join('; ')
+  note('axe', where, bad.length === 0, names || 'nothing serious or critical')
 }
 
 /**
  * One top heading for a screen reader on what is drawn now, and nothing spoken
- * that is not what is shown. Two of axe's rules (`page-has-heading-one`,
- * `label-content-name-mismatch`) asked without it: axe-core is not in this
- * repository's lockfile.
+ * that is not what is shown: two of axe's rules (`page-has-heading-one`,
+ * `label-content-name-mismatch`) that `AXE` does not ask.
  */
 export async function spoken(page: Page, where: string): Promise<void> {
   const { tops, other } = (await page.evaluate(SPOKEN)) as { tops: string[]; other: string[] }

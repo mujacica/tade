@@ -3,12 +3,8 @@
 // at all. Counts and a moment and no text, the allow-list applied both ways,
 // drawn with its age, nothing pressable (add-away-surface, `test/offline.test.ts`).
 
-import { el, into } from './dom.js'
-import { clockOf, count, duration } from './figures.js'
 import { CACHE_PREFIX } from './install.js'
 import { intakeWaiting, omitted, projectsOf, rowsOf } from './store.js'
-import { TROUBLES } from './trouble.js'
-import { note, problem, problemIn } from './ui.js'
 
 /**
  * The whole of what may be on that disk.
@@ -123,77 +119,4 @@ export async function forgetView() {
     // Nothing to do about a store that will not open, and nothing to say: the
     // caller is on its way to the pairing screen either way.
   }
-}
-
-/**
- * What the last view looks like: a time, some numbers, and what it is not.
- *
- * The heading is the age and not a count, because the age is the thing that
- * decides whether any of the numbers under it are worth reading. The sentence
- * under them is the one the freshness line is about, said for a page that is not merely
- * stale but was drawn from a disk: nothing here is now, and nothing here can
- * be done.
- */
-export function lastSeenScreen(view, now) {
-  const node = el('div', { class: 'last-seen' })
-  // `typeof`, not a null check: a record this could not read answers null, and
-  // a caller with nothing at all hands an empty object. Both draw the heading
-  // without an age rather than `NaN ago`, which is the shape a subtraction
-  // against `undefined` takes.
-  const since = typeof view.savedAt === 'number' ? Math.max(0, now - view.savedAt) : null
-  // **The age is this device's clock against this device's clock**, and the
-  // wall time is the machine's against the machine's. Mixing them is what a
-  // single timestamp would have forced: the phone is somewhere else, and
-  // *2pm* there is not *2pm* here.
-  const told = typeof view.at === 'number' ? clockOf(view.at) : null
-  // **What a person on a train needs first**: that the machine is not
-  // answering, and the likeliest two reasons — a laptop asleep, a window
-  // closed — rather than a proxy's error page (the on-the-go design's own
-  // note). Then the counts it last knew, as tiles, and when.
-  const head = el('div', { class: 'page-head' })
-  into(head, el('h1', { text: 'Tade isn’t answering' }))
-  // What happened and the one thing to do, as every problem on the page is;
-  // then when it was last seen, with what the tiles are one `?` away.
-  const trouble = problem()
-  problemIn(trouble, TROUBLES.offline, {
-    word: 'Try again',
-    run: () => globalThis.location.reload(),
-  })
-  const when = el('p', {
-    class: 'unknown',
-    text: `${since === null ? 'last seen: unknown' : `last seen ${duration(since)} ago`}${told === null ? '' : ` · as of ${told}`}`,
-  })
-  const last = note(
-    'last known',
-    'What this device was last told — not what is happening now — and nothing here can be acted on. Tade answers only while its window is open on the machine.',
-    'clock',
-  )
-  // Nothing kept is nothing to show: a count this device was never told is
-  // not a nought, so with no record the screen is the trouble and its press.
-  if (typeof view.savedAt !== 'number') {
-    into(node, head, trouble, when)
-    return { node, update() {} }
-  }
-  into(node, head, trouble, when, last)
-  const tiles = el('div', { class: 'tiles' })
-  for (const [said, n] of [
-    ['Wants you', view.wantsYou],
-    ['Working', view.working],
-    ['Queued', view.queue],
-    ['Inbox', view.inbox],
-    ['Plans', view.runs],
-    ['Projects', view.projects],
-  ]) {
-    const tile = el('div', { class: 'ui-card tile' })
-    into(
-      tile,
-      el('span', { class: 'tile-head', text: said }),
-      el('span', { class: 'tile-figure', text: count(n ?? 0) }),
-    )
-    into(tiles, tile)
-  }
-  // **What to do, rather than a promise this screen cannot keep**: it has no
-  // beat and patches nothing, so its press is *try again*, never a wait.
-  into(node, tiles)
-  return { node, update() {} }
 }

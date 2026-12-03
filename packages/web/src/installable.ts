@@ -116,18 +116,6 @@ export interface Shell {
  * itself, and the browser already compares the script's bytes for exactly the
  * purpose the version serves here.
  */
-/**
- * The full view's own files (§10 T4): the page at `/draw/` and what only it
- * loads. **Not the shell's**: the overview never loads them, and the full view
- * is drawn by the machine's window, so there is nothing of it to open with no
- * machine — they are kept by the browser's own cache, each a file somebody
- * asked for, and never counted against the overview's ceiling
- * (`change-the-window`'s "Its size is its own").
- */
-export function ofTheFullView(name: string): boolean {
-  return /^full(?:-[a-z]+)?\.(?:js|css)$/.test(name)
-}
-
 /** The two documents, and the paths they are kept at. */
 export const PAGES: Readonly<Record<string, string>> = {
   '/': 'next/index.html',
@@ -139,17 +127,6 @@ export const PAGES: Readonly<Record<string, string>> = {
  * how the worker knows an installed app still has the old site.
  */
 export const OLD_PAGE = '/assets/pages/overview.js'
-
-/** The old front page's own files, which nothing serves a document for any more. */
-export function ofTheOldPage(name: string): boolean {
-  return OLD_FILES.has(name) || name.startsWith('pages/')
-}
-const OLD_FILES = new Set(
-  (
-    'index.html boot.js bell.js charts.js pair.js quick.js tokens.css motion.css ui.css frame.css ' +
-    'away.css charts.css pair.css sign-in.css talk.css'
-  ).split(' '),
-)
 
 export function shellOf(assets: ReadonlyMap<string, Asset>, opts: { serving: boolean }): Shell {
   const files: string[] = []
@@ -166,7 +143,6 @@ export function shellOf(assets: ReadonlyMap<string, Asset>, opts: { serving: boo
   // would differ between two machines holding identical files.
   for (const [name, asset] of [...assets].sort(([a], [b]) => (a < b ? -1 : 1))) {
     if (name === WORKER_FILE || pages.includes(name)) continue
-    if (ofTheFullView(name) || ofTheOldPage(name)) continue
     keep(`/assets/${name}`, asset)
   }
   if (!opts.serving) return named({ version: OFF_VERSION, files: [], serving: false })

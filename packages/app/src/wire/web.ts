@@ -15,7 +15,6 @@ import {
   connectWhere,
   type Device,
   DevicesUnread,
-  drawingDoor,
   factsOf,
   type Host,
   type HubWordsAnswer,
@@ -37,7 +36,6 @@ import {
   type Snapshot,
   type SnapshotInput,
   Streams,
-  screenWithoutCredentials,
   surfaceOf,
   type TaskFacts,
   Tickets,
@@ -52,7 +50,6 @@ import {
   type WebServer,
   type WebVoice,
   type WebWorkFinding,
-  type WindowDoor,
   webServer,
   withCalls,
   withoutCredentials,
@@ -70,7 +67,6 @@ import type { ActAnswer } from './acts.ts'
 import { answerableIn } from './answer-there.ts'
 import { type Actions, notify, type Subject, type Submits, type Wiring, why } from './context.ts'
 import { hooksFor } from './doorbell.ts'
-import { drawing } from './drawing.ts'
 import { evaluationsAnswer } from './evaluations.ts'
 import { seenName } from './machines-seen.ts'
 import type { RecordDoor } from './record-door.ts'
@@ -140,7 +136,7 @@ const PUBLIC_AGAIN_MS = 15_000
 //
 // **Idle costs nothing.** With `enabled: false` there is no server and `beat` returns on its first
 // line. With it on and nobody connected, `beat` builds **no projection**: `streams.projected()` is
-// empty, so there is nothing to project for — nor with only the full view open, which reads none.
+// empty, so there is nothing to project for.
 // `test/away.test.ts` asserts that as a count of calls rather than as a sentence.
 
 /** How often this machine's own projection is built while its listener is off and nothing beats it. */
@@ -280,40 +276,13 @@ export class Away implements Subject {
     )
   }
 
-  /**
-   * The window's state for a device with the full view open (`far-faces.ts`):
-   * to that device's streams, and nothing while the listener is down.
-   */
-  window(device: string, message: unknown): void {
-    if (this.server !== null) this.streams.window(device, message, this.wire.now())
-  }
-
-  /** Keep an agent's screen read for a device whose full view is in front of it (`web-lanes.ts`). */
-  watchLane(device: string, task: string): void {
-    this.lanes.watch(device, task, this.wire.now())
-  }
-
-  /** That agent's screen as last read for away, its keys and credentials taken out; null for none yet. */
-  laneScreen(task: string): string | null {
-    const held = this.lanes.heldFor(task)
-    if (held?.kind !== 'read') return null
-    // The rows below what the lane printed are the lane's height and nothing
-    // else: a phone draws the foot of a screen in a shorter pane, so they go.
-    return this.scrub(held.text.replace(/(?:[ \t]*\r?\n)+[ \t]*$/, ''), true)
-  }
-
-  /**
-   * Keys and credentials taken out, as the overview's text has them taken out
-   * (`screen.ts`, kept by §10 T1): what a full view is sent. `drawn` is what a
-   * lane's terminal drew, whose rows are read as the lines they were wrapped from.
-   */
-  scrub(text: string, drawn = false): string {
-    const known = this.known()
-    return drawn ? screenWithoutCredentials(text, known) : withoutCredentials(text, known)
+  /** Keys and credentials taken out of words a page is sent (`screen.ts`). */
+  private scrub(text: string): string {
+    return withoutCredentials(text, this.known())
   }
 
   /** The keys that rule knows of, worked out at most once a beat. */
-  known(): readonly string[] {
+  private known(): readonly string[] {
     return this.lanes.keys(() => knownHere(this.wire, this.config()))
   }
 
@@ -361,9 +330,6 @@ export class Away implements Subject {
       surface,
       readingFor: (reach) => this.readingFor(reach),
       confirm: (ask) => this.confirm(ask),
-      // What a browser that draws the window itself is served (`/draw`):
-      // built the first time one asks, never as the listener opens.
-      drawing: drawingDoor(drawing),
       ...halvesFor(surface, {
         notifications: () => ({ half: this.push.half(), key: () => this.push.key() }),
         tade: this.wire.opts.client,
@@ -400,8 +366,6 @@ export class Away implements Subject {
         seen: (device, word, at, host, name) => this.seen(device, word, at, host, name),
       }),
       looking: (device, at) => this.push.looking(device, at),
-      // The window itself, for a phone that draws its own copy (`far-faces.ts`).
-      ...windowFor(this.deps.window?.()),
       since: this.presences.since(),
       carrying: carryingFor(this.wire, this.deps.settings),
       // The doorbells, answered only on a public listener and only for a source with a secret.
@@ -572,8 +536,7 @@ export class Away implements Subject {
    *
    * **Nothing at all is built for nobody.** The beat marks what the last one
    * built as stale and then does two things: advances the projection for each
-   * device with a stream open that is sent one (`Streams.projected` — never
-   * for the full view alone, which reads none of it), and lets the streams do
+   * device with a stream open (`Streams.projected`), and lets the streams do
    * their own time-based work. With nobody connected both are empty loops —
    * so an enabled away view nobody is looking at costs one assignment every
    * two seconds, and in particular runs none of the four folds over the
@@ -696,8 +659,7 @@ export class Away implements Subject {
 
   /**
    * The other machines' copies, moved on for every page of the person's own
-   * that is open and sent the projection — and for nobody else, the full view
-   * included. With none open, nothing is compared:
+   * that is open — and for nobody else. With none open, nothing is compared:
    * what was sent is let go, so the next page to open is sent each copy whole
    * on the beat after it does.
    */
@@ -1099,8 +1061,6 @@ export class Away implements Subject {
       get rev() {
         return held.rev
       },
-      // A device whose only stream was the full view's was passed by the beat.
-      level: () => this.catchUp(reach, held),
       copies: (held) => (this.sentCopies(reach.device) ? this.copies.opening(held) : []),
       agent: (task, seen = null) => {
         // The collections are the ones this beat built, memoised, never a look.
@@ -1492,9 +1452,4 @@ export class Away implements Subject {
   private config(): Config {
     return this.wire.opts.config
   }
-}
-
-/** The window's door for the listener, where the face has one to share: absent, both routes are a `404`. */
-function windowFor(door: WindowDoor | undefined): { window?: WindowDoor } {
-  return door === undefined ? {} : { window: door }
 }
