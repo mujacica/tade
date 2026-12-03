@@ -974,6 +974,19 @@ describe('reviews in the list', () => {
       what: 'Review it: Open by sam, checks red, not approved yet',
     })
     expect(pathOf({ ...HOME, ...listed[0]?.tree })).toBe(`/next?v=reviews&j=${PROJECT}&at=415`)
+    // Its row in a list goes to its own screen, and a task's still to the task.
+    const tasks = everyRow(all.store)
+    all.screens.update({
+      store: all.store,
+      rows: [...tasks, ...listed],
+      place: { ...HOME, view: 'project', project: PROJECT },
+      now: NOW,
+      alone: false,
+    })
+    const hrefs = all.all('a.row').map((one) => one.getAttribute('href') ?? '')
+    expect(hrefs.filter((one) => one.includes('v=reviews'))).toHaveLength(1)
+    expect(hrefs.find((one) => one.includes('v=reviews'))).toContain(`j=${PROJECT}&at=415`)
+    expect(hrefs.some((one) => one.includes(`t=${TASK}`))).toBe(true)
     // One that is a task's here is that task's row.
     all.world.reviews[1] = { ...all.world.reviews[1]!, task: TASK }
     rows.due(NOW + REVIEWS_MS)
