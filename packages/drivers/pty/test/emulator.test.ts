@@ -75,6 +75,16 @@ function emulators() {
       emulators.take({ do: 'look', key, ask })
       return answer
     },
+    /** A stretch of a lane's lines: the newest, or those before a line. */
+    async piece(key: number, lines: number, before: number | null = null, styled = false) {
+      const ask = ++asks
+      const answer = next(
+        (r): r is Extract<Report, { is: 'piece' }> => r.is === 'piece' && r.ask === ask,
+      )
+      emulators.take({ do: 'piece', key, ask, lines, before, styled })
+      const { piece } = await answer
+      return piece
+    },
     release(key: number) {
       emulators.take({ do: 'release', key })
     },
@@ -374,5 +384,102 @@ describe('the emulators', () => {
     const held = at.reports.find((r) => r.is === 'held')
     expect(held).toMatchObject({ is: 'held', ask: 1 })
     expect((held as Extract<Report, { is: 'held' }>).bytes).toBeGreaterThan(0)
+  })
+
+  it('read a stretch of a lane, and start drawing nothing for it', async () => {
+    const at = emulators()
+    at.open(1)
+    for (let i = 0; i < 60; i++) at.print(1, `line ${i}\r\n`)
+    const newest = await at.piece(1, 3)
+    expect(newest?.from).toBe(57)
+    expect(newest?.rows).toEqual(['line 57', 'line 58', 'line 59'])
+    expect(newest?.screen).toEqual((await at.look(1)).view)
+    const back = await at.piece(1, 3, 57)
+    expect(back?.rows).toEqual(['line 54', 'line 55', 'line 56'])
+    expect(back?.screen).toEqual(newest?.screen)
+    // What is printed after it is drawn for nobody.
+    at.print(1, 'more\r\n')
+    await at.look(1)
+    expect(at.frames(1)).toEqual([])
+  })
+
+  it('read nothing where nothing was printed, and nothing past either end', async () => {
+    const at = emulators()
+    at.open(1)
+    for (const before of [null, 0, 7]) {
+      expect(await at.piece(1, 5, before)).toMatchObject({
+        from: 0,
+        rows: [],
+        screen: { lines: 0 },
+      })
+    }
+    at.print(1, 'one\r\ntwo\r\nthree\r\n')
+    expect(await at.piece(1, 5, 900)).toMatchObject({ from: 0, rows: ['one', 'two', 'three'] })
+    expect(await at.piece(1, 5, 1)).toMatchObject({ from: 0, rows: ['one'] })
+    expect(await at.piece(1, 5, -4)).toMatchObject({ from: 0, rows: [] })
+    expect(await at.piece(1, 0)).toMatchObject({ from: 3, rows: [] })
+  })
+
+  it('count a stretch from the oldest line still kept, once older ones are gone', async () => {
+    const at = emulators()
+    at.open(1, 80, 10, 20)
+    for (let i = 0; i < 100; i++) at.print(1, `line ${i}\r\n`)
+    const oldest = await at.piece(1, 5, 2)
+    // Ten rows of screen, its last one empty, and twenty kept above it.
+    expect(oldest?.screen.lines).toBe(29)
+    expect(oldest).toMatchObject({ from: 0, rows: ['line 71', 'line 72'] })
+    expect((await at.piece(1, 1))?.rows).toEqual(['line 99'])
+  })
+
+  it('count the rows a narrower screen folds a line into', async () => {
+    const at = emulators()
+    at.open(1, 40, 10)
+    at.print(1, `${'a'.repeat(30)}\r\nb\r\n`)
+    expect((await at.piece(1, 10))?.rows).toEqual(['a'.repeat(30), 'b'])
+    at.resize(1, 20, 6)
+    const after = await at.piece(1, 10)
+    expect(after?.rows).toEqual(['a'.repeat(20), 'a'.repeat(10), 'b'])
+    expect(after?.screen).toMatchObject({ lines: 3, rows: 6 })
+    expect((await at.piece(1, 1, 2))?.rows).toEqual(['a'.repeat(10)])
+  })
+
+  it('keep the colour of a stretch only where it is asked for', async () => {
+    const at = emulators()
+    at.open(1)
+    at.print(1, `${ESC}[31mred${ESC}[0m\r\n`)
+    expect((await at.piece(1, 1))?.rows).toEqual(['red'])
+    expect((await at.piece(1, 1, null, true))?.rows[0]).toContain(`${ESC}[`)
+  })
+
+  it('read a program’s own screen whole, with the rows it left empty', async () => {
+    const at = emulators()
+    at.open(1, 80, 6)
+    at.print(1, `before\r\n${ESC}[?1049h${ESC}[2J${ESC}[Hmenu`)
+    const own = await at.piece(1, 100)
+    expect(own?.rows).toEqual(['menu', '', '', '', '', ''])
+    expect(own?.screen).toMatchObject({ lines: 6, scrolling: 'nobody' })
+    at.print(1, `${ESC}[?1049l`)
+    expect((await at.piece(1, 100))?.rows).toEqual(['before'])
+  })
+
+  it('read no half of a screen still being drawn', async () => {
+    const at = emulators()
+    at.open(1)
+    at.print(1, `${ESC}[?1049h${ESC}[2J${ESC}[Hold screen`)
+    at.print(1, `${ESC}[?2026h${ESC}[2J${ESC}[Hnew `)
+    const asked = at.piece(1, 1, 1)
+    at.print(1, `screen${ESC}[?2026l`)
+    expect((await asked)?.rows).toEqual(['new screen'])
+  })
+
+  it('say there is no stretch of a lane released, or let go while it was read', async () => {
+    const at = emulators()
+    expect(await at.piece(9, 5)).toBeNull()
+    at.open(1)
+    at.print(1, 'here\r\n')
+    const asked = at.piece(1, 5)
+    at.release(1)
+    expect(await asked).toBeNull()
+    expect(await at.piece(1, 5)).toBeNull()
   })
 })

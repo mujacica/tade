@@ -386,59 +386,66 @@ export class TmuxDriver implements WorkspaceDriver {
   }
 
   /**
-   * One invocation, as a capture is, and only the rows asked for: tmux counts
-   * from the top of the pane, its history the numbers below nought. The pane
-   * and its history are asked first, because which rows those are depends on
-   * how much is kept; what was printed since moves the answer and is in it.
+   * Only the rows asked for, and the screen: tmux counts from the top of the
+   * screen, and the lines above it are the numbers below nought. A stretch
+   * further back takes two asks, because which rows it is depends on how much
+   * there is. What was printed between the two moves the answer, and is in it.
    */
   async piece(id: LaneId, opts: PieceOptions): Promise<Piece> {
     const lane = this.live(id)
-    const asked = `${PANE_FORMAT} #{history_size}`
-    const before = opts.before
-    let top = -opts.lines
-    let end = '-'
-    if (before !== undefined) {
-      const said = await this.tmux(['display-message', '-p', '-t', lane.window, asked])
-      const { kept } = paneWith(said)
-      if (before <= 0) top = 0
-      else {
-        top = Math.max(0, before - opts.lines) - kept
-        end = String(before - kept - 1)
-      }
-    }
+    const styled = opts.styled ?? false
+    if (opts.before === undefined) return this.newest(lane, opts.lines, styled)
+    const now = await this.stretch(lane, styled, null)
+    const to = Math.max(0, Math.min(opts.before, now.screen.lines))
+    const from = Math.max(0, to - opts.lines)
+    if (from === to) return { from, rows: [], screen: now.screen }
+    const at = { top: from - now.kept, end: to - 1 - now.kept }
+    const read = await this.stretch(lane, styled, at)
+    return { from: Math.max(0, read.kept + at.top), rows: read.rows, screen: read.screen }
+  }
+
+  /** The newest lines, read to their end in one ask, as a capture is. */
+  private async newest(lane: Lane, lines: number, styled: boolean): Promise<Piece> {
     const out = await this.tmux([
-      'display-message',
-      '-p',
-      '-t',
-      lane.window,
-      asked,
+      ...askPane(lane),
       ';',
-      'capture-pane',
-      '-p',
-      ...(opts.styled ? ['-e'] : []),
-      '-t',
-      lane.window,
-      '-S',
-      String(top),
-      '-E',
-      end,
+      ...askRows(lane, styled, String(-lines), '-'),
     ])
     const all = out.split('\n')
     const { pane, kept } = paneWith(all.shift() ?? '')
     if (all.at(-1) === '') all.pop()
     // tmux gives what there is where the first row asked for is above it all.
-    const first = Math.max(0, kept + top)
-    if (before === undefined) {
-      const rows = drawn(all, pane.own)
-      const depth = first + rows.length
-      const from = Math.max(first, depth - opts.lines)
-      const screen = screenOf(pane, depth, first + all.length, lane.handle.rows)
-      return { from, rows: rows.slice(from - first), screen }
+    const first = Math.max(0, kept - lines)
+    const rows = drawn(all, pane.own)
+    const depth = first + rows.length
+    const from = Math.max(first, depth - lines)
+    const screen = screenOf(pane, depth, first + all.length, lane.handle.rows)
+    return { from, rows: rows.slice(from - first), screen }
+  }
+
+  /** The screen with the numbers beside it, and the rows of a stretch where one is named. */
+  private async stretch(
+    lane: Lane,
+    styled: boolean,
+    at: { top: number; end: number } | null,
+  ): Promise<{ kept: number; screen: LaneScreen; rows: string[] }> {
+    const out = await this.tmux([
+      ...askPane(lane),
+      ';',
+      ...askRows(lane, false, '0', '-'),
+      ...(at ? [';', ...askRows(lane, styled, String(at.top), String(at.end))] : []),
+    ])
+    const all = out.split('\n')
+    const { pane, kept } = paneWith(all.shift() ?? '')
+    if (all.at(-1) === '') all.pop()
+    // The screen is as many rows as it is tall, blank ones too: the rest is the stretch.
+    const foot = all.splice(0, Number.isFinite(pane.height) ? pane.height : lane.handle.rows)
+    const lines = kept + drawn(foot, pane.own).length
+    return {
+      kept,
+      screen: screenOf(pane, lines, kept + foot.length, lane.handle.rows),
+      rows: all,
     }
-    const height = Number.isFinite(pane.height) ? pane.height : lane.handle.rows
-    // Not read to its end, so how deep it is is its history and its screen.
-    const screen = screenOf(pane, kept + height, kept + height, lane.handle.rows)
-    return { from: first, rows: before <= 0 ? [] : all.slice(0, opts.lines), screen }
   }
 
   async wheel(id: LaneId, turn: WheelTurn): Promise<void> {
@@ -1003,6 +1010,28 @@ function safely(fn: () => void): void {
     // A broken subscriber must never take down a lane.
   }
 }
+
+/** Ask what a pane is like, and how many lines are kept above its screen (`paneWith`). */
+const askPane = (lane: Lane): string[] => [
+  'display-message',
+  '-p',
+  '-t',
+  lane.window,
+  `${PANE_FORMAT} #{history_size}`,
+]
+
+/** Ask for rows of a pane, from one to another. */
+const askRows = (lane: Lane, styled: boolean, top: string, end: string): string[] => [
+  'capture-pane',
+  '-p',
+  ...(styled ? ['-e'] : []),
+  '-t',
+  lane.window,
+  '-S',
+  top,
+  '-E',
+  end,
+]
 
 /** `PANE_FORMAT` with how many lines of history are kept after it. */
 function paneWith(said: string): { pane: Pane; kept: number } {
