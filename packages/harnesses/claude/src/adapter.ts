@@ -406,6 +406,8 @@ export class ClaudeAdapter implements WorkerAdapter {
     account: HarnessAccount | undefined
   }
   private planLimits: PlanLimits | null = null
+  /** That the conversation is split, said once. */
+  private splitSaid = false
   private offered: Map<string, string> | null = null
   /** What each headless run was started with, so it can be started again on its record (`reload`). */
   private readonly started = new Map<string, WorkerSpec>()
@@ -419,7 +421,12 @@ export class ClaudeAdapter implements WorkerAdapter {
   readonly conversation: ConversationReplica = {
     format: CLAUDE_CONVERSATION,
     recordFor: (task, cwd) => recordFor(task, cwd, this.opts.configDir),
-    take: (task, cwd, lines, leaf) => takeInto(task, cwd, this.opts.configDir, lines, leaf),
+    take: (task, cwd, lines, leaf) =>
+      takeInto(task, cwd, this.opts.configDir, lines, leaf, () => {
+        if (this.splitSaid) return
+        this.splitSaid = true
+        this.opts.onWarning(SPLIT)
+      }),
     reload: (run) => this.reload(run),
   }
 
@@ -2200,6 +2207,9 @@ export function describeToolCall(tool: string, input: unknown): string {
       return `${tool} ${JSON.stringify(fields).slice(0, 200)}`
   }
 }
+
+const SPLIT =
+  'This conversation is split in two: what another machine said last leaves out what was said here. The orchestrator stays on its own side, and reads nothing of the other, until the two are joined.'
 
 /** How long a run ended here is waited for, so nothing waits on it for good. */
 const GONE_WITHIN_MS = 10_000
