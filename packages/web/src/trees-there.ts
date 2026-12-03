@@ -100,8 +100,7 @@ function isRow(value: unknown, kind: TreeKind, list: string): boolean {
       ) && isStrings(value.failing)
     )
   }
-  if (list === 'findings')
-    return saidOr(value.account, ['did', 'said']) && saidOr(value.verdict, ['was'])
+  if (list === 'findings') return isAccount(value.account) && isSince(value.verdict, 'was')
   if (list === 'reviews') return typeof value.said === 'string'
   if (list === 'threads') {
     return (
@@ -114,10 +113,12 @@ function isRow(value: unknown, kind: TreeKind, list: string): boolean {
   return true
 }
 
-/** What somebody said of a finding: not said yet, or its words and when. */
-const saidOr = (value: unknown, words: readonly string[]): boolean =>
+/** What its agent answered, or a verdict on it: none yet, or its words and when. */
+const isSince = (value: unknown, word: string): boolean =>
   value === null ||
-  (isRecord(value) && [...words, 'at'].every((name) => typeof value[name] === 'string'))
+  (isRecord(value) && typeof value[word] === 'string' && typeof value.at === 'string')
+const isAccount = (value: unknown): boolean =>
+  isSince(value, 'did') && (value === null || (isRecord(value) && typeof value.said === 'string'))
 
 const isStrings = (value: unknown): boolean =>
   Array.isArray(value) && value.every((one) => typeof one === 'string')
