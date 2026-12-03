@@ -43,12 +43,16 @@ describe('work moved to another machine from a page', () => {
     for (const close of closing.splice(0).reverse()) await close()
   })
 
+  /** The window's queue, as its last look saw it. */
+  let seen: () => readonly { task: string }[] = () => []
+
   async function linked() {
     const pair = await twoHomes(mac, vps, closing, { heard: false })
     // Neither queue starts anything for real.
     await vps.client.changeQueued({ change: 'pause', project: 'app', by: 'you' })
     await mac.client.changeQueued({ change: 'pause', project: 'app', by: 'you' })
     const { wire, remotes } = (pair.mac as unknown as Reached).heart
+    seen = () => wire.live?.queued ?? []
     const moves = () => remotes.moved()
     await until('which project there is this one', () => {
       return (moves()?.thereFor('app') ?? []).some((one) => one.live)
@@ -102,7 +106,7 @@ describe('work moved to another machine from a page', () => {
       by: 'you',
       start: { after: over.after ?? [], prompt: over.prompt ?? 'Build it.', touches: [] },
     })
-    await mac.beats(1)
+    await until(`${slug} in the queue`, () => seen().some((one) => one.task === `app/${slug}`))
   }
   const said = (page: PlainPage): string => page.parts[0]?.said ?? ''
   const words = (page: PlainPage): string =>
