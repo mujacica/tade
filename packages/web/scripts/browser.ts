@@ -215,6 +215,7 @@ const recording: WebActing = {
   check: (call) => did('check', { task: call.project, was: call.was }),
   overrule: (call) => did('overrule', { task: call.project, was: call.was }),
   merge: (call) => did('merge', { task: call.project, was: call.was }),
+  comment: (call) => did('comment', { task: call.project, was: call.was }),
   set: (call) => did('set', { task: '', was: call.was }),
   note: (call) => did('note', { task: '', was: call.was }),
   tool: (call) => did('tool', { task: '', was: call.was }),

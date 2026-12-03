@@ -556,6 +556,9 @@ export function githubReplay(options: ReplayOptions = {}): GithubReplay {
       nodes.push(made)
       return answer({ number: 999 })
     }
+    if (/\/issues\/\d+\/comments$/.test(url) && method === 'POST') {
+      return answer({ id: 8000 + bodies.length }, 201)
+    }
     if (/\/(comments|labels|requested_reviewers|merge)$/.test(url)) return answer({ ok: true })
     return answer({ message: 'Not Found' }, 404)
   }) as typeof fetch
@@ -636,7 +639,8 @@ function graphql(
   me: string,
 ): unknown {
   const vars = sent.variables
-  if (/^\s*mutation/.test(sent.query)) return { data: { clientMutationId: 'ok' } }
+  const mutation = /^\s*mutation[^{]*\{\s*(\w+)/.exec(sent.query)?.[1]
+  if (mutation) return { data: { [mutation]: { clientMutationId: null } } }
   if (sent.query.includes('search(')) {
     const q = String(vars.q ?? '')
     let found = nodes.filter((node) => matches(node, q, me))

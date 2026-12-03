@@ -30,11 +30,13 @@ import type { Scope } from './surface.ts'
 //   window works out where that task's own files are, so there is no path on
 //   the wire to contain, no `..` to refuse and no symlink to resolve;
 // - no command, so nothing to run;
-// - no push and no review answer. A check is **run** by the project's name, its
+// - no push, no approval of a review and no conversation settled. A check is **run** by the project's name, its
 //   own commands and none of a device's; a red one is **overruled** by a reason
 //   that is written down, and stays red; a review is **merged** by its number
 //   and only where the person's own merge setting allows it, which no route
-//   changes. All three are a person's: another machine's link is refused them;
+//   changes. A **comment** on one is the words the person typed, sent once by
+//   their own press, as the account the screen showed. All four are a person's:
+//   another machine's link is refused them;
 // - **a setting by its name, and only where the window's own page writes it**
 //   (`set`): through the one path, never one that decides what this page may do
 //   or who may ask for work, and never a key read back. Like an extension or a
@@ -341,6 +343,21 @@ export interface MergeCall extends ProjectTarget {
 }
 
 /**
+ * Write a comment on one review of a project's own repository, or a reply inside
+ * one of its conversations. `was` says what the screen showed (`sayRev`): the
+ * review, the conversation, and the account it goes out as.
+ */
+export interface CommentCall extends ProjectTarget {
+  review: number
+  /** The conversation, by the forge's own id, or the empty string for all of it. */
+  thread: string
+  /** The account the screen said it goes out as. Refused where it is another. */
+  as: string
+  /** What the person typed, sent as it is. */
+  words: string
+}
+
+/**
  * Where one task's agent stands, as its lane says.
  *
  * `stopped` is a lane the registry kept with its spec — closed on purpose,
@@ -447,6 +464,7 @@ export interface WebActing {
   check(call: CheckCall, from: From): Promise<Outcome>
   overrule(call: OverruleCall, from: From): Promise<Outcome>
   merge(call: MergeCall, from: From): Promise<Outcome>
+  comment(call: CommentCall, from: From): Promise<Outcome>
   set(call: SetCall, from: From): Promise<Outcome>
   note(call: NoteCall, from: From): Promise<Outcome>
   tool(call: ToolCall, from: From): Promise<Outcome>
@@ -624,6 +642,17 @@ export class AtMachine extends Error {
 }
 
 /**
+ * That it was started and nobody knows how it ended. Thrown by an act, and
+ * answered `unsure`: its key never runs again, and nothing tries a second time.
+ */
+export class Unsure extends Error {
+  constructor(said: string) {
+    super(said)
+    this.name = 'Unsure'
+  }
+}
+
+/**
  * That what was sent is longer than one act may carry.
  *
  * `too_big`, and the bound it is over is `BOUNDS`' — which is about a
@@ -715,6 +744,8 @@ export const BOUNDS = {
   words: 8_000,
   /** Why a red check was overruled: what is failing, and why it is not this work's. */
   reason: 1_000,
+  /** A comment on a review. */
+  comment: 10_000,
 } as const
 
 /**

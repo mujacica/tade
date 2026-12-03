@@ -312,6 +312,38 @@ describe('a passkey used for one press', () => {
     }
   })
 
+  it('is good for one comment’s very words, where they go and who they go out as', async () => {
+    const said = {
+      project: 'app',
+      was: 'c1',
+      key: 'abcdefgh12345678',
+      rev: 4,
+      review: 412,
+      thread: 'PRRT_1',
+      as: 'mona',
+      words: 'Exactly this',
+    }
+    for (const over of [
+      { words: 'Exactly this.' },
+      { review: 413 },
+      { thread: '' },
+      { as: 'lee' },
+      { was: 'c2' },
+      { key: 'zzzzzzzz12345678' },
+      {},
+    ]) {
+      const { p, box } = await enrolled()
+      const { options } = await set(p, 'comment', said)
+      const got = await proved(
+        p,
+        actFor('comment', { ...said, ...over }),
+        box.prove(about(options)),
+      )
+      if (Object.keys(over).length === 0) expect(got).toBe('proved')
+      else expect(got, JSON.stringify(over)).not.toBe('proved')
+    }
+  })
+
   it('is never the bar’s, nor the bar’s for it', async () => {
     const { p, box } = await enrolled()
     const bar = await p.challenge()

@@ -169,6 +169,7 @@ const answering: WebActing = {
   check: (call) => did(call),
   overrule: (call) => did(call),
   merge: (call) => did(call),
+  comment: (call) => did(call),
   set: (call) => did(call),
   note: (call) => did(call),
   tool: (call) => did(call),

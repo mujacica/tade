@@ -3,6 +3,7 @@ import type { Caller } from '@tade/extensions-core'
 import {
   byOf,
   type CheckCall,
+  type CommentCall,
   checksRev,
   type From,
   inTime,
@@ -12,16 +13,24 @@ import {
   NotThere,
   type Outcome,
   type OverruleCall,
+  Unsure,
   type WebActing,
 } from '@tade/web'
-import { mergesIn, type ReviewReads, revOf, unmergedWhy } from './web-reviews.ts'
+import {
+  accountOf,
+  mergesIn,
+  type ReviewReads,
+  revOf,
+  sayRevOf,
+  unmergedWhy,
+} from './web-reviews.ts'
 import { checksOf, type Tree, type TreesHeld, treeAt } from './web-trees.ts'
 
 // The window's end of how work is finished from a page: its checks run, a red
-// one overruled, a review merged. Each goes through the door everybody's goes
+// one overruled, a review merged, a comment written on one. Each goes through the door everybody's goes
 // through — `checks_run` with its lock, its turn and its record; the journal
-// line an override is read back from; `review_merge`, which asks the setting —
-// and adds what a request from away needs: the re-check, the provenance and a
+// line an override is read back from; `review_merge`, which asks the setting;
+// `review_say` — and adds what a request from away needs: the re-check, the provenance and a
 // sentence.
 //
 // | verb | read at the act |
@@ -29,17 +38,26 @@ import { checksOf, type Tree, type TreesHeld, treeAt } from './web-trees.ts'
 // | `check` | the tree's commit and how its checks stand, and that no run is asked for there already |
 // | `overrule` | the same, and that something required is red |
 // | `merge` | the review, from its forge, and the person's merge setting |
+// | `comment` | the review, that conversation in it, and the account, from its forge |
 //
 // **Merging is a person's.** Nothing here merges for any other reason than a
 // press on the review as it stands, the setting is read at the press, and the
 // forge is told the commit that was read, so nothing pushed since goes with it.
+//
+// **A comment is asked for once, and only a press asks.** Where the forge did
+// not say yes or no it is `Unsure`: nobody knows whether it is there, and
+// nothing tries it again.
 
-export type FinishActing = Pick<WebActing, 'check' | 'overrule' | 'merge'>
+export type FinishActing = Pick<WebActing, 'check' | 'overrule' | 'merge' | 'comment'>
 
 /** How long a press waits to hear that a run was refused, before it says it started. */
 const REFUSED_MS = 1_500
 /** How long a run waits for its turn, in seconds: what the window's own button waits. */
 const TURN_S = 600
+/** How long a press waits for the forge to take a comment, before it says nobody knows. */
+const POSTED_MS = 30_000
+/** The forge's own answers that say nothing was written (`Forge.say`). */
+const NOT_POSTED: readonly unknown[] = ['auth', 'rate', 'missing', 'unsupported', 'refused']
 
 export interface FinishDeps {
   held: Pick<TreesHeld, 'config' | 'home' | 'known' | 'live' | 'calls' | 'now' | 'asked'>
@@ -64,6 +82,7 @@ export interface FinishDeps {
 
 export function finishActing(deps: FinishDeps): FinishActing {
   const merging = new Set<string>()
+  const writing = new Set<string>()
   return {
     check: (call) => check(deps, call),
     overrule: (call, from) => overrule(deps, call, from),
@@ -77,6 +96,7 @@ export function finishActing(deps: FinishDeps): FinishActing {
         merging.delete(key)
       }
     },
+    comment: (call) => comment(deps, writing, call),
   }
 }
 
@@ -188,3 +208,71 @@ async function merge(deps: FinishDeps, call: MergeCall): Promise<Outcome> {
   }
   return { did: true, rev: `${rev}.merged`, said: `#${call.review} is merged.` }
 }
+
+async function comment(
+  deps: FinishDeps,
+  writing: Set<string>,
+  call: CommentCall,
+): Promise<Outcome> {
+  const key = `${call.project}#${call.review}`
+  if (writing.has(key)) throw new Moved(`a comment on #${call.review} is going out`, call.was)
+  writing.add(key)
+  let posting: Promise<Answer> | null = null
+  try {
+    const one = await deps.reviews.detail(call.project, call.review, 0).catch(words)
+    // It could not be read, so nothing was asked of it.
+    if (typeof one === 'string') return { did: false, rev: call.was, said: one }
+    const as = accountOf(one)
+    if ('why' in as) throw new NotOffered(as.why)
+    // A conversation's id is the forge's own, and good for any review there.
+    if (call.thread !== '' && !one.threads.some((each) => each.id === call.thread)) {
+      throw new NotThere(`there is no such conversation on #${call.review}`)
+    }
+    const rev = sayRevOf(one, call.thread)
+    if (rev !== call.was || as.login !== call.as) {
+      throw new Moved(`#${call.review} has moved on since that screen was drawn`, rev)
+    }
+    posting = answerOf(
+      deps.run(
+        'review_say',
+        {
+          review: `#${call.review}`,
+          project: call.project,
+          body: call.words,
+          as: as.login,
+          ...(call.thread === '' ? {} : { thread: call.thread }),
+        },
+        { kind: 'you' },
+        () => {},
+      ),
+    )
+    const answer = await inTime(posting, POSTED_MS, { kind: 'unknown', said: 'it took too long' })
+    if (answer.kind === 'unknown') {
+      throw new Unsure(`whether the comment on #${call.review} is there: ${answer.said}`)
+    }
+    if (answer.kind === 'no') return { did: false, rev, said: answer.said }
+    return { did: true, rev: `${rev}.said`, said: `Posted on #${call.review} as ${as.login}.` }
+  } finally {
+    // One still under way keeps the next from starting, however long it takes.
+    void Promise.resolve(posting).then(() => {
+      writing.delete(key)
+      deps.reviews.forget(call.project, call.review)
+    })
+    deps.reviews.forget(call.project, call.review)
+  }
+}
+
+/** What the forge made of it: yes, its own no, or nobody knows. */
+type Answer = { kind: 'yes' } | { kind: 'no' | 'unknown'; said: string }
+
+function answerOf(run: Promise<unknown>): Promise<Answer> {
+  return run.then(
+    () => ({ kind: 'yes' }),
+    (err: unknown) => ({
+      kind: NOT_POSTED.includes((err as { trouble?: unknown } | null)?.trouble) ? 'no' : 'unknown',
+      said: words(err),
+    }),
+  )
+}
+
+const words = (err: unknown): string => (err instanceof Error ? err.message : String(err))

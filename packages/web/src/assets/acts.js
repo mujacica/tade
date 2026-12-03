@@ -50,6 +50,7 @@ export const PROJECT_SHOWN = [
   'check',
   'overrule',
   'merge',
+  'comment',
   'agent',
   'pick',
   'timer',
@@ -104,6 +105,7 @@ export const NEEDS = {
   check: 'agents',
   overrule: 'projects',
   merge: 'projects',
+  comment: 'projects',
   // The plain screens'.
   set: 'projects',
   note: 'steer',

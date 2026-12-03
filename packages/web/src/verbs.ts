@@ -229,6 +229,26 @@ const OverruleBody = z
   .refine((body) => (body.scope === 'this project') === (body.task === ''))
   .refine((body) => (body.scope === 'next push') === (body.hours === 0))
 
+/** A conversation's id, as its forge wrote it. Compared with the review's own, never parsed. */
+const ThreadId = z
+  .string()
+  .max(200)
+  .regex(/^[\w:./+=-]*$/)
+
+const CommentBody = z.strictObject({
+  ...OnProject,
+  review: z.int().positive(),
+  thread: ThreadId,
+  /** The account the screen showed. Compared with who the forge says it is. */
+  as: z
+    .string()
+    .max(100)
+    .regex(/^[\w.[\]-]+$/),
+  // No control character but a tab and a line's end: none can be seen on a screen.
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: they are what is refused.
+  words: authored(BOUNDS.comment).refine((text) => !/[\0-\x08\x0b-\x1f\x7f]/.test(text)),
+})
+
 const MergeBody = z.strictObject({
   ...OnProject,
   /** Its number in the project's own repository, and never an address. */
@@ -968,19 +988,49 @@ export const MERGE: Verb = {
 }
 
 /**
+ * Write a comment on a review, or a reply in one of its conversations: the
+ * person's own words, as the account the screen showed. `projects`: other people
+ * read it. From the public name the passkey is used for these very words
+ * (`proof`), so nothing on the page can send others under it.
+ */
+export const COMMENT: Verb = {
+  name: 'comment',
+  needs: 'projects',
+  about: 'write a comment on a review, or a reply in one of its conversations',
+  on: 'project',
+  person: true,
+  proof: 'public',
+  read(body) {
+    const got = CommentBody.safeParse(body)
+    if (!got.success) return { ok: false }
+    const { project, was, review, thread, as, words } = got.data
+    return onProjectOf(
+      'comment',
+      got.data,
+      // The words last, so nothing in them can read as another field.
+      `review=${review}\nthread=${thread}\nas=${as}\nwords=${words}`,
+      // Never the words: the journal says only that one was written.
+      'wrote a comment on a review',
+      (acting, from) => acting.comment({ project, was, review, thread, as, words }, from),
+    )
+  },
+}
+
+/**
  * The verbs there are, and the whole of what a paired device may ever do.
  *
- * Twenty-one, and the order is the order they arrived in rather than a ranking:
+ * Twenty-two, and the order is the order they arrived in rather than a ranking:
  * park went first because it was the smallest act that proved the path, the
  * next four are the scope matrix filled in, then an agent stopped and a
  * project closed, the next five are the rest of the window's own agent
  * menu that another machine's window presses there (`remote-agent.ts`,
  * `remote-project.ts`) and the overview's cards press here, and the next four
  * are the Desk's project screen and Queue: work put in and moved, a whole queue
- * and a schedule paused, then what is decided of a document, and the last three
+ * and a schedule paused, then what is decided of a document, and the last four
  * are how work is finished: its checks run, a red one overruled for a reason that
- * is written down, and a review merged where the merge setting allows it — each
- * a person's, and refused to another machine's link (`person`). The rest a phone
+ * is written down, a review merged where the merge setting allows it, and a
+ * comment written on one — each a person's, and refused to another machine's
+ * link (`person`). The rest a phone
  * does in the window's own panels, in the full view. What they have in common is
  * the shape the first one established — a target, the state it expects, and a
  * method on `WebActing` — and what they have in common is also the limit:
@@ -1028,6 +1078,7 @@ export const VERBS: readonly Verb[] = [
   CHECK,
   OVERRULE,
   MERGE,
+  COMMENT,
   ...MACHINE_VERBS,
 ]
 

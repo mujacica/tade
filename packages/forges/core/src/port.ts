@@ -445,7 +445,13 @@ export interface Forge {
   checkLogOn(repo: string, commit: string, check: string, lines: number): Promise<string>
   /** Needs `capabilities.write`. */
   open(request: OpenRequest): Promise<Review>
-  /** Say something: on the review, or as a reply inside one thread. */
+  /**
+   * Say something: on the review, or as a reply inside one thread.
+   *
+   * It throws `auth`, `rate`, `missing`, `unsupported` or `refused` only where
+   * nothing was written. `server` and `network` mean nobody knows: it may be
+   * there. Nothing tries those again without looking.
+   */
   say(ref: ReviewRef, what: { body: string; thread?: string }): Promise<void>
   /**
    * The patch of a review, pinned to the commit it was read at. Needs

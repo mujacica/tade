@@ -237,7 +237,11 @@ describe('the real folder', () => {
       for (const file of importsIn(called)) first.add(`next/${file.replace(/^\.\//, '')}`)
     }
     for (const name of first) later.delete(name)
-    expect([...later].sort()).toEqual(['next/asked-rows.js', 'next/tree-line.js'])
+    expect([...later].sort()).toEqual([
+      'next/asked-rows.js',
+      'next/tree-line.js',
+      'next/tree-say.js',
+    ])
     let wire = 0
     let after = 0
     let type = 0
@@ -261,12 +265,14 @@ describe('the real folder', () => {
     // about 3, and under 170 with the passkey used for one press and all of what it
     // starts shown first, about 1.6, and under 171 with what was typed to an agent kept
     // past the page (1.0), the pictures it was sent (0.2) and the lines of a change or
-    // a file drawn so that one can be pressed (0.9). All of it is fetched once.
+    // a file drawn so that one can be pressed (0.9), and under 172 with the presses that
+    // open a comment on a review (0.5). All of it is fetched once.
     // What a press on such a line opens is 2.3 more, read once there is one to press,
-    // and the rows of work another machine was asked to start 0.8, read once there is some.
+    // and the rows of work another machine was asked to start 0.8, read once there is some,
+    // and where a comment is written, checked and sent 3.5, read once one is.
     // And its type, which a phone fetches once: two weights' worth of two families.
-    expect(wire).toBeLessThan(171 * 1024)
-    expect(after).toBeLessThan(3.25 * 1024)
+    expect(wire).toBeLessThan(172 * 1024)
+    expect(after).toBeLessThan(7 * 1024)
     expect(type).toBeLessThan(110 * 1024)
   })
 

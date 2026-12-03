@@ -87,7 +87,16 @@ export function agentLaneOf(task: {
 }
 
 /** Every verb about an open project, but merging. */
-const OPEN_VERBS = ['close', 'add', 'queues', 'clock', 'decide', 'check', 'overrule'] as const
+const OPEN_VERBS = [
+  'close',
+  'add',
+  'queues',
+  'clock',
+  'decide',
+  'check',
+  'overrule',
+  'comment',
+] as const
 
 /** Why a project's reviews are not merged from here, where the setting is off. */
 export const NO_MERGE =

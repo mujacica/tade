@@ -7,9 +7,11 @@ import {
   noTreePiece,
   pieceFrom,
   type ReviewRow,
+  type ReviewSaying,
   type ReviewsPage,
   type ReviewThread,
   reviewRev,
+  sayRev,
   TREE_PAGES,
   type TreeAnswers,
   type TreePiece,
@@ -71,9 +73,14 @@ interface Kept<T> {
   answer: Promise<T>
 }
 
+/** Who Tade is signed in as at the forge a review is on. */
+export type Account = { login: string; can: 'read' | 'write' } | { problem: string }
+/** One review with the account a comment on it goes out as. */
+export type ReviewAs = ReviewDetail & { account?: Account }
+
 export class ReviewReads {
   private readonly held: ReviewsHeld
-  private readonly details = new Map<string, Kept<ReviewDetail>>()
+  private readonly details = new Map<string, Kept<ReviewAs>>()
   private readonly patches = new Map<string, Kept<Patch>>()
 
   constructor(held: ReviewsHeld) {
@@ -97,7 +104,7 @@ export class ReviewReads {
 
   async review(wanted: TreeWanted<'review'>): Promise<TreeAnswers['review']> {
     const { project, number, from } = wanted
-    let one: ReviewDetail
+    let one: ReviewAs
     try {
       one = await this.detail(project, number)
     } catch (err) {
@@ -122,6 +129,7 @@ export class ReviewReads {
         line: thread.line,
         resolved: thread.resolved,
         outdated: thread.outdated,
+        rev: sayRevOf(one, thread.id),
         comments,
       })
     }
@@ -152,6 +160,7 @@ export class ReviewReads {
       from,
       unmerged: unmergedWhy(one, mergesIn(this.held.config())),
       rev: revOf(one),
+      saying: this.saying(one),
       why: null,
     }
   }
@@ -197,13 +206,13 @@ export class ReviewReads {
   }
 
   /** One review, asked of the forge unless it was just now. Throws in words. */
-  detail(project: string, number: number, keptMs = KEPT_MS): Promise<ReviewDetail> {
+  detail(project: string, number: number, keptMs = KEPT_MS): Promise<ReviewAs> {
     return this.kept(
       this.details,
       `${project}#${number}`,
       async () => {
-        const got = await this.held.call('review_show', { review: `#${number}`, project })
-        return got.data as ReviewDetail
+        const input = { review: `#${number}`, project, account: true }
+        return (await this.held.call('review_show', input)).data as ReviewAs
       },
       keptMs,
     )
@@ -231,6 +240,16 @@ export class ReviewReads {
     all.set(key, { at: this.held.now(), answer })
     while (all.size > KEPT) all.delete([...all.keys()][0] ?? '')
     return answer
+  }
+
+  private saying(one: ReviewAs): ReviewSaying {
+    const as = accountOf(one)
+    return {
+      as: 'login' in as ? this.clean(as.login) : '',
+      where: this.clean(`${one.ref.repo} on ${one.ref.host}`),
+      rev: sayRevOf(one, ''),
+      why: 'why' in as ? this.clean(as.why) : '',
+    }
   }
 
   private clean(text: string): string {
@@ -263,6 +282,38 @@ export class ReviewReads {
 /** What a merge of it must still find true. */
 export const revOf = (one: Review): string =>
   reviewRev({ head: one.head.sha, state: one.state, decision: one.decision })
+
+/** Who a comment goes out as, or why none may be written from here. */
+export function accountOf({ account }: ReviewAs): { login: string } | { why: string } {
+  if (account === undefined) return { why: 'Tade does not know who it is signed in as there.' }
+  if ('problem' in account) return { why: account.problem }
+  if (account.can !== 'write') return { why: `${account.login} may only read there.` }
+  return { login: account.login }
+}
+
+/** What a comment on it must still find true: on all of it, or in that conversation. */
+export function sayRevOf(one: ReviewAs, thread: string): string {
+  const { ref, state, title, updatedAt } = one
+  const as = accountOf(one)
+  const of = one.threads.find((each) => each.id === thread)
+  return sayRev({
+    host: ref.host,
+    repo: ref.repo,
+    number: ref.number,
+    state,
+    title,
+    updated: updatedAt,
+    as: 'login' in as ? as.login : '',
+    thread:
+      of === undefined
+        ? null
+        : {
+            id: of.id,
+            resolved: of.resolved,
+            comments: of.comments.map((said) => said.id),
+          },
+  })
+}
 
 /** An address a page may link to: `https`, and nothing else. */
 const address = (url: string): string => (/^https:\/\/[^\s"'<>]+$/.test(url) ? url : '')

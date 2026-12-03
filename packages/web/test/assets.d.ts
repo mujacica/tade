@@ -878,6 +878,12 @@ declare module '*/assets/next/trees.js' {
   export function opensFirst(files: readonly Body[], most?: number): Set<string>
 }
 
+declare module '*/assets/next/tree-say.js' {
+  export const COMMENT_MOST: number
+  export function cameOf(answer: { status: number; body: unknown }): 'posted' | 'no' | 'unknown'
+  export function unsentWhy(words: string): string
+}
+
 declare module '*/assets/next/tree-reviews.js' {
   export function mergeBand(
     ctx: unknown,

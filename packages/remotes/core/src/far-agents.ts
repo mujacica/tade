@@ -219,6 +219,7 @@ export function farActing(acted: FarAct[]): WebActing {
     check: did('check'),
     overrule: did('overrule'),
     merge: did('merge'),
+    comment: did('comment'),
     set: did('set'),
     note: did('note'),
     tool: did('tool'),

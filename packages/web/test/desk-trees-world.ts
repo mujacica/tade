@@ -43,7 +43,7 @@ export function treesInput(merges = true, over: Partial<SnapshotInput> = {}): Sn
       ...one,
       can: [
         ...one.can,
-        ...['check', 'overrule', ...(merges ? ['merge'] : [])].map((verb) => ({
+        ...['check', 'overrule', 'comment', ...(merges ? ['merge'] : [])].map((verb) => ({
           verb,
           how: 'now' as const,
         })),
@@ -222,6 +222,7 @@ export const REVIEWS: readonly ReviewRow[] = [
 
 const THREADS: ReviewPage['threads'] = Array.from({ length: TREE_PAGES.threads + 3 }, (_, n) => ({
   id: `t${n}`,
+  rev: `c1.t${n}`,
   path: n === 1 ? '' : 'src/links/check.ts',
   line: n === 1 ? null : 14 + n,
   resolved: n > 2,
@@ -445,6 +446,12 @@ export function treesWorld(): TreesWorld {
         open: 3,
         from: wanted.from,
         unmerged: one.checks === 'failed' ? 'Its checks are red.' : '',
+        saying: {
+          as: 'mona',
+          where: 'acme/x on github.com',
+          rev: 'c1',
+          why: '',
+        },
         rev: reviewRev({ head: HEAD, state: one.state, decision: one.decision }),
         why: null,
         ...world.review,

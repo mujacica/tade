@@ -8,6 +8,7 @@ import { PANE_VIEWS, screensOf } from '../src/assets/next/screens.js'
 import { logAt, logOf, REASON_MOST } from '../src/assets/next/tree-checks.js'
 import { lineSaid } from '../src/assets/next/tree-line.js'
 import { mergeBand } from '../src/assets/next/tree-reviews.js'
+import { COMMENT_MOST, cameOf, unsentWhy } from '../src/assets/next/tree-say.js'
 import {
   changesSaid,
   checkGroup,
@@ -38,6 +39,7 @@ import {
 import { applySnapshot, emptyStore } from '../src/assets/store.js'
 import { projector } from '../src/reading.ts'
 import { NOTHING, TREE_PAGES, TREE_WHYS } from '../src/trees.ts'
+import { COMMENT } from '../src/verbs.ts'
 import {
   CHECKS,
   HEAD,
@@ -1057,6 +1059,7 @@ describe('the reviews screen', () => {
       threads: [
         {
           id: 'x',
+          rev: 'c1.x',
           path: '',
           line: null,
           resolved: false,
@@ -1391,4 +1394,250 @@ describe('reviews in the list', () => {
 
 it('has the one commit every check speaks for', () => {
   expect(HEAD).toMatch(/^[0-9a-f]{40}$/)
+})
+
+describe('writing on a review', () => {
+  const dialog = (all: ReturnType<typeof page>): any => all.screens.node.querySelector('dialog.say')
+  const input = (all: ReturnType<typeof page>) => dialog(all).querySelector('textarea')
+  const button = (all: ReturnType<typeof page>, words: string): any =>
+    [...dialog(all).querySelectorAll('button')].find(
+      (one: any) => one.closest('[hidden]') === null && one.textContent.startsWith(words),
+    )
+  const seen = (all: ReturnType<typeof page>) => shown(dialog(all))
+  async function opened(words = 'Comment', passkey?: object) {
+    const all = page()
+    if (passkey !== undefined)
+      all.ctx.session = () => ({ device: 'dev_7f3a9c21', clear: false, passkey })
+    await all.at(treePlace(HOME, OWN, 'reviews', '412'))
+    all.press(words)
+    // The module is read when it is first needed.
+    await expect.poll(() => dialog(all)?.open).toBe(true)
+    return all
+  }
+  function type(all: ReturnType<typeof page>, words: string) {
+    input(all).value = words
+    input(all).dispatchEvent(new StillEvent('input'))
+  }
+  async function check(all: ReturnType<typeof page>, words = 'Exactly <b>this</b> ') {
+    type(all, words)
+    dialog(all).querySelector('form').dispatchEvent(new StillEvent('submit'))
+    await settled()
+  }
+
+  it('shows the review, the conversation, the words and the account, with nothing sent', async () => {
+    const all = await opened('Reply')
+    expect(input(all).value).toBe('')
+    await check(all)
+    expect(all.posts).toEqual([])
+    const said = seen(all)
+    expect(said).toContain('#412 A redirect is an answer, not a broken link')
+    expect(said).toContain('acme/x on github.com')
+    expect(said).toContain('src/links/check.ts, line 14')
+    // Everything said there, as words and nothing else.
+    expect(said).toContain('Why is **429** not broken?')
+    expect(said).toContain('review-robot (a robot)')
+    expect(dialog(all).querySelector('.say-words').textContent).toBe('Exactly <b>this</b> ')
+    expect(dialog(all).querySelector('b')).toBeNull()
+    click(button(all, 'Post it as mona'))
+    await settled()
+    expect(all.posts).toHaveLength(1)
+    expect(all.posts[0]?.path).toBe('/api/act/comment')
+    expect(all.posts[0]?.body).toEqual({
+      project: PROJECT,
+      was: 'c1.t0',
+      key: expect.any(String),
+      rev: 7,
+      review: 412,
+      thread: 't0',
+      as: 'mona',
+      words: 'Exactly <b>this</b> ',
+    })
+    // Posted: the box is empty, and there is nothing left to press twice.
+    expect(seen(all)).toContain('done.')
+    expect(input(all).value).toBe('')
+    expect(button(all, 'Post it')).toBeUndefined()
+    expect(button(all, 'Check it').disabled).toBe(true)
+  })
+
+  it('is about all of it from the head of the conversations', async () => {
+    const all = await opened()
+    await check(all)
+    expect(seen(all)).toContain('A new one, about all of it')
+    click(button(all, 'Post it as mona'))
+    await settled()
+    expect(all.posts[0]?.body).toMatchObject({ thread: '', was: 'c1' })
+  })
+
+  it('never draws somebody’s words as markup, nor what it shows back', async () => {
+    const all = page()
+    all.world.review = {
+      threads: [
+        {
+          id: 'x',
+          rev: 'c1.x',
+          path: '',
+          line: null,
+          resolved: false,
+          outdated: false,
+          comments: [{ by: '<i>', bot: false, at: '', body: '<img src=x onerror=alert(1)>' }],
+        },
+      ],
+      all: 1,
+    }
+    await all.at(treePlace(HOME, OWN, 'reviews', '412'))
+    all.press('Reply')
+    await expect.poll(() => dialog(all)?.open).toBe(true)
+    await check(all, '<script>alert(1)</script>')
+    for (const tag of ['img', 'script', 'i']) expect(dialog(all).querySelector(tag)).toBeNull()
+    expect(seen(all)).toContain('<img src=x onerror=alert(1)>')
+  })
+
+  it('takes no press of a script, and one press once', async () => {
+    const all = await opened()
+    await check(all)
+    const post = button(all, 'Post it as mona')
+    post.dispatchEvent(Object.assign(new StillEvent('click'), { isTrusted: false }))
+    await settled()
+    expect(all.posts).toEqual([])
+    click(post)
+    click(post)
+    await settled()
+    expect(all.posts).toHaveLength(1)
+  })
+
+  it('does not go on with what is not sent as it is', async () => {
+    const all = await opened()
+    for (const [words, why] of [
+      ['  ', 'nothing to send'],
+      [`${'x'.repeat(BOUNDS.comment)}yz`, '2 characters too long'],
+      ['a\u0000b', 'cannot be sent'],
+    ] as const) {
+      await check(all, words)
+      expect(button(all, 'Check it').disabled).toBe(true)
+      expect(unsentWhy(words)).toContain(why)
+    }
+    expect(COMMENT_MOST).toBe(BOUNDS.comment)
+    await check(all, 'safe‮txt')
+    expect(seen(all)).toContain('It holds 1 character that cannot be seen.')
+  })
+
+  it('keeps the words where it was refused, and shows it all again before another press', async () => {
+    const all = await opened()
+    await check(all, 'Mine')
+    const said = { status: 409, body: { error: 'gone' } }
+    all.answers(said)
+    click(button(all, 'Post it as mona'))
+    await settled()
+    expect(seen(all)).toContain('It was not posted. It said no')
+    expect(input(all).value).toBe('Mine')
+    expect(button(all, 'Post it')).toBeUndefined()
+    // The review moved on: the next press sends what is shown then, by a key of its own.
+    all.world.review = {
+      saying: { as: 'lee', where: 'acme/x on github.com', rev: 'c2', why: '' },
+    }
+    await check(all, 'Mine')
+    all.answers({ status: 200, body: { did: false, said: 'the conversation is locked' } })
+    click(button(all, 'Post it as lee'))
+    await settled()
+    expect(all.posts[1]?.body).toMatchObject({ was: 'c2', as: 'lee', words: 'Mine' })
+    expect(all.posts[1]?.body.key).not.toBe(all.posts[0]?.body.key)
+    expect(seen(all)).toContain('It was not posted. the conversation is locked')
+  })
+
+  it('never offers to send again what may be there already', async () => {
+    for (const answer of [
+      { status: 0, body: null },
+      { status: 502, body: null },
+      { status: 500, body: { error: 'broke' } },
+      { status: 409, body: { error: 'unsure' } },
+      { status: 200, body: {} },
+    ]) {
+      const all = await opened()
+      await check(all, 'Mine')
+      all.answers(answer)
+      click(button(all, 'Post it as mona'))
+      await settled()
+      expect(all.posts).toHaveLength(1)
+      const words = () => seen(all)
+      expect(words()).toContain('does not know whether it was posted')
+      expect(button(all, 'Post it')).toBeUndefined()
+      expect(button(all, 'Change it')).toBeUndefined()
+      expect(dialog(all).querySelector('a').getAttribute('href')).toContain('github.com')
+      // Closed and opened again, it is still not known.
+      dialog(all).close()
+      all.press('Comment')
+      await expect.poll(() => dialog(all).open).toBe(true)
+      expect(words()).toContain('does not know whether it was posted')
+      expect(button(all, 'Post it')).toBeUndefined()
+      // Only a person who looked gets the words back, and only to check them again.
+      click(button(all, 'I looked and it is not there'))
+      expect(input(all).value).toBe('Mine')
+      expect(button(all, 'Post it')).toBeUndefined()
+      expect(all.posts).toHaveLength(1)
+    }
+  })
+
+  it('tells what was written from what was not by the machine’s own words alone', () => {
+    const of = (status: number, body: unknown) => cameOf({ status, body })
+    expect(of(200, { did: true })).toBe('posted')
+    for (const error of ['gone', 'locked', 'unproven', 'out_of_scope', 'no_such', 'reused'])
+      expect(of(409, { error }), error).toBe('no')
+    for (const error of ['unsure', 'broke', 'constructor', 'odd'])
+      expect(of(409, { error }), error).toBe('unknown')
+  })
+
+  it('uses the passkey at the public door, and says where there is none to use', async () => {
+    const off = await opened('Comment', { asks: true, made: false })
+    await check(off)
+    expect(seen(off)).toContain('needs your passkey')
+    expect(button(off, 'Post it')).toBeUndefined()
+    const all = await opened('Comment', { asks: true, made: true })
+    all.answers({ status: 200, body: { ceremony: 'get', options: { challenge: 'AAEC' } } })
+    await check(all, 'Mine')
+    expect(all.posts).toHaveLength(1)
+    expect(all.posts[0]?.path).toBe('/api/passkey/challenge')
+    expect(all.posts[0]?.body.act).toMatchObject({
+      verb: 'comment',
+      body: { words: 'Mine', as: 'mona', review: 412, thread: '' },
+    })
+    expect(COMMENT.read(all.posts[0]?.body.act.body).ok).toBe(true)
+    // Nothing is sent without its answer: there is no authenticator in this document.
+    click(button(all, 'Post it as mona'))
+    await settled()
+    expect(all.posts.every((one) => one.path === '/api/passkey/challenge')).toBe(true)
+  })
+
+  it('is not offered where it cannot be done, and says why', async () => {
+    const none = (all: ReturnType<typeof page>) =>
+      all.all('button').filter((one) => ['Comment', 'Reply'].includes(one.textContent))
+    const signed = page()
+    signed.world.review = {
+      saying: { as: '', where: '', rev: '', why: 'gh is not signed in' },
+    }
+    await signed.at(treePlace(HOME, OWN, 'reviews', '412'))
+    expect(none(signed)).toEqual([])
+    expect(signed.words()).toContain('You cannot comment here: gh is not signed in')
+    const reads = page()
+    reads.may(false)
+    await reads.at(treePlace(HOME, OWN, 'reviews', '412'))
+    expect(none(reads)).toEqual([])
+    // Another machine's is written there.
+    const there = page()
+    await there.at(treePlace(HOME, { ...OWN, on: 'cellar' }, 'reviews', '412'))
+    expect(none(there)).toEqual([])
+  })
+
+  it('goes no further where the review cannot be read again', async () => {
+    const all = await opened()
+    all.falls(true)
+    await check(all, 'Mine')
+    expect(seen(all)).toContain('The machine did not answer.')
+    expect(input(all).value).toBe('Mine')
+    expect(button(all, 'Post it')).toBeUndefined()
+    all.falls(false)
+    const reply = await opened('Reply')
+    reply.world.review = { threads: [], all: 0 }
+    await check(reply, 'Mine')
+    expect(seen(reply)).toContain('That conversation is gone.')
+  })
 })

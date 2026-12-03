@@ -1,7 +1,15 @@
 import type { Patch, ReviewDetail } from '@tade/status'
 import { TREE_PAGES, TREE_PIECE } from '@tade/web'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { KEPT_MS, mergesIn, ReviewReads, revOf, unmergedWhy } from '../../src/wire/web-reviews.ts'
+import {
+  type Account,
+  KEPT_MS,
+  mergesIn,
+  ReviewReads,
+  revOf,
+  sayRevOf,
+  unmergedWhy,
+} from '../../src/wire/web-reviews.ts'
 
 // A project's reviews as a page reads them: the list, one with its whole
 // conversations, and what one changes — other people's words, with keys out.
@@ -10,7 +18,7 @@ const KEY = 's3cret-key-value-1234'
 let now: number
 let asked: string[]
 let fails: string | null
-let detail: ReviewDetail
+let detail: ReviewDetail & { account?: Account }
 let patch: Patch
 let settings: Record<string, unknown>
 
@@ -146,8 +154,32 @@ describe('one', () => {
     expect(first.files[0]).toMatchObject({ path: 'src/a.ts', added: 3 })
     expect(first.unmerged).toBe('')
     expect(first.rev).toBe(revOf(detail))
+    expect(asked[0]).toContain('"account":true')
     // Two pages of one are one ask of the forge.
     expect(asked).toHaveLength(1)
+  })
+
+  it('says who a comment goes out as and where, or why none does', async () => {
+    const ask = async () => (await reads().review({ project: 'app', number: 412, from: 0 })).saying
+    expect(await ask()).toMatchObject({ as: '', why: expect.stringContaining('does not know') })
+    detail.account = { problem: `gh is not signed in ${KEY}` }
+    expect((await ask()).as).toBe('')
+    expect((await ask()).why).toMatch(/^gh is not signed in/)
+    expect((await ask()).why).not.toContain(KEY)
+    detail.account = { login: 'mona', can: 'read' }
+    expect(await ask()).toMatchObject({ as: '', why: 'mona may only read there.' })
+    detail.account = { login: 'mona', can: 'write' }
+    expect(await ask()).toEqual({
+      as: 'mona',
+      where: 'acme/app on github.com',
+      rev: sayRevOf(detail, ''),
+      why: '',
+    })
+    const page = await reads().review({ project: 'app', number: 412, from: 0 })
+    const revs = page.threads.map((each) => each.rev)
+    expect(revs[0]).toBe(sayRevOf(detail, page.threads[0]?.id ?? ''))
+    expect(new Set([...revs, page.saying.rev]).size).toBe(revs.length + 1)
+    for (const each of revs) expect(each.length).toBeLessThanOrEqual(64)
   })
 
   it('is asked for again once its answer is old, or an act on it was made', async () => {

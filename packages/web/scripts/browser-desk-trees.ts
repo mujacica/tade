@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { Outcome, WebActing } from '../src/acting.ts'
+import { type Outcome, Unsure, type WebActing } from '../src/acting.ts'
 import { copyFrame } from '../src/copies.ts'
 import { Streams } from '../src/peers.ts'
 import { PROTOCOL_VERSION } from '../src/protocol.ts'
@@ -49,8 +49,12 @@ import {
 let trees = treesWorld()
 let refuse: string | null = null
 const asked: Record<string, unknown>[] = []
+/** Said for `refuse`, what the machine answers is that nobody knows. */
+const UNKNOWN = 'unknown'
+const WORDS = 'A redirect is fine here.\nCould it say which link it followed?'
 const did = (verb: string, call: { was: string }): Promise<Outcome> => {
   asked.push({ verb, ...call })
+  if (refuse === UNKNOWN) return Promise.reject(new Unsure('it took too long'))
   return Promise.resolve(
     refuse === null
       ? { did: true, rev: call.was, said: `${verb}: done.` }
@@ -236,6 +240,53 @@ const LOOKS: { name: string; path: string; before?(): void; does?(page: Page): P
         .evaluate(`document.querySelector('.thread')?.scrollIntoView({ block: 'start' })`)
         .then(() => {}),
   },
+  {
+    name: 'tree-comment',
+    path: `?v=reviews&${OWN}&at=412`,
+    does: (page) => written(page, 'header .btn:has-text("Comment")', WORDS),
+  },
+  {
+    name: 'tree-comment-check',
+    path: `?v=reviews&${OWN}&at=412`,
+    does: async (page) => {
+      await written(page, 'header .btn:has-text("Comment")', WORDS)
+      await page.click('.say [type="submit"]')
+      await page.waitForTimeout(400)
+    },
+  },
+  {
+    name: 'tree-reply-check',
+    path: `?v=reviews&${OWN}&at=412`,
+    does: async (page) => {
+      await written(page, '.thread .btn:has-text("Reply")', `${WORDS}\n\n<b>not bold</b>`)
+      await page.click('.say [type="submit"]')
+      await page.waitForTimeout(400)
+    },
+  },
+  {
+    name: 'tree-comment-unknown',
+    path: `?v=reviews&${OWN}&at=412`,
+    does: async (page) => {
+      await written(page, 'header .btn:has-text("Comment")', WORDS)
+      await page.click('.say [type="submit"]')
+      refuse = UNKNOWN
+      await page.click('.say .btn:has-text("Post it as mona")')
+      await page.waitForTimeout(400)
+    },
+  },
+  {
+    name: 'tree-comment-off',
+    path: `?v=reviews&${OWN}&at=412`,
+    before: () => {
+      trees.review = {
+        saying: { as: '', where: '', rev: '', why: 'gh is not signed in: run `gh auth login`' },
+      }
+    },
+    does: (page) =>
+      page
+        .evaluate(`document.querySelector('.thread')?.scrollIntoView({ block: 'center' })`)
+        .then(() => {}),
+  },
   { name: 'tree-review-red', path: `?v=reviews&${OWN}&at=415` },
   { name: 'tree-files', path: `?v=files&${OWN}` },
   { name: 'tree-file', path: `?v=files&${OWN}&at=src/links/check.ts` },
@@ -260,6 +311,13 @@ async function lined(page: Page): Promise<void> {
   await page.evaluate(`document.querySelectorAll('.dl[role="option"]')[6].click()`)
   await page.waitForTimeout(250)
   await page.fill('.wline textarea', 'What happens here when it is slow?')
+}
+
+/** A press on Comment or Reply, and something written there, as a person does it. */
+async function written(page: Page, opens: string, words: string): Promise<void> {
+  await page.click(`.tree-reviews ${opens}`)
+  await page.waitForSelector('.say[open] textarea', { timeout: 8_000 })
+  await page.fill('.say textarea', words)
 }
 
 async function down(page: Page): Promise<void> {
@@ -502,6 +560,64 @@ async function used(made: Engine, origin: string, state: object): Promise<void> 
   await context.close()
 }
 
+/** A comment and a reply, written, shown back and sent once; and one nobody knows about. */
+async function commented(made: Engine, origin: string, state: object): Promise<void> {
+  for (const size of [SIZES[0], SIZES[6]]) {
+    world()
+    const { context, page, noise } = await opened(made, size, false, state)
+    const where = `comment ${size.name}`
+    const of = `?v=reviews&${OWN}&at=412`
+    const post = '.say .btn:has-text("Post it as mona")'
+    const check = async () => {
+      await page.click('.say [type="submit"]')
+      await page.waitForSelector(post, { timeout: 8_000 })
+    }
+    await go(page, origin, of)
+    await written(page, 'header .btn:has-text("Comment")', WORDS)
+    await check()
+    note('shown first', where, asked.length === 0, `${asked.length} sent before the press`)
+    const back = String(await page.evaluate(`document.querySelector('.say-words').textContent`))
+    note('its words', where, back === WORDS, back)
+    // A script on the page is no press.
+    await page.evaluate(
+      `[...document.querySelectorAll('.say .btn')].find((one) => one.textContent.startsWith('Post it')).click()`,
+    )
+    await page.waitForTimeout(300)
+    note('no script', where, asked.length === 0, `${asked.length} sent by a script's press`)
+    await page.click(post)
+    await page.waitForTimeout(400)
+    const one = asked.at(-1) ?? {}
+    note(
+      'posted',
+      where,
+      asked.length === 1 && one.verb === 'comment' && one.words === WORDS && one.thread === '',
+      JSON.stringify(one),
+    )
+    note('said', where, await has(page, '.say .came', 'done.'), 'it says what came of it')
+    await measured(page, size, where)
+    if (shots !== null)
+      await page.screenshot({ path: join(shots, `tree-comment-posted-${size.name}.png`) })
+    await page.click('.say .btn:has-text("Close")')
+    await written(page, '.thread .btn:has-text("Reply")', 'It follows one.')
+    await check()
+    refuse = UNKNOWN
+    await page.click(post)
+    await page.waitForTimeout(400)
+    const two = asked.at(-1) ?? {}
+    note('replied', where, asked.length === 2 && two.thread === 't0', JSON.stringify(two))
+    note('not known', where, await has(page, '.say .came', 'does not know'), 'it says so')
+    const left = await page.evaluate(
+      `[...document.querySelectorAll('.say button')].filter((one) => one.checkVisibility()).map((one) => one.textContent).join('|')`,
+    )
+    note('no blind press', where, left === 'Close|I looked and it is not there', String(left))
+    await page.waitForTimeout(3_000)
+    note('not again', where, asked.length === 2, `${asked.length} sent in the end`)
+    const loud = noise.filter((each) => !/status of (4|5)/.test(each))
+    note('quiet', where, loud.length === 0, loud.join('; ') || 'nothing thrown')
+    await context.close()
+  }
+}
+
 async function run(): Promise<void> {
   const made = await engine()
   if (made === null) return
@@ -516,6 +632,7 @@ async function run(): Promise<void> {
     await used(made, origin, state)
     await told(made, origin, state)
     await unread(made, origin, state)
+    await commented(made, origin, state)
   } finally {
     await made.close()
     await server.close()

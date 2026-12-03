@@ -118,6 +118,7 @@ const acting = Object.fromEntries([
     'check',
     'overrule',
     'merge',
+    'comment',
   ].map((verb) => [verb, (call: { task?: string; was: string }) => did(verb, call)]),
 ]) as unknown as WebActing
 

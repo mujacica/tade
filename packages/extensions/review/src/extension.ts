@@ -446,15 +446,25 @@ export const reviewExtension: TadeExtension = {
       name: 'review_show',
       description:
         'One review in full: its checks, the verdicts on it, every unresolved conversation, the files it changes, and the task it belongs to.',
-      parameters: object({ review: reviewInput, project: projectInput }, ['review']),
+      parameters: object(
+        {
+          review: reviewInput,
+          project: projectInput,
+          account: boolean('also read who Tade is signed in as there'),
+        },
+        ['review'],
+      ),
       for: ['orchestrator', 'agent'],
       async run(input, ctx) {
         const { where, ref } = await located(input, ctx)
-        const detail = await where.forge.review(ref)
+        const [detail, account] = await Promise.all([
+          where.forge.review(ref),
+          input.account === true ? where.forge.whoami() : undefined,
+        ])
         return {
           text: showMarkdown(detail, where.forge.words),
           said: saidShortly(detail, where.forge.words),
-          data: detail,
+          data: account === undefined ? detail : { ...detail, account },
           links: [{ title: detail.title, url: detail.url }],
         }
       },
@@ -680,16 +690,29 @@ export const reviewExtension: TadeExtension = {
           body: string('what to say'),
           thread: string('the conversation to reply inside'),
           project: projectInput,
+          as: string('the account it must go out as: refused where Tade is signed in as another'),
         },
         ['review', 'body'],
       ),
       for: ['orchestrator'],
       async run(input, ctx) {
         const { where, ref } = await located(input, ctx)
-        await where.forge.say(ref, {
-          body: String(input.body),
-          ...(input.thread ? { thread: String(input.thread) } : {}),
-        })
+        // Asked of the same forge that writes, so it is the same sign-in.
+        if (input.as) {
+          const who = await where.forge.whoami()
+          if ('problem' in who) throw new ForgeError('auth', who.problem)
+          if (who.login !== String(input.as)) {
+            throw new ForgeError('auth', `Tade is signed in as ${who.login} now`)
+          }
+        }
+        try {
+          await where.forge.say(ref, {
+            body: String(input.body),
+            ...(input.thread ? { thread: String(input.thread) } : {}),
+          })
+        } finally {
+          forget()
+        }
         return {
           text: `Said it on ${where.repo}${where.forge.words.number(ref.number)}.`,
           said: 'Said.',

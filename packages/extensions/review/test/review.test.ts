@@ -395,6 +395,38 @@ describe('what Tade will not do', () => {
     }
   })
 
+  it('writes one only as the account that was said, and says which that is', async () => {
+    const { host, replay } = load()
+    const loaded = await host
+    const you = { caller: { kind: 'you' } } as const
+    const posts = () =>
+      replay.calls.filter((call) => call.startsWith('POST') && /comments/.test(call))
+    const shown = await loaded.call('review_show', { review: 'acme/api#412', account: true }, you)
+    const { account } = shown.data as { account: { login: string } }
+    expect(account).toMatchObject({ can: 'write' })
+    // Asked for or not there at all.
+    const plain = await loaded.call('review_show', { review: 'acme/api#412' }, you)
+    expect(plain.data).not.toHaveProperty('account')
+    const say = (as: string) =>
+      loaded.call('review_say', { review: 'acme/api#412', body: 'Exactly this', as }, you)
+    await expect(say('somebody-else')).rejects.toMatchObject({ trouble: 'auth' })
+    expect(posts()).toEqual([])
+    await say(account.login)
+    expect(posts()).toHaveLength(1)
+    expect(replay.bodies.at(-1)).toMatchObject({ body: 'Exactly this' })
+  })
+
+  it('writes nothing where nobody can say who Tade is there', async () => {
+    const { host, replay } = load({ refused: true })
+    const call = (await host).call(
+      'review_say',
+      { review: 'acme/api#412', body: 'x', as: 'mona' },
+      { caller: { kind: 'you' } },
+    )
+    await expect(call).rejects.toMatchObject({ trouble: 'auth' })
+    expect(replay.calls.filter((one) => /comments/.test(one))).toEqual([])
+  })
+
   it('will not mark a red review ready without being made to', async () => {
     const { host } = load()
     await expect(

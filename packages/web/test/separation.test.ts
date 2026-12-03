@@ -614,6 +614,7 @@ describe('the sentences', () => {
       check: 'run a project’s own checks',
       overrule: 'overrule a red one for a reason',
       merge: 'merge a review where the merge setting allows it',
+      comment: 'write a comment on one as you',
       set: 'change a setting',
       note: 'write or forget a note',
       tool: 'turn an extension or a tool server you have on or off',

@@ -158,9 +158,15 @@ describe('a command that is not shown whole', () => {
       files.filter((name) => words.test(readFileSync(join(desk, name), 'utf8')))
     expect(holding(/does\('answer'|Allow once/)).toEqual(['pane.js'])
     // The queue's own presses go their own way, and an answer is not one of them.
-    expect(holding(/\/api\/act\//)).toEqual(['acts.js', 'plain-screen.js', 'work-acts.js'])
+    expect(holding(/\/api\/act\//)).toEqual([
+      'acts.js',
+      'plain-screen.js',
+      'tree-say.js',
+      'work-acts.js',
+    ])
     expect(readFileSync(join(desk, 'plain-screen.js'), 'utf8')).not.toContain("answer'")
     expect(readFileSync(join(desk, 'work-acts.js'), 'utf8')).not.toContain("answer'")
+    expect(readFileSync(join(desk, 'tree-say.js'), 'utf8')).not.toContain("answer'")
   })
 
   it('is cut in the list only where the row is a link, with no button on it', () => {

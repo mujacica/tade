@@ -1,12 +1,12 @@
 import { writeRun } from '@tade/checks-core'
 import { type EventInput, overrideFor, recordsDir, type TadeEvent } from '@tade/core'
 import type { ReviewDetail } from '@tade/status'
-import { Moved, NotOffered, NotThere } from '@tade/web'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { Moved, NotOffered, NotThere, Unsure } from '@tade/web'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkrepo, type Repo } from '../../../../test/fixtures/mkrepo.ts'
 import { RunsAsked } from '../../src/wire/runs-asked.ts'
 import { type FinishDeps, finishActing } from '../../src/wire/web-finish.ts'
-import { ReviewReads, revOf } from '../../src/wire/web-reviews.ts'
+import { type Account, ReviewReads, revOf, sayRevOf } from '../../src/wire/web-reviews.ts'
 import { checksOf, type TreesHeld, treeAt } from '../../src/wire/web-trees.ts'
 import { configOf, held as nothingHeld } from './trees-held.ts'
 
@@ -23,7 +23,8 @@ let hurried: string[]
 let troubles: unknown[]
 let run: FinishDeps['run']
 let merge: string
-let detail: ReviewDetail
+let detail: ReviewDetail & { account?: Account }
+let unread: string | null
 
 beforeEach(() => {
   repo = mkrepo()
@@ -31,6 +32,7 @@ beforeEach(() => {
   lines = []
   hurried = []
   troubles = []
+  unread = null
   merge = 'when green and approved'
   run = async () => {}
   held = nothingHeld(repo.home, {
@@ -70,7 +72,10 @@ let own = ''
 const reviews = () =>
   new ReviewReads({
     config: () => held.config() as { extensions: Record<string, unknown> },
-    call: async () => ({ data: detail }),
+    call: async () => {
+      if (unread !== null) throw new Error(unread)
+      return { data: detail }
+    },
     known: () => [],
     now: () => 0,
   })
@@ -297,6 +302,158 @@ describe('merging', () => {
     const first = both.merge(call, FROM)
     await expect(both.merge(call, FROM)).rejects.toThrow(Moved)
     await expect.poll(() => ran.length).toBe(2)
+    end()
+    expect((await first).did).toBe(true)
+  })
+})
+
+describe('writing on a review', () => {
+  const said = (id: string) => ({ id, by: 'sam', bot: false, at: '', body: 'why?' })
+  /** As a forge fails (`ForgeError`), through the extensions' own host. */
+  const failed = (trouble: string, words: string) => Object.assign(new Error(words), { trouble })
+  const THREAD = {
+    id: 'PRRT_1',
+    path: 'src/a.ts',
+    line: 3,
+    resolved: false,
+    outdated: false,
+    comments: [said('c1')],
+  }
+  beforeEach(() => {
+    detail.updatedAt = '2026-12-03T09:00:00Z'
+    detail.threads = [THREAD]
+    detail.account = { login: 'mona', can: 'write' }
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+  const callOf = (over: object = {}) => ({
+    project: 'app',
+    review: 412,
+    thread: '',
+    as: 'mona',
+    words: ' Exactly *this*\n',
+    was: sayRevOf(detail, ''),
+    ...over,
+  })
+  const ask = (over: object = {}, on = acting()) => on.comment(callOf(over), FROM)
+  const inThread = () => ({ thread: 'PRRT_1', was: sayRevOf(detail, 'PRRT_1') })
+
+  it('sends exactly the words, as the account that was shown, once', async () => {
+    expect(await ask()).toMatchObject({ did: true, said: 'Posted on #412 as mona.' })
+    expect(ran).toEqual([
+      {
+        tool: 'review_say',
+        input: { review: '#412', project: 'app', body: ' Exactly *this*\n', as: 'mona' },
+        caller: { kind: 'you' },
+      },
+    ])
+  })
+
+  it('replies inside the conversation that was shown', async () => {
+    expect(await ask(inThread())).toMatchObject({ did: true })
+    expect(ran[0]?.input).toMatchObject({ thread: 'PRRT_1', review: '#412' })
+  })
+
+  it('is refused where the review, the conversation or the account moved', async () => {
+    const was = callOf()
+    const reply = callOf(inThread())
+    const moves: [string, () => void, object][] = [
+      ['pushed to or written on', () => (detail.updatedAt = '2026-12-03T10:00:00Z'), was],
+      ['renamed', () => (detail.title = 'Another'), was],
+      ['merged', () => (detail.state = 'merged'), was],
+      ['another account', () => (detail.account = { login: 'lee', can: 'write' }), was],
+      [
+        'answered',
+        () => (detail.threads = [{ ...THREAD, comments: [said('c1'), said('c2')] }]),
+        reply,
+      ],
+      ['resolved', () => (detail.threads = [{ ...THREAD, resolved: true }]), reply],
+    ]
+    const before = { ...detail }
+    for (const [name, move, call] of moves) {
+      Object.assign(detail, before)
+      move()
+      await expect(ask(call), name).rejects.toThrow(Moved)
+    }
+    Object.assign(detail, before)
+    // The account in the body is its own word too, and is not taken over the forge's.
+    await expect(ask({ as: 'lee' })).rejects.toThrow(Moved)
+    // What was shown for all of it is no good inside a conversation.
+    await expect(ask({ thread: 'PRRT_1' })).rejects.toThrow(Moved)
+    expect(ran).toEqual([])
+  })
+
+  it('is refused for a conversation of another review, and where nothing may be written', async () => {
+    await expect(ask({ thread: 'PRRT_other' })).rejects.toThrow(NotThere)
+    for (const account of [
+      undefined,
+      { problem: 'gh is not signed in' },
+      { login: 'mona', can: 'read' as const },
+    ]) {
+      detail.account = account
+      await expect(ask()).rejects.toThrow(NotOffered)
+    }
+    expect(ran).toEqual([])
+  })
+
+  it('says it was not posted where the review could not be read, or the forge said no', async () => {
+    unread = 'github.com answered 502'
+    expect(await ask()).toMatchObject({ did: false, said: 'github.com answered 502' })
+    expect(ran).toEqual([])
+    unread = null
+    for (const trouble of ['auth', 'rate', 'missing', 'unsupported', 'refused'] as const) {
+      run = async () => {
+        throw failed(trouble, `no: ${trouble}`)
+      }
+      expect(await ask()).toMatchObject({ did: false, said: `no: ${trouble}` })
+    }
+  })
+
+  it('says nobody knows where the forge said neither, and never tries again', async () => {
+    for (const err of [
+      failed('server', 'github.com answered 502'),
+      failed('network', 'could not reach github.com'),
+      new Error('terminated'),
+      'odd',
+    ]) {
+      run = async () => {
+        throw err
+      }
+      await expect(ask()).rejects.toThrow(Unsure)
+    }
+    expect(ran).toHaveLength(4)
+  })
+
+  it('says nobody knows where the forge takes too long, and starts no other meanwhile', async () => {
+    let end = () => {}
+    run = () =>
+      new Promise<void>((done) => {
+        end = done
+      })
+    const on = acting()
+    vi.useFakeTimers()
+    const first = expect(ask({}, on)).rejects.toThrow(Unsure)
+    await vi.advanceTimersByTimeAsync(31_000)
+    await first
+    await expect(ask({}, on)).rejects.toThrow(Moved)
+    expect(ran).toHaveLength(1)
+    end()
+    await vi.advanceTimersByTimeAsync(1)
+    run = async () => {}
+    expect((await ask({}, on)).did).toBe(true)
+  })
+
+  it('is one at a time on a review, whoever presses', async () => {
+    let end = () => {}
+    run = () =>
+      new Promise<void>((done) => {
+        end = done
+      })
+    const on = acting()
+    const first = ask({}, on)
+    await expect(ask({}, on)).rejects.toThrow(Moved)
+    await expect.poll(() => ran.length).toBe(1)
     end()
     expect((await first).did).toBe(true)
   })

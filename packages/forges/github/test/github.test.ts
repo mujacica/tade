@@ -716,3 +716,63 @@ describe('the patch of a pull request', () => {
     ).rejects.toMatchObject({ trouble: 'refused' })
   })
 })
+
+describe('whether a comment was posted', () => {
+  const ref = { repo: 'acme/api', number: 412, host: 'github.com' }
+  const REPLY = { body: 'Exactly this', thread: 'PRRT_1' }
+  const WHOLE = { body: 'Exactly this' }
+  /** GitHub, with this answer to what writes. */
+  const answering = (answer: () => Response | Promise<Response>) => {
+    const replay = githubReplay({})
+    let writes = 0
+    const fetch = (async (url: string, init?: RequestInit) => {
+      const write = init?.method === 'POST' && /mutation|comments/.test(`${url}${init.body}`)
+      if (!write) return replay.fetch(url, init)
+      writes += 1
+      return answer()
+    }) as typeof globalThis.fetch
+    const forge = makeGithubForge({ exec: replay.exec, fetch, env: {} })
+    return { forge, writes: () => writes }
+  }
+  const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
+
+  it('is yes only where GitHub said so', async () => {
+    const { forge, replay } = make()
+    await forge.say(ref, WHOLE)
+    await forge.say(ref, REPLY)
+    expect(replay.bodies.at(-1)).toMatchObject({
+      variables: { thread: 'PRRT_1', body: 'Exactly this' },
+    })
+  })
+
+  it('is no where GitHub refused it', async () => {
+    const refusals: [object, () => Response, string][] = [
+      [REPLY, () => json({ errors: [{ type: 'NOT_FOUND', message: 'gone' }] }), 'missing'],
+      [REPLY, () => json({ errors: [{ type: 'FORBIDDEN', message: 'no' }] }), 'auth'],
+      [REPLY, () => json({ errors: [{ type: 'UNPROCESSABLE', message: 'no' }] }), 'refused'],
+      [WHOLE, () => json({ message: 'locked' }, 403), 'auth'],
+      [WHOLE, () => json({ message: 'too long' }, 422), 'refused'],
+    ]
+    for (const [what, answer, trouble] of refusals) {
+      const { forge } = answering(answer)
+      await expect(forge.say(ref, what as typeof WHOLE)).rejects.toMatchObject({ trouble })
+    }
+  })
+
+  it('is not known where GitHub said neither, and is asked once', async () => {
+    const unknown: [object, () => Response | Promise<Response>, string][] = [
+      [REPLY, () => json({ errors: [{ message: 'Something went wrong' }] }), 'server'],
+      [REPLY, () => json({ data: { addPullRequestReviewThreadReply: null } }), 'server'],
+      [REPLY, () => json({ data: null }), 'server'],
+      [REPLY, () => json({}, 502), 'server'],
+      [WHOLE, () => json({}, 502), 'server'],
+      [WHOLE, () => json([], 200), 'server'],
+      [WHOLE, () => Promise.reject(new TypeError('fetch failed')), 'network'],
+    ]
+    for (const [what, answer, trouble] of unknown) {
+      const { forge, writes } = answering(answer)
+      await expect(forge.say(ref, what as typeof WHOLE)).rejects.toMatchObject({ trouble })
+      expect(writes()).toBe(1)
+    }
+  })
+})
