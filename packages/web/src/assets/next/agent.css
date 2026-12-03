@@ -66,6 +66,16 @@
   position: relative;
   container-type: inline-size;
 }
+/* With no room left over a long command, nothing of it lies on the command. */
+.pane > .work {
+  overflow: clip;
+}
+.pane > .work:has(> .work-quiet:not([hidden])) {
+  min-height: 64px;
+}
+.keyboard-up .pane > .work {
+  min-height: 0;
+}
 .work-scroll {
   padding: 0 24px;
   overflow-anchor: none;
