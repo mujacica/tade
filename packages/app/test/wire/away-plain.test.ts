@@ -388,6 +388,19 @@ describe('what only a window has', () => {
             done.push(`${kind} ${name} off by ${by.split(' ')[0]}`)
             return `${name} is off.`
           },
+          whole: async (_kind, name) =>
+            name === 'linear'
+              ? {
+                  title: 'Linear',
+                  done: false,
+                  off: '',
+                  blocks: [{ name: 'Name', words: 'Linear', code: false }],
+                }
+              : null,
+          turnOn: async (kind, name, by) => {
+            done.push(`${kind} ${name} on by ${by.split(' ')[0]}`)
+            return `${name} is on.`
+          },
         },
       },
     }
@@ -418,6 +431,17 @@ describe('what only a window has', () => {
     expect(done).toEqual([])
     expect((await send(one, off)).body).toMatchObject({ did: true, said: 'linear is off.' })
     expect(done).toEqual(['server linear off by device'])
+  })
+
+  it('shows all of one before it is turned on, and turns none on where no passkey works', async () => {
+    const { plain, done } = face()
+    const one = await ready({ plain })
+    const on = pressIn(await read(one, 'extensions', '?at=on/server/linear'), 'Turn it on')
+    expect(on).toMatchObject({ verb: 'enable', proof: 'always', off: '' })
+    // This machine's own door has no passkey to ask for, so it is not done from it.
+    const got = await send(one, on)
+    expect(got).toMatchObject({ status: 403, body: { error: 'at_machine' } })
+    expect(done).toEqual([])
   })
 
   it('asks what is current, and runs nothing where there is no terminal', async () => {

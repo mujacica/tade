@@ -58,7 +58,17 @@ export const PROJECT_SHOWN = [
 ]
 
 /** The verbs about this machine, which the Desk's plain screens draw (`next/plain-screen.js`). */
-export const MACHINE_SHOWN = ['set', 'note', 'tool', 'update', 'chat', 'open', 'template']
+export const MACHINE_SHOWN = [
+  'set',
+  'note',
+  'tool',
+  'update',
+  'chat',
+  'open',
+  'template',
+  'enable',
+  'publish',
+]
 
 /**
  * What kind of act each verb is (`SCOPES`), as the page's copy of `VERBS`.
@@ -102,6 +112,8 @@ export const NEEDS = {
   chat: 'agents',
   open: 'projects',
   template: 'projects',
+  enable: 'projects',
+  publish: 'projects',
   agent: 'agents',
   pick: 'agents',
   timer: 'agents',

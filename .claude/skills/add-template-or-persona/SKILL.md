@@ -50,8 +50,9 @@ is still the executor.
    clock** — the hash has to be a pure function of the content or none of the above means anything.
    This is where this slice overrules the research it was written from, which made publishing `mv` into `active/`:
    that leaves the published thing editable, so a run's provenance would be a lie.
-4. **Publishing is a person at this machine, enforced by absence.** There is no `template/publish`
-   method and no tool. The orchestrator lists, dry-runs and uses what is **already published**; a
+4. **Publishing is a person, at this machine or on the Desk with a passkey for that press.** There is
+   no `template/publish` method and no tool; the Desk publishes only the bytes it showed in full
+   (`expect`, `wire/web-plain-whole.ts`). The orchestrator lists, dry-runs and uses what is **already published**; a
    draft — including one somebody imported or was sent — is not that, and `dryRunTemplate`'s
    `drafts` flag is passed only by the CLI.
 5. **Nothing starts.** `useTemplate` makes the tasks through `tade.planTasks` and then parks every

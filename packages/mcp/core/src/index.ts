@@ -1,6 +1,7 @@
 export {
   type CachedServer,
   cachePath,
+  declarationMark,
   parseCache,
   readCache,
   writeCache,
@@ -13,6 +14,7 @@ export {
   declared,
   problemWith,
   type ServerSettings,
+  type ServerWhole,
   type TransportKind,
   workable,
 } from './declare.ts'

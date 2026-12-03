@@ -107,6 +107,8 @@ const BODIES: Readonly<Record<string, Record<string, unknown>>> = {
   set: { ...MACHINE, setting: 'workers.harness', value: 'the value typed' },
   note: { ...MACHINE, change: 'add', note: '', words: 'the note typed', scope: '' },
   tool: { ...MACHINE, kind: 'server', name: 'linear', on: false },
+  enable: { ...MACHINE, kind: 'server', name: 'linear' },
+  publish: { ...MACHINE, name: 'one-change' },
   update: { ...MACHINE, what: 'check' },
   chat: { ...MACHINE, change: 'open', chat: 'claude-code' },
   open: { ...MACHINE, path: '~/code/tade', name: 'the name typed', create: false },
@@ -233,6 +235,8 @@ describe('the verb table', () => {
         ['chat', 'agents'],
         ['open', 'projects'],
         ['template', 'projects'],
+        ['enable', 'projects'],
+        ['publish', 'projects'],
         ['agent', 'agents'],
         ['pick', 'agents'],
         ['timer', 'agents'],
@@ -514,6 +518,8 @@ describe('the lifecycle verbs', () => {
       'chat',
       'open',
       'template',
+      'enable',
+      'publish',
     ])
     const got = CLOSE.read({ ...PROJECT, confirm: true })
     if (!got.ok) throw new Error('that body did not parse')
@@ -763,6 +769,8 @@ describe('the route table', () => {
       '/api/act/chat',
       '/api/act/open',
       '/api/act/template',
+      '/api/act/enable',
+      '/api/act/publish',
       '/api/act/agent',
       '/api/act/pick',
       '/api/act/timer',

@@ -1,8 +1,10 @@
+export type { FolderFile } from './folders.ts'
 export {
   type DeclaredSecret,
   ExtensionHost,
   type ExtensionRun,
   type ExtensionState,
+  type ExtensionWhole,
   type HostOptions,
   type ListSection,
   type LoadedExtension,

@@ -240,9 +240,10 @@ describe('the real folder', () => {
     // and the presses that run, overrule and merge, and under 158 with the plain
     // screens, about 11: settings, usage, accounts, devices, notes and the rest,
     // drawn one way, and under 168 with the terminals, about 12, and hold to talk,
-    // about 3. All of it is fetched once.
+    // about 3, and under 170 with the passkey used for one press and all of what it
+    // starts shown first, about 1.6. All of it is fetched once.
     // And its type, which a phone fetches once: two weights' worth of two families.
-    expect(wire).toBeLessThan(168 * 1024)
+    expect(wire).toBeLessThan(170 * 1024)
     expect(type).toBeLessThan(110 * 1024)
   })
 
@@ -462,6 +463,8 @@ describe('the real folder', () => {
     // over (about 1 KB as it sits, `unsent.js`), which took it to 465.47.
     // 467 since the bodies of running the checks, overruling them and merging
     // (0.9 KB as it sits, `acts.js`) took it to 466.39.
-    expect(raw).toBeLessThan(467 * 1024)
+    // 468 since turning a tool on and publishing have names there and a refusal of
+    // their own (0.5 KB as it sits, `acts.js` and `trouble.js`).
+    expect(raw).toBeLessThan(468 * 1024)
   })
 })

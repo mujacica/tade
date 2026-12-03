@@ -2,10 +2,12 @@ import {
   type CachedServer,
   type DeclaredFrom,
   type DeclaredServer,
+  declarationMark,
   namesFor,
   narrowed,
   readCache,
   type ServerSettings,
+  type ServerWhole,
 } from '@tade/mcp-core'
 
 // A server as a page says it.
@@ -134,4 +136,49 @@ function howOf(server: DeclaredServer): string {
   if (declaration.url) return declaration.url
   if (declaration.command) return [declaration.command, ...declaration.args].join(' ')
   return declaration.transport === '' ? 'nothing says' : declaration.transport
+}
+
+/** Every server in full, in the order it was given them. Reads files and opens nothing. */
+export function wholeServers(
+  servers: readonly DeclaredServer[],
+  options: ShownOptions,
+): ServerWhole[] {
+  const cached = options.cache ?? ((name: string) => readCache(options.home, name))
+  return servers.map((server) => {
+    const { declaration } = server
+    const cache = cached(declaration.name)
+    const known = cache !== null && cache.of === declarationMark(declaration)
+    const named = known ? narrowed(namesFor(declaration.name, cache.tools), declaration.tools) : []
+    return {
+      name: declaration.name,
+      title: server.title,
+      description: server.description,
+      on: declaration.enabled,
+      problem: server.problem,
+      note: server.note,
+      from: server.from,
+      yours: server.yours,
+      declaration,
+      fetches: fetchesCode(declaration.command),
+      offered: !known
+        ? null
+        : {
+            asked: cache.asked,
+            tools: named.flatMap((tool) =>
+              tool.name === null
+                ? []
+                : [
+                    {
+                      name: tool.name,
+                      from: tool.offered.name,
+                      summary: tool.offered.description,
+                    },
+                  ],
+            ),
+            dropped: named.flatMap((tool) =>
+              tool.dropped === null ? [] : [{ name: tool.offered.name, why: tool.dropped }],
+            ),
+          },
+    }
+  })
 }

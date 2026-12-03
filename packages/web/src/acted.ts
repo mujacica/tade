@@ -1,4 +1,5 @@
 import {
+  AtMachine,
   Moved,
   NotOffered,
   NotThere,
@@ -14,7 +15,7 @@ import { type Refusal, refuse, refuseUnread } from './errors.ts'
 import { proven } from './guard.ts'
 import type { Claimed, Receipts } from './receipts.ts'
 import type { Route } from './routes.ts'
-import { type Asked, boundTo, targetOf, verbFor } from './verbs.ts'
+import { type Asked, boundTo, provedFor, targetOf, type Verb, verbFor } from './verbs.ts'
 
 // One act, from a parsed body to what the device is told and what the journal
 // is told — and **no sockets at all**.
@@ -112,6 +113,12 @@ export interface Acted extends Standing {
   owner?: boolean
   /** When this device last used its passkey, or null for never: what `fresh` asks. */
   proved?: number | null
+  /**
+   * Whether `proof` is this device's passkey used for this very act, now
+   * (`Passkeys.proveAct`): null where it is. Absent is a listener with none, and
+   * an act that wants one is refused.
+   */
+  prove?(act: string, proof: unknown): Promise<Refusal | null>
   now: number
   /** The id of the one journal line that would hold a `broke`'s detail. */
   request: string
@@ -131,7 +138,8 @@ export async function carryOut(route: Route, body: unknown, ctx: Acted): Promise
   // acting wiring, and whoever is probing learns nothing either way.
   if (verb === null) return nothing(ctx, refuse('no_such'))
 
-  const reading = verb.read(body)
+  const { sent, proof } = unproved(verb, body)
+  const reading = verb.read(sent)
   if (!reading.ok) return nothing(ctx, refuse('malformed'), route.verb ?? '')
   const asked = reading.asked
 
@@ -158,6 +166,15 @@ export async function carryOut(route: Route, body: unknown, ctx: Acted): Promise
 
   const allowed = admit(asked, ctx)
   if (!allowed.ok) return no(ctx, asked, allowed.refusal)
+
+  // After everything else that would refuse it, so a press that goes nowhere
+  // spends nothing; and before the claim, so a repeat is told what came of the
+  // first only to somebody who used the passkey again.
+  if (verb.proof === 'always' || (verb.proof === 'public' && ctx.origin.listener === 'public')) {
+    if (ctx.prove === undefined) return no(ctx, asked, refuse('at_machine'))
+    const refused = await ctx.prove(provedFor(ctx.device, asked), proof)
+    if (refused !== null) return no(ctx, asked, refused)
+  }
 
   const bound = boundTo(ctx.device, asked)
   let claim: Claimed
@@ -219,6 +236,7 @@ export async function carryOut(route: Route, body: unknown, ctx: Acted): Promise
     // written before the act rather than after it.
     if (error instanceof Moved) return no(ctx, asked, refuse('gone', { rev: error.rev }))
     if (error instanceof NotThere) return no(ctx, asked, refuse('no_such'))
+    if (error instanceof AtMachine) return no(ctx, asked, refuse('at_machine'))
     if (error instanceof NotWhole) return no(ctx, asked, refuse('not_whole'))
     if (error instanceof OutOfScope) return no(ctx, asked, refuse('out_of_scope'))
     if (error instanceof DevicesUnread) return no(ctx, asked, refuseUnread())
@@ -240,6 +258,15 @@ export async function carryOut(route: Route, body: unknown, ctx: Acted): Promise
 
   await ctx.receipts.came(asked.key, bound, outcome, ctx.now)
   return did(ctx, asked, outcome, outcome.did ? 'done' : 'nothing to do')
+}
+
+/** A body without the passkey's answer, which is no part of what is asked for. */
+function unproved(verb: Verb, body: unknown): { sent: unknown; proof: unknown } {
+  if (verb.proof === undefined || typeof body !== 'object' || body === null) {
+    return { sent: body, proof: undefined }
+  }
+  const { proof, ...sent } = body as Record<string, unknown>
+  return { sent, proof }
 }
 
 /** What came of it: the body, and the line that says it happened. */

@@ -3,6 +3,7 @@ import { dirname } from 'node:path'
 import {
   type Asker,
   HARNESS_CHOICES,
+  previewPublish,
   readDraft,
   readPersonas,
   readPublished,
@@ -43,10 +44,11 @@ import {
   startPage,
 } from './web-plain-rest.ts'
 import { settingRev, settingsPage } from './web-plain-settings.ts'
-import { type TemplateShown, templatesPage } from './web-plain-templates.ts'
-import { extensionsPage, type ToolsShown } from './web-plain-tools.ts'
+import { publishAt, publishPage, type TemplateShown, templatesPage } from './web-plain-templates.ts'
+import { extensionsPage, switchAt, type ToolsShown, turnOnPage } from './web-plain-tools.ts'
 import { type UpdatesShown, updatesPage } from './web-plain-updates.ts'
 import { usageNow, usagePage } from './web-plain-usage.ts'
+import { publishWhole, type Whole } from './web-plain-whole.ts'
 import { branchesPage, queuedPage, schedulesPage, searchPage } from './web-plain-work.ts'
 import { branchesOf, searched, type WorkDoors } from './web-plain-work-acts.ts'
 
@@ -74,6 +76,10 @@ export interface PlainFace {
   tools?: {
     shown(): Promise<ToolsShown>
     turnOff(kind: 'extension' | 'server', name: string, by: string): Promise<string>
+    /** All of one, or null where there is none by that name. */
+    whole(kind: 'extension' | 'server', name: string): Promise<Whole | null>
+    /** Writes before it waits for anything. */
+    turnOn(kind: 'extension' | 'server', name: string, by: string): Promise<string>
   }
   showChat?(id: string): Promise<void>
   /** Run a schedule or a watch now. */
@@ -173,9 +179,18 @@ export function plainWired(
     extensions: async (wanted) => {
       const tools = of.face().tools
       if (tools === undefined) return plainNone('extensions', 'off')
+      const asked = switchAt(wanted.at)
+      const whole = asked === null ? null : await tools.whole(asked.kind, asked.name)
+      if (asked !== null && whole !== null) return turnOnPage(asked, whole, wanted, of.known())
       return extensionsPage(await tools.shown(), wanted)
     },
-    templates: async (wanted) => templatesPage(await templates(client.home, wanted.at), wanted),
+    templates: async (wanted) => {
+      const name = publishAt(wanted.at)
+      if (name === null) return templatesPage(await templates(client.home, wanted.at), wanted)
+      const { personas } = await readPersonas(client.home)
+      const now = await previewPublish({ home: client.home, name, personas })
+      return publishPage(name, publishWhole(name, now), wanted, of.known())
+    },
     updates: async (wanted) => {
       const updates = of.face().updates
       if (updates === undefined) return plainNone('updates', 'off')

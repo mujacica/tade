@@ -7,12 +7,19 @@ import type {
   TransportCapabilities,
   TransportContext,
 } from '@tade/mcp-core'
-import { CATALOGUE } from '@tade/mcp-core'
+import { CATALOGUE, declarationMark } from '@tade/mcp-core'
 import { brokeredConformance } from '@tade/mcp-core/conformance'
 import { makeScriptedTransport, type ScriptedServer } from '@tade/mcp-scripted'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
-import { brokered, fetchesCode, readable, ServerSessions, shownServers } from '../src/index.ts'
+import {
+  brokered,
+  fetchesCode,
+  readable,
+  ServerSessions,
+  shownServers,
+  wholeServers,
+} from '../src/index.ts'
 
 // A server somebody turned on, as an extension whose tools are that server's
 // tools — and everything the broker is not allowed to do with one.
@@ -556,6 +563,35 @@ describe('a server as a page says it', () => {
     expect(off?.decided).toBe(true)
     expect(on?.tools.map((one) => [one.name, one.from])).toEqual([['mcp_plain_ping', 'ping']])
     expect(on?.asked).toBe('2026-09-21T08:00:00.000Z')
+  })
+
+  it('says which tools an off one brings only where that very server was asked', () => {
+    const servers = broke({
+      servers: {
+        mine: { transport: 'scripted', command: 'a-program', tools: ['mcp_mine_ping'] },
+      },
+    }).servers
+    const mine = servers.find((one) => one.declaration.name === 'mine')
+    if (mine === undefined) throw new Error('it was declared')
+    const cached = offering([tool('ping'), tool('wipe')])
+    const whole = (of: string | undefined) =>
+      wholeServers(servers, {
+        home: '/nonexistent',
+        cache: () => ({ ...cached, ...(of === undefined ? {} : { of }) }),
+      }).find((one) => one.name === 'mine')
+    const known = whole(declarationMark(mine.declaration))
+    expect(known?.on).toBe(false)
+    expect(known?.offered?.tools).toEqual([
+      { name: 'mcp_mine_ping', from: 'ping', summary: 'Does ping.' },
+    ])
+    // Kept from another command, or by a Tade that did not say: nobody knows.
+    expect(whole('another')?.offered).toBeNull()
+    expect(whole(undefined)?.offered).toBeNull()
+    expect(
+      wholeServers(servers, { home: '/nonexistent', cache: () => null }).every(
+        (one) => one.offered === null,
+      ),
+    ).toBe(true)
   })
 
   it('says how Tade talks to it, and never says a credential at all', () => {

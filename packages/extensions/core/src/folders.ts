@@ -1,4 +1,5 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 // Your extensions as the folder has them: which there are, and what each says
@@ -45,4 +46,56 @@ export function firstComment(file: string): string {
   } catch {
     return ''
   }
+}
+
+/** How much of a folder is read to be shown whole. Past either, it is not shown. */
+const WHOLE_FILES = 60
+const WHOLE_BYTES = 200_000
+
+/** One file of an extension's folder: its place in it, and all of its words. */
+export interface FolderFile {
+  path: string
+  words: string
+}
+
+/**
+ * Every file of an extension's folder, or null where not all of it can be
+ * shown: too much of it, a link to somewhere else, or a file that is not text.
+ * Read and never run.
+ */
+export function folderFiles(folder: string): FolderFile[] | null {
+  const files: FolderFile[] = []
+  let bytes = 0
+  const walk = (at: string, under: string): boolean => {
+    for (const name of readdirSync(at).sort()) {
+      const full = join(at, name)
+      const is = lstatSync(full)
+      if (is.isDirectory()) {
+        if (!walk(full, `${under}${name}/`)) return false
+        continue
+      }
+      bytes += is.size
+      if (!is.isFile() || files.length >= WHOLE_FILES || bytes > WHOLE_BYTES) return false
+      try {
+        const words = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
+          readFileSync(full),
+        )
+        files.push({ path: `${under}${name}`, words })
+      } catch {
+        return false
+      }
+    }
+    return true
+  }
+  try {
+    return walk(folder, '') ? files : null
+  } catch {
+    return null
+  }
+}
+
+/** A folder in a word that moves when any file of it does, or null where it is not shown whole. */
+export function folderMark(files: readonly FolderFile[] | null): string | null {
+  if (files === null) return null
+  return createHash('sha256').update(JSON.stringify(files)).digest('hex')
 }

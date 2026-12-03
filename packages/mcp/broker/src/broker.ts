@@ -11,6 +11,7 @@ import {
   type CachedServer,
   type CatalogueEntry,
   type DeclaredServer,
+  declarationMark,
   declared,
   type MakeTransport,
   McpError,
@@ -342,6 +343,7 @@ export function brokered(options: BrokerOptions): Brokered {
               about: session.about,
               tools,
               asked: new Date(options.now?.() ?? Date.now()).toISOString(),
+              of: declarationMark(declaration),
             })
           }
           await write()

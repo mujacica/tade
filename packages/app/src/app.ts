@@ -286,6 +286,8 @@ export class App {
             tools: {
               shown: () => this.extensions.shownAway(),
               turnOff: (kind, name, by) => this.extensions.turnOffAway(kind, name, by),
+              whole: (kind, name) => this.extensions.wholeAway(kind, name),
+              turnOn: (kind, name, by) => this.extensions.turnOnAway(kind, name, by),
             },
             showChat: (id) => this.lanes.showTerminal(id),
           },

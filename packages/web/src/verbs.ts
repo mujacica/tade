@@ -300,6 +300,13 @@ export interface Verb {
   person?: true
   /** From the public name, only with a passkey used minutes ago (`FRESH_MS`). */
   fresh?: true
+  /**
+   * The passkey is used for this very press: the body carries an answer to a
+   * challenge set for exactly this act, and the answer is good once
+   * (`Passkeys.proveAct`). `always` is everywhere, so where no passkey works it is
+   * refused; `public` is on the public listener, where passkeys are asked for.
+   */
+  proof?: 'always' | 'public'
   read(body: unknown): Reading
 }
 
@@ -1046,6 +1053,11 @@ export function verbFor(name: string): Verb | null {
  */
 export function boundTo(device: string, asked: Asked): string {
   return [device, asked.verb, targetOf(asked), asked.payload].join('\n')
+}
+
+/** What one use of the passkey is good for: this act, on what that screen showed, under this key. */
+export function provedFor(device: string, asked: Asked): string {
+  return [boundTo(device, asked), asked.was, asked.key].join('\n')
 }
 
 /** What an act is about: its task, or its project where it is about a whole one. */

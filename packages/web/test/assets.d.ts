@@ -757,6 +757,22 @@ declare module '*/assets/next/plain.js' {
   export function plainWhy(why: string): string
 }
 
+declare module '*/assets/next/proof.js' {
+  type PlainPress = import('../src/plain.ts').PlainPress
+  type Answer = { status: number; body: any }
+  export const NO_PASSKEY: string
+  export function worksHere(you: unknown): boolean
+  export function proofNeed(press: Pick<PlainPress, 'proof'>, you: unknown): 'yes' | 'no' | 'off'
+  export function prover(of: {
+    ask(method: string, path: string, body: unknown): Promise<Answer>
+    credentials?: () => { get(options: any): Promise<unknown> }
+    now?: () => number
+  }): {
+    ready(is: string, verb: string, body: Record<string, unknown>): Promise<Answer | null>
+    use(is: string): Promise<{ body?: Record<string, unknown>; said?: string; again?: boolean }>
+  }
+}
+
 declare module '*/assets/next/plain-own.js' {
   export function accountsAsked(at: string): Record<string, string>
   // The same parts the machine sends for the others, with a door in each press.

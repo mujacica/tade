@@ -122,14 +122,15 @@ export const ACTING_IS_NOT_YOU =
   'settings go with it. It can also start a new agent in your own words, open a folder as a project, ' +
   'pick one of a race, open or close a chat, write or forget a note, run, rename or remove a schedule or a watch, ' +
   'change what queued work is told or waits for, switch, make, rename or pull a project’s branch, ' +
-  'change a draft template, turn an ' +
-  'extension or a tool server off, update what Tade runs, and change a setting. From your public name, ' +
-  'the last three ask for your passkey again. It can open a terminal on this machine, type in it and close it: ' +
+  'change a draft template and publish it, turn an ' +
+  'extension or a tool server you have on or off, update what Tade runs, and change a setting. From your public name, ' +
+  'these five ask for your passkey again: publishing, on, off, updating and settings. Publishing and turning one on need it for that one press, ' +
+  'work nowhere a passkey does not, and only after the page has shown all of it. It can open a terminal on this machine, type in it and close it: ' +
   'what is typed there runs as you, as it would here. An approval shows the command it is about, with this machine’s paths ' +
   'shortened — where the task works as ./, your home as ~, any other path cut to its last name ' +
   '— and every key Tade holds taken out. An agent starts on the words you put in a queue, by the ' +
   'queue’s own rule or when you press Start, or at once as a new agent. Apart from what is typed in a terminal, acting can never read a ' +
-  'credential, turn a tool on, publish a template, change what this page itself may do, what agents may do without asking or what a review may be ' +
+  'credential, add an extension or a tool server, change what this page itself may do, what agents may do without asking or what a review may be ' +
   'given, run a command ' +
   'that is not the project’s own checks or an update Tade lists, or push; what your device reaches past that, it reaches by talking to Tade or in the full view, as you ' +
   'would here. Acting needs this machine itself or an https origin you named in Trusted ' +
@@ -143,22 +144,27 @@ export const ACTING_IS_NOT_YOU_SHORT = 'every paired device acts as you'
  * What stays an act at this machine, from every device.
  *
  * The line the factory surface is read against, and it is a *list* rather
- * than a promise about care: publishing a workflow decides what every future
- * run of it does, and granting an account or a tool decides what an agent
- * runs as. None of them
- * has a route, and `packages/web/test/separation.test.ts` reads this list
- * against the route table rather than trusting the sentence.
+ * than a promise about care: granting an account decides what an agent runs as,
+ * a persona what one is told, and a new extension or tool server what code
+ * there is to turn on. None of them has a route, and
+ * `packages/web/test/separation.test.ts` reads this list against the route
+ * table rather than trusting the sentence. **Publishing a workflow and turning
+ * on what is already here are two a person asked for** (3 Dec), with the passkey
+ * for that press, once all of it was shown (`wire/web-plain-whole.ts`). The full
+ * view is the window drawn on the device, so it does what the window does.
  *
  * It is said with what a device *can* do in the same breath, because a page
  * that only listed refusals would read as a surface nobody finished.
  */
 export const LOCAL_ONLY_ACTS =
-  'Publishing a workflow or a persona and granting an account or a tool are acts at this ' +
-  'machine and have no route at all. A device can read what has been handed over, approve a ' +
-  'request a grant here already allowed, and follow what the work does.'
+  'Publishing a persona, granting an account and adding an extension or a tool server are acts at ' +
+  'this machine and have no route at all. A device can read what has been handed over, approve a ' +
+  'request a grant here already allowed, follow what the work does, and, with your passkey for ' +
+  'that press and all of it shown first, publish a workflow or turn on a tool that is here ' +
+  'already. The full view is this window itself, drawn there, and does what it does.'
 
 /** The short clause, for the one line a control gets. */
-export const LOCAL_ONLY_SHORT = 'publishing and granting stay acts at the machine'
+export const LOCAL_ONLY_SHORT = 'granting and adding tools stay acts at the machine'
 
 /**
  * What installing this needs of the origin, said where somebody turns it on.

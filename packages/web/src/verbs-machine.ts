@@ -7,6 +7,7 @@ import {
   type NoteCall,
   type OpenCall,
   type PickCall,
+  type PublishCall,
   type RetellCall,
   type SetCall,
   TEMPLATE_ASKS,
@@ -72,6 +73,11 @@ const ToolBody = z.strictObject({
   name: Name.regex(/^[A-Za-z0-9_-]+$/),
   on: z.literal(false),
 })
+const EnableBody = z.strictObject({
+  ...Rest,
+  kind: z.enum(['extension', 'server']),
+  name: Name.regex(/^[A-Za-z0-9_-]+$/),
+})
 const UpdateBody = z.strictObject({ ...Rest, what: z.string().regex(/^[A-Za-z0-9_.@/ -]{1,80}$/) })
 const ChatBody = z.strictObject({
   ...Rest,
@@ -95,6 +101,12 @@ const TemplateBody = z.strictObject({
   step: z.int().min(-1).max(99),
   field: z.string().max(80),
   value: z.string().max(WORDS),
+})
+
+/** A template's own name has dots in it too (`templateNameProblem`). */
+const PublishBody = z.strictObject({
+  ...Rest,
+  name: Name.regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/),
 })
 
 const OnProject = {
@@ -221,7 +233,7 @@ export const NOTE: Verb = verb(
   },
 )
 
-/** Turn an extension or a tool server off. **On is granting it, and no body means that** (`LOCAL_ONLY_ACTS`). */
+/** Turn an extension or a tool server off. No body of this one means on: that is `ENABLE`. */
 export const TOOL: Verb = {
   ...verb(
     'tool',
@@ -235,7 +247,29 @@ export const TOOL: Verb = {
       return (acting, from) => acting.tool(call, from)
     },
   ),
-  fresh: true,
+  proof: 'public',
+}
+
+/**
+ * Turn one of this machine's own extensions or tool servers on. It names one and
+ * carries nothing of it: `was` is a digest of all that was shown, which the
+ * machine makes again at the press, and a digest is handed out only where the
+ * whole of it could be shown (`wholeOf`).
+ */
+export const ENABLE: Verb = {
+  ...verb(
+    'enable',
+    'projects',
+    'turn on an extension or a tool server this machine has, after all of it was shown',
+    EnableBody,
+    ({ kind, name }) => ({ kind, name }),
+    () => 'turned one on',
+    ({ was, kind, name }): Asked['run'] => {
+      const call: ToolCall = { was, kind, name }
+      return (acting, from) => acting.enable(call, from)
+    },
+  ),
+  proof: 'always',
 }
 
 /** Ask what is current, or type an update into a terminal at the machine. */
@@ -287,7 +321,7 @@ export const OPEN: Verb = verb(
 export const TEMPLATE: Verb = verb(
   'template',
   'projects',
-  'change a draft template, which is published at the machine',
+  'change a draft template',
   TemplateBody,
   ({ name, change, step, field, value }) => ({ name, change, step, field, value }),
   () => 'changed a draft template',
@@ -296,6 +330,23 @@ export const TEMPLATE: Verb = verb(
     return (acting, from) => acting.template(call, from)
   },
 )
+
+/** Publish a draft as it was shown, its version with it. See `ENABLE` for what `was` is. */
+export const PUBLISH: Verb = {
+  ...verb(
+    'publish',
+    'projects',
+    'publish a draft template, after all of it was shown',
+    PublishBody,
+    ({ name }) => ({ name }),
+    () => 'published a template',
+    ({ was, name }): Asked['run'] => {
+      const call: PublishCall = { was, name }
+      return (acting, from) => acting.publish(call, from)
+    },
+  ),
+  proof: 'always',
+}
 
 /** One project's act among these, whose target is the project. */
 function onProject<T extends { project: string; was: string; key: string; rev: number }>(
@@ -420,6 +471,8 @@ export const MACHINE_VERBS: readonly Verb[] = [
   CHAT,
   OPEN,
   TEMPLATE,
+  ENABLE,
+  PUBLISH,
   NEW_AGENT,
   PICK,
   TIMER,

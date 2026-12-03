@@ -1,4 +1,4 @@
-import { extensionEnabled, extensionsRoot } from '@tade/core'
+import { extensionEnabled, extensionsRoot, loadConfig } from '@tade/core'
 import {
   type SetupFieldView as HostSetupField,
   type ListRow,
@@ -34,11 +34,20 @@ import type { Skin } from '../skin.ts'
 import { sinceOf } from '../spend.ts'
 import { fromThinker, ran, said } from '../transcript.ts'
 import { type WindowWrite, writeApplied, writeRecorded } from './config-written.ts'
-import { type Actions, type Subject, type Submits, tilde, type Wiring, why } from './context.ts'
+import {
+  type Actions,
+  configPathOf,
+  type Subject,
+  type Submits,
+  tilde,
+  type Wiring,
+  why,
+} from './context.ts'
 import { Kept, unlessSame } from './kept.ts'
 import { listsShown, Rows } from './rows.ts'
 import type { Schedules } from './schedules.ts'
 import type { ToolsShown } from './web-plain-tools.ts'
+import { extensionWhole, serverWhole, type Whole, writtenWhole } from './web-plain-whole.ts'
 
 // Extensions, the servers brokered as extensions, and the page that says what
 // each is for.
@@ -401,6 +410,28 @@ export class Extensions implements Subject {
     writeRecorded(this.wire, `extensions.${name}.enabled`, false, by)
     await this.reloadExtensions()
     return `${name} is off.`
+  }
+
+  /** All of one, as it would run if it were turned on: read off the disk now. */
+  async wholeAway(kind: 'extension' | 'server', name: string): Promise<Whole | null> {
+    if (kind === 'extension') {
+      const found = this.wire.opts.extensions?.whole(name) ?? null
+      if (found !== null) return extensionWhole(found)
+      const written = this.writtenViews().find((one) => one.name === name)
+      return written === undefined ? null : writtenWhole(written)
+    }
+    const read = await loadConfig(configPathOf(this.wire.opts))
+    if (!read.ok) return null
+    const found = this.wire.opts.mcpWhole?.(read.config).find((one) => one.name === name)
+    return found === undefined ? null : serverWhole(found)
+  }
+
+  /** One turned on from a page that showed all of it. Nothing is awaited before the write. */
+  async turnOnAway(kind: 'extension' | 'server', name: string, by: string): Promise<string> {
+    if (kind === 'server') return this.turnServer(name, true, by)
+    writeRecorded(this.wire, `extensions.${name}.enabled`, true, by)
+    await this.reloadExtensions()
+    return `${name} is on.`
   }
 
   /** The extensions, as the panel shows them. */

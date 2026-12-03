@@ -226,6 +226,8 @@ export function farActing(acted: FarAct[]): WebActing {
     chat: did('chat'),
     open: did('open'),
     template: did('template'),
+    enable: did('enable'),
+    publish: did('publish'),
     agent: did('agent'),
     pick: did('pick'),
     timer: did('timer'),

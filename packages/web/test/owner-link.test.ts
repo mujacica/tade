@@ -62,6 +62,8 @@ const BODIES: Readonly<Record<string, Record<string, unknown>>> = {
   chat: { change: 'open', chat: '' },
   open: { path: '~/code', name: '', create: false },
   template: { name: 'fix', change: 'add', step: -1, field: '', value: '' },
+  enable: { kind: 'server', name: 'linear' },
+  publish: { name: 'fix' },
   agent: { words: 'fix it' },
   pick: { task: TASK },
   timer: { clock: 'nightly', change: 'run', name: '' },

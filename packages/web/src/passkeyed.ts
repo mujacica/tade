@@ -16,7 +16,8 @@ import {
 import { readBody } from './request.ts'
 import type { Told } from './serving.ts'
 import type { Origin, Surface } from './surface.ts'
-import { verifyMade, verifyProved } from './webauthn.ts'
+import { provedFor, verbFor } from './verbs.ts'
+import { type Expected, verifyMade, verifyProved } from './webauthn.ts'
 
 // The passkey's two routes: a challenge, and its answer — the one moment a
 // device makes its passkey, and every later one it proves it may still act.
@@ -63,6 +64,8 @@ export type Answered = { body: Record<string, unknown> } | { refusal: Refusal }
 export class Passkeys {
   private readonly ctx: Passkeying
   private readonly challenges = new Challenges()
+  /** The ones set for one act: their own, so the bar's and a press's never replace each other. */
+  private readonly acts = new Challenges()
   private readonly failures = new Window(PROVE_TRIES, PROVE_WINDOW_MS)
 
   constructor(ctx: Passkeying) {
@@ -90,13 +93,21 @@ export class Passkeys {
 
   clear(): void {
     this.challenges.clear()
+    this.acts.clear()
   }
 
   /** A challenge, for whichever ceremony this device may begin. */
   private set(body: unknown, one: One): Answered {
-    if (!isEmpty(body)) return no('malformed')
     const { device } = one
     const now = this.ctx.now()
+    const act = actIn(body, device.id)
+    if (act !== null) {
+      // Only the passkey it has: one is never made to answer for an act.
+      if (device.passkey === null) return no('at_machine')
+      const set = this.acts.set(device.id, 'get', one.stated, rpIdOf(device), now, act)
+      return { body: { ceremony: 'get', options: requestOptions(device, set) } }
+    }
+    if (!isEmpty(body)) return no('malformed')
     const ceremony = ceremonyFor(device, now)
     // Past the minutes after pairing with nothing made: nothing to offer, and
     // the page already says *pair again* from what `/api/devices` told it.
@@ -143,6 +154,17 @@ export class Passkeys {
       })
       return { body: { made: true, until: this.until(now) } }
     }
+    const refused = await this.used(device, body, expected, now)
+    return refused ?? { body: { proved: true, until: this.until(now) } }
+  }
+
+  /** One use of the device's passkey, checked and written down: null where it holds. */
+  private async used(
+    device: Device,
+    body: unknown,
+    expected: Expected,
+    now: number,
+  ): Promise<{ refusal: Refusal } | null> {
     if (device.passkey === null) return this.refused(device, 'get', 'it has none')
     const proved = verifyProved(body, {
       ...expected,
@@ -150,17 +172,46 @@ export class Passkeys {
       device: device.id,
     })
     if (!proved.ok) return this.refused(device, 'get', proved.why)
-    await appendDevice(ctx.home, {
+    await appendDevice(this.ctx.home, {
       kind: 'proved',
       device: device.id,
       at: new Date(now).toISOString(),
       counter: proved.counter,
     })
-    ctx.tell({
+    this.ctx.tell({
       type: 'web_proved',
       detail: { device: device.id, ceremony: 'get', state: 'proved' },
     })
-    return { body: { proved: true, until: this.until(now) } }
+    return null
+  }
+
+  /**
+   * Whether `proof` is this device's passkey used for `act` and nothing else:
+   * null where it is, or why not.
+   *
+   * The challenge is one this machine set for exactly that act, and it is taken
+   * before the answer is looked at, so an answer is good once, for one press. An
+   * answer to the bar's challenge is not one, and nor is a passkey used a minute
+   * ago. Where no passkey works — this machine's own door, a tailnet name, a
+   * device that made none — the act is the machine's.
+   */
+  async proveAct(at: Origin, device: Device, act: string, proof: unknown): Promise<Refusal | null> {
+    if (!asks(at, this.ctx.surface) || rpIdOf(device) !== at.host.toLowerCase()) {
+      return refuse('at_machine')
+    }
+    if (at.scheme !== 'https') return refuse('locked')
+    if (device.passkey === null) return refuse('at_machine')
+    const now = this.ctx.now()
+    if (this.failures.over(device.id, now)) {
+      return refuse('slow_down', { after: this.failures.after(device.id, now) })
+    }
+    const set = this.acts.take(device.id, now)
+    if (set === null || proof === undefined) return refuse('unproven')
+    if (set.act !== act)
+      return this.refused(device, 'get', 'it was used for something else').refusal
+    const { challenge, origin, rpId } = set
+    const refused = await this.used(device, proof, { challenge, origin, rpId }, now)
+    return refused?.refusal ?? null
   }
 
   /**
@@ -168,7 +219,7 @@ export class Passkeys {
    * and one sentence to the page whatever the reason was — which check failed
    * is a map for whoever is guessing, and the journal is where it is read.
    */
-  private refused(device: Device, ceremony: Ceremony, why: string): Answered {
+  private refused(device: Device, ceremony: Ceremony, why: string): { refusal: Refusal } {
     this.failures.add(device.id, this.ctx.now())
     this.ctx.tell({
       type: 'web_proved',
@@ -189,8 +240,24 @@ interface One {
   stated: string
 }
 
-function no(error: ErrorKind, after?: number): Answered {
+function no(error: ErrorKind, after?: number): { refusal: Refusal } {
   return { refusal: refuse(error, after === undefined ? {} : { after }) }
+}
+
+/**
+ * The act a challenge is asked for, as the passkey's answer will be held to it:
+ * `{ act: { verb, body } }`, the body being what the press will send. Null where
+ * it asks for none, or for an act that is no such thing.
+ */
+function actIn(body: unknown, device: string): string | null {
+  if (typeof body !== 'object' || body === null || Object.keys(body).length !== 1) return null
+  const act = (body as { act?: unknown }).act
+  if (typeof act !== 'object' || act === null) return null
+  const { verb: name, body: sent } = act as { verb?: unknown; body?: unknown }
+  const verb = typeof name === 'string' ? verbFor(name) : null
+  if (verb?.proof === undefined) return null
+  const reading = verb.read(sent)
+  return reading.ok ? provedFor(device, reading.asked) : null
 }
 
 /** A body of `{}` and nothing else: a challenge names nothing, the device included. */

@@ -25,6 +25,7 @@ export const ERRORS = [
   'stale',
   'gone',
   'not_whole',
+  'at_machine',
   'reused',
   'unsure',
   'no_such',
@@ -105,6 +106,12 @@ const SAID: Readonly<Record<ErrorKind, { status: number; said: string }>> = {
   // Allowing a command this device was not sent the whole of (`whole.ts`).
   // Denying one is never refused for it.
   not_whole: { status: 403, said: NOT_WHOLE },
+  // Turning a tool on or publishing a template, where not all of it can be shown
+  // on a device or this device has no passkey to use here. The page says which.
+  at_machine: {
+    status: 403,
+    said: 'Do this at the machine. It cannot be done from here.',
+  },
   // A key is not a licence. Said plainly rather than as a conflict, because
   // the only two ways to get here are a client bug and somebody editing a
   // request they captured, and both want the same answer.

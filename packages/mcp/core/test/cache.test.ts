@@ -1,6 +1,14 @@
 import { mkdirSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { cachePath, parseCache, readCache, writeCache } from '@tade/mcp-core'
+import {
+  cachePath,
+  declarationMark,
+  declared,
+  parseCache,
+  readCache,
+  type ServerSettings,
+  writeCache,
+} from '@tade/mcp-core'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 
@@ -26,6 +34,33 @@ describe('the cache of what a server offered', () => {
       tools: [tool],
       asked: '2026-09-21T08:00:00.000Z',
     })
+  })
+
+  it('keeps which server it was, in a word that moves with what is started or reached', () => {
+    const home = tmp('mcp-cache-')
+    const base: ServerSettings = { transport: 'stdio', command: 'a', args: ['-x'], env: { A: '1' } }
+    const mark = (over: ServerSettings = {}) => {
+      const [one] = declared({ servers: { mine: { ...base, ...over } }, catalogue: [] })
+      if (one === undefined) throw new Error('it was declared')
+      return declarationMark(one.declaration)
+    }
+    const was = mark()
+    // On or off, and which tools are offered, is not which server it is.
+    expect(mark({ enabled: true, tools: ['mcp_mine_x'] })).toBe(was)
+    for (const over of [
+      { command: 'b' },
+      { args: ['-y'] },
+      { env: { A: '2' } },
+      { url: 'https://example.com' },
+      { header: { B: '1' } },
+      { scope: 'project' },
+      { key_env: 'KEY_B' },
+    ] satisfies ServerSettings[]) {
+      expect(mark(over), JSON.stringify(over)).not.toBe(was)
+    }
+    const kept = { about: { title: 'M', version: '1' }, tools: [tool], asked: 'now', of: was }
+    writeCache(home, 'mine', kept)
+    expect(readCache(home, 'mine')).toEqual(kept)
   })
 
   it('is no cache rather than a throw, wherever it is wrong', () => {

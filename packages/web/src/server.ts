@@ -871,7 +871,12 @@ export function webServer(opts: ServerOptions): WebServer {
     return door(
       res,
       at,
-      (body) => carryOut(route, body, { acting, ...standing(device, at, () => acting.unlocked()) }),
+      (body) =>
+        carryOut(route, body, {
+          acting,
+          prove: (act, proof) => passkeys.proveAct(at.origin, device, act, proof),
+          ...standing(device, at, () => acting.unlocked()),
+        }),
       ({ task, ...detail }) => ({ type: 'web_did', ...(task === '' ? {} : { task }), detail }),
     )
   }

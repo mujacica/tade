@@ -63,7 +63,8 @@ export interface Context {
   close(): Promise<void>
 }
 export interface Route {
-  fetch(): Promise<{ text(): Promise<string> }>
+  request(): { postData(): string | null }
+  fetch(): Promise<{ text(): Promise<string>; status(): number }>
   fulfill(opts: object): Promise<void>
 }
 export interface Engine {

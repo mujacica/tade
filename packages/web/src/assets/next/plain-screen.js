@@ -18,6 +18,7 @@ import {
   reloadSaid,
   toldOf,
 } from './plain-own.js'
+import { NO_PASSKEY, proofNeed, prover } from './proof.js'
 
 /** The screens with something to look for in them. */
 const FINDS = ['settings', 'notes', 'search', 'branches']
@@ -67,6 +68,7 @@ export function plainScreen(ctx, shell) {
   let wanted = ''
   let open = null
   let lost = null
+  const proving = prover({ ask: ctx.ask })
 
   const where = () => ({ at: place?.at ?? '', find: wanted })
 
@@ -171,16 +173,40 @@ export function plainScreen(ctx, shell) {
     }, 250)
   })
 
+  const isOf = (press, filled) =>
+    JSON.stringify([press.verb, press.about, press.was, press.typed, filled])
+  const keyFor = (is) => (lost !== null && lost.is === is ? lost.key : keyOf())
+
+  /** The first press of one that uses the passkey: what the second needs is fetched now. */
+  async function readyFor(press) {
+    const is = isOf(press, {})
+    const body = bodyOf(press, {}, keyFor(is), ctx.revOf())
+    const refused = await proving.ready(is, press.verb, body)
+    if (refused !== null) say(ctx.sentence(refused), false)
+  }
+
+  /** The second press: the passkey, and then the act with its answer. */
+  async function sendProved(press) {
+    const is = isOf(press, {})
+    const used = await proving.use(is)
+    if (used.body === undefined) {
+      say(used.said, false)
+      if (used.again === true) void readyFor(press)
+      return
+    }
+    await sendBody(press, is, used.body.key, { ...used.body, rev: ctx.revOf() }, null)
+  }
+
   async function send(press, filled, node) {
     if (press.post !== undefined) return sendOwn(press, filled)
-    const is = JSON.stringify([press.verb, press.about, press.was, press.typed, filled])
-    const key = lost !== null && lost.is === is ? lost.key : keyOf()
+    const is = isOf(press, filled)
+    const key = keyFor(is)
+    await sendBody(press, is, key, bodyOf(press, filled, key, ctx.revOf()), node)
+  }
+
+  async function sendBody(press, is, key, body, node) {
     say('Sending…', true)
-    const answer = await ctx.ask(
-      'POST',
-      `/api/act/${press.verb}`,
-      bodyOf(press, filled, key, ctx.revOf()),
-    )
+    const answer = await ctx.ask('POST', `/api/act/${press.verb}`, body)
     lost = answer.status === 0 ? { is, key } : null
     const got = afterAnswer(answer, ctx.sentence(answer))
     const fix = got.trouble?.fix
@@ -200,6 +226,13 @@ export function plainScreen(ctx, shell) {
   }
 
   function pressNode(press, holder) {
+    if (press.to !== null && press.to !== undefined) {
+      const link = el('a', { class: 'btn', text: press.words })
+      link.setAttribute('href', pathOf({ ...HOME, view: press.to.page, at: press.to.at }))
+      return link
+    }
+    const need = proofNeed(press, ctx.session())
+    if (press.off === '' && need === 'off') return pressNode({ ...press, off: NO_PASSKEY }, holder)
     if (press.off !== '') {
       const off = button(press.words)
       off.disabled = true
@@ -223,6 +256,12 @@ export function plainScreen(ctx, shell) {
         open === holder && holder.tadePress === press ? 'true' : 'false',
       )
       return made
+    }
+    if (need === 'yes') {
+      return sureButton(press.words, () => void sendProved(press), {
+        sure: press.sure,
+        asked: () => void readyFor(press),
+      })
     }
     const does = () => void send(press, {}, null)
     return press.sure === ''
@@ -327,7 +366,10 @@ export function plainScreen(ctx, shell) {
   }
 
   function pressesIn(box, presses, holder) {
-    const is = JSON.stringify([presses, open === holder ? holder.tadePress : null])
+    const is = JSON.stringify([
+      presses.map((press) => [press, proofNeed(press, ctx.session())]),
+      open === holder ? holder.tadePress : null,
+    ])
     if (box.tadeIs === is) return
     box.tadeIs = is
     const form =
@@ -346,17 +388,36 @@ export function plainScreen(ctx, shell) {
     into(head, el('h3'))
     const lead = el('p', { class: 'quiet lead' })
     const rows = el('ul', { class: 'plain-rows' })
-    return into(node, head, lead, el('div', { class: 'plain-presses' }), rows)
+    const blocks = el('div', { class: 'plain-blocks' })
+    return into(node, head, lead, blocks, el('div', { class: 'plain-presses' }), rows)
   }
 
   function partIn(node, part) {
-    const [head, lead, presses, rows] = node.children
+    const [head, lead, blocks, presses, rows] = node.children
     textIn(head.firstChild, part.title)
     head.hidden = part.title === ''
     textIn(lead, part.said)
     lead.hidden = part.said === ''
+    blocksIn(blocks, part.blocks ?? [])
     pressesIn(presses, part.presses, node)
     keyed(rows, part.rows, (one) => one.key, rowNode, rowIn)
+  }
+
+  /** Words shown whole, each under its name: never folded and never cut. */
+  function blocksIn(box, list) {
+    const is = JSON.stringify(list)
+    box.hidden = list.length === 0
+    if (box.tadeIs === is) return
+    box.tadeIs = is
+    box.replaceChildren(
+      ...list.map((one) =>
+        into(
+          el('div', { class: 'plain-block' }),
+          el('h4', { text: one.name }),
+          el('pre', { class: one.code === true ? 'is-code' : '', text: one.words }),
+        ),
+      ),
+    )
   }
 
   function navIn(node, list) {

@@ -18,6 +18,7 @@ import {
   pressOf,
   rowOf,
 } from '@tade/web'
+import { type Whole, wholePart } from './web-plain-whole.ts'
 
 // The workflows kept as templates, for a page: what each is and its steps, read
 // the way the window's own page reads them. A draft's fields are changed one at
@@ -66,6 +67,31 @@ export function templatesPage(shown: TemplatesShown, wanted: PlainWanted): Plain
   }
 }
 
+/** Which template a page is asked to show all of, or null where it is asked for none. */
+export const publishAt = (at: string): string | null =>
+  /^publish\/([A-Za-z0-9][A-Za-z0-9._-]*)$/.exec(at)?.[1] ?? null
+
+/** All of what publishing it would keep, and the press that does. */
+export function publishPage(
+  name: string,
+  whole: Whole,
+  wanted: PlainWanted,
+  known: readonly string[],
+): PlainPage {
+  return {
+    ...plainNone('templates', null),
+    at: wanted.at,
+    parts: [
+      wholePart(whole, known, {
+        verb: 'publish',
+        words: 'Publish it',
+        typed: { name },
+        done: whole.off,
+      }),
+    ],
+  }
+}
+
 function partsOf(open: TemplateShown) {
   const { template } = open
   if (template === null)
@@ -80,7 +106,6 @@ function partsOf(open: TemplateShown) {
         `v${template.version}`,
         says,
         open.versions.length === 0 ? '' : `published v${open.versions.join(', v')}`,
-        open.snapshot === null ? 'It is published at the machine' : '',
       ]
         .filter((one) => one !== '')
         .join('. '),
@@ -90,6 +115,9 @@ function partsOf(open: TemplateShown) {
           ? [
               pressOf('template', 'Add a step', was, {
                 typed: { name: open.name, change: 'add', step: -1, field: '', value: '' },
+              }),
+              pressOf('publish', 'Publish', '', {
+                to: { page: 'templates', at: `publish/${open.name}` },
               }),
             ]
           : [],

@@ -66,6 +66,7 @@ export function sureButton(words, does, opts = {}) {
       return
     }
     node.classList.add('is-asked')
+    opts.asked?.()
     textIn(label, opts.sure ?? `${words}? Press again`)
     timer = setTimeout(back, SURE_MS)
   })

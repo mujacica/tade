@@ -555,8 +555,7 @@ describe('the sentences', () => {
     expect(ACTING_IS_NOT_YOU).toContain('Every device you pair is yours and acts as you')
     for (const never of [
       'read a credential',
-      'turn a tool on',
-      'publish a template',
+      'add an extension or a tool server',
       'change what this page itself may do',
       'run a command that is not the project’s own checks or an update',
       'push',
@@ -572,7 +571,12 @@ describe('the sentences', () => {
     // would leave somebody thinking they could not.
     expect(ACTING_IS_NOT_YOU).toContain('An agent starts on the words you put in a queue')
     expect(ACTING_IS_NOT_YOU).toContain('or at once as a new agent')
-    expect(ACTING_IS_NOT_YOU).toContain('the last three ask for your passkey again')
+    expect(ACTING_IS_NOT_YOU).toContain(
+      'these five ask for your passkey again: publishing, on, off, updating and settings',
+    )
+    // The two that start something: for that press, and never unseen.
+    expect(ACTING_IS_NOT_YOU).toContain('Publishing and turning one on need it for that one press')
+    expect(ACTING_IS_NOT_YOU).toContain('only after the page has shown all of it')
     // A terminal is a shell like any other, so it is the one way past the list.
     expect(ACTING_IS_NOT_YOU).toContain('open a terminal on this machine, type in it and close it')
     expect(ACTING_IS_NOT_YOU).toContain('what is typed there runs as you')
@@ -611,7 +615,9 @@ describe('the sentences', () => {
       merge: 'merge a review where the merge setting allows it',
       set: 'change a setting',
       note: 'write or forget a note',
-      tool: 'turn an extension or a tool server off',
+      tool: 'turn an extension or a tool server you have on or off',
+      enable: 'turn an extension or a tool server you have on or off',
+      publish: 'change a draft template and publish it',
       update: 'update what tade runs',
       chat: 'open or close a chat',
       open: 'open a folder as a project',
@@ -656,15 +662,20 @@ describe('the sentences', () => {
     // whole of what the listener can serve. A control that quietly stopped
     // naming one would be the comfortable version of this sentence.
     for (const never of [
-      'Publishing a workflow',
-      'granting an account or a tool',
+      'Publishing a persona',
+      'granting an account',
+      'adding an extension or a tool server',
       'no route at all',
     ]) {
       expect(LOCAL_ONLY_ACTS, never).toContain(never)
     }
     // And what a device *can* do, in the same breath: a page that
     // only listed refusals would read as a surface nobody finished.
-    for (const can of ['approve a request', 'follow what the work does']) {
+    for (const can of [
+      'approve a request',
+      'follow what the work does',
+      'with your passkey for that press and all of it shown first',
+    ]) {
       expect(LOCAL_ONLY_ACTS, can).toContain(can)
     }
     expect(LOCAL_ONLY_SHORT.length).toBeLessThan(70)

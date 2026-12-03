@@ -52,6 +52,7 @@ import { heldAtMachine, settingRev } from './web-plain-settings.ts'
 import { templateRev } from './web-plain-templates.ts'
 import { onRev } from './web-plain-tools.ts'
 import { updatesRev } from './web-plain-updates.ts'
+import { enable, publish } from './web-plain-whole.ts'
 import { branch, retell, timer, type WorkDoors } from './web-plain-work-acts.ts'
 
 // The window's end of what the plain screens press: a setting, a note, an
@@ -96,6 +97,8 @@ export type PlainActing = Pick<
   | 'chat'
   | 'open'
   | 'template'
+  | 'enable'
+  | 'publish'
   | 'agent'
   | 'pick'
   | 'timer'
@@ -124,6 +127,8 @@ export function plainActing(doors: PlainDoors): PlainActing {
     chat: (call) => alone(() => chat(doors, call, said)),
     open: (call, from) => alone(() => open(doors, call, from, said)),
     template: (call) => alone(() => template(doors, call, said)),
+    enable: (call, from) => alone(() => enable(doors, call, from, said)),
+    publish: (call) => alone(() => publish(doors, call, said)),
     agent: (call, from) => alone(() => agent(doors, call, from, said)),
     pick: (call, from) => alone(() => pick(doors, call, from, said)),
     timer: (call, from) => alone(() => timer(doors.work, call, from, said)),

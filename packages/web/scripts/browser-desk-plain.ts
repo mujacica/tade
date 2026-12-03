@@ -13,6 +13,7 @@ import { ACCOUNTS, AWAY, PLAIN } from '../test/desk-plain-world.ts'
 import { deskInput } from '../test/desk-world.ts'
 import { NOW } from '../test/fixtures.ts'
 import {
+  type Context,
   contextOf,
   type Engine,
   engine,
@@ -85,7 +86,44 @@ async function serve(home: string) {
 /** Only the looks with this in their name: `--look=settings`. */
 const LOOK = process.argv.find((one) => one.startsWith('--look='))?.slice('--look='.length) ?? ''
 
-const LOOKS: { name: string; path: string; does?(page: Page): Promise<void> }[] = [
+/**
+ * A device whose passkey works here. This check is served on the loopback
+ * address, which never asks for one, so the answer that says whether one works
+ * is changed on its way in, and the authenticator is a stand-in. What the
+ * machine makes of the press is its own, and it refuses it.
+ */
+async function withPasskey(context: Context): Promise<void> {
+  await context.route('**/api/devices', async (route) => {
+    const got = JSON.parse(await (await route.fetch()).text()) as { you?: object }
+    const passkey = { asks: true, made: true, proven: true, hours: 12 }
+    await route.fulfill({ json: { ...got, you: { ...got.you, passkey } } })
+  })
+  await context.route('**/api/passkey/challenge', async (route) => {
+    await route.fulfill({
+      json: { ceremony: 'get', options: { challenge: 'AAEC', allowCredentials: [] } },
+    })
+  })
+  await context.addInitScript({
+    content: `{
+      const bytes = new Uint8Array([1, 2, 3]).buffer
+      const made = { rawId: bytes, response: { clientDataJSON: bytes, authenticatorData: bytes, signature: bytes } }
+      globalThis.tadeGot = 0
+      Object.defineProperty(navigator, 'credentials', {
+        value: { get: async () => { globalThis.tadeGot += 1; return made } },
+      })
+    }`,
+  })
+}
+
+interface Look {
+  name: string
+  path: string
+  does?(page: Page): Promise<void>
+  /** Drawn as a device whose passkey works. */
+  passkey?: true
+}
+
+const LOOKS: Look[] = [
   ...[...Object.keys(PLAIN), 'accounts', 'devices'].map((view) => ({
     name: `plain-${view}`,
     path: `?v=${view}`,
@@ -102,12 +140,34 @@ const LOOKS: { name: string; path: string; does?(page: Page): Promise<void> }[] 
   { name: 'plain-reload', path: '?v=updates', does: (page) => press(page, 'Reload') },
   { name: 'plain-agent', path: '?v=start', does: (page) => press(page, 'New agent') },
   { name: 'plain-code', path: '?v=devices', does: (page) => press(page, 'Make a pairing link') },
+  { name: 'plain-on-here', path: '?v=extensions&at=on/server/linear' },
+  { name: 'plain-on-unknown', path: '?v=extensions&at=on/server/shelf' },
+  { name: 'plain-on', path: '?v=extensions&at=on/server/linear', passkey: true },
+  {
+    name: 'plain-on-sure',
+    path: '?v=extensions&at=on/server/linear',
+    passkey: true,
+    does: (page) => press(page, 'Turn it on', true),
+  },
+  {
+    name: 'plain-off-sure',
+    path: '?v=extensions',
+    passkey: true,
+    does: (page) => press(page, 'Turn it off'),
+  },
+  { name: 'plain-publish', path: '?v=templates&at=publish/fix-a-bug', passkey: true },
+  {
+    name: 'plain-publish-sure',
+    path: '?v=templates&at=publish/fix-a-bug',
+    passkey: true,
+    does: (page) => press(page, 'Publish it', true),
+  },
   { name: 'plain-account', path: '?v=accounts', does: (page) => press(page, 'Add an account') },
 ]
 
-async function press(page: Page, words: string): Promise<void> {
+async function press(page: Page, words: string, into = false): Promise<void> {
   await page.evaluate(
-    `[...document.querySelectorAll('.plain-screen button')].find((one) => one.checkVisibility() && one.textContent.trim().startsWith(${JSON.stringify(words)}))?.click()`,
+    `const one = [...document.querySelectorAll('.plain-screen button')].find((one) => one.checkVisibility() && one.textContent.trim().startsWith(${JSON.stringify(words)})); one?.click(); if (${into}) one?.scrollIntoView({ block: 'center' })`,
   )
   await page.waitForTimeout(300)
 }
@@ -119,14 +179,37 @@ async function go(page: Page, origin: string, path: string): Promise<void> {
 }
 
 async function looked(made: Engine, origin: string, state: object, size: Size, dark: boolean) {
+  const looks = LOOKS.filter((one) => one.name.includes(LOOK))
+  await lookedAs(
+    made,
+    origin,
+    state,
+    size,
+    dark,
+    looks.filter((one) => one.passkey !== true),
+  )
+  const keyed = looks.filter((one) => one.passkey === true)
+  if (keyed.length > 0) await lookedAs(made, origin, state, size, dark, keyed, true)
+}
+
+async function lookedAs(
+  made: Engine,
+  origin: string,
+  state: object,
+  size: Size,
+  dark: boolean,
+  looks: readonly Look[],
+  passkey = false,
+) {
   const context = await contextOf(made, size, dark, state)
+  if (passkey) await withPasskey(context)
   const page = await context.newPage()
   const noise: string[] = []
   page.on('pageerror', (one) => noise.push(one.message ?? ''))
   page.on('console', (one) => {
     if (one.type?.() === 'error') noise.push(one.text?.() ?? '')
   })
-  for (const look of LOOKS.filter((one) => one.name.includes(LOOK))) {
+  for (const look of looks) {
     const where = `${look.name} @ ${size.name} ${dark ? 'dark' : 'light'}`
     try {
       await go(page, origin, look.path)
@@ -208,6 +291,57 @@ async function used(made: Engine, origin: string, state: object): Promise<void> 
   await context.close()
 }
 
+/** Turned on only after all of it was drawn, by the second press, with the passkey's answer. */
+async function proved(made: Engine, origin: string, state: object): Promise<void> {
+  asked.length = 0
+  const context = await contextOf(made, SIZES[6], false, state)
+  await withPasskey(context)
+  const sent: string[] = []
+  await context.route('**/api/act/enable', async (route) => {
+    sent.push(route.request().postData() ?? '')
+    const got = await route.fetch()
+    await route.fulfill({ status: got.status(), body: await got.text() })
+  })
+  const page = await context.newPage()
+  await go(page, origin, '?v=extensions')
+  await page.evaluate(
+    `[...document.querySelectorAll('.plain-screen a.btn')].find((one) => one.textContent === 'Turn it on')?.click()`,
+  )
+  await page.waitForTimeout(600)
+  note('shown first', 'proved', page.url().includes('on/server/linear'), page.url())
+  const words = String(await page.evaluate(`document.querySelector('.plain-blocks').innerText`))
+  note(
+    'all of it',
+    'proved',
+    words.includes('linear-mcp-server-with-a-name') && words.includes('mcp_linear_create'),
+    words.slice(-80),
+  )
+  await press(page, 'Turn it on')
+  const before = await page.evaluate('globalThis.tadeGot')
+  note('asks twice', 'proved', sent.length === 0 && before === 0, 'one press turns nothing on')
+  await press(page, 'Press again, then use your passkey')
+  await page.waitForTimeout(500)
+  const body = JSON.parse(sent[0] ?? '{}') as Record<string, unknown>
+  note(
+    'the passkey goes with it',
+    'proved',
+    (await page.evaluate('globalThis.tadeGot')) === 1 &&
+      body.name === 'linear' &&
+      body.was === 'w1' &&
+      typeof body.proof === 'object',
+    sent[0]?.slice(0, 120) ?? 'nothing was sent',
+  )
+  const came = String(await page.evaluate(`document.querySelector('.plain-screen').innerText`))
+  // The machine is asked on an address with no passkey, so it says where instead.
+  note(
+    'the machine decides',
+    'proved',
+    came.includes('Do this at the machine') && !asked.some((one) => one.verb === 'enable'),
+    'refused at an address with no passkey',
+  )
+  await context.close()
+}
+
 async function run(): Promise<void> {
   const made = await engine()
   if (made === null) return
@@ -220,6 +354,7 @@ async function run(): Promise<void> {
     for (const size of only)
       for (const dark of [true, false]) await looked(made, origin, state, size, dark)
     await used(made, origin, state)
+    await proved(made, origin, state)
   } finally {
     await made.close()
     await server.close()

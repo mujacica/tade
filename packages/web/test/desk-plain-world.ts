@@ -25,6 +25,85 @@ const fact = (name: string, words: string, tone: '' | 'bad' | 'good' | 'warn' = 
   tone,
 })
 
+/** All of a tool server before it is turned on, and one not all of which can be shown. */
+const LINEAR = [
+  ['Name', 'Linear (linear)'],
+  ['Where it came from', 'The list that comes with Tade, with args from your config file'],
+  ['What it is for', 'Read and write the issues in your Linear workspace.'],
+  [
+    'What it runs',
+    'npx\n"-y"\n"linear-mcp-server-with-a-name-longer-than-a-phone-is-wide@2.4.1"\n"--stdio"',
+  ],
+  ['How it is reached', 'Tade starts its program (stdio)'],
+  ['How many run', 'One, for everything'],
+  ['What its program is given', 'LINEAR_REGION: eu'],
+  [
+    'Who it runs as',
+    'It runs as you, with everything you can read and reach, and nothing holds it in.',
+  ],
+  ['Downloads', 'It downloads its program every time it starts.'],
+  ['Which key it uses', 'env LINEAR_API'],
+  ['Only these tools', 'All it has'],
+  [
+    'Tools it brings, as it answered on 2026-12-01',
+    'mcp_linear_search\nSearch the issues by their words.\n\nmcp_linear_create\nCreate an issue.\n',
+  ],
+  ['When', 'It connects the next time Tade starts.'],
+].map(([name = '', words = '']) => ({
+  name,
+  words,
+  code: ['What it runs', 'What its program is given'].includes(name),
+}))
+
+const SHELF = LINEAR.filter((one) => !one.name.startsWith('Tools')).map((one) => ({
+  ...one,
+  words: one.words
+    .replaceAll('Linear', 'Shelf')
+    .replaceAll('linear', 'shelf')
+    .replaceAll('LINEAR', 'SHELF'),
+}))
+
+const turnOn = (name: string) => {
+  const off = name === 'shelf'
+  return {
+    ...plainNone('extensions', null),
+    at: `on/server/${name}`,
+    tabs: [tab('', 'Extensions', false), tab('servers', 'Tool servers', true)],
+    parts: [
+      partOf('whole', off ? 'Shelf' : 'Linear', {
+        said: off
+          ? 'Which tools it brings is not known until it has run. Do it at the machine.'
+          : '',
+        blocks: off ? SHELF : LINEAR,
+        presses: [
+          pressOf('enable', 'Turn it on', off ? '' : 'w1', {
+            typed: { kind: 'server', name },
+            off: off ? 'Do it at the machine.' : '',
+            sure: 'Press again, then use your passkey',
+            proof: 'always',
+          }),
+        ],
+      }),
+    ],
+  }
+}
+
+const SNAPSHOT = `template: fix-a-bug
+version: 3
+title: Fix a bug
+inputs:
+  project: { kind: project }
+  ticket: { kind: slug }
+agents:
+  - name: fix
+    prompt: |
+      Find out why it happens, write a test that fails because of it, and fix it.
+      Say what you changed in one sentence that somebody who was not there can read.
+    touches:
+      - src/**
+    done: committed
+`
+
 export const PLAIN: Record<PlainName, (wanted: PlainWanted) => PlainPage> = {
   start: () => ({
     ...plainNone('start', null),
@@ -157,7 +236,7 @@ export const PLAIN: Record<PlainName, (wanted: PlainWanted) => PlainPage> = {
     ],
     next: from === 0 ? '200' : null,
   }),
-  extensions: () => ({
+  extensions: ({ at }) => ({
     ...plainNone('extensions', null),
     parts: [
       partOf('ours', 'Extensions', {
@@ -169,6 +248,16 @@ export const PLAIN: Record<PlainName, (wanted: PlainWanted) => PlainPage> = {
             presses: [
               pressOf('tool', 'Turn it off', 'e-on', {
                 typed: { kind: 'extension', name: 'sentry', on: false },
+                sure: 'Turn it off? Press again',
+                proof: 'public',
+              }),
+            ],
+          }),
+          rowOf('linear', 'linear', {
+            said: 'Off',
+            presses: [
+              pressOf('enable', 'Turn it on', '', {
+                to: { page: 'extensions', at: 'on/server/linear' },
               }),
             ],
           }),
@@ -181,6 +270,7 @@ export const PLAIN: Record<PlainName, (wanted: PlainWanted) => PlainPage> = {
       }),
       partOf('servers', 'Tool servers', { said: 'None.' }),
     ],
+    ...(at.startsWith('on/') ? turnOn(at.split('/').at(-1) ?? '') : {}),
   }),
   templates: ({ at }) => ({
     ...plainNone('templates', null),
@@ -190,8 +280,33 @@ export const PLAIN: Record<PlainName, (wanted: PlainWanted) => PlainPage> = {
         rows: [
           rowOf('fix', 'fix-a-bug', { said: 'Version 2', to: { page: 'templates', at: 'fix' } }),
         ],
+        presses: [
+          pressOf('publish', 'Publish', '', {
+            to: { page: 'templates', at: 'publish/fix-a-bug' },
+          }),
+        ],
       }),
     ],
+    ...(at !== 'publish/fix-a-bug'
+      ? {}
+      : {
+          parts: [
+            partOf('whole', 'fix-a-bug', {
+              blocks: [
+                { name: 'Template', words: 'fix-a-bug', code: false },
+                { name: 'Version', words: '3. A published version never changes.', code: false },
+                { name: 'All of it, as it will be kept', words: SNAPSHOT, code: true },
+              ],
+              presses: [
+                pressOf('publish', 'Publish it', 'w2', {
+                  typed: { name: 'fix-a-bug' },
+                  sure: 'Press again, then use your passkey',
+                  proof: 'always',
+                }),
+              ],
+            }),
+          ],
+        }),
   }),
   updates: () => ({
     ...plainNone('updates', null),

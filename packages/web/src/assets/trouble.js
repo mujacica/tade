@@ -101,6 +101,12 @@ export const TROUBLES = {
     fix: 'Allow it at the machine',
     steps: ['Allow it at the machine, where all of it is shown', 'Deny works from here'],
   },
+  at_machine: {
+    title: 'At the machine only',
+    why: 'Not all of it can be shown here, or no passkey works here.',
+    fix: 'Do it in Tade at the machine',
+    steps: ['Do it in Tade at the machine', 'Turning a tool off works from here'],
+  },
   reused: {
     title: 'Already used',
     why: 'That press was already used for something else.',

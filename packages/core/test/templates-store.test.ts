@@ -8,6 +8,7 @@ import {
   draftYaml,
   parseTemplate,
   personaDirs,
+  previewPublish,
   publishedVersions,
   publishTemplate,
   readDraft,
@@ -127,6 +128,21 @@ describe('the template store', () => {
     expect(again.kind).toBe('unchanged')
     if (again.kind !== 'unchanged') return
     expect(again.hash).toBe(first.hash)
+  })
+
+  it('says what it would publish, writes nothing, and publishes only what was expected', async () => {
+    await draft()
+    const now = await previewPublish({ home, name: 'mine', personas: await personas() })
+    if (now.kind !== 'ready') throw new Error(now.kind)
+    expect(await publishedVersions(home, 'mine')).toEqual([])
+    expect(contentHash(now.snapshot)).toBe(now.hash)
+    const ask = async (expected: string) =>
+      publishTemplate({ home, name: 'mine', personas: await personas(), expect: expected })
+    expect(await ask('sha256:000000000000')).toMatchObject({ kind: 'refused' })
+    expect(await publishedVersions(home, 'mine')).toEqual([])
+    const done = await ask(now.hash)
+    if (done.kind !== 'published') throw new Error(done.kind)
+    expect(await readFile(done.path, 'utf8')).toBe(now.snapshot)
   })
 
   it('refuses to change a version that is published, naming the one to bump to', async () => {

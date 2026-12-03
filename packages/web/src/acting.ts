@@ -454,6 +454,10 @@ export interface WebActing {
   chat(call: ChatCall, from: From): Promise<Outcome>
   open(call: OpenCall, from: From): Promise<Outcome>
   template(call: TemplateCall, from: From): Promise<Outcome>
+  /** Turn an extension or a tool server on, where all of it was shown. */
+  enable(call: ToolCall, from: From): Promise<Outcome>
+  /** Publish a draft template, where all of it was shown. */
+  publish(call: PublishCall, from: From): Promise<Outcome>
   agent(call: AgentCall, from: From): Promise<Outcome>
   timer(call: TimerCall, from: From): Promise<Outcome>
   retell(call: RetellCall, from: From): Promise<Outcome>
@@ -481,6 +485,12 @@ export interface NoteCall {
 export interface ToolCall {
   was: string
   kind: 'extension' | 'server'
+  name: string
+}
+
+/** A draft template. What was shown of it is `was`. */
+export interface PublishCall {
+  was: string
   name: string
 }
 
@@ -600,6 +610,14 @@ export class NotWhole extends Error {
   constructor(said: string) {
     super(said)
     this.name = 'NotWhole'
+  }
+}
+
+/** That this is done at the machine: not all of it can be shown on a device. Thrown by an act. */
+export class AtMachine extends Error {
+  constructor(said: string) {
+    super(said)
+    this.name = 'AtMachine'
   }
 }
 
