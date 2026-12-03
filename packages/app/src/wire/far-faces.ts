@@ -81,8 +81,8 @@ export interface FarFacesDeps {
   watch(device: string, task: string): void
   /** That agent's screen as last read for away, cleaned; null for nothing read yet. */
   screen(task: string): string | null
-  /** A screen's keys and credentials taken out, as the overview's are (`screen.ts`). */
-  scrub(text: string): string
+  /** Keys and credentials taken out, as the overview's are (`screen.ts`); `drawn` is a terminal's rows. */
+  scrub(text: string, drawn?: boolean): string
   /** The keys Tade knows of: once they change, what was cleaned before is cleaned again. */
   known(): readonly string[]
   /** The window's keys as the person set them, for a phone that answers its own. */
@@ -128,7 +128,7 @@ export class FarFaces {
   constructor(deps: FarFacesDeps) {
     this.deps = deps
     this.clean = new FarClean(
-      (text) => deps.scrub(text),
+      (text, drawn) => deps.scrub(text, drawn),
       () => deps.known(),
     )
   }

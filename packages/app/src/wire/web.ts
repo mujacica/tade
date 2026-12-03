@@ -37,6 +37,7 @@ import {
   type Snapshot,
   type SnapshotInput,
   Streams,
+  screenWithoutCredentials,
   surfaceOf,
   type TaskFacts,
   Tickets,
@@ -291,15 +292,17 @@ export class Away implements Subject {
     if (held?.kind !== 'read') return null
     // The rows below what the lane printed are the lane's height and nothing
     // else: a phone draws the foot of a screen in a shorter pane, so they go.
-    return this.scrub(held.text.replace(/(?:[ \t]*\r?\n)+[ \t]*$/, ''))
+    return this.scrub(held.text.replace(/(?:[ \t]*\r?\n)+[ \t]*$/, ''), true)
   }
 
   /**
-   * A screen's keys and credentials taken out, as the overview's text has them
-   * taken out (`screen.ts`, kept by §10 T1): what a full view is sent of a lane.
+   * Keys and credentials taken out, as the overview's text has them taken out
+   * (`screen.ts`, kept by §10 T1): what a full view is sent. `drawn` is what a
+   * lane's terminal drew, whose rows are read as the lines they were wrapped from.
    */
-  scrub(text: string): string {
-    return withoutCredentials(text, this.known())
+  scrub(text: string, drawn = false): string {
+    const known = this.known()
+    return drawn ? screenWithoutCredentials(text, known) : withoutCredentials(text, known)
   }
 
   /** The keys that rule knows of, worked out at most once a beat. */

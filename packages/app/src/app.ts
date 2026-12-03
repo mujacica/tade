@@ -621,7 +621,7 @@ export class App {
       front: () => paneLane(this.state),
       watch: (device, task) => this.away.watchLane(device, task),
       screen: (task) => this.away.laneScreen(task),
-      scrub: (text) => this.away.scrub(text),
+      scrub: (text, drawn) => this.away.scrub(text, drawn),
       known: () => this.away.known(),
       keys: () => ({
         bindings: this.wire.opts.config.surfaces.window.keys,

@@ -11,6 +11,7 @@ import type { Entry, Transcript } from './transcript.ts'
 // until somebody says which it is:
 // - `text`: what a lane printed, a terminal shows, or a conversation or a
 //   command holds. Cleaned.
+// - `drawn`: the rows of a terminal, which are cleaned as rows it wrapped.
 // - `kept`: crosses as it is. Ids and places a press is sent back with, what a
 //   person wrote or reads to edit — a file, a setting, a note, their own words
 //   — and what Tade or a service said about the work. A `…` in one of those
@@ -35,6 +36,7 @@ type At<T, K extends PropertyKey> = T extends { [P in K]?: infer V } ? V : never
  */
 type Rule<T> =
   | 'text'
+  | 'drawn'
   | 'kept'
   | 'gone'
   | 'empty'
@@ -53,12 +55,12 @@ interface Walked {
   by?: (one: unknown) => Ruled
   fields?: Readonly<Record<string, Ruled>>
 }
-type Ruled = 'text' | 'kept' | 'gone' | 'empty' | Walked
+type Ruled = 'text' | 'drawn' | 'kept' | 'gone' | 'empty' | Walked
 
 const TERMINAL: Rule<NonNullable<Frame['terminal']>> = {
   fields: {
-    screen: 'text',
-    find: { fields: { lines: 'text', line: 'kept', query: 'kept' } },
+    screen: 'drawn',
+    find: { fields: { lines: 'drawn', line: 'kept', query: 'kept' } },
     view: 'kept',
   },
 }
@@ -195,15 +197,15 @@ const FRAME: Rule<Frame & FarExtras> = {
     date: 'kept',
     now: 'kept',
     input: 'kept',
-    screen: 'text',
+    screen: 'drawn',
     paneScreen: 'kept',
-    orchestrator: 'text',
+    orchestrator: 'drawn',
     terminal: TERMINAL,
-    splitScreen: 'text',
+    splitScreen: 'drawn',
     splitTerminal: TERMINAL,
-    held: { each: { fields: { lane: 'kept', lines: 'text', at: 'kept', asked: 'kept' } } },
+    held: { each: { fields: { lane: 'kept', lines: 'drawn', at: 'kept', asked: 'kept' } } },
     remoteScreen: {
-      fields: { task: 'kept', lines: 'text', at: 'kept', above: 'kept', why: 'kept' },
+      fields: { task: 'kept', lines: 'drawn', at: 'kept', above: 'kept', why: 'kept' },
     },
     actions: ACTIONS,
     side: {
@@ -431,7 +433,7 @@ const EMPTY = {}
 
 /** The keys taken out of what one machine's phones are sent. */
 export class FarClean {
-  private readonly scrub: (text: string) => string
+  private readonly scrub: (text: string, drawn: boolean) => string
   private readonly known: () => readonly string[]
   private keys = ''
   /** Texts cleaned for this frame and the one before it: what left the screen goes. */
@@ -440,7 +442,7 @@ export class FarClean {
   /** Lists of lines, and pieces of the state: replaced when they move, never changed. */
   private kept = new WeakMap<object, { rule: Ruled; out: unknown }>()
 
-  constructor(scrub: (text: string) => string, known: () => readonly string[]) {
+  constructor(scrub: (text: string, drawn: boolean) => string, known: () => readonly string[]) {
     this.scrub = scrub
     this.known = known
   }
@@ -469,22 +471,23 @@ export class FarClean {
     if (rule === 'kept' || value === null || value === undefined) return value
     if (rule === 'gone') return undefined
     if (rule === 'empty') return EMPTY
-    if (rule === 'text' && !Array.isArray(value)) {
-      return typeof value === 'string' ? this.text(value) : value
+    const lines = rule === 'text' || rule === 'drawn'
+    if (lines && !Array.isArray(value)) {
+      return typeof value === 'string' ? this.text(value, rule === 'drawn') : value
     }
     if (typeof value !== 'object') return value
-    const lines = rule === 'text'
     if (!lines && !keeps) return this.made(value, rule, keeps)
     const was = this.kept.get(value)
     if (was?.rule === rule) return was.out
-    const out = lines ? this.lines(value as readonly string[]) : this.made(value, rule, keeps)
+    const out = lines
+      ? this.lines(value as readonly string[], rule === 'drawn')
+      : this.made(value, rule, keeps)
     this.kept.set(value, { rule, out })
     return out
   }
 
   /** Each part by its own rule: the same object where none of them moved. */
-  private made(value: object, rule: Walked | 'text', keeps: boolean): unknown {
-    if (rule === 'text') return value
+  private made(value: object, rule: Walked, keeps: boolean): unknown {
     let moved = false
     const part = (one: unknown, by: Ruled): unknown => {
       const out = this.walk(one, by, keeps)
@@ -508,15 +511,17 @@ export class FarClean {
   }
 
   /** Lines cleaned together, since a key's block is many of them; as many come back as went in. */
-  private lines(lines: readonly string[]): readonly string[] {
+  private lines(lines: readonly string[], drawn: boolean): readonly string[] {
     const text = lines.join('\n')
-    const out = this.scrub(text)
+    const out = this.scrub(text, drawn)
     return out === text ? lines : out.split('\n')
   }
 
-  private text(text: string): string {
-    const out = this.texts.get(text) ?? this.before.get(text) ?? this.scrub(text)
-    this.texts.set(text, out)
+  private text(text: string, drawn: boolean): string {
+    // The same words may be a terminal's on one part and somebody's on another.
+    const key = `${drawn ? 'drawn' : 'text'} ${text}`
+    const out = this.texts.get(key) ?? this.before.get(key) ?? this.scrub(text, drawn)
+    this.texts.set(key, out)
     return out
   }
 }
