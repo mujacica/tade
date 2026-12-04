@@ -55,8 +55,9 @@ const TRANSCRIPT_WINDOW_MS = 24 * 60 * 60_000
  * worse than serial, because a spawn on a machine that now has forty more
  * things to schedule is the slowest thing status does.
  *
- * Projects are still read one at a time, so this is the whole of what status
- * asks of the machine at once rather than four of them per project.
+ * Each project's worktree list and base are read through it first, then each
+ * project's worktrees in turn, so this is the whole of what status asks of
+ * the machine at once rather than four of them per project.
  */
 const GIT_POOL = 4
 
@@ -144,23 +145,39 @@ async function collect(opts: StatusOptions, warnings: string[]): Promise<Workspa
   // and looking is the only way to know one has gone. It is one spawn either
   // way, and it used to happen only where adoption was on — which left a window
   // with adoption off unable to say anything about either.
-  const procs = await (opts.processes ?? listAgentProcesses)()
-  warnings.push(...procs.warnings)
-  const sessions = opts.config.workspace.adopt
-    ? await adoptSessions(opts, procs.processes, warnings)
-    : []
+  //
+  // Beside it, every project's worktree list and base branch: three spawns a
+  // project that a warm beat asks even when the gate asks nothing else, and
+  // awaited one project at a time they were the whole of a beat — nine
+  // projects, twenty-seven spawns in a row, 650 ms at load 5 and seconds at
+  // load 20, which is how late a task's new state was drawn here and on every
+  // machine linked to this one. Through the pool, and all read before any
+  // project's worktrees are probed, so `GIT_POOL` is still the whole of it.
+  const [{ procs, sessions }, heads] = await Promise.all([
+    (async () => {
+      const procs = await (opts.processes ?? listAgentProcesses)()
+      warnings.push(...procs.warnings)
+      const sessions = opts.config.workspace.adopt
+        ? await adoptSessions(opts, procs.processes, warnings)
+        : []
+      return { procs, sessions }
+    })(),
+    pooled(projects, GIT_POOL, async (ref) => {
+      const list = await listWorktrees(ref.root)
+      return { list, base: 'error' in list ? null : await resolveBase(ref.root) }
+    }),
+  ])
   const claimed = new Set<Located>()
 
   const out: Project[] = []
-  for (const ref of projects) {
+  for (const [i, ref] of projects.entries()) {
     const tasks: Task[] = []
-    const list = await listWorktrees(ref.root)
+    const { list, base } = heads[i]!
     if ('error' in list) {
       warnings.push(`${ref.name}: ${ref.root}: ${list.error.split('\n')[0]}`)
       out.push({ ...ref, tasks, untracked: [] })
       continue
     }
-    const base = await resolveBase(ref.root)
     if (base === null) warnings.push(`${ref.name}: no base branch (main/master) found`)
 
     // Every task file this project has, read once: they are all in Tade's own

@@ -110,4 +110,40 @@ describe('what a status beat costs', () => {
     expect(peak).toBeLessThanOrEqual(AT_ONCE)
     expect(peak).toBeGreaterThan(1)
   })
+
+  it('reads every project’s worktree list and base through the pool, not one project after another', async () => {
+    // A warm beat asks each project three things even when the gate asks
+    // nothing else, and asked one project at a time that was the beat: nine
+    // projects were twenty-seven spawns in a row. One at a time is a peak of one.
+    const first = mkrepo()
+    const projects: Record<string, { root: string }> = { p0: { root: first.root } }
+    for (let i = 1; i < WORKTREES; i++)
+      projects[`p${i}`] = { root: mkrepo({ home: first.home }).root }
+    const config = ConfigSchema.parse({ workspace: { adopt: false }, projects })
+    const gate = newProbeGate()
+    const conflicts = newConflictsHeld()
+    const beat = () =>
+      collectStatus({
+        config,
+        now: NOW,
+        home: tmp('tade-home-'),
+        tadeHome: first.home,
+        pr: false,
+        gate,
+        conflicts,
+        processes: async () => ({
+          processes: [],
+          servers: { looked: true, alive: 0 },
+          warnings: [],
+        }),
+      })
+    await beat()
+    resetGitLoad()
+    const warm = await beat()
+    expect(warm.projects).toHaveLength(WORKTREES)
+    expect(warm.warnings).toEqual([])
+    expect(gitLoad().started).toBeLessThanOrEqual(WORKTREES * PER_PROJECT)
+    expect(gitLoad().peak).toBeGreaterThan(1)
+    expect(gitLoad().peak).toBeLessThanOrEqual(AT_ONCE)
+  })
 })
