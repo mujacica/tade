@@ -2,7 +2,7 @@ import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { mkrepo } from '../../../test/fixtures/mkrepo.ts'
-import { newProbeGate, type ProbeGate } from '../src/gate.ts'
+import { newProbeGate, type ProbeGate, REUSE_MS, touchedMark } from '../src/gate.ts'
 import { type GitProbeResult, gitLoad, probeGit, resolveBase } from '../src/git.ts'
 
 // What the gate is allowed to answer from memory, and what it must always go
@@ -13,7 +13,6 @@ import { type GitProbeResult, gitLoad, probeGit, resolveBase } from '../src/git.
 // loaded runner makes both halves slower and says nothing about the gate.
 
 const NOW = Date.parse('2026-10-11T12:00:00Z')
-const REUSE_MS = 6_000
 
 /** What a look cost, in git processes started. */
 async function cost(look: () => Promise<GitProbeResult>) {
@@ -30,7 +29,7 @@ async function baseOf(root: string) {
 
 /** Asking the same question about the same worktree, at a clock you choose. */
 function asking(worktree: string, base: { ref: string; oid: string }, gate: ProbeGate) {
-  return (now = NOW, over: { taskBase?: string } = {}) =>
+  return (now = NOW, over: { taskBase?: string; touched?: string } = {}) =>
     probeGit(worktree, {
       baseRef: base.ref,
       baseOid: base.oid,
@@ -115,6 +114,23 @@ describe('the probe gate', () => {
     const later = await cost(() => ask(NOW + REUSE_MS + 1))
     expect(later.spawns).toBeGreaterThanOrEqual(3)
     expect(later.answer.snapshot?.dirty).toEqual(['README.md'])
+  })
+
+  it('looks again the beat after an agent says it wrote, which no stat can see', async () => {
+    const r = mkrepo()
+    const wt = r.addTask('written', { project: 'p' })
+    const ask = asking(wt, await baseOf(r.root), newProbeGate())
+    const before = touchedMark([])
+    await ask(NOW, { touched: before })
+    // The agent's harness says it wrote README.md: an edit in place.
+    r.write({ 'README.md': '# written\n' }, wt)
+    const wrote = touchedMark([{ at: NOW + 500 }])
+    expect(wrote).not.toBe(before)
+    const after = await cost(() => ask(NOW + 2_000, { touched: wrote }))
+    expect(after.spawns).toBeGreaterThanOrEqual(3)
+    expect(after.answer.snapshot?.dirty).toEqual(['README.md'])
+    // And held again while it says nothing new.
+    expect((await cost(() => ask(NOW + 4_000, { touched: wrote }))).spawns).toBe(0)
   })
 
   it('reuses nothing for a clock that has gone backwards', async () => {

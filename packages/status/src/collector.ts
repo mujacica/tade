@@ -11,6 +11,8 @@ import { keepIndexesFresh } from './fresh-index.ts'
 import { newProbeGate, type ProbeGate } from './gate.ts'
 import { gitLoad } from './git.ts'
 import { newPortsHeld, type PortsHeld } from './ports.ts'
+import { newProcessSampler, type ProcessSampler, type ProcRow } from './proc-table.ts'
+import { newProjectGate, type ProjectGate } from './project-gate.ts'
 import { lookAtStatus, type StatusOptions } from './status.ts'
 
 // How a window looks at status: the port, and the look done in the window's
@@ -45,6 +47,22 @@ export interface StatusAsk {
   ports?: boolean
   /** Other machines' live branches in each project, by its name: what only the window's links know. */
   elsewhere?: Readonly<Record<string, Elsewhere>>
+  /**
+   * The window's own pid: its processes, and its lanes', are read fresh every
+   * look and handed back (`StatusAnswer.processes`), so what Tade is using is
+   * read off the same sample rather than a `ps` of its own.
+   */
+  window?: number
+}
+
+/**
+ * The processes a look read fresh — the window's, its lanes' and every agent's,
+ * with everything under them — so whoever asked can say what Tade is using
+ * without sampling the machine again.
+ */
+export interface Processes {
+  at: number
+  rows: ProcRow[]
 }
 
 /** What one look cost the process that made it. */
@@ -66,7 +84,7 @@ export interface Spent {
  * keeps the last look that could, which is the rule every probe already has.
  */
 export type StatusAnswer =
-  | { known: true; workspace: Workspace; spent: Spent }
+  | { known: true; workspace: Workspace; spent: Spent; processes?: Processes }
   | { known: false; why: string }
 
 export interface StatusCollector {
@@ -81,18 +99,43 @@ export interface StatusCollector {
 /** What a look after `close()` is answered with. */
 export const CLOSED = 'status is no longer being looked at: the window that asked has closed'
 
-/** What whoever polls holds between looks: the gate, what was read of each transcript, the ports, and the forecast's merges. */
+/**
+ * What whoever polls holds between looks: the gates, what was read of each
+ * transcript, the processes, the ports, and the forecast's merges.
+ */
 export interface Held {
   gate: ProbeGate
+  projectGate: ProjectGate
+  sampler: ProcessSampler
   transcripts: TranscriptReads
   portsHeld: PortsHeld
   conflicts: ConflictsHeld
 }
 
+/** Every live lane's pid in a table: whose processes a look follows. */
+function lanePids(lanes: LivenessTable): number[] {
+  return Object.values(lanes).flatMap((entry) =>
+    entry.records.flatMap((lane) => (lane.alive && lane.pid !== null ? [lane.pid] : [])),
+  )
+}
+
 /** The options a look is asked with here, out of an ask and what will answer it. */
 export function optionsOf(ask: StatusAsk, held: Held): StatusOptions {
-  const { lanes, cwd, ...rest } = ask
-  return { ...rest, ...(cwd ? { cwd } : {}), ...held, liveness: livenessOf(lanes) }
+  const { lanes, cwd, window, ...rest } = ask
+  return {
+    ...rest,
+    ...(cwd ? { cwd } : {}),
+    ...held,
+    follow: [...(window !== undefined ? [window] : []), ...lanePids(lanes)],
+    liveness: livenessOf(lanes),
+  }
+}
+
+/** What a look read fresh of the processes, to hand back: only the followed, never the machine. */
+export function followedRows(sampler: ProcessSampler): Processes | undefined {
+  const table = sampler.latest()
+  if (table === null) return undefined
+  return { at: table.at, rows: table.rows.filter((row) => table.followed.has(row.pid)) }
 }
 
 /**
@@ -108,6 +151,8 @@ export function lookHere(): StatusCollector {
   keepIndexesFresh()
   const held: Held = {
     gate: newProbeGate(),
+    projectGate: newProjectGate(),
+    sampler: newProcessSampler(),
     transcripts: newTranscriptReads(),
     portsHeld: newPortsHeld(),
     conflicts: newConflictsHeld(),
@@ -120,9 +165,11 @@ export function lookHere(): StatusCollector {
       const before = gitLoad().started
       try {
         const workspace = await lookAtStatus(optionsOf(ask, held))
+        const processes = followedRows(held.sampler)
         return {
           known: true,
           workspace,
+          ...(processes && processes.at === ask.now ? { processes } : {}),
           spent: {
             spawns: gitLoad().started - before,
             rss: process.memoryUsage.rss(),

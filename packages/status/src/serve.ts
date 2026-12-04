@@ -76,7 +76,24 @@ export function answeredOf(message: unknown): Answered | null {
   const spent = answer.spent
   if (typeof spent.spawns !== 'number' || typeof spent.rss !== 'number') return null
   if (typeof spent.pid !== 'number') return null
+  // What Tade is using is read off these, so a shape that is not rows is not an answer.
+  const processes = answer.processes
+  if (processes !== undefined) {
+    if (!object(processes) || typeof processes.at !== 'number') return null
+    if (!Array.isArray(processes.rows) || !processes.rows.every(isRow)) return null
+  }
   return message as unknown as Answered
+}
+
+function isRow(value: unknown): boolean {
+  return (
+    object(value) &&
+    typeof value.pid === 'number' &&
+    typeof value.ppid === 'number' &&
+    typeof value.rss === 'number' &&
+    typeof value.cpu === 'number' &&
+    typeof value.command === 'string'
+  )
 }
 
 function isWorkspace(value: unknown): boolean {

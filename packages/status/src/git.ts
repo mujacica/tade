@@ -290,6 +290,12 @@ export interface GitProbeOptions {
   gate?: ProbeGate | undefined
   /** The clock the caller keeps, which bounds how long a reuse may stand. */
   now?: number | undefined
+  /**
+   * What the agents working here said they wrote, as a mark (`touchedMark`):
+   * part of the question, so a kept snapshot never stands past an agent's
+   * edit in place, which no stat the gate takes can see.
+   */
+  touched?: string | undefined
   /** How long `git status` may take; `GIT_MS` unless said. */
   statusMs?: number | undefined
 }
@@ -356,7 +362,7 @@ async function gateKey(worktree: string, opts: GitProbeOptions): Promise<GateKey
   if (seen === null) return null
   return {
     worktree,
-    asked: `${opts.baseRef ?? ''}\u0000${opts.baseOid ?? ''}\u0000${opts.taskBase ?? ''}`,
+    asked: `${opts.baseRef ?? ''}\u0000${opts.baseOid ?? ''}\u0000${opts.taskBase ?? ''}\u0000${opts.touched ?? ''}`,
     seen,
     now: opts.now ?? Date.now(),
   }

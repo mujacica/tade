@@ -43,7 +43,7 @@ import {
   workspaceFor,
 } from '@tade/core'
 import type { LaneScreen } from '@tade/drivers-core'
-import { makeCollector, type StatusAsk, type StatusCollector } from '@tade/status'
+import { makeCollector, type Processes, type StatusAsk, type StatusCollector } from '@tade/status'
 import type { Workbench } from '@tade/workbench'
 import { FleetWaits } from '@tade/workbench/fleet-waits'
 import { livenessTableFrom } from '@tade/workbench/lane-liveness'
@@ -160,6 +160,11 @@ export interface LiveOptions {
    * one: the terminals, and the chats, which carry no project.
    */
   onTerminals?: (terminals: { id: string; project: string; name: string }[]) => void
+  /**
+   * The processes a look read fresh — the window's and its lanes' — for what
+   * Tade is using to be read off the same sample (`Watch.offer`).
+   */
+  onProcesses?: (processes: Processes) => void
   /** What only the window's links know, handed to every look: other machines' branches here. */
   asked?: () => Pick<StatusAsk, 'elsewhere'>
   /** What this machine calls itself in the others' journals (`machineLabel`): what a wait on it reads as here. */
@@ -1128,6 +1133,8 @@ export class Live {
             ports: true,
             cwd: this.opts.cwd,
             lanes: table,
+            // Whose processes the look reads fresh and hands back.
+            window: process.pid,
             ...this.opts.asked?.(),
           }),
         ),
@@ -1140,6 +1147,7 @@ export class Live {
       // Unknown is said, and the last look that could stands in, with this window's own
       // approvals and lanes: never an empty world. Before any look, `unknown` stays.
       if (!answer.known) this.opts.onWarning?.(answer.why)
+      else if (answer.processes) this.opts.onProcesses?.(answer.processes)
       const workspace = answer.known ? answer.workspace : this.seen
       if (!workspace) return
       this.servers = workspace.toolServers

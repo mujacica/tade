@@ -41,11 +41,17 @@ describe('looking in a child', () => {
       tadeHome: r.home,
       pr: false,
       lanes: {},
+      window: process.pid,
     })
     if (!answer.known) throw new Error(answer.why)
     // The fork storm is the child's: every git process of the look was
     // started over there, and none of them here.
     expect(answer.spent.pid).not.toBe(process.pid)
+    // And it hands back what it read of the window's processes — itself among
+    // them, as the window's child — so what Tade is using needs no ps here.
+    expect(answer.processes?.rows.map((row) => row.pid)).toEqual(
+      expect.arrayContaining([process.pid, answer.spent.pid]),
+    )
     expect(answer.spent.spawns).toBeGreaterThanOrEqual(3 * 3)
     expect(gitLoad().started - before).toBe(0)
   })
