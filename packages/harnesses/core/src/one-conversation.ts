@@ -182,6 +182,12 @@ export class OneConversation {
   private unmet = false
   /** The end of this machine's last turn, while it is being given. */
   private closing: Promise<void> | null = null
+  /**
+   * A turn of this machine's being readied (`before`), so the beat never
+   * exchanges beside it: two exchanges at once each take the other's piece of
+   * a long line and neither ends whole.
+   */
+  private opening = false
   /** An exchange or a settle in flight, so the beat never runs two. */
   private busy: Promise<unknown> | null = null
   /** Another machine's turn held the lease when the hub was last asked. */
@@ -245,6 +251,15 @@ export class OneConversation {
    * where another machine's turn holds the lease, rather than waiting.
    */
   async before(wait: boolean): Promise<void> {
+    this.opening = true
+    try {
+      await this.ready(wait)
+    } finally {
+      this.opening = false
+    }
+  }
+
+  private async ready(wait: boolean): Promise<void> {
     // This machine's last turn is given first: its lease is let go under the same key.
     while (this.closing) await this.closing
     // What the beat was doing finishes first; how it went is its own to say (`idle`).
@@ -517,7 +532,7 @@ export class OneConversation {
    * the lease to be free here. The harness reads it all before the next turn.
    */
   async idle(working: boolean): Promise<void> {
-    if (this.busy || this.closing || this.holding !== null || working) return
+    if (this.busy || this.closing || this.opening || this.holding !== null || working) return
     const run = (async () => {
       const hub = this.opts.hub()
       if (hub?.up) {

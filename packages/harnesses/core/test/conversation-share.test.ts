@@ -686,6 +686,46 @@ describe('the gate around a turn', () => {
     await hubSide.one.after()
   })
 
+  it('never exchanges on the beat while a turn here is being readied, so a long line comes in whole', async () => {
+    const mac = machine('mac')
+    const vps = machine('vps')
+    const hubSide = gate(vps, () => null)
+    turn(vps, 'long', '2026-11-23T12:00:00.000Z', 300 * 1024)
+    const ops: string[] = []
+    let asked = () => {}
+    const first = new Promise<void>((resolve) => {
+      asked = resolve
+    })
+    let go = () => {}
+    const held = new Promise<void>((resolve) => {
+      go = resolve
+    })
+    const link: HubLink = {
+      name: 'vps',
+      up: true,
+      downSince: null,
+      send: async (ask) => {
+        if (ask.lease) ops.push(ask.lease.op)
+        if (ask.lease?.op === 'take' && ops.length === 1) {
+          asked()
+          await held
+        }
+        return hubSide.one.answer(ask)
+      },
+    }
+    const macSide = gate(mac, () => link)
+    const readying = macSide.one.before(true)
+    await first
+    // The beat comes round while the turn's exchange is under way.
+    await macSide.one.idle(false)
+    go()
+    await readying
+    expect(ops).toEqual(['take'])
+    expect(macSide.said).toEqual([])
+    expect(idsOf(mac.record)).toEqual(idsOf(vps.record))
+    await macSide.one.after()
+  })
+
   it('stops waiting for a lease another machine never lets go, runs the turn apart, and does not wait for that holder again', async () => {
     const mac = machine('mac')
     const vps = machine('vps')
