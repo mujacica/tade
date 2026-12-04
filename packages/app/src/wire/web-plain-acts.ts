@@ -2,6 +2,7 @@ import {
   addWorkflowStep,
   editWorkflow,
   type Note,
+  noteKey,
   type Race,
   readDraft,
   removeWorkflowStep,
@@ -40,7 +41,6 @@ import { why } from './context.ts'
 import type { Settings } from './settings.ts'
 import type { PlainFace } from './web-plain.ts'
 import { type MoveDoors, move } from './web-plain-move.ts'
-import { noteKey } from './web-plain-notes.ts'
 import {
   chatsRev,
   closedChatKey,

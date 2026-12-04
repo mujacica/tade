@@ -1,5 +1,4 @@
-import { createHash } from 'node:crypto'
-import { type Note, scopesOf } from '@tade/core'
+import { type Note, noteKey, scopesOf } from '@tade/core'
 import {
   askOf,
   type PlainPage,
@@ -16,10 +15,6 @@ import {
 // The notes, for a page: what the person told Tade to remember, in their own
 // words, newest first, and the retired ones beside them. Changing one says it
 // again in its new words and takes the old line back, as the window does.
-
-/** Which note a press is about, in a word that names exactly one. */
-export const noteKey = (one: Pick<Note, 'at' | 'text'>): string =>
-  `n${createHash('sha256').update(`${one.at}\n${one.text}`).digest('hex').slice(0, 16)}`
 
 export function notesPage(
   notes: readonly Note[],
