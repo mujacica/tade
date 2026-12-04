@@ -327,6 +327,12 @@ export function conversationCopyPath(
   machine: string,
   session: string = FIRST_CONVERSATION,
 ): string {
+  // Only ever one of the orchestrator's conversations: a name is part of the path.
+  if (!CONVERSATION_NAME.test(session)) {
+    throw new Error(
+      `a copy is kept only for one of the orchestrator's conversations, not ${session}`,
+    )
+  }
   // The first keeps the name it always had, so a copy kept before fresh
   // conversations is still the first's; each later one has its own.
   const later = session === FIRST_CONVERSATION ? '' : `-${session.split('/').at(-1)}`

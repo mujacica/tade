@@ -269,6 +269,9 @@ describe('each machine’s half of one conversation', () => {
     for (const id of ['../../etc', 'vps', '', '00000000-0000-4000-8000-00000000000/']) {
       expect(() => conversationCopyPath(home, id)).toThrow('kept only by a machine id')
     }
+    expect(() =>
+      conversationCopyPath(home, '00000000-0000-4000-8000-000000000001', 'tade/orchestrator/../x'),
+    ).toThrow("one of the orchestrator's conversations")
   })
 
   it('refuses a machine whose orchestrator runs on another harness, in words', async () => {
