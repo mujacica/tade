@@ -11,11 +11,12 @@ import {
   projectDir,
   type Setup,
   type StartCondition,
-  TaskFile,
+  type TaskFile,
   TaskId,
   taskDir,
   taskDocumentsDir,
 } from '@tade/core'
+import { readTaskFileAt } from '@tade/core/task-file-read'
 import { git, parseStatusV2, resolveBase } from '@tade/status'
 import { parse as parseYaml, stringify } from 'yaml'
 import type { EventLog } from './events.ts'
@@ -543,12 +544,9 @@ async function lookAt(
 
 /** A task's file, read and checked; null when there is none or it will not read. */
 export async function readTaskFile(home: string, id: string): Promise<TaskFile | null> {
-  try {
-    const parsed = TaskFile.safeParse(parseYaml(await readFile(taskFilePath(home, id), 'utf8')))
-    return parsed.success ? parsed.data : null
-  } catch {
-    return null
-  }
+  // Kept against the file and parsed again only when it changed (`readTaskFileAt`).
+  const read = await readTaskFileAt(taskFilePath(home, id))
+  return read.kind === 'ok' ? read.value : null
 }
 
 export interface WorktreeAgainOptions {

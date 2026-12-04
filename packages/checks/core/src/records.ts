@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { mkdir, open, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { KeptLines } from '@tade/core/kept-read'
 import { scrub } from '@tade/telemetry'
 import { waitForRunLock } from './lock.ts'
 import { isLogName } from './logs.ts'
@@ -82,22 +83,33 @@ const SAVE_LOOK_MS = 10
  * every run before it; a file that holds something and not one run is unread.
  */
 async function lookAt(path: string): Promise<{ runs: CheckLog[]; unread: string | null }> {
-  let text: string
+  let read: Awaited<ReturnType<typeof kept.read>>
   try {
-    text = await readFile(path, 'utf8')
+    read = await kept.read(path)
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { runs: [], unread: null }
     return { runs: [], unread: err instanceof Error ? err.message : String(err) }
   }
-  const runs = text.split('\n').flatMap((line) => asRun(safeParse(line)) ?? [])
+  if (read === null) return { runs: [], unread: null }
+  const runs = read.items.filter((run): run is CheckLog => run !== null)
   return {
     runs,
-    unread: runs.length === 0 && text.trim() !== '' ? 'no line of it is a run' : null,
+    unread: runs.length === 0 && read.items.length > 0 ? 'no line of it is a run' : null,
   }
 }
 
+/**
+ * What each file of runs said, kept against the file (`KeptLines`): the batch
+ * look every 30 s and `lookAtChecks` every 60 s read a 2 MB record that had not
+ * changed since the night before whole, about 4,200 times and 8.7 GB a day.
+ * A save renames a new record over the old, so the next look reads it whole
+ * once — as it does one somebody trimmed or replaced, and says so in `whole`.
+ */
+const kept = new KeptLines<CheckLog>((line) => asRun(safeParse(line)))
+
 /** Both files' runs, oldest first. One in both, left by a stop between two writes, is one run. */
 function together(record: readonly CheckLog[], beside: readonly CheckLog[]): CheckLog[] {
+  // Nothing beside, which is nearly always: no need to write every run out to compare.
+  if (beside.length === 0) return [...record]
   const had = new Set(record.map((run) => JSON.stringify(run)))
   return [...record, ...beside.filter((run) => !had.has(JSON.stringify(run)))]
 }

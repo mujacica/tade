@@ -1,7 +1,8 @@
-import { mkdtemp, readFile, stat, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, stat, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { countReads } from '../../../test/fixtures/reads.ts'
 import {
   appendDevice,
   DEVICES_FILE,
@@ -466,5 +467,30 @@ describe('the sentence nothing in the file can answer', () => {
   it('never says the file is one only you can read', () => {
     for (const word of ['only you', 'nobody else', 'cannot be read', 'private to you'])
       expect(DEVICES_AND_AGENTS.toLowerCase()).not.toContain(word)
+  })
+})
+
+describe('reading it again', () => {
+  it('reads an unchanged list not at all, and a revoke as the one line it added', async () => {
+    const at = await home()
+    const phone = pairedLine()
+    await appendDevice(at, phone as never)
+    await appendDevice(at, pairedLine({ label: 'iPad' }) as never)
+    // Dated back, so the list read is past the racy rule however fast this runs.
+    const then = new Date(Date.now() - 60_000)
+    await utimes(devicesPath(at), then, then)
+    expect((await readDevices(at)).devices).toHaveLength(2)
+    const reads = await countReads()
+    try {
+      expect((await readDevices(at)).devices).toHaveLength(2)
+      expect(reads.bytes).toBe(0)
+      const revoke = { kind: 'revoked', device: phone.device, at: then.toISOString(), why: 'lost' }
+      await appendDevice(at, revoke as never)
+      const after = await readDevices(at)
+      expect(after.devices.find((one) => one.id === phone.device)?.revoked).toBe('lost')
+      expect(reads.bytes).toBeLessThanOrEqual(JSON.stringify(revoke).length + 1 + 2 * 256)
+    } finally {
+      reads.stop()
+    }
   })
 })

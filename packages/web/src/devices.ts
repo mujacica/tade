@@ -1,5 +1,6 @@
-import { appendFile, chmod, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { appendFile, chmod, mkdir, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { KeptLines } from '@tade/core/kept-read'
 import { z } from 'zod'
 import { hostOf } from './guard.ts'
 import type { Keeping } from './installable.ts'
@@ -397,15 +398,25 @@ export function devicesIn(text: string): {
   /** The codes the terminal wrote that nobody has claimed or revoked, expired ones too. */
   pending: PendingCode[]
 } {
+  return folded(text.split('\n').flatMap((line) => (line.trim() === '' ? [] : [lineOf(line)])))
+}
+
+/** One line of the file, or null where it does not parse. */
+function lineOf(line: string): ReadLine | null {
+  try {
+    return Line.parse(JSON.parse(line))
+  } catch {
+    return null
+  }
+}
+
+/** `devicesIn`'s fold, over lines already parsed: null is a line skipped. */
+function folded(lines: readonly (ReadLine | null)[]): ReturnType<typeof devicesIn> {
   const devices = new Map<string, Device>()
   const pending = new Map<string, PendingCode>()
   let skipped = 0
-  for (const line of text.split('\n')) {
-    if (line.trim() === '') continue
-    let parsed: ReadLine
-    try {
-      parsed = Line.parse(JSON.parse(line))
-    } catch {
+  for (const parsed of lines) {
+    if (parsed === null) {
       skipped++
       continue
     }
@@ -519,15 +530,22 @@ export class DevicesUnread extends Error {
 export async function readDevices(
   home: string,
 ): Promise<{ devices: Device[]; skipped: number; pending: PendingCode[] }> {
-  let text: string
+  let read: Awaited<ReturnType<typeof keptLines.read>>
   try {
-    text = await readFile(devicesPath(home), 'utf8')
+    read = await keptLines.read(devicesPath(home))
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw new DevicesUnread(err)
-    return { devices: [], skipped: 0, pending: [] }
+    throw new DevicesUnread(err)
   }
-  return devicesIn(text)
+  return read === null ? { devices: [], skipped: 0, pending: [] } : folded(read.items)
 }
+
+/**
+ * The lines already parsed, kept against the file (`KeptLines`): it was read
+ * whole on every Desk request and every beat a stream was open. It only grows,
+ * so a pairing or a revoke is read as the one line it added — and the next
+ * request after one sees it, since the file's size is looked at every time.
+ */
+const keptLines = new KeptLines<ReadLine>(lineOf)
 
 /**
  * Append one line, with the mode narrowed on every write.

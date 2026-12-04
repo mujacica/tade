@@ -9,6 +9,7 @@
     "./conformance": "./src/conformance.ts"
   },
   "dependencies": {
+    "@tade/core": "workspace:*",
     "@tade/telemetry": "workspace:*",
     "vitest": "^5.1.2",
     "yaml": "^2.9.1"

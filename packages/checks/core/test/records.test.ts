@@ -8,11 +8,13 @@ import {
   readFileSync,
   rmdirSync,
   statSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
+import { countReads } from '../../../../test/fixtures/reads.ts'
 import { takeRunLock } from '../src/lock.ts'
 import type { Check, CheckLog } from '../src/port.ts'
 import {
@@ -469,5 +471,25 @@ describe('the related tests beside the rollup', () => {
     expect(relatedAt(checks, [run({ check: 'related' })], 'ffffff')).toBeNull()
     // A project with no related check has nothing to say beside its rollup.
     expect(relatedAt([check('tests')], [run({ check: 'related' })], 'a1b2c3d')).toBeNull()
+  })
+})
+
+describe('reading the record again', () => {
+  it('reads an unchanged record not at all, and one a save replaced whole', async () => {
+    const records = tmp('tade-runs-')
+    for (let n = 0; n < 50; n++) await writeRun(records, run({ id: `a1b2c3d:tests:here:${n}` }))
+    // Dated back, so what was read is past the racy rule however fast this runs.
+    const then = new Date(Date.now() - 60_000)
+    utimesSync(recordsPath(records), then, then)
+    expect(await readRuns(records)).toHaveLength(50)
+    const reads = await countReads()
+    try {
+      expect(await readRuns(records)).toHaveLength(50)
+      expect(reads.bytes).toBe(0)
+      await writeRun(records, run({ id: 'a1b2c3d:tests:here:new' }))
+      expect((await readRuns(records)).at(-1)?.id).toBe('a1b2c3d:tests:here:new')
+    } finally {
+      reads.stop()
+    }
   })
 })

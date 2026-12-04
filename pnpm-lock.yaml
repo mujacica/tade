@@ -266,6 +266,9 @@ importers:
 
   packages/checks/core:
     dependencies:
+      '@tade/core':
+        specifier: workspace:*
+        version: link:../../core
       '@tade/telemetry':
         specifier: workspace:*
         version: link:../../telemetry

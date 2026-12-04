@@ -10,16 +10,21 @@ import { until } from './harness.ts'
 const slow = vi.hoisted(() => ({ held: null as null | Promise<void>, reading: false }))
 vi.mock('node:fs/promises', async (original) => {
   const fs = await original<typeof import('node:fs/promises')>()
-  const readFile = async (...asked: Parameters<typeof fs.readFile>) => {
+  // Held as it lets go of the file, once what it read is in hand (`KeptLines`).
+  const open = async (...asked: Parameters<typeof fs.open>) => {
+    const handle = await fs.open(...asked)
     const held = String(asked[0]).endsWith('web-devices.jsonl') ? slow.held : null
-    if (held === null) return fs.readFile(...asked)
+    if (held === null) return handle
     slow.held = null
-    const text = await fs.readFile(...asked)
-    slow.reading = true
-    await held
-    return text
+    const close = handle.close.bind(handle)
+    handle.close = async () => {
+      slow.reading = true
+      await held
+      return close()
+    }
+    return handle
   }
-  return { ...fs, readFile, default: { ...fs, readFile } }
+  return { ...fs, open, default: { ...fs, open } }
 })
 
 afterEach(closeAll)

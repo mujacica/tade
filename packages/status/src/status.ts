@@ -1,4 +1,4 @@
-import { readdir, readFile } from 'node:fs/promises'
+import { readdir } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import {
   type AgentSignal,
@@ -13,13 +13,13 @@ import {
   projectDir,
   recordsDir,
   type Task,
-  TaskFile,
+  type TaskFile,
   TaskId,
   type ToolServers,
   taskFolder,
   type Workspace,
 } from '@tade/core'
-import { parse as parseYaml } from 'yaml'
+import { readTaskFileAt } from '@tade/core/task-file-read'
 import { type AdoptedSession, scanTranscripts, type TranscriptReads } from './adoption.ts'
 import { type ConflictsHeld, forecastConflicts } from './conflicts.ts'
 import type { ProbeGate } from './gate.ts'
@@ -527,7 +527,7 @@ async function taskFilesOf(
   }
   const out = new Map<string, TaskFile | null>()
   for (const folder of folders.sort()) {
-    const read = await readTaskFile(join(root, folder))
+    const read = await readTaskFileAt(join(root, folder, 'task.yaml'))
     if (read.kind === 'absent') continue
     // A folder that will not read is kept as a folder with nothing in it: the
     // task is still there, and saying nothing would lose it.
@@ -537,28 +537,6 @@ async function taskFilesOf(
     out.set(folder, read.kind === 'ok' ? read.value : null)
   }
   return out
-}
-
-type TaskFileRead =
-  | { kind: 'ok'; value: TaskFile }
-  | { kind: 'absent' }
-  | { kind: 'invalid'; error: string }
-
-async function readTaskFile(dir: string): Promise<TaskFileRead> {
-  let text: string
-  try {
-    text = await readFile(join(dir, 'task.yaml'), 'utf8')
-  } catch {
-    return { kind: 'absent' }
-  }
-  try {
-    const parsed = TaskFile.safeParse(parseYaml(text))
-    if (parsed.success) return { kind: 'ok', value: parsed.data }
-    const i = parsed.error.issues[0]
-    return { kind: 'invalid', error: `${i?.path.join('.') || '(root)'}: ${i?.message}` }
-  } catch (err) {
-    return { kind: 'invalid', error: `invalid YAML: ${(err as Error).message.split('\n')[0]}` }
-  }
 }
 
 async function resolveProjects(opts: StatusOptions, warnings: string[]): Promise<ProjectRef[]> {
