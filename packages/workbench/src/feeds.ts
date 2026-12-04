@@ -17,6 +17,7 @@ import {
   chainNext,
   type Epoch,
   type EventFilter,
+  FEED_TYPES,
   type FeedSummary,
   type FleetEvent,
   feedDir,
@@ -30,6 +31,7 @@ import {
   type SyncSummary,
   type TadeEvent,
   travels,
+  typeNames,
   typeNow,
 } from '@tade/core'
 import { linesFrom } from '@tade/core/file-lines'
@@ -164,7 +166,7 @@ export class FeedFile {
   /** The stretch last read again, for the next ask: an exchange asks about lines one after another. */
   private stretch: { from: number; to: number; lines: Held[] } | null = null
   private reading: Promise<void> | null = null
-  /** What was read of it, kept past a restart (`copy-read.ts`), for a copy: null for none. */
+  /** What was read of it, kept past a restart (`copy-read.ts`): null for none. */
   private readonly kept: KeptRecords | null
   private takenUp = false
   /** The file's device and inode as it was last looked at, which what is kept is of. */
@@ -314,7 +316,7 @@ export class FeedFile {
     if (this.at.off > 0) return
     const records = await kept.load(found)
     if ('why' in records) {
-      if (records.doubted) kept.doubt(`the copy at ${this.path} is read whole: ${records.why}`)
+      if (records.doubted) kept.doubt(`${this.path} is read whole: ${records.why}`)
       return
     }
     const count = records.length / MARK_RECORD
@@ -331,21 +333,21 @@ export class FeedFile {
       // In order, each past the one before: anything else was not kept by reading it.
       const whole = [mark.off, mark.seq, mark.n].every(Number.isSafeInteger)
       if (!whole || mark.off <= was.off || mark.seq < was.seq || mark.n < was.n) {
-        kept.doubt(`the copy at ${this.path} is read whole: what was kept of it is out of order`)
+        kept.doubt(`${this.path} is read whole: what was kept of it is out of order`)
         return
       }
       marks[i] = mark
       was = mark
     }
     if (was.off > found.size) {
-      kept.doubt(`the copy at ${this.path} is read whole: it is shorter than when it was last read`)
+      kept.doubt(`${this.path} is read whole: it is shorter than when it was last read`)
       return
     }
     const why = await this.holds(marks).catch(
       (err: unknown) => `it could not be read again where it was kept: ${String(err)}`,
     )
     if (why !== null) {
-      kept.doubt(`the copy at ${this.path} is read whole: ${why}`)
+      kept.doubt(`${this.path} is read whole: ${why}`)
       return
     }
     this.marks = marks
@@ -590,15 +592,23 @@ export class Feeds {
   ) {
     this.home = home
     this.me = me
-    this.own = new FeedFile(join(home, 'events.jsonl'), false)
+    // Its chain is over the lines that travel, so what is kept of it is for those names.
+    const kept = new KeptRecords(
+      join(copiesReadDir(home), 'own.chain'),
+      MARK_RECORD,
+      `own chain\n${typeNames(FEED_TYPES).sort().join('\n')}`,
+      warn,
+      { renewed: true },
+    )
+    this.own = new FeedFile(join(home, 'events.jsonl'), false, kept)
     this.room = room
     this.warn = warn
   }
 
   /**
-   * Every feed under a home, read; this machine's own journal too, which may
-   * take a moment where it is big. A copy is read from where the last start
-   * left it, where what was kept of that holds (`copy-read.ts`).
+   * Every feed under a home, read; this machine's own journal too. Each is
+   * read from where the last start left it, where what was kept of that
+   * holds (`copy-read.ts`).
    */
   static async open(
     home: string,

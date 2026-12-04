@@ -27,6 +27,12 @@ import { join } from 'node:path'
 // further back is found only where it is in one of those picked; Tade only
 // ever appends to a copy. Backups
 // leave the folder out (`LEFT_OUT`).
+//
+// A machine's own journal is read the same way for its chain (`Feeds.own`),
+// since the laptop's own was that same 361 MB. Its chain covers only the lines
+// that travel, so what is kept is for the names that travel now: a Tade that
+// sends other kinds reads it whole once. Compaction puts the journal in place
+// anew, which is read whole without a word — it is not a doubt about anything.
 
 /** What a kept read starts with: another start is read whole. */
 const MAGIC = 'TADECOPY'
@@ -35,7 +41,10 @@ const VERSION = 1
 /** The header: magic, version, record size, the copy's device and inode, and what is kept of it. */
 const HEAD = 8 + 4 + 4 + 8 + 8 + 32
 
-/** Where a home keeps what was read of the copies of other machines' journals. */
+/** Why what was kept is not of the file there now. */
+const ANEW = 'it is not the file that was read before: it was put in place anew'
+
+/** Where a home keeps what was read of the copies of other machines' journals, and of its own (`own.chain`). */
 export function copiesReadDir(home: string): string {
   return join(home, 'copies-read')
 }
@@ -62,12 +71,21 @@ export class KeptRecords {
   private queue: Promise<void> = Promise.resolve()
   /** How many times the reader began again: a write begun before that does not count. */
   private life = 0
+  /** Whether the file is put in place anew in the ordinary course, as compaction does to the journal: then that is not said. */
+  private readonly renewed: boolean
 
-  constructor(path: string, size: number, what: string, warn?: (text: string) => void) {
+  constructor(
+    path: string,
+    size: number,
+    what: string,
+    warn?: (text: string) => void,
+    opts: { renewed?: boolean } = {},
+  ) {
     this.path = path
     this.size = size
     this.what = createHash('sha256').update(what).digest()
     this.warn = warn
+    this.renewed = opts.renewed ?? false
   }
 
   /** The records kept of this file, whole ones only, or why there are none to take up. */
@@ -85,7 +103,7 @@ export class KeptRecords {
       }
     }
     const why = this.headWrong(bytes, file)
-    if (why !== null) return { why, doubted: true }
+    if (why !== null) return { why, doubted: !(this.renewed && why === ANEW) }
     // A record cut short is a write that did not finish: what follows it would not line up.
     if ((bytes.length - HEAD) % this.size !== 0) {
       return { why: 'what was kept of reading it was not written whole', doubted: true }
@@ -103,7 +121,7 @@ export class KeptRecords {
       return 'what was kept of reading it was kept by another version of Tade'
     }
     if (bytes.readDoubleLE(16) !== file.dev || bytes.readDoubleLE(24) !== file.ino) {
-      return 'it is not the file that was read before: it was put in place anew'
+      return ANEW
     }
     if (!bytes.subarray(32, HEAD).equals(this.what)) {
       return 'what was kept of reading it was kept for other lines'
@@ -185,7 +203,7 @@ export class KeptRecords {
       if (this.troubled) return
       this.troubled = true
       this.warn?.(
-        `what was read of ${this.path} could not be kept, so the next start reads the copy whole: ${err instanceof Error ? err.message : String(err)}${left}`,
+        `what was read of ${this.path} could not be kept, so the next start reads it whole: ${err instanceof Error ? err.message : String(err)}${left}`,
       )
     }
   }

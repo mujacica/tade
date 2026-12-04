@@ -15,7 +15,7 @@ import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { countReads, type Reads } from '../../../test/fixtures/reads.ts'
 import { CopyLines } from '../src/copy-lines.ts'
 import { copiesReadDir, KeptRecords } from '../src/copy-read.ts'
-import { FeedFile } from '../src/feeds.ts'
+import { FeedFile, Feeds } from '../src/feeds.ts'
 
 // What was read of a copy of another machine's journal, kept past a restart. A
 // hub's copy of a busy laptop's was 361 MB on 4 December, and every start of
@@ -172,6 +172,67 @@ describe('the chain over a copy, past a restart', () => {
     await again.catchUp()
     expect(again.n).toBe(6_000)
     expect(said.join('\n')).toMatch(/not written whole/)
+  })
+})
+
+describe('the chain over this machine’s own journal, past a restart', () => {
+  // The laptop's own `events.jsonl` was the same 361 MB, read whole and a
+  // sha256 a travelling line at every start, there being nothing kept of it.
+  const me = {
+    id: '99999999-2222-4333-8444-555555555555',
+    name: 'here',
+    epoch: { id: 'fedcba9876543210', at: '2026-11-01T00:00:00.000Z' },
+  }
+
+  function journal(home: string): string {
+    const out: string[] = []
+    // Mostly what turns cost, which stays here; one in twenty travels.
+    for (let n = 0; n < 6_000; n++)
+      out.push(line(n % 20 === 0 ? 'task_created' : 'usage', `t-${n}`))
+    const path = join(home, 'events.jsonl')
+    writeFileSync(path, out.join(''))
+    return path
+  }
+
+  it('is read on from where the last start left it, and is the chain a whole read makes', async () => {
+    const home = tmp('tade-own-read-')
+    const path = journal(home)
+    await Feeds.open(home, me)
+    appendFileSync(path, line('task_created', 't-new'))
+    reads = await countReads()
+    const said: string[] = []
+    const next = await Feeds.open(home, me, { warn: (text) => said.push(text) })
+    expect(reads.bytes).toBeLessThan(96 * 1024)
+    reads.stop()
+    const whole = new FeedFile(path, false)
+    await whole.catchUp()
+    expect([next.own.n, next.own.seq, next.own.chain]).toEqual([whole.n, whole.seq, whole.chain])
+    for (let at = 1; at <= whole.seq; at += 97)
+      expect(await next.own.hAt(at)).toBe(await whole.hAt(at))
+    expect(said).toEqual([])
+  })
+
+  it('put in place anew, as compaction does, is read whole without a word', async () => {
+    const home = tmp('tade-own-read-')
+    const path = journal(home)
+    await Feeds.open(home, me)
+    // Compaction writes the lines it keeps beside the journal and renames them over it.
+    const kept = readFileSync(path, 'utf8')
+      .split('\n')
+      .filter((one, n) => n % 7 !== 3 || !one.includes('"usage"'))
+      .join('\n')
+    writeFileSync(`${path}.compacting`, kept)
+    renameSync(`${path}.compacting`, path)
+    const said: string[] = []
+    const next = await Feeds.open(home, me, { warn: (text) => said.push(text) })
+    const whole = new FeedFile(path, false)
+    await whole.catchUp()
+    expect([next.own.n, next.own.chain]).toEqual([whole.n, whole.chain])
+    expect(said).toEqual([])
+    // And kept anew, so the start after it reads on again.
+    reads = await countReads()
+    await Feeds.open(home, me)
+    expect(reads.bytes).toBeLessThan(96 * 1024)
   })
 })
 
