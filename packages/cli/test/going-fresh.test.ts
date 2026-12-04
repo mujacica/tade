@@ -194,6 +194,35 @@ describe('the orchestrator going on in a fresh conversation', () => {
     expect(said.findIndex((one) => one.includes(FRESH_FIRST_ASK))).toBe(said.length - 2)
   })
 
+  it('sends what is typed while it starts again for a model or account to the one started after', async () => {
+    const it = world()
+    await it.startHere()
+    const before = it.current()
+    if (!before) throw new Error('not started')
+    // Stopped as a harness stops, then nothing running until the next is up —
+    // where the window still holds the one stopped.
+    let up: () => void = () => {}
+    const upNow = new Promise<void>((resolve) => {
+      up = resolve
+    })
+    it.going.restart = async () => {
+      await before.stop()
+      it.adapter.emit(ORCHESTRATOR_RUN, { type: 'exited', code: 0 })
+      await upNow
+      await it.startHere()
+    }
+    const freshly = new Fresh(it.going)
+    const restarting = freshly.restart()
+    while (!before.stopped) await new Promise((r) => setImmediate(r))
+    const answer = freshly.askFor(before, 'are the payments done?', 5_000)
+    up()
+    await restarting
+    expect(await answer).toBe(SUMMARY)
+    const after = it.current()
+    expect(after).not.toBe(before)
+    expect(it.adapter.prompted.at(-1)?.message).toContain('are the payments done?')
+  })
+
   it('follows another machine that went on first, between turns, carrying nothing of its own', async () => {
     const it = world()
     await it.startHere()

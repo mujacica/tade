@@ -488,8 +488,9 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
         .then(async (started) => {
           orchestrator = started
           holding.attachThinker({
-            // Through `freshly`: what is typed while it goes on fresh goes to
-            // the one started after it, not to this one, stopped.
+            // Through `freshly`: what is typed while it goes on fresh, or is
+            // started again, goes to the one started after it, not to this
+            // one, stopped.
             ask: (text, images = []) =>
               freshly.askFor(
                 started,
@@ -561,8 +562,9 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
 
   // A new model for the orchestrator: the old one stops, and the new one
   // carries on the same conversation — the one `conversations.jsonl` names, so
-  // there is nothing to ask for beyond starting it again.
-  const restart = async () => {
+  // there is nothing to ask for beyond starting it again. Through `freshly`
+  // (`restart`), so what is typed meanwhile goes to the new one.
+  const startAgain = async () => {
     const holding = held?.holding
     if (!holding) return
     await starting
@@ -583,7 +585,7 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
   const going: GoingFresh = {
     home,
     current: () => orchestrator,
-    restart: () => restart(),
+    restart: () => startAgain(),
     said: (start: FreshStart) => {
       void client.log.append({
         type: 'orchestrator_fresh',
@@ -599,6 +601,7 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
     },
   }
   const freshly = new Fresh(going)
+  const restart = () => freshly.restart()
   const fresh = async (): Promise<string> => {
     await starting
     if (!orchestrator && owned !== null) throw new Error(`it runs on ${owned}`)

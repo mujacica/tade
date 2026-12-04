@@ -73,39 +73,49 @@ export async function goFresh(g: GoingFresh): Promise<string> {
 }
 
 /**
- * `goFresh`, with what is typed meanwhile kept out of the conversation that is
- * ending. Words typed while the summary is written wait for it, as for a
- * compaction — but the one they waited on is stopped once it is written, so
- * sent to it they land in a conversation already summarised and fail with
- * *not running*. Here they wait for the whole of it, the start again
- * included, and go to whichever orchestrator is running here then.
+ * `goFresh`, and starting it again for a model or an account, with what is
+ * typed meanwhile kept out of the one that is stopping. Words typed while the
+ * summary is written wait for it, as for a compaction — but the one they
+ * waited on is stopped once it is written; and words typed while it starts
+ * again go to the one stopped, as the window still holds it. Sent to it, they
+ * fail with *not running*. Here they wait for the whole of either, the start
+ * again included, and go to whichever orchestrator is running here then.
  */
 export class Fresh {
   private readonly g: GoingFresh
-  private going: Promise<string> | null = null
+  private readonly going = new Set<Promise<unknown>>()
 
   constructor(g: GoingFresh) {
     this.g = g
   }
 
   /** `goFresh`; how it failed is thrown to whoever asked, as there. */
-  async go(): Promise<string> {
-    const going = goFresh(this.g)
-    this.going = going
+  go(): Promise<string> {
+    return this.holding(goFresh(this.g))
+  }
+
+  /** Start it again on what the home says (`GoingFresh.restart`), for a new model or account. */
+  restart(): Promise<void> {
+    return this.holding(this.g.restart())
+  }
+
+  private async holding<T>(work: Promise<T>): Promise<T> {
+    this.going.add(work)
     try {
-      return await going
+      return await work
     } finally {
-      if (this.going === going) this.going = null
+      this.going.delete(work)
     }
   }
 
   /**
    * The window's words, for the orchestrator `started` it was handed: to it
-   * as ever, and to the one after it where it went on fresh meanwhile — or to
-   * itself, stopped, where nothing started after it, which says so.
+   * as ever, and to the one after it where it went on fresh or was started
+   * again meanwhile — or to itself, stopped, where nothing started after it,
+   * which says so.
    */
   async askFor(started: Orchestrator, ...ask: Parameters<Orchestrator['askFor']>): Promise<string> {
-    while (this.going) await Promise.allSettled([this.going])
+    while (this.going.size > 0) await Promise.allSettled([...this.going])
     return (this.g.current() ?? started).askFor(...ask)
   }
 }
