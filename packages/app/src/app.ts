@@ -4,14 +4,12 @@ import { type Arming, attentionFor, closeBy, hubOf, type Unclosed } from '@tade/
 import type { ExtensionWorkbench } from '@tade/extensions-core'
 import { VoiceSurface } from '@tade/voice-core'
 import { Speaker } from '@tade/voice-tts'
-import { surfaceOf, type WindowDoor } from '@tade/web'
 import { runningVersion } from '@tade/workbench/programs'
 import { type FaceCapabilities, NOBODY_LOOKING, ON_THIS_MACHINE } from './faces.ts'
 import { Heart, type Said } from './heart.ts'
-import type { Intent } from './keymap.ts'
 import { freeViewportKeys } from './keys.ts'
 import { knownTasks } from './live.ts'
-import { type AppState, addTurn, focusTask, paneLane, setQuestion } from './model.ts'
+import { type AppState, addTurn, focusTask, setQuestion } from './model.ts'
 import { FRAME_MS } from './pace.ts'
 import { pointerSequence, pointerShapes, type Skin, skinFor } from './skin.ts'
 import { Router } from './wire/actions.ts'
@@ -36,7 +34,6 @@ import type { Earlier } from './wire/earlier.ts'
 import { Evaluations } from './wire/evaluations.ts'
 import { Extensions } from './wire/extensions.ts'
 import { FaceScreen } from './wire/face-screen.ts'
-import { FarFaces } from './wire/far-faces.ts'
 import { Files } from './wire/files.ts'
 import { FleetJournals } from './wire/fleet-journals.ts'
 import { FleetReload } from './wire/fleet-reload.ts'
@@ -183,12 +180,6 @@ export class App {
   private readonly subjects: readonly Subject[]
   /** The faces attached to this window's heart over other terminals (`attach`), until each goes. */
   private readonly faces = new Set<FaceScreen>()
-  /**
-   * The phones that draw their own copy of this window through the away
-   * door's full view (§10 T3): a face each on the heart, sent state and never
-   * a frame drawn, and the one act they send back carried out as that face.
-   */
-  private readonly far: FarFaces
 
   private constructor(opts: AppOptions, unseen: Unseen | null) {
     this.opts = opts
@@ -218,10 +209,9 @@ export class App {
           // The links beat on the heart's own beat, before this.
           this.fleet.beat()
           this.updates.beat()
-          this.far.beat()
           if (moved) this.draw() // a beat that found what the last did is not news
         },
-        heard: (event) => this.tui.requestNews(event.urgency === 'blocking'),
+        heard: (event) => this.news(event.urgency === 'blocking'),
         serversMoved: () => this.extensions.askAgain(),
         inventories: {
           remotes: () => this.remotes.inventories(),
@@ -274,7 +264,6 @@ export class App {
           // And reloads every machine, as the strip's reload does.
           reloadAll: () => this.fleet.reload(),
           // The window itself, for a phone that draws its own copy of it.
-          window: () => this.windowDoor(),
           // What only a window has of the Desk's plain screens, asked when one is read.
           plain: {
             updates: {
@@ -350,7 +339,7 @@ export class App {
     this.window = new Window(this.wire, {
       setTitle: (title) => this.terminal.setTitle(title),
       stop: () => this.stop(),
-      news: () => this.tui.requestNews(),
+      news: () => this.news(),
       reloadAll: () => this.fleet.reload(),
     })
     this.machine = new Machine(this.wire, {
@@ -596,41 +585,6 @@ export class App {
       searchOpened: () => this.search.opened(),
       lookAtWhatIsInstalled: () => void this.updates.lookAtWhatIsInstalled(),
     })
-    this.far = new FarFaces({
-      attach: (spec) => this.heart.attach(spec),
-      subjects: () => this.subjects,
-      skin: this.skin,
-      // The doors this window's own keyboard reaches (`Keyboard`'s deps above),
-      // so a phone's act is the same key pressed somewhere else.
-      targets: () => ({
-        run: (action) => void this.router.run(action),
-        decide: (allow) => void this.away.keyed(allow),
-        interrupt: () => void (this.remotes.interrupt() || this.orchestrator.interrupt()),
-        openSearch: () => this.search.open(),
-        talkStart: () => void this.voice.talkStart(),
-        talkStop: () => void this.voice.talkStop(),
-        quit: () => this.window.quit(),
-        typeInto: (data, pasted) => this.keyboard.typeInto(data, pasted),
-        act: (said) => void this.router.act(said),
-        say: (said) => this.remotes.say(said) || this.orchestrator.say(said),
-        applyPanel: (outcome) => this.router.applyPanel(outcome),
-        // A press the phone could not answer itself: the window's own click,
-        // as that phone's face — a link and a copy never come here, because
-        // a phone does both on its own screen (`ON_A_PHONE`).
-        click: (target, button, at) => this.mouse.clicked(target, button, at),
-      }),
-      send: (device, message) => this.away.window(device, message),
-      front: () => paneLane(this.state),
-      watch: (device, task) => this.away.watchLane(device, task),
-      screen: (task) => this.away.laneScreen(task),
-      scrub: (text, drawn) => this.away.scrub(text, drawn),
-      known: () => this.away.known(),
-      keys: () => ({
-        bindings: this.wire.opts.config.surfaces.window.keys,
-        talk: this.wire.opts.config.surfaces.voice.talk.key,
-      }),
-      now: () => this.wire.now(),
-    })
     this.closed = new Promise((resolve) => {
       this.settle = resolve
     })
@@ -648,8 +602,7 @@ export class App {
   /**
    * Open the window: on this terminal, or — `unseen` — on none at all, for a
    * machine nobody sits at (`tade serve`). Unseen, it is the same window
-   * whole, so everything a face reaches is there for a phone's full view; it
-   * draws to a terminal that shows nothing (`unseenTerminal`), says nothing
+   * whole; it draws to a terminal that shows nothing (`unseenTerminal`), says nothing
    * out loud, and declares that nobody is looking (`NOBODY_LOOKING`).
    */
   static async start(opts: AppOptions, unseen: Unseen | null = null): Promise<App> {
@@ -729,7 +682,9 @@ export class App {
       skin: face.skin ?? this.skin,
       capabilities: face.capabilities,
     })
+    const first = !this.looked()
     this.faces.add(screen)
+    if (first) this.looks.soonTick()
     return {
       face: screen.face,
       draw: () => screen.draw(),
@@ -737,20 +692,6 @@ export class App {
         this.faces.delete(screen)
         screen.stop()
       },
-    }
-  }
-
-  /**
-   * The away door's half of the full view (`windowed.ts`): a phone's look and
-   * its one act, reaching this window's phones (`FarFaces`). The listener is
-   * handed it; a test drives a phone through it the same way.
-   */
-  windowDoor(): WindowDoor {
-    return {
-      unlocked: () => surfaceOf(this.wire.opts.config.surfaces.web).acting,
-      look: (device, look) => this.far.look(device, look),
-      act: (device, intent, own) => this.far.act(device, intent as Intent, own),
-      leave: (device) => this.far.leave(device),
     }
   }
 
@@ -784,7 +725,6 @@ export class App {
     this.window.remember()
     for (const face of this.faces) face.stop()
     this.faces.clear()
-    this.far.stop()
     this.release?.()
     if (this.pointerShapes) this.terminal.write(pointerSequence('default'))
     this.tui.stop()
@@ -894,18 +834,32 @@ export class App {
     this.extensions.askExtensions()
     this.images.look()
     this.heart.look()
-    if (!this.stopped && !this.screens.borrowed() && this.repaint.dueAt(this.now()))
+    // Nothing can wipe a screen nobody has, so an unseen one is owed no repaint (`paint`).
+    if (
+      !this.stopped &&
+      !this.screens.borrowed() &&
+      this.looked() &&
+      this.repaint.dueAt(this.now())
+    )
       repaintScreen(this.tui, this.terminal)
     const at = await this.lanes.fitPane()
     this.window.titleHere()
     // Side by side, and drawn once: neither screen waits behind the other's read.
-    const [paneScreen, terminal] = await Promise.all([
-      this.lanes.readPane(at),
-      this.lanes.captureTerminal(),
-    ])
+    const [paneScreen, terminal] = this.looked()
+      ? await Promise.all([this.lanes.readPane(at), this.lanes.captureTerminal()])
+      : [false, false]
     // News: a lane drew something new, the microphone's clock, or a spinner turned.
     if (paneScreen || terminal || this.state.talkingSince !== null || this.window.turned())
       this.draw()
+  }
+
+  /**
+   * Whether anybody is looking at what this window reads. Nobody is at an unseen
+   * one until another terminal draws it: read all the same, the agent
+   * in front was twenty programs a second under tmux, for a frame nobody sees.
+   */
+  private looked(): boolean {
+    return this.unseen === null || this.faces.size > 0
   }
 
   /** Start whatever queued work is ready, and say what is held. */
@@ -965,9 +919,20 @@ export class App {
     this.heart.draw()
   }
 
-  /** Ask this window's own terminal for a frame. */
+  /**
+   * Ask this window's own terminal for a frame — never an unseen one's while
+   * nobody looks (`looked`). Its frame goes nowhere, and making one lays out the
+   * whole window: the conversation alone, wrapped again every frame, was most
+   * of what a resting `tade serve` spent. With a face attached it draws again,
+   * because its frame is what winds the spinner's clock (`Window.drew`).
+   */
   private paint(): void {
-    if (!this.stopped && !this.screens.borrowed()) this.tui.requestRender()
+    if (!this.stopped && !this.screens.borrowed() && this.looked()) this.tui.requestRender()
+  }
+
+  /** A frame for news on this window's own terminal (`requestNews`), held to the same rule as `paint`. */
+  private news(blocking = false): void {
+    if (this.looked()) this.tui.requestNews(blocking)
   }
 
   /** How big the terminal is, which is how big everything drawn in it may be. */

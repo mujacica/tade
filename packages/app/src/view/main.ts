@@ -452,7 +452,6 @@ function withApproval(
     most: mostOver(Math.min(half.height, height) - 2),
     offset: (total, shown) => offsetOf(state, 'card', total, shown, undefined, of),
     read: frame.cardRead,
-    wholeOnly: frame.wholeOnly === true,
     skin,
   })
   const { rows, lines, offset, shown, scrolls } = card

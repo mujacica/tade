@@ -79,13 +79,12 @@ import {
 } from './sessions.ts'
 import { followShell } from './shell-follow.ts'
 import { carryShell, shellBefore, shellCursor, shellNamed } from './shells.ts'
-import { cursorOf, windowOnlyOf } from './stream.ts'
+import { cursorOf } from './stream.ts'
 import { type Listener, type Origin, reachOf, sameHost } from './surface.ts'
 import { isTreeKind, NOTHING, treeWanted } from './trees.ts'
 import { TreesThere } from './trees-there.ts'
 import { carryVoice, NO_VOICE } from './voice.ts'
 import { wholeOnly } from './whole.ts'
-import { carryLook, carryWindow } from './windowed.ts'
 import { noPiece, noWork, workCursor, workTextWanted, workWanted } from './work.ts'
 import { noFound, workFindWanted } from './work-find.ts'
 import { followWork } from './work-follow.ts'
@@ -381,13 +380,6 @@ export function webServer(opts: ServerOptions): WebServer {
       if (!(await files.worker(req, res))) answer(res, refuse('no_such'))
       return
     }
-    // The window's drawing, where this listener has one to serve; a `404`
-    // like any file that is not here where it does not.
-    if (found.route.name === 'drawing') {
-      const served = await opts.drawing?.answer(req, res, found.params.rest ?? '', epoch)
-      if (served !== true) answer(res, refuse('no_such'))
-      return
-    }
     if (found.route.public === true && !found.route.mutates) {
       if (!(await files.asset(req, res, path, found.route.hears))) {
         answer(res, refuse('no_such'))
@@ -567,13 +559,6 @@ export function webServer(opts: ServerOptions): WebServer {
         return 'refusal' in said ? answer(res, said.refusal) : json(res, said.body)
       }
       default:
-        if (found.route.windows === 'look') {
-          const got = await readBody(req)
-          if (!got.read) return answer(res, got.refusal)
-          const said = carryLook(got.body, device.id, opts.window)
-          return 'refusal' in said ? answer(res, said.refusal) : json(res, said.body)
-        }
-        if (found.route.windows === 'act') return windowAct(res, device, at)
         if (found.route.shells === true) return shellAct(res, device, at)
         if (OWNED_DOOR.has(found.route.name)) {
           const said = await carryOwned(found.route.name, req, device, now(), opts, res)
@@ -631,10 +616,6 @@ export function webServer(opts: ServerOptions): WebServer {
       write: (text) => res.write(text),
       end: () => res.end(),
     }
-    const windowOnly = windowOnlyOf(req.url ?? '/')
-    // A stream sent the projection starts level with the last beat, which
-    // passes by a device whose only stream was the full view's (`level`).
-    if (!windowOnly) reading.level?.()
     const opened = streams.open({
       device: device.id,
       until: device.until,
@@ -643,7 +624,6 @@ export function webServer(opts: ServerOptions): WebServer {
       snapshot: () => reading.snapshot(),
       copies: (held) => reading.copies?.(held) ?? [],
       held: copiesHeldOf(req.url ?? '/'),
-      windowOnly,
       parts: wantsParts(req.url ?? '/'),
       rev: reading.rev,
       now: now(),
@@ -916,22 +896,6 @@ export function webServer(opts: ServerOptions): WebServer {
           },
         }),
       didLine,
-    )
-  }
-
-  /**
-   * One act from a phone drawing the window itself: `carryWindow`, through
-   * `door`, written down as a `web_did` whose tool is `window <kind>`.
-   */
-  async function windowAct(res: Res, device: Device, at: At): Promise<void> {
-    const window = opts.window
-    if (window === undefined) return answer(res, refuse('no_such'))
-    await readReceipts()
-    return door(
-      res,
-      at,
-      (body) => carryWindow(body, { window, ...standing(device, at, () => window.unlocked()) }),
-      ({ task: _task, ...detail }) => ({ type: 'web_did', detail }),
     )
   }
 

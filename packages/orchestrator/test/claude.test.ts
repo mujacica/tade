@@ -426,4 +426,75 @@ describe.runIf(installed)('the orchestrator in Claude Code', () => {
     expect(change?.input_schema, 'tade_queue_change, declared whole').toBeDefined()
     expect(JSON.stringify(change?.input_schema)).toContain('retell')
   }, 180_000)
+
+  // A restart's briefing differs every time, and Claude Code renders the
+  // system prompt on every request: in there, each restart wrote the whole
+  // conversation to the cache again (`told.ts`). So it is the end of the
+  // conversation that carries it, once, as Tade's words above the person's.
+  it('starts again on the same system prompt, byte for byte, with where things stood said once at the end', async () => {
+    model = await startFakeAnthropic({ finalText: 'Caught up.' })
+    const runDir = tmp('tcc-chat-')
+    const turns = async (said: string, asked: string[]) => {
+      await tade.log.append({ type: 'said', detail: { text: said } })
+      await tade.log.append({ type: 'tade_closing', detail: { pid: 1 } })
+      orchestrator = await Orchestrator.start({
+        home,
+        socket: tools.path,
+        runDir,
+        cwd: repo.root,
+        config: ConfigSchema.parse({
+          orchestrator: { harness: 'claude-code', model: 'haiku' },
+          projects: { app: { root: repo.root } },
+        }),
+        env: {
+          ...process.env,
+          CLAUDE_CONFIG_DIR: account,
+          ANTHROPIC_BASE_URL: model?.url,
+          CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+        },
+        journal: await tade.events({ limit: 100 }),
+      })
+      const from = model?.requests.length ?? 0
+      const firsts: Array<Record<string, unknown>> = []
+      for (const words of asked) {
+        let idle = false
+        orchestrator.onIdle(() => {
+          idle = true
+        })
+        const before = model?.requests.length ?? 0
+        await orchestrator.ask(words)
+        await until(() => idle)
+        const main = model?.requests.slice(before).find((request) => Array.isArray(request.tools))
+        if (main) firsts.push(main)
+      }
+      await orchestrator.stop()
+      expect(model?.requests.length).toBeGreaterThan(from)
+      return firsts
+    }
+    /** The newest thing the model was told as the person's turn, as text. */
+    const newest = (request: Record<string, unknown> | undefined) => {
+      const messages = (request?.messages ?? []) as Array<{ role?: string }>
+      return JSON.stringify(messages.filter((message) => message.role === 'user').at(-1) ?? null)
+    }
+
+    const [one, oneLater] = await turns('start the refunds one', ['hello', 'and now'])
+    const [two] = await turns('ship the webhooks one', ['hello again'])
+    // The briefing differed — the second has a line the first had not — and
+    // the system prompt did not.
+    expect(JSON.stringify(two?.system)).toBe(JSON.stringify(one?.system))
+    expect(JSON.stringify(one?.system)).not.toContain('Where things stood')
+    // Said at the end, with the first thing said after each start, above it.
+    for (const [request, words] of [
+      [one, 'hello'],
+      [two, 'hello again'],
+    ] as const) {
+      const said = newest(request)
+      expect(said).toContain('Where things stood when this window opened')
+      expect(said.indexOf('Where things stood')).toBeLessThan(said.indexOf(words))
+    }
+    expect(newest(two)).toContain('ship the webhooks one')
+    // Once: the next thing said in the same start carries none.
+    expect(newest(oneLater)).toContain('and now')
+    expect(newest(oneLater)).not.toContain('Where things stood')
+  }, 240_000)
 })

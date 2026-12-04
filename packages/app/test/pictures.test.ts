@@ -2,7 +2,6 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { viewOf } from '../../web/src/assets/routes.js'
 import { drawPictures, PAGE_REEL, PICTURES, REEL } from '../scripts/pictures.ts'
 import { SCENARIOS } from './screens/scenarios.ts'
 
@@ -54,11 +53,10 @@ describe('the pictures the README is made of', () => {
     expect(missing).toEqual([])
   })
 
-  it('takes the away view only on screens its page routes to', () => {
-    // A path the router does not know is drawn by the page as *nothing here*,
-    // which is a real screen and a picture of a broken link.
+  it('takes the away view only at addresses the machine serves', () => {
+    // An address it does not serve is a real screen and a picture of a broken link.
     const paths = [...PAGE_REEL.desk.paths, ...PAGE_REEL.phone.paths]
-    expect(paths.filter((path) => viewOf(path).view === 'nowhere')).toEqual([])
+    for (const path of paths) expect(new URL(path, 'http://here').pathname, path).toBe('/')
   })
 
   it('says what each one shows, for anybody who cannot see it', () => {

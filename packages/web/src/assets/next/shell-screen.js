@@ -7,6 +7,7 @@
 import { actsOf } from '../acts.js'
 import { keyOf } from '../controls.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
+import { machinesOf } from '../machines.js'
 import { button, sureButton } from './make.js'
 import { HOME, pathOf, shellPlace } from './place.js'
 import { gridOf } from './shell-grid.js'
@@ -47,7 +48,8 @@ export function shellScreen(ctx, shell) {
   shell.head.after(tabs, came)
   const groups = el('div', { class: 'parts' })
   const none = el('p', { class: 'empty' })
-  into(col, none, groups)
+  const there = el('p', { class: 'plain-said' })
+  into(col, there, none, groups)
 
   const panel = el('div', { class: 'term' })
   panel.hidden = true
@@ -159,6 +161,8 @@ export function shellScreen(ctx, shell) {
   fold.addEventListener('click', () => {
     rest.hidden = !rest.hidden
     fold.setAttribute('aria-expanded', rest.hidden ? 'false' : 'true')
+    // Where the screen is too short for all of them, the new ones are what is seen.
+    if (!rest.hidden) keys.scrollIntoView?.({ block: 'end' })
   })
   into(keys, ...KEYS.map(keyOfRow), fold, rest)
   into(rest, ...MORE_KEYS.map(keyOfRow))
@@ -388,6 +392,9 @@ export function shellScreen(ctx, shell) {
     title.textContent !== 'Terminals' && textIn(title, 'Terminals')
     const shells = list?.shells ?? []
     textIn(sub, shells.length === 0 ? '' : shells.length === 1 ? '1 open' : `${shells.length} open`)
+    const said = thereSaid(place.on, machinesOf(view.store).length > 0)
+    there.hidden = said === ''
+    textIn(there, said)
     const mine = hostsOf(view.store, HOME).filter((host) => host.machine === '')
     none.hidden = list !== null && list.why === null && mine.length > 0
     textIn(none, list === null ? 'Asking the machine…' : noneSaid(list.why))
@@ -481,6 +488,7 @@ export function shellScreen(ctx, shell) {
       list === null ? 'Asking the machine…' : noneSaid(list.why) || 'No terminal is open here.',
     )
     keyed(groups, [], () => '')
+    there.hidden = true
     another.hidden = no !== '' || list === null
     textIn(
       another.querySelector('.btn-words'),
@@ -533,3 +541,11 @@ export function shellScreen(ctx, shell) {
 
 const noneSaid = (why) =>
   why === null ? '' : why === 'off' ? 'This Tade does not show its terminals here.' : why
+
+/** Where a terminal on another machine is opened: that machine's own Desk, and never here. */
+export const thereSaid = (machine, linked) =>
+  machine !== ''
+    ? `For a terminal on ${machine}, open the Desk on ${machine} itself.`
+    : linked
+      ? 'For a terminal on another machine, open the Desk on that machine itself.'
+      : ''

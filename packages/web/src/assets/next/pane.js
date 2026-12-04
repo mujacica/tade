@@ -9,7 +9,6 @@ import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { money, shortClockOf } from '../figures.js'
 import { checkMark, originSaid, queueSaid, reviewMark, toolNamed } from '../glyphs.js'
 import { icon } from '../icons.js'
-import { agentPath } from '../routes.js'
 import { headActs, maybes, press, standing } from './acts.js'
 import { agentMenuOf } from './agent-menu.js'
 import { agentWork } from './agent-work.js'
@@ -18,9 +17,15 @@ import { askFormOf, isOne, pressable } from './asking.js'
 import { NOT_KEPT } from './composer.js'
 import { GROUPS, MARK_WORDS } from './folds.js'
 import { button, foldable, markIn, markOf, sureButton, topHeading } from './make.js'
-import { HOME, machineNamed, pathOf, shellPlace, treePlace } from './place.js'
+import { HOME, machineNamed, pathOf, shellPlace, shellsThere, treePlace } from './place.js'
 import { boxesOf, boxName } from './unsent.js'
 import { agoSaid, STEER_MOST } from './words.js'
+
+/** Too low for more than one line over the work (`agent.css`), and where it asks, not much taller. */
+const LOW = '(max-width: 1100px) and (max-height: 520px)'
+const ASKS_LOW = '(max-width: 1100px) and (max-height: 700px)'
+/** Longer than fits beside the presses on that line in two rows. */
+const LONG_NAME = 30
 
 export { STEER_MOST }
 
@@ -62,7 +67,7 @@ export function paneOf(ctx) {
     kind: 'bare',
     icon: 'more',
     label: 'More about this agent',
-    does: () => menu.open(row),
+    does: () => menu.open(row, ownActs()),
   })
   const changes = el('a', { class: 'btn to-changes', text: 'Changes' })
   const terminal = el('a', { class: 'btn', text: 'Terminal' })
@@ -83,13 +88,15 @@ export function paneOf(ctx) {
     class: 'about-body scrolls',
     attrs: { tabindex: '0', role: 'region', 'aria-label': 'What is known of it' },
   })
-  into(about, into(aboutLine, icon('chevron')), aboutBody)
+  const aboutName = el('div', { class: 'about-name' })
+  const who = el('p', { class: 'about-who' })
+  into(aboutBody, who)
+  into(about, into(aboutLine, icon('chevron'), aboutName), aboutBody)
 
   const state = el('p', { class: 'state' })
   const facts = el('div', { class: 'facts' })
   const asked = foldable('asked')
   const notes = el('div', { class: 'about-notes' })
-  const elsewhere = el('p', { class: 'quiet' })
 
   const boxes = boxesOf(ctx, () => {
     dock.again()
@@ -105,7 +112,24 @@ export function paneOf(ctx) {
   const decide = decideOf()
   const dock = dockOf()
   const empty = el('p', { class: 'empty pane-empty' })
-  into(node, head, about, scroll, work.node, decide.node, work.todo, dock.node, empty, menu.node)
+  const over = into(el('div', { class: 'wtop' }), head, about)
+  into(node, over, scroll, work.node, decide.node, work.todo, dock.node, empty, menu.node)
+  const todoList = work.todo.lastElementChild
+  const [low, asksLow] = [LOW, ASKS_LOW].map((query) => globalThis.matchMedia?.(query))
+  for (const one of [low, asksLow])
+    one?.addEventListener?.('change', () => {
+      if (row === null) return
+      seat()
+      actsIn()
+    })
+  // There they take room from the work, so one at a time.
+  for (const [one, other] of [
+    [about, work.todo],
+    [work.todo, about],
+  ])
+    one.addEventListener('toggle', () => {
+      if (one.open && over.classList.contains('is-line')) other.open = false
+    })
 
   let row = null
   let view = null
@@ -281,7 +305,7 @@ export function paneOf(ctx) {
       if (open !== null) {
         notes.push(
           !type
-            ? 'Answer it at the machine, or in its whole screen.'
+            ? 'Answer it at the machine.'
             : !pressable(open)
               ? 'Answer it in the box below.'
               : isOne(open)
@@ -291,6 +315,9 @@ export function paneOf(ctx) {
       }
       textIn(cut, notes.join(' '))
       cut.hidden = notes.length === 0
+      // Its words only say how to answer what has its answers to press: where the
+      // room is the conversation's, they and the heading are a screen reader's.
+      classOn(box, 'only-how', open !== null && type && pressable(open) && notes.length === 1)
       // One answered from this page already says so, and has no press beside it.
       const answered = answeredThere(row)
       if (answered !== null) {
@@ -401,20 +428,59 @@ export function paneOf(ctx) {
     }
   }
 
+  /** On a low screen: the name, the state and the to-do list on the line of the presses. */
+  function seat() {
+    const asks = !decide.node.hidden && asksLow?.matches === true
+    const one = row?.kind === 'task' && (low?.matches === true || asks)
+    classOn(over, 'is-long', one && row.name.length > LONG_NAME)
+    more.hidden = row === null || !(menuOf(row) || one)
+    if (over.classList.contains('is-line') === one) return
+    classOn(over, 'is-line', one)
+    if (one) {
+      aboutName.prepend(title)
+      over.prepend(about, work.todo)
+      over.append(aboutBody, todoList)
+    } else {
+      back.after(title)
+      headSaid.after(about)
+      about.append(aboutBody)
+      decide.node.after(work.todo)
+      work.todo.append(todoList)
+    }
+  }
+
+  /** The presses on the head. Closing one for good is in its menu, where there is a menu. */
+  const listed = () =>
+    headActs(row, ctx.session()).filter((one) => one.verb !== 'remove' || !menuOf(row))
+  /** The one that stays where there is room for one. */
+  const kept = (list) => list.find((one) => one.verb === 'stop') ?? list[0]
+
+  /** What its menu has because the line has no room for it. */
+  function ownActs() {
+    if (!over.classList.contains('is-line')) return []
+    const list = listed()
+    const links = [changes, terminal]
+      .filter((one) => !one.hidden)
+      .map((one) => ({ word: one.textContent, href: one.getAttribute('href') }))
+    const find = { word: 'Search this conversation', does: () => work.search() }
+    return [
+      ...links,
+      ...(over.classList.contains('is-long') && !search.hidden ? [find] : []),
+      ...list.filter((one) => one !== kept(list)),
+    ]
+  }
+
   function actsIn() {
-    // Closing one for good is in its menu, where there is a menu.
-    const list =
-      row === null
-        ? []
-        : headActs(row, ctx.session()).filter((one) => one.verb !== 'remove' || !menuOf(row))
-    const is = `${row?.key}|${list.map((one) => `${one.verb}${one.word}`).join(',')}`
+    const all = row === null ? [] : listed()
+    const line = over.classList.contains('is-line')
+    const list = line ? all.filter((one) => one === kept(all)) : all
+    const is = `${row?.key}|${line}|${list.map((one) => `${one.verb}${one.word}`).join(',')}`
     // Only when they change, so one being asked twice keeps its question.
     if (is === actsAre) return
     actsAre = is
     // With the presses, so on a phone the head has one row of them.
     acts.replaceChildren(
-      changes,
-      terminal,
+      ...(line ? [] : [changes, terminal]),
       ...list.map((one) =>
         one.sure
           ? sureButton(one.word, () => void does(one.verb, one.typed, headSaid), {
@@ -468,15 +534,17 @@ export function paneOf(ctx) {
   function placeIn(agent) {
     const want = agent ? aboutBody : col
     if (facts.parentNode !== want) {
-      if (agent) into(aboutLine, state)
+      if (agent) into(aboutName, state)
       else col.append(state)
-      into(want, facts, asked.node, notes, elsewhere)
+      into(want, facts, asked.node, notes)
     }
   }
 
   /** What follows from the work having been read: what is not told, and what it waits on. */
   function aroundIn() {
     decide.update()
+    seat()
+    actsIn()
     // On a screen too short for all of it, what it asks is what is seen first.
     // Its question comes a moment after the row, so it is seen again then.
     const whole = work.asked() === null ? '' : ' whole'
@@ -527,24 +595,27 @@ export function paneOf(ctx) {
         textIn(title, row.name)
         const on = row.machine === '' ? '' : ` on ${machineNamed(row.machine)}`
         textIn(sub, `${row.project}${on}`)
+        textIn(who, `${row.project}${on}`)
         placeIn(agent)
         factsIn()
         const words = wantedSaid(row)
         asked.node.hidden = words === ''
         asked.say(words)
-        elsewhere.hidden = !agent
-        elsewhereIn(elsewhere, row)
-        more.hidden = !menuOf(row)
+        seat()
         changes.hidden = !agent
         if (agent) changes.setAttribute('href', changesOf(row))
-        // A shell where it works, on this machine alone.
-        terminal.hidden = !agent || row.machine !== ''
-        if (agent) terminal.setAttribute('href', pathOf(shellPlace(row.project, row.id)))
+        // A shell where it works. Another machine's is opened at that machine.
+        terminal.hidden = !agent
+        if (agent)
+          terminal.setAttribute(
+            'href',
+            pathOf(row.machine === '' ? shellPlace(row.project, row.id) : shellsThere(row.machine)),
+          )
       }
       // Before the work is drawn, so what is over and under it has its room already.
       dock.update()
       actsIn()
-      menu.update(row)
+      menu.update(row, row === null ? [] : ownActs())
       work.update({ ...next, row: agent ? row : null }, true)
       if (row === null) decide.update()
       else aroundIn()
@@ -560,7 +631,7 @@ export function paneOf(ctx) {
     put: (key, words) => dock.put(key, words),
     search: () => work.search(),
     menu: () => {
-      if (row !== null && menuOf(row)) menu.open(row)
+      if (row !== null && !more.hidden) menu.open(row, ownActs())
     },
   }
 }
@@ -568,12 +639,6 @@ export function paneOf(ctx) {
 /** What its work has changed, on the screen for that. */
 const changesOf = (row) =>
   pathOf(treePlace(HOME, { project: row.project, of: row.id, on: row.machine }, 'changes'))
-
-/** Where the rest of it is. */
-function elsewhereIn(node, row) {
-  if (node.firstElementChild === null) into(node, el('a', { text: 'Open its whole screen' }))
-  node.firstElementChild.setAttribute('href', agentPath(row.id, row.machine))
-}
 
 /** What a row needs from you, as the heading over the presses. */
 function askedSaid(row) {

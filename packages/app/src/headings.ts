@@ -2,8 +2,8 @@ import { AWAY_WORDS, THEIR_WORDS } from '@tade/core/pure'
 
 // The headings a message to the orchestrator goes under, and taking one apart
 // again. `inbox.ts` composes them (`withNews`) and the conversation's own view
-// reads them back (`transcript.ts`) — which is drawn in a browser too
-// (`browser.ts`), so this is its own file rather than a corner of the inbox,
+// reads them back (`transcript.ts`) — which is
+// pure, so this is its own file rather than a corner of the inbox,
 // whose other half reaches the away view's scrubbing and through it Node.
 
 /** The heading what Tade tells it on its own goes under (`tell`), when news went with it. */

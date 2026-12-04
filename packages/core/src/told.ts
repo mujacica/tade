@@ -38,8 +38,6 @@ export interface Holding {
   stale: readonly ToldPart[]
   /** Whether what it held was ever written down; when not, `stale` is every part. */
   known: boolean
-  /** When what it was told was composed: its own notes since are in its conversation. */
-  since: number
 }
 
 /** The journal's lines about what the conversation was told. */
@@ -88,6 +86,21 @@ export function unheardNotes(notes: readonly Note[], since: number): Note[] {
     (note) =>
       !(note.by === 'orchestrator' && note.from === undefined && Date.parse(note.at) > since),
   )
+}
+
+/**
+ * Which notes the orchestrator's conversation has heard, by `noteKey`: the
+ * newest `orchestrator_heard`, which says them whole. None written is none
+ * heard, so each note is said once more rather than never.
+ */
+export function heardIn(events: readonly TadeEvent[]): string[] {
+  for (let at = events.length - 1; at >= 0; at--) {
+    const event = events[at]
+    if (event?.type !== 'orchestrator_heard') continue
+    const notes = event.detail?.notes
+    return Array.isArray(notes) ? notes.filter((key) => typeof key === 'string') : []
+  }
+  return []
 }
 
 /**

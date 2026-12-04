@@ -150,7 +150,7 @@ describe("the page's stylesheets, pinned to one size", () => {
   })
 
   it('pins the viewport, renames the root, scopes every rule and leaves out what moves', () => {
-    const sheet = sheetFor(desk, new Set(['.frame', '.top', '.enter']))
+    const sheet = sheetFor(desk, new Set(['.side', '.row', '.spin']))
     expect(sheet).toContain('.still-html.still-desk{')
     expect(sheet).toContain('.still-desk .still-body{')
     expect(sheet).toContain('height: 800px')
@@ -159,8 +159,8 @@ describe("the page's stylesheets, pinned to one size", () => {
     expect(sheet).not.toContain('@starting-style')
     expect(sheet).not.toContain('@keyframes')
     // A rule naming a class no frame has is gone; one naming only what is there stays.
-    expect(sheet).not.toContain('.page-spend')
-    expect(sheet).toContain('.still-desk .frame')
+    expect(sheet).not.toContain('.pair-press')
+    expect(sheet).toContain('.still-desk .side')
   })
 })
 
@@ -186,17 +186,14 @@ describe('a visit', () => {
 
   it('is a page load: the page drew itself, and drew the same thing twice from nothing', async () => {
     const [one, two] = await stillsOf(at, [visit, visit])
-    expect(one?.body).toContain('<header class="top">')
-    expect(one?.title).toMatch(/Overview/)
+    expect(one?.body).toContain('<aside class="side"')
+    expect(one?.title).toBe('(2) Tade')
     // The page numbers its headings in its modules; a visit that carried on
     // from the last one would number them from where that one stopped.
     expect(two?.body).toBe(one?.body)
   })
 
   it('refuses a screen the page could not draw, rather than taking a picture of it', async () => {
-    await expect(stillsOf(at, [{ ...visit, paths: ['/nowhere-at-all'] }])).rejects.toThrow(
-      /Nothing here/,
-    )
     await expect(stillsOf(at, [{ ...visit, device: 'nobody' }])).rejects.toThrow(/no device/)
   })
 })

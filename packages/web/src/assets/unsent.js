@@ -1,5 +1,5 @@
 // Deleting what the Desk keeps of unsent messages (`next/unsent.js`). Its own
-// file, and small, because today's page does it too when a pairing is over.
+// file, and small, because the pairing page does it too when a pairing is over.
 
 export const UNSENT_KEY = 'tade.next.unsent'
 

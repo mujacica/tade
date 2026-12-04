@@ -84,23 +84,19 @@ export const REEL: Reel = {
 }
 
 /**
- * The away view's page, as the README shows it: the overview on a desk and
- * then on a phone (§10 T5 of the Duo plan) — the agents beside the
- * conversation, then the one column a phone upright has.
+ * The Desk, as the README shows it: on a laptop, and then on a phone — the
+ * list, one agent open, and the conversation with Tade.
  *
- * Every frame is a path the page routes, on a device of `PAGE_WORLD`'s, at the
- * size it is drawn; `pictures.test.ts` holds each path to a screen the page
- * knows. The page has one screen and pairing, so each visit is the overview.
+ * Every frame is a path the Desk routes, on a device of `PAGE_WORLD`'s, at the
+ * size it is drawn.
  */
 export const PAGE_REEL = {
   file: 'away-page.svg',
   about:
-    'The away view’s overview on a laptop and then a phone, the page itself drawing the same ' +
-    'morning as the window: the machines up or down in the header, four tiles — working, ' +
-    'waiting on you, queued and finished today — the agent waiting on `npm i stripe@15` with ' +
-    'Allow and Deny, every agent by machine and project with its state, what it is doing and ' +
-    'its model, and the conversation with Tade beside them on the laptop and under them on the ' +
-    'phone.',
+    'Tade’s page on a laptop and then a phone, drawing the same morning as the window: the ' +
+    'projects and machines, every agent by what it needs — waiting on you, failed, open for ' +
+    'review, working — and the agent waiting on `npm i stripe@15` open beside them with Allow ' +
+    'and Deny; on the phone the list, that agent and the conversation with Tade, side by side.',
   width: 1280,
   height: 800,
   /** Where a phone would type it, which is where `tade web` says it listens. */
@@ -115,7 +111,7 @@ export const PAGE_REEL = {
     width: 1280,
     height: 800,
     pointer: 'fine',
-    paths: ['/'],
+    paths: ['/?t=checkout/stripe-v15'],
   } satisfies Visit,
   deskHold: 4,
   phone: {
@@ -123,21 +119,12 @@ export const PAGE_REEL = {
     width: 360,
     height: 744,
     pointer: 'coarse',
-    paths: ['/'],
+    paths: ['/', '/?t=checkout/stripe-v15', '/?v=tade'],
   } satisfies Visit,
   phoneHold: 6,
 } as const
 
 export const PICTURES: readonly Picture[] = [
-  {
-    file: 'full-view.svg',
-    scenario: 'the-full-view-on-a-phone',
-    title: 'tade — the full view, on a phone',
-    about:
-      'The full view on a foldable phone held sideways: the Tade window itself, drawn by the phone ' +
-      'at 129 columns from the state the machine sends, with the line between the agents and the ' +
-      'agent at work on the fold.',
-  },
   {
     file: 'window.svg',
     scenario: 'watching-an-agent',

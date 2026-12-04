@@ -1,9 +1,7 @@
 // What of the domain the window's drawing may import: every module here, and
 // everything each of them imports, has no `node:` import and no package that
-// only Node can load. A browser draws the window too — the away view's full
-// view, from the state the machine sends (`packages/app/src/browser.ts`) — and
-// `packages/app/test/browser.test.ts` walks that closure, this file's included,
-// and fails on anything that would not load there.
+// only Node can load. `packages/app/test/pure.test.ts` walks what the drawing
+// reaches, this file's included, and fails on anything of Node's.
 //
 // The barrel (`index.ts`) is everything, and reaches the disk, the clock of
 // the machine and `child_process` through `config.ts`, `home.ts`, `run.ts` and

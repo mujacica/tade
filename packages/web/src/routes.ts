@@ -42,7 +42,7 @@ import { VERBS } from './verbs.ts'
 // but the owner's `take`, which makes queued work the window starts by its own
 // rule (`taken.ts`) — no route takes a path, and no route reaches
 // the `ToolHost`, and no route reads or writes a setting — a phone changes one
-// in the window's own Settings, drawn in the full view. A path that is not in
+// in the window's own Settings. A path that is not in
 // the table is a `404` and not a `403` — an off capability is not a thing to
 // probe — so the absences cost nothing to keep.
 
@@ -99,13 +99,6 @@ export interface Route {
   /** Whether it is the one act on a terminal (`shells.ts`). */
   shells?: true
   /**
-   * What this route is of the window shared with a phone that draws it
-   * (`windowed.ts`), where it is one of `WINDOW`: the `look` a full view sends
-   * as it opens and renews, or the one `act` that carries an intent back.
-   * Carried rather than read back out of the path, for the reason `verb` is.
-   */
-  windows?: 'look' | 'act'
-  /**
    * Whether it changes anything at all. Mutations carry the cross-site layers:
    * an exact `Origin`, JSON only, and the session's own token.
    */
@@ -160,68 +153,53 @@ export interface Route {
   press?: ConnectPress
   /** Which callback it is, where the source sends the browser back. */
   back?: ConnectBack
-  /**
-   * Whether this path is answered with the shell.
-   *
-   * `assets.ts` asks the table rather than keeping its own list of the document
-   * paths, because two lists of the same thing is a screen that deep-links to a
-   * `404` on the day somebody adds one to only the other.
-   */
-  document?: true
   /** Whether its document may ask for the microphone: the Desk's alone, for a spoken message. */
   hears?: true
   /**
-   * The document this path is answered with, where it is not the shell: the
-   * Desk at `/next` (`assets/next/`), a page of its own beside today's.
+   * The document this path is answered with, a file under `assets/`: the Desk's
+   * or pairing's. Public and the same bytes for everybody.
    */
   page?: string
 }
 
-/** A path answered with the shell: one `GET`, public, carrying no data. */
-function shellAt(path: string, name: string): Route {
-  return { method: 'GET', path, name, needs: 'read', mutates: false, public: true, document: true }
+/** A path answered with a document: one `GET`, public, carrying no data. */
+function pageAt(path: string, name: string, page: string): Route {
+  return { method: 'GET', path, name, needs: 'read', mutates: false, public: true, page }
 }
 
+/** A path answered with the Desk, whose document alone may ask for the microphone. */
+const deskAt = (path: string, name: string): Route => ({
+  ...pageAt(path, name, 'next/index.html'),
+  hears: true,
+})
+
 export const ROUTES: readonly Route[] = [
-  // **The page's two screens, both answered with the same bytes**: the
-  // overview and pairing (§10 T5 of the Duo plan — everything else is a panel
-  // of the window, in the full view at `/draw/`). Public, and the thing that
-  // makes that safe is that the shell carries no data at all: it is a script
-  // that asks `/api/snapshot`, and that route is a `401` without a session.
+  // **The two documents**: the Desk and pairing. Public, and the thing that
+  // makes that safe is that they carry no data at all: each is a script that
+  // asks a route, and every route with data is a `401` without a session.
   // `test/server.test.ts` asserts the bytes of every public answer contain
-  // nothing of the projection.
+  // nothing of the projection. What is picked and filtered on the Desk is in
+  // its query, which this machine never reads.
   //
   // Enumerated rather than matched with a wildcard: a wildcard would make this
   // table stop being the list of what the away view answers — which is the
-  // thing somebody checks read-only against in forty lines — and it would turn
-  // every mistyped path, an old bookmark of a page that went among them, into
-  // a page that loads and then says it knows nothing, instead of the `404` it
-  // is.
-  shellAt('/', 'shell'),
-  shellAt('/pair', 'pair page'),
-  // **The Desk, beside today's page** until it takes its place: its own
-  // document with its own files (`assets/next/`), and one path — what is
-  // picked and filtered is in the query, which this machine never reads.
-  // Public like the shell and for the same reason: it carries no data.
-  {
-    method: 'GET',
-    path: '/next',
-    name: 'desk',
-    needs: 'read',
-    mutates: false,
-    public: true,
-    page: 'next/index.html',
-    hears: true,
-  },
+  // thing somebody checks read-only against in forty lines — and would turn
+  // every mistyped path into a page, instead of the `404` it is.
+  deskAt('/', 'desk'),
+  pageAt('/pair', 'pair page', 'next/pair.html'),
+  // Where the Desk was before it was the page at `/`: an old bookmark opens it.
+  deskAt('/next', 'desk before'),
+  // Where the full view was, as its links and bookmarks were written: `/draw/?agent=…`.
+  deskAt('/draw', 'full view before'),
+  deskAt('/draw/', 'full view, its own address'),
   // The service worker, at the root because that is what decides its scope: a
   // worker is only allowed to control paths under the folder it was served
   // from, so one served out of `/assets/` could never answer for `/`. Public
   // like the shell and for the same reason — it is the shell's own file list
   // and a version, and it can draw nothing.
   //
-  // Not a `document`: it is answered with the worker rather than with
-  // `index.html`, and `assets.ts` asks that flag to decide which. Not an
-  // asset either, because what is served here is the file in the folder with
+  // Not a `page`: it is answered with the worker rather than with a document,
+  // and `assets.ts` asks that field to decide which. Not an asset either, because what is served here is the file in the folder with
   // a line of JSON in front of it (`installable.ts`).
   {
     method: 'GET',
@@ -239,21 +217,6 @@ export const ROUTES: readonly Route[] = [
     method: 'GET',
     path: '/assets',
     name: 'assets',
-    needs: 'read',
-    mutates: false,
-    public: true,
-    under: true,
-  },
-
-  // The window's own drawing code, for a browser that draws the window itself
-  // (the full view, `drawing.ts`): the document whose import map resolves it at
-  // `/draw/`, and the modules under a version. Public like the assets and for
-  // the same reason — it is Tade's own source, the same for everybody, and
-  // everything it draws it is handed by a route that needs a session.
-  {
-    method: 'GET',
-    path: '/draw',
-    name: 'drawing',
     needs: 'read',
     mutates: false,
     public: true,
@@ -1087,35 +1050,8 @@ export const HOOKS: readonly Route[] = HOOK_SOURCES.map((source) => ({
 }))
 
 /**
- * **The window itself, for a phone that draws its own copy** (`windowed.ts`,
- * §10 T3 of the Duo plan). The look is a read — it asks for the window's state
- * on this device's streams and changes nothing about the work, like `looking`
- * — so it is answered whatever acting says; the act is an act, asked a trusted
- * origin like every other, and built only where acting is on.
- */
-export const WINDOW: readonly Route[] = [
-  {
-    method: 'POST',
-    path: '/api/window/look',
-    name: 'window look',
-    needs: 'read',
-    mutates: true,
-    windows: 'look',
-  },
-  {
-    method: 'POST',
-    path: '/api/window/act',
-    name: 'window act',
-    needs: 'steer',
-    mutates: true,
-    windows: 'act',
-  },
-]
-
-/**
  * The one act on a terminal (`shells.ts`): opened, typed into, resized, closed.
- * Asked exactly what `window act` is, which types into the same lanes, and built
- * only where acting is on.
+ * Built only where acting is on.
  */
 export const SHELL: readonly Route[] = [
   {
@@ -1144,7 +1080,6 @@ export function routesFor(surface: Surface): readonly Route[] {
     ...(surface.acting ? [...ACTS, ...ANSWERS_THERE, ...SHELL] : []),
     ...(surface.talking ? ASKS : []),
     ...(surface.pushing ? PUSHES : []),
-    ...WINDOW.filter((route) => route.windows === 'look' || surface.acting),
     ...OWNED,
     ...CONNECTS,
     ...(surface.publicName === null ? [] : HOOKS),

@@ -20,12 +20,6 @@
   src: url(fonts/ibm-plex-mono-latin-400-normal.woff2);
   font-display: swap;
 }
-@font-face {
-  font-family: Plex;
-  src: url(fonts/ibm-plex-mono-latin-600-normal.woff2);
-  font-weight: 600;
-  font-display: swap;
-}
 :root {
   --ui: Schibsted, system-ui, sans-serif;
   --mono: Plex, ui-monospace, monospace;
@@ -182,20 +176,63 @@ summary::-webkit-details-marker {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.wait,
-.outside {
-  padding: calc(24px + var(--sat)) 24px;
-  color: var(--dim);
+/* A page of words in place of the Desk: it scrolls between the phone's own bands. */
+body:has(> .outside) {
+  display: block;
+  overflow: hidden;
+  padding: var(--sat) var(--sar) var(--sab) var(--sal);
 }
 .outside {
-  max-width: 520px;
+  height: calc(100dvh - var(--sat) - var(--sab));
+  overflow: auto;
+  padding: 24px max(24px, 100% - 544px) 24px 24px;
+  color: var(--dim);
   display: grid;
+  align-content: start;
   gap: 14px;
   justify-items: start;
 }
 .outside h1 {
   font-size: 22px;
   color: var(--ink);
+}
+.outside h2 {
+  font-size: 15px;
+  color: var(--ink);
+  margin-top: 10px;
+}
+.last-counts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 10px;
+  width: 100%;
+}
+.last-counts > div {
+  display: flex;
+  flex-direction: column-reverse;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+.last-counts dt {
+  font-size: 13px;
+}
+.last-counts dd {
+  font-size: 20px;
+  color: var(--ink);
+}
+/* Opening took long: shown after a while by the sheet alone, with no script. */
+.wait-long {
+  display: grid;
+  gap: 14px;
+  justify-items: start;
+  visibility: hidden;
+  animation: wait-long 0s 8s forwards;
+}
+@keyframes wait-long {
+  to {
+    visibility: visible;
+  }
 }
 .empty {
   color: var(--dim);

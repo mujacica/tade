@@ -1,8 +1,7 @@
-// Another machine's agents, pressed from this door: the overview draws every
-// machine's agents waiting on you (`pages/overview-figures.js`), and a press
-// on one of another machine's goes there through this door's outbox
-// (`pressed-there.ts`) — only the verbs that outbox takes, each refused here
-// with the machine's name where it does not (ONE-AWAY-VIEW §2.4).
+// Another machine's agents, pressed from this door: a press on one of another
+// machine's goes there through this door's outbox (`pressed-there.ts`) — only
+// the verbs that outbox takes, each refused here with the machine's name where
+// it does not (ONE-AWAY-VIEW §2.4).
 
 // A verb carried to another machine, as the press its outbox takes
 // (`pressed-there.ts`): setting work aside, stopping its agent, and closing a

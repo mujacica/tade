@@ -130,8 +130,7 @@ export type Offer =
  * A card `inner` wide with `most` rows for the command, from its row `offset`.
  *
  * Allow is offered only once all of the command has been drawn in it: what was
- * read before this frame (`read`), and what this frame draws. On a phone
- * (`wholeOnly`) only where all of it fits at once.
+ * read before this frame (`read`), and what this frame draws.
  */
 export function cardOf(
   task: string,
@@ -142,7 +141,6 @@ export function cardOf(
     /** Which row is first, once how many there are is known. */
     offset: (total: number, shown: number) => number
     read: CardRead | null | undefined
-    wholeOnly: boolean
     skin: Skin
   },
 ): Card {
@@ -166,16 +164,15 @@ export function cardOf(
     }
   })
   const { upto } = reading(opts.read, of, seen)
-  const offer: Offer =
-    !heldWhole(approval) || (opts.wholeOnly && scrolls)
-      ? { kind: 'machine' }
-      : upto >= laid.characters
-        ? { kind: 'allow' }
-        : {
-            kind: 'unread',
-            left: laid.characters - upto,
-            above: (lines[0]?.from ?? 0) > upto,
-          }
+  const offer: Offer = !heldWhole(approval)
+    ? { kind: 'machine' }
+    : upto >= laid.characters
+      ? { kind: 'allow' }
+      : {
+          kind: 'unread',
+          left: laid.characters - upto,
+          above: (lines[0]?.from ?? 0) > upto,
+        }
   return { rows, lines: laid.plain, offset, shown, width, scrolls, offer }
 }
 

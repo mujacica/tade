@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { closeSync, openSync, readSync, rmSync, statSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import {
   type LaneId,
   type RequiredProgram,
@@ -32,11 +33,12 @@ import {
   wheelBytes,
 } from '@tade/drivers-core'
 import { attachLine, availableAs, OLDEST, windowName } from './attach.ts'
+import { Control } from './control.ts'
 import { exitStatus, lookAgain, serverPid, signalNumber } from './ended.ts'
 import { drawn, PANE_FORMAT, type Pane, pointingOf, readPane, scrollingOf } from './pane.ts'
-import { literal, OutputFolder, piping, quote, written } from './pipe.ts'
+import { literal, OutputFolder, piping, quote, shellArg, written } from './pipe.ts'
 import { Screens, type Size, sameSize, VIEWER_FORMAT, type Viewer, viewerFrom } from './screens.ts'
-import { makeSession, sessionExists } from './session.ts'
+import { makeSession, sessionExists, sessionGone } from './session.ts'
 
 // tmux is invoked with an argument array and no shell. The one place a shell
 // is involved is inside tmux, which runs a lane's command and the pipe-pane
@@ -166,11 +168,21 @@ export class TmuxDriver implements WorkspaceDriver {
   private readonly lanes = new Map<string, Lane>()
   private readonly opts: Required<Omit<TmuxDriverOptions, 'env'>> & { env: NodeJS.ProcessEnv }
   private readonly outputs = new OutputFolder()
+  /** The tmux client the poll asks through (`control.ts`), while there are lanes to ask about. */
+  private control: Control | null = null
   private timer: NodeJS.Timeout | null = null
   private started = false
   private making: Promise<void> | null = null
+  /**
+   * Which server the lanes are on, counted: a look or an open that failed on
+   * one that has since been found gone, and another made, says nothing about
+   * the lanes on the new one (`serverEnded`).
+   */
+  private era = 0
   /** Names each paste's buffer, so two pastes at once never share one. */
   private pastes = 0
+  /** And each read's, as the pastes' (`askKept`). */
+  private reads = 0
   private polling = false
 
   constructor(opts: TmuxDriverOptions = {}) {
@@ -213,49 +225,18 @@ export class TmuxDriver implements WorkspaceDriver {
 
     const cols = spec.cols ?? DEFAULTS.cols
     const rows = spec.rows ?? DEFAULTS.rows
+    const era = this.era
     await this.ensureSession(cols, rows)
 
     const pipe = this.outputs.next()
-    // The pipe is attached in the same invocation as the window, because tmux
-    // runs one invocation's commands back to back before it next reads any
-    // pane: attached by a call of its own, it came after a quick command had
-    // printed — every `printf` lane, and a node one in six under load, handed
-    // over no bytes at all. It is also what makes tmux 3.4 read a dead pane to
-    // the end, which it checks only for a pane with a pipe. The window is found
-    // by a name nobody else's has, since its id is not known until this returns.
-    const name = `tade-opening-${randomBytes(6).toString('hex')}`
-    const opening = `=${this.opts.session}:=${name}`
-    const window = (
-      await this.tmux([
-        'new-window',
-        '-d',
-        '-P',
-        '-F',
-        '#{window_id}',
-        '-t',
-        `${this.opts.session}:`,
-        // What the lane was given goes in `literal`, as a `;` ending it ends the
-        // command; every other word here is Tade's own, or shell-quoted.
-        '-c',
-        literal(spec.cwd),
-        '-n',
-        name,
-        ...Object.entries(spec.env ?? {}).flatMap(([k, v]) => ['-e', literal(`${k}=${v}`)]),
-        quote([command, ...spec.args]),
-        ';',
-        ...piping(opening, pipe),
-        ';',
-        'rename-window',
-        '-t',
-        opening,
-        windowName(spec.id),
-      ]).catch(async (err: unknown) => {
-        // The window may be open with what follows it refused, and a lane
-        // nothing pipes is one whose output never arrives.
-        await this.tmux(['kill-window', '-t', opening]).catch(() => {})
-        throw err
-      })
-    ).trim()
+    const window = await this.newWindow(spec, command, pipe).catch(async (err: unknown) => {
+      // The server ended since the session was made, with nothing running for
+      // the poll to notice it by: the session is made again, once.
+      if (!sessionGone(err)) throw err
+      this.serverEnded(era)
+      await this.ensureSession(cols, rows)
+      return this.newWindow(spec, command, pipe)
+    })
 
     const handle: LaneHandle = {
       id: spec.id,
@@ -314,6 +295,53 @@ export class TmuxDriver implements WorkspaceDriver {
     return { ...handle }
   }
 
+  /**
+   * A lane's window, opened with its output piped to `pipe`; its id is returned.
+   *
+   * The pipe is attached in the same invocation as the window, because tmux
+   * runs one invocation's commands back to back before it next reads any
+   * pane: attached by a call of its own, it came after a quick command had
+   * printed — every `printf` lane, and a node one in six under load, handed
+   * over no bytes at all. It is also what makes tmux 3.4 read a dead pane to
+   * the end, which it checks only for a pane with a pipe. The window is found
+   * by a name nobody else's has, since its id is not known until this returns.
+   */
+  private async newWindow(spec: LaneSpec, command: string, pipe: string): Promise<string> {
+    const name = `tade-opening-${randomBytes(6).toString('hex')}`
+    const opening = `=${this.opts.session}:=${name}`
+    return (
+      await this.tmux([
+        'new-window',
+        '-d',
+        '-P',
+        '-F',
+        '#{window_id}',
+        '-t',
+        `${this.opts.session}:`,
+        // What the lane was given goes in `literal`, as a `;` ending it ends the
+        // command; every other word here is Tade's own, or shell-quoted.
+        '-c',
+        literal(spec.cwd),
+        '-n',
+        name,
+        ...Object.entries(spec.env ?? {}).flatMap(([k, v]) => ['-e', literal(`${k}=${v}`)]),
+        quote([command, ...spec.args]),
+        ';',
+        ...piping(opening, pipe),
+        ';',
+        'rename-window',
+        '-t',
+        opening,
+        windowName(spec.id),
+      ]).catch(async (err: unknown) => {
+        // The window may be open with what follows it refused, and a lane
+        // nothing pipes is one whose output never arrives.
+        await this.tmux(['kill-window', '-t', opening]).catch(() => {})
+        throw err
+      })
+    ).trim()
+  }
+
   async write(id: LaneId, data: Uint8Array): Promise<void> {
     const lane = this.live(id)
     return this.inTurn(lane, () => this.send(lane, data))
@@ -332,24 +360,20 @@ export class TmuxDriver implements WorkspaceDriver {
 
   async capture(id: LaneId, opts: CaptureOptions): Promise<string> {
     const lane = this.live(id)
-    // Both questions in one invocation — tmux takes `;` between commands, and
-    // answers them in order — because whether the pane took the screen decides
-    // where this reading ends, and a capture runs several times a second in
-    // front of you. Asked apart it would be a second process spawn a look.
-    const out = await this.tmux([
-      'display-message',
-      '-p',
-      '-t',
-      lane.window,
-      '#{alternate_on}',
-      ';',
-      'capture-pane',
-      '-p',
-      ...(opts.styled ? ['-e'] : []),
-      '-t',
-      lane.window,
-      '-S',
-      `-${this.opts.scrollback}`,
+    // Both questions in one look, answered in order, because whether the pane
+    // took the screen decides where this reading ends, and a capture runs
+    // several times a second in front of you (`look`).
+    const out = await this.look([
+      ['display-message', '-p', '-t', lane.window, '#{alternate_on}'],
+      [
+        'capture-pane',
+        '-p',
+        ...(opts.styled ? ['-e'] : []),
+        '-t',
+        lane.window,
+        '-S',
+        `-${this.opts.scrollback}`,
+      ],
     ])
     const all = out.split('\n')
     // `#{alternate_on}` is `0` or `1` and nothing else, so anything else is not
@@ -368,24 +392,14 @@ export class TmuxDriver implements WorkspaceDriver {
 
   async screen(id: LaneId): Promise<LaneScreen> {
     const lane = this.live(id)
-    // Two questions in one process, as `capture` asks its two: how much there is
+    // Two questions in one look, as `capture` asks its two: how much there is
     // to read, and what the pane is like — where the cursor is on the screen at
     // the bottom of it, and what its program has done to its mouse. The cursor
     // is reported against the last line a capture would end on, so it has to be
     // counted against the same trimming capture does.
-    const out = await this.tmux([
-      'display-message',
-      '-p',
-      '-t',
-      lane.window,
-      PANE_FORMAT,
-      ';',
-      'capture-pane',
-      '-p',
-      '-t',
-      lane.window,
-      '-S',
-      `-${this.opts.scrollback}`,
+    const out = await this.look([
+      ['display-message', '-p', '-t', lane.window, PANE_FORMAT],
+      ['capture-pane', '-p', '-t', lane.window, '-S', `-${this.opts.scrollback}`],
     ])
     const all = out.split('\n')
     const pane = readPane(all.shift() ?? '')
@@ -416,11 +430,7 @@ export class TmuxDriver implements WorkspaceDriver {
 
   /** The newest lines, read to their end in one ask, as a capture is. */
   private async newest(lane: Lane, lines: number, styled: boolean): Promise<Piece> {
-    const out = await this.tmux([
-      ...askPane(lane),
-      ';',
-      ...askRows(lane, styled, String(-lines), '-'),
-    ])
+    const out = await this.look([askPane(lane), askRows(lane, styled, String(-lines), '-')])
     const all = out.split('\n')
     const { pane, kept } = paneWith(all.shift() ?? '')
     if (all.at(-1) === '') all.pop()
@@ -439,11 +449,10 @@ export class TmuxDriver implements WorkspaceDriver {
     styled: boolean,
     at: { top: number; end: number } | null,
   ): Promise<{ kept: number; screen: LaneScreen; rows: string[] }> {
-    const out = await this.tmux([
-      ...askPane(lane),
-      ';',
-      ...askRows(lane, false, '0', '-'),
-      ...(at ? [';', ...askRows(lane, styled, String(at.top), String(at.end))] : []),
+    const out = await this.look([
+      askPane(lane),
+      askRows(lane, false, '0', '-'),
+      ...(at ? [askRows(lane, styled, String(at.top), String(at.end))] : []),
     ])
     const all = out.split('\n')
     const { pane, kept } = paneWith(all.shift() ?? '')
@@ -726,8 +735,7 @@ export class TmuxDriver implements WorkspaceDriver {
    * next instance sets up its own.
    */
   async detach(): Promise<void> {
-    if (this.timer) clearInterval(this.timer)
-    this.timer = null
+    this.stopLooking()
     // Closing is this window going: a lane it was setting the size of is the
     // terminal's that is left.
     for (const lane of this.lanes.values()) {
@@ -751,8 +759,7 @@ export class TmuxDriver implements WorkspaceDriver {
   }
 
   async shutdown(): Promise<void> {
-    if (this.timer) clearInterval(this.timer)
-    this.timer = null
+    this.stopLooking()
     for (const id of [...this.lanes.keys()]) await this.close(id as LaneId)
     this.lanes.clear()
     if (this.started) {
@@ -779,11 +786,53 @@ export class TmuxDriver implements WorkspaceDriver {
     return this.making
   }
 
+  /**
+   * The server is gone, and every lane on it went with it: each is ended, how
+   * not known, and the next lane opened makes the session again. Only for the
+   * server the caller was asking (`era`), so a look that failed on the old one
+   * ends nothing on the one made since.
+   *
+   * The lanes' specs stay, as any ended lane's does, so the work can be put
+   * back; nothing here relaunches anything.
+   */
+  private serverEnded(era: number): void {
+    if (era !== this.era) return
+    this.era += 1
+    this.started = false
+    this.stopLooking()
+    let ended = 0
+    for (const lane of this.lanes.values()) {
+      if (lane.closed || lane.exited) continue
+      this.drain(lane)
+      lane.exited = true
+      lane.handle.alive = false
+      lane.handle.exitCode = null
+      lane.signal = null
+      ended += 1
+      for (const listener of lane.exits) safely(() => listener({ code: null, signal: null }))
+    }
+    this.opts.trouble(
+      new Error(
+        `the tmux server (-L ${this.opts.socket}) ended, and ${ended} lane${ended === 1 ? '' : 's'} with it`,
+      ),
+    )
+  }
+
   private start(): void {
     this.started = true
     if (this.timer) return
+    const { socket, session, env, trouble } = this.opts
+    this.control ??= new Control({ socket, session, env, trouble, answerMs: TMUX_MS })
     this.timer = setInterval(() => void this.poll(), this.opts.pollMs)
     this.timer.unref?.()
+  }
+
+  /** No more looks, and the client they were asked through let go of. */
+  private stopLooking(): void {
+    if (this.timer) clearInterval(this.timer)
+    this.timer = null
+    this.control?.close()
+    this.control = null
   }
 
   private async panePid(window: string): Promise<number | null> {
@@ -845,31 +894,38 @@ export class TmuxDriver implements WorkspaceDriver {
   private async reap(): Promise<void> {
     const live = [...this.lanes.values()].filter((l) => !l.closed && !l.exited)
     if (live.length === 0) return
-    const rows = await this.tmux([
-      'list-panes',
-      '-s',
-      '-t',
-      this.opts.session,
-      '-F',
-      // The server's own pid rides along on every row, so telling it to look
-      // again costs nothing: asking for it separately would be a process per
-      // poll, forty times a second, to learn a number that never changes.
+    const era = this.era
+    const rows = await this.look([
       [
-        '#{window_id}',
-        '#{pane_dead}',
-        '#{pane_dead_status}',
-        '#{pane_dead_signal}',
-        '#{pane_pipe}',
-        '#{pid}',
-        '#{window_width}',
-        '#{window_height}',
-      ].join(FIELD),
-      // In the same process, as everything here must be: who is looking.
-      ';',
-      'list-clients',
-      '-F',
-      VIEWER_FORMAT,
-    ]).catch(() => '')
+        'list-panes',
+        '-s',
+        '-t',
+        this.opts.session,
+        '-F',
+        // The server's own pid rides along on every row, so telling it to look
+        // again costs nothing: it never changes, and asking for it apart would
+        // be another question forty times a second.
+        [
+          '#{window_id}',
+          '#{pane_dead}',
+          '#{pane_dead_status}',
+          '#{pane_dead_signal}',
+          '#{pane_pipe}',
+          '#{pid}',
+          '#{window_width}',
+          '#{window_height}',
+        ].join(FIELD),
+      ],
+      // And who is looking, in the same look.
+      ['list-clients', '-F', VIEWER_FORMAT],
+    ]).catch((err: unknown) => {
+      // A look that failed found nothing out, and the next one asks again —
+      // unless what it found out is that the server is gone, and every lane
+      // on it with it. Read as nothing changed, that was every agent reported
+      // alive, and running, for as long as the window stayed open.
+      if (sessionGone(err)) this.serverEnded(era)
+      return ''
+    })
     const listed = rows.split('\n')
     const viewers = viewersIn(listed)
     const sizes = new Map<string, Size>()
@@ -942,6 +998,49 @@ export class TmuxDriver implements WorkspaceDriver {
       await this.sized(lane, looking, actual).catch((err: unknown) => {
         if (!lane.closed) this.opts.trouble(err instanceof Error ? err : new Error(String(err)))
       })
+    }
+  }
+
+  /**
+   * What the poll asks, and what a look at a lane's screen asks: of the client
+   * kept for it, or of a tmux started for it where there is none. Either way
+   * the answer is what one tmux asked them all would have printed.
+   *
+   * A look at the agent in front was two tmux started four times a second, and
+   * up to thirty while it printed — what the window's thread was held by.
+   */
+  private async look(commands: string[][]): Promise<string> {
+    const { control } = this
+    if (control?.ready()) {
+      const asked = commands.map((words) => this.askKept(control, words))
+      const said = await Promise.all(asked).catch((err: unknown) => control.failed(err))
+      if (said) return said.join('')
+    }
+    return this.tmux(commands.flatMap((words, n) => (n === 0 ? words : [';', ...words])))
+  }
+
+  /**
+   * One command, of the kept client. A lane's rows never come down it: a
+   * program can print a line that reads as the end of an answer (`control.ts`).
+   * So a `capture-pane` puts them in a buffer of its own, tmux saves that to a
+   * file of this driver's and deletes it, and the client hears only that it did.
+   */
+  private async askKept(control: Control, words: string[]): Promise<string> {
+    const ask = (command: string[]) => control.ask(command.map(shellArg).join(' '))
+    if (words[0] !== 'capture-pane') return `${await ask(words)}\n`
+    const buffer = `tade-read-${++this.reads}`
+    const file = this.outputs.next('read')
+    try {
+      await Promise.all([
+        ask([...words.filter((word) => word !== '-p'), '-b', buffer]),
+        ask(['save-buffer', '-b', buffer, file]),
+        ask(['delete-buffer', '-b', buffer]),
+      ])
+      return await readFile(file, 'utf8')
+    } finally {
+      // As a closed lane's pipe file goes (`close`): nothing awaited here
+      // stands in for what the read threw.
+      rmSync(file, { force: true })
     }
   }
 

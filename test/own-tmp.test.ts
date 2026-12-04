@@ -336,8 +336,15 @@ describe('a root a killed run left is removed by the next', () => {
     const left = join(base, `${ROOT}${GONE}-aaaaaa`)
     mkdirSync(left)
     const env = { ...process.env, TMUX_TMPDIR: left }
-    const tmux = (...args: string[]) => spawnSync('tmux', ['-L', 'left', ...args], { env })
-    expect(tmux('new-session', '-d', '-s', 'conf-abc12345', 'sleep 600').status).toBe(0)
+    expect(
+      spawnSync('tmux', ['-L', 'left', 'new-session', '-d', '-s', 'conf-abc12345', 'sleep 600'], {
+        env,
+      }).status,
+    ).toBe(0)
+    // By its path from here on: the sweep takes `left` away, and `-L left`
+    // with no `TMUX_TMPDIR` to resolve is a socket in the machine's `/tmp`.
+    const socket = join(left, `tmux-${process.getuid?.() ?? 0}`, 'left')
+    const tmux = (...args: string[]) => spawnSync('tmux', ['-S', socket, ...args])
     try {
       aged(left, STALE_MS + 60_000)
       const said: string[] = []

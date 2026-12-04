@@ -109,7 +109,38 @@ export function typeOf(path: string): string | null {
   return TYPES[extname(path).toLowerCase()] ?? null
 }
 
-/** Every file under `assets/`, keyed by the path it is served at. */
+/**
+ * A script or a sheet as it is sent: without the lines that are only a comment,
+ * and without the indent. A third of what a phone would fetch is why the code is
+ * as it is. The lines keep their numbers, so an error names the line it is on.
+ *
+ * Read by lines and not by the language, so one rule about what is written there:
+ * no text over several lines that starts a line with a space or a comment's mark.
+ * `test/lean.test.ts` reads each file both ways and holds them the same program.
+ */
+export function lean(text: string): string {
+  let within = false
+  return text
+    .split('\n')
+    .map((line) => {
+      const said = line.trim()
+      if (within) {
+        within = !said.endsWith('*/')
+        return ''
+      }
+      if (said.startsWith('//')) return ''
+      if (said.startsWith('/*')) {
+        within = !said.endsWith('*/')
+        return ''
+      }
+      return said
+    })
+    .join('\n')
+}
+
+const LEAN = /\.(?:js|css)$/
+
+/** Every file under `assets/`, keyed by the path it is served at, as it is sent. */
 export async function readAssets(dir = assetsDir()): Promise<Map<string, Asset>> {
   const names = (await walk(dir)).filter((name) => typeOf(name) !== null)
   // **All of them at once.** One after another is several turns of a busy
@@ -118,8 +149,9 @@ export async function readAssets(dir = assetsDir()): Promise<Map<string, Asset>>
   const out = new Map<string, Asset>()
   for (const [n, name] of names.entries()) {
     const type = typeOf(name)
-    const bytes = read[n]
-    if (type === null || bytes === undefined) continue
+    const held = read[n]
+    if (type === null || held === undefined) continue
+    const bytes = LEAN.test(name) ? Buffer.from(lean(held.toString('utf8')), 'utf8') : held
     out.set(name, { path: name, bytes, type, etag: etagOf(bytes) })
   }
   return out
@@ -150,10 +182,9 @@ export function etagOf(bytes: Buffer): string {
 /**
  * The asset a request path is for, or null.
  *
- * **Every screen's path is the shell**, and which paths those are is asked of
- * the route table rather than listed again here: two lists of the same thing is
- * a deep link that `404`s on the day somebody adds a screen to only one of
- * them. Everything else under `/assets/` is looked up by the rest of its path —
+ * **Which path is which document** is asked of the route table rather than
+ * listed again here: two lists of the same thing is a link that `404`s on the
+ * day somebody adds one to only one of them. Everything else under `/assets/` is looked up by the rest of its path —
  * a lookup, not a join.
  *
  * A document path carries a project or a task name in it and **nothing here
@@ -163,7 +194,6 @@ export function etagOf(bytes: Buffer): string {
  */
 export function assetFor(path: string, assets: ReadonlyMap<string, Asset>): Asset | null {
   const route = routeFor('GET', path)?.route
-  if (route?.document === true) return assets.get('index.html') ?? null
   if (route?.page !== undefined) return assets.get(route.page) ?? null
   if (!path.startsWith('/assets/')) return null
   const name = path.slice('/assets/'.length)

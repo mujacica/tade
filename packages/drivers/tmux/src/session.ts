@@ -27,6 +27,21 @@ export function sessionExists(tmux: Tmux, session: string): Promise<boolean> {
   )
 }
 
+/**
+ * Whether what tmux said is that the session is not there — no server on the
+ * socket, the socket gone with it, or a server without the session — rather
+ * than that it could not answer. Read off its words, because tmux has no other
+ * way of saying it: every refusal it has is exit 1. A server that is stuck, or
+ * slow, is none of these, and a look that failed for that is not one that
+ * found nothing.
+ */
+export function sessionGone(err: unknown): boolean {
+  const said = err instanceof Error ? err.message : String(err)
+  return /^(no server running on |error connecting to .*\(No such file or directory\)$|can't find session)/m.test(
+    said,
+  )
+}
+
 /** Make the session where there is none, and set what every lane on the server needs. */
 export async function makeSession(
   opts: SessionOptions,

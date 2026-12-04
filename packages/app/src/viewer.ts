@@ -17,7 +17,7 @@ import { QUIET } from './skin.ts'
 // The edit itself is a value (`Edited`): lines, a caret and where each line
 // came from, changed by pure functions and tested without a disk. Only reading
 // and saving touch one, and they are behind the wire (`wire/file-read.ts`), so
-// what is here draws in a browser too (`browser.ts`).
+// what is here is pure.
 
 /** More than anyone reads in a terminal panel, and a bound on what one click can cost. */
 export const VIEW_BYTES = 1_000_000

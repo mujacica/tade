@@ -22,9 +22,8 @@ import { planEntries } from '../src/search.ts'
 import { planRowsOf } from '../src/wire/plans.ts'
 
 // The window's Plans screen: "which plan wants me, and how far along is each".
-// Its rules were once held equal to the away view's Plans page; that page went
-// with §10 T5 of the Duo plan (a phone reads plans in the full view, which is
-// this screen), so they are held here to what they say on the same rows — and
+// Its rules were once held equal to the away view's Plans page; that page is
+// gone, so they are held here to what they say on the same rows — and
 // the rows to `runRow`'s own rollups.
 
 const step = (over: Partial<RunStepIn> = {}): RunStepIn => ({

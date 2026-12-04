@@ -1,9 +1,17 @@
-import { fileURLToPath } from 'node:url'
+import { readFile } from 'node:fs/promises'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import type { Tickets } from '../src/tickets.ts'
-import { insetsAsVars } from '../test/browser-duo-plan.ts'
-import { type Clipped, CUT_ALLOWED, cutFound, type Finding, said } from '../test/browser-plan.ts'
+import {
+  axeRefused,
+  type Clipped,
+  CUT_ALLOWED,
+  cutFound,
+  type Finding,
+  insetsAsVars,
+  said,
+} from '../test/browser-plan.ts'
 import { NOW } from '../test/fixtures.ts'
-import { CUT, DUO_SHAPE } from './browser-snippets.ts'
+import { AXE, CUT, DUO_SHAPE } from './browser-snippets.ts'
 
 // What every look at the Desk in a real browser shares (`browser-desk.ts`,
 // `browser-desk-talk.ts`): the sizes it is for, a browser with that size's own
@@ -135,17 +143,60 @@ export async function contextOf(made: Engine, size: Size, dark: boolean, state: 
   return context
 }
 
-/** Nothing cut to fit on what is drawn now: the same check today's page is asked (`CUT`). */
+/** Nothing cut to fit on what is drawn now (`CUT`), and nothing axe calls serious or critical. */
 export async function uncut(page: Page, where: string): Promise<void> {
   const { verdict, said } = cutFound((await page.evaluate(CUT(CUT_ALLOWED))) as Clipped)
   note('cut', where, verdict === 'pass', said)
+  await axeOn(page, where)
+}
+
+/**
+ * `axe-core`'s own source, to run inside the page, or why there is none. It is
+ * not in this repository's lockfile, as Playwright is not: `TADE_AXE` is where
+ * it is, or it is found beside Playwright's own install line (`INSTALL`).
+ */
+const axe = (async (): Promise<{ source: string } | { why: string }> => {
+  const own = process.env.TADE_AXE
+  let at: string
+  try {
+    at = own === undefined ? import.meta.resolve('axe-core') : pathToFileURL(`${own}/axe.js`).href
+    const { version } = JSON.parse(await readFile(new URL('package.json', at), 'utf8')) as {
+      version?: string
+    }
+    const refused = axeRefused(version ?? 'of no stated version')
+    return refused === null ? { source: await readFile(new URL(at), 'utf8') } : { why: refused }
+  } catch (problem) {
+    return { why: `axe-core is not installed on this machine: ${said(problem)}` }
+  }
+})()
+let saidNoAxe = false
+
+/**
+ * **Evaluated, not injected as a `<script>`**: the page's own content policy has
+ * no `unsafe-inline`, and the debugger's own evaluation is not subject to it.
+ */
+async function axeOn(page: Page, where: string): Promise<void> {
+  const held = await axe
+  if ('why' in held) {
+    if (!saidNoAxe) findings.push({ check: 'axe', where: '—', verdict: 'unrun', said: held.why })
+    saidNoAxe = true
+    return
+  }
+  await page.evaluate(held.source)
+  const bad = (await page.evaluate(AXE)) as {
+    id: string
+    impact: string
+    nodes: number
+    at: string
+  }[]
+  const names = bad.map((one) => `${one.id} ${one.impact} ×${one.nodes} — ${one.at}`).join('; ')
+  note('axe', where, bad.length === 0, names || 'nothing serious or critical')
 }
 
 /**
  * One top heading for a screen reader on what is drawn now, and nothing spoken
- * that is not what is shown. Two of axe's rules (`page-has-heading-one`,
- * `label-content-name-mismatch`) asked without it: axe-core is not in this
- * repository's lockfile.
+ * that is not what is shown: two of axe's rules (`page-has-heading-one`,
+ * `label-content-name-mismatch`) that `AXE` does not ask.
  */
 export async function spoken(page: Page, where: string): Promise<void> {
   const { tops, other } = (await page.evaluate(SPOKEN)) as { tops: string[]; other: string[] }
@@ -208,6 +259,51 @@ const EDGES = `(() => {
 /** The heading's own padding is 16 px on a small screen and its body's is 18. */
 const EDGES_APART = 2.5
 
+/**
+ * Three lines of a conversation in view, whatever asks or is opened beside it.
+ * In view is what a tap down its middle reaches, so a box scrolled out of a
+ * pane that scrolls, or under a line that stays, counts for nothing. A dialog
+ * is opened over it rather than beside it, so it is not asked then.
+ */
+const ROOM = 72
+const ROOMS = `(() => {
+  const seen = (what) => [...document.querySelectorAll(what)].filter((one) => one.checkVisibility())
+  return seen('.work:has(.work-scroll), .talk-scroll').map((one) => {
+    const r = one.getBoundingClientRect()
+    const x = r.left + r.width / 2
+    let rows = 0
+    for (let y = Math.max(0, Math.ceil(r.top)); y < Math.min(innerHeight, r.bottom); y++)
+      if (one.contains(document.elementFromPoint(x, y))) rows++
+    return rows
+  })
+})()`
+
+/**
+ * How far in from each side of an open dialog what is in it starts, and how much
+ * of that side one of the phone's bands covers.
+ */
+const KEPT = (insets: { top: number; right: number; left: number }) => `(() => {
+  const dialog = document.querySelector('dialog[open]')
+  if (dialog === null) return []
+  const box = dialog.getBoundingClientRect()
+  const all = [...dialog.children].filter((one) => one.checkVisibility()).map((one) => {
+    const [r, style] = [one.getBoundingClientRect(), getComputedStyle(one)]
+    return {
+      top: r.top - box.top + parseFloat(style.paddingTop),
+      left: r.left - box.left + parseFloat(style.paddingLeft),
+      right: box.right - r.right + parseFloat(style.paddingRight),
+    }
+  })
+  const most = (side) => Math.max(0, ...all.map((one) => one[side]))
+  return [
+    { side: 'top', kept: all[0]?.top ?? 0, covered: Math.max(0, ${insets.top} - box.top) },
+    { side: 'left', kept: most('left'), covered: Math.max(0, ${insets.left} - box.left) },
+    { side: 'right', kept: most('right'), covered: Math.max(0, box.right - innerWidth + ${insets.right}) },
+  ]
+})()`
+/** What a dialog may keep clear of its own accord. */
+const OWN = 28
+
 /** The page's shape at one size: what runs off, what is too small to press. */
 export async function measured(page: Page, size: Size, where: string): Promise<void> {
   const [top, right, bottom, left] = size.insets
@@ -228,6 +324,17 @@ export async function measured(page: Page, size: Size, where: string): Promise<v
     const apart = Math.abs(head - body)
     const at = `its heading starts at ${Math.round(head)}px and what is under it at ${Math.round(body)}px`
     note('edges', where, apart <= EDGES_APART, at)
+  }
+  for (const high of dialog ? [] : ((await page.evaluate(ROOMS)) as number[]))
+    note('room', where, high >= ROOM, `${high}px of the conversation is in view`)
+  const kept = (await page.evaluate(KEPT({ top, right, left }))) as {
+    side: string
+    kept: number
+    covered: number
+  }[]
+  for (const one of kept) {
+    const said = `${Math.round(one.kept)}px clear at its ${one.side}, where a band covers ${Math.round(one.covered)}px`
+    note('bands', where, one.kept <= one.covered + OWN, said)
   }
   const say = (check: string, bad: string[], good: string) =>
     note(check, where, bad.length === 0, bad.length === 0 ? good : bad.slice(0, 4).join('; '))

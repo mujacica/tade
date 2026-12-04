@@ -31,7 +31,7 @@ import {
   uncut,
 } from './desk-harness.ts'
 
-// The Desk at `/next`, in a real browser, at every size it is for: a phone,
+// The Desk at `/`, in a real browser, at every size it is for: a phone,
 // the foldable's two screens each way up, and two desktops, dark and light.
 // It looks (nothing off an edge, nothing under the phone's own bands, every
 // press a thumb's size), and it presses (allow, deny, filter, Find, back).
@@ -43,34 +43,34 @@ import {
 //   TADE_BROWSER=/path/to/chrome node packages/web/scripts/browser-desk.ts --shots DIR
 
 const LOOKS = [
-  { name: 'you', path: '/next' },
-  { name: 'project', path: '/next?by=project' },
-  { name: 'filtered', path: '/next?p=harbor-web&p=parcel-api' },
-  { name: 'queue', path: '/next?v=queue' },
-  { name: 'queue-open', path: '/next?v=queue&p=parcel-api', open: '.qr:nth-child(2) .qm' },
-  { name: 'projects', path: '/next?v=projects' },
-  { name: 'one-project', path: '/next?v=project&j=parcel-api' },
-  { name: 'one-project-end', path: '/next?v=project&j=parcel-api', end: true },
-  { name: 'queue-end', path: '/next?v=queue', end: true },
-  { name: 'one-paused', path: '/next?v=project&j=tally-billing' },
-  { name: 'one-quiet', path: '/next?v=project&j=pantry-app' },
-  { name: 'approve', path: '/next?t=parcel-api/webhook-retries' },
-  { name: 'long-command', path: '/next?t=orbit-infra/cert-renewal' },
-  { name: 'question', path: '/next?t=fieldnotes-ios/camera-crash' },
-  { name: 'there', path: '/next?t=tally-billing/tax-rounding&on=cellar' },
-  { name: 'working', path: '/next?t=parcel-api/refill-limiter' },
-  { name: 'find', path: '/next', key: 'Control+k' },
-  { name: 'filter', path: '/next?p=harbor-web&m=~', key: 'f' },
+  { name: 'you', path: '/' },
+  { name: 'project', path: '/?by=project' },
+  { name: 'filtered', path: '/?p=harbor-web&p=parcel-api' },
+  { name: 'queue', path: '/?v=queue' },
+  { name: 'queue-open', path: '/?v=queue&p=parcel-api', open: '.qr:nth-child(2) .qm' },
+  { name: 'projects', path: '/?v=projects' },
+  { name: 'one-project', path: '/?v=project&j=parcel-api' },
+  { name: 'one-project-end', path: '/?v=project&j=parcel-api', end: true },
+  { name: 'queue-end', path: '/?v=queue', end: true },
+  { name: 'one-paused', path: '/?v=project&j=tally-billing' },
+  { name: 'one-quiet', path: '/?v=project&j=pantry-app' },
+  { name: 'approve', path: '/?t=parcel-api/webhook-retries' },
+  { name: 'long-command', path: '/?t=orbit-infra/cert-renewal' },
+  { name: 'question', path: '/?t=fieldnotes-ios/camera-crash' },
+  { name: 'there', path: '/?t=tally-billing/tax-rounding&on=cellar' },
+  { name: 'working', path: '/?t=parcel-api/refill-limiter' },
+  { name: 'find', path: '/', key: 'Control+k' },
+  { name: 'filter', path: '/?p=harbor-web&m=~', key: 'f' },
   {
     name: 'filter-machines',
-    path: '/next',
+    path: '/',
     key: 'f',
     last: '.filter .picks:last-child .pick:last-child',
   },
-  { name: 'find-machine', path: '/next', key: 'Control+k', type: 'show only this machine' },
-  { name: 'very-long', path: '/next?t=lumen-cli/very-long' },
-  { name: 'very-long-end', path: '/next?t=lumen-cli/very-long', last: '.cmdline' },
-  { name: 'gone', path: '/next?t=parcel-api/not-here' },
+  { name: 'find-machine', path: '/', key: 'Control+k', type: 'show only this machine' },
+  { name: 'very-long', path: '/?t=lumen-cli/very-long' },
+  { name: 'very-long-end', path: '/?t=lumen-cli/very-long', last: '.cmdline' },
+  { name: 'gone', path: '/?t=parcel-api/not-here' },
 ] as const
 
 /** What the page asked of the window, as it asked it. */
@@ -300,7 +300,7 @@ async function judged(made: Engine, origin: string, state: object): Promise<void
   const size = SIZES[0]
   const context = await contextOf(made, size, true, state)
   const page = await context.newPage()
-  await page.goto(`${origin}/next`)
+  await page.goto(`${origin}/`)
   await page.waitForSelector('.row')
   const cases = [
     { words: 'seen at the foot', css: 'bottom:4px', told: true },
@@ -339,7 +339,7 @@ async function judged(made: Engine, origin: string, state: object): Promise<void
 async function pressed(made: Engine, origin: string, state: object): Promise<void> {
   const desk = await contextOf(made, SIZES[6], false, state)
   const page = await desk.newPage()
-  await page.goto(`${origin}/next?t=parcel-api/webhook-retries`)
+  await page.goto(`${origin}/?t=parcel-api/webhook-retries`)
   await page.waitForSelector('.decide:not([hidden]) .cmdline:not(:empty)')
   const command = await page.evaluate(`document.querySelector('.cmdline').textContent`)
   note(
@@ -392,7 +392,7 @@ async function pressed(made: Engine, origin: string, state: object): Promise<voi
 
   const phone = await contextOf(made, SIZES[0], true, state)
   const hand = await phone.newPage()
-  await hand.goto(`${origin}/next?v=queue`)
+  await hand.goto(`${origin}/?v=queue`)
   await hand.waitForSelector('.qr')
   await hand.click('.qr:nth-child(2) .qm')
   await hand.click('.qr.open .qb:has-text("Move up")')
@@ -404,7 +404,7 @@ async function pressed(made: Engine, origin: string, state: object): Promise<voi
   await hand.click('.project-screen .back')
   await hand.waitForTimeout(300)
   note('back to the queue', 'phone', hand.url().includes('v=queue'), hand.url())
-  await hand.goto(`${origin}/next`)
+  await hand.goto(`${origin}/`)
   await hand.waitForSelector('a.row')
   await hand.click('a.row')
   await hand.waitForTimeout(300)
@@ -428,7 +428,7 @@ async function queuePressed(page: Page, origin: string): Promise<void> {
     await page.waitForTimeout(400)
     note(check, 'desk', ok(), JSON.stringify(last()))
   }
-  await page.goto(`${origin}/next?v=queue&p=harbor-web`)
+  await page.goto(`${origin}/?v=queue&p=harbor-web`)
   await page.waitForSelector('.qr')
   await page.evaluate(`document.querySelector('.qr:nth-child(2) .qm').focus()`)
   await page.keyboard.press('Shift+K')
@@ -474,12 +474,12 @@ async function queuePressed(page: Page, origin: string): Promise<void> {
     `Math.max(...[...document.querySelectorAll('.row.is-command .s')].map((one) => one.clientHeight / parseFloat(getComputedStyle(one).lineHeight)))`,
   )
   note('a command in the list', 'desk', Number(lines) < 2.5, `${lines} lines at most`)
-  await page.goto(`${origin}/next?v=queue&p=harbor-web`)
+  await page.goto(`${origin}/?v=queue&p=harbor-web`)
   await page.waitForSelector('.qr')
   await page.click('.queue-part header .btn')
   await said('pause a queue', () => last()?.verb === 'queues' && last()?.change === 'pause')
   await page.keyboard.press('Escape')
-  await page.goto(`${origin}/next?v=project&j=tally-billing`)
+  await page.goto(`${origin}/?v=project&j=tally-billing`)
   await page.waitForSelector('.band:not([hidden])')
   await page.click('.band .btn')
   await said('resume a queue', () => last()?.verb === 'queues' && last()?.change === 'resume')
@@ -489,7 +489,7 @@ async function queuePressed(page: Page, origin: string): Promise<void> {
     'add work',
     () => last()?.verb === 'add' && last()?.project === 'tally-billing' && last()?.words !== '',
   )
-  await page.goto(`${origin}/next?v=project&j=parcel-api`)
+  await page.goto(`${origin}/?v=project&j=parcel-api`)
   await page.waitForSelector('.ck .btn')
   await page.click('.ck .btn')
   await said('pause a schedule', () => last()?.verb === 'clock' && last()?.change === 'pause')
@@ -512,7 +512,7 @@ async function timed(made: Engine, origin: string, state: object): Promise<void>
   const context = await contextOf(made, SIZES[0], true, state)
   const page = await context.newPage()
   const from = Date.now()
-  await page.goto(`${origin}/next`)
+  await page.goto(`${origin}/`)
   await page.waitForSelector('a.row')
   note(
     'opens',
@@ -526,9 +526,9 @@ async function timed(made: Engine, origin: string, state: object): Promise<void>
   note(
     'weight',
     'phone',
-    // Its type is 98 KB of it. One project, a project's work, the terminals and the plain
+    // Its type is 46 KB of it. One project, a project's work, the terminals and the plain
     // screens are not in it: they are read when they are opened (`later.js`).
-    Number(bytes) < 352 * 1024,
+    Number(bytes) < 240 * 1024,
     `${Math.round(Number(bytes) / 1024)} KB of files`,
   )
   await context.close()

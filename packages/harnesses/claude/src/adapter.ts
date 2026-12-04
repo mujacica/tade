@@ -1020,7 +1020,10 @@ export class ClaudeAdapter implements WorkerAdapter {
       named: Boolean(spec.title),
       titled: Boolean(spec.called),
       transcript: going,
-      spent: await spentOn(spec.task, this.opts.configDir),
+      // What it spent is its `result` line's to say (`sayResultUsage`): the
+      // record is not counted for it. Counted at every start, one of 750 MB
+      // held every change of machines up 4 s and more, for nothing read.
+      spent: noHarnessSpend(),
       spending: null,
       cost: 0,
       model: spec.model ? modelName(spec.model) : null,
@@ -1086,6 +1089,9 @@ export class ClaudeAdapter implements WorkerAdapter {
         if (compacted && 'after' in compacted) run.tokens = compacted.after
         else if (compacted && run.compacting) run.compacting.failed = compacted.failed
         if (run.compacting && aboutCompacting(event)) run.compacting.begun = true
+        // Its own (`trigger: auto`) as well as one asked for: only this line
+        // says one happened, and nothing else of Tade's sees it.
+        if (event.subtype === 'compact_boundary') this.say(run, { type: 'compacted' })
         if (event.subtype !== 'init') return
         if (typeof event.model === 'string') run.model = event.model
         this.sayServers(run, event)

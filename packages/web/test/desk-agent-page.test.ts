@@ -31,6 +31,11 @@ let heard: Map<string, ((event: object) => void)[]> = new Map()
 /** What this browser keeps, and whether it is full. */
 let stored: Map<string, string> = new Map()
 let full = false
+/** A phone on its side, and who is told when it is turned. */
+let low = false
+/** Low enough for the line only while it asks, as the Duo's small screen. */
+let lowAsked = false
+let turned: (() => void)[] = []
 let doc: StillDocument
 let made: { path: string; on: Map<string, (event: { data: string }) => void>; closed: boolean }[] =
   []
@@ -70,7 +75,16 @@ beforeEach(() => {
     writable: true,
   })
   full = false
-  Reflect.set(globalThis, 'matchMedia', () => ({ matches: true }))
+  low = false
+  lowAsked = false
+  turned = []
+  Reflect.set(globalThis, 'matchMedia', (query: string) => ({
+    get matches() {
+      if (query.includes('520px')) return low
+      return query.includes('700px') ? low || lowAsked : true
+    },
+    addEventListener: (_kind: string, hear: () => void) => turned.push(hear),
+  }))
   Reflect.set(
     globalThis,
     'EventSource',
@@ -491,6 +505,8 @@ describe('an agent’s screen', () => {
     const opts = box.querySelectorAll('button.opt')
     expect(opts).toHaveLength(2)
     expect(page.saidIn('.decide .cut')).toContain('Press your answer, or write other words below.')
+    // Those words only say how to answer, so where room is short they are a screen reader's.
+    expect(box.classList.contains('only-how')).toBe(true)
     // One press answers it, and it is drawn as sent until its record has it.
     click(opts[1])
     await settled()
@@ -504,6 +520,10 @@ describe('an agent’s screen', () => {
     await other.open('camera-crash')
     expect(other.saidIn('.decide h3')).toBe('Its plan waits for you')
     expect(other.saidIn('.decide .cut')).toContain('Answer it in the box below.')
+    // With nothing to press, where to answer is said wherever it is drawn.
+    expect(
+      (other.node.querySelector('.decide') as StillElement).classList.contains('only-how'),
+    ).toBe(false)
   })
 
   it('draws the command it waits on above its presses, as before', async () => {
@@ -1026,7 +1046,10 @@ describe('its menu', () => {
   async function menu(body: unknown = { items: MENU, why: null }) {
     const page = pane({ [WORKING]: deskWork() }, (path) => (path.endsWith('/menu') ? body : null))
     await page.open('refill-limiter')
-    const dialog = page.node.querySelector('.wmenu') as StillElement & { open: boolean }
+    const dialog = page.node.querySelector('.wmenu') as StillElement & {
+      open: boolean
+      close(): void
+    }
     Object.assign(dialog, {
       open: false,
       showModal: () => (dialog.open = true),
@@ -1048,7 +1071,8 @@ describe('its menu', () => {
     expect(off.map((one) => one.textContent)).toEqual(['Changes', 'Start', 'Edit'])
     expect(dialog.textContent).toContain('it is running. n')
     expect(dialog.textContent).toContain('only at the machine')
-    expect(dialog.querySelector('a')?.getAttribute('href')).toContain('/draw/?agent=')
+    // Opening it is this page, so nothing here does that.
+    expect(dialog.textContent).not.toContain('whole screen')
   })
 
   it('closes an agent with what was typed to it, and with nobody else’s', async () => {
@@ -1077,7 +1101,7 @@ describe('its menu', () => {
   it('goes to what it changed, from the menu and from the head', async () => {
     const changes = item('changes', 'Changes', { kind: 'page', does: 'changes' })
     const { dialog, page } = await menu({ items: [changes], why: null })
-    const href = '/next?v=changes&j=parcel-api&w=parcel-api/refill-limiter'
+    const href = '/?v=changes&j=parcel-api&w=parcel-api/refill-limiter'
     expect(dialog.querySelector('a')?.getAttribute('href')).toBe(href)
     const link = page.node.querySelector('.to-changes')
     expect(link?.getAttribute('href')).toBe(href)
@@ -1085,25 +1109,139 @@ describe('its menu', () => {
     // Of the agent that is open, and not of the one before it.
     await page.open('camera-crash')
     expect(page.node.querySelector('.to-changes')?.getAttribute('href')).toBe(
-      '/next?v=changes&j=fieldnotes-ios&w=fieldnotes-ios/camera-crash',
+      '/?v=changes&j=fieldnotes-ios&w=fieldnotes-ios/camera-crash',
     )
     // A request from outside has no work to show.
     await page.open('refill-limiter', { kind: 'asked' })
     expect(page.node.querySelector('.to-changes')?.hidden).toBe(true)
   })
 
-  it('goes to a terminal where it works, on this machine alone', async () => {
+  it('goes to a terminal where it works, and of another machine to where that is opened', async () => {
     const { page } = await menu()
     const link = () => page.node.querySelectorAll('a').find((one) => one.textContent === 'Terminal')
     expect(link()?.getAttribute('href')).toBe(
-      '/next?v=terminals&j=parcel-api&w=parcel-api/refill-limiter',
+      '/?v=terminals&j=parcel-api&w=parcel-api/refill-limiter',
     )
     expect(link()?.hidden).toBe(false)
     // Another machine's shells are typed into at that machine.
     await page.open('refill-limiter', { machine: 'attic' })
-    expect(link()?.hidden).toBe(true)
+    expect(link()?.hidden).toBe(false)
+    expect(link()?.getAttribute('href')).toBe('/?v=terminals&wm=attic')
     await page.open('refill-limiter', { kind: 'asked' })
     expect(link()?.hidden).toBe(true)
+  })
+
+  const items = (dialog: StillElement) =>
+    dialog.querySelectorAll('.wmenu-item').map((one) => one.firstElementChild?.textContent)
+  const onHead = (node: StillElement) =>
+    node.querySelectorAll('.acts > *').map((one) => one.textContent)
+
+  it('has what the line on a phone on its side has no room for, and each once', async () => {
+    const upright = await menu()
+    const all = onHead(upright.page.node)
+    expect(all.slice(0, 2)).toEqual(['Changes', 'Terminal'])
+    expect(items(upright.dialog).slice(0, 2)).toEqual(['Changes', 'Copy branch'])
+    low = true
+    const { page, dialog, pick } = await menu({
+      items: [...MENU, item('done', 'Mark finished', { kind: 'verb', verb: 'done' })],
+      why: null,
+    })
+    expect(onHead(page.node)).toEqual(['Stop'])
+    expect([...items(dialog)].slice(0, 4)).toEqual(all.filter((one) => one !== 'Stop'))
+    expect(items(dialog).filter((one) => one === 'Changes')).toHaveLength(1)
+    expect(items(dialog)).not.toContain('Mark finished')
+    expect(items(dialog)).toContain('Remove agent')
+    const link = dialog.querySelectorAll('a').find((one) => one.textContent === 'Terminal')
+    expect(link?.getAttribute('href')).toContain('v=terminals')
+    await pick('Done')
+    expect(page.posts()).toEqual([])
+    await pick('Done? Press again')
+    expect(page.posts().at(-1)?.path).toBe('/api/act/done')
+    expect([dialog.open, page.saidIn('.head-came')]).toEqual([false, 'done'])
+  })
+
+  it('has them where the machine’s own is not answered, or is another machine’s', async () => {
+    low = true
+    const none = await menu({ items: [], why: 'the machine took too long' })
+    expect(items(none.dialog)).toEqual(['Changes', 'Terminal', 'Done', 'Set aside'])
+    expect(none.dialog.textContent).toContain('the machine took too long.')
+    const { page, dialog } = none
+    await page.open('tax-rounding')
+    const more = page.node
+      .querySelectorAll('button')
+      .find((one) => one.getAttribute('aria-label') === 'More about this agent')
+    expect(more?.hidden).toBe(false)
+    const before = page.asked.filter((one) => one.path.endsWith('/menu')).length
+    page.it.menu()
+    await settled()
+    expect(items(dialog)[0]).toBe('Changes')
+    // Another machine's leads to the words that say where it is opened.
+    const there = dialog.querySelectorAll('a').find((one) => one.textContent === 'Terminal')
+    expect(there?.getAttribute('href')).toMatch(/^\/\?v=terminals&wm=./)
+    expect(page.asked.filter((one) => one.path.endsWith('/menu'))).toHaveLength(before)
+    low = false
+    for (const hear of turned) hear()
+    expect(more?.hidden).toBe(true)
+  })
+
+  it('has the search too where the name is long, and opens it from there', async () => {
+    low = true
+    const short = await menu()
+    expect(items(short.dialog)).not.toContain('Search this conversation')
+    expect(short.page.node.querySelector('.is-long')).toBe(null)
+    const { page, dialog, pick } = await menu()
+    await page.open('refill-limiter', {
+      name: 'the-duo-s-small-screen-on-its-side-gives-the-heading',
+    })
+    expect(page.node.querySelector('.wtop.is-line.is-long')).not.toBe(null)
+    dialog.close()
+    page.it.menu()
+    await settled()
+    expect(page.node.querySelector('.wfind')?.hidden).toBe(true)
+    await pick('Search this conversation')
+    expect([dialog.open, page.node.querySelector('.wfind')?.hidden]).toEqual([false, false])
+  })
+
+  it('is a line on a screen a little taller only while it asks', async () => {
+    lowAsked = true
+    const { page } = await menu()
+    const isLine = () => page.node.querySelector('.wtop.is-line') !== null
+    expect(isLine()).toBe(false)
+    await page.open('webhook-retries')
+    expect([isLine(), page.saidIn('.about summary h2')]).toEqual([true, 'webhook-retries'])
+    await page.open('refill-limiter')
+    expect([isLine(), page.saidIn('.mh h2')]).toEqual([false, 'refill-limiter'])
+    expect(page.node.querySelector('.todo > .todo-list')).not.toBe(null)
+    expect(page.node.querySelector('.about > .about-body')).not.toBe(null)
+  })
+
+  it('is as it was once the phone is upright again', async () => {
+    const { page } = await menu()
+    const was = [onHead(page.node), page.saidIn('.mh h2'), page.saidIn('.todo summary')]
+    const turn = (is: boolean) => {
+      low = is
+      for (const hear of turned) hear()
+    }
+    turn(true)
+    expect(onHead(page.node)).toEqual(['Stop'])
+    expect(page.saidIn('.wtop .about summary h2')).toBe('refill-limiter')
+    expect(page.node.querySelector('.wtop .todo')).not.toBe(null)
+    expect(page.node.querySelector('.wtop > .todo-list')).not.toBe(null)
+    // One of the two is open over the work, and never both.
+    const about = page.node.querySelector('.about') as StillElement
+    const todo = page.node.querySelector('.todo') as StillElement
+    about.open = true
+    about.dispatchEvent(new StillEvent('toggle'))
+    todo.open = true
+    todo.dispatchEvent(new StillEvent('toggle'))
+    expect([about.open, todo.open]).toEqual([false, true])
+    turn(false)
+    expect([onHead(page.node), page.saidIn('.mh h2'), page.saidIn('.todo summary')]).toEqual(was)
+    expect(page.node.querySelector('.wtop .todo')).toBe(null)
+    // A request has no line of its own there.
+    turn(true)
+    await page.open('refill-limiter', { kind: 'asked' })
+    expect(page.saidIn('.mh h2')).toBe('refill-limiter')
   })
 
   it('renames, and picks a level, and closes when it is done', async () => {

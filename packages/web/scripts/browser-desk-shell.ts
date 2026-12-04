@@ -224,6 +224,7 @@ const LOOKS: {
   does?(page: Page): Promise<void>
 }[] = [
   { name: 'shell-list', path: '?v=terminals' },
+  { name: 'shell-there', path: '?v=terminals&wm=cellar' },
   { name: 'shell-open', path: `?v=terminals&j=${PROJECT}` },
   { name: 'shell-agent', path: `?v=terminals&j=${PROJECT}&w=${TASK}` },
   {
@@ -273,7 +274,7 @@ async function press(page: Page, starts: string): Promise<void> {
 }
 
 async function go(page: Page, origin: string, path: string): Promise<void> {
-  await page.goto(`${origin}/next${path}`)
+  await page.goto(`${origin}/${path}`)
   await page.waitForSelector('.mh', { state: 'attached', timeout: 8_000 })
   await page.waitForTimeout(700)
 }
@@ -494,7 +495,7 @@ async function spokenTo(made: Engine, origin: string, state: object): Promise<vo
   await hold(900)
   note('nothing heard', 'voice', (await box())[1] === 'Nothing was heard.', String(await box()))
   standing = { ready: false, why: 'Voice is not set up on this machine.' }
-  await page.goto(`${origin}/next?v=tade`)
+  await page.goto(`${origin}/?v=tade`)
   await page.waitForTimeout(900)
   await hold(700)
   note(

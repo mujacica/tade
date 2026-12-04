@@ -60,11 +60,15 @@ function decode(bytes: Buffer): { width: number; height: number; colour: number;
   return { width, height, colour: head[9] ?? -1, pixels }
 }
 
-/** A colour out of `tokens.css`, so the icons cannot be a second palette. */
-function tone(name: string): [number, number, number] {
-  const css = readFileSync(join(DIR, 'tokens.css'), 'utf8')
-  const found = new RegExp(`--${name}:\\s*#([0-9a-f]{6})`).exec(css)
-  if (found === null) throw new Error(`no --${name} in tokens.css`)
+/**
+ * The icon's two colours: the Desk's own dark ground, read out of its sheet so
+ * the icons cannot be a second palette, and the window's amber, the mark.
+ */
+function tone(name: 'ground' | 'amber'): [number, number, number] {
+  if (name === 'amber') return [0xff, 0xaf, 0x00]
+  const css = readFileSync(join(DIR, 'next/desk.css'), 'utf8')
+  const found = /\[data-theme="dark"\] \{[^}]*--bg:\s*#([0-9a-f]{6})/.exec(css)
+  if (found === null) throw new Error('no dark --bg in desk.css')
   const hex = found[1] ?? ''
   return [
     Number.parseInt(hex.slice(0, 2), 16),
@@ -222,7 +226,7 @@ describe('the manifest', () => {
 })
 
 describe('the shell asks for them', () => {
-  const html = readFileSync(join(DIR, 'index.html'), 'utf8')
+  const html = readFileSync(join(DIR, 'next/index.html'), 'utf8')
 
   it('links the manifest', () => {
     expect(html).toContain(`<link rel="manifest" href="/assets/${MANIFEST_FILE}" />`)

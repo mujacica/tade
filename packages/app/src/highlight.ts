@@ -15,9 +15,7 @@ export interface Highlighter {
 /**
  * Where highlight.js comes from: asked for the first time a file is coloured,
  * and asked once. **The machine's is a lazy `require`** (`wire/highlighter.ts`,
- * registered by the heart before anything is drawn), and a browser drawing the
- * window registers its own import of the same version (`browser.ts`) — so this
- * file loads in either, and colours the same in both.
+ * registered by the heart before anything is drawn), so this file is pure.
  *
  * Nobody registered is plain, which is what a language highlight.js does not
  * know has always been: colour is decoration, never a reason to fail.

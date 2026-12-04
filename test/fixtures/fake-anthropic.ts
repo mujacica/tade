@@ -49,6 +49,8 @@ export async function startFakeAnthropic(opts: FakeAnthropicOptions = {}): Promi
 
   const server: Server = createServer((req, res) => {
     let body = ''
+    // Decoded by the stream: a character cut between two pieces is one character.
+    req.setEncoding('utf8')
     req.on('data', (chunk) => {
       body += chunk
     })

@@ -266,6 +266,14 @@ export const WorkerSignal = z.discriminatedUnion('type', [
     percent: z.number().nullable(),
   }),
   /**
+   * Its conversation was summarised and goes on under the same id: what it
+   * was told before is now only in the summary's words. Said for a compaction
+   * the harness did by itself as well as one Tade asked for, because only the
+   * harness sees the first — and whatever Tade told it in its own words
+   * (its notes) has to be told again.
+   */
+  z.object({ type: z.literal('compacted'), run: RunId, at: z.number() }),
+  /**
    * What a turn consumed, in tokens and money. The harness prices it against
    * its own model catalog, which is the only place that knows what was
    * actually charged — a table we kept ourselves would be out of date the

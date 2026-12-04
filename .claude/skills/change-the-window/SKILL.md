@@ -16,7 +16,6 @@ description: Change what `tade app` shows, or which keys it claims — panes, th
 | `split.ts` | A pane cut in two: which lane the second half draws, which half types | a terminal |
 | `frame.ts` | `Frame`: the shape of what the window is handed to draw, and nothing else | — (types only) |
 | `view.ts` | `draw(state, frame, last?) → { rows, hits }`, one row per line: the composition, and nothing else | a terminal |
-| `browser.ts` | The one door a browser draws the window through — the view, the panels, the hit map, scrolling, layout, the model — and everything it reaches holds no Node (*The drawing runs in a browser*, below) | — |
 | `view/last-frame.ts` | `LastFrame`: the five regions the last frame drew and what each read, so one whose inputs did not move is handed back rather than drawn (`same`, `drawnFor`, `checked`) | a terminal |
 | `view/` | One file per region — `top`, `sidebar`, `main`, `queue`, `plan`, `schedule`, `actions`, `strip`, `foot` — over four shared ones: `text` (width, words, moments, numbers), `rows` (a tab, a section, a scrollbar, a mark's tone), `list` (a row an extension keeps, in two rows: the side and the ACTIONS page both draw one) and `lane`/`split`, which two regions each reach for | a terminal |
 | `ui.ts` | `Row` (controls that know where they are clickable), `box`, `overlay` | a terminal |
@@ -112,16 +111,11 @@ cannot. Anything a subject's `facts()` *does* — which lane is read, where the 
 click — is done only for the face that `fronts`, or two faces at two sizes take turns undoing each
 other. A second face's frame has a performance test (`test/wire/faces.probe.test.ts`).
 
-**A phone is a face too, and its keys are the window's own** (`keymap.ts`, `wire/intents.ts`,
-`wire/far-faces.ts`, `far.ts`, `far-face.ts`; §10 T3). A key the window claims is `keyOutcome`: a new
-state for where the face looks, and an `Intent` for what the window does, carried out by `doIntent`
-— from `Keyboard.onInput` and from a phone's act alike, so **a new claimed key goes in `keyOutcome`
-and a new door in `IntentTargets`, never in the keyboard's switch**. The phone runs the keymap and the
-panels itself and sends only intents; the machine folds each phone's face (`frameOf` under `as`) and
-sends what moved (`farChange`) — never `now`, `clock`, `skin` or the machine's own line. What an act
-starts goes on as that face after its awaits (`Heart.as` carries it in an `AsyncLocalStorage`), so
-**frames are always asked for outside it** (`Heart.draw` exits it, the window's own frame is made in
-`Heart.asOwn`): a frame made in a phone's turn would draw the phone's view on the machine's screen.
+**A key the window claims is `keyOutcome`** (`keymap.ts`, `wire/intents.ts`): a new state for where
+the face looks, and an `Intent` for what the window does, carried out by `doIntent`, so **a new
+claimed key goes in `keyOutcome` and a new door in `IntentTargets`, never in the keyboard's switch**.
+**Frames are always asked for outside a face's turn** (`Heart.draw` exits it, the window's own frame
+is made in `Heart.asOwn`).
 
 **The window opens before anything slow does.** The orchestrator is a model in another process; it is
 started once `App.start` has drawn, by `packages/cli/src/orchestrating.ts` — `hold` hands its tools
@@ -1373,15 +1367,12 @@ the window's.
   is and nothing else; the letters go on matching all of it either way, because matching it here sends
   nothing anywhere. On by default, said out loud where somebody is deciding.
 
-## The drawing runs in a browser
+## The drawing is pure
 
-A phone draws its own copy of the window from the state the machine sends (the away view's full
-view, Duo plan §10 T2–T4), so **what the window draws is loadable in a browser, and that is held for
-the whole closure, not file by file**. `browser.ts` is the entry; `test/browser.test.ts` walks
-everything it reaches with TypeScript's parser, the way a browser walks it — through the import map
-and its swap — and fails on any `node:` import or Node-only package, printing the chain that brought
-it in. `import { type A } from 'a'` still loads `a` (stripping leaves `import {} from 'a'`); only
-`import type` is free.
+**What the window draws holds no Node, and that is held for the whole closure, not file by file**:
+`test/pure.test.ts` walks everything of ours the drawing and the keys reach, with TypeScript's parser,
+and fails on any `node:` import, printing the chain that brought it in. `import { type A } from 'a'`
+still loads `a` (stripping leaves `import {} from 'a'`); only `import type` is free.
 
 What keeps it so, and what to do when you are about to break it:
 
@@ -1395,78 +1386,13 @@ What keeps it so, and what to do when you are about to break it:
 - **pi-tui from its `dist/` files** — `utils.js`, `keys.js`, `keybindings.js`,
   `components/markdown.js` — never the barrel, which loads the renderer. `compositeTuiLine` lives in
   pi-tui's `tui.js`, so it is copied to `composite.ts` and held equal over every golden row
-  (`test/composite.test.ts`). pi-tui's Markdown imports `terminal-image.js`, which asks
-  `child_process` about the terminal: a browser is given `browser-terminal.ts` instead (the import
-  map swaps the URL), told what the page can draw (`setCapabilities`) rather than detecting it.
+  (`test/composite.test.ts`).
 - **Node's parts live behind the wire**: a spawn is `wire/launch.ts`, a file read or saved is
   `wire/file-read.ts`, highlight.js's lazy `require` is `wire/highlighter.ts`. A path's name is
   `paths.ts` (Node's own POSIX loops, held to `node:path`).
 - **Code is coloured by whichever highlighter was registered** (`colourWith`). Nothing registered is
   plain, so anything in Node that draws code registers first: the heart does, the golden scenarios
   do through `test/screens/colours.ts`, and a test that checks colour does at its top.
-
-**How it is served** (`@tade/web`'s `drawing.ts` and `drawn.ts`, wired by `wire/drawing.ts`): the
-closure of `browser.ts`, highlight.js's core and the languages `languagesNamed` lists, each file as
-it is with its types stripped by `stripTypeScriptTypes`, at `/draw/<version>/pkg/<package>/<path>`.
-The bare specifiers resolve through an **import map**, inline in the document at `/draw/` under the
-page's own policy with that script's hash added to `script-src` and nothing else. highlight.js's core
-is CommonJS that requires nothing, so it is wrapped (`module` above, `export default` below); a file
-that calls `require` is refused by name. The runtime walk is a small lexer over stripped code, and the
-test holds it to find exactly the files the parser does. `node packages/app/scripts/browser-goldens.ts`
-builds and draws every golden scenario **in a browser**, from the same modules, and holds each screen
-byte for byte to its `.ansi`; it says `unrun` without Playwright, like the away view's harness.
-How it reaches the domain the scenarios are built from, which the drawing alone never imports:
-
-- **each scenario file is a root of its own** (the ones `scenarios.ts` gathers), so one that comes
-  to reach Node is named with the file the build stopped at and its screens counted as not drawn,
-  rather than one file's import refusing every screen — which is how the check went unrun from the
-  day it was written;
-- **browser stand-ins are swaps beside the drawing's own**: `test/screens/colours.ts` is
-  `browser-colours.ts` (the same highlight.js's ES build), and each barrel a scenario reaches that
-  reaches Node — `@tade/core`'s, `@tade/web`'s, `@tade/mcp-core`'s, the extensions' — is a file in
-  `scripts/browser-stand-ins/` re-exporting only that package's browser-safe files, unchanged.
-  A scenario takes the domain from `@tade/core/pure` where it can; a module that reads `process`
-  as it loads, or a name a stand-in lacks, is a page error. Playwright's version is
-  `PLAYWRIGHT_AT` in `packages/web/test/browser-plan.ts`.
-
-**The page that runs it is the full view** (`/draw/`, §10 T4): `assets/full.js` imports the
-drawing through the document's map and draws `FarFace`'s rows into a grid of spans
-(`full-grid.js`, painted by `full-cells.js`, which `test/full-cells.test.ts` holds equal to the
-pictures' `scripts/terminal.ts` over every golden row). A tap is `FarFace.tap` — what only moves the
-face is done on the phone, a link is the page's to open, and anything else goes as a `click` intent
-the machine's own `Mouse.clicked` carries out as that face; a swipe is `FarFace.swipe`; on the
-large screen sideways `holdSidebar` puts the sidebar's edge on the fold (`full-fit.js`).
-`node packages/app/scripts/browser-full.ts` checks it in WebKit at the Duo's six sizes and two slab
-phones each way up.
-
-**Its size is its own, decided 27 Nov 2026.** The full view's code is 323 files, 3,921 KB as served
-and 1,093 KB on the wire (brotli, file by file, which is what a phone is sent), 112 KB of it
-highlight.js — twice the overview's whole page. So:
-
-- it is **never counted against the overview's ceiling** and never loaded by it: the page imports it
-  when the full view is **first opened**, and not before;
-- every URL carries a hash over everything served, so each file is `immutable` and a phone pays once
-  per Tade version; the service worker keeping it for offline use is T4's;
-- it has **its own ceiling**, `DRAWING_CEILING` in `drawing.ts` (4,000 KB served, 1,120 KB on the
-  wire), held by `test/browser.test.ts`. Raising it is a sentence in the commit saying what grew;
-- **never minified, never bundled**: either is a build step, and a line on the phone is a line here,
-  comments and all. What to do when it is reached is to send less — a panel's code loaded when it
-  opens, a language list cut — not to compress it differently.
-
-**Facts that depend on the width.** Every subject's `facts()` is width-free except these, which T3
-sends per phone or the phone computes (nothing here moved them yet):
-
-- **the orchestrator's line** (`wire/keyboard.ts` `input(width)`): pi's editor rendered to the
-  width. The line is pi's editor and is changed only by keys, so a phone needs its own line, not the
-  machine's at another width;
-- **the file viewer** (`wire/files.ts` `panel(width)`, `wire/viewed.ts`): Markdown laid out to the
-  panel's width, kept per width because it is a pass over the whole file. The file and diff bodies
-  and the Extensions panel are sized from **the face being served** (`Heart.room`, from
-  `FaceSpec.room`; `App.faceRoom` is what `Files` and `Extensions` are handed), so a phone's
-  panel folds at the phone's width and the machine's at its terminal's. `formattedLines` is pure,
-  so the phone can lay out a file whose text it is sent;
-- **a lane's screen** (`wire/lanes.ts`): a terminal's screen at the lane's own size, which cannot be
-  drawn again at another width — the phone draws it as captured, cut and scrolled as the window does.
 
 ## What the window says outside itself
 

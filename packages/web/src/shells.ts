@@ -1,11 +1,11 @@
 import { z } from 'zod'
 import type { Did } from './acted.ts'
 import { type From, Moved, NotOffered, NotThere, type Outcome, TooMuch } from './acting.ts'
-import type { Standing } from './acts.ts'
+import type { Admitted, Standing } from './acts.ts'
 import { type Refusal, refuse } from './errors.ts'
 import type { Claimed, Receipts } from './receipts.ts'
+import { trusted } from './surface.ts'
 import { KEY } from './verbs.ts'
-import { admitWindow, TYPE_BOUND } from './windowed.ts'
 
 // The terminals of this machine, on the Desk: a real shell in a project's
 // folder or beside an agent, opened, typed into, resized, scrolled back, closed.
@@ -16,15 +16,17 @@ import { admitWindow, TYPE_BOUND } from './windowed.ts'
 //
 // **What a page is sent is the drawn screen, never the bytes**: the rows as the
 // driver draws them, with every key and credential taken out before they leave
-// (`screenWithoutCredentials`), which is what the full view is sent of a lane.
+// (`screenWithoutCredentials`).
 //
-// **What a page may do is one act, asked exactly what the full view's is**
-// (`windowed.ts`): built only where acting is on, `steer`, the setting read at
+// **What a page may do is one act, asked what every act is**: built only where acting is on, `steer`, the setting read at
 // the act, a trusted origin, the passkey at the public door, the key claimed
 // before anything runs and a line written whatever came of it, which never has
 // what was typed. It is narrower in two ways: a machine's own link is refused,
 // and an act names the shell it was drawn from by when it started, so a name
 // used again is never typed into by a page that still shows the one before.
+
+/** How many bytes one act may type into a terminal: a paste, not a file. */
+export const TYPE_BOUND = 16_384
 
 /** The most one terminal may be. */
 const COLS = z.int().min(20).max(500)
@@ -175,6 +177,21 @@ export interface Shelled {
   warning: string | null
 }
 
+/** Whether this act may go through: the setting now, and a trusted origin. */
+export function admitShell(standing: Standing): Admitted {
+  if (!standing.unlocked || !standing.surface.acting) {
+    return { ok: false, refusal: refuse('locked'), why: 'shell act while acting is turned off' }
+  }
+  if (!trusted(standing.origin, standing.surface)) {
+    return {
+      ok: false,
+      refusal: refuse('locked'),
+      why: `shell act from ${standing.origin.scheme}://${standing.origin.host}, which is not a trusted origin`,
+    }
+  }
+  return { ok: true }
+}
+
 /** Carry one act out, or say why not. `body` is whatever `readBody` produced. */
 export async function carryShell(body: unknown, ctx: Shelling): Promise<Shelled> {
   const parsed = ActBody.safeParse(body)
@@ -185,7 +202,7 @@ export async function carryShell(body: unknown, ctx: Shelling): Promise<Shelled>
   const said = (outcome: Outcome | null, refusal: Refusal | null, why?: string) =>
     answered(ctx, tool, on, outcome, refusal, why)
 
-  const allowed = admitWindow(ctx)
+  const allowed = admitShell(ctx)
   if (!allowed.ok) return said(null, allowed.refusal)
   if (ctx.owner) return said(null, refuse('out_of_scope'))
 

@@ -62,9 +62,7 @@ export function draw(state: AppState, given: Frame, last: LastFrame | null = nul
   )
   // The clamped width, not the asked-for one: a terminal too narrow to hold a
   // readable sidebar and a pane still gets whole rows, just wider than itself.
-  // A sidebar put away is no columns and no divider.
-  const sided = sidebarWidth > 0
-  const width = sided ? sidebarWidth + mainWidth + 1 : mainWidth
+  const width = sidebarWidth + mainWidth + 1
   // Each region with what it is drawn with besides the state and the frame,
   // which is what it is kept against as well as what it reads of those two.
   // Not the pointer: that is the state's, and kept against by where the region
@@ -113,9 +111,7 @@ export function draw(state: AppState, given: Frame, last: LastFrame | null = nul
       seen,
     ),
   )
-  // Put away, the agent's side is the body alone, fitted as composing fits it.
-  if (sided) composeBody(right)
-  else add({ ...right, rows: fittedRows(right, mainWidth, bodyHeight) })
+  composeBody(right)
 
   add(
     region('strip', [width, stripHeight], (s, f) =>
@@ -226,8 +222,7 @@ export function draw(state: AppState, given: Frame, last: LastFrame | null = nul
     levels: extra.levels ?? state.levels,
     openRows: extra.openRows ?? [],
     browsing: extra.browsing ?? null,
-    // A browser draws this too, and has no `process` (`scripts/browser-goldens.ts`).
-    homeDir: extra.homeDir ?? (typeof process === 'undefined' ? '' : (process.env.HOME ?? '')),
+    homeDir: extra.homeDir ?? process.env.HOME ?? '',
     entries: extra.entries ?? [],
     talkKey: extra.talkKey ?? (frame.voice?.keys ?? ['ctrl', 'space']).join('+'),
     talkMode: extra.talkMode ?? 'hold',

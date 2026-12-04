@@ -1116,6 +1116,16 @@ export class PiAdapter implements WorkerAdapter {
       const result = message.result as { usage?: unknown } | undefined
       this.sayUsage(run, spentBy({ type: 'compaction', usage: result?.usage }), null)
     }
+    // Its own (`reason: threshold`, `overflow`) as well as one asked for, and
+    // only one that left a summary: an aborted or failed one changed nothing.
+    if (
+      message.type === 'compaction_end' &&
+      message.result &&
+      message.aborted !== true &&
+      typeof message.errorMessage !== 'string'
+    ) {
+      this.dispatch(run.handle.run, { type: 'compacted', run: run.handle.run, at: Date.now() })
+    }
     // What went wrong on the way, that pi carries on after. Each is said, so
     // whoever is watching can fix the cause rather than wonder at the silence.
     const problem = problemOf(message)

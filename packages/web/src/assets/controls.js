@@ -1,5 +1,4 @@
-// The key every press mints (`quick.js`, `talk.js`): a card's answers and the
-// conversation's box are the page's two doors, and each act carries one.
+// The key every press on the page mints: each act carries one.
 
 /**
  * A fresh idempotency key: this browser's own randomness, and nothing of the

@@ -2,9 +2,8 @@ import type { Setting, SettingGroup } from '@tade/core'
 
 // Whether a setting is a credential, asked by the window's Settings page and
 // its tools so a key is never shown or handed over (`settings.ts`,
-// `setting-tools.ts` in `@tade/app`). The away view reads and writes no
-// setting of its own: a phone changes one in the window's Settings, drawn in
-// the full view.
+// `setting-tools.ts` in `@tade/app`). The away view has no
+// route of its own for one: a phone changes a setting by the verb `set`.
 
 /**
  * Whether a setting is a credential.

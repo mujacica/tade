@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import {
   answerOn,
+  compactionsIn,
   contextIn,
   conversationKey,
   historyLine,
@@ -105,6 +106,11 @@ describe('what a rollout says', () => {
     )
     // Nothing to count, and nothing invented: it says so rather than guessing.
     expect(spentIn(older)).toMatchObject({ tokens: 0, messages: 0, usd: 0 })
+  })
+
+  it('counts the compactions Codex wrote down, and none where it wrote none', () => {
+    expect(compactionsIn(text())).toBe(0)
+    expect(compactionsIn(readFileSync(fixture('0.154/work.jsonl'), 'utf8'))).toBe(1)
   })
 
   it('skips a line it cannot read rather than throwing over it', () => {

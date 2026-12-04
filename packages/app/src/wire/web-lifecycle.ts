@@ -19,8 +19,8 @@ import { type ActingDeps, after, onTask } from './web-acting.ts'
 
 // The window's end of the two lifecycle verbs: an agent stopped and a project
 // closed — the two another machine's window presses there (`remote-agent.ts`,
-// `remote-project.ts`). Opening either again is the window's own, done in
-// the full view or at the machine.
+// `remote-project.ts`). Opening either again is
+// another verb's (`start`, `open`).
 //
 // **Each one goes through the door the keyboard goes through**, and adds only
 // what a request from away needs on top: the re-check, the provenance and a

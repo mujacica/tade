@@ -245,7 +245,7 @@ export interface Drawn {
 
 /**
  * Rows a terminal drew, with their colours and as many of them as there were:
- * what the Desk's terminals and the full view's screens are sent. Everything
+ * what the Desk's terminals are sent. Everything
  * `withoutCredentials` takes out, and what only a screen does to a key
  * (`markDrawn`).
  */

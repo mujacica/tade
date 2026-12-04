@@ -14,11 +14,11 @@ import {
   shellBefore,
   shellCursor,
   shellNamed,
+  TYPE_BOUND,
   type WebShellActing,
   type WebShells,
 } from '../src/shells.ts'
 import { OFF, type Surface } from '../src/surface.ts'
-import { TYPE_BOUND } from '../src/windowed.ts'
 import { ask, BASE, closeAll, homeFor, pair, type Running, said, start } from './harness.ts'
 
 // This machine's terminals for a page: who may read one, what the one act on

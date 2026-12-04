@@ -1,6 +1,5 @@
 // The Desk's one way of asking the machine anything, and the stream it listens
-// to. The rules are the overview's (`boot.js`), with the same modules: the same
-// routes, the same session, the same reopening with the copies already held.
+// to: the session's routes, reopened with the copies already held.
 
 import { backoffAt, outsideOf } from '../live.js'
 import { applyDelta, applySnapshot, streamPath, takeCopy } from '../store.js'

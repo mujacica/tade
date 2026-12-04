@@ -5,7 +5,6 @@ import type { Told } from './serving.ts'
 import {
   type Cursor,
   deltaFrame,
-  epochFrame,
   HEARTBEAT_MS,
   KEEP_ALIVE,
   NOTICES,
@@ -92,13 +91,6 @@ export interface OpenRequest {
   copies?: (held: ReadonlyMap<string, Cursor> | null) => readonly string[]
   /** Which revision of each copy the page says it holds (`copiesHeldOf`), so one it has is not sent again. */
   held?: ReadonlyMap<string, Cursor>
-  /**
-   * Whether the page asked for the window and nothing else (`windowOnlyOf`):
-   * the full view, which reads none of the projection's frames. Such a stream
-   * is sent no snapshot, delta, resync or copy — `snapshot` is never called for
-   * it — and everything else a stream is told.
-   */
-  windowOnly?: boolean
   /** Whether the page asked to be sent what is being written between beats (`parts.ts`). */
   parts?: boolean
   /**
@@ -201,8 +193,7 @@ export class Streams {
   }
 
   /**
-   * The devices somebody is listening for, on any stream — the full view's
-   * too: who is reading, which the strip counts and a session's end is
+   * The devices somebody is listening for, on any stream: who is reading, which the strip counts and a session's end is
    * decided against. Which projections to build is `projected`.
    */
   listening(): string[] {
@@ -215,16 +206,12 @@ export class Streams {
   }
 
   /**
-   * The devices with a stream that is sent the projection: what the window
-   * reads to decide which projections to build on a beat. A device nobody has
-   * such a stream open for is a projection nobody asked for — one whose only
-   * stream is the full view's (`windowOnly`) included, since nothing of a
-   * projection is ever sent down it. Its overview opening later is brought
-   * level first (`WebReading.level`), so skipping it here costs that page
-   * nothing.
+   * The devices with a stream open: what the window reads to decide which
+   * projections to build on a beat. A device nobody has one open for is a
+   * projection nobody asked for.
    */
   projected(): string[] {
-    return [...new Set(this.peers.filter((peer) => peer.projection).map((peer) => peer.device))]
+    return [...new Set(this.peers.map((peer) => peer.device))]
   }
 
   /**
@@ -256,19 +243,13 @@ export class Streams {
       snapshot: req.snapshot,
       copies: req.copies ?? (() => []),
       held: req.held ?? null,
-      projection: req.windowOnly !== true,
-      parts: req.parts === true && req.windowOnly !== true,
+      parts: req.parts === true,
     })
     this.peers.push(held)
     held.send(STREAM_OPENING, req.now)
-    // The full view's first word: which start of this server it is talking
-    // to, which its drawing was built by or was not (`full.js`).
-    if (!held.projection) held.send(epochFrame(this.epoch), req.now)
     // A page that opens after the code changed is told too: it is the one
     // most likely to be the new screen asking for the new route.
     if (this.restart !== null) held.send(this.restart, req.now)
-    // The full view: its frames are the window's (`window`), sent as they come.
-    if (!held.projection) return { kind: 'open', peer: held }
 
     const resume = resumeFrom(req.cursor, this.epoch, req.rev, ring.held)
     if (resume.kind === 'replay') {
@@ -314,7 +295,7 @@ export class Streams {
       whole: frame.kind !== 'change',
     }))
     for (const peer of this.peers) {
-      if (!devices.has(peer.device) || !peer.projection) continue
+      if (!devices.has(peer.device)) continue
       for (const { text, whole } of written) {
         if (whole) peer.sendWhole(text, now)
         else peer.send(text, now)
@@ -334,7 +315,7 @@ export class Streams {
     this.ringFor(device).add(delta)
     const text = sseFrame(deltaFrame(this.epoch, delta))
     for (const peer of this.peers) {
-      if (peer.device !== device || !peer.projection) continue
+      if (peer.device !== device) continue
       peer.send(text, now)
     }
   }
@@ -441,28 +422,6 @@ export class Streams {
   }
 
   /**
-   * The window's state, for the device that has the full view open
-   * (`windowed.ts`): to that device's streams and nobody else's, and never in a
-   * ring — a phone that lost one says so with its next look and is sent the
-   * window whole, which is also what follows a resync.
-   *
-   * **Only to the streams that read it**: the full view's (`windowOnly`).
-   * The overview's stream reads no `window` frame, and every one it was
-   * handed beside an open full view used up its budget for nothing: a burst
-   * of them was "behind" and a resync. An overview stream is sent them only
-   * while this device has no full-view stream, which is a full view from
-   * before it asked for the window alone (`?only=window`) and reads them off
-   * the one stream it has.
-   */
-  window(device: string, data: unknown, now: number): void {
-    if (this.stopping) return
-    const frame = sseFrame({ event: 'window', data })
-    const mine = this.peers.filter((peer) => peer.device === device)
-    const asked = mine.some((peer) => !peer.projection)
-    for (const peer of mine) if (!asked || !peer.projection) peer.send(frame, now)
-  }
-
-  /**
    * Every open page is told its own files changed, and goes on streaming.
    *
    * Only ever called by a listener running from the repository, when the
@@ -540,8 +499,6 @@ interface Whole {
   snapshot: () => Snapshot
   copies: (held: ReadonlyMap<string, Cursor> | null) => readonly string[]
   held: ReadonlyMap<string, Cursor> | null
-  /** Whether it is sent the projection at all, which the full view's stream is not. */
-  projection: boolean
   /** Whether it is sent what is being written between beats. */
   parts: boolean
 }
@@ -560,8 +517,6 @@ class Held implements Peer {
   private owed = false
   /** What it is sent whole: the door's projection, and the other machines' copies. */
   private readonly whole: Whole
-  /** Whether it is sent the projection's frames, which the full view's stream is not. */
-  readonly projection: boolean
   /** Whether it is sent what is being written between beats (`parts.ts`). */
   readonly parts: boolean
 
@@ -571,7 +526,6 @@ class Held implements Peer {
     this.sink = sink
     this.wroteAt = now
     this.whole = whole
-    this.projection = whole.projection
     this.parts = whole.parts
   }
 
@@ -659,9 +613,6 @@ class Held implements Peer {
   catchUp(now: number): void {
     if (!this.owed || !this.open || overBudget(this.pending)) return
     this.owed = false
-    // What the full view's stream dropped is `window` frames, which it
-    // recovers by itself: the next one that does not apply makes it look again.
-    if (!this.projection) return
     this.sendWhole(
       sseFrame({
         event: 'resync',

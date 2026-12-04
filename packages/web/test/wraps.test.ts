@@ -5,7 +5,7 @@ import { CUT_ALLOWED } from './browser-plan.ts'
 
 // **Nothing on the away view is cut to fit**: text too long for its width
 // wraps, on a phone and at a desk. The browser harness's `cut` check asks a
-// real browser of every screen (`scripts/browser.ts`); this asks the files,
+// real browser of every screen (`scripts/browser-desk.ts`); this asks the files,
 // offline, on every commit — so a rule with an ellipsis or a line clamp that
 // is not on the allow-list (`CUT_ALLOWED`) fails here before anybody opens a
 // browser, and the script that writes three dots after a slice fails with it.

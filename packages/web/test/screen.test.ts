@@ -149,8 +149,8 @@ describe('how much of a screen goes', () => {
   })
 })
 
-// The same rule on what keeps its colours and its lines: what a phone's full
-// view is sent (`far-clean.ts`). Every key here is made up.
+// The same rule on what keeps its colours and its lines: what a terminal on
+// the Desk is sent. Every key here is made up.
 describe('what is taken out of text that keeps its colours', () => {
   const ESC = String.fromCharCode(27)
   const KEY = 'madeup0key1of2no3shape4atall'

@@ -10,7 +10,6 @@ import {
   ROUTES,
   routeFor,
   routesFor,
-  WINDOW,
 } from '../src/routes.ts'
 import { OFF, type Surface } from '../src/surface.ts'
 
@@ -71,23 +70,21 @@ describe('the shape of the table', () => {
     // A worker may only control paths under the folder it was served from, so
     // `/sw.js` is the only place one can be served for a page whose screens
     // are all at the root. It is public like the shell, carries no data and is
-    // not a `document` — `assets.ts` reads that flag to decide which of the
+    // not a `page` — `assets.ts` reads that field to decide which of the
     // two kinds of made answer a path is.
     const worker = ROUTES.filter((route) => route.name === 'worker')
     expect(worker.map((route) => `${route.method} ${route.path}`)).toEqual(['GET /sw.js'])
     expect(worker[0]?.public).toBe(true)
     expect(worker[0]?.mutates).toBe(false)
-    expect(worker[0]?.document).toBeUndefined()
+    expect(worker[0]?.page).toBeUndefined()
     expect(worker[0]?.path.split('/').length).toBe(2)
   })
 
-  it('has only the files owning everything under them: the assets and the drawing code', () => {
-    // Everything under a prefix is Tade's own source, the same for everybody:
-    // the page's assets, and the window's drawing a browser draws the full
-    // view with (`/draw`). Each is public, read-only and a GET, and anything
-    // it draws comes from a route that needs a session.
+  it('has only the assets owning everything under them', () => {
+    // Everything under it is Tade's own source, the same for everybody, and
+    // anything it draws comes from a route that needs a session.
     const under = ROUTES.filter((route) => route.under === true)
-    expect(under.map((route) => route.path)).toEqual(['/assets', '/draw'])
+    expect(under.map((route) => route.path)).toEqual(['/assets'])
     for (const route of under) {
       expect(route.method, route.name).toBe('GET')
       expect(route.public, route.name).toBe(true)
@@ -133,8 +130,8 @@ describe('the shape of the table', () => {
   })
 
   it('reads and writes no setting', () => {
-    // A phone reads and changes the settings in the window's own Settings,
-    // drawn in the full view, so no route here touches one.
+    // A phone reads and changes the settings by the verb `set`, which acting
+    // alone builds, so no route here touches one.
     expect(ROUTES.filter((route) => route.path.startsWith('/api/settings'))).toEqual([])
   })
 
@@ -153,9 +150,6 @@ describe('the shape of the table', () => {
   })
 })
 
-/** The full view's look: in every table, as the owner's and the connect tables are. */
-const LOOK = WINDOW.filter((route) => route.windows === 'look')
-
 describe('the three tables a setting turns on', () => {
   it('puts nothing in the base table, so read-only stays an absence', () => {
     // Each of the three is a second table `routesFor` adds only where its own
@@ -170,18 +164,14 @@ describe('the three tables a setting turns on', () => {
   it('serves none of them with every setting off', () => {
     // The owner's table is not one of them: no setting turns it on, because
     // the SSH key it stands for already reaches everything it does. Nor is
-    // the connect table, which answers only this machine and a callback's word,
-    // nor the full view's look, which asks for the window's state and does
-    // nothing — its act is acting's (`WINDOW`).
-    expect(routesFor(OFF)).toEqual([...ROUTES, ...LOOK, ...OWNED, ...CONNECTS])
+    // the connect table, which answers only this machine and a callback's word.
+    expect(routesFor(OFF)).toEqual([...ROUTES, ...OWNED, ...CONNECTS])
   })
 
   it('serves each of them only where its own setting is on', () => {
     const on = (over: Partial<Surface>) =>
       routesFor({ ...OFF, enabled: true, ...over }).map((route) => route.path)
     expect(on({ acting: true })).toContain('/api/act/park')
-    expect(on({ acting: true })).toContain('/api/window/act')
-    expect(on({ talking: true })).not.toContain('/api/window/act')
     expect(on({ talking: true })).toContain('/api/ask/ask')
     expect(on({ talking: true })).not.toContain('/api/act/park')
     // The third, and the asymmetry worth asserting the other way round:
@@ -190,8 +180,8 @@ describe('the three tables a setting turns on', () => {
     expect(on({ pushing: true })).toContain('/api/notify/forget')
     expect(on({ pushing: true })).not.toContain('/api/act/park')
     expect(on({ acting: true, talking: true })).not.toContain('/api/notify/subscribe')
-    // No setting builds a path to read or change a setting, or to save a draft:
-    // a phone does both in the window's own panels, in the full view.
+    // No setting builds a path of its own for a setting or a draft: both are verbs
+    // (`set`, `template`), which acting alone builds.
     const every = on({ acting: true, talking: true, pushing: true, installing: true })
     expect(every.filter((path) => path.startsWith('/api/settings'))).toEqual([])
     expect(every.filter((path) => path.startsWith('/api/draft'))).toEqual([])
@@ -278,7 +268,7 @@ describe('the three tables a setting turns on', () => {
     expect(OWNED).toContain(accounts)
     expect(accounts).toMatchObject({ here: true })
     // **Nothing under `/api/settings` with every capability on**: a phone
-    // changes a setting in the window's own Settings, in the full view.
+    // changes a setting by the verb `set`.
     expect(every.filter((route) => route.path.startsWith('/api/settings'))).toEqual([])
   })
 })
@@ -467,9 +457,9 @@ describe('reading a conversation further back', () => {
 
 describe('matching a path to a route', () => {
   it('finds the route for a method and a path', () => {
-    expect(routeFor('GET', '/')?.route.name).toBe('shell')
+    expect(routeFor('GET', '/')?.route.name).toBe('desk')
     expect(routeFor('GET', '/pair')?.route.name).toBe('pair page')
-    expect(routeFor('GET', '/next')?.route.name).toBe('desk')
+    expect(routeFor('GET', '/next')?.route.name).toBe('desk before')
     expect(routeFor('POST', '/api/pair')?.route.name).toBe('pair')
     expect(routeFor('GET', '/api/snapshot')?.route.name).toBe('snapshot')
   })

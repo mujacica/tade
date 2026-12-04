@@ -219,7 +219,7 @@ const ALLOWED: Record<string, number> = {
   'packages/drivers/pty/src/helper.ts': 2,
   'packages/drivers/pty/src/index.ts': 2,
   'packages/drivers/tmux/src/ended.ts': 1,
-  'packages/drivers/tmux/src/index.ts': 17,
+  'packages/drivers/tmux/src/index.ts': 16,
   'packages/drivers/tmux/src/session.ts': 3,
   'packages/extensions/checks/src/extension.ts': 1,
   'packages/extensions/core/src/conformance.ts': 2,
@@ -344,13 +344,11 @@ const ALLOWED: Record<string, number> = {
   'packages/web/src/acted.ts': 1,
   'packages/web/src/asked.ts': 1,
   'packages/web/src/assets.ts': 1,
-  'packages/web/src/assets/boot.js': 8,
   'packages/web/src/assets/dom.js': 1,
   // Three of these are still the finding on tade/away-pwa-shell: `reg.update()`'s
   // catch, which says nothing whatever the update failed on, and both of
   // `forget()`'s, which cannot know that what they failed to delete is gone.
   'packages/web/src/assets/install.js': 5,
-  'packages/web/src/assets/mode.js': 2,
   // `asker`: a machine that cannot be reached is the answer `status: 0`, and a
   // body that is not JSON is no body; `sentence` says both. `toldIn`: a closing
   // message with no words is drawn as the sentence for it.
@@ -369,14 +367,12 @@ const ALLOWED: Record<string, number> = {
   // The second is the Desk's page with the machine away: the shell is drawn,
   // and it is what says the machine could not be reached.
   'packages/web/src/assets/sw.js': 2,
-  'packages/web/src/assets/switch.js': 1,
   // A browser that will not delete what is kept lets nobody write it either.
   'packages/web/src/assets/unsent.js': 1,
   // `held`: a line that is not JSON is skipped, as a journal's bad line is —
   // a ticket lost to it is refused like a run-out one, and a new link mints another.
   'packages/web/src/connect-tickets.ts': 1,
   'packages/web/src/devices.ts': 2,
-  'packages/web/src/drawn.ts': 1,
   'packages/web/src/endpoint.ts': 1,
   'packages/web/src/factory.ts': 1,
   'packages/web/src/files.ts': 2,
@@ -387,10 +383,6 @@ const ALLOWED: Record<string, number> = {
   'packages/web/src/reloading.ts': 1,
   'packages/web/src/request.ts': 2,
   'packages/web/src/server.ts': 2,
-  // A repeat of a key whose first call is still running, answered `unsure` if
-  // that call fails — as acted.ts and asked.ts answer it: the first call says
-  // its own failure, and this one runs nothing.
-  'packages/web/src/windowed.ts': 1,
   'packages/workbench/src/authored.ts': 3,
   'packages/workbench/src/checks.ts': 1,
   'packages/workbench/src/compact.ts': 8,

@@ -4,8 +4,7 @@ import { shownByItsApp, VIEW_BYTES, type ViewedFile } from '../viewer.ts'
 
 // Reading a file to look at, and writing back what was typed into it: the two
 // things the viewer does to a disk. Here, behind the wire, so that `viewer.ts`
-// — the edit as a value, Markdown laid out, finding in it — is pure, and draws
-// in a browser as well as here (`browser.ts`).
+// — the edit as a value, Markdown laid out, finding in it — is pure.
 
 /** How far into a file the viewer looks to tell what it is. */
 const TELLS_ITS_KIND = 8000

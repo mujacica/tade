@@ -2,8 +2,4 @@
 declare module '*/assets/acts.js' {
   export const NOT_WHOLE: string
   export function shownWhole(task: unknown): boolean
-  export function answersFor(
-    task: unknown,
-    may: boolean,
-  ): { allow: boolean; deny: boolean; said: string }
 }

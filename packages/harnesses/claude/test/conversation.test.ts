@@ -491,29 +491,37 @@ describe("Claude Code's record, for one conversation on every machine", () => {
     expect(said).toBe(stays ? 1 : 0)
   })
 
-  // The other limit (`POINTED_WITHIN`, 8 MB) is of what follows the last entry.
+  // Past 8 MB of it, it stopped looking and said nothing.
   it.each([
-    { mb: 7, again: true },
-    { mb: 9, again: false },
-  ])('points at the take again past $mb MB of bookkeeping: $again', async ({ mb, again }) => {
-    const account = tmp('tade-claude-point-')
-    const cwd = await realpath(tmp('tade-claude-point-work-'))
-    const record = await recordFor(TASK, cwd, account)
-    await takeInto(TASK, cwd, account, canonical(branches(cwd, '/srv/tade').vps), id(6))
-    for (let n = 0; n < mb; n++) {
-      const kept = { type: 'mode', mode: 'x'.repeat(1024 * 1024), sessionId: SESSION }
-      appendFileSync(record, `${JSON.stringify(kept)}\n`)
-    }
-    const own = { type: 'last-prompt', lastPrompt: 'hi', leafUuid: id(2), sessionId: SESSION }
-    appendFileSync(record, `${JSON.stringify(own)}\n`)
-    const before = readFileSync(record)
-    await pointAgain(record)
-    const after = readFileSync(record)
-    expect(after.subarray(0, before.length).equals(before)).toBe(true)
-    const added = after.subarray(before.length).toString('utf8').trim()
-    if (again) expect(JSON.parse(added)).toMatchObject({ type: 'last-prompt', leafUuid: id(6) })
-    else expect(added).toBe('')
-  })
+    { mb: 7, since: false, again: true },
+    { mb: 9, since: false, again: true },
+    { mb: 70, since: false, again: true },
+    // A turn since the take came after it, and stands.
+    { mb: 70, since: true, again: false },
+  ])(
+    'points at the take again past $mb MB of bookkeeping, a turn since $since: $again',
+    async ({ mb, since, again }) => {
+      const account = tmp('tade-claude-point-')
+      const cwd = await realpath(tmp('tade-claude-point-work-'))
+      const record = await recordFor(TASK, cwd, account)
+      await takeInto(TASK, cwd, account, canonical(branches(cwd, '/srv/tade').vps), id(6))
+      if (since)
+        appendFileSync(record, `${user(id(7), id(6), 'more', '2026-11-23T14:00:00.000Z', cwd)}\n`)
+      for (let n = 0; n < mb; n++) {
+        const kept = { type: 'mode', mode: 'x'.repeat(1024 * 1024), sessionId: SESSION }
+        appendFileSync(record, `${JSON.stringify(kept)}\n`)
+      }
+      const own = { type: 'last-prompt', lastPrompt: 'hi', leafUuid: id(2), sessionId: SESSION }
+      appendFileSync(record, `${JSON.stringify(own)}\n`)
+      const before = readFileSync(record)
+      await pointAgain(record)
+      const after = readFileSync(record)
+      expect(after.subarray(0, before.length).equals(before)).toBe(true)
+      const added = after.subarray(before.length).toString('utf8').trim()
+      if (again) expect(JSON.parse(added)).toMatchObject({ type: 'last-prompt', leafUuid: id(6) })
+      else expect(added).toBe('')
+    },
+  )
 
   // Nobody is kept from reading a file as root.
   it.skipIf(process.getuid?.() === 0)('takes nothing into a record it cannot read', async () => {

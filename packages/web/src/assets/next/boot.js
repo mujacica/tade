@@ -9,12 +9,11 @@ import { el, textIn } from '../dom.js'
 import { shortClockOf } from '../figures.js'
 import { forget, startInstall, takeUpdate } from '../install.js'
 import { connectionOf, outsideOf, standingOf } from '../live.js'
-import { forgetView } from '../offline.js'
+import { countsOf, forgetView, readView, saveView } from '../offline.js'
 import { passkeys } from '../passkey.js'
 import { looking, resend } from '../push.js'
 import { restarter } from '../restart.js'
 import { roomOn } from '../room.js'
-import { agentPath } from '../routes.js'
 import { barsFor, endingBar } from '../shell.js'
 import { shellBars } from '../shell-bars.js'
 import { copiesOf, emptyStore } from '../store.js'
@@ -51,6 +50,7 @@ import {
   onShells,
   onTree,
   pathOf,
+  placeAt,
   placeOf,
   shellPlace,
   TREE_VIEWS,
@@ -62,6 +62,7 @@ import { reviewRows } from './review-rows.js'
 import { PANE_VIEWS, screensOf } from './screens.js'
 import { talkScreen } from './talk.js'
 import { followSystem, themeKept, themeOn } from './theme.js'
+import { unreached } from './unreached.js'
 import { hostsOf } from './work.js'
 import { standingOn } from './work-acts.js'
 
@@ -70,7 +71,9 @@ followSystem()
 
 /** Everything this page holds. `auto` is the row opened for you because nothing was picked. */
 const held = { session: null, shell: null, store: emptyStore(), unproven: () => void freshen() }
-let place = placeOf(location.search)
+let place = placeAt(location.pathname, location.search)
+// An old address is this page's own from here on.
+if (location.pathname !== DESK) history.replaceState(null, '', pathOf(place))
 let auto = null
 let wanted = null
 let rows = []
@@ -78,6 +81,10 @@ let broke = null
 let changed = false
 let restart = false
 let newer = false
+/** Why this browser kept no copy, where the machine offered one: the address, or the browser. */
+let refused = null
+/** When the last view was written, so a paint is not a write. */
+let keptAt = 0
 
 const ask = asker(held)
 answersWith(ask)
@@ -417,13 +424,6 @@ function findable() {
       does: () => go({ ...HOME, view }, 'push'),
     })),
     {
-      key: 'go:full',
-      name: 'Full view',
-      said: 'Every panel of the window',
-      group: 'Screen',
-      does: () => location.assign(open === null ? '/draw/' : agentPath(open.id, open.machine)),
-    },
-    {
       key: 'go:all',
       name: 'Show every project and machine',
       said: '',
@@ -587,6 +587,14 @@ function draw() {
   docs.update({ row: held.store.had ? read : null, rows, place, now, alone })
   talk.update({ store: held.store, rows, now, on: onTalk(), alone })
   titleIn()
+  keep(now)
+}
+
+/** The last view, kept on this device where the machine allows it: counts and a time (`offline.js`). */
+function keep(now) {
+  if (held.shell?.keepsView !== true || !held.store.had || now - keptAt < 30_000) return
+  keptAt = now
+  void saveView(countsOf(held.store, now))
 }
 
 /** What needs you everywhere, filtered or not: the tab's title and the home screen's badge. */
@@ -634,7 +642,7 @@ function barsNow(how, now) {
     ...(ending === null ? [] : [ending]),
     ...proving.bars(held.session),
     ...shellBars(
-      { refused: null, restart, restarting: restarting.standing(), changed, newer },
+      { refused, restart, restarting: restarting.standing(), changed, newer },
       {
         reload: () => location.reload(),
         update: () => void takeUpdate(),
@@ -701,7 +709,7 @@ const link = stream(held.store, ask, {
   },
 })
 
-/** What a page with no session says, and where to go. */
+/** One sentence and one way on, in place of the page. */
 function outside(lead, under, href, word) {
   const node = el('main', { class: 'outside' })
   node.append(el('h1', { text: lead }), el('p', { text: under }))
@@ -709,29 +717,55 @@ function outside(lead, under, href, word) {
   document.body.replaceChildren(node)
 }
 
+/** No session: pairing, whatever address was asked for. */
+function unpaired() {
+  forgetUnsent()
+  location.replace('/pair')
+}
+
+/** What the machine answers at the start, and whether it did. */
+function answered(mine) {
+  if (mine.status === 200 && mine.body !== null) opens(mine.body)
+  else if (outsideOf(mine.status) === 'unpaired') unpaired()
+  else return false
+  return true
+}
+
+/**
+ * Register or refresh the page's copy, and clear a kept view nobody may keep. A
+ * copy that cannot be kept is said only where the machine offers one.
+ */
+async function installed() {
+  if (held.shell !== null && held.shell.keepsView !== true) await forgetView()
+  const how = await startInstall(held.shell, (what) => {
+    newer = what === 'update'
+    if (held.session !== null) paint()
+  })
+  const offered = held.shell?.install === true
+  refused = offered && (how === 'insecure' || how === 'cannot') ? how : null
+  if (refused !== null && held.session !== null) paint()
+}
+
 async function start() {
-  const mine = await ask('GET', '/api/devices')
-  if (mine.status !== 200 || mine.body === null) {
-    if (outsideOf(mine.status) === 'unpaired') {
-      forgetUnsent()
-      outside(
-        'Pair this device first',
-        'It is the same pairing as today’s page. Come back here after it.',
-        '/pair',
-        'Pair this device',
-      )
-      return
-    }
-    outside(
-      'The machine is not answering',
-      'It may be asleep, or Tade may be closed. This page tries again by itself.',
-      pathOf(place),
-      'Try now',
-    )
-    setTimeout(() => location.reload(), 8_000)
-    return
-  }
-  tookDevices(mine.body)
+  if (answered(await ask('GET', '/api/devices'))) return
+  const sprite = document.querySelector('svg.sprite')
+  const page = unreached({
+    ask: (signal) => ask('GET', '/api/devices', undefined, signal),
+    answered,
+    kept: readView,
+    now: () => Date.now(),
+  })
+  document.body.replaceChildren(sprite, page.node)
+  addEventListener('online', page.wake)
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') page.wake()
+  })
+  void installed()
+}
+
+/** The page, for a session the machine knows. */
+function opens(devices) {
+  tookDevices(devices)
   held.ended = () => void signedOut()
   talk.restore()
   const sprite = document.querySelector('svg.sprite')
@@ -761,10 +795,7 @@ async function start() {
   })
   paint()
   link.open()
-  void startInstall(held.shell, (what) => {
-    newer = what === 'update'
-    paint()
-  })
+  void installed()
   void resend(held.shell, ask)
   looking(held.shell, ask)
 }

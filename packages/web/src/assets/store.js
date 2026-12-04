@@ -232,33 +232,9 @@ export function rowsOf(store, collection) {
 
 const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
 
-/**
- * What wants you, and in the order it wants you.
- *
- * `wantsYou` is the window's *needs you* (its own `markOf`, carried on the
- * row), so this sorts rather than decides: whatever is waiting on a keypress
- * first, then what failed.
- */
-const URGENCY = { 'needs-you': 0, failed: 1 }
-
-export function wantsYou(store) {
-  return rowsOf(store, 'tasks')
-    .filter((task) => task.wantsYou)
-    .sort((a, b) => (URGENCY[a.mark] ?? 9) - (URGENCY[b.mark] ?? 9) || byText(a.id, b.id))
-}
-
-/** The ids that want you, for telling what *crossed* into wanting you. */
-export function wantingIds(store) {
-  return new Set(wantsYou(store).map((task) => task.id))
-}
-
 /** The projects on Tade's list: a closed one is a row the window keeps, never one drawn. */
 export function projectsOf(store) {
   return rowsOf(store, 'projects').filter((row) => row.open !== false)
-}
-
-export function taskAt(store, project, name) {
-  return store.rows.tasks.get(`${project}/${name}`) ?? null
 }
 
 /** Queued work, newest-written preference first and then by task id. */
@@ -268,7 +244,7 @@ export function queueIn(store, project) {
 }
 
 /**
- * This machine's queue as the overview counts it. A row `there` stands for
+ * This machine's queue as the Desk counts it. A row `there` stands for
  * another machine's queued work, read out of its journal; where the page holds
  * that machine's own copy, its real rows are counted from that copy instead
  * (ONE-AWAY-VIEW §5 step 4). One whose machine the page holds no copy of
@@ -362,9 +338,3 @@ export function omitted(store, collection) {
  * last word**, so they stop — an age counting up against a snapshot nothing can
  * refresh is the lie the freshness line exists to prevent.
  */
-
-export function asOf(store, kind, now) {
-  const said = store.fresh === null ? null : Date.parse(store.fresh.at)
-  if (kind === 'live' || said === null || Number.isNaN(said)) return { at: now, frozen: false }
-  return { at: said, frozen: true }
-}

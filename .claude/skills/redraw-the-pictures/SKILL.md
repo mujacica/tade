@@ -27,8 +27,7 @@ Any change that somebody could see, including:
 - what an extension's `view` returns, which the window draws in a panel
 - the markdown renderer, the diff, the editor, the highlighter
 - anything in `packages/web/src/assets/` that draws on one of the away view reel's screens — the
-  overview, an agent, the plans, the spend, the conversation, the frame around them — and what the
-  projection hands it (below)
+  Desk's list, an agent, a project, the frame around them — and what the projection hands it (below)
 
 If you are unsure, run it: redrawing is seconds and costs nothing when nothing changed.
 
@@ -167,4 +166,4 @@ in `images/` and its line in the README, in one commit; the scenario stays, as a
 - **`images/` is out of Biome's reach** (`biome.json`). Biome reads an SVG as HTML, so it held the
   page's runtime markup inside the away view's picture to rules for markup somebody writes, and
   would have reformatted bytes `pictures.test.ts` holds. What a picture's markup may say is the
-  page's own harness's question (axe, in `packages/web/scripts/browser.ts`).
+  page's own harness's question (axe, in `packages/web/scripts/browser-desk.ts`).

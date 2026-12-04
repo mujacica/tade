@@ -201,8 +201,37 @@
     align-items: center;
   }
 }
-@media (max-width: 720px) {
+@media (min-width: 721px) and (max-width: 1100px) {
   /* The bar of screens is under it, and has the phone's own band. */
+  .term-keys {
+    padding-bottom: 6px;
+  }
+}
+/* A phone on its side: the head is one line, so both rows of keys are whole. */
+@media (max-width: 1100px) and (max-height: 520px) {
+  .terminals-screen .mh {
+    flex-wrap: nowrap;
+  }
+  .terminals-screen .mh .sub {
+    display: none;
+  }
+  .terminals-screen .mh .acts {
+    margin-left: auto;
+    flex-wrap: nowrap;
+  }
+  .keyboard-up .terminals-screen .mh .acts,
+  .keyboard-up .term-tabs {
+    display: none;
+  }
+  /* With more keys out it is taller than the screen, which scrolls to the rest of it. */
+  .terminals-screen > .term {
+    flex: 1 0 auto;
+  }
+  .terminals-screen .term-screen {
+    contain: size;
+  }
+}
+@media (max-width: 720px) {
   body.on-screen .term-keys {
     padding-bottom: 6px;
   }

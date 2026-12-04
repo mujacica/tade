@@ -70,12 +70,11 @@ export const AGENTS_RUN_AS_YOU =
  *
  * `surfaces.web.settings` and `surfaces.web.drafts` turned on a route that
  * changed a setting and one that saved a field of a draft workflow, for pages
- * the away view no longer has. A phone reads and changes both in the window's
- * own Settings and workflows, drawn in the full view, so there is no door left
- * for either key to open.
+ * the away view no longer has. A phone reads and changes both on the Desk, as
+ * acts (`set`, `template`), so there is no door left for either key to open.
  */
 export const AWAY_HAS_THE_WINDOW =
-  'the away view has no settings or drafts page of its own: a phone changes a setting or a draft in the window’s own panels, in the full view'
+  'the away view has no settings or drafts page of its own: a phone changes a setting or a draft on the Desk, where acting is on'
 
 /**
  * Keys Tade used to read and does not any more, and what to say about each.

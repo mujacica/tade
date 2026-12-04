@@ -191,7 +191,7 @@ projects:
     if (!r.ok) return
     expect(r.warnings.join('\n')).toContain('surfaces.web.settings is ignored')
     expect(r.warnings.join('\n')).toContain('surfaces.web.drafts is ignored')
-    expect(r.warnings.join('\n')).toContain('in the full view')
+    expect(r.warnings.join('\n')).toContain('on the Desk')
     expect(r.config.surfaces.web.acting).toBe(false)
     expect('settings' in r.config.surfaces.web).toBe(false)
   })

@@ -9,7 +9,7 @@ import {
 } from '@tade/harnesses-core'
 import type { Answer } from '@tade/remotes-core'
 import { STARTING } from '@tade/web'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import type { Wiring } from '../../src/wire/context.ts'
 import { FleetConversation, saidOnIn } from '../../src/wire/conversation.ts'
@@ -96,6 +96,7 @@ function side(name: string, remotes: Record<string, unknown> = {}, harness = 'to
     took: (settled) => place.took(settled),
     now: () => place.now(),
     clock: (at) => place.clock(at),
+    pause: () => new Promise((resolve) => setTimeout(resolve, 5)),
   })
   place.use(one)
   return { name, home, record, fleet, one, said, marks, drawn: () => drawn }
@@ -216,16 +217,21 @@ describe('one conversation, from the heart and the window', () => {
     mac.fleet.withReach(linkTo(vps))
     await mac.one.idle(false)
     expect(mac.said).toEqual([])
-    await mac.one.before(true)
-    expect(mac.said).toEqual([
-      "vps's orchestrator is starting: carrying on here; this conversation is merged with vps's when it is up.",
-    ])
-    await mac.one.after()
+    const turn = mac.one.before(true)
+    await vi.waitFor(() =>
+      expect(mac.said).toEqual([
+        "Waiting: vps's orchestrator is starting, and this goes once it is up.",
+      ]),
+    )
     expect(mac.fleet.oneWith()).toBeNull()
     vps.fleet.place().use(vps.one)
+    await turn
+    expect(mac.one.leased).toBe(true)
+    expect(mac.said).toHaveLength(1)
+    expect(mac.fleet.oneWith()).toBe('vps')
+    await mac.one.after()
     await mac.one.idle(false)
     expect(mac.said.filter((line) => line.startsWith('warn:'))).toEqual([])
-    expect(mac.fleet.oneWith()).toBe('vps')
   })
 
   it('tells a machine that links here to wait until the orchestrator has started, and not after', async () => {

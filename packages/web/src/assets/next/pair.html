@@ -1,0 +1,36 @@
+<!doctype html>
+<!--
+  Pairing a device: a page of its own, at /pair. It carries no data and asks
+  for one thing only, to be let in (`pair.js`), so it loads nothing else.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Pair this device · Tade</title>
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#1c1c1c" media="(prefers-color-scheme: dark)" />
+    <link rel="manifest" href="/assets/tade.webmanifest" />
+    <link rel="icon" href="/assets/icon-192.png" />
+    <link rel="apple-touch-icon" href="/assets/icon-180.png" />
+    <link rel="preload" href="/assets/next/fonts/schibsted-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/assets/next/desk.css" />
+    <link rel="stylesheet" href="/assets/next/pair.css" />
+    <script type="module" src="/assets/next/pair.js"></script>
+  </head>
+  <body>
+    <!-- The second line is shown by the sheet alone after a while: no script has to have arrived. -->
+    <main class="outside">
+      <h1>Opening Tade…</h1>
+      <div class="wait-long">
+        <p>This is taking long. The connection may have dropped.</p>
+        <!-- biome-ignore lint/a11y/useValidAnchor: an empty address is this page again, filter and all -->
+        <a class="btn main" href="">Try again</a>
+      </div>
+    </main>
+  </body>
+</html>

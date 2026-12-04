@@ -189,7 +189,7 @@ async function press(page: Page, words: string, into = false): Promise<void> {
 }
 
 async function go(page: Page, origin: string, path: string): Promise<void> {
-  await page.goto(`${origin}/next${path}`)
+  await page.goto(`${origin}/${path}`)
   await page.waitForSelector('.plain-screen .mh', { state: 'attached', timeout: 8_000 })
   await page.waitForTimeout(600)
 }

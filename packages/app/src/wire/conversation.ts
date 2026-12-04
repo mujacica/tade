@@ -1,6 +1,7 @@
 import { type ConversationAsk, hubOf, hubOwns, machineLabel, printable } from '@tade/core'
 import {
   ConversationRecords,
+  conversationKeptDir,
   HubAway,
   type HubLink,
   HubStarting,
@@ -137,7 +138,8 @@ export class FleetConversation {
     said: null,
   }
   private readonly downAt = new Map<string, number>()
-  private readonly records = new ConversationRecords()
+  /** What was read of the records, kept past an orchestrator started again and past a restart. */
+  private readonly records: ConversationRecords
   private lastAt = 0
   private busy = false
   /**
@@ -163,6 +165,18 @@ export class FleetConversation {
     this.wire = wire
     this.deps = deps
     this.ownership = new HubOwner(wire.opts.home)
+    this.records = new ConversationRecords({
+      dir: conversationKeptDir(wire.opts.home),
+      machine: wire.opts.client.machine.id,
+      warn: (text) => this.warn(text),
+    })
+  }
+
+  /** Written down where Tade's own trouble goes. */
+  private warn(text: string): void {
+    void this.wire.opts.client.log
+      .append({ type: 'warning', task: null, detail: { message: `the conversation: ${text}` } })
+      .catch((err: unknown) => this.wire.note(err))
   }
 
   /**
@@ -285,11 +299,7 @@ export class FleetConversation {
       me: () => ({ id: this.wire.opts.client.machine.id, name: machineLabel() }),
       hub: () => this.hub(),
       say: (text) => this.deps.say(text),
-      warn: (text) => {
-        void this.wire.opts.client.log
-          .append({ type: 'warning', task: null, detail: { message: `the conversation: ${text}` } })
-          .catch((err: unknown) => this.wire.note(err))
-      },
+      warn: (text) => this.warn(text),
       took: (settled) => this.deps.later(saidOnIn(settled)),
       clock: (at) => clockOf(at),
       now: () => this.wire.now(),

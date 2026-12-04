@@ -3,7 +3,7 @@
 // somebody looks; a task's own review is its own row already.
 
 import { HOME, treePlace } from './place.js'
-import { reviewSaid, treePath } from './trees.js'
+import { reviewSaid, treePath } from './tree-words.js'
 import { hostsOf } from './work.js'
 
 /** How often they are asked for. The machine answers out of a list it keeps itself. */

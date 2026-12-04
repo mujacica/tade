@@ -83,6 +83,8 @@ export const OFF_VERSION = 'off'
  * over with everything else.
  */
 export interface Shell {
+  /** What a copy of the old site holds (`OLD_PAGE`), so one is replaced at once. */
+  old: string
   /** A hash of the files below, or `off`. */
   version: string
   /** Every path it precaches, document first. */
@@ -100,9 +102,9 @@ export interface Shell {
 /**
  * The shell a set of assets is, at the version those bytes make it.
  *
- * `/` is in the list and `index.html` is not, because the document is served
- * at `/` and a cache is keyed by the URL that was asked for. Everything else
- * is `/assets/<name>`, which is where the page asks for it.
+ * The two documents are in the list at the paths they are served at (`PAGES`),
+ * because a cache is keyed by the URL that was asked for. Everything else is
+ * `/assets/<name>`, which is where the page asks for it.
  *
  * Each line of the hash's input is a JSON pair rather than two strings with a
  * separator between them, so a file name that happened to contain the
@@ -114,42 +116,34 @@ export interface Shell {
  * itself, and the browser already compares the script's bytes for exactly the
  * purpose the version serves here.
  */
-/**
- * The full view's own files (§10 T4): the page at `/draw/` and what only it
- * loads. **Not the shell's**: the overview never loads them, and the full view
- * is drawn by the machine's window, so there is nothing of it to open with no
- * machine — they are kept by the browser's own cache, each a file somebody
- * asked for, and never counted against the overview's ceiling
- * (`change-the-window`'s "Its size is its own").
- */
-export function ofTheFullView(name: string): boolean {
-  return /^full(?:-[a-z]+)?\.(?:js|css)$/.test(name)
+/** The two documents, and the paths they are kept at. */
+export const PAGES: Readonly<Record<string, string>> = {
+  '/': 'next/index.html',
+  '/pair': 'next/pair.html',
 }
 
 /**
- * The Desk's own files (`/next`): a page of its own beside the overview, whose
- * shell never loads them. They are fetched as they are asked for and kept by
- * the browser's own cache, and the worker hands `/next` to the machine
- * (`sw.js`) — so trying the Desk changes nothing about the page somebody has
- * installed, and is not paid for by whoever never opens it.
+ * What a copy from before the Desk was the page holds, and no later one does:
+ * how the worker knows an installed app still has the old site.
  */
-export function ofTheDesk(name: string): boolean {
-  return name.startsWith('next/')
-}
+export const OLD_PAGE = '/assets/pages/overview.js'
 
 export function shellOf(assets: ReadonlyMap<string, Asset>, opts: { serving: boolean }): Shell {
-  const files: string[] = ['/']
+  const files: string[] = []
   const parts: string[] = []
-  const shell = assets.get('index.html')
-  if (shell !== undefined) parts.push(JSON.stringify(['/', shell.etag]))
+  const keep = (path: string, asset: Asset | undefined) => {
+    if (asset === undefined) return
+    files.push(path)
+    parts.push(JSON.stringify([path, asset.etag]))
+  }
+  for (const [path, name] of Object.entries(PAGES)) keep(path, assets.get(name))
+  const pages = Object.values(PAGES)
   // Sorted by name, so a folder read in another order is the same version:
   // `readdir` makes no promise about order, and a version that depended on it
   // would differ between two machines holding identical files.
   for (const [name, asset] of [...assets].sort(([a], [b]) => (a < b ? -1 : 1))) {
-    if (name === WORKER_FILE || name === 'index.html') continue
-    if (ofTheFullView(name) || ofTheDesk(name)) continue
-    files.push(`/assets/${name}`)
-    parts.push(JSON.stringify([`/assets/${name}`, asset.etag]))
+    if (name === WORKER_FILE || pages.includes(name)) continue
+    keep(`/assets/${name}`, asset)
   }
   if (!opts.serving) return named({ version: OFF_VERSION, files: [], serving: false })
   return named({
@@ -160,8 +154,14 @@ export function shellOf(assets: ReadonlyMap<string, Asset>, opts: { serving: boo
 }
 
 /** The three names, put on a shell in the one place they are decided. */
-function named(shell: Omit<Shell, 'cache' | 'prefix' | 'view'>): Shell {
-  return { ...shell, cache: cacheName(shell.version), prefix: CACHE_PREFIX, view: VIEW_CACHE }
+function named(shell: Omit<Shell, 'cache' | 'prefix' | 'view' | 'old'>): Shell {
+  return {
+    ...shell,
+    cache: cacheName(shell.version),
+    prefix: CACHE_PREFIX,
+    view: VIEW_CACHE,
+    old: OLD_PAGE,
+  }
 }
 
 /**

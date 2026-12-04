@@ -1,10 +1,9 @@
 // `node:path`'s three answers about a `/`-separated path, with no Node.
 //
-// The window's drawing runs in a browser too (`browser.ts`), and a pure file
-// that imports `node:path` for a file's name cannot load there. These are
-// Node's own POSIX `basename`, `dirname` and `extname`, the same loops over
-// the same characters, so a name drawn on a phone is the name drawn on the
-// machine — `test/paths.test.ts` holds each against `node:path` over the cases
+// The window's drawing is pure (`test/pure.test.ts`), so it may not import
+// `node:path` for a file's name. These are Node's own POSIX `basename`,
+// `dirname` and `extname`, the same loops over the same characters —
+// `test/paths.test.ts` holds each against `node:path` over the cases
 // that differ between a guess and the real thing (`//a`, `.bashrc`, `a..`,
 // trailing slashes) and a few thousand generated ones.
 

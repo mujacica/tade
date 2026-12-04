@@ -35,6 +35,7 @@ const drawnBy = (view) =>
 /** Each screen's own files, asked for together: the first has the screen. */
 const treeFiles = () => [
   import('./tree-screen.js'),
+  import('./trees.js'),
   import('./tree-checks.js'),
   import('./tree-files.js'),
   import('./tree-findings.js'),

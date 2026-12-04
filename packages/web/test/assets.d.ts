@@ -15,7 +15,7 @@
 //
 // Only the modules a test imports are declared. The ones that build DOM are
 // not declared and not imported: what they do is checked in a browser
-// (`scripts/browser.ts`) and over their own text (`design.test.ts`), because a
+// (`scripts/browser-desk.ts`), because a
 // type declaration for a renderer is a second description of it that nothing
 // holds to the first.
 
@@ -38,77 +38,27 @@ declare module '*/assets/live.js' {
   export function standingOf(connection: unknown, tries?: number): string
   /** How a page with no session stands, out of what `/api/devices` answered: `unpaired | unreachable`. */
   export function outsideOf(status: number): string
-  export function partsOf(
-    standing: string,
-    connection: unknown,
-    at: string,
-    now: number,
-    tight?: boolean,
-  ): { glyph: string; words: string }
 }
 
 declare module '*/assets/figures.js' {
-  export const PLAN_WARM: number
-  export const PLAN_TIGHT: number
-  export const SEGMENTS: number
-  export function planPressure(used: number): string
   export function duration(ms: number): string
-  export function pricedOf(spend: unknown): string
   export function onPlanOf(spend: unknown): string
   export function money(spend: unknown): { said: string; mark: string; why: string }
   export function onPlan(spend: unknown): { said: string; floor: boolean; why: string } | null
-  export function tokens(count: number): string
-  export function tokensSaid(spend: unknown): { said: string; unpriced: string } | null
-  export function planBar(used: number): { bar: string; said: string; pressure: string }
-  export function count(n: number): string
   export function ageSaid(at: string | null, asOf: number, frozen?: boolean): string | null
   export function clockOf(at: string): string
   export function shortClockOf(at: string): string
-  export function untilSaid(at: string | null, now: number): string | null
-  export function sinceSaid(at: string | null): string | null
-}
-
-interface Mark {
-  glyph: string
-  word: string
-  tone: string
 }
 
 declare module '*/assets/glyphs.js' {
-  export const TASK_STATES: Readonly<Record<string, Mark>>
   export const CHECK_STATES: Readonly<Record<string, Mark>>
   export const REVIEW_STATES: Readonly<Record<string, Mark>>
-  export const FRESH_MARKS: Readonly<Record<string, Mark>>
-  export function taskMark(state: string): Mark
-  export const AGENT_MARKS: Readonly<Record<string, Mark>>
-  export function rowMark(task: { state?: string; mark?: string }): Mark
   export function checkMark(state: string): Mark
   export function reviewMark(state: string): Mark
-  export function findingMark(finding: unknown): Mark
-  export function queueMark(state: unknown): Mark
-  export function freshMark(kind: string): Mark
   export function joined(items: readonly string[]): string
   export function queueSaid(state: unknown, clock: (at: string) => string): string
   export function originSaid(origin: { kind: string; name: string }): string
-  export const INTAKE_STATES: Readonly<Record<string, Mark>>
-  export const SOURCE_STATES: Readonly<Record<string, Mark>>
-  export function intakeMark(row: { state: string; work: readonly { finished: boolean }[] }): Mark
-  export function sourceMark(state: string): Mark
-  export function stepMark(step: { state: string; finished: boolean; active: boolean }): Mark
-  export const CHAT_KINDS: Readonly<Record<string, Mark>>
   export function toolNamed(tool: unknown): string
-}
-
-declare module '*/assets/routes.js' {
-  export const TITLES: Readonly<Record<string, string>>
-  /** Which page's own files (`pages/<page>.js`, `.css`) draw a view. */
-  export const PAGE_OF: Readonly<Record<string, string>>
-  /** The screens with a path of their own, beside the overview's `/`. */
-  export const PLAIN: readonly string[]
-  export function viewOf(path: string): { view: string }
-  export function pathOf(where: { view: string }): string
-  /** The full view, opened on one agent: `machine` is `''` for this one. */
-  export function agentPath(id: string, machine?: string): string
 }
 
 declare module '*/assets/store.js' {
@@ -132,10 +82,7 @@ declare module '*/assets/store.js' {
   export function copiesOf(store: Store): readonly { machine: string; copy: Store }[]
   export function streamPath(store: Store): string
   export function rowsOf(store: Store, collection: string): readonly any[]
-  export function wantsYou(store: Store): readonly any[]
-  export function wantingIds(store: Store): Set<string>
   export function projectsOf(store: Store): readonly any[]
-  export function taskAt(store: Store, project: string, name: string): any
   export function queueIn(store: Store, project: string | null): readonly any[]
   export function chatOf(store: Store): readonly any[]
   export function talkOf(store: Store): any
@@ -143,7 +90,6 @@ declare module '*/assets/store.js' {
   export function intakeOf(store: Store, project?: string | null): readonly any[]
   export function intakeWaiting(store: Store, project?: string | null): readonly any[]
   export function omitted(store: Store, collection: string): number
-  export function asOf(store: Store, kind: string, now: number): { at: number; frozen: boolean }
 }
 
 declare module '*/assets/controls.js' {
@@ -169,8 +115,6 @@ declare module '*/assets/dom.js' {
     create: (row: R) => unknown,
     fill: (node: never, row: R) => void,
   ): void
-  /** Free text somebody wrote, drawn whole: a node, or null for nothing said. */
-  export function proseOf(said: { words: string; more: boolean } | null, folded?: boolean): never
 }
 
 declare module '*/assets/shell.js' {
@@ -187,8 +131,6 @@ declare module '*/assets/shell.js' {
     until: string | undefined,
     now: number,
   ): { key: string; lead: string; under: string } | null
-  export function crossing(was: Set<string> | null, is: Set<string>): string
-  export function titleFor(where: { view: string }): string
 }
 
 /**
@@ -201,53 +143,13 @@ declare module '*/assets/shell.js' {
  */
 declare module '*/assets/talk.js' {
   export function reasonFor(talk: unknown): string
-  export function whoSaid(line: unknown): string
-  export function saidOn(line: unknown): string
   export function draftStore(): { get(): string; set(said: unknown): void }
-  export function reasonWord(talk: unknown): string
-  // biome-ignore lint/suspicious/noExplicitAny: a node of whichever document a test installs
-  export function createChatLine(): any
-  export function fillChatLine(node: unknown, line: unknown, view: unknown): void
-  export function lineMark(line: unknown): Mark
   export function doingOf(lines: readonly unknown[], talk?: unknown): string
   export function callDoing(tool: unknown, brief: string | null): string
   export function doingBlock(lines: readonly unknown[]): string
-  // biome-ignore lint/suspicious/noExplicitAny: a node of whichever document a test installs
-  export function talkPart(ctx: unknown): {
-    // biome-ignore lint/suspicious/noExplicitAny: a node of whichever document a test installs
-    node: any
-    update(view: unknown): void
-    leave(): void
-  }
-  export function offerToAsk(words: string): void
-}
-
-declare module '*/assets/earlier.js' {
-  export const NEAR_TOP: number
-  export function nearTop(scrollTop: number, slack?: number): boolean
-  export function linesKept<T extends { id: string }>(
-    order?: (a: T, b: T) => number,
-  ): {
-    newer(rows: readonly T[]): void
-    older(rows: readonly T[]): void
-    all(): T[]
-    first(): T | null
-    readonly size: number
-  }
-}
-
-declare module '*/assets/follow.js' {
-  export const FOOT_SLACK: number
-  export function atFoot(
-    scrollTop: number,
-    clientHeight: number,
-    scrollHeight: number,
-    slack?: number,
-  ): boolean
 }
 
 declare module '*/assets/markdown.js' {
-  export const TAGS: readonly string[]
   export function hrefOf(address: unknown): string | null
   export function partsOf(text: string, from?: number): { start: number; src: string }[]
   // biome-ignore lint/suspicious/noExplicitAny: the blocks are the reader's own shapes
@@ -256,8 +158,6 @@ declare module '*/assets/markdown.js' {
   export function inlineOf(text: string, depth?: number): any[]
   export function blockNodes(blocks: unknown[]): unknown[]
   export function markdownIn(node: unknown, text: unknown): void
-  export const PLAIN_READ: number
-  export function plainOf(text: unknown): string
 }
 
 declare module '*/assets/conversation.js' {
@@ -272,23 +172,7 @@ declare module '*/assets/conversation.js' {
 }
 
 declare module '*/assets/icons.js' {
-  export const ICONS: readonly string[]
-  export const WORDS: readonly string[]
   export function icon(name: string, extra?: string): unknown
-  export function iconIn(node: unknown, name: string): void
-}
-
-declare module '*/assets/charts.js' {
-  /**
-   * Only the geometry is declared: pure arithmetic a test can hold. What the
-   * components *draw* is checked in a browser.
-   */
-  export const TONES: readonly string[]
-  export function sparkPath(
-    values: readonly (number | null)[],
-    w?: number,
-    h?: number,
-  ): { lines: string[]; areas: string[]; last: { x: number; y: number } | null }
 }
 
 declare module '*/assets/shell-bars.js' {
@@ -367,16 +251,7 @@ declare module '*/assets/sign-in.js' {
   }
 }
 
-declare module '*/assets/quick.js' {
-  export const QUICK: readonly string[]
-  export function quickWord(verb: string, row: unknown, asked?: boolean): string
-}
-
 declare module '*/assets/acts.js' {
-  export const SHOWN: readonly string[]
-  export const MENU_SHOWN: readonly string[]
-  export const MACHINE_SHOWN: readonly string[]
-  export const PROJECT_SHOWN: readonly string[]
   export const NEEDS: Readonly<Record<string, string>>
   export function actsOf(session: unknown): {
     steer: boolean
@@ -384,23 +259,12 @@ declare module '*/assets/acts.js' {
     agents: boolean
     projects: boolean
   }
-  export function askBody(
-    talk: unknown,
-    key: string,
-    rev: number,
-    said: string,
-  ): Record<string, unknown>
   export function stopBody(talk: unknown, key: string, rev: number): Record<string, unknown>
   export function standingOf(
     verb: string,
     row: unknown,
     acts: { steer: boolean; agents?: boolean; projects?: boolean },
   ): { kind: 'off' | 'no' | 'yes'; how?: string; why: string }
-  export function controlsFor(
-    row: unknown,
-    acts: { steer: boolean; agents?: boolean; projects?: boolean },
-    verbs?: readonly string[],
-  ): { verb: string; kind: string; how?: string; why: string }[]
   export function bodyFor(
     verb: string,
     row: unknown,
@@ -419,7 +283,6 @@ declare module '*/assets/acts.js' {
     trouble: { title: string; fix: string } | null
   }
   export function confirms(verb: string): boolean
-  export function howSaid(how: string): string
 }
 
 declare module '*/assets/install.js' {
@@ -556,14 +419,37 @@ declare module '*/assets/passkey.js' {
   export function refusedBy(error: unknown): string
 }
 
-declare module '*/assets/pair.js' {
-  type Step = { key: string; title: string; sub: string; icon: string }
+declare module '*/assets/next/pair.js' {
+  type Step = { title: string; sub: string }
   export const FLOWS: { handheld: readonly Step[]; computer: readonly Step[] }
   export const STEP_COUNT: number
   export const IN_AFTER_MS: number
+  export const MEANS: string
+  export function ticketOf(hash: string): string | null
   export function formOf(agent: string | undefined, coarse: boolean | undefined): string
   export function stepOf(ticket: boolean, phase: string): number
   export function deviceWord(agent: string | undefined): string
+  export function pairPage(of: {
+    ask: (...said: unknown[]) => Promise<{ status: number; body: unknown }>
+    ticket: string | null
+    agent: string | undefined
+    coarse: boolean | undefined
+    enter: () => void
+    again: () => void
+  }): { node: HTMLElement; standing(status: number): void }
+  export function startPairing(): void
+}
+
+declare module '*/assets/next/unreached.js' {
+  export function lastSaid(view: unknown, now: number): string | null
+  export function unreached(of: {
+    ask: (signal: AbortSignal) => Promise<{ status: number; body: unknown }>
+    answered: (mine: { status: number; body: unknown }) => boolean
+    kept: () => Promise<unknown>
+    now: () => number
+    later?: (run: () => void, ms: number) => unknown
+    unlater?: (timer: unknown) => void
+  }): { node: HTMLElement; wake(): void }
 }
 
 declare module '*/assets/trouble.js' {
@@ -587,72 +473,6 @@ declare module '*/assets/trouble.js' {
   export function troubleSaid(trouble: Trouble): string
 }
 
-declare module '*/assets/pages/overview-figures.js' {
-  /**
-   * The overview's figures: pure folds over the store, so a test holds every
-   * count and word the tiles, the agents and the queue say. How they are drawn
-   * is the browser's to check.
-   */
-  type Dots = { dots: { tone: string; hollow: boolean }[]; more: number }
-  type Tile = { n: number; under: string; dots: Dots }
-  export const DOTS: number
-  export function sameDay(at: string | null, now: number): boolean
-  export function tilesOf(
-    store: Record<string, any>,
-    now: number,
-  ): { working: Tile; wants: Tile; queue: Tile; finished: Tile }
-  export function waitingOf(store: Record<string, any>): { machine: string; task: any }[]
-  type Counts = { n: number; by: Record<string, number>; said: string }
-  type GroupRow = { id: string; task: any; queued: Record<string, any> | null }
-  type Group = { key: string; label: string; open: boolean; rows: GroupRow[] }
-  type ProjectAgents = {
-    project: string
-    counts: Counts
-    groups: Group[]
-    said: string
-  }
-  type MachineAgents = {
-    machine: string
-    up: boolean
-    state: string
-    counts: Counts
-    queued: number
-    projects: ProjectAgents[]
-  }
-  type RowAct = { verb: string; word: string; asks: boolean }
-  export const KINDS: readonly string[]
-  export const KIND_WORDS: Record<string, string>
-  export const GROUPS: readonly {
-    key: string
-    label: string
-    word: string
-    kinds: readonly string[]
-    open: boolean
-  }[]
-  export function groupOf(task: Record<string, any>): string
-  export const GROUP_VERBS: Record<string, readonly string[]>
-  export function actWord(verb: string, task: Record<string, any> | null): string
-  export function rowActsOf(
-    group: string,
-    task: Record<string, any> | null,
-    acts: Record<string, boolean> | undefined,
-    there?: { up: boolean } | null,
-  ): RowAct[]
-  export function kindOf(task: Record<string, any>): string
-  export function countsOf(tasks: readonly Record<string, any>[]): Counts
-  export function sinceAt(task: Record<string, any>): number | null
-  export function agentsOf(store: Record<string, any>): MachineAgents[]
-  export function everyAgentCounted(machines: readonly MachineAgents[]): Counts
-  export function queueOf(
-    store: Record<string, any>,
-  ): { machine: string; row: Record<string, any>; task: Record<string, any> | null }[]
-  export function partsSaid(...parts: [number, string, string?][]): string
-  export function dotsOf(
-    parts: readonly { n: number; tone: string; hollow?: boolean }[],
-    most?: number,
-  ): Dots
-}
-
 declare module '*/assets/machines.js' {
   interface MachineRowIn {
     name: string
@@ -662,19 +482,11 @@ declare module '*/assets/machines.js' {
   }
   type Seen = { machines?: readonly MachineRowIn[]; copies?: Map<string, unknown> } | null
   export function machinesOf(store: { machines?: readonly MachineRowIn[] } | null): MachineRowIn[]
-  export function machineSaid(row: MachineRowIn): string
-  export function machineTone(row: MachineRowIn): string
-  export function machinesUpOf(
-    store: Seen | Record<string, unknown>,
-    live: boolean,
-  ): { key: string; name: string; up: boolean; said: string; short: string; tone: string }[]
   export const HERE: string
   export function storesDrawn(
     store: Seen | Record<string, unknown>,
     picked?: string | null,
   ): { machine: string; store: Record<string, any>; up: boolean }[]
-  export function wantsElsewhere(store: Seen): { machine: string; task: { id: string } }[]
-  export function wantsAnywhere(store: Seen | Record<string, unknown>): number
 }
 
 declare module '*/assets/there.js' {
@@ -693,14 +505,6 @@ declare module '*/assets/room.js' {
   export function roomOn(root?: RoomRoot): void
 }
 
-declare module '*/assets/pages/overview.js' {
-  export function nowScreen(ctx?: unknown): {
-    node: any
-    update(view: unknown): void
-    leave(): void
-  }
-}
-
 declare module '*/assets/next/place.js' {
   export interface Place {
     view: string
@@ -717,6 +521,7 @@ declare module '*/assets/next/place.js' {
   export const DESK: string
   export const HOME: Place
   export function placeOf(search: string): Place
+  export function placeAt(pathname: string, search: string): Place
   export function pathOf(place: Place): string
   export function toggled(list: readonly string[], one: string): string[]
   export function filtered(place: Place): boolean
@@ -734,6 +539,7 @@ declare module '*/assets/next/place.js' {
   export function treePlace(place: Place, tree: Tree, view: string, at?: string): Place
   export function onShells(place: Place): boolean
   export function shellPlace(project: string, of?: string, at?: string): Place
+  export function shellsThere(machine: string): Place
 }
 
 declare module '*/assets/next/plain.js' {
@@ -1638,6 +1444,7 @@ declare module '*/assets/next/shells.js' {
 
 declare module '*/assets/next/shell-screen.js' {
   export const NO_ACTS: { clear: string; off: string }
+  export function thereSaid(machine: string, linked: boolean): string
   export function shellScreen(
     ctx: unknown,
     shell: unknown,
@@ -1765,4 +1572,54 @@ declare module '*/assets/next/asking.js' {
     again(): void
     update(open: unknown, view: unknown, may: boolean, name: string | null): boolean
   }
+}
+
+declare module '*/assets/full-cells.js' {
+  export interface Pen {
+    fg: string | null
+    bg: string | null
+    bold: boolean
+    dim: boolean
+    italic: boolean
+    underline: boolean
+    reverse: boolean
+  }
+  export interface Run {
+    text: string
+    ink: string
+    ground: string | null
+    bold: boolean
+    italic: boolean
+    underline: boolean
+    wide: boolean
+    link: string | null
+  }
+  export const THEME: { background: string; foreground: string; ansi: readonly string[] }
+  export const PEN: Pen
+  export function colour256(n: number): string
+  export function applySgr(pen: Pen, codes: readonly number[]): Pen
+  export function paintOf(pen: Pen): { ink: string; ground: string | null }
+  export function widthOfPoint(point: number): number
+  export function widthOf(glyph: string): number
+  export function glyphAt(row: string, at: number): string
+  export function runsOf(row: string): Run[]
+}
+
+declare module '*/assets/full-widths.js' {
+  export const UNICODE: string
+  export const WIDTHS: readonly number[]
+  export const JOINED: readonly number[]
+}
+
+declare module '*/assets/full-keys.js' {
+  export const BYTES: Record<string, string>
+  export const ROW: readonly { label: string; name: string; bytes: string }[]
+  export function bytesOf(
+    key: string,
+    mods?: { ctrl?: boolean; shift?: boolean; alt?: boolean; meta?: boolean },
+  ): string | null
+}
+
+declare module '*/assets/full-grid.js' {
+  export function safeLink(url: unknown): string | null
 }

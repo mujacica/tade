@@ -34,13 +34,11 @@ function files(dir = DIR, prefix = ''): string[] {
 const ALL = files()
 const TEXT = ALL.filter((name) => /\.(html|css|js|json|webmanifest|svg)$/.test(name))
 
-/** The page's documents: today's, and the Desk's beside it. */
-const PAGES = ['index.html', 'next/index.html']
+/** The documents: the Desk, and pairing. */
+const PAGES = ['next/index.html', 'next/pair.html']
 
 /** The files that keep something on a device, and the one key each keeps it under. */
 const KEEPERS = new Map([
-  ['mode.js', 'MODE_KEY'],
-  ['full-side.js', 'SIDE_KEY'],
   ['next/theme.js', 'THEME_KEY'],
   ['unsent.js', 'UNSENT_KEY'],
   ['next/unsent.js', 'UNSENT_KEY'],
@@ -48,19 +46,16 @@ const KEEPERS = new Map([
 
 describe('what may be in the folder', () => {
   it('has the shell, the tokens and the entry in it', () => {
-    expect(ALL).toContain('index.html')
-    expect(ALL).toContain('boot.js')
+    for (const page of PAGES) expect(ALL).toContain(page)
+    expect(ALL).toContain('next/boot.js')
     // The worker, the manifest and the icons: generated beside each other by
     // `node packages/web/scripts/icons.ts`, and all four checked by the rules
     // below like any other file here.
     expect(ALL).toContain(WORKER_FILE)
     expect(ALL).toContain('tade.webmanifest')
     expect(ALL).toContain('icon-180.png')
-    // The palette and the type scale are their own file, so the arithmetic in
-    // `design.test.ts` has one place to read them from.
-    expect(ALL).toContain('tokens.css')
-    expect(ALL).toContain('frame.css')
-    expect(ALL).toContain('away.css')
+    expect(ALL).toContain('next/frame.css')
+    expect(ALL).toContain('next/desk.css')
   })
 
   it('keeps every module small enough to be read rather than trusted', () => {
@@ -233,20 +228,17 @@ describe('what the client may never do', () => {
       const text = readFileSync(join(DIR, name), 'utf8')
       expect(text, name).not.toContain('document.cookie')
       expect(text, name).not.toContain('sessionStorage')
-      // **Four files keep something in `localStorage`.** Three keep words and
-      // numbers the page wrote about the layout: which mode each way up the
-      // screen is in (`mode.js`), how the full view's sidebar is
-      // (`full-side.js`) and whether the Desk is dark or light
-      // (`next/theme.js`). **The fourth keeps the person's own words**, on
+      // **Two things are kept in `localStorage`.** Whether the Desk is dark or
+      // light (`next/theme.js`), and **the person's own words**, on
       // their yes: what they typed to Tade or an agent on the Desk and have not sent
       // (`next/unsent.js`, deleted by `unsent.js`; `desk-unsent.test.ts`,
-      // `UNSENT_IS_KEPT`). A fifth file
-      // reaching for it is a fifth thing on a device's disk that nobody listed.
+      // `UNSENT_IS_KEPT`). Another file
+      // reaching for it is another thing on a device's disk that nobody listed.
       if (!KEEPERS.has(name)) expect(text, name).not.toContain('localStorage')
     }
   })
 
-  it('keeps nothing in localStorage but the modes, the full view’s sidebar, the Desk’s colours and its unsent words, each under one key', () => {
+  it('keeps nothing in localStorage but the Desk’s colours and its unsent words, each under one key', () => {
     for (const [name, named] of KEEPERS) {
       const text = readFileSync(join(DIR, name), 'utf8')
       const uses = [...text.matchAll(/localStorage\?\.(\w+)\(([^)]*)\)/g)].map((one) => [
@@ -262,7 +254,7 @@ describe('what the client may never do', () => {
   })
 
   it('takes the ticket out of the address bar as it reads it', () => {
-    const boot = readFileSync(join(DIR, 'boot.js'), 'utf8')
+    const boot = readFileSync(join(DIR, 'next/pair.js'), 'utf8')
     expect(boot).toContain('location.hash')
     expect(boot).toContain('history.replaceState')
     // And never puts it in a query string, which is where it would reach an
@@ -275,10 +267,10 @@ describe('reading them into a map', () => {
   it('reads every file with its type and a strong etag', async () => {
     const assets = await readAssets()
     expect(assets.size).toBe(ALL.length)
-    const shell = assets.get('index.html')
+    const shell = assets.get('next/index.html')
     expect(shell?.type).toBe('text/html; charset=utf-8')
     expect(shell?.etag).toMatch(/^"[\w-]{27}"$/)
-    expect(shell?.etag).toBe(etagOf(readFileSync(join(DIR, 'index.html'))))
+    expect(shell?.etag).toBe(etagOf(readFileSync(join(DIR, 'next/index.html'))))
   })
 
   it('is no files at all for a folder that is not there', async () => {
@@ -300,7 +292,7 @@ describe('reading them into a map', () => {
     // handed straight to `readAssets` never crosses the seam that was broken.
     const assets = await readAssets(folderIn(pathToFileURL(join(lib, 'assets.js')).href))
     expect(assets.size).toBe(ALL.length)
-    expect(assets.get('index.html')?.bytes.length).toBeGreaterThan(0)
+    expect(assets.get('next/index.html')?.bytes.length).toBeGreaterThan(0)
   })
 
   it('turns a module URL into a path and never into a URL’s pathname', () => {
@@ -314,15 +306,11 @@ describe('reading them into a map', () => {
     expect(assetsDir()).not.toContain('%')
   })
 
-  it('serves the shell for both of the document paths', async () => {
+  it('serves the Desk at its path and the one it had before, and pairing at its own', async () => {
     const assets = await readAssets()
-    expect(assetFor('/', assets)?.path).toBe('index.html')
-    expect(assetFor('/pair', assets)?.path).toBe('index.html')
-  })
-
-  it('serves the Desk’s own document at its one path, and only there', async () => {
-    const assets = await readAssets()
+    expect(assetFor('/', assets)?.path).toBe('next/index.html')
     expect(assetFor('/next', assets)?.path).toBe('next/index.html')
+    expect(assetFor('/pair', assets)?.path).toBe('next/pair.html')
     // Everything picked is in the query, so there is no path below it to serve.
     for (const path of ['/next/', '/next/tade', '/next/index.html'])
       expect(assetFor(path, assets), path).toBeNull()

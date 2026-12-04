@@ -199,6 +199,19 @@ export async function spentOn(
 }
 
 /**
+ * How many times the conversation was compacted, by itself or by /compact:
+ * Codex writes `context_compacted` down for each, and only once it has a
+ * summary to go on with.
+ */
+export function compactionsIn(text: string): number {
+  let found = 0
+  for (const { type, payload } of entries(text)) {
+    if (type === 'event_msg' && payload.type === 'context_compacted') found += 1
+  }
+  return found
+}
+
+/**
  * The turn under way at the end of a rollout, and when it began where it says;
  * null when none is. What a window taking an agent back reads, because no hook
  * says anything until that turn ends: Codex writes down a turn's start and its

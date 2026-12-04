@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { isChatTask } from './chat.ts'
 import { checksTold } from './checks.ts'
 import type { AgentWorkspace, ChecksConfig, Config, QueueHolds } from './config.ts'
@@ -219,17 +220,116 @@ export function describeNotes(input: ComposeInput): string {
   // limit is one that stops being read, and another machine's notes never
   // push this one's out.
   const most = input.maxNotes ?? 20
-  const line = (note: Note) =>
-    `- ${note.scope ? `(${scopesOf(note).join(', ')}) ` : ''}${fromOf(note)}${note.text}`
   return [
-    here.length > 0
-      ? ['Things you have been told, in the words they were said:', ...newest(here, most).map(line)]
-      : [],
-    apart.length > 0 ? [NOTES_FROM_ELSEWHERE, ...newest(apart, most).map(line)] : [],
+    here.length > 0 ? [NOTES_HERE, ...newest(here, most).map(noteLine)] : [],
+    apart.length > 0 ? [NOTES_FROM_ELSEWHERE, ...newest(apart, most).map(noteLine)] : [],
   ]
     .filter((section) => section.length > 0)
     .map((section) => section.join('\n'))
     .join('\n\n')
+}
+
+const NOTES_HERE = 'Things you have been told, in the words they were said:'
+
+function noteLine(note: Note): string {
+  return `- ${note.scope ? `(${scopesOf(note).join(', ')}) ` : ''}${fromOf(note)}${note.text}`
+}
+
+/** Which note a line is about, in a word that names exactly one: when it was taken and what it said. */
+export function noteKey(note: Pick<Note, 'at' | 'text'>): string {
+  return `n${createHash('sha256').update(`${note.at}\n${note.text}`).digest('hex').slice(0, 16)}`
+}
+
+/**
+ * Said in the orchestrator's instructions where its notes used to be: they are
+ * said in the conversation instead (`notesToSay`), so the instructions are the
+ * same bytes whatever is noted.
+ */
+export const NOTES_IN_CONVERSATION =
+  'What you have been told to keep in mind is not in these instructions: each note is said once in the conversation, above the message it came with, in the words it was said, and stands until Tade says in the conversation that it is retired or taken back.'
+
+export interface NotesToSayInput {
+  /** Every note, the retired ones included: a retired one it heard is said to be retired. */
+  notes: readonly Note[]
+  /** The notes its conversation has heard, by `noteKey` (`heardIn`). */
+  heard: readonly string[]
+  /** One it wrote itself, which is in its conversation already and is not said back to it. */
+  own?: (note: Note) => boolean
+  /** Notes it heard that may since have been taken back, so one can be named rather than counted. */
+  known?: ReadonlyMap<string, Note>
+  maxNotes?: number
+}
+
+export interface NotesToSay {
+  /** What to say above the next thing said to it, or null when nothing changed. */
+  text: string | null
+  /** What its conversation has heard once that is said. */
+  heard: string[]
+}
+
+/**
+ * The notes the orchestrator has not heard, and the ones it heard that no
+ * longer stand, said once in its conversation.
+ *
+ * Never in its instructions: those head every request, so each new note there
+ * was a new prefix and the whole conversation went to the cache again — 6 of
+ * the 22 times its system prompt changed between 2 and 4 December 2026. What
+ * is said is what `describeNotes` would have listed — the newest of each
+ * section, as capped there — less what it heard; a note that only dropped
+ * past the cap is not retired, and is neither said again nor said to be gone.
+ */
+export function notesToSay(input: NotesToSayInput): NotesToSay {
+  const most = input.maxNotes ?? 20
+  const heard = new Set(input.heard)
+  const byKey = new Map(input.notes.map((note) => [noteKey(note), note]))
+  const { here, apart } = notesByWhere(input.notes.filter((note) => !note.retired))
+  const listed = [...newest(here, most), ...newest(apart, most)]
+  const unheard = listed.filter((note) => !heard.has(noteKey(note)))
+  const fresh = unheard.filter((note) => !input.own?.(note))
+  const retired: Note[] = []
+  const taken: Note[] = []
+  let takenUnknown = 0
+  for (const key of input.heard) {
+    const note = byKey.get(key)
+    if (note?.retired) retired.push(note)
+    else if (!note) {
+      const known = input.known?.get(key)
+      if (known) taken.push(known)
+      else takenUnknown += 1
+    }
+  }
+  const gone = new Set([...retired.map(noteKey), ...taken.map(noteKey)])
+  const next = [
+    ...input.heard.filter((key) => byKey.has(key) && !gone.has(key)),
+    ...unheard.map(noteKey),
+  ]
+  const freshHere = fresh.filter((note) => note.from === undefined)
+  const freshApart = fresh.filter((note) => note.from !== undefined)
+  const sections = [
+    freshHere.length > 0 ? [NOTES_HERE, ...freshHere.map(noteLine)] : [],
+    freshApart.length > 0 ? [NOTES_FROM_ELSEWHERE, ...freshApart.map(noteLine)] : [],
+    retired.length > 0
+      ? [
+          'Notes you were told before that are retired, and no longer stand:',
+          ...retired.map((note) => `${noteLine(note)} — retired: ${note.retired?.because ?? ''}`),
+        ]
+      : [],
+    taken.length > 0
+      ? [
+          'Notes you were told before that were taken back, and no longer stand:',
+          ...taken.map(noteLine),
+        ]
+      : [],
+    takenUnknown > 0
+      ? [
+          `${takenUnknown === 1 ? 'A note' : `${takenUnknown} notes`} you were told before ${takenUnknown === 1 ? 'was' : 'were'} taken back while Tade was closed, and no longer ${takenUnknown === 1 ? 'stands' : 'stand'}: only the notes still said in this conversation and not retired or taken back stand.`,
+        ]
+      : [],
+  ].filter((section) => section.length > 0)
+  return {
+    text: sections.length > 0 ? sections.map((section) => section.join('\n')).join('\n\n') : null,
+    heard: next,
+  }
 }
 
 /**

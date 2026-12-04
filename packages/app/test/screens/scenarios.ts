@@ -8,7 +8,6 @@ import { INTAKE_SCREENS } from './scenarios/intake.ts'
 import { MACHINE_SCREENS } from './scenarios/machines.ts'
 import { MACHINE_THERE_SCREENS } from './scenarios/machines-there.ts'
 import { PANEL_SCREENS } from './scenarios/panels.ts'
-import { PHONE_SCREENS } from './scenarios/phone.ts'
 import { PLAN_SCREENS } from './scenarios/plans.ts'
 import { QUEUE_SCREENS } from './scenarios/queue.ts'
 import { RACE_SCREENS } from './scenarios/races.ts'
@@ -53,5 +52,4 @@ export const SCENARIOS: Scenario[] = [
   ...INTAKE_SCREENS,
   ...PANEL_SCREENS,
   ...AWAY_SCREENS,
-  ...PHONE_SCREENS,
 ]

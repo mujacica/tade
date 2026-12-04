@@ -58,11 +58,12 @@ import {
 // it costs one wait and not one per turn.
 
 /**
- * The hub answered, and its orchestrator is not up yet: the moments after it
- * started or changed model. **Not trouble**, so it is never warned of — a
- * warning is reported, and every restart of a hub was one report from each
- * machine (TADE-A). A turn here carries on apart, said once, exactly as with
- * the hub down, and the two are merged once it is up.
+ * The hub answered, and its orchestrator is not up yet: it started, or changed
+ * model, and reads both records first. **Not trouble**, so it is never warned
+ * of — a warning is reported, and every restart of a hub was one report from
+ * each machine (TADE-A). **Nor is it away**: its link is up, so a turn here
+ * waits for it, said once, rather than splitting the conversation, and runs
+ * apart only past `STARTING_WAITED_AT_MOST_MS` or with its link down.
  */
 export class HubStarting extends Error {
   constructor(hub: string) {
@@ -148,6 +149,13 @@ const LEASE_ASKED_EVERY_MS = 2_000
 export const LEASE_WAITED_AT_MOST_MS = 3 * 60_000
 
 /**
+ * How long a turn here waits for a hub that is starting, before it runs here
+ * apart. Reading both records at a start took it 29 to 37 s with two of 650 MB
+ * and more and the machine calm, and 193 to 207 s with it busy (3 December).
+ */
+export const STARTING_WAITED_AT_MOST_MS = 5 * 60_000
+
+/**
  * How many requests one exchange makes at most: about two and a half
  * megabytes given, more taken. A month's conversation is hundreds of
  * megabytes the first time two machines meet, which no turn should wait for —
@@ -188,6 +196,8 @@ export class OneConversation {
   private refusedBy = false
   /** The machine whose hold on the hub's lease a turn here last waited out, until one is granted here. */
   private outwaited: string | null = null
+  /** A turn here waited for the hub's start to the end of what it waits, and the hub has not answered since. */
+  private startOutwaited = false
   /**
    * Since when the hub has not answered while its link said it was up
    * (`HubAway`), and whether that was warned of: cleared by an exchange that
@@ -254,14 +264,18 @@ export class OneConversation {
     }
   }
 
-  private async fromHub(hub: HubLink, wait: boolean): Promise<void> {
-    if (!hub.up) {
-      this.away = null
-      this.apart(hub)
-      return
-    }
-    const started = this.opts.now()
+  private async fromHub(linked: HubLink, wait: boolean): Promise<void> {
+    let hub = linked
+    // Since when this turn waits on the lease, and on the hub's start.
+    let started = this.opts.now()
+    let starting: number | null = null
     for (;;) {
+      if (!hub.up) {
+        this.away = null
+        this.startOutwaited = false
+        this.apart(hub)
+        return
+      }
       let done: Awaited<ReturnType<SharedConversation['exchange']>>
       try {
         done = await this.opts.shared.exchange(
@@ -273,8 +287,28 @@ export class OneConversation {
         // The link went as it was asked: this turn carries on here.
         this.one = null
         if (err instanceof HubStarting) {
-          this.apart(hub, 'starting')
-          return
+          if (!wait && !this.startOutwaited) throw new TurnHeld(err.message)
+          starting ??= this.opts.now()
+          if (this.startOutwaited || this.opts.now() - starting >= STARTING_WAITED_AT_MOST_MS) {
+            this.startOutwaited = true
+            this.apart(hub, 'starting')
+            return
+          }
+          this.once(
+            `Waiting: ${err.message}, and this goes once it is up.`,
+            `starting:${hub.name}:${starting}`,
+          )
+          await (this.opts.pause ?? sleep)(LEASE_ASKED_EVERY_MS)
+          // Its link may have gone down meanwhile, or another hub been named.
+          const now = this.opts.hub()
+          if (now === null) {
+            await this.here(wait)
+            return
+          }
+          hub = now
+          // A lease another machine holds then is waited for in full.
+          started = this.opts.now()
+          continue
         }
         if (err instanceof HubAway) {
           this.unreached(hub, err, 'the conversation could not be exchanged with')
@@ -285,6 +319,7 @@ export class OneConversation {
         return
       }
       this.away = null
+      this.startOutwaited = false
       this.one = done.refused ? null : hub.name
       this.refusedBy = done.refused !== undefined
       if (done.refused) {
@@ -493,6 +528,7 @@ export class OneConversation {
             ROUNDS_AT_ONCE,
           )
           this.away = null
+          this.startOutwaited = false
           this.whole = done.complete
           this.others = done.lease?.granted === false
           this.one = done.refused ? null : hub.name
@@ -512,6 +548,7 @@ export class OneConversation {
         }
       } else if (hub) {
         this.away = null
+        this.startOutwaited = false
         return
       }
       if (hub === null) {

@@ -44,6 +44,7 @@ import {
   ConversationRecords,
   writeLines,
 } from './conversation-file.ts'
+import { conversationKeptDir } from './conversation-kept.ts'
 import { ifMissing } from './sessions.ts'
 
 // One orchestrator conversation on every machine: each machine's half of it.
@@ -200,6 +201,8 @@ export interface SharedConversationOptions {
   take: (lines: readonly string[], leaf: string | null) => Promise<void>
   /** A file beside a record that could not be read or put in place: said, and the rest carries on. */
   warn?: (text: string) => void
+  /** Said where the conversation is drawn: a record read whole at a start, and why. */
+  say?: (text: string) => void
   /**
    * How much more of what other machines give fits on this disk (`PeerRoom`,
    * `@tade/core`'s `peer-disk.ts`), shared with the copies of their journals.
@@ -209,10 +212,14 @@ export interface SharedConversationOptions {
   /**
    * The records already read in this process, so an orchestrator started again
    * does not read a conversation of hundreds of megabytes again. Its own
-   * where none is handed over.
+   * where none is handed over, which keeps what it reads under `home`
+   * (`conversationKeptDir`).
    */
   records?: ConversationRecords
 }
+
+/** How long a record has to be for reading it whole, with nothing kept of it, to be said: a second or so. */
+const SAY_WHOLE_FROM = 16 * 1024 * 1024
 
 /** How much of what a copy adds is taken into the record at a time, in bytes of lines. */
 const ADOPT_BYTES = 1024 * 1024
@@ -375,7 +382,13 @@ export class SharedConversation {
     this.room = opts.room ?? new PeerRoom(opts.home)
     this.me = opts.me
     this.harness = opts.harness
-    this.records = opts.records ?? new ConversationRecords()
+    this.records =
+      opts.records ??
+      new ConversationRecords({
+        dir: conversationKeptDir(opts.home),
+        machine: opts.me.id,
+        ...(opts.warn ? { warn: opts.warn } : {}),
+      })
     this.own = this.records.own(opts.record, opts.format)
     this.beside = opts.format.besideOf?.(opts.record) ?? null
   }
@@ -419,10 +432,39 @@ export class SharedConversation {
 
   /** The machines whose copies a home already keeps, taken up: what a hub settles after it restarts. */
   async known(machines: readonly MachineNamed[]): Promise<void> {
+    await this.sayWhole(machines)
     // Whose what the record holds now is, nothing here can say: every later entry it can.
     await this.own.look()
     this.knownFrom ??= this.own.entries
     for (const machine of machines) if (machine.id !== this.me.id) await this.copyOf(machine)
+  }
+
+  /**
+   * Said before reading, where a record is read whole rather than from what
+   * was kept of it: what did not hold, always; nothing kept yet, only where
+   * reading it takes long enough to wait for.
+   */
+  private async sayWhole(machines: readonly MachineNamed[]): Promise<void> {
+    const say = this.opts.say
+    if (!say) return
+    const records: [string, ConversationRecord][] = [['this machine’s own', this.own]]
+    for (const machine of machines) {
+      if (machine.id === this.me.id) continue
+      const path = conversationCopyPath(this.opts.home, machine.id)
+      records.push([`the copy of ${machine.name}’s`, this.records.copy(path, this.opts.format)])
+    }
+    const whole: string[] = []
+    for (const [whose, record] of records) {
+      const why = await record.opening()
+      if (why && (why.doubted || why.bytes >= SAY_WHOLE_FROM)) {
+        whole.push(`${whose} (${Math.round(why.bytes / 1e6)} MB): ${why.why}`)
+      }
+    }
+    if (whole.length > 0) {
+      say(
+        `Reading the conversation whole after this start, so a turn waits for it — ${whole.join('; ')}.`,
+      )
+    }
   }
 
   // ── The far half ──────────────────────────────────────────────────────────

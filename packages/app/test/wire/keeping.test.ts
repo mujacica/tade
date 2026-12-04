@@ -18,7 +18,7 @@ function scripted(over: Partial<Thinker> = {}) {
   const listeners: Array<(event: ThinkerEvent) => void> = []
   const state = {
     percent: 40 as number | null,
-    holding: { told, stale: [], known: true, since: 1_000 } as Holding,
+    holding: { told, stale: [], known: true } as Holding,
     compacted: 0,
     fails: null as string | null,
     /** What was on the line each time it was compacted, as the test last set it. */
@@ -60,7 +60,7 @@ describe('the orchestrator’s conversation, kept by the window', () => {
   let terminal: FakeTerminal
   let client: Workbench
   let repo: Repo
-  const { start } = windowUnderTest((wired) => {
+  const { start, beats } = windowUnderTest((wired) => {
     terminal = wired.terminal
     client = wired.client
     repo = wired.repo
@@ -144,7 +144,7 @@ describe('the orchestrator’s conversation, kept by the window', () => {
 
   it('brings a pinned conversation up to date by compacting it, and says what changed', async () => {
     const { thinker, state, turnEnded } = scripted()
-    state.holding = { told, stale: ['tools'], known: true, since: 1_000 }
+    state.holding = { told, stale: ['tools'], known: true }
     await start({ thinker })
     turnEnded()
     await until('the line saying so', () =>
@@ -189,15 +189,15 @@ describe('the orchestrator’s conversation, kept by the window', () => {
     expect(state.typingWhen).toHaveLength(1)
   })
 
-  it('starts it again on the same conversation when a note it never heard changes what it is told', async () => {
-    const { thinker, state } = scripted()
-    const asked: number[] = []
+  it('starts it again on the same conversation when a setting changes what it is told', async () => {
+    const { thinker } = scripted()
+    let asked = 0
     let restarted = 0
     let now: ToldPrint = told
     const app = await start({
       thinker,
-      toldNow: async (since) => {
-        asked.push(since)
+      toldNow: async () => {
+        asked++
         return now
       },
       restartThinker: async () => {
@@ -209,22 +209,32 @@ describe('the orchestrator’s conversation, kept by the window', () => {
       'the line about what it was told',
       async () => (await logged('orchestrator_told')).length === 1,
     )
-    // A note it wrote itself changes nothing it would be told (`unheardNotes`).
-    client.remember('its own note', null, 'orchestrator')
-    await until('asked what it would be told', () => asked.length === 1)
-    expect(asked).toEqual([state.holding.since])
-    expect(restarted).toBe(0)
-    // One somebody else wrote does.
-    now = { ...told, notes: 'n2' }
+    // A note is said in its conversation, never in what a start tells it, so
+    // one arriving is not looked into.
     client.remember('not on fridays', null, 'you')
+    await until('the note kept', () => client.recallAll().length === 1)
+    await beats(2)
+    expect(asked).toBe(0)
+    const change = async (value: string) => {
+      const said = 'make the agents commit as they go'
+      await client.log.append({ type: 'said', task: null, detail: { text: said } })
+      await app.configTools().change({ path: 'agents.commit', value, said })
+    }
+    // A setting that changes nothing it would be told starts nothing.
+    await change('as-you-go')
+    await until('asked what it would be told', () => asked === 1)
+    expect(restarted).toBe(0)
+    // One that does starts it again.
+    now = { ...told, instructions: 'i2' }
+    await change('when-done')
     await until('started again', () => restarted === 1)
     await until('the line saying so', () =>
-      shown().includes('refreshed the orchestrator: notes changed'),
+      shown().includes('refreshed the orchestrator: instructions changed'),
     )
     await until(
       'the line from the start after',
       async () => (await logged('orchestrator_told')).length === 2,
     )
-    expect((await logged('orchestrator_told'))[1]?.detail.refreshed).toEqual(['notes'])
+    expect((await logged('orchestrator_told'))[1]?.detail.refreshed).toEqual(['instructions'])
   })
 })

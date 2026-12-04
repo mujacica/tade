@@ -36,7 +36,7 @@ import { xhtmlOf } from './still-xhtml.ts'
 // a comparison of markup can say.
 //
 // **It needs a browser and says `unrun` without one**, like the harness it
-// sits beside (`browser.ts`): Playwright is not in the lockfile, on purpose.
+// sits beside (`browser-desk.ts`): Playwright is not in the lockfile, on purpose.
 
 export interface StillCheck {
   /** `<device> <path>`. */
@@ -165,16 +165,16 @@ export async function stillsInBrowser(
         await page.fill('#label', device.label)
         await page.click('button.pair-press')
         await page.waitForURL(`${origin}/`, { timeout: 15_000 })
-        await page.evaluate(
-          `localStorage.setItem('tade.docks.folded', ${JSON.stringify((visit.folded ?? []).join(','))})`,
-        )
         for (const [at, path] of visit.paths.entries()) {
           if (at === 0) await page.goto(`${origin}${path}`)
           else
             await page.evaluate(
               `history.pushState(null, '', ${JSON.stringify(path)}); dispatchEvent(new PopStateEvent('popstate'))`,
             )
-          await until(page, "document.querySelector('.dot.is-live') !== null")
+          await until(
+            page,
+            "document.querySelector('.side') !== null && document.querySelector('.row') !== null",
+          )
           const built = await settled(page)
           const still = stills[n] as Still
           const check = judged(`${visit.device} ${path}`, still.body, built)

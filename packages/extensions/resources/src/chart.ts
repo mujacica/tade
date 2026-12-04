@@ -3,8 +3,7 @@ import { type History, megabytes, percent, type Sample, sparkline, totals } from
 
 // What Tade is using, drawn for a person: the extension's page and the
 // machine's sentence. Out of `extension.ts`, which reads `ps` and the disk,
-// because these only draw — and the window's golden scenarios draw them in a
-// browser too (`packages/app/scripts/browser-goldens.ts`).
+// because these only draw, as the window's golden scenarios draw them.
 
 /**
  * The same breakdown drawn for a person: each row a bar of its share of what

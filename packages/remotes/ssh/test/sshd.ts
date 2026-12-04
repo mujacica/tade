@@ -122,6 +122,12 @@ export async function startSshd(opts: { met?: boolean } = {}): Promise<Sshd | st
       `PidFile ${join(dir, 'sshd.pid')}`,
       'AllowStreamLocalForwarding yes',
       'AllowTcpForwarding yes',
+      // A session gets none of this run's environment, and a tmux started in
+      // one without `TMUX_TMPDIR` is the machine's own `-L tade`. That one
+      // variable and nothing else: a remote's PATH stays sshd's own.
+      ...(process.env.TMUX_TMPDIR && !/[\s"]/.test(process.env.TMUX_TMPDIR)
+        ? [`SetEnv TMUX_TMPDIR=${process.env.TMUX_TMPDIR}`]
+        : []),
       '',
     ].join('\n'),
   )

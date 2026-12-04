@@ -124,7 +124,7 @@ describe('what the page works out', () => {
   it('names a document in the address, and reads it back', () => {
     const id = docIdOf('app/plan', 'deep/a b.md')
     const at = { ...HOME, task: id, machine: 'cellar' }
-    expect(pathOf(at)).toBe('/next?t=doc:app/plan:deep/a+b.md&on=cellar')
+    expect(pathOf(at)).toBe('/?t=doc:app/plan:deep/a+b.md&on=cellar')
     expect(placeOf('?t=doc:app/plan:deep/a+b.md&on=cellar')).toEqual(at)
     expect(docOf(id)).toEqual({ task: 'app/plan', name: 'deep/a b.md' })
     for (const other of [null, 'app/plan', 'ask:x', 'doc:app:plan.md'])
@@ -493,7 +493,7 @@ describe('the list of documents', () => {
     expect(names()).toHaveLength(6)
     expect(screen.textContent).not.toContain('Show 2 more')
     const hrefs = screen.querySelectorAll('a.row').map((one) => one.getAttribute('href'))
-    expect(hrefs[0]).toBe('/next?v=docs&t=doc:atlas-docs/search-plan:plan.md')
+    expect(hrefs[0]).toBe('/?v=docs&t=doc:atlas-docs/search-plan:plan.md')
     expect(here.asked.filter((one) => one.path === '/api/documents?from=0')).toHaveLength(1)
     expect(screen.textContent).toContain('attic is not answering')
   })

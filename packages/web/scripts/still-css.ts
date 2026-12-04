@@ -35,9 +35,9 @@ import { fileURLToPath } from 'node:url'
 
 const ASSETS = fileURLToPath(new URL('../src/assets/', import.meta.url))
 
-/** The stylesheets the shell links, in the order it links them — which is the cascade. */
+/** The stylesheets the Desk links, in the order it links them — which is the cascade. */
 export function sheetsLinked(): string[] {
-  const shell = readFileSync(`${ASSETS}index.html`, 'utf8')
+  const shell = readFileSync(`${ASSETS}next/index.html`, 'utf8')
   return [...shell.matchAll(/<link rel="stylesheet" href="\/assets\/([^"]+)"/g)].map(
     (one) => one[1] ?? '',
   )
@@ -45,9 +45,9 @@ export function sheetsLinked(): string[] {
 
 /** The sprite's symbols, which a picture draws once for every frame to `<use>`. */
 export function spriteOf(): string {
-  const shell = readFileSync(`${ASSETS}index.html`, 'utf8')
-  const found = /<svg class="sprite"[^>]*>([\s\S]*?)<\/svg>\s*<main/.exec(shell)
-  if (found === null) throw new Error('index.html has no sprite for the pictures to draw from')
+  const shell = readFileSync(`${ASSETS}next/index.html`, 'utf8')
+  const found = /<svg class="sprite"[^>]*>([\s\S]*?)<\/svg>\s*<!--/.exec(shell)
+  if (found === null) throw new Error('next/index.html has no sprite for the pictures to draw from')
   return (found[1] ?? '').trim()
 }
 
@@ -244,6 +244,8 @@ function scoped(list: string, size: Size, has: ReadonlySet<string>): string {
     let one = raw
       .trim()
       .replace(/:root\b/g, '.still-html')
+      // The colours a page chose are on its `<html>`.
+      .replace(/(^|[\s>+~(,])\[data-theme/g, '$1.still-html[data-theme')
       .replace(/(^|[\s>+~(])html(?=$|[\s.:#[>+~),])/g, '$1.still-html')
       .replace(/(^|[\s>+~(])body(?=$|[\s.:#[>+~),])/g, '$1.still-body')
     if (!couldMatch(one, has)) continue

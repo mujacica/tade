@@ -43,6 +43,28 @@ export const MCP_WAITS = {
  */
 export const NO_CLAUDE_AI_CONNECTORS = { ENABLE_CLAUDEAI_MCP_SERVERS: 'false' } as const
 
+/** Each command starts where the run does, whatever the one before moved to: Claude Code's own setting. */
+export const STAYS_PUT = { CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: '1' } as const
+
+/**
+ * Claude Code's built-in chart plugin, turned off for the orchestrator's line
+ * alone, through the settings it is handed for that run: the person's own
+ * settings, their own `claude` and every agent keep it.
+ *
+ * Its one line in the system prompt ("If a tool named mcp__easel__chart is
+ * available…") comes and goes from one start to the next behind a switch
+ * Claude Code fetches remotely, and the orchestrator renders its prompt on
+ * every request (`SNAPSHOT_OPTION`), so each flip is a new prefix and the
+ * whole conversation is written to the cache again: from 2.1.334 on, 11 times
+ * and 4.9 million tokens on 3 December 2026. Nothing it offers is used — the
+ * tool itself was never declared to the orchestrator. Off, the line is never
+ * there (2.1.336, ten starts each way on a copy of the account, against a
+ * stand-in model). An older Claude Code ignores a plugin it does not have.
+ */
+export const NO_CHART_PLUGIN = JSON.stringify({
+  enabledPlugins: { 'cc-plugin-easel@builtin': false },
+})
+
 /** The option that stops Claude Code pinning the system prompt, where it has one. */
 export const SNAPSHOT_OPTION = '--system-prompt-snapshot'
 
@@ -72,10 +94,12 @@ export interface HeadlessLaunch {
  * request (`prompt_snapshot`) and sends that record on every later request and
  * every resume, whatever a later launch passes, until the conversation is
  * compacted. The orchestrator is one session for good (`sessionIdFor`), and
- * Tade writes its instructions — notes, the queue's rules, the briefing — fresh
- * every time the window opens, so nothing that changed reached the model.
- * `off` renders the prompt again on every request. Its cost is one uncached
- * turn whenever the prompt did change, which is the point.
+ * Tade writes its instructions — notes, the queue's rules — fresh every time
+ * the window opens, so nothing that changed reached the model. `off` renders
+ * the prompt again on every request. Its cost is one uncached turn whenever
+ * the prompt did change, which is the point — and why nothing that differs
+ * every start may be in it: the briefing goes at the end of the conversation
+ * (`told.ts`).
  */
 export function headlessArgs(launch: HeadlessLaunch): string[] {
   return [
@@ -97,6 +121,11 @@ export function headlessArgs(launch: HeadlessLaunch): string[] {
     // not know, and an orchestrator that never starts is worse than one that
     // remembers its first prompt.
     ...(launch.snapshot ? [SNAPSHOT_OPTION, 'off'] : []),
+    // And no line in it that comes and goes between starts. Before what the
+    // adapter was configured to pass, so a `--settings` of somebody's own
+    // comes later and has the last word.
+    '--settings',
+    NO_CHART_PLUGIN,
     // Only where it is offered too. Never over one somebody asked for.
     ...launch.notBare,
     '--permission-mode',
@@ -140,6 +169,10 @@ export function headlessArgs(launch: HeadlessLaunch): string[] {
  *
  * **And none of claude.ai's connectors** (`NO_CLAUDE_AI_CONNECTORS`), set last
  * for the same reason as tool search.
+ *
+ * **A command's `cd` is its own** (`STAYS_PUT`): carried to the next call, it
+ * told the model where it now was 108 times on 3 December, and again at every
+ * start, since a start is always in `spec.cwd`. Whoever set it keeps theirs.
  */
 export function headlessEnv(account: NodeJS.ProcessEnv, spec: WorkerSpec): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...account }
@@ -150,7 +183,13 @@ export function headlessEnv(account: NodeJS.ProcessEnv, spec: WorkerSpec): NodeJ
   env[WORKER_ENV.task] = spec.task
   Object.assign(env, MCP_WAITS)
   if (spec.extras?.tools) env[WORKER_ENV.tools] = spec.extras.tools
-  return { ...env, ...spec.env, ENABLE_TOOL_SEARCH: 'false', ...NO_CLAUDE_AI_CONNECTORS }
+  return {
+    ...STAYS_PUT,
+    ...env,
+    ...spec.env,
+    ENABLE_TOOL_SEARCH: 'false',
+    ...NO_CLAUDE_AI_CONNECTORS,
+  }
 }
 
 /** One tool server as a session's `system/init` line says it stands. */

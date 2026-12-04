@@ -88,7 +88,7 @@ import { workThereFor } from './wire/work-there.ts'
 //
 // `tade app` is this with a face over it (`App`), and `tade serve` is the same
 // window opened unseen (`App.start`'s `unseen`), for a machine nobody sits at:
-// a phone's full view needs the subjects only a window has, so the face is
+// the Desk reads and presses what only a window has (`plainWired`), so the face is
 // there and declares nobody is looking. It is the same program holding the same
 // lock, so every rule that says "while a window is open" is still literally
 // true: a window may simply have no screen. Nothing here draws, reads a key or
@@ -122,8 +122,8 @@ export type AgentsFace = Omit<AgentsDeps, 'useConfig' | 'changeQueue' | 'closesW
 export type ProjectsFace = Pick<ProjectsDeps, 'rememberWindow'>
 /** The conversation's screen: where it is scrolled, what is said aloud, the line it was typed on. */
 export type OrchestratorFace = Omit<OrchestratorDeps, 'useConfig' | 'nobodyHere'>
-/** The pairing link's `Copy`, which is a clipboard; a restart's two halves; the window shared with a phone. */
-export type AwayFace = Pick<AwayDeps, 'copy' | 'reloadStops' | 'reloadAll' | 'window' | 'plain'>
+/** The pairing link's `Copy`, which is a clipboard; a restart's two halves; the plain screens. */
+export type AwayFace = Pick<AwayDeps, 'copy' | 'reloadStops' | 'reloadAll' | 'plain'>
 
 /**
  * What the links to other machines borrow of a face: its screens for a flow

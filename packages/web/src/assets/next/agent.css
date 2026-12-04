@@ -9,6 +9,16 @@
   min-width: 36px;
   justify-content: center;
 }
+.wtop {
+  display: contents;
+}
+.about-name {
+  flex: 1;
+}
+.about-who {
+  display: none;
+  color: var(--dim);
+}
 .about {
   flex: none;
   border-bottom: 1px solid var(--line);
@@ -72,6 +82,10 @@
 }
 .pane > .work:has(> .work-quiet:not([hidden])) {
   min-height: 64px;
+}
+/* What it asks scrolls in itself before the work is less than three lines. */
+html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
+  min-height: 72px;
 }
 .keyboard-up .pane > .work {
   min-height: 0;
@@ -219,7 +233,7 @@
 .todo > summary:hover {
   color: var(--ink);
 }
-.todo > ul {
+.todo-list {
   max-width: 720px;
   margin: 0 auto;
   padding: 0 0 10px;
@@ -228,7 +242,7 @@
   overflow: auto;
   overscroll-behavior: contain;
 }
-.todo li {
+.todo-list li {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 10px;
@@ -236,11 +250,11 @@
   padding: 5px 0;
   font-size: 14px;
 }
-.todo li > .mk {
+.todo-list li > .mk {
   align-self: start;
   margin-top: 5px;
 }
-.todo li .s {
+.todo-list li .s {
   color: var(--dim);
   font-size: 13px;
 }
@@ -421,56 +435,195 @@
 /* Too short for what it asks and its work at once: the pane itself scrolls. */
 @media (max-height: 520px) {
   .about-body,
-  .todo > ul {
+  .todo-list {
     max-height: 40dvh;
   }
-  .pane:has(> .decide:not([hidden])) {
+  .pane:not(:has(> .is-line)):has(> .decide:not([hidden])) {
     overflow-y: auto;
     margin-bottom: var(--sab);
   }
-  .pane:has(> .decide:not([hidden])) > .dock {
+  .pane:not(:has(> .is-line)):has(> .decide:not([hidden])) > .dock {
     padding-bottom: 6px;
   }
-  .pane:has(> .decide:not([hidden])) > .work {
-    flex: 1 0 120px;
-  }
-  .pane:has(> .decide:not([hidden])) > .decide {
+  .pane:not(:has(> .is-line)):has(> .decide:not([hidden])) > .decide {
     flex-shrink: 0;
   }
 }
-/* A phone on its side: the list is beside it and the bar under it, which keeps
-   clear of the phone's own band. What does not fit, the pane scrolls to. */
-@media (min-width: 721px) and (max-width: 1100px) and (max-height: 520px) {
-  .pane:has(> .work) {
-    overflow-y: auto;
-  }
-  .pane > .work {
-    flex: 1 0 76px;
-  }
-  .pane > .work:has(> .wfind:not([hidden])) {
-    flex-basis: 180px;
-  }
-  .pane > .work > .wfind {
-    max-height: 65%;
-  }
-  .pane:has(> .work) > .mh .acts {
-    gap: 4px;
-  }
-  .pane:has(> .work) > .mh .acts .btn {
-    padding: 0 9px;
-  }
-  .pane:has(> .work) > .dock {
+/* A low screen, as a phone on its side: the name, the state, the to-do list and
+   one press are a line over the work (`seat`, pane.js). It and the box stay, and
+   what does not fit between them is scrolled to. */
+.pane:has(> .is-line) {
+  overflow-y: auto;
+  margin-bottom: 0;
+}
+.wtop.is-line {
+  flex: none;
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+  padding: var(--sat) 18px 0 0;
+}
+.is-line .mh {
+  display: contents;
+}
+.is-line .back {
+  order: -1;
+}
+.is-line .sub,
+.is-line .todo > summary > .ic,
+.is-line .todo-now,
+.is-line.is-long .mtools .btn:first-child {
+  display: none;
+}
+.is-line .mtools {
+  margin: 0;
+  gap: 0;
+}
+.is-line .mh .acts {
+  flex-basis: auto;
+  padding: 0;
+}
+.is-line .acts .btn {
+  padding: 0 10px;
+}
+.is-line .acts .btn.is-asked {
+  max-width: 104px;
+  padding: 0 6px;
+  white-space: normal;
+  line-height: 1.2;
+}
+.is-line .head-came {
+  flex-basis: 100%;
+  border: 0;
+}
+.is-line > .about {
+  flex: 1 1 0;
+  min-width: 0;
+  border: 0;
+}
+.is-line > .about > summary {
+  gap: 4px;
+  padding: 3px 4px 3px 14px;
+}
+.is-line .about-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.is-line .about-name h2 {
+  font-size: 15px;
+  line-height: 19px;
+}
+.is-line.is-long .about-name h2 {
+  font-size: 13px;
+  line-height: 16px;
+  word-break: break-all;
+}
+.is-line .state {
+  gap: 6px;
+  font-size: 13px;
+  line-height: 18px;
+}
+.is-line .about-who {
+  display: block;
+}
+.is-line > .todo {
+  padding: 0;
+  border: 0;
+}
+.is-line > .todo > summary {
+  min-width: 52px;
+  min-height: 44px;
+  justify-content: center;
+  text-align: center;
+  font-size: 13px;
+  line-height: 16px;
+  padding: 0 5px;
+  border: 1px solid var(--line2);
+  border-radius: var(--r);
+}
+.is-line .todo-word {
+  display: block;
+}
+/* What opens is under the line, and the work keeps the rest. */
+.is-line > .about-body,
+.is-line > .todo-list {
+  flex: 1 0 100%;
+  max-height: 33dvh;
+  margin: 0;
+  padding: 4px 18px 8px;
+  border-top: 1px solid var(--line);
+}
+.is-line > .about:not([open]) ~ .about-body,
+.is-line > .todo:not([open]) ~ .todo-list,
+.is-line > .todo[hidden] ~ .todo-list {
+  display: none;
+}
+.pane > .is-line ~ .work {
+  flex: 1 0 72px;
+}
+.is-line ~ .work > .wfind {
+  max-height: 65%;
+}
+.is-line ~ .dock {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  background: var(--bg);
+  padding-top: 6px;
+}
+@media (min-width: 721px) {
+  .is-line ~ .dock {
     padding-bottom: 6px;
   }
-  .pane:has(> .decide:not([hidden])) {
-    margin-bottom: 0;
+}
+/* A question there: three lines of the conversation stay in view and what it
+   asks scrolls in itself, which leaves two answers whole beside Stop and the box
+   once its heading and how to answer go to a screen reader (`only-how`, pane.js):
+   the line over it says it needs you, and the box says to answer it. */
+@media (max-height: 520px) {
+  .pane > .is-line ~ .decide {
+    max-height: 66%;
+    padding-top: 6px;
+    padding-bottom: 0;
   }
-  .pane:has(> .decide:not([hidden])) > .work {
-    flex-basis: 120px;
+  .is-line ~ .decide.only-how :is(h3, .cut) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    padding: 0;
+    border: 0;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .is-line ~ .decide .in {
+    gap: 6px;
+  }
+  .is-line ~ .decide :is(h3, .ask-said, .opt, .cut) {
+    font-size: 14px;
+    line-height: 19px;
+  }
+  .is-line ~ .decide .ask legend {
+    margin-bottom: 4px;
+  }
+  .is-line ~ .decide .opts {
+    gap: 4px;
+  }
+  .is-line ~ .decide .opt {
+    padding: 2px 10px;
+  }
+  .is-line ~ .decide .opt b {
+    display: inline;
+    margin-right: 8px;
   }
 }
 /* With the keys up there is room for the box and the newest words. */
-.keyboard-up .about:not([open]),
-.keyboard-up .todo:not([open]) {
+.keyboard-up .wtop:not(.is-line) > .about:not([open]),
+.keyboard-up .pane > .todo:not([open]) {
   display: none;
 }
