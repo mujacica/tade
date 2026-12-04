@@ -20,9 +20,12 @@ import { ORCHESTRATOR_TASK, type Orchestrator } from '@tade/orchestrator'
 // **A turn asked for while the records are still read is held**, and goes once
 // they are: the orchestrator takes words before this has finished, and one
 // answered meanwhile asked no other machine for its turn, so the conversation
-// split. Reading took 18 to 207 s with two records of 650 MB and more
-// (3 December). It is held past the link too: at a start no link is up yet, so
-// down and not yet dialled look alike, and the gate tells them apart after.
+// split. Reading them whole took 18 to 207 s with two records of 650 MB and
+// more (3 December); from what was kept of the last read it takes under a
+// second, and only a record that was not kept, or is not what was kept, is
+// read whole and said (`ConversationRecord.opening`). It is held past the link
+// too: at a start no link is up yet, so down and not yet dialled look alike,
+// and the gate tells them apart after.
 
 const READING = 'this machine is still reading the conversation after its start'
 
@@ -106,6 +109,7 @@ async function opened(
     record: await replica.recordFor(ORCHESTRATOR_TASK, cwd),
     take: (lines, leaf) => replica.take(ORCHESTRATOR_TASK, cwd, lines, leaf),
     warn: (text) => place.warn(text),
+    say: (text) => place.say(text),
     ...(place.records ? { records: place.records } : {}),
   })
   // The machines it already keeps a copy of, so a hub that restarted takes
