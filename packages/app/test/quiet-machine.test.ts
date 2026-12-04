@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { mkdirSync, readdirSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ConfigSchema, feedDir, type Holding, recordsDir, type ToldPrint } from '@tade/core'
@@ -117,6 +118,11 @@ function checksRecord(home: string, commit: string): void {
   writeFileSync(join(dir, 'checks.jsonl'), `${lines.join('\n')}\n`, { mode: 0o600 })
 }
 
+/** A commit id's worth of hex that is the same every run and compresses as one does. */
+function hex(of: string): string {
+  return createHash('sha1').update(of).digest('hex')
+}
+
 function laptopCopy(home: string): void {
   const dir = feedDir(home, LAPTOP)
   mkdirSync(dir, { recursive: true })
@@ -144,7 +150,14 @@ function laptopCopy(home: string): void {
       task: `laptop/t-${seq % 500}`,
       lane: null,
       run: null,
-      detail: { pad: 'p'.repeat(160) },
+      // A commit and a worktree, as the live lines carry, so they compress as
+      // those do: about 7.8 to 1 here against 7.6 on 4 December. Padding
+      // alone made them 35 to 1, and a budget met on that was not met there.
+      detail: {
+        base: hex(`base ${seq}`),
+        worktree: `/w/${hex(`worktree ${seq}`).slice(0, 12)}`,
+        pad: 'p'.repeat(98),
+      },
     })}\n`
     chunks.push(line)
     size += line.length
@@ -405,17 +418,18 @@ describe('a quiet machine', () => {
     expect(measured.secondStartReads.get(copy) ?? 0).toBeLessThan(64 * 1024)
   })
 
-  // A start reads every line it keeps of the copy, of the kinds kept, from
+  // Pending on what nobody is making yet, so held as failing until it is met:
+  // a start reads every line it keeps of the copy, of the kinds kept, from
   // where they are kept (`copy-lines.ts`' `.kept.gz`, and each one's place in
   // `.lines`) — 5.35 MB of lines here, a tenth of the copy, as the live one
-  // keeps 35 MB of 362. Kept compressed they are 153 kB here, and their places
-  // 205 kB; everything else came to 150 kB on 4 December: the copy itself
-  // 2.7 kB, `checks.jsonl` none (`checks.standing.json`, 65 kB). This
-  // fixture's lines compress far better than the live one's, about 35 to 1
-  // against 7, so the live copy's still come to about 5 MB: its 34 MB of tasks
-  // since removed, which waits, names, merges and documents still read, and
-  // keeping fewer of them must come with a fixture like the live one.
-  it('reads under a megabyte at a second start where nothing moved', () => {
+  // keeps 35 MB of 362. Kept compressed they are 687 kB here, as the live
+  // one's 35 MB are 4.67 MB, and their places 194 kB; everything else comes to
+  // about 150 kB: 1.18 MB in all. The live copy's kept lines are 34 MB of tasks
+  // since removed, which waits, names, merges and documents still read; here
+  // they are 500 tasks never removed, so keeping fewer of them must come with
+  // a fixture like the live one. Once it is met, this fails for passing: take
+  // `.fails` off.
+  it.fails('reads under a megabyte at a second start where nothing moved (pending: the copy’s kept lines)', () => {
     expect(measured.secondStartBytes, largest(measured.secondStartReads).join('\n')).toBeLessThan(
       SECOND_START_BYTES,
     )
