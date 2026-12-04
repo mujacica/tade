@@ -23,7 +23,6 @@ const holding = (over: Partial<Holding> = {}): Holding => ({
   told,
   stale: [],
   known: true,
-  since: 0,
   ...over,
 })
 

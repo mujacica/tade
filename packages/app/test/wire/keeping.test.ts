@@ -18,7 +18,7 @@ function scripted(over: Partial<Thinker> = {}) {
   const listeners: Array<(event: ThinkerEvent) => void> = []
   const state = {
     percent: 40 as number | null,
-    holding: { told, stale: [], known: true, since: 1_000 } as Holding,
+    holding: { told, stale: [], known: true } as Holding,
     compacted: 0,
     fails: null as string | null,
     /** What was on the line each time it was compacted, as the test last set it. */
@@ -144,7 +144,7 @@ describe('the orchestrator’s conversation, kept by the window', () => {
 
   it('brings a pinned conversation up to date by compacting it, and says what changed', async () => {
     const { thinker, state, turnEnded } = scripted()
-    state.holding = { told, stale: ['tools'], known: true, since: 1_000 }
+    state.holding = { told, stale: ['tools'], known: true }
     await start({ thinker })
     turnEnded()
     await until('the line saying so', () =>

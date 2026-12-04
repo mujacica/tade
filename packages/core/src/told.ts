@@ -38,8 +38,6 @@ export interface Holding {
   stale: readonly ToldPart[]
   /** Whether what it held was ever written down; when not, `stale` is every part. */
   known: boolean
-  /** When what it was told was composed: its own notes since are in its conversation. */
-  since: number
 }
 
 /** The journal's lines about what the conversation was told. */

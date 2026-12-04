@@ -713,7 +713,7 @@ export class Orchestrator {
     // Read after it started: a harness may only know whether it pins once it
     // has looked at what the binary here takes.
     const held = going && adapter.capabilities.pins ? heldIn(opts.toldBefore ?? []) : told
-    orchestrator.holding = { told, stale: changedFrom(held, told), known: held !== null, since }
+    orchestrator.holding = { told, stale: changedFrom(held, told), known: held !== null }
     return orchestrator
   }
 
