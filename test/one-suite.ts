@@ -33,16 +33,17 @@ import { guardTmux } from './own-tmux.ts'
  * for: the commit hook's (`test:smoke`), which must never queue behind a
  * suite, and one package at a time while working on it.
  *
- * The smoke tests are 94 files and grow with `core`, whose tests are all of
- * them but eleven; at 100 a few more would have made every commit's hook wait
- * for the machine behind whatever full suite was running. So there is room
- * over it on purpose — `one-suite.test.ts` fails once the hook's run passes
- * three quarters of this, which is when to move something out of smoke or
- * raise this with a reason — and the largest package after the window's
- * (`web`, 109) fits. The window's own package, 240, and anything the size of
- * the suite, 750-odd, take their turn.
+ * The smoke tests grow with `core`, whose tests are all of them but eleven:
+ * 94 files when this was 150, and 113 when they passed its three quarters —
+ * `one-suite.test.ts` fails there, which is when to move something out of
+ * smoke or raise this with a reason. The reason it went to 200: `core` is the
+ * domain, which the hook exists to run, so moving its tests out was the wrong
+ * half; and `web`, the largest package after the window's, had grown to 161
+ * and no longer fitted the narrow run this is also for. The window's own
+ * package, 366, and anything the size of the suite, 1,000-odd, take their
+ * turn.
  */
-export const NARROW = 150
+export const NARROW = 200
 
 /** How long a suite waits for its turn before giving up and saying who has the machine. */
 export const MOST_WAIT_MS = 60 * 60_000
