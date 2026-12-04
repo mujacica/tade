@@ -6,6 +6,7 @@ import { terminal, until } from '@tade/drivers-core/conformance'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { TmuxDriver } from '../src/index.ts'
+import { sessionGone } from '../src/session.ts'
 
 // What `open` asks of tmux, held against tmux itself: each driver here is on a
 // server of its own that nothing has started yet, which is the driver a
@@ -75,6 +76,46 @@ describe('opening lanes on tmux', () => {
     await until(() => heard.includes('a;b;'))
   })
 
+  // A server that died took every lane with it, and the driver went on as if
+  // it had not: the look that failed read as nothing having changed, so every
+  // lane was still alive, and the session it had made was still taken as made,
+  // so every lane after it failed with `no server running`.
+  it('a server that died ends its lanes, and the next lane starts another', async () => {
+    const { driver, socket } = fresh('died')
+    const cwd = tmp('tade-tmux-died-')
+    const first = 'died/first' as LaneId
+    await driver.open({ id: first, cwd, command: 'cat', args: [] })
+    const ended: unknown[] = []
+    driver.onExit(first, (event) => ended.push(event))
+    spawnSync('tmux', ['-L', socket, 'kill-server'], { stdio: 'ignore', timeout: 10_000 })
+    await until(() => ended.length > 0)
+    // How it ended is not known: it was never waited on by anything that said.
+    expect(ended).toEqual([{ code: null, signal: null }])
+    expect((await driver.get(first))?.alive).toBe(false)
+
+    const next = 'died/next' as LaneId
+    await driver.open({ id: next, cwd, command: '/bin/sh', args: ['-c', 'echo again; exec cat'] })
+    let heard = ''
+    driver.onOutput(next, (c) => (heard += Buffer.from(c).toString()), { replay: true })
+    await until(() => heard.includes('again'))
+  })
+
+  // With nothing running there is nothing for the poll to look at, so it is
+  // the next lane that finds the server gone.
+  it('opens a lane on a server that died while no lane was running', async () => {
+    const { driver, socket } = fresh('idle')
+    const cwd = tmp('tade-tmux-idle-')
+    const first = 'idle/first' as LaneId
+    await driver.open({ id: first, cwd, command: '/bin/sh', args: ['-c', 'exit 3'] })
+    await until(async () => (await driver.get(first))?.alive === false)
+    spawnSync('tmux', ['-L', socket, 'kill-server'], { stdio: 'ignore', timeout: 10_000 })
+    const next = 'idle/next' as LaneId
+    await driver.open({ id: next, cwd, command: '/bin/sh', args: ['-c', 'echo again; exec cat'] })
+    let heard = ''
+    driver.onOutput(next, (c) => (heard += Buffer.from(c).toString()), { replay: true })
+    await until(() => heard.includes('again'))
+  })
+
   // tmux keeps a status line for a person at a terminal of their own, so a lane
   // as tall as that terminal had its last row, the agent's, below the bottom.
   it('a lane in a terminal of a person’s own leaves tmux’s status line its row', async () => {
@@ -103,5 +144,25 @@ describe('opening lanes on tmux', () => {
     } finally {
       person.term.kill()
     }
+  })
+})
+
+// A look that could not be answered is not one that found the server gone:
+// only what tmux says when there is no session to ask ends the lanes.
+describe('a session that is gone', () => {
+  it('is what tmux says with no server, no socket or no session, and nothing else', () => {
+    const gone = [
+      'no server running on /tmp/tmux-1001/tade',
+      'error connecting to /tmp/tmux-1001/tade (No such file or directory)',
+      "can't find session: tade",
+    ]
+    const not = [
+      'tmux exited 1',
+      'error connecting to /tmp/tmux-1001/tade (Permission denied)',
+      'tmux did not answer within 10000 ms',
+      "can't find window: @3",
+    ]
+    expect(gone.map((m) => sessionGone(new Error(m)))).toEqual(gone.map(() => true))
+    expect(not.map((m) => sessionGone(new Error(m)))).toEqual(not.map(() => false))
   })
 })

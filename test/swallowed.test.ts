@@ -219,7 +219,7 @@ const ALLOWED: Record<string, number> = {
   'packages/drivers/pty/src/helper.ts': 2,
   'packages/drivers/pty/src/index.ts': 2,
   'packages/drivers/tmux/src/ended.ts': 1,
-  'packages/drivers/tmux/src/index.ts': 17,
+  'packages/drivers/tmux/src/index.ts': 16,
   'packages/drivers/tmux/src/session.ts': 3,
   'packages/extensions/checks/src/extension.ts': 1,
   'packages/extensions/core/src/conformance.ts': 2,
