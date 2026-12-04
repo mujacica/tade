@@ -99,7 +99,8 @@ import { GROK_WORK } from './work.ts'
  * not Node's type stripper and Tade's modules too (`hook.mjs` says why).
  */
 export const HOOK_PATH = fileURLToPath(new URL('./hook.mjs', import.meta.url))
-export const STATUSLINE_PATH = fileURLToPath(new URL('./statusline.ts', import.meta.url))
+/** Plain JavaScript too, for the same reason: it runs on every redraw (`statusline.mjs`). */
+export const STATUSLINE_PATH = fileURLToPath(new URL('./statusline.mjs', import.meta.url))
 export const MCP_PATH = fileURLToPath(new URL('./mcp.ts', import.meta.url))
 
 /** The harness's name, as tasks, routes and the journal say it. */
