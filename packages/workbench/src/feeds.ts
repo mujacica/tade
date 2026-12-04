@@ -87,11 +87,22 @@ export interface MachineNamed {
 
 // ── One file of lines, and the chain over them ────────────────────────────────
 
-/** What is kept of each line of a copy past a restart: its number, place, length and link. */
-const CHAIN_RECORD = 8 + 8 + 4 + 32
+/**
+ * A mark is kept every this many lines held, or this many bytes of the file,
+ * whichever comes first: where the reader stood at a line's end. Any line held
+ * is found, and its chain made again, by reading on from the mark before it,
+ * so a reader holds a mark per stretch rather than a hash per line. A copy of
+ * 977,000 lines (361 MB) kept 52 bytes a line, 51 MB read and held at every
+ * start; at about 44 lines a mark it is some 22,000 marks, 1.2 MB.
+ */
+const MARK_LINES = 64
+const MARK_BYTES = 16 * 1024
 
-/** How many lines picked across what was kept are read again to see it holds, beside its last ones. */
-const SAMPLED = 16
+/** What is kept of each mark past a restart: its place, the last number held, how many were and the chain. */
+const MARK_RECORD = 8 + 8 + 8 + 32
+
+/** How many stretches picked across what was kept are read again to see it holds, beside the last one. */
+const SAMPLED = 2
 
 /**
  * The start of a journal line as `EventLog` writes it, which is enough to know
@@ -116,22 +127,42 @@ export function headOf(line: string): { seq: number; type: string } | null {
   }
 }
 
+/** Where a reader of a file stands at the end of a line: its place, the last number held, how many were and the chain at it. */
+interface Stand {
+  off: number
+  seq: number
+  n: number
+  h: string
+}
+
+/** Where every reader begins. */
+const BEGIN: Stand = { off: 0, seq: 0, n: 0, h: CHAIN_START }
+
+/** One line held, read again from the file: its text, length in bytes, number and chain. */
+interface Held {
+  line: string
+  len: number
+  seq: number
+  h: string
+}
+
 /**
  * One file of journal lines, and the chain over the ones that travel: this
  * machine's own `events.jsonl`, whose other lines are passed over, or a copy,
- * every line of which travels. Each line held is a number, where it is in the
- * file, and the chain at it — never the line itself, which is read back from
- * the file when it is given.
+ * every line of which travels. What is held is where the reader stood at a
+ * mark now and then (`MARK_LINES`, `MARK_BYTES`) and where it stands now —
+ * never a line, nor a line's chain, both of which are read again from the
+ * file on from the mark before them when they are asked for.
  */
 export class FeedFile {
   readonly path: string
   private readonly all: boolean
-  private seqs: number[] = []
-  private offs: number[] = []
-  private lens: number[] = []
-  private hashes: string[] = []
-  private readTo = 0
-  private h = CHAIN_START
+  /** Where the reader stood at each mark, in order of place. */
+  private marks: Stand[] = []
+  /** Where it stands at the end of what was read. */
+  private at: Stand = BEGIN
+  /** The stretch last read again, for the next ask: an exchange asks about lines one after another. */
+  private stretch: { from: number; to: number; lines: Held[] } | null = null
   private reading: Promise<void> | null = null
   /** What was read of it, kept past a restart (`copy-read.ts`), for a copy: null for none. */
   private readonly kept: KeptRecords | null
@@ -147,36 +178,88 @@ export class FeedFile {
 
   /** The highest number held, nought for none. */
   get seq(): number {
-    return this.seqs.at(-1) ?? 0
+    return this.at.seq
   }
 
   /** How many lines are held. */
   get n(): number {
-    return this.seqs.length
+    return this.at.n
   }
 
   /** The chain at the last line held. */
   get chain(): string {
-    return this.h
+    return this.at.h
   }
 
   /** The chain at line `seq`, or null where no line held is that number. Nought is where every chain begins. */
-  hAt(seq: number): string | null {
+  async hAt(seq: number): Promise<string | null> {
     if (seq === 0) return CHAIN_START
-    const i = this.indexOf(seq)
-    return i >= 0 && this.seqs[i] === seq ? (this.hashes[i] ?? null) : null
+    if (seq === this.at.seq) return this.at.h
+    if (seq > this.at.seq || seq < 0) return null
+    const i = this.stretchHolding(seq)
+    const mark = this.marks[i]
+    if (mark !== undefined && mark.seq === seq) return mark.h
+    const lines = await this.stretchOf(i)
+    return lines.find((one) => one.seq === seq)?.h ?? null
   }
 
-  /** The first index whose number is at least `seq`. */
-  private indexOf(seq: number): number {
+  /** The stretch a line of number `seq` is held in, if anywhere: the first mark at or past it, or the last stretch. */
+  private stretchHolding(seq: number): number {
     let lo = 0
-    let hi = this.seqs.length
+    let hi = this.marks.length
     while (lo < hi) {
       const mid = (lo + hi) >> 1
-      if ((this.seqs[mid] ?? 0) < seq) lo = mid + 1
+      if ((this.marks[mid]?.seq ?? 0) < seq) lo = mid + 1
       else hi = mid
     }
     return lo
+  }
+
+  /** The lines held in stretch `i`: after mark `i - 1`, up to mark `i` or what was read. */
+  private async stretchOf(i: number): Promise<Held[]> {
+    const from = this.marks[i - 1] ?? BEGIN
+    const to = this.marks[i]?.off ?? this.at.off
+    if (to <= from.off) return []
+    const was = this.stretch
+    if (was !== null && was.from === from.off && was.to === to) return was.lines
+    const { lines } = await this.readOn(from, to)
+    this.stretch = { from: from.off, to, lines }
+    return lines
+  }
+
+  /** The file read on from `from` up to `to`, held as a read holds it: the lines held, and where it stands after. */
+  private async readOn(from: Stand, to: number): Promise<{ lines: Held[]; stand: Stand }> {
+    const lines: Held[] = []
+    let stand = from
+    const handle = await open(this.path, 'r')
+    try {
+      await linesFrom(handle, from.off, to, (line, off, len) => {
+        const next = this.step(stand, line, off, len)
+        if (next.n > stand.n) lines.push({ line, len, seq: next.seq, h: next.h })
+        stand = next
+      })
+      return { lines, stand }
+    } finally {
+      await handle.close()
+    }
+  }
+
+  /** Where a reader standing at `stand` stands after one whole line: past it, and on it where it is held. */
+  private step(stand: Stand, line: string, off: number, len: number): Stand {
+    const end = off + len + 1
+    const head = line.trim() === '' ? null : headOf(line)
+    if (head === null || head.seq <= stand.seq || (!this.all && !travels(head.type))) {
+      return { ...stand, off: end }
+    }
+    return { off: end, seq: head.seq, n: stand.n + 1, h: chainNext(stand.h, line) }
+  }
+
+  /** Where it stands now, made a mark where enough was read since the last. */
+  private markIfDue(): void {
+    const last = this.marks.at(-1) ?? BEGIN
+    if (this.at.n - last.n >= MARK_LINES || this.at.off - last.off >= MARK_BYTES) {
+      this.marks.push(this.at)
+    }
   }
 
   /**
@@ -203,15 +286,16 @@ export class FeedFile {
         await this.takeUp(this.kept, found)
       }
     }
-    if (size < this.readTo) this.reset()
-    if (size === this.readTo) return
+    if (size < this.at.off) this.reset()
+    if (size === this.at.off) return
     const handle = await open(this.path, 'r').catch(ifMissing(null))
     if (handle === null) return
     try {
       // A line still waiting for its newline is read again next time.
-      this.readTo = await linesFrom(handle, this.readTo, size, (line, off, len) =>
-        this.take(line, off, len),
-      )
+      await linesFrom(handle, this.at.off, size, (line, off, len) => {
+        this.at = this.step(this.at, line, off, len)
+        this.markIfDue()
+      })
     } finally {
       await handle.close()
     }
@@ -221,124 +305,90 @@ export class FeedFile {
   // ── What was read, kept past a restart ────────────────────────────────────
 
   /**
-   * Taken up from what was kept of reading it before, where that holds: its
-   * last lines and some picked across it read again, numbered and chained as
-   * they were kept. Where it does not, it is read whole, and that is said.
+   * Taken up from what was kept of reading it before, where that holds: the
+   * stretch to its last mark and some picked across it read again, and the
+   * file read on from that mark. Where it does not, it is read whole, and
+   * that is said.
    */
   private async takeUp(kept: KeptRecords, found: Stats): Promise<void> {
-    if (this.readTo > 0) return
+    if (this.at.off > 0) return
     const records = await kept.load(found)
     if ('why' in records) {
       if (records.doubted) kept.doubt(`the copy at ${this.path} is read whole: ${records.why}`)
       return
     }
-    const count = records.length / CHAIN_RECORD
+    const count = records.length / MARK_RECORD
     if (count === 0) return
-    const seqs: number[] = new Array(count)
-    const offs: number[] = new Array(count)
-    const lens: number[] = new Array(count)
-    const hashes: string[] = new Array(count)
-    let end = 0
-    for (let n = 0, at = 0; n < count; n++, at += CHAIN_RECORD) {
-      seqs[n] = records.readDoubleLE(at)
-      offs[n] = records.readDoubleLE(at + 8)
-      lens[n] = records.readUInt32LE(at + 16)
-      hashes[n] = records.toString('hex', at + 20, at + CHAIN_RECORD)
-      const seq = seqs[n] as number
-      const off = offs[n] as number
-      // In order, one after another, and inside the file: anything else was not kept by reading it.
-      if (!Number.isSafeInteger(seq) || seq <= (seqs[n - 1] ?? 0) || off < end) {
+    const marks: Stand[] = new Array(count)
+    let was = BEGIN
+    for (let i = 0, at = 0; i < count; i++, at += MARK_RECORD) {
+      const mark: Stand = {
+        off: records.readDoubleLE(at),
+        seq: records.readDoubleLE(at + 8),
+        n: records.readDoubleLE(at + 16),
+        h: records.toString('hex', at + 24, at + MARK_RECORD),
+      }
+      // In order, each past the one before: anything else was not kept by reading it.
+      const whole = [mark.off, mark.seq, mark.n].every(Number.isSafeInteger)
+      if (!whole || mark.off <= was.off || mark.seq < was.seq || mark.n < was.n) {
         kept.doubt(`the copy at ${this.path} is read whole: what was kept of it is out of order`)
         return
       }
-      end = off + (lens[n] as number) + 1
+      marks[i] = mark
+      was = mark
     }
-    if (end > found.size) {
+    if (was.off > found.size) {
       kept.doubt(`the copy at ${this.path} is read whole: it is shorter than when it was last read`)
       return
     }
-    const why = await this.holds(seqs, offs, lens, hashes).catch(
+    const why = await this.holds(marks).catch(
       (err: unknown) => `it could not be read again where it was kept: ${String(err)}`,
     )
     if (why !== null) {
       kept.doubt(`the copy at ${this.path} is read whole: ${why}`)
       return
     }
-    this.seqs = seqs
-    this.offs = offs
-    this.lens = lens
-    this.hashes = hashes
-    this.h = hashes[count - 1] as string
-    this.readTo = end
+    this.marks = marks
+    this.at = was
+    this.stretch = null
   }
 
-  /** Why what was kept does not hold, or null where its last lines and some across it are as kept. */
-  private async holds(
-    seqs: number[],
-    offs: number[],
-    lens: number[],
-    hashes: string[],
-  ): Promise<string | null> {
-    const count = seqs.length
-    const places = new Set<number>()
-    for (let n = Math.max(0, count - SAMPLED); n < count; n++) places.add(n)
-    for (let n = 0; n < SAMPLED; n++) places.add(Math.floor(Math.random() * count))
-    const handle = await open(this.path, 'r')
-    try {
-      for (const n of places) {
-        const len = lens[n] as number
-        // The line and the newline that ends it.
-        const buf = Buffer.alloc(len + 1)
-        const { bytesRead } = await handle.read(buf, 0, len + 1, offs[n] as number)
-        if (bytesRead !== len + 1 || buf[len] !== 10) return 'it was rewritten since it was read'
-        const line = buf.toString('utf8', 0, len)
-        if (headOf(line)?.seq !== seqs[n]) return 'it was rewritten since it was read'
-        if (chainNext(hashes[n - 1] ?? CHAIN_START, line) !== hashes[n]) {
-          return 'what was kept of reading it does not agree with it any more'
-        }
+  /** Why what was kept does not hold, or null where the stretches to its last mark and some across it read as kept. */
+  private async holds(marks: Stand[]): Promise<string | null> {
+    const picked = new Set([marks.length - 1])
+    for (let n = 0; n < SAMPLED; n++) picked.add(Math.floor(Math.random() * marks.length))
+    for (const i of picked) {
+      const mark = marks[i] as Stand
+      const { stand } = await this.readOn(marks[i - 1] ?? BEGIN, mark.off)
+      if (stand.off !== mark.off) return 'it was rewritten since it was read'
+      if (stand.seq !== mark.seq || stand.n !== mark.n || stand.h !== mark.h) {
+        return 'what was kept of reading it does not agree with it any more'
       }
-      return null
-    } finally {
-      await handle.close()
     }
+    return null
   }
 
-  /** What is held now, kept: what was added since the last, appended. */
+  /** What is held now, kept: the marks made since the last, appended. */
   private keepNow(): Promise<void> {
     if (this.kept === null || this.file === null) return Promise.resolve()
     return this.kept.keep(
       this.file,
-      () => this.seqs.length,
+      () => this.marks.length,
       (n, out, at) => {
-        out.writeDoubleLE(this.seqs[n] ?? 0, at)
-        out.writeDoubleLE(this.offs[n] ?? 0, at + 8)
-        out.writeUInt32LE(this.lens[n] ?? 0, at + 16)
-        out.write(this.hashes[n] ?? CHAIN_START, at + 20, 32, 'hex')
+        const mark = this.marks[n] ?? BEGIN
+        out.writeDoubleLE(mark.off, at)
+        out.writeDoubleLE(mark.seq, at + 8)
+        out.writeDoubleLE(mark.n, at + 16)
+        out.write(mark.h, at + 24, 32, 'hex')
       },
     )
   }
 
-  /** One whole line read from the file, held where it travels. */
-  private take(line: string, off: number, len: number): void {
-    if (line.trim() === '') return
-    const head = headOf(line)
-    if (head === null || head.seq <= this.seq) return
-    if (!this.all && !travels(head.type)) return
-    this.h = chainNext(this.h, line)
-    this.seqs.push(head.seq)
-    this.offs.push(off)
-    this.lens.push(len)
-    this.hashes.push(this.h)
-  }
-
   private reset(): void {
     this.kept?.again()
-    this.seqs = []
-    this.offs = []
-    this.lens = []
-    this.hashes = []
-    this.readTo = 0
-    this.h = CHAIN_START
+    this.marks = []
+    this.at = BEGIN
+    this.stretch = null
   }
 
   /**
@@ -346,34 +396,18 @@ export class FeedFile {
    * back from the file exactly as they were written — and whether more follow.
    */
   async linesAfter(seq: number, bytes: number): Promise<{ lines: string[]; more: boolean }> {
-    const from = this.indexOf(seq + 1)
-    let to = from
+    const lines: string[] = []
+    if (seq >= this.at.seq) return { lines, more: false }
     let used = 0
-    while (to < this.seqs.length) {
-      const len = this.lens[to] ?? 0
-      if (to > from && used + len > bytes) break
-      used += len
-      to++
-    }
-    if (to === from) return { lines: [], more: false }
-    const lines = await this.readLines(from, to)
-    return { lines, more: to < this.seqs.length }
-  }
-
-  private async readLines(from: number, to: number): Promise<string[]> {
-    const handle = await open(this.path, 'r')
-    try {
-      const out: string[] = []
-      for (let i = from; i < to; i++) {
-        const len = this.lens[i] ?? 0
-        const buf = Buffer.alloc(len)
-        await handle.read(buf, 0, len, this.offs[i] ?? 0)
-        out.push(buf.toString('utf8'))
+    for (let i = this.stretchHolding(seq + 1); i <= this.marks.length; i++) {
+      for (const one of await this.stretchOf(i)) {
+        if (one.seq <= seq) continue
+        if (lines.length > 0 && used + one.len > bytes) return { lines, more: true }
+        used += one.len
+        lines.push(one.line)
       }
-      return out
-    } finally {
-      await handle.close()
     }
+    return { lines, more: false }
   }
 
   /** Lines verified elsewhere, appended to this copy: each with its number and its chain. */
@@ -382,17 +416,11 @@ export class FeedFile {
     await this.catchUp()
     const text = `${lines.map((one) => one.line).join('\n')}\n`
     await appendFile(this.path, text, { mode: 0o600 })
-    let off = this.readTo
     for (const one of lines) {
-      const len = Buffer.byteLength(one.line)
-      this.seqs.push(one.seq)
-      this.offs.push(off)
-      this.lens.push(len)
-      this.hashes.push(one.h)
-      this.h = one.h
-      off += len + 1
+      const end = this.at.off + Buffer.byteLength(one.line) + 1
+      this.at = { off: end, seq: one.seq, n: this.at.n + 1, h: one.h }
+      this.markIfDue()
     }
-    this.readTo = off
     await this.keepNow()
   }
 }
@@ -598,7 +626,7 @@ export class Feeds {
   private copyFile(machine: string): FeedFile {
     const kept = new KeptRecords(
       join(copiesReadDir(this.home), `${machine}.chain`),
-      CHAIN_RECORD,
+      MARK_RECORD,
       'chain',
       this.warn,
     )
@@ -637,8 +665,8 @@ export class Feeds {
   }
 
   /** The chain at one number of one feed held here, or null. */
-  hAt(machine: string, seq: number): string | null {
-    return this.feedOf(machine)?.file.hAt(seq) ?? null
+  hAt(machine: string, seq: number): Promise<string | null> {
+    return this.feedOf(machine)?.file.hAt(seq) ?? Promise.resolve(null)
   }
 
   /** How far the copy held here of another machine's feed goes, or null for none held. */
@@ -673,7 +701,7 @@ export class Feeds {
     if (feed === null) return null
     await feed.file.catchUp()
     const same = want.epoch.id === feed.epoch.id
-    const after = same && feed.file.hAt(want.after) === want.h ? want.after : 0
+    const after = same && (await feed.file.hAt(want.after)) === want.h ? want.after : 0
     const { lines, more } = await feed.file.linesAfter(after, bytes)
     return {
       machine: want.machine,
@@ -726,7 +754,7 @@ export class Feeds {
       if (!(await this.room.fits(COPY_BYTES, now))) return no(this.room.says())
       if (copy !== undefined) forked = await this.setAside(copy, 'epoch', giver, now)
       copy = await this.begin(given, copy?.meta.forks ?? [])
-    } else if (copy.file.hAt(given.after) !== given.h && given.after <= copy.file.seq) {
+    } else if (given.after <= copy.file.seq && (await copy.file.hAt(given.after)) !== given.h) {
       // The giver's history at its cursor is not this copy's.
       if (!origin) return this.refusedFork(copy, given, giver)
       if (given.after !== 0) return no(FROM_START)
@@ -760,7 +788,7 @@ export class Feeds {
       h = chainNext(h, line)
       last = head.seq
       if (head.seq <= copy.file.seq) {
-        if (copy.file.hAt(head.seq) === h) continue
+        if ((await copy.file.hAt(head.seq)) === h) continue
         if (!origin) return this.refusedFork(copy, given, giver)
         // The origin's own history differs from the copy's: the copy goes
         // aside, and what was given is taken into a new one from nothing.
@@ -1110,7 +1138,7 @@ export async function shareFeeds(
         m.seq >= t.seq &&
         (m.seq > t.seq || m.h !== t.h)
       ) {
-        const at = feeds.hAt(id, t.seq)
+        const at = await feeds.hAt(id, t.seq)
         giving.push(
           at === t.h && m.seq > t.seq ? { machine: id, after: t.seq, h: t.h, piece: 0 } : fromZero,
         )
@@ -1229,7 +1257,7 @@ async function guessed(feeds: Feeds, last: FeedsLast): Promise<{ give: Given[]; 
   if (mine === null) return { give: [], want }
   // Read up to now, so what was just written is what goes.
   await feeds.own.catchUp()
-  if (feeds.hAt(feeds.me.id, mine.seq) !== mine.h || feeds.own.seq <= mine.seq) {
+  if (feeds.own.seq <= mine.seq || (await feeds.hAt(feeds.me.id, mine.seq)) !== mine.h) {
     return { give: [], want }
   }
   const page = await givePage(feeds, [

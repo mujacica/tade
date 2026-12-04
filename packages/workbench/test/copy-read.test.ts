@@ -60,7 +60,7 @@ function copy(home: string): string {
 
 /** A start's reader of the chain over a copy, as `Feeds.open` makes it. */
 function chainOf(home: string, said: string[] = []): FeedFile {
-  const kept = new KeptRecords(join(copiesReadDir(home), `${LAPTOP}.chain`), 52, 'chain', (text) =>
+  const kept = new KeptRecords(join(copiesReadDir(home), `${LAPTOP}.chain`), 56, 'chain', (text) =>
     said.push(text),
   )
   return new FeedFile(join(feedDir(home, LAPTOP), 'events.jsonl'), true, kept)
@@ -92,13 +92,25 @@ describe('the chain over a copy, past a restart', () => {
     const said: string[] = []
     const next = chainOf(home, said)
     await next.catchUp()
-    // The lines it checks again and the one the copy grew by, of 1.7 MB.
-    expect(reads.bytes).toBeLessThan(32 * 1024)
+    // The stretches it checks again, each to a mark at most 16 KB past the one
+    // before, and what follows the last mark, of 1.7 MB.
+    expect(reads.bytes).toBeLessThan(96 * 1024)
     reads.stop()
+    // A mark every few dozen lines kept, not a record a line: 6,000 lines were 312 KB.
+    expect(statSync(join(copiesReadDir(home), `${LAPTOP}.chain`)).size).toBeLessThan(12 * 1024)
     const whole = new FeedFile(path, true)
     await whole.catchUp()
     expect([next.n, next.seq, next.chain]).toEqual([whole.n, whole.seq, whole.chain])
-    expect(next.hAt(37)).toBe(whole.hAt(37))
+    // Each line's chain made again from the mark before it, as a whole read made it.
+    for (let at = 1; at <= whole.seq; at += 97) expect(await next.hAt(at)).toBe(await whole.hAt(at))
+    expect(await next.hAt(whole.seq)).toBe(whole.chain)
+    expect(await next.hAt(whole.seq + 1)).toBeNull()
+    // And the lines given from any of them, as a whole read gives them.
+    expect(await next.linesAfter(37, 4 * 1024)).toEqual(await whole.linesAfter(37, 4 * 1024))
+    expect(await next.linesAfter(whole.seq - 2, 1 << 20)).toEqual({
+      lines: readFileSync(path, 'utf8').trimEnd().split('\n').slice(-2),
+      more: false,
+    })
     expect(said).toEqual([])
   })
 
@@ -120,10 +132,11 @@ describe('the chain over a copy, past a restart', () => {
     const home = tmp('tade-copy-read-')
     const path = copy(home)
     await chainOf(home).catchUp()
-    // The same length, other bytes: one of its last lines changed. A line
-    // changed further back is found only where it is one of those picked.
+    // The same length, other bytes: its last hundred lines changed, which the
+    // stretch to its last mark is in. A line changed further back is found only
+    // where it is in one of the stretches picked.
     const text = readFileSync(path, 'utf8')
-    writeFileSync(path, text.replace(/"t-5995"/, '"t-599X"'))
+    writeFileSync(path, text.replaceAll('"t-59', '"t-5X'))
     const said: string[] = []
     const again = chainOf(home, said)
     await again.catchUp()

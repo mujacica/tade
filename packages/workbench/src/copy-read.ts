@@ -10,20 +10,22 @@ import { join } from 'node:path'
 // A hub's copy of a busy laptop's journal was 361 MB and 977,000 lines on
 // 4 December, and every start read it whole twice: once for the exchange's
 // chain over it (2.7 s, a sha256 a line) and once for the lines the briefing
-// and the queue's waits ask about (`REREADS.md`, item 3). What is kept is, per
-// line, what each reader holds of it — the chain's number, place, length and
-// link, 52 bytes; or the place and length of a line of the kinds a reader
-// keeps, 12 — **appended as the copy grows**, never written whole again while
-// it is the same file, because the copy grows every few seconds. Measured on a
-// reflinked copy of that one: the chain 3.2 s → 0.3 s (a 51 MB kept read), the
-// briefing's lines 1.9 s → 0.4 s.
+// and the queue's waits ask about (`REREADS.md`, item 3). What is kept is what
+// each reader holds — for the chain, a mark every few dozen lines of where its
+// reading stood, 56 bytes (`MARK_LINES`); for the lines of the kinds a reader
+// keeps, the place and length of each, 12 — **appended as the copy grows**,
+// never written whole again while it is the same file, because the copy grows
+// every few seconds. Measured on a reflinked copy of that one: the chain
+// 3.2 s → 0.3 s (when it kept a record a line, a 51 MB read), the briefing's
+// lines 1.9 s → 0.4 s.
 //
 // **It is only ever a claim to check, never trusted for itself**: a copy that
 // is another file (its device and inode), shorter than what was kept, or whose
 // lines at the places kept are not what was kept of them, is read whole, and
-// what was kept begins again. Its last lines are read again every start and
-// some picked across it, so a line changed in place further back is found only
-// where it is one of those picked; Tade only ever appends to a copy. Backups
+// what was kept begins again. What follows its last mark is read again every
+// start, and some stretches picked across it, so a line changed in place
+// further back is found only where it is in one of those picked; Tade only
+// ever appends to a copy. Backups
 // leave the folder out (`LEFT_OUT`).
 
 /** What a kept read starts with: another start is read whole. */
