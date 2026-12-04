@@ -8,8 +8,9 @@ import {
   truncateSync,
   writeFileSync,
 } from 'node:fs'
+import { createRequire, syncBuiltinESMExports } from 'node:module'
 import { join } from 'node:path'
-import { feedDir } from '@tade/core'
+import { chainNext, feedDir } from '@tade/core'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { countReads, type Reads } from '../../../test/fixtures/reads.ts'
@@ -295,5 +296,62 @@ describe('the lines a reader keeps, past a restart', () => {
     expect(said).toHaveLength(1)
     expect(said[0]).toMatch(/could not be kept/)
     expect(existsSync(join(copiesReadDir(home), `${LAPTOP}.shared.lines`))).toBe(false)
+  })
+})
+
+describe('lines appended to a copy while somebody reads it', () => {
+  // `Feeds.give` reads a copy outside the queue an exchange appends to it in,
+  // so a relay asking for one while lines are taken into it started a read
+  // while they were being written: the read took them, and the append then
+  // counted them again — the count and every place after them doubled.
+  it('are counted once, where a read is asked for after they are written and before they are counted', async () => {
+    const home = tmp('tade-copy-read-')
+    const path = copy(home)
+    const file = chainOf(home)
+    await file.catchUp()
+    let h = file.chain
+    const lines = [line('task_done', 't-1'), line('task_done', 't-2')].map((text) => {
+      const one = text.trimEnd()
+      h = chainNext(h, one)
+      return { line: one, seq: (JSON.parse(one) as { seq: number }).seq, h }
+    })
+    const promises = createRequire(import.meta.url)('node:fs/promises') as Record<
+      string,
+      (...args: unknown[]) => Promise<unknown>
+    >
+    const real = { appendFile: promises.appendFile, stat: promises.stat }
+    let looks = 0
+    let racing: Promise<void> | null = null
+    promises.stat = (...args) => {
+      if (args[0] === path) looks++
+      return (real.stat as (...a: unknown[]) => Promise<unknown>)(...args)
+    }
+    promises.appendFile = async (...args) => {
+      await (real.appendFile as (...a: unknown[]) => Promise<unknown>)(...args)
+      // A read that began looks at the file first; one that waits its turn has
+      // not, and waiting for it here would be waiting for this very append.
+      const before = looks
+      racing = file.catchUp()
+      if (looks > before) await racing
+    }
+    syncBuiltinESMExports()
+    try {
+      await file.append(lines)
+    } finally {
+      Object.assign(promises, real)
+      syncBuiltinESMExports()
+    }
+    expect(racing).not.toBeNull()
+    await racing
+    const whole = new FeedFile(path, true)
+    await whole.catchUp()
+    expect([file.n, file.seq, file.chain]).toEqual([whole.n, whole.seq, whole.chain])
+    expect(await file.linesAfter(whole.seq - 2, 1 << 20)).toEqual(
+      await whole.linesAfter(whole.seq - 2, 1 << 20),
+    )
+    // And what was kept of it is what a whole read makes, for the next start.
+    const next = chainOf(home)
+    await next.catchUp()
+    expect([next.n, next.chain]).toEqual([whole.n, whole.chain])
   })
 })

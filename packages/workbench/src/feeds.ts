@@ -166,6 +166,11 @@ export class FeedFile {
   /** The stretch last read again, for the next ask: an exchange asks about lines one after another. */
   private stretch: { from: number; to: number; lines: Held[] } | null = null
   private reading: Promise<void> | null = null
+  /**
+   * Reads and appends, one at a time: a read begun while lines are being
+   * appended takes them, and the append would then count them again.
+   */
+  private turn: Promise<void> = Promise.resolve()
   /** What was read of it, kept past a restart (`copy-read.ts`): null for none. */
   private readonly kept: KeptRecords | null
   private takenUp = false
@@ -267,15 +272,23 @@ export class FeedFile {
   /**
    * Read what was written since the last read: a `stat` where nothing was. A
    * file shorter than what was read was rewritten, and is read again from the
-   * start. One read at a time; a second caller waits for the first.
+   * start. One read at a time; a second caller waits for the first, and a
+   * read waits for an append under way (`turn`).
    */
   catchUp(): Promise<void> {
     if (this.reading === null) {
-      this.reading = this.read().finally(() => {
+      this.reading = this.inTurn(() => this.read()).finally(() => {
         this.reading = null
       })
     }
     return this.reading
+  }
+
+  /** `fn` run when what was asked of the file before it is done. */
+  private inTurn(fn: () => Promise<void>): Promise<void> {
+    const run = this.turn.then(fn)
+    this.turn = run.catch(() => {})
+    return run
   }
 
   private async read(): Promise<void> {
@@ -413,9 +426,15 @@ export class FeedFile {
   }
 
   /** Lines verified elsewhere, appended to this copy: each with its number and its chain. */
-  async append(lines: readonly { line: string; seq: number; h: string }[]): Promise<void> {
-    if (lines.length === 0) return
-    await this.catchUp()
+  append(lines: readonly { line: string; seq: number; h: string }[]): Promise<void> {
+    if (lines.length === 0) return Promise.resolve()
+    return this.inTurn(() => this.appendNow(lines))
+  }
+
+  private async appendNow(
+    lines: readonly { line: string; seq: number; h: string }[],
+  ): Promise<void> {
+    await this.read()
     const text = `${lines.map((one) => one.line).join('\n')}\n`
     await appendFile(this.path, text, { mode: 0o600 })
     for (const one of lines) {
