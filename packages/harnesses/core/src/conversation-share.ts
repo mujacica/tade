@@ -15,12 +15,15 @@ import { dirname, join } from 'node:path'
 import {
   BESIDE_ASKED,
   BESIDE_NAME,
+  CONVERSATION_NAME,
   type ConversationAsk,
   ConversationReply,
+  FIRST_CONVERSATION,
   feedDir,
   Lease,
   type LeaseAnswer,
   type LeaseOp,
+  laterConversation,
   MACHINE_ID,
   type MachineNamed,
   PeerRoom,
@@ -166,6 +169,8 @@ export interface ConversationAnswer {
   lease?: LeaseAnswer
   /** Why nothing was taken or given: a harness that is not the asker's, a line it does not know. */
   refused?: string
+  /** Which of the orchestrator's conversations it talks in; absent for the first. */
+  session?: string
   /** The files beside the records, where the harness keeps any. */
   files?: BesideSaid
 }
@@ -197,6 +202,19 @@ export interface SharedConversationOptions {
   format: ConversationFormat
   /** This machine's own record of the conversation. */
   record: string
+  /**
+   * Which of the orchestrator's conversations that record is (`fresh.ts`): the
+   * first where none is said. Two machines on different ones are kept apart —
+   * a copy of each is kept by conversation, and an exchange between them is
+   * refused in words — so a fresh conversation never takes in the one before.
+   */
+  session?: string
+  /**
+   * Another machine talks in a conversation started after this one's: whoever
+   * runs the orchestrator here follows it, between turns. Said each time it is
+   * seen, so whoever acts on it says it once.
+   */
+  newer?: (session: string, from: MachineNamed) => void
   /** Canonical lines appended to this machine's own record, for this machine (`ConversationReplica.take`). */
   take: (lines: readonly string[], leaf: string | null) => Promise<void>
   /** A file beside a record that could not be read or put in place: said, and the rest carries on. */
@@ -304,8 +322,15 @@ interface Copy {
  * copy of its journal (`feedDir`), which refuses anything but a machine id, so
  * no caller can make a path out of an id nothing checked.
  */
-export function conversationCopyPath(home: string, machine: string): string {
-  return join(feedDir(home, machine), 'conversation.jsonl')
+export function conversationCopyPath(
+  home: string,
+  machine: string,
+  session: string = FIRST_CONVERSATION,
+): string {
+  // The first keeps the name it always had, so a copy kept before fresh
+  // conversations is still the first's; each later one has its own.
+  const later = session === FIRST_CONVERSATION ? '' : `-${session.split('/').at(-1)}`
+  return join(feedDir(home, machine), `conversation${later}.jsonl`)
 }
 
 /** Where a home keeps the files beside another machine's record its entries name, by their names there. */
@@ -334,6 +359,19 @@ export async function conversationCopies(home: string): Promise<MachineNamed[]> 
   return out
 }
 
+/** Said where two machines talk in different conversations of the orchestrator's. */
+export function apartConversations(
+  there: string,
+  theirs: string,
+  here: string,
+  ours: string,
+): string {
+  const [ahead, on, behind, still] = laterConversation(theirs, ours)
+    ? [there, theirs, here, ours]
+    : [here, ours, there, theirs]
+  return `${ahead} has gone on in a fresh conversation (${on}) and ${behind} is still in ${still}, so the two are kept apart until ${behind} follows, between its turns`
+}
+
 /** Said where two machines run their orchestrator on different harnesses. */
 export function sameHarness(there: string, theirs: string, here: string, ours: string): string {
   return `every machine has to run the orchestrator on the same harness for it to be one conversation: ${there} runs ${theirs} and ${here} runs ${ours}, so each keeps its own until one of them is changed (orchestrator.harness)`
@@ -342,6 +380,8 @@ export function sameHarness(there: string, theirs: string, here: string, ours: s
 export class SharedConversation {
   readonly me: MachineNamed
   readonly harness: string
+  /** Which of the orchestrator's conversations this record is. */
+  readonly session: string
   readonly own: ConversationRecord
   private readonly opts: SharedConversationOptions
   private readonly copies = new Map<string, Copy>()
@@ -382,6 +422,7 @@ export class SharedConversation {
     this.room = opts.room ?? new PeerRoom(opts.home)
     this.me = opts.me
     this.harness = opts.harness
+    this.session = opts.session ?? FIRST_CONVERSATION
     this.records =
       opts.records ??
       new ConversationRecords({
@@ -409,7 +450,7 @@ export class SharedConversation {
     let copy = this.copies.get(machine.id)
     if (!copy) {
       const record = this.records.copy(
-        conversationCopyPath(this.opts.home, machine.id),
+        conversationCopyPath(this.opts.home, machine.id, this.session),
         this.opts.format,
       )
       copy = {
@@ -450,7 +491,7 @@ export class SharedConversation {
     const records: [string, ConversationRecord][] = [['this machine’s own', this.own]]
     for (const machine of machines) {
       if (machine.id === this.me.id) continue
-      const path = conversationCopyPath(this.opts.home, machine.id)
+      const path = conversationCopyPath(this.opts.home, machine.id, this.session)
       records.push([`the copy of ${machine.name}’s`, this.records.copy(path, this.opts.format)])
     }
     const whole: string[] = []
@@ -484,10 +525,23 @@ export class SharedConversation {
         harness: this.harness,
         held: { after: 0, h: CONVERSATION_CHAIN_START },
         ...nothing,
+        ...this.sessionSaid(),
         refused: sameHarness(ask.from.name, ask.harness, this.me.name, this.harness),
       }
     }
     if (ask.from.id === this.me.id) throw new Error('a machine asked itself for its conversation')
+    const theirs = ask.session ?? FIRST_CONVERSATION
+    if (theirs !== this.session) {
+      this.seen(theirs, ask.from)
+      return {
+        machine: this.me,
+        harness: this.harness,
+        held: { after: 0, h: CONVERSATION_CHAIN_START },
+        ...nothing,
+        ...this.sessionSaid(),
+        refused: apartConversations(ask.from.name, theirs, this.me.name, this.session),
+      }
+    }
     const copy = await this.copyOf(ask.from)
     // What an asker gives is what it said itself: what it took from here is here already.
     const refused = ask.give ? await this.taken(copy, ask.give, copy.name) : undefined
@@ -512,6 +566,7 @@ export class SharedConversation {
       held: holdOf(copy),
       ...out,
       entries: this.own.entries,
+      ...this.sessionSaid(),
       ...(refused ? { refused } : {}),
       ...(this.beside ? { files: { lacks: await this.wanting(copy), ...files } } : {}),
     }
@@ -666,10 +721,17 @@ export class SharedConversation {
     // First who this is and, with it, the lease: what the far side holds of
     // this machine comes back with it, so nothing is given twice.
     const opened = this.answerOf(
-      await send({ from: this.me, harness: this.harness, ...(lease ? { lease } : {}) }),
+      await send({
+        from: this.me,
+        harness: this.harness,
+        ...this.sessionSaid(),
+        ...(lease ? { lease } : {}),
+      }),
       null,
     )
     const answered = { there: opened.machine, ...(opened.lease ? { lease: opened.lease } : {}) }
+    // Seen before what it refused: a far side further on refuses, and says where.
+    this.seen(opened.session ?? FIRST_CONVERSATION, opened.machine)
     if (opened.refused) {
       return { ...answered, took: 0, complete: false, given: false, refused: opened.refused }
     }
@@ -699,6 +761,7 @@ export class SharedConversation {
       const reply = await send({
         from: this.me,
         harness: this.harness,
+        ...this.sessionSaid(),
         give,
         want: holdOf(copy),
         ...(files
@@ -757,6 +820,17 @@ export class SharedConversation {
       }
     }
     return { ...answered, took, complete: whole, given }
+  }
+
+  /** Which conversation this is, as a request or an answer says it: nothing for the first. */
+  private sessionSaid(): { session?: string } {
+    return this.session === FIRST_CONVERSATION ? {} : { session: this.session }
+  }
+
+  /** Another machine said which conversation it talks in: one started after this one's is followed. */
+  private seen(session: string, from: MachineNamed): void {
+    if (!CONVERSATION_NAME.test(session) || !laterConversation(session, this.session)) return
+    this.opts.newer?.(session, from)
   }
 
   /**

@@ -6,7 +6,11 @@ import { clockOf } from '@tade/app/wire/context'
 import {
   activityFrom,
   type Config,
+  carriedMessage,
+  currentConversation,
   effortsIn,
+  type FreshLook,
+  type FreshStart,
   finishedFrom,
   fleetOfFeeds,
   historyFrom,
@@ -16,13 +20,14 @@ import {
   modelDetail,
   ORCHESTRATOR_SAID,
   queuedElsewhereSays,
+  readFreshStarts,
   type ThinkingLevel,
   TOLD_EVENTS,
   type ToldPrint,
   tadeHome,
 } from '@tade/core'
 import type { ExtensionHost, ExtensionWorkbench } from '@tade/extensions-core'
-import type { HarnessModels } from '@tade/harnesses-core'
+import type { HarnessModels, MachineNamed } from '@tade/harnesses-core'
 import {
   Orchestrator,
   type OrchestratorOptions,
@@ -34,6 +39,7 @@ import type { StatusCollector } from '@tade/status'
 import type { Workbench } from '@tade/workbench'
 import { copyLines, linesLeft } from '@tade/workbench/copy-lines'
 import { livenessTableFrom } from '@tade/workbench/lane-liveness'
+import { followFresh, type GoingFresh, goFresh } from './going-fresh.ts'
 import { shareConversation } from './one-conversation.ts'
 import { againForToolsAt, TOOLS_AGAIN } from './tools-again.ts'
 
@@ -107,6 +113,15 @@ export interface Orchestrating {
   start(): void
   /** Start it again on what the config now says, carrying on its conversation. */
   restart(): Promise<void>
+  /**
+   * Go on in a fresh conversation (`@tade/core`'s `fresh.ts`): the one it
+   * talks in now writes what carries over, between turns, and it is started
+   * again on the next, told that, every note and the briefing. Answers what
+   * was done, in a line; throws why not, and then it goes on as it was.
+   */
+  fresh(): Promise<string>
+  /** How large its record is and how old its conversation, for whether it is due (`freshDue`); null with none running here. */
+  freshLook(): Promise<FreshLook | null>
   /** What it would be told if it started now. */
   toldNow(): Promise<ToldPrint>
   /** What its own harness offers to run, or why there is nobody to ask yet. */
@@ -334,11 +349,27 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
 
   // Everything it is started with, read again at every start: also what
   // `toldNow` composes, so the two can only differ by what really moved.
+  // Its fresh starts: which conversation it talks in, and what the one before
+  // carried. What could not be read is written down, and it talks in the
+  // first, which is the one a home always had.
+  const freshStarts = async (): Promise<FreshStart[]> =>
+    readFreshStarts(home).catch((err: unknown) => {
+      void client.log.append({
+        type: 'warning',
+        task: null,
+        detail: {
+          message: `${ORCHESTRATOR_SAID}which conversation it talks in could not be read, so it talks in its first: ${err instanceof Error ? err.message : String(err)}`,
+        },
+      })
+      return []
+    })
+
   const thinkerOptions = async (): Promise<OrchestratorOptions & { config: Config }> => {
     // Read again: a model chosen in the window is in the file, not in what was
     // loaded when this started.
     const now = await loadConfig(o.configPath)
     const config = now.ok ? now.config : o.config
+    const current = currentConversation(await freshStarts())
     // The journal it opens on: what its own lessons are measured against, and
     // what it is told happened while it was not running.
     const journal = await client.events({ limit: 2_000 }).catch(() => [])
@@ -350,6 +381,8 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
       runDir: join(home, 'orchestrator'),
       cwd: process.cwd(),
       config,
+      session: current.session,
+      carried: current.start ? carriedMessage(current.start) : null,
       // So it knows what you have told it, not just what it can do: said in
       // its conversation, each once, and asked again before each message.
       notes: client.recallAll(),
@@ -490,14 +523,18 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
           // machine's alone meanwhile.
           const place = holding.conversationPlace?.()
           if (place) {
-            await shareConversation(started, place, options.cwd ?? process.cwd()).catch(
-              (err: unknown) => {
-                place.use(null)
-                place.warn(
-                  `it could not be made one across the machines, so it is this machine's alone for now: ${err instanceof Error ? err.message : String(err)}`,
-                )
-              },
-            )
+            await shareConversation(
+              started,
+              place,
+              options.cwd ?? process.cwd(),
+              undefined,
+              follow,
+            ).catch((err: unknown) => {
+              place.use(null)
+              place.warn(
+                `it could not be made one across the machines, so it is this machine's alone for now: ${err instanceof Error ? err.message : String(err)}`,
+              )
+            })
             // Only now, so what waited starts from the whole conversation.
             place.ownUp?.()
           }
@@ -520,8 +557,8 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
   }
 
   // A new model for the orchestrator: the old one stops, and the new one
-  // carries on the same conversation — its session id never changes, so there
-  // is nothing to ask for beyond starting it again.
+  // carries on the same conversation — the one `conversations.jsonl` names, so
+  // there is nothing to ask for beyond starting it again.
   const restart = async () => {
     const holding = held?.holding
     if (!holding) return
@@ -536,6 +573,60 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
     orchestrator = null
     starting = startThinker(holding, before)
     await starting
+  }
+
+  // Going on in a fresh conversation (`going-fresh.ts`): written down where
+  // Tade's record of what happened is, and started again on what the home says.
+  const going: GoingFresh = {
+    home,
+    current: () => orchestrator,
+    restart: () => restart(),
+    said: (start: FreshStart) => {
+      void client.log.append({
+        type: 'orchestrator_fresh',
+        task: null,
+        detail: {
+          session: start.session,
+          from: start.from,
+          why: start.why,
+          ...(start.bytes === undefined ? {} : { bytes: start.bytes }),
+          ...(start.machine === undefined ? {} : { machine: start.machine }),
+        },
+      })
+    },
+  }
+  const fresh = async (): Promise<string> => {
+    await starting
+    if (!orchestrator && owned !== null) throw new Error(`it runs on ${owned}`)
+    return goFresh(going)
+  }
+
+  // Another machine's conversation went on fresh first: followed once, between
+  // turns, and said where the conversation is drawn.
+  let following: Promise<void> | null = null
+  const follow = (session: string, from: MachineNamed) => {
+    if (following) return
+    following = (async () => {
+      await starting
+      const place = held?.holding.conversationPlace?.()
+      if (await followFresh(going, session, from)) {
+        place?.say(
+          `${from.name}'s orchestrator went on in a fresh conversation, so this machine's follows it; the one before is kept here.`,
+        )
+      }
+    })()
+      .catch((err: unknown) => {
+        void client.log.append({
+          type: 'warning',
+          task: null,
+          detail: {
+            message: `${ORCHESTRATOR_SAID}following ${from.name} into a fresh conversation failed, so the two are kept apart: ${err instanceof Error ? err.message : String(err)}`,
+          },
+        })
+      })
+      .finally(() => {
+        following = null
+      })
   }
 
   // Started without its tools: started again on the same conversation once
@@ -602,6 +693,13 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
       if (held) starting = startThinker(held.holding)
     },
     restart,
+    fresh,
+    freshLook: async () => {
+      const on = orchestrator
+      if (!on) return null
+      const current = currentConversation(await freshStarts())
+      return { bytes: await on.recordBytes(), began: current.began, now: Date.now() }
+    },
     toldNow: async () => {
       if (!held) throw opening()
       return tellingOf(await thinkerOptions()).told

@@ -253,6 +253,8 @@ export function registerApp(program: Command, io: Io, setExit: (code: number) =>
           credentials: () => credentials(),
           signIn: () => ({ command: process.execPath, args: [piBinary()] }),
           restartThinker: () => thinking.restart(),
+          freshThinker: () => thinking.fresh(),
+          freshLook: () => thinking.freshLook(),
           toldNow: () => thinking.toldNow(),
           // What was said to it before this window, out of its harness's own
           // record: shown before it has started, and if it never does.

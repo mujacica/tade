@@ -15,8 +15,9 @@ import {
 // Where things stood when the window opened, for an orchestrator picking its
 // conversation back up.
 //
-// Its memory of the talking comes back on its own: the session id never
-// changes, so reopening Tade continues the same pi session. What does not come
+// Its memory of the talking comes back on its own: its session id changes only
+// when it goes on in a fresh conversation (`@tade/core`'s `fresh.ts`), so
+// reopening Tade continues the same session. What does not come
 // back is the world — an agent it left working finished hours ago, queued work
 // started, something is held waiting for an answer — and carrying on from "I
 // will start that now" without knowing whether it ever started is worse than

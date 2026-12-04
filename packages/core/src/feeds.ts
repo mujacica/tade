@@ -140,6 +140,8 @@ export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
   orchestrator_heard: 'which notes this machine’s orchestrator’s conversation has heard',
   orchestrator_started:
     'this machine’s orchestrator started, which only its own warnings are read against',
+  orchestrator_fresh:
+    'this machine’s orchestrator went on fresh, which the conversation itself tells the others',
   journal_compacted: 'what this machine’s compaction did to its own file',
   web_refused: 'a stranger at this machine’s door',
   web_proved: 'the person proving it is them at this machine’s door, every few hours',

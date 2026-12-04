@@ -1,3 +1,4 @@
+import { stat } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import type {
   Arm,
@@ -13,7 +14,9 @@ import {
   byOf,
   cameFromAway,
   changedFrom,
+  conversationsNewestFirst,
   extensionsRoot,
+  FIRST_CONVERSATION,
   type Holding,
   heardIn,
   heldIn,
@@ -22,6 +25,7 @@ import {
   notesToSay,
   orchestratorAccount,
   orchestratorRoute,
+  readFreshStarts,
   unheardNotes,
   wentQuiet,
   whoOf,
@@ -66,16 +70,18 @@ export const TOOLS_EXTENSION = fileURLToPath(new URL('./tools-extension.ts', imp
 const READY_MS = 3_000
 
 export const ORCHESTRATOR_RUN = 'orchestrator'
-export const ORCHESTRATOR_TASK = 'tade/orchestrator'
+/** Its first conversation; each fresh one after it is named from it (`nextConversation`, `@tade/core`'s `fresh.ts`). */
+export const ORCHESTRATOR_TASK = FIRST_CONVERSATION
 /**
- * The one conversation Tade has with you, for as long as this home exists.
+ * The first conversation Tade has with you.
  *
  * Named rather than generated, for the same reason an agent's session is:
  * pi creates a session with this id the first time and continues it every
  * time after, so closing Tade and opening it again is not a special case —
- * the same command line starts the conversation once and resumes it for ever.
+ * the same command line starts the conversation once and resumes it after.
  * A generated id was why reopening the window met someone who had never heard
- * of you.
+ * of you. A fresh conversation is named the same way, from its own name
+ * (`conversations.jsonl`), and never "the newest".
  */
 export const ORCHESTRATOR_SESSION = sessionIdFor(ORCHESTRATOR_TASK)
 
@@ -89,6 +95,18 @@ export interface OrchestratorOptions {
   /** Working directory for the session. */
   cwd?: string
   config?: Config
+  /**
+   * Which of its conversations it talks in (`currentConversation`): the first
+   * unless it has gone on fresh. Its harness's session is named from this.
+   */
+  session?: string
+  /**
+   * What the conversation before this one wrote to carry over, framed
+   * (`carriedMessage`): said above the first thing said to it, before the
+   * briefing, where this conversation has not begun yet — and never where it
+   * has, since it holds it already.
+   */
+  carried?: string | null
   /**
    * What you have told Tade, as it started. Said in its conversation rather
    * than in its instructions (`notesToSay`), each once: the ones it has not
@@ -307,20 +325,21 @@ function adapterFor(
 export async function carryHere(
   opts: Pick<
     OrchestratorOptions,
-    'config' | 'home' | 'runDir' | 'args' | 'env' | 'adapter' | 'onWarning'
+    'config' | 'home' | 'runDir' | 'args' | 'env' | 'adapter' | 'onWarning' | 'session'
   >,
   to: WorkerAdapter,
   cwd: string,
   from?: WorkerAdapter,
 ): Promise<void> {
+  const session = opts.session ?? ORCHESTRATOR_TASK
   try {
     if (from) {
-      await from.carryConversation(ORCHESTRATOR_TASK, cwd, to)
+      await from.carryConversation(session, cwd, to)
       return
     }
     const config = opts.config
     if (!config || !to.capabilities.accounts) return
-    if (await to.hasConversation(ORCHESTRATOR_TASK, cwd)) return
+    if (await to.hasConversation(session, cwd)) return
     const harness = config.orchestrator.harness
     const others = [
       null,
@@ -329,8 +348,8 @@ export async function carryHere(
     for (const name of others) {
       const there = adapterFor(opts, name)
       if (!there || there === to) continue
-      if (!(await there.hasConversation(ORCHESTRATOR_TASK, cwd))) continue
-      await there.carryConversation(ORCHESTRATOR_TASK, cwd, to)
+      if (!(await there.hasConversation(session, cwd))) continue
+      await there.carryConversation(session, cwd, to)
       return
     }
   } catch (err) {
@@ -342,7 +361,40 @@ export async function carryHere(
 }
 
 /**
- * The conversation so far, a page at a time, as its harness kept it.
+ * The conversations it has talked in, newest first (`conversations.jsonl`),
+ * read again at each ask: a few lines, written once a week at most.
+ */
+async function conversationsOf(home: string): Promise<string[]> {
+  return conversationsNewestFirst(await readFreshStarts(home))
+}
+
+/** Where a page of its history ends, across its conversations: which one, and the harness's own place in it. */
+interface Across {
+  /** How many conversations back from the newest. */
+  back: number
+  /** The page of that conversation before which, or null for its newest. */
+  before: string | null
+}
+
+/** How a place across conversations begins, as `JSON.stringify` writes one. */
+const ACROSS_MARK = '{"back":'
+
+function acrossOf(earlier: string | null | undefined): Across {
+  if (!earlier) return { back: 0, before: null }
+  // A place from before fresh conversations is the newest conversation's own;
+  // one of these is only ever what `orchestratorHistory` wrote, so it parses.
+  if (!earlier.startsWith(ACROSS_MARK)) return { back: 0, before: earlier }
+  const read = JSON.parse(earlier) as Partial<Across>
+  return {
+    back: typeof read.back === 'number' && read.back >= 0 ? read.back : 0,
+    before: typeof read.before === 'string' ? read.before : null,
+  }
+}
+
+/**
+ * The conversation so far, a page at a time, as its harness kept it — and,
+ * past the beginning of the one it talks in now, the ones before it, which are
+ * kept and read the same way.
  *
  * For a window that draws the conversation itself: the conversation comes back
  * by itself when the orchestrator starts (`ORCHESTRATOR_SESSION`), but what was
@@ -359,8 +411,28 @@ export function orchestratorHistory(
   return async (ask) => {
     adapter ??= adapterFor(opts)
     if (!adapter) return NO_HISTORY
-    // A record that could not be read throws, and the window says so.
-    return adapter.history(ORCHESTRATOR_TASK, opts.cwd ?? process.cwd(), ask)
+    const cwd = opts.cwd ?? process.cwd()
+    const conversations = await conversationsOf(opts.home)
+    let { back, before } = acrossOf(ask.before)
+    for (;;) {
+      const session = conversations[back]
+      if (!session) return NO_HISTORY
+      // A record that could not be read throws, and the window says so.
+      const page = await adapter.history(session, cwd, { limit: ask.limit, before })
+      const older = back + 1 < conversations.length
+      if (page.items.length === 0 && page.earlier === null && older) {
+        back += 1
+        before = null
+        continue
+      }
+      const earlier =
+        page.earlier !== null
+          ? JSON.stringify({ back, before: page.earlier })
+          : older
+            ? JSON.stringify({ back: back + 1, before: null })
+            : null
+      return { items: page.items, earlier }
+    }
   }
 }
 
@@ -375,7 +447,12 @@ export function orchestratorAnswer(
   return async (call) => {
     adapter ??= adapterFor(opts)
     if (!adapter) return null
-    return adapter.callAnswer(ORCHESTRATOR_TASK, opts.cwd ?? process.cwd(), call)
+    const cwd = opts.cwd ?? process.cwd()
+    for (const session of await conversationsOf(opts.home)) {
+      const answer = await adapter.callAnswer(session, cwd, call)
+      if (answer) return answer
+    }
+    return null
   }
 }
 
@@ -440,7 +517,7 @@ export class Orchestrator {
   private unarmable: string | null = null
   /** How full its context is, as its harness last said: a percentage. */
   private full: number | null = null
-  /** A compaction in flight, settled however it ends: what is said meanwhile waits for it. */
+  /** A compaction or a hand-over in flight, settled however it ends: what is said meanwhile waits for it. */
   private compacting: Promise<void> | null = null
   /** What it was told at launch, and what of it its conversation holds: set once it has started. */
   private holding: Holding | null = null
@@ -458,6 +535,15 @@ export class Orchestrator {
    * never in its instructions, which head every request (`told.ts`).
    */
   private briefing: string | null = null
+  /**
+   * What the conversation before this one carried over (`carried`), waiting
+   * like the briefing for the first thing said to it, and above it.
+   */
+  private carried: string | null = null
+  /** Which of its conversations it talks in (`session`). */
+  private conversation: string = ORCHESTRATOR_TASK
+  /** Where its session is, for its harness to find the record. */
+  private cwd = process.cwd()
   /** Every note as it is now (`recall`). */
   private recall: () => readonly Note[] = () => []
   /** The notes its conversation has heard, by `noteKey`. */
@@ -527,8 +613,9 @@ export class Orchestrator {
     // Whether there is a conversation to come back to, asked before starting
     // one: a new one holds whatever this launch says, pinned or not.
     const cwd = opts.cwd ?? process.cwd()
+    const session = opts.session ?? ORCHESTRATOR_TASK
     await carryHere(opts, adapter, cwd, opts.after?.adapter)
-    const going = await adapter.hasConversation(ORCHESTRATOR_TASK, cwd).catch(() => true)
+    const going = await adapter.hasConversation(session, cwd).catch(() => true)
 
     // Tade's own tools, given to this harness the way it takes them: modules
     // it loads, or an MCP server it starts. Asked of the harness rather than
@@ -555,6 +642,11 @@ export class Orchestrator {
 
     const orchestrator = new Orchestrator(adapter)
     orchestrator.briefing = briefing
+    orchestrator.conversation = session
+    orchestrator.cwd = cwd
+    // Only a conversation not begun yet is told what the one before carried:
+    // one that has begun holds it already.
+    orchestrator.carried = going ? null : (opts.carried ?? null)
     // The notes it has heard, unless this is a conversation of its own: a new
     // one has heard nothing, whatever the journal says.
     const notes = opts.notes ?? []
@@ -689,7 +781,7 @@ export class Orchestrator {
     await adapter
       .start({
         run: ORCHESTRATOR_RUN,
-        task: ORCHESTRATOR_TASK,
+        task: session,
         cwd,
         prompt: '',
         ...(model ? { model } : {}),
@@ -785,8 +877,9 @@ export class Orchestrator {
 
   /**
    * A prompt with Tade's own words above it: the gate's sentence about another
-   * machine's entries, where there is one, then the briefing, where this is the
-   * first thing said since it started, then the notes it has not heard. Above
+   * machine's entries, where there is one, then what the conversation before
+   * carried over and the briefing, where this is the first thing said since it
+   * started, then the notes it has not heard. Above
    * the prompt, so none is ever read as the person's — their words are under
    * their own heading in `text`.
    */
@@ -834,7 +927,9 @@ export class Orchestrator {
     opts?: { whenBusy?: 'steer' | 'queue' },
   ): Promise<void> {
     const briefing = this.briefing
+    const carried = this.carried
     this.briefing = null
+    this.carried = null
     const before = this.heard
     const notes = this.notesNow()
     // Taken as heard before it is sent, so a prompt said meanwhile does not
@@ -843,12 +938,13 @@ export class Orchestrator {
     try {
       await this.adapter.prompt(
         ORCHESTRATOR_RUN,
-        this.framing(text, [briefing, notes.text]),
+        this.framing(text, [carried, briefing, notes.text]),
         images,
         opts,
       )
     } catch (error) {
       this.briefing ??= briefing
+      this.carried ??= carried
       if (this.heard === notes.heard) this.heard = before
       throw error
     }
@@ -880,6 +976,95 @@ export class Orchestrator {
   /** How full its context is, as a percentage its harness last said: null before it has. */
   get context(): number | null {
     return this.full
+  }
+
+  /** Which of its conversations it talks in. */
+  get session(): string {
+    return this.conversation
+  }
+
+  /**
+   * How large its record is, in bytes: what every start of its harness reads
+   * whole. Null where its harness keeps no record Tade can name
+   * (`capabilities.conversation.replicate`), or none yet — not measured is
+   * neither small nor large.
+   */
+  async recordBytes(): Promise<number | null> {
+    const replica = this.adapter.capabilities.conversation.replicate
+      ? this.adapter.conversation
+      : undefined
+    if (!replica) return null
+    const path = await replica.recordFor(this.conversation, this.cwd)
+    const found = await stat(path).catch((err: unknown) => {
+      // None yet is not measured; anything else is a look that failed, and says so.
+      if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null
+      throw err
+    })
+    return found?.isFile() ? found.size : null
+  }
+
+  /**
+   * Ask it for what carries over into a fresh conversation (`handOverAsk`), as
+   * a turn of its own between turns, and answer the last thing it said in it:
+   * the summary, without whatever it said before reaching for a tool. Throws
+   * where it was busy, stopped, failed the turn, said nothing, or had not
+   * finished within `timeoutMs` — none of which is a summary to start from.
+   */
+  async handOver(ask: string, timeoutMs: number): Promise<string> {
+    if (this.gone) throw new Error(`The orchestrator is not running: ${this.gone}`)
+    if (this.working) {
+      throw new Error('the orchestrator is answering, and hands over only between turns')
+    }
+    await this.afterCompacting()
+    // What is said meanwhile waits for it, as for a compaction, rather than
+    // being steered into the summary.
+    let handed: () => void = () => {}
+    this.compacting = new Promise<void>((resolve) => {
+      handed = resolve
+    })
+    const said: string[] = []
+    const failed: string[] = []
+    const offMessage = this.onMessage((text) => {
+      if (text.trim() !== '') said.push(text)
+    })
+    const offError = this.onError((reason) => failed.push(reason))
+    let offIdle: Unsubscribe = () => {}
+    const over = new Promise<void>((resolve) => {
+      offIdle = this.onIdle(resolve)
+    })
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const late = new Promise<'late'>((resolve) => {
+      timer = setTimeout(() => resolve('late'), timeoutMs)
+      timer.unref?.()
+    })
+    try {
+      await this.opened(true)
+      this.working = true
+      try {
+        await this.say(ask, [], { whenBusy: 'queue' })
+      } catch (err) {
+        // Never started, so no `idle` will end it.
+        this.working = false
+        this.closed()
+        this.free()
+        throw err
+      }
+      if ((await Promise.race([over.then(() => 'over' as const), late])) === 'late') {
+        throw new Error(`it had not written one after ${Math.round(timeoutMs / 60_000)} minutes`)
+      }
+      if (this.gone) throw new Error(`it stopped: ${this.gone}`)
+      if (failed.length > 0) throw new Error(`it could not: ${failed.at(-1)}`)
+      const summary = said.at(-1)?.trim()
+      if (!summary) throw new Error('it said nothing')
+      return summary
+    } finally {
+      this.compacting = null
+      handed()
+      clearTimeout(timer)
+      offIdle()
+      offError()
+      offMessage()
+    }
   }
 
   /**

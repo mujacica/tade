@@ -286,8 +286,10 @@ attached to the decision it governs. Load the matching one rather than working f
   `Orchestrator` over the same signals, never branched on a harness's name. It must be drivable
   headlessly (`capabilities.headless`) and take Tade's own tools (`orchestratorTools`, declared once).
   Nothing it does is gated, so it runs unsupervised.
-- **It picks its conversation back up; it is never introduced again.** One session whose id never
-  changes (from `ORCHESTRATOR_TASK`) — never "continue the newest". Interrupting it may never be a way of restarting it.
+- **It picks its conversation back up; it is never introduced again.** A session named, never "the
+  newest": past `FRESH_FROM_BYTES`, at most weekly and between turns, it goes on in the next (`fresh.ts`,
+  `Keeping`), told a summary as a message — never dropping `MUST_CARRY` — every note and the briefing;
+  the old one is kept. Interrupting it may never be a way of restarting it.
 - **`composeBriefing` has a shape rather than a budget**: it caps per project and **counts what it
   left out**, because a flat cap loses four repositories *without a word*. Two things it may **never**
   say: which project you are looking at, and a branch or worktree path — both go stale in a minute.

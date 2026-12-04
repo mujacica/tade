@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { MACHINE_ID } from './feeds.ts'
+import { CONVERSATION_NAME } from './fresh.ts'
 
 // One orchestrator conversation on every machine (`@tade/orchestrator`'s
 // `one-conversation.ts`): what one request of its exchange may say, as the far
@@ -45,6 +46,14 @@ export const ConversationBody = z.strictObject({
   from: z.strictObject({ id: z.string().regex(MACHINE_ID), name: z.string().min(1).max(120) }),
   /** Which harness the asking machine's orchestrator runs on: every machine must run the same. */
   harness: z.string().min(1).max(64),
+  /**
+   * Which of the orchestrator's conversations the asker talks in, where it is
+   * not the first (`fresh.ts`): two machines on different ones are kept apart,
+   * and the one on the earlier follows. Absent for the first, so a Tade older
+   * than fresh conversations, whose door refuses a field it does not know,
+   * still exchanges the first with this one.
+   */
+  session: z.string().regex(CONVERSATION_NAME).optional(),
   give: z
     .strictObject({
       after: Count,
@@ -113,6 +122,12 @@ export const ConversationReply = z.object({
     })
     .optional(),
   refused: z.string().max(4_096).optional(),
+  /**
+   * Which of the orchestrator's conversations the far side talks in; absent
+   * for the first. Not held to a shape here, so an answer naming one this Tade
+   * cannot place is still read, and that one is never followed.
+   */
+  session: z.string().max(64).optional(),
   files: z
     .object({
       lacks: z.array(z.object({ name: BesideName, from: Count })).max(BESIDE_ASKED),

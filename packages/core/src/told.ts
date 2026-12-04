@@ -1,4 +1,5 @@
 import type { TadeEvent } from './events.ts'
+import { type FreshLook, freshDue } from './fresh.ts'
 import type { Note } from './memory.ts'
 
 // What the orchestrator was told, whether its conversation holds it, and when
@@ -127,10 +128,13 @@ export interface KeepingLook {
   percent: number | null
   /** `orchestrator.compact_at`: 0 leaves it to the harness. */
   threshold: number
+  /** How large its record is and how old its conversation, where that was looked at (`freshDue`). */
+  fresh?: FreshLook | null
 }
 
 /** What Tade does to the orchestrator's conversation now, if anything. */
 export type Keeping =
+  | { act: 'fresh'; bytes: number }
   | { act: 'compact'; why: 'told'; changed: readonly ToldPart[]; known: boolean }
   | { act: 'compact'; why: 'context'; percent: number }
   | { act: 'say'; why: 'told' | 'context' }
@@ -140,13 +144,18 @@ export type Keeping =
  *
  * **Never across a turn and never under somebody's fingers**: a compaction is
  * a turn of its own, so one started while a person is writing to it is a
- * question that waits behind a summary they did not ask for. What it holds
- * comes first, because a conversation told the wrong tools makes wrong
- * decisions however short it is; and only a harness that can be asked is
+ * question that waits behind a summary they did not ask for. A fresh
+ * conversation comes first (`freshDue`), since it holds whatever its start
+ * says; then what it holds, because a conversation told the wrong tools makes
+ * wrong decisions however short it is; and only a harness that can be asked is
  * asked — one that cannot is *said* (`say`), once, by whoever acts on this.
  */
 export function keepingDue(look: KeepingLook): Keeping | null {
   if (look.busy || look.typing || !look.holding) return null
+  // First: a fresh conversation holds whatever its start says, and is small.
+  if (look.fresh && look.fresh.bytes !== null && freshDue(look.fresh)) {
+    return { act: 'fresh', bytes: look.fresh.bytes }
+  }
   const { stale, known } = look.holding
   if (stale.length > 0) {
     return look.compacts

@@ -2,7 +2,9 @@ import {
   type Config,
   changedFrom,
   type Keeping as Due,
+  type FreshLook,
   keepingDue,
+  megabytes,
   saidChanged,
   type ToldPart,
 } from '@tade/core'
@@ -27,6 +29,10 @@ import { type Thinker, type Wiring, why } from './context.ts'
 //   its conversation and never in what a start tells it (`notesToSay`).
 // - **How full it is.** Past `orchestrator.compact_at`, it is compacted before
 //   it fills, rather than when the harness's own limit forces it.
+// - **How large its record is.** Past `FRESH_FROM_BYTES`, and a week after the
+//   last, it goes on in a fresh conversation (`freshDue`): the one ending
+//   writes what carries over, and nothing changes if that leaves anything out
+//   it may never drop. Looked at every `FRESH_LOOK_MS`, which is one `stat`.
 //
 // **Never across a turn and never under somebody's fingers** (`keepingDue`):
 // both are a turn of their own, and a question typed while one runs waits
@@ -38,6 +44,10 @@ const COMPACT_MS = 10 * 60_000
 const AGAIN_MS = 10 * 60_000
 /** Starting it again costs a turn read whole, so settings changed one by one are taken a few at a time. */
 const REFRESH_EVERY_MS = 5 * 60_000
+/** How often its record's size is looked at: it grows by turns, and a week is the least between fresh starts. */
+const FRESH_LOOK_MS = 10 * 60_000
+/** After a fresh start failed, how long before it is tried again: every try is a turn spent on a summary. */
+const FRESH_AGAIN_MS = 6 * 60 * 60_000
 
 export class Keeping {
   private readonly wire: Wiring
@@ -55,6 +65,12 @@ export class Keeping {
   private refreshedAt = Number.NEGATIVE_INFINITY
   /** Why it was started again, for the line written when it is back. */
   private refreshing: readonly ToldPart[] | null = null
+  /** Its record's size and its conversation's age, as last looked at (`freshLook`). */
+  private look: FreshLook | null = null
+  private lookedAt = Number.NEGATIVE_INFINITY
+  private freshFailedAt = Number.NEGATIVE_INFINITY
+  /** That its record could not be measured was said. */
+  private lookSaid = false
 
   constructor(wire: Wiring) {
     this.wire = wire
@@ -99,6 +115,8 @@ export class Keeping {
     if (!thinker || this.acting) return
     if (this.wire.opts.config !== this.config) this.moved = true
     this.config = this.wire.opts.config
+    await this.lookAtRecord(thinker)
+    if (this.thinker !== thinker || this.acting) return
     const due = keepingDue({
       busy: thinker.busy?.() ?? false,
       typing: this.typing(),
@@ -106,11 +124,55 @@ export class Keeping {
       holding: thinker.told?.() ?? null,
       percent: thinker.context?.() ?? null,
       threshold: this.wire.opts.config.orchestrator.compact_at,
+      fresh: this.wire.now() - this.freshFailedAt >= FRESH_AGAIN_MS ? this.look : null,
     })
+    if (due?.act === 'fresh') return this.fresh(due.bytes)
     if (due && this.wire.now() - this.failedAt >= AGAIN_MS) return this.act(thinker, due)
     if (!this.moved || thinker.busy?.() || this.typing()) return
     if (this.wire.now() - this.refreshedAt < REFRESH_EVERY_MS) return
     return this.refresh(thinker)
+  }
+
+  /** Its record's size, looked at between turns and at most every `FRESH_LOOK_MS`. */
+  private async lookAtRecord(thinker: Thinker): Promise<void> {
+    const freshLook = this.wire.opts.freshLook
+    if (!freshLook || !this.wire.opts.freshThinker) return
+    if (thinker.busy?.() || this.wire.now() - this.lookedAt < FRESH_LOOK_MS) return
+    this.lookedAt = this.wire.now()
+    this.acting = true
+    try {
+      this.look = await freshLook()
+    } catch (err) {
+      // Not measured is neither small nor large: looked at again later, and
+      // said once, since a record nobody can measure is never started fresh.
+      this.look = null
+      if (!this.lookSaid) {
+        this.lookSaid = true
+        this.say(`Tade could not measure the orchestrator's record: ${why(err)}`, true)
+      }
+    } finally {
+      this.acting = false
+    }
+  }
+
+  /** Its conversation goes on fresh (`freshThinker`): said before, since the summary is a turn somebody sees. */
+  private async fresh(bytes: number): Promise<void> {
+    const freshThinker = this.wire.opts.freshThinker
+    if (!freshThinker) return
+    this.acting = true
+    try {
+      this.say(
+        `the orchestrator's record is ${megabytes(bytes)}, so it goes on in a fresh conversation: it writes what carries over first`,
+      )
+      this.say(await freshThinker())
+      this.look = null
+      this.lookedAt = Number.NEGATIVE_INFINITY
+    } catch (err) {
+      this.freshFailedAt = this.wire.now()
+      this.say(`Tade could not start the orchestrator on a fresh conversation: ${why(err)}`, true)
+    } finally {
+      this.acting = false
+    }
   }
 
   /** Something is on the orchestrator's line: whoever is writing it is not interrupted. */
@@ -119,7 +181,7 @@ export class Keeping {
     return (state.dictation ?? state.orchestratorDraft).trim() !== ''
   }
 
-  private async act(thinker: Thinker, due: Due): Promise<void> {
+  private async act(thinker: Thinker, due: Exclude<Due, { act: 'fresh' }>): Promise<void> {
     if (due.act === 'say') {
       if (this.said) return
       this.said = true
