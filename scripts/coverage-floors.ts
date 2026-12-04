@@ -97,7 +97,8 @@ export const FLOOR: Record<string, number> = {
   'packages/forges/scripted': 89,
   // 86 -> 89 with changing queued work once it is made (`queue-changes.ts`),
   // whose every refusal has a test: the slack it read was 4.2 points.
-  'packages/workbench': 89,
+  // 89 -> 92 when the batch at f5a518fc read 93.1: 4.1 points of slack.
+  'packages/workbench': 92,
   'packages/harnesses/pi': 89,
   // 89 -> 91 when macOS runners read 93.0. Not 92: `askCwds` reads `/proc` on
   // Linux and `lsof` everywhere else, so ubuntu covers three lines fewer.
