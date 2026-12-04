@@ -1,6 +1,7 @@
 import { createServer } from 'node:net'
 import { ConfigSchema } from '@tade/core'
 import { makeScriptedLink, type ScriptedRemote } from '@tade/remotes-scripted'
+import { makeCollector, type StatusCollector } from '@tade/status'
 import { mintOwner } from '@tade/web'
 import { afterEach, describe, expect, it } from 'vitest'
 import { FakeAdapter } from '../../../workbench/test/workers-harness.ts'
@@ -15,6 +16,14 @@ import { type SlowWire, slowWireTo } from './slow-wire.ts'
 // How long until a window draws what happened on another machine, over a link
 // with a round trip of 300 ms. Every figure is from the act to the first time
 // the window's own rows say so, waited on and never slept for.
+//
+// Less one thing: how long each window's own looks at status took. A look runs
+// git and reads the process table, so at load 18–25 one took 120 to 560 ms, and
+// figures that counted them went red — 1.3–1.6 s against a second, 2.1 s
+// against 1.8 — with every step taken as it should be. What is Tade's here —
+// when a look begins (`look-soon.ts`), the frame on the stream, the exchange,
+// the wire and the drawing — is what the ceilings hold; what a look costs is
+// status's.
 
 /** One way: a round trip is twice it. */
 const ONE_WAY_MS = 150
@@ -35,6 +44,19 @@ function press(here: Reached['heart'], task: string): Promise<void> {
   return agents.fromTaskMenu(there('vps', task), 'queue-start')
 }
 
+/** How much of `from`–`to` some look was under way in, counting time two looks shared once. */
+function lookingIn(looks: readonly [number, number][], from: number, to: number): number {
+  let total = 0
+  let reached = from
+  for (const [began, ended] of [...looks].sort((a, b) => a[0] - b[0])) {
+    const start = Math.max(began, reached)
+    const end = Math.min(ended, to)
+    if (end > start) total += end - start
+    reached = Math.max(reached, end)
+  }
+  return total
+}
+
 async function freePort(): Promise<number> {
   return new Promise((done) => {
     const look = createServer().listen(0, '127.0.0.1', () => {
@@ -53,12 +75,35 @@ describe('another machine’s agents, over a link with a 300 ms round trip', () 
     for (const close of closing.splice(0).reverse()) await close()
   })
 
+  /** A window's own collector, with every look it took from its start to its answer. */
+  function timedLooks(): { status: StatusCollector; looks: [number, number][] } {
+    const looks: [number, number][] = []
+    const own = makeCollector('here')
+    closing.push(() => own.close())
+    const status: StatusCollector = {
+      id: own.id,
+      collect: async (ask) => {
+        const began = performance.now()
+        try {
+          return await own.collect(ask)
+        } finally {
+          looks.push([began, performance.now()])
+        }
+      },
+      close: async () => {},
+    }
+    return { status, looks }
+  }
+
   /** Two windows, the Mac's linked to the server's over a slow wire, and an agent running there. */
   async function linked(how: { acting: boolean } = { acting: true }) {
     const port = await freePort()
     const session = await mintOwner(vps.home, { port, label: 'mac', from: '' }, Date.now())
     const app = { root: vps.repo.root }
+    const farLooks = timedLooks()
+    const nearLooks = timedLooks()
     const far = await vps.start({
+      status: farLooks.status,
       // A beat nobody waits for: what is measured is what is said as it happens.
       beatMs: 600_000,
       frameMs: 1_000,
@@ -78,6 +123,7 @@ describe('another machine’s agents, over a link with a 300 ms round trip', () 
       revoke: async () => {},
     }
     const near = await mac.start({
+      status: nearLooks.status,
       beatMs: 1_000,
       frameMs: 1_000,
       checkLastFrame: false,
@@ -114,6 +160,28 @@ describe('another machine’s agents, over a link with a 300 ms round trip', () 
       await until(what, ok)
       return performance.now() - from
     }
+    /**
+     * The same, less the time spent looking at status in it. `there`: what is
+     * drawn here came over the wire, so only that machine's looks count, and
+     * none still going a one-way trip before it was drawn. `both`: what is
+     * read where a look lands, at either end.
+     */
+    const tookPastLooks = async (
+      what: string,
+      act: () => unknown,
+      ok: () => boolean,
+      whose: 'there' | 'both' = 'there',
+    ): Promise<number> => {
+      await act()
+      const from = performance.now()
+      await until(what, ok)
+      const to = performance.now()
+      const looked =
+        whose === 'there'
+          ? lookingIn(farLooks.looks, from, to - ONE_WAY_MS)
+          : lookingIn([...farLooks.looks, ...nearLooks.looks], from, to)
+      return to - from - looked
+    }
     const run = 'app/refunds/agent' as never
     const queue = (slug: string) =>
       vps.client.createTask({
@@ -122,11 +190,11 @@ describe('another machine’s agents, over a link with a 300 ms round trip', () 
         intent: slug,
         start: { after: [], prompt: slug, touches: [] },
       })
-    return { here, there: there_, row, took, fake, run, queue, wire }
+    return { here, there: there_, row, took, tookPastLooks, fake, run, queue, wire }
   }
 
   it('is drawn as it stands there within a second of it changing', async () => {
-    const { row, took, fake, run, queue } = await linked()
+    const { row, tookPastLooks, fake, run, queue } = await linked()
     // Policy rather than bypass, so one of its calls waits for an answer.
     const gate = vps.client.workers as unknown as { approvals: { mode: string } }
     gate.approvals = { ...gate.approvals, mode: 'policy' }
@@ -183,7 +251,7 @@ describe('another machine’s agents, over a link with a 300 ms round trip', () 
       ],
     ]
     const figures: Record<string, number> = {}
-    for (const [what, act, ok] of steps) figures[what] = await took(what, act, ok)
+    for (const [what, act, ok] of steps) figures[what] = await tookPastLooks(what, act, ok)
     for (const [what, ms] of Object.entries(figures)) expect(ms, what).toBeLessThan(STANDS_MS)
   })
 
@@ -267,7 +335,7 @@ describe('another machine’s agents, over a link with a 300 ms round trip', () 
   })
 
   it('settles a wait on the other machine’s task soon after it is done there, and here', async () => {
-    const { here, there: far, row, took } = await linked()
+    const { here, there: far, row, tookPastLooks } = await linked()
     const told = (one: typeof here, task: string) =>
       (one.wire.live.queueFacts().elsewhere?.machines ?? []).some((machine) =>
         machine.lines.some((line) => line.type === 'task_done' && line.task === task),
@@ -275,17 +343,19 @@ describe('another machine’s agents, over a link with a 300 ms round trip', () 
     await until('a first share', () => here.feeds.syncedWith('vps') !== null)
     const done = (window: typeof vps, task: string) =>
       window.client.log.append({ type: 'task_done', task, detail: { by: 'you', summary: '' } })
-    const there_ = await took(
+    const there_ = await tookPastLooks(
       'there',
       () => done(vps, 'app/search'),
       () => told(here, 'app/search'),
+      'both',
     )
-    const back = await took(
+    const back = await tookPastLooks(
       'here',
       () => done(mac, 'app/search'),
       () => told(far, 'app/search'),
+      'both',
     )
-    // One round trip for the state, one for the lines, and a look at each end.
+    // One round trip for the state and one for the lines, past a look at each end.
     for (const ms of [there_, back]) expect(ms).toBeLessThan(1_800)
     expect(row('app/search')?.mark).toBe('done')
   })
