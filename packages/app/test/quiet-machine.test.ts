@@ -405,13 +405,16 @@ describe('a quiet machine', () => {
   })
 
   // Pending on what nobody is making yet, so held as failing until it is met:
-  // what a start keeps of the copy is all its lines of the kinds kept, read
-  // from where they are kept (`copy-lines.ts`) — 5.3 MB here, a tenth of the
-  // copy, as the live one keeps 35 MB of 362 — where the briefing asks about
-  // the tasks still there; and `checks.jsonl` is read whole by every new
-  // process (`records.ts`' `kept` lives in memory). Once both are, this fails
-  // for passing: take `.fails` off.
-  it.fails('reads under a megabyte at a second start where nothing moved (pending: the copy’s kept lines, checks.jsonl at start)', () => {
+  // a start reads every line it keeps of the copy, of the kinds kept, from
+  // where they are kept (`copy-lines.ts`' `.kept`, and each one's place in
+  // `.lines`) — 5.35 MB and 205 kB here, a tenth of the copy, as the live one
+  // keeps 35 MB of 362. Everything else came to 150 kB on 4 December: the
+  // copy itself 2.7 kB, `checks.jsonl` none (`checks.standing.json`, 65 kB).
+  // The live copy's kept lines are 34 MB of tasks since removed, which waits,
+  // names, merges and documents still read; here they are 500 tasks never
+  // removed, so keeping fewer of them must come with a fixture like the live
+  // one. Once it is met, this fails for passing: take `.fails` off.
+  it.fails('reads under a megabyte at a second start where nothing moved (pending: the copy’s kept lines)', () => {
     expect(measured.secondStartBytes, largest(measured.secondStartReads).join('\n')).toBeLessThan(
       SECOND_START_BYTES,
     )
