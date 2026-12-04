@@ -93,6 +93,10 @@ export const LEFT_OUT: readonly { path: string; why: string }[] = [
     why: 'running agents’ sockets and run files, which mean nothing after a restart',
   },
   { path: 'checks', why: 'which check runs hold this machine now' },
+  {
+    path: 'conversation-read',
+    why: 'what was read of the conversation’s records, which a restored copy is never trusted for',
+  },
   { path: 'tade.lock', why: 'which process holds the home now' },
   { path: 'updates.json', why: 'what was current when somebody last asked, asked again' },
   { path: 'models', why: 'the speech model, downloaded again when speech is turned on' },
