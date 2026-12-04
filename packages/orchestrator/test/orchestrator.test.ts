@@ -235,6 +235,18 @@ describe('Orchestrator', () => {
     // The queue's own words, and theirs, both reach it.
     expect(prompt).toContain('- app/migrate — after app/refunds')
     expect(prompt).toContain('start the refunds one')
+    // At the end of the conversation, above what they said, and never in the
+    // instructions: those head every request, and a briefing in them made
+    // every restart a new prefix the whole conversation was cached under
+    // again (`told.ts`).
+    const messages = ((model?.requests[0] ?? {}) as { messages?: { role?: string }[] }).messages
+    const instructions = JSON.stringify(
+      (messages ?? []).filter((one) => one.role === 'system' || one.role === 'developer'),
+    )
+    expect(instructions).not.toContain('Where things stood')
+    const last = JSON.stringify((messages ?? []).filter((one) => one.role === 'user').at(-1))
+    expect(last.indexOf('Where things stood')).toBeGreaterThanOrEqual(0)
+    expect(last.indexOf('Where things stood')).toBeLessThan(last.indexOf('where are we'))
   }, 90_000)
 
   it('lets a surface watch it work: the tool, how it went, the words as they come', async () => {

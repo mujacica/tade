@@ -433,6 +433,12 @@ export class Orchestrator {
   private waiting: Promise<void> | null = null
   /** Whoever is waiting for the turn in flight to be over: `idle`, a compaction's end, or the harness gone. */
   private freed: Array<() => void> = []
+  /**
+   * Where things stood as it started (`composeBriefing`), waiting for the first
+   * thing said to it after: said there, at the end of the conversation, and
+   * never in its instructions, which head every request (`told.ts`).
+   */
+  private briefing: string | null = null
 
   private constructor(adapter: WorkerAdapter) {
     this.adapter = adapter
@@ -487,7 +493,7 @@ export class Orchestrator {
     // What it missed, and what it is: composed once, and fingerprinted so a
     // harness that pins what it was first told can be brought up to date.
     const since = Date.now()
-    const { instructions, told } = tellingOf({ ...opts, written })
+    const { instructions, briefing, told } = tellingOf({ ...opts, written })
     // Whether there is a conversation to come back to, asked before starting
     // one: a new one holds whatever this launch says, pinned or not.
     const cwd = opts.cwd ?? process.cwd()
@@ -518,6 +524,7 @@ export class Orchestrator {
     if (instructions) mine.instructions = instructions
 
     const orchestrator = new Orchestrator(adapter)
+    orchestrator.briefing = briefing
     // Taken out of the options, which nothing below may hold on to: they name
     // the orchestrator this one is started after and the journals it was told
     // of, and a listener that kept them kept every one before it too — half a
@@ -731,10 +738,37 @@ export class Orchestrator {
     }
   }
 
-  /** A prompt with the gate's sentence about another machine's entries above it, where there is one. */
-  private framing(text: string): string {
+  /**
+   * A prompt with Tade's own words above it: the gate's sentence about another
+   * machine's entries, where there is one, then the briefing, where this is the
+   * first thing said since it started. Above the prompt, so neither is ever
+   * read as the person's — their words are under their own heading in `text`.
+   */
+  private framing(text: string, briefing: string | null): string {
     const frame = this.gate?.framed?.() ?? null
-    return frame ? `${frame}\n\n${text}` : text
+    return [frame, briefing]
+      .filter((part) => part)
+      .concat(text)
+      .join('\n\n')
+  }
+
+  /**
+   * Hand its harness a prompt, framed (`framing`). The briefing goes with the
+   * first one, and is kept for the next where the harness never took it.
+   */
+  private async say(
+    text: string,
+    images: readonly WorkerImage[],
+    opts?: { whenBusy?: 'steer' | 'queue' },
+  ): Promise<void> {
+    const briefing = this.briefing
+    this.briefing = null
+    try {
+      await this.adapter.prompt(ORCHESTRATOR_RUN, this.framing(text, briefing), images, opts)
+    } catch (error) {
+      this.briefing ??= briefing
+      throw error
+    }
   }
 
   /** A turn of its own is over: what it said goes to the other machines. Never throws. */
@@ -814,7 +848,7 @@ export class Orchestrator {
     await this.afterCompacting()
     await this.opened(true)
     this.working = true
-    await this.adapter.prompt(ORCHESTRATOR_RUN, this.framing(text), images)
+    await this.say(text, images)
   }
 
   /**
@@ -1000,9 +1034,8 @@ export class Orchestrator {
     began?.()
     try {
       await as.ready?.()
-      await this.adapter.prompt(
-        ORCHESTRATOR_RUN,
-        this.framing(as.message?.() ?? [cameFromAway(arm), '', wordsHeading(arm), text].join('\n')),
+      await this.say(
+        as.message?.() ?? [cameFromAway(arm), '', wordsHeading(arm), text].join('\n'),
         images,
       )
     } catch (error) {
@@ -1025,7 +1058,7 @@ export class Orchestrator {
     await this.afterCompacting()
     await this.opened(true)
     this.working = true
-    await this.adapter.prompt(ORCHESTRATOR_RUN, this.framing(text), [], { whenBusy: 'queue' })
+    await this.say(text, [], { whenBusy: 'queue' })
   }
 
   /**

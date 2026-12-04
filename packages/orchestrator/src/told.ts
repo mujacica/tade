@@ -14,11 +14,27 @@ import type { OrchestratorOptions } from './orchestrator.ts'
 // The briefing is said at every launch and is not in any fingerprint: it is a
 // snapshot with times on it, different every time, and a conversation that
 // kept an old one has been told since what happened.
+//
+// **And it is never in the instructions**, which are the head of every request
+// a harness sends: anything in them that differs from one start to the next
+// is a new prefix, and the whole conversation is written to the model's cache
+// again — six restarts and 2.1 million tokens on 2 December 2026, in Claude
+// Code, which renders the system prompt afresh on every request
+// (`SNAPSHOT_OPTION`). So the briefing goes at the end of the conversation
+// instead, with the first thing said after a start (`Orchestrator.framing`),
+// and the instructions are the same bytes every start while nothing they say
+// has changed.
 
 /** What a launch says, and its fingerprint. */
 export interface Telling {
-  /** Appended to the harness's own instructions, never replacing them. */
+  /**
+   * Appended to the harness's own instructions, never replacing them: what is
+   * true whenever it is read, and nothing that differs from one start to the
+   * next while that has not changed.
+   */
   instructions: string
+  /** Where things stood as this launch began, said once at the end of the conversation, or null. */
+  briefing: string | null
   told: ToldPrint
 }
 
@@ -75,7 +91,8 @@ export function tellingOf(opts: TellingInput): Telling {
   const extra = opts.extensions?.extras.instructions ?? ''
   const notes = opts.notes ?? []
   return {
-    instructions: [standing(notes), briefing, extra].filter(Boolean).join('\n\n'),
+    instructions: [standing(notes), extra].filter(Boolean).join('\n\n'),
+    briefing,
     told: {
       tools: fingerprint(toolsSaid(opts)),
       instructions: fingerprint([standing([]), extra].join('\n\n')),

@@ -9,6 +9,7 @@ import {
   type HeadlessLaunch,
   headlessArgs,
   headlessEnv,
+  NO_CHART_PLUGIN,
   SNAPSHOT_OPTION,
   serverDown,
   serversIn,
@@ -40,6 +41,13 @@ const given = (args: readonly string[], option: string): string | undefined =>
 describe('the line', () => {
   it('asks for the system prompt fresh on every request, where Claude Code takes the option', () => {
     expect(given(headlessArgs(launch()), SNAPSHOT_OPTION)).toBe('off')
+  })
+
+  it('turns the chart plugin off for this line alone, whose one line in the prompt came and went', () => {
+    expect(JSON.parse(given(headlessArgs(launch()), '--settings') ?? '{}')).toEqual({
+      enabledPlugins: { 'cc-plugin-easel@builtin': false },
+    })
+    expect(given(headlessArgs(launch({ snapshot: false })), '--settings')).toBe(NO_CHART_PLUGIN)
   })
 
   it('leaves the option off a Claude Code that does not take it, which would refuse to start', () => {
