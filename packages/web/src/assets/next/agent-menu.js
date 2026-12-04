@@ -80,6 +80,17 @@ export function agentMenuOf(ctx, on) {
     const line = el('div', { class: 'wmenu-item' })
     if (one.href !== undefined)
       return into(line, el('a', { class: 'btn wide', text: one.word, attrs: { href: one.href } }))
+    if (one.does !== undefined)
+      return into(
+        line,
+        button(one.word, {
+          kind: 'wide',
+          does() {
+            node.close()
+            one.does()
+          },
+        }),
+      )
     const go = () => void does(one.verb, one.typed, [made])
     const made = one.sure
       ? sureButton(one.word, go, { kind: 'wide', sure: `${one.word}? Press again` })

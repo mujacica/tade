@@ -21,8 +21,11 @@ import { HOME, machineNamed, pathOf, shellPlace, shellsThere, treePlace } from '
 import { boxesOf, boxName } from './unsent.js'
 import { agoSaid, STEER_MOST } from './words.js'
 
-/** A phone on its side: one line over the work, as `agent.css` draws it. */
-const LOW = '(min-width: 721px) and (max-width: 1100px) and (max-height: 520px)'
+/** Too low for more than one line over the work (`agent.css`), and where it asks, not much taller. */
+const LOW = '(max-width: 1100px) and (max-height: 520px)'
+const ASKS_LOW = '(max-width: 1100px) and (max-height: 700px)'
+/** Longer than fits beside the presses on that line in two rows. */
+const LONG_NAME = 30
 
 export { STEER_MOST }
 
@@ -111,19 +114,21 @@ export function paneOf(ctx) {
   const empty = el('p', { class: 'empty pane-empty' })
   const over = into(el('div', { class: 'wtop' }), head, about)
   into(node, over, scroll, work.node, decide.node, work.todo, dock.node, empty, menu.node)
-  const low = globalThis.matchMedia?.(LOW)
-  low?.addEventListener?.('change', () => {
-    if (row === null) return
-    seat()
-    actsIn()
-  })
-  // There they open over the work, so one at a time.
+  const todoList = work.todo.lastElementChild
+  const [low, asksLow] = [LOW, ASKS_LOW].map((query) => globalThis.matchMedia?.(query))
+  for (const one of [low, asksLow])
+    one?.addEventListener?.('change', () => {
+      if (row === null) return
+      seat()
+      actsIn()
+    })
+  // There they take room from the work, so one at a time.
   for (const [one, other] of [
     [about, work.todo],
     [work.todo, about],
   ])
     one.addEventListener('toggle', () => {
-      if (one.open && low?.matches) other.open = false
+      if (one.open && over.classList.contains('is-line')) other.open = false
     })
 
   let row = null
@@ -420,19 +425,24 @@ export function paneOf(ctx) {
     }
   }
 
-  /** On a phone on its side: the name, the state and the to-do list on the line of the presses. */
+  /** On a low screen: the name, the state and the to-do list on the line of the presses. */
   function seat() {
-    const one = row?.kind === 'task' && low?.matches === true
+    const asks = !decide.node.hidden && asksLow?.matches === true
+    const one = row?.kind === 'task' && (low?.matches === true || asks)
+    classOn(over, 'is-long', one && row.name.length > LONG_NAME)
     more.hidden = row === null || !(menuOf(row) || one)
     if (over.classList.contains('is-line') === one) return
     classOn(over, 'is-line', one)
     if (one) {
       aboutName.prepend(title)
       over.prepend(about, work.todo)
+      over.append(aboutBody, todoList)
     } else {
       back.after(title)
       headSaid.after(about)
+      about.append(aboutBody)
       decide.node.after(work.todo)
+      work.todo.append(todoList)
     }
   }
 
@@ -449,7 +459,12 @@ export function paneOf(ctx) {
     const links = [changes, terminal]
       .filter((one) => !one.hidden)
       .map((one) => ({ word: one.textContent, href: one.getAttribute('href') }))
-    return [...links, ...list.filter((one) => one !== kept(list))]
+    const find = { word: 'Search this conversation', does: () => work.search() }
+    return [
+      ...links,
+      ...(over.classList.contains('is-long') && !search.hidden ? [find] : []),
+      ...list.filter((one) => one !== kept(list)),
+    ]
   }
 
   function actsIn() {
@@ -525,6 +540,8 @@ export function paneOf(ctx) {
   /** What follows from the work having been read: what is not told, and what it waits on. */
   function aroundIn() {
     decide.update()
+    seat()
+    actsIn()
     // On a screen too short for all of it, what it asks is what is seen first.
     // Its question comes a moment after the row, so it is seen again then.
     const whole = work.asked() === null ? '' : ' whole'

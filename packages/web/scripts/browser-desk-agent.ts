@@ -378,6 +378,12 @@ async function press(page: Page, selector: string): Promise<void> {
   await page.waitForTimeout(250)
 }
 
+/** The answers of a question that are seen whole, with nothing over them. */
+const WHOLE = `[...document.querySelectorAll('.decide .opt')].filter((one) => {
+  const r = one.getBoundingClientRect()
+  const at = (y) => one.contains(document.elementFromPoint(r.left + r.width / 2, y))
+  return at(r.top + 2) && at(r.bottom - 2)
+}).length`
 const OFF_FOOT = `(() => { const one = document.querySelector('.work-scroll'); return one.scrollHeight - one.scrollTop - one.clientHeight })()`
 const off = async (page: Page) => Number(await page.evaluate(OFF_FOOT))
 const top = async (page: Page) =>
@@ -434,6 +440,10 @@ async function looked(
         note('half', where, high >= size.height / 2, `its work is ${high} of ${size.height}px`)
       }
       await look.does?.(page)
+      if (look.name === 'agent-asks') {
+        const whole = Number(await page.evaluate(WHOLE))
+        note('answers', where, whole >= 2, `${whole} answers whole`)
+      }
       if (shots !== null) {
         await mkdir(shots, { recursive: true })
         await page.screenshot({

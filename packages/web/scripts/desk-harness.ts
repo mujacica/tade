@@ -259,11 +259,10 @@ const EDGES = `(() => {
 /** The heading's own padding is 16 px on a small screen and its body's is 18. */
 const EDGES_APART = 2.5
 
-/** Three lines of a conversation, where nothing asks and nothing is opened over it. */
+/** Three lines of a conversation, whatever asks or is opened beside it. */
 const ROOM = 72
 const ROOMS = `(() => {
   const seen = (what) => [...document.querySelectorAll(what)].filter((one) => one.checkVisibility())
-  if (seen('.decide, .about[open], .todo[open]').length > 0) return []
   return seen('.work:has(.work-scroll), .talk-scroll').map((one) => Math.round(one.getBoundingClientRect().height))
 })()`
 

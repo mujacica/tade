@@ -150,9 +150,13 @@ function staged(world: World, device: Device, visit: Visit, reading: ReturnType<
   const matches = (query: string) => {
     const wide = /\(min-width:\s*(\d+)px\)/.exec(query)
     const narrow = /\(max-width:\s*(\d+)px\)/.exec(query)
+    const tall = /\(min-height:\s*(\d+)px\)/.exec(query)
+    const low = /\(max-height:\s*(\d+)px\)/.exec(query)
     const pointer = /\(pointer:\s*(\w+)\)/.exec(query)
     if (wide !== null && visit.width < Number(wide[1])) return false
     if (narrow !== null && visit.width > Number(narrow[1])) return false
+    if (tall !== null && visit.height < Number(tall[1])) return false
+    if (low !== null && visit.height > Number(low[1])) return false
     if (pointer !== null && pointer[1] !== visit.pointer) return false
     return true
   }

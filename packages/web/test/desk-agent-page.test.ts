@@ -33,6 +33,8 @@ let stored: Map<string, string> = new Map()
 let full = false
 /** A phone on its side, and who is told when it is turned. */
 let low = false
+/** Low enough for the line only while it asks, as the Duo's small screen. */
+let lowAsked = false
 let turned: (() => void)[] = []
 let doc: StillDocument
 let made: { path: string; on: Map<string, (event: { data: string }) => void>; closed: boolean }[] =
@@ -74,10 +76,12 @@ beforeEach(() => {
   })
   full = false
   low = false
+  lowAsked = false
   turned = []
   Reflect.set(globalThis, 'matchMedia', (query: string) => ({
     get matches() {
-      return query.includes('max-height') ? low : true
+      if (query.includes('520px')) return low
+      return query.includes('700px') ? low || lowAsked : true
     },
     addEventListener: (_kind: string, hear: () => void) => turned.push(hear),
   }))
@@ -1036,7 +1040,10 @@ describe('its menu', () => {
   async function menu(body: unknown = { items: MENU, why: null }) {
     const page = pane({ [WORKING]: deskWork() }, (path) => (path.endsWith('/menu') ? body : null))
     await page.open('refill-limiter')
-    const dialog = page.node.querySelector('.wmenu') as StillElement & { open: boolean }
+    const dialog = page.node.querySelector('.wmenu') as StillElement & {
+      open: boolean
+      close(): void
+    }
     Object.assign(dialog, {
       open: false,
       showModal: () => (dialog.open = true),
@@ -1171,6 +1178,37 @@ describe('its menu', () => {
     expect(more?.hidden).toBe(true)
   })
 
+  it('has the search too where the name is long, and opens it from there', async () => {
+    low = true
+    const short = await menu()
+    expect(items(short.dialog)).not.toContain('Search this conversation')
+    expect(short.page.node.querySelector('.is-long')).toBe(null)
+    const { page, dialog, pick } = await menu()
+    await page.open('refill-limiter', {
+      name: 'the-duo-s-small-screen-on-its-side-gives-the-heading',
+    })
+    expect(page.node.querySelector('.wtop.is-line.is-long')).not.toBe(null)
+    dialog.close()
+    page.it.menu()
+    await settled()
+    expect(page.node.querySelector('.wfind')?.hidden).toBe(true)
+    await pick('Search this conversation')
+    expect([dialog.open, page.node.querySelector('.wfind')?.hidden]).toEqual([false, false])
+  })
+
+  it('is a line on a screen a little taller only while it asks', async () => {
+    lowAsked = true
+    const { page } = await menu()
+    const isLine = () => page.node.querySelector('.wtop.is-line') !== null
+    expect(isLine()).toBe(false)
+    await page.open('webhook-retries')
+    expect([isLine(), page.saidIn('.about summary h2')]).toEqual([true, 'webhook-retries'])
+    await page.open('refill-limiter')
+    expect([isLine(), page.saidIn('.mh h2')]).toEqual([false, 'refill-limiter'])
+    expect(page.node.querySelector('.todo > .todo-list')).not.toBe(null)
+    expect(page.node.querySelector('.about > .about-body')).not.toBe(null)
+  })
+
   it('is as it was once the phone is upright again', async () => {
     const { page } = await menu()
     const was = [onHead(page.node), page.saidIn('.mh h2'), page.saidIn('.todo summary')]
@@ -1182,6 +1220,7 @@ describe('its menu', () => {
     expect(onHead(page.node)).toEqual(['Stop'])
     expect(page.saidIn('.wtop .about summary h2')).toBe('refill-limiter')
     expect(page.node.querySelector('.wtop .todo')).not.toBe(null)
+    expect(page.node.querySelector('.wtop > .todo-list')).not.toBe(null)
     // One of the two is open over the work, and never both.
     const about = page.node.querySelector('.about') as StillElement
     const todo = page.node.querySelector('.todo') as StillElement

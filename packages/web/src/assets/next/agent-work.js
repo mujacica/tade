@@ -394,7 +394,7 @@ function todoOf() {
   const node = el('details', { class: 'todo' })
   const line = el('summary')
   const list = el('ul', {
-    class: 'scrolls',
+    class: 'scrolls todo-list',
     attrs: { tabindex: '0', 'aria-label': 'Its to-do list' },
   })
   const [word, far, now] = ['word', 'far', 'now'].map((part) =>
