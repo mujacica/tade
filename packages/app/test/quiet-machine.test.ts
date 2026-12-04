@@ -29,8 +29,9 @@ import type { Thinker } from '../src/wire/context.ts'
 // counted as one. Nor is the orchestrator's own conversation record here: a
 // start reads it only where the CLI starts an orchestrator, and
 // `conversation-kept.test.ts` holds that read to what was added. Nor is a
-// journal of the live one's size (7.7 MB on 4 December), which every start
-// reads whole once and which is not yet counted against the second start.
+// journal of the live one's size (7.7 MB on 4 December): a start reads it on
+// from where the last one stopped (`own.chain`, `copy-read.ts`), and that is
+// not yet counted against the second start.
 //
 // A budget a change still to land is what meets is **pending** on the task
 // making it: named, and held as soon as the tree it runs on has that change —
