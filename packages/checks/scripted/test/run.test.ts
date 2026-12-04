@@ -332,6 +332,37 @@ describe('one suite on the machine, from any worktree', () => {
     }
   })
 
+  it('says it left the queue, never that its place is kept, when cancelled while it waits for the machine', async () => {
+    const home = tmp('tade-run-home-')
+    const root = tmp('tade-run-')
+    const held = await takeMachineSlot(home, 1, { what: 'tests', where: '/work/other' })
+    const gone = new AbortController()
+    try {
+      const asking = runChecks({
+        runner: makeScriptedRunner({}),
+        project: { name: 'demo', root },
+        records: root,
+        checks: [check('tests', { alone: true })],
+        commit: 'a1b2c3d4e5',
+        by: 'task-a',
+        waitMs: 20_000,
+        machine: { home, most: 1 },
+        signal: gone.signal,
+        onWait: () => gone.abort(),
+      }).catch((caught: unknown) => caught)
+      const err = await asking
+      expect((err as RunnerError).trouble).toBe('busy')
+      expect((err as RunnerError).message).toContain('was cancelled after waiting')
+      expect((err as RunnerError).message).toContain('has left the queue')
+      expect((err as RunnerError).message).not.toContain('is kept for')
+      // And it has: nothing is kept for task-a in the machine's queue.
+      expect(readdirSync(queueDir(home)).filter((name) => name.endsWith('.kept'))).toEqual([])
+      expect(await heldBy(root)).toBeNull()
+    } finally {
+      if (!('held' in held)) await held.release()
+    }
+  })
+
   it('tells its commands which slot they are under, and gives it back after', async () => {
     const home = tmp('tade-run-home-')
     const root = tmp('tade-run-')
