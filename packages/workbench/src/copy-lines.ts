@@ -1,4 +1,4 @@
-import type { Stats } from 'node:fs'
+import { createReadStream, createWriteStream, type Stats } from 'node:fs'
 import {
   appendFile,
   type FileHandle,
@@ -8,10 +8,12 @@ import {
   rename,
   rm,
   stat,
-  truncate,
   writeFile,
 } from 'node:fs/promises'
 import { join } from 'node:path'
+import { pipeline } from 'node:stream/promises'
+import { promisify } from 'node:util'
+import { createGunzip, createGzip, gzip } from 'node:zlib'
 import {
   type FleetEvent,
   MACHINE_ID,
@@ -47,7 +49,12 @@ import { ifMissing } from './machine-file.ts'
 // a few kilobytes apart, so reading them back read what lay between them too —
 // 52 MB of a 50 MB fixture (`quiet-machine.test.ts`). What is read now is what
 // is kept: the shared reader's lines were 35 MB of the live 362 MB copy, and
-// that is also what they take on disk a second time (search's, a quarter of it).
+// search's 91 MB.
+//
+// **Kept compressed** (`.kept.gz`), since kept plain they were those 126 MB on
+// disk a second time. Appended as gzip members, one for each read's new lines,
+// and written whole again once appending has doubled the file: a member of one
+// line compresses its 91 MB to 60, the whole of them to 13 (`PACKED_FLOOR`).
 
 /** Lines of one copy of the kinds its reader keeps. */
 export interface CopyHeldLines {
@@ -84,6 +91,15 @@ const LINE_RECORD = 8 + 4
 /** How many kept lines picked across them are read again from the copy, beside the first and the last. */
 const SAMPLED = 2
 
+/**
+ * Below this the kept lines are appended to without being written whole again
+ * however much appending has grown them: a copy that keeps few lines is not
+ * compressed anew every few appends. Above it, at twice what it was written whole.
+ */
+const PACKED_FLOOR = 64 * 1024
+
+const gzipped = promisify(gzip)
+
 /** What a reader keeps past a restart: its name, and what it keeps, in words that change when that does. */
 export interface CopyKeep {
   name: string
@@ -118,6 +134,8 @@ export class CopyLines {
   private readonly takenUp = new Set<string>()
   /** How many lines the file of each copy's kept lines holds, by machine id; none where it is not trusted. */
   private readonly linesKept = new Map<string, number>()
+  /** How long that file is, and how long it was when it was last written whole, by machine id. */
+  private readonly packs = new Map<string, { packed: number; size: number }>()
   /** Whether keeping the lines failed and was said: it is said once. */
   private troubled = false
 
@@ -256,9 +274,9 @@ export class CopyLines {
     }
   }
 
-  /** Where the lines a reader keeps of a copy are kept, beside where each is. */
+  /** Where the lines a reader keeps of a copy are kept, compressed, beside where each is. */
   private linesPath(machine: string, keep: CopyKeep): string {
-    return join(copiesReadDir(this.home), `${machine}.${keep.name}.kept`)
+    return join(copiesReadDir(this.home), `${machine}.${keep.name}.kept.gz`)
   }
 
   /**
@@ -281,13 +299,30 @@ export class CopyLines {
     if (!anew && texts.length === 0) return true
     const text = texts.length === 0 ? '' : `${texts.join('\n')}\n`
     const writing = `${path}.${process.pid}.writing`
+    const pack = this.packs.get(meta.machine)
     this.linesKept.delete(meta.machine)
+    this.packs.delete(meta.machine)
     try {
       await mkdir(copiesReadDir(this.home), { recursive: true })
+      const member = await gzipped(text)
+      let now: { packed: number; size: number }
       if (anew) {
-        await writeFile(writing, text, { mode: 0o600 })
+        await writeFile(writing, member, { mode: 0o600 })
         await rename(writing, path)
-      } else await appendFile(path, text)
+        // Where an older Tade kept them plain, which is never read again.
+        await rm(path.replace(/\.gz$/, ''), { force: true })
+        now = { packed: member.length, size: member.length }
+      } else {
+        // Its length is kept beside how many lines it holds, so unknown here only were that not so.
+        const was = pack ?? { packed: 0, size: 0 }
+        await appendFile(path, member)
+        now = { packed: was.packed, size: was.size + member.length }
+        if (now.size > 2 * Math.max(was.packed, PACKED_FLOOR)) {
+          const size = await repacked(path, writing, null)
+          now = { packed: size, size }
+        }
+      }
+      this.packs.set(meta.machine, now)
       this.linesKept.set(meta.machine, count)
       return true
     } catch (err) {
@@ -374,6 +409,7 @@ export class CopyLines {
       }
     }
     this.linesKept.set(meta.machine, count)
+    this.packs.set(meta.machine, { packed: events.size, size: events.size })
     const lastAt = Date.parse(events.events.at(-1)?.ts ?? '')
     return {
       machine: meta.machine,
@@ -392,59 +428,117 @@ export class CopyLines {
 
   /**
    * The lines kept of a copy, each as long as where it is says and of a kind
-   * this reader keeps, in order, and the text of those `picked`; null where
-   * none were kept, as an older Tade kept only where they are, which is no
-   * doubt of anything; why not, where they are not all there or do not line up.
+   * this reader keeps, in order, the text of those `picked`, and how long the
+   * file they are kept in is; null where none were kept, as an older Tade kept
+   * only where they are, or kept them plain, which is no doubt of anything; why
+   * not, where they are not all there or do not line up.
    */
   private async keptLines(
     meta: { machine: string; name: string },
     lens: readonly number[],
     picked: ReadonlySet<number>,
-  ): Promise<{ events: FleetEvent[]; picked: Map<number, string> } | string | null> {
+  ): Promise<{ events: FleetEvent[]; picked: Map<number, string>; size: number } | string | null> {
     const path = this.linesPath(meta.machine, this.keep as CopyKeep)
-    const kept = await open(path, 'r').catch(ifMissing(null))
-    if (kept === null) return null
+    const found = await stat(path).catch(ifMissing(null))
+    if (found === null) return null
     const events: FleetEvent[] = []
     const texts = new Map<number, string>()
     let why: string | null = null
-    try {
-      let want = 0
-      for (const len of lens) want += len + 1
-      const { size } = await kept.stat()
-      if (size < want) return 'what was kept of its lines is not all there'
-      let seq = 0
-      await linesFrom(kept, 0, want, (line, _off, len) => {
-        if (why !== null) return
-        const n = events.length
-        if (len !== lens[n]) {
-          why = 'what was kept of its lines does not line up with where they were'
-          return
-        }
-        const head = headOf(line)
-        const event = head === null ? null : parsed(line)
-        if (head === null || event === null || head.seq <= seq || !this.keeps(typeNow(head.type))) {
-          why = 'what was kept of its lines is not lines of the kinds it keeps'
-          return
-        }
-        seq = head.seq
-        if (picked.has(n)) texts.set(n, line)
-        events.push({ ...event, machine: meta.name })
-      })
-      if (why === null && events.length !== lens.length)
-        why = 'what was kept of its lines is not all there'
-      if (why !== null) return why
-      // Lines appended whose places were not: a start that ended between the two.
-      if (size > want) await truncate(path, want)
-    } finally {
-      await kept.close()
+    let seq = 0
+    const take = (line: string, len: number) => {
+      if (why !== null || events.length >= lens.length) return
+      const n = events.length
+      if (len !== lens[n]) {
+        why = 'what was kept of its lines does not line up with where they were'
+        return
+      }
+      const head = headOf(line)
+      const event = head === null ? null : parsed(line)
+      if (head === null || event === null || head.seq <= seq || !this.keeps(typeNow(head.type))) {
+        why = 'what was kept of its lines is not lines of the kinds it keeps'
+        return
+      }
+      seq = head.seq
+      if (picked.has(n)) texts.set(n, line)
+      events.push({ ...event, machine: meta.name })
     }
-    return { events, picked: texts }
+    let want = 0
+    for (const len of lens) want += len + 1
+    let total = 0
+    try {
+      await pipeline(
+        createReadStream(path),
+        createGunzip(),
+        async (source: AsyncIterable<Buffer>) => {
+          // The pieces of a line not ended by the last piece read.
+          let parts: Buffer[] = []
+          for await (const chunk of source) {
+            total += chunk.length
+            let begins = 0
+            for (let end = chunk.indexOf(10); end >= 0; end = chunk.indexOf(10, begins)) {
+              const bytes =
+                parts.length > 0
+                  ? Buffer.concat([...parts, chunk.subarray(begins, end)])
+                  : chunk.subarray(begins, end)
+              parts = []
+              // Split on the newline byte, so a piece that ended inside a character is whole again here.
+              take(bytes.toString('utf8'), bytes.length)
+              begins = end + 1
+            }
+            if (begins < chunk.length) parts.push(Buffer.from(chunk.subarray(begins)))
+          }
+        },
+      )
+    } catch (err) {
+      // Cut short: a start that ended while it appended to them.
+      if ((err as NodeJS.ErrnoException | null)?.code === 'Z_BUF_ERROR') {
+        return 'what was kept of its lines is not all there'
+      }
+      throw err
+    }
+    if (why === null && (events.length !== lens.length || total < want)) {
+      why = 'what was kept of its lines is not all there'
+    }
+    if (why !== null) return why
+    // Lines appended whose places were not: a start that ended between the two.
+    let size = found.size
+    if (total > want) {
+      const writing = `${path}.${process.pid}.writing`
+      size = await repacked(path, writing, want).finally(() => rm(writing, { force: true }))
+    }
+    return { events, picked: texts, size }
   }
 
   private doubted(records: KeptRecords, meta: { name: string }, why: string): null {
     records.doubt(`the copy of ${meta.name}'s journal is read whole: ${why}`)
     return null
   }
+}
+
+/**
+ * The kept lines at `path`, the first `upTo` bytes of them where it is given,
+ * compressed whole again and put in its place. How long the file is now.
+ */
+async function repacked(path: string, writing: string, upTo: number | null): Promise<number> {
+  let left = upTo ?? Number.POSITIVE_INFINITY
+  await pipeline(
+    createReadStream(path),
+    createGunzip(),
+    async function* (source: AsyncIterable<Buffer>) {
+      for await (const chunk of source) {
+        // Read to the end rather than stopped early, which the pipeline takes for a failure.
+        if (left <= 0) continue
+        const piece = chunk.length > left ? chunk.subarray(0, left) : chunk
+        left -= piece.length
+        yield piece
+      }
+    },
+    createGzip(),
+    createWriteStream(writing, { mode: 0o600 }),
+  )
+  const { size } = await stat(writing)
+  await rename(writing, path)
+  return size
 }
 
 /** A line's event, or null for a line that will not parse, which is skipped. */

@@ -8,6 +8,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
+import { gunzipSync, gzipSync } from 'node:zlib'
 import { feedDir } from '@tade/core'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
@@ -176,7 +177,8 @@ describe('the lines a reader keeps of a copy, at the next start', () => {
       of: 'task_created',
       warn: (text) => said.push(text),
     })
-  const kept = (home: string) => join(copiesReadDir(home), `${LAPTOP}.shared.kept`)
+  const kept = (home: string) => join(copiesReadDir(home), `${LAPTOP}.shared.kept.gz`)
+  const keptText = (home: string) => gunzipSync(readFileSync(kept(home))).toString('utf8')
 
   it('are read from what was kept, and of the copy only a few of them and its end', async () => {
     const home = tmp('tade-copies-')
@@ -210,7 +212,7 @@ describe('the lines a reader keeps of a copy, at the next start', () => {
     const [next] = await reader(home, said).all()
     expect(next?.events).toHaveLength(601)
     expect(next?.events.at(-1)?.task).toBe('api/new')
-    expect(readFileSync(kept(home), 'utf8').trimEnd().split('\n')).toHaveLength(601)
+    expect(keptText(home).trimEnd().split('\n')).toHaveLength(601)
     expect(said).toEqual([])
   })
 
@@ -233,13 +235,56 @@ describe('the lines a reader keeps of a copy, at the next start', () => {
     const home = tmp('tade-copies-')
     tenth(home)
     await reader(home).all()
-    const size = statSync(kept(home)).size
-    appendFileSync(kept(home), line('task_created', 'api/half'))
+    const text = keptText(home)
+    appendFileSync(kept(home), gzipSync(line('task_created', 'api/half')))
     const said: string[] = []
     const [next] = await reader(home, said).all()
     expect(next?.events).toHaveLength(600)
-    expect(statSync(kept(home)).size).toBe(size)
+    expect(keptText(home)).toBe(text)
     expect(said).toEqual([])
+  })
+
+  it('take a fraction of their lines on disk, and are compressed whole again once appending one at a time has doubled them', async () => {
+    const home = tmp('tade-copies-')
+    const path = tenth(home)
+    const one = reader(home)
+    await one.all()
+    // Six hundred lines 220 bytes long, kept plain, were 130 kB a second time.
+    expect(statSync(kept(home)).size).toBeLessThan(keptText(home).length / 10)
+    // The same two kilobytes in every line, which a member of one line cannot
+    // compress and the whole of them can: a kilobyte a line appended.
+    let x = 1
+    const same = Array.from({ length: 2_000 }, () => {
+      x = (x * 48_271) % 2_147_483_647
+      return (x % 36).toString(36)
+    }).join('')
+    let most = 0
+    for (let n = 0; n < 200; n++) {
+      appendFileSync(path, line('task_created', `api/more-${n}`, { same }))
+      await one.all()
+      most = Math.max(most, statSync(kept(home)).size)
+    }
+    expect(most).toBeLessThan(2 * 64 * 1024 + 4 * 1024)
+    expect(statSync(kept(home)).size).toBeLessThan(200 * 1024 * 0.3)
+    const said: string[] = []
+    const [next] = await reader(home, said).all()
+    expect(next?.events).toHaveLength(800)
+    expect(next?.events.at(-1)?.task).toBe('api/more-199')
+    expect(said).toEqual([])
+  })
+
+  it('kept plain by an older Tade, are read whole from the copy and that file taken away', async () => {
+    const home = tmp('tade-copies-')
+    tenth(home)
+    await reader(home).all()
+    const plain = kept(home).replace(/\.gz$/, '')
+    writeFileSync(plain, keptText(home))
+    rmSync(kept(home))
+    const said: string[] = []
+    expect((await reader(home, said).all())[0]?.events).toHaveLength(600)
+    expect(said).toEqual([])
+    expect(() => statSync(plain)).toThrow()
+    expect(keptText(home).trimEnd().split('\n')).toHaveLength(600)
   })
 
   it('that are not what the copy has at the last of them begin it again from the start', async () => {
