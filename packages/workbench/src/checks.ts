@@ -14,6 +14,7 @@ import {
   type RunningNow,
   readChecks,
   readRuns,
+  readRunsWithoutTails,
   relatedAt,
   rollup,
   runChecks,
@@ -71,13 +72,13 @@ function whose(opts: {
 // suite takes is the thing that would break the agent, not the thing that
 // would protect the branch.
 
-export interface ProjectChecks {
+export interface ProjectChecks<Run extends CheckRun = CheckLog> {
   /** What this project says it checks, read out of its CI and its commit hook. */
   read: ChecksRead
   /** What would run for this commit, in order. */
   plan: Check[]
-  /** Every run recorded in this worktree, oldest first. */
-  runs: CheckLog[]
+  /** Every run recorded in this worktree, oldest first: with their tails unless asked without. */
+  runs: Run[]
   /** The newest run of each check at the commit in hand. */
   at: CheckRun[]
   /**
@@ -102,8 +103,7 @@ export interface ProjectChecks {
   running: RunningNow | null
 }
 
-/** What a project checks, and how that stands at a commit. Files only: no processes. */
-export async function checksAt(opts: {
+interface ChecksAtOptions {
   config: Config
   project: string
   worktree: string
@@ -113,7 +113,20 @@ export async function checksAt(opts: {
   task?: string | null
   commit: string | null
   changed?: readonly string[]
-}): Promise<ProjectChecks> {
+  /**
+   * False for a look that never says what a run printed — the batch look —
+   * which then reads what is kept of the record rather than all of it, at a
+   * start too (`readRunsWithoutTails`).
+   */
+  tails?: boolean
+}
+
+/** What a project checks, and how that stands at a commit. Files only: no processes. */
+export async function checksAt(
+  opts: ChecksAtOptions & { tails: false },
+): Promise<ProjectChecks<CheckRun>>
+export async function checksAt(opts: ChecksAtOptions): Promise<ProjectChecks>
+export async function checksAt(opts: ChecksAtOptions): Promise<ProjectChecks<CheckRun>> {
   const rule = checksFor(opts.config, opts.project)
   const read = await readChecks({
     name: opts.project,
@@ -128,7 +141,9 @@ export async function checksAt(opts: {
   // A run recorded under a step's earlier name still speaks for it where it
   // ran the same command, so retitling a step costs no history.
   const records = recordsDir(opts.tadeHome, opts.project, whose(opts))
-  const runs = followRenames(read.checks, await readRuns(records))
+  const kept: CheckRun[] =
+    opts.tails === false ? await readRunsWithoutTails(records) : await readRuns(records)
+  const runs = followRenames(read.checks, kept)
   // A run is about a tree, not a commit id: one taken just before the commit
   // that holds exactly what it read still speaks for it. Anything else — a
   // partial commit, somebody else's file caught in the run — does not.

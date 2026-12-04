@@ -140,6 +140,8 @@ export class Batches {
       worktree: root,
       tadeHome: this.wire.opts.home,
       commit: head,
+      // Every 30 s, and at the first beat of every window: what ran, never what it printed.
+      tails: false,
     })
     if (!stood.batched) return
     const answer = batchDue({

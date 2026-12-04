@@ -1,7 +1,14 @@
 import { randomBytes } from 'node:crypto'
-import { mkdir, open, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { KeptLines } from '@tade/core/kept-read'
+import {
+  asWrittenMarks,
+  KeptFile,
+  KeptLines,
+  marksStand,
+  type WrittenMarks,
+  writtenMarks,
+} from '@tade/core/kept-read'
 import { scrub } from '@tade/telemetry'
 import { waitForRunLock } from './lock.ts'
 import { isLogName } from './logs.ts'
@@ -107,7 +114,7 @@ async function lookAt(path: string): Promise<{ runs: CheckLog[]; unread: string 
 const kept = new KeptLines<CheckLog>((line) => asRun(safeParse(line)))
 
 /** Both files' runs, oldest first. One in both, left by a stop between two writes, is one run. */
-function together(record: readonly CheckLog[], beside: readonly CheckLog[]): CheckLog[] {
+function together<T extends CheckRun>(record: readonly T[], beside: readonly T[]): T[] {
   // Nothing beside, which is nearly always: no need to write every run out to compare.
   if (beside.length === 0) return [...record]
   const had = new Set(record.map((run) => JSON.stringify(run)))
@@ -146,6 +153,98 @@ export async function readRuns(records: string): Promise<CheckLog[]> {
   const beside = await lookBeside(records)
   const record = await lookAt(recordsPath(records))
   return together(record.runs, beside.runs)
+}
+
+/** Where a record's runs, less their tails, are kept against its marks (`readRunsWithoutTails`). */
+export function standingPath(records: string): string {
+  return join(records, 'checks.standing.json')
+}
+
+/** A record's runs, less their tails, and the marks of the record they were read out of. */
+interface Standing {
+  marks: WrittenMarks
+  runs: CheckRun[]
+}
+
+function withoutTail({ tail: _, ...run }: CheckLog): CheckRun {
+  return run
+}
+
+/** Read back as hand-checked as the record itself: null for anything but marks and runs. */
+const standingFile = new KeptFile<Standing | null>((text) => {
+  const raw = safeParse(text) as Record<string, unknown> | null
+  const marks = asWrittenMarks(raw?.marks)
+  if (!marks || !Array.isArray(raw?.runs)) return null
+  const runs: CheckRun[] = []
+  for (const one of raw.runs) {
+    const run = asRun(one)
+    if (!run) return null
+    runs.push(withoutTail(run))
+  }
+  return { marks, runs }
+})
+
+/** What this process wrote, by record, so it never reads its own back; the oldest let go past this. */
+const standingHere = new Map<string, Standing>()
+const STANDING_MOST = 1_024
+
+/**
+ * Every finished run this directory has a record of, oldest first, as
+ * `readRuns` answers — less each one's tail, for whoever needs only how
+ * things stand: the look for runs nobody wrote down yet (`lookAtChecks`), the
+ * batch look and the status look.
+ *
+ * `KeptLines` lives in memory, so every process that started read the record
+ * whole (2 MB on 4 December, two hundred runs, half of it their tails) to say
+ * what the last one had already said. What it read, less the tails, is kept
+ * beside the record (`standingPath`) against the record's marks, and stands
+ * while they do — to the nanosecond and past the racy window, as a kept read
+ * does (`marksStand`). A record that changed is read as `readRuns` reads it
+ * and kept again; one that could not be read is never kept as no runs.
+ */
+export async function readRunsWithoutTails(records: string): Promise<CheckRun[]> {
+  const path = recordsPath(records)
+  // Beside first, as `readRuns` reads them.
+  const beside = (await lookBeside(records)).runs.map(withoutTail)
+  // The marks are taken before the record is read: one replaced between the
+  // two is then described by marks the new one does not have, never the other way.
+  const readAt = Date.now()
+  const now = await stat(path, { bigint: true }).catch((err: unknown) => {
+    // No record is no runs, as `readRuns` answers. One that cannot be looked
+    // at has no marks anything kept could stand for, so it is read, and what
+    // `lookAt` makes of it is the answer.
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return 'none' as const
+    return null
+  })
+  if (now === 'none') return beside
+  const stands = (kept: Standing | null | undefined): kept is Standing =>
+    !!kept && !!now && marksStand(kept.marks, now)
+  const here = standingHere.get(path)
+  if (stands(here)) return together(here.runs, beside)
+  let runs: CheckRun[] | null = null
+  try {
+    const file = (await standingFile.read(standingPath(records)))?.value
+    if (stands(file)) return together(file.runs, beside)
+    const record = await lookAt(path)
+    runs = record.runs.map(withoutTail)
+    const marks = now && writtenMarks(now, readAt)
+    // Only what can stand is kept: a record read within a tick of a change is read again.
+    if (now && marks && record.unread === null && marksStand(marks, now)) {
+      const standing = { marks, runs }
+      standingHere.delete(path)
+      standingHere.set(path, standing)
+      if (standingHere.size > STANDING_MOST)
+        standingHere.delete(standingHere.keys().next().value as string)
+      await replaceWhole(standingPath(records), `${JSON.stringify(standing)}\n`, rename)
+    }
+  } catch {
+    // What is kept could not be read or written. Neither is the record, which
+    // is read here as it always was, and a copy not kept costs the next
+    // process one whole read — what every process made before there was one.
+    // `writeRun` says so where this folder cannot be written at all.
+    runs ??= (await lookAt(path)).runs.map(withoutTail)
+  }
+  return together(runs, beside)
 }
 
 /**

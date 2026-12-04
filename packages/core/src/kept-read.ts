@@ -65,6 +65,62 @@ function unchanged(kept: Marks, now: BigIntStats): boolean {
   )
 }
 
+/**
+ * A file's marks written down, for a process that starts later to know the
+ * file again by without reading it (`marksStand`). Numbers too big for JSON
+ * are strings.
+ */
+export interface WrittenMarks {
+  dev: string
+  ino: string
+  size: string
+  mtimeNs: string
+  ctimeNs: string
+  readAt: number
+}
+
+/** What a stat said of a file at `readAt`, as it can be written down. */
+export function writtenMarks(stats: BigIntStats, readAt: number): WrittenMarks {
+  return {
+    dev: String(stats.dev),
+    ino: String(stats.ino),
+    size: String(stats.size),
+    mtimeNs: String(stats.mtimeNs),
+    ctimeNs: String(stats.ctimeNs),
+    readAt,
+  }
+}
+
+/** Written marks as they were read back, or null for anything else. */
+export function asWrittenMarks(value: unknown): WrittenMarks | null {
+  if (typeof value !== 'object' || value === null) return null
+  const raw = value as Record<string, unknown>
+  const whole = (one: unknown): one is string => typeof one === 'string' && /^\d+$/.test(one)
+  if (!whole(raw.dev) || !whole(raw.ino) || !whole(raw.size)) return null
+  if (!whole(raw.mtimeNs) || !whole(raw.ctimeNs)) return null
+  if (typeof raw.readAt !== 'number' || !Number.isFinite(raw.readAt)) return null
+  const { dev, ino, size, mtimeNs, ctimeNs, readAt } = raw
+  return { dev, ino, size, mtimeNs, ctimeNs, readAt }
+}
+
+/**
+ * Whether a file whose stat is `now` is still the one the marks were written
+ * of: the same rule as a kept read's, racy window included.
+ */
+export function marksStand(written: WrittenMarks, now: BigIntStats): boolean {
+  return unchanged(
+    {
+      dev: BigInt(written.dev),
+      ino: BigInt(written.ino),
+      size: BigInt(written.size),
+      mtimeNs: BigInt(written.mtimeNs),
+      ctimeNs: BigInt(written.ctimeNs),
+      readAt: written.readAt,
+    },
+    now,
+  )
+}
+
 /** How many files one keeper holds: past it the one read longest ago is let go. */
 const MOST = 4_096
 
