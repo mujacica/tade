@@ -212,6 +212,7 @@ const ALLOWED: Record<string, number> = {
   'packages/core/src/prepare.ts': 1,
   'packages/core/src/run.ts': 2,
   'packages/core/src/schedule.ts': 1,
+  'packages/core/src/task-file-read.ts': 1,
   'packages/core/src/templates-store.ts': 5,
   'packages/core/src/which.ts': 1,
   'packages/drivers/core/src/waiting.ts': 1,
@@ -270,6 +271,7 @@ const ALLOWED: Record<string, number> = {
   'packages/harnesses/codex/src/adapter.ts': 12,
   'packages/harnesses/codex/src/ask.ts': 2,
   'packages/harnesses/codex/src/channel.ts': 1,
+  'packages/harnesses/codex/src/hook.mjs': 2,
   'packages/harnesses/codex/src/installed.ts': 1,
   'packages/harnesses/codex/src/mcp.ts': 2,
   'packages/harnesses/codex/src/sessions.ts': 9,
@@ -289,6 +291,7 @@ const ALLOWED: Record<string, number> = {
   'packages/harnesses/grok/src/ask.ts': 2,
   'packages/harnesses/grok/src/channel.ts': 1,
   'packages/harnesses/grok/src/headless.ts': 1,
+  'packages/harnesses/grok/src/hook.mjs': 2,
   'packages/harnesses/grok/src/home.ts': 1,
   'packages/harnesses/grok/src/record.ts': 1,
   // OpenCode's adapter has Grok's two: a listener that throws, and the channel

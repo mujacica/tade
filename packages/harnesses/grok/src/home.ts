@@ -140,7 +140,9 @@ function writeWhole(path: string, text: string): void {
  * would not be.
  */
 export function hooksFile(parts: HomeParts): string {
-  const command = `${shellWord(parts.node)} ${shellWord(parts.hook)}`
+  // `exec`, so the shell Grok runs a hook in becomes Node rather than waiting
+  // beside it: one process a hook, not two.
+  const command = `exec ${shellWord(parts.node)} ${shellWord(parts.hook)}`
   const hook = (timeout: number, extra: Record<string, unknown> = {}) => [
     { hooks: [{ type: 'command', command, timeout, ...extra }] },
   ]

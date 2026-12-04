@@ -23,7 +23,7 @@ import {
 
 const parts: HomeParts = {
   node: '/usr/bin/node',
-  hook: '/opt/tade/harnesses/grok/src/hook.ts',
+  hook: '/opt/tade/harnesses/grok/src/hook.mjs',
   statusline: '/opt/tade/harnesses/grok/src/statusline.ts',
   mcp: '/opt/tade/harnesses/grok/src/mcp.ts',
   gated: false,

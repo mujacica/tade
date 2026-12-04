@@ -94,7 +94,11 @@ import { GROK_WORK } from './work.ts'
 // Escape), the three hooks a turn can end with, and a record that is ACP
 // session updates rather than a transcript.
 
-export const HOOK_PATH = fileURLToPath(new URL('./hook.ts', import.meta.url))
+/**
+ * Plain JavaScript, so a hook — several a tool call — costs what Node does and
+ * not Node's type stripper and Tade's modules too (`hook.mjs` says why).
+ */
+export const HOOK_PATH = fileURLToPath(new URL('./hook.mjs', import.meta.url))
 export const STATUSLINE_PATH = fileURLToPath(new URL('./statusline.ts', import.meta.url))
 export const MCP_PATH = fileURLToPath(new URL('./mcp.ts', import.meta.url))
 
