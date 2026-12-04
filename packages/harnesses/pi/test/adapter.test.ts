@@ -288,3 +288,41 @@ describe('a character cut between two pieces of what pi writes', () => {
     expect(signals.find((signal) => signal.type === 'failed')).toMatchObject({ error: 'no café' })
   })
 })
+
+describe('a compaction pi did by itself', () => {
+  let adapter: PiAdapter | null = null
+  afterEach(async () => {
+    await adapter?.shutdown()
+    adapter = null
+  })
+
+  it('is said as compacted once it left a summary, and not when it was aborted or failed', async () => {
+    const bin = join(tmp('tade-pi-compacts-'), 'pi.js')
+    const said = (event: Record<string, unknown>) =>
+      `process.stdout.write(${JSON.stringify(`${JSON.stringify(event)}\n`)})`
+    writeFileSync(
+      bin,
+      [
+        "process.stdin.on('data', (chunk) => {",
+        '  const asked = JSON.parse(String(chunk).split("\\n")[0])',
+        "  process.stdout.write(JSON.stringify({ type: 'response', id: asked.id, command: asked.type, success: true, data: { sessionId: 's-1' } }) + '\\n')",
+        '  if (globalThis.once) return',
+        '  globalThis.once = true',
+        '  setTimeout(() => {',
+        `    ${said({ type: 'compaction_end', reason: 'threshold', result: undefined, aborted: true, willRetry: false })}`,
+        `    ${said({ type: 'compaction_end', reason: 'overflow', result: undefined, aborted: false, willRetry: false, errorMessage: 'Not enough messages' })}`,
+        `    ${said({ type: 'compaction_end', reason: 'threshold', result: { summary: 'what happened', usage: null }, aborted: false, willRetry: false })}`,
+        `    ${said({ type: 'agent_settled' })}`,
+        '  }, 20)',
+        '})',
+        'setInterval(() => {}, 1_000)',
+      ].join('\n'),
+    )
+    adapter = new PiAdapter({ runDir: tmp('tade-pi-'), supervise: false, bin })
+    const signals: WorkerSignal[] = []
+    adapter.onSignal('r1', (signal) => signals.push(signal))
+    await adapter.start({ run: 'r1', task: 'app/t', cwd: tmp('tade-work-'), prompt: '' })
+    await until(() => signals.some((signal) => signal.type === 'idle'))
+    expect(signals.filter((signal) => signal.type === 'compacted')).toHaveLength(1)
+  })
+})

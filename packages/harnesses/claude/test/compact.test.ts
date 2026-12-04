@@ -115,6 +115,7 @@ function fakeClaude(help: string[]): string {
       '      continue',
       '    }',
       `    ${say({ type: 'system', subtype: 'init', model: 'claude-opus-5', session_id: 'same' })}`,
+      `    if (existsSync(process.argv[1] + '.auto')) ${say({ type: 'system', subtype: 'compact_boundary', compact_metadata: { trigger: 'auto', pre_tokens: 170_000, post_tokens: 20_000 } })}`,
       `    ${say({ type: 'assistant', message: { model: 'claude-opus-5', content: [{ type: 'text', text: 'Refunds has an agent on it.' }], usage: { input_tokens: 10, cache_read_input_tokens: 150_000, cache_creation_input_tokens: 10_000, output_tokens: 12 } } })}`,
       `    ${say({ type: 'result', subtype: 'success', result: 'Refunds has an agent on it.', is_error: false, ...window })}`,
       '  }',
@@ -212,6 +213,20 @@ describe('the conversation Tade draws itself, kept short', () => {
     expect(said).toEqual(['Refunds has an agent on it.', 'Refunds has an agent on it.'])
     expect(turns('turn_done')).toBe(2)
     expect(readFileSync(`${bin}.compacts`, 'utf8')).toBe('/compact\n')
+  })
+
+  it('says it was compacted, when asked and when it compacted itself in the middle of a turn', async () => {
+    const { one, signals, bin } = await started()
+    const compacted = () => signals.filter((signal) => signal.type === 'compacted').length
+    await turn(one, signals)
+    expect(compacted()).toBe(0)
+    await one.compact(run)
+    expect(compacted()).toBe(1)
+    writeFileSync(`${bin}.auto`, '')
+    await turn(one, signals)
+    expect(compacted()).toBe(2)
+    // Its own was inside a turn, which still ended as one.
+    expect(signals.filter((signal) => signal.type === 'turn_done')).toHaveLength(2)
   })
 
   it('keeps the window it last heard of when a compaction’s result does not say one', async () => {

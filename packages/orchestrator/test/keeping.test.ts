@@ -329,6 +329,22 @@ describe('the notes the orchestrator is told', () => {
     expect(said(adapter).at(-1)).toContain('ship on fridays')
   })
 
+  it('says them all again after its harness compacted it by itself, which only the harness sees', async () => {
+    const here = world()
+    here.take(note('ship on fridays', '2026-12-01T10:00:00.000Z'))
+    const adapter = harness()
+    const one = await here.start(adapter)
+    await one.ask('hello')
+    adapter.emit(ORCHESTRATOR_RUN, { type: 'idle' })
+    await one.ask('meanwhile')
+    expect(said(adapter).at(-1)).toBe('meanwhile')
+    adapter.emit(ORCHESTRATOR_RUN, { type: 'compacted' })
+    adapter.emit(ORCHESTRATOR_RUN, { type: 'idle' })
+    expect(here.written.at(-1)).toEqual([])
+    await one.ask('after')
+    expect(said(adapter).at(-1)).toContain('ship on fridays')
+  })
+
   it('does not say back a note it wrote itself while it runs', async () => {
     const here = world()
     const adapter = harness()

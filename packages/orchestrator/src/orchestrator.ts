@@ -664,6 +664,12 @@ export class Orchestrator {
         orchestrator.free()
       } else if (signal.type === 'context') {
         orchestrator.full = signal.percent ?? orchestrator.full
+      } else if (signal.type === 'compacted') {
+        // Its harness summarised it, asked or by itself — the second only it
+        // sees. A summary holds no note in the words it was said, so each is
+        // said again with the next message, as after `compact()`.
+        orchestrator.heard = []
+        orchestrator.heardSaid()
       } else if (signal.type === 'usage') {
         const { type: _type, run: _run, at: _at, ...usage } = signal
         onUsage?.({

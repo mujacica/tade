@@ -25,7 +25,7 @@ closes, which is the thing this design exists to avoid.
 
 - Emit `WorkerSignal`s: `started`, `turn_started`, `titled`, `message`, `message_delta`, `tool_call`,
   `tool_result`, `extension_call`, `permission_request`, `turn_done`, `failed`, `problem`,
-  `server_down`, `idle`, `context`, `usage`, `exited`. These are zod schemas because they cross a socket. A process that
+  `server_down`, `idle`, `context`, `compacted`, `usage`, `exited`. These are zod schemas because they cross a socket. A process that
   exits before it answers anything says why with `failed`, from what it wrote to stderr — never leave
   a caller to time out. A turn the provider refused is `turn_done` with `status: 'error'` and the
   provider's `reason`; anything else that goes wrong while the agent carries on (a retry, a harness
@@ -505,7 +505,9 @@ through Tade, so a `/compact` is not theirs to send. Two declarations and one me
   Codex's is only in its own terminal, so it is `none`, and the window *says* that rather than
   compacting nothing. A headless run must also report `context` after each turn, or nothing can tell
   it is filling: Claude Code's from the last request's usage over `modelUsage.contextWindow`, pi's
-  from `get_session_stats`.
+  from `get_session_stats`. And every compaction that left a summary, the harness's own included,
+  is a `compacted` signal: only the harness sees its own, and the orchestrator says its notes again
+  after one (Claude Code's `compact_boundary`, pi's `compaction_end` with a `result`).
 - **`capabilities.pins`** — whether a conversation it comes back to is declared what it was *first*
   told rather than what this launch passes. Claude Code's is read off the binary (`--help` lists
   `--system-prompt-snapshot`), so it is a getter rather than a constant. Where it pins, a changed

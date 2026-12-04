@@ -1052,6 +1052,9 @@ export class ClaudeAdapter implements WorkerAdapter {
         if (compacted && 'after' in compacted) run.tokens = compacted.after
         else if (compacted && run.compacting) run.compacting.failed = compacted.failed
         if (run.compacting && aboutCompacting(event)) run.compacting.begun = true
+        // Its own (`trigger: auto`) as well as one asked for: only this line
+        // says one happened, and nothing else of Tade's sees it.
+        if (event.subtype === 'compact_boundary') this.say(run, { type: 'compacted' })
         if (event.subtype !== 'init') return
         if (typeof event.model === 'string') run.model = event.model
         this.sayServers(run, event)
