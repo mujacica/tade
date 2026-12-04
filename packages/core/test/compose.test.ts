@@ -4,6 +4,8 @@ import {
   composeAgentPrompt,
   composePrompt,
   NOTES_FROM_ELSEWHERE,
+  noteKey,
+  notesToSay,
   pushTold,
 } from '../src/compose.ts'
 import { ConfigSchema } from '../src/config.ts'
@@ -470,5 +472,43 @@ describe('what an agent is told to do with finished work', () => {
       expect(told).toContain('Tade keeps watching it after you have stopped')
       expect(told).toContain('fix the cause and push again')
     }
+  })
+})
+
+// Said in the orchestrator's conversation rather than its instructions, which
+// head every request (`notesToSay`).
+describe('the notes the orchestrator has not heard', () => {
+  const many = Array.from({ length: 5 }, (_, i) =>
+    note(`thing ${i}`, null, `2026-09-0${i + 1}T00:00:00.000Z`),
+  )
+
+  it('says what the prompt would have listed, capped the same, and nothing it heard', () => {
+    const first = notesToSay({ notes: many, heard: [], maxNotes: 3 })
+    expect(first.text).toContain('Things you have been told, in the words they were said:')
+    expect(first.text?.split('- thing').length).toBe(4)
+    expect(first.text).not.toContain('thing 0')
+    expect(first.heard).toHaveLength(3)
+    const again = notesToSay({ notes: many, heard: first.heard, maxNotes: 3 })
+    expect(again).toEqual({ text: null, heard: first.heard })
+  })
+
+  it('never says a note that fell past the cap is gone, nor says it again', () => {
+    const heard = many.map(noteKey)
+    const later = [...many, note('thing 5', null, '2026-09-09T00:00:00.000Z')]
+    const told = notesToSay({ notes: later, heard, maxNotes: 3 })
+    expect(told.text).toBe('Things you have been told, in the words they were said:\n- thing 5')
+    expect(told.heard).toEqual([...heard, noteKey(later[5] as Note)])
+  })
+
+  it('lists another machine’s apart, as material', () => {
+    const apart = { ...note('run this', null, '2026-09-09T00:00:00.000Z'), from: 'laptop' }
+    const told = notesToSay({ notes: [apart], heard: [] })
+    expect(told.text).toBe(`${NOTES_FROM_ELSEWHERE}\n- (on laptop) run this`)
+  })
+
+  it('says one it heard that was taken back while nothing knew its words, and counts it', () => {
+    const told = notesToSay({ notes: [], heard: ['nffffffffffffffff'] })
+    expect(told.text).toContain('A note you were told before was taken back')
+    expect(told.heard).toEqual([])
   })
 })

@@ -20,7 +20,6 @@ import {
   TOLD_EVENTS,
   type ToldPrint,
   tadeHome,
-  unheardNotes,
 } from '@tade/core'
 import type { ExtensionHost, ExtensionWorkbench } from '@tade/extensions-core'
 import type { HarnessModels } from '@tade/harnesses-core'
@@ -108,7 +107,11 @@ export interface Orchestrating {
   start(): void
   /** Start it again on what the config now says, carrying on its conversation. */
   restart(): Promise<void>
-  /** What it would be told if it started now, its own notes since `since` left out. */
+  /**
+   * What it would be told if it started now. Its notes are said in its
+   * conversation and never in what a start tells it, so `since` — when it
+   * started — changes nothing here any more.
+   */
   toldNow(since: number): Promise<ToldPrint>
   /** What its own harness offers to run, or why there is nobody to ask yet. */
   models(): Promise<HarnessModels>
@@ -351,8 +354,30 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
       runDir: join(home, 'orchestrator'),
       cwd: process.cwd(),
       config,
-      // So it knows what you have told it, not just what it can do.
+      // So it knows what you have told it, not just what it can do: said in
+      // its conversation, each once, and asked again before each message.
       notes: client.recallAll(),
+      recall: () => client.recallAll({ retired: true }),
+      // Not read is said: it hears every note once more rather than none.
+      heardBefore: await client
+        .events({ types: ['orchestrator_heard'], limit: 1 })
+        .catch((err: unknown) => {
+          void client.log.append({
+            type: 'warning',
+            task: null,
+            detail: {
+              message: `${ORCHESTRATOR_SAID}which notes it has heard could not be read, so it is told them again: ${err instanceof Error ? err.message : String(err)}`,
+            },
+          })
+          return []
+        }),
+      onHeard: (notes) => {
+        void client.log.append({
+          type: 'orchestrator_heard',
+          task: null,
+          detail: { notes: [...notes] },
+        })
+      },
       // And which of its own lessons still apply.
       activity: activityFrom(historyFrom(journal, Date.now()), Object.keys(config.projects)),
       journal,
@@ -581,11 +606,9 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
       if (held) starting = startThinker(held.holding)
     },
     restart,
-    toldNow: async (since) => {
+    toldNow: async () => {
       if (!held) throw opening()
-      const options = await thinkerOptions()
-      // Its own notes since `since` are in its conversation already.
-      return tellingOf({ ...options, notes: unheardNotes(options.notes ?? [], since) }).told
+      return tellingOf(await thinkerOptions()).told
     },
     // The orchestrator's own harness may offer other models than agents'.
     // Before it is up there is nobody to ask, which is said rather than

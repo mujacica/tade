@@ -77,8 +77,18 @@ export function registerChat(program: Command, io: Io, setExit: (code: number) =
       // apply: both are the journal, read once.
       const journal = await tade.events({ limit: 2_000 })
       const chat = await Orchestrator.start({
-        // Fetched and handed over, so composing the prompt stays pure.
+        // Fetched and handed over, so composing the prompt stays pure: said in
+        // its conversation, each once, as the window's orchestrator says them.
         notes: tade.recallAll(),
+        recall: () => tade.recallAll({ retired: true }),
+        heardBefore: await tade.events({ types: ['orchestrator_heard'], limit: 1 }),
+        onHeard: (notes) => {
+          void tade.log.append({
+            type: 'orchestrator_heard',
+            task: null,
+            detail: { notes: [...notes] },
+          })
+        },
         activity: activityFrom(historyFrom(journal, Date.now()), Object.keys(cfg.config.projects)),
         journal,
         home,

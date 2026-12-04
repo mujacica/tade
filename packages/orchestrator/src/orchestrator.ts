@@ -15,10 +15,14 @@ import {
   changedFrom,
   extensionsRoot,
   type Holding,
+  heardIn,
   heldIn,
   LOCAL,
+  noteKey,
+  notesToSay,
   orchestratorAccount,
   orchestratorRoute,
+  unheardNotes,
   wentQuiet,
   whoOf,
   wordsHeading,
@@ -86,10 +90,25 @@ export interface OrchestratorOptions {
   cwd?: string
   config?: Config
   /**
-   * What you have told Tade, for the prompt. Passed in rather than fetched so
-   * composing the prompt stays a pure function of facts.
+   * What you have told Tade, as it started. Said in its conversation rather
+   * than in its instructions (`notesToSay`), each once: the ones it has not
+   * heard go above the next thing said to it.
    */
   notes?: readonly Note[]
+  /**
+   * Every note as it is now, the retired ones included, asked before each
+   * thing said to it: a note taken while it runs reaches it with the next
+   * message, and a retired one it heard is said to be retired. Without it,
+   * `notes` as it started.
+   */
+  recall?: () => readonly Note[]
+  /**
+   * The journal's newest `orchestrator_heard`: which notes its conversation
+   * has heard, so a start says none of them again (`heardIn`).
+   */
+  heardBefore?: readonly TadeEvent[]
+  /** Which notes its conversation has heard now, whole, to be written down as `orchestrator_heard`. */
+  onHeard?: (notes: readonly string[]) => void
   /**
    * What has happened lately, which decides which lessons still apply. Without
    * it nothing has happened anywhere, so every lesson about something in
@@ -439,6 +458,17 @@ export class Orchestrator {
    * never in its instructions, which head every request (`told.ts`).
    */
   private briefing: string | null = null
+  /** Every note as it is now (`recall`). */
+  private recall: () => readonly Note[] = () => []
+  /** The notes its conversation has heard, by `noteKey`. */
+  private heard: readonly string[] = []
+  /** What was last written down of that (`onHeard`). */
+  private written: readonly string[] = []
+  /** Every note it has been seen to have, so one taken back can be named. */
+  private known = new Map<string, Note>()
+  /** When it started: its own notes since are in its conversation already (`unheardNotes`). */
+  private since = 0
+  private onHeard: ((notes: readonly string[]) => void) | null = null
 
   private constructor(adapter: WorkerAdapter) {
     this.adapter = adapter
@@ -525,6 +555,15 @@ export class Orchestrator {
 
     const orchestrator = new Orchestrator(adapter)
     orchestrator.briefing = briefing
+    // The notes it has heard, unless this is a conversation of its own: a new
+    // one has heard nothing, whatever the journal says.
+    const notes = opts.notes ?? []
+    orchestrator.recall = opts.recall ?? (() => notes)
+    orchestrator.heard = going ? heardIn(opts.heardBefore ?? []) : []
+    orchestrator.written = going ? orchestrator.heard : heardIn(opts.heardBefore ?? [])
+    orchestrator.since = since
+    orchestrator.onHeard = opts.onHeard ?? null
+    for (const note of notes) orchestrator.known.set(noteKey(note), note)
     // Taken out of the options, which nothing below may hold on to: they name
     // the orchestrator this one is started after and the journals it was told
     // of, and a listener that kept them kept every one before it too — half a
@@ -741,20 +780,47 @@ export class Orchestrator {
   /**
    * A prompt with Tade's own words above it: the gate's sentence about another
    * machine's entries, where there is one, then the briefing, where this is the
-   * first thing said since it started. Above the prompt, so neither is ever
-   * read as the person's — their words are under their own heading in `text`.
+   * first thing said since it started, then the notes it has not heard. Above
+   * the prompt, so none is ever read as the person's — their words are under
+   * their own heading in `text`.
    */
-  private framing(text: string, briefing: string | null): string {
+  private framing(text: string, told: readonly (string | null)[]): string {
     const frame = this.gate?.framed?.() ?? null
-    return [frame, briefing]
+    return [frame, ...told]
       .filter((part) => part)
       .concat(text)
       .join('\n\n')
   }
 
   /**
+   * The notes it has not heard and the ones it heard that no longer stand
+   * (`notesToSay`), and what it has heard once they are said.
+   */
+  private notesNow(): { text: string | null; heard: readonly string[] } {
+    const notes = this.recall()
+    for (const note of notes) this.known.set(noteKey(note), note)
+    const unheard = new Set(unheardNotes(notes, this.since))
+    return notesToSay({
+      notes,
+      heard: this.heard,
+      own: (note) => !unheard.has(note),
+      known: this.known,
+    })
+  }
+
+  /** What its conversation has heard, written down where that changed. */
+  private heardSaid(): void {
+    const heard = this.heard
+    const written = this.written
+    if (heard.length === written.length && heard.every((key, at) => key === written[at])) return
+    this.written = heard
+    this.onHeard?.(heard)
+  }
+
+  /**
    * Hand its harness a prompt, framed (`framing`). The briefing goes with the
-   * first one, and is kept for the next where the harness never took it.
+   * first one, and the notes it has not heard with whichever one comes next;
+   * each is kept for the next where the harness never took it.
    */
   private async say(
     text: string,
@@ -763,12 +829,24 @@ export class Orchestrator {
   ): Promise<void> {
     const briefing = this.briefing
     this.briefing = null
+    const before = this.heard
+    const notes = this.notesNow()
+    // Taken as heard before it is sent, so a prompt said meanwhile does not
+    // say the same notes again.
+    this.heard = notes.heard
     try {
-      await this.adapter.prompt(ORCHESTRATOR_RUN, this.framing(text, briefing), images, opts)
+      await this.adapter.prompt(
+        ORCHESTRATOR_RUN,
+        this.framing(text, [briefing, notes.text]),
+        images,
+        opts,
+      )
     } catch (error) {
       this.briefing ??= briefing
+      if (this.heard === notes.heard) this.heard = before
       throw error
     }
+    this.heardSaid()
   }
 
   /** A turn of its own is over: what it said goes to the other machines. Never throws. */
@@ -819,6 +897,10 @@ export class Orchestrator {
       try {
         await this.adapter.compact(ORCHESTRATOR_RUN)
         if (this.holding) this.holding = { ...this.holding, stale: [], known: true }
+        // A summary holds no note in the words it was said: each is said
+        // again with the next message.
+        this.heard = []
+        this.heardSaid()
       } finally {
         this.working = false
         this.compacting = null

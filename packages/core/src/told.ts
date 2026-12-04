@@ -91,6 +91,21 @@ export function unheardNotes(notes: readonly Note[], since: number): Note[] {
 }
 
 /**
+ * Which notes the orchestrator's conversation has heard, by `noteKey`: the
+ * newest `orchestrator_heard`, which says them whole. None written is none
+ * heard, so each note is said once more rather than never.
+ */
+export function heardIn(events: readonly TadeEvent[]): string[] {
+  for (let at = events.length - 1; at >= 0; at--) {
+    const event = events[at]
+    if (event?.type !== 'orchestrator_heard') continue
+    const notes = event.detail?.notes
+    return Array.isArray(notes) ? notes.filter((key) => typeof key === 'string') : []
+  }
+  return []
+}
+
+/**
  * Why, as a person reads it: "tools and notes changed" — or, where nothing was
  * ever written down to compare with, that, since it cannot be said to be the
  * same.

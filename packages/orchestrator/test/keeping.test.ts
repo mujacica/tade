@@ -65,14 +65,12 @@ describe('what the orchestrator was told, and what it holds', () => {
   it('tells the harness what it composed, and fingerprints it in three parts', async () => {
     const adapter = harness()
     const one = await start(adapter, { notes: [note('ship on fridays')] })
-    expect(adapter.starts[0]?.extras?.instructions).toContain('ship on fridays')
+    expect(adapter.starts[0]?.extras?.instructions).toContain('You are Tade')
     const told = one.told?.told
     expect(Object.keys(told ?? {})).toEqual(['tools', 'instructions', 'notes'])
-    // Another note changes the notes, and only the notes.
+    // Another note changes none of it: notes are said in the conversation.
     const again = await start(harness(), { notes: [note('ship on fridays'), note('not mondays')] })
-    expect(again.told?.told.notes).not.toBe(told?.notes)
-    expect(again.told?.told.instructions).toBe(told?.instructions)
-    expect(again.told?.told.tools).toBe(told?.tools)
+    expect(again.told?.told).toEqual(told)
   })
 
   it('holds whatever a harness that pins nothing is told at each launch', async () => {
@@ -84,14 +82,20 @@ describe('what the orchestrator was told, and what it holds', () => {
     expect(one.told?.stale).toEqual([])
   })
 
-  it('under a harness that pins, holds what it held — so a new note is not in it', async () => {
+  it('under a harness that pins, holds what it held — and a new note does not change that', async () => {
     const before = (await start(harness(), { notes: [note('a')] })).told?.told
     const one = await start(harness({ pins: true }), {
       notes: [note('a'), note('b')],
       toldBefore: [toldLine({ ...before, holds: true })],
     })
-    expect(one.told?.stale).toEqual(['notes'])
+    expect(one.told?.stale).toEqual([])
     expect(one.told?.known).toBe(true)
+    // What it was told did change, and that is still stale.
+    const moved = await start(harness({ pins: true }), {
+      config: ConfigSchema.parse({ approvals: { mode: 'policy' } }),
+      toldBefore: [toldLine({ ...before, holds: true })],
+    })
+    expect(moved.told?.stale).toEqual(['instructions'])
   })
 
   it('cannot say what a pinned conversation holds when nothing was written down', async () => {
@@ -172,5 +176,169 @@ describe('what the orchestrator was told, and what it holds', () => {
     await expect(one.compact()).rejects.toThrow('Not enough messages to compact.')
     expect(one.told?.stale).toHaveLength(3)
     expect(one.busy).toBe(false)
+  })
+})
+
+// Notes are said in the conversation, never in its instructions: those head
+// every request, and a note there made a new prefix the whole conversation
+// was written to the cache under again (`notesToSay`, `told.ts`).
+describe('the notes the orchestrator is told', () => {
+  const started: Orchestrator[] = []
+  afterEach(async () => {
+    for (const one of started.splice(0)) await one.stop()
+  })
+
+  const note = (text: string, at: string, by = 'you'): Note => ({ text, scope: null, by, at })
+  const heardLine = (notes: readonly string[]): TadeEvent =>
+    ({
+      seq: 1,
+      ts: new Date().toISOString(),
+      type: 'orchestrator_heard',
+      urgency: 'routine',
+      task: null,
+      lane: null,
+      run: null,
+      detail: { notes: [...notes] },
+    }) as TadeEvent
+
+  /** A notes file, what the journal wrote of what it heard, and a start over both. */
+  const world = () => {
+    let notes: Note[] = []
+    const written: string[][] = []
+    const runDir = tmp('tade-notes-run-')
+    const home = tmp('tade-notes-')
+    return {
+      take: (one: Note) => {
+        notes = [...notes, one]
+      },
+      retire: (text: string, because: string) => {
+        notes = notes.map((one) =>
+          one.text === text ? { ...one, retired: { by: 'you', at: one.at, because } } : one,
+        )
+      },
+      forget: (text: string) => {
+        notes = notes.filter((one) => one.text !== text)
+      },
+      written,
+      start: async (adapter: FakeAdapter, now = Date.now()) => {
+        const one = await Orchestrator.start({
+          home,
+          socket: '/nowhere.sock',
+          runDir,
+          cwd: runDir,
+          config: ConfigSchema.parse({}),
+          adapter,
+          now,
+          notes: notes.filter((one) => !one.retired),
+          recall: () => notes,
+          heardBefore: written.length > 0 ? [heardLine(written.at(-1) ?? [])] : [],
+          onHeard: (keys) => written.push([...keys]),
+        })
+        started.push(one)
+        return one
+      },
+    }
+  }
+  const said = (adapter: FakeAdapter) => adapter.prompted.map((one) => one.message)
+
+  it('keeps the system prompt byte for byte the same when a note arrives, and says the note once', async () => {
+    const here = world()
+    here.take(note('ship on fridays', '2026-12-01T10:00:00.000Z'))
+    const adapter = harness()
+    const one = await here.start(adapter)
+    const instructions = adapter.starts[0]?.extras?.instructions
+    expect(instructions).not.toContain('ship on fridays')
+    await one.ask('hello')
+    here.take(note('never on mondays', '2026-12-02T10:00:00.000Z'))
+    await one.ask('and now')
+    await one.ask('and then')
+    // What a start would be told now is the same bytes, a note later.
+    const after = harness()
+    await here.start(after)
+    expect(after.starts[0]?.extras?.instructions).toBe(instructions)
+    // Each note above the first thing said after it arrived, and never again.
+    const [first, second, third] = said(adapter)
+    expect(first).toContain('ship on fridays')
+    expect(first?.indexOf('ship on fridays')).toBeLessThan(first?.indexOf('hello') ?? -1)
+    expect(second).toContain('never on mondays')
+    expect(second).not.toContain('ship on fridays')
+    expect(third).toBe('and then')
+  })
+
+  it('says nothing again across a restart, and what arrived while it was closed', async () => {
+    const here = world()
+    here.take(note('ship on fridays', '2026-12-01T10:00:00.000Z'))
+    const first = harness()
+    await (await here.start(first)).ask('hello')
+    expect(here.written.at(-1)).toHaveLength(1)
+    await started.pop()?.stop()
+    here.take(note('never on mondays', '2026-12-02T10:00:00.000Z'))
+    const second = harness()
+    await (await here.start(second)).ask('hello again')
+    const [again] = said(second)
+    expect(again).toContain('never on mondays')
+    expect(again).not.toContain('ship on fridays')
+    await started.pop()?.stop()
+    const third = harness()
+    await (await here.start(third)).ask('and again')
+    expect(said(third).at(-1)).not.toContain('never on mondays')
+    expect(said(third).at(-1)).not.toContain('ship on fridays')
+  })
+
+  it('says a note it heard is retired, or taken back, once', async () => {
+    const here = world()
+    here.take(note('ship on fridays', '2026-12-01T10:00:00.000Z'))
+    here.take(note('use the staging db', '2026-12-01T11:00:00.000Z'))
+    const adapter = harness()
+    const one = await here.start(adapter)
+    await one.ask('hello')
+    here.retire('ship on fridays', 'they ship every day now')
+    here.forget('use the staging db')
+    await one.ask('what changed')
+    await one.ask('anything else')
+    const [, changed, after] = said(adapter)
+    expect(changed).toContain('retired, and no longer stand')
+    expect(changed).toContain('ship on fridays — retired: they ship every day now')
+    expect(changed).toContain('taken back, and no longer stand')
+    expect(changed).toContain('use the staging db')
+    expect(after).toBe('anything else')
+    expect(here.written.at(-1)).toEqual([])
+  })
+
+  it('says a retirement that happened while it was closed', async () => {
+    const here = world()
+    here.take(note('ship on fridays', '2026-12-01T10:00:00.000Z'))
+    await (await here.start(harness())).ask('hello')
+    await started.pop()?.stop()
+    here.retire('ship on fridays', 'they ship every day now')
+    const adapter = harness()
+    await (await here.start(adapter)).ask('hello again')
+    expect(said(adapter)[0]).toContain('ship on fridays — retired: they ship every day now')
+  })
+
+  it('says them all again after a compaction, whose summary holds none in its own words', async () => {
+    const here = world()
+    here.take(note('ship on fridays', '2026-12-01T10:00:00.000Z'))
+    const adapter = harness()
+    const one = await here.start(adapter)
+    await one.ask('hello')
+    adapter.emit(ORCHESTRATOR_RUN, { type: 'idle' })
+    await one.compact()
+    expect(here.written.at(-1)).toEqual([])
+    await one.ask('after')
+    expect(said(adapter).at(-1)).toContain('ship on fridays')
+  })
+
+  it('does not say back a note it wrote itself while it runs', async () => {
+    const here = world()
+    const adapter = harness()
+    const one = await here.start(adapter)
+    here.take(
+      note('they prefer short answers', new Date(Date.now() + 1_000).toISOString(), 'orchestrator'),
+    )
+    await one.ask('hello')
+    expect(said(adapter)).toEqual(['hello'])
+    // Heard all the same, so a restart does not say it either.
+    expect(here.written.at(-1)).toHaveLength(1)
   })
 })

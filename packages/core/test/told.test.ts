@@ -4,6 +4,7 @@ import type { Note } from '../src/memory.ts'
 import {
   changedFrom,
   type Holding,
+  heardIn,
   heldIn,
   type KeepingLook,
   keepingDue,
@@ -172,5 +173,20 @@ describe('when Tade does something to the conversation', () => {
       act: 'say',
       why: 'told',
     })
+  })
+})
+
+describe('which notes the orchestrator heard', () => {
+  const line = (type: string, detail: Record<string, unknown>) =>
+    ({ type, detail, seq: 1, ts: '', urgency: 'routine', task: null, lane: null }) as TadeEvent
+  it('is the newest orchestrator_heard, whole, and nothing where none was written', () => {
+    expect(heardIn([])).toEqual([])
+    expect(
+      heardIn([
+        line('orchestrator_heard', { notes: ['na'] }),
+        line('orchestrator_heard', { notes: ['na', 'nb', 7] }),
+        line('orchestrator_told', {}),
+      ]),
+    ).toEqual(['na', 'nb'])
   })
 })

@@ -411,6 +411,14 @@ export const EventType = z.enum([
    */
   'orchestrator_compacted',
   /**
+   * Which notes the orchestrator's conversation has heard, by `noteKey`, as a
+   * whole after each change: the notes are said in the conversation rather
+   * than in its instructions (`notesToSay`), so this is what keeps a restart
+   * from saying one again. Empty after a compaction, whose summary holds no
+   * note in its own words.
+   */
+  'orchestrator_heard',
+  /**
    * Tade began starting the orchestrator: as a window opened, or again inside
    * one — a model chosen, an account moved, its tools missing (`again`).
    * Written as the start begins, so what that start finds is said after it,
@@ -851,6 +859,7 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   reflected: 'trace',
   orchestrator_told: 'routine',
   orchestrator_compacted: 'routine',
+  orchestrator_heard: 'routine',
   // Routine: kept for the record and read back, never news — the window
   // already says the orchestrator is starting.
   orchestrator_started: 'routine',
