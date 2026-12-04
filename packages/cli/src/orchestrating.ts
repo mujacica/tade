@@ -107,12 +107,8 @@ export interface Orchestrating {
   start(): void
   /** Start it again on what the config now says, carrying on its conversation. */
   restart(): Promise<void>
-  /**
-   * What it would be told if it started now. Its notes are said in its
-   * conversation and never in what a start tells it, so `since` — when it
-   * started — changes nothing here any more.
-   */
-  toldNow(since: number): Promise<ToldPrint>
+  /** What it would be told if it started now. */
+  toldNow(): Promise<ToldPrint>
   /** What its own harness offers to run, or why there is nobody to ask yet. */
   models(): Promise<HarnessModels>
   /** Stopped where it is, and the socket closed: what closing names, each on its own. */

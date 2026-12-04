@@ -320,12 +320,10 @@ export interface AppOptions {
    */
   restartThinker?: () => Promise<void>
   /**
-   * What the orchestrator would be told if it started now, leaving out the
-   * notes it wrote itself since `since` — they are in its conversation. Asked
-   * only when the notes or the config moved, to know whether starting it
-   * again is worth a turn.
+   * What the orchestrator would be told if it started now. Asked only when the
+   * config moved, to know whether starting it again is worth a turn.
    */
-  toldNow?: (since: number) => Promise<ToldPrint>
+  toldNow?: () => Promise<ToldPrint>
   /** What the orchestrator could run on, as its own harness offers them, and nobody else's. */
   orchestratorModels?: () => Promise<HarnessModels>
   /**

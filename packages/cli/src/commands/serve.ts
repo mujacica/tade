@@ -203,7 +203,7 @@ export function registerServe(program: Command, io: Io, setExit: (code: number) 
             // Its conversation, kept short and told what it is told now, as
             // the window keeps it (`Keeping`).
             restartThinker: () => tools.restart(),
-            toldNow: (since) => tools.toldNow(since),
+            toldNow: () => tools.toldNow(),
             // Its conversation searched, for the away view's Find, and read
             // back a page at a time: one page held, as nobody here scrolls.
             record,

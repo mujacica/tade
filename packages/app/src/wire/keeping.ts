@@ -183,7 +183,7 @@ export class Keeping {
     }
     this.acting = true
     try {
-      const now = await toldNow(holding.since)
+      const now = await toldNow()
       // Tools load when Tade starts and never between, so only what was said
       // and set can have moved.
       const changed = changedFrom(holding.told, now).filter((part) => part !== 'tools')
