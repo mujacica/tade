@@ -259,11 +259,23 @@ const EDGES = `(() => {
 /** The heading's own padding is 16 px on a small screen and its body's is 18. */
 const EDGES_APART = 2.5
 
-/** Three lines of a conversation, whatever asks or is opened beside it. */
+/**
+ * Three lines of a conversation in view, whatever asks or is opened beside it.
+ * In view is what a tap down its middle reaches, so a box scrolled out of a
+ * pane that scrolls, or under a line that stays, counts for nothing. A dialog
+ * is opened over it rather than beside it, so it is not asked then.
+ */
 const ROOM = 72
 const ROOMS = `(() => {
   const seen = (what) => [...document.querySelectorAll(what)].filter((one) => one.checkVisibility())
-  return seen('.work:has(.work-scroll), .talk-scroll').map((one) => Math.round(one.getBoundingClientRect().height))
+  return seen('.work:has(.work-scroll), .talk-scroll').map((one) => {
+    const r = one.getBoundingClientRect()
+    const x = r.left + r.width / 2
+    let rows = 0
+    for (let y = Math.max(0, Math.ceil(r.top)); y < Math.min(innerHeight, r.bottom); y++)
+      if (one.contains(document.elementFromPoint(x, y))) rows++
+    return rows
+  })
 })()`
 
 /**
@@ -313,8 +325,8 @@ export async function measured(page: Page, size: Size, where: string): Promise<v
     const at = `its heading starts at ${Math.round(head)}px and what is under it at ${Math.round(body)}px`
     note('edges', where, apart <= EDGES_APART, at)
   }
-  for (const high of (await page.evaluate(ROOMS)) as number[])
-    note('room', where, high >= ROOM, `the conversation is ${high}px high`)
+  for (const high of dialog ? [] : ((await page.evaluate(ROOMS)) as number[]))
+    note('room', where, high >= ROOM, `${high}px of the conversation is in view`)
   const kept = (await page.evaluate(KEPT({ top, right, left }))) as {
     side: string
     kept: number

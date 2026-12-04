@@ -315,6 +315,9 @@ export function paneOf(ctx) {
       }
       textIn(cut, notes.join(' '))
       cut.hidden = notes.length === 0
+      // Its words only say how to answer what has its answers to press: where the
+      // room is the conversation's, they and the heading are a screen reader's.
+      classOn(box, 'only-how', open !== null && type && pressable(open) && notes.length === 1)
       // One answered from this page already says so, and has no press beside it.
       const answered = answeredThere(row)
       if (answered !== null) {

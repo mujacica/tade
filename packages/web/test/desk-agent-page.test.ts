@@ -505,6 +505,8 @@ describe('an agent’s screen', () => {
     const opts = box.querySelectorAll('button.opt')
     expect(opts).toHaveLength(2)
     expect(page.saidIn('.decide .cut')).toContain('Press your answer, or write other words below.')
+    // Those words only say how to answer, so where room is short they are a screen reader's.
+    expect(box.classList.contains('only-how')).toBe(true)
     // One press answers it, and it is drawn as sent until its record has it.
     click(opts[1])
     await settled()
@@ -518,6 +520,10 @@ describe('an agent’s screen', () => {
     await other.open('camera-crash')
     expect(other.saidIn('.decide h3')).toBe('Its plan waits for you')
     expect(other.saidIn('.decide .cut')).toContain('Answer it in the box below.')
+    // With nothing to press, where to answer is said wherever it is drawn.
+    expect(
+      (other.node.querySelector('.decide') as StillElement).classList.contains('only-how'),
+    ).toBe(false)
   })
 
   it('draws the command it waits on above its presses, as before', async () => {

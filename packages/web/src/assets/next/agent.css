@@ -581,13 +581,25 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
     padding-bottom: 6px;
   }
 }
-/* A question there: two answers are whole beside Stop and the box. */
+/* A question there: three lines of the conversation stay in view and what it
+   asks scrolls in itself, which leaves two answers whole beside Stop and the box
+   once its heading and how to answer go to a screen reader (`only-how`, pane.js):
+   the line over it says it needs you, and the box says to answer it. */
 @media (max-height: 520px) {
   .pane > .is-line ~ .decide {
-    flex-shrink: 0;
     max-height: 66%;
     padding-top: 6px;
-    padding-bottom: 6px;
+    padding-bottom: 0;
+  }
+  .is-line ~ .decide.only-how :is(h3, .cut) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    padding: 0;
+    border: 0;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   .is-line ~ .decide .in {
     gap: 6px;
@@ -597,10 +609,10 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
     line-height: 19px;
   }
   .is-line ~ .decide .ask legend {
-    margin-bottom: 6px;
+    margin-bottom: 4px;
   }
   .is-line ~ .decide .opts {
-    gap: 6px;
+    gap: 4px;
   }
   .is-line ~ .decide .opt {
     padding: 2px 10px;
