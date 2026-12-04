@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import diagnostics from 'node:diagnostics_channel'
-import { chmodSync, writeFileSync } from 'node:fs'
+import { chmodSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { type LaneId, located } from '@tade/core'
 import { until } from '@tade/drivers-core/conformance'
@@ -105,6 +105,51 @@ describe('the tmux client the poll asks through', () => {
     expect(await seenToEnd(driver, 'a' as LaneId)).toBe(0)
   })
 
+  // The agent in front was two tmux started a look, four looks a second and up
+  // to thirty while it printed. Its rows go by a file, never down the client,
+  // because a program can print what reads as the end of an answer.
+  it('reads a screen through it, starting no program, every line as printed', async () => {
+    const socket = socketFor()
+    const driver = driverOn(socket)
+    const ends = Array.from({ length: 300 }, (_, n) => [`%end 1 ${n} 1`, `%error 1 ${n} 1`]).flat()
+    const id = 'ends' as LaneId
+    // Its files in a folder of this test's own, whatever else is running.
+    const mine = tmp('tade-tmux-reads-')
+    const was = process.env.TMPDIR
+    process.env.TMPDIR = mine
+    try {
+      await driver.open({
+        ...cat('ends'),
+        command: 'sh',
+        args: [
+          '-c',
+          `for n in $(seq 0 299); do echo "%end 1 $n 1"; echo "%error 1 $n 1"; done; exec cat`,
+        ],
+      })
+    } finally {
+      process.env.TMPDIR = was
+    }
+    await until(async () => (await driver.capture(id, { lines: 5 })).includes('%error 1 299 1'))
+    await until(() => clients(socket).length === 1)
+    const started: unknown[] = []
+    const heard = (one: unknown) => started.push(one)
+    diagnostics.subscribe('child_process', heard)
+    let read: string[]
+    try {
+      read = (await driver.capture(id, { lines: 1_000, styled: true })).split('\n')
+      await driver.screen(id)
+      await driver.piece(id, { lines: 10 })
+      await driver.piece(id, { lines: 10, before: 50 })
+    } finally {
+      diagnostics.unsubscribe('child_process', heard)
+    }
+    expect(started).toHaveLength(0)
+    expect(read.filter((row) => row.startsWith('%'))).toEqual(ends)
+    // Each read's file is taken away once it is read.
+    const files = readdirSync(mine).flatMap((name) => readdirSync(join(mine, name)))
+    expect(files.filter((name) => name.startsWith('read-'))).toEqual([])
+  })
+
   it('sees a lane end after its client was killed, and has another', async () => {
     const socket = socketFor()
     const said: string[] = []
@@ -125,6 +170,10 @@ describe('the tmux client the poll asks through', () => {
     const driver = driverOn(socketFor(), pathWith('exit 1'), said)
     await driver.open(cat('a'))
     await driver.open(cat('b'))
+    // A screen is still read, by a tmux started for it.
+    await driver.write('a' as LaneId, new TextEncoder().encode('seen\n'))
+    await until(async () => (await driver.capture('a' as LaneId, { lines: 5 })).includes('seen'))
+    expect((await driver.screen('a' as LaneId)).rows).toBeGreaterThan(0)
     expect(await seenToEnd(driver, 'a' as LaneId)).toBe(0)
     expect(await seenToEnd(driver, 'b' as LaneId)).toBe(0)
     expect(said).toHaveLength(1)

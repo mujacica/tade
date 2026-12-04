@@ -123,11 +123,11 @@ it('proves a lane under tmux too, which is what a server runs, rather than endin
     const checked = JSON.parse(result.stdout) as Checked
     expect(checked.proof).toMatchObject({ ok: true, driver: 'tmux' })
   } finally {
+    // By the socket's own path: `-L tade` with a `TMUX_TMPDIR` tmux cannot
+    // resolve is the machine's own server, and every agent on it.
+    const socket = join(sockets, `tmux-${process.getuid?.() ?? 0}`, 'tade')
     await new Promise((resolve) =>
-      spawn('tmux', ['-L', 'tade', 'kill-server'], {
-        env: { ...process.env, TMUX_TMPDIR: sockets },
-        stdio: 'ignore',
-      }).on('exit', resolve),
+      spawn('tmux', ['-S', socket, 'kill-server'], { stdio: 'ignore' }).on('exit', resolve),
     )
   }
 }, 120_000)

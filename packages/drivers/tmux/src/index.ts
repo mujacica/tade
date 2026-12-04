@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { closeSync, openSync, readSync, rmSync, statSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import {
   type LaneId,
   type RequiredProgram,
@@ -174,6 +175,8 @@ export class TmuxDriver implements WorkspaceDriver {
   private making: Promise<void> | null = null
   /** Names each paste's buffer, so two pastes at once never share one. */
   private pastes = 0
+  /** And each read's, as the pastes' (`askKept`). */
+  private reads = 0
   private polling = false
 
   constructor(opts: TmuxDriverOptions = {}) {
@@ -335,24 +338,20 @@ export class TmuxDriver implements WorkspaceDriver {
 
   async capture(id: LaneId, opts: CaptureOptions): Promise<string> {
     const lane = this.live(id)
-    // Both questions in one invocation — tmux takes `;` between commands, and
-    // answers them in order — because whether the pane took the screen decides
-    // where this reading ends, and a capture runs several times a second in
-    // front of you. Asked apart it would be a second process spawn a look.
-    const out = await this.tmux([
-      'display-message',
-      '-p',
-      '-t',
-      lane.window,
-      '#{alternate_on}',
-      ';',
-      'capture-pane',
-      '-p',
-      ...(opts.styled ? ['-e'] : []),
-      '-t',
-      lane.window,
-      '-S',
-      `-${this.opts.scrollback}`,
+    // Both questions in one look, answered in order, because whether the pane
+    // took the screen decides where this reading ends, and a capture runs
+    // several times a second in front of you (`look`).
+    const out = await this.look([
+      ['display-message', '-p', '-t', lane.window, '#{alternate_on}'],
+      [
+        'capture-pane',
+        '-p',
+        ...(opts.styled ? ['-e'] : []),
+        '-t',
+        lane.window,
+        '-S',
+        `-${this.opts.scrollback}`,
+      ],
     ])
     const all = out.split('\n')
     // `#{alternate_on}` is `0` or `1` and nothing else, so anything else is not
@@ -371,24 +370,14 @@ export class TmuxDriver implements WorkspaceDriver {
 
   async screen(id: LaneId): Promise<LaneScreen> {
     const lane = this.live(id)
-    // Two questions in one process, as `capture` asks its two: how much there is
+    // Two questions in one look, as `capture` asks its two: how much there is
     // to read, and what the pane is like — where the cursor is on the screen at
     // the bottom of it, and what its program has done to its mouse. The cursor
     // is reported against the last line a capture would end on, so it has to be
     // counted against the same trimming capture does.
-    const out = await this.tmux([
-      'display-message',
-      '-p',
-      '-t',
-      lane.window,
-      PANE_FORMAT,
-      ';',
-      'capture-pane',
-      '-p',
-      '-t',
-      lane.window,
-      '-S',
-      `-${this.opts.scrollback}`,
+    const out = await this.look([
+      ['display-message', '-p', '-t', lane.window, PANE_FORMAT],
+      ['capture-pane', '-p', '-t', lane.window, '-S', `-${this.opts.scrollback}`],
     ])
     const all = out.split('\n')
     const pane = readPane(all.shift() ?? '')
@@ -419,11 +408,7 @@ export class TmuxDriver implements WorkspaceDriver {
 
   /** The newest lines, read to their end in one ask, as a capture is. */
   private async newest(lane: Lane, lines: number, styled: boolean): Promise<Piece> {
-    const out = await this.tmux([
-      ...askPane(lane),
-      ';',
-      ...askRows(lane, styled, String(-lines), '-'),
-    ])
+    const out = await this.look([askPane(lane), askRows(lane, styled, String(-lines), '-')])
     const all = out.split('\n')
     const { pane, kept } = paneWith(all.shift() ?? '')
     if (all.at(-1) === '') all.pop()
@@ -442,11 +427,10 @@ export class TmuxDriver implements WorkspaceDriver {
     styled: boolean,
     at: { top: number; end: number } | null,
   ): Promise<{ kept: number; screen: LaneScreen; rows: string[] }> {
-    const out = await this.tmux([
-      ...askPane(lane),
-      ';',
-      ...askRows(lane, false, '0', '-'),
-      ...(at ? [';', ...askRows(lane, styled, String(at.top), String(at.end))] : []),
+    const out = await this.look([
+      askPane(lane),
+      askRows(lane, false, '0', '-'),
+      ...(at ? [askRows(lane, styled, String(at.top), String(at.end))] : []),
     ])
     const all = out.split('\n')
     const { pane, kept } = paneWith(all.shift() ?? '')
@@ -955,15 +939,47 @@ export class TmuxDriver implements WorkspaceDriver {
     }
   }
 
-  /** What the poll asks: of the client kept for it, or of a tmux started for it where there is none. */
+  /**
+   * What the poll asks, and what a look at a lane's screen asks: of the client
+   * kept for it, or of a tmux started for it where there is none. Either way
+   * the answer is what one tmux asked them all would have printed.
+   *
+   * A look at the agent in front was two tmux started four times a second, and
+   * up to thirty while it printed — what the window's thread was held by.
+   */
   private async look(commands: string[][]): Promise<string> {
     const { control } = this
     if (control?.ready()) {
-      const asked = commands.map((words) => control.ask(words.map(shellArg).join(' ')))
+      const asked = commands.map((words) => this.askKept(control, words))
       const said = await Promise.all(asked).catch((err: unknown) => control.failed(err))
-      if (said) return said.join('\n')
+      if (said) return said.join('')
     }
     return this.tmux(commands.flatMap((words, n) => (n === 0 ? words : [';', ...words])))
+  }
+
+  /**
+   * One command, of the kept client. A lane's rows never come down it: a
+   * program can print a line that reads as the end of an answer (`control.ts`).
+   * So a `capture-pane` puts them in a buffer of its own, tmux saves that to a
+   * file of this driver's and deletes it, and the client hears only that it did.
+   */
+  private async askKept(control: Control, words: string[]): Promise<string> {
+    const ask = (command: string[]) => control.ask(command.map(shellArg).join(' '))
+    if (words[0] !== 'capture-pane') return `${await ask(words)}\n`
+    const buffer = `tade-read-${++this.reads}`
+    const file = this.outputs.next('read')
+    try {
+      await Promise.all([
+        ask([...words.filter((word) => word !== '-p'), '-b', buffer]),
+        ask(['save-buffer', '-b', buffer, file]),
+        ask(['delete-buffer', '-b', buffer]),
+      ])
+      return await readFile(file, 'utf8')
+    } finally {
+      // As a closed lane's pipe file goes (`close`): nothing awaited here
+      // stands in for what the read threw.
+      rmSync(file, { force: true })
+    }
   }
 
   /** Read a lane's output file between two offsets. Missing is not an error. */

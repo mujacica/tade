@@ -1,17 +1,19 @@
 import { type ChildProcess, spawn } from 'node:child_process'
 import { located, stopGroup, stringEnv, turnToStart } from '@tade/core'
 
-// One tmux client that stays, for the question asked forty times a second.
+// One tmux client that stays, for the questions asked many times a second: the
+// look that notices a lane has ended, forty a second, and a look at the screen
+// of the agent in front, four a second and up to thirty while it prints.
 //
-// The look that notices a lane has ended was a tmux started for each, and
-// starting a program holds the thread that draws: 5 ms each on a busy machine,
-// 47 at the worst, a third of a `tade serve`'s thread with three agents. A
-// client in tmux's control mode reads commands on its standard input and
-// answers between `%begin` and `%end`, in a tenth of a millisecond.
+// Each was a tmux started for it, and starting a program holds the thread that
+// draws: 5 ms each on a busy machine, 47 at the worst, a third of a `tade
+// serve`'s thread with three agents. A client in tmux's control mode reads
+// commands on its standard input and answers between `%begin` and `%end`, in a
+// tenth of a millisecond.
 //
-// Only for questions whose answer is tmux's own words — ids, sizes, flags. What
-// a program printed could hold a line that reads as `%end`, so a lane's screen
-// is never asked for this way.
+// Only for answers in tmux's own words — ids, sizes, flags. What a program
+// printed could hold a line that reads as `%end`, so a lane's rows never come
+// down this client: the driver has tmux save them to a file (`askKept`).
 //
 // It is never in the way: `ignore-size` gives it no say in a lane's size,
 // `no-output` hands it nothing a lane prints, and `-N` never starts a server.
@@ -91,7 +93,10 @@ export class Control {
         () => this.lost(child, `tmux did not answer within ${this.opts.answerMs} ms`),
         this.opts.answerMs,
       )
-      late.unref?.()
+      // Kept, until it is answered: the client and its pipes hold nothing
+      // open, so a command run once that waits on a screen read here (`tade
+      // setup --check`, `tade attach`) was this timer's or nobody's, and Node
+      // ended it with 13 before the answer came.
       this.waiting.push({
         resolve: (said) => {
           clearTimeout(late)

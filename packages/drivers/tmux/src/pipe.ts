@@ -46,10 +46,10 @@ export class OutputFolder {
   private dir: string | null = null
   private n = 0
 
-  /** A new file for one lane's output. */
-  next(): string {
+  /** A new file for one lane's output, or for what one read of a lane's rows found (`read`). */
+  next(kind: 'lane' | 'read' = 'lane'): string {
     if (this.dir === null) this.dir = mkdtempSync(join(tmpdir(), 'tade-tmux-'))
-    return join(this.dir, `lane-${++this.n}.out`)
+    return join(this.dir, `${kind}-${++this.n}.out`)
   }
 
   /** Take the folder away, retrying where tmux may still be writing to it. */

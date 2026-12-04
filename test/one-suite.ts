@@ -1,6 +1,7 @@
 import { type Holders, holdersSaid, insideHeldSlot, waitForMachineSlot } from '@tade/checks-core'
 import type { TestProject } from 'vitest/node'
 import { endWhatItStarted, onEnding, ownTmp } from './own-tmp.ts'
+import { guardTmux } from './own-tmux.ts'
 
 // One suite at a time on this machine, however it was started.
 //
@@ -121,6 +122,8 @@ export default async function oneSuite(project: TestProject): Promise<() => Prom
       throw err
     },
   )
+  // Before vitest forks a worker, which takes its PATH from here.
+  const unguard = guardTmux(process.env, tmp.root)
   // A run ended by a signal never reaches the teardown below.
   const listening = onEnding(() => {
     try {
@@ -134,6 +137,7 @@ export default async function oneSuite(project: TestProject): Promise<() => Prom
   })
   return async () => {
     listening()
+    unguard()
     await release()
     // Last: vitest runs no teardown after one that throws, and this one
     // throws when a full run left something behind.

@@ -186,8 +186,13 @@ backend that is a separate program rather than a library:
 - **Start no program on a timer.** The poll that sees a lane end runs forty times a second, and
   starting a tmux for each held the thread that draws for a third of the time. It is asked through
   one client that stays (`control.ts`, tmux's control mode), and by starting a tmux only where that
-  client cannot be had. Never ask it for what a program printed: a line of that can read as the end
-  of an answer.
+  client cannot be had. A lane's screen goes the same way, but its rows never come down that client
+  — a line a program printed can read as the end of an answer — so tmux saves them to a file
+  (`askKept`).
+- **A test or a script never says `-L tade`.** tmux drops a `TMUX_TMPDIR` it cannot resolve and uses
+  `/tmp`, where the machine's own server is: one measuring script's `tmux -L tade kill-server` ended
+  every agent on ipax. End a server you started by its path (`-S <dir>/tmux-<uid>/<label>`). The
+  suite's PATH starts with a `tmux` that refuses any server outside the run's root (`test/own-tmux.ts`).
 - **Address lanes by the backend's own id** (`@3`, from `new-window -P -F '#{window_id}'`), never by
   a name you chose: names get sanitised, truncated and renamed.
 - **Keep the lane id where the backend keeps state** (tmux user options, `@tade-lane`), so `adopt`
