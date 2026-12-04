@@ -320,6 +320,11 @@ interface Run {
   begun?: number
   /** Whatever waits to hear that a turn began, woken when one is said to. */
   beginning?: (() => void) | null
+  /**
+   * The turn words steered into it while it was idle should begin: `before` of
+   * them had, and what is typed next waits for it until `by` (`steerBegan`).
+   */
+  expects?: { before: number; by: number } | null
 }
 
 /** How long Claude Code is given to put a form away and draw its box again. */
@@ -1982,6 +1987,8 @@ export class ClaudeAdapter implements WorkerAdapter {
     as: { answers?: boolean; typing?: () => void; begins?: boolean } = {},
   ): Promise<void> {
     return this.inTurn(entry, async () => {
+      // What is no answer waits for the turn a steer just began to be heard of.
+      if (as.answers !== true && entry.expects) await this.steerBegan(entry, entry.expects)
       // One message answers one question with one answer. Typed into a form of
       // several, or one that takes several answers, it is written in its box and
       // never sent (2.1.334, tried in a lane): so the form is put away first, and
@@ -2015,22 +2022,39 @@ export class ClaudeAdapter implements WorkerAdapter {
       }
       // Counted before Enter: its hook may be heard before the key is done.
       const before = entry.begun ?? 0
+      const idle = form === null && entry.turn === 'idle'
       await this.keys(entry, '\r')
-      if (as.begins) await this.turnBegan(entry, before)
+      if (as.begins) await this.turnBegan(entry, before, this.opts.turnBeginsMs, 'queued to it')
+      // A steer is not kept waiting for it: it may be a slash command, which
+      // begins none, so only what is typed after it waits (`steerBegan`).
+      else if (as.answers && idle) {
+        entry.expects = { before, by: Date.now() + this.opts.turnBeginsMs }
+      }
     })
   }
 
   /**
-   * Wait for a turn to be said to begin after `before` of them had, for at most
-   * `TURN_BEGINS_MS`. Past that it goes on, and says it did, in the agent's log.
+   * Words steered into an idle agent begin a turn it still reads as idle until
+   * a hook says so, so what is typed after them would land in it: it waits for
+   * that hook until `TURN_BEGINS_MS` after their Enter, and no longer.
    */
-  private async turnBegan(entry: Run, before: number): Promise<void> {
+  private async steerBegan(entry: Run, expects: { before: number; by: number }): Promise<void> {
+    entry.expects = null
+    const left = expects.by - Date.now()
+    if (left > 0) await this.turnBegan(entry, expects.before, left, 'steered into it')
+  }
+
+  /**
+   * Wait for a turn to be said to begin after `before` of them had, for at most
+   * `ms`. Past that it goes on, and says it did, in the agent's log.
+   */
+  private async turnBegan(entry: Run, before: number, ms: number, how: string): Promise<void> {
     if ((entry.begun ?? 0) > before) return
     const heard = await new Promise<boolean>((resolve) => {
       const timer = setTimeout(() => {
         entry.beginning = null
         resolve(false)
-      }, this.opts.turnBeginsMs)
+      }, ms)
       timer.unref?.()
       entry.beginning = () => {
         clearTimeout(timer)
@@ -2041,7 +2065,7 @@ export class ClaudeAdapter implements WorkerAdapter {
     if (heard || this.runs.get(entry.handle.run) !== entry) return
     this.say(entry, {
       type: 'problem',
-      text: `words queued to it were sent, and no hook said they began a turn within ${this.opts.turnBeginsMs / 1000} s, so what waits behind them goes on without it: if a turn did begin, it is typed into that turn`,
+      text: `words ${how} were sent, and no hook said they began a turn within ${this.opts.turnBeginsMs / 1000} s, so what waits behind them goes on without it: if a turn did begin, it is typed into that turn`,
     })
   }
 

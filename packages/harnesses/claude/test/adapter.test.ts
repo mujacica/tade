@@ -1287,6 +1287,43 @@ describe('ClaudeAdapter', () => {
       expect(problems[0]).toContain('no hook said they began a turn within 0.05 s')
     })
 
+    it('types what was queued behind a steer to an idle agent only once its turn is heard to begin', async () => {
+      const { adapter, hook, spec, typed } = await setUp('bypass', undefined, undefined, 60_000)
+      await hook({ hook_event_name: 'SessionStart' })
+      // The steer itself is not kept waiting for the hook, and neither is a
+      // second steer: only what is no answer waits.
+      await adapter.steer(spec.run, 'one')
+      await adapter.steer(spec.run, 'also')
+      const second = adapter.queue(spec.run, 'two')
+      await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'one' })
+      await second
+      expect(typed.filter((keys) => keys !== '\r')).toEqual([
+        '\x1b[200~one\x1b[201~',
+        '\x1b[200~also\x1b[201~',
+      ])
+      await hook({ hook_event_name: 'Stop' })
+      await until(() => typed.length === 6)
+      expect(typed[4]).toBe('\x1b[200~two\x1b[201~')
+    })
+
+    it('goes on without the hook where a steer begins no turn, and says so', async () => {
+      const { adapter, hook, spec, typed, signals } = await setUp(
+        'bypass',
+        undefined,
+        undefined,
+        50,
+      )
+      await hook({ hook_event_name: 'SessionStart' })
+      await adapter.steer(spec.run, '/compact')
+      await adapter.queue(spec.run, 'two')
+      expect(typed.filter((keys) => keys !== '\r')).toEqual([
+        '\x1b[200~/compact\x1b[201~',
+        '\x1b[200~two\x1b[201~',
+      ])
+      const problems = signals.flatMap((one) => (one.type === 'problem' ? [one.text] : []))
+      expect(problems[0]).toContain('words steered into it were sent, and no hook said')
+    })
+
     it('types into the running turn, pasted so several lines arrive as one', async () => {
       const { adapter, hook, spec, typed } = await setUp()
       await hook({ hook_event_name: 'SessionStart' })
