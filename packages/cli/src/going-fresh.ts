@@ -72,6 +72,44 @@ export async function goFresh(g: GoingFresh): Promise<string> {
   return `the orchestrator went on in a fresh conversation, told what the one before carried over, every note and the briefing; the one before (${from}${size}) is kept and still readable`
 }
 
+/**
+ * `goFresh`, with what is typed meanwhile kept out of the conversation that is
+ * ending. Words typed while the summary is written wait for it, as for a
+ * compaction — but the one they waited on is stopped once it is written, so
+ * sent to it they land in a conversation already summarised and fail with
+ * *not running*. Here they wait for the whole of it, the start again
+ * included, and go to whichever orchestrator is running here then.
+ */
+export class Fresh {
+  private readonly g: GoingFresh
+  private going: Promise<string> | null = null
+
+  constructor(g: GoingFresh) {
+    this.g = g
+  }
+
+  /** `goFresh`; how it failed is thrown to whoever asked, as there. */
+  async go(): Promise<string> {
+    const going = goFresh(this.g)
+    this.going = going
+    try {
+      return await going
+    } finally {
+      if (this.going === going) this.going = null
+    }
+  }
+
+  /**
+   * The window's words, for the orchestrator `started` it was handed: to it
+   * as ever, and to the one after it where it went on fresh meanwhile — or to
+   * itself, stopped, where nothing started after it, which says so.
+   */
+  async askFor(started: Orchestrator, ...ask: Parameters<Orchestrator['askFor']>): Promise<string> {
+    while (this.going) await Promise.allSettled([this.going])
+    return (this.g.current() ?? started).askFor(...ask)
+  }
+}
+
 /** Settled once it is between turns: now, or at the end of the turn it is on. */
 async function between(on: Orchestrator): Promise<void> {
   while (on.busy && !on.stopped) {

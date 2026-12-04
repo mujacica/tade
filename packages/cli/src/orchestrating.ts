@@ -39,7 +39,7 @@ import type { StatusCollector } from '@tade/status'
 import type { Workbench } from '@tade/workbench'
 import { copyLines, linesLeft } from '@tade/workbench/copy-lines'
 import { livenessTableFrom } from '@tade/workbench/lane-liveness'
-import { followFresh, type GoingFresh, goFresh } from './going-fresh.ts'
+import { Fresh, followFresh, type GoingFresh } from './going-fresh.ts'
 import { shareConversation } from './one-conversation.ts'
 import { againForToolsAt, TOOLS_AGAIN } from './tools-again.ts'
 
@@ -488,8 +488,11 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
         .then(async (started) => {
           orchestrator = started
           holding.attachThinker({
+            // Through `freshly`: what is typed while it goes on fresh goes to
+            // the one started after it, not to this one, stopped.
             ask: (text, images = []) =>
-              started.askFor(
+              freshly.askFor(
+                started,
                 text,
                 120_000,
                 images.map(({ data, mimeType }) => ({ data, mimeType })),
@@ -595,10 +598,11 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
       })
     },
   }
+  const freshly = new Fresh(going)
   const fresh = async (): Promise<string> => {
     await starting
     if (!orchestrator && owned !== null) throw new Error(`it runs on ${owned}`)
-    return goFresh(going)
+    return freshly.go()
   }
 
   // Another machine's conversation went on fresh first: followed once, between

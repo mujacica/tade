@@ -14,7 +14,7 @@ import { ORCHESTRATOR_RUN, Orchestrator } from '@tade/orchestrator'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { FakeAdapter } from '../../workbench/test/workers-harness.ts'
-import { followFresh, type GoingFresh, goFresh } from '../src/going-fresh.ts'
+import { Fresh, followFresh, type GoingFresh, goFresh } from '../src/going-fresh.ts'
 
 // The orchestrator going on in a fresh conversation, end to end against a
 // scripted harness: the one ending is asked for what carries over, it is
@@ -163,6 +163,35 @@ describe('the orchestrator going on in a fresh conversation', () => {
     await it.startHere()
     await it.current()?.ask('hello')
     expect(it.adapter.prompted.at(-1)?.message).toContain('staging or production')
+  })
+
+  it('sends what is typed while the summary is written to the one started after, not the one stopped', async () => {
+    const it = world()
+    await it.startHere()
+    const before = it.current()
+    if (!before) throw new Error('not started')
+    // Stopped as a harness stops: the process ends, and says so.
+    it.going.restart = async () => {
+      await before.stop()
+      it.adapter.emit(ORCHESTRATOR_RUN, { type: 'exited', code: 0 })
+      await it.startHere()
+    }
+    const freshly = new Fresh(it.going)
+    const going = freshly.go()
+    // Typed once the one ending has been asked for its summary.
+    while (it.adapter.prompted.length === 0) await new Promise((r) => setImmediate(r))
+    const answer = freshly.askFor(before, 'are the payments done?', 5_000)
+    await going
+    expect(await answer).toBe(SUMMARY)
+    const after = it.current()
+    expect(after?.session).toBe('tade/orchestrator/2')
+    expect(after).not.toBe(before)
+    // Said after the one ending was asked for what carries over, and after
+    // the next was told it — never in between, where only the one stopped
+    // would have heard it.
+    const said = it.adapter.prompted.map((one) => one.message)
+    expect(said.findIndex((one) => one.includes('are the payments done?'))).toBe(said.length - 1)
+    expect(said.findIndex((one) => one.includes(FRESH_FIRST_ASK))).toBe(said.length - 2)
   })
 
   it('follows another machine that went on first, between turns, carrying nothing of its own', async () => {
