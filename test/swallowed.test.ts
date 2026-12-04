@@ -262,6 +262,7 @@ const ALLOWED: Record<string, number> = {
   'packages/harnesses/claude/src/adapter.ts': 10,
   'packages/harnesses/claude/src/ask.ts': 2,
   'packages/harnesses/claude/src/channel.ts': 1,
+  'packages/harnesses/claude/src/hook.mjs': 2,
   'packages/harnesses/claude/src/installed.ts': 1,
   'packages/harnesses/claude/src/mcp.ts': 2,
   'packages/harnesses/claude/src/transcript.ts': 6,

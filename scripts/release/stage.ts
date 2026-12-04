@@ -86,7 +86,12 @@ export function stage(opts: { out?: string; version: string; changelog?: string 
         if (text !== null) held.push(...imported(text))
         continue
       }
-      if (text === null) {
+      if (/\.m?js$/.test(path)) {
+        // Plain JavaScript of ours (a hook kept off the type stripper, the
+        // away view's own) ships as it is, its `.ts` siblings named as they
+        // are staged: `hook.mjs` loads `./prompt.ts` only when it must.
+        put(join(out, path), rewrite(readFileSync(join(ROOT, path), 'utf8')), null)
+      } else if (text === null) {
         put(join(out, path), null, join(ROOT, path))
       } else {
         const code = rewrite(stripTypeScriptTypes(text, { mode: 'strip' }))
@@ -370,6 +375,8 @@ function check(out: string, manifest: Published): void {
           wrong.push(`${here(path)} imports ${spec}, which no exports key answers`)
         continue
       }
+      if (spec.startsWith('.') && spec.endsWith('.ts'))
+        wrong.push(`${here(path)} names ${spec}, which Node will not strip under node_modules`)
       if (!/\.(js|mjs|cjs|json|md)$/.test(spec)) continue
       if (!existsSync(resolve(dirname(path), spec)))
         wrong.push(`${here(path)} names ${spec}, which is not there`)

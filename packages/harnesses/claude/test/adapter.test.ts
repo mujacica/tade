@@ -465,7 +465,7 @@ describe('ClaudeAdapter', () => {
       const settings = JSON.parse(
         readFileSync(launch.args[launch.args.indexOf('--settings') + 1] ?? '', 'utf8'),
       )
-      expect(settings.hooks.PermissionRequest[0].hooks[0].command).toContain('hook.ts')
+      expect(settings.hooks.PermissionRequest[0].hooks[0].command).toContain('hook.mjs')
       expect(launch.env?.TADE_CLAUDE_WORKSPACE).toBe('/wt/t')
     })
 

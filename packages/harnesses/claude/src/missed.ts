@@ -102,7 +102,7 @@ export function missedIn(text: string): Missed | null {
 
 /**
  * A permission prompt a hook answered by rule while nobody heard it
- * (`hook.ts`): what the journal would have had from the window, kept to be
+ * (`hook.mjs`): what the journal would have had from the window, kept to be
  * said by the one that comes back. Every one, not the last: each is its own
  * answer, unlike a turn ending.
  */
