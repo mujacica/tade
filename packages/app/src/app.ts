@@ -211,7 +211,7 @@ export class App {
           this.updates.beat()
           if (moved) this.draw() // a beat that found what the last did is not news
         },
-        heard: (event) => this.tui.requestNews(event.urgency === 'blocking'),
+        heard: (event) => this.news(event.urgency === 'blocking'),
         serversMoved: () => this.extensions.askAgain(),
         inventories: {
           remotes: () => this.remotes.inventories(),
@@ -339,7 +339,7 @@ export class App {
     this.window = new Window(this.wire, {
       setTitle: (title) => this.terminal.setTitle(title),
       stop: () => this.stop(),
-      news: () => this.tui.requestNews(),
+      news: () => this.news(),
       reloadAll: () => this.fleet.reload(),
     })
     this.machine = new Machine(this.wire, {
@@ -834,7 +834,13 @@ export class App {
     this.extensions.askExtensions()
     this.images.look()
     this.heart.look()
-    if (!this.stopped && !this.screens.borrowed() && this.repaint.dueAt(this.now()))
+    // Nothing can wipe a screen nobody has, so an unseen one is owed no repaint (`paint`).
+    if (
+      !this.stopped &&
+      !this.screens.borrowed() &&
+      this.looked() &&
+      this.repaint.dueAt(this.now())
+    )
       repaintScreen(this.tui, this.terminal)
     const at = await this.lanes.fitPane()
     this.window.titleHere()
@@ -913,9 +919,20 @@ export class App {
     this.heart.draw()
   }
 
-  /** Ask this window's own terminal for a frame. */
+  /**
+   * Ask this window's own terminal for a frame — never an unseen one's while
+   * nobody looks (`looked`). Its frame goes nowhere, and making one lays out the
+   * whole window: the conversation alone, wrapped again every frame, was most
+   * of what a resting `tade serve` spent. With a face attached it draws again,
+   * because its frame is what winds the spinner's clock (`Window.drew`).
+   */
   private paint(): void {
-    if (!this.stopped && !this.screens.borrowed()) this.tui.requestRender()
+    if (!this.stopped && !this.screens.borrowed() && this.looked()) this.tui.requestRender()
+  }
+
+  /** A frame for news on this window's own terminal (`requestNews`), held to the same rule as `paint`. */
+  private news(blocking = false): void {
+    if (this.looked()) this.tui.requestNews(blocking)
   }
 
   /** How big the terminal is, which is how big everything drawn in it may be. */

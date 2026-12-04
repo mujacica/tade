@@ -58,6 +58,22 @@ describe('a window with no screen', () => {
     expect(reads()).toBe(left)
   })
 
+  // Its frame goes nowhere, and making one lays the whole window out again —
+  // the conversation wrapped anew each time — for a screen nobody has.
+  it('draws nothing on its own terminal while nobody looks, and draws again once somebody does', async () => {
+    const window = await wired.start({}, { looked: false, unseen: true })
+    // The one frame it opens with, written whenever pi-tui gets to it.
+    await until('the opening frame', () => wired.terminal.written.includes('T A D E'))
+    await wired.beats(2)
+    const opened = wired.terminal.written.length
+    await agent()
+    await wired.beats(4)
+    expect(wired.terminal.written.length).toBe(opened)
+
+    window.attach(new FakeTerminal(), { capabilities: ON_ANOTHER_MACHINE })
+    await until('its own terminal drawn again', () => wired.terminal.written.length > opened)
+  })
+
   it('reads it all the same where somebody sits at the window', async () => {
     const reads = reading()
     await wired.start()
