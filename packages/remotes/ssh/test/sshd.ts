@@ -123,12 +123,11 @@ export async function startSshd(opts: { met?: boolean } = {}): Promise<Sshd | st
       'AllowStreamLocalForwarding yes',
       'AllowTcpForwarding yes',
       // A session gets none of this run's environment, and a tmux started in
-      // one without `TMUX_TMPDIR` is the machine's own `-L tade`: so its tmux
-      // and its PATH, which starts with the run's guard (`test/own-tmux.ts`).
-      ...(['TMUX_TMPDIR', 'PATH'] as const).flatMap((key) => {
-        const value = process.env[key]
-        return value && !/[\s"]/.test(value) ? [`SetEnv ${key}=${value}`] : []
-      }),
+      // one without `TMUX_TMPDIR` is the machine's own `-L tade`. That one
+      // variable and nothing else: a remote's PATH stays sshd's own.
+      ...(process.env.TMUX_TMPDIR && !/[\s"]/.test(process.env.TMUX_TMPDIR)
+        ? [`SetEnv TMUX_TMPDIR=${process.env.TMUX_TMPDIR}`]
+        : []),
       '',
     ].join('\n'),
   )
