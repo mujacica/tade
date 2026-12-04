@@ -412,6 +412,11 @@ export class Workbench {
     this.memory = Memory.open(opts.home)
     this.kept = Schedules.open(opts.home)
     this.extensions = opts.extensions ?? null
+    // What the briefing and the queue's waits read of other machines' journals
+    // is kept past a restart (`copy-lines.ts`): where that fails, it is said.
+    copyLines(opts.home, (message) => {
+      void opts.log.append({ type: 'warning', detail: { message } })
+    })
   }
 
   static async open(opts: WorkbenchOptions): Promise<Workbench> {

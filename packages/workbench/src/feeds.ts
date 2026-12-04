@@ -1,4 +1,4 @@
-import { createReadStream } from 'node:fs'
+import { createReadStream, type Stats } from 'node:fs'
 import {
   appendFile,
   mkdir,
@@ -34,6 +34,7 @@ import {
 } from '@tade/core'
 import { linesFrom } from '@tade/core/file-lines'
 import { type Answer, LinkError, SIGNED_OUT } from '@tade/remotes-core'
+import { copiesReadDir, KeptRecords } from './copy-read.ts'
 import { ifMissing } from './machine-file.ts'
 
 // Every machine's journal on every machine of the person's (`@tade/core`'s
@@ -86,6 +87,12 @@ export interface MachineNamed {
 
 // ── One file of lines, and the chain over them ────────────────────────────────
 
+/** What is kept of each line of a copy past a restart: its number, place, length and link. */
+const CHAIN_RECORD = 8 + 8 + 4 + 32
+
+/** How many lines picked across what was kept are read again to see it holds, beside its last ones. */
+const SAMPLED = 16
+
 /**
  * The start of a journal line as `EventLog` writes it, which is enough to know
  * its number and kind without parsing the rest — a journal of a quarter of a
@@ -126,10 +133,16 @@ export class FeedFile {
   private readTo = 0
   private h = CHAIN_START
   private reading: Promise<void> | null = null
+  /** What was read of it, kept past a restart (`copy-read.ts`), for a copy: null for none. */
+  private readonly kept: KeptRecords | null
+  private takenUp = false
+  /** The file's device and inode as it was last looked at, which what is kept is of. */
+  private file: { dev: number; ino: number } | null = null
 
-  constructor(path: string, all: boolean) {
+  constructor(path: string, all: boolean, kept: KeptRecords | null = null) {
     this.path = path
     this.all = all
+    this.kept = kept
   }
 
   /** The highest number held, nought for none. */
@@ -181,7 +194,15 @@ export class FeedFile {
   }
 
   private async read(): Promise<void> {
-    const size = (await stat(this.path).catch(ifMissing(null)))?.size ?? 0
+    const found = await stat(this.path).catch(ifMissing(null))
+    const size = found?.size ?? 0
+    if (found !== null) {
+      this.file = { dev: found.dev, ino: found.ino }
+      if (!this.takenUp && this.kept !== null) {
+        this.takenUp = true
+        await this.takeUp(this.kept, found)
+      }
+    }
     if (size < this.readTo) this.reset()
     if (size === this.readTo) return
     const handle = await open(this.path, 'r').catch(ifMissing(null))
@@ -194,6 +215,107 @@ export class FeedFile {
     } finally {
       await handle.close()
     }
+    await this.keepNow()
+  }
+
+  // ── What was read, kept past a restart ────────────────────────────────────
+
+  /**
+   * Taken up from what was kept of reading it before, where that holds: its
+   * last lines and some picked across it read again, numbered and chained as
+   * they were kept. Where it does not, it is read whole, and that is said.
+   */
+  private async takeUp(kept: KeptRecords, found: Stats): Promise<void> {
+    if (this.readTo > 0) return
+    const records = await kept.load(found)
+    if ('why' in records) {
+      if (records.doubted) kept.doubt(`the copy at ${this.path} is read whole: ${records.why}`)
+      return
+    }
+    const count = records.length / CHAIN_RECORD
+    if (count === 0) return
+    const seqs: number[] = new Array(count)
+    const offs: number[] = new Array(count)
+    const lens: number[] = new Array(count)
+    const hashes: string[] = new Array(count)
+    let end = 0
+    for (let n = 0, at = 0; n < count; n++, at += CHAIN_RECORD) {
+      seqs[n] = records.readDoubleLE(at)
+      offs[n] = records.readDoubleLE(at + 8)
+      lens[n] = records.readUInt32LE(at + 16)
+      hashes[n] = records.toString('hex', at + 20, at + CHAIN_RECORD)
+      const seq = seqs[n] as number
+      const off = offs[n] as number
+      // In order, one after another, and inside the file: anything else was not kept by reading it.
+      if (!Number.isSafeInteger(seq) || seq <= (seqs[n - 1] ?? 0) || off < end) {
+        kept.doubt(`the copy at ${this.path} is read whole: what was kept of it is out of order`)
+        return
+      }
+      end = off + (lens[n] as number) + 1
+    }
+    if (end > found.size) {
+      kept.doubt(`the copy at ${this.path} is read whole: it is shorter than when it was last read`)
+      return
+    }
+    const why = await this.holds(seqs, offs, lens, hashes).catch(
+      (err: unknown) => `it could not be read again where it was kept: ${String(err)}`,
+    )
+    if (why !== null) {
+      kept.doubt(`the copy at ${this.path} is read whole: ${why}`)
+      return
+    }
+    this.seqs = seqs
+    this.offs = offs
+    this.lens = lens
+    this.hashes = hashes
+    this.h = hashes[count - 1] as string
+    this.readTo = end
+  }
+
+  /** Why what was kept does not hold, or null where its last lines and some across it are as kept. */
+  private async holds(
+    seqs: number[],
+    offs: number[],
+    lens: number[],
+    hashes: string[],
+  ): Promise<string | null> {
+    const count = seqs.length
+    const places = new Set<number>()
+    for (let n = Math.max(0, count - SAMPLED); n < count; n++) places.add(n)
+    for (let n = 0; n < SAMPLED; n++) places.add(Math.floor(Math.random() * count))
+    const handle = await open(this.path, 'r')
+    try {
+      for (const n of places) {
+        const len = lens[n] as number
+        // The line and the newline that ends it.
+        const buf = Buffer.alloc(len + 1)
+        const { bytesRead } = await handle.read(buf, 0, len + 1, offs[n] as number)
+        if (bytesRead !== len + 1 || buf[len] !== 10) return 'it was rewritten since it was read'
+        const line = buf.toString('utf8', 0, len)
+        if (headOf(line)?.seq !== seqs[n]) return 'it was rewritten since it was read'
+        if (chainNext(hashes[n - 1] ?? CHAIN_START, line) !== hashes[n]) {
+          return 'what was kept of reading it does not agree with it any more'
+        }
+      }
+      return null
+    } finally {
+      await handle.close()
+    }
+  }
+
+  /** What is held now, kept: what was added since the last, appended. */
+  private keepNow(): Promise<void> {
+    if (this.kept === null || this.file === null) return Promise.resolve()
+    return this.kept.keep(
+      this.file,
+      () => this.seqs.length,
+      (n, out, at) => {
+        out.writeDoubleLE(this.seqs[n] ?? 0, at)
+        out.writeDoubleLE(this.offs[n] ?? 0, at + 8)
+        out.writeUInt32LE(this.lens[n] ?? 0, at + 16)
+        out.write(this.hashes[n] ?? CHAIN_START, at + 20, 32, 'hex')
+      },
+    )
   }
 
   /** One whole line read from the file, held where it travels. */
@@ -210,6 +332,7 @@ export class FeedFile {
   }
 
   private reset(): void {
+    this.kept?.again()
     this.seqs = []
     this.offs = []
     this.lens = []
@@ -270,6 +393,7 @@ export class FeedFile {
       off += len + 1
     }
     this.readTo = off
+    await this.keepNow()
   }
 }
 
@@ -427,21 +551,33 @@ export class Feeds {
    * machines nobody here has heard of, count as much as any.
    */
   private readonly room: PeerRoom
+  /** Where what was read of a copy could not be kept, or did not hold. */
+  private readonly warn: ((text: string) => void) | undefined
 
-  private constructor(home: string, me: MachineNamed & { epoch: Epoch }, room: PeerRoom) {
+  private constructor(
+    home: string,
+    me: MachineNamed & { epoch: Epoch },
+    room: PeerRoom,
+    warn: ((text: string) => void) | undefined,
+  ) {
     this.home = home
     this.me = me
     this.own = new FeedFile(join(home, 'events.jsonl'), false)
     this.room = room
+    this.warn = warn
   }
 
-  /** Every feed under a home, read; this machine's own journal too, which may take a moment where it is big. */
+  /**
+   * Every feed under a home, read; this machine's own journal too, which may
+   * take a moment where it is big. A copy is read from where the last start
+   * left it, where what was kept of that holds (`copy-read.ts`).
+   */
   static async open(
     home: string,
     me: MachineNamed & { epoch: Epoch },
-    opts: { room?: PeerRoom } = {},
+    opts: { room?: PeerRoom; warn?: (text: string) => void } = {},
   ): Promise<Feeds> {
-    const feeds = new Feeds(home, me, opts.room ?? new PeerRoom(home))
+    const feeds = new Feeds(home, me, opts.room ?? new PeerRoom(home), opts.warn)
     const entries = await readdir(join(home, 'machines'), { withFileTypes: true }).catch(
       ifMissing([]),
     )
@@ -450,12 +586,23 @@ export class Feeds {
       const dir = join(home, 'machines', entry.name)
       const meta = await readMeta(dir)
       if (meta === null || meta.machine !== entry.name) continue
-      const file = new FeedFile(join(dir, 'events.jsonl'), true)
+      const file = feeds.copyFile(meta.machine)
       await file.catchUp()
       feeds.copies.set(meta.machine, { meta, file })
     }
     await feeds.own.catchUp()
     return feeds
+  }
+
+  /** The copy of one machine's journal, with what was read of it kept past a restart. */
+  private copyFile(machine: string): FeedFile {
+    const kept = new KeptRecords(
+      join(copiesReadDir(this.home), `${machine}.chain`),
+      CHAIN_RECORD,
+      'chain',
+      this.warn,
+    )
+    return new FeedFile(join(feedDir(this.home, machine), 'events.jsonl'), true, kept)
   }
 
   /** One thing at a time changes a copy, so two exchanges never append to one file at once. */
@@ -713,7 +860,7 @@ export class Feeds {
     }
     await writeFile(join(dir, 'events.jsonl'), '', { mode: 0o600 })
     await writeMeta(dir, meta)
-    const copy = { meta, file: new FeedFile(join(dir, 'events.jsonl'), true) }
+    const copy = { meta, file: this.copyFile(given.machine) }
     this.copies.set(given.machine, copy)
     return copy
   }
