@@ -238,6 +238,17 @@ describe('Tade’s plugin inside OpenCode', () => {
     ])
   })
 
+  it('says it was compacted when its own session’s compaction ends, and not for a failed one', async () => {
+    const { signals, stand } = await supervised()
+    const model = { providerID: 'openai', id: 'gpt-5.5', variant: 'default' }
+    stand.emit('session.compaction.ended', { sessionID: 'ses_child', model, text: 's' })
+    stand.emit('session.compaction.failed', { error: { type: 'aborted', message: 'cancelled' } })
+    stand.emit('session.compaction.ended', { model, text: 's' })
+    stand.emit('session.execution.started', {})
+    await until(() => signals.some((s) => s.type === 'turn_started'), { timeout: 5_000 })
+    expect(signals.filter((s) => s.type === 'compacted')).toHaveLength(1)
+  })
+
   it('says what a compaction used, done or failed, a subagent’s too', async () => {
     const { signals, stand } = await supervised()
     const model = { providerID: 'openai', id: 'gpt-5.5-mini' }

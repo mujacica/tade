@@ -62,6 +62,7 @@ import { type Missed, takeMissed } from './missed.ts'
 import { askPlan } from './plan.ts'
 import {
   answerOn,
+  compactionsIn,
   contextIn,
   conversationKey,
   defaultHome,
@@ -215,6 +216,8 @@ interface Run {
   model: string | null
   /** How full the context was when we last said, so it is said only when it moves. */
   fullness: number | null
+  /** How many compactions its rollout held when we last looked, so each new one is said. */
+  compactions: number
   /** Where the files this run was handed live. */
   dir: string
   /**
@@ -785,6 +788,17 @@ export class CodexAdapter implements WorkerAdapter {
     opts: { channel: CodexChannel; headless?: boolean },
   ): Promise<Run> {
     const thread = await threadOf(spec.task, this.opts.runDir)
+    // A conversation it comes back to arrives with its history, which was
+    // counted by whoever was watching then: counted from here, not from zero.
+    const rollout = thread ? await rolloutFor(thread, this.opts.codexHome) : null
+    const record = rollout
+      ? await readFile(rollout, 'utf8').catch((err: unknown) => {
+          this.opts.onWarning(
+            `could not read ${rollout}, so what ${spec.task} spent and its compactions are counted from nothing: ${(err as Error).message}`,
+          )
+          return ''
+        })
+      : ''
     return {
       handle: {
         run: spec.run,
@@ -809,11 +823,10 @@ export class CodexAdapter implements WorkerAdapter {
       titled: Boolean(spec.called),
       told: contextFor(spec),
       thread,
-      // A conversation it comes back to arrives with its history, which was
-      // counted by whoever was watching then: counted from here, not from zero.
-      spent: await spentOn(spec.task, this.opts.runDir, this.opts.codexHome),
+      spent: spentIn(record),
       model: spec.model ? modelName(spec.model) : null,
       fullness: null,
+      compactions: compactionsIn(record),
       dir: this.filesDir(spec.run),
       events: Promise.resolve(),
     }
@@ -1108,6 +1121,11 @@ export class CodexAdapter implements WorkerAdapter {
     if (!text) return
     const limits = limitsIn(text, Date.now())
     if (limits) this.planLimits = limits
+    // Its own, when the context filled in the middle of a turn, as well as
+    // /compact typed into its terminal: only the rollout says one happened.
+    const compactions = compactionsIn(text)
+    if (compactions > entry.compactions) this.say(entry, { type: 'compacted' })
+    entry.compactions = compactions
     const full = contextIn(text)
     if (full && full.percent !== entry.fullness) {
       entry.fullness = full.percent

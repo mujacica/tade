@@ -538,6 +538,9 @@ export default {
           return
         case 'session.compaction.ended':
           sayUsage(data, modelName(data.model) ?? (own ? model : null))
+          // Its own, when the context overflowed, as well as one asked for:
+          // only this says the conversation now goes on from a summary.
+          if (own) send({ type: 'compacted' })
           if (own && ctx.session.context) {
             const held = tokensHeld(await ctx.session.context({ sessionID: session }))
             await sayContext(held, modelName(data.model) ?? model)

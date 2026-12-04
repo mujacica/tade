@@ -1,5 +1,6 @@
 import { execFileSync, spawn } from 'node:child_process'
 import {
+  appendFileSync,
   chmodSync,
   existsSync,
   mkdirSync,
@@ -378,6 +379,33 @@ describe('CodexAdapter', () => {
       })
       expect(one.limits()?.windows).toEqual([{ minutes: 300, used: 5, resetsAt: 7_000 }])
       expect(await threadOf('app/refunds', runDir)).toBe('thread-1')
+    })
+
+    it('says it was compacted when its record has a compaction it did not have before', async () => {
+      const { hook, signals, codexHome } = await setUp()
+      const dir = join(codexHome, 'sessions', '2026', '09', '21')
+      mkdirSync(dir, { recursive: true })
+      const file = join(dir, 'rollout-2026-09-21T09-47-18-thread-1.jsonl')
+      const line = (payload: Record<string, unknown>) =>
+        `${JSON.stringify({ type: 'event_msg', payload })}\n`
+      writeFileSync(
+        file,
+        line({ type: 'token_count', info: { total_token_usage: { total_tokens: 9 } } }),
+      )
+      const compacted = () => signals.filter((signal) => signal.type === 'compacted').length
+      const turn = async () => {
+        await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'go' })
+        await hook({ hook_event_name: 'Stop', last_assistant_message: 'done' })
+      }
+      await hook(started())
+      await turn()
+      expect(compacted()).toBe(0)
+      // Codex compacted by itself in the middle of the next turn.
+      appendFileSync(file, line({ type: 'context_compacted' }))
+      await turn()
+      expect(compacted()).toBe(1)
+      await turn()
+      expect(compacted()).toBe(1)
     })
   })
 

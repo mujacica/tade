@@ -507,7 +507,9 @@ through Tade, so a `/compact` is not theirs to send. Two declarations and one me
   it is filling: Claude Code's from the last request's usage over `modelUsage.contextWindow`, pi's
   from `get_session_stats`. And every compaction that left a summary, the harness's own included,
   is a `compacted` signal: only the harness sees its own, and the orchestrator says its notes again
-  after one (Claude Code's `compact_boundary`, pi's `compaction_end` with a `result`).
+  after one (Claude Code's `compact_boundary`, pi's `compaction_end` with a `result`, a new
+  `context_compacted` in Codex's rollout as a turn ends, OpenCode's own `session.compaction.ended`).
+  Grok's headless stream has no word for one yet, so a Grok orchestrator's goes unsaid.
 - **`capabilities.pins`** — whether a conversation it comes back to is declared what it was *first*
   told rather than what this launch passes. Claude Code's is read off the binary (`--help` lists
   `--system-prompt-snapshot`), so it is a getter rather than a constant. Where it pins, a changed
