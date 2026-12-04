@@ -923,7 +923,7 @@ export class Queue implements Subject {
       // A look begun after the change, never the one under way: the beat's
       // look had often read the task files before the change was written, and
       // the pass after it then read every wait but the one just added.
-      await this.wire.live?.refreshSince()
+      await this.wire.live?.refresh()
       await this.advance()
     } finally {
       for (const task of quiet) this.answering.delete(task)

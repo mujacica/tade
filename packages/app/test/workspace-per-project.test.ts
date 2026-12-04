@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { ConfigSchema, type Queued, queueStateOf, readyToStart } from '@tade/core'
 import { ExtensionHost, object, string } from '@tade/extensions-core'
-import { collectStatus } from '@tade/status'
+import { collectStatus, makeCollector, type StatusCollector } from '@tade/status'
 import { Workbench } from '@tade/workbench'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { gitEnv, mkrepo } from '../../../test/fixtures/mkrepo.ts'
@@ -318,5 +318,79 @@ describe('what the window reads out of a task file, for the queue', () => {
     expect(readyToStart(live.queued, live.queueFacts(), new Map()).sort()).toEqual(
       [one.id, other.id].sort(),
     )
+  }, 30_000)
+
+  // What failed the full runs under load, made to happen every time: a look
+  // that read the task files before the park was written is still answering
+  // when the window asks again, and `refresh` handed that look back, so the
+  // park read as not parked. Here the look is held after it has read the
+  // world, the park is written, and only then is it let go.
+  it('reads a park written while a look was under way, not the look that read before it', async () => {
+    const shop = mkrepo()
+    const home = mkdtempSync(join(tmpdir(), 'tade-parked-under-'))
+    writeFileSync(
+      join(home, 'config.yaml'),
+      `agents:\n  workspace: worktree\nprojects:\n  shop:\n    root: ${shop.root}\n`,
+    )
+    const inner = makeCollector('here')
+    let hold: Promise<void> | null = null
+    let read: () => void = () => {}
+    const status: StatusCollector = {
+      id: 'held',
+      collect: async (ask) => {
+        const answer = await inner.collect(ask)
+        const held = hold
+        if (held) {
+          read()
+          await held
+        }
+        return answer
+      },
+      close: () => inner.close(),
+    }
+    const client = await Workbench.open({ home })
+    const live = await Live.start({
+      client,
+      config: ConfigSchema.parse({ projects: { shop: { root: shop.root } } }),
+      home,
+      tadeHome: home,
+      pollMs: 600_000,
+      now: () => NOW,
+      status,
+    })
+    opened.push({ live, client })
+    try {
+      const {
+        made: [one],
+      } = await client.planTasks({
+        project: 'shop',
+        said: '',
+        agents: [{ name: 'proposed', said: '', prompt: 'do it', after: [], touches: [] }],
+      })
+      if (!one) throw new Error('the plan made nothing')
+      await live.refresh()
+      expect(live.queued.find((q) => q.task === one.id)?.parked).toBe(false)
+
+      // The beat's look reads the task file, unparked, and is held there.
+      let release: () => void = () => {}
+      hold = new Promise((resolve) => {
+        release = resolve
+      })
+      const readIt = new Promise<void>((resolve) => {
+        read = resolve
+      })
+      const beat = live.refresh(false)
+      await readIt
+      hold = null
+
+      await client.parkTask(one.id, true)
+      const asked = live.refresh()
+      release()
+      await Promise.all([beat, asked])
+
+      expect(live.queued.find((q) => q.task === one.id)?.parked).toBe(true)
+    } finally {
+      await inner.close()
+    }
   }, 30_000)
 })

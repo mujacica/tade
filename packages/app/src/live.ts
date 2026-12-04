@@ -1041,9 +1041,16 @@ export class Live {
    * whoever asks has usually just changed something on screen and is waiting
    * on it. Only the beat's own (`asked: false`) is held to having found
    * something the last look did not.
+   *
+   * **A look somebody asked for begins after they asked.** Almost every
+   * caller has just written something — a park, a wait, a task — and reads it
+   * back, and the look under way may have read the task files before that was
+   * written: handing it back answered with the world as it was, so a park
+   * read back as not parked under load. That look is waited out and a new one
+   * asked for; one begun since by somebody else is as good as new. The beat's
+   * own shares whatever is under way.
    */
   async refresh(asked = true): Promise<void> {
-    if (asked) this.answered = null
     // What is on screen, asked about again (`keepAsking`) — every beat, even
     // one a slow look is still answering — and a reading that threw is said.
     for (const ask of this.asking.values()) {
@@ -1053,6 +1060,10 @@ export class Live {
         this.opts.onWarning?.(err instanceof Error ? err.message : String(err))
       }
     }
+    const under = asked ? this.refreshing : null
+    if (under) await under
+    // After the look under way, which would otherwise take it as its own news.
+    if (asked) this.answered = null
     this.refreshing ??= this.doRefresh().finally(() => {
       this.refreshing = null
       // After the refresh is let go of, so whoever waited on `looked` and asks
@@ -1060,19 +1071,6 @@ export class Live {
       if (this.seen) this.landed()
     })
     return this.refreshing
-  }
-
-  /**
-   * A look begun after this was asked for, which `refresh` is not: it hands
-   * back the look already under way, and that one may have read the task
-   * files before whoever asks wrote one. Whatever is written and then read
-   * back — a wait on queued work above all — asks for this. The look under
-   * way is waited out, then asked again: one begun since is as good as new.
-   */
-  async refreshSince(): Promise<void> {
-    const under = this.refreshing
-    await this.refresh()
-    if (under) await this.refresh()
   }
 
   /**
