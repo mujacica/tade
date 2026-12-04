@@ -396,13 +396,22 @@ describe('a quiet machine', () => {
     expect(measured.noteLines).toBe(0)
   })
 
+  it('reads the laptop’s copy at a second start only to see it holds what was kept of it', () => {
+    // Each kept line was read back from its place, a few hundred bytes apart,
+    // and so the whole copy with them: 52 MB. Now a few of them, the end of the
+    // chain and what follows the last line kept (`copy-lines.ts`, `feeds.ts`).
+    const copy = join(feedDir(repo.home, LAPTOP), 'events.jsonl')
+    expect(measured.secondStartReads.get(copy) ?? 0).toBeLessThan(64 * 1024)
+  })
+
   // Pending on what nobody is making yet, so held as failing until it is met:
-  // the copy's kept lines are read back from it at every start rather than
-  // kept (`copy-lines.ts`' `takeUp`, which reads lines under `NEAR` apart in
-  // one read, and the live copy keeps one line in ten — the whole copy, here),
-  // and `checks.jsonl` is read whole by every new process (`records.ts`' `kept`
-  // lives in memory). Once both are, this fails for passing: take `.fails` off.
-  it.fails('reads under a megabyte at a second start where nothing moved (pending: the copy read back, checks.jsonl at start)', () => {
+  // what a start keeps of the copy is all its lines of the kinds kept, read
+  // from where they are kept (`copy-lines.ts`) — 5.3 MB here, a tenth of the
+  // copy, as the live one keeps 35 MB of 362 — where the briefing asks about
+  // the tasks still there; and `checks.jsonl` is read whole by every new
+  // process (`records.ts`' `kept` lives in memory). Once both are, this fails
+  // for passing: take `.fails` off.
+  it.fails('reads under a megabyte at a second start where nothing moved (pending: the copy’s kept lines, checks.jsonl at start)', () => {
     expect(measured.secondStartBytes, largest(measured.secondStartReads).join('\n')).toBeLessThan(
       SECOND_START_BYTES,
     )

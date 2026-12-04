@@ -1,5 +1,16 @@
 import type { Stats } from 'node:fs'
-import { type FileHandle, open, readdir, stat } from 'node:fs/promises'
+import {
+  appendFile,
+  type FileHandle,
+  mkdir,
+  open,
+  readdir,
+  rename,
+  rm,
+  stat,
+  truncate,
+  writeFile,
+} from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   type FleetEvent,
@@ -28,9 +39,15 @@ import { ifMissing } from './machine-file.ts'
 // **A window has one reader for a home** (`copyLines`): the queue's waits, the
 // orchestrator's briefing and the names other machines used are one reading.
 //
-// **Where the lines it keeps are is kept past a restart** (`copy-read.ts`), so
-// a start reads those lines, by their places, and then what the copy grew by
-// since the last of them: about 80 MB of a 361 MB copy, where it was all of it.
+// **The lines it keeps are kept past a restart, and where each is**
+// (`copy-read.ts`), so a start reads those lines rather than the copy, and a
+// few of them again from the copy to see it still holds them, and then what the
+// copy grew by since the last of them. Each read back from its place instead, a
+// start read nearly all of the copy: the live laptop's keeps one line in ten,
+// a few kilobytes apart, so reading them back read what lay between them too —
+// 52 MB of a 50 MB fixture (`quiet-machine.test.ts`). What is read now is what
+// is kept: the shared reader's lines were 35 MB of the live 362 MB copy, and
+// that is also what they take on disk a second time (search's, a quarter of it).
 
 /** Lines of one copy of the kinds its reader keeps. */
 export interface CopyHeldLines {
@@ -64,11 +81,8 @@ interface Held extends CopyHeldLines {
 /** What is kept of each line read past a restart: its place and length. */
 const LINE_RECORD = 8 + 4
 
-/** How far apart two kept lines may be and still be read back in one read. */
-const NEAR = 4096
-
-/** The most one read back of kept lines takes. */
-const READ_MOST = 1024 * 1024
+/** How many kept lines picked across them are read again from the copy, beside the first and the last. */
+const SAMPLED = 2
 
 /** What a reader keeps past a restart: its name, and what it keeps, in words that change when that does. */
 export interface CopyKeep {
@@ -102,6 +116,10 @@ export class CopyLines {
   private readonly records = new Map<string, KeptRecords>()
   /** The machines whose copies were taken up from what was kept, or tried. */
   private readonly takenUp = new Set<string>()
+  /** How many lines the file of each copy's kept lines holds, by machine id; none where it is not trusted. */
+  private readonly linesKept = new Map<string, number>()
+  /** Whether keeping the lines failed and was said: it is said once. */
+  private troubled = false
 
   constructor(home: string, keeps: (type: string) => boolean, keep: CopyKeep | null = null) {
     this.home = home
@@ -179,6 +197,7 @@ export class CopyLines {
       // Begun again from the start: what was kept of reading it is written anew.
       if (was === undefined) records?.again()
       const fresh: FleetEvent[] = []
+      const texts: string[] = []
       const offs: number[] = []
       const lens: number[] = []
       let lastAt = was?.lastAt ?? null
@@ -191,6 +210,7 @@ export class CopyLines {
         const event = parsed(line)
         if (event === null) return
         fresh.push({ ...event, machine: meta.name })
+        texts.push(line)
         offs.push(off)
         lens.push(len)
       })
@@ -216,17 +236,75 @@ export class CopyLines {
         ...placed,
       }
       this.held.set(meta.machine, now)
-      await records?.keep(
-        { dev: found.dev, ino: found.ino },
-        () => now.offs.length,
-        (n, out, at) => {
-          out.writeDoubleLE(now.offs[n] ?? 0, at)
-          out.writeUInt32LE(now.lens[n] ?? 0, at + 8)
-        },
-      )
+      // The lines first, then where they are: places kept for lines that are not is a start read whole.
+      if (
+        records !== null &&
+        (await this.keepLines(meta, records, was === undefined, texts, events.length))
+      ) {
+        await records.keep(
+          { dev: found.dev, ino: found.ino },
+          () => now.offs.length,
+          (n, out, at) => {
+            out.writeDoubleLE(now.offs[n] ?? 0, at)
+            out.writeUInt32LE(now.lens[n] ?? 0, at + 8)
+          },
+        )
+      }
       return now
     } finally {
       await handle.close()
+    }
+  }
+
+  /** Where the lines a reader keeps of a copy are kept, beside where each is. */
+  private linesPath(machine: string, keep: CopyKeep): string {
+    return join(copiesReadDir(this.home), `${machine}.${keep.name}.kept`)
+  }
+
+  /**
+   * The lines just read kept, after those already kept: written anew where the
+   * copy was read from its start, appended where the file holds every line
+   * before them, and nothing otherwise. Whether the file holds every line now.
+   * Never throws: what could not be kept is let go of, with where each is, and
+   * said once, and the next start reads the copy whole.
+   */
+  private async keepLines(
+    meta: { machine: string; name: string },
+    records: KeptRecords,
+    anew: boolean,
+    texts: readonly string[],
+    count: number,
+  ): Promise<boolean> {
+    const keep = this.keep as CopyKeep
+    const path = this.linesPath(meta.machine, keep)
+    if (!anew && this.linesKept.get(meta.machine) !== count - texts.length) return false
+    if (!anew && texts.length === 0) return true
+    const text = texts.length === 0 ? '' : `${texts.join('\n')}\n`
+    const writing = `${path}.${process.pid}.writing`
+    this.linesKept.delete(meta.machine)
+    try {
+      await mkdir(copiesReadDir(this.home), { recursive: true })
+      if (anew) {
+        await writeFile(writing, text, { mode: 0o600 })
+        await rename(writing, path)
+      } else await appendFile(path, text)
+      this.linesKept.set(meta.machine, count)
+      return true
+    } catch (err) {
+      records.again()
+      const left = await Promise.all(
+        [path, writing, records.path].map((one) => rm(one, { force: true })),
+      ).then(
+        () => '',
+        (gone: unknown) => `; what was kept before could not be removed either: ${String(gone)}`,
+      )
+      if (!this.troubled) {
+        this.troubled = true
+        keep.warn?.(
+          `the lines read of ${meta.name}'s journal could not be kept, so the next start reads its copy whole: ${err instanceof Error ? err.message : String(err)}${left}`,
+        )
+      }
+      return false
     }
   }
 
@@ -248,9 +326,9 @@ export class CopyLines {
 
   /**
    * Taken up from what was kept of reading it before, where that holds: every
-   * line kept read back from its place and found to be a line of a kind this
-   * reader keeps, in order. Null where it does not, which is said, and the
-   * copy is read whole.
+   * line kept, as long as where it is says and of a kind this reader keeps, in
+   * order, and the first, the last and some picked across them the same in the
+   * copy. Null where it does not, which is said, and the copy is read whole.
    */
   private async takeUp(
     meta: { machine: string; name: string; epoch: { id: string } },
@@ -276,56 +354,91 @@ export class CopyLines {
     if (end > found.size) {
       return this.doubted(records, meta, 'it is shorter than when it was last read')
     }
-    const events: FleetEvent[] = []
-    let seq = 0
-    for (let first = 0; first < count; ) {
-      // Lines close together read back in one read, the newline after each with it.
-      let last = first
-      const from = offs[first] as number
-      while (
-        last + 1 < count &&
-        (offs[last + 1] as number) - ((offs[last] as number) + (lens[last] as number)) <= NEAR &&
-        (offs[last + 1] as number) + (lens[last + 1] as number) - from < READ_MOST
-      ) {
-        last++
-      }
-      const to = (offs[last] as number) + (lens[last] as number) + 1
-      const bytes = Buffer.alloc(to - from)
-      const { bytesRead } = await handle.read(bytes, 0, bytes.length, from)
-      if (bytesRead !== bytes.length) {
+    // Some read again from the copy: a line changed in place elsewhere is found only where it is picked.
+    const picked = new Set([0, count - 1])
+    for (let n = 0; n < SAMPLED; n++) picked.add(Math.floor(Math.random() * count))
+    const events = await this.keptLines(meta, lens, picked).catch(
+      (err: unknown) => `what was kept of its lines could not be read: ${String(err)}`,
+    )
+    if (typeof events === 'string') return this.doubted(records, meta, events)
+    if (events === null) return null
+    for (const n of picked) {
+      const len = lens[n] as number
+      const bytes = Buffer.alloc(len + 1)
+      const { bytesRead } = await handle.read(bytes, 0, bytes.length, offs[n] as number)
+      if (bytesRead !== bytes.length || bytes[len] !== 10) {
         return this.doubted(records, meta, 'it was rewritten since it was read')
       }
-      for (let n = first; n <= last; n++) {
-        const start = (offs[n] as number) - from
-        const stop = start + (lens[n] as number)
-        if (bytes[stop] !== 10) {
-          return this.doubted(records, meta, 'it was rewritten since it was read')
-        }
-        const line = bytes.toString('utf8', start, stop)
-        const head = headOf(line)
-        const event = head === null ? null : parsed(line)
-        if (head === null || event === null || head.seq <= seq || !this.keeps(typeNow(head.type))) {
-          return this.doubted(records, meta, 'what was kept of reading it does not agree with it')
-        }
-        seq = head.seq
-        events.push({ ...event, machine: meta.name })
+      if (bytes.toString('utf8', 0, len) !== events.picked.get(n)) {
+        return this.doubted(records, meta, 'what was kept of reading it does not agree with it')
       }
-      first = last + 1
     }
-    const lastAt = Date.parse(events.at(-1)?.ts ?? '')
+    this.linesKept.set(meta.machine, count)
+    const lastAt = Date.parse(events.events.at(-1)?.ts ?? '')
     return {
       machine: meta.machine,
       name: meta.name,
       epoch: meta.epoch.id,
       // Read on from the last line kept: whatever the copy grew by since is read next.
       stamp: '',
-      events,
+      events: events.events,
       lastAt: Number.isFinite(lastAt) ? lastAt : null,
       at: end,
       tail: await tailOf(handle, end),
       offs,
       lens,
     }
+  }
+
+  /**
+   * The lines kept of a copy, each as long as where it is says and of a kind
+   * this reader keeps, in order, and the text of those `picked`; null where
+   * none were kept, as an older Tade kept only where they are, which is no
+   * doubt of anything; why not, where they are not all there or do not line up.
+   */
+  private async keptLines(
+    meta: { machine: string; name: string },
+    lens: readonly number[],
+    picked: ReadonlySet<number>,
+  ): Promise<{ events: FleetEvent[]; picked: Map<number, string> } | string | null> {
+    const path = this.linesPath(meta.machine, this.keep as CopyKeep)
+    const kept = await open(path, 'r').catch(ifMissing(null))
+    if (kept === null) return null
+    const events: FleetEvent[] = []
+    const texts = new Map<number, string>()
+    let why: string | null = null
+    try {
+      let want = 0
+      for (const len of lens) want += len + 1
+      const { size } = await kept.stat()
+      if (size < want) return 'what was kept of its lines is not all there'
+      let seq = 0
+      await linesFrom(kept, 0, want, (line, _off, len) => {
+        if (why !== null) return
+        const n = events.length
+        if (len !== lens[n]) {
+          why = 'what was kept of its lines does not line up with where they were'
+          return
+        }
+        const head = headOf(line)
+        const event = head === null ? null : parsed(line)
+        if (head === null || event === null || head.seq <= seq || !this.keeps(typeNow(head.type))) {
+          why = 'what was kept of its lines is not lines of the kinds it keeps'
+          return
+        }
+        seq = head.seq
+        if (picked.has(n)) texts.set(n, line)
+        events.push({ ...event, machine: meta.name })
+      })
+      if (why === null && events.length !== lens.length)
+        why = 'what was kept of its lines is not all there'
+      if (why !== null) return why
+      // Lines appended whose places were not: a start that ended between the two.
+      if (size > want) await truncate(path, want)
+    } finally {
+      await kept.close()
+    }
+    return { events, picked: texts }
   }
 
   private doubted(records: KeptRecords, meta: { name: string }, why: string): null {

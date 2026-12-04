@@ -1,10 +1,19 @@
-import { appendFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  appendFileSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  truncateSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 import { feedDir } from '@tade/core'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
-import { countReads, type Reads } from '../../../test/fixtures/reads.ts'
+import { countEveryRead, countReads, type Reads } from '../../../test/fixtures/reads.ts'
 import { CopyLines, copyLines, linesLeft } from '../src/copy-lines.ts'
+import { copiesReadDir } from '../src/copy-read.ts'
 import { FleetWaits } from '../src/fleet-waits.ts'
 
 // The copies of other machines' journals, read once and then kept up. A hub's
@@ -144,5 +153,105 @@ describe('the copies of other machines’ journals, kept up', () => {
     expect(new Set(linesLeft(one?.events ?? []).map((event) => event.task))).toEqual(
       new Set(['api/again', 'api/here', null]),
     )
+  })
+})
+
+describe('the lines a reader keeps of a copy, at the next start', () => {
+  /** A copy keeping one line in ten, a few hundred bytes apart, as the live laptop's on 4 December. */
+  function tenth(home: string): string {
+    const path = meta(home)
+    const out: string[] = []
+    for (let n = 0; n < 6_000; n++) {
+      out.push(
+        line(n % 10 === 0 ? 'task_created' : 'usage', `api/t-${n}`, { pad: 'p'.repeat(200) }),
+      )
+    }
+    writeFileSync(path, out.join(''))
+    return path
+  }
+
+  const reader = (home: string, said: string[] = []) =>
+    new CopyLines(home, (type) => type === 'task_created', {
+      name: 'shared',
+      of: 'task_created',
+      warn: (text) => said.push(text),
+    })
+  const kept = (home: string) => join(copiesReadDir(home), `${LAPTOP}.shared.kept`)
+
+  it('are read from what was kept, and of the copy only a few of them and its end', async () => {
+    const home = tmp('tade-copies-')
+    const path = tenth(home)
+    const [whole] = await reader(home).all()
+    const every = countEveryRead()
+    const said: string[] = []
+    const [next] = await reader(home, said).all()
+    const byPath = every.byPath()
+    every.stop()
+    // When each was read back from its place, lines 2.6 kB apart were read with
+    // what lay between them: the whole 1.8 MB copy. Now four of them, and the
+    // nine lines after the last, which it does not keep and reads on from.
+    expect(statSync(path).size).toBeGreaterThan(1.5 * 1024 * 1024)
+    expect(byPath.get(path) ?? 0).toBeLessThan(8 * 1024)
+    expect(byPath.get(kept(home))).toBe(statSync(kept(home)).size)
+    expect(next?.events).toEqual(whole?.events)
+    expect(next?.events).toHaveLength(600)
+    expect(next?.lastAt).toBe(whole?.lastAt)
+    expect(said).toEqual([])
+  })
+
+  it('kept on as the copy grows, so the start after that takes them up too', async () => {
+    const home = tmp('tade-copies-')
+    const path = tenth(home)
+    const one = reader(home)
+    await one.all()
+    appendFileSync(path, line('usage', 'api/new') + line('task_created', 'api/new'))
+    await one.all()
+    const said: string[] = []
+    const [next] = await reader(home, said).all()
+    expect(next?.events).toHaveLength(601)
+    expect(next?.events.at(-1)?.task).toBe('api/new')
+    expect(readFileSync(kept(home), 'utf8').trimEnd().split('\n')).toHaveLength(601)
+    expect(said).toEqual([])
+  })
+
+  it('cut short, or not there where their places are, are said or not and the copy read whole', async () => {
+    const home = tmp('tade-copies-')
+    tenth(home)
+    await reader(home).all()
+    truncateSync(kept(home), statSync(kept(home)).size - 10)
+    const short: string[] = []
+    expect((await reader(home, short).all())[0]?.events).toHaveLength(600)
+    expect(short.join('\n')).toMatch(/not all there/)
+    // Kept whole again by that reading, then gone, as an older Tade kept only places.
+    rmSync(kept(home))
+    const older: string[] = []
+    expect((await reader(home, older).all())[0]?.events).toHaveLength(600)
+    expect(older).toEqual([])
+  })
+
+  it('with more kept than their places say, a start that ended between the two, are taken up to there', async () => {
+    const home = tmp('tade-copies-')
+    tenth(home)
+    await reader(home).all()
+    const size = statSync(kept(home)).size
+    appendFileSync(kept(home), line('task_created', 'api/half'))
+    const said: string[] = []
+    const [next] = await reader(home, said).all()
+    expect(next?.events).toHaveLength(600)
+    expect(statSync(kept(home)).size).toBe(size)
+    expect(said).toEqual([])
+  })
+
+  it('that are not what the copy has at the last of them begin it again from the start', async () => {
+    const home = tmp('tade-copies-')
+    const path = tenth(home)
+    await reader(home).all()
+    // The same length: the last kept line's task changed under it.
+    const text = readFileSync(path, 'utf8')
+    writeFileSync(path, text.replace('"task":"api/t-5990"', '"task":"api/t-5999"'))
+    const said: string[] = []
+    const [read] = await reader(home, said).all()
+    expect(read?.events.at(-1)?.task).toBe('api/t-5999')
+    expect(said.join('\n')).toMatch(/does not agree/)
   })
 })
