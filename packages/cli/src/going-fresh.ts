@@ -27,6 +27,12 @@ export interface GoingFresh {
   restart: () => Promise<void>
   /** A fresh start written down, where Tade's record of what happened is (`orchestrator_fresh`). */
   said: (start: FreshStart) => void
+  /**
+   * A paired device's words, taken while it went on fresh or started again,
+   * that could not be sent to whichever ran after: whoever asked had their
+   * answer long before, so it is said here instead.
+   */
+  unsent?: (err: unknown) => void
   now?: () => number
   handOverMs?: number
 }
@@ -115,8 +121,40 @@ export class Fresh {
    * which says so.
    */
   async askFor(started: Orchestrator, ...ask: Parameters<Orchestrator['askFor']>): Promise<string> {
-    while (this.going.size > 0) await Promise.allSettled([...this.going])
+    await this.settled()
     return (this.g.current() ?? started).askFor(...ask)
+  }
+
+  /**
+   * What Tade tells it unasked (`Orchestrator.tell`), held as the window's
+   * words are: told to the one stopping after its summary was taken, it would
+   * never be carried over.
+   */
+  async tell(started: Orchestrator, text: string): Promise<void> {
+    await this.settled()
+    return (this.g.current() ?? started).tell(text)
+  }
+
+  /**
+   * A paired device's words (`Orchestrator.askFrom`). Meanwhile they are taken
+   * at once, as the one ending takes words behind a turn — a phone's request
+   * held open for minutes is one it gives up on — and sent to whichever runs
+   * after, where what failed is said (`GoingFresh.unsent`). Words whose caller
+   * hears they were not sent (`FromAway.unsent`) go as ever, to `started`:
+   * another machine's, whose inbox asks again after a stop, and which listens
+   * for its turn on `started` alone.
+   */
+  async askFrom(started: Orchestrator, ...ask: Parameters<Orchestrator['askFrom']>): Promise<void> {
+    if (ask[4]?.unsent) return started.askFrom(...ask)
+    if (this.going.size === 0) return (this.g.current() ?? started).askFrom(...ask)
+    void (async () => {
+      await this.settled()
+      await (this.g.current() ?? started).askFrom(...ask)
+    })().catch((err: unknown) => this.g.unsent?.(err))
+  }
+
+  private async settled(): Promise<void> {
+    while (this.going.size > 0) await Promise.allSettled([...this.going])
   }
 }
 

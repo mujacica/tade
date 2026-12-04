@@ -498,7 +498,7 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
                 120_000,
                 images.map(({ data, mimeType }) => ({ data, mimeType })),
               ),
-            tell: (text) => started.tell(text),
+            tell: (text) => freshly.tell(started, text),
             // Its thinking level, moved without restarting it: the
             // conversation carries on at the new level.
             setThinking: (level) => started.setThinking(level as ThinkingLevel),
@@ -511,8 +511,10 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
             // anything outside the window asks about one. All four are the
             // orchestrator's own, so there is no second answer to *whose turn
             // is this* anywhere.
+            // A device's words and Tade's own tells through `freshly` too,
+            // so what is said while it goes on fresh is carried over.
             askFrom: (text, arm, images, began, as) =>
-              started.askFrom(text, arm, images, began, as),
+              freshly.askFrom(started, text, arm, images, began, as),
             arm: () => started.arm,
             busy: () => started.busy,
             unarmed: () => started.unarmed,
@@ -596,6 +598,15 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
           why: start.why,
           ...(start.bytes === undefined ? {} : { bytes: start.bytes }),
           ...(start.machine === undefined ? {} : { machine: start.machine }),
+        },
+      })
+    },
+    unsent: (err: unknown) => {
+      void client.log.append({
+        type: 'warning',
+        task: null,
+        detail: {
+          message: `what a paired device said while the orchestrator started again could not be sent to it: ${err instanceof Error ? err.message : String(err)}`,
         },
       })
     },

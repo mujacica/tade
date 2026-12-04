@@ -194,6 +194,42 @@ describe('the orchestrator going on in a fresh conversation', () => {
     expect(said.findIndex((one) => one.includes(FRESH_FIRST_ASK))).toBe(said.length - 2)
   })
 
+  it("carries Tade's own tells and a paired device's words said while the summary is written to the one started after", async () => {
+    const it = world()
+    await it.startHere()
+    const before = it.current()
+    if (!before) throw new Error('not started')
+    it.going.restart = async () => {
+      await before.stop()
+      it.adapter.emit(ORCHESTRATOR_RUN, { type: 'exited', code: 0 })
+      await it.startHere()
+    }
+    const unsent: unknown[] = []
+    it.going.unsent = (err) => unsent.push(err)
+    const freshly = new Fresh(it.going)
+    const going = freshly.go()
+    while (it.adapter.prompted.length === 0) await new Promise((r) => setImmediate(r))
+    const told = freshly.tell(before, 'an agent finished tade/payments')
+    // Taken at once, as a phone gives up on a request held open.
+    await freshly.askFrom(before, 'is the deploy green?', { how: 'owner', device: 'phone' })
+    await going
+    await told
+    while (!it.adapter.prompted.some((one) => one.message.includes('is the deploy green?'))) {
+      await new Promise((r) => setImmediate(r))
+    }
+    expect(unsent).toEqual([])
+    expect(it.current()?.session).toBe('tade/orchestrator/2')
+    // Neither reached the one ending: only its summary was asked of it, and
+    // the next said what was carried before either.
+    const said = it.adapter.prompted.map((one) => one.message)
+    const first = said.findIndex((one) => one.includes(FRESH_FIRST_ASK))
+    expect(first).toBe(1)
+    expect(
+      said.findIndex((one) => one.includes('an agent finished tade/payments')),
+    ).toBeGreaterThan(first)
+    expect(said.findIndex((one) => one.includes('is the deploy green?'))).toBeGreaterThan(first)
+  })
+
   it('sends what is typed while it starts again for a model or account to the one started after', async () => {
     const it = world()
     await it.startHere()
