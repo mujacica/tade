@@ -20,10 +20,11 @@ import { type Thinker, type Wiring, why } from './context.ts'
 // - **What it holds.** A harness that pins what a conversation was first told
 //   (`capabilities.pins`) is compacted when that changed, which is the only
 //   thing that makes it read its instructions and tools again.
-// - **What it would be told now.** Notes and settings move while it runs; when
-//   they change what it would be told, it is started again on the same
+// - **What it would be told now.** Settings move while it runs; when they
+//   change what it would be told, it is started again on the same
 //   conversation, under the same session id — it picks the conversation back
-//   up and is never introduced again.
+//   up and is never introduced again. Notes are not watched: they are said in
+//   its conversation and never in what a start tells it (`notesToSay`).
 // - **How full it is.** Past `orchestrator.compact_at`, it is compacted before
 //   it fills, rather than when the harness's own limit forces it.
 //
@@ -35,7 +36,7 @@ import { type Thinker, type Wiring, why } from './context.ts'
 const COMPACT_MS = 10 * 60_000
 /** After one failed, how long before the same thing is tried again: a broken harness is not hammered. */
 const AGAIN_MS = 10 * 60_000
-/** Starting it again costs a turn read whole, so notes arriving one by one are taken a few at a time. */
+/** Starting it again costs a turn read whole, so settings changed one by one are taken a few at a time. */
 const REFRESH_EVERY_MS = 5 * 60_000
 
 export class Keeping {
@@ -44,10 +45,9 @@ export class Keeping {
   private off: (() => void) | null = null
   /** Something is being done to it right now. */
   private acting = false
-  /** The notes and the config as last looked at, so a change is noticed once. */
-  private notes = ''
+  /** The config as last looked at, so a change is noticed once. */
   private config: Config | null = null
-  /** The notes or the config moved: whether that changes what it is told is asked once it is free. */
+  /** The config moved: whether that changes what it is told is asked once it is free. */
   private moved = false
   /** That its harness cannot be asked was said: once for each start. */
   private said = false
@@ -66,7 +66,6 @@ export class Keeping {
     this.thinker = thinker
     this.said = false
     this.failedAt = Number.NEGATIVE_INFINITY
-    this.notes = this.notesNow()
     this.config = this.wire.opts.config
     this.moved = false
     // The moment a turn ends is the one most likely to have filled it, and
@@ -98,9 +97,7 @@ export class Keeping {
   async beat(): Promise<void> {
     const thinker = this.thinker
     if (!thinker || this.acting) return
-    const notes = this.notesNow()
-    if (notes !== this.notes || this.wire.opts.config !== this.config) this.moved = true
-    this.notes = notes
+    if (this.wire.opts.config !== this.config) this.moved = true
     this.config = this.wire.opts.config
     const due = keepingDue({
       busy: thinker.busy?.() ?? false,
@@ -120,12 +117,6 @@ export class Keeping {
   private typing(): boolean {
     const state = this.wire.state
     return (state.dictation ?? state.orchestratorDraft).trim() !== ''
-  }
-
-  /** Enough to tell the notes moved, without reading every one on every beat. */
-  private notesNow(): string {
-    const notes = this.wire.opts.client.recallAll()
-    return `${notes.length}:${notes.at(-1)?.at ?? ''}`
   }
 
   private async act(thinker: Thinker, due: Due): Promise<void> {
@@ -180,8 +171,7 @@ export class Keeping {
 
   /**
    * Start it again on the same conversation when what it would be told now is
-   * not what it was told: the notes and settings it is given at launch moved.
-   * Its own notes since it started are left out (`toldNow`) — it wrote them.
+   * not what it was told: the settings it is given at launch moved.
    */
   private async refresh(thinker: Thinker): Promise<void> {
     const toldNow = this.wire.opts.toldNow
