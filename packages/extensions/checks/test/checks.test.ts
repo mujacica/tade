@@ -328,6 +328,38 @@ describe('the related run', () => {
     expect(stood.text).toContain('related tests passed, full run pending')
   })
 
+  it('runs named paths mid-merge over what the merge staged, the commit it will make', async () => {
+    // Over HEAD, the half of the merge nobody named was the old side's, and
+    // the run type-checked a tree neither side held.
+    const where = related('cat theirs.ts both.ts; grep -q "from the side" theirs.ts\n')
+    const { repo } = where
+    repo.commit('both', { 'theirs.ts': 'as it was\n', 'both.ts': 'as it was\n', 'too.ts': 'x\n' })
+    const main = repo.git('rev-parse', '--abbrev-ref', 'HEAD').trim()
+    repo.git('checkout', '--quiet', '-b', 'side')
+    repo.commit('side', { 'theirs.ts': 'from the side\n', 'both.ts': 'side\n', 'too.ts': 's\n' })
+    repo.git('checkout', '--quiet', main)
+    repo.commit('main', { 'both.ts': 'main\n', 'too.ts': 'm\n' })
+    expect(() => repo.git('merge', '--quiet', '--no-edit', 'side')).toThrow()
+    writeFileSync(join(repo.root, 'both.ts'), 'resolved\n')
+    const host = await load(where)
+    const caller = { kind: 'agent' as const, task: 'demo/one', project: 'demo', cwd: repo.root }
+
+    // A conflict outside the paths is nothing a commit could hold yet.
+    await expect(
+      host.call('checks_run', { related: true, paths: ['both.ts'] }, { caller }),
+    ).rejects.toThrow(/a merge is in progress and too.ts is still unmerged/)
+
+    writeFileSync(join(repo.root, 'too.ts'), 'resolved too\n')
+    repo.git('add', 'too.ts')
+    const answer = await host.call('checks_run', { related: true, paths: ['both.ts'] }, { caller })
+    expect(answer.text).toContain('✓ `related` passed')
+    const log = await host.call('checks_log', { check: 'related' }, { caller })
+    expect(log.text).toContain('from the side')
+    expect(log.text).toContain('resolved')
+    // And the merge in the checkout is as the agent left it.
+    expect(repo.git('diff', '--cached', '--name-only', '--diff-filter=U')).toBe('both.ts\n')
+  })
+
   it('refuses a path outside the project', async () => {
     const where = related()
     const host = await load(where)

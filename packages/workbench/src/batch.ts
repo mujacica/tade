@@ -157,11 +157,34 @@ export async function checkedOutAt(opts: {
  * agent's uncommitted file. It is git that puts it there — modes, links, what
  * is gone — through an index of its own, and its objects go into the batch
  * tree's store, never the checkout's. A path that never was is nothing.
+ *
+ * Mid-merge, the commit about to be made is not HEAD and those paths: git
+ * refuses a commit of some paths during a merge, and what it makes is the
+ * whole index — every file the merge brought in, staged, and the conflicts
+ * resolved. So the paths go over a copy of the checkout's index then, not over
+ * HEAD, which with only the named paths was a tree neither side ever held and
+ * went red over the half of the merge nobody named. A conflict left unresolved
+ * outside the paths is said rather than run over.
  */
 export async function withPathsOf(
   opts: { root: string; commit: string; paths: readonly string[] },
   dir: string,
 ): Promise<{ tree: string } | { problem: string }> {
+  const merging = await git(opts.root, ['rev-parse', '-q', '--verify', 'MERGE_HEAD'], GIT_MS)
+  let index = ''
+  if (merging.ok) {
+    const at = await git(
+      opts.root,
+      ['rev-parse', '--path-format=absolute', '--git-path', 'index'],
+      GIT_MS,
+    )
+    if (!at.ok) {
+      return {
+        problem: `a merge is in progress and its index could not be found: ${firstLine(at.stderr)}`,
+      }
+    }
+    index = at.stdout.trim()
+  }
   const made = await mkdtemp(join(tmpdir(), 'tade-paths-'))
   try {
     const env = {
@@ -176,16 +199,22 @@ export async function withPathsOf(
         '-c',
         [
           'set -e',
-          'git read-tree "$1"',
+          'if [ -n "$3" ]; then cp "$3" "$GIT_INDEX_FILE"; else git read-tree "$1"; fi',
           'list=$2',
-          'shift 2',
+          'shift 3',
           'git ls-files -z --cached --others --exclude-standard -- "$@" > "$list"',
           'git update-index -z --add --remove --replace --stdin < "$list"',
+          'unmerged=$(git ls-files -u | cut -f2 | head -n 1)',
+          'if [ -n "$unmerged" ]; then',
+          '  echo "a merge is in progress and $unmerged is still unmerged, and not among the paths" >&2',
+          '  exit 1',
+          'fi',
           'git write-tree',
         ].join('\n'),
         'sh',
         opts.commit,
         join(made, 'list'),
+        index,
         ...opts.paths,
       ],
       { cwd: opts.root, timeoutMs: GIT_MS, env: { ...process.env, ...env } },
