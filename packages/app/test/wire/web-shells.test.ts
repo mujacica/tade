@@ -122,8 +122,13 @@ const shown = (stream: Stream) => [...held(stream).values()].map(plain)
 /** A row that ends in it: the shell may have printed its prompt before it. */
 const says = (stream: Stream, word: string) => shown(stream).some((row) => row.endsWith(word))
 
+/**
+ * The window harness's one deadline (`until` in `./harness.ts`), not a guess of
+ * this file's own: a page reads a terminal again three of its last reads later,
+ * so on a loaded laptop 400 rows took longer than the ten seconds that were here.
+ */
 async function until(is: () => boolean, what: () => string = () => ''): Promise<void> {
-  const late = Date.now() + 10_000
+  const late = Date.now() + 45_000
   while (!is()) {
     if (Date.now() > late) throw new Error(`never: ${is} ${what()}`)
     await new Promise((done) => setTimeout(done, 10))

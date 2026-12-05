@@ -263,7 +263,9 @@ describe('tade web', () => {
     expect(off.stdout).not.toContain('no device was paired')
     expect(off.stderr).toContain('no device was disconnected')
     expect(config()).toContain('enabled: false')
-  }, 60_000)
+    // Nine real spawns: no budget of its own, which went red at sixty seconds
+    // on a loaded laptop; `vitest.config.ts`'s three minutes say stuck.
+  })
 
   it('refuses a device it has never heard of, rather than writing a line about it', async () => {
     const said = await tade('web', 'revoke', 'ffffffffffffffff')
