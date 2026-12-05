@@ -211,7 +211,7 @@ describe('whose commit broke a red batch', () => {
 
   it('is nobody’s when they were already failing before any of these commits', () => {
     const { culprit } = narrow(commits, () => true)
-    expect(culprit).toMatchObject({ commit: null })
+    expect(culprit).toMatchObject({ commit: null, before: true })
     expect(culprit.commit === null && culprit.because).toMatch(/before any of these commits/)
   })
 

@@ -630,9 +630,12 @@ export async function narrowRed(opts: {
   home: string
   project: string
   root: string
+  /**
+   * The commit before the batch. Run again like the rest, even where a full
+   * run passed there: that run says what the machine was then, and a harness
+   * or tool updated since fails the tests at the base as much as at HEAD.
+   */
   base: string
-  /** The base is where the full checks last passed, so the failing tests passed there too. */
-  baseGreen: boolean
   commits: readonly string[]
   command: string
   /**
@@ -644,7 +647,7 @@ export async function narrowRed(opts: {
 }): Promise<Narrowed> {
   let narrowing: Narrowing = {
     commits: [opts.base, ...opts.commits],
-    tried: opts.baseGreen ? { [opts.base]: 'green' } : {},
+    tried: {},
     ...(opts.failing && opts.failing.length > 0 ? { failing: opts.failing } : {}),
   }
   const steps: string[] = []

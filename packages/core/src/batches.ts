@@ -138,8 +138,15 @@ export function nextToTry(narrowing: Narrowing): string | null {
   return commits[pick] ?? null
 }
 
-/** Whose commit it was, or why that cannot be said — always one of the two. */
-export type Culprit = { commit: string } | { commit: null; because: string; flaky?: boolean }
+/**
+ * Whose commit it was, or why that cannot be said — always one of the two.
+ * `before` is a failure the commit before the batch has too: none of its
+ * commits made it, so it is red from before, or the machine's — a harness or a
+ * tool updated since the last green run, which no commit carries.
+ */
+export type Culprit =
+  | { commit: string }
+  | { commit: null; because: string; flaky?: boolean; before?: boolean }
 
 /** What a finished narrowing comes to. Asked only once `nextToTry` says null. */
 export function culpritOf(narrowing: Narrowing): Culprit {
@@ -158,7 +165,11 @@ export function culpritOf(narrowing: Narrowing): Culprit {
   const changed = changedAt(narrowing)
   if (changed !== null) return { commit: null, flaky: true, because: changed }
   if (tried[base] === 'red') {
-    return { commit: null, because: `they fail at ${short(base)} too, before any of these commits` }
+    return {
+      commit: null,
+      before: true,
+      because: `they fail at ${short(base)} too, before any of these commits`,
+    }
   }
   if (tried[base] !== 'green') {
     return {
