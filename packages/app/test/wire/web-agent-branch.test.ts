@@ -143,12 +143,18 @@ describe('the branch of an agent with a folder of its own', () => {
 
   it('is never renamed where only the remote knows it is pushed, or the remote cannot be asked', async () => {
     const one = world({ remote: true })
-    // Pushed from another machine: nothing here has heard of it.
-    runGit(one.repo.root, 'push', '-q', one.repo.remote ?? '', 'tade/refunds')
+    // Pushed from another machine: nothing here has heard of it. The remote
+    // fetches it rather than this checkout pushing it, because since git 2.56 a
+    // push to a URL that is a configured remote's writes that remote's tracking
+    // ref, and then this checkout has heard of it.
+    const arrives = (remote: string | null, root: string, ref: string) =>
+      runGit(remote ?? '', 'fetch', '-q', root, ref)
+    arrives(one.repo.remote, one.repo.root, 'tade/refunds:refs/heads/tade/refunds')
+    expect(runGit(one.repo.root, 'for-each-ref', 'refs/remotes/origin/tade/')).toBe('')
     expect((await one.shown())?.off).toBe('')
     expect(await one.rename('x')).toMatchObject({ did: false, said: 'It is pushed to origin.' })
     const two = world({ remote: true })
-    runGit(two.repo.root, 'push', '-q', two.repo.remote ?? '', 'main:refs/heads/tade/taken')
+    arrives(two.repo.remote, two.repo.root, 'main:refs/heads/tade/taken')
     expect(await two.rename('taken')).toMatchObject({
       did: false,
       said: 'origin has a branch called that already.',

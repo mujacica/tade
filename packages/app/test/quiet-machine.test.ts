@@ -56,9 +56,15 @@ const CHECKS_BYTES = 2 * 1024 * 1024
  * before a stat says it moved, or a gate's minute is up: the project's eight
  * questions and the task's three once a minute (`project-gate.ts`, `gate.ts`),
  * the commits that landed and `HEAD` once a minute, and each harness asked
- * whether it is signed in every ten — 14.7 measured on 4 December.
+ * whether it is signed in every ten — 14.7 measured on 4 December, on a
+ * machine with `/proc`. Where there is none (macOS) the beat's process sample
+ * is a `ps` (`proc-table.ts`): one a beat, never more, held on its own
+ * (`SAMPLES_PER_BEAT`) rather than in this number.
  */
 const PROGRAMS_PER_MINUTE = 20
+
+/** `ps` samples a beat where the machine has no `/proc`: the one, shared by everybody. */
+const SAMPLES_PER_BEAT = process.platform === 'linux' ? 0 : 1
 
 /** What a start of Tade may read where everything it read last time is as it was. */
 const SECOND_START_BYTES = 1024 * 1024
@@ -395,18 +401,25 @@ describe('a quiet machine', () => {
   })
 
   it.skipIf(!STATUS_GATED)(
-    `starts at most ${PROGRAMS_PER_MINUTE} programs a quiet minute (pending: tade/status-look-reads-once)`,
+    `starts at most ${PROGRAMS_PER_MINUTE} programs a quiet minute beside one process sample a beat (pending: tade/status-look-reads-once)`,
     () => {
       const minutes = (BEATS * BEAT_MS) / 60_000
+      const isSample = (one: { program: string; args: readonly string[] }) =>
+        one.program === 'ps' && one.args.join(' ') === status.PS_ARGS.join(' ')
+      const samples = measured.quietPrograms.filter(isSample).length
+      expect(samples, `${samples} process samples in ${BEATS} beats`).toBeLessThanOrEqual(
+        BEATS * SAMPLES_PER_BEAT,
+      )
+      const rest = measured.quietPrograms.filter((one) => !isSample(one))
       const byProgram = new Map<string, number>()
-      for (const one of measured.quietPrograms) {
+      for (const one of rest) {
         const key = `${one.program} ${one.args.slice(0, 2).join(' ')}`
         byProgram.set(key, (byProgram.get(key) ?? 0) + 1)
       }
-      const perMinute = measured.quietPrograms.length / minutes
+      const perMinute = rest.length / minutes
       expect(
         perMinute,
-        `${measured.quietPrograms.length} in ${minutes} minutes: ${[...byProgram]
+        `${rest.length} in ${minutes} minutes: ${[...byProgram]
           .sort((a, b) => b[1] - a[1])
           .map(([what, n]) => `${n}× ${what}`)
           .join(', ')}`,

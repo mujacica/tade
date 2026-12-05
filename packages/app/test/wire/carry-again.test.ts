@@ -14,15 +14,6 @@ import { againAfter, Carries, UNREACHED_AGAIN_MS } from '../../src/wire/carry.ts
 // with the link up and the strip empty. Here the call fails once, and the
 // link never goes down.
 
-/** Wait until a condition holds, a turn of the loop at a time. */
-async function until(what: string, ok: () => boolean): Promise<void> {
-  for (let i = 0; i < 2_000; i++) {
-    if (ok()) return
-    await new Promise((done) => setImmediate(done))
-  }
-  throw new Error(`never: ${what}`)
-}
-
 /** Some turns of the loop, for what should not happen to have had its chance to. */
 async function turns(): Promise<void> {
   for (let i = 0; i < 200; i++) await new Promise((done) => setImmediate(done))
@@ -70,10 +61,22 @@ function carriesWith(answers: (() => Promise<Answer>)[]) {
     onScreenWith: async () => {},
     said: () => {},
     say: (one) => said.push(one),
-    draw: () => {},
+    draw: () => drawn(),
     now: () => now,
   })
   const idle = () => carries.shown([{ name: 'vps' } as never])[0]?.busy === false
+  // A carry draws as it starts and as it ends, so its end is waited on there
+  // rather than over a count of turns: it reads the config and the home off the
+  // disk, which a loaded machine answers in its own time.
+  let drawn = () => {}
+  const ended = () =>
+    new Promise<void>((done) => {
+      drawn = () => {
+        if (!idle()) return
+        drawn = () => {}
+        done()
+      }
+    })
   return {
     carries,
     said,
@@ -84,7 +87,8 @@ function carriesWith(answers: (() => Promise<Answer>)[]) {
     /** One beat, and whatever it started, answered. */
     beat: async () => {
       carries.beat(['vps'])
-      await until('the carry to answer', idle)
+      // A beat starts its carry before it returns, so one not busy now started none.
+      if (!idle()) await ended()
       await turns()
     },
   }
