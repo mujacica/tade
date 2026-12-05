@@ -488,13 +488,14 @@ describe('the window, and its settings', () => {
     // Closed by its own button rather than by enter: leaving a field is what
     // used to throw it away.
     const done = find('Done')
-    terminal.written = ''
     click(done.col + 2, done.row)
     // The workbench's own copy is the one that decides what is sent, and it
     // is the last thing a save touches.
     await until('the DSN to be saved', () => client.config.telemetry.dsn === DSN)
     expect(readFileSync(join(home, 'config.yaml'), 'utf8')).toContain(DSN)
-    await until('the page to close', () => !terminal.written.includes('Send to'))
+    // On the screen, not in what was written since the click: a repaint before
+    // the page closes writes "Send to" again, and that never leaves the bytes.
+    await until('the page to close', () => !shown(terminal).includes('Send to'))
     await first.stop()
 
     // A new window on the same home, started the way the binary starts it:
