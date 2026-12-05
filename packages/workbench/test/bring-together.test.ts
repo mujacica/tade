@@ -107,6 +107,22 @@ describe('two copies of a branch brought together', () => {
     expect(here.head()).toBe(head)
   })
 
+  it('goes to the full checks when the tests the merge touches stand aside for them', async () => {
+    // A related script that stands aside (exit 77, `STANDS_ASIDE`) ran nothing,
+    // so the merge is the full checks' to judge, as one too wide for related is.
+    const standing = {
+      'mine.txt': 'mine\n',
+      'package.json': JSON.stringify({ scripts: { 'test:related': 'sh related.sh' } }),
+      'related.sh': 'echo "the merge reaches most of the suite: standing aside"\nexit 77\n',
+      'pnpm-lock.yaml': '',
+    }
+    const red = await apart({ here: standing, there: { broken: 'x\n' } }).bring()
+    expect(red).toMatchObject({ kind: 'red', failed: [{ check: 'tests', state: 'failed' }] })
+    const green = await apart({ here: standing }).bring()
+    if (green.kind !== 'merged') throw new Error(JSON.stringify(green))
+    expect(green.checks).toEqual(['tests'])
+  })
+
   it('is never called checked where the project says nothing to check it with', async () => {
     expect(await apart({ gate: null }).bring()).toEqual({ kind: 'unchecked' })
   })

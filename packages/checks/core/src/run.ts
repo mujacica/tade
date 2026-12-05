@@ -12,6 +12,7 @@ import {
 import type { Check, CheckLog, CheckRun, Covered, ProjectRef, Runner } from './port.ts'
 import { RunnerError, settled } from './port.ts'
 import { logsNamed, writeRun } from './records.ts'
+import { stoodAside } from './related.ts'
 import { clearRunning, type RunningCheck, type RunningNow, writeRunning } from './running.ts'
 import { HELD_MS, holdKept, joinQueue, KEPT_MS, STILL_MS, waitingNow } from './turn.ts'
 
@@ -224,7 +225,10 @@ export async function runChecks(request: RunRequest): Promise<CheckLog[]> {
     ...(request.home === undefined ? {} : { home: request.home }),
   })
   const logged = <T extends CheckRun>(run: T): T =>
-    run.startedAt === null || run.state === 'skipped' ? run : { ...run, log: logs.name(run.check) }
+    // A related run that stood aside ran its script, and what it said is kept.
+    run.startedAt === null || (run.state === 'skipped' && !stoodAside(run))
+      ? run
+      : { ...run, log: logs.name(run.check) }
   let ending: Promise<LogTrouble> | null = null
   const ended = () => {
     ending ??= logs.end(() => logsNamed(records))

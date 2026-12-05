@@ -181,7 +181,12 @@ and that record.
   how each test builds its paths from `import.meta`; nobody keeps a list) — and **never a model's or a judge's**: choosing what not to run is the opposite of adding caution.
   It passing leaves the rollup `unknown`; what is said beside it is `pendingWords` — "related tests
   passed, full run pending" — on the ACTIONS heading, in `checks_list` and in `tade checks`, never a
-  green. `paths`, each `shellQuote`d and nothing that starts with `-`, narrow the related check, and
+  green. **A selection that is most of the suite stands aside** rather than run under the
+  related name: the script exits 77 with its reason last (`related-aside.ts`; a lockfile ran 40
+  minutes in the batch tree and timed out), the local runner records a `related` check's 77 as
+  `skipped` (`STANDS_ASIDE`, `stoodAside`, `asideSaid`) and anything else's as red, `quickLook`
+  lets the commit through on the hook, bring-together goes to the full checks, and it is said as
+  *related tests stood aside, full run pending*. `paths`, each `shellQuote`d and nothing that starts with `-`, narrow the related check, and
   run the commit hook on the index a commit of exactly those paths would have (`withPaths`,
   `asCommitOf`): `GIT_INDEX_FILE` is HEAD plus those paths, so whatever the hook reads out of the
   index is this change, not what other agents have staged. In a shared checkout an agent's related

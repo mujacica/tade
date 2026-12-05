@@ -144,6 +144,40 @@ describe('a batch', () => {
   })
 })
 
+describe('a run that gave up waiting for the batch tree', () => {
+  // An agent's checks_run with `wait` queues for the tree and gives up at its
+  // deadline. Its place was thrown away, so asking again put it at the back,
+  // and a run asked for after it had the tree first.
+
+  it('keeps its place, so asking again goes before a run asked for after it', async () => {
+    const { repo, at } = project()
+    const turn = join(projectDir(repo.home, 'shop'), 'batch-turn')
+    const holder = await takeRunLock(turn, 'related checks at 0ceb2fa4')
+    if ('held' in holder) throw new Error('the tree should have been free')
+    const batch = (by: string, waitMs: number) =>
+      runBatch({ ...at, userHome: repo.home, commit: repo.head(), by, waitMs })
+    const gaveUp = await batch('shop/one', 300)
+    expect(gaveUp).toMatchObject({ busy: true })
+    expect('problem' in gaveUp && gaveUp.problem).toMatch(/already running in its own tree/)
+
+    const ran: string[] = []
+    const two = batch('shop/two', 60_000).then((done) =>
+      ran.push('runs' in done ? 'shop/two' : 'shop/two gave up'),
+    )
+    await vi.waitFor(
+      () =>
+        expect(readdirSync(runQueueDir(turn)).some((name) => name.endsWith('.wait'))).toBe(true),
+      { timeout: 5_000 },
+    )
+    await holder.release()
+    const one = batch('shop/one', 60_000).then((done) =>
+      ran.push('runs' in done ? 'shop/one' : 'shop/one gave up'),
+    )
+    await Promise.all([one, two])
+    expect(ran).toEqual(['shop/one', 'shop/two'])
+  })
+})
+
 describe('a place kept for the machine, while its run waits for the batch tree', () => {
   // An agent's full run gave up at its deadline waiting for the machine and
   // kept its place there. Asking again, it waits for the batch tree's turn

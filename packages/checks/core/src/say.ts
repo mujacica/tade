@@ -44,8 +44,12 @@ export const FULL_PENDING = 'related tests passed, full run pending'
  */
 export function pendingWords(
   rollup: 'pass' | 'fail' | 'unknown',
-  related: 'passed' | 'failed' | null,
+  related: 'passed' | 'failed' | 'stood aside' | null,
 ): string | null {
   if (rollup !== 'unknown' || related === null) return null
+  if (related === 'stood aside') return STOOD_ASIDE
   return related === 'passed' ? FULL_PENDING : 'related tests failed'
 }
+
+/** What an `unknown` rollup is called when the related tests stood aside for the full run (`stoodAside`). */
+export const STOOD_ASIDE = 'related tests stood aside, full run pending'

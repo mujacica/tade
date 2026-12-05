@@ -472,6 +472,20 @@ describe('the related tests beside the rollup', () => {
     // A project with no related check has nothing to say beside its rollup.
     expect(relatedAt([check('tests')], [run({ check: 'related' })], 'a1b2c3d')).toBeNull()
   })
+
+  it('say a related run that stood aside as that, and leave the rollup to the full checks', () => {
+    const aside = run({ check: 'related', state: 'skipped', code: 77 })
+    const runs = [run({ check: 'format' }), aside]
+    expect(rollup(checks, runs, 'a1b2c3d')).toMatchObject({ state: 'unknown', missing: ['tests'] })
+    expect(relatedAt(checks, runs, 'a1b2c3d')).toBe('stood aside')
+    expect(pendingWords('unknown', 'stood aside')).toBe(
+      'related tests stood aside, full run pending',
+    )
+    // Skipped for any other reason is nothing to say.
+    expect(
+      relatedAt(checks, [run({ check: 'related', state: 'skipped', code: null })], 'a1b2c3d'),
+    ).toBeNull()
+  })
 })
 
 describe('reading the record again', () => {

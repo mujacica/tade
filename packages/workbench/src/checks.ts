@@ -19,6 +19,7 @@ import {
   rollup,
   runChecks,
   runningIn,
+  stoodAside,
 } from '@tade/checks-core'
 import {
   batchedFor,
@@ -442,6 +443,10 @@ export function quickLook(stood: ProjectChecks): ReturnType<typeof rollup> {
     if (check.skip) continue
     const run = stood.at.find((one) => one.check === check.id && one.where.kind === 'here')
     if (run?.state === 'failed' || run?.state === 'timed out') failed.push(check.id)
+    // Related tests that stood aside because the change reaches most of the
+    // suite (`stoodAside`) leave the commit to the hook, and the change to the
+    // batch's full run. Only here: no rollup reads it as anything.
+    else if (check.related && run && stoodAside(run)) continue
     else if (run?.state !== 'passed') missing.push(check.id)
   }
   const state = failed.length > 0 ? 'fail' : missing.length > 0 ? 'unknown' : 'pass'

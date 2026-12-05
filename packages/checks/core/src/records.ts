@@ -14,6 +14,7 @@ import { waitForRunLock } from './lock.ts'
 import { isLogName } from './logs.ts'
 import type { Check, CheckLog, CheckRun, Covered, CoveredPath, Failing } from './port.ts'
 import { settled } from './port.ts'
+import { stoodAside } from './related.ts'
 import { FAILING_KEPT } from './tail.ts'
 
 // What ran here, kept because it cannot be recovered any other way.
@@ -507,20 +508,23 @@ export function rollup(
 
 /**
  * How the related tests stand at a commit, beside the rollup and never inside
- * it: `passed` or `failed` for a run here that finished, null for none. What a
- * window says with it is "related tests passed, full run pending" — never a
- * green, because a few tests passing is not the suite passing.
+ * it: `passed` or `failed` for a run here that finished, `stood aside` for one
+ * whose change reached most of the suite and so ran nothing (`stoodAside`),
+ * null for none. What a window says with it is "related tests passed, full run
+ * pending" — never a green, because a few tests passing is not the suite
+ * passing, and none running is less than that.
  */
 export function relatedAt(
   checks: readonly Check[],
   runs: readonly CheckRun[],
   at: AtCommit,
-): 'passed' | 'failed' | null {
+): 'passed' | 'failed' | 'stood aside' | null {
   const related = new Set(checks.filter((check) => check.related).map((check) => check.id))
   if (related.size === 0) return null
   const run = latestAt(runs, at).find((one) => one.where.kind === 'here' && related.has(one.check))
   if (run?.state === 'passed') return 'passed'
   if (run?.state === 'failed' || run?.state === 'timed out') return 'failed'
+  if (run && stoodAside(run)) return 'stood aside'
   return null
 }
 

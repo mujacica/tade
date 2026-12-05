@@ -3,6 +3,7 @@ import { existsSync, globSync } from 'node:fs'
 import { join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import config from '../vitest.config.ts'
+import { STANDS_ASIDE, standsAside } from './related-aside.ts'
 import { Graph, testsReaching, workspaceAt } from './related-graph.ts'
 import { testsReading } from './related-reads.ts'
 
@@ -37,8 +38,10 @@ import { testsReading } from './related-reads.ts'
 //
 //  - A file every test runs under — the vitest config, its setup files and
 //    what they import, a manifest, the lockfile, a tsconfig, the temp root
-//    `globalSetup` gives every test — touches every test, so the whole suite
-//    runs (without the coverage floors, which are the `tests` check's).
+//    `globalSetup` gives every test — touches every test. That, and a change
+//    that reaches more than half the suite, is the full checks' question, so
+//    nothing runs: the script says why and exits 77 (`related-aside.ts`),
+//    which Tade records as the related tests standing aside, never passing.
 //  - The rest of what `globalSetup` imports decides whether a run waits for the
 //    machine, never what a test finds: a change there runs the tests that
 //    import it, `one-suite.test.ts` among them, and a `globalSetup` broken by
@@ -111,17 +114,6 @@ if (paths.length === 0) {
 
 const all = paths.find((path) => EVERYTHING.some((rule) => rule.test(path)))
 const gone = paths.filter((path) => !existsSync(join(ROOT, path)))
-const said = [
-  all
-    ? `${all} is something every test runs under, so every test is related: the whole suite runs, without the coverage floors.`
-    : `${paths.length} changed ${paths.length === 1 ? 'path' : 'paths'}; the tests that import or read ${paths.length === 1 ? 'it' : 'them'} run.`,
-  gone.length > 0
-    ? `${gone.length} ${gone.length === 1 ? 'is' : 'are'} gone (${gone.slice(0, 3).join(', ')}${gone.length > 3 ? ', …' : ''}): a test that still imports ${gone.length === 1 ? 'it' : 'one'} runs, and any other import of ${gone.length === 1 ? 'it' : 'them'} is the type checker's to catch — the commit hook runs it.`
-    : '',
-  'Everything else is the full suite’s.',
-]
-process.stdout.write(`${said.filter(Boolean).join('\n')}\n\n`)
-
 const tests = (config.test?.include ?? [])
   .flatMap((pattern) => globSync(pattern, { cwd: ROOT, exclude: ['**/node_modules/**'] }))
   .sort()
@@ -129,6 +121,7 @@ const setups = [config.test?.setupFiles ?? []]
   .flat()
   .map((file) => relative(ROOT, resolve(ROOT, file)))
 let related: readonly string[] = tests
+let found = ''
 if (all === undefined) {
   const graph = new Graph(workspaceAt(ROOT))
   const importing = testsReaching(graph, tests, paths, setups)
@@ -136,14 +129,31 @@ if (all === undefined) {
   const rest = tests.filter((test) => !picked.has(test))
   const reading = new Set(testsReading(graph, rest, paths))
   related = tests.filter((test) => picked.has(test) || reading.has(test))
-  process.stdout.write(
-    `${importing.length} of ${tests.length} test files import what changed, and ${reading.size} more read it or its folder as text.\n\n`,
-  )
+  found = `${importing.length} of ${tests.length} test files import what changed, and ${reading.size} more read it or its folder as text.`
+}
+
+const aside = standsAside({ all, related, named: paths, tests: tests.length })
+const said = [
+  aside
+    ? ''
+    : `${paths.length} changed ${paths.length === 1 ? 'path' : 'paths'}; the tests that import or read ${paths.length === 1 ? 'it' : 'them'} run.`,
+  gone.length > 0
+    ? `${gone.length} ${gone.length === 1 ? 'is' : 'are'} gone (${gone.slice(0, 3).join(', ')}${gone.length > 3 ? ', …' : ''}): a test that still imports ${gone.length === 1 ? 'it' : 'one'} runs, and any other import of ${gone.length === 1 ? 'it' : 'them'} is the type checker's to catch — the commit hook runs it.`
+    : '',
+  aside ? '' : 'Everything else is the full suite’s.',
+]
+const told = said.filter(Boolean)
+if (told.length > 0) process.stdout.write(`${told.join('\n')}\n\n`)
+if (found) process.stdout.write(`${found}\n\n`)
+if (aside) {
+  // Said last, as one line: it is what Tade records as why (`asideSaid`).
+  process.stdout.write(`${aside}\n`)
+  process.exit(STANDS_ASIDE)
 }
 if (related.length === 0) process.exit(0)
 
 const vitest = fileURLToPath(new URL('../node_modules/vitest/vitest.mjs', import.meta.url))
 // Absolute paths, because vitest reads each as a part of a path to match.
-const run = all !== undefined ? ['run'] : ['run', ...related.map((test) => join(ROOT, test))]
+const run = ['run', ...related.map((test) => join(ROOT, test))]
 const suite = spawn(process.execPath, [vitest, ...run], { cwd: ROOT, stdio: 'inherit' })
 suite.on('exit', (code, signal) => process.exit(signal === null ? (code ?? 1) : 1))

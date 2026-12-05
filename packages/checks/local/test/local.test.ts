@@ -30,6 +30,10 @@ testRunner('local', () => makeLocalRunner(), {
     slow: check('slow', 'sleep 30', { minutes: 0.005 }),
     alone: check('alone', 'sleep 0.3', { alone: true }),
     lingers: check('lingers', 'sleep 30'),
+    standsAside: check('aside', 'echo "the whole suite: standing aside"; exit 77', {
+      related: true,
+      required: false,
+    }),
   },
   missing: () => ({
     runner: makeLocalRunner(),

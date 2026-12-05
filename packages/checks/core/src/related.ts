@@ -1,6 +1,7 @@
 import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { Check } from './port.ts'
+import { plain } from './outcome.ts'
+import type { Check, CheckRun } from './port.ts'
 
 // The tests a change touches, as a project says it runs them.
 //
@@ -36,6 +37,51 @@ const MANAGERS: readonly (readonly [string, string])[] = [
 ]
 
 const KNOWN = new Set(MANAGERS.map(([, manager]) => manager))
+
+/**
+ * The exit status a related run stands aside with: automake's and meson's
+ * "skipped", a convention the project's script chooses to use, not one Tade
+ * made up.
+ *
+ * A change to a lockfile, a manifest or a file nearly everything imports picks
+ * most of the suite. Run under the related name, that held the batch tree for
+ * 40 minutes and timed out (pnpm-lock.yaml at e63fccfc). Meanwhile every other
+ * agent's related run was refused, all to answer what the batch's full run
+ * answers anyway. So a script that sees its selection is most of the suite says
+ * why and exits with this status, and the run is `skipped` (`stoodAside`).
+ * It is never `passed`: no test ran, so the related tests are not called green
+ * anywhere. A commit needs only the commit hook then (`quickLook`), and the
+ * full checks judge the change. Only a `related` check is read this way. A 77
+ * from any other check is red like every other non-zero exit, because reading
+ * may only ever narrow what Tade claims.
+ */
+export const STANDS_ASIDE = 77
+
+/** Whether a run is a related run that stood aside for the full checks: nothing ran, nothing passed. */
+export function stoodAside(run: Pick<CheckRun, 'state' | 'code'>): boolean {
+  return run.state === 'skipped' && run.code === STANDS_ASIDE
+}
+
+/**
+ * What a package manager adds after its script fails. These lines are about the
+ * exit status, not the change: pnpm's `ELIFECYCLE`, npm's `npm error`, yarn's
+ * `error Command failed` and its `info Visit` link, and bun's `error: script`.
+ */
+const MANAGER_SAID =
+  /^\s*(?:\S*ELIFECYCLE\S*\s|npm (?:error|ERR!)|error:? (?:Command failed|script ".*" exited)|info Visit https:\/\/yarnpkg\.com)/
+
+/**
+ * Why a related run stood aside, in its script's own words: the last line it
+ * printed that its package manager did not add. Null where it said nothing.
+ */
+export function asideSaid(tail: string): string | null {
+  const line = plain(tail)
+    .split('\n')
+    .map((part) => part.trim())
+    .filter((part) => part !== '' && !MANAGER_SAID.test(part))
+    .at(-1)
+  return line ? line.slice(0, 200) : null
+}
 
 /**
  * How long a related run is given, and past this it has hung. A change to a hub

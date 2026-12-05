@@ -7,6 +7,7 @@ import {
   ranOutOfDisk,
   readChecks,
   sleptThrough,
+  stoodAside,
 } from '@tade/checks-core'
 import { type Config, checksFor } from '@tade/core'
 import { git } from '@tade/status'
@@ -173,20 +174,29 @@ async function checkAt(opts: BringRequest, sha: string): Promise<string[] | Brou
   const paths = await touched(dir, opts, sha)
   // The commit hook and the tests both sides' changes touch; every check where
   // the project says no way to run part, or the merge touches too much for one.
-  const related =
+  let related =
     read.checks.some((check) => check.related) && paths !== null && paths.length <= MOST_PATHS
   if (planFor(read.checks, { related }).length === 0) return { kind: 'unchecked' }
-  const runs = await runProjectChecks({
-    config: opts.config,
-    project: opts.project,
-    worktree: opts.root,
-    runIn: dir,
-    commit: sha,
-    by: BRING_BY,
-    home: opts.userHome,
-    tadeHome: opts.home,
-    ...(related ? { related: true, paths: paths ?? [] } : {}),
-  })
+  const runIn = (quick: boolean) =>
+    runProjectChecks({
+      config: opts.config,
+      project: opts.project,
+      worktree: opts.root,
+      runIn: dir,
+      commit: sha,
+      by: BRING_BY,
+      home: opts.userHome,
+      tadeHome: opts.home,
+      ...(quick ? { related: true, paths: paths ?? [] } : {}),
+    })
+  let runs = await runIn(related)
+  // Tests that stood aside because the merge reaches most of the suite
+  // (`stoodAside`) did not run, so the hook alone would check nothing. The
+  // merge goes to the full checks, the same as one that touches too many paths.
+  if (related && runs.some(stoodAside)) {
+    related = false
+    runs = await runIn(false)
+  }
   // In the quick look every check counts, the related one being required nowhere else.
   const counted = runs.filter((run) => related || run.required)
   const failed = counted.filter((run) => run.state === 'failed' || run.state === 'timed out')

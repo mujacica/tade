@@ -3,6 +3,7 @@ import { stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
+  asideSaid,
   type Check,
   type CheckLog,
   type CheckState,
@@ -17,6 +18,7 @@ import {
   type RunnerOptions,
   readChecks,
   SLEPT,
+  STANDS_ASIDE,
   summaryOf,
 } from '@tade/checks-core'
 import { type GivesWay, givesWay, loweredLine, machineLabel } from '@tade/core'
@@ -327,7 +329,12 @@ async function one(
   // One more beat at the end: a suite whose own timeouts fired on waking may be
   // gone before the next one, and its failure is the sleep's, not the code's.
   clock = awakeAt(clock, opts.now())
-  const said: CheckState = outcome ?? (code === 0 ? 'passed' : 'failed')
+  // A related run that saw its selection is most of the suite stands aside for
+  // the full checks (`STANDS_ASIDE`): skipped, never passed. Any other check's
+  // 77 is red like any other exit.
+  const said: CheckState =
+    outcome ??
+    (code === 0 ? 'passed' : check.related && code === STANDS_ASIDE ? 'skipped' : 'failed')
   const failing = said === 'failed' || said === 'timed out'
   // A gap in the beats is only a suspicion — a loaded machine fires its timers
   // late with the lid open — so the machine is asked (`slept.ts`), and only its
@@ -353,7 +360,15 @@ async function one(
     state,
     finishedAt: new Date(opts.now()).toISOString(),
     code: outcome ? null : code,
-    summary: slept ? SLEPT : full ? OUT_OF_DISK : state === 'passed' ? null : summaryOf(told),
+    summary: slept
+      ? SLEPT
+      : full
+        ? OUT_OF_DISK
+        : state === 'passed'
+          ? null
+          : state === 'skipped'
+            ? asideSaid(told)
+            : summaryOf(told),
     tail,
     ...namedFailing(kept.failing()),
   }

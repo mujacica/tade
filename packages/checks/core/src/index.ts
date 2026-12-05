@@ -24,6 +24,7 @@ export {
   HELD_MS,
   holdKept,
   joinQueue,
+  KEPT_MS,
   STILL_MS,
   type WaitedFor,
   waitingAhead,

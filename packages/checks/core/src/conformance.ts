@@ -10,6 +10,7 @@ import {
   RunnerError,
   settled,
 } from './port.ts'
+import { STANDS_ASIDE, stoodAside } from './related.ts'
 
 // The shared suite every Runner must pass, written before any of them.
 //
@@ -36,6 +37,12 @@ export interface RunnerConformanceOptions {
     alone: Check
     /** Runs long enough to be aborted in the middle. */
     lingers: Check
+    /**
+     * A `related` check whose command stands aside (`STANDS_ASIDE`): ends
+     * `skipped` with that code and why. Absent for a runner that runs no
+     * commands of its own.
+     */
+    standsAside?: Check
   }
   /**
    * A runner that cannot run where it is asked to — its tool is not
@@ -236,6 +243,21 @@ export function testRunner(
         expect(run.state).not.toBe('passed')
         expect(settled(run.state)).toBe(true)
       }
+    })
+
+    it('records related tests that stood aside as skipped, never passed, and the same exit elsewhere as red', async () => {
+      if (!checks.standsAside) return
+      const runner = await make()
+      const project = await options.project()
+      const aside = { ...checks.standsAside, related: true }
+      const { runs } = await runAll(runner, project, [aside])
+      expect(runs[0]).toMatchObject({ state: 'skipped', code: STANDS_ASIDE })
+      expect(stoodAside(runs[0] as CheckRun)).toBe(true)
+      expect(runs[0]?.summary).toBeTruthy()
+      // Only a related check is read this way: reading may only ever narrow.
+      const plain = { ...checks.standsAside, id: `${aside.id}-plain`, related: false }
+      const red = await runAll(runner, project, [plain])
+      expect(red.runs[0]?.state).toBe('failed')
     })
 
     it('says what to do when what it needs is not here, and refuses to pretend', async () => {

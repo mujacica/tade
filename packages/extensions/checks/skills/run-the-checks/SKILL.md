@@ -38,6 +38,9 @@ description: How to run a project's own checks through Tade before committing or
    full checks run once for every batch of commits, on HEAD, in a tree of their own; a red one
    comes back to the task whose commit broke it. A green related run is never the full checks
    passing: the rollup stays `unknown` and the page says *related tests passed, full run pending*.
+   A change that reaches most of the suite (a lockfile, a manifest, a file nearly everything
+   imports) gets `related` **skipped**, *stood aside*: no test ran, and the full checks judge it.
+   Commit on the hook alone then; do not run the suite yourself to make up for it.
    Before a push, the full checks have to be green on the exact tree — `checks_run` without
    `related`, which runs them at HEAD in that same tree of their own, so what is uncommitted in the
    checkout, yours or anybody's, is not in it: commit first.

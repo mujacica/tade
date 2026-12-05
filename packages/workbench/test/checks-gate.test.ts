@@ -236,7 +236,9 @@ describe('the checks gate', () => {
 
 describe('the gate where the full checks are batched', () => {
   /** A shared checkout with a commit hook and a related script, and these runs at COMMIT. */
-  async function batchedCheckout(runs: { check: string; state: 'passed' | 'failed' }[]) {
+  async function batchedCheckout(
+    runs: { check: string; state: 'passed' | 'failed' | 'skipped'; code?: number | null }[],
+  ) {
     const root = worktreeWith()
     mkdirSync(join(root, '.githooks'), { recursive: true })
     writeFileSync(join(root, '.githooks', 'pre-commit'), '#!/bin/sh\n')
@@ -247,6 +249,7 @@ describe('the gate where the full checks are batched', () => {
         ...green(run.check, COMMIT),
         state: run.state,
         required: run.check !== 'related',
+        ...(run.code === undefined ? {} : { code: run.code }),
       })
     }
     const rule = (full: 'batched' | 'per-task') => ({
@@ -282,6 +285,38 @@ describe('the gate where the full checks are batched', () => {
     const unrun = await gate(none.root, none.rule('batched'))(none.call('git commit -m done'))
     expect(unrun.allow).toBe(false)
     if (!unrun.allow) expect(unrun.reason).toContain('related has not run at this commit')
+  })
+
+  it('lets a batched commit through on the hook alone when its related tests stood aside', async () => {
+    const aside = await batchedCheckout([
+      { check: 'pre-commit', state: 'passed' },
+      { check: 'related', state: 'skipped', code: 77 },
+    ])
+    expect(await gate(aside.root, aside.rule('batched'))(aside.call('git commit -m done'))).toEqual(
+      { allow: true },
+    )
+    // Never the push, which is the full checks', and never per task.
+    expect((await gate(aside.root, aside.rule('batched'))(aside.call('git push'))).allow).toBe(
+      false,
+    )
+    expect(
+      (await gate(aside.root, aside.rule('per-task'))(aside.call('git commit -m x'))).allow,
+    ).toBe(false)
+    // Nor the hook's failing, nor a related run the plan skipped for another reason.
+    const red = await batchedCheckout([
+      { check: 'pre-commit', state: 'failed' },
+      { check: 'related', state: 'skipped', code: 77 },
+    ])
+    expect((await gate(red.root, red.rule('batched'))(red.call('git commit -m x'))).allow).toBe(
+      false,
+    )
+    const other = await batchedCheckout([
+      { check: 'pre-commit', state: 'passed' },
+      { check: 'related', state: 'skipped', code: null },
+    ])
+    expect(
+      (await gate(other.root, other.rule('batched'))(other.call('git commit -m x'))).allow,
+    ).toBe(false)
   })
 })
 

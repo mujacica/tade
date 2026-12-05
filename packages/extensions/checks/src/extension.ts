@@ -7,11 +7,13 @@ import {
   checkLine,
   type Holders,
   holdersSaid,
+  KEPT_MS,
   latestAt,
   pendingWords,
   RunnerError,
   readOutcome,
   splitKept,
+  stoodAside,
 } from '@tade/checks-core'
 import {
   type ChecksConfig,
@@ -60,6 +62,20 @@ const projectInput = string(
  * 2026-11-07, one related run having taken 614s from a shell.
  */
 const CHECKS_RUN_MS = 2 * 60 * 60_000
+
+/**
+ * A busy answer, saying how long this call waited for its turn. It queues for
+ * up to `wait` and then gives up holding nothing. Three calls 10 minutes apart
+ * behind one 40-minute related run read "fails at once", and the agent polled
+ * the lock by hand, because the refusal never said it had waited.
+ */
+export function waitedFor(problem: string, waitMs: number): string {
+  if (waitMs <= 0) {
+    return `${problem} Nothing waited, because wait was 0: pass wait (seconds, at most 600) to queue for the turn.`
+  }
+  const seconds = Math.round(waitMs / 1000)
+  return `${problem} This call queued for it for ${seconds} s and it was still running then. Ask again with wait within ${Math.round(KEPT_MS / 60_000)} minutes and it goes on from its place in the queue, ahead of whoever asked after it.`
+}
 
 export const checksExtension: TadeExtension = {
   name: 'checks',
@@ -242,7 +258,9 @@ export const checksExtension: TadeExtension = {
             onWait,
             onRun,
           })
-          if ('problem' in batch) throw new Error(batch.problem)
+          if ('problem' in batch) {
+            throw new Error(batch.busy ? waitedFor(batch.problem, wait) : batch.problem)
+          }
           ran = batch.runs
         } else {
           try {
@@ -266,7 +284,8 @@ export const checksExtension: TadeExtension = {
           } catch (err) {
             // A runner that will not run says what to do about it; being busy
             // says who has the checkout. Neither is "they passed".
-            throw err instanceof RunnerError ? new Error(err.message) : err
+            if (!(err instanceof RunnerError)) throw err
+            throw new Error(err.trouble === 'busy' ? waitedFor(err.message, wait) : err.message)
           }
         }
         if (ran.length === 0) {
@@ -278,6 +297,22 @@ export const checksExtension: TadeExtension = {
           return { text, said: 'There is nothing to run.' }
         }
         const failed = ran.filter((run) => run.state === 'failed' || run.state === 'timed out')
+        // The related tests stood aside because the change reaches most of the
+        // suite: nothing they would have run ran, and who judges it is the full
+        // checks, the batch's where they are batched.
+        const aside = related && failed.length === 0 ? ran.find(stoodAside) : undefined
+        const batched =
+          aside !== undefined &&
+          (
+            await checksAt({
+              config: where.config,
+              project: where.project,
+              worktree: where.worktree,
+              tadeHome: ctx.home,
+              task: where.task,
+              commit: where.commit,
+            })
+          ).batched
         const lines = [
           `## ${where.project} at ${(ran[0]?.commit ?? where.commit).slice(0, 8)}${related ? ' — the related run' : ''}`,
           '',
@@ -292,12 +327,20 @@ export const checksExtension: TadeExtension = {
           ...ran.map(checkLine),
           // Said with every related answer, because a green one reads like the
           // tree passing and is not.
-          ...(related && failed.length === 0
+          ...(aside
             ? [
                 '',
-                'This is the quick look, not the full checks: they are still to run at this tree.',
+                `The related tests stood aside, so none of them ran and nothing here says they pass: ${aside.summary ?? 'the change reaches most of the suite'}`,
+                batched
+                  ? 'Commit on the commit hook alone. The full checks judge this change: the window runs them once for every batch of commits, on HEAD, and a red batch is put to the orchestrator naming the commit that broke it.'
+                  : 'The full checks judge this change, and they are not batched here: checks_run without related is what passing its checks means for it.',
               ]
-            : []),
+            : related && failed.length === 0
+              ? [
+                  '',
+                  'This is the quick look, not the full checks: they are still to run at this tree.',
+                ]
+              : []),
         ]
         for (const run of failed) {
           lines.push(
@@ -314,9 +357,11 @@ export const checksExtension: TadeExtension = {
           said:
             failed.length > 0
               ? `${failed.map((run) => run.check).join(', ')} failed.`
-              : related
-                ? `The related run passed in ${where.project}; the full checks are still to run.`
-                : `Everything passed in ${where.project}.`,
+              : aside
+                ? `The related tests stood aside in ${where.project}; the full checks judge this change.`
+                : related
+                  ? `The related run passed in ${where.project}; the full checks are still to run.`
+                  : `Everything passed in ${where.project}.`,
           data: ran,
         }
       },
