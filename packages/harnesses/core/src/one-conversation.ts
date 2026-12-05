@@ -102,6 +102,21 @@ export class HubAway extends Error {
 }
 
 /**
+ * The hub runs a Tade too old to read this exchange: no door for it at all,
+ * or a door that refuses the conversation this machine is on (`session`),
+ * which its schema does not know. **Not Tade's trouble** — upgrading it is the
+ * person's to do, and every beat was one report from each machine (TADE-12) —
+ * so said once, never warned, and every turn runs here until it is upgraded,
+ * as with a hub that keeps a conversation of its own.
+ */
+export class HubOlder extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'HubOlder'
+  }
+}
+
+/**
  * How long the hub may go on not answering while its link says it is up
  * before that is Tade's trouble rather than a restart: longer than a window
  * takes to start again, a few of the beat's exchanges.
@@ -329,6 +344,10 @@ export class OneConversation {
           this.unreached(hub, err, 'the conversation could not be exchanged with')
           return
         }
+        if (err instanceof HubOlder) {
+          this.older(err)
+          return
+        }
         this.opts.warn(`the conversation could not be exchanged with ${hub.name}: ${why(err)}`)
         this.apart(hub)
         return
@@ -460,6 +479,10 @@ export class OneConversation {
         this.unreached(hub, err, 'what this turn said could not be given to')
         return
       }
+      if (err instanceof HubOlder) {
+        this.older(err)
+        return
+      }
       this.opts.warn(`what this turn said could not be given to ${hub.name} yet: ${why(err)}`)
     }
   }
@@ -556,6 +579,10 @@ export class OneConversation {
           if (err instanceof HubStarting) return
           if (err instanceof HubAway) {
             this.unreached(hub, err, 'the conversation could not be exchanged with')
+            return
+          }
+          if (err instanceof HubOlder) {
+            this.older(err)
             return
           }
           this.opts.warn(`the conversation could not be exchanged with ${hub.name}: ${why(err)}`)
@@ -704,6 +731,13 @@ export class OneConversation {
     this.away.warned = true
     const minutes = Math.round((now - this.away.since) / 60_000)
     this.opts.warn(`${what} ${hub.name} for ${minutes} minutes while its link is up: ${why(err)}`)
+  }
+
+  /** The hub runs a Tade too old for this exchange (`HubOlder`): said once, never warned, and the turn is this machine's. */
+  private older(err: HubOlder): void {
+    this.one = null
+    this.refusedBy = true
+    this.once(`${err.message}; carrying on here until then.`)
   }
 
   private together(hub: HubLink): void {

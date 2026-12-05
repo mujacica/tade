@@ -4,6 +4,7 @@ import {
   conversationKeptDir,
   HubAway,
   type HubLink,
+  HubOlder,
   HubStarting,
   type MachineNamed,
   type OneConversation,
@@ -118,6 +119,32 @@ export function saidOnIn(settled: readonly Settled[]): Map<number, string> {
     }
   }
   return out
+}
+
+/**
+ * Whether a hub that would not read an ask naming the conversation this
+ * machine is on refuses `session` itself: an ask of nothing but who this is
+ * and the conversation is refused, and the same without the conversation is
+ * answered. That is a Tade older than fresh conversations, whose door refuses
+ * a field it does not know (`ConversationBody`) — not this machine's request
+ * being wrong, which still says so. Neither ask gives, wants or leases
+ * anything, so neither can write into the copy of another conversation; a
+ * link that fails meanwhile is a hub that cannot say, and the 400 stands.
+ */
+async function refusesSession(
+  link: RemoteLink,
+  name: string,
+  ask: ConversationAsk,
+): Promise<boolean> {
+  const who = { from: ask.from, harness: ask.harness }
+  try {
+    const named = await link.request(name, DOOR, { ...who, session: ask.session })
+    if (named.status !== 400) return false
+    return (await link.request(name, DOOR, who)).status === 200
+  } catch (err) {
+    if (err instanceof LinkError) return false
+    throw err
+  }
 }
 
 export class FleetConversation {
@@ -358,11 +385,25 @@ export class FleetConversation {
         )
           throw new HubStarting(name)
         // An older Tade there has no such door: said in words, and carried on apart.
+        if (answer.status === 404) {
+          throw new HubOlder(
+            `${name} runs a Tade with no one conversation across machines: upgrade Tade there`,
+          )
+        }
+        // Or a door older than fresh conversations, whose schema refuses the
+        // one this machine went on in (TADE-12): asked rather than guessed.
+        if (
+          answer.status === 400 &&
+          ask.session !== undefined &&
+          (await refusesSession(held.link, name, ask))
+        ) {
+          throw new HubOlder(
+            `${name} runs a Tade that keeps only the orchestrator's first conversation, and this one is ${ask.session}: upgrade Tade there, or start it again if it was`,
+          )
+        }
         const said = (answer.body as { said?: unknown } | null)?.said
         throw new Error(
-          answer.status === 404
-            ? `${name} runs a Tade with no one conversation across machines: upgrade Tade there`
-            : `${name} would not exchange the conversation (${answer.status})${typeof said === 'string' ? `: ${printable(said)}` : ''}`,
+          `${name} would not exchange the conversation (${answer.status})${typeof said === 'string' ? `: ${printable(said)}` : ''}`,
         )
       },
     }

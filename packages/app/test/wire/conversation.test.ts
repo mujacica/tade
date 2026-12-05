@@ -1,6 +1,6 @@
 import { appendFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { ConfigSchema, machineLabel } from '@tade/core'
+import { ConfigSchema, ConversationBody, machineLabel } from '@tade/core'
 import {
   type ConversationFormat,
   derivedHex,
@@ -52,7 +52,12 @@ const TOY: ConversationFormat = {
 let made = 0
 
 /** One machine: a home, its record, its gate, and the window's half over a wiring that has what it reads. */
-function side(name: string, remotes: Record<string, unknown> = {}, harness = 'toy') {
+function side(
+  name: string,
+  remotes: Record<string, unknown> = {},
+  harness = 'toy',
+  session?: string,
+) {
   const home = tmp(`tade-fleet-conv-${name}-`)
   const record = join(home, 'record.jsonl')
   mkdirSync(home, { recursive: true })
@@ -81,6 +86,7 @@ function side(name: string, remotes: Record<string, unknown> = {}, harness = 'to
     home,
     me: place.me(),
     harness,
+    ...(session ? { session } : {}),
     format: TOY,
     record,
     take: async (lines) => {
@@ -111,8 +117,22 @@ const REMOTE = {
   host: 'localhost:7654',
 }
 
-/** The window's link to the hub, answering through the hub's own door as JSON. */
-function linkTo(hub: ReturnType<typeof side>, status = 200) {
+/**
+ * A door older than fresh conversations, as its schema read a body: the same
+ * one with no `session`, which a strict object refuses as a field it does not know.
+ */
+const BEFORE_FRESH = (body: unknown) =>
+  !ConversationBody.omit({ session: true }).safeParse(body).success
+
+/**
+ * The window's link to the hub, answering through the hub's own door as JSON;
+ * a body `refuses` says is not one is refused as the door refuses it.
+ */
+function linkTo(
+  hub: ReturnType<typeof side>,
+  status = 200,
+  refuses: (body: unknown) => boolean = () => false,
+) {
   return (name: string) => ({
     live: true,
     remote: { name } as never,
@@ -120,6 +140,12 @@ function linkTo(hub: ReturnType<typeof side>, status = 200) {
       request: async (_name: string, path: string, body: unknown): Promise<Answer> => {
         expect(path).toBe('/api/conversation')
         if (status !== 200) return { status, body: { said: 'nothing here' } }
+        if (refuses(JSON.parse(JSON.stringify(body)))) {
+          return {
+            status: 400,
+            body: { error: 'malformed', said: 'that request did not make sense' },
+          }
+        }
         const answer = await hub.fleet.web()(JSON.parse(JSON.stringify(body)))
         // As the door answers it (`@tade/web`'s `shared-conversation.ts`).
         if (answer === STARTING)
@@ -206,6 +232,36 @@ describe('one conversation, from the heart and the window', () => {
     expect(mac.said.join('\n')).toContain('carrying on here')
     expect(mac.fleet.oneWith()).toBeNull()
     await mac.one.after()
+  })
+
+  it('says to upgrade a hub whose door is older than the fresh conversation this machine is on, and warns of nothing', async () => {
+    // TADE-12: this machine went on in a fresh conversation while its hub ran
+    // a Tade whose door had no `session`, and every exchange of every beat was
+    // a 400 reported as Tade's trouble, with nobody told to upgrade the hub.
+    const vps = side('vps')
+    const mac = side('mac', { vps: REMOTE }, 'toy', 'tade/orchestrator/2')
+    mac.fleet.withReach(linkTo(vps, 200, BEFORE_FRESH))
+    await mac.one.idle(false)
+    await mac.one.before(true)
+    expect(mac.one.leased).toBe(false)
+    await mac.one.after()
+    await mac.one.idle(false)
+    expect(mac.said).toEqual([
+      "vps runs a Tade that keeps only the orchestrator's first conversation, and this one is tade/orchestrator/2: upgrade Tade there, or start it again if it was; carrying on here until then.",
+    ])
+    expect(mac.fleet.oneWith()).toBeNull()
+    expect(mac.fleet.sharesWith()).toBeNull()
+  })
+
+  it('still warns of a request the hub would not read where its door knows the conversation this machine is on', async () => {
+    // Not an older Tade: the door reads `session`, so what it refused is this machine's request.
+    const vps = side('vps', {}, 'toy', 'tade/orchestrator/2')
+    const mac = side('mac', { vps: REMOTE }, 'toy', 'tade/orchestrator/2')
+    mac.fleet.withReach(linkTo(vps, 200, (body) => (body as { want?: unknown }).want !== undefined))
+    await mac.one.idle(false)
+    expect(mac.said).toEqual([
+      'warn: the conversation could not be exchanged with vps: vps would not exchange the conversation (400): that request did not make sense',
+    ])
   })
 
   it('waits for a hub whose orchestrator is starting, warning of nothing, and is one with it once it is up', async () => {
