@@ -98,12 +98,21 @@ description: Add a new signal to `tade status` (e.g. test results, context usage
   (`pushMirror`), which is how a VPS that cannot dial it keeps in step. A quiet project is five git
   calls a minute and nothing else (`app/test/wire/project-sync.test.ts`); ancestry is kept by commit
   pair, because commits never change.
+- **A project's own git questions are gated too** (`src/project-gate.ts`): `worktree list` and the
+  base are held while a stat of `HEAD`, `packed-refs`, the base's refs, `worktrees/*` and each
+  worktree's folder reads the same, for at most `PROJECT_MS`; a failed one is never held.
+- **The machine's processes are one sample a look, shared** (`src/proc-table.ts`, `Held.sampler`):
+  agents, tool servers, ports and — handed back as `StatusAnswer.processes`, offered to the window's
+  `machineWatch` — what Tade is using. On Linux it reads `/proc`: `stat` for the followed (the
+  window, its lanes, every pinned agent and everything under them) and the new, everything every
+  `FULL_MS`, so an outside session is found up to a minute late; elsewhere one `ps`. Never a second
+  `ps` beside it.
 - **A probe that costs a spawn every beat is asked for, and held by whoever asks.** Which ports
-  each lane listens on (`src/ports.ts`, `lsof` plus `ps`) is `StatusOptions.ports` /
-  `StatusAsk.ports`: `tade status` asks once, and the window asks every beat while `PortsHeld` (in
-  the collector's `Held`, beside the gate) answers from the last look for `PORTS_MS` — `lsof` is a
-  tenth of a second on a busy laptop. Absent is "not asked or could not look", never `[]`. What is
-  drawn of them is `devServerPorts` (core): a link per page a dev server serves.
+  each lane listens on (`src/ports.ts`: `/proc/net/tcp*` and the lanes' descriptors on Linux, `lsof`
+  elsewhere) is `StatusOptions.ports` / `StatusAsk.ports`: `tade status` asks once, and the window
+  asks every beat while `PortsHeld` (in the collector's `Held`, beside the gate) answers from the
+  last look for `PORTS_MS`. Absent is "not asked or could not look", never `[]`. What is drawn of
+  them is `devServerPorts` (core): a link per page a dev server serves.
 
 ## Steps
 

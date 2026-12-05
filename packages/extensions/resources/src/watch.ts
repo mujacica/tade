@@ -3,7 +3,15 @@ import { cpus, freemem, loadavg, totalmem } from 'node:os'
 import { runProgram } from '@tade/core'
 import type { ExecResult } from '@tade/extensions-core'
 import { MachineEye, type MachineLook, type MachineReaders } from './machine.ts'
-import { attribute, History, type LaneRef, parsePs, type Sample, sampleOf } from './usage.ts'
+import {
+  attribute,
+  History,
+  type LaneRef,
+  type Proc,
+  parsePs,
+  type Sample,
+  sampleOf,
+} from './usage.ts'
 
 // The one watch of this machine: a `ps` for what Tade is using, a look at the
 // machine for what everything is, together, kept for the last hour.
@@ -12,7 +20,10 @@ import { attribute, History, type LaneRef, parsePs, type Sample, sampleOf } from
 // away view's snapshot and what this machine tells the ones it links to — so
 // four readers are one `ps` every few seconds and not four
 // (`machineWatch`, one per process). A sample younger than the interval is
-// handed back as it is; two asking at once share the one being taken.
+// handed back as it is; two asking at once share the one being taken. In a
+// window there is no `ps` here at all while it looks at status: that look
+// reads the window's and its lanes' processes every beat and offers them
+// (`offer`), so the machine is sampled once a beat for everybody.
 
 /** Run a program. Never throws: a failure is its code and what it said. */
 export type Exec = (
@@ -43,6 +54,8 @@ export class Watch {
   readonly history: History
   private readonly eye: MachineEye
   private taking: Promise<Watched> | null = null
+  /** The newest processes somebody else read (`offer`), and when. */
+  private offered: { at: number; procs: readonly Proc[] } | null = null
 
   constructor(opts: { history?: number; readers?: MachineReaders } = {}) {
     this.history = new History(opts.history ?? 720)
@@ -52,6 +65,16 @@ export class Watch {
   /** The newest sample, without asking anything. Null before the first. */
   latest(): Watched | null {
     return (this.history.latest() as Watched | null) ?? null
+  }
+
+  /**
+   * Processes another look has just read — the window's status look reads the
+   * window's and its lanes' every beat (`StatusAnswer.processes`) — for the
+   * next sample to be made of rather than a `ps` of its own. Used while
+   * younger than the ask's `every`; past that, or never offered, `ps` again.
+   */
+  offer(at: number, procs: readonly Proc[]): void {
+    this.offered = { at, procs }
   }
 
   /** A sample no older than `every`: taken now only when the last one is stale. */
@@ -92,19 +115,28 @@ export class Watch {
 
   private async take(ask: WatchAsk): Promise<Watched> {
     const started = performance.now()
-    const [listed, machine] = await Promise.all([
-      (ask.exec ?? run)('ps', ['-A', '-o', 'pid=,ppid=,rss=,pcpu=,args='], { timeoutMs: 5_000 }),
+    const offered = this.offered
+    const fresh = offered && ask.now >= offered.at && ask.now - offered.at < ask.every
+    const [procs, machine] = await Promise.all([
+      fresh ? offered.procs : this.ps(ask),
       this.eye.look(ask.paths, ask.now),
     ])
-    if (listed.code !== 0)
-      throw new Error(`ps could not be read: ${listed.stderr.trim() || `exit ${listed.code}`}`)
-    const groups = attribute(parsePs(listed.stdout), { window: ask.window, lanes: ask.lanes })
+    const groups = attribute(procs, { window: ask.window, lanes: ask.lanes })
     const taken: Watched = {
       ...sampleOf(groups, ask.now, performance.now() - started),
       machine,
     }
     this.history.add(taken)
     return taken
+  }
+
+  private async ps(ask: WatchAsk): Promise<Proc[]> {
+    const listed = await (ask.exec ?? run)('ps', ['-A', '-o', 'pid=,ppid=,rss=,pcpu=,args='], {
+      timeoutMs: 5_000,
+    })
+    if (listed.code !== 0)
+      throw new Error(`ps could not be read: ${listed.stderr.trim() || `exit ${listed.code}`}`)
+    return parsePs(listed.stdout)
   }
 }
 

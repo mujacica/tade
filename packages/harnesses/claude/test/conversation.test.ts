@@ -123,6 +123,15 @@ describe("Claude Code's record, for one conversation on every machine", () => {
     ]) {
       expect(CLAUDE_CONVERSATION.read(JSON.stringify(line)), line.type).toEqual({ kind: 'kept' })
     }
+    // A type it has not been told of, with no uuid and nothing of the
+    // conversation in it, is bookkeeping: as 2.1.337 writes its route, which
+    // stopped every merge with "a line of type api-request-route with no uuid".
+    for (const line of [
+      { type: 'api-request-route', provider: 'anthropic', credential: 'login', sessionId: SESSION },
+      { type: 'hologram', sessionId: SESSION, v: 2 },
+    ]) {
+      expect(CLAUDE_CONVERSATION.read(JSON.stringify(line)), line.type).toEqual({ kind: 'kept' })
+    }
   })
 
   it('knows a tool answer is not words said to it, and a meta line is not a message', () => {
@@ -208,10 +217,20 @@ describe("Claude Code's record, for one conversation on every machine", () => {
   })
 
   it('does not guess at a shape it does not know', () => {
-    expect(CLAUDE_CONVERSATION.read(JSON.stringify({ type: 'hologram', sessionId: 's' }))).toEqual({
-      kind: 'unknown',
-      why: 'a line of type hologram with no uuid',
-    })
+    // No uuid, but something of the conversation in it: not bookkeeping.
+    for (const key of [
+      'parentUuid',
+      'leafUuid',
+      'message',
+      'content',
+      'toolUseResult',
+      'isSidechain',
+    ]) {
+      expect(
+        CLAUDE_CONVERSATION.read(JSON.stringify({ type: 'hologram', sessionId: 's', [key]: null })),
+        key,
+      ).toEqual({ kind: 'unknown', why: 'a line of type hologram with no uuid' })
+    }
     expect(
       CLAUDE_CONVERSATION.read(JSON.stringify({ type: 'dream', uuid: 'u', parentUuid: null })),
     ).toEqual({

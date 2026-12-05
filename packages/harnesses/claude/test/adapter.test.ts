@@ -17,7 +17,14 @@ import { type HarnessAccount, WorkerRefusedError, type WorkerSignal } from '@tad
 import { TOOL_WAIT_MS } from '@tade/harnesses-core/agent-tools'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
-import { ClaudeAdapter, HOOK_PATH, MCP_PATH, runSocket, writesOf } from '../src/adapter.ts'
+import {
+  ClaudeAdapter,
+  HOOK_PATH,
+  MCP_PATH,
+  runSocket,
+  STATUSLINE_PATH,
+  writesOf,
+} from '../src/adapter.ts'
 import { BACKGROUNDED } from '../src/background.ts'
 import { answeredPath, missedPath } from '../src/missed.ts'
 import { sessionIdFor } from '../src/transcript.ts'
@@ -39,9 +46,10 @@ function run(
   script: string,
   input: string,
   env: Record<string, string>,
+  node: string[] = [],
 ): Promise<{ stdout: string; code: number | null }> {
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [script], { env: { ...process.env, ...env } })
+    const child = spawn(process.execPath, [...node, script], { env: { ...process.env, ...env } })
     let stdout = ''
     child.stdout.on('data', (chunk: Buffer) => {
       stdout += chunk.toString('utf8')
@@ -222,7 +230,7 @@ describe('ClaudeAdapter', () => {
         ]),
       )
       expect(settings.skipDangerousModePermissionPrompt).toBe(true)
-      expect(settings.statusLine.command).toContain('statusline.ts')
+      expect(settings.statusLine.command).toMatch(/^exec .*statusline\.mjs'?$/)
       const mcp = JSON.parse(readFileSync(given('--mcp-config'), 'utf8'))
       expect(mcp.mcpServers.tade.args).toEqual([MCP_PATH])
       expect(mcp.mcpServers.tade.env.TADE_EXTENSION_TOOLS).toBe('/tools.json')
@@ -428,7 +436,7 @@ describe('ClaudeAdapter', () => {
         transcript,
         `${JSON.stringify({ type: 'assistant', message: { id: 'z', model: 'm', usage: { input_tokens: 3, output_tokens: 4 } } })}\n`,
       )
-      await run(join(HOOK_PATH, '..', 'statusline.ts'), '{}', env)
+      await run(STATUSLINE_PATH, '{}', env)
       await until(() => signals.some((s) => s.type === 'usage' && s.tokens === 7), 5_000)
     })
 
@@ -474,7 +482,7 @@ describe('ClaudeAdapter', () => {
       const settings = JSON.parse(
         readFileSync(launch.args[launch.args.indexOf('--settings') + 1] ?? '', 'utf8'),
       )
-      expect(settings.hooks.PermissionRequest[0].hooks[0].command).toContain('hook.ts')
+      expect(settings.hooks.PermissionRequest[0].hooks[0].command).toContain('hook.mjs')
       expect(launch.env?.TADE_CLAUDE_WORKSPACE).toBe('/wt/t')
     })
 
@@ -1156,10 +1164,9 @@ describe('ClaudeAdapter', () => {
 
     it('is its context and its plan’s limits, and on a plan no money at all', async () => {
       const { adapter, env, signals } = await setUp()
-      const statusline = join(HOOK_PATH, '..', 'statusline.ts')
-      const drawn = await run(statusline, STATUS(0.25), env)
+      const drawn = await run(STATUSLINE_PATH, STATUS(0.25), env)
       expect(drawn.stdout).toContain('20% of context')
-      await run(statusline, STATUS(0.4), env)
+      await run(STATUSLINE_PATH, STATUS(0.4), env)
       expect(signals.find((s) => s.type === 'context')).toMatchObject({ percent: 20, tokens: 100 })
       // A plan charges a flat fee, so the figure Claude Code keeps is its own
       // guess at what an API would have charged and nobody is charged it.
@@ -1185,9 +1192,8 @@ describe('ClaudeAdapter', () => {
         key: 'echo sk-test',
       })
       expect(adapter.capabilities.spend.usd).toBe('estimate')
-      const statusline = join(HOOK_PATH, '..', 'statusline.ts')
-      await run(statusline, STATUS(0.25), env)
-      await run(statusline, STATUS(0.4), env)
+      await run(STATUSLINE_PATH, STATUS(0.25), env)
+      await run(STATUSLINE_PATH, STATUS(0.4), env)
       const usd = signals.flatMap((s) => (s.type === 'usage' ? [s.usd] : []))
       expect(usd[0]).toBeCloseTo(0.25)
       expect(usd[1]).toBeCloseTo(0.15)
@@ -1195,11 +1201,26 @@ describe('ClaudeAdapter', () => {
 
     it('draws its owner’s own status line when they had one', async () => {
       const { env } = await setUp()
-      const drawn = await run(join(HOOK_PATH, '..', 'statusline.ts'), '{}', {
+      const drawn = await run(STATUSLINE_PATH, '{}', {
         ...env,
         TADE_CLAUDE_STATUSLINE: 'echo mine',
       })
       expect(drawn.stdout.trim()).toBe('mine')
+    })
+
+    it('loads no TypeScript to do it, since it runs on every redraw', async () => {
+      // With stripping off, a `.ts` module anywhere on the way fails to load.
+      const { env, signals } = await setUp()
+      const drawn = await run(STATUSLINE_PATH, STATUS(0.25), env, ['--no-experimental-strip-types'])
+      expect(drawn.code).toBe(0)
+      expect(drawn.stdout).toContain('20% of context')
+      await until(() => signals.some((s) => s.type === 'context'), 5_000)
+    })
+
+    it('still draws for an agent handed `statusline.ts` before it was plain JavaScript', async () => {
+      const { env } = await setUp()
+      const drawn = await run(join(HOOK_PATH, '..', 'statusline.ts'), STATUS(0.25), env)
+      expect(drawn.stdout).toContain('20% of context')
     })
   })
 

@@ -15,7 +15,14 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { mkrepo } from '../../../../test/fixtures/mkrepo.ts'
 import { CI_WORKFLOW, ciWorkflow } from '../../../../test/fixtures/workflow.ts'
 import { type AppState, initialState } from '../../src/model.ts'
-import { answered, BATCH_LOOK_MS, Batches, diskSaid } from '../../src/wire/batches.ts'
+import {
+  answered,
+  BATCH_LOOK_MS,
+  Batches,
+  diskSaid,
+  type RedFacts,
+  whoseSaid,
+} from '../../src/wire/batches.ts'
 import type { Wiring } from '../../src/wire/context.ts'
 
 // The full checks once a batch, from the window: nothing until HEAD has sat
@@ -239,7 +246,7 @@ describe('a batched project, from the window', () => {
 
     const [said] = w.told
     expect(said).toContain(`went red at ${head.slice(0, 8)}`)
-    expect(said).toContain(`first fail at ${broke.slice(0, 8)}`)
+    expect(said).toContain(`first fail at ${broke.slice(0, 8)}, the commit "work of b",`)
     expect(said).toContain("shop/b's by its trailer")
     expect(said).toContain('One agent on it, never one per covered task.')
     const task = `shop/red-full-run-${head.slice(0, 7)}`
@@ -247,6 +254,42 @@ describe('a batched project, from the window', () => {
     const file = await readTaskFile(w.repo.home, task)
     expect(file?.parked).toBe(true)
     expect(file?.by).toBe('extension:checks')
+  })
+
+  it('names no task when the commit before the batch fails too: the machine changed, not a commit', async () => {
+    // A harness updated since the green run is in no commit, and fails the
+    // tests at every one of them, the commit before the batch included.
+    const w = await world({ run: (home) => `test ! -e ${join(home, 'harness-updated')}` })
+    w.later(SETTLE_MS)
+    await w.batches.beat()
+    await w.batches.beat()
+    w.later(BATCH_LOOK_MS + SETTLE_MS)
+    await w.batches.beat()
+    await until(
+      'the green batch over',
+      async () => w.batches.running('shop') === null && (await w.runs()).length === 1,
+    )
+
+    const before = w.repo.head()
+    w.repo.commit('work of a\n\nTade-Task: shop/a', { 'a.txt': 'a' })
+    const head = w.repo.commit('work of b\n\nTade-Task: shop/b', { 'b.txt': 'b' })
+    writeFileSync(join(w.repo.home, 'harness-updated'), '')
+    w.later(BATCH_LOOK_MS)
+    await w.batches.beat()
+    w.later(BATCH_LOOK_MS + SETTLE_MS)
+    await w.batches.beat()
+    await until('the orchestrator to be told', () => w.told.length > 0)
+
+    const [said] = w.told
+    expect(said).toContain(`went red at ${head.slice(0, 8)}`)
+    expect(said).toContain(
+      `Whose commit broke it: none of this batch's — they fail at ${before.slice(0, 8)} too, before any of these commits, so it was already red before the batch`,
+    )
+    expect(said).toContain('That batch covered 2 commits.')
+    expect(said).not.toContain('shop/a')
+    expect(said).not.toContain('shop/b')
+    const file = await readTaskFile(w.repo.home, `shop/red-full-run-${head.slice(0, 7)}`)
+    expect(file?.parked).toBe(true)
   })
 
   it('cannot tell whose commit it was when the one it came to passes on a second look', async () => {
@@ -363,5 +406,85 @@ describe('a batch the disk was full for', () => {
     expect(diskSaid([log({ state: 'failed', summary: '827 files failed' })])).toBeNull()
     expect(diskSaid([log({ required: false })])).toBeNull()
     expect(diskSaid([log({ summary: SLEPT })])).toBeNull()
+  })
+})
+
+describe('whose a red batch is, said', () => {
+  const sha = '7c504fab0123456789abcdef0123456789abcdef'
+  const whose = {
+    commit: sha,
+    task: 'tade/second-start',
+    subject: 'A second start reads what the rules still ask',
+  }
+  const facts = (over: Partial<RedFacts> = {}): RedFacts => ({
+    project: 'tade',
+    head: sha,
+    failed: [],
+    covered: [whose],
+    whose,
+    culprit: { commit: sha },
+    narrowed: null,
+    ...over,
+  })
+
+  it('names the failing tests as tests, and the subject as the commit’s, never in brackets', () => {
+    const said = whoseSaid(
+      facts({
+        narrowed: {
+          narrowing: {
+            commits: [],
+            tried: {},
+            failing: ['test/hook.test.ts', 'test/worker.test.ts'],
+          },
+          culprit: { commit: sha },
+          steps: [],
+        },
+      }),
+    )
+    expect(said).toContain('the failing tests, test/hook.test.ts and test/worker.test.ts,')
+    expect(said).toContain(
+      'first fail at 7c504fab, the commit "A second start reads what the rules still ask",',
+    )
+    expect(said).toContain("tade/second-start's by its trailer")
+    expect(said).not.toContain('(')
+  })
+
+  it('names the check run again whole where no tests were named', () => {
+    const said = whoseSaid(
+      facts({
+        failed: [
+          {
+            id: 'x',
+            check: 'tests',
+            commit: sha,
+            state: 'failed',
+            where: { kind: 'here', runner: 'local', host: 'here' },
+            required: true,
+            startedAt: null,
+            finishedAt: null,
+            code: 1,
+            summary: null,
+            by: 'batch',
+            tail: '',
+          },
+        ],
+      }),
+    )
+    expect(said).toContain('tests, run again whole, first fail at 7c504fab, the commit')
+  })
+
+  it('names no commit and no task when the commit before the batch fails too', () => {
+    const said = whoseSaid(
+      facts({
+        whose: null,
+        culprit: {
+          commit: null,
+          before: true,
+          because: 'they fail at 2a5cda71 too, before any of these commits',
+        },
+      }),
+    )
+    expect(said).toMatch(/already red before the batch, or it is the machine's/)
+    expect(said).not.toContain('tade/second-start')
   })
 })

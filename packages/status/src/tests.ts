@@ -1,6 +1,12 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { carryOver, followRenames, readChecks, readRuns, rollup } from '@tade/checks-core'
+import {
+  carryOver,
+  followRenames,
+  readChecks,
+  readRunsWithoutTails,
+  rollup,
+} from '@tade/checks-core'
 import type { TestSignal } from '@tade/core'
 
 // Whether a task's tests passed, and whether that is still true.
@@ -76,8 +82,9 @@ export async function verifiedAt(
   if (manifest.checks.length === 0) return readTests(records, head)
   // Runs recorded under a step's earlier name still speak for it, as long as
   // they ran the same command: retitling a step in CI must not read as a check
-  // nobody has ever run.
-  const runs = followRenames(manifest.checks, await readRuns(records))
+  // nobody has ever run. Their tails are never read here, and every new
+  // status process read them all (`readRunsWithoutTails`).
+  const runs = followRenames(manifest.checks, await readRunsWithoutTails(records))
   // A run taken just before a commit, over the bytes that commit holds, is a
   // run of this commit whatever it is called: `carryOver` says which those
   // are, and says nothing about any other.

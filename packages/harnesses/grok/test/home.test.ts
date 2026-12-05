@@ -23,8 +23,8 @@ import {
 
 const parts: HomeParts = {
   node: '/usr/bin/node',
-  hook: '/opt/tade/harnesses/grok/src/hook.ts',
-  statusline: '/opt/tade/harnesses/grok/src/statusline.ts',
+  hook: '/opt/tade/harnesses/grok/src/hook.mjs',
+  statusline: '/opt/tade/harnesses/grok/src/statusline.mjs',
   mcp: '/opt/tade/harnesses/grok/src/mcp.ts',
   gated: false,
 }
@@ -67,6 +67,16 @@ describe('the config Tade keeps two tables of', () => {
     const was = '[ui.status_line]\ntype = "command"\ncommand = "~/bin/my line.sh"\n'
     expect(withOurTables(was, parts).theirStatusLine).toBe('~/bin/my line.sh')
     expect(withOurTables(withOurTables(was, parts).text, parts).theirStatusLine).toBeNull()
+  })
+
+  it('runs its status line in place of the shell, and knows the one it ran before as its own', () => {
+    const { text } = withOurTables('', parts)
+    expect(text).toContain(
+      `command = "exec '/usr/bin/node' '/opt/tade/harnesses/grok/src/statusline.mjs'"`,
+    )
+    const before =
+      '[ui.status_line]\ntype = "command"\ncommand = "/usr/bin/node /opt/x/statusline.ts"\n'
+    expect(withOurTables(before, parts).theirStatusLine).toBeNull()
   })
 
   it('reads a status line written with escapes TOML has and JSON does not, without stopping', () => {

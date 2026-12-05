@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { type Arming, loadConfig, printable, type TadeEvent, titlesOf } from '@tade/core'
+import { machineWatch } from '@tade/extension-resources'
 import type { StatusAsk } from '@tade/status'
 import {
   type FaceCapabilities,
@@ -1029,6 +1030,8 @@ export class Heart {
       ...(this.opts.beatMs ? { pollMs: this.opts.beatMs } : {}),
       openedAt: this.wire.openedAt,
       status: this.opts.status,
+      // The look's one sample is what Tade is using, too: no `ps` of the watch's own.
+      onProcesses: ({ at, rows }) => machineWatch.offer(at, rows),
       onTasks: (tasks, moved) => {
         this.put(withTasks(this.current, tasks))
         // Every other face takes the beat as well: a focus on an agent that has

@@ -189,12 +189,73 @@ async function landsInside(dir: string, worktree: string): Promise<boolean> {
   }
 }
 
+/** How long past the second a checkout finished in the refresh waits, for a clock read a little early. */
+const PAST_THE_SECOND_MS = 20
+
+/**
+ * How much a checkout must hold before its index is refreshed: below it, every
+ * look reading all of it costs less than the second a refresh waits — which a
+ * test's tree, a few files, would otherwise wait at every task it makes.
+ */
+export const REFRESH_FROM_BYTES = 1024 * 1024
+
+/** What the files of `git ls-tree -r -l -z` add up to, in bytes. */
+export function checkedOutBytes(listing: string): number {
+  let bytes = 0
+  for (const entry of listing.split('\0')) {
+    // `<mode> blob <oid> <size>\t<path>`; a submodule's size is `-`.
+    const size = Number(entry.slice(0, entry.indexOf('\t')).trim().split(/\s+/)[3])
+    if (Number.isFinite(size)) bytes += size
+  }
+  return bytes
+}
+
+const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))
+
+/**
+ * Refresh a new worktree's index once, so a look at it reads its index rather
+ * than every file in it. Answers what went wrong in a sentence, or null.
+ *
+ * Every look Tade takes runs git with optional locks off (`GIT_ENV`), so it
+ * never writes back what it learns, and an index git does not trust is read
+ * through to the files at every look. A fresh checkout's is one: its files and
+ * its index are written in the same second, and git's racy rule — a file
+ * changed in the second its index was written may have changed unseen — makes
+ * it compare every such file's content. Measured 4 Dec 2026 on a worktree of
+ * this repository: 26 MB read by each `git status` before, 21.6 KB after (8 of
+ * 8 tries); a refresh in the same second as the checkout changed nothing, so it
+ * waits for the next — at most a second, while nobody is working in it yet, so
+ * the lock the refresh takes is nobody else's. A tree under
+ * `REFRESH_FROM_BYTES` is left as it is.
+ */
+export async function refreshAfterCheckout(
+  worktree: string,
+  checkedOut: number,
+  sleep: (ms: number) => Promise<void> = pause,
+): Promise<string | null> {
+  const listed = await git(worktree, ['ls-tree', '-r', '-l', '-z', 'HEAD'])
+  // A tree too small to cost anything read whole is not worth a second's wait.
+  if (listed.ok && checkedOutBytes(listed.stdout) < REFRESH_FROM_BYTES) return null
+  const wait = (Math.floor(checkedOut / 1000) + 1) * 1000 + PAST_THE_SECOND_MS - Date.now()
+  if (wait > 0) await sleep(wait)
+  const refreshed = await git(worktree, ['update-index', '-q', '--refresh'], 60_000)
+  if (refreshed.ok) return null
+  const why = refreshed.timedOut
+    ? 'it ran out of time'
+    : refreshed.stderr.trim().split('\n')[0] || `git exited ${refreshed.exitCode}`
+  return `its index could not be refreshed (${why}), so each look reads its files until git does`
+}
+
 /** Give a new worktree what its project says it needs. Never throws: what went wrong is `said`. */
 export async function prepareWorktree(opts: {
   root: string
   worktree: string
   configured?: PrepareConfig | undefined
+  /** How it waits for the clock: handed in by a test that counts the wait. */
+  sleep?: (ms: number) => Promise<void>
 }): Promise<Prepared> {
+  // Now, before anything else is written: the checkout has just finished.
+  const checkedOut = Date.now()
   try {
     const reading = readingOf(await sourcesIn(opts.worktree, opts.root), opts.configured)
     const { brought, said } = await bringFiles({
@@ -203,7 +264,12 @@ export async function prepareWorktree(opts: {
       patterns: reading.files,
       link: reading.link,
     })
-    return { files: brought, setup: reading.setup, said: [...reading.unread, ...said] }
+    const stale = await refreshAfterCheckout(opts.worktree, checkedOut, opts.sleep)
+    return {
+      files: brought,
+      setup: reading.setup,
+      said: [...reading.unread, ...said, ...(stale ? [stale] : [])],
+    }
   } catch (err) {
     // A worktree that could not be prepared is still a worktree an agent can work in.
     return {

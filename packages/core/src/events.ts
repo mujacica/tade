@@ -426,6 +426,14 @@ export const EventType = z.enum([
    * (`standingWarnings`) rather than listed until the next window opens.
    */
   'orchestrator_started',
+  /**
+   * The orchestrator went on in a fresh conversation (`fresh.ts`): its record
+   * passed the size, or another machine's went on fresh first and this one
+   * followed. Which conversation, the one before it, and how large that one's
+   * record was. The summary is not here: it is the orchestrator's words, kept
+   * in `conversations.jsonl` beside its record.
+   */
+  'orchestrator_fresh',
   // what was verified, and what was written
   /**
    * A check finished, against the commit it checked. The run itself is kept in
@@ -863,6 +871,7 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   // Routine: kept for the record and read back, never news — the window
   // already says the orchestrator is starting.
   orchestrator_started: 'routine',
+  orchestrator_fresh: 'routine',
   // Routine rather than trace, for the same reason `usage` is: both are read
   // back out of the journal to be added up, and trace is the first thing
   // dropped when a subscriber falls behind. A statistic with holes in it that

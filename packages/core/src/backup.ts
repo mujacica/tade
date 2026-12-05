@@ -97,6 +97,10 @@ export const LEFT_OUT: readonly { path: string; why: string }[] = [
     path: 'conversation-read',
     why: 'what was read of the conversation’s records, which a restored copy is never trusted for',
   },
+  {
+    path: 'copies-read',
+    why: 'what was read of the copies of other machines’ journals, which a restored copy is never trusted for',
+  },
   { path: 'tade.lock', why: 'which process holds the home now' },
   { path: 'updates.json', why: 'what was current when somebody last asked, asked again' },
   { path: 'models', why: 'the speech model, downloaded again when speech is turned on' },

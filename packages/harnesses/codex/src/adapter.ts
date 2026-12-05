@@ -90,7 +90,11 @@ import { CODEX_WORK } from './work.ts'
 // anybody's own `~/.codex` is touched. What we tell it is typed into its
 // terminal, as a person would.
 
-export const HOOK_PATH = fileURLToPath(new URL('./hook.ts', import.meta.url))
+/**
+ * Plain JavaScript, so a hook — several a tool call — costs what Node does and
+ * not Node's type stripper and Tade's modules too (`hook.mjs` says why).
+ */
+export const HOOK_PATH = fileURLToPath(new URL('./hook.mjs', import.meta.url))
 export const MCP_PATH = fileURLToPath(new URL('./mcp.ts', import.meta.url))
 
 /** The harness's name, as tasks, routes and the journal say it. */
@@ -1565,7 +1569,9 @@ export class CodexAdapter implements WorkerAdapter {
 
   /** The hooks a run reports through, each running Tade's own hook program. */
   private hooks(gate: boolean): Record<string, unknown> {
-    const command = `${shellWord(process.execPath)} ${shellWord(HOOK_PATH)}`
+    // `exec`, so the shell Codex runs a hook in becomes Node rather than
+    // waiting beside it: one process a hook, not two.
+    const command = `exec ${shellWord(process.execPath)} ${shellWord(HOOK_PATH)}`
     const hook = (timeout: number) => [{ hooks: [{ type: 'command', command, timeout }] }]
     return {
       SessionStart: hook(30),

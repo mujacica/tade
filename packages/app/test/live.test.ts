@@ -614,11 +614,14 @@ describe('the last look at a task, read without starting one', () => {
     })
     opened.push({ live, client })
     // The first look, which `start` does not wait for: the window draws first.
+    // An asked look begins after it was asked, so it may be a second look
+    // after start's: each one says why it could not look.
     await live.refresh()
     expect(live.hasLooked).toBe(false)
     expect(live.world).toBeNull()
     expect(live.tasks).toEqual([])
-    expect(warnings).toEqual(['busy'])
+    expect(warnings).toContain('busy')
+    expect(new Set(warnings)).toEqual(new Set(['busy']))
   }, 30_000)
 
   it('looks in a child it was given, which starts every git of the look and leaves the window none', async () => {

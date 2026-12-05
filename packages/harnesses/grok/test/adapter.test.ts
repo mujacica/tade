@@ -26,9 +26,10 @@ function run(
   script: string,
   input: string,
   env: Record<string, string>,
+  node: string[] = [],
 ): Promise<{ stdout: string; code: number | null }> {
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, [script], { env: { ...process.env, ...env } })
+    const child = spawn(process.execPath, [...node, script], { env: { ...process.env, ...env } })
     let stdout = ''
     child.stdout.on('data', (chunk: Buffer) => {
       stdout += chunk.toString('utf8')
@@ -358,24 +359,37 @@ describe('GrokAdapter', () => {
       expect(signals.some((s) => s.type === 'turn_done')).toBe(false)
     })
 
+    const STATUS = JSON.stringify({
+      model: { id: 'grok-4.6', display_name: 'Grok 4.6' },
+      context_window: {
+        context_window_size: 500_000,
+        context_tokens: 60_000,
+        used_percentage: 12,
+      },
+    })
+
     it('says how full its context is, from what its status line was given', async () => {
       const { signals, env } = await setUp()
-      await run(
-        STATUSLINE_PATH,
-        JSON.stringify({
-          model: { id: 'grok-4.6', display_name: 'Grok 4.6' },
-          context_window: {
-            context_window_size: 500_000,
-            context_tokens: 60_000,
-            used_percentage: 12,
-          },
-        }),
-        env,
-      )
+      await run(STATUSLINE_PATH, STATUS, env)
       expect(signals.find((s) => s.type === 'context')).toMatchObject({
         tokens: 60_000,
         percent: 12,
       })
+    })
+
+    it('loads no TypeScript to say it, since its status line runs on every redraw', async () => {
+      // With stripping off, a `.ts` module anywhere on the way fails to load.
+      const { signals, env } = await setUp()
+      const drawn = await run(STATUSLINE_PATH, STATUS, env, ['--no-experimental-strip-types'])
+      expect(drawn.code).toBe(0)
+      expect(drawn.stdout).toBe('tade · Grok 4.6 · 12% of context')
+      await until(() => signals.some((s) => s.type === 'context'), 5_000)
+    })
+
+    it('still draws for an agent whose folder named `statusline.ts` before it was plain JavaScript', async () => {
+      const { env } = await setUp()
+      const drawn = await run(join(HOOK_PATH, '..', 'statusline.ts'), STATUS, env)
+      expect(drawn.stdout).toBe('tade · Grok 4.6 · 12% of context')
     })
   })
 

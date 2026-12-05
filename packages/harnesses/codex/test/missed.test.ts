@@ -5,7 +5,7 @@ import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { leave, missedIn, missedPath, takeMissed } from '../src/missed.ts'
 
 // What a hook leaves when nobody heard it, and what the adapter taking the run
-// back takes. The hook runs it as a process of Codex's (`hook.ts`), so the
+// back takes. The hook runs it as a process of Codex's (`hook.mjs`), so the
 // round trip is in `adapter.test.ts`; this is the record itself.
 
 const socket = () => join(tmp('tcx-missed-'), 'x-0123456789ab.sock')

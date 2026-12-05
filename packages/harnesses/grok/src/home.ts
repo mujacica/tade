@@ -140,7 +140,9 @@ function writeWhole(path: string, text: string): void {
  * would not be.
  */
 export function hooksFile(parts: HomeParts): string {
-  const command = `${shellWord(parts.node)} ${shellWord(parts.hook)}`
+  // `exec`, so the shell Grok runs a hook in becomes Node rather than waiting
+  // beside it: one process a hook, not two.
+  const command = `exec ${shellWord(parts.node)} ${shellWord(parts.hook)}`
   const hook = (timeout: number, extra: Record<string, unknown> = {}) => [
     { hooks: [{ type: 'command', command, timeout, ...extra }] },
   ]
@@ -206,7 +208,7 @@ export function withOurTables(
     if (skipping) {
       if (table === 'ui.status_line') {
         const command = /^\s*command\s*=\s*"((?:[^"\\]|\\.)*)"/.exec(line)?.[1]
-        if (command && !command.includes('statusline.ts')) theirs = fromTomlString(command)
+        if (command && !/statusline\.(ts|mjs)\b/.test(command)) theirs = fromTomlString(command)
       }
       continue
     }
@@ -229,7 +231,8 @@ export function withOurTables(
     '',
     '[ui.status_line]',
     'type = "command"',
-    `command = ${tomlString(`${shellWord(parts.node)} ${shellWord(parts.statusline)}`)}`,
+    // `exec`, as a hook is (`hooksFile`): one process a redraw, not two.
+    `command = ${tomlString(`exec ${shellWord(parts.node)} ${shellWord(parts.statusline)}`)}`,
   ]
   const before = kept.join('\n')
   return {

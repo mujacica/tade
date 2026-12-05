@@ -153,8 +153,25 @@ describe('what comes off the pipe', () => {
   it('takes an answer that is a workspace or unknown, and nothing else', () => {
     expect(answeredOf({ id: 1, answer: { known: true, workspace, spent } })).not.toBeNull()
     expect(answeredOf({ id: 1, answer: { known: false, why: 'busy' } })).not.toBeNull()
+    const row = { pid: 2, ppid: 1, pgid: 2, rss: 4096, cpu: 0.5, command: 'sh' }
+    expect(
+      answeredOf({
+        id: 1,
+        answer: { known: true, workspace, spent, processes: { at: 0, rows: [row] } },
+      }),
+    ).not.toBeNull()
     const project = workspace.projects[0]
     for (const bad of [
+      { id: 1, answer: { known: true, workspace, spent, processes: { rows: [row] } } },
+      {
+        id: 1,
+        answer: {
+          known: true,
+          workspace,
+          spent,
+          processes: { at: 0, rows: [{ ...row, rss: '1' }] },
+        },
+      },
       { id: 1, answer: { known: false } },
       { id: 1, answer: { known: 'yes', workspace, spent } },
       { id: 1, answer: { known: true, workspace } },

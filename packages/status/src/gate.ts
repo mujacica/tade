@@ -75,13 +75,17 @@ export interface ProbeGate {
  * unchanged re-probe anyway — without it, a window left open would go on
  * reporting a worktree clean for as long as you watched it.
  *
- * Three beats of the window's two seconds. The other gated probe in Tade
- * (`LANDED_MS`, commits that have landed) waits a minute, and can: nobody is
- * watching for a commit that closely. The dirty mark is the opposite — it is
- * the thing you are looking at while you work — so this is as short as it can
- * be and still skip two looks out of three.
+ * A minute. It was three beats (6 s), which kept every worktree's `status`
+ * and `log` at twenty programs a minute on a machine where nothing moved —
+ * most of what an idle window still started once the project's own questions
+ * were gated (`project-gate.ts`). An agent's edit no longer waits on it: what
+ * the task's agents said they wrote is part of the question (`touched`, from
+ * the window's lanes), so the beat after a write looks again. What is left
+ * for the ceiling is an edit nobody told Tade of — a person's editor, a
+ * `sed` in a shell — and that is seen within the minute, as a commit landing
+ * is (`LANDED_MS`).
  */
-export const REUSE_MS = 6_000
+export const REUSE_MS = 60_000
 
 /** How many worktrees are remembered at once. Past this the oldest goes. */
 export const KEPT = 256
@@ -185,4 +189,15 @@ async function marks(path: string): Promise<string> {
   } catch {
     return 'gone'
   }
+}
+
+/**
+ * What the agents in a worktree said they wrote, as one mark for the gate's
+ * question: how many writes, and when the newest was. A new write moves it;
+ * nothing else does, so a quiet agent's worktree is held as before.
+ */
+export function touchedMark(wrote: readonly { at: number }[]): string {
+  let newest = 0
+  for (const one of wrote) if (one.at > newest) newest = one.at
+  return wrote.length === 0 ? '' : `${wrote.length}@${newest}`
 }

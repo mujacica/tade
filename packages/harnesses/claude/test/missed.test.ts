@@ -14,7 +14,7 @@ import {
 } from '../src/missed.ts'
 
 // What a hook leaves when nobody heard it, and what the adapter taking the run
-// back takes. The hook runs it as a process of Claude Code's (`hook.ts`), so
+// back takes. The hook runs it as a process of Claude Code's (`hook.mjs`), so
 // the round trip is in `adapter.test.ts`; this is the record itself.
 
 const socket = () => join(tmp('tcc-missed-'), 'c-0123456789ab.sock')

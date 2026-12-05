@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { chmod, mkdir, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { readRuns } from '@tade/checks-core'
+import { readRunsWithoutTails } from '@tade/checks-core'
 import {
   AccountName,
   type Asker,
@@ -412,6 +412,11 @@ export class Workbench {
     this.memory = Memory.open(opts.home)
     this.kept = Schedules.open(opts.home)
     this.extensions = opts.extensions ?? null
+    // What the briefing and the queue's waits read of other machines' journals
+    // is kept past a restart (`copy-lines.ts`): where that fails, it is said.
+    copyLines(opts.home, (message) => {
+      void opts.log.append({ type: 'warning', detail: { message } })
+    })
   }
 
   static async open(opts: WorkbenchOptions): Promise<Workbench> {
@@ -930,7 +935,10 @@ export class Workbench {
       roots.set(recordsDir(this.home, project, lane.task), lane.task)
     }
     for (const [root, task] of roots) {
-      const runs = await readRuns(root).catch(() => [])
+      // Less their tails, which this never says: what is kept of a record
+      // that has not changed is read instead of it, even by a window opened
+      // tomorrow (`readRunsWithoutTails`).
+      const runs = await readRunsWithoutTails(root).catch(() => [])
       for (const run of runs) {
         if (seen.has(run.id)) continue
         seen.add(run.id)

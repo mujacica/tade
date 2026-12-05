@@ -20,6 +20,7 @@ import {
   LEASE_MS,
   RENEW_MS,
   SharedConversation,
+  type SharedConversationOptions,
   TurnLease,
 } from '../src/conversation-share.ts'
 import {
@@ -119,9 +120,15 @@ function machine(
   format = TOY,
   warn?: (text: string) => void,
   room?: PeerRoom,
+  more: Partial<SharedConversationOptions> & { home?: string } = {},
 ): Machine {
-  const home = tmp(`tade-conv-${name}-`)
-  const record = join(home, 'record', 'conversation.jsonl')
+  const { home: at, ...rest } = more
+  const home = at ?? tmp(`tade-conv-${name}-`)
+  const record = join(
+    home,
+    'record',
+    `${rest.session?.replaceAll('/', '-') ?? 'conversation'}.jsonl`,
+  )
   mkdirSync(join(home, 'record'), { recursive: true })
   const id = `00000000-0000-4000-8000-${String(++made).padStart(12, '0')}`
   const one: Machine = {
@@ -146,6 +153,7 @@ function machine(
       },
       ...(warn ? { warn } : {}),
       ...(room ? { room } : {}),
+      ...rest,
     }),
   }
   return one
@@ -261,6 +269,9 @@ describe('each machine’s half of one conversation', () => {
     for (const id of ['../../etc', 'vps', '', '00000000-0000-4000-8000-00000000000/']) {
       expect(() => conversationCopyPath(home, id)).toThrow('kept only by a machine id')
     }
+    expect(() =>
+      conversationCopyPath(home, '00000000-0000-4000-8000-000000000001', 'tade/orchestrator/../x'),
+    ).toThrow("one of the orchestrator's conversations")
   })
 
   it('refuses a machine whose orchestrator runs on another harness, in words', async () => {
@@ -270,6 +281,46 @@ describe('each machine’s half of one conversation', () => {
     expect(done.refused).toBe(
       'every machine has to run the orchestrator on the same harness for it to be one conversation: mac runs pi and vps runs toy, so each keeps its own until one of them is changed (orchestrator.harness)',
     )
+  })
+
+  it('keeps a fresh conversation apart from the one before, in words, and tells the machine behind', async () => {
+    const seen: string[] = []
+    const newer = (on: string) => (session: string, from: { name: string }) =>
+      seen.push(`${on} saw ${from.name} in ${session}`)
+    const mac = machine('mac', TOY, undefined, undefined, {
+      session: 'tade/orchestrator/2',
+      newer: newer('mac'),
+    })
+    const vps = machine('vps', TOY, undefined, undefined, { newer: newer('vps') })
+    turn(mac, 'fresh', '2026-12-04T10:00:00.000Z')
+    turn(vps, 'old', '2026-12-04T10:00:00.000Z')
+    const apart =
+      'mac has gone on in a fresh conversation (tade/orchestrator/2) and vps is still in tade/orchestrator, so the two are kept apart until vps follows, between its turns'
+    expect((await vps.shared.exchange(via(mac))).refused).toBe(apart)
+    expect((await mac.shared.exchange(via(vps))).refused).toBe(apart)
+    // Told each way it met the other, and never the machine that is ahead.
+    expect(seen).toEqual([
+      'vps saw mac in tade/orchestrator/2',
+      'vps saw mac in tade/orchestrator/2',
+    ])
+    // Nothing of either was taken into a copy of the other's.
+    expect(existsSync(conversationCopyPath(vps.home, mac.id))).toBe(false)
+    expect(existsSync(conversationCopyPath(mac.home, vps.id, 'tade/orchestrator/2'))).toBe(false)
+    // Followed: the fresh conversation is one, and the one before stays as it was.
+    const followed = machine('vps', TOY, undefined, undefined, {
+      home: vps.home,
+      session: 'tade/orchestrator/2',
+    })
+    const took = await followed.shared.exchange(via(mac))
+    expect(took.refused).toBeUndefined()
+    expect(took.took).toBe(2)
+    expect(conversationCopyPath(vps.home, mac.id, 'tade/orchestrator/2')).toBe(
+      join(vps.home, 'machines', mac.id, 'conversation-2.jsonl'),
+    )
+    expect(idsOf(conversationCopyPath(vps.home, mac.id, 'tade/orchestrator/2'))).toEqual(
+      idsOf(mac.record),
+    )
+    expect(idsOf(vps.record)).toEqual(['vps-old-u', 'vps-old-a'])
   })
 
   it('merges a partition once, where the lease is held, and the other machine adopts it', async () => {
@@ -633,6 +684,46 @@ describe('the gate around a turn', () => {
     await hubSide.one.before(true)
     expect(idsOf(vps.record)).toEqual(idsOf(mac.record))
     await hubSide.one.after()
+  })
+
+  it('never exchanges on the beat while a turn here is being readied, so a long line comes in whole', async () => {
+    const mac = machine('mac')
+    const vps = machine('vps')
+    const hubSide = gate(vps, () => null)
+    turn(vps, 'long', '2026-11-23T12:00:00.000Z', 300 * 1024)
+    const ops: string[] = []
+    let asked = () => {}
+    const first = new Promise<void>((resolve) => {
+      asked = resolve
+    })
+    let go = () => {}
+    const held = new Promise<void>((resolve) => {
+      go = resolve
+    })
+    const link: HubLink = {
+      name: 'vps',
+      up: true,
+      downSince: null,
+      send: async (ask) => {
+        if (ask.lease) ops.push(ask.lease.op)
+        if (ask.lease?.op === 'take' && ops.length === 1) {
+          asked()
+          await held
+        }
+        return hubSide.one.answer(ask)
+      },
+    }
+    const macSide = gate(mac, () => link)
+    const readying = macSide.one.before(true)
+    await first
+    // The beat comes round while the turn's exchange is under way.
+    await macSide.one.idle(false)
+    go()
+    await readying
+    expect(ops).toEqual(['take'])
+    expect(macSide.said).toEqual([])
+    expect(idsOf(mac.record)).toEqual(idsOf(vps.record))
+    await macSide.one.after()
   })
 
   it('stops waiting for a lease another machine never lets go, runs the turn apart, and does not wait for that holder again', async () => {

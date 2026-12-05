@@ -176,11 +176,12 @@ export async function runChecks(request: RunRequest): Promise<CheckLog[]> {
     // the machine: let go with the lock, the run behind it had the checkout
     // the moment it was free and was ahead of it for the machine too. Gone
     // because whoever asked has gone, there is nobody to keep it for.
-    await (request.signal?.aborted ? lock?.release() : lock?.giveUp())
+    const cancelled = request.signal?.aborted === true
+    await (cancelled ? lock?.release() : lock?.giveUp())
     const most = request.machine?.most ?? 1
     throw new RunnerError(
       'busy',
-      `this machine runs ${most === 1 ? 'one suite' : `${most} suites`} at a time (checks.suites), and ${holdersSaid(slot.held, request.home)} ${slot.held.length === 1 ? 'has' : 'have'} it. ${waitedSaid(now() - asked, request.waitMs)}`,
+      `this machine runs ${most === 1 ? 'one suite' : `${most} suites`} at a time (checks.suites), and ${holdersSaid(slot.held, request.home)} ${slot.held.length === 1 ? 'has' : 'have'} it. ${waitedSaid(now() - asked, request.waitMs, cancelled)}`,
     )
   }
 
@@ -299,12 +300,17 @@ const sinceSaid = (at: string): string => (at ? ` (since ${at})` : '')
 
 /**
  * The end of a busy refusal. One that came after a wait says how long, or
- * "wait for them" reads as a refusal that never waited at all.
+ * "wait for them" reads as a refusal that never waited at all. One cancelled
+ * while it waited has left the queue (`waitForMachineSlot` keeps a place only
+ * at its deadline), so it may not say its place is kept.
  */
-function waitedSaid(waited: number, waitMs: number | undefined): string {
+function waitedSaid(waited: number, waitMs: number | undefined, cancelled = false): string {
   if (!waitMs) return 'Wait for them rather than starting a second run.'
   const seconds = Math.round(waited / 1000)
   const how = seconds < 60 ? `${seconds}s` : `${Math.round(seconds / 60)}m`
+  if (cancelled) {
+    return `This run was cancelled after waiting ${how} for them and has left the queue; asking again takes a new place at the back.`
+  }
   return `This run waited ${how} for them and gave up; its place in the queue is kept for ${KEPT_MS / 60_000} minutes, so asking again carries on from it rather than starting a second run.`
 }
 

@@ -1,12 +1,13 @@
 import type { ConversationPlace } from '@tade/app/wire/conversation'
 import {
   conversationCopies,
+  type MachineNamed,
   OneConversation,
   SharedConversation,
   STARTING_WAITED_AT_MOST_MS,
   TurnHeld,
 } from '@tade/harnesses-core'
-import { ORCHESTRATOR_TASK, type Orchestrator } from '@tade/orchestrator'
+import type { Orchestrator } from '@tade/orchestrator'
 
 // The orchestrator's conversation made one on every machine, once it has
 // started (`@tade/harnesses-core`'s `one-conversation.ts`): its record, the
@@ -39,6 +40,7 @@ export async function shareConversation(
   place: ConversationPlace,
   cwd: string,
   waitedAtMost = STARTING_WAITED_AT_MOST_MS,
+  newer?: (session: string, from: MachineNamed) => void,
 ): Promise<OneConversation | null> {
   const replica = started.replica
   if (!replica) {
@@ -69,7 +71,7 @@ export async function shareConversation(
     after: async () => {},
   })
   try {
-    const one = await opened(started, place, cwd, replica)
+    const one = await opened(started, place, cwd, replica, newer)
     started.useTurns(one)
     place.use(one)
     read(one)
@@ -100,14 +102,20 @@ async function opened(
   place: ConversationPlace,
   cwd: string,
   replica: NonNullable<Orchestrator['replica']>,
+  newer?: (session: string, from: MachineNamed) => void,
 ): Promise<OneConversation> {
+  // The conversation it talks in now: a fresh one is kept apart from the one
+  // before on every machine, and one another machine went on in is followed.
+  const session = started.session
   const shared = new SharedConversation({
     home: place.home,
     me: place.me(),
     harness: started.harness,
     format: replica.format,
-    record: await replica.recordFor(ORCHESTRATOR_TASK, cwd),
-    take: (lines, leaf) => replica.take(ORCHESTRATOR_TASK, cwd, lines, leaf),
+    record: await replica.recordFor(session, cwd),
+    session,
+    ...(newer ? { newer } : {}),
+    take: (lines, leaf) => replica.take(session, cwd, lines, leaf),
     warn: (text) => place.warn(text),
     say: (text) => place.say(text),
     ...(place.records ? { records: place.records } : {}),

@@ -165,7 +165,11 @@ export class FleetFeeds {
   feeds(): Promise<FeedStore> {
     if (this.store === null) {
       const machine = this.deps.machine()
-      this.store = FeedStore.open(this.deps.home, { ...machine, name: this.deps.name() })
+      this.store = FeedStore.open(
+        this.deps.home,
+        { ...machine, name: this.deps.name() },
+        { warn: (said) => this.deps.say(said) },
+      )
       // One that would not open is tried again next time, and said.
       this.store.then(
         (feeds) => {

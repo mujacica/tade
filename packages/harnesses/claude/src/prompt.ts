@@ -2,6 +2,8 @@ import { readFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { isAbsolute, join, resolve } from 'node:path'
 import { answerPrompt, type PromptAnswer, type ToolEffect } from '../../../core/src/policy.ts'
+import { reach } from './ask.ts'
+import { leaveAnswer } from './missed.ts'
 
 // Claude Code's own yes/no, answered by rule.
 //
@@ -12,8 +14,8 @@ import { answerPrompt, type PromptAnswer, type ToolEffect } from '../../../core/
 // in core (`answerPrompt`): the window when it can be asked, the hook itself
 // when it cannot, and the same answer either way.
 //
-// Loaded by Claude Code's own processes, like `ask.ts`: Node's built-ins, and
-// the one file of core's that imports nothing else (its test holds it), by
+// Loaded by Claude Code's own processes, like `ask.ts`: Node's built-ins, the
+// two files beside it that use nothing else, and the one file of core's that imports nothing else (its test holds it), by
 // path — a workspace import would not resolve there.
 
 /** Claude Code's tools by what they do. Anything unknown is judged as unknown. */
@@ -147,6 +149,53 @@ export function promptOutput(answer: PromptAnswer): Record<string, unknown> {
         : { behavior: 'deny', message: refusalMessage(answer) },
     },
   }
+}
+
+/**
+ * What the hook (`hook.mjs`) does with a `PermissionRequest`, which it hands
+ * here rather than carrying what answering one needs on every tool call.
+ *
+ * Nothing but a prompt for a person is answered (`isPrompt`), and the window
+ * is not even asked about Claude Code's earlier look: printing nothing is what
+ * it always was. A prompt is never left up for a person outside `policy`:
+ * where Tade cannot be asked — or took it and said nothing — this answers by
+ * the same rule as the window, keeping what it answered for the window that
+ * comes back, as a turn is kept. Under `policy` it is left to the person as it
+ * was, since nothing may widen what that mode holds.
+ */
+export async function answerPromptHook(
+  event: Record<string, unknown>,
+  socket: string,
+  gated: boolean,
+): Promise<void> {
+  if (!isPrompt(event)) return
+  const { reply, reached } = await reach({ kind: 'hook', event }, 5_000)
+  const output =
+    reply && typeof reply === 'object' ? (reply as { output?: unknown }).output : undefined
+  if (output && typeof output === 'object') {
+    process.stdout.write(JSON.stringify(output))
+    return
+  }
+  if (gated) return
+  const cwd = typeof event.cwd === 'string' ? event.cwd : null
+  const workspace =
+    process.env[WORKSPACE_ENV] || process.env.CLAUDE_PROJECT_DIR || cwd || process.cwd()
+  const tool = typeof event.tool_name === 'string' ? event.tool_name : ''
+  const input = event.tool_input ?? {}
+  const answer = await answerFor(tool, input, workspace, cwd)
+  // Kept for the window that comes back, which journals it (`missed.ts`);
+  // one that took it and said nothing heard it, and is not told it twice.
+  if (!reached) {
+    leaveAnswer(socket, {
+      tool,
+      input,
+      answered: { allowed: answer.allow, rule: answer.rule, reason: answer.reason },
+    })
+  }
+  process.stderr.write(
+    `tade: answered a permission prompt by rule with Tade away: ${answer.allow ? 'allowed' : 'refused'} (${answer.rule})\n`,
+  )
+  process.stdout.write(JSON.stringify(promptOutput(answer)))
 }
 
 /** What an agent reads when its own permission prompt was refused by rule. */

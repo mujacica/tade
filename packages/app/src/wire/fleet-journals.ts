@@ -46,7 +46,11 @@ export class FleetJournals {
 
   constructor(deps: FleetJournalsDeps) {
     this.deps = deps
-    this.lines = new CopyLines(deps.home, (type) => !UNASKED.has(type))
+    this.lines = new CopyLines(deps.home, (type) => !UNASKED.has(type), {
+      name: 'search',
+      of: `all but ${[...UNASKED].sort().join(' ')}`,
+      warn: (said) => deps.say(said),
+    })
   }
 
   /** Read the copies again where the last reading is old. Returns at once. */

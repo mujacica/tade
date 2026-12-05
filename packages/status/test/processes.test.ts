@@ -18,6 +18,13 @@ import {
 
 const answered = (stdout: string): Ran => ({ stdout, stderr: '', exitCode: 0, timedOut: false })
 
+/**
+ * `pid ppid args` lines as the one `ps` the look runs prints them
+ * (`PS_ARGS`: pid, ppid, pgid, rss, pcpu, args), the extra columns nought.
+ */
+const ps = (lines: string): Ran =>
+  answered(lines.replace(/^(\s*\d+\s+\d+)\s/gm, (_, ids: string) => `${ids} 0 0 0.0 `))
+
 const timedOut: Ran = { stdout: '', stderr: '', exitCode: undefined, timedOut: true }
 
 const notInstalled: Ran = {
@@ -32,7 +39,7 @@ const notInstalled: Ran = {
 function scripted(pid: number) {
   return async (command: string): Promise<Ran> =>
     command === 'ps'
-      ? answered(`  ${pid} 1 /usr/local/bin/claude --resume\n  1 0 /sbin/launchd\n`)
+      ? ps(`  ${pid} 1 /usr/local/bin/claude --resume\n  1 0 /sbin/launchd\n`)
       : answered(`p${pid}\nn/Users/me/shop\n`)
 }
 
@@ -50,7 +57,7 @@ function withServers(agent: number, servers: Array<{ pid: number; parent: number
     ),
   ]
   return async (command: string): Promise<Ran> =>
-    command === 'ps' ? answered(`${rows.join('\n')}\n`) : answered(`p${agent}\nn/Users/me/shop\n`)
+    command === 'ps' ? ps(`${rows.join('\n')}\n`) : answered(`p${agent}\nn/Users/me/shop\n`)
 }
 
 describe('why a probe came back with nothing', () => {
@@ -197,7 +204,7 @@ describe('Tade’s own tool servers, found on the same pass', () => {
       '  902 1 /usr/bin/node /opt/tade/packages/harnesses/claude/src/mcp.ts',
     ]
     const found = await listAgentProcesses({
-      run: async (command) => (command === 'ps' ? answered(`${rows.join('\n')}\n`) : answered('')),
+      run: async (command) => (command === 'ps' ? ps(`${rows.join('\n')}\n`) : answered('')),
     })
     expect(found.servers).toEqual({ looked: true, alive: 2 })
     expect(found.processes).toEqual([])

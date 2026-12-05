@@ -189,6 +189,52 @@ describe('the orchestrator’s conversation, kept by the window', () => {
     expect(state.typingWhen).toHaveLength(1)
   })
 
+  it('goes on in a fresh conversation once its record is past the size, and says so', async () => {
+    const { thinker, turnEnded } = scripted()
+    let bytes = 812 * 1024 * 1024
+    let fresh = 0
+    await start({
+      thinker,
+      freshLook: async () => ({ bytes, began: null, now: Date.now() }),
+      freshThinker: async () => {
+        fresh++
+        bytes = 1024
+        return 'the orchestrator went on in a fresh conversation'
+      },
+    })
+    turnEnded()
+    await until('the fresh start', () => fresh === 1)
+    await until('the line before it', () => shown().includes('record is 812 MB'))
+    await until('the line after it', () =>
+      shown().includes('the orchestrator went on in a fresh conversation'),
+    )
+    // Small now: the next look finds nothing to do.
+    turnEnded()
+    await beats(2)
+    expect(fresh).toBe(1)
+  })
+
+  it('says why it could not go on fresh, and does not ask for another summary at once', async () => {
+    const { thinker, turnEnded } = scripted()
+    let tried = 0
+    await start({
+      thinker,
+      freshLook: async () => ({ bytes: 812 * 1024 * 1024, began: null, now: Date.now() }),
+      freshThinker: async () => {
+        tried++
+        throw new Error(
+          'what it wrote to carry over has no heading for "Agents waiting on an answer"',
+        )
+      },
+    })
+    turnEnded()
+    await until('the line saying why', () => shown().includes('Agents waiting on an answer'))
+    turnEnded()
+    turnEnded()
+    await beats(2)
+    expect(tried).toBe(1)
+  })
+
   it('starts it again on the same conversation when a setting changes what it is told', async () => {
     const { thinker } = scripted()
     let asked = 0

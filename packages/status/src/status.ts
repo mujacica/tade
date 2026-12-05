@@ -1,4 +1,4 @@
-import { readdir, readFile } from 'node:fs/promises'
+import { readdir } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import {
   type AgentSignal,
@@ -13,29 +13,23 @@ import {
   projectDir,
   recordsDir,
   type Task,
-  TaskFile,
+  type TaskFile,
   TaskId,
   type ToolServers,
   taskFolder,
   type Workspace,
 } from '@tade/core'
-import { parse as parseYaml } from 'yaml'
+import { readTaskFileAt } from '@tade/core/task-file-read'
 import { type AdoptedSession, scanTranscripts, type TranscriptReads } from './adoption.ts'
 import { type ConflictsHeld, forecastConflicts } from './conflicts.ts'
-import type { ProbeGate } from './gate.ts'
-import {
-  type BaseRef,
-  type GitProbeResult,
-  git,
-  listWorktrees,
-  probeGit,
-  resolveBase,
-  type WorktreeEntry,
-} from './git.ts'
+import { type ProbeGate, touchedMark } from './gate.ts'
+import { type BaseRef, type GitProbeResult, git, probeGit, type WorktreeEntry } from './git.ts'
 import { type LivenessProbe, noLanes } from './liveness.ts'
 import { pooled } from './pool.ts'
 import { type PortsHeld, portsFor } from './ports.ts'
-import { type AgentProcess, listAgentProcesses } from './processes.ts'
+import { newProcessSampler, type ProcessSampler, type Sampled } from './proc-table.ts'
+import { type AgentProcess, isAgentOrServer, listAgentProcesses } from './processes.ts'
+import { askProject, type ProjectGate } from './project-gate.ts'
 import { verifiedAt } from './tests.ts'
 
 // Assembles `tade status`: runs every probe fresh, then derives each task's
@@ -93,6 +87,20 @@ export interface StatusOptions {
   conflicts?: ConflictsHeld | undefined
   /** Other machines' live branches in each project, by its name, in this home's mirror of it. */
   elsewhere?: Readonly<Record<string, Elsewhere>> | undefined
+  /**
+   * Each project's own git answers — its worktrees and its base — held while a
+   * stat of its refs reads the same (`project-gate.ts`). Belongs to whoever
+   * polls, as the gate does; without one both are asked every look.
+   */
+  projectGate?: ProjectGate | undefined
+  /**
+   * The machine's processes, sampled once a look and shared by agent
+   * detection and ports (`proc-table.ts`). Belongs to whoever polls; without
+   * one a look takes a whole sample of its own.
+   */
+  sampler?: ProcessSampler | undefined
+  /** Whose processes are read fresh every look: the window's own pid, and its lanes'. */
+  follow?: readonly number[] | undefined
   processes?: () => Promise<{
     processes: AgentProcess[]
     servers: ToolServers
@@ -152,20 +160,29 @@ async function collect(opts: StatusOptions, warnings: string[]): Promise<Workspa
   // projects, twenty-seven spawns in a row, 650 ms at load 5 and seconds at
   // load 20, which is how late a task's new state was drawn here and on every
   // machine linked to this one. Through the pool, and all read before any
-  // project's worktrees are probed, so `GIT_POOL` is still the whole of it.
-  const [{ procs, sessions }, heads] = await Promise.all([
+  // project's worktrees are probed, so `GIT_POOL` is still the whole of it;
+  // with a `projectGate`, a project whose refs did not move asks nothing.
+  const [{ sampled, procs, sessions }, heads] = await Promise.all([
     (async () => {
-      const procs = await (opts.processes ?? listAgentProcesses)()
+      const sampled = opts.processes
+        ? undefined
+        : await (opts.sampler ?? newProcessSampler()).sample({
+            roots: opts.follow ?? [],
+            pin: isAgentOrServer,
+            now,
+          })
+      const procs = await (
+        opts.processes ?? (() => listAgentProcesses(sampled ? { sampled } : {}))
+      )()
       warnings.push(...procs.warnings)
       const sessions = opts.config.workspace.adopt
         ? await adoptSessions(opts, procs.processes, warnings)
         : []
-      return { procs, sessions }
+      return { sampled, procs, sessions }
     })(),
-    pooled(projects, GIT_POOL, async (ref) => {
-      const list = await listWorktrees(ref.root)
-      return { list, base: 'error' in list ? null : await resolveBase(ref.root) }
-    }),
+    pooled(projects, GIT_POOL, (ref) =>
+      opts.projectGate ? opts.projectGate.look(ref.root, now) : askProject(ref.root),
+    ),
   ])
   const claimed = new Set<Located>()
 
@@ -197,7 +214,9 @@ async function collect(opts: StatusOptions, warnings: string[]): Promise<Workspa
     // another's, so they go several at a time — bounded by `GIT_POOL`.
     // Everything after them is in order again, because claiming a session and
     // taking a task folder are first-come.
-    const looks = await pooled(candidates, GIT_POOL, (one) => probeOf(one, base, opts))
+    const looks = await pooled(candidates, GIT_POOL, async (one) =>
+      probeOf(one, base, opts, touchedMark((await liveness.wrote?.(one.id)) ?? [])),
+    )
     for (const [i, one] of candidates.entries()) {
       tasks.push(await buildTask(ref, one, looks[i]!, opts, liveness, sessions, claimed, warnings))
     }
@@ -237,7 +256,7 @@ async function collect(opts: StatusOptions, warnings: string[]): Promise<Workspa
     })
   }
 
-  if (opts.ports) await withPorts(out, warnings, now, opts.portsHeld)
+  if (opts.ports) await withPorts(out, warnings, now, opts.portsHeld, sampled)
   const elsewhere = sessions.filter((s) => !claimed.has(s) && isLive(s, now)).sort(bySession)
   out.sort((a, b) => cmp(a.name, b.name))
   return {
@@ -255,11 +274,12 @@ async function withPorts(
   warnings: string[],
   now: number,
   held: PortsHeld | undefined,
+  sampled: Sampled | undefined,
 ): Promise<void> {
   const tasks = projects.flatMap((p) => p.tasks)
   const live = (lane: Lane) => (lane.alive && lane.pid !== null ? lane.pid : null)
   const pids = tasks.flatMap((t) => t.lanes.flatMap((lane) => live(lane) ?? []))
-  const looked = await portsFor([...new Set(pids)], now, held)
+  const looked = await portsFor([...new Set(pids)], now, held, sampled ? { sampled } : {})
   warnings.push(...looked.warnings)
   const found = looked.ports
   if (!found) return
@@ -356,6 +376,7 @@ async function probeOf(
   one: Candidate,
   base: BaseRef | null,
   opts: StatusOptions,
+  touched: string,
 ): Promise<GitProbeResult> {
   try {
     return await probeGit(one.wt.path, {
@@ -365,6 +386,7 @@ async function probeOf(
       pr: opts.pr,
       gate: opts.gate,
       now: opts.now,
+      touched,
     })
   } catch (err) {
     const why = err instanceof Error ? err.message : String(err)
@@ -464,11 +486,21 @@ async function sharedTasks(
     .filter(([folder, file]) => !own.used.has(folder) && file?.workspace === 'checkout')
     .map(([folder]) => folder)
   if (folders.length === 0) return []
+  // Every agent in the checkout writes to the same tree, so a write by any of
+  // them is a reason to look at it again.
+  const wrote = await Promise.all(
+    folders.map(async (folder) => {
+      const tf = own.files.get(folder)
+      const id = tf?.id?.startsWith(`${ref.name}/`) ? tf.id : `${ref.name}/${folder}`
+      return (await liveness.wrote?.(id)) ?? []
+    }),
+  )
   const g = await probeGit(ref.root, {
     baseRef: null,
     pr: opts.pr,
     gate: opts.gate,
     now: opts.now,
+    touched: touchedMark(wrote.flat()),
   })
   warnings.push(...g.warnings)
   const out: Task[] = []
@@ -544,7 +576,7 @@ async function taskFilesOf(
   }
   const out = new Map<string, TaskFile | null>()
   for (const folder of folders.sort()) {
-    const read = await readTaskFile(join(root, folder))
+    const read = await readTaskFileAt(join(root, folder, 'task.yaml'))
     if (read.kind === 'absent') continue
     // A folder that will not read is kept as a folder with nothing in it: the
     // task is still there, and saying nothing would lose it.
@@ -554,28 +586,6 @@ async function taskFilesOf(
     out.set(folder, read.kind === 'ok' ? read.value : null)
   }
   return out
-}
-
-type TaskFileRead =
-  | { kind: 'ok'; value: TaskFile }
-  | { kind: 'absent' }
-  | { kind: 'invalid'; error: string }
-
-async function readTaskFile(dir: string): Promise<TaskFileRead> {
-  let text: string
-  try {
-    text = await readFile(join(dir, 'task.yaml'), 'utf8')
-  } catch {
-    return { kind: 'absent' }
-  }
-  try {
-    const parsed = TaskFile.safeParse(parseYaml(text))
-    if (parsed.success) return { kind: 'ok', value: parsed.data }
-    const i = parsed.error.issues[0]
-    return { kind: 'invalid', error: `${i?.path.join('.') || '(root)'}: ${i?.message}` }
-  } catch (err) {
-    return { kind: 'invalid', error: `invalid YAML: ${(err as Error).message.split('\n')[0]}` }
-  }
 }
 
 async function resolveProjects(opts: StatusOptions, warnings: string[]): Promise<ProjectRef[]> {

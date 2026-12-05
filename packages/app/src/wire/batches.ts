@@ -35,8 +35,9 @@ import { putToOrchestrator } from './proposals.ts'
 // moved past it, so however many agents commit while one runs, the next run
 // covers all of them.
 //
-// A red one is narrowed in that tree — the failing tests again at the commits
-// it covered, halving, to whose commit broke it — and becomes **one** parked
+// A red one is narrowed in that tree — the failing tests again at the commit
+// before the batch and the ones it covered, halving, to whose commit broke it,
+// or to nobody's where the commit before fails too — and becomes **one** parked
 // proposal, put to the orchestrator now, naming the commit and the task its
 // trailer says it is. Never one agent per covered task: the orchestrator
 // decides, and steering the agent whose commit it was is the first thing it is
@@ -140,6 +141,8 @@ export class Batches {
       worktree: root,
       tadeHome: this.wire.opts.home,
       commit: head,
+      // Every 30 s, and at the first beat of every window: what ran, never what it printed.
+      tails: false,
     })
     if (!stood.batched) return
     const answer = batchDue({
@@ -235,7 +238,6 @@ export class Batches {
         project,
         root,
         base: covered.base,
-        baseGreen: covered.green,
         commits: covered.commits.map((one) => one.commit),
         command: command.run,
         failing: command.files,
@@ -291,7 +293,7 @@ export function diskSaid(runs: readonly CheckLog[]): string | null {
   return `the machine ran out of disk while ${joined(full.map((run) => run.check))} ran, so they say nothing about the code. Free some space — the temp folder, or where the project is — and they run again`
 }
 
-interface RedFacts {
+export interface RedFacts {
   project: string
   head: string
   failed: readonly CheckLog[]
@@ -301,14 +303,26 @@ interface RedFacts {
   narrowed: Narrowed | null
 }
 
-/** Whose it is, in one sentence: the commit and its trailer's task, or why nobody's. */
-function whoseSaid(facts: RedFacts): string {
+/**
+ * Whose it is, in one sentence: the commit and its trailer's task, or why
+ * nobody's. The tests are named as the tests and the commit's subject as the
+ * commit's, so a sha with its title beside it is never read as a test's name.
+ */
+export function whoseSaid(facts: RedFacts): string {
   const { whose, culprit } = facts
+  if (culprit.commit === null && culprit.before) {
+    return `Whose commit broke it: none of this batch's — ${culprit.because}, so it was already red before the batch, or it is the machine's, such as a harness or tool updated since the last green run.`
+  }
   if (culprit.commit === null) return `Whose commit broke it: cannot tell — ${culprit.because}.`
-  const commit = `${culprit.commit.slice(0, 8)} (${whose?.subject ?? 'no subject'})`
+  const tests = facts.narrowed?.narrowing.failing ?? []
+  const what =
+    tests.length > 0
+      ? `the failing ${tests.length === 1 ? 'test' : 'tests'}, ${joined(tests)},`
+      : `${joined(facts.failed.map((run) => run.check))}, run again whole,`
+  const commit = `${culprit.commit.slice(0, 8)}, the commit ${whose ? `"${whose.subject}"` : 'with no subject'},`
   return whose?.task
-    ? `Run again on their own at each covered commit, the failing tests first fail at ${commit}, the same way twice, which is ${whose.task}'s by its trailer.`
-    : `Run again on their own at each covered commit, the failing tests first fail at ${commit}, the same way twice, which has no Tade-Task trailer.`
+    ? `Run again on their own at each covered commit and at the one before them, ${what} first fail at ${commit} the same way twice, which is ${whose.task}'s by its trailer.`
+    : `Run again on their own at each covered commit and at the one before them, ${what} first fail at ${commit} the same way twice, which has no Tade-Task trailer.`
 }
 
 /** What the orchestrator is told, now. */
@@ -316,14 +330,19 @@ function toldOf(facts: RedFacts, task: string): string {
   const tasks = [...new Set(facts.covered.map((one) => one.task ?? 'unattributed'))]
   return [
     `The full checks of ${facts.project} went red at ${facts.head.slice(0, 8)}: ${facts.failed.map((run) => run.check).join(', ')}.`,
-    `That batch covered ${facts.covered.length} ${facts.covered.length === 1 ? 'commit' : 'commits'} (${joined(tasks)}).`,
+    // Red before the batch is no covered task's, so none is named.
+    facts.culprit.commit === null && facts.culprit.before
+      ? `That batch covered ${facts.covered.length} ${facts.covered.length === 1 ? 'commit' : 'commits'}.`
+      : `That batch covered ${facts.covered.length} ${facts.covered.length === 1 ? 'commit' : 'commits'} (${joined(tasks)}).`,
     whoseSaid(facts),
     `It is parked as ${task}: decide it with tade_proposal_decide.`,
     facts.whose?.task
       ? `Steer ${facts.whose.task} if its agent can take it back; otherwise start it.`
       : facts.culprit.commit === null && 'flaky' in facts.culprit && facts.culprit.flaky
         ? 'Leave it if the next batch is green: a failure that does not come back on its own is load or a flake.'
-        : 'Start it, or have it wait for whoever is already on the same code.',
+        : facts.culprit.commit === null && facts.culprit.before
+          ? 'Steer none of the covered tasks: start it, or have it wait for whoever is already on the same code.'
+          : 'Start it, or have it wait for whoever is already on the same code.',
     'One agent on it, never one per covered task.',
   ].join(' ')
 }

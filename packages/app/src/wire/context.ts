@@ -1,7 +1,15 @@
 import { spawn } from 'node:child_process'
 import { join } from 'node:path'
 import type { Terminal } from '@earendil-works/pi-tui'
-import type { Arm, CertificateLook, Config, DomainSeen, Holding, ToldPrint } from '@tade/core'
+import type {
+  Arm,
+  CertificateLook,
+  Config,
+  DomainSeen,
+  FreshLook,
+  Holding,
+  ToldPrint,
+} from '@tade/core'
 import type { ExtensionHost, ExtensionWorkbench } from '@tade/extensions-core'
 import type { HarnessModels, HistoryAsk, HistoryPage, ToolAnswer } from '@tade/harnesses-core'
 import type { ServerWhole } from '@tade/mcp-core'
@@ -319,6 +327,14 @@ export interface AppOptions {
    * conversation. Without it, a new model applies when Tade next starts.
    */
   restartThinker?: () => Promise<void>
+  /**
+   * Have the orchestrator go on in a fresh conversation (`@tade/core`'s
+   * `fresh.ts`), between turns: answers what was done, in a line, and throws
+   * why not. Without it, its conversation is never started fresh.
+   */
+  freshThinker?: () => Promise<string>
+  /** How large the orchestrator's record is and how old its conversation (`freshDue`); null with none running here. */
+  freshLook?: () => Promise<FreshLook | null>
   /**
    * What the orchestrator would be told if it started now. Asked only when the
    * config moved, to know whether starting it again is worth a turn.

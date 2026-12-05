@@ -400,17 +400,40 @@ describe('a red batch, narrowed', () => {
     const narrowed = await narrowRed({
       ...at,
       base,
-      baseGreen: covered.green,
       commits: covered.commits.map((one) => one.commit),
       command: command.run,
     })
     expect(narrowed.culprit).toEqual({ commit: b })
-    // HEAD first, so a failure that does not come back is nobody's; the base
-    // is known green from its run, so it is never run again; and the commit it
-    // came to is looked at a second time before it is named.
+    // HEAD first, so a failure that does not come back is nobody's; then the
+    // base, run again although a full run passed there, because that run says
+    // what the machine was then; and the commit it came to is looked at a
+    // second time before it is named.
     expect(narrowed.steps[0]).toMatch(new RegExp(`^${c.slice(0, 8)}: failed`))
-    expect(narrowed.steps.some((step) => step.startsWith(base.slice(0, 8)))).toBe(false)
+    expect(narrowed.steps[1]).toBe(`${base.slice(0, 8)}: passed`)
     expect(narrowed.steps.at(-1)).toBe(`${b.slice(0, 8)}, a second time: failed`)
+  })
+
+  it('names nobody when the commit before the batch fails too, though a full run passed there', async () => {
+    const { repo, at } = project()
+    const green = await runBatch({ ...at, userHome: repo.home, commit: repo.head() })
+    expect('runs' in green && green.runs[0]?.state).toBe('passed')
+    const base = repo.head()
+    commit(repo, 'a', { 'a.txt': 'a' })
+    const b = commit(repo, 'b', { 'b.txt': 'b' })
+    // What changed is on the machine, in no commit: a harness updated since the
+    // green run, which fails the tests at every commit, the base included.
+    const updated = join(repo.home, 'harness-updated')
+    writeFileSync(updated, '')
+    const covered = await coveredBy({ ...at, head: b })
+    expect(covered).toMatchObject({ base, green: true })
+    const narrowed = await narrowRed({
+      ...at,
+      base,
+      commits: covered.commits.map((one) => one.commit),
+      command: `test ! -e '${updated}'`,
+    })
+    expect(narrowed.steps).toEqual([`${b.slice(0, 8)}: failed`, `${base.slice(0, 8)}: failed`])
+    expect(narrowed.culprit).toMatchObject({ commit: null, before: true })
   })
 
   /**
@@ -457,12 +480,12 @@ describe('a red batch, narrowed', () => {
     const narrowed = await narrowRed({
       ...at,
       base,
-      baseGreen: true,
       commits: [a, b, c],
       command: varying(repo, (n) => n < 3),
     })
     expect(narrowed.steps).toEqual([
       `${c.slice(0, 8)}: failed`,
+      `${base.slice(0, 8)}: passed`,
       `${a.slice(0, 8)}: passed`,
       `${b.slice(0, 8)}: failed`,
       `${b.slice(0, 8)}, a second time: passed`,
@@ -478,7 +501,6 @@ describe('a red batch, narrowed', () => {
     const narrowed = await narrowRed({
       ...at,
       base,
-      baseGreen: true,
       commits: [a, b],
       command: varying(
         repo,
@@ -503,7 +525,6 @@ describe('a red batch, narrowed', () => {
     const narrowed = await narrowRed({
       ...at,
       base,
-      baseGreen: true,
       commits: [a, b],
       command: varying(
         repo,

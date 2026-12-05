@@ -33,13 +33,24 @@ import { seenName } from './machines-seen.ts'
 //
 // **A copy of what that machine said, never a second truth about it**: kept
 // in memory, and on disk as `<home>/machines/<name>/projection.json` (`0600`,
-// `kept.ts`, the file the Mac keeps of ipax in), written at most every thirty
-// seconds, read back when the heart opens so a Mac shut overnight is drawn as
-// of its last word rather than not at all, and always safe to delete. What is
-// drawn of it is the page's (`copies.ts`), only on the person's own device.
+// `kept.ts`, the file the Mac keeps of ipax in), read back when the heart opens
+// so a Mac shut overnight is drawn as of its last word rather than not at all,
+// and always safe to delete. What is drawn of it is the page's (`copies.ts`),
+// only on the person's own device.
+//
+// **Written when it goes quiet, not while it talks** (`keepDue`). The file is
+// only read back after a restart, and only matters while that machine is not
+// telling this one anything — a machine that is talking tells it whole again
+// the moment the heart is back. A busy Mac's copy moves on every beat, so
+// writing it every thirty seconds rewrote ~200 KB whole about three thousand
+// times a day; its last word is written once it has stopped moving, and while
+// it keeps moving only every ten minutes, in case this machine stops first.
 
-/** How often the whole of one machine's copy is written down at most. */
-export const KEEP_EVERY_MS = 30_000
+/** A copy that has not moved for this long is written down: what may be its last word. */
+export const KEEP_QUIET_MS = 30_000
+
+/** How often the whole of one machine's copy is written down at most while it keeps moving. */
+export const KEEP_EVERY_MS = 10 * 60_000
 
 /** How often this machine tells each machine it links to its projection, at most. */
 export const TELL_EVERY_MS = 500
@@ -56,6 +67,19 @@ interface HeldCopy {
   heardAt: number
   /** Whether it moved since it was last written down. */
   dirty: boolean
+  /** When it was last written down, in this machine's clock; null for never. */
+  keptAt: number | null
+}
+
+/**
+ * Whether one machine's copy is written down now: one that moved, once it has
+ * been quiet for `KEEP_QUIET_MS` — never written, or not for `KEEP_EVERY_MS`,
+ * at once.
+ */
+export function keepDue(one: Pick<HeldCopy, 'heardAt' | 'dirty' | 'keptAt'>, now: number): boolean {
+  if (!one.dirty) return false
+  if (one.keptAt === null || now - one.keptAt >= KEEP_EVERY_MS) return true
+  return now - one.heardAt >= KEEP_QUIET_MS
 }
 
 export interface ProjectionsHeldDeps {
@@ -78,7 +102,6 @@ export class ProjectionsHeld {
   private readonly deps: ProjectionsHeldDeps
   private readonly held = new Map<string, HeldCopy>()
   private readonly pieces = new Pieces()
-  private keptAt = 0
   private keeping = false
   /** What was said about a copy that could not be kept, by name: said once. */
   private readonly said = new Map<string, string>()
@@ -145,20 +168,25 @@ export class ProjectionsHeld {
       try {
         const kept = await readKept(this.deps.home, folder)
         if (kept === null || this.held.has(folder)) continue
-        this.held.set(folder, { projection: kept.projection, heardAt: kept.heardAt, dirty: false })
+        this.held.set(folder, {
+          projection: kept.projection,
+          heardAt: kept.heardAt,
+          dirty: false,
+          keptAt: kept.heardAt,
+        })
       } catch (err) {
         this.deps.say(err instanceof Error ? err.message : String(err))
       }
     }
   }
 
-  /** The beat: what moved is written down, at most every thirty seconds, one write at a time. */
+  /** The beat: what moved is written down when it is due (`keepDue`), one write at a time. */
   beat(): void {
     const now = this.deps.now()
-    if (this.keeping || now - this.keptAt < KEEP_EVERY_MS) return
-    const due = [...this.held].filter(([, one]) => one.dirty)
+    if (this.keeping) return
+    const due = [...this.held].filter(([, one]) => keepDue(one, now))
     if (due.length === 0) return
-    this.keptAt = now
+    for (const [, one] of due) one.keptAt = now
     this.keeping = true
     void this.write(due).finally(() => {
       this.keeping = false
@@ -196,7 +224,8 @@ export class ProjectionsHeld {
     // machine tells it again, it is held by the name its row has.
     const folder = machineFolder(name)
     if (folder !== null && folder !== name) this.held.delete(folder)
-    this.held.set(name, { projection, heardAt: this.deps.now(), dirty: true })
+    const keptAt = this.held.get(name)?.keptAt ?? null
+    this.held.set(name, { projection, heardAt: this.deps.now(), dirty: true, keptAt })
     this.deps.moved?.()
   }
 

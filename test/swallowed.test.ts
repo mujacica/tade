@@ -181,7 +181,11 @@ const ALLOWED: Record<string, number> = {
   'packages/checks/core/src/hooks.ts': 1,
   'packages/checks/core/src/lock.ts': 1,
   'packages/checks/core/src/machine.ts': 1,
-  'packages/checks/core/src/records.ts': 1,
+  // A line that will not parse, and the copy of a record's runs kept for the
+  // next process (`readRunsWithoutTails`): one that cannot be read or written
+  // is the record read whole, as before there was a copy, and the answer is
+  // still the record's.
+  'packages/checks/core/src/records.ts': 2,
   'packages/checks/core/src/run.ts': 1,
   'packages/checks/core/src/running.ts': 5,
   'packages/checks/local/src/index.ts': 1,
@@ -212,6 +216,7 @@ const ALLOWED: Record<string, number> = {
   'packages/core/src/prepare.ts': 1,
   'packages/core/src/run.ts': 2,
   'packages/core/src/schedule.ts': 1,
+  'packages/core/src/task-file-read.ts': 1,
   'packages/core/src/templates-store.ts': 5,
   'packages/core/src/which.ts': 1,
   'packages/drivers/core/src/waiting.ts': 1,
@@ -262,6 +267,7 @@ const ALLOWED: Record<string, number> = {
   'packages/harnesses/claude/src/adapter.ts': 10,
   'packages/harnesses/claude/src/ask.ts': 2,
   'packages/harnesses/claude/src/channel.ts': 1,
+  'packages/harnesses/claude/src/hook.mjs': 2,
   'packages/harnesses/claude/src/installed.ts': 1,
   'packages/harnesses/claude/src/mcp.ts': 2,
   'packages/harnesses/claude/src/transcript.ts': 6,
@@ -269,6 +275,7 @@ const ALLOWED: Record<string, number> = {
   'packages/harnesses/codex/src/adapter.ts': 12,
   'packages/harnesses/codex/src/ask.ts': 2,
   'packages/harnesses/codex/src/channel.ts': 1,
+  'packages/harnesses/codex/src/hook.mjs': 2,
   'packages/harnesses/codex/src/installed.ts': 1,
   'packages/harnesses/codex/src/mcp.ts': 2,
   'packages/harnesses/codex/src/sessions.ts': 9,
@@ -288,6 +295,7 @@ const ALLOWED: Record<string, number> = {
   'packages/harnesses/grok/src/ask.ts': 2,
   'packages/harnesses/grok/src/channel.ts': 1,
   'packages/harnesses/grok/src/headless.ts': 1,
+  'packages/harnesses/grok/src/hook.mjs': 2,
   'packages/harnesses/grok/src/home.ts': 1,
   'packages/harnesses/grok/src/record.ts': 1,
   // OpenCode's adapter has Grok's two: a listener that throws, and the channel
@@ -331,7 +339,7 @@ const ALLOWED: Record<string, number> = {
   'packages/status/src/gate.ts': 2,
   'packages/status/src/processes.ts': 1,
   'packages/status/src/serve.ts': 1,
-  'packages/status/src/status.ts': 2,
+  'packages/status/src/status.ts': 1,
   'packages/status/src/tests.ts': 1,
   'packages/telemetry/src/later.ts': 1,
   'packages/telemetry/src/open.ts': 2,
@@ -390,9 +398,10 @@ const ALLOWED: Record<string, number> = {
   'packages/workbench/src/driver-choice.ts': 1,
   'packages/workbench/src/event-index.ts': 1,
   'packages/workbench/src/events.ts': 14,
-  // The queue that orders writes to a copy of another machine's journal: what
-  // a write threw is its caller's, on the promise `take` handed back.
-  'packages/workbench/src/feeds.ts': 1,
+  // The queue that orders writes to a copy of another machine's journal, and
+  // the turn a file's reads and appends take: what one threw is its caller's,
+  // on the promise `take`, `catchUp` or `append` handed back.
+  'packages/workbench/src/feeds.ts': 2,
   'packages/workbench/src/ignore.ts': 1,
   'packages/workbench/src/intake-acts.ts': 3,
   'packages/workbench/src/intake.ts': 2,
@@ -412,7 +421,7 @@ const ALLOWED: Record<string, number> = {
   'packages/workbench/src/replays.ts': 2,
   'packages/workbench/src/schedules.ts': 4,
   'packages/workbench/src/task-said.ts': 1,
-  'packages/workbench/src/tasks.ts': 5,
+  'packages/workbench/src/tasks.ts': 4,
   'packages/workbench/src/templates.ts': 1,
   'packages/workbench/src/workbench.ts': 31,
   'packages/workbench/src/workers.ts': 4,

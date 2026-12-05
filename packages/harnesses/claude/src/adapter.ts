@@ -120,8 +120,13 @@ import { threadFile, threadsOf, workReader } from './work.ts'
 // terminal, as a person would — which is also why some things are only
 // possible between turns, or by starting it again.
 
-export const HOOK_PATH = fileURLToPath(new URL('./hook.ts', import.meta.url))
-export const STATUSLINE_PATH = fileURLToPath(new URL('./statusline.ts', import.meta.url))
+/**
+ * Plain JavaScript, so a hook — three a tool call — costs what Node does and
+ * not Node's type stripper and Tade's modules too (`hook.mjs` says why).
+ */
+export const HOOK_PATH = fileURLToPath(new URL('./hook.mjs', import.meta.url))
+/** Plain JavaScript too, for the same reason: it runs on every redraw (`statusline.mjs`). */
+export const STATUSLINE_PATH = fileURLToPath(new URL('./statusline.mjs', import.meta.url))
 export const MCP_PATH = fileURLToPath(new URL('./mcp.ts', import.meta.url))
 
 /** The harness's name, as tasks, routes and the journal say it. */
@@ -2207,8 +2212,12 @@ export class ClaudeAdapter implements WorkerAdapter {
     const dir = this.filesDir(spec.run)
     mkdirSync(dir, { recursive: true, mode: 0o700 })
     const node = shellWord(process.execPath)
+    // `exec`, so the shell Claude Code runs a hook in becomes Node rather than
+    // waiting beside it: one process a hook, not two (dash forks otherwise).
     const hook = (timeout: number) => [
-      { hooks: [{ type: 'command', command: `${node} ${shellWord(HOOK_PATH)}`, timeout }] },
+      {
+        hooks: [{ type: 'command', command: `exec ${node} ${shellWord(HOOK_PATH)}`, timeout }],
+      },
     ]
     const settings = join(dir, 'settings.json')
     write(settings, {
@@ -2230,7 +2239,7 @@ export class ClaudeAdapter implements WorkerAdapter {
               StopFailure: hook(30),
               Notification: hook(30),
             },
-      statusLine: { type: 'command', command: `${node} ${shellWord(STATUSLINE_PATH)}` },
+      statusLine: { type: 'command', command: `exec ${node} ${shellWord(STATUSLINE_PATH)}` },
       // Bypass mode asks once whether you accept it; Tade's gate is what holds a call.
       skipDangerousModePermissionPrompt: true,
       // An API-key account: its key read when Claude Code needs it, from where

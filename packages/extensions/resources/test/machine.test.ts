@@ -191,6 +191,34 @@ describe('the strip’s disk', () => {
   })
 })
 
+describe('processes another look has read', () => {
+  it('are what a sample is made of while they are fresh, and ps is asked once they are not', async () => {
+    let calls = 0
+    const watch = new Watch({ readers: readers() })
+    const ask = {
+      every: 5_000,
+      now: 10_000,
+      window: 100,
+      lanes: [],
+      paths: [],
+      exec: async () => {
+        calls++
+        return { code: 0, stdout: '  100 1 1024 0.0 node tade app\n', stderr: '' }
+      },
+    }
+    watch.offer(9_000, [
+      { pid: 100, ppid: 1, rss: 64 * 1024 ** 2, cpu: 3, command: 'node tade app' },
+      { pid: 101, ppid: 100, rss: 32 * 1024 ** 2, cpu: 1, command: 'node status child' },
+    ])
+    const offered = await watch.sample(ask)
+    expect(calls).toBe(0)
+    expect(offered.total).toEqual({ cpu: 4, rss: 96 * 1024 ** 2, processes: 2 })
+    // A whole interval on, with nothing newer offered: the watch's own ps.
+    await watch.sample({ ...ask, now: 15_000 })
+    expect(calls).toBe(1)
+  })
+})
+
 describe('what looking at the machine costs', () => {
   it('reads this machine’s processors, memory and disk in a few milliseconds', async () => {
     const eye = new MachineEye(machineReaders)

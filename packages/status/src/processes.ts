@@ -1,6 +1,7 @@
 import { readlink } from 'node:fs/promises'
 import { located, type RequiredProgram } from '@tade/core'
 import { execa } from 'execa'
+import { newProcessSampler, type Sampled } from './proc-table.ts'
 
 // Which agent CLIs are running right now, and in which directory.
 // Lets an adopted session that is sitting on an approval prompt (no transcript
@@ -201,17 +202,31 @@ export const PS_PROGRAM: RequiredProgram = {
 /** What the look at agent processes runs. */
 export const PROCESSES_PROGRAMS: readonly RequiredProgram[] = [PS_PROGRAM]
 
+/**
+ * What the look follows of every process wherever it is found: an agent, and
+ * Tade's own tool server. Everything under one is followed with it, which is
+ * how a server an agent starts is found the beat it appears.
+ */
+export function isAgentOrServer(command: string): boolean {
+  return TOOL_SERVER.test(command.split(/\s+/).at(-1) ?? '') || matchProvider(command) !== null
+}
+
 export async function listAgentProcesses(
-  options: { run?: Run } = {},
+  options: { run?: Run; sampled?: Sampled } = {},
 ): Promise<{ processes: AgentProcess[]; servers: ToolServers; warnings: string[] }> {
   const run = options.run ?? spawnProbe
-  // `ppid` as well, which is what ties Tade's own tool server to the agent it
-  // was started for: the server is the harness process's child. One more
-  // column on a scan that was already being made, rather than a second spawn —
-  // this runs on every poll.
-  const ps = await run('ps', ['-axo', 'pid=,ppid=,args='])
-  const problem = problemWith('ps', ps)
-  if (problem) {
+  // The beat's one sample (`proc-table.ts`), or — asked alone — one of its own.
+  // `ppid` is what ties Tade's own tool server to the agent it was started
+  // for: the server is the harness process's child.
+  const sampled =
+    options.sampled ??
+    (await newProcessSampler({ run: options.run }).sample({
+      roots: [],
+      pin: isAgentOrServer,
+      now: Date.now(),
+    }))
+  if ('problem' in sampled) {
+    const problem = sampled.problem
     // Stable wording, whatever it found: a warning is drawn where you are
     // looking and the same sentence twice is shown once, so a count in it
     // would be a new line every poll for as long as the machine stays busy.
@@ -231,16 +246,14 @@ export async function listAgentProcesses(
   const servers: Array<{ pid: number; parent: number }> = []
   /** Every process's command line, so a server's parent can be read. */
   const listed = new Map<number, string>()
-  for (const line of ps.stdout.split('\n')) {
-    const m = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line)
-    if (!m) continue
-    const pid = Number(m[1])
-    const args = m[3]!
+  for (const row of sampled.table.rows) {
+    const pid = row.pid
+    const args = row.command
     listed.set(pid, args)
     // Checked before the providers, because the server's own line names the
     // harness package and would otherwise read as the harness itself.
     if (TOOL_SERVER.test(args.split(/\s+/).at(-1) ?? '')) {
-      servers.push({ pid, parent: Number(m[2]) })
+      servers.push({ pid, parent: row.ppid })
       continue
     }
     const provider = matchProvider(args)

@@ -6,6 +6,7 @@ import {
   readFileSync,
   readlinkSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
@@ -13,8 +14,15 @@ import { join } from 'node:path'
 import { type Config, ConfigSchema, setupLine, taskDir } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
-import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
-import { prepareWorktree, setupBefore, setupLogPath, setupTold } from '../src/prepare.ts'
+import { mkrepo, runGit, tmp } from '../../../test/fixtures/mkrepo.ts'
+import {
+  checkedOutBytes,
+  prepareWorktree,
+  REFRESH_FROM_BYTES,
+  setupBefore,
+  setupLogPath,
+  setupTold,
+} from '../src/prepare.ts'
 import { createTask } from '../src/tasks.ts'
 
 // What a new worktree is given, against real repositories: the ignored files a
@@ -233,5 +241,63 @@ describe('the setup line, run', () => {
       }
     }
     expect(gone).toBe(true)
+  })
+})
+
+describe("a new worktree's index", () => {
+  /**
+   * The tracked files git compares by content at every look: changed in or
+   * after the second its index was written (git's racy rule), which a look
+   * with optional locks off never writes back.
+   */
+  const racy = (worktree: string) => {
+    const index = runGit(worktree, 'rev-parse', '--path-format=absolute', '--git-path', 'index')
+    const written = Math.floor(statSync(index.trim()).mtimeMs / 1000)
+    return runGit(worktree, 'ls-files', '-z')
+      .split('\0')
+      .filter((file) => file !== '')
+      .filter((file) => Math.floor(statSync(join(worktree, file)).mtimeMs / 1000) >= written)
+  }
+
+  it('is refreshed once its checkout is past the second, so a look reads the index and not the files', async () => {
+    const repo = mkrepo()
+    const files: Record<string, string> = {}
+    // Over the size a refresh is worth waiting for, in files git hashes one by one.
+    for (let n = 0; n < 40; n++) files[`src/${n}.txt`] = `${n}`.padEnd(REFRESH_FROM_BYTES / 32, 'x')
+    repo.commit('big enough', files)
+    const worktree = join(tmp(), 'wt')
+    repo.git('worktree', 'add', '-q', '--detach', worktree, 'HEAD')
+    const waited: number[] = []
+    const prepared = await prepareWorktree({
+      root: repo.root,
+      worktree,
+      sleep: async (ms) => {
+        waited.push(ms)
+        await new Promise((done) => setTimeout(done, ms))
+      },
+    })
+    expect(prepared.said).toEqual([])
+    expect(waited).toHaveLength(1)
+    expect(waited[0]).toBeLessThanOrEqual(1_020)
+    expect(racy(worktree)).toEqual([])
+  })
+
+  it('is left as it is, with no wait, where the tree is too small to cost anything', async () => {
+    const repo = mkrepo()
+    const worktree = join(tmp(), 'wt')
+    repo.git('worktree', 'add', '-q', '--detach', worktree, 'HEAD')
+    const waited: number[] = []
+    await prepareWorktree({ root: repo.root, worktree, sleep: async (ms) => void waited.push(ms) })
+    expect(waited).toEqual([])
+  })
+
+  it('adds up what the files of a listing hold, and passes over a submodule', () => {
+    const listing = [
+      `100644 blob ${'a'.repeat(40)}     120\tone.txt`,
+      `160000 commit ${'b'.repeat(40)}       -\tvendor`,
+      `100755 blob ${'c'.repeat(40)}       3\tbin/run`,
+      '',
+    ].join('\0')
+    expect(checkedOutBytes(listing)).toBe(123)
   })
 })

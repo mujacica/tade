@@ -1,6 +1,6 @@
 import { type ChildProcess, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
@@ -94,8 +94,13 @@ import { GROK_WORK } from './work.ts'
 // Escape), the three hooks a turn can end with, and a record that is ACP
 // session updates rather than a transcript.
 
-export const HOOK_PATH = fileURLToPath(new URL('./hook.ts', import.meta.url))
-export const STATUSLINE_PATH = fileURLToPath(new URL('./statusline.ts', import.meta.url))
+/**
+ * Plain JavaScript, so a hook — several a tool call — costs what Node does and
+ * not Node's type stripper and Tade's modules too (`hook.mjs` says why).
+ */
+export const HOOK_PATH = fileURLToPath(new URL('./hook.mjs', import.meta.url))
+/** Plain JavaScript too, for the same reason: it runs on every redraw (`statusline.mjs`). */
+export const STATUSLINE_PATH = fileURLToPath(new URL('./statusline.mjs', import.meta.url))
 export const MCP_PATH = fileURLToPath(new URL('./mcp.ts', import.meta.url))
 
 /** The harness's name, as tasks, routes and the journal say it. */
@@ -464,7 +469,7 @@ export class GrokAdapter implements WorkerAdapter {
     }
     const ran = await runProgram(this.opts.bin, ['models'], {
       timeoutMs: 15_000,
-      env: this.accountEnv(),
+      env: this.accountEnv(false),
     })
     if (ran.missing) return { ...none, problem: 'Grok Build is not installed' }
     const said = `${ran.stdout}\n${ran.stderr}`
@@ -488,7 +493,7 @@ export class GrokAdapter implements WorkerAdapter {
    */
   signIn(here: SignInHere = signInHere(this.opts.env)): SignIn | null {
     if (this.opts.account?.kind === 'api-key') return null
-    this.ready()
+    this.folder()
     return {
       launch: {
         command: this.opts.bin,
@@ -1357,6 +1362,20 @@ export class GrokAdapter implements WorkerAdapter {
   }
 
   /**
+   * The account folder there and private, for asking Grok about its sign-in
+   * rather than running it: made ready whole (`ready`) only where it is not.
+   * What readying writes — the hooks, the tool server, the status line — is
+   * for a run, and every run readies it. The window's inventory asks every
+   * account whether it is signed in every ten minutes, twice for Grok (its
+   * `account` and whether it has a `signIn`), and readying read `config.toml`
+   * and the hooks file again each time (`quiet-machine.test.ts`).
+   */
+  private folder(): void {
+    const mode = statSync(this.opts.grokHome, { throwIfNoEntry: false })?.mode
+    if (mode === undefined || (mode & 0o077) !== 0) this.ready()
+  }
+
+  /**
    * The account folder made ready (`home.ts`): Tade's hooks, its tool server
    * and its status line in place. Your own `~/.grok` is shared into a folder
    * Tade makes for Grok's own sign-in, and into an added account's when asked.
@@ -1385,10 +1404,12 @@ export class GrokAdapter implements WorkerAdapter {
   /**
    * The environment Grok runs in for this account, for anything Tade asks of
    * it — with the folder made ready first, since a `grok` that finds no folder
-   * makes one anybody can read.
+   * makes one anybody can read. Only asked whether it is signed in, the folder
+   * being there and private is enough (`folder`).
    */
-  private accountEnv(): NodeJS.ProcessEnv {
-    this.ready()
+  private accountEnv(whole = true): NodeJS.ProcessEnv {
+    if (whole) this.ready()
+    else this.folder()
     const env = { ...this.opts.env }
     delete env.XAI_API_KEY
     delete env.GROK_CODE_XAI_API_KEY

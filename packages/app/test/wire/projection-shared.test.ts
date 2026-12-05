@@ -7,6 +7,8 @@ import { describe, expect, it } from 'vitest'
 import {
   copiesJoined,
   KEEP_EVERY_MS,
+  KEEP_QUIET_MS,
+  keepDue,
   ProjectionShared,
   ProjectionsHeld,
   TELL_EVERY_MS,
@@ -299,7 +301,7 @@ describe('what ipax keeps of the Mac', () => {
     expect(strict.copies()).toEqual([])
   })
 
-  it('writes it down at most every thirty seconds, and reads it back as of then', async () => {
+  it('writes it down once it goes quiet, and reads it back as of its last word', async () => {
     const where = home()
     let now = 50_000
     const held = new ProjectionsHeld({ home: where, now: () => now, say: () => {} })
@@ -309,13 +311,14 @@ describe('what ipax keeps of the Mac', () => {
     )
     held.beat()
     await until('it kept', async () => (await readKept(where, 'laptop')) !== null)
+    now += 1_000
     held.take(
       { kind: 'whole', epoch: EPOCH, rev: 5, text: JSON.stringify(snap(5, ['a', 'b'])) },
       'laptop',
     )
     held.beat()
     expect((await readKept(where, 'laptop'))?.projection.fresh.rev).toBe(4)
-    now += KEEP_EVERY_MS
+    now += KEEP_QUIET_MS
     await until('it kept again', async () => {
       held.beat()
       return (await readKept(where, 'laptop'))?.projection.fresh.rev === 5
@@ -325,7 +328,24 @@ describe('what ipax keeps of the Mac', () => {
     await back.open()
     expect(tasksOf(back)).toEqual(['a', 'b'])
     // As of when it was told, in this machine's clock — never when it was read back.
-    expect(back.heardAt('laptop')).toBe(50_000)
+    expect(back.heardAt('laptop')).toBe(51_000)
+  })
+
+  it('writes a copy that keeps moving only every ten minutes, and one that went quiet at once', () => {
+    // A busy machine's copy moves on every beat: written as it is first told,
+    // then not again while it keeps moving until `KEEP_EVERY_MS` has passed.
+    expect(keepDue({ dirty: true, keptAt: null, heardAt: 0 }, 0)).toBe(true)
+    for (let now = 1_000; now < KEEP_EVERY_MS; now += 1_000) {
+      expect(keepDue({ dirty: true, keptAt: 0, heardAt: now }, now)).toBe(false)
+    }
+    expect(keepDue({ dirty: true, keptAt: 0, heardAt: KEEP_EVERY_MS }, KEEP_EVERY_MS)).toBe(true)
+    // One that stopped moving is its last word, written once it has been quiet.
+    expect(keepDue({ dirty: true, keptAt: 0, heardAt: 5_000 }, 5_000 + KEEP_QUIET_MS - 1)).toBe(
+      false,
+    )
+    expect(keepDue({ dirty: true, keptAt: 0, heardAt: 5_000 }, 5_000 + KEEP_QUIET_MS)).toBe(true)
+    // What did not move since it was written is never written again.
+    expect(keepDue({ dirty: false, keptAt: 0, heardAt: 0 }, 10 * KEEP_EVERY_MS)).toBe(false)
   })
 
   it('says once that a machine whose name makes no folder is drawn and not kept', async () => {
