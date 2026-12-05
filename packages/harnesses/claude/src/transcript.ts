@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto'
 import { open, readdir } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
+import { CONVERSATION_NAME } from '@tade/core'
 import { linesFrom, tailOf } from '@tade/core/file-lines'
 import {
   answerIn,
@@ -40,6 +41,33 @@ export function isCopy(entry: Record<string, unknown>): boolean {
 /** Where Claude Code keeps its settings, sign-in and transcripts, unless told otherwise. */
 export function defaultConfigDir(home = homedir()): string {
   return join(home, '.claude')
+}
+
+/**
+ * The Tade home a shared Claude Code folder's conversations are kept apart for:
+ * the one `TADE_HOME` names, or null for the machine's own `~/.tade`.
+ *
+ * Claude Code's folder is one per machine, and every Tade home on it uses the
+ * same folder. The orchestrator's conversation has the same name in every home
+ * (`FIRST_CONVERSATION`), so a scratch window started with a fresh `TADE_HOME`
+ * found the person's real record, resumed it, and measured it for a fresh
+ * start. The default home is null so its conversation keeps its id. Another
+ * home that already talked under the shared id starts its own conversation.
+ */
+export function homeApart(env: NodeJS.ProcessEnv, home = homedir()): string | null {
+  const named = env.TADE_HOME
+  if (!named) return null
+  const at = resolve(named)
+  return at === resolve(home, '.tade') ? null : at
+}
+
+/**
+ * The name a task's conversation is filed under (`sessionIdFor`): its own,
+ * except for the orchestrator's in a home kept apart (`homeApart`), which takes
+ * that home with it. An agent's task is a project's, so its name stays as is.
+ */
+export function filedName(task: string, apart: string | null): string {
+  return apart !== null && CONVERSATION_NAME.test(task) ? `${task}@${apart}` : task
 }
 
 /**

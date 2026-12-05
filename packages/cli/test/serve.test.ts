@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { WHILE_STARTING } from '@tade/app/heart'
 import { sessionIdFor } from '@tade/harnesses-claude'
+import { filedName, homeApart } from '@tade/harnesses-claude/transcript'
 import { ORCHESTRATOR_TASK } from '@tade/orchestrator'
 import { Workbench } from '@tade/workbench'
 import { afterEach, expect, it } from 'vitest'
@@ -316,7 +317,9 @@ it('serves the conversation from before it started, a page at a time, to a paire
       used + 2_000,
     ),
   )
-  writeFileSync(join(folder, `${sessionIdFor(ORCHESTRATOR_TASK)}.jsonl`), `${lines.join('\n')}\n`)
+  // This home is not `~/.tade`, so its conversation is filed apart from that one's (`homeApart`).
+  const filed = filedName(ORCHESTRATOR_TASK, homeApart({ TADE_HOME: home }, home))
+  writeFileSync(join(folder, `${sessionIdFor(filed)}.jsonl`), `${lines.join('\n')}\n`)
   // No Claude Code is started: the record is read whether or not one could be.
   const none = join(home, 'no-claude')
   mkdirSync(none)

@@ -96,7 +96,9 @@ import { carryInto, sessionsIn } from './sessions.ts'
 import {
   answerOn,
   defaultConfigDir,
+  filedName,
   historyOn,
+  homeApart,
   interruptedIn,
   SpendRead,
   sessionIdFor,
@@ -449,6 +451,8 @@ export class ClaudeAdapter implements WorkerAdapter {
     home: string
     account: HarnessAccount | undefined
   }
+  /** The Tade home its orchestrator's conversation is kept apart for (`homeApart`), or null. */
+  private readonly apart: string | null
   private planLimits: PlanLimits | null = null
   /** That the conversation is split, said once. */
   private splitSaid = false
@@ -464,9 +468,9 @@ export class ClaudeAdapter implements WorkerAdapter {
    */
   readonly conversation: ConversationReplica = {
     format: CLAUDE_CONVERSATION,
-    recordFor: (task, cwd) => recordFor(task, cwd, this.opts.configDir),
+    recordFor: (task, cwd) => recordFor(this.filed(task), cwd, this.opts.configDir),
     take: (task, cwd, lines, leaf) =>
-      takeInto(task, cwd, this.opts.configDir, lines, leaf, () => {
+      takeInto(this.filed(task), cwd, this.opts.configDir, lines, leaf, () => {
         if (this.splitSaid) return
         this.splitSaid = true
         this.opts.onWarning(SPLIT)
@@ -496,6 +500,12 @@ export class ClaudeAdapter implements WorkerAdapter {
       home,
       account: opts.account,
     }
+    this.apart = homeApart(env, home)
+  }
+
+  /** What a task's conversation is filed under in Claude Code's folder (`filedName`). */
+  private filed(task: string): string {
+    return filedName(task, this.apart)
   }
 
   async probe(): Promise<HarnessProbe> {
@@ -541,23 +551,23 @@ export class ClaudeAdapter implements WorkerAdapter {
   }
 
   conversationKey(task: string): string {
-    return sessionIdFor(task)
+    return sessionIdFor(this.filed(task))
   }
 
   async hasConversation(task: string, _cwd: string): Promise<boolean> {
-    return (await transcriptFor(task, this.opts.configDir)) !== null
+    return (await transcriptFor(this.filed(task), this.opts.configDir)) !== null
   }
 
   async spent(task: string, _cwd: string): Promise<HarnessSpend> {
-    return spentOn(task, this.opts.configDir)
+    return spentOn(this.filed(task), this.opts.configDir)
   }
 
   history(task: string, _cwd: string, ask: HistoryAsk): Promise<HistoryPage> {
-    return historyOn(task, this.opts.configDir, ask, toolName)
+    return historyOn(this.filed(task), this.opts.configDir, ask, toolName)
   }
 
   callAnswer(task: string, _cwd: string, call: string): Promise<ToolAnswer | null> {
-    return answerOn(task, this.opts.configDir, call)
+    return answerOn(this.filed(task), this.opts.configDir, call)
   }
 
   async work(task: string, _cwd: string, ask: WorkAsk): Promise<WorkPage> {
@@ -574,7 +584,7 @@ export class ClaudeAdapter implements WorkerAdapter {
   }
 
   private transcriptOf(task: string): Promise<string | null> {
-    return this.transcripts.at(task, () => transcriptFor(task, this.opts.configDir))
+    return this.transcripts.at(task, () => transcriptFor(this.filed(task), this.opts.configDir))
   }
 
   sessions(cwd: string, tasks: readonly TaskId[]): Promise<HarnessSession[]> {
@@ -582,7 +592,7 @@ export class ClaudeAdapter implements WorkerAdapter {
   }
 
   carrySession(session: string, task: string, cwd: string): Promise<boolean> {
-    return carryInto(session, task, cwd, this.opts.configDir)
+    return carryInto(session, this.filed(task), cwd, this.opts.configDir)
   }
 
   /**
@@ -746,7 +756,7 @@ export class ClaudeAdapter implements WorkerAdapter {
    */
   async carryConversation(task: string, _cwd: string, to: WorkerAdapter): Promise<boolean> {
     if (!(to instanceof ClaudeAdapter) || to.opts.configDir === this.opts.configDir) return false
-    const from = await transcriptFor(task, this.opts.configDir)
+    const from = await transcriptFor(this.filed(task), this.opts.configDir)
     if (!from) return false
     const where = relative(this.opts.configDir, from)
     const target = join(to.opts.configDir, where)
@@ -798,7 +808,7 @@ export class ClaudeAdapter implements WorkerAdapter {
         '-c',
         LAUNCHER,
         'tade-claude',
-        sessionIdFor(spec.task),
+        sessionIdFor(this.filed(spec.task)),
         this.opts.configDir,
         // Its session's name: a person's, or else the work's — never the
         // first words of what it is told.
@@ -878,7 +888,7 @@ export class ClaudeAdapter implements WorkerAdapter {
           `${away.unread} of the permission prompts a Claude Code agent's hooks answered while Tade was away could not be read, so they are not said`,
         )
       }
-      const transcript = await transcriptFor(spec.task, this.opts.configDir)
+      const transcript = await transcriptFor(this.filed(spec.task), this.opts.configDir)
       const spending = transcript ? new SpendRead(transcript) : null
       let spent = noHarnessSpend()
       let text = ''
@@ -895,7 +905,7 @@ export class ClaudeAdapter implements WorkerAdapter {
         handle: {
           run: spec.run,
           task: spec.task,
-          sessionId: sessionIdFor(spec.task),
+          sessionId: sessionIdFor(this.filed(spec.task)),
           startedAt: Date.now(),
           lane: spec.lane ?? null,
         },
@@ -958,7 +968,7 @@ export class ClaudeAdapter implements WorkerAdapter {
     this.started.set(spec.run, spec)
     await trustFolder(spec.cwd, this.opts.configDir).catch(() => {})
     const files = this.filesFor(spec, { hooks: false })
-    const going = await transcriptFor(spec.task, this.opts.configDir)
+    const going = await transcriptFor(this.filed(spec.task), this.opts.configDir)
     if (going !== null) {
       await pointAgain(going).catch((err: unknown) =>
         this.opts.onWarning(
@@ -966,7 +976,7 @@ export class ClaudeAdapter implements WorkerAdapter {
         ),
       )
     }
-    const session = sessionIdFor(spec.task)
+    const session = sessionIdFor(this.filed(spec.task))
     const offered = await this.options()
     const env = headlessEnv(this.accountEnv(), spec)
     const asked = askedBare(this.opts.args, env)
@@ -1855,7 +1865,7 @@ export class ClaudeAdapter implements WorkerAdapter {
   /** The form it has up, as its hooks said, else as its transcript says now. Throws where neither can. */
   private async formUp(entry: Run, answers: boolean): Promise<Asking | null> {
     if (entry.asking !== 'unheard') return entry.asking
-    const form = await formOn(entry.handle.task, this.opts.configDir, entry.transcript)
+    const form = await formOn(this.filed(entry.handle.task), this.opts.configDir, entry.transcript)
     // A hook may have said meanwhile, and it knows.
     if (entry.asking !== 'unheard') return entry.asking
     if ('why' in form) throw new WorkerRefusedError(`nothing was typed: ${cannotTell(form.why)}`)
@@ -1873,7 +1883,7 @@ export class ClaudeAdapter implements WorkerAdapter {
   }
 
   async whyNotTyped(task: string): Promise<string | null> {
-    const form = await formOn(task, this.opts.configDir)
+    const form = await formOn(this.filed(task), this.opts.configDir)
     if ('why' in form) return cannotTell(form.why)
     return form.asking === null ? null : HAS_A_FORM
   }
