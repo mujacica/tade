@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { spawn as inTerminal } from '@lydell/node-pty'
 import { until } from '@tade/drivers-core/conformance'
@@ -75,6 +75,7 @@ describe('reloading', () => {
     const happened: string[] = []
     const proc: Again = {
       execPath: '/bin/node',
+      argv0: '/bin/node',
       execArgv: ['--no-warnings'],
       argv: ['/bin/node', '/tade/bin.ts', 'app', '--config', 'c.yaml'],
       env: { TADE_HOME: '/home' },
@@ -93,10 +94,48 @@ describe('reloading', () => {
     ])
   })
 
+  // TADE-11: Homebrew's `node` leads to `Cellar/node/<version>/bin/node`, which
+  // is what `execPath` holds, and an upgrade while Tade ran deleted that folder:
+  // the reload asked for a file that was gone.
+  it('starts the Node the command named, not the file it led to when this process started', () => {
+    const root = tmp('tade-reload-node-')
+    const bin = join(root, 'bin')
+    mkdirSync(bin)
+    mkdirSync(join(root, 'empty'))
+    const node = join(bin, 'node')
+    writeFileSync(node, '#!/bin/sh\n')
+    chmodSync(node, 0o755)
+    // Not runnable, so not the one, though it comes first on PATH.
+    writeFileSync(join(root, 'empty', 'node'), '')
+    const gone = join(root, 'Cellar', 'node', '26.13.1_2', 'bin', 'node')
+    const started: string[][] = []
+    const again = (argv0: string): Again => ({
+      execPath: gone,
+      argv0,
+      execArgv: [],
+      argv: [gone, '/tade/bin.ts', 'app'],
+      env: { PATH: [join(root, 'missing'), join(root, 'empty'), bin].join(':') },
+      emit: () => true,
+      execve: ((file: string, args: string[]) => {
+        started.push([file, ...args])
+        return undefined as never
+      }) as Again['execve'],
+      stderr: { write: () => true },
+      exit: (() => undefined) as unknown as Again['exit'],
+    })
+    startAgain(again('node'))
+    startAgain(again(node))
+    expect(started).toEqual([
+      [node, node, '/tade/bin.ts', 'app'],
+      [node, node, '/tade/bin.ts', 'app'],
+    ])
+  })
+
   it('says so where Node cannot start a process again in place', () => {
     const happened: string[] = []
     startAgain({
       execPath: '/bin/node',
+      argv0: 'node',
       execArgv: [],
       argv: ['/bin/node', '/tade/bin.ts'],
       env: {},
