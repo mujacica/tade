@@ -88,8 +88,8 @@ const NEVER_SETTLED: ReadonlySet<string> = new Set([
 ])
 
 /**
- * The tasks whose lines can be settled: removed, and not made again since —
- * as `linesLeft` counts them gone — and with no document and no merge.
+ * The tasks whose lines can be settled: removed, and not made again since,
+ * and with no document and no merge.
  */
 export function settledTasks(lines: readonly TadeEvent[]): Set<string> {
   const gone = new Set<string>()

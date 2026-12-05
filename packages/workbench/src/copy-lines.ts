@@ -771,18 +771,21 @@ function parsedJson(line: string): unknown {
 }
 
 /**
- * The lines of tasks not removed since, and of none: what is left to say of a
- * machine. Of fifteen thousand tasks a busy one's journal names, a hundred are
- * still there, and everything a briefing says is about those.
+ * The lines of tasks removed there settled (`settledTasks`, `settledLine`),
+ * and every line of the rest: what a briefing says of a machine. Of fifteen
+ * thousand tasks a busy one's journal names, a hundred are still there, and
+ * everything a briefing *lists* is about those — but its queued work waits on
+ * the others too (`queuedThere`, `followWait`), and a wait on a task removed
+ * there is a wait no more only while its `task_removed` is still read.
  */
-export function linesLeft(events: readonly FleetEvent[]): FleetEvent[] {
-  const gone = new Set<string>()
+export function linesSettled(events: readonly FleetEvent[]): FleetEvent[] {
+  const gone = settledTasks(events)
+  const out: FleetEvent[] = []
   for (const event of events) {
-    if (event.task === null) continue
-    if (event.type === 'task_removed') gone.add(event.task)
-    else if (event.type === 'task_created') gone.delete(event.task)
+    const kept = event.task !== null && gone.has(event.task) ? settledLine(event) : event
+    if (kept !== null) out.push(kept)
   }
-  return events.filter((event) => event.task === null || !gone.has(event.task))
+  return out
 }
 
 const readers = new Map<string, CopyLines>()

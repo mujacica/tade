@@ -37,7 +37,7 @@ import {
 } from '@tade/orchestrator'
 import type { StatusCollector } from '@tade/status'
 import type { Workbench } from '@tade/workbench'
-import { copyLines, linesLeft } from '@tade/workbench/copy-lines'
+import { copyLines, linesSettled } from '@tade/workbench/copy-lines'
 import { livenessTableFrom } from '@tade/workbench/lane-liveness'
 import { Fresh, followFresh, type GoingFresh } from './going-fresh.ts'
 import { shareConversation } from './one-conversation.ts'
@@ -345,7 +345,7 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
           })
           return []
         })
-    ).map((feed) => ({ name: feed.name, events: linesLeft(feed.events), lastAt: feed.lastAt }))
+    ).map((feed) => ({ name: feed.name, events: linesSettled(feed.events), lastAt: feed.lastAt }))
 
   // Everything it is started with, read again at every start: also what
   // `toldNow` composes, so the two can only differ by what really moved.

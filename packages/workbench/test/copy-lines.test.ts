@@ -9,11 +9,11 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { gunzipSync, gzipSync } from 'node:zlib'
-import { feedDir } from '@tade/core'
+import { feedDir, fleetOfFeeds, queuedElsewhereSays } from '@tade/core'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { countEveryRead, countReads, type Reads } from '../../../test/fixtures/reads.ts'
-import { CopyLines, copyLines, linesLeft } from '../src/copy-lines.ts'
+import { CopyLines, copyLines, linesSettled } from '../src/copy-lines.ts'
 import { copiesReadDir } from '../src/copy-read.ts'
 import { FleetWaits } from '../src/fleet-waits.ts'
 
@@ -134,7 +134,7 @@ describe('the copies of other machines’ journals, kept up', () => {
     expect(b[0]?.events).toBe(a[0]?.events)
   })
 
-  it('leaves a briefing the lines of tasks still there, and one made again under a name removed', async () => {
+  it('leaves a briefing every line of tasks still there, and what the rules ask of one removed', async () => {
     const home = tmp('tade-copies-')
     writeFileSync(
       meta(home),
@@ -148,12 +148,30 @@ describe('the copies of other machines’ journals, kept up', () => {
         line('task_created', 'api/again'),
         line('task_created', 'api/here'),
         line('state_change', null),
+        // Queued there on its own work, which was removed: it waits on nothing.
+        line('task_created', 'api/waits', { after: ['api/gone'] }),
       ].join(''),
     )
     const [one] = await copyLines(home).all()
-    expect(new Set(linesLeft(one?.events ?? []).map((event) => event.task))).toEqual(
-      new Set(['api/again', 'api/here', null]),
-    )
+    const lines = linesSettled(one?.events ?? [])
+    expect(lines.map((event) => [event.task, event.type])).toEqual([
+      ['api/gone', 'task_created'],
+      ['api/gone', 'task_removed'],
+      ['api/again', 'task_created'],
+      ['api/again', 'task_removed'],
+      ['api/again', 'task_created'],
+      ['api/here', 'task_created'],
+      [null, 'state_change'],
+      ['api/waits', 'task_created'],
+    ])
+    const says = (events: readonly (typeof lines)[number][]) =>
+      queuedElsewhereSays(
+        fleetOfFeeds('', [{ name: 'laptop', events }]),
+        Date.parse('2026-12-02T11:00:00Z'),
+        () => 'now',
+      )
+    expect(says(lines)).toEqual(says(one?.events ?? []))
+    expect(says(lines)).toContain('- laptop:api/waits: waiting for room')
   })
 })
 
