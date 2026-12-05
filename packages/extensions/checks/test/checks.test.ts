@@ -360,6 +360,35 @@ describe('the related run', () => {
     expect(repo.git('diff', '--cached', '--name-only', '--diff-filter=U')).toBe('both.ts\n')
   })
 
+  it('runs named paths mid-cherry-pick over what the pick staged, the commit it will make', async () => {
+    // Git refuses a commit of some paths during a cherry-pick too.
+    const where = related('cat theirs.ts both.ts; grep -q "from the side" theirs.ts\n')
+    const { repo } = where
+    repo.commit('both', { 'theirs.ts': 'as it was\n', 'both.ts': 'as it was\n', 'too.ts': 'x\n' })
+    const main = repo.git('rev-parse', '--abbrev-ref', 'HEAD').trim()
+    repo.git('checkout', '--quiet', '-b', 'side')
+    repo.commit('side', { 'theirs.ts': 'from the side\n', 'both.ts': 'side\n', 'too.ts': 's\n' })
+    repo.git('checkout', '--quiet', main)
+    repo.commit('main', { 'both.ts': 'main\n', 'too.ts': 'm\n' })
+    expect(() => repo.git('cherry-pick', 'side')).toThrow()
+    writeFileSync(join(repo.root, 'both.ts'), 'resolved\n')
+    const host = await load(where)
+    const caller = { kind: 'agent' as const, task: 'demo/one', project: 'demo', cwd: repo.root }
+
+    await expect(
+      host.call('checks_run', { related: true, paths: ['both.ts'] }, { caller }),
+    ).rejects.toThrow(/a cherry-pick is in progress and too.ts is still unmerged/)
+
+    writeFileSync(join(repo.root, 'too.ts'), 'resolved too\n')
+    repo.git('add', 'too.ts')
+    const answer = await host.call('checks_run', { related: true, paths: ['both.ts'] }, { caller })
+    expect(answer.text).toContain('✓ `related` passed')
+    const log = await host.call('checks_log', { check: 'related' }, { caller })
+    expect(log.text).toContain('from the side')
+    expect(log.text).toContain('resolved')
+    expect(repo.git('diff', '--cached', '--name-only', '--diff-filter=U')).toBe('both.ts\n')
+  })
+
   it('refuses a path outside the project', async () => {
     const where = related()
     const host = await load(where)

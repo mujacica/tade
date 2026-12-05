@@ -164,15 +164,26 @@ export async function checkedOutAt(opts: {
  * resolved. So the paths go over a copy of the checkout's index then, not over
  * HEAD, which with only the named paths was a tree neither side ever held and
  * went red over the half of the merge nobody named. A conflict left unresolved
- * outside the paths is said rather than run over.
+ * outside the paths is said rather than run over. A cherry-pick stopped on a
+ * conflict is the same (`CHERRY_PICK_HEAD`). A revert is not: git commits
+ * some paths during one, HEAD and those paths, which is what is built here.
  */
 export async function withPathsOf(
   opts: { root: string; commit: string; paths: readonly string[] },
   dir: string,
 ): Promise<{ tree: string } | { problem: string }> {
-  const merging = await git(opts.root, ['rev-parse', '-q', '--verify', 'MERGE_HEAD'], GIT_MS)
+  let doing = ''
+  for (const [head, what] of [
+    ['MERGE_HEAD', 'merge'],
+    ['CHERRY_PICK_HEAD', 'cherry-pick'],
+  ] as const) {
+    if ((await git(opts.root, ['rev-parse', '-q', '--verify', head], GIT_MS)).ok) {
+      doing = what
+      break
+    }
+  }
   let index = ''
-  if (merging.ok) {
+  if (doing !== '') {
     const at = await git(
       opts.root,
       ['rev-parse', '--path-format=absolute', '--git-path', 'index'],
@@ -180,7 +191,7 @@ export async function withPathsOf(
     )
     if (!at.ok) {
       return {
-        problem: `a merge is in progress and its index could not be found: ${firstLine(at.stderr)}`,
+        problem: `a ${doing} is in progress and its index could not be found: ${firstLine(at.stderr)}`,
       }
     }
     index = at.stdout.trim()
@@ -201,12 +212,13 @@ export async function withPathsOf(
           'set -e',
           'if [ -n "$3" ]; then cp "$3" "$GIT_INDEX_FILE"; else git read-tree "$1"; fi',
           'list=$2',
-          'shift 3',
+          'doing=$4',
+          'shift 4',
           'git ls-files -z --cached --others --exclude-standard -- "$@" > "$list"',
           'git update-index -z --add --remove --replace --stdin < "$list"',
           'unmerged=$(git ls-files -u | cut -f2 | head -n 1)',
           'if [ -n "$unmerged" ]; then',
-          '  echo "a merge is in progress and $unmerged is still unmerged, and not among the paths" >&2',
+          '  echo "a $doing is in progress and $unmerged is still unmerged, and not among the paths" >&2',
           '  exit 1',
           'fi',
           'git write-tree',
@@ -215,6 +227,7 @@ export async function withPathsOf(
         opts.commit,
         join(made, 'list'),
         index,
+        doing,
         ...opts.paths,
       ],
       { cwd: opts.root, timeoutMs: GIT_MS, env: { ...process.env, ...env } },
@@ -385,9 +398,15 @@ export async function takeTree(
           now: Date.now,
         })
     : null
+  // Its place in the tree's queue is kept for `by` when the wait runs out
+  // (`as`, `takeBack`), as a run's is for the checkout's lock. Left behind, an
+  // agent's checks_run with `wait` queued its 600 s behind a 40-minute related
+  // run, asked again at the back, and a run asked for after it had the tree
+  // first: eight times in two and a half hours, read as `wait` not queuing.
   const turn = await waitForRunLock(treeTurn(opts.home, opts.project), what, {
     waitMs,
     where: tree,
+    ...(by ? { as: by } : {}),
     ...(holding ? { meanwhile: (held: LockHolder) => holding(STILL_MS, held) } : {}),
   })
   // Gone because whoever asked has gone, there is nobody to hold it for.
