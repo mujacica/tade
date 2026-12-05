@@ -123,6 +123,16 @@ function hex(of: string): string {
   return createHash('sha1').update(of).digest('hex')
 }
 
+/** The lines of its kept kinds a task of the laptop's has, made to removed. */
+const LIFE = [
+  'task_created',
+  'state_change',
+  'run_started',
+  'run_exited',
+  'task_done',
+  'task_removed',
+]
+
 function laptopCopy(home: string): void {
   const dir = feedDir(home, LAPTOP)
   mkdirSync(dir, { recursive: true })
@@ -137,17 +147,23 @@ function laptopCopy(home: string): void {
   )
   const chunks: string[] = []
   let size = 0
-  for (let seq = 1; size < COPY_BYTES; seq++) {
+  for (let seq = 1, kept = 0; size < COPY_BYTES; seq++) {
+    // A tenth of it of the kinds a start keeps (`copy-lines.ts`' SHARED), as
+    // the live laptop's copy was on 4 December — 35 MB of 362, mostly
+    // `task_created`, `task_removed` and `state_change`; the rest what turns
+    // cost and schedules firing. Each task lives its life in them and most are
+    // removed, as there: 34.4 MB of those 35 were lines of 15,523 tasks
+    // removed, and about a hundred were still there. Here one in thirty is.
+    const keeps = seq % 10 === 0
+    const n = Math.floor(kept / LIFE.length)
+    const step = LIFE[kept % LIFE.length] as string
+    if (keeps) kept++
     const line = `${JSON.stringify({
       seq,
       ts: new Date(Date.parse('2026-11-01T00:00:00Z') + seq * 1000).toISOString(),
-      // A tenth of it of the kinds a start keeps (`copy-lines.ts`' SHARED), as
-      // the live laptop's copy was on 4 December — 35 MB of 362, mostly
-      // `task_created`, `task_removed` and `state_change`; the rest what turns
-      // cost and schedules firing.
-      type: seq % 10 === 0 ? 'task_created' : 'usage',
+      type: !keeps ? 'usage' : step === 'task_removed' && n % 30 === 0 ? 'state_change' : step,
       urgency: 'routine',
-      task: `laptop/t-${seq % 500}`,
+      task: `laptop/t-${n}`,
       lane: null,
       run: null,
       // A commit and a worktree, as the live lines carry, so they compress as
@@ -418,18 +434,14 @@ describe('a quiet machine', () => {
     expect(measured.secondStartReads.get(copy) ?? 0).toBeLessThan(64 * 1024)
   })
 
-  // Pending on what nobody is making yet, so held as failing until it is met:
-  // a start reads every line it keeps of the copy, of the kinds kept, from
-  // where they are kept (`copy-lines.ts`' `.kept.gz`, and each one's place in
-  // `.lines`) — 5.35 MB of lines here, a tenth of the copy, as the live one
-  // keeps 35 MB of 362. Kept compressed they are 687 kB here, as the live
-  // one's 35 MB are 4.67 MB, and their places 194 kB; everything else comes to
-  // about 150 kB: 1.18 MB in all. The live copy's kept lines are 34 MB of tasks
-  // since removed, which waits, names, merges and documents still read; here
-  // they are 500 tasks never removed, so keeping fewer of them must come with
-  // a fixture like the live one. Once it is met, this fails for passing: take
-  // `.fails` off.
-  it.fails('reads under a megabyte at a second start where nothing moved (pending: the copy’s kept lines)', () => {
+  // A start reads every line it keeps of the copy from where they are kept
+  // (`copy-lines.ts`' `.kept.gz`, and each one's place in `.lines`), and what
+  // it settled of the tasks removed there (`.settled.gz`). Kept as they were,
+  // they were 5.35 MB of lines here, 687 kB compressed and 194 kB of places:
+  // 1.18 MB in all. Settled, 58 kB, beside 24 kB of lines of tasks still
+  // there and 7 kB of places: 294 kB in all. On the live copy of 5 December,
+  // 5.67 MB → 1.2 MB, of which the settled lines of 15,258 tasks are 843 kB.
+  it('reads under a megabyte at a second start where nothing moved', () => {
     expect(measured.secondStartBytes, largest(measured.secondStartReads).join('\n')).toBeLessThan(
       SECOND_START_BYTES,
     )

@@ -5,6 +5,7 @@ import {
   mkdir,
   open,
   readdir,
+  readFile,
   rename,
   rm,
   stat,
@@ -13,7 +14,7 @@ import {
 import { join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { promisify } from 'node:util'
-import { createGunzip, createGzip, gzip } from 'node:zlib'
+import { createGunzip, createGzip, gunzip, gzip } from 'node:zlib'
 import {
   type FleetEvent,
   MACHINE_ID,
@@ -22,7 +23,7 @@ import {
   typeNow,
 } from '@tade/core'
 import { linesFrom, tailOf } from '@tade/core/file-lines'
-import { FLEET_WAIT_READS } from '@tade/core/fleet-waits'
+import { FLEET_WAIT_READS, SETTLED_KEEPS, settledLine, settledTasks } from '@tade/core/fleet-waits'
 import { copiesReadDir, KeptRecords } from './copy-read.ts'
 import { headOf, readMeta } from './feeds.ts'
 import { ifMissing } from './machine-file.ts'
@@ -55,6 +56,14 @@ import { ifMissing } from './machine-file.ts'
 // disk a second time. Appended as gzip members, one for each read's new lines,
 // and written whole again once appending has doubled the file: a member of one
 // line compresses its 91 MB to 60, the whole of them to 13 (`PACKED_FLOOR`).
+//
+// **A task removed there is settled** where its reader says so (`settles`),
+// each time they are written whole: its lines let go of from those kept as
+// they are, and what the rules still ask of it kept beside them (`.settled.gz`,
+// `settledTasks` in `@tade/core`'s `fleet-waits.ts`). The live laptop's were
+// 35.4 MB of lines, 34.4 MB of them of 15,523 tasks removed, which a start read
+// back whole. They are kept as lines are, read back at a start and merged in by
+// `seq`, and never in place of a line of a task still there.
 
 /** Lines of one copy of the kinds its reader keeps. */
 export interface CopyHeldLines {
@@ -80,9 +89,15 @@ interface Held extends CopyHeldLines {
   /** Where the last whole line read ended, and the bytes before it (`tailOf`). */
   at: number
   tail: string
-  /** Where each of `events` is in the copy, and how long its line is. */
+  /** The lines kept as they are in the copy: `events` but those settled. */
+  kept: FleetEvent[]
+  /** Where each of `kept` is in the copy, and how long its line is. */
   offs: number[]
   lens: number[]
+  /** The lines of tasks removed there, settled (`settledTasks`), oldest first. */
+  settled: FleetEvent[]
+  /** Where the last line settled ended in the copy; 0 for none. */
+  through: number
 }
 
 /** What is kept of each line read past a restart: its place and length. */
@@ -99,6 +114,7 @@ const SAMPLED = 2
 const PACKED_FLOOR = 64 * 1024
 
 const gzipped = promisify(gzip)
+const gunzipped = promisify(gunzip)
 
 /** What a reader keeps past a restart: its name, and what it keeps, in words that change when that does. */
 export interface CopyKeep {
@@ -106,6 +122,12 @@ export interface CopyKeep {
   of: string
   /** Where what was read could not be kept, or did not hold. */
   warn?: (text: string) => void
+  /**
+   * Whether the lines of a task removed there are settled past a restart
+   * (`settledTasks`): only for a reader whose lines are asked no more than the
+   * rules in `@tade/core`'s `fleet-waits.ts` ask, which search's are not.
+   */
+  settles?: boolean
 }
 
 /** What `copyLines`'s one reader keeps: what its readers ask about. */
@@ -236,9 +258,10 @@ export class CopyLines {
       // Added to only now, with nothing left that can fail: a read that threw
       // part way is made again, and would add the same lines a second time.
       const events = was?.events ?? []
-      const placed = { offs: was?.offs ?? [], lens: was?.lens ?? [] }
+      const placed = { kept: was?.kept ?? [], offs: was?.offs ?? [], lens: was?.lens ?? [] }
       for (const event of fresh) events.push(event)
       for (let n = 0; n < offs.length; n++) {
+        placed.kept.push(fresh[n] as FleetEvent)
         placed.offs.push(offs[n] as number)
         placed.lens.push(lens[n] as number)
       }
@@ -252,12 +275,14 @@ export class CopyLines {
         at,
         tail,
         ...placed,
+        settled: was?.settled ?? [],
+        through: was?.through ?? 0,
       }
       this.held.set(meta.machine, now)
       // The lines first, then where they are: places kept for lines that are not is a start read whole.
       if (
         records !== null &&
-        (await this.keepLines(meta, records, was === undefined, texts, events.length))
+        (await this.keepLines(meta, records, now, was === undefined, texts))
       ) {
         await records.keep(
           { dev: found.dev, ino: found.ino },
@@ -279,22 +304,31 @@ export class CopyLines {
     return join(copiesReadDir(this.home), `${machine}.${keep.name}.kept.gz`)
   }
 
+  /** Where the lines it settled of a copy are kept, compressed (`settle`). */
+  private settledPath(machine: string, keep: CopyKeep): string {
+    return join(copiesReadDir(this.home), `${machine}.${keep.name}.settled.gz`)
+  }
+
   /**
    * The lines just read kept, after those already kept: written anew where the
    * copy was read from its start, appended where the file holds every line
-   * before them, and nothing otherwise. Whether the file holds every line now.
-   * Never throws: what could not be kept is let go of, with where each is, and
-   * said once, and the next start reads the copy whole.
+   * before them, and nothing otherwise — and, each time it is written whole,
+   * the lines of tasks removed settled (`settle`). Whether the file holds
+   * every line of `held.kept` now. Never throws: what could not be kept is let
+   * go of, with where each is, and said once, and the next start reads the
+   * copy whole.
    */
   private async keepLines(
     meta: { machine: string; name: string },
     records: KeptRecords,
+    held: Held,
     anew: boolean,
     texts: readonly string[],
-    count: number,
   ): Promise<boolean> {
     const keep = this.keep as CopyKeep
     const path = this.linesPath(meta.machine, keep)
+    const settledPath = this.settledPath(meta.machine, keep)
+    const count = held.kept.length
     if (!anew && this.linesKept.get(meta.machine) !== count - texts.length) return false
     if (!anew && texts.length === 0) return true
     const text = texts.length === 0 ? '' : `${texts.join('\n')}\n`
@@ -317,18 +351,23 @@ export class CopyLines {
         const was = pack ?? { packed: 0, size: 0 }
         await appendFile(path, member)
         now = { packed: was.packed, size: was.size + member.length }
-        if (now.size > 2 * Math.max(was.packed, PACKED_FLOOR)) {
-          const size = await repacked(path, writing, null)
-          now = { packed: size, size }
-        }
+      }
+      if (anew || now.size > 2 * Math.max(now.packed, PACKED_FLOOR)) {
+        const settled = keep.settles
+          ? await this.settle(held, path, settledPath, writing, anew)
+          : null
+        const size = settled ?? (anew ? null : await repacked(path, writing, null))
+        if (size !== null) now = { packed: size, size }
       }
       this.packs.set(meta.machine, now)
-      this.linesKept.set(meta.machine, count)
+      this.linesKept.set(meta.machine, held.kept.length)
       return true
     } catch (err) {
       records.again()
       const left = await Promise.all(
-        [path, writing, records.path].map((one) => rm(one, { force: true })),
+        [path, writing, records.path, settledPath, `${writing}.settled`].map((one) =>
+          rm(one, { force: true }),
+        ),
       ).then(
         () => '',
         (gone: unknown) => `; what was kept before could not be removed either: ${String(gone)}`,
@@ -341,6 +380,103 @@ export class CopyLines {
       }
       return false
     }
+  }
+
+  /**
+   * The lines of tasks removed there (`settledTasks`) let go of from those
+   * kept as they are — written whole again without them — and kept settled in
+   * a file beside them (`settledLine`), with where the last of them ended in
+   * the copy, so a start reads on from past it. The kept lines first: settled
+   * lines that are still among them would be read twice, where kept lines
+   * fewer than where they are is a start read whole. How long the file of kept
+   * lines is now, or null where nothing was settled; settled lines from before
+   * are let go of where they were kept anew.
+   */
+  private async settle(
+    held: Held,
+    path: string,
+    settledPath: string,
+    writing: string,
+    anew: boolean,
+  ): Promise<number | null> {
+    const gone = settledTasks(held.events)
+    const drop = held.kept.map((one) => one.task !== null && gone.has(one.task))
+    if (!drop.includes(true)) {
+      if (anew) await rm(settledPath, { force: true })
+      return null
+    }
+    const left = { kept: [] as FleetEvent[], offs: [] as number[], lens: [] as number[] }
+    const fresh: FleetEvent[] = []
+    let through = held.through
+    for (let n = 0; n < drop.length; n++) {
+      const one = held.kept[n] as FleetEvent
+      const off = held.offs[n] as number
+      const len = held.lens[n] as number
+      if (drop[n]) {
+        const kept = settledLine(one)
+        if (kept !== null) fresh.push(kept)
+        through = Math.max(through, off + len + 1)
+      } else {
+        left.kept.push(one)
+        left.offs.push(off)
+        left.lens.push(len)
+      }
+    }
+    const settled = bySeq(held.settled, fresh)
+    if (settled === null) throw new Error('a line of a task removed there was settled twice')
+    const size = await without(path, writing, drop)
+    const lines = [JSON.stringify({ through }), ...settled.map((one) => JSON.stringify(one))]
+    await writeFile(`${writing}.settled`, await gzipped(`${lines.join('\n')}\n`), { mode: 0o600 })
+    await rename(`${writing}.settled`, settledPath)
+    Object.assign(held, left, { settled, through })
+    return size
+  }
+
+  /**
+   * The lines settled of a copy, each of a kind a settled task keeps and this
+   * reader keeps, in order, and where the last of them ended in the copy; none
+   * where none were; why not, where they are not that.
+   */
+  private async settledLines(meta: {
+    machine: string
+    name: string
+  }): Promise<{ events: FleetEvent[]; through: number } | string> {
+    const keep = this.keep as CopyKeep
+    const none = { events: [], through: 0 }
+    if (!keep.settles) return none
+    const bytes = await readFile(this.settledPath(meta.machine, keep)).catch(ifMissing(null))
+    if (bytes === null) return none
+    const text = await gunzipped(bytes).then(
+      (out) => out.toString('utf8'),
+      // Cut short, as a start that ended while it wrote them would leave them: said, with why.
+      (err: unknown) =>
+        new Error(`not all there: ${err instanceof Error ? err.message : String(err)}`),
+    )
+    if (text instanceof Error) return `what was settled of its lines is ${text.message}`
+    if (!text.endsWith('\n')) return 'what was settled of its lines is not all there'
+    const [head, ...rest] = text.slice(0, -1).split('\n')
+    const through = (parsedJson(head ?? '') as { through?: unknown } | null)?.through
+    if (typeof through !== 'number' || !Number.isSafeInteger(through) || through < 0) {
+      return 'what was settled of its lines does not say where they end'
+    }
+    const events: FleetEvent[] = []
+    let seq = 0
+    for (const line of rest) {
+      const event = parsed(line)
+      const type = event === null ? '' : typeNow(event.type)
+      if (
+        event === null ||
+        typeof event.seq !== 'number' ||
+        event.seq <= seq ||
+        !Object.hasOwn(SETTLED_KEEPS, type) ||
+        !this.keeps(type)
+      ) {
+        return 'what was settled of its lines is not lines of the kinds it keeps'
+      }
+      seq = event.seq
+      events.push({ ...event, machine: meta.name })
+    }
+    return { events, through }
   }
 
   private recordsOf(machine: string): KeptRecords | null {
@@ -408,21 +544,36 @@ export class CopyLines {
         return this.doubted(records, meta, 'what was kept of reading it does not agree with it')
       }
     }
+    const settled = await this.settledLines(meta).catch(
+      (err: unknown) => `what was settled of its lines could not be read: ${String(err)}`,
+    )
+    if (typeof settled === 'string') return this.doubted(records, meta, settled)
+    if (settled.through > found.size) {
+      return this.doubted(records, meta, 'it is shorter than when it was last read')
+    }
+    const all = bySeq(settled.events, events.events)
+    if (all === null) {
+      return this.doubted(records, meta, 'what was settled of its lines is kept as it is too')
+    }
     this.linesKept.set(meta.machine, count)
     this.packs.set(meta.machine, { packed: events.size, size: events.size })
-    const lastAt = Date.parse(events.events.at(-1)?.ts ?? '')
+    const lastAt = Date.parse(all.at(-1)?.ts ?? '')
+    // Read on from the last line kept or settled: whatever the copy grew by since is read next.
+    const at = Math.max(end, settled.through)
     return {
       machine: meta.machine,
       name: meta.name,
       epoch: meta.epoch.id,
-      // Read on from the last line kept: whatever the copy grew by since is read next.
       stamp: '',
-      events: events.events,
+      events: all,
       lastAt: Number.isFinite(lastAt) ? lastAt : null,
-      at: end,
-      tail: await tailOf(handle, end),
+      at,
+      tail: await tailOf(handle, at),
+      kept: events.events,
       offs,
       lens,
+      settled: settled.events,
+      through: settled.through,
     }
   }
 
@@ -541,10 +692,78 @@ async function repacked(path: string, writing: string, upTo: number | null): Pro
   return size
 }
 
+/**
+ * The kept lines at `path` but those `drop` says, compressed whole again and
+ * put in its place. How long the file is now. Throws where it holds another
+ * number of lines than `drop` is long.
+ */
+async function without(path: string, writing: string, drop: readonly boolean[]): Promise<number> {
+  let n = 0
+  await pipeline(
+    createReadStream(path),
+    createGunzip(),
+    async function* (source: AsyncIterable<Buffer>) {
+      // The pieces of a line not ended by the last piece read.
+      let parts: Buffer[] = []
+      for await (const chunk of source) {
+        let begins = 0
+        for (let end = chunk.indexOf(10); end >= 0; end = chunk.indexOf(10, begins)) {
+          if (drop[n] === false) yield Buffer.concat([...parts, chunk.subarray(begins, end + 1)])
+          parts = []
+          n++
+          begins = end + 1
+        }
+        if (begins < chunk.length) parts.push(Buffer.from(chunk.subarray(begins)))
+      }
+      if (parts.length > 0) n++
+    },
+    createGzip(),
+    createWriteStream(writing, { mode: 0o600 }),
+  )
+  if (n !== drop.length) {
+    await rm(writing, { force: true })
+    throw new Error(`the file of its kept lines holds ${n} of them, not ${drop.length}`)
+  }
+  const { size } = await stat(writing)
+  await rename(writing, path)
+  return size
+}
+
+/**
+ * Two lists of lines, each oldest first, as one by `seq`; null where a line
+ * of one is a line of the other.
+ */
+function bySeq(a: readonly FleetEvent[], b: readonly FleetEvent[]): FleetEvent[] | null {
+  if (a.length === 0) return [...b]
+  if (b.length === 0) return [...a]
+  const out: FleetEvent[] = []
+  let i = 0
+  let j = 0
+  while (i < a.length || j < b.length) {
+    const x = a[i]
+    const y = b[j]
+    if (x !== undefined && y !== undefined && x.seq === y.seq) return null
+    if (y === undefined || (x !== undefined && x.seq < y.seq)) {
+      out.push(x as FleetEvent)
+      i++
+    } else {
+      out.push(y)
+      j++
+    }
+  }
+  return out
+}
+
 /** A line's event, or null for a line that will not parse, which is skipped. */
 function parsed(line: string): TadeEvent | null {
+  const one = parsedJson(line)
+  return one === null ? null : (one as TadeEvent)
+}
+
+/** A line's value, or null for one that will not parse. */
+function parsedJson(line: string): unknown {
   try {
-    return JSON.parse(line) as TadeEvent
+    return JSON.parse(line)
   } catch (err) {
     if (err instanceof SyntaxError) return null
     throw err
@@ -574,7 +793,9 @@ export function copyLines(home: string, warn?: (text: string) => void): CopyLine
   if (!one) {
     one = new CopyLines(home, (type) => SHARED.has(type), {
       name: 'shared',
-      of: [...SHARED].sort().join(' '),
+      // What a settled task keeps is part of what is kept: kept by another, a start reads the copy whole.
+      of: `${[...SHARED].sort().join(' ')} settled ${JSON.stringify(SETTLED_KEEPS)}`,
+      settles: true,
     })
     readers.set(home, one)
   }

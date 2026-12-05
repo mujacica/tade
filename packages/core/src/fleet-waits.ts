@@ -58,6 +58,62 @@ export const FLEET_WAIT_READS = [
   ...DOCUMENT_EVENTS,
 ] as const satisfies readonly EventType[]
 
+// **A task removed there is settled**: of its lines a reader here keeps, only
+// what is still asked of it once it is gone is kept past a restart — that it
+// was made, taken, finished, moved and removed, and the few words of each the
+// rules here read (`SETTLED_KEEPS`). The live laptop's copy kept 35.4 MB of
+// such lines on 5 December, 34.4 MB of them of 15,523 tasks removed, mostly
+// what each was asked (`intent_spoken`), its turns and its queue; a start read
+// all of them back (`copy-lines.ts`). A task with a document, or a merge
+// proposed of it, is never settled: what is asked of those reads more of it.
+// **Every rule that reads a removed task's line must find what it reads here**,
+// which `settled.test.ts` holds by asking each of them over both.
+
+/** Of each kind a settled task keeps, the words of its detail kept with it; any other kind is let go of. */
+export const SETTLED_KEEPS = {
+  task_created: ['after', 'proposed', 'approval', 'branch'],
+  task_taken: ['was', 'from', 'after'],
+  task_moved: ['to', 'as'],
+  task_done: ['produces', 'missing', 'bytes'],
+  task_removed: ['kept', 'produces', 'written'],
+} as const satisfies Partial<Record<EventType, readonly string[]>>
+
+/** Kinds a task with a line of is never settled: what is asked of it reads more than `SETTLED_KEEPS`. */
+const NEVER_SETTLED: ReadonlySet<string> = new Set([
+  'document_ready',
+  'document_triaged',
+  'document_moved',
+  'document_deleted',
+  'project_sync_held',
+])
+
+/**
+ * The tasks whose lines can be settled: removed, and not made again since —
+ * as `linesLeft` counts them gone — and with no document and no merge.
+ */
+export function settledTasks(lines: readonly TadeEvent[]): Set<string> {
+  const gone = new Set<string>()
+  const kept = new Set<string>()
+  for (const line of lines) {
+    const task = line.task
+    if (task === null) continue
+    if (line.type === 'task_removed') gone.add(task)
+    else if (line.type === 'task_created') gone.delete(task)
+    if (NEVER_SETTLED.has(line.type) || typeof line.detail?.produces === 'string') kept.add(task)
+  }
+  for (const task of kept) gone.delete(task)
+  return gone
+}
+
+/** A line of a settled task as it is kept: its kind's words of its detail alone, or null where its kind is let go of. */
+export function settledLine<T extends TadeEvent>(line: T): T | null {
+  const words = (SETTLED_KEEPS as Record<string, readonly string[] | undefined>)[line.type]
+  if (words === undefined) return null
+  const detail: Record<string, unknown> = {}
+  for (const word of words) if (line.detail?.[word] !== undefined) detail[word] = line.detail[word]
+  return { ...line, lane: null, run: null, detail }
+}
+
 /** One other machine, as the copy of its journal kept here says it. */
 export interface FleetMachine {
   /** What it calls itself: the label its journal is kept under here. */
