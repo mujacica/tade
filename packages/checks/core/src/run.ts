@@ -10,7 +10,7 @@ import {
   waitForMachineSlot,
 } from './machine.ts'
 import type { Check, CheckLog, CheckRun, Covered, ProjectRef, Runner } from './port.ts'
-import { RunnerError, settled } from './port.ts'
+import { RunnerError } from './port.ts'
 import { logsNamed, writeRun } from './records.ts'
 import { stoodAside } from './related.ts'
 import { clearRunning, type RunningCheck, type RunningNow, writeRunning } from './running.ts'
