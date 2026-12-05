@@ -19,7 +19,12 @@ import { sessionIdFor, transcriptFor } from './transcript.ts'
 // (`TREE`); bookkeeping is a line without one, of a type it is known to write
 // (`KEPT`) — what a request cost, the request it sent, which mode it was in,
 // where it was told to come back to — and stays on the machine that wrote it.
-// Anything else is a shape this does not know, and stops the merge.
+// A line without a uuid of a type it has not been seen to write is kept too,
+// so long as nothing in it is of the conversation (`OF_THE_TREE`): each new
+// Claude Code adds such a line (2.1.337's `api-request-route`: which provider
+// and credential a request went by), and every one of them, unknown, stopped
+// every merge until it was named here. Anything else is a shape this does not
+// know, and stops the merge.
 //
 // **Every byte is kept but the ones named.** A line is taken only where
 // writing it back out of what it parsed to gives the line exactly — Claude
@@ -107,6 +112,13 @@ const KEPT = new Set([
   'tools-used',
   'worktree-state',
 ])
+
+/**
+ * The keys that would make a line without a uuid part of the conversation
+ * rather than bookkeeping: a place in the tree, words, a tool's answer, or
+ * where to come back to. A line of an unnamed type with none of them is kept.
+ */
+const OF_THE_TREE = ['parentUuid', 'leafUuid', 'message', 'content', 'toolUseResult', 'isSidechain']
 
 type Entry = Record<string, unknown>
 
@@ -212,7 +224,7 @@ export const CLAUDE_CONVERSATION: ConversationFormat = {
     const type = entry.type
     if (typeof type !== 'string') return { kind: 'unknown', why: 'a line with no type' }
     if (!('uuid' in entry)) {
-      return KEPT.has(type)
+      return KEPT.has(type) || !OF_THE_TREE.some((key) => key in entry)
         ? { kind: 'kept' }
         : { kind: 'unknown', why: `a line of type ${type} with no uuid` }
     }
