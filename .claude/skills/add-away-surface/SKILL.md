@@ -818,7 +818,8 @@ line or commit message can say the easy half. `test/separation.test.ts` holds ea
 - `DEVICES_AND_AGENTS` — `0600` keeps the file from other people, and **an agent is not another
   person**: one on this machine can append a line and pair itself. Said with the way out in the same
   breath — the list shows every device, every act is journalled under its id, and "Disconnect
-  everything" needs no network.
+  everything" needs no network. It ends every phone and browser and **never a machine link** (an
+  owner device, `tade remote add`), which is ended on its own (`revokeAll`, `disconnectedSaid`).
 - `OFFLINE_NEEDS_HTTPS` — installing needs a secure origin, and a private address on your own wifi
   is **not** one however local it feels. The way out in the same breath, and with it: a new name is
   a new pairing.

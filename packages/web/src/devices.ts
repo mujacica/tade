@@ -578,22 +578,38 @@ export async function nameDevice(
   return true
 }
 
+/** What Disconnect everything did: the devices it ended, and the machine links it left. */
+export interface Disconnected {
+  gone: string[]
+  /** Live machine links (owner devices), which it never touches. */
+  kept: number
+}
+
 /**
- * Disconnect everything, which means exactly one thing.
+ * Disconnect everything, which means exactly one thing: **every away device**,
+ * the phones and browsers.
  *
- * Every live device gets a `revoked` line. Nothing else is touched, no file is
- * deleted, and it needs no network — a phone that is off, lost or on another
- * continent is disconnected by this, because what it holds is checked here on
- * every request.
+ * Every live device gets a `revoked` line **but a machine link** — an owner
+ * device, which only `tade remote add` mints, over SSH (`owner.ts`). That is
+ * another of the person's machines driving this one, not a device away from
+ * it, and ending it from a phone's panel cut the laptop off from the box with
+ * nothing on either screen saying so. One is listed and ended on its own:
+ * `tade web revoke <id>`, or `tade remote remove` on the machine it is.
+ *
+ * Nothing else is touched, no file is deleted, and it needs no network — a
+ * phone that is off, lost or on another continent is disconnected by this,
+ * because what it holds is checked here on every request.
  */
-export async function revokeAll(home: string, at: Date): Promise<string[]> {
+export async function revokeAll(home: string, at: Date): Promise<Disconnected> {
   const { devices, pending } = await readDevices(home)
   const live = devices.filter((device) => device.revoked === null)
+  const away = live.filter((device) => !device.owner)
   // **And every code the terminal wrote that nobody claimed**, expired or not:
   // one is a credential nobody has used yet, and "everything" that left it
   // claimable would be one phone short of what it says. Not counted among the
-  // devices, because none of them is one.
-  for (const one of [...live.map((device) => device.id), ...pending.map((code) => code.id)]) {
+  // devices, because none of them is one — and none is a machine link, which
+  // `mintOwner` writes with no code.
+  for (const one of [...away.map((device) => device.id), ...pending.map((code) => code.id)]) {
     await appendDevice(home, {
       kind: 'revoked',
       device: one,
@@ -601,7 +617,15 @@ export async function revokeAll(home: string, at: Date): Promise<string[]> {
       why: 'everything disconnected',
     })
   }
-  return live.map((device) => device.id)
+  return { gone: away.map((device) => device.id), kept: live.length - away.length }
+}
+
+/** What is said once Disconnect everything is done: how many, and that machine links stay. */
+export function disconnectedSaid(done: Disconnected): string {
+  const n = done.gone.length
+  if (done.kept === 0) return n === 0 ? 'no device was paired' : `${n} device(s) disconnected`
+  const devices = n === 0 ? 'no phone or browser was paired' : `${n} device(s) disconnected`
+  return `${devices}; ${done.kept} machine link(s) stay — \`tade web revoke <id>\` ends one`
 }
 
 /**

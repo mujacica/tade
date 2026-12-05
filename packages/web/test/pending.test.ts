@@ -167,7 +167,7 @@ describe('a code the terminal wrote', () => {
   it('is taken by "disconnect everything", which is one phone short otherwise', async () => {
     const home = await homeFor('everything')
     await writeCode(home, { host: 'localhost:7654', label: '' }, Date.now())
-    expect(await revokeAll(home, new Date())).toEqual([])
+    expect(await revokeAll(home, new Date())).toEqual({ gone: [], kept: 0 })
     expect((await readDevices(home)).pending).toEqual([])
   })
 

@@ -510,7 +510,9 @@ function footOf(
           .button(
             'Disconnect everything',
             all,
-            view.devices.length === 0 || !thereUp(view) ? 'off' : 'harm',
+            // A machine link is never one it ends (`revokeAll`), so a list of
+            // only those leaves it nothing to do.
+            view.devices.every((one) => one.owner) || !thereUp(view) ? 'off' : 'harm',
           )
           .space(),
       all,

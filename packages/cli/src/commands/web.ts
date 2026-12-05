@@ -25,6 +25,7 @@ import {
   type Device,
   DevicesUnread,
   devicesPath,
+  disconnectedSaid,
   mintConnectTicket,
   mintOwner,
   PENDING_MS,
@@ -125,17 +126,21 @@ export function registerWeb(program: Command, io: Io, setExit: (code: number) =>
         [{ key: 'surfaces.web.enabled', value: false }],
         io.err,
       )
-      const gone = await listed(io, setExit, () => revokeAll(tadeHome(), new Date()))
+      // A machine link (`tade remote add`) is kept, as Disconnect everything
+      // keeps one (`revokeAll`): it answers on this machine's loopback door
+      // alone, so off is off for it too, and on again is the link back.
+      const done = await listed(io, setExit, () => revokeAll(tadeHome(), new Date()))
       io.out('off')
-      if (gone === null) {
+      if (done === null) {
         io.err('so no device was disconnected: run this again once it can be read')
         io.out(await takesEffect())
         return
       }
+      const gone = done.gone
       io.out(
         gone.length === 0
-          ? 'no device was paired'
-          : `${gone.length} device(s) disconnected — their credentials are no longer sessions`,
+          ? disconnectedSaid(done)
+          : `${disconnectedSaid(done)} — their credentials are no longer sessions`,
       )
       // **Off is not erased, and the difference is worth the line.** A device
       // that installed the shell holds it until it next reaches this machine,
@@ -234,16 +239,16 @@ export function registerWeb(program: Command, io: Io, setExit: (code: number) =>
   web
     .command('revoke [device]')
     .description('Disconnect one device or an unused code, or every one. Needs no network')
-    .option('--all', 'every device')
+    .option('--all', 'every away device: phones and browsers, never a machine link')
     .action(async (device: string | undefined, opts: { all?: boolean }) => {
       const home = tadeHome()
       if (opts.all === true) {
-        const gone = await listed(io, setExit, () => revokeAll(home, new Date()))
-        if (gone === null) {
+        const done = await listed(io, setExit, () => revokeAll(home, new Date()))
+        if (done === null) {
           io.err('so no device was disconnected: run this again once it can be read')
           return
         }
-        io.out(gone.length === 0 ? 'no device was paired' : `${gone.length} device(s) disconnected`)
+        io.out(disconnectedSaid(done))
         await sayIfOlder(io)
         return
       }

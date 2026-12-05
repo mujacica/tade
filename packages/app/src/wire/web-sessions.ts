@@ -1,4 +1,11 @@
-import { appendDevice, type Device, revokeAll, type Tickets } from '@tade/web'
+import {
+  appendDevice,
+  type Device,
+  type Disconnected,
+  disconnectedSaid,
+  revokeAll,
+  type Tickets,
+} from '@tade/web'
 
 // The three ways a paired device stops being one, and the one thing all three
 // have in common: a stream it holds is closed and nothing of it is kept.
@@ -69,9 +76,9 @@ export async function revokeOne(deps: Sessions, id: string): Promise<void> {
 }
 
 /**
- * Every device, disconnected. **It needs no network**: what a phone holds is
- * checked at every request, so one that is off, lost or on another continent
- * is disconnected by this.
+ * Every away device, disconnected — machine links stay (`revokeAll`). **It
+ * needs no network**: what a phone holds is checked at every request, so one
+ * that is off, lost or on another continent is disconnected by this.
  *
  * The outstanding code goes too, which is the half that is easy to forget: a
  * ticket minted a minute ago is a credential nobody has claimed yet, and
@@ -81,17 +88,19 @@ export async function revokeOne(deps: Sessions, id: string): Promise<void> {
 export async function revokeEvery(deps: Sessions, tickets: Tickets): Promise<void> {
   // Before the list, which may not be readable: a code must not outlive the press.
   tickets.clear()
-  let gone: string[]
+  let done: Disconnected
   try {
-    gone = await revokeAll(deps.home, new Date(deps.now()))
+    done = await revokeAll(deps.home, new Date(deps.now()))
   } catch (err) {
     // Nobody could be written down as disconnected, which the panel says; no
     // page is left open on it either.
     deps.endStreams()
     throw err
   }
-  for (const id of gone) deps.letGo(id, 'everything disconnected')
-  deps.news(gone.length === 0 ? 'no device was paired' : `${gone.length} device(s) disconnected`)
+  for (const id of done.gone) deps.letGo(id, 'everything disconnected')
+  // How many, and that a machine link (`tade remote add`) stays: it is not a
+  // device away from here, and the press was not about it (`revokeAll`).
+  deps.news(disconnectedSaid(done))
   await deps.reread()
 }
 

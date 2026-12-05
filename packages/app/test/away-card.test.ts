@@ -170,6 +170,18 @@ describe('a paired device', () => {
     expect(groundOf(rest, 'Disconnect everything')).toBe('238')
     expect(groundOf(pointed, 'Disconnect everything')).toBe('210')
   })
+
+  it('leaves disconnecting everything off where every device is a linked machine', () => {
+    // A machine link is never one it ends (`revokeAll`), so red would offer nothing.
+    const all: Target = { kind: 'control', id: AWAY_CONTROLS.all }
+    const links = view().devices.map((one) => ({ ...one, owner: true }))
+    const pointed = drawn({ devices: links }, { skin: COLOUR, hover: all }).panel.rows.join('\n')
+    expect(groundOf(pointed, 'Disconnect everything')).not.toBe('210')
+    const phone = { id: 'phone', label: 'iPhone', from: 'your network', owner: false } as const
+    const mixed = [...links, { ...phone, pairedAt: 0, live: false }]
+    const armed = drawn({ devices: mixed }, { skin: COLOUR, hover: all }).panel.rows.join('\n')
+    expect(groundOf(armed, 'Disconnect everything')).toBe('210')
+  })
 })
 
 describe('where a device came from', () => {
