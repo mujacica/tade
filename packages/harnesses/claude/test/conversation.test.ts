@@ -63,6 +63,64 @@ function reply(id: string, parent: string, text: string, at: string, cwd: string
   })
 }
 
+/**
+ * One line of an assistant message, as Claude Code writes one per block (2.1.326
+ * here): the request it answered (`requestRef`) and the block's place in that
+ * answer (`apiBlockIndex`) beside it. Lines of one message id are sent as one
+ * message, wherever in the record each is.
+ */
+function assistant(
+  id: string,
+  parent: string,
+  message: string,
+  part: object,
+  cwd: string,
+  block = 0,
+): string {
+  return JSON.stringify({
+    parentUuid: parent,
+    isSidechain: false,
+    message: {
+      id: message,
+      type: 'message',
+      role: 'assistant',
+      model: 'claude-fake',
+      content: [part],
+      stop_reason: 'end_turn',
+      usage: { input_tokens: 1, output_tokens: 1 },
+    },
+    requestId: `req_${message}`,
+    type: 'assistant',
+    uuid: id,
+    timestamp: '2026-11-23T11:00:01.000Z',
+    userType: 'external',
+    cwd,
+    sessionId: SESSION,
+    version: '2.1.326',
+    requestRef: `00000000-0000-4000-9000-${message.slice(-12).padStart(12, '0')}`,
+    apiBlockIndex: block,
+  })
+}
+
+/** A tool's answer, as the user line Claude Code writes it in. */
+function toolAnswer(id: string, parent: string, call: string, cwd: string): string {
+  return JSON.stringify({
+    parentUuid: parent,
+    isSidechain: false,
+    type: 'user',
+    message: {
+      role: 'user',
+      content: [{ tool_use_id: call, type: 'tool_result', content: 'done' }],
+    },
+    uuid: id,
+    timestamp: '2026-11-23T11:00:01.000Z',
+    userType: 'external',
+    cwd,
+    sessionId: SESSION,
+    version: '2.1.311',
+  })
+}
+
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 
 /** Both had the heron; then the Mac heard about a wren and the VPS about a kestrel. */
@@ -279,6 +337,45 @@ describe("Claude Code's record, for one conversation on every machine", () => {
     expect(block.message.id).toBe(copy.message.id)
     const elsewhere = JSON.parse(CLAUDE_CONVERSATION.copied(line, { ...to, merge: id(11) }))
     expect(elsewhere.message.id).not.toBe(copy.message.id)
+  })
+
+  it('gives an older Tade’s copy an id of its own here, and reads it back as that machine wrote it', () => {
+    const copied = (n: number) => `00000000-0000-5000-8000-${String(n).padStart(12, '0')}`
+    const block = (uuid: string, part: object, n: number) => {
+      const line = assistant(uuid, id(1), 'msg_original', part, '', n)
+      return { line, canonical: canonical([line])[0] as string }
+    }
+    const here = { cwd: '/srv/tade' }
+    // Two lines of one message, copied the way a Tade before 1f3729a4 copied them.
+    const thought = block(copied(1), { type: 'thinking', thinking: '', signature: 'c2ln' }, 0)
+    const said = block(copied(2), { type: 'text', text: 'Noted.' }, 1)
+    const taken = [thought, said].map((one) =>
+      JSON.parse(CLAUDE_CONVERSATION.localised(one.canonical, here)),
+    )
+    expect(taken.map((one) => one.message.id)).toEqual([
+      'msg_tade_was_msg_original',
+      'msg_tade_was_msg_original',
+    ])
+    // Nothing else moved, and what is read back is that machine's line, byte for byte.
+    expect(taken[1]).toEqual({
+      ...JSON.parse(said.line),
+      cwd: '/srv/tade',
+      message: { ...JSON.parse(said.line).message, id: 'msg_tade_was_msg_original' },
+    })
+    expect(canonical([JSON.stringify(taken[1])])).toEqual([said.canonical])
+    // The original, and a copy made since, keep the ids they have.
+    const original = block(id(5), { type: 'text', text: 'Noted.' }, 1)
+    const since = JSON.parse(
+      CLAUDE_CONVERSATION.copied(original.canonical, {
+        id: copied(3),
+        parent: id(1),
+        merge: copied(4),
+      }),
+    )
+    for (const one of [original.canonical, JSON.stringify(since)]) {
+      const was = JSON.parse(one).message.id
+      expect(JSON.parse(CLAUDE_CONVERSATION.localised(one, here)).message.id).toBe(was)
+    }
   })
 
   it('draws each line of a joined conversation once, and counts each answer once', async () => {
@@ -754,6 +851,131 @@ describe("Claude Code's record, for one conversation on every machine", () => {
         const word = JSON.stringify(text)
         expect([text, said.filter((one) => one.includes(word)).length]).toEqual([text, 1])
       }
+    }, 150_000)
+
+    // What went wrong on 5 December: a Tade from before copies had ids of their
+    // own (1f3729a4) joined the conversation on another machine, and its copy
+    // of this machine's own reply came back here under the original's message
+    // id. Claude Code sends lines of one message id as one message, so the
+    // model was shown that reply with every block twice — and from then on it
+    // wrote each of its own replies twice, glued, and the window drew them so.
+    it('sends a copy an older Tade made as a message of its own, never inside the original', async () => {
+      model = await startFakeAnthropic({ finalText: 'ok' })
+      const account = tmp('tade-claude-older-')
+      writeFileSync(`${account}/settings.json`, JSON.stringify({ apiKeyHelper: 'echo sk-fake' }))
+      writeFileSync(`${account}/.claude.json`, JSON.stringify({ hasCompletedOnboarding: true }))
+      const cwd = await realpath(tmp('tade-claude-older-work-'))
+      const one = new ClaudeAdapter({ runDir: tmp('tcc-older-'), configDir: account })
+      adapter = one
+      // Both had the heron. Then this machine compacted — a boundary with no
+      // parent, its summary — and had a turn: a tool called, its answer, then
+      // the reply, thinking first. The other machine heard about a kestrel.
+      const { mac, vps } = branches(cwd, '/srv/tade')
+      const boundary = JSON.stringify({
+        parentUuid: null,
+        logicalParentUuid: id(2),
+        isSidechain: false,
+        type: 'system',
+        subtype: 'compact_boundary',
+        content: 'Conversation compacted',
+        level: 'info',
+        compactMetadata: { trigger: 'auto', preTokens: 1000 },
+        uuid: id(20),
+        timestamp: '2026-11-23T10:30:00.000Z',
+        userType: 'external',
+        cwd,
+        sessionId: SESSION,
+        version: '2.1.326',
+      })
+      const summary = JSON.stringify({
+        ...JSON.parse(
+          user(
+            id(21),
+            id(20),
+            'This session is being continued: the word was heron.',
+            '2026-11-23T10:30:00.000Z',
+            cwd,
+          ),
+        ),
+        isCompactSummary: true,
+        isVisibleInTranscriptOnly: true,
+      })
+      const asked = user(id(3), id(21), 'and the word wren', '2026-11-23T11:00:00.000Z', cwd)
+      const called = assistant(
+        id(30),
+        id(3),
+        'msg_called',
+        { type: 'tool_use', id: 'toolu_wren', name: 'Bash', input: { command: 'true' } },
+        cwd,
+      )
+      const answered = toolAnswer(id(31), id(30), 'toolu_wren', cwd)
+      const thought = assistant(
+        id(32),
+        id(31),
+        'msg_said',
+        { type: 'thinking', thinking: '', signature: 'c2ln' },
+        cwd,
+      )
+      const said = assistant(
+        id(33),
+        id(32),
+        'msg_said',
+        { type: 'text', text: 'Noted: wren.' },
+        cwd,
+        1,
+      )
+      const here = [...mac.slice(0, 2), boundary, summary, asked, called, answered, thought, said]
+      await one.conversation.take(TASK, cwd, canonical(here), id(33))
+      // An older Tade on the other machine joined the two with this machine's
+      // as the branch to copy: a marker after the kestrel, then this machine's
+      // messages word for word under ids of its own — each under the
+      // original's message id, as copies were then. This machine takes in all
+      // of that machine's record it lacks.
+      const copied = (n: number) => `00000000-0000-5000-8000-${String(n).padStart(12, '0')}`
+      const again = (line: string, n: number, parent: string) =>
+        JSON.stringify({ ...JSON.parse(line), uuid: copied(n), parentUuid: parent, cwd: '' })
+      const older = [
+        ...canonical(vps.slice(2)),
+        user(
+          copied(1),
+          id(6),
+          '[Tade] what follows happened on the laptop',
+          '2026-11-23T12:00:02.000Z',
+          '',
+        ),
+        again(summary, 2, copied(1)),
+        again(asked, 3, copied(2)),
+        again(called, 4, copied(3)),
+        again(answered, 5, copied(4)),
+        again(thought, 6, copied(5)),
+        again(said, 7, copied(6)),
+      ]
+      await one.conversation.take(TASK, cwd, older, copied(7))
+      // And it is read back as that machine wrote it, so the two still compare equal.
+      const record = await one.conversation.recordFor(TASK, cwd)
+      const written = canonical(readFileSync(record, 'utf8').trim().split('\n'))
+      expect(written.slice(-older.length)).toEqual(canonical(older))
+
+      const run = 'tade/orchestrator-test/older'
+      const signals: WorkerSignal[] = []
+      one.onSignal(run, (signal) => signals.push(signal))
+      const env = { ANTHROPIC_BASE_URL: model.url, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1' }
+      await one.start({ run, task: TASK, cwd, prompt: '', env })
+      await one.prompt(run, 'and now?')
+      await until(() => signals.some((s) => s.type === 'idle'), { timeout: 60_000 })
+      const sent = (mainRequest(model)?.messages ?? []) as { role: string; content: unknown }[]
+      const blocks = sent
+        .filter((message) => message.role === 'assistant')
+        .map((message) =>
+          Array.isArray(message.content)
+            ? message.content.flatMap((part: { type?: string; text?: string }) =>
+                part.type === 'text' ? [part.text] : [],
+              )
+            : [message.content],
+        )
+      // The copy alone, past its summary: once, and never the original's
+      // blocks put in beside it.
+      expect(blocks.filter((texts) => texts.includes('Noted: wren.'))).toEqual([['Noted: wren.']])
     }, 150_000)
   })
 })

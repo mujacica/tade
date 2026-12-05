@@ -9,7 +9,7 @@ import {
 } from '@tade/harnesses-core'
 import { linesBack } from './form.ts'
 import { folderFor } from './sessions.ts'
-import { sessionIdFor, transcriptFor } from './transcript.ts'
+import { isCopy, sessionIdFor, transcriptFor } from './transcript.ts'
 
 // Claude Code's record of a conversation, read for replicating it
 // (`ConversationFormat`, `@tade/harnesses-core`'s `conversation.ts`).
@@ -200,6 +200,36 @@ function asWritten(entry: Entry): Entry {
   return { ...entry, attachment: aside.attachment, rendered: aside.rendered }
 }
 
+/** What an older Tade's copy's message id is prefixed with here, to be its own (`ownMessage`). */
+const OLDER_COPY = 'msg_tade_was_'
+
+/**
+ * An older Tade's copy as it stands here: under a message id of its own.
+ *
+ * Before 1f3729a4 a copy kept the original's message id, and Claude Code puts
+ * every line of one message id together into one message — the original's
+ * blocks and the copy's, wherever each is — so the model was sent that reply
+ * with every block twice, took it for how it writes, and wrote each of its
+ * own replies twice from then on (5 December). A copy made here has an id of
+ * its own (`copied`); one an older Tade made on another machine arrives with
+ * the original's, and is given one on the way in, reversibly, so it is read
+ * back as that machine wrote it (`asCopied`) and the two still compare equal.
+ */
+function ownMessage(entry: Entry): Entry {
+  const message = entry.message as { id?: unknown } | null | undefined
+  if (entry.type !== 'assistant' || !isCopy(entry) || typeof message?.id !== 'string') return entry
+  if (message.id.startsWith('msg_tade_')) return entry
+  return { ...entry, message: { ...message, id: `${OLDER_COPY}${message.id}` } }
+}
+
+/** The copy as the older Tade that made it wrote it. */
+function asCopied(entry: Entry): Entry {
+  const message = entry.message as { id?: unknown } | null | undefined
+  if (entry.type !== 'assistant' || typeof message?.id !== 'string') return entry
+  if (!message.id.startsWith(OLDER_COPY)) return entry
+  return { ...entry, message: { ...message, id: message.id.slice(OLDER_COPY.length) } }
+}
+
 /** Whether a user entry is words said to it, rather than a tool's answer or its own command. */
 function opens(entry: Entry): boolean {
   if (entry.type !== 'user') return false
@@ -220,7 +250,7 @@ export const CLAUDE_CONVERSATION: ConversationFormat = {
   read(line): ConversationLine {
     const held = parsed(line)
     if (typeof held === 'string') return { kind: 'unknown', why: held }
-    const entry = asWritten(held)
+    const entry = asCopied(asWritten(held))
     const type = entry.type
     if (typeof type !== 'string') return { kind: 'unknown', why: 'a line with no type' }
     if (!('uuid' in entry)) {
@@ -263,7 +293,7 @@ export const CLAUDE_CONVERSATION: ConversationFormat = {
 
   localised(text, here) {
     const read = JSON.parse(text) as Entry
-    const entry = setAside(read)
+    const entry = ownMessage(setAside(read))
     const line =
       typeof entry.cwd === 'string'
         ? JSON.stringify({ ...entry, cwd: here.cwd })
