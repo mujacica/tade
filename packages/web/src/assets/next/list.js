@@ -103,9 +103,10 @@ export function listOf(ctx) {
     textIn(time, agoSaid(row.at, drawn.now))
     textIn(said, row.what)
     classOn(link, 'is-need', row.group === 'need')
-    classOn(link, 'is-command', (row.task?.approval ?? null) !== null)
-    classOn(link, 'is-new', row.fresh === true)
     const one = ctx.rowPress?.(row) ?? null
+    // Said whole only where its row allows it; any other command is a line of it, cut.
+    classOn(link, 'is-command', one?.word === 'Allow')
+    classOn(link, 'is-new', row.fresh === true)
     press.hidden = one === null
     item.tadePress = one?.does
     textIn(press, one?.word ?? '')

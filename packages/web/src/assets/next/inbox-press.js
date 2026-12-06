@@ -29,6 +29,16 @@ export function rowPress(ctx, row, type) {
       does: () => void press(ctx, row, 'answer', { allow: true }).then((came) => said(came.said)),
     }
   }
+  if (one.kind === 'reply') {
+    // Only this machine's agents are answered in their lane from here (`reply`).
+    if (row.machine !== '' || standing(row, 'reply', ctx.session()).kind !== 'yes')
+      return { word: 'Review', does: open }
+    const typed = { asked: one.asked, picks: one.picks }
+    return {
+      word: one.word,
+      does: () => void press(ctx, row, 'reply', typed).then((came) => said(came.said)),
+    }
+  }
   if (one.kind === 'answer') {
     return {
       word: one.word,

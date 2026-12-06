@@ -54,8 +54,8 @@ export const CUT_ALLOWED: readonly Cut[] = [
   { selector: '.fold-text.is-folded', how: 'clamp', mark: 'button.more' },
   // What an agent is doing, on one line of its row in the Inbox: the person asked
   // on 2026-12-06 for one plain line per agent, so a screen holds many. Its row
-  // opens the agent, where all of it is. A command waiting to be allowed is never
-  // cut (`.row.is-command .s` wraps): its row offers Allow.
+  // opens the agent, where all of it is. A command is never cut where its row
+  // offers Allow (`.row.is-command .s` wraps, `ROW_COMMAND` in next/inbox.js).
   { selector: '.row .s', how: 'ellipsis', mark: null },
   // One compact row per result in Find — name, where, what — asked for on
   // 2026-12-06 like the window's own ctrl+k; the press opens it whole.

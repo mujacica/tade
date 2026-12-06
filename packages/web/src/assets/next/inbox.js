@@ -127,8 +127,12 @@ export function needCount(rows, place = null) {
   }).length
 }
 
-/** The longest command a row may allow: one the row shows whole (`agentDoing`). */
-const ROW_COMMAND = 200
+/**
+ * The longest command a row may allow: short enough that the row shows it whole
+ * in a few lines at a phone's width. A longer one is a line of its row, cut,
+ * and is reviewed where all of it is.
+ */
+export const ROW_COMMAND = 80
 
 /**
  * The one press a row offers beside it, by what answers it: `allow` a command
@@ -150,8 +154,17 @@ export function rowPressOf(row) {
       ? { kind: 'allow', word: 'Allow' }
       : { kind: 'open', word: 'Review' }
   }
+  // A harness's own yes/no this machine can answer in its lane (`inLane`, the `reply` verb).
+  const up = row.task?.inLane ?? null
+  if (up !== null && up.kind === 'permission') {
+    const line = (up.says ?? '').replace(/\s+/g, ' ').trim()
+    return line !== '' && line.length <= ROW_COMMAND
+      ? { kind: 'reply', word: 'Allow', asked: up.id, picks: [[0]] }
+      : { kind: 'open', word: 'Review' }
+  }
   const lane = laneAsked(row.task)
-  if (lane !== null && !lane.form) return { kind: 'permission', word: 'Ask Tade', what: lane.what }
+  if (up === null && lane !== null && !lane.form)
+    return { kind: 'permission', word: 'Ask Tade', what: lane.what }
   return { kind: 'answer', word: 'Answer' }
 }
 

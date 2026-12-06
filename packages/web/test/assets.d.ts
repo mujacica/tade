@@ -996,7 +996,10 @@ declare module '*/assets/next/inbox.js' {
     now: number,
   ): (Section & { fresh: number })[]
   export function needCount(rows: readonly Row[], place?: Place | null): number
-  export function rowPressOf(row: Row): { kind: string; word: string; what?: string } | null
+  export const ROW_COMMAND: number
+  export function rowPressOf(
+    row: Row,
+  ): { kind: string; word: string; what?: string; asked?: string; picks?: number[][] } | null
   export function emptySaid(filtered: boolean, at: string): string
 }
 

@@ -11,6 +11,7 @@ import {
   inboxOf,
   NEW_MS,
   needCount,
+  ROW_COMMAND,
   rowPressOf,
   seenIn,
 } from '../src/assets/next/inbox.js'
@@ -129,6 +130,24 @@ describe('the Inbox', () => {
       kind: 'permission',
       what: 'Run it?',
     })
+    expect(
+      rowPressOf(row({ key: 'm', group: 'need', task: command('x'.repeat(ROW_COMMAND + 1)) }))
+        ?.kind,
+    ).toBe('open')
+    // A harness's yes/no this machine answers in its lane: Allow, by its id, the first option.
+    const lane = (says: string) => ({
+      approval: null,
+      inLane: { id: 'up-1', kind: 'permission', says, questions: [] },
+    })
+    expect(rowPressOf(row({ key: 'l', group: 'need', task: lane('rm -rf dist') }))).toMatchObject({
+      kind: 'reply',
+      word: 'Allow',
+      asked: 'up-1',
+      picks: [[0]],
+    })
+    expect(
+      rowPressOf(row({ key: 'll', group: 'need', task: lane('y'.repeat(ROW_COMMAND + 1)) }))?.kind,
+    ).toBe('open')
     expect(rowPressOf(row({ key: 'd', kind: 'doc', group: 'need' }))?.kind).toBe('decide')
     expect(rowPressOf(row({ key: 'w', group: 'work' }))).toBeNull()
   })
@@ -304,5 +323,23 @@ describe('the press beside a row', () => {
       'Look',
     )
     expect(rowPress(ctx, row({ key: 'w', group: 'work' }), () => {})).toBeNull()
+    // Another machine's yes/no is answered on its own page: here it is reviewed.
+    const up = {
+      approval: null,
+      inLane: { id: 'u', kind: 'permission', says: 'ls', questions: [] },
+    }
+    const there = row({
+      key: 't',
+      group: 'need',
+      machine: 'vps',
+      task: { ...up, can: [{ verb: 'reply' }] },
+    })
+    expect(rowPress(ctx, there, () => {})?.word).toBe('Review')
+    const here = row({
+      key: 'h',
+      group: 'need',
+      task: { ...up, can: [{ verb: 'reply' }], cannot: [] },
+    })
+    expect(rowPress(ctx, here, () => {})?.word).toBe('Allow')
   })
 })
