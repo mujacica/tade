@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { press, standing } from '../src/assets/next/acts.js'
 import { answeredThere, answerThere } from '../src/assets/next/answer-there.js'
 import { everyRow, type Row } from '../src/assets/next/folds.js'
@@ -7,7 +7,10 @@ import { copyFrame } from '../src/copies.ts'
 import { PROTOCOL_VERSION } from '../src/protocol.ts'
 import { projector } from '../src/reading.ts'
 import { deskCopies, deskInput } from './desk-world.ts'
+import { fakeTade, noTade } from './fake-tade.ts'
 import { NOW, reach } from './fixtures.ts'
+
+afterEach(() => noTade())
 
 // A command an agent on another machine waits on, answered from the Desk: which
 // may be, what is sent, and what is said until it is known what came of it.
@@ -57,13 +60,16 @@ describe('which may be answered from here', () => {
     expect(standing(waiting({ up: false }), 'answer', DEVICE).why).toBe('cellar is not answering')
   })
 
-  it('is not one on a machine that links here, and says why', async () => {
+  it('is not one on a machine that links here: it is asked of Tade, with the command', async () => {
     const row = waiting({ linked: { way: 'from' } })
-    const why = 'cellar links to this machine, so its commands are answered only there'
-    expect(standing(row, 'answer', DEVICE)).toEqual({ kind: 'no', why })
+    expect(standing(row, 'answer', DEVICE).kind).toBe('no')
+    const tade = fakeTade()
+    expect(standing(row, 'answer', DEVICE)).toMatchObject({ kind: 'yes', via: 'tade' })
     const { sent, ctx } = door()
-    expect(await press(ctx, row, 'answer', { allow: true })).toEqual({ ok: false, said: `${why}.` })
+    expect(await press(ctx, row, 'answer', { allow: false })).toMatchObject({ ok: true })
     expect(sent).toEqual([])
+    expect(tade.sent[0]).toContain('Deny the command')
+    expect(tade.sent[0]).toContain(row.task?.approval?.command?.text ?? '')
   })
 
   it('sends nothing to one that is not answering, nor to one it may not answer', async () => {

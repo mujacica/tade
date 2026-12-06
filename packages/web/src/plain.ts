@@ -76,6 +76,11 @@ export interface PlainPress {
   sure: string
   /** Why it cannot be pressed now, or the empty string. */
   off: string
+  /**
+   * Where it is off and Tade can do it, what it is asked for in words (`hand.js`);
+   * the empty string where nobody but the machine's own screen can.
+   */
+  tade: string
   /** Whether this press uses the passkey itself (`Verb.proof`): never, on the public name, always. */
   proof: '' | 'public' | 'always'
   /** Another place this opens instead of pressing anything. */
@@ -197,6 +202,7 @@ export function pressOf(
     asks: [],
     sure: '',
     off: '',
+    tade: '',
     proof: '',
     to: null,
     ...over,
@@ -262,6 +268,7 @@ export function plainOut(page: PlainPage, known: readonly string[]): PlainPage {
     words: clean(one.words),
     sure: clean(one.sure),
     off: clean(one.off),
+    tade: clean(one.tade),
     asks: one.asks.map(ask),
   })
   const tab = (one: PlainPage['tabs'][number]) => ({ ...one, words: clean(one.words) })

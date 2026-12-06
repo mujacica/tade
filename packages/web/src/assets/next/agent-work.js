@@ -59,7 +59,8 @@ export function agentWork(ctx, on) {
   let reading = false
   let drawnTo = -1
   let due = false
-  let made = { items: [], todo: [], asked: null }
+  /** What was made of one agent's record, and whose: `of` is that row's key. */
+  let made = { items: [], todo: [], asked: null, of: null }
   let ends
   /** What was sent from here, by agent. */
   const sent = new Map()
@@ -249,12 +250,15 @@ export function agentWork(ctx, on) {
     if (items.pinned() && !held.more()) held.trim(HELD)
     const events = told ? (plain?.events ?? []) : held.all()
     const working = row.group === 'work' || row.group === 'need'
-    made = agentItems(events, {
-      working,
-      breaks: held.breaks(),
-      threads: feed.meta().threads,
-      waiting: held.more() ? [] : waiting(events),
-    })
+    made = {
+      ...agentItems(events, {
+        working,
+        breaks: held.breaks(),
+        threads: feed.meta().threads,
+        waiting: held.more() ? [] : waiting(events),
+      }),
+      of: row.key,
+    }
     ends = feed.read() && feed.why() === null && !held.more() && !told ? made.ends : undefined
     const base = `${opened}.${feed.era()}${told ? 'p' : ''}`
     for (const item of made.items) item.key = `${base}${item.key}`
@@ -326,6 +330,8 @@ export function agentWork(ctx, on) {
       showing = shown && row !== null
       if ((row?.key ?? null) !== was) {
         opened += 1
+        // What one agent asks is never left to be drawn, or answered, under another row.
+        made = { items: [], todo: [], asked: null, of: null }
         feed?.look(false)
         for (const one of helpers.values()) one.look(false)
         helpers = new Map()
@@ -344,8 +350,9 @@ export function agentWork(ctx, on) {
       if (row !== null) draw()
       else todo.update([], null)
     },
-    /** The question it waits on, whole, or null. */
-    asked: () => (feed?.held.more() ? null : made.asked),
+    /** What the open agent asks, read from its own record; null for any other row. */
+    asked: () =>
+      row === null || feed === null || feed.held.more() || made.of !== row.key ? null : made.asked,
     askedView: () => drawing(),
     /** The question its record ends in, '' for none, nothing where that cannot be told. */
     ends: () => ends,

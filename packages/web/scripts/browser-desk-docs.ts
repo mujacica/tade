@@ -170,7 +170,7 @@ const LOOKS: { name: string; path: string; before?(): void; does?(page: Page): P
     does: async (page) => {
       await press(page, '.doc-fold', 'Decide')
       await page.fill('.doc-decide textarea', 'By a job, every hour.\nAnd say when it last ran.')
-      await press(page, '.doc-decide button', 'Approve')
+      await press(page, '.doc-decide button', 'Go ahead')
     },
   },
   {
@@ -181,8 +181,7 @@ const LOOKS: { name: string; path: string; before?(): void; does?(page: Page): P
     },
     does: async (page) => {
       await press(page, '.doc-fold', 'Decide')
-      await press(page, '.doc-decide button', 'Nothing follows')
-      await press(page, '.doc-decide button', 'Nothing follows')
+      await press(page, '.doc-decide button', 'Close, nothing to do')
       await page.waitForTimeout(300)
     },
   },
@@ -340,9 +339,9 @@ async function used(made: Engine, origin: string, state: object): Promise<void> 
   await page.keyboard.press('r')
   await page.keyboard.type('Every hour')
   await page.keyboard.press('Escape')
-  await press(page, '.doc-decide button', 'Approve')
+  await press(page, '.doc-decide button', 'Go ahead')
   note('asks twice', 'used', asked.length === 0, `${asked.length} sent after one press`)
-  await press(page, '.doc-decide button', 'Approve')
+  await press(page, '.doc-decide button', 'Go ahead')
   await page.waitForTimeout(400)
   const { verb, decision, said: words, task } = asked.at(-1) ?? {}
   note(
@@ -358,8 +357,7 @@ async function used(made: Engine, origin: string, state: object): Promise<void> 
   await go(page, origin, `?t=${PLAN}`)
   documents.written.set('atlas-docs/search-plan plan.md', aDocument({ at: NOW }))
   await page.fill('.doc-decide textarea', 'x')
-  await press(page, '.doc-decide button', 'Nothing follows')
-  await press(page, '.doc-decide button', 'Nothing follows')
+  await press(page, '.doc-decide button', 'Close, nothing to do')
   await page.waitForTimeout(500)
   note(
     'again',
@@ -374,8 +372,8 @@ async function used(made: Engine, origin: string, state: object): Promise<void> 
   await go(page, origin, '?v=queue&p=atlas-docs')
   await press(page, '.qm', 'search-build')
   asked.length = 0
-  await press(page, '.qr.open button', 'Approve plan.md')
-  await press(page, '.qr.open button', 'Approve plan.md')
+  await press(page, '.qr.open button', 'Go ahead with plan.md')
+  await press(page, '.qr.open button', 'Go ahead with plan.md')
   await page.waitForTimeout(400)
   note(
     'queue',

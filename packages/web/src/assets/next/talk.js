@@ -11,6 +11,7 @@ import { doingOf } from '../talk.js'
 import { unheard } from '../trouble.js'
 import { maybeSaid } from './acts.js'
 import { composerOf } from './composer.js'
+import { handsTo } from './hand.js'
 import { button, topHeading } from './make.js'
 import { outboxOf } from './outbox.js'
 import { briefSaid, callSaid, itemsOf, wordsOf } from './talk-items.js'
@@ -84,6 +85,39 @@ export function talkScreen(ctx) {
     unlater: (timer) => clearTimeout(timer),
     changed: () => ctx.paint(),
   })
+
+  // What the Desk cannot press itself goes through this conversation (`hand.js`).
+  handsTo({
+    on: () => talkOf(ctx.store()) !== null,
+    send(words) {
+      const key = outbox.send(words)
+      items.toFoot()
+      return key
+    },
+    state: (key) => handedState(key),
+    draft(words) {
+      composer.put(words)
+      ctx.screen('tade')
+      requestAnimationFrame(() => requestAnimationFrame(() => composer.focus()))
+    },
+  })
+
+  /** What became of one message sent from a press: in the outbox, or in the conversation. */
+  function handedState(key) {
+    const one = outbox.all().find((each) => each.key === key)
+    if (one !== undefined) return { state: one.state, said: one.said }
+    const all = lines.all()
+    const at = all.findIndex((line) => line.kind === 'asked' && line.key === key)
+    const busy = talkOf(ctx.store())?.busy === true
+    if (at === -1) return { state: 'sent', said: '', answer: '', busy }
+    const next = all.findIndex((line, n) => n > at && line.kind === 'asked')
+    const turn = all.slice(at + 1, next === -1 ? all.length : next)
+    const words = turn
+      .filter((line) => line.kind === 'reply' || line.kind === 'own')
+      .map(wordsOf)
+      .filter((one) => one.trim() !== '')
+    return { state: 'sent', said: '', answer: words.at(-1) ?? '', busy: busy && next === -1 }
+  }
 
   const composer = composerOf(ctx, {
     keep: unsent.setDraft,

@@ -526,6 +526,47 @@ describe('an agent’s screen', () => {
     ).toBe(false)
   })
 
+  it('never draws, or answers, one agent’s question under another row', async () => {
+    const asks = 'fieldnotes-ios/camera-crash'
+    const page = pane({ [asks]: deskWork({ question: true }) })
+    await page.open('camera-crash')
+    const box = () => page.node.querySelector('.decide') as StillElement
+    expect(box().querySelectorAll('button.opt')).toHaveLength(2)
+    // Queued work that is not on this device, as another machine's copy has it: no conversation.
+    const queued = {
+      kind: 'queue',
+      key: 'ipax\u001ffieldnotes-ios/later',
+      id: 'fieldnotes-ios/later',
+      machine: 'ipax',
+      name: 'later',
+      group: 'queue',
+      task: null,
+      queued: { state: { kind: 'waiting', on: [] } },
+    }
+    const request = {
+      ...queued,
+      kind: 'ask',
+      key: 'ask:1',
+      id: 'ask:1',
+      queued: null,
+      group: 'need',
+      asked: { source: 'github', externalId: '#1', url: null, who: null, material: null },
+    }
+    for (const other of [queued, request]) {
+      await page.open('camera-crash', other)
+      // Hidden, or the request's own heading: never the question of the agent before it.
+      if (other.kind === 'queue') expect(box().hidden).toBe(true)
+      else expect(page.saidIn('.decide h3')).toBe('A request from outside')
+      for (const opt of box().querySelectorAll('button.opt')) click(opt)
+      await settled()
+      expect(page.posts(), other.kind).toEqual([])
+    }
+    // Back on the agent that asks, it is its own question again.
+    await page.open('camera-crash')
+    expect(box().hidden).not.toBe(true)
+    expect(page.saidIn('.decide h3')).toBe('It asks you')
+  })
+
   it('draws the command it waits on above its presses, as before', async () => {
     const page = pane({ 'parcel-api/webhook-retries': deskWork() })
     await page.open('webhook-retries')

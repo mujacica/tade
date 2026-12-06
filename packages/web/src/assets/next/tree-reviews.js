@@ -6,6 +6,7 @@
 import { keyOf } from '../controls.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { markdownIn } from '../markdown.js'
+import { draftToTade, handing } from './hand.js'
 import { button, kbd, markIn, markOf, sureButton } from './make.js'
 import { machineNamed, pathOf, treePlace } from './place.js'
 import { filesPart } from './tree-files.js'
@@ -216,8 +217,19 @@ function reviewPart(ctx) {
   files.list.replaceWith(changed.node)
   into(talk.node, more)
   const comment = button('Comment', { does: () => void say(null) })
+  // Another machine's review is commented on through Tade: the words are the person's, typed to it.
+  const viaTade = button('Comment through Tade', {
+    does: () => {
+      const { tree, page } = view
+      const review = page.review
+      const where = `on ${tree.on}, in ${tree.project}`
+      draftToTade(
+        `From the Desk, ${where}: post this comment on review #${review.number} (${review.title}), word for word: `,
+      )
+    },
+  })
   const mute = el('p', { class: 'quiet lead', attrs: { role: 'status' } })
-  into(whole.head, into(el('span', { class: 'r' }), comment))
+  into(whole.head, into(el('span', { class: 'r' }), comment, viaTade))
   whole.head.after(mute)
   /** Where a comment is written, read once there is one to write (`tree-say.js`). */
   let saying = null
@@ -392,7 +404,16 @@ function reviewPart(ctx) {
       )
       const silent = muteWhy(next.host, page)
       comment.hidden = silent !== ''
-      textIn(mute, silent === '' ? unread : `You cannot comment here: ${silent}`)
+      const there = next.tree.on !== '' && next.host !== null && handing()
+      viaTade.hidden = !there
+      textIn(
+        mute,
+        silent === ''
+          ? unread
+          : there
+            ? `${next.tree.on} posts comments at its own screen: write yours to Tade, which posts it.`
+            : `You cannot comment here: ${silent}`,
+      )
       mute.hidden = mute.textContent === ''
       const remarks = page.remarks ?? null
       whole.say(

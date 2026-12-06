@@ -148,12 +148,14 @@ export function outboxOf(deps) {
     all: () => held,
     /** Whether leaving the page would lose something: a file, or words this browser would not keep. */
     losing: () => held.some((one) => one.state !== 'sent' && (!one.kept || one.files.length > 0)),
+    /** Send one, and its key: what the conversation knows it by. */
     send(words, files = []) {
       const one = { ...NEW, key: deps.key(), words, files, at: deps.now() }
       one.kept = deps.kept.add(recordOf(one))
       held = [...held, one]
       deps.changed()
       void go()
+      return one.key
     },
     /** What was kept when the page was last closed. It goes once there is a connection (`back`). */
     restore() {

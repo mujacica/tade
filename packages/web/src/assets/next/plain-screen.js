@@ -8,6 +8,8 @@ import { OFF, ON, PUSH_SAID, pushState, subscribe, unsubscribe } from '../push.j
 import { RESTART_PATH } from '../restart.js'
 import { unheard } from '../trouble.js'
 import { deliver, maybeSaid } from './acts.js'
+import { handing, handSaid } from './hand.js'
+import { handButtonOf } from './hand-line.js'
 import { button, foldable, sureButton } from './make.js'
 import { HOME, pathOf, treePlace } from './place.js'
 import { bodyOf, filledIn, PLAIN_VIEWS, PLAIN_WORDS, plainPath, plainWhy } from './plain.js'
@@ -225,6 +227,9 @@ export function plainScreen(ctx, shell) {
     came.classList.toggle('is-bad', !ok)
   }
 
+  /** The presses that ask Tade, by what they ask: drawn again on each paint. */
+  const handed = new Map()
+
   function pressNode(press, holder) {
     if (press.to !== null && press.to !== undefined) {
       const link = el('a', { class: 'btn', text: press.words })
@@ -233,6 +238,19 @@ export function plainScreen(ctx, shell) {
     }
     const need = proofNeed(press, ctx.session())
     if (press.off === '' && need === 'off') return pressNode({ ...press, off: NO_PASSKEY }, holder)
+    if (press.off !== '' && press.tade !== '' && press.tade !== undefined && handing()) {
+      // Off here, and Tade can do it: the press asks Tade, and what came of it follows.
+      const ask = handButtonOf(ctx, `Ask Tade: ${press.words}`)
+      const at = `plain:${press.verb}:${press.about}:${press.tade}`
+      const words = () => handSaid({ project: press.about || null, want: press.tade })
+      ask.update(at, words)
+      handed.set(at, () => ask.update(at, words))
+      return into(
+        el('span', { class: 'plain-off' }),
+        ask.node,
+        el('span', { class: 'quiet', text: `${press.off.replace(/\.$/, '')}, so this asks Tade.` }),
+      )
+    }
     if (press.off !== '') {
       const off = button(press.words)
       off.disabled = true
@@ -471,6 +489,9 @@ export function plainScreen(ctx, shell) {
     },
     update({ place: next }) {
       const moved = place === null || place.view !== next.view || place.at !== next.at
+      // What was asked of Tade from here says what came of it, as it comes.
+      for (const one of handed.values()) if (!moved) one()
+      if (moved) handed.clear()
       place = next
       textIn(shell.title, PLAIN_WORDS[next.view].name)
       findBox.hidden = !FINDS.includes(next.view)

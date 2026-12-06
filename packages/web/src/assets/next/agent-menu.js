@@ -5,6 +5,7 @@
 import { confirms } from '../acts.js'
 import { el, into, textIn } from '../dom.js'
 import { press } from './acts.js'
+import { handedFrom, handing, handSaid, handTo, wantSaid } from './hand.js'
 import { button, sureButton } from './make.js'
 import { dialogOf } from './over.js'
 import { HOME, pathOf, treePlace } from './place.js'
@@ -34,6 +35,7 @@ export function agentMenuOf(ctx, on) {
     for (const one of where) one.disabled = true
     const of = row
     const got = await press(ctx, of, verb, typed)
+    if (got.handed !== undefined) handedFrom(of.key, got.handed)
     for (const one of where) one.disabled = false
     say(got.said, !got.ok)
     if (!got.ok) return
@@ -106,6 +108,8 @@ export function agentMenuOf(ctx, on) {
   function itemOf(item) {
     const line = el('div', { class: item.divider ? 'wmenu-item is-first' : 'wmenu-item' })
     const { act } = item
+    // What stays at the machine and Tade can do, asked of Tade in words.
+    if (act.kind === 'here' && act.asks === true && handing()) return askedOf(item, line)
     const off = item.off ?? (act.kind === 'here' ? 'only at the machine' : null)
     const thing = thingOf(item)
     if (thing.tagName === 'BUTTON') thing.disabled = off !== null
@@ -113,6 +117,26 @@ export function agentMenuOf(ctx, on) {
     if (off !== null && thing.tagName === 'A') line.firstElementChild.disabled = true
     const said = [off, item.note].filter((one) => one !== null && one !== '').join('. ')
     if (said !== '') into(line, el('p', { class: 'quiet', text: said }))
+    return line
+  }
+
+  /** One the window keeps for itself, pressed as a message to Tade. */
+  function askedOf(item, line) {
+    const of = row
+    const made = button(`Ask Tade: ${item.label}`, {
+      kind: 'wide',
+      does() {
+        const want = wantSaid('item', { label: item.label }, { task: of.id })
+        const got = handTo(handSaid({ machine: of.machine, project: of.project, want }))
+        handedFrom(of.key, got.key)
+        say(got.said, !got.ok)
+        if (got.ok) on.done(got.said, 'item', of)
+        node.close()
+      },
+    })
+    const why = item.off ?? 'only at the machine'
+    const said = `${why[0].toUpperCase()}${why.slice(1)}, so this asks Tade to do it.`
+    into(line, made, el('p', { class: 'quiet', text: said }))
     return line
   }
 
@@ -208,7 +232,7 @@ export function agentMenuOf(ctx, on) {
         const made = button(one.label, {
           kind: one.current ? 'wide is-on' : 'wide',
           icon: one.current ? 'check' : undefined,
-          does: () => void does(item.act.verb, { choice: one.id }, [made]),
+          does: () => void does(item.act.verb, { choice: one.id, label: one.label }, [made]),
         })
         if (one.current) made.setAttribute('aria-current', 'true')
         made.disabled = one.off !== null

@@ -213,3 +213,26 @@ fieldset.ask + fieldset.ask {
     flex: 1 0 180px;
   }
 }
+/* What came of a press handed to Tade (`hand-line.js`), said where it was pressed. */
+.hand-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+}
+.hand-said {
+  font-size: 13px;
+  color: var(--dim);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.hand-said.is-bad {
+  color: var(--del);
+}
+.doc-several {
+  margin-bottom: 12px;
+}
+.doc-several .picks {
+  padding: 0 0 8px;
+}

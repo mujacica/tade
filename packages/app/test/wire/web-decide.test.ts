@@ -129,13 +129,17 @@ describe('approving one', () => {
   })
 })
 
-describe('saying that nothing follows', () => {
+describe('closing it, with nothing to do', () => {
   it('is written down as the person’s, and approves nothing', async () => {
     ready()
     expect(await decide({ decision: 'nothing' })).toMatchObject({
-      said: 'written down: nothing follows, and its agent was told',
+      said: 'closed: nothing to do, and its agent was told',
     })
-    expect(written()[0]?.detail).toEqual({ path: PATH, by: 'person', decided: 'Nothing follows' })
+    expect(written()[0]?.detail).toEqual({
+      path: PATH,
+      by: 'person',
+      decided: 'Closed: nothing to do',
+    })
     expect(approvedFrom(lines).size).toBe(0)
     expect(told).toEqual(['The person read plan.md and decided that nothing follows from it.'])
   })

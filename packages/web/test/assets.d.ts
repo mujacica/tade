@@ -904,7 +904,7 @@ declare module '*/assets/next/work-acts.js' {
     host: Host,
     verb: string,
     session: unknown,
-  ): { kind: string; why: string }
+  ): { kind: string; why: string; via?: 'tade' }
   export function queueActs(view: QueueView, item: QueueItem | undefined, session: unknown): Act[]
   export function waitersOn(view: QueueView, row: Row): string[]
   export function dropOf(
@@ -1022,7 +1022,7 @@ declare module '*/assets/next/acts.js' {
     row: unknown,
     verb: string,
     session: unknown,
-  ): { kind: string; why: string }
+  ): { kind: string; why: string; via?: 'tade' }
   export function headActs(
     row: unknown,
     session: unknown,
@@ -1038,7 +1038,35 @@ declare module '*/assets/next/acts.js' {
     typed?: Record<string, unknown>,
     told?: (said: { ok: boolean; said: string }) => void,
     key?: string,
-  ): Promise<{ ok: boolean; said: string; lost?: boolean; unsure?: boolean }>
+  ): Promise<{
+    ok: boolean
+    said: string
+    lost?: boolean
+    unsure?: boolean
+    handed?: string | null
+  }>
+}
+
+declare module '*/assets/next/hand.js' {
+  export interface Conversation {
+    on(): boolean
+    send(words: string): string
+    state(key: string): { state: string; said: string; answer?: string; busy?: boolean }
+    draft(words: string): void
+  }
+  export function handsTo(conversation: Conversation | null): void
+  export function handing(): boolean
+  export function wantSaid(
+    verb: string,
+    typed?: Record<string, unknown>,
+    of?: { task?: string | null; project?: string | null },
+  ): string
+  export function handSaid(at: { machine?: string; project?: string | null; want: string }): string
+  export function handTo(words: string): { ok: boolean; said: string; key: string | null }
+  export function handedIn(
+    is: { state: string; said: string; answer?: string; busy?: boolean } | null,
+  ): { said: string; ok: boolean; open: boolean } | null
+  export const TADE_OFF: string
 }
 
 declare module '*/assets/next/agent-held.js' {

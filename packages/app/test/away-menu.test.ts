@@ -81,7 +81,7 @@ describe('an agent’s menu, from away', () => {
   it('draws what stays at the machine off, with why, and never as a press', () => {
     const items = awayMenuOf(running(), EXTRAS)
     const editor = items.find((one) => one.id === 'editor')
-    expect(editor?.act).toEqual({ kind: 'here' })
+    expect(editor?.act).toEqual({ kind: 'here', asks: false })
     expect(editor?.off).toContain('machine')
   })
 
@@ -116,6 +116,6 @@ describe('an agent’s menu, from away', () => {
       with: { change: 'resume' },
     })
     expect(acts['queue-remove']).toEqual({ kind: 'verb', verb: 'remove' })
-    expect(acts['queue-after']).toEqual({ kind: 'here' })
+    expect(acts['queue-after']).toEqual({ kind: 'here', asks: true })
   })
 })

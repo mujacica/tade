@@ -43,6 +43,7 @@ export function updatesPage(
     off: shown.runs
       ? ''
       : 'An update runs in a terminal at the machine, and nobody is in front of one here.',
+    tade: shown.runs ? '' : 'update everything that is behind on this machine',
   })
   return {
     ...plainNone('updates', null),
@@ -139,5 +140,6 @@ function runOne(name: string, was: string, runs: boolean) {
     off: runs
       ? ''
       : 'An update runs in a terminal at the machine, and nobody is in front of one here.',
+    tade: runs ? '' : `update ${name} on this machine`,
   })
 }

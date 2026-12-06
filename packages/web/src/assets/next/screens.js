@@ -180,7 +180,7 @@ function queueScreen(ctx) {
     type: () => add.type(),
     update({ store, rows, place, now }) {
       const all = queuesOf(store, rows, place, now)
-      // Only where a press goes: another machine takes work at its own screen.
+      // Only where a press goes: here, or another machine's through Tade (`hand.js`).
       // What has a queue is first, as that is where more is most likely to go.
       const queued = new Set(all.views.map((view) => view.key))
       hosts = hostsOf(store, place)

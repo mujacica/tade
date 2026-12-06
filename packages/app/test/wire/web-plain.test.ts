@@ -373,9 +373,17 @@ describe('requests from outside', () => {
     ],
   }
 
-  it('are read in three lists and pressed in none', () => {
+  it('are read in three lists, and one waiting is approved only by asking Tade', () => {
     const at = (tab: string) => intakePage(shown, { ...WANTED, at: tab })
-    for (const tab of ['', 'sources', 'runs']) expect(pressesOf(at(tab)), tab).toEqual([])
+    for (const tab of ['sources', 'runs']) expect(pressesOf(at(tab)), tab).toEqual([])
+    // Approving is the machine's own act: the press is off here, and says what Tade is asked.
+    expect(pressesOf(at(''))).toMatchObject([
+      {
+        verb: 'intake',
+        off: 'A request from outside is approved at the machine',
+        tade: 'approve the request from outside github:1 (“1”, from github 1)',
+      },
+    ])
     expect(rowsOf(at(''))[0]).toMatchObject({ name: '1', tone: 'warn' })
     expect(JSON.stringify(at(''))).toContain('It changed after its work was made')
     expect(rowsOf(at('sources'))[0]?.facts).toContainEqual({

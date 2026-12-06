@@ -1,16 +1,23 @@
 // What can be pressed about a piece of queued work, a whole queue and a
 // schedule, as about an agent (`acts.js`). Another machine takes these at its
-// own screen, or through Tade.
+// own screen, so a press on one of its goes to Tade in words (`hand.js`).
 
 import { actsOf, standingOf } from '../acts.js'
-import { act, standing } from './acts.js'
+import { act, standing, viaTade } from './acts.js'
+import { handSaid, handTo, wantSaid } from './hand.js'
 import { machineNamed } from './place.js'
+
+/** What another machine's page has a door of its own for, which this page cannot hand on. */
+const OWN_DOOR = new Set(['comment'])
 
 /** Whether a verb about the whole project can be pressed from here: yes, or why not. */
 export function standingOn(host, verb, session) {
   if (!host.up) return { kind: 'no', why: `${machineNamed(host.machine)} is not answering` }
   if (host.machine !== '') {
-    return { kind: 'no', why: `${host.machine} takes that at its own screen, or ask Tade` }
+    if (OWN_DOOR.has(verb))
+      return { kind: 'no', why: `${host.machine} takes that at its own screen` }
+    const said = standingOf(verb, host.row, actsOf(session))
+    return said.kind === 'yes' ? viaTade(said, host.machine) : said
   }
   if (host.desk === null) return { kind: 'no', why: 'it has not been looked at yet' }
   return standingOf(verb, host.row, actsOf(session))
@@ -34,12 +41,12 @@ export function queueActs(view, item, session) {
     if (doc.state !== 'written' || (may.kind !== 'yes' && may.why === '')) continue
     made.push({
       verb: 'decide',
-      word: `Approve ${doc.name}`,
-      typed: { doc, decision: 'approve', said: '' },
+      word: `Go ahead with ${doc.name}`,
+      typed: { doc, decision: 'approve', said: '', starts: row.name },
       off: may.kind !== 'yes',
       why: may.why,
       key: `approve ${key}`,
-      sure: `Approve ${doc.name}? Press again`,
+      sure: `Go ahead with ${doc.name}? Press again`,
     })
   }
   if (at !== -1) {
@@ -106,5 +113,10 @@ export function dropOf(view, key, over, below) {
  * is the press's own: the same press sent again keeps it, so work put in over a
  * bad connection is put in once.
  */
-export const pressOn = (ctx, host, verb, typed = {}, key = undefined) =>
-  act(ctx, host.row, verb, typed, key)
+export async function pressOn(ctx, host, verb, typed = {}, key = undefined) {
+  if (host.machine === '') return act(ctx, host.row, verb, typed, key)
+  const task = typed.doc?.task ?? typed.tree?.task ?? null
+  const want = wantSaid(verb, typed, { task, project: host.project })
+  const got = handTo(handSaid({ machine: host.machine, project: host.project, want }))
+  return { ok: got.ok, said: got.said, handed: got.key }
+}

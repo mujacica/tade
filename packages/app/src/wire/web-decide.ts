@@ -30,7 +30,7 @@ export interface DecideDoors extends DocumentDeps {
 }
 
 /** What is written down where a button alone says it. */
-const WORDS = { approve: 'Approved', nothing: 'Nothing follows' } as const
+const WORDS = { approve: 'Approved', nothing: 'Closed: nothing to do' } as const
 
 export function decideActing(deps: ActingDeps & { work: DecideDoors }): Pick<WebActing, 'decide'> {
   const busy = new Set<string>()
@@ -119,6 +119,6 @@ async function toldOf(deps: ActingDeps, call: DecideCall, words: string): Promis
 
 function saidOf(call: DecideCall, told: boolean): string {
   if (call.decision === 'answer') return 'told its agent, and written down'
-  const done = call.decision === 'approve' ? 'approved' : 'written down: nothing follows'
+  const done = call.decision === 'approve' ? 'approved' : 'closed: nothing to do'
   return told ? `${done}, and its agent was told` : done
 }

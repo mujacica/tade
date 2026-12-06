@@ -28,6 +28,7 @@ import type { SnapshotInput } from '../src/input.ts'
 import { PROTOCOL_VERSION } from '../src/protocol.ts'
 import { projector } from '../src/reading.ts'
 import { deskCopies, deskInput, deskQueue } from './desk-world.ts'
+import { fakeTade, noTade } from './fake-tade.ts'
 import { checkTree, clock, desk, NOW, project, queued, reach, spend, task } from './fixtures.ts'
 
 // What the Queue, the Projects and a project's screen draw, and what they press:
@@ -272,8 +273,13 @@ describe('what a row of a queue offers', () => {
     const host = hostsOf(store, HOME).find((one) => one.machine === 'cellar') as Host
     expect(standingOn(host, 'queues', DEVICE)).toEqual({
       kind: 'no',
-      why: 'cellar takes that at its own screen, or ask Tade',
+      why: 'Talking to Tade is turned off for this device, so this cannot be asked from here',
     })
+    const tade = fakeTade()
+    expect(standingOn(host, 'queues', DEVICE)).toMatchObject({ kind: 'yes', via: 'tade' })
+    expect(standingOn(host, 'comment', DEVICE).kind).toBe('no')
+    noTade()
+    expect(tade.sent).toEqual([])
     expect(standingOn({ ...host, up: false }, 'add', DEVICE).why).toBe('cellar is not answering')
     const here = hostsOf(store, HOME).find((one) => one.machine === '') as Host
     expect(standingOn(here, 'add', DEVICE).kind).toBe('yes')

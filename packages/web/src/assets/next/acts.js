@@ -9,19 +9,41 @@ import { felt } from '../dom.js'
 import { THERE_VERBS, thereCtx } from '../there.js'
 import { unheard } from '../trouble.js'
 import { answersThere, answerThere } from './answer-there.js'
+import { handing, handSaid, handTo, TADE_OFF, wantSaid } from './hand.js'
 
 /** The presses on a row's head, in order. `answer` and `steer` have places of their own. */
 const HEAD = ['start', 'done', 'park', 'stop', 'remove']
 
-/** Whether one verb can be pressed on a row from here: yes, or why not. */
+/**
+ * Whether one verb can be pressed on a row from here: yes, or why not. A press
+ * another machine takes only at its own screen is a yes `via: 'tade'`: it goes
+ * to Tade in words (`hand.js`), which carries it there, rather than a sentence
+ * saying it cannot.
+ */
 export function standing(row, verb, session) {
   if (row?.task === null || row?.task === undefined) return { kind: 'no', why: '' }
   const said = standingOf(verb, row.task, actsOf(session))
   if (row.machine === '' || said.kind !== 'yes') return said
   if (!row.up) return { kind: 'no', why: `${row.machine} is not answering` }
   if (THERE_VERBS.includes(verb)) return said
-  if (verb === 'answer') return answersThere(row)
-  return { kind: 'no', why: `${row.machine} takes that at its own screen, or ask Tade` }
+  if (verb === 'answer' && answersThere(row).kind === 'yes') return said
+  return viaTade(said, row.machine)
+}
+
+/** A press that goes to Tade, or why it cannot where talking to it is off. */
+export function viaTade(said, machine) {
+  if (!handing()) return { kind: 'no', why: TADE_OFF.replace(/\.$/, '') }
+  return { ...said, via: 'tade', why: `${machine} takes it at its own screen, so it goes to Tade` }
+}
+
+/**
+ * Hand one press to Tade: `{ ok, said, handed }`, `handed` the key its message
+ * is known by in the conversation.
+ */
+export function handPress(row, verb, typed = {}) {
+  const want = wantSaid(verb, typed, { task: row.id, project: row.project })
+  const got = handTo(handSaid({ machine: row.machine, project: row.project, want }))
+  return { ok: got.ok, said: got.said, handed: got.key }
 }
 
 /** The presses a row's head offers, each with its words. */
@@ -120,11 +142,13 @@ export async function act(ctx, row, verb, typed, key) {
 export async function press(ctx, row, verb, typed = {}, told = () => {}, key = undefined) {
   if (verb === 'answer' && typed.allow === true && !shownWhole(row.task))
     return { ok: false, said: NOT_WHOLE }
-  if (verb === 'answer' && row.machine !== '') {
-    const can = answersThere(row)
-    if (!row.up || can.kind !== 'yes')
-      return { ok: false, said: row.up ? `${can.why}.` : `${row.machine} is not answering.` }
+  if (row.machine !== '' && !row.up) return { ok: false, said: `${row.machine} is not answering.` }
+  if (verb === 'answer' && row.machine !== '' && answersThere(row).kind === 'yes')
     return answerThere(ctx, row, typed.allow === true, told)
+  // What that machine takes only at its own screen is asked of Tade, which carries it there.
+  if (row.machine !== '' && !THERE_VERBS.includes(verb)) {
+    const command = row.task?.approval?.command?.text ?? ''
+    return handPress(row, verb, verb === 'answer' ? { ...typed, command } : typed)
   }
   return act(row.machine === '' ? ctx : thereCtx(ctx, row.machine), row.task, verb, typed, key)
 }

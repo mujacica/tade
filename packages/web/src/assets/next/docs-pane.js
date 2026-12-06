@@ -2,17 +2,24 @@
 // and under it what can be decided about it. What is decided is about the
 // writing that was read: written again since, it is read again first.
 
+import { actsOf } from '../acts.js'
 import { keyOf } from '../controls.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { markdownIn } from '../markdown.js'
-import { standing } from './acts.js'
+import { standing, viaTade } from './acts.js'
 import { decidedSaid, docPath, readerOf, startsOf, wroteSaid } from './docs.js'
 import { nameOf } from './folds.js'
+import { handedFrom, handing, handSaid, handTo, wantSaid } from './hand.js'
+import { handLineOf } from './hand-line.js'
 import { button, foldable, sureButton, topHeading } from './make.js'
 import { HOME, machineNamed, pathOf } from './place.js'
 import { whySaid } from './words.js'
 import { hostsOf, parts } from './work.js'
 import { pressOn, standingOn } from './work-acts.js'
+
+/** The two decisions' words: what each does, not what it is called in the record. */
+export const GO_WORD = 'Go ahead'
+export const CLOSE_WORD = 'Close, nothing to do'
 
 /** How near its end the next piece is read. */
 const NEAR = 1_600
@@ -186,11 +193,11 @@ export function docsPaneOf(ctx) {
     came.hidden = true
     const answer = button('Answer its agent', { does: () => void go('answer') })
     const yes = el('span', { class: 'slot-btn' })
-    const nothing = sureButton('Nothing follows', () => void go('nothing'), {
-      sure: 'Nothing follows? Press again',
-    })
+    // One press: closing one keeps it, and it is read again in the list of what was decided.
+    const nothing = button(CLOSE_WORD, { does: () => void go('nothing') })
     into(line, yes, answer, nothing)
-    into(inner, top, asked, note, field, long, line, came)
+    const handed = handLineOf(ctx)
+    into(inner, top, asked, note, field, long, line, came, handed.node)
     into(box, inner)
     /** What is typed about each, kept while this page is open. */
     const kept = new Map()
@@ -231,14 +238,24 @@ export function docsPaneOf(ctx) {
       if (of === null || is === null || sending || said.length > NOTE_MOST) return
       if (decision === 'answer' && said === '') return
       const host = hostOf()
-      if (host === null) return
+      if (host === null && of.machine === '') return
       const same =
         lost !== null && lost.of === of.key && lost.decision === decision && lost.said === said
       const key = same ? lost.key : keyOf()
       sending = true
       say('Sending…', true)
       update()
-      const got = await pressOn(ctx, host, 'decide', { doc: is, decision, said }, key)
+      const starts = startsOf(view.rows, is, of.machine).join(', ')
+      const typed = { doc: is, decision, said, starts }
+      // Another machine's is decided there, and an agent that is not running hears an
+      // answer only by being opened again: both are Tade's to carry out.
+      const got =
+        decision === 'answer' && !hearsNow(is)
+          ? viaWords(of, typed, '. Its agent is not running, so open it again with this')
+          : of.machine !== ''
+            ? viaWords(of, typed, '')
+            : await pressOn(ctx, host, 'decide', typed, key)
+      if (got.handed !== undefined) handedFrom(of.key, got.handed)
       sending = false
       lost = got.lost === true ? { of: of.key, decision, said, key } : null
       if (got.ok) kept.delete(of.key)
@@ -248,6 +265,21 @@ export function docsPaneOf(ctx) {
       say(got.said, got.ok)
       reader.look()
       update()
+    }
+
+    /** Whether its agent takes words now, from here or through Tade. */
+    function hearsNow(is) {
+      const task = view.rows.find(
+        (one) => one.kind === 'task' && one.machine === row.machine && one.id === is.task,
+      )
+      return task !== undefined && standing(task, 'steer', ctx.session()).kind === 'yes'
+    }
+
+    /** A decision handed to Tade in words, with what more it needs to know. */
+    function viaWords(of, typed, more) {
+      const want = `${wantSaid('decide', typed)}${more}`
+      const got = handTo(handSaid({ machine: of.machine, project: of.project, want }))
+      return { ok: got.ok, said: got.said, handed: got.key }
     }
 
     /** Its project on its machine: what a decision about it is sent to. */
@@ -265,10 +297,13 @@ export function docsPaneOf(ctx) {
       if (box.hidden) return
       const decided = is.decided
       const host = hostOf()
+      // Another machine's goes to Tade, which needs nothing of it held here.
       const can =
-        host === null
-          ? { kind: 'no', why: `${row.project} is not open there now` }
-          : standingOn(host, 'decide', ctx.session())
+        row.machine !== '' && actsOf(ctx.session()).ask && row.up !== false
+          ? viaTade({ kind: 'yes', why: '' }, row.machine)
+          : host === null
+            ? { kind: 'no', why: `${row.project} is not open there now` }
+            : standingOn(host, 'decide', ctx.session())
       const may = can.kind === 'yes' && !written()
       const starts = startsOf(view.rows, is, row.machine)
       textIn(
@@ -288,14 +323,23 @@ export function docsPaneOf(ctx) {
       const hears = task !== undefined && standing(task, 'steer', ctx.session()).kind === 'yes'
       const open = may && decided === null
       const agree = may && file && decided?.approved !== true
-      const reply = open && file && hears
+      const reply = open && file && (hears || handing())
       const lines = [decidedSaid(is, view.now)]
-      if (can.kind !== 'yes' && can.why !== '') lines.push(`You cannot decide here: ${can.why}`)
+      if (can.kind !== 'yes' && can.why !== '') lines.push(`It cannot be decided now: ${can.why}`)
+      if (can.via === 'tade' && (open || agree))
+        lines.push(
+          `${row.machine} decides about its documents at its own screen, so what you choose goes to Tade, which carries it there`,
+        )
       if (starts.length > 0 && decided?.approved !== true)
         lines.push(`Waiting for your approval: ${starts.join(', ')}`)
       const others = is.followed.filter((id) => !starts.includes(nameOf(id)))
       if (others.length > 0) lines.push(`Made from it: ${others.map(nameOf).join(', ')}`)
-      if (open && file && !hears) lines.push('Its agent is not running, so it cannot be answered')
+      if (open && file && !hears)
+        lines.push(
+          handing()
+            ? 'Its agent is not running, so an answer goes to Tade, which opens it again with it'
+            : 'Its agent is not running, so it cannot be answered',
+        )
       const said = lines.filter((one) => one !== '').map((one) => `${one.replace(/\.$/, '')}.`)
       textIn(note, said.join(' '))
       note.hidden = said.length === 0
@@ -319,10 +363,12 @@ export function docsPaneOf(ctx) {
           ...(want === null
             ? []
             : [
-                sureButton('Approve', () => void go('approve'), {
+                sureButton(GO_WORD, () => void go('approve'), {
                   kind: 'main',
                   sure:
-                    want === '' ? 'Approve it? Press again' : `Approve, for ${want}? Press again`,
+                    want === ''
+                      ? `${GO_WORD}? Press again`
+                      : `${GO_WORD}, starting ${want}? Press again`,
                 }),
               ]),
         )
@@ -330,6 +376,7 @@ export function docsPaneOf(ctx) {
       if (yes.firstChild !== null) yes.firstChild.disabled = off
       const hint = reply ? 'Answer its agent, or add a note' : 'Add a note'
       if (input.getAttribute('placeholder') !== hint) input.setAttribute('placeholder', hint)
+      handed.update(row.key)
     }
 
     return {

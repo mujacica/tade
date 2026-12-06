@@ -89,6 +89,8 @@ export function askFormOf(on) {
   }
 
   function press(at, n) {
+    // A question that is gone, or was another agent's, is never answered by its old buttons.
+    if (open === null) return
     if (isOne(open)) {
       void go(open.asks[0].options[n].label.words)
       return

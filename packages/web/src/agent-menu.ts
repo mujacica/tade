@@ -53,7 +53,8 @@ export interface MenuChoiceIn {
  * - `page` — the page's own: open the agent's screen or its changes, copy
  *   its branch, or show all of handing it to a machine (`to`);
  * - `here` — only at the machine (an editor on its screen), so drawn off with
- *   the window's reason and never sent.
+ *   the window's reason and never sent; `asks` where the page may ask Tade for
+ *   it in words instead (`hand.js`), which an older Tade leaves out.
  */
 export type MenuAct =
   | { kind: 'verb'; verb: string; with?: Readonly<Record<string, string>> }
@@ -61,7 +62,7 @@ export type MenuAct =
   | { kind: 'choose'; verb: string; choices: MenuChoiceIn[]; why: string | null }
   | { kind: 'page'; does: 'open' | 'copy-branch' | 'changes' }
   | { kind: 'page'; does: 'move'; to: string }
-  | { kind: 'here' }
+  | { kind: 'here'; asks?: boolean }
 
 /** One item, as the window's menu has it, and what it does from away. */
 export interface MenuItemIn {

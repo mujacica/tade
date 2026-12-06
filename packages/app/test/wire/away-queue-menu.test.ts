@@ -126,7 +126,7 @@ describe('queued work’s menu, from away', () => {
     expect(itemOf(menu.items, 'queue-wait').off).toBe('not held')
     expect(itemOf(menu.items, 'queue-after')).toMatchObject({
       off: 'what it waits on is changed at the machine',
-      act: { kind: 'here' },
+      act: { kind: 'here', asks: true },
     })
   })
 

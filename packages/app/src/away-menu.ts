@@ -39,6 +39,9 @@ const AT_THE_MACHINE: Readonly<Record<string, string>> = {
   'queue-retell': 'what it is told is changed at the machine',
 }
 
+/** What only the machine's own screen can show, so nobody can be asked for it in words. */
+const ON_ITS_SCREEN: ReadonlySet<string> = new Set(['editor'])
+
 /** The queue's own choices, by the window's item id (`queueMenuItems`). */
 const QUEUE: Readonly<Record<string, string>> = {
   'queue-start': 'start',
@@ -144,7 +147,9 @@ function itemOf(item: MenuItem, extras: MenuExtras): MenuItemIn {
         ...base,
         // Already off with the window's word, or off with why it stays here.
         off: base.off ?? AT_THE_MACHINE[item.id] ?? 'only at the machine',
-        act: { kind: 'here' },
+        // Tade can be asked for it in words, where the window did not turn it off
+        // and it is not something drawn on the machine's own screen.
+        act: { kind: 'here', asks: base.off === null && !ON_ITS_SCREEN.has(item.id) },
       }
   }
 }

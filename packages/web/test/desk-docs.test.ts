@@ -36,6 +36,7 @@ import {
   UNDECIDED,
   WORDS,
 } from './desk-docs-world.ts'
+import { fakeTade, noTade } from './fake-tade.ts'
 import { NOW, reach } from './fixtures.ts'
 
 // Documents and questions on the Desk: what the page works out, then its nodes
@@ -52,6 +53,7 @@ beforeEach(() => {
   Reflect.set(globalThis, 'addEventListener', () => {})
 })
 afterEach(() => {
+  noTade()
   for (const [name, value] of was)
     Object.defineProperty(globalThis, name, { value, configurable: true, writable: true })
 })
@@ -193,11 +195,11 @@ describe('what the page works out', () => {
     expect(item?.why).toContain('for you to approve what search-plan wrote')
     const act = queueActs(view, item, DEVICE).find((one) => one.verb === 'decide')
     expect(act).toMatchObject({
-      word: 'Approve plan.md',
+      word: 'Go ahead with plan.md',
       off: false,
       typed: { decision: 'approve', said: '', doc: { name: 'plan.md' } },
     })
-    expect(act?.sure).toBe('Approve plan.md? Press again')
+    expect(act?.sure).toBe('Go ahead with plan.md? Press again')
     expect(startsOf(rows, row(UNDECIDED[0] ?? aDocument()), '')).toEqual([item?.row.name])
     // On another machine it is said to be decided there.
     const far = queueActs({ ...view, host: { ...host, machine: 'cellar' } }, item, DEVICE)
@@ -369,10 +371,10 @@ describe('a document that is open', () => {
   it('is approved by a press that asks once more, with the note as its words', async () => {
     const one = await paneWith(PLAN)
     await one.note('The second way')
-    await one.press('Approve')
+    await one.press('Go ahead')
     expect(one.posts()).toEqual([])
     expect(one.text()).toContain('Press again')
-    await one.press('Approve')
+    await one.press('Go ahead')
     expect(one.posts()).toMatchObject([
       {
         path: '/api/act/decide',
@@ -393,10 +395,10 @@ describe('a document that is open', () => {
   it('sends the same press again with the same key where nothing came back', async () => {
     const one = await paneWith(PLAN)
     one.answers({ status: 0, body: null })
-    await one.press('Nothing follows', 2)
-    await one.press('Nothing follows', 2)
+    await one.press('Close, nothing to do')
+    await one.press('Close, nothing to do')
     await one.note('Not now')
-    await one.press('Nothing follows', 2)
+    await one.press('Close, nothing to do')
     const keys = one.posts().map((each) => each.body.key)
     expect(keys[0]).toBe(keys[1])
     expect(keys[2]).not.toBe(keys[0])
@@ -415,7 +417,7 @@ describe('a document that is open', () => {
     expect(one.posts()).toEqual([])
     await one.note('x'.repeat(2_001))
     expect(one.text()).toContain('1 character too long to send')
-    await one.press('Nothing follows', 2)
+    await one.press('Close, nothing to do')
     expect(one.posts()).toEqual([])
     await one.note('Every hour')
     await one.press('Answer its agent')
@@ -425,18 +427,18 @@ describe('a document that is open', () => {
   it('that was decided says what, and can still be approved', async () => {
     const icons = await paneWith('doc:pantry-app/icons:icons.md')
     expect(icons.text()).toContain('Tade decided')
-    expect(icons.button('Nothing follows')?.hidden).toBe(true)
-    expect(icons.button('Approve')).toBeDefined()
+    expect(icons.button('Close, nothing to do')?.hidden).toBe(true)
+    expect(icons.button('Go ahead')).toBeDefined()
     const backfill = await paneWith('doc:kestrel-etl/backfill:backfill.md')
     expect(backfill.text()).toContain('You approved it')
-    expect(backfill.button('Approve')).toBeUndefined()
+    expect(backfill.button('Go ahead')).toBeUndefined()
   })
 
   it('with no file says so, and only nothing can follow', async () => {
     const one = await paneWith('doc:parcel-api/labels:labels.md')
     expect(one.text()).toContain('There is nothing to read here: its file was never written.')
-    expect(one.button('Approve')).toBeUndefined()
-    expect(one.button('Nothing follows')?.hidden).toBe(false)
+    expect(one.button('Go ahead')).toBeUndefined()
+    expect(one.button('Close, nothing to do')?.hidden).toBe(false)
     const gone = await paneWith('doc:pantry-app/old:old.md')
     expect(gone.text()).toContain('its file was deleted')
     const none = await paneWith('doc:pantry-app/none:none.md')
@@ -449,17 +451,40 @@ describe('a document that is open', () => {
     const at = new Date(NOW).toISOString()
     await one.open({ doc: { ...row(UNDECIDED[0] ?? aDocument()), at, rev: 'd9.u' } })
     expect(one.text()).toContain('It was written again since you opened it.')
-    expect(one.button('Approve')).toBeUndefined()
+    expect(one.button('Go ahead')).toBeUndefined()
     one.world.written.set('atlas-docs/search-plan plan.md', aDocument({ at: NOW }))
     await one.press('Read the new one')
-    expect(one.button('Approve')).toBeDefined()
+    expect(one.button('Go ahead')).toBeDefined()
   })
 
-  it('on another machine is read, and decided there', async () => {
+  it('is closed with one press', async () => {
+    const one = await paneWith(PLAN)
+    await one.press('Close, nothing to do')
+    expect(one.posts()).toMatchObject([{ path: '/api/act/decide', body: { decision: 'nothing' } }])
+  })
+
+  it('on another machine is read, and with no Tade to ask says it cannot be decided', async () => {
     const one = await paneWith(PLAN, { machine: 'cellar', doc: row(aDocument()) })
     expect(one.asked[0]?.path).toMatch(/^\/api\/there\/documents\/cellar\/piece\?/)
-    expect(one.text()).toContain('You cannot decide here')
-    expect(one.button('Nothing follows')?.hidden).toBe(true)
+    expect(one.text()).toContain('It cannot be decided now: Talking to Tade is turned off')
+    expect(one.button('Close, nothing to do')?.hidden).toBe(true)
+  })
+
+  it('on another machine is decided through Tade, and says what came of it', async () => {
+    const tade = fakeTade()
+    const one = await paneWith(PLAN, { machine: 'cellar', doc: row(aDocument()) })
+    expect(one.text()).toContain('cellar decides about its documents at its own screen')
+    await one.press('Close, nothing to do')
+    expect(one.posts()).toEqual([])
+    expect(tade.sent).toHaveLength(1)
+    expect(tade.sent[0]).toMatch(/^From the Desk, on cellar, in atlas-docs: Close plan\.md by /)
+    expect(tade.sent[0]).toContain('cellar takes this only at its own screen')
+    await one.open()
+    expect(one.text()).toContain('Tade has it.')
+    tade.answer = 'Closed plan.md on cellar.'
+    await one.open()
+    expect(one.text()).toContain('Tade: Closed plan.md on cellar.')
+    expect(one.button('Open the conversation')?.hidden).toBe(false)
   })
 })
 
@@ -496,6 +521,36 @@ describe('the list of documents', () => {
     expect(hrefs[0]).toBe('/?v=docs&t=doc:atlas-docs/search-plan:plan.md')
     expect(here.asked.filter((one) => one.path === '/api/documents?from=0')).toHaveLength(1)
     expect(screen.textContent).toContain('attic is not answering')
+  })
+
+  it('closes several undecided ones with one press, each by its own act', async () => {
+    const here = machine()
+    const screens = screensOf(here.ctx)
+    const node = screens.node as StillElement
+    doc.body.append(node)
+    const rows = everyRow(here.store)
+    const paint = async () => {
+      screens.update({ store: here.store, rows, place: { ...HOME, view: 'docs' }, now: NOW })
+      await settled()
+    }
+    await paint()
+    await paint()
+    const screen = node.querySelector('.docs-screen') as StillElement
+    const pressed = async (words: string) => {
+      click(screen.querySelectorAll('button').find((one) => one.textContent.startsWith(words)))
+      await settled()
+      await paint()
+    }
+    await pressed('Close several')
+    const boxes = screen.querySelectorAll('.doc-several input')
+    expect(boxes).toHaveLength(3)
+    await pressed('Tick all')
+    expect(screen.textContent).toContain('Close 3, nothing to do')
+    await pressed('Close 3, nothing to do')
+    const closed = here.posts().filter((one) => one.path === '/api/act/decide')
+    expect(closed.map((one) => one.body.decision)).toEqual(['nothing', 'nothing', 'nothing'])
+    expect(new Set(closed.map((one) => one.body.key)).size).toBe(3)
+    expect(screen.textContent).toContain('Closed 3.')
   })
 })
 

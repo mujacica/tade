@@ -464,6 +464,18 @@ const STATE_TONE: Readonly<Record<string, 'bad' | 'warn' | ''>> = {
   proposed: 'warn',
 }
 
+/**
+ * Approving a request from outside is the machine's own act (`LOCAL_ONLY_ACTS`), so the
+ * page's press asks Tade for it in words, which the person's own message may.
+ */
+function approveByTade(one: IntakeShown['intake'][number]) {
+  const title = one.title === '' ? one.externalId : one.title
+  return pressOf('intake', 'Approve', '', {
+    off: 'A request from outside is approved at the machine',
+    tade: `approve the request from outside ${one.item} (“${title}”, from ${one.source} ${one.externalId})`,
+  })
+}
+
 export function intakePage(shown: IntakeShown, wanted: PlainWanted): PlainPage {
   const tabs = ['requests', 'sources', 'runs']
   const on = tabs.includes(wanted.at) ? wanted.at : 'requests'
@@ -515,11 +527,12 @@ export function intakePage(shown: IntakeShown, wanted: PlainWanted): PlainPage {
             ),
           })
         : partOf('requests', '', {
-            said: shown.intake.length === 0 ? 'There are none.' : 'Approved at the machine.',
+            said: shown.intake.length === 0 ? 'There are none.' : '',
             rows: shown.intake.map((one) =>
               rowOf(one.item, one.title === '' ? one.externalId : one.title, {
                 said: one.state,
                 tone: STATE_TONE[one.state] ?? '',
+                presses: one.state === 'proposed' ? [approveByTade(one)] : [],
                 facts: [
                   { name: 'From', words: `${one.source} ${one.externalId}`, tone: '' },
                   { name: 'Project', words: one.project, tone: '' },

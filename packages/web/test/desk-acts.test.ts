@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { headActs, press, standing } from '../src/assets/next/acts.js'
 import { everyRow } from '../src/assets/next/folds.js'
 import { pressOn } from '../src/assets/next/work-acts.js'
@@ -10,7 +10,10 @@ import { copyFrame } from '../src/copies.ts'
 import { PROTOCOL_VERSION } from '../src/protocol.ts'
 import { projector } from '../src/reading.ts'
 import { deskCopies, deskInput } from './desk-world.ts'
+import { fakeTade, noTade } from './fake-tade.ts'
 import { NOW, reach } from './fixtures.ts'
+
+afterEach(() => noTade())
 
 // What the Desk offers to press, and what a press sends: over rows the machine
 // really projects, so a verb it never offers is never drawn here.
@@ -81,14 +84,39 @@ describe('what may be pressed', () => {
     expect(words({ kind: 'paused' })).not.toContain('Start when there is room')
   })
 
-  it('is less on another machine, and says why', () => {
+  it('is less on another machine with no Tade to ask, and says why', () => {
     const row = rowNamed('tax-rounding')
     expect(headActs(row, DEVICE).map((one) => one.verb)).toEqual(['park', 'stop'])
     expect(standing(row, 'steer', DEVICE)).toEqual({
       kind: 'no',
-      why: 'cellar takes that at its own screen, or ask Tade',
+      why: 'Talking to Tade is turned off for this device, so this cannot be asked from here',
     })
     expect(standing({ ...row, up: false }, 'stop', DEVICE).why).toBe('cellar is not answering')
+  })
+
+  it('on another machine, offers what it takes only at its own screen through Tade', async () => {
+    const tade = fakeTade()
+    const row = rowNamed('tax-rounding')
+    expect(standing(row, 'steer', DEVICE)).toMatchObject({
+      kind: 'yes',
+      via: 'tade',
+      why: 'cellar takes it at its own screen, so it goes to Tade',
+    })
+    const sent: unknown[] = []
+    const ctx = {
+      ask: async (...asked: unknown[]) => sent.push(asked),
+      revOf: () => 7,
+      sentence: () => 'It said no',
+    }
+    const came = await press(ctx, row, 'steer', { said: 'use the second way' })
+    expect(sent).toEqual([])
+    expect(came).toMatchObject({ ok: true, handed: 'k1' })
+    expect(tade.sent).toEqual([
+      `From the Desk, on cellar, in ${row.project}: Tell ${row.id}: “use the second way”. cellar takes this only at its own screen, so please carry it there and tell me what came of it.`,
+    ])
+    // What that machine's outbox takes still goes there, never through Tade.
+    await press(ctx, row, 'stop', {})
+    expect(tade.sent).toHaveLength(1)
   })
 })
 

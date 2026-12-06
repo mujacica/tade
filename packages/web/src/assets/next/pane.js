@@ -16,6 +16,8 @@ import { answeredThere } from './answer-there.js'
 import { askFormOf, isOne, pressable } from './asking.js'
 import { NOT_KEPT } from './composer.js'
 import { GROUPS, MARK_WORDS } from './folds.js'
+import { handedFrom, handing, handSaid, handTo, wantSaid } from './hand.js'
+import { handButtonOf, handLineOf } from './hand-line.js'
 import { button, foldable, markIn, markOf, sureButton, topHeading } from './make.js'
 import { HOME, machineNamed, pathOf, shellPlace, shellsThere, treePlace } from './place.js'
 import { boxesOf, boxName } from './unsent.js'
@@ -147,6 +149,8 @@ export function paneOf(ctx) {
     saidIn(where, 'Sending…', true)
     const mine = row.key
     const came = await press(ctx, row, verb, typed, undefined, key)
+    // Handed to Tade: what comes of it is said under the head, and follows.
+    if (came.handed !== undefined) handedFrom(mine, came.handed)
     // Said on the agent it was about, and nowhere else.
     if (row?.key === mine) saidIn(where, came.said, came.ok)
     // Nobody could clear what was typed to one that is gone.
@@ -185,6 +189,12 @@ export function paneOf(ctx) {
     inAir.add(key)
     const got = await does('steer', { said: words }, where, key)
     inAir.delete(key)
+    // Handed to Tade, it is the conversation's to say, and never waited for in its record.
+    if (got.handed !== undefined) {
+      kept.drop(key)
+      if (got.ok && boxes.words(name) === typed) boxes.keep(name, '')
+      return got
+    }
     // Not known is not the same message again: it may have it, so somebody looks first.
     if (got.lost === true) lost.set(to.key, { words, key })
     else lost.delete(to.key)
@@ -240,12 +250,15 @@ export function paneOf(ctx) {
         came.hidden = false
         draw()
       }
-      here(await press(ctx, row, 'answer', { allow: ok }, here))
+      const got = await press(ctx, row, 'answer', { allow: ok }, here)
+      if (got.handed !== undefined) handedFrom(key, got.handed)
+      here(got)
     }
     const yes = button('Allow once', { kind: 'main', key: 'Y', does: () => allow(true) })
     const no = button('Deny', { key: 'N', does: () => allow(false) })
     into(line, yes, no)
-    into(inner, asks, cmd, form.node, form.line, cut, line, came)
+    const tade = handButtonOf(ctx, '')
+    into(inner, asks, cmd, form.node, form.line, cut, line, tade.node, came)
     into(box, inner)
     return {
       node: box,
@@ -266,7 +279,8 @@ export function paneOf(ctx) {
     function draw() {
       const task = row?.task ?? null
       const approval = task?.approval ?? null
-      const open = row === null || approval !== null ? null : work.asked()
+      // Only an agent has a conversation to ask from, and only its own.
+      const open = row?.kind !== 'task' || approval !== null ? null : work.asked()
       box.hidden = row === null || (row.group !== 'need' && open === null)
       const type = row !== null && standing(row, 'steer', ctx.session()).kind === 'yes'
       const ends = work.ends()
@@ -297,15 +311,16 @@ export function paneOf(ctx) {
       if (command !== null && command.notShown > 0)
         notes.push(`${command.notShown} more characters were not sent here.`)
       if (approval !== null && can.kind !== 'yes' && can.why !== '') notes.push(`${can.why}.`)
-      else if (approval !== null && !whole) notes.push('You can allow it only at the machine.')
-      if (row.kind === 'ask') {
-        notes.push('What it says is somebody else’s words.')
-        notes.push('Approve it at the machine, or ask Tade to.')
-      }
+      else if (approval !== null && !whole)
+        notes.push(
+          'Not all of it is shown here, so it is allowed only once you have seen it whole.',
+        )
+      else if (approval !== null && can.via === 'tade') notes.push(`${can.why}.`)
+      if (row.kind === 'ask') notes.push('What it says is somebody else’s words.')
       if (open !== null) {
         notes.push(
           !type
-            ? 'Answer it at the machine.'
+            ? 'Its agent cannot take a message from here now: Tade can put the question to you and pass your answer on.'
             : !pressable(open)
               ? 'Answer it in the box below.'
               : isOne(open)
@@ -327,6 +342,35 @@ export function paneOf(ctx) {
       }
       line.hidden = approval === null || can.kind !== 'yes' || answered !== null
       yes.hidden = !whole
+      // What the Desk cannot do itself here, asked of Tade in words.
+      const hand = handOf(approval, can, whole, open, type)
+      tade.update(hand === null ? null : `${row.key}|${hand.what}`, () => hand.words)
+      if (hand !== null) textIn(tade.node.querySelector('.btn-words'), hand.label)
+    }
+
+    /** The one thing about this row the Desk hands to Tade, or null. */
+    function handOf(approval, can, whole, open, type) {
+      if (!handing() || row === null) return null
+      const said = (want) => handSaid({ machine: row.machine, project: row.project, want })
+      if (approval !== null && can.kind === 'yes' && !whole)
+        return {
+          what: 'show',
+          label: 'Ask Tade to show all of it',
+          words: said(wantSaid('show', {}, { task: row.id })),
+        }
+      if (row.kind === 'ask')
+        return {
+          what: 'intake',
+          label: 'Ask Tade to approve it',
+          words: said(wantSaid('intake', { title: row.name }, { task: row.id })),
+        }
+      if (open !== null && !type)
+        return {
+          what: 'question',
+          label: 'Ask Tade to put it to you',
+          words: said(wantSaid('question', {}, { task: row.id })),
+        }
+      return null
     }
   }
 
@@ -355,10 +399,29 @@ export function paneOf(ctx) {
       input.style.height = ''
       if (input.value !== '') input.style.height = `${Math.min(input.scrollHeight, 180)}px`
     }
+    /** Why it takes no message from here, where Tade can take it instead; null where it does. */
+    const asleep = () => {
+      if (row === null || row.kind !== 'task' || !handing()) return null
+      const can = standing(row, 'steer', ctx.session())
+      return can.kind !== 'yes' && can.why !== '' ? can.why : null
+    }
     const go = async () => {
       const words = input.value
       if (!steerSaid(words).goes || send.disabled || row === null) return
       const to = row
+      const why = asleep()
+      if (why !== null) {
+        const want = `${wantSaid('steer', { said: words }, { task: to.id })}. It cannot take a message from the Desk now (${why}), so start it again with this, or tell me why it cannot be`
+        const got = handTo(handSaid({ machine: to.machine, project: to.project, want }))
+        handedFrom(to.key, got.key)
+        saidIn(came, got.said, got.ok)
+        if (got.ok) {
+          boxes.keep(boxName(to.key), '')
+          input.value = ''
+          fit()
+        }
+        return
+      }
       send.disabled = true
       const got = await told(words, came, boxName(to.key))
       send.disabled = false
@@ -415,14 +478,25 @@ export function paneOf(ctx) {
       update() {
         const can = row === null ? { kind: 'no', why: '' } : standing(row, 'steer', ctx.session())
         box.hidden = row === null || row.kind !== 'task' || (can.kind !== 'yes' && can.why === '')
-        field.hidden = can.kind !== 'yes'
-        why.hidden = can.kind === 'yes'
-        textIn(why, can.kind === 'yes' ? '' : `You cannot message it from here: ${can.why}.`)
+        const tade = asleep() !== null
+        field.hidden = can.kind !== 'yes' && !tade
+        const via = can.via === 'tade'
+        why.hidden = can.kind === 'yes' && !via
+        textIn(
+          why,
+          via
+            ? `${row.machine} takes messages at its own screen, so yours goes to Tade, which passes it on.`
+            : can.kind === 'yes'
+              ? ''
+              : tade
+                ? `It takes no message from here now (${can.why}), so yours goes to Tade, which starts it again with it.`
+                : `You cannot message it from here: ${can.why}.`,
+        )
         const words = row?.task?.approval
           ? 'Or say what to do instead'
           : row?.group === 'need'
             ? 'Answer it'
-            : `Message ${row?.name ?? ''}`
+            : `Message ${row?.name ?? ''}${via || tade ? ' through Tade' : ''}`
         if (input.getAttribute('placeholder') !== words) input.setAttribute('placeholder', words)
       },
     }
@@ -493,6 +567,10 @@ export function paneOf(ctx) {
   const headSaid = el('p', { class: 'came head-came', attrs: { role: 'status' } })
   headSaid.hidden = true
   head.after(headSaid)
+  /** What came of the last press on this one that went to Tade. */
+  const handLine = handLineOf(ctx)
+  handLine.node.classList.add('head-came')
+  headSaid.after(handLine.node)
 
   /** Whether its own menu can be asked for: an agent on this machine. */
   const menuOf = (one) => one.kind === 'task' && one.machine === ''
@@ -612,6 +690,7 @@ export function paneOf(ctx) {
             pathOf(row.machine === '' ? shellPlace(row.project, row.id) : shellsThere(row.machine)),
           )
       }
+      handLine.update(row?.key ?? null)
       // Before the work is drawn, so what is over and under it has its room already.
       dock.update()
       actsIn()
