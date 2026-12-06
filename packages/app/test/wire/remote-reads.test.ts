@@ -1,3 +1,4 @@
+import type { Held } from '@tade/remotes-core'
 import { describe, expect, it } from 'vitest'
 import { NO_DETAIL, unheard } from '../../src/machines.ts'
 import { remoteReads } from '../../src/wire/remote-reads.ts'
@@ -107,5 +108,68 @@ describe('the orchestrator’s reading tools, about another machine', () => {
       'this window asks no other machine anything',
     )
     expect(await reads.documents({ machine: 'vps' })).toContain('No document was produced there.')
+  })
+})
+
+describe('the reading tools, about a machine that links here', () => {
+  // ipax cannot dial the Mac and holds no link to it, but it holds the copy
+  // the Mac told it (`ProjectionsHeld`): `tade_status machine: "laptop"` is
+  // answered from that, as of when it was told, never as "none is linked".
+  const told = remoteReads(
+    {
+      machines: () => ({ here: 'ipax', remotes: [] }),
+      asked: () => null,
+      told: () => [
+        {
+          name: 'laptop',
+          projection: {
+            fresh: { at: new Date(NOW).toISOString(), rev: 7, epoch: 'e1' },
+            projects: [{ name: 'tade', open: true }],
+            // Only what is read here: a projection is read defensively, field by field.
+          } as unknown as Held['projection'],
+          heardAt: NOW,
+        },
+      ],
+    },
+    clock,
+  )
+
+  it('answers its status from what it told this one, and says so', async () => {
+    const laptop = JSON.parse(await told.status('laptop'))
+    expect(laptop).toMatchObject({
+      machine: 'laptop',
+      link: 'links here',
+      note: 'laptop links to this machine, and this one holds no link to it: this is what it last told this machine, as of 12:00.',
+      heardAt: new Date(NOW).toISOString(),
+      projects: [{ name: 'tade' }],
+    })
+    expect(await told.intake({ machine: 'laptop' })).toContain('Nothing was handed to laptop.')
+  })
+
+  it('says a read that needs a link as the reason, and names it among the machines there are', async () => {
+    await expect(
+      told.tool({ machine: 'laptop', tool: 'sentry_issues', input: {} }),
+    ).rejects.toThrow('laptop links to this machine, and this one holds no link to it')
+    await expect(
+      told.documents({ machine: 'laptop', task: 'tade/one', name: 'plan' }),
+    ).rejects.toThrow('this one holds no link to it')
+    await expect(told.status('lab')).rejects.toThrow(
+      'No machine here is called lab: none is linked (tade remote add), and the ones that link here are laptop.',
+    )
+  })
+
+  it('answers a machine from its link where it both links here and is linked from here', async () => {
+    const both = remoteReads(
+      {
+        machines: () => ({ here: 'this Mac', remotes: [vps] }),
+        asked: () => null,
+        told: () => [{ name: 'vps', projection: null, heardAt: NOW }],
+      },
+      clock,
+    )
+    expect(JSON.parse(await both.status('vps'))).toMatchObject({
+      link: 'live',
+      note: 'vps is linked; this is what it says now.',
+    })
   })
 })

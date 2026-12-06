@@ -98,7 +98,7 @@ import { type RemoteAgentDeps, RemoteAgents, type ThereDoor } from './remote-age
 import { RemoteAways } from './remote-away.ts'
 import { RemoteMachines } from './remote-machine.ts'
 import { closeThere, remoteProjectItems } from './remote-project.ts'
-import { type RemoteReads, remoteReads } from './remote-reads.ts'
+import { type RemoteReads, remoteReads, type ToldCopy } from './remote-reads.ts'
 import { RemoteTalks, type RemoteTalkTools } from './remote-talk.ts'
 import type { Settings } from './settings.ts'
 import { type Asking, StartingThere } from './starting-there.ts'
@@ -224,6 +224,8 @@ export interface RemotesDeps {
   figures?: () => unknown
   /** The hub that owns this machine's conversation, none of which is written down here. */
   ownedBy?: () => string | null
+  /** What each machine that links here told this one of itself, for the reading tools. */
+  told?: () => readonly ToldCopy[]
 }
 
 /** How often a checkout there is held against HEAD here again, while it says the same commit. */
@@ -646,6 +648,11 @@ export class Remotes implements Subject {
       },
       ...this.agents?.menus(),
     }
+  }
+
+  /** What each machine that links here told this one of itself (`ProjectionsHeld`): none, absent. */
+  told(): readonly ToldCopy[] {
+    return this.deps.told?.() ?? []
   }
 
   /** What every remote holds, folded, in the order the config names them. */
@@ -1195,6 +1202,8 @@ export function remotesFor(
     figures?: () => unknown
     /** The hub that owns this machine's conversation, none of which is written down here. */
     ownedBy?: () => string | null
+    /** What each machine that links here told this one of itself, for the reading tools. */
+    told?: () => readonly ToldCopy[]
     /** What this machine has, as its last look found it: told each remote that asks (`inventory.ts`). */
     inventory?: () => Inventory | null
     /** A remote's branches in one project's mirror moved: that project's branch is looked at again. */
@@ -1300,6 +1309,7 @@ export function remotesFor(
     ...(subjects.startsMoved && { startsMoved: subjects.startsMoved }),
     ...(subjects.figures && { figures: subjects.figures }),
     ...(subjects.ownedBy && { ownedBy: subjects.ownedBy }),
+    ...(subjects.told && { told: subjects.told }),
     log: async (told) => {
       await wire.opts.client.log.append(told)
     },

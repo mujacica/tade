@@ -815,6 +815,13 @@ export class Heart {
       },
       figures: () => this.machinesSeen.host(),
       ownedBy: () => this.conversation.owned(),
+      // What each machine that links here told this one, for `tade_status` and its kin there.
+      told: () =>
+        this.projections.copies().map((copy) => ({
+          name: copy.name,
+          projection: copy.projection,
+          heardAt: this.projections.heardAt(copy.name),
+        })),
       inventory: () => this.inventory.latest(),
       synced: (project) => this.sync.poke(project),
       settings: () => this.settings,
