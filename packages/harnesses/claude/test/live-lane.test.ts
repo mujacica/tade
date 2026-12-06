@@ -248,4 +248,94 @@ describe.runIf(claude)('Claude Code in a lane', () => {
     expect(await adapter?.scratch('app/nobody', cwd)).toBeNull()
     expect(await adapter?.scratch('app/anyone', tmp('tade-claude-other-'))).toBeNull()
   }, 120_000)
+
+  /** What is up in its lane, as the last signal that put something up said it. */
+  const upIn = (signals: readonly WorkerSignal[]) => {
+    for (const signal of [...signals].reverse()) {
+      if (signal.type === 'permission_prompt' && signal.up) return signal.up
+      if (signal.type === 'tool_call' && signal.form) return signal.form
+    }
+    return null
+  }
+
+  it('takes the keys that answer its own yes/no from elsewhere, under policy', async () => {
+    model = await startFakeAnthropic({
+      // What 2.1.332 still puts to a person under bypass, which `policy` leaves up.
+      tool: {
+        name: 'Bash',
+        input: { command: `echo ok > ran; FILES=(\${(f)"$(cat list.txt)"} b)`, description: 'run' },
+      },
+      finalText: 'Done.',
+    })
+    const { cwd, signals, screen, open } = await lane('app/yesno', 'policy', model)
+    adapter?.onSignal('app/yesno/agent', (signal) => {
+      if (signal.type === 'permission_request') {
+        void adapter?.decide('app/yesno/agent', signal.requestId, { allow: true, reason: 'ok' })
+      }
+    })
+    writeFileSync(join(cwd, 'list.txt'), 'a\n')
+    await open()
+    const failing = async (err: unknown) => {
+      throw new Error(`${(err as Error).message}\n${await screen()}\n${JSON.stringify(signals)}`)
+    }
+    await until(() => upIn(signals)?.kind === 'permission', { timeout: 60_000 }).catch(failing)
+    const up = upIn(signals)
+    expect(up).toMatchObject({ tool: 'Bash', says: expect.stringContaining('echo ok > ran') })
+    await adapter?.answerInLane('app/yesno/agent', up?.id ?? '', [[0]])
+    await until(() => signals.some((s) => s.type === 'turn_done'), { timeout: 60_000 }).catch(
+      failing,
+    )
+    expect(existsSync(join(cwd, 'ran'))).toBe(true)
+    expect(signals.findLast((s) => s.type === 'permission_prompt')).toMatchObject({
+      answered: { allowed: true },
+    })
+  }, 120_000)
+
+  it('takes the keys that answer a form of two questions, one of them several', async () => {
+    model = await startFakeAnthropic({
+      tool: {
+        name: 'AskUserQuestion',
+        input: {
+          questions: [
+            {
+              question: 'Which colour?',
+              header: 'Colour',
+              multiSelect: false,
+              options: [
+                { label: 'Red', description: 'warm' },
+                { label: 'Blue', description: 'cool' },
+              ],
+            },
+            {
+              question: 'Which toppings?',
+              header: 'Toppings',
+              multiSelect: true,
+              options: [
+                { label: 'Cheese', description: 'c' },
+                { label: 'Ham', description: 'h' },
+                { label: 'Olives', description: 'o' },
+              ],
+            },
+          ],
+        },
+      },
+      finalText: 'Done.',
+    })
+    const { signals, screen, open } = await lane('app/form', 'bypass', model)
+    await open()
+    const failing = async (err: unknown) => {
+      throw new Error(`${(err as Error).message}\n${await screen()}\n${JSON.stringify(signals)}`)
+    }
+    await until(() => upIn(signals)?.kind === 'question', { timeout: 60_000 }).catch(failing)
+    const up = upIn(signals)
+    expect(up?.pressable).toBe(true)
+    await adapter?.answerInLane('app/form/agent', up?.id ?? '', [[1], [0, 2]])
+    await until(() => signals.some((s) => s.type === 'turn_done'), { timeout: 60_000 }).catch(
+      failing,
+    )
+    // What the model was handed back is the answer a person would have given there.
+    const answered = JSON.stringify(model.requests.at(-1)?.messages)
+    expect(answered).toContain('Blue')
+    expect(answered).toContain('Cheese, Olives')
+  }, 120_000)
 })

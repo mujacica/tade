@@ -1,4 +1,15 @@
-import { type Asker, type Config, orderFirst, type Queued, type TadeEvent } from '@tade/core'
+import {
+  type Asker,
+  type Config,
+  type InLane,
+  type InLanePicks,
+  orderFirst,
+  picksProblem,
+  picksSaid,
+  type Queued,
+  type TadeEvent,
+} from '@tade/core'
+import { WorkerRefusedError } from '@tade/harnesses-core'
 import {
   type AnswerCall,
   byOf,
@@ -11,6 +22,7 @@ import {
   OutOfScope,
   type ParkCall,
   type QueueCall,
+  type ReplyCall,
   type SteerCall,
   type TaskFacts,
   taskRev,
@@ -145,6 +157,14 @@ export interface ActingDoors extends IntakeDoors {
     requestId: string,
     decision: { allow: boolean; reason?: string },
   ): Promise<void>
+  /** What a task's agent has up in its own lane, whole, or null for nothing: lane truth at the act. */
+  inLaneOf?(task: string): InLane | null
+  /**
+   * Answer it by its harness's keys, written down as `by`'s; throws the
+   * harness's refusal (`WorkerRefusedError`) where it is not up any more or
+   * cannot be answered so.
+   */
+  answerInLane?(task: string, id: string, picks: InLanePicks, by: string): Promise<void>
 }
 
 /**
@@ -174,6 +194,7 @@ export function webActing(
     unlocked: () => deps.acting(),
     park: (call, from) => park(deps, call, from),
     answer: (call, from) => answer(deps, call, from),
+    reply: (call, from) => reply(deps, call, from),
     steer: (call, from) => steer(deps, call, from),
     queue: (call, from) => queued(deps, call, from),
     done: (call, from) => done(deps, call, from),
@@ -312,6 +333,51 @@ export function answer(deps: ActingDeps, call: AnswerCall, from: From): Promise<
       did: true,
       rev: after(facts, { approval: left > 0 }),
       said: call.allow ? `allowed ${one.tool}` : `denied ${one.tool}`,
+    }
+  })
+}
+
+/**
+ * Answer what an agent has up in its own lane, by the options picked.
+ *
+ * **What is up is named, and asked of the supervisor at the act**, as an
+ * approval is: a revision says something is up, the act says *which*, and an
+ * agent that answered one form and put up the next gets a refusal and never
+ * an answer to the wrong question. The picks are checked against what is up
+ * now, and the harness writes only the keys for options it read off its own
+ * tool — no word from a device reaches the lane this way. Who answered goes
+ * with it (`answerInLane`'s `by`), and the act's own `web_did` names the device.
+ */
+export async function reply(deps: ActingDeps, call: ReplyCall, from: From): Promise<Outcome> {
+  return onTask(deps, call, async (facts) => {
+    const { inLaneOf, answerInLane } = deps.tade
+    if (inLaneOf === undefined || answerInLane === undefined) {
+      throw new NotOffered('nothing here answers what an agent puts up in its lane')
+    }
+    const up = inLaneOf(call.task)
+    if (up === null || up.id !== call.asked) {
+      throw new Moved(
+        up === null
+          ? 'nothing is up in its lane any more'
+          : 'it has put something else up in its lane since',
+        after(facts, { question: facts.approval || up !== null }),
+      )
+    }
+    if (!up.pressable) throw new NotOffered(up.why ?? 'it is answered at its own screen')
+    const problem = picksProblem(up, call.picks)
+    if (problem !== null) throw new Moved(problem, after(facts))
+    try {
+      await answerInLane(call.task, up.id, call.picks, byOf(from))
+    } catch (err) {
+      // The harness's own refusal: answered at its screen a moment ago, or
+      // something else put up since. The page redraws what is up now.
+      if (err instanceof WorkerRefusedError) throw new Moved(err.message, after(facts))
+      throw err
+    }
+    return {
+      did: true,
+      rev: after(facts, { question: facts.approval }),
+      said: `answered: ${picksSaid(up, call.picks)}`,
     }
   })
 }

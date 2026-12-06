@@ -114,6 +114,7 @@ export class AcpAdapter implements WorkerAdapter {
     // ACP has no way into a turn once it is under way: what is said waits for it.
     steer: 'idle',
     queue: 'live',
+    answerInLane: 'none',
     abort: 'live',
     model: 'idle',
     thinking: 'none',
@@ -149,6 +150,8 @@ export class AcpAdapter implements WorkerAdapter {
       everyMs: 500,
     },
     why: {
+      answerInLane:
+        "asks for permission through Tade's own gate, and puts nothing up in a terminal for a person to answer",
       'work.helpers': 'is told nothing over ACP of the helpers an agent starts for itself',
       'work.progress':
         'writes down what a call came to and not what it printed on the way, which ACP sends again whole each time',

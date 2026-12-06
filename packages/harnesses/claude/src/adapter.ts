@@ -6,6 +6,9 @@ import { homedir } from 'node:os'
 import { basename, dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
+  type InLane,
+  type InLanePicks,
+  picksProblem,
   type RequiredProgram,
   runProgram,
   type TaskId,
@@ -87,6 +90,7 @@ import {
   serverDown,
   serversIn,
 } from './headless.ts'
+import { formInLane, permissionInLane, pressesFor, refuses } from './in-lane.ts'
 import { optionsOf } from './installed.ts'
 import { signedInUntil } from './login.ts'
 import { type AnsweredAway, type Missed, takeAnswered, takeMissed } from './missed.ts'
@@ -241,6 +245,8 @@ export interface ClaudeAdapterOptions {
   retryMs?: number
   /** For tests: how long queued words, once sent, wait to hear that a turn began (`TURN_BEGINS_MS`). */
   turnBeginsMs?: number
+  /** For tests: the longest an answer from elsewhere waits to hear what is up was drawn (`DRAWN_MOST_MS`). */
+  drawnMs?: number
 }
 
 interface Waiter<T> {
@@ -319,6 +325,18 @@ interface Run {
   /** Its own yes/no is up in its lane for a person, until the next hook says how it went. */
   prompting?: boolean
   /**
+   * What it has up in its lane for a person, whole — its yes/no or a form —
+   * until it is answered there, by keys from elsewhere (`answerInLane`), or
+   * its turn ends. Only for an agent in a lane.
+   */
+  up?: InLane | null
+  /** When `up` was said: the hook says it before Claude Code has drawn it. */
+  upAt?: number
+  /** Claude Code has said `up` is drawn and waiting: its Notification for it. */
+  drawn?: boolean
+  /** How many yes/nos it has put up, so each is an id of its own. */
+  prompts?: number
+  /**
    * A question it has up in its lane, until it is answered. `unheard` is one
    * taken back, until a hook says: its transcript is asked instead (`form.ts`).
    */
@@ -336,6 +354,20 @@ interface Run {
 
 /** How long Claude Code is given to put a form away and draw its box again. */
 const FORM_CLOSES_MS = 400
+
+/** How long between two keys answering what is up, so each is drawn before the next lands. */
+const PRESS_MS = 400
+
+/**
+ * The longest an answer from elsewhere waits to hear that what is up was drawn.
+ * Its hook runs before Claude Code draws the form or the yes/no, and a key
+ * typed first goes nowhere — or into "Type something" (2.1.332, in a lane).
+ * What says it is drawn is its `permission_prompt` Notification, which came 8
+ * to 14 s after the hook in every run; a person from away has rarely read it
+ * by then, so this only holds a press that is quicker, and past it the keys
+ * are typed anyway rather than never.
+ */
+const DRAWN_MOST_MS = 20_000
 
 /** How long what could not be said to an idle agent waits before it is tried again. */
 const RETRY_MS = 5_000
@@ -384,12 +416,14 @@ function settleAsking(entry: Run, event: Record<string, unknown>): void {
         if (entry.turn === 'idle') entry.turn = 'running'
       }
       if (entry.asking !== 'unheard' && entry.asking?.call === call) entry.asking = null
+      if (entry.up?.id === call) entry.up = null
       return
     case 'SessionStart':
     case 'UserPromptSubmit':
     case 'Stop':
     case 'StopFailure':
       entry.asking = null
+      entry.up = null
   }
 }
 
@@ -497,6 +531,7 @@ export class ClaudeAdapter implements WorkerAdapter {
       onWarning: opts.onWarning ?? (() => {}),
       retryMs: opts.retryMs ?? RETRY_MS,
       turnBeginsMs: opts.turnBeginsMs ?? TURN_BEGINS_MS,
+      drawnMs: opts.drawnMs ?? DRAWN_MOST_MS,
       home,
       account: opts.account,
     }
@@ -1407,7 +1442,78 @@ export class ClaudeAdapter implements WorkerAdapter {
     await this.inTurn(entry, () => this.keys(entry, '\x1b'))
     // It closes a form too, which its transcript has not said yet.
     entry.asking = null
+    entry.up = null
     this.settle(entry, 'aborted')
+  }
+
+  /**
+   * Answer what it has up in its lane with the options picked, by the keys a
+   * person presses there (`pressesFor`), after anything already being typed.
+   * Refused where that is not what is up any more, or cannot be answered so.
+   * A yes/no refused ends the turn and runs no hook, so that is said here.
+   */
+  async answerInLane(run: RunId, id: string, picks: InLanePicks): Promise<void> {
+    const entry = this.require(run)
+    if (entry.child)
+      throw new WorkerRefusedError('an agent Tade drives itself has no lane to answer in')
+    const asked = () => {
+      const up = entry.up ?? null
+      if (up === null) throw new WorkerRefusedError('nothing is up in its lane any more')
+      if (up.id !== id)
+        throw new WorkerRefusedError('it has put something else up in its lane since')
+      return up
+    }
+    const up = asked()
+    const problem = picksProblem(up, picks)
+    if (problem !== null) throw new WorkerRefusedError(problem)
+    await this.inTurn(entry, async () => {
+      // Its hook is heard before it is drawn, and a key that lands first is
+      // lost: so not before Claude Code says it is waiting on a person, or —
+      // where that is never said — long after anybody could have read it.
+      while (!entry.drawn && Date.now() - (entry.upAt ?? 0) < this.opts.drawnMs) {
+        asked()
+        await new Promise((resolve) => setTimeout(resolve, 100))
+      }
+      // Whatever was typed before it may have answered it already.
+      asked()
+      entry.up = null
+      for (const [n, key] of pressesFor(up, picks).entries()) {
+        if (n > 0) await new Promise((resolve) => setTimeout(resolve, PRESS_MS))
+        await this.keys(entry, key)
+      }
+    })
+    if (!refuses(up, picks)) return
+    entry.prompting = false
+    this.say(entry, {
+      type: 'permission_prompt',
+      tool: up.tool,
+      input: null,
+      summary: up.says,
+      answered: {
+        allowed: false,
+        rule: 'in-lane',
+        reason: 'not allowed in its lane',
+        by: 'lane',
+      },
+    })
+    if (entry.turn === 'running') this.settle(entry, 'aborted')
+  }
+
+  /** Its own yes/no is up in its lane: kept whole, and said. */
+  private putUp(
+    entry: Run,
+    tool: string | null,
+    input: unknown,
+    says: string,
+    drawn: boolean,
+  ): void {
+    entry.prompting = true
+    entry.prompts = (entry.prompts ?? 0) + 1
+    const up = permissionInLane(`prompt-${entry.prompts}`, says, tool)
+    entry.up = up
+    entry.upAt = Date.now()
+    entry.drawn = drawn
+    this.say(entry, { type: 'permission_prompt', tool, input, summary: says, up })
   }
 
   /**
@@ -1573,6 +1679,12 @@ export class ClaudeAdapter implements WorkerAdapter {
         const input = event.tool_input ?? {}
         // A form in its lane waits on a person there; headless, nothing draws one.
         const asks = entry.child ? null : formAsks(str('tool_name'), input)
+        const form = asks === null ? null : formInLane(callId, str('tool_name'), input, asks)
+        if (form !== null) {
+          entry.up = form
+          entry.upAt = Date.now()
+          entry.drawn = false
+        }
         this.say(entry, {
           type: 'tool_call',
           callId,
@@ -1580,6 +1692,7 @@ export class ClaudeAdapter implements WorkerAdapter {
           input,
           writes: writesOf(tool, input),
           ...(asks === null ? {} : { asks }),
+          ...(form === null ? {} : { form }),
         })
         if (this.opts.approvals !== 'policy') return null
         const decision = await new Promise<PermissionDecision>((resolve) => {
@@ -1626,9 +1739,16 @@ export class ClaudeAdapter implements WorkerAdapter {
       case 'PermissionRequest': {
         // Its own yes/no, which bypass mode still asks for a few things.
         // Under `policy` it is the person's, as it always was: nothing here
-        // may widen what that mode holds, so it stays up in the lane and the
-        // Notification after it says so.
-        if (this.opts.approvals === 'policy') return null
+        // may widen what that mode holds, so it stays up in the lane — said
+        // now, whole, so it can be answered from elsewhere by its keys.
+        if (this.opts.approvals === 'policy') {
+          if (!entry.child && isPrompt(event)) {
+            const tool = toolName(str('tool_name') ?? '')
+            const input = event.tool_input ?? {}
+            this.putUp(entry, tool, input, describeToolCall(tool, input), false)
+          }
+          return null
+        }
         // Claude Code's earlier look, which a prompt may never follow, is left
         // as it always was: refusing it refused work that had always run.
         if (!isPrompt(event)) return null
@@ -1655,13 +1775,15 @@ export class ClaudeAdapter implements WorkerAdapter {
         // see — is somebody's to answer in the lane, and is said rather than
         // left looking like an agent thinking.
         if (event.notification_type === 'permission_prompt') {
-          entry.prompting = true
-          this.say(entry, {
-            type: 'permission_prompt',
-            tool: null,
-            input: null,
-            summary: str('message') ?? 'a yes/no in its lane',
-          })
+          // The one its PermissionRequest already put up is said already, and
+          // a form says this of itself too, a few seconds after it is drawn
+          // (2.1.332): neither is a yes/no of its own.
+          // Either way it is on the screen now, which a key needs (`answerInLane`).
+          if (entry.up && (entry.up.kind !== 'permission' || entry.prompting)) {
+            entry.drawn = true
+            return null
+          }
+          this.putUp(entry, null, null, str('message') ?? 'a yes/no in its lane', true)
           return null
         }
         // Claude Code runs no hook when a person cuts a turn short in its
@@ -1690,6 +1812,7 @@ export class ClaudeAdapter implements WorkerAdapter {
   private settlePrompt(entry: Run, hook: unknown): void {
     if (!entry.prompting || hook === 'Notification' || hook === 'PermissionRequest') return
     entry.prompting = false
+    if (entry.up?.kind === 'permission') entry.up = null
     const allowed = hook === 'PostToolUse' || hook === 'PostToolUseFailure'
     this.say(entry, {
       type: 'permission_prompt',

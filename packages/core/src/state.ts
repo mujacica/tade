@@ -1,3 +1,4 @@
+import { inLaneReason } from './in-lane.ts'
 import type { AgentSignal, GitSnapshot, TaskState, TestSignal } from './model.ts'
 
 // The state machine. A pure function of probe results: no I/O, no clock reads
@@ -71,6 +72,21 @@ const d = (state: TaskState, reason: string, stalled = false): Derived => ({
   stalled,
 })
 
+/**
+ * A live agent held on a person: Tade's own approvals first, then what one has
+ * up in its own lane — a question asked of you, or its harness's yes/no, which
+ * wants permission (`inLaneReason`) — though its turn is still running.
+ */
+function waitingOnYou(live: AgentSignal[]): Derived | null {
+  const pending = live.flatMap((a) => a.pendingPermissions)
+  if (pending.length > 0) {
+    const more = pending.length > 1 ? ` (+${pending.length - 1} more)` : ''
+    return d('blocked', `wants approval: ${pending[0]}${more}`)
+  }
+  const up = live.find((a) => a.upInLane)?.upInLane
+  return up ? d('blocked', inLaneReason(up)) : null
+}
+
 export function deriveState(b: ProbeBundle): Derived {
   if (b.shared) return deriveShared(b)
   const { git, now } = b
@@ -94,11 +110,8 @@ export function deriveState(b: ProbeBundle): Derived {
   const ahead = git.ahead ?? 0
   const hasCleanWork = ahead > 0 && dirty === 0
 
-  const pending = live.flatMap((a) => a.pendingPermissions)
-  if (pending.length > 0) {
-    const more = pending.length > 1 ? ` (+${pending.length - 1} more)` : ''
-    return d('blocked', `wants approval: ${pending[0]}${more}`)
-  }
+  const waiting = waitingOnYou(live)
+  if (waiting) return waiting
 
   const looping = b.agents.find((a) => a.consecutiveFailures >= Thresholds.maxFailures)
   if (looping) return d('failed', `${looping.consecutiveFailures} consecutive failures`)
@@ -149,11 +162,8 @@ function deriveShared(b: ProbeBundle): Derived {
 /** Where a task is by its agents alone, never its files: `stopped` is what a stopped agent is. */
 function byAgents(b: ProbeBundle, stopped: string): Derived {
   const live = b.agents.filter((a) => isLive(a, b.now))
-  const pending = live.flatMap((a) => a.pendingPermissions)
-  if (pending.length > 0) {
-    const more = pending.length > 1 ? ` (+${pending.length - 1} more)` : ''
-    return d('blocked', `wants approval: ${pending[0]}${more}`)
-  }
+  const waiting = waitingOnYou(live)
+  if (waiting) return waiting
   const looping = b.agents.find((a) => a.consecutiveFailures >= Thresholds.maxFailures)
   if (looping) return d('failed', `${looping.consecutiveFailures} consecutive failures`)
   const primary = mostRecent(live)

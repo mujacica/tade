@@ -271,6 +271,7 @@ export class PiAdapter implements WorkerAdapter {
     // All of it through the supervision extension, into the running session.
     steer: 'live',
     queue: 'live',
+    answerInLane: 'none',
     abort: 'live',
     model: 'live',
     thinking: 'live',
@@ -321,6 +322,8 @@ export class PiAdapter implements WorkerAdapter {
       everyMs: 500,
     },
     why: {
+      answerInLane:
+        "puts nothing up in its own terminal for a person: what it waits on is Tade's own approval, answered as one",
       'work.helpers': 'starts no helpers of its own',
       'work.todo': 'keeps no list of what there is to do',
       'work.progress':

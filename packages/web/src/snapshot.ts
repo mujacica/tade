@@ -13,6 +13,7 @@ import {
   type CheckTreeIn,
   type FindingIn,
   factsOf,
+  type InLaneIn,
   type NoteIn,
   projectFactsOf,
   type QueueIn,
@@ -150,6 +151,35 @@ function queueStateOf(state: QueueStateIn): QueueStateOut {
   }
 }
 
+/**
+ * What is up in a lane, as it crosses: the window's words, each cut to the
+ * text budget with a `…` rather than refused, because a question too long for
+ * a phone is still a question somebody has to answer.
+ */
+function inLaneOut(up: InLaneIn, most: number): NonNullable<TaskRow['inLane']> {
+  const cut = (text: string): string => {
+    const said = textOf(text, most)
+    return said === null ? text : said.more ? `${said.words}…` : said.words
+  }
+  return {
+    id: up.id,
+    kind: up.kind,
+    says: cut(up.says),
+    tool: up.tool,
+    questions: up.questions.map((question) => ({
+      ask: cut(question.ask),
+      header: question.header === null ? null : cut(question.header),
+      many: question.many,
+      options: question.options.map((option) => ({
+        label: cut(option.label),
+        detail: option.detail === null ? null : cut(option.detail),
+      })),
+    })),
+    pressable: up.pressable,
+    why: up.why,
+  }
+}
+
 function taskRow(task: TaskIn, budget: Budget): TaskRow {
   const said = (text: string): Said | null => textOf(text, budget.text)
   return {
@@ -182,6 +212,8 @@ function taskRow(task: TaskIn, budget: Budget): TaskRow {
                 ? commandShown(task.approval.command, budget.material)
                 : null,
           },
+    // Only where something is up, so a row with nothing up is the row it was.
+    ...(task.inLane ? { inLane: inLaneOut(task.inLane, budget.text) } : {}),
     finished: task.finished,
     // Carried as the window worked them out: whether a thing is possible is a
     // question about a harness and a lane, which only the window can answer.

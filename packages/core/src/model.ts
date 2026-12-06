@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { IN_LANE_KINDS } from './in-lane.ts'
 import { Setup } from './prepare.ts'
 
 // The object model. These schemas are the single source of truth for the shape
@@ -332,6 +333,15 @@ export const AgentSignal = z.object({
   lastActivityAt: z.number().nullable(),
   turn: TurnState,
   pendingPermissions: z.array(z.string()).default([]),
+  /**
+   * What it has up in its own lane for a person (`InLane`), as its harness
+   * said: a question, a plan or the harness's own yes/no. Its turn is still
+   * running, and it goes nowhere until somebody answers, so it is blocked.
+   */
+  upInLane: z
+    .object({ kind: z.enum(IN_LANE_KINDS), says: z.string() })
+    .nullable()
+    .optional(),
   consecutiveFailures: z.number().int().default(0),
   exitCode: z.number().int().nullable().default(null),
   /**

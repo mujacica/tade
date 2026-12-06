@@ -96,6 +96,8 @@ function expectPlan(limits: PlanLimits): void {
 const PARTIAL: Array<[HarnessFeature, (adapter: WorkerAdapter) => boolean]> = [
   ['permissionGate', (a) => !a.capabilities.permissionGate],
   ['steer', (a) => a.capabilities.steer !== 'live'],
+  // What a phone says in place of the options of a question it cannot press.
+  ['answerInLane', (a) => a.capabilities.answerInLane !== 'live'],
   ['queue', (a) => a.capabilities.queue !== 'live'],
   ['abort', (a) => a.capabilities.abort !== 'live'],
   ['model', (a) => a.capabilities.model !== 'live'],
@@ -245,6 +247,16 @@ export function testHarness(name: string, options: HarnessConformanceOptions): v
           expect(why, `${feature} is limited, and says nothing about why`).toBeTruthy()
           expect(why?.trim().length ?? 0).toBeGreaterThan(10)
         }
+      })
+
+      it('answers in its lane exactly where it says it can', async () => {
+        // A phone draws the options' presses off the declaration and the
+        // window carries one out through the method: one without the other is
+        // a press that does nothing, or a way in nothing offers.
+        const one = await adapter()
+        expect(typeof one.answerInLane === 'function').toBe(
+          one.capabilities.answerInLane !== 'none',
+        )
       })
 
       it('offers only thinking levels Tade knows, in order, when it can be told any', async () => {

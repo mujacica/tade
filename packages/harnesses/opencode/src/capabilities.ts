@@ -18,6 +18,7 @@ export const OPENCODE_CAPABILITIES: WorkerCapabilities = {
   // The same, with `delivery: "queue"`: kept by OpenCode and run once the turn ends.
   queue: 'live',
   // `session.interrupt`, which stops the turn and keeps the session.
+  answerInLane: 'none',
   abort: 'live',
   // `session.switchModel`, for this session only.
   model: 'live',
@@ -66,6 +67,8 @@ export const OPENCODE_CAPABILITIES: WorkerCapabilities = {
     everyMs: 5_000,
   },
   why: {
+    answerInLane:
+      "holds each permission for Tade's own gate, so nothing is left up in its terminal to answer from elsewhere",
     'work.helpers': 'exports a helper’s work as a session of its own, which Tade does not read yet',
     'work.todo': 'has not been seen to keep a list of what there is to do in what it exports',
     'work.progress':

@@ -658,6 +658,120 @@ describe('an agent’s screen', () => {
   })
 })
 
+describe('what is up in its own lane', () => {
+  const asks = 'camera-crash'
+  const yesNo = {
+    id: 'prompt-1',
+    kind: 'permission',
+    says: 'Bash: cat ~/notes.txt',
+    tool: 'Bash',
+    questions: [
+      {
+        ask: 'Do you want to proceed?',
+        header: null,
+        many: false,
+        options: [
+          { label: 'Yes', detail: null },
+          { label: 'No', detail: null },
+        ],
+      },
+    ],
+    pressable: true,
+    why: null,
+  }
+  const form = {
+    id: 'q1',
+    kind: 'question',
+    says: 'Which colour? (+1 more)',
+    tool: null,
+    questions: [
+      {
+        ask: 'Which colour?',
+        header: 'Colour',
+        many: false,
+        options: [
+          { label: 'Red', detail: 'warm' },
+          { label: 'Blue', detail: 'cool' },
+        ],
+      },
+      {
+        ask: 'Which toppings?',
+        header: null,
+        many: true,
+        options: [
+          { label: 'Cheese', detail: null },
+          { label: 'Ham', detail: null },
+          { label: 'Olives', detail: null },
+        ],
+      },
+    ],
+    pressable: true,
+    why: null,
+  }
+  /** The row as a machine sends it with something up, and whether `reply` may be asked. */
+  const upOn = (inLane: object, change: object = {}, may = true) => {
+    const task = rowNamed(asks).task as unknown as Record<string, unknown> & {
+      can: { verb: string }[]
+    }
+    const can = may ? [...task.can, { verb: 'reply', how: 'now' }] : task.can
+    return { group: 'need', task: { ...task, approval: null, inLane, can }, ...change }
+  }
+  const presses = (page: ReturnType<typeof pane>) =>
+    page.node.querySelectorAll('.lane-qs button') as StillElement[]
+
+  it('answers its yes/no in one press, by the option’s place', async () => {
+    const page = pane({ [`fieldnotes-ios/${asks}`]: null })
+    await page.open(asks, upOn(yesNo))
+    expect((page.node.querySelector('.decide') as StillElement).hidden).not.toBe(true)
+    expect(page.saidIn('.lane-reply pre')).toBe('Bash: cat ~/notes.txt')
+    expect(presses(page).map((one) => one.textContent)).toEqual(['Yes', 'No'])
+    click(presses(page)[1])
+    await settled()
+    expect(page.posts().at(-1)).toMatchObject({
+      path: '/api/act/reply',
+      body: { asked: 'prompt-1', picks: [[1]] },
+    })
+  })
+
+  it('picks each question of a form, and sends them together', async () => {
+    const page = pane({ [`fieldnotes-ios/${asks}`]: null })
+    await page.open(asks, upOn(form))
+    expect(page.saidIn('.decide h3')).toBe('It asks you')
+    const send = found(page.node, 'Answer') as StillElement
+    expect(send.disabled).toBe(true)
+    const [, blue, cheese, , olives] = presses(page)
+    click(blue)
+    click(cheese)
+    click(olives)
+    await settled()
+    expect(send.disabled).toBe(false)
+    expect(cheese?.getAttribute('aria-pressed')).toBe('true')
+    click(send)
+    await settled()
+    expect(page.posts().at(-1)).toMatchObject({
+      path: '/api/act/reply',
+      body: { asked: 'q1', picks: [[1], [0, 2]] },
+    })
+  })
+
+  it('says why where it is answered elsewhere, and presses nothing', async () => {
+    const page = pane({ [`fieldnotes-ios/${asks}`]: null })
+    const plan = {
+      ...form,
+      kind: 'plan',
+      questions: [],
+      pressable: false,
+      why: 'Approve it there.',
+    }
+    await page.open(asks, upOn(plan, {}, false))
+    expect(page.saidIn('.lane-reply .quiet')).toBe('Approve it there.')
+    expect(presses(page)).toEqual([])
+    await page.open(asks, upOn(yesNo, { machine: 'ipax' }))
+    expect(page.saidIn('.lane-reply .quiet')).toContain('ipax')
+    expect(page.posts()).toEqual([])
+  })
+})
+
 describe('a message to it', () => {
   it('is drawn as sent until its own record has it, and is drawn once then', async () => {
     const record = deskWork()

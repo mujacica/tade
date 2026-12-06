@@ -1,12 +1,14 @@
 import { fileURLToPath } from 'node:url'
-import type {
-  LaneId,
-  LimitsSupport,
-  RequiredProgram,
-  TaskId,
-  ThinkingLevel,
-  ToolEffect,
-  Unsubscribe,
+import {
+  InLane,
+  type InLanePicks,
+  type LaneId,
+  type LimitsSupport,
+  type RequiredProgram,
+  type TaskId,
+  type ThinkingLevel,
+  type ToolEffect,
+  type Unsubscribe,
 } from '@tade/core'
 import { z } from 'zod'
 import type { ToolAnswer } from './answer.ts'
@@ -151,6 +153,12 @@ export const WorkerSignal = z.discriminatedUnion('type', [
      * working meanwhile. Over when the call's `tool_result` comes.
      */
     asks: z.string().optional(),
+    /**
+     * The same form whole, as the harness reads its own tool's input: each
+     * question, its options, and whether picking them can answer it from
+     * elsewhere (`answerInLane`). Absent where the harness cannot say.
+     */
+    form: InLane.optional(),
   }),
   /** The agent is running one of Tade's extension tools, and waits for the answer. */
   z.object({
@@ -211,6 +219,12 @@ export const WorkerSignal = z.discriminatedUnion('type', [
         by: z.enum(['rule', 'lane']).default('rule'),
       })
       .optional(),
+    /**
+     * A yes/no left up in its lane for a person, whole: what it asks and its
+     * options, with whether they can be picked from elsewhere (`answerInLane`).
+     * Only on one that is not `answered`, and only where the harness can say.
+     */
+    up: InLane.optional(),
   }),
   z.object({
     type: z.literal('permission_resolved'),
@@ -418,6 +432,13 @@ export interface WorkerCapabilities {
   queue: Support
   /** Stopping the turn in flight, leaving the agent alive. */
   abort: Support
+  /**
+   * Answering what an agent put up in its own lane for a person — its
+   * harness's yes/no, or a question as a form — by picking its options from
+   * elsewhere: the harness writes the keys a person would press there
+   * (`answerInLane`). `none` says why in `why.answerInLane`.
+   */
+  answerInLane: Support
   /** Changing the model this agent runs on. */
   model: Support
   /** Changing how hard it thinks. */
@@ -977,6 +998,14 @@ export interface WorkerAdapter {
    * none of them is said after this. `typed` where one may have been already.
    */
   takeUnsent?(run: RunId): readonly { words: string; typed: boolean }[]
+  /**
+   * Answer what a run has up in its own lane (`InLane`, by its `id`) with the
+   * options picked, by writing the keys a person would press there through the
+   * lane — never by reaching into the harness's own state. Throws
+   * `WorkerRefusedError` where nothing by that id is up any more, or it cannot
+   * be answered that way. Absent where `capabilities.answerInLane` is `none`.
+   */
+  answerInLane?(run: RunId, id: string, picks: InLanePicks): Promise<void>
   /** Answer a pending `permission_request`. */
   decide(run: RunId, requestId: string, decision: PermissionDecision): Promise<void>
   /** Answer an `extension_call` with what the tool said. */

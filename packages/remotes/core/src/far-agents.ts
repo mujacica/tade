@@ -200,6 +200,7 @@ export function farActing(acted: FarAct[]): WebActing {
     unlocked: () => true,
     park: did('park'),
     answer: did('answer'),
+    reply: did('reply'),
     steer: did('steer'),
     queue: did('queue'),
     done: did('done'),

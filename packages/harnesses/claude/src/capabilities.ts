@@ -33,6 +33,8 @@ export function claudeCapabilities(
     steer: 'live',
     // Held until the turn's Stop hook, then typed.
     queue: 'live',
+    // Its yes/no and its forms, answered by the keys a person presses there.
+    answerInLane: 'live',
     abort: 'live',
     model: 'restart',
     thinking: 'restart',

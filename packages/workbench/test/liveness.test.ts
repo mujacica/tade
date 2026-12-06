@@ -91,23 +91,30 @@ describe('runSignal', () => {
 
   it('carries what is up in its lane, so a turn still running reads as wanting you', () => {
     const asks = 'Where should I read the key from?'
-    const signal = runSignal(handle(), [], 'running', { asks, form: true })
-    expect(signal.pendingPermissions).toEqual([`a question in its lane: ${asks}`])
-    const yesNo = runSignal(handle(), [], 'running', { asks: 'Claude needs a yes', form: false })
-    expect(yesNo.pendingPermissions).toEqual(['a yes/no in its lane: Claude needs a yes'])
-    const derived = deriveState({
+    const signal = runSignal(handle(), [], 'running', { asks, form: true, kind: 'question' })
+    // Its own reason, not an approval Tade holds.
+    expect(signal.pendingPermissions).toEqual([])
+    expect(signal.upInLane).toEqual({ kind: 'question', says: asks })
+    const up = { asks: 'Bash: rm -rf build', form: false, kind: 'permission' } as const
+    const yesNo = runSignal(handle(), [], 'running', up)
+    expect(yesNo.upInLane).toEqual({ kind: 'permission', says: 'Bash: rm -rf build' })
+    const bundle = (agent: typeof signal) => ({
       now: 3_000,
       parked: false,
       shared: true,
       // A checkout git could not look at, which since 21239de1 is not one that is missing.
       git: null,
       unread: 'timed out',
-      agents: [signal],
-      tests: 'unknown',
+      agents: [agent],
+      tests: 'unknown' as const,
     })
-    expect(derived).toMatchObject({
+    expect(deriveState(bundle(signal))).toMatchObject({
       state: 'blocked',
-      reason: 'wants approval: a question in its lane: Where should I read the key from?',
+      reason: 'asks you: Where should I read the key from?',
+    })
+    expect(deriveState(bundle(yesNo))).toMatchObject({
+      state: 'blocked',
+      reason: 'wants permission: Bash: rm -rf build',
     })
   })
 })

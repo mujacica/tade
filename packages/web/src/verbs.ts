@@ -1,4 +1,4 @@
-import { MACHINE_NAMED, TaskId, THINKING_LEVELS } from '@tade/core'
+import { MACHINE_NAMED, PICKS_MOST, TaskId, THINKING_LEVELS } from '@tade/core'
 import { z } from 'zod'
 import {
   BOUNDS,
@@ -113,6 +113,26 @@ const AnswerBody = z.strictObject({
       device: z.string().regex(/^[0-9a-f]{16}$/),
     })
     .optional(),
+})
+
+const ReplyBody = z.strictObject({
+  ...Every,
+  /** What is up in its lane, by its harness's own id for it. Compared, never parsed. */
+  asked: z.string().min(1).max(200),
+  /** For each question, the options picked by their place: digits, never words. */
+  picks: z
+    .array(
+      z
+        .array(
+          z
+            .int()
+            .nonnegative()
+            .max(PICKS_MOST.options - 1),
+        )
+        .max(PICKS_MOST.options),
+    )
+    .min(1)
+    .max(PICKS_MOST.questions),
 })
 
 const SteerBody = z.strictObject({ ...Every, said: authored(BOUNDS.said) })
@@ -392,6 +412,45 @@ export const ANSWER: Verb = {
         run: (acting, from) =>
           acting.answer(
             { task: call.task, was: call.was, approval: call.approval, allow: call.allow },
+            from,
+          ),
+      },
+    }
+  },
+}
+
+/**
+ * Answer what an agent put up in its own lane, by the options a person would
+ * press there: its harness's yes/no, or a question as a form.
+ *
+ * `steer`, as `answer` is: it answers what is already waiting. **What is up is
+ * named and the picks are the payload**, so a key bound to one answer to one
+ * question is never an answer to the next, and the harness writes only the
+ * keys for options it read off its own tool — never words from here.
+ */
+export const REPLY: Verb = {
+  name: 'reply',
+  needs: 'steer',
+  about: 'answer what an agent put up in its own lane, by the options a person would press there',
+  on: 'task',
+  read(body) {
+    const got = ReplyBody.safeParse(body)
+    if (!got.success) return { ok: false }
+    const call = got.data
+    return {
+      ok: true,
+      asked: {
+        verb: 'reply',
+        task: call.task,
+        project: projectOf(call.task),
+        was: call.was,
+        key: call.key,
+        rev: call.rev,
+        payload: `asked=${call.asked}\npicks=${call.picks.map((one) => one.join(',')).join(';')}`,
+        said: 'answered in its lane',
+        run: (acting, from) =>
+          acting.reply(
+            { task: call.task, was: call.was, asked: call.asked, picks: call.picks },
             from,
           ),
       },
@@ -1058,6 +1117,7 @@ export const COMMENT: Verb = {
 export const VERBS: readonly Verb[] = [
   PARK,
   ANSWER,
+  REPLY,
   STEER,
   QUEUE,
   DONE,

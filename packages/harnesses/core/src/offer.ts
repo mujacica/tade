@@ -73,6 +73,8 @@ export type ImageSupport = 'inline' | 'path' | 'none'
 /** The things a harness may do only partly, each of which can carry a `why`. */
 export type HarnessFeature =
   | 'permissionGate'
+  /** Answering what an agent put up in its own lane by its options, from elsewhere. */
+  | 'answerInLane'
   | 'steer'
   | 'queue'
   | 'abort'

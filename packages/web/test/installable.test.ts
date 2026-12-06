@@ -297,7 +297,10 @@ describe('the real folder', () => {
     // press a row and where things stand (`inbox.js`, `inbox-press.js`,
     // `standing.js`) came with the page for another 5.3 KB, asked for by the person.
     // A machine's overview and Settings' sections are read when opened.
-    expect(wire).toBeLessThan(118 * 1024)
+    // 118 KB until 2026-12-06, when an agent's page came to answer what is up in
+    // its own lane by its options (`lane-reply.js`, and its lines in `pane.js`,
+    // `words.js` and `pane.css`): 2.3 KB, asked for by the person.
+    expect(wire).toBeLessThan(121 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
     // Settings' sections joined it on 2026-12-06.
     expect(after).toBeLessThan(46 * 1024)

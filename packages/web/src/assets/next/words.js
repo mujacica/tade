@@ -76,12 +76,25 @@ export function docWants(doc, by) {
 }
 
 /**
- * What an agent has up in its own lane for a person (`runSignal`): a question or
- * a form, which is answered, or the harness's own yes/no, which is permission.
- * `{ form, what }`, or null where its reason is about something else. A Tade
- * older than the word saying which is told by the form being what it is doing.
+ * What an agent has up in its own lane for a person: a question or a form,
+ * which is answered, or the harness's own yes/no, which is permission.
+ * `{ form, what }`, or null where nothing is. Read off the row's `inLane`
+ * where the machine sent one — a yes/no's line is its command, said whole up
+ * to a row's length and by its length past it — else off its reason: `asks
+ * you:`/`wants permission:`, then the older `wants approval: … in its lane:`.
+ * A Tade older than the word saying which is told by the form being what it
+ * is doing.
  */
 export function laneAsked(task) {
+  const up = task?.inLane
+  if (up !== null && up !== undefined) {
+    if (up.kind !== 'permission') return { form: true, what: up.says }
+    const line = oneLine(up.says)
+    const what = line.length > ROW_COMMAND ? `a command of ${line.length} characters` : line
+    return { form: false, what }
+  }
+  const now = SAID.exec(task?.reason ?? '')
+  if (now !== null) return { form: now[1] === 'asks you', what: (now[2] ?? '').trim() }
   const said = LANE.exec(task?.reason ?? '')
   if (said === null) return null
   const what = said[2].trim()
@@ -91,6 +104,8 @@ export function laneAsked(task) {
       : said[1] === 'a question'
   return { form, what }
 }
+/** `inLaneReason`'s two words for it: asked of you, or wanting permission (alone, with no line). */
+const SAID = /^(asks you|wants permission)(?:: ([\s\S]*))?$/
 const LANE =
   /^wants approval: (?:(a question|a yes\/no) )?in its lane: ([\s\S]*?)(?: \(\+\d+ more\))?$/
 /** The calls that are a question put to the person. */

@@ -18,6 +18,7 @@ import { NOT_KEPT } from './composer.js'
 import { GROUPS, MARK_WORDS } from './folds.js'
 import { handedFrom, handing, handSaid, handTo, wantSaid } from './hand.js'
 import { handButtonOf, handLineOf } from './hand-line.js'
+import { laneReplyOf } from './lane-reply.js'
 import { button, foldable, markIn, markOf, sureButton, topHeading } from './make.js'
 import { HOME, machineNamed, pathOf, shellPlace, shellsThere, treePlace } from './place.js'
 import { boxesOf, boxName } from './unsent.js'
@@ -268,7 +269,9 @@ export function paneOf(ctx) {
     const no = button('Deny', { key: 'N', does: () => allow(false) })
     into(line, yes, no)
     const tade = handButtonOf(ctx, '')
-    into(inner, asks, cmd, form.node, form.line, cut, line, tade.node, came)
+    // What is up in its own lane, answered by its options (`reply`).
+    const lane = laneReplyOf((asked, picks) => does('reply', { asked, picks }, came))
+    into(inner, asks, cmd, lane.node, form.node, form.line, cut, line, tade.node, came)
     into(box, inner)
     return {
       node: box,
@@ -289,9 +292,14 @@ export function paneOf(ctx) {
     function draw() {
       const task = row?.task ?? null
       const approval = task?.approval ?? null
+      // What its harness says is up in its lane, pressed by its options where
+      // it can be: then that is the question, and the conversation's is not.
+      const up = row?.kind === 'task' && approval === null ? (task?.inLane ?? null) : null
+      lane.update(up, up === null ? null : laneCan(row))
+      const pressing = up?.pressable === true && lane.shown()
       // Only an agent has a conversation to ask from, and only its own.
-      const open = row?.kind !== 'task' || approval !== null ? null : work.asked()
-      box.hidden = row === null || (row.group !== 'need' && open === null)
+      const open = row?.kind !== 'task' || approval !== null || pressing ? null : work.asked()
+      box.hidden = row === null || (row.group !== 'need' && open === null && up === null)
       const type = row !== null && standing(row, 'steer', ctx.session()).kind === 'yes'
       const ends = work.ends()
       const askName = (...call) => boxName(row.key, 'ask', ...call)
@@ -308,7 +316,11 @@ export function paneOf(ctx) {
       textIn(
         asks,
         open === null
-          ? askedSaid(row)
+          ? up !== null && up.kind !== 'permission'
+            ? up.kind === 'plan'
+              ? 'Its plan waits for you'
+              : 'It asks you'
+            : askedSaid(row)
           : open.plan === null
             ? 'It asks you'
             : 'Its plan waits for you',
@@ -356,6 +368,18 @@ export function paneOf(ctx) {
       const hand = handOf(approval, can, whole, open, type)
       tade.update(hand === null ? null : `${row.key}|${hand.what}`, () => hand.words)
       if (hand !== null) textIn(tade.node.querySelector('.btn-words'), hand.label)
+    }
+
+    /**
+     * Whether this device answers what is up in a lane from here: on this
+     * machine, as its row says; another machine's is answered at its own page.
+     */
+    function laneCan(row) {
+      if (row.machine !== '') {
+        return { kind: 'no', why: `Answer it on ${row.machine}’s own page, or at its screen.` }
+      }
+      const can = standing(row, 'reply', ctx.session())
+      return can.kind === 'yes' ? can : { kind: 'no', why: can.why === '' ? '' : `${can.why}.` }
     }
 
     /** The one thing about this row the Desk hands to Tade, or null. */

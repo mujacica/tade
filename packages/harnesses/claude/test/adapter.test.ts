@@ -126,6 +126,8 @@ describe('ClaudeAdapter', () => {
       },
       retryMs: 30,
       turnBeginsMs,
+      // Most tests answer before any Notification says it is drawn.
+      drawnMs: 50,
     })
     const cwd = tmp('tade-claude-cwd-')
     const spec = {
@@ -386,6 +388,187 @@ describe('ClaudeAdapter', () => {
       const calls = signals.filter((s) => s.type === 'tool_call')
       expect(calls[0]).toMatchObject({ asks: 'Where should I read the key from? (+1 more)' })
       expect(calls[1]).not.toHaveProperty('asks')
+    })
+
+    describe('what it puts up in its lane, answered from elsewhere', () => {
+      const colour = {
+        question: 'Which colour?',
+        header: 'Colour',
+        multiSelect: false,
+        options: [
+          { label: 'Red', description: 'warm' },
+          { label: 'Blue', description: 'cool' },
+          { label: 'Green', description: 'leafy' },
+        ],
+      }
+      const toppings = {
+        question: 'Which toppings?',
+        multiSelect: true,
+        options: [{ label: 'Cheese' }, { label: 'Ham' }, { label: 'Olives' }],
+      }
+      const form = (id: string, ...questions: object[]) => ({
+        hook_event_name: 'PreToolUse',
+        tool_name: 'AskUserQuestion',
+        tool_use_id: id,
+        tool_input: { questions },
+      })
+
+      it('says a form whole, and answers one question by the digit a person presses', async () => {
+        const { adapter, hook, signals, spec, typed } = await setUp()
+        await hook(form('q1', colour))
+        expect(signals.find((s) => s.type === 'tool_call')).toMatchObject({
+          asks: 'Which colour?',
+          form: {
+            id: 'q1',
+            kind: 'question',
+            says: 'Which colour?',
+            pressable: true,
+            questions: [
+              {
+                ask: 'Which colour?',
+                header: 'Colour',
+                many: false,
+                options: [
+                  { label: 'Red', detail: 'warm' },
+                  { label: 'Blue', detail: 'cool' },
+                  { label: 'Green', detail: 'leafy' },
+                ],
+              },
+            ],
+          },
+        })
+        // Another call's id, or an answer it does not take, is refused untyped.
+        await expect(adapter?.answerInLane(spec.run, 'q0', [[1]])).rejects.toThrow(
+          'something else up',
+        )
+        await expect(adapter?.answerInLane(spec.run, 'q1', [[0, 1]])).rejects.toThrow(
+          'only one may be picked',
+        )
+        await expect(adapter?.answerInLane(spec.run, 'q1', [[3]])).rejects.toThrow('no option 4')
+        expect(typed).toEqual([])
+        // Claude Code says a form wants permission too, a few seconds after it
+        // draws it: that is the form, and never a yes/no of its own.
+        await hook({
+          hook_event_name: 'Notification',
+          notification_type: 'permission_prompt',
+          message: 'Claude needs your permission',
+        })
+        expect(signals.some((s) => s.type === 'permission_prompt')).toBe(false)
+        await adapter?.answerInLane(spec.run, 'q1', [[1]])
+        expect(typed).toEqual(['2'])
+        // Answered once: a second press meets nothing up, and types nothing.
+        await expect(adapter?.answerInLane(spec.run, 'q1', [[1]])).rejects.toThrow('nothing is up')
+        expect(typed).toEqual(['2'])
+      })
+
+      it('ticks several, moves on with →, and submits a form of more than one on its review', async () => {
+        const { adapter, hook, spec, typed } = await setUp()
+        await hook(form('q2', colour, toppings))
+        await adapter?.answerInLane(spec.run, 'q2', [[2], [0, 2]])
+        expect(typed).toEqual(['3', '1', '3', '\x1b[C', '1'])
+      })
+
+      it('is over once its answer comes, whoever gave it', async () => {
+        const { adapter, hook, spec } = await setUp()
+        await hook(form('q3', colour))
+        await hook({
+          hook_event_name: 'PostToolUse',
+          tool_name: 'AskUserQuestion',
+          tool_use_id: 'q3',
+        })
+        await expect(adapter?.answerInLane(spec.run, 'q3', [[0]])).rejects.toThrow('nothing is up')
+      })
+
+      it('says why a plan, or a question answered in words, is not pressed', async () => {
+        const { adapter, hook, signals, spec, typed } = await setUp()
+        await hook({
+          hook_event_name: 'PreToolUse',
+          tool_name: 'ExitPlanMode',
+          tool_use_id: 'p1',
+          tool_input: { plan: 'First this.' },
+        })
+        const plan = signals.findLast((s) => s.type === 'tool_call')
+        expect(plan).toMatchObject({ form: { kind: 'plan', pressable: false } })
+        expect(plan?.type === 'tool_call' && plan.form?.why).toContain('how it asks permission')
+        await expect(adapter?.answerInLane(spec.run, 'p1', [])).rejects.toThrow('own screen')
+        await hook(form('q4', { question: 'Why?', options: [] }))
+        expect(signals.findLast((s) => s.type === 'tool_call')).toMatchObject({
+          form: { pressable: false, why: '"Why?" is answered in words, with a message' },
+        })
+        expect(typed).toEqual([])
+      })
+
+      it('says its own yes/no whole under policy, once, and allows it with 1', async () => {
+        const { adapter, hook, signals, spec, typed } = await setUp('policy')
+        const said = await hook({
+          hook_event_name: 'PermissionRequest',
+          tool_name: 'Bash',
+          tool_input: { command: `echo ok > ran; FILES=(\${(f)"$(cat list)"})` },
+          permission_suggestions: [],
+        })
+        // Left up for a person, as `policy` always left it.
+        expect(said).toBeNull()
+        await hook({
+          hook_event_name: 'Notification',
+          notification_type: 'permission_prompt',
+          message: 'Claude needs your permission',
+        })
+        const prompts = signals.filter((s) => s.type === 'permission_prompt')
+        expect(prompts).toHaveLength(1)
+        const [prompt] = prompts
+        expect(prompt).toMatchObject({
+          tool: 'Bash',
+          up: {
+            kind: 'permission',
+            tool: 'Bash',
+            says: expect.stringContaining('echo ok > ran'),
+            pressable: true,
+            questions: [
+              { ask: 'Do you want to proceed?', options: [{ label: 'Yes' }, { label: 'No' }] },
+            ],
+          },
+        })
+        const id = prompt?.type === 'permission_prompt' ? (prompt.up?.id ?? '') : ''
+        await adapter?.answerInLane(spec.run, id, [[0]])
+        expect(typed).toEqual(['1'])
+        // Its tool's result says how it went, as it did for a key pressed there.
+        await hook({ hook_event_name: 'PostToolUse', tool_name: 'Bash', tool_use_id: 't1' })
+        expect(signals.findLast((s) => s.type === 'permission_prompt')).toMatchObject({
+          answered: { allowed: true, by: 'lane' },
+        })
+      })
+
+      it('refuses one it only heard of with Escape, and says the turn it ended', async () => {
+        const { adapter, hook, kinds, signals, spec, typed } = await setUp('policy')
+        await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'do it' })
+        await hook({
+          hook_event_name: 'Notification',
+          notification_type: 'permission_prompt',
+          message: 'Claude needs your permission to use Bash',
+        })
+        const prompt = signals.findLast((s) => s.type === 'permission_prompt')
+        expect(prompt).toMatchObject({
+          tool: null,
+          up: { kind: 'permission', says: 'Claude needs your permission to use Bash' },
+        })
+        const id = prompt?.type === 'permission_prompt' ? (prompt.up?.id ?? '') : ''
+        await adapter?.answerInLane(spec.run, id, [[1]])
+        expect(typed).toEqual(['\x1b'])
+        // No hook runs for a refusal: it is said here, and so is the turn's end.
+        expect(signals.findLast((s) => s.type === 'permission_prompt')).toMatchObject({
+          answered: { allowed: false, by: 'lane' },
+        })
+        expect(kinds().slice(-2)).toEqual(['turn_done', 'idle'])
+        expect(signals.findLast((s) => s.type === 'turn_done')).toMatchObject({ status: 'aborted' })
+        // Each yes/no is an id of its own, so an answer to this one answers no other.
+        await hook({
+          hook_event_name: 'Notification',
+          notification_type: 'permission_prompt',
+          message: 'Claude needs your permission to use Bash',
+        })
+        const next = signals.findLast((s) => s.type === 'permission_prompt')
+        expect(next?.type === 'permission_prompt' && next.up?.id).not.toBe(id)
+      })
     })
 
     it('holds nothing when approvals are off', async () => {

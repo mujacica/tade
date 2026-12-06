@@ -83,6 +83,7 @@ const acting: WebActing = {
   unlocked: () => true,
   park: (call) => did('park', call),
   answer: (call) => did('answer', call),
+  reply: (call) => did('reply', call),
   steer: (call) => did('steer', call),
   queue: (call) => did('queue', call),
   done: (call) => did('done', call),

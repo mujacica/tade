@@ -41,6 +41,7 @@ export function grokCapabilities(account: HarnessAccount | undefined): WorkerCap
     // in its own lane, and run when the turn ends.
     queue: 'live',
     // Ctrl+C, which stops the turn and keeps the session.
+    answerInLane: 'none',
     abort: 'live',
     model: 'restart',
     thinking: 'restart',
@@ -85,6 +86,8 @@ export function grokCapabilities(account: HarnessAccount | undefined): WorkerCap
       everyMs: 500,
     },
     why: {
+      answerInLane:
+        'asks for permission in its own terminal in a way Tade does not read, so that is answered at its screen',
       'work.helpers': 'has not been seen to write down the helpers an agent starts',
       'work.progress':
         'writes down what a command printed only once the command is finished, so there is nothing to show while it runs',

@@ -22,6 +22,7 @@ import {
   QUEUES,
   REMOVE,
   RENAME,
+  REPLY,
   START,
   STEER,
   STOP,
@@ -75,6 +76,7 @@ const BODY = { ...EVERY, parked: true }
 const BODIES: Readonly<Record<string, Record<string, unknown>>> = {
   park: { ...EVERY, parked: true },
   answer: { ...EVERY, approval: 'req-1', allow: true },
+  reply: { ...EVERY, asked: 'prompt-1', picks: [[0]] },
   steer: { ...EVERY, said: 'try the other migration' },
   queue: { ...EVERY, change: 'pause' },
   done: { ...EVERY, confirm: true, summary: 'the migration runs' },
@@ -200,6 +202,8 @@ describe('the verb table', () => {
       new Map([
         ['park', 'steer'],
         ['answer', 'steer'],
+        // Answering what is already up in a lane, as `answer` answers what Tade holds.
+        ['reply', 'steer'],
         ['steer', 'steer'],
         ['queue', 'steer'],
         ['done', 'steer'],
@@ -782,6 +786,7 @@ describe('the route table', () => {
     expect(ACTS.map((route) => route.path)).toEqual([
       '/api/act/park',
       '/api/act/answer',
+      '/api/act/reply',
       '/api/act/steer',
       '/api/act/queue',
       '/api/act/done',
@@ -935,5 +940,34 @@ describe('a project\u2019s own revision', () => {
     expect(projectRev({ open: false, changes: 0 })).not.toBe(open)
     expect(projectRev({ open: true, changes: 2 })).not.toBe(open)
     expect(projectRev({ open: true, changes: 0 })).toBe(open)
+  })
+})
+
+describe('answering what is up in an agent’s lane', () => {
+  const body = { ...EVERY, asked: 'prompt-1', picks: [[1], [0, 2]] }
+
+  it('picks options by their place, and takes no words', () => {
+    expect(REPLY.read(body).ok).toBe(true)
+    // Words would be a message typed into its lane: that is `steer`, never this.
+    expect(REPLY.read({ ...body, picks: [['Yes']] }).ok).toBe(false)
+    expect(REPLY.read({ ...body, said: 'yes' }).ok).toBe(false)
+    // No answer at all, a place past any key, and a question too many are not answers.
+    expect(REPLY.read({ ...body, picks: [] }).ok).toBe(false)
+    expect(REPLY.read({ ...body, picks: [[9]] }).ok).toBe(false)
+    expect(REPLY.read({ ...body, picks: [[-1]] }).ok).toBe(false)
+    expect(REPLY.read({ ...body, picks: Array.from({ length: 9 }, () => [0]) }).ok).toBe(false)
+    expect(REPLY.read({ ...body, asked: '' }).ok).toBe(false)
+  })
+
+  it('binds its key to what is up and to the answer, so a replay answers nothing else', () => {
+    const one = REPLY.read(body)
+    const other = REPLY.read({ ...body, asked: 'prompt-2' })
+    const changed = REPLY.read({ ...body, picks: [[0], [0, 2]] })
+    if (!one.ok || !other.ok || !changed.ok) throw new Error('a body that reads')
+    expect(one.asked.payload).toBe('asked=prompt-1\npicks=1;0,2')
+    expect(one.asked.said).toBe('answered in its lane')
+    const bound = (asked: typeof one.asked) => boundTo('00112233445566aa', asked)
+    expect(bound(one.asked)).not.toBe(bound(other.asked))
+    expect(bound(one.asked)).not.toBe(bound(changed.asked))
   })
 })

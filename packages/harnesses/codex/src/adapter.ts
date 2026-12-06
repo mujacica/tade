@@ -244,6 +244,7 @@ export class CodexAdapter implements WorkerAdapter {
     steer: 'live',
     // Typed at any time: Codex answers it when the turn it is in ends.
     queue: 'live',
+    answerInLane: 'none',
     abort: 'live',
     model: 'restart',
     thinking: 'restart',
@@ -292,6 +293,8 @@ export class CodexAdapter implements WorkerAdapter {
       everyMs: 500,
     },
     why: {
+      answerInLane:
+        'puts nothing up that Tade reads as a question with options, so what it asks in its own terminal is answered there',
       'work.helpers':
         'keeps what a helper did as a thread of its own, which Tade cannot yet tell is this agent’s',
       'work.progress':

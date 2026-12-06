@@ -186,6 +186,101 @@ describe('WorkerSupervisor', () => {
       adapter.emit('r1', { type: 'turn_done', status: 'aborted' })
       await until(() => supervisor.upInLaneOf('r1') === null)
     })
+
+    it('keeps it whole, answers it through its harness, and says who pressed it', async () => {
+      const { log, adapter, supervisor } = await setup('bypass')
+      close = () => log.close()
+      const up = {
+        id: 'prompt-1',
+        kind: 'permission' as const,
+        says: 'Bash: rm -rf build',
+        tool: 'Bash',
+        questions: [
+          {
+            ask: 'Do you want to proceed?',
+            header: null,
+            many: false,
+            options: [
+              { label: 'Yes', detail: null },
+              { label: 'No', detail: null },
+            ],
+          },
+        ],
+        pressable: true,
+        why: null,
+      }
+      adapter.emit('r1', {
+        type: 'permission_prompt',
+        tool: 'Bash',
+        input: null,
+        summary: up.says,
+        up,
+      })
+      await until(() => supervisor.inLaneOf('app/refunds') !== null)
+      expect(supervisor.inLaneOf('app/refunds')).toEqual(up)
+      expect(supervisor.upInLaneOf('r1')?.kind).toBe('permission')
+      expect(supervisor.inLaneOf('app/other')).toBeNull()
+
+      // Only what is up now, by its id: an old screen's answer is refused.
+      await expect(
+        supervisor.answerInLane('app/refunds', 'prompt-0', [[0]], 'device 00112233445566aa'),
+      ).rejects.toThrow('not up in its lane')
+      await supervisor.answerInLane('app/refunds', 'prompt-1', [[0]], 'device 00112233445566aa')
+      expect(adapter.answeredInLane).toEqual([{ run: 'r1', id: 'prompt-1', picks: [[0]] }])
+
+      // Its harness says how it went; the line names the device that pressed it.
+      adapter.emit('r1', {
+        type: 'permission_prompt',
+        tool: 'Bash',
+        input: null,
+        summary: up.says,
+        answered: { allowed: true, rule: 'in-lane', reason: 'allowed in its lane', by: 'lane' },
+      })
+      await until(async () => (await logged(log, 'permission_granted')).length > 0)
+      const [granted] = await logged(log, 'permission_granted')
+      expect(granted?.detail).toMatchObject({ by: 'device 00112233445566aa', tool: 'Bash' })
+      expect(supervisor.inLaneOf('app/refunds')).toBeNull()
+
+      // A refusal by its harness is said as its own, and nobody is credited.
+      adapter.emit('r1', { type: 'permission_prompt', tool: null, input: null, summary: 'x', up })
+      await until(() => supervisor.inLaneOf('app/refunds') !== null)
+      adapter.refuseInLane = 'nothing is up in its lane any more'
+      await expect(
+        supervisor.answerInLane('app/refunds', 'prompt-1', [[1]], 'device a'),
+      ).rejects.toThrow('nothing is up')
+    })
+
+    it('keeps a form whole off its call', async () => {
+      const { log, adapter, supervisor } = await setup('bypass')
+      close = () => log.close()
+      const form = {
+        id: 'q1',
+        kind: 'question' as const,
+        says: 'Which colour?',
+        tool: null,
+        questions: [
+          {
+            ask: 'Which colour?',
+            header: null,
+            many: false,
+            options: [{ label: 'Red', detail: null }],
+          },
+        ],
+        pressable: true,
+        why: null,
+      }
+      const input = { questions: [{ question: 'Which colour?', options: [{ label: 'Red' }] }] }
+      const call = { type: 'tool_call', callId: 'q1', tool: 'AskUserQuestion', input } as const
+      adapter.emit('r1', { ...call, asks: 'Which colour?', form })
+      await until(() => supervisor.inLaneOf('app/refunds') !== null)
+      expect(supervisor.upInLaneOf('r1')).toEqual({
+        asks: 'Which colour?',
+        form: true,
+        kind: 'question',
+      })
+      adapter.emit('r1', { type: 'tool_result', callId: 'q1', ok: true })
+      await until(() => supervisor.inLaneOf('app/refunds') === null)
+    })
   })
 
   describe('what an agent has been doing', () => {

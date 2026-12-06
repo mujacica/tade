@@ -1,6 +1,7 @@
 import { homedir, uptime } from 'node:os'
 import type {
   AgentMark,
+  InLane,
   PlanStanding,
   Queued,
   QueueFacts,
@@ -33,6 +34,7 @@ import {
 import {
   type awayCollections,
   findingIn,
+  inLaneIn,
   nothingKnown,
   ranOn,
   type Steering,
@@ -228,6 +230,7 @@ export function partsFrom(
       tasks: live.tasks,
       marks: new Map(wire.state.panes.map((pane) => [pane.task, markOf(pane)])),
       commandOf: commandsFrom(wire),
+      inLaneOf: (task) => wire.opts.client.inLaneOf(task),
       ...(live.stateSince ? { stateSince: (task: string) => live.stateSince?.(task) ?? null } : {}),
       doing: doingsOf(wire),
       titles: titlesOf(wire.opts.config),
@@ -372,13 +375,21 @@ export function beatParts(
   for (const project of world.projects) {
     for (const task of project.tasks) {
       const approval = live.pending.find((one) => one.task === task.id) ?? null
+      // Raw until it is cleaned for where this task works, and never without that.
+      const up = live.commandOf ? (live.inLaneOf?.(task.id) ?? null) : null
+      const inLane =
+        up === null || !live.commandOf
+          ? null
+          : inLaneIn(up, (text) => live.commandOf?.(text, task.worktree) ?? '')
       extras.set(task.id, {
         ...nothingKnown(),
         work: live.seenActions(task.id),
         overridden: overrides.some((one) => one.task === task.id),
         spend: spend.byTask[task.id] ?? null,
         ran: ran.get(task.id) ?? nothingKnown().ran,
-        question: waiting.has(task.id),
+        // Asked and waiting: an approval, or what is up in its lane.
+        question: waiting.has(task.id) || inLane !== null,
+        inLane,
         approval:
           approval === null
             ? null
@@ -506,6 +517,11 @@ export interface Beatable {
   commandOf?: (summary: string, work: string) => string
   /** When each task's agent last began a state, out of the whole journal (`StateSince`). */
   stateSince?: (task: string) => number | null
+  /**
+   * What each task's agent has up in its own lane, whole and raw (`InLane`):
+   * read only through `commandOf`, so absent that, none of it crosses.
+   */
+  inLaneOf?: (task: string) => InLane | null
   /** Each task's agent's newest tool call the window watched, raw (`doingsOf`). */
   doing?: ReadonlyMap<string, RawDoing>
   machineUpSince: number | null

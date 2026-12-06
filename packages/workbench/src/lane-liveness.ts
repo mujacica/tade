@@ -54,19 +54,12 @@ export function runSignal(
     alive: true,
     lastActivityAt: waiting[0]?.at ?? handle.startedAt,
     turn,
-    pendingPermissions: upInLane === null ? held : [...held, inLaneSaid(upInLane)],
+    pendingPermissions: held,
+    // Its own reason, by which of the three it is (`inLaneReason`), not an approval's.
+    upInLane: upInLane === null ? null : { kind: upInLane.kind, says: upInLane.asks },
     consecutiveFailures: 0,
     exitCode: null,
   }
-}
-
-/**
- * What is up in a lane, as a pending permission's words: which of the two it is
- * comes first, so a page can say *Answer* of a question and *permission* of a
- * yes/no (`laneAsked` in the Desk's `words.js`).
- */
-export function inLaneSaid(up: UpInLane): string {
-  return `${up.form ? 'a question' : 'a yes/no'} in its lane: ${up.asks}`
 }
 
 /** What a workbench can tell us about who is working. */

@@ -185,6 +185,43 @@ const cases: Case[] = [
     want: 'review',
   },
   {
+    name: 'a question up in its lane is asked of you, though its turn runs on',
+    agents: [lane({ upInLane: { kind: 'question', says: 'Which colour?' } })],
+    want: 'blocked',
+    reason: /^asks you: Which colour\?$/,
+  },
+  {
+    name: 'its harness’s yes/no up in its lane wants permission',
+    agents: [lane({ upInLane: { kind: 'permission', says: 'Bash: rm -rf build' } })],
+    want: 'blocked',
+    reason: /^wants permission: Bash: rm -rf build$/,
+  },
+  {
+    name: 'a plan up in its lane is asked of you',
+    agents: [lane({ upInLane: { kind: 'plan', says: 'a plan to approve' } })],
+    want: 'blocked',
+    reason: /^asks you: a plan to approve$/,
+  },
+  {
+    name: 'Tade’s own approval is said before what is up in a lane',
+    agents: [
+      lane({
+        pendingPermissions: ['bash: npm i stripe@15'],
+        upInLane: { kind: 'question', says: 'Which colour?' },
+      }),
+    ],
+    want: 'blocked',
+    reason: /^wants approval: bash: npm i stripe@15$/,
+  },
+  {
+    name: 'what is up in a dead lane is nobody’s question',
+    agents: [
+      lane({ alive: false, exitCode: 0, upInLane: { kind: 'question', says: 'Which colour?' } }),
+    ],
+    git: git({ ahead: 1 }),
+    want: 'review',
+  },
+  {
     name: 'permission beats looping failures',
     agents: [lane({ pendingPermissions: ['x'], consecutiveFailures: 5 })],
     want: 'blocked',

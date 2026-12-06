@@ -169,6 +169,30 @@ export interface DoingIn {
   ok: boolean | null
 }
 
+/**
+ * What an agent has up in its own lane, as the window cleaned it for a device:
+ * `InLane` from `@tade/core` with every word through `commandOut`, and never
+ * an empty string (a name that would be one is said instead).
+ */
+export interface InLaneIn {
+  /** Which one is up, as its harness named it: what an answer names (`reply`). */
+  id: string
+  kind: 'permission' | 'question' | 'plan'
+  /** In one line: the question, or what wants permission. */
+  says: string
+  /** The tool a yes/no is about, by name, where its harness said. */
+  tool: string | null
+  questions: readonly {
+    ask: string
+    header: string | null
+    many: boolean
+    options: readonly { label: string; detail: string | null }[]
+  }[]
+  /** Whether picking its options answers it from here; where not, `why` in its harness's words. */
+  pressable: boolean
+  why: string | null
+}
+
 export interface TaskIn {
   /** `<project>/<task>`. The stable id, and the only id on the wire. Metadata. */
   id: string
@@ -297,6 +321,14 @@ export interface TaskIn {
    * crosses into this package. Null where nothing said what it runs.
    */
   approval: { id: string; tool: string; sinceAt: number; command: string | null } | null
+  /**
+   * What its agent has up in its own lane for a person (`InLane`): its
+   * harness's yes/no, or a question put up as a form, with every option and
+   * whether picking them answers it from here (`reply`). **Every word in it is
+   * as `commandOut` lets it leave** — a yes/no's line is a command — built by
+   * the window with the places only it knows. Absent where nothing is up.
+   */
+  inLane?: InLaneIn | null
   /**
    * Whether the journal already says this task is finished. Metadata.
    *
