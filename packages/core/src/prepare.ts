@@ -305,6 +305,14 @@ export function fromPackageJson(
     isRecord(json) && typeof json.packageManager === 'string'
       ? json.packageManager.split('@')[0]
       : ''
+  // Only a manager this knows goes into the command: the field is any text.
+  const managers = new Set(Object.values(LOCKFILES).map((one) => one.manager))
+  if (declared && !managers.has(declared)) {
+    unread.push(
+      `package.json scripts.setup: not run, since ${declared} is no package manager this knows`,
+    )
+    return install
+  }
   const manager = declared || (known[0] ? LOCKFILES[known[0]]!.manager : 'npm')
   const run = `${manager} run setup`
   return install

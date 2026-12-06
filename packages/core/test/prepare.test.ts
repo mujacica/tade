@@ -200,10 +200,12 @@ describe('fromPackageJson', () => {
         ?.command,
     ).toBe('npm ci')
     expect(fromPackageJson(setup({}), ['yarn.lock', 'package-lock.json'], unread)).toBeNull()
+    expect(fromPackageJson(setup({ packageManager: 'pnpm;touch x@1' }), [], unread)).toBeNull()
     expect(unread).toEqual([
       'package.json scripts.setup installs a program on the machine, which this machine is not asked to',
       'lockfiles for npm and yarn and no packageManager to say which',
       'package.json scripts.setup: not run, since which package manager installs is not settled',
+      'package.json scripts.setup: not run, since pnpm;touch x is no package manager this knows',
     ])
   })
 })
