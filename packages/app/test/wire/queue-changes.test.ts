@@ -264,7 +264,7 @@ describe('changing work already queued', () => {
       'why it started, written down',
       async () =>
         (await client.events({ types: ['queue_started'], task: 'app/link-c' }))[0]?.detail.why ===
-        'app/link-a has finished',
+        'Tade started it: app/link-a has finished',
     )
     expect(await client.events({ types: ['queue_held'] })).toEqual([])
     expect(told.filter((text) => text.includes(' is held'))).toEqual([])
@@ -369,6 +369,8 @@ describe('a wait written while the window is looking', () => {
     home = wired.home
   })
   const closing: StatusCollector[] = []
+  /** The window `world` opened, for a test that sets off a pass of the queue itself. */
+  let app: Awaited<ReturnType<typeof start>>
   afterEach(async () => {
     vi.restoreAllMocks()
     await Promise.all(closing.splice(0).map((one) => one.close()))
@@ -377,7 +379,8 @@ describe('a wait written while the window is looking', () => {
   /**
    * The window's looks at status, each of which can be held once it has read
    * the task files, or answered `unknown` as a look that ran out of time is.
-   * Counted as each lands, so a test waits on looks rather than on a clock.
+   * Counted as each begins and lands, so a test waits on looks rather than on
+   * a clock; `hold(since)` holds only those begun after the `since`th.
    */
   function looks() {
     const own = makeCollector('here')
@@ -385,13 +388,17 @@ describe('a wait written while the window is looking', () => {
     let gate: Promise<void> | null = null
     let open = () => {}
     let held = 0
+    let begun = 0
+    let since = 0
     let landed = 0
     let unknown = false
     const status: StatusCollector = {
       id: own.id,
       collect: async (ask) => {
+        begun += 1
+        const mine = begun
         const answer = await own.collect(ask)
-        if (gate) {
+        if (gate && mine > since) {
           held += 1
           await gate
           held -= 1
@@ -403,7 +410,8 @@ describe('a wait written while the window is looking', () => {
     }
     return {
       status,
-      hold() {
+      hold(after = 0) {
+        since = after
         gate = new Promise((resolve) => {
           open = () => {
             gate = null
@@ -413,6 +421,7 @@ describe('a wait written while the window is looking', () => {
       },
       release: () => open(),
       held: () => held,
+      begun: () => begun,
       landed: () => landed,
       answerUnknown: () => {
         unknown = true
@@ -426,6 +435,7 @@ describe('a wait written while the window is looking', () => {
    */
   async function world(seen: ReturnType<typeof looks>) {
     const window = await start({ status: seen.status })
+    app = window
     const agent = (name: string, over: Partial<PlannedAgent> = {}): PlannedAgent => ({
       name,
       said: name,
@@ -575,5 +585,68 @@ describe('a wait written while the window is looking', () => {
     await until('that look and two after it', () => seen.landed() >= from + 3)
     expect(client.runs().some((run) => run.task === 'app/batch')).toBe(false)
     expect(await client.events({ types: ['queue_started'], task: 'app/batch' })).toEqual([])
+  })
+
+  // On 2026-12-06 CI's ubuntu row held link-c and link-d on the removal they
+  // had just been answered as taking over: a look that read the task files
+  // after link-b's had gone and before their waits were handed on landed once
+  // the window had stopped leaving them alone, and the pass it set off found
+  // them waiting on a task that was not there any more.
+  it('holds nothing that took over a removed task’s waits on a look that began before they were handed on', async () => {
+    const seen = looks()
+    const tools = await world(seen)
+    // A look begun once design's task file has gone and batch's still names it,
+    // held at the gate before the waits are handed on.
+    const remove = client.removeTask.bind(client)
+    vi.spyOn(client, 'removeTask').mockImplementation(async (req) => {
+      const out = await remove(req)
+      seen.hold(seen.begun())
+      await until('a look begun since the removal, at the gate', () => seen.held() === 1)
+      return out
+    })
+    // The first time a fresh look is asked for once the waits are handed on,
+    // that look is let go and lands on the old waits; the fresh one is held at
+    // the gate while the queue makes its passes on what landed, then let go.
+    const handed = { yes: false }
+    let passed = false
+    const append = client.log.append.bind(client.log)
+    vi.spyOn(client.log, 'append').mockImplementation(async (event) => {
+      const line = await append(event)
+      if (event.type === 'queue_changed' && event.detail?.inherited === 'app/design') {
+        handed.yes = true
+      }
+      return line
+    })
+    const refresh = Live.prototype.refresh
+    vi.spyOn(Live.prototype, 'refresh').mockImplementation(function (this: Live, asked = true) {
+      if (asked && handed.yes && !passed) {
+        passed = true
+        const landed = seen.landed()
+        seen.release()
+        seen.hold(seen.begun())
+        void (async () => {
+          // The old look has landed whole before the fresh one can begin.
+          await until(
+            'the old look landed and the fresh one at the gate',
+            () => seen.landed() > landed && seen.held() === 1,
+          )
+          await app.advanceQueue()
+          await app.advanceQueue()
+          seen.release()
+        })()
+      }
+      return refresh.call(this, asked)
+    })
+    const answer = await tools.change({
+      task: 'app/design',
+      change: 'remove',
+      dependents: 'inherit',
+    })
+    expect(answer).toContain('app/design is removed, and app/batch takes over its waits')
+    expect(passed).toBe(true)
+    expect((await readTaskFile(home, 'app/batch'))?.start?.after.map((dep) => dep.task)).toEqual([
+      'app/early',
+    ])
+    expect(await client.events({ types: ['queue_held'], task: 'app/batch' })).toEqual([])
   })
 })
