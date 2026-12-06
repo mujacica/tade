@@ -145,21 +145,22 @@ async function heldBy(reg) {
 
 /**
  * A notification shown by this page's own worker, for a person to see that
- * this device shows them: true where one was shown. **Never one the machine
- * sends**: no route asks the machine to send anything (`test/routes.test.ts`),
- * so this proves the half on this device, and says so.
+ * this device shows them: `{ shown, why }`, `why` the browser's own words
+ * where it would not, which the screen says. **Never one the machine sends**:
+ * no route asks the machine to send anything (`test/routes.test.ts`), so this
+ * proves the half on this device, and says so.
  */
 export async function showTest() {
   const reg = await registered()
-  if (reg === null) return false
+  if (reg === null) return { shown: false, why: 'this page has no worker here' }
   try {
     await reg.showNotification('Tade', {
       body: 'A test from this page. When work wants you, the machine sends one like it.',
       tag: 'tade-test',
     })
-    return true
-  } catch {
-    return false
+    return { shown: true, why: '' }
+  } catch (problem) {
+    return { shown: false, why: problem instanceof Error ? problem.message : String(problem) }
   }
 }
 

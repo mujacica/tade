@@ -144,11 +144,11 @@ export function plainScreen(ctx, shell) {
   async function sendOwn(press, filled) {
     // Shown by this page's own worker: the machine is asked to send nothing.
     if (press.post.does === 'notify-test') {
-      const shown = await showTest()
+      const { shown, why } = await showTest()
       say(
         shown
           ? 'Shown. If nothing appeared, this device keeps notifications from this page in its own settings.'
-          : 'This browser would not show one here. Its own settings decide that.',
+          : `This browser would not show one here (${why}). Its own settings decide that.`,
         shown,
       )
       return

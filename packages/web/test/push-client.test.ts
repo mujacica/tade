@@ -453,15 +453,15 @@ describe('a test, shown by this page', () => {
   it('is shown by the page’s own worker, and asks the machine nothing', async () => {
     // No route asks the machine to send one (`routes.test.ts`): this proves the half here.
     const fake = browser({ notification: 'granted', subscribed: true })
-    expect(await showTest()).toBe(true)
+    expect(await showTest()).toEqual({ shown: true, why: '' })
     expect(fake.asked).toEqual(['show Tade: tade-test'])
   })
 
-  it('says it could not where there is no worker, or the browser will not show one', async () => {
+  it('says why it could not where there is no worker, or the browser will not show one', async () => {
     browser({ registration: false })
-    expect(await showTest()).toBe(false)
+    expect(await showTest()).toEqual({ shown: false, why: 'this page has no worker here' })
     browser({ notification: 'granted', hides: true })
-    expect(await showTest()).toBe(false)
+    expect(await showTest()).toEqual({ shown: false, why: 'no' })
   })
 })
 

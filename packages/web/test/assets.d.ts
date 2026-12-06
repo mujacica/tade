@@ -336,7 +336,7 @@ declare module '*/assets/push.js' {
     shell: { notifying?: { offered?: boolean; key?: string } } | null,
     ask: (method: string, path: string, body: unknown) => Promise<{ status: number }>,
   ): Promise<string>
-  export function showTest(): Promise<boolean>
+  export function showTest(): Promise<{ shown: boolean; why: string }>
   export function unsubscribe(
     ask: (method: string, path: string, body: unknown) => Promise<{ status: number }>,
   ): Promise<string>
