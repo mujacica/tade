@@ -468,7 +468,9 @@ export class WorkerSupervisor {
       const said = offer(adapter.capabilities, 'answerInLane', adapter.capabilities.answerInLane)
       throw new WorkerRefusedError(said.note ?? 'its harness cannot answer it from here')
     }
-    this.answering.set(run, by)
+    // Only a yes/no's answer comes back as a line to put a name on; a form's is
+    // its tool's result, and kept past it the name would go on the next yes/no.
+    if (this.upInLane.get(run)?.whole?.kind === 'permission') this.answering.set(run, by)
     try {
       await adapter.answerInLane(run, id, picks)
     } catch (err) {
@@ -703,6 +705,7 @@ export class WorkerSupervisor {
         this.inTurn.delete(run)
         // A form put away with Escape runs no hook: the turn's end is all that says so.
         this.upInLane.delete(run)
+        this.answering.delete(run)
         this.doing.ended(run, { at: signal.at, status: signal.status })
         this.timing.done(run, { status: signal.status, at: signal.at })
         await this.log.append({ type: 'turn_done', task, run, detail: { status: signal.status } })

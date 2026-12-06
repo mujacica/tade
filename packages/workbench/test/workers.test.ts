@@ -278,8 +278,20 @@ describe('WorkerSupervisor', () => {
         form: true,
         kind: 'question',
       })
+      // Answered from elsewhere: nobody is credited with what comes after it.
+      await supervisor.answerInLane('app/refunds', 'q1', [[0]], 'device 00112233445566aa')
       adapter.emit('r1', { type: 'tool_result', callId: 'q1', ok: true })
       await until(() => supervisor.inLaneOf('app/refunds') === null)
+      adapter.emit('r1', {
+        type: 'permission_prompt',
+        tool: 'Bash',
+        input: null,
+        summary: 'Bash: ls',
+        answered: { allowed: true, rule: 'in-lane', reason: 'allowed in its lane', by: 'lane' },
+      })
+      await until(async () => (await logged(log, 'permission_granted')).length > 0)
+      const [granted] = await logged(log, 'permission_granted')
+      expect(granted?.detail).toMatchObject({ by: 'lane' })
     })
   })
 
