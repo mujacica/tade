@@ -102,7 +102,6 @@ describe('the top heading, on a phone and beside the list', () => {
   })
 
   it.each([
-    ['queue', 'Queue'],
     ['projects', 'Projects'],
     ['project', 'parcel-api'],
   ])('is the screen’s name on %s, which puts the list away at every width', (view, words) => {

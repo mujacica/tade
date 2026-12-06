@@ -10,13 +10,11 @@ import { laterScreen } from './later.js'
 import { button, topHeading } from './make.js'
 import { filtered, filterSaid, HOME, machineNamed, pathOf, TREE_VIEWS } from './place.js'
 import { PLAIN_VIEWS, PLAIN_WORDS } from './plain.js'
-import { addPart, queuePart } from './queue-part.js'
-import { agentsSaid, countsSaid, hostsOf, parts, projectsView, queuesOf } from './work.js'
-import { pressOn, standingOn } from './work-acts.js'
+import { parts, projectsView } from './work.js'
+import { pressOn } from './work-acts.js'
 
 /** The screens drawn here, by their word in the address. */
 export const PANE_VIEWS = [
-  'queue',
   'projects',
   'project',
   'docs',
@@ -27,7 +25,7 @@ export const PANE_VIEWS = [
 ]
 
 /** The screen that draws each: a tree's five are one, and so are the plain ones. */
-const DRAWN = ['queue', 'projects', 'project', 'docs', 'terminals', 'machine', 'tree', 'plain']
+const DRAWN = ['projects', 'project', 'docs', 'terminals', 'machine', 'tree', 'plain']
 /** Read when they are opened. */
 const LATER = ['project', 'terminals', 'machine', 'tree', 'plain']
 const drawnBy = (view) =>
@@ -43,7 +41,8 @@ const treeFiles = () => [
   import('./tree-reviews.js'),
 ]
 const readProject = async () =>
-  (await Promise.all([import('./project-screen.js'), ...treeFiles()]))[0].projectScreen
+  (await Promise.all([import('./project-screen.js'), import('./queue-part.js'), ...treeFiles()]))[0]
+    .projectScreen
 const readMachine = async () => (await import('./machine-screen.js')).machineScreen
 const readTree = async () => (await Promise.all(treeFiles()))[0].treeScreen
 const readPlain = async () =>
@@ -74,7 +73,6 @@ export function screensOf(ctx) {
   const later = (klass, words, read, named) =>
     laterScreen(ctx, shellOf(klass, words, backPress(ctx)), read, named)
   const screens = {
-    queue: queueScreen(ctx),
     projects: projectsScreen(ctx),
     project: later('project-screen', '', readProject, (place) => place.project),
     docs: docsScreen(ctx, shellOf('docs-screen', 'Documents'), filterBar(ctx)),
@@ -84,7 +82,7 @@ export function screensOf(ctx) {
     plain: later('plain-screen', '', readPlain, (place) => PLAIN_WORDS[place.view].name),
   }
   into(node, ...DRAWN.map((key) => screens[key].node))
-  let now = 'queue'
+  let now = 'projects'
   return {
     node,
     /** `{ store, rows, place, now, alone }`, drawn only where one of these is the screen. */
@@ -170,71 +168,6 @@ function filterBar(ctx) {
 
 const projectPath = (place, name) =>
   pathOf({ ...place, view: 'project', project: name, task: null, machine: '' })
-
-// ── the queue ───────────────────────────────────────────────────────────────
-
-function queueScreen(ctx) {
-  const shell = shellOf('queue-screen', 'Queue')
-  const bar = filterBar(ctx)
-  into(shell.acts, bar.node)
-  const held = el('div', { class: 'parts' })
-  const none = el('p', { class: 'empty' })
-  const away = el('p', { class: 'quiet' })
-  into(shell.col, held, none, away)
-  let hosts = []
-  const add = addPart(ctx, () => hosts, true)
-  into(shell.node, add.node)
-  return {
-    node: shell.node,
-    title: shell.title,
-    type: () => add.type(),
-    update({ store, rows, place, now }) {
-      const all = queuesOf(store, rows, place, now)
-      // Only where a press goes: here, or another machine's through Tade (`hand.js`).
-      // What has a queue is first, as that is where more is most likely to go.
-      const queued = new Set(all.views.map((view) => view.key))
-      hosts = hostsOf(store, place)
-        .filter((host) => standingOn(host, 'add', ctx.session()).kind === 'yes')
-        .sort((a, b) => Number(queued.has(b.key)) - Number(queued.has(a.key)))
-      bar.update(place)
-      textIn(shell.sub, countsSaid(all))
-      keyed(
-        held,
-        all.views,
-        (one) => one.key,
-        () => {
-          const part = queuePart(ctx)
-          const link = el('a')
-          part.head.title.replaceChildren(link)
-          part.node.tade = part
-          return part.node
-        },
-        (part, view) => {
-          const { host } = view
-          const link = part.tade.head.title.firstChild
-          textIn(link, host.project)
-          link.setAttribute('href', projectPath(ctx.place(), host.project))
-          const n = view.items.length
-          const where = host.machine === '' ? '' : `on ${machineNamed(host.machine)}`
-          const limit = host.desk?.limit ?? null
-          const most = limit === null ? '' : `${limit} at most`
-          const said = [n === 0 ? '' : `${n} queued`, agentsSaid(view.agents), most, where]
-          part.tade.update(view, said.filter((one) => one !== '').join(', '))
-        },
-      )
-      none.hidden = all.views.length > 0
-      textIn(none, noneSaid(store, place, 'Nothing is queued.'))
-      away.hidden = all.away === 0
-      textIn(
-        away,
-        all.away === 1
-          ? 'One project is on a machine that is not answering, so its queue is not shown.'
-          : `${all.away} projects are on machines that are not answering, so their queues are not shown.`,
-      )
-      add.update()
-    },
-  }
-}
 
 function noneSaid(store, place, words) {
   if (!store.had) return 'Asking the machine…'

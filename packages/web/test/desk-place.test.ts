@@ -18,7 +18,7 @@ describe('the Desk’s address', () => {
   it('is the same place, read back', () => {
     const places = [
       HOME,
-      { ...HOME, view: 'queue', projects: ['harbor-web'] },
+      { ...HOME, view: 'project', project: 'harbor-web', projects: ['harbor-web'] },
       { ...HOME, projects: ['a b', 'é&=?#/%'], machines: ['', 'cellar'], byProject: true },
       { ...HOME, task: 'tade/fix/one', machine: 'cellar' },
       { ...HOME, task: 'ask:github:12', projects: ['tade'] },
@@ -44,7 +44,7 @@ describe('the Desk’s address', () => {
   it('leaves out what it does not know', () => {
     expect(placeOf('?v=spend&by=size&t=&p=&zz=1')).toEqual(HOME)
     // A project's name means something on a project's screen, and nowhere else.
-    expect(placeOf('?v=queue&j=tade')).toEqual({ ...HOME, view: 'queue' })
+    expect(placeOf('?v=docs&j=tade')).toEqual({ ...HOME, view: 'docs' })
     expect(placeOf('?v=project&j=')).toEqual({ ...HOME, view: 'projects' })
     expect(pathOf({ ...HOME, project: 'tade' })).toBe('/')
   })
@@ -77,7 +77,18 @@ describe('the filter', () => {
 
 describe('an address that led here before', () => {
   it('is the same place, written the Desk’s way', () => {
-    expect(pathOf(placeAt('/next', '?v=queue&p=tade'))).toBe('/?v=queue&p=tade')
+    expect(pathOf(placeAt('/next', '?v=docs&p=tade'))).toBe('/?v=docs&p=tade')
+  })
+
+  it('of the Queue screen that was is the project overview that draws its queue now', () => {
+    expect(placeOf('?v=queue&p=tade')).toEqual({
+      ...HOME,
+      view: 'project',
+      project: 'tade',
+      projects: ['tade'],
+    })
+    expect(placeOf('?v=queue')).toEqual({ ...HOME, view: 'projects' })
+    expect(placeOf('?v=queue&p=a&p=b')).toEqual({ ...HOME, view: 'projects', projects: ['a', 'b'] })
     expect(placeAt('/', '?t=tade/fix')).toEqual(placeOf('?t=tade/fix'))
   })
 

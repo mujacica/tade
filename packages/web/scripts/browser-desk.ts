@@ -46,12 +46,11 @@ const LOOKS = [
   { name: 'you', path: '/' },
   { name: 'project', path: '/?by=project' },
   { name: 'filtered', path: '/?p=harbor-web&p=parcel-api' },
-  { name: 'queue', path: '/?v=queue' },
-  { name: 'queue-open', path: '/?v=queue&p=parcel-api', open: '.qr:nth-child(2) .qm' },
+  // The Queue screen went: a project's overview draws its queue.
+  { name: 'queue-open', path: '/?v=project&j=parcel-api', open: '.qr:nth-child(2) .qm' },
   { name: 'projects', path: '/?v=projects' },
   { name: 'one-project', path: '/?v=project&j=parcel-api' },
   { name: 'one-project-end', path: '/?v=project&j=parcel-api', end: true },
-  { name: 'queue-end', path: '/?v=queue', end: true },
   { name: 'one-paused', path: '/?v=project&j=tally-billing' },
   { name: 'one-quiet', path: '/?v=project&j=pantry-app' },
   { name: 'approve', path: '/?t=parcel-api/webhook-retries' },
@@ -393,18 +392,16 @@ async function pressed(made: Engine, origin: string, state: object): Promise<voi
 
   const phone = await contextOf(made, SIZES[0], true, state)
   const hand = await phone.newPage()
-  await hand.goto(`${origin}/?v=queue`)
+  await hand.goto(`${origin}/?v=project&j=harbor-web`)
   await hand.waitForSelector('.qr')
   await hand.click('.qr:nth-child(2) .qm')
   await hand.click('.qr.open .qb:has-text("Move up")')
   await hand.waitForTimeout(400)
   note('move by thumb', 'phone', asked.at(-1)?.verb === 'place', JSON.stringify(asked.at(-1)))
-  await hand.click('.queue-part a')
+  // The Queue screen that was is a project's overview now, and its old address leads there.
+  await hand.goto(`${origin}/?v=queue&p=harbor-web`)
   await hand.waitForTimeout(300)
-  note('project by thumb', 'phone', hand.url().includes('v=project&j='), hand.url())
-  await hand.click('.project-screen .back')
-  await hand.waitForTimeout(300)
-  note('back to the queue', 'phone', hand.url().includes('v=queue'), hand.url())
+  note('old queue address', 'phone', hand.url().includes('v=project&j=harbor-web'), hand.url())
   await hand.goto(`${origin}/`)
   await hand.waitForSelector('a.row')
   await hand.click('a.row')
@@ -422,14 +419,14 @@ async function pressed(made: Engine, origin: string, state: object): Promise<voi
   await phone.close()
 }
 
-/** The Queue's and a project's own presses, by key, by pointer and by dragging. */
+/** A project's queue's own presses, by key, by pointer and by dragging. */
 async function queuePressed(page: Page, origin: string): Promise<void> {
   const last = () => asked.at(-1)
   const said = async (check: string, ok: () => boolean) => {
     await page.waitForTimeout(400)
     note(check, 'desk', ok(), JSON.stringify(last()))
   }
-  await page.goto(`${origin}/?v=queue&p=harbor-web`)
+  await page.goto(`${origin}/?v=project&j=harbor-web`)
   await page.waitForSelector('.qr')
   await page.evaluate(`document.querySelector('.qr:nth-child(2) .qm').focus()`)
   await page.keyboard.press('Shift+K')
@@ -475,7 +472,7 @@ async function queuePressed(page: Page, origin: string): Promise<void> {
     `Math.max(...[...document.querySelectorAll('.row.is-command .s')].map((one) => one.clientHeight / parseFloat(getComputedStyle(one).lineHeight)))`,
   )
   note('a command in the list', 'desk', Number(lines) < 2.5, `${lines} lines at most`)
-  await page.goto(`${origin}/?v=queue&p=harbor-web`)
+  await page.goto(`${origin}/?v=project&j=harbor-web`)
   await page.waitForSelector('.qr')
   await page.click('.queue-part header .btn')
   await said('pause a queue', () => last()?.verb === 'queues' && last()?.change === 'pause')

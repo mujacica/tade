@@ -217,7 +217,7 @@ const LOOKS: { name: string; path: string; before?(): void; does?(page: Page): P
   },
   {
     name: 'doc-queue',
-    path: '?v=queue&p=atlas-docs',
+    path: '?v=project&j=atlas-docs',
     does: async (page) => {
       await press(page, '.qm', 'search-build')
       await page.evaluate(`document.querySelector('.qr.open')?.scrollIntoView({ block: 'center' })`)
@@ -369,7 +369,7 @@ async function used(made: Engine, origin: string, state: object): Promise<void> 
   await page.waitForTimeout(400)
   note('again', 'used', !(await has(page, '.doc-again', 'written again')), 'and it is read again')
   // The queue's own press.
-  await go(page, origin, '?v=queue&p=atlas-docs')
+  await go(page, origin, '?v=project&j=atlas-docs')
   await press(page, '.qm', 'search-build')
   asked.length = 0
   await press(page, '.qr.open button', 'Go ahead with plan.md')

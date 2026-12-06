@@ -1,6 +1,6 @@
 // Where the Desk is: which screen, which agent is open, and what is filtered.
 //
-// **All of it is in the address** — `/?v=queue&p=tade&m=laptop&t=tade/fix` —
+// **All of it is in the address** — `/?v=docs&p=tade&m=laptop&t=tade/fix` —
 // so a reload, a bookmark and the back button all land where you were, and a
 // second tab can hold another filter. Nothing here touches the page: an address
 // in, a place out, and the same address back (`test/desk-place.test.ts`).
@@ -11,7 +11,7 @@ import { PLAIN_VIEWS } from './plain.js'
 export const DESK = '/'
 
 /** The screens the Desk has so far. One that takes the pane whole is in `screens.js` too. */
-export const VIEWS = ['you', 'tade', 'queue', 'projects', 'project', 'docs', 'terminals', 'machine']
+export const VIEWS = ['you', 'tade', 'projects', 'project', 'docs', 'terminals', 'machine']
 
 /** The screens of one tree's work: a project's checkout, or a task's own. */
 export const TREE_VIEWS = ['changes', 'commits', 'checks', 'reviews', 'files']
@@ -61,7 +61,7 @@ const uniq = (list) => [...new Set(list)].sort()
 /** The place an address names. A word it does not know is left out, never guessed at. */
 export function placeOf(search) {
   const query = new URLSearchParams(search)
-  const asked = query.get('v') ?? 'you'
+  const asked = queueIs(query)
   const named = query.get('j')
   const tree = TREE_VIEWS.includes(asked)
   const shells = asked === 'terminals'
@@ -91,6 +91,19 @@ export function placeOf(search) {
     ),
     byProject: query.get('by') === 'project',
   }
+}
+
+/**
+ * What `v` asks for, where the Queue screen that was is the project overview
+ * that draws its queue now: the one project filtered to, else every project.
+ */
+function queueIs(query) {
+  const asked = query.get('v') ?? 'you'
+  if (asked !== 'queue') return asked
+  const only = query.getAll('p').filter((one) => one !== '')
+  if (only.length !== 1) return 'projects'
+  query.set('j', only[0])
+  return 'project'
 }
 
 /** Between a machine's name and its task, in the full view's old links. */

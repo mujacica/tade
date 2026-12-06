@@ -109,7 +109,7 @@ async function run(): Promise<void> {
 async function unpaired(made: Engine, origin: string, size: (typeof SIZES)[number], dark: boolean) {
   const context = await contextOf(made, size, dark, {})
   const page = await context.newPage()
-  await page.goto(`${origin}/?v=queue`)
+  await page.goto(`${origin}/?v=docs`)
   await page.waitForURL(`${origin}/pair`, { timeout: 8_000 })
   await page.waitForSelector('.steps')
   await look(page, size, dark, 'pair')
@@ -157,20 +157,20 @@ async function away(
       })
     }
   })
-  await page.goto(`${origin}/?v=queue`)
+  await page.goto(`${origin}/?v=docs`)
   await page.waitForSelector('.last-counts', { timeout: 8_000 })
   await look(page, size, dark, 'not-answering')
   down = false
   await page.click('button.main')
   await page.waitForSelector('.qr, .row', { state: 'attached', timeout: 8_000 })
-  note('answers', size.name, addressOf(page) === '/?v=queue', `open at ${addressOf(page)}`)
+  note('answers', size.name, addressOf(page) === '/?v=docs', `open at ${addressOf(page)}`)
   await context.close()
 
   // The page's own script never arrives: words and a way on, with no script at all.
   const stuck = await contextOf(made, size, dark, state)
   await stuck.route('**/next/boot.js', async () => {})
   const slow = await stuck.newPage()
-  await slow.goto(`${origin}/?v=queue`, { waitUntil: 'commit' })
+  await slow.goto(`${origin}/?v=docs`, { waitUntil: 'commit' })
   await slow.waitForSelector('.wait-long a', { timeout: 14_000 })
   // The page is still loading, so the harness has not put this size's bands on it.
   const sides = ['top', 'right', 'bottom', 'left']
@@ -222,7 +222,7 @@ async function addresses(made: Engine, origin: string, state: object) {
   const page = await context.newPage()
   for (const [was, is] of [
     ['/next', '/'],
-    ['/next?v=queue&p=parcel-api', '/?v=queue&p=parcel-api'],
+    ['/next?v=docs&p=parcel-api', '/?v=docs&p=parcel-api'],
     ...OLD_ADDRESSES,
   ] as const) {
     await page.goto(origin + was)
@@ -251,7 +251,7 @@ async function kept(made: Engine, origin: string, state: object, close: () => Pr
   await page.evaluate(`navigator.serviceWorker.ready.then(() => true)`)
   await page.waitForTimeout(1_500)
   await close()
-  for (const path of ['/', '/?v=queue', '/next', '/pair', '/somewhere']) {
+  for (const path of ['/', '/?v=docs', '/next', '/pair', '/somewhere']) {
     await page.goto(origin + path)
     await page.waitForTimeout(1_200)
     const words = await textOf(page)

@@ -266,7 +266,6 @@ function wireKeys() {
     const after = performance.now() - g < 1_000
     g = 0
     if (after && key === 'h') ctx.screen('you')
-    else if (after && key === 'q') ctx.screen('queue')
     else if (after && key === 'p') ctx.screen('projects')
     else if (after && key === 't') ctx.screen('tade')
     else if (after && key === 'd') ctx.screen('docs')
@@ -423,13 +422,6 @@ function findable() {
       said: 'What needs you: questions, approvals, documents, red checks',
       group: 'Screen',
       does: () => ctx.screen('you'),
-    },
-    {
-      key: 'go:queue',
-      name: 'Queue',
-      said: 'What starts next',
-      group: 'Screen',
-      does: () => ctx.screen('queue'),
     },
     {
       key: 'go:projects',
