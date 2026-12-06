@@ -396,7 +396,7 @@ export function settingsOf(
           path: 'machine.hub_may',
           title: 'What the hub may do here',
           means:
-            'while the hub’s orchestrator is the one you talk to. tidy: stop, park and pause work here. everything: whatever an orchestrator here could, starting agents and opening terminals included — so whatever gets hold of the hub can run commands on this machine',
+            'while the hub’s orchestrator is the one you talk to. tidy: stop, park and pause work here, and start what is already queued here when you press or ask for it there. everything: whatever an orchestrator here could, starting agents and opening terminals included — so whatever gets hold of the hub can run commands on this machine',
           value: config.machine.hub_may ?? '',
           fallback: 'tidy',
           type: { kind: 'choice', options: [...HUB_MAY] },

@@ -31,6 +31,14 @@ const ActText = z.strictObject({
   params: z.record(z.string().max(200), z.unknown()),
   quoted: z.array(Line).max(80),
   from: z.string().max(120),
+  // Who pressed or asked for it on the machine it came from — that machine's
+  // word — sent only with a call that starts work (`startsWork` in `@tade/core`),
+  // so an older Tade, which reads this strictly, is sent it only where it would
+  // have refused the act anyway.
+  person: z
+    .string()
+    .regex(/^(you|device [0-9a-f]{16})$/)
+    .optional(),
 })
 
 /**

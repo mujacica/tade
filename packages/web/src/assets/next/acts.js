@@ -6,20 +6,24 @@
 import { actsOf, afterAnswer, bodyFor, NOT_WHOLE, shownWhole, standingOf } from '../acts.js'
 import { keyOf } from '../controls.js'
 import { felt } from '../dom.js'
-import { THERE_VERBS, thereCtx } from '../there.js'
+import { carriedThere, thereCtx } from '../there.js'
 import { unheard } from '../trouble.js'
 import { answersThere, answerThere } from './answer-there.js'
 
 /** The presses on a row's head, in order. `answer` and `steer` have places of their own. */
 const HEAD = ['start', 'done', 'park', 'stop', 'remove']
 
-/** Whether one verb can be pressed on a row from here: yes, or why not. */
-export function standing(row, verb, session) {
+/**
+ * Whether one verb can be pressed on a row from here: yes, or why not. `typed`
+ * is what the press would send, for another machine that takes some changes to
+ * queued work and not others.
+ */
+export function standing(row, verb, session, typed = {}) {
   if (row?.task === null || row?.task === undefined) return { kind: 'no', why: '' }
   const said = standingOf(verb, row.task, actsOf(session))
   if (row.machine === '' || said.kind !== 'yes') return said
   if (!row.up) return { kind: 'no', why: `${row.machine} is not answering` }
-  if (THERE_VERBS.includes(verb)) return said
+  if (carriedThere(verb, typed)) return said
   if (verb === 'answer') return answersThere(row)
   return { kind: 'no', why: `${row.machine} takes that at its own screen, or ask Tade` }
 }
@@ -33,7 +37,7 @@ export function headActs(row, session) {
     typed: {},
   }))
   // Queued work is let go through the queue's own door, which keeps the queue's rules.
-  if (standing(row, 'queue', session).kind === 'yes') {
+  if (standing(row, 'queue', session, { change: 'start' }).kind === 'yes') {
     const paused = row.queued?.state?.kind === 'paused' && row.queued.state.all !== true
     if (!paused)
       said.unshift({ verb: 'queue', word: 'Start when there is room', typed: { change: 'start' } })

@@ -16,7 +16,7 @@ import { restarter } from '../restart.js'
 import { roomOn } from '../room.js'
 import { barsFor, endingBar } from '../shell.js'
 import { shellBars } from '../shell-bars.js'
-import { copiesOf, emptyStore } from '../store.js'
+import { copiesOf, emptyStore, talkOf } from '../store.js'
 import { typing } from '../switch.js'
 import { forgetUnsent } from '../unsent.js'
 import { headActs, press } from './acts.js'
@@ -130,6 +130,13 @@ const ctx = {
     // Once it is drawn: what is hidden takes no focus.
     requestAnimationFrame(() => requestAnimationFrame(() => pane.type()))
   },
+  /** Words typed where work is added, sent to Tade instead and its screen opened on them. */
+  toTade: (words) => {
+    talk.say(words)
+    ctx.screen('tade')
+  },
+  /** Whether talking to Tade is on here: a page with nothing to talk to offers no way to. */
+  talking: () => Boolean(talkOf(held.store)),
   freshen: () => freshen(),
   shell: () => held.shell,
   signedOut: () => signedOut(),

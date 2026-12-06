@@ -21,10 +21,10 @@ export function queueActs(view, item, session) {
   const { row } = item
   const list = view.items
   const at = list.indexOf(item)
-  const can = (verb) => standing(row, verb, session)
+  const can = (verb, typed) => standing(row, verb, session, typed)
   const made = []
   const add = (verb, word, typed, more = {}) => {
-    const said = can(verb)
+    const said = can(verb, typed)
     if (said.kind !== 'yes' && said.why === '') return
     made.push({ verb, word, typed, off: said.kind !== 'yes', why: said.why, ...more })
   }
@@ -108,3 +108,50 @@ export function dropOf(view, key, over, below) {
  */
 export const pressOn = (ctx, host, verb, typed = {}, key = undefined) =>
   act(ctx, host.row, verb, typed, key)
+
+/** The first words of a sentence that does something to work already there, rather than ask for new work. */
+const CONTROLS = new Set([
+  'start',
+  'stop',
+  'restart',
+  'resume',
+  'pause',
+  'unpause',
+  'kill',
+  'remove',
+  'close',
+  'cancel',
+  'rerun',
+  'relaunch',
+  'reopen',
+  'continue',
+  'approve',
+  'merge',
+  'push',
+  'park',
+  'tell',
+  'ask',
+])
+
+/** What such a sentence is about, when it is about work that is already there. */
+const ABOUT = /\b(agents?|queue[ds]?|queued|tasks?|lanes?|tade|them|it|all|everything|now|again)\b/
+
+/** Words in front of a request that say nothing about what it is. */
+const POLITE = /^(?:(?:please|pls|ok|okay|so|and|now|can you|could you|would you)[\s,]+)+/
+
+/**
+ * Whether words typed where work is added read as something for Tade about
+ * work already there — "Start lint and board agents now", "stop the board
+ * agent", "Tade, remove the old agents" — rather than new work. On 6 Dec a
+ * sentence like the first became a new agent told to start the others, which
+ * could not, while the orchestrator that could never heard it. It only ever
+ * asks once more before adding (the dock's own rule): a sentence it takes for
+ * Tade's is one press from being new work all the same.
+ */
+export function meantForTade(words) {
+  const said = words.trim().toLowerCase().replace(POLITE, '')
+  if (said === '') return false
+  if (/^(?:hey\s+)?@?tade\b/.test(said)) return true
+  const first = said.match(/^[a-z]+/)?.[0] ?? ''
+  return CONTROLS.has(first) && ABOUT.test(said.slice(first.length))
+}

@@ -84,14 +84,46 @@ export function byOf(who: Who): Asker {
  * about a machine and never a device — every paired device is the person's
  * own and runs as the owner arm. `tidy` is stopping or closing an agent,
  * parking a task, pausing or resuming queued work and schedules: the presses
- * that only ever make less happen, and all an outbox is given. `steer` (typing
+ * that only ever make less happen, and all an outbox is given unless the person
+ * pressed or typed the act (`start`, below). `steer` (typing
  * into a running agent, a note) and `answer` are no outbox's (`NOT_GIVEN_BECAUSE`
  * in `@tade/orchestrator`'s `origin.ts`).
  *
+ * `start` is the one an outbox is given beside `tidy` only for an act the
+ * person pressed or typed there (`Act.person` in `@tade/app`'s `acts.ts`):
+ * starting queued work that is already queued here, now, and bringing an agent
+ * back to a task here with nothing said to it (`startsWork`). The person is the
+ * hub's word, which whatever controls the hub could write, so what it reaches is
+ * bounded to work this machine already holds: never words of the hub's, a
+ * model, a limit lifted, or parked work picked up.
+ *
  * `read` is not here: what this list is about is the things a turn can *do*.
  */
-export const REMOTE_GRANTS = ['answer', 'steer', 'tidy'] as const
+export const REMOTE_GRANTS = ['answer', 'steer', 'tidy', 'start'] as const
 export type RemoteGrant = (typeof REMOTE_GRANTS)[number]
+
+/**
+ * Whether a call is one of the `start` grant's: queued work started now, or an
+ * agent brought back to its task with nothing said. One reading of the
+ * parameters for both ends — the machine that sends an act carries the person
+ * only with one of these (an older Tade reads an act strictly), and the gate
+ * that runs it judges by the same answer — so a call is never sent as one
+ * thing and judged as another.
+ */
+export function startsWork(method: string, params: Record<string, unknown>): boolean {
+  if (method === 'queue/change') return params.change === 'start' && typeof params.task === 'string'
+  return method === 'worker/start'
+}
+
+/**
+ * Whether a `worker/start` says nothing of its own: no words, no model, no
+ * limit lifted on somebody's line. Only such a start is the `start` grant's;
+ * anything that tells an agent something or chooses how it runs is the keyboard's.
+ */
+export function startsSilently(params: Record<string, unknown>): boolean {
+  const said = (value: unknown) => typeof value === 'string' && value.trim() !== ''
+  return !said(params.prompt) && !said(params.model) && !said(params.said)
+}
 
 /**
  * How far one turn's words reach.

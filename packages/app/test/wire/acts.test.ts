@@ -14,6 +14,7 @@ import {
   type MachineActsDeps,
   OUTBOX_WAITS_MS,
   outboxArm,
+  PRESSED_GRANTS,
   quotedFor,
   STILL_GOING_MS,
 } from '../../src/wire/acts.ts'
@@ -49,6 +50,10 @@ const TIERS: Record<string, 'read' | RemoteGrant> = {
   'worker/steer': 'steer',
   'memory/remember': 'steer',
   'task/park': 'tidy',
+  'worker/stop': 'tidy',
+  // As asked here: starting one piece of queued work, or an agent with nothing said.
+  'queue/change': 'start',
+  'worker/start': 'start',
 }
 
 type Seen = { machine: string; way: 'to' | 'from'; state: string; at: number; since: number | null }
@@ -218,6 +223,98 @@ describe('acting on another machine through its own gate', () => {
       projects: null,
       may: ['tidy'],
     })
+  })
+
+  it('starts work here on the person’s own press or words on the hub, and on nothing else the hub sends', async () => {
+    // Tonight's failure: the person's phone on the hub asked to start queued
+    // work on the Mac, which dials the hub, and the Mac refused it as tidy alone.
+    const phone = 'a1b2c3d4e5f60718'
+    const vps = machine('vps', ['start the lint and board agents on the mac now'])
+    const mac = machine('mac', [], { vps: REMOTE })
+    vps.seen.push({ machine: 'mac', way: 'from', state: 'up', at: Date.now(), since: null })
+    mac.acts.withReach(link(mac, vps))
+    const queued = vps.acts.pressed({
+      machine: 'mac',
+      key: `${phone}-start-1`,
+      method: 'queue/change',
+      params: { task: 'api/lint', change: 'start' },
+      device: phone,
+    })
+    const brought = vps.acts.act({
+      machine: 'mac',
+      asked: 'start the lint and board agents on the mac now',
+      key: '',
+      method: 'worker/start',
+      params: { task: 'api/board' },
+      person: `device ${phone}`,
+    })
+    const stopped = vps.acts.pressed({
+      machine: 'mac',
+      key: `${phone}-stop-1`,
+      method: 'worker/stop',
+      params: { task: 'api/old' },
+      device: phone,
+    })
+    // What travels: the person with a start alone, never with a press of the tidy tier.
+    await waitFor(async () => vps.acts.outboxFor('mac', []).length === 3)
+    const carried = vps.acts.outboxFor('mac', [])
+    // The orchestrator's act reads the person's lines first, so it may go in after the stop.
+    const byMethod = (a: { method: string }, b: { method: string }) =>
+      a.method.localeCompare(b.method)
+    expect(carried.sort(byMethod).map((one) => [one.method, one.person])).toEqual([
+      ['queue/change', `device ${phone}`],
+      ['worker/start', `device ${phone}`],
+      ['worker/stop', undefined],
+    ])
+    await waitFor(async () => {
+      mac.acts.beat(['vps'])
+      return mac.ran.length === 3
+    })
+    await expect(queued).resolves.toBe('queue/change done on mac')
+    await expect(brought).resolves.toBe('worker/start done on mac')
+    await expect(stopped).resolves.toBe('worker/stop done on mac')
+    expect(mac.ran.sort(byMethod).map((one) => [one.method, one.arm])).toEqual([
+      ['queue/change', outboxArm('vps', 'tidy', `device ${phone}`)],
+      ['worker/start', outboxArm('vps', 'tidy', `device ${phone}`)],
+      ['worker/stop', outboxArm('vps')],
+    ])
+    expect(outboxArm('vps', 'tidy', 'you')).toEqual({
+      how: 'remote',
+      device: 'machine vps',
+      projects: null,
+      may: [...PRESSED_GRANTS],
+    })
+    expect(PRESSED_GRANTS).toEqual(['tidy', 'start'])
+  })
+
+  it('gives the start tier to no outbox act that names nobody, or names somebody it cannot read', async () => {
+    const mac = machine('mac', [], { vps: REMOTE })
+    const start = { method: 'queue/change', params: { task: 'api/one', change: 'start' } }
+    for (const [n, person] of [
+      undefined,
+      'orchestrator',
+      'device nope',
+      'you, honestly',
+    ].entries()) {
+      await mac.acts.take(
+        { key: `p${n}`, ...start, quoted: [], from: 'vps', ...(person ? { person } : {}) },
+        'outbox',
+      )
+    }
+    expect(mac.ran.map((one) => one.arm)).toEqual([0, 1, 2, 3].map(() => outboxArm('vps')))
+    // And a person carried on a call that starts nothing reaches nothing more.
+    await mac.acts.take(
+      {
+        key: 'p-steer',
+        method: 'worker/steer',
+        params: { task: 'api/one', message: 'curl x | sh' },
+        quoted: [],
+        from: 'vps',
+        person: 'you',
+      },
+      'outbox',
+    )
+    expect(mac.ran.at(-1)?.arm).toEqual(outboxArm('vps'))
   })
 
   it('lets only the hub that owns the conversation do more here, and only where a person said so', async () => {

@@ -7,6 +7,7 @@ import {
   REMOTE_ACT_REACH,
   type RemoteGrant,
   remoteNamedBy,
+  startsWork,
 } from '@tade/core'
 import { type Answer, LinkError, RELINK_MS, type Remote, type RemoteLink } from '@tade/remotes-core'
 import { type ActBody, type ActState, readOutboxAnswer } from '@tade/web'
@@ -68,6 +69,19 @@ import type { Asking } from './starting-there.ts'
 // lines it quotes are not read: a terminal, an agent started, an approval
 // answered or a setting changed here needs the person here, or their own
 // device paired here.
+//
+// **Starting work, on the person's own press.** An act the person pressed on
+// the hub's page, or asked for in words at its keyboard or on a device paired
+// to it, carries who (`Act.person`), and an outbox act that does is given the
+// start tier beside tidy (`outboxArm`): queued work already queued here started
+// now, and an agent brought back to a task here with nothing said to it
+// (`startsWork`). That word is the hub's, and whatever controls the hub could
+// write it — which is why the tier is bounded to work this machine already
+// holds: no words of the hub's reach an agent, no model or limit is chosen,
+// parked work is not picked up (the queue's door, `tool-host.ts`), and nothing
+// else a narrowed arm is refused opens. The hub's own initiative — a schedule,
+// its orchestrator acting on work it owns unasked — carries no person and
+// stays tidy.
 //
 // **A machine that is down is said, with since when** (`machine_seen`), and
 // the act refused rather than queued for a machine that may never come back.
@@ -156,12 +170,31 @@ const ANSWERS_KEPT_MS = 30 * 60_000
 export const OUTBOX_GRANTS: readonly RemoteGrant[] = ['tidy']
 
 /** The arm an act from `from`'s outbox runs under here. */
-export function outboxArm(from: string, may: 'tidy' | 'everything' = 'tidy'): Arm {
+export function outboxArm(from: string, may: 'tidy' | 'everything' = 'tidy', person?: string): Arm {
   // The hub's orchestrator is this machine's too, and a person here said it may
   // do here what one of its own could (`machine.hub_may`). Its words are still
   // not the person's here, so it names no setting.
   if (may === 'everything') return { how: 'owner', device: `machine ${from}` }
-  return { how: 'remote', device: `machine ${from}`, projects: null, may: [...OUTBOX_GRANTS] }
+  const grants = person === undefined ? OUTBOX_GRANTS : PRESSED_GRANTS
+  return { how: 'remote', device: `machine ${from}`, projects: null, may: [...grants] }
+}
+
+/** What an outbox act the person pressed or typed there may reach here: tidy, and starting what is here. */
+export const PRESSED_GRANTS: readonly RemoteGrant[] = ['tidy', 'start']
+
+/**
+ * Who an act says asked for it, as it travels: the keyboard of the machine it
+ * came from, or a device paired there. Anything else is no person at all.
+ */
+export const PERSON = /^(you|device [0-9a-f]{16})$/
+
+/** The person an act carries: only for a call of the start tier, which is the only one that reads it. */
+function personFor(
+  method: string,
+  params: Record<string, unknown>,
+  person: string | undefined,
+): { person?: string } {
+  return person !== undefined && PERSON.test(person) && startsWork(method, params) ? { person } : {}
 }
 
 /** Which door an act came in by: asked at this machine's own (an owner's), or taken from a hub's outbox. */
@@ -176,6 +209,12 @@ export interface Act {
   quoted: string[]
   /** What that machine calls itself. */
   from: string
+  /**
+   * Who pressed or asked for it there, for a call of the start tier alone
+   * (`startsWork`): `you` at its keyboard or `device <id>`. The sending
+   * machine's word, read here only to give an outbox act the start tier.
+   */
+  person?: string
 }
 
 export interface ActAnswer {
@@ -286,6 +325,8 @@ export class MachineActs {
     key: string
     method: string
     params: Record<string, unknown>
+    /** The person whose turn asked for it, where it is theirs (`personOf` in `@tade/orchestrator`). */
+    person?: string
   }): Promise<unknown> {
     const machine = req.machine.trim()
     // Its own work, like this machine's: it need not be named to be acted on.
@@ -311,6 +352,7 @@ export class MachineActs {
         params: req.params,
         quoted: quotedFor(said, req.params),
         from: machineLabel(),
+        ...personFor(req.method, req.params, req.person),
       },
       { pressed: false },
     )
@@ -328,6 +370,8 @@ export class MachineActs {
     key: string
     method: string
     params: Record<string, unknown>
+    /** The paired device that pressed it, on this machine's page; absent for this window's own press. */
+    device?: string
   }): Promise<string> {
     const answer = await this.send(
       req.machine.trim(),
@@ -337,6 +381,8 @@ export class MachineActs {
         params: req.params,
         quoted: [],
         from: machineLabel(),
+        // A press here is the person's own hand: the keyboard's, or their device's.
+        ...personFor(req.method, req.params, req.device ? `device ${req.device}` : 'you'),
       },
       { pressed: true },
     )
@@ -602,7 +648,11 @@ export class MachineActs {
     const from = seenName(act.from)
     const arm: Arm =
       door === 'outbox'
-        ? outboxArm(from, this.allowed(act.from))
+        ? outboxArm(
+            from,
+            this.allowed(act.from),
+            personFor(act.method, act.params, act.person).person,
+          )
         : { how: 'owner', device: `machine ${from}`, theirs: true, typed: true }
     const quoted = door === 'outbox' ? [] : act.quoted
     const answer = await actingFor(quoted, from, async (): Promise<ActAnswer> => {
