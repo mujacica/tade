@@ -2,7 +2,7 @@ import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
-import { formIn, formOn } from '../src/form.ts'
+import { formAsks, formIn, formOn } from '../src/form.ts'
 import { sessionIdFor } from '../src/transcript.ts'
 
 // Whether a question is up, out of transcripts shaped as the real Claude Code
@@ -152,5 +152,21 @@ describe('the question a task’s agent has up', () => {
     expect(await formOn(TASK, account)).toEqual(cannot)
     running(process.pid, sessionIdFor(TASK))
     expect(await formOn(TASK, account)).toEqual(none)
+  })
+})
+
+describe('what a form asks, in one line', () => {
+  it('reads the first question and counts the rest, never the JSON', () => {
+    expect(formAsks('AskUserQuestion', { questions: [one] })).toBe('Which?')
+    expect(formAsks('AskUserQuestion', { questions: [one, one, one] })).toBe('Which? (+2 more)')
+    expect(formAsks('AskUserQuestion', { questions: 'nonsense' })).toBe('a question')
+    expect(formAsks('ExitPlanMode', { plan: '# Plan' })).toBe('a plan to approve')
+    expect(formAsks('Bash', { command: 'ls' })).toBeNull()
+  })
+
+  it('keeps a long question to one short line', () => {
+    const asked = formAsks('AskUserQuestion', { questions: [{ question: `${'x '.repeat(200)}` }] })
+    expect(asked?.length).toBe(160)
+    expect(asked?.endsWith('…')).toBe(true)
   })
 })

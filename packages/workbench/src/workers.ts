@@ -234,6 +234,13 @@ export class WorkerSupervisor {
   private readonly turns = new Map<string, 'running' | 'idle'>()
   /** By run: a turn begun and not ended — `turns` stays `running` through one. */
   private readonly inTurn = new Set<string>()
+  /**
+   * By run: what it has up in its own lane for a person — a harness's yes/no
+   * nothing answered, or a question it put up as a form (`asks`) — with the
+   * call it belongs to where there is one. Its turn is still running, and it
+   * goes nowhere until somebody answers there, so it is not drawn as working.
+   */
+  private readonly upInLane = new Map<string, { call: string | null; asks: string }>()
   /** By run: what each agent has been doing lately; by task, what it wrote (`doing.ts`). */
   private readonly doing = new Doings()
   /**
@@ -399,6 +406,11 @@ export class WorkerSupervisor {
 
   list(): WorkerHandle[] {
     return [...this.runs.values()].map((r) => ({ ...r.handle, harness: r.adapter.id }))
+  }
+
+  /** What a run has up in its own lane for a person, in one line, or null for nothing. */
+  upInLaneOf(run: string): string | null {
+    return this.upInLane.get(run)?.asks ?? null
   }
 
   /** Approvals waiting on a human, newest last. */
@@ -600,6 +612,7 @@ export class WorkerSupervisor {
     this.runs.delete(run)
     this.turns.delete(run)
     this.inTurn.delete(run)
+    this.upInLane.delete(run)
   }
 
   /** Whether an agent is in the middle of a turn: unknown until it has said. */
@@ -615,10 +628,15 @@ export class WorkerSupervisor {
         await this.onPermissionRequest(run, signal, state)
         return
       case 'permission_prompt':
+        // Up until something says it was answered; one Tade answered by rule never was.
+        if (!signal.answered) this.upInLane.set(run, { call: null, asks: signal.summary })
+        else if (this.upInLane.get(run)?.call === null) this.upInLane.delete(run)
         await this.onPermissionPrompt(run, signal, task)
         return
       case 'turn_done': {
         this.inTurn.delete(run)
+        // A form put away with Escape runs no hook: the turn's end is all that says so.
+        this.upInLane.delete(run)
         this.doing.ended(run, { at: signal.at, status: signal.status })
         this.timing.done(run, { status: signal.status, at: signal.at })
         await this.log.append({ type: 'turn_done', task, run, detail: { status: signal.status } })
@@ -634,6 +652,7 @@ export class WorkerSupervisor {
       case 'turn_started': {
         // pi says this again when its socket reconnects mid-turn: one turn.
         const began = !this.inTurn.has(run)
+        if (began) this.upInLane.delete(run)
         this.inTurn.add(run)
         this.turns.set(run, 'running')
         if (task) {
@@ -730,9 +749,11 @@ export class WorkerSupervisor {
       // of the turn, and the journal keeps what was decided about it instead.
       case 'tool_call':
         this.timing.tool(run, { callId: signal.callId, tool: signal.tool, at: signal.at })
-        this.doing.called(run, task, signal, aboutToolCall(signal.input))
+        if (signal.asks) this.upInLane.set(run, { call: signal.callId, asks: signal.asks })
+        this.doing.called(run, task, signal, signal.asks ?? aboutToolCall(signal.input))
         return
       case 'tool_result':
+        if (this.upInLane.get(run)?.call === signal.callId) this.upInLane.delete(run)
         this.timing.toolDone(run, { callId: signal.callId, ok: signal.ok, at: signal.at })
         this.doing.answered(run, signal)
         return
@@ -1173,16 +1194,28 @@ export class WorkerSupervisor {
  * What a tool was called with, small enough to keep: the journal holds the
  * shape of what happened, never a body of text somebody pasted into it.
  */
-export function clipped(input: unknown): Record<string, unknown> {
+export function clipped(input: unknown, depth = 0): Record<string, unknown> {
   if (typeof input !== 'object' || input === null) return {}
   const out: Record<string, unknown> = {}
   for (const [key, value] of Object.entries(input as Record<string, unknown>)) {
     if (typeof value === 'string') out[key] = value.length > 300 ? `${value.slice(0, 300)}…` : value
     else if (typeof value === 'number' || typeof value === 'boolean') out[key] = value
     else if (Array.isArray(value))
-      out[key] = value.slice(0, 20).map((one) => String(one).slice(0, 100))
+      out[key] = value.slice(0, 20).map((one) => clippedOne(one, depth))
   }
   return out
+}
+
+/**
+ * One item of a list, kept the way `clipped` keeps a field: an object as its
+ * own small shape, a level or two down, never `String()` of it — which wrote
+ * `[object Object]` into every row that showed a question's call.
+ */
+function clippedOne(one: unknown, depth: number): unknown {
+  if (typeof one === 'string') return one.slice(0, 100)
+  if (typeof one === 'number' || typeof one === 'boolean' || one === null) return one
+  if (typeof one === 'object' && !Array.isArray(one) && depth < 2) return clipped(one, depth + 1)
+  return '…'
 }
 
 /**

@@ -88,6 +88,23 @@ describe('runSignal', () => {
   it('ignores approvals belonging to another run', () => {
     expect(runSignal(handle({ run: 'r2' }), [approval()]).pendingPermissions).toEqual([])
   })
+
+  it('carries what is up in its lane, so a turn still running reads as wanting you', () => {
+    const signal = runSignal(handle(), [], 'running', 'Where should I read the key from?')
+    expect(signal.pendingPermissions).toEqual(['in its lane: Where should I read the key from?'])
+    const derived = deriveState({
+      now: 3_000,
+      parked: false,
+      shared: true,
+      git: null,
+      agents: [signal],
+      tests: 'unknown',
+    })
+    expect(derived).toMatchObject({
+      state: 'blocked',
+      reason: 'wants approval: in its lane: Where should I read the key from?',
+    })
+  })
 })
 
 describe('livenessFrom', () => {

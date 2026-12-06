@@ -4,7 +4,12 @@ import type { Reporter, Span, Work } from '@tade/telemetry'
 import { afterEach, describe, expect, it, onTestFinished } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { EventLog } from '../src/events.ts'
-import { WorkerSupervisor, type WorkerSupervisorOptions } from '../src/workers.ts'
+import {
+  aboutToolCall,
+  clipped,
+  WorkerSupervisor,
+  type WorkerSupervisorOptions,
+} from '../src/workers.ts'
 import { FakeAdapter, logged, setup, until, WORKTREE } from './workers-harness.ts'
 
 describe('WorkerSupervisor', () => {
@@ -141,6 +146,43 @@ describe('WorkerSupervisor', () => {
         asked: 'Claude needs your permission to use Bash',
       })
       expect(supervisor.pending()).toEqual([])
+    })
+
+    it('keeps one left up in its lane until it is answered there', async () => {
+      const { log, adapter, supervisor } = await setup('bypass')
+      close = () => log.close()
+      const up = 'Claude needs your permission to use Bash'
+      adapter.emit('r1', { type: 'permission_prompt', tool: null, input: null, summary: up })
+      await until(() => supervisor.upInLaneOf('r1') === up)
+      adapter.emit('r1', {
+        type: 'permission_prompt',
+        tool: null,
+        input: null,
+        summary: 'a yes/no in its lane',
+        answered: { allowed: true, rule: 'in-lane', reason: 'allowed in its lane', by: 'lane' },
+      })
+      await until(() => supervisor.upInLaneOf('r1') === null)
+    })
+
+    it('keeps a question put up in its lane until its call is answered, or the turn ends', async () => {
+      const { log, adapter, supervisor } = await setup('bypass')
+      close = () => log.close()
+      const asks = 'Where should I read the key from?'
+      const input = { questions: [{ question: asks, options: [{ label: '.dev.vars' }] }] }
+      adapter.emit('r1', { type: 'tool_call', callId: 'q1', tool: 'AskUserQuestion', input, asks })
+      await until(() => supervisor.upInLaneOf('r1') === asks)
+      // What it was doing reads as the question, never the call's JSON.
+      expect(supervisor.doingByTask()[0]?.did.at(-1)?.about).toBe(asks)
+      // A helper of its own working meanwhile is not the answer.
+      adapter.emit('r1', { type: 'tool_result', callId: 'other', ok: true })
+      adapter.emit('r1', { type: 'tool_result', callId: 'q1', ok: true })
+      await until(() => supervisor.upInLaneOf('r1') === null)
+
+      // Put away with Escape, no result comes: the turn's end says it is over.
+      adapter.emit('r1', { type: 'tool_call', callId: 'q2', tool: 'AskUserQuestion', input, asks })
+      await until(() => supervisor.upInLaneOf('r1') === asks)
+      adapter.emit('r1', { type: 'turn_done', status: 'aborted' })
+      await until(() => supervisor.upInLaneOf('r1') === null)
     })
   })
 
@@ -1036,5 +1078,20 @@ describe('what an agent does, as the work of a model', () => {
     await until(() => spans.length === 2 && spans.every((span) => span.endedAt !== 'open'))
     expect(spans.map((span) => span.op)).toEqual(['gen_ai.invoke_agent', 'gen_ai.execute_tool'])
     await supervisor.shutdown()
+  })
+})
+
+describe('what a tool was called with, kept small', () => {
+  it('keeps a list of objects as their own small shapes, never [object Object]', () => {
+    const input = {
+      questions: [{ question: 'Which?', multiSelect: false, options: [{ label: 'A' }] }],
+    }
+    expect(clipped(input)).toEqual(input)
+    expect(aboutToolCall(input)).not.toContain('[object Object]')
+  })
+
+  it('stops a couple of levels down', () => {
+    expect(clipped({ a: [{ b: [{ c: [{ d: 1 }] }] }] })).toEqual({ a: [{ b: [{ c: ['…'] }] }] })
+    expect(clipped({ a: [[1, 2]] })).toEqual({ a: ['…'] })
   })
 })

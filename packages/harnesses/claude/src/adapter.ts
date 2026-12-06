@@ -77,7 +77,7 @@ import {
   windowIn,
 } from './compact.ts'
 import { CLAUDE_CONVERSATION, pointAgain, recordFor, takeInto } from './conversation.ts'
-import { type Asking, formOn, isForm, isWhole } from './form.ts'
+import { type Asking, formAsks, formOn, isForm, isWhole } from './form.ts'
 import {
   headlessArgs,
   headlessEnv,
@@ -1571,7 +1571,16 @@ export class ClaudeAdapter implements WorkerAdapter {
         const callId = str('tool_use_id') ?? `${Date.now()}`
         const tool = toolName(str('tool_name') ?? '')
         const input = event.tool_input ?? {}
-        this.say(entry, { type: 'tool_call', callId, tool, input, writes: writesOf(tool, input) })
+        // A form in its lane waits on a person there; headless, nothing draws one.
+        const asks = entry.child ? null : formAsks(str('tool_name'), input)
+        this.say(entry, {
+          type: 'tool_call',
+          callId,
+          tool,
+          input,
+          writes: writesOf(tool, input),
+          ...(asks === null ? {} : { asks }),
+        })
         if (this.opts.approvals !== 'policy') return null
         const decision = await new Promise<PermissionDecision>((resolve) => {
           entry.held.set(callId, { resolve })

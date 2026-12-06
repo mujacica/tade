@@ -2722,6 +2722,11 @@ export class Workbench {
     return this.workers.turnOf(run)
   }
 
+  /** What an agent has up in its own lane for a person, or null for nothing. */
+  upInLaneOf(run: string): string | null {
+    return this.workers.upInLaneOf(run)
+  }
+
   /** Approvals waiting on a human. Empty unless approvals are switched on. */
   pendingApprovals(task?: string): PendingApproval[] {
     return this.workers.pending(task)

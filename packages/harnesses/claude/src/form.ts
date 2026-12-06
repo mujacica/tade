@@ -26,6 +26,22 @@ export function isForm(tool: unknown): boolean {
   return tool === 'AskUserQuestion' || tool === 'ExitPlanMode'
 }
 
+/**
+ * What a form asks, in one line read off its own fields — the first question,
+ * and how many more — or null for a tool that puts no form up. Never its JSON.
+ */
+export function formAsks(tool: unknown, input: unknown): string | null {
+  if (!isForm(tool)) return null
+  if (tool === 'ExitPlanMode') return 'a plan to approve'
+  const asked = (input as { questions?: unknown } | null | undefined)?.questions
+  const all = Array.isArray(asked) ? asked : []
+  const first = (all[0] as { question?: unknown } | null | undefined)?.question
+  const text = typeof first === 'string' ? first.replace(/\s+/g, ' ').trim() : ''
+  if (text === '') return 'a question'
+  const line = text.length > 160 ? `${text.slice(0, 159)}…` : text
+  return all.length > 1 ? `${line} (+${all.length - 1} more)` : line
+}
+
 /** One question, with one answer: what a single message answers. */
 export function isWhole(tool: unknown, input: unknown): boolean {
   if (tool !== 'AskUserQuestion') return false

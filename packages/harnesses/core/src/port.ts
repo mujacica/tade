@@ -144,6 +144,13 @@ export const WorkerSignal = z.discriminatedUnion('type', [
      * conflict forecast tells one agent's hunks from another's by.
      */
     writes: z.array(z.string()).optional(),
+    /**
+     * What this call asks a person in the agent's own lane, as the harness
+     * reads its own tools — a question or a plan put up as a form, which the
+     * agent waits on until somebody answers it there, so it is not drawn as
+     * working meanwhile. Over when the call's `tool_result` comes.
+     */
+    asks: z.string().optional(),
   }),
   /** The agent is running one of Tade's extension tools, and waits for the answer. */
   z.object({

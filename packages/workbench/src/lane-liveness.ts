@@ -34,14 +34,18 @@ export function laneSignal(lane: LaneRecord, turn: TurnState = 'unknown'): Agent
 
 /**
  * A supervised run. Approvals waiting on a human become pending permissions,
- * which is what turns a task `blocked` instead of leaving it looking busy.
+ * which is what turns a task `blocked` instead of leaving it looking busy — and
+ * so does what it has up in its own lane (`upInLane`), a yes/no or a question
+ * only somebody there can answer, though its turn is still running.
  */
 export function runSignal(
   handle: WorkerHandle,
   pending: PendingApproval[],
   turn: TurnState = 'unknown',
+  upInLane: string | null = null,
 ): AgentSignal {
   const waiting = pending.filter((p) => p.run === handle.run)
+  const held = waiting.map((p) => p.summary)
   return {
     source: 'run',
     provider: handle.harness ?? 'pi',
@@ -50,7 +54,7 @@ export function runSignal(
     alive: true,
     lastActivityAt: waiting[0]?.at ?? handle.startedAt,
     turn,
-    pendingPermissions: waiting.map((p) => p.summary),
+    pendingPermissions: upInLane === null ? held : [...held, `in its lane: ${upInLane}`],
     consecutiveFailures: 0,
     exitCode: null,
   }
@@ -63,6 +67,8 @@ export interface RunningWork {
   pendingApprovals(task?: string): PendingApproval[]
   /** Whether a run is in the middle of a turn, as its agent said. */
   turnOf?(run: string): TurnState
+  /** What a run has up in its own lane for a person, or null for nothing. */
+  upInLaneOf?(run: string): string | null
   /** What each task's agent wrote while this window watched (`Doings`). */
   readonly workers?: { wrote(): ReadonlyMap<string, readonly Wrote[]> }
 }
@@ -76,9 +82,12 @@ export function livenessFrom(work: RunningWork): LivenessProbe {
       const pending = safely(() => work.pendingApprovals(task), [] as PendingApproval[])
       // An agent's lane and its run are one agent: its id names both.
       const turn = (run: string) => safely(() => work.turnOf?.(run) ?? 'unknown', 'unknown')
+      const up = (run: string) => safely(() => work.upInLaneOf?.(run) ?? null, null)
       return [
         ...lanes.filter((l) => l.kind === 'agent').map((l) => laneSignal(l, turn(l.id))),
-        ...runs.filter((r) => r.task === task).map((r) => runSignal(r, pending, turn(r.run))),
+        ...runs
+          .filter((r) => r.task === task)
+          .map((r) => runSignal(r, pending, turn(r.run), up(r.run))),
       ]
     },
 

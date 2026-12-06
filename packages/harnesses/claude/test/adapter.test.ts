@@ -364,6 +364,30 @@ describe('ClaudeAdapter', () => {
       expect(signals.find((s) => s.type === 'tool_call')).toMatchObject({ tool: 'checks_run' })
     })
 
+    it('says what a question put up in its lane asks, and nothing for any other call', async () => {
+      const { hook, signals } = await setUp()
+      await hook({
+        hook_event_name: 'PreToolUse',
+        tool_name: 'AskUserQuestion',
+        tool_use_id: 'q1',
+        tool_input: {
+          questions: [
+            { question: 'Where should I read the key from?', options: [{ label: '.dev.vars' }] },
+            { question: 'And the cap?', options: [] },
+          ],
+        },
+      })
+      await hook({
+        hook_event_name: 'PreToolUse',
+        tool_name: 'Bash',
+        tool_use_id: 't1',
+        tool_input: { command: 'ls' },
+      })
+      const calls = signals.filter((s) => s.type === 'tool_call')
+      expect(calls[0]).toMatchObject({ asks: 'Where should I read the key from? (+1 more)' })
+      expect(calls[1]).not.toHaveProperty('asks')
+    })
+
     it('holds nothing when approvals are off', async () => {
       const { hook, kinds } = await setUp('bypass')
       const said = await hook({
