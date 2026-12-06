@@ -170,6 +170,9 @@
     max-height: none;
     padding-top: var(--sat);
   }
+}
+/* A finger's row at every width: a foldable or a phone on its side is wider than 720. */
+@media (pointer: coarse) {
   .hit {
     min-height: 44px;
   }
