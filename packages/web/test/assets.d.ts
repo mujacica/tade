@@ -838,7 +838,7 @@ declare module '*/assets/next/work.js' {
     none: string
     list: readonly { key: string; name: string; bad: boolean; group: string; said: string }[]
   }
-  export function costSaid(spend: unknown): string
+  export function costSaid(spend: unknown, when?: string): string
   export function factsFor(
     host: Host,
     rows: readonly Row[],
