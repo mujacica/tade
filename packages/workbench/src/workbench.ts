@@ -178,6 +178,7 @@ import {
   type PendingApproval,
   type RunVitals,
   type StartRunRequest,
+  type UpInLane,
   WorkerSupervisor,
 } from './workers.ts'
 
@@ -2723,7 +2724,7 @@ export class Workbench {
   }
 
   /** What an agent has up in its own lane for a person, or null for nothing. */
-  upInLaneOf(run: string): string | null {
+  upInLaneOf(run: string): UpInLane | null {
     return this.workers.upInLaneOf(run)
   }
 

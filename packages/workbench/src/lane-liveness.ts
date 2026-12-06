@@ -11,7 +11,7 @@ import type {
 } from '@tade/core'
 import type { WorkerHandle } from '@tade/harnesses-core'
 import { LaneRecord } from './registry.ts'
-import type { PendingApproval } from './workers.ts'
+import type { PendingApproval, UpInLane } from './workers.ts'
 
 // Turns what Tade is holding — lanes it opened, agents it supervises — into
 // the liveness signals `tade status` derives task state from.
@@ -42,7 +42,7 @@ export function runSignal(
   handle: WorkerHandle,
   pending: PendingApproval[],
   turn: TurnState = 'unknown',
-  upInLane: string | null = null,
+  upInLane: UpInLane | null = null,
 ): AgentSignal {
   const waiting = pending.filter((p) => p.run === handle.run)
   const held = waiting.map((p) => p.summary)
@@ -54,10 +54,19 @@ export function runSignal(
     alive: true,
     lastActivityAt: waiting[0]?.at ?? handle.startedAt,
     turn,
-    pendingPermissions: upInLane === null ? held : [...held, `in its lane: ${upInLane}`],
+    pendingPermissions: upInLane === null ? held : [...held, inLaneSaid(upInLane)],
     consecutiveFailures: 0,
     exitCode: null,
   }
+}
+
+/**
+ * What is up in a lane, as a pending permission's words: which of the two it is
+ * comes first, so a page can say *Answer* of a question and *permission* of a
+ * yes/no (`laneAsked` in the Desk's `words.js`).
+ */
+export function inLaneSaid(up: UpInLane): string {
+  return `${up.form ? 'a question' : 'a yes/no'} in its lane: ${up.asks}`
 }
 
 /** What a workbench can tell us about who is working. */
@@ -68,7 +77,7 @@ export interface RunningWork {
   /** Whether a run is in the middle of a turn, as its agent said. */
   turnOf?(run: string): TurnState
   /** What a run has up in its own lane for a person, or null for nothing. */
-  upInLaneOf?(run: string): string | null
+  upInLaneOf?(run: string): UpInLane | null
   /** What each task's agent wrote while this window watched (`Doings`). */
   readonly workers?: { wrote(): ReadonlyMap<string, readonly Wrote[]> }
 }

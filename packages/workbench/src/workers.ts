@@ -182,6 +182,12 @@ let starts = 0
 
 export type { Doing, TurnEnd } from './doing.ts'
 
+/** What an agent has up in its own lane: a question or form, or a yes/no of its harness's. */
+export interface UpInLane {
+  asks: string
+  form: boolean
+}
+
 /**
  * What a tool call was about, in one line that is the same every time the same
  * call is made — which is what makes a repeat countable without reading it.
@@ -408,9 +414,14 @@ export class WorkerSupervisor {
     return [...this.runs.values()].map((r) => ({ ...r.handle, harness: r.adapter.id }))
   }
 
-  /** What a run has up in its own lane for a person, in one line, or null for nothing. */
-  upInLaneOf(run: string): string | null {
-    return this.upInLane.get(run)?.asks ?? null
+  /**
+   * What a run has up in its own lane for a person, in one line, or null for
+   * nothing: a question or form it put up (`form`, with the call it is), or the
+   * harness's own yes/no (no call).
+   */
+  upInLaneOf(run: string): UpInLane | null {
+    const up = this.upInLane.get(run)
+    return up === undefined ? null : { asks: up.asks, form: up.call !== null }
   }
 
   /** Approvals waiting on a human, newest last. */

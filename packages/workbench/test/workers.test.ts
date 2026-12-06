@@ -153,7 +153,8 @@ describe('WorkerSupervisor', () => {
       close = () => log.close()
       const up = 'Claude needs your permission to use Bash'
       adapter.emit('r1', { type: 'permission_prompt', tool: null, input: null, summary: up })
-      await until(() => supervisor.upInLaneOf('r1') === up)
+      await until(() => supervisor.upInLaneOf('r1')?.asks === up)
+      expect(supervisor.upInLaneOf('r1')?.form).toBe(false)
       adapter.emit('r1', {
         type: 'permission_prompt',
         tool: null,
@@ -170,7 +171,8 @@ describe('WorkerSupervisor', () => {
       const asks = 'Where should I read the key from?'
       const input = { questions: [{ question: asks, options: [{ label: '.dev.vars' }] }] }
       adapter.emit('r1', { type: 'tool_call', callId: 'q1', tool: 'AskUserQuestion', input, asks })
-      await until(() => supervisor.upInLaneOf('r1') === asks)
+      await until(() => supervisor.upInLaneOf('r1')?.asks === asks)
+      expect(supervisor.upInLaneOf('r1')?.form).toBe(true)
       // What it was doing reads as the question, never the call's JSON.
       expect(supervisor.doingByTask()[0]?.did.at(-1)?.about).toBe(asks)
       // A helper of its own working meanwhile is not the answer.
@@ -180,7 +182,7 @@ describe('WorkerSupervisor', () => {
 
       // Put away with Escape, no result comes: the turn's end says it is over.
       adapter.emit('r1', { type: 'tool_call', callId: 'q2', tool: 'AskUserQuestion', input, asks })
-      await until(() => supervisor.upInLaneOf('r1') === asks)
+      await until(() => supervisor.upInLaneOf('r1')?.asks === asks)
       adapter.emit('r1', { type: 'turn_done', status: 'aborted' })
       await until(() => supervisor.upInLaneOf('r1') === null)
     })

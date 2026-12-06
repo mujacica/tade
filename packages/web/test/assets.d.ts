@@ -928,6 +928,7 @@ declare module '*/assets/next/words.js' {
   export function whySaid(why: string): string
   export function agentDoing(task: unknown, queued: unknown, group: string): string
   export function doingSaid(doing: unknown): string
+  export function laneAsked(task: unknown): { form: boolean; what: string } | null
   export function agoSaid(at: number | null | undefined, now: number): string
   export function untilSaid(at: number | null | undefined, now: number): string
 }

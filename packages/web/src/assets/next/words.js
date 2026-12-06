@@ -45,10 +45,13 @@ export function agentDoing(task, queued, group) {
     return `Approve: ${line}`
   }
   const reason = capital(task.reason ?? '')
-  if (group === 'need')
+  if (group === 'need') {
+    const lane = laneAsked(task)
+    if (lane !== null) return lane.form ? `Answer: ${lane.what}` : permissionSaid(lane.what)
     return task.question
       ? `Answer: ${reason || 'it asked you something'}`
       : reason || 'Waits for you'
+  }
   if (group === 'fail') return reason || 'Stopped on an error'
   if (group === 'review') {
     return task.review?.state === 'draft' ? 'Draft review open' : 'Review open'
@@ -72,12 +75,110 @@ export function docWants(doc, by) {
   return `Read what ${by} wrote${what}`
 }
 
-/** The call an agent has open or just made, in words; empty where nothing says. */
+/**
+ * What an agent has up in its own lane for a person (`runSignal`): a question or
+ * a form, which is answered, or the harness's own yes/no, which is permission.
+ * `{ form, what }`, or null where its reason is about something else. A Tade
+ * older than the word saying which is told by the form being what it is doing.
+ */
+export function laneAsked(task) {
+  const said = LANE.exec(task?.reason ?? '')
+  if (said === null) return null
+  const what = said[2].trim()
+  const form =
+    said[1] === undefined
+      ? task.doing?.about === what || ASKS.test(task.doing?.tool ?? '')
+      : said[1] === 'a question'
+  return { form, what }
+}
+const LANE =
+  /^wants approval: (?:(a question|a yes\/no) )?in its lane: ([\s\S]*?)(?: \(\+\d+ more\))?$/
+/** The calls that are a question put to the person. */
+const ASKS = /^(ask_?user_?question|exit_?plan_?mode)$/i
+
+/** A yes/no in its lane, as what it wants permission for. */
+function permissionSaid(what) {
+  const to = /^claude needs your permission to (.+?)\.?$/i.exec(what)
+  if (to !== null) return `Wants permission to ${to[1]}`
+  if (what === '' || what === 'a yes/no in its lane') return 'Wants permission at its own screen'
+  return `Wants permission: ${what}`
+}
+
+/**
+ * The call an agent has open or just made, as what it is doing: a short verb
+ * and the file it is on, never the call itself (a command, a heredoc, JSON),
+ * which is whole in its work. Empty where nothing says.
+ */
 export function doingSaid(doing) {
   if (doing === null || doing === undefined) return ''
-  const tool = toolNamed(doing.tool)
-  return doing.about === '' ? capital(tool) : `${capital(tool)}: ${doing.about}`
+  const about = typeof doing.about === 'string' ? doing.about.trim() : ''
+  const raw = typeof doing.tool === 'string' ? doing.tool.replace(/^tade_/, '') : ''
+  for (const [tool, said] of DOINGS) if (tool.test(raw)) return said(about)
+  const named = capital(toolNamed(doing.tool))
+  return plainAbout(about) ? `${named}: ${about}` : named
 }
+
+/** Prose short enough for a row: no braces, no line breaks, no shell. */
+const plainAbout = (about) =>
+  about !== '' && about.length <= 80 && !/[{}[\]<>|;$`\n=]|&&/.test(about)
+
+/** The last part of a path, where `about` is one path and nothing else. */
+const fileOf = (about) => {
+  if (about === '' || /\s/.test(about) || about.length > 200) return ''
+  return (
+    about
+      .replace(/[\\/]+$/, '')
+      .split(/[\\/]/)
+      .at(-1) ?? ''
+  )
+}
+const onFile = (verb, alone) => (about) => {
+  const file = fileOf(about)
+  return file === '' ? alone : `${verb} ${file}`
+}
+
+/** What a command is doing, by what it runs. */
+function commandSaid(about) {
+  if (
+    /\b(vitest|jest|pytest|mocha|test:related|go test|cargo test|npm test|pnpm test|checks?_run)\b/.test(
+      about,
+    )
+  )
+    return 'Running the tests'
+  if (/\bgit commit\b/.test(about)) return 'Committing'
+  if (/\bgit push\b/.test(about)) return 'Pushing'
+  if (/\bgit (diff|log|show|status|blame)\b/.test(about)) return 'Reading the history'
+  if (/\b(npm|pnpm|yarn|bun) (i|install|add)\b/.test(about)) return 'Installing packages'
+  if (/\b(tsc|build|biome|eslint|lint)\b/.test(about)) return 'Checking the code'
+  if (/^\s*(cat|sed -n|head|tail|less|grep|rg|ls|find)\b/.test(about)) return 'Reading files'
+  return 'Running a command'
+}
+
+/** Each kind of call, by its tool's name, and how it is said. */
+const DOINGS = [
+  [/^(bash|shell|exec|exec_command|run_?command|terminal|run_terminal_cmd)$/i, commandSaid],
+  [
+    /^(edit|multi_?edit|write|apply_?patch|str_replace\w*|notebook_?edit|create_file|write_file)$/i,
+    onFile('Editing', 'Editing files'),
+  ],
+  [/^(read|view|read_file|open_file)$/i, onFile('Reading', 'Reading files')],
+  [
+    /^(grep|glob|search|find|ls|list_dir|codebase_search|file_search)$/i,
+    () => 'Searching the files',
+  ],
+  [/^(web_?fetch|fetch)$/i, () => 'Reading a web page'],
+  [/^web_?search$/i, () => 'Searching the web'],
+  [/^(task|agent|subagent|spawn_agent)$/i, () => 'Working with a helper'],
+  [/^todo_?write$/i, () => 'Updating its to-do list'],
+  [/^exit_?plan_?mode$/i, () => 'Showing you its plan'],
+  [
+    /^ask_?user_?question$/i,
+    (about) => (plainQuestion(about) ? `Asking you: ${about}` : 'Asking you'),
+  ],
+]
+
+/** A question as it was asked: words, never the call's JSON. */
+const plainQuestion = (about) => about !== '' && !/^[{[]/.test(about)
 
 /** Minutes and hours as a row says them: `now`, `4 min`, `2 h`, `3 d`. */
 export function agoSaid(at, now) {

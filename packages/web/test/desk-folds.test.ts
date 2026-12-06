@@ -202,7 +202,7 @@ describe('the For you list', () => {
     expect(said.get('webhook-retries')).toBe('Approve: npm install undici@8')
     expect(said.get('cert-renewal')).toMatch(/^Approve: terraform plan -out next\.plan -var-file=/)
     expect(said.get('camera-crash')).toBe('Answer: Which iOS versions should the fix support?')
-    expect(said.get('refill-limiter')).toBe('Bash: pnpm vitest run test/limiter.test.ts')
+    expect(said.get('refill-limiter')).toBe('Running the tests')
     expect(said.get('shell-completions')).toMatch(/^Quiet for a while/)
   })
 
