@@ -526,11 +526,15 @@ export function paneOf(ctx) {
                 ? `It takes no message from here now (${can.why}), so yours goes to Tade, which starts it again with it.`
                 : `You cannot message it from here: ${can.why}.`,
         )
+        // Where it goes through Tade the box says so too, so a screen too low for
+        // the line under it (`is-via`, agent.css) still says where words go.
+        classOn(why, 'is-via', via || tade)
+        const through = via || tade ? ' through Tade' : ''
         const words = row?.task?.approval
-          ? 'Or say what to do instead'
+          ? `Or say what to do instead${through}`
           : row?.group === 'need'
-            ? 'Answer it'
-            : `Message ${toWhom(row, via || tade ? ' through Tade' : '')}`
+            ? `Answer it${through}`
+            : `Message ${toWhom(row, through)}`
         if (input.getAttribute('placeholder') !== words) input.setAttribute('placeholder', words)
       },
     }

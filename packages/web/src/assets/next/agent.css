@@ -655,3 +655,15 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
     padding: 0 8px;
   }
 }
+/* A phone on its side while it asks: the answers come before the line saying
+   words go through Tade, which the box's placeholder says too (`is-via`). */
+@media (max-height: 520px) {
+  .pane:has(> .is-line):has(> .decide:not([hidden])) .dock-why.is-via {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
