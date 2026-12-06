@@ -631,6 +631,8 @@ export interface AwayParts {
   runs: readonly RunIn[]
   /** What the journal says about where each project lives (`projectLines`). */
   projectLines: ReadonlyMap<string, ProjectLine>
+  /** How many queued tasks wait in each closed project (`Live.queuedClosed`). */
+  closedQueued?: ReadonlyMap<string, number>
   /** Every tree's run record as last read (`wire/web-checks.ts`), or null before the first read. */
   checks: readonly CheckTreeIn[] | null
   /** The outside watches this machine looks with, by project (`watchingIn`); none where unsaid. */
@@ -712,7 +714,7 @@ export function awayCollections(parts: AwayParts): AwayCollections {
           parts.merges ?? false,
         ),
       ),
-      ...closedIn(parts.projectLines, open),
+      ...closedIn(parts.projectLines, open, parts.closedQueued),
     ],
     tasks,
     queue: queueIn(parts.queued, parts.queueFacts, parts.order),

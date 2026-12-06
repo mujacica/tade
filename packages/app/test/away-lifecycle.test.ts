@@ -119,6 +119,14 @@ describe('the projects that may be opened again', () => {
     expect(closedIn(lines, new Set(['app']))).toEqual([])
   })
 
+  it('carry how many queued tasks wait in each, where they were counted, and nothing where not', () => {
+    const lines = projectLines([changed(OPENED), changed(CLOSED)])
+    expect(closedIn(lines, new Set(), new Map([['app', 133]]))[0]?.queued).toBe(133)
+    expect(closedIn(lines, new Set(), new Map([['app', 0]]))[0]?.queued).toBe(0)
+    // Not read is not none.
+    expect(closedIn(lines, new Set(), new Map())[0]).not.toHaveProperty('queued')
+  })
+
   it('says on every project what may be asked of it, each verb once, with the reason where not', () => {
     for (const open of [true, false]) {
       const made = projectAble(open)

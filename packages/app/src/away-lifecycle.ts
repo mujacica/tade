@@ -138,12 +138,19 @@ export function projectAble(open: boolean, merges = false): { can: Can[]; cannot
 export function closedIn(
   lines: ReadonlyMap<string, ProjectLine>,
   open: ReadonlySet<string>,
+  queued: ReadonlyMap<string, number> = new Map(),
 ): ProjectIn[] {
   const out: ProjectIn[] = []
   for (const [name, line] of lines) {
     if (line.closedFrom === null || open.has(name)) continue
     const closed = { name, title: '', open: false, changes: line.changes, watching: [] }
-    out.push({ ...closed, ...projectAble(false) })
+    // How many of its tasks wait to start, where they were counted (`closed-queue.ts`).
+    const waiting = queued.get(name)
+    out.push({
+      ...closed,
+      ...projectAble(false),
+      ...(waiting === undefined ? {} : { queued: waiting }),
+    })
   }
   return out
 }

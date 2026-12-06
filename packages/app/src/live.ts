@@ -63,6 +63,7 @@ import {
   toldOf,
   treesFrom,
 } from './checkout-look.ts'
+import { CLOSED_QUEUE_MS, closedQueued } from './closed-queue.ts'
 import { type FileEntry, type Listed, treeOf } from './files.ts'
 import type { ActionsView, Change, NoteShown } from './frame.ts'
 import {
@@ -281,6 +282,11 @@ export class Live {
   private met: { task: string; rule: DoneRule }[] = []
   /** Tasks whose agent has ever started: queued work that has started is not queued. */
   private started = new Set<string>()
+  /** Queued work in each project that is not open here, as last read (`closed-queue.ts`). */
+  private closedQueue: ReadonlyMap<string, number> = new Map()
+  /** When the closed projects' task files were last asked for, and whether that is still going. */
+  private closedAsked = Number.NEGATIVE_INFINITY
+  private closedReading = false
   /** What the queue reads: removals, runs and their ends, failures, every choice about queued work. */
   private readonly queueEvents: TadeEvent[] = []
   /** What each schedule and watch has done, kept as a tally and its newest (`schedule-fold.ts`). */
@@ -444,6 +450,15 @@ export class Live {
   /** Work made and waiting to start, oldest first, as the last look saw it. */
   get queued(): readonly Queued[] {
     return this.queue
+  }
+
+  /**
+   * How many queued tasks wait in each project that is closed here, by name:
+   * in no queue until it is opened, so said where the project is listed. A
+   * project missing from it was not read, which is not none.
+   */
+  get queuedClosed(): ReadonlyMap<string, number> {
+    return this.closedQueue
   }
 
   /**
@@ -1211,6 +1226,7 @@ export class Live {
           if (ruleMet(rule, facts)) this.met.push({ task: task.id, rule })
         }
       }
+      this.readClosedQueue(new Set(workspace.projects.map((project) => project.name)))
       // Read on every look: a wait on another machine is settled by it, and
       // another machine's queued work is drawn from it — on a hub, the work
       // tied to a laptop whose lid is shut, which waits for that laptop. A
@@ -1357,6 +1373,29 @@ export class Live {
 
   private now(): number {
     return this.opts.now?.() ?? Date.now()
+  }
+
+  /**
+   * The closed projects' queued work, read beside the look and never in its
+   * way: at most once a minute, one read at a time, and what it finds is kept
+   * for the next beat to carry. Nothing awaits it, so its trouble is said here.
+   */
+  private readClosedQueue(open: ReadonlySet<string>): void {
+    const now = this.now()
+    if (this.closedReading || now - this.closedAsked < CLOSED_QUEUE_MS) return
+    this.closedReading = true
+    this.closedAsked = now
+    const warn = (why: string) => this.opts.onWarning?.(why)
+    void closedQueued(this.opts.tadeHome, open, new Set(this.started), warn)
+      .then(
+        (counts) => {
+          this.closedQueue = counts
+        },
+        (problem: unknown) => warn(problem instanceof Error ? problem.message : String(problem)),
+      )
+      .finally(() => {
+        this.closedReading = false
+      })
   }
 }
 

@@ -435,6 +435,12 @@ export interface ProjectIn {
   watching: readonly string[]
   /** What the Desk draws of it past its tasks (`desk.ts`). Null or absent is not looked yet. */
   desk?: DeskIn | null
+  /**
+   * A closed project's queued work, counted out of its task files: it waits in
+   * no queue until the project is opened, so the row says how many. Absent is
+   * not read, which is not none; an open project's are its tasks.
+   */
+  queued?: number
 }
 
 /** The facts a project's revision is built from, out of its projected row: `factsOf`'s rule. */

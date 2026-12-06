@@ -815,7 +815,10 @@ function projectRow(
       wantsYou: mine.filter((task) => wantsYou(task)).length,
       // Running, as the window counts it: an agent mid-turn and not gone quiet.
       working: mine.filter((task) => task.state === 'working' && !task.stalled).length,
-      queued: mine.filter((task) => task.state === 'queued').length,
+      // A closed project has no tasks here: its queued work is counted at the machine.
+      queued: project.open
+        ? mine.filter((task) => task.state === 'queued').length
+        : (project.queued ?? 0),
     },
     checks: project.open ? checkTreesOf(trees, project.name) : null,
     watching: [...project.watching],

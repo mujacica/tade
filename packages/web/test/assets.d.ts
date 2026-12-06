@@ -839,6 +839,14 @@ declare module '*/assets/next/work.js' {
     list: readonly { key: string; name: string; bad: boolean; group: string; said: string }[]
   }
   export function costSaid(spend: unknown, when?: string): string
+  export interface Closed {
+    key: string
+    project: string
+    machine: string
+    n: number
+  }
+  export function closedWaiting(store: unknown, place: unknown): Closed[]
+  export function closedWaitingSaid(one: Closed): string
   export function factsFor(
     host: Host,
     rows: readonly Row[],

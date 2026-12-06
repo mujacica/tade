@@ -220,6 +220,7 @@ export function partsFrom(
   return beatParts(
     {
       rootLines: live.rootLines,
+      queuedClosed: live.queuedClosed,
       overrideLines: live.overrideLines,
       pending: live.pending,
       seenActions: (task) => live.seenActions(task),
@@ -450,6 +451,7 @@ export function beatParts(
     // a row a device can open again, and its generation is in every project's
     // revision. The roots stay in here and never reach a row.
     projectLines: projectLines(live.rootLines),
+    closedQueued: live.queuedClosed ?? new Map(),
     checks: live.checks,
     findings: live.findings ? live.findings.map(findingIn) : null,
     watching: live.watching ?? new Map(),
@@ -468,6 +470,8 @@ export function beatParts(
 export interface Held extends DeskRead {
   /** Every line that wrote where a project lives, from the whole journal. */
   rootLines: readonly TadeEvent[]
+  /** How many queued tasks wait in each closed project (`Live.queuedClosed`). */
+  queuedClosed?: ReadonlyMap<string, number>
   /** Every line that overruled the checks, from the whole journal (`overrideLine`). */
   overrideLines: readonly TadeEvent[]
   /** The approvals waiting. `summary` is the raw command, read only by `commandOut`. */
@@ -492,6 +496,8 @@ export interface Held extends DeskRead {
  */
 export interface Beatable {
   rootLines: readonly TadeEvent[]
+  /** How many queued tasks wait in each closed project (`Live.queuedClosed`). */
+  queuedClosed?: ReadonlyMap<string, number>
   overrideLines: readonly TadeEvent[]
   pending: readonly { requestId: string; task: string; tool: string; summary: string; at: number }[]
   seenActions(task: string): ActionsView | null

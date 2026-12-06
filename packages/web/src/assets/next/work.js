@@ -10,7 +10,7 @@
 import { money, onPlan, shortClockOf } from '../figures.js'
 import { joined, queueSaid } from '../glyphs.js'
 import { storesDrawn } from '../machines.js'
-import { projectsOf } from '../store.js'
+import { projectsOf, rowsOf } from '../store.js'
 import { keyOf, nameOf, sorted } from './folds.js'
 import { inFilter, machineNamed } from './place.js'
 
@@ -33,6 +33,32 @@ export function momentSaid(at, now) {
   })
   return `${clock} on ${day}`
 }
+
+/**
+ * The projects closed on a machine that still have queued work, inside the
+ * filter: that work is in no queue until the project is opened, so each is one
+ * line rather than nothing at all. Only what the machine counted
+ * (`counts.queued`), and only machines that answer.
+ */
+export function closedWaiting(store, place) {
+  const out = []
+  for (const one of storesDrawn(store, null)) {
+    if (!one.up) continue
+    for (const row of rowsOf(one.store, 'projects')) {
+      const n = row.counts?.queued ?? 0
+      if (row.open !== false || n === 0) continue
+      if (!inFilter(place, { project: row.name, machine: one.machine })) continue
+      out.push({ key: keyOf(one.machine, row.name), project: row.name, machine: one.machine, n })
+    }
+  }
+  return out.sort((a, b) => b.n - a.n || a.key.localeCompare(b.key))
+}
+
+/** One closed project's waiting work, in a sentence. */
+export const closedWaitingSaid = (one) =>
+  `${one.project} is closed ${one.machine === '' ? 'here' : `on ${machineNamed(one.machine)}`}: ${
+    one.n
+  } ${one.n === 1 ? 'waits' : 'wait'} until it is opened`
 
 /** Every project on every machine, inside the filter: what each machine says of it. */
 export function hostsOf(store, place) {

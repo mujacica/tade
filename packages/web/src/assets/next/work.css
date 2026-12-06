@@ -315,6 +315,24 @@
   margin-right: 6px;
 }
 
+/* Closed projects with work waiting for them: a line each, under the list. */
+.closed-waiting {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  padding-top: 14px;
+}
+.closed-waiting[hidden] {
+  display: none;
+}
+.closed-waiting > ul {
+  display: grid;
+  gap: 4px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
 /* A project's own work, in the column rather than in the list. */
 .rows.in-work {
   overflow: visible;

@@ -10,7 +10,7 @@ import { laterScreen } from './later.js'
 import { button, topHeading } from './make.js'
 import { filtered, filterSaid, HOME, machineNamed, pathOf, TREE_VIEWS } from './place.js'
 import { PLAIN_VIEWS, PLAIN_WORDS } from './plain.js'
-import { parts, projectsView } from './work.js'
+import { closedWaiting, closedWaitingSaid, parts, projectsView } from './work.js'
 import { pressOn } from './work-acts.js'
 
 /** The screens drawn here, by their word in the address. */
@@ -188,7 +188,16 @@ function projectsScreen(ctx) {
   into(shell.acts, start, bar.node)
   const list = el('ul', { class: 'prows' })
   const none = el('p', { class: 'empty' })
-  into(shell.col, list, none)
+  // Queued work in a closed project is in no queue: one line each, and the way to open one.
+  const closed = el('div', { class: 'closed-waiting' })
+  const lines = el('ul')
+  const opening = el('a', {
+    class: 'btn',
+    text: 'Open a project',
+    attrs: { href: pathOf({ ...HOME, view: 'folders' }) },
+  })
+  into(closed, lines, opening)
+  into(shell.col, list, none, closed)
   return {
     node: shell.node,
     title: shell.title,
@@ -241,6 +250,15 @@ function projectsScreen(ctx) {
       )
       none.hidden = all.length > 0
       textIn(none, noneSaid(store, place, 'No project is open.'))
+      const waiting = closedWaiting(store, place)
+      closed.hidden = waiting.length === 0
+      keyed(
+        lines,
+        waiting,
+        (one) => one.key,
+        () => el('li', { class: 'quiet' }),
+        (line, one) => textIn(line, closedWaitingSaid(one)),
+      )
     },
   }
 }
