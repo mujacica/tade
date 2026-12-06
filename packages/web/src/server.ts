@@ -57,7 +57,7 @@ import { type Sink, Streams } from './peers.ts'
 import { isPlain, plainNone, plainWanted } from './plain.ts'
 import { carryPush } from './pushed.ts'
 import { Receipts } from './receipts.ts'
-import { isServerCode, liveReloadAsked, SETTLE_MS, serverDir, watchFolder } from './reloading.ts'
+import { isServerCode, SETTLE_MS, serverDir, watchFolder } from './reloading.ts'
 import { askingOf, goneSignal, header, pathOf, queryOf, readBody, wentAway } from './request.ts'
 import { type Route, routeFor, routesFor } from './routes.ts'
 import { sentPictureHere, sentPictureWanted } from './sent-picture.ts'
@@ -1196,7 +1196,7 @@ export function webServer(opts: ServerOptions): WebServer {
       // window from the shared checkout nobody set `TADE_LIVE_RELOAD` for.
       // Its own code is watched too, because that is never reloaded: once it
       // changed, every page is told Tade has to be restarted to serve it.
-      if (opts.liveReload === true && liveReloadAsked() && bound.length > 0) {
+      if (opts.liveReload === true && bound.length > 0) {
         const pages = watchFolder(assetsDir(), () => {
           files.reset()
           streams.reloadAll()

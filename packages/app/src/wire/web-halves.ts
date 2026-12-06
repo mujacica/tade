@@ -8,7 +8,7 @@ import type {
   WebMenus,
   WebPushing,
 } from '@tade/web'
-import { NotOffered, surfaceOf } from '@tade/web'
+import { liveReloadAsked, NotOffered, surfaceOf } from '@tade/web'
 import type { Workbench } from '@tade/workbench'
 import type { AgentMenuDoors } from './agent-doors.ts'
 import { type ActingDeps, webActing } from './web-acting.ts'
@@ -77,9 +77,10 @@ export interface Halving {
 export function halvesFor(surface: Surface, deps: Halving): Partial<ServerOptions> {
   return {
     // The window's own listener asks for its pages to reload when their
-    // files change — which is only ever true from the repository
-    // (`reloading.ts`); a test's listener never asks.
-    liveReload: true,
+    // files change — only from the repository and where `TADE_LIVE_RELOAD=1`
+    // started the window (`reloading.ts`). Read here, because the away view's
+    // package reads no environment; a test's listener never asks.
+    liveReload: liveReloadAsked(process.env),
     // **Handed over only where the setting says so**, so with acting off
     // there is no `WebActing` and no acting route — a crafted call meets the
     // same `404` as a path nobody built. `unlocked()` is read again at every

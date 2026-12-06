@@ -44,9 +44,13 @@ export function fromSource(url: string = import.meta.url): boolean {
 /** What turns live reload on, set to `1` where the window is started. */
 export const LIVE_RELOAD_ENV = 'TADE_LIVE_RELOAD'
 
-/** Whether this listener live-reloads: the repository's copy, and asked to. */
+/**
+ * Whether this listener live-reloads: the repository's copy, and asked to.
+ * The environment is handed in by the window (`web-halves.ts`), because
+ * nothing in this package reads one (`separation.test.ts`).
+ */
 export function liveReloadAsked(
-  env: NodeJS.ProcessEnv = process.env,
+  env: Readonly<Record<string, string | undefined>>,
   url: string = import.meta.url,
 ): boolean {
   return fromSource(url) && env[LIVE_RELOAD_ENV] === '1'

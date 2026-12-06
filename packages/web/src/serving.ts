@@ -139,8 +139,8 @@ export interface ServerOptions {
    * Watch the page's own files and tell open pages when they change
    * (`reloading.ts`). The window's own listener asks for it; a test or the
    * browser harness does not, so a file somebody else saves mid-run reloads
-   * nothing under them. Even asked, it is only ever on from the repository,
-   * and only where `TADE_LIVE_RELOAD=1` started the window (`liveReloadAsked`).
+   * nothing under them. The window asks only from the repository, and only
+   * where `TADE_LIVE_RELOAD=1` started it (`liveReloadAsked`).
    */
   liveReload?: boolean
   /**
