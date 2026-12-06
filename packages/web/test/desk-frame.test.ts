@@ -141,7 +141,7 @@ describe('the top heading, on a phone and beside the list', () => {
   it('has Notes and Chats beside the conversation, where it is the screen', () => {
     const talk = talkScreen(ctx)
     talk.update({ store, rows, now: NOW, on: true, alone: false })
-    const links = talk.node.querySelectorAll('.talk-beside-links a')
+    const links = (talk.node as StillElement).querySelectorAll('.talk-beside-links a')
     expect(links.map((one) => [one.textContent, one.getAttribute('href')])).toEqual([
       ['Notes', '/?v=notes'],
       ['Chats', '/?v=chats'],
