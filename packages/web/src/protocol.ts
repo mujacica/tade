@@ -264,6 +264,13 @@ export const TaskRowSchema = z.strictObject({
       ),
       pressable: z.boolean(),
       why: z.string().nullable(),
+      /**
+       * When it went up, and how long its harness leaves it up before giving up
+       * by itself (a yes/no nobody answered is refused), in ms: a page counts the
+       * time left down. Null where the harness did not say.
+       */
+      since: z.number().nullable(),
+      waits: z.number().int().positive().nullable(),
     })
     .optional(),
   /** Whether the journal already says it is finished. Not a state: a record. */

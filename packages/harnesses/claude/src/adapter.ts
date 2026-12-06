@@ -1509,9 +1509,10 @@ export class ClaudeAdapter implements WorkerAdapter {
   ): void {
     entry.prompting = true
     entry.prompts = (entry.prompts ?? 0) + 1
-    const up = permissionInLane(`prompt-${entry.prompts}`, says, tool)
+    const at = Date.now()
+    const up = permissionInLane(`prompt-${entry.prompts}`, says, tool, at)
     entry.up = up
-    entry.upAt = Date.now()
+    entry.upAt = at
     entry.drawn = drawn
     this.say(entry, { type: 'permission_prompt', tool, input, summary: says, up })
   }

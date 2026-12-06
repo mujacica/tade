@@ -140,8 +140,10 @@ export const ROW_COMMAND = 80
  * a yes/no only its lane can take (handed to Tade), `decide` a document, and
  * `open` for the rest, whose answer is reading it.
  */
-export function rowPressOf(row) {
+export function rowPressOf(row, now = null) {
   const group = row.inbox ?? inboxGroupOf(row)
+  // Its harness gave up waiting: nothing is up to press any more, only to look at.
+  if (now !== null && deadlineOf(row, now)?.lapsed === true) return { kind: 'open', word: 'Look' }
   if (group === 'decide') return { kind: 'decide', word: 'Decide' }
   if (group === 'proposed') return { kind: 'open', word: row.kind === 'review' ? 'Review' : 'Look' }
   if (group === 'stuck') return { kind: 'open', word: 'Look' }
@@ -166,6 +168,31 @@ export function rowPressOf(row) {
   if (up === null && lane !== null && !lane.form)
     return { kind: 'permission', word: 'Ask Tade', what: lane.what }
   return { kind: 'answer', word: 'Answer' }
+}
+
+/**
+ * How long is left to answer what is up in a row's lane before its harness
+ * gives up by itself (`inLane.waits`, which the harness declares), or null
+ * where it waits as long as it takes or did not say.
+ */
+export function deadlineOf(row, now) {
+  const up = row.task?.inLane ?? null
+  if (up === null || typeof up.waits !== 'number' || typeof up.since !== 'number') return null
+  const left = up.since + up.waits - now
+  return { left: Math.max(0, left), waits: up.waits, lapsed: left <= 0 }
+}
+
+/** The deadline in words: `Answer within 2 min · 1:42 left`, then that it gave up. */
+export function deadlineSaid(deadline) {
+  if (deadline === null) return ''
+  if (deadline.lapsed) return 'It gave up waiting'
+  const within =
+    deadline.waits >= 60_000
+      ? `${Math.round(deadline.waits / 60_000)} min`
+      : `${Math.round(deadline.waits / 1_000)} s`
+  const seconds = Math.ceil(deadline.left / 1_000)
+  const left = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+  return `Answer within ${within} · ${left} left`
 }
 
 /** What the empty Inbox says: nothing waits, as of when the machine last said so. */

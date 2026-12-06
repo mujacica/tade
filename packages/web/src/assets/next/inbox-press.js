@@ -10,8 +10,8 @@ import { rowPressOf } from './inbox.js'
 import { HOME, treePlace } from './place.js'
 
 /** `{ word, does }` for a row, or null where nothing answers it from here. `type` puts the focus in its box. */
-export function rowPress(ctx, row, type) {
-  const one = rowPressOf(row)
+export function rowPress(ctx, row, type, now = null) {
+  const one = rowPressOf(row, now)
   if (one === null) return null
   const open = () =>
     ctx.go(

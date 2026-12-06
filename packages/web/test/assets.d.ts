@@ -1086,8 +1086,16 @@ declare module '*/assets/next/inbox.js' {
   ): (Section & { fresh: number })[]
   export function needCount(rows: readonly Row[], place?: Place | null): number
   export const ROW_COMMAND: number
+  export interface Deadline {
+    left: number
+    waits: number
+    lapsed: boolean
+  }
+  export function deadlineOf(row: Row, now: number): Deadline | null
+  export function deadlineSaid(deadline: Deadline | null): string
   export function rowPressOf(
     row: Row,
+    now?: number | null,
   ): { kind: string; word: string; what?: string; asked?: string; picks?: number[][] } | null
   export function emptySaid(filtered: boolean, at: string): string
 }

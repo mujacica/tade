@@ -36,7 +36,7 @@ import {
   sorted,
 } from './folds.js'
 import { frameOf, limitsOf as limitsNode, talkBeside, themeActions } from './frame.js'
-import { emptySaid, inboxGroupOf, inboxOf, needCount, seenIn } from './inbox.js'
+import { deadlineOf, emptySaid, inboxGroupOf, inboxOf, needCount, seenIn } from './inbox.js'
 import { rowPress } from './inbox-press.js'
 import { listOf } from './list.js'
 import { filterOf, findOf } from './over.js'
@@ -150,7 +150,7 @@ const ctx = {
   },
   shell: () => held.shell,
   signedOut: () => signedOut(),
-  rowPress: (row) => rowPress(ctx, row, () => pane.type()),
+  rowPress: (row, now) => rowPress(ctx, row, () => pane.type(), now),
   openSaid: (one) => {
     ctx.screen('tade')
     void one.open()
@@ -556,6 +556,7 @@ const moving = () => (onScreen() ? screens : list)
 const NOTHING = { task: null, machine: '' }
 
 let painting = false
+let ticking = 0
 
 /** Paint on the next frame, once, however many changes came in together. */
 function paint() {
@@ -642,6 +643,9 @@ function draw() {
     none: noneSaid(),
   })
   foot.update(limits, now)
+  // A row counting down to its harness giving up is drawn again each second, and only then.
+  clearTimeout(ticking)
+  if (rows.some((row) => deadlineOf(row, now)?.lapsed === false)) ticking = setTimeout(paint, 1_000)
   filter.update({ place, projects, machines })
   screens.node.hidden = !screen
   const alone = narrow()

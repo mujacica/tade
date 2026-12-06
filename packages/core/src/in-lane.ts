@@ -56,6 +56,14 @@ export const InLane = z.object({
    */
   pressable: z.boolean(),
   why: z.string().nullable().default(null),
+  /** When it went up, as its harness saw it (ms since the epoch), or null where it did not say. */
+  since: z.number().nullable().optional(),
+  /**
+   * How long its harness leaves it up before it gives up by itself — refusing a
+   * yes/no nobody answered — in ms, as the harness declares it; null where it
+   * waits for as long as it takes, or did not say. A page counts down from it.
+   */
+  waits: z.number().int().positive().nullable().optional(),
 })
 export type InLane = z.infer<typeof InLane>
 

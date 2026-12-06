@@ -175,6 +175,8 @@ function inLaneOut(up: InLaneIn, most: number): NonNullable<TaskRow['inLane']> {
         detail: option.detail === null ? null : cut(option.detail),
       })),
     })),
+    since: up.since ?? null,
+    waits: up.waits ?? null,
     pressable: up.pressable,
     why: up.why,
   }

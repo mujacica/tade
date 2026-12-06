@@ -983,6 +983,8 @@ export function inLaneIn(up: InLane, clean: (text: string) => string): InLaneIn 
     })),
     pressable: up.pressable,
     why: up.why === '' ? null : up.why,
+    since: up.since ?? null,
+    waits: up.waits ?? null,
   }
 }
 

@@ -191,6 +191,9 @@ export interface InLaneIn {
   /** Whether picking its options answers it from here; where not, `why` in its harness's words. */
   pressable: boolean
   why: string | null
+  /** When it went up (ms since the epoch), and how long its harness leaves it up before giving up; null where it did not say. */
+  since?: number | null
+  waits?: number | null
 }
 
 export interface TaskIn {

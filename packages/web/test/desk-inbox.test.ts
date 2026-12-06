@@ -5,6 +5,8 @@ import { describe, expect, it } from 'vitest'
 import { everyRow, limitsOf, machinesIn, type Row } from '../src/assets/next/folds.js'
 import { namedApart } from '../src/assets/next/frame.js'
 import {
+  deadlineOf,
+  deadlineSaid,
   emptySaid,
   INBOX,
   inboxGroupOf,
@@ -150,6 +152,25 @@ describe('the Inbox', () => {
     ).toBe('open')
     expect(rowPressOf(row({ key: 'd', kind: 'doc', group: 'need' }))?.kind).toBe('decide')
     expect(rowPressOf(row({ key: 'w', group: 'work' }))).toBeNull()
+  })
+
+  it('counts down to the harness giving up, and then says it did', () => {
+    const up = (since: number | null, waits: number | null) => ({
+      approval: null,
+      inLane: { id: 'u', kind: 'permission', says: 'ls', questions: [], since, waits },
+    })
+    const asking = row({ key: 'u', group: 'need', task: up(NOW - 18_000, 120_000) })
+    expect(deadlineSaid(deadlineOf(asking, NOW))).toBe('Answer within 2 min · 1:42 left')
+    expect(rowPressOf(asking, NOW)?.word).toBe('Allow')
+    const late = deadlineOf(asking, NOW + 103_000)
+    expect(late).toMatchObject({ lapsed: true, left: 0 })
+    expect(deadlineSaid(late)).toBe('It gave up waiting')
+    expect(rowPressOf(asking, NOW + 103_000)).toMatchObject({ kind: 'open', word: 'Look' })
+    // A harness that did not say, or waits as long as it takes, has no clock on the row.
+    expect(deadlineOf(row({ key: 'f', group: 'need', task: up(NOW, null) }), NOW)).toBeNull()
+    expect(deadlineOf(row({ key: 'g', group: 'need' }), NOW)).toBeNull()
+    const quick = row({ key: 'q', group: 'need', task: up(NOW, 45_000) })
+    expect(deadlineSaid(deadlineOf(quick, NOW))).toBe('Answer within 45 s · 0:45 left')
   })
 
   it('says it is empty with when the machine last said so', () => {

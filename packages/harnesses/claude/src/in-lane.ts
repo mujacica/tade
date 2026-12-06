@@ -37,9 +37,32 @@ const YES_NO = {
   ],
 }
 
-/** Claude Code's own yes/no about `tool` (null where it did not say), as one `id`. */
-export function permissionInLane(id: string, says: string, tool: string | null): InLane {
-  return { id, kind: 'permission', says, tool, questions: [YES_NO], pressable: true, why: null }
+/**
+ * How long Claude Code leaves its own yes/no up before it refuses it by itself:
+ * about two minutes, seen against 2.1.332 (an unattended prompt ends as a "no"
+ * and the turn goes on), which is all the time somebody away has to answer it.
+ * A form waits for as long as it takes, as far as anybody has seen.
+ */
+export const YES_NO_WAITS_MS = 120_000
+
+/** Claude Code's own yes/no about `tool` (null where it did not say), as one `id`, up since `since`. */
+export function permissionInLane(
+  id: string,
+  says: string,
+  tool: string | null,
+  since: number | null = null,
+): InLane {
+  return {
+    id,
+    kind: 'permission',
+    says,
+    tool,
+    questions: [YES_NO],
+    pressable: true,
+    why: null,
+    since,
+    waits: YES_NO_WAITS_MS,
+  }
 }
 
 /**
