@@ -151,6 +151,8 @@ async function wiring(
         // nothing to tell, the honest answer a page's projection must not default past.
         runs: () => [],
         capabilitiesOf: () => null,
+        // Nothing is up in any agent's own lane, so no row offers an answer there.
+        inLaneOf: () => null,
         schedules: () => [],
         // Every workbench has a driver, and the projection says whether its lanes outlive the window.
         driver: { capabilities: { detach: false } },
