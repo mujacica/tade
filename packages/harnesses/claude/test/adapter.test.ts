@@ -768,8 +768,10 @@ describe('ClaudeAdapter', () => {
         notification_type: 'permission_prompt',
         message: 'Claude needs your permission to use Bash',
       })
+      // Its PermissionRequest put it up, naming the call; the Notification only
+      // says it is drawn now, and is not a second yes/no.
       expect(signals.filter((s) => s.type === 'permission_prompt')).toEqual([
-        expect.objectContaining({ summary: 'Claude needs your permission to use Bash' }),
+        expect.objectContaining({ summary: 'Bash: rm -rf build' }),
       ])
       expect(signals.find((s) => s.type === 'permission_prompt')).not.toHaveProperty('answered')
       // Answered in the lane, the tool's result says how.
