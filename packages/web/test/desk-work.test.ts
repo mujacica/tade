@@ -426,11 +426,11 @@ describe('a project’s screen', () => {
       'Branch: main at a1b2c3d | 2 ahead of origin/main, 3 files not committed',
       'Machine: This machine | 1 idle, 3 at most',
       'Checks: Not read yet | ',
-      'Cost: $4.50, and $0.40 on a plan today | $31.00, and $0.40 on a plan in 7 days',
+      'Cost: $4.50 today · ≈$0.40 on plans, not billed | $31.00 in 7 days · ≈$0.40 on plans, not billed',
     ])
     const bare = { name: 'main', head: null, dirty: null, ahead: null, base: null }
     expect(facts({ branch: bare })[0]).toBe(
-      'Branch: main | how far ahead is not known, changes not known',
+      'Branch: main | no branch to compare it with, cannot tell what is uncommitted',
     )
     const level = { name: 'main', head: null, dirty: 0, ahead: 0, base: 'origin/main' }
     expect(facts({ branch: level })[0]).toContain(
@@ -455,7 +455,9 @@ describe('a project’s screen', () => {
     const bare = (usd: number) => ({ ...spend(usd), usdOnPlan: 0 })
     expect(costSaid(bare(0))).toBe('none recorded')
     expect(costSaid(bare(2.5))).toBe('$2.50')
-    expect(costSaid(spend(0))).toBe('$0.40 on a plan')
+    expect(costSaid(spend(0))).toBe('≈$0.40 on plans, not billed')
+    expect(costSaid(spend(0), ' today')).toBe('≈$0.40 today on plans, not billed')
+    expect(costSaid(null, ' today')).toBe('not read yet today')
   })
 
   it('says how its checks last answered, red ones first by name', () => {

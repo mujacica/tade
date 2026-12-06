@@ -306,13 +306,20 @@ function tookSaid(ms) {
 
 const NO_COST = 'none recorded'
 
-/** What was spent, in words: unknown, none recorded, or a figure with its mark. */
-export function costSaid(spend) {
-  if (spend === null || spend === undefined) return 'not read yet'
+/**
+ * What was spent, in words, and over `when` (` today`): unknown, none recorded,
+ * or a figure with its mark. What plans covered is what it would have cost at
+ * list price and nobody was billed, so it says so and is never read as money
+ * spent: `$4.50 today · ≈$0.40 on plans, not billed`.
+ */
+export function costSaid(spend, when = '') {
+  if (spend === null || spend === undefined) return `not read yet${when}`
   const { said } = money(spend)
   const plan = onPlan(spend)
-  if (said === '—') return plan === null ? NO_COST : `${plan.said} on a plan`
-  return plan === null ? said : `${said}, and ${plan.said} on a plan`
+  const covered = plan === null ? '' : `${plan.floor ? plan.said : `≈${plan.said}`}`
+  if (said === '—')
+    return plan === null ? `${NO_COST}${when}` : `${covered}${when} on plans, not billed`
+  return plan === null ? `${said}${when}` : `${said}${when} · ${covered} on plans, not billed`
 }
 
 /** The four facts at the top of a project's screen, for one machine. */
@@ -341,8 +348,8 @@ export function factsFor(host, rows, now) {
     checkFact(host, now),
     {
       key: 'Cost',
-      said: capital(`${costSaid(desk.today)} today`),
-      under: capital(`${costSaid(desk.week)} in 7 days`),
+      said: capital(costSaid(desk.today, ' today')),
+      under: capital(costSaid(desk.week, ' in 7 days')),
       bad: false,
     },
   ]
@@ -361,13 +368,15 @@ function branchFact(branch) {
     key: 'Branch',
     said: branch.head === null ? branch.name : `${branch.name} at ${branch.head}`,
     under: parts([
-      branch.ahead === null || branch.base === null
-        ? 'how far ahead is not known'
-        : branch.ahead === 0
-          ? `nothing ahead of ${branch.base}`
-          : `${branch.ahead} ahead of ${branch.base}`,
+      branch.base === null
+        ? 'no branch to compare it with'
+        : branch.ahead === null
+          ? `cannot tell how far ahead of ${branch.base}`
+          : branch.ahead === 0
+            ? `nothing ahead of ${branch.base}`
+            : `${branch.ahead} ahead of ${branch.base}`,
       branch.dirty === null
-        ? 'changes not known'
+        ? 'cannot tell what is uncommitted'
         : branch.dirty === 0
           ? 'nothing uncommitted'
           : `${branch.dirty} ${branch.dirty === 1 ? 'file' : 'files'} not committed`,
@@ -655,7 +664,10 @@ export function projectsView(store, rows, place, now) {
           ...hosts.map((host, at) =>
             today[at] === null || costSaid(today[at]) === NO_COST
               ? ''
-              : `${costSaid(today[at])} today${hosts.length > 1 ? ` on ${machineNamed(host.machine)}` : ''}`,
+              : costSaid(
+                  today[at],
+                  ` today${hosts.length > 1 ? ` on ${machineNamed(host.machine)}` : ''}`,
+                ),
           ),
         ]
           .filter((one) => one !== '')
