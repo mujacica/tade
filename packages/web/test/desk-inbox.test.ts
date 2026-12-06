@@ -266,3 +266,43 @@ describe('the sidebar’s plan rows', () => {
     expect(namedApart([one('a')]).map((x) => x.name)).toEqual(['Codex'])
   })
 })
+
+describe('the press beside a row', () => {
+  const went: unknown[] = []
+  const ctx = {
+    go: (place: unknown) => went.push(place),
+    announce: () => {},
+    session: () => ({ device: 'one' }),
+  }
+  const command = (can: boolean, text = 'npm i') => ({
+    approval: { tool: 'Bash', command: { text, notShown: 0 } },
+    can: can ? [{ verb: 'answer' }] : [],
+    cannot: [],
+    checks: { state: 'unknown' },
+  })
+
+  it('allows only a command the row shows whole and this device may answer, and opens it otherwise', async () => {
+    const { rowPress } = await import('../src/assets/next/inbox-press.js')
+    expect(
+      rowPress(ctx, row({ key: 'a', group: 'need', task: command(true) }), () => {})?.word,
+    ).toBe('Allow')
+    const refused = rowPress(ctx, row({ key: 'b', group: 'need', task: command(false) }), () => {})
+    expect(refused?.word).toBe('Review')
+    refused?.does()
+    expect(went.at(-1)).toMatchObject({ task: 'b' })
+  })
+
+  it('opens a project’s checks for a red one, and looks where nothing can be pressed for it', async () => {
+    const { rowPress } = await import('../src/assets/next/inbox-press.js')
+    const red = { approval: null, checks: { state: 'fail' } }
+    const checks = rowPress(ctx, row({ key: 'app/c', group: 'idle', task: red }), () => {})
+    checks?.does()
+    expect(went.at(-1)).toMatchObject({ view: 'checks', project: 'app', of: 'app/c' })
+    // Talking to Tade is off in a test: a yes/no in its lane is looked at, never a dead press.
+    const yesNo = { approval: null, reason: 'wants approval: a yes/no in its lane: Run it?' }
+    expect(rowPress(ctx, row({ key: 'p', group: 'need', task: yesNo }), () => {})?.word).toBe(
+      'Look',
+    )
+    expect(rowPress(ctx, row({ key: 'w', group: 'work' }), () => {})).toBeNull()
+  })
+})

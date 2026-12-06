@@ -1000,6 +1000,14 @@ declare module '*/assets/next/inbox.js' {
   export function emptySaid(filtered: boolean, at: string): string
 }
 
+declare module '*/assets/next/inbox-press.js' {
+  export function rowPress(
+    ctx: unknown,
+    row: Record<string, any>,
+    type: () => void,
+  ): { word: string; does: () => void } | null
+}
+
 declare module '*/assets/next/machine-screen.js' {
   import type { Row, Section } from '*/assets/next/folds.js'
   import type { Store } from '*/assets/store.js'
