@@ -737,7 +737,7 @@ describe('what is up in its own lane', () => {
     const page = pane({ [`fieldnotes-ios/${asks}`]: null })
     await page.open(asks, upOn(form))
     expect(page.saidIn('.decide h3')).toBe('It asks you')
-    const send = found(page.node, 'Answer') as StillElement
+    const send = found(page.node, 'Send') as StillElement
     expect(send.disabled).toBe(true)
     const [, blue, cheese, , olives] = presses(page)
     click(blue)

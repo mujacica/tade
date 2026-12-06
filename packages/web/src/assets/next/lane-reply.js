@@ -40,7 +40,12 @@ export function laneReplyOf(send) {
   })
   const list = el('div', { class: 'lane-qs' })
   const line = el('div', { class: 'row-btn' })
-  const answer = button('Answer', { kind: 'main', does: () => void go(picks) })
+  // Not "Answer": that is the conversation's own form's press, beside it in the same box.
+  const answer = button('Send', {
+    kind: 'main',
+    label: 'Send these answers',
+    does: () => void go(picks),
+  })
   const why = el('p', { class: 'quiet' })
   into(line, answer)
   into(node, says, list, line, why)
