@@ -148,9 +148,6 @@ export function handTo(words) {
 export const TADE_OFF =
   'Talking to Tade is turned off for this device, so this cannot be asked from here.'
 
-/** How much of Tade's answer is said beside the press. The rest is in the conversation. */
-const ANSWER_MOST = 280
-
 /**
  * What came of one handed over, or null for a key nobody handed: `{ said, ok,
  * open }`, `open` whether the conversation is worth opening for the rest.
@@ -180,9 +177,9 @@ export function handedIn(is) {
         open: true,
       }
     case 'answered':
-      return { said: `Tade: ${cut(is.said)}`, ok: true, open: true }
+      return { said: `Tade: ${oneLine(is.said)}`, ok: true, open: true }
     default: {
-      if (is.answer) return { said: `Tade: ${cut(is.answer)}`, ok: true, open: true }
+      if (is.answer) return { said: `Tade: ${oneLine(is.answer)}`, ok: true, open: true }
       return {
         said: is.busy ? 'Tade has it and is answering…' : 'Tade has it.',
         ok: true,
@@ -192,9 +189,9 @@ export function handedIn(is) {
   }
 }
 
-function cut(words) {
-  const one = words.replace(/\s+/g, ' ').trim()
-  return one.length <= ANSWER_MOST ? one : `${one.slice(0, ANSWER_MOST - 1)}…`
+/** Tade's answer on one line, whole: nothing on the away view is cut to fit, it wraps. */
+function oneLine(words) {
+  return words.replace(/\s+/g, ' ').trim()
 }
 
 /** What was handed from each place on the page, by a key of the caller's: the newest. */
