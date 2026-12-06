@@ -1,6 +1,6 @@
 import { noSpend, type Project, type TadeEvent, type Task } from '@tade/core'
 import { describe, expect, it } from 'vitest'
-import { type DeskHeld, desksIn } from '../src/away-desk.ts'
+import { bySaid, type DeskHeld, desksIn } from '../src/away-desk.ts'
 import { documentIn } from '../src/wire/web-documents.ts'
 
 // What the Desk's project screen is sent of a project past its tasks, as the
@@ -155,5 +155,19 @@ describe('a project’s facts', () => {
     for (let i = 0; i < 20; i++) desksIn(one)
     // A hundredth of the second a beat has, on a machine with other work.
     expect((performance.now() - began) / 20).toBeLessThan(40)
+  })
+})
+
+describe('who did it, in words', () => {
+  it('names a person, Tade, an agent by its task, a batch and a schedule, never a machine word', () => {
+    expect(bySaid('you')).toBe('you')
+    expect(bySaid('orchestrator')).toBe('Tade')
+    expect(bySaid('device dev_1')).toBe('you, from another device')
+    expect(bySaid('agent:tade/fix-the-bar')).toBe('the agent on fix-the-bar')
+    expect(bySaid('tade/fix-the-bar')).toBe('the agent on fix-the-bar')
+    expect(bySaid('batch')).toBe('the full run of a batch')
+    expect(bySaid('schedule:nightly')).toBe('a schedule')
+    expect(bySaid('')).toBe('somebody')
+    expect(bySaid('rule')).toBe('Tade itself')
   })
 })

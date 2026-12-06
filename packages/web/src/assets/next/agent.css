@@ -627,3 +627,31 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
 .keyboard-up .pane > .todo:not([open]) {
   display: none;
 }
+
+/* An agent's head: its name, the one press for the state it is in, and the
+   search and the menu. Where to look is a row of tabs under it, never beside
+   what stops or finishes it. */
+.wtop > .mh h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.wtop > .mh .acts {
+  flex-basis: auto;
+  padding-left: 0;
+}
+.wtop > .mh .mtools {
+  margin-left: 0;
+  order: 0;
+}
+.mtabs {
+  padding: 0 18px;
+}
+.mtabs[hidden],
+.is-line > .mtabs {
+  display: none;
+}
+@media (max-width: 720px) {
+  .mtabs {
+    padding: 0 8px;
+  }
+}

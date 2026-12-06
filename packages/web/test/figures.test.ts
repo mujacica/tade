@@ -4,10 +4,12 @@ import {
   ageSaid,
   clockOf,
   duration,
+  momentsIn,
   money,
   onPlan,
   onPlanOf,
   shortClockOf,
+  whenSaid,
 } from '../src/assets/figures.js'
 
 // Every way a figure on this page could be wrong rather than merely ugly.
@@ -150,5 +152,32 @@ describe('a clock', () => {
 
   it('is a dash for something that is not a moment', () => {
     expect(clockOf('not a date')).toBe('—')
+  })
+})
+
+describe('a moment, said on this device', () => {
+  // Built on this machine's own clock, so the test holds in any zone.
+  const local = (day: number, h: number, m: number) => new Date(2026, 11, day, h, m).toISOString()
+  const now = new Date(2026, 11, 6, 16, 16).getTime()
+
+  it('is how far off while it is within the hour', () => {
+    expect(whenSaid(local(6, 16, 20), now)).toBe('in 4 min')
+    expect(whenSaid(local(6, 16, 6), now)).toBe('10 min ago')
+    expect(whenSaid(new Date(now - 20_000).toISOString(), now)).toBe('just now')
+    expect(whenSaid(new Date(now + 20_000).toISOString(), now)).toBe('in a moment')
+  })
+
+  it('is the time on this clock past the hour, and the day as well on another', () => {
+    expect(whenSaid(local(6, 9, 2), now)).toBe('09:02')
+    expect(whenSaid(local(5, 17, 2), now)).toBe('17:02 on Sat 5 Dec')
+    expect(whenSaid(new Date(2025, 0, 2, 7, 5).toISOString(), now)).toBe('07:05 on Thu 2 Jan 2025')
+  })
+
+  it('reads the instants out of a machine’s words, and leaves everything else as it was', () => {
+    expect(momentsIn(`Checked ${local(5, 17, 2)}.`, now)).toBe('Checked 17:02 on Sat 5 Dec.')
+    expect(momentsIn(`${local(6, 16, 6)}, did not run`, now)).toBe('10 min ago, did not run')
+    expect(momentsIn('Every 10 min', now)).toBe('Every 10 min')
+    expect(momentsIn('2026-12-06 15:10', now)).toBe('2026-12-06 15:10')
+    expect(whenSaid('not a moment', now)).toBe('not a moment')
   })
 })

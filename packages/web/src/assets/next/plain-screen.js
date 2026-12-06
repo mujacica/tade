@@ -4,8 +4,8 @@
 
 import { keyOf } from '../controls.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
+import { momentsIn } from '../figures.js'
 import { OFF, ON, PUSH_SAID, pushState, subscribe, unsubscribe } from '../push.js'
-import { RESTART_PATH } from '../restart.js'
 import { unheard } from '../trouble.js'
 import { deliver, maybeSaid } from './acts.js'
 import { handing, handSaid } from './hand.js'
@@ -18,6 +18,7 @@ import {
   accountsAsked,
   accountsPage,
   devicesPage,
+  partInLocalTime,
   reloadPart,
   reloadSaid,
   toldOf,
@@ -89,6 +90,33 @@ export function plainScreen(ctx, shell) {
 
   /** How many terminals the machine said a reload would end: nothing is ended on another number. */
   let stops = 0
+  /** The minute the moments on the screen were last said in. */
+  let drawnAt = -1
+  /** Whether this visit's one box to type in was opened already (`typeAtOnce`). */
+  let typed = false
+
+  /**
+   * Starting an agent where there is one project to start it in is one press
+   * to typing, not two: its box is open, with the keys up, the first time the
+   * screen is drawn with it.
+   */
+  function typeAtOnce() {
+    if (place.view !== 'start' || typed || open !== null) return
+    const found = []
+    for (const [at, part] of shown.entries())
+      for (const [n, row] of part.rows.entries()) {
+        const press = row.presses.find((one) => one.asks.length > 0 && one.off === '')
+        if (press !== undefined) found.push({ at, n, press })
+      }
+    if (found.length !== 1) return
+    typed = true
+    const [{ at, n, press }] = found
+    const item = parts.children[at]?.lastElementChild?.children[n]
+    if (item === undefined) return
+    open = item
+    item.tadePress = press
+    draw()
+  }
   const failed = (answer) => say(unheard(answer) ? maybeSaid() : ctx.sentence(answer), false)
   const bad = (answer) => ({ ...EMPTY, why: readSaid(answer, ctx.sentence) })
   async function machine(name) {
@@ -124,13 +152,13 @@ export function plainScreen(ctx, shell) {
       else if (state === OFF) await subscribe(ctx.shell(), ctx.ask)
       return read()
     }
+    // The page's one restarter (`restart.js`, held by `boot.js`), so the stream
+    // ending next is read as Tade going and the bars say so on every screen.
     if (press.post.does === 'reload') {
       say('Sending…', true)
-      const answer = await ctx.ask('POST', RESTART_PATH, { stops })
-      const got = answer.status === 200 ? answer.body : null
-      stops = got?.stops ?? 0
-      if (got === null) failed(answer)
-      else if (got.restarting) say('Tade is starting again.', true)
+      const got = await ctx.restart()
+      stops = got.armed ? got.stops : 0
+      if (got.going) say('Tade is starting again.', true)
       else if (got.said !== null) say(got.said, false)
       else say(reloadSaid(stops), true)
       return read()
@@ -473,12 +501,22 @@ export function plainScreen(ctx, shell) {
     )
     navIn(tabs, page.tabs)
     navIn(by, page.by)
-    textIn(said, page.said)
     said.hidden = page.said === ''
     why.hidden = page.why === null
     textIn(whySaid, page.why === null ? '' : plainWhy(page.why))
-    keyed(parts, shown, (one) => one.key, partNode, partIn)
+    // Moments in the machine's words are said for this device, and again as minutes pass.
+    const now = ctx.now()
+    drawnAt = Math.floor(now / 60_000)
+    textIn(said, momentsIn(page.said, now))
+    keyed(
+      parts,
+      shown.map((one) => partInLocalTime(one, now)),
+      (one) => one.key,
+      partNode,
+      partIn,
+    )
     more.hidden = page.next === null
+    typeAtOnce()
   }
 
   return {
@@ -496,8 +534,12 @@ export function plainScreen(ctx, shell) {
       place = next
       textIn(shell.title, PLAIN_WORDS[next.view].name)
       findBox.hidden = !FINDS.includes(next.view)
-      if (!moved) return
+      if (!moved) {
+        if (Math.floor(ctx.now() / 60_000) !== drawnAt) draw()
+        return
+      }
       open = null
+      typed = false
       unfold(false)
       wanted = ''
       find.value = ''

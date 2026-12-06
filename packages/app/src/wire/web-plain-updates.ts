@@ -98,13 +98,14 @@ export function updatesPage(
         partOf('programs', 'Programs', {
           rows: look.programs.map((one) =>
             rowOf(one.need.command, one.need.title, {
+              // Here and saying no version (a Mac's own `ps`) is not missing, as the window says.
               said: one.behind
                 ? `${one.latest ?? 'A newer one'} is out`
-                : one.version === null
+                : one.install === null
                   ? 'Not here'
-                  : one.version,
+                  : (one.version ?? 'Here, says no version'),
               tone:
-                one.behind || one.tooOld === true ? 'warn' : one.version === null ? 'quiet' : '',
+                one.behind || one.tooOld === true ? 'warn' : one.install === null ? 'quiet' : '',
               facts: [
                 ...(one.version === null
                   ? []

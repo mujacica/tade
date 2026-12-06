@@ -4,6 +4,7 @@
 // out once a paint (`folds.js`, `work.js`). A new screen is a word in `place.js`'s
 // `VIEWS`, a row in `frame.js`'s `SCREENS` and a screen in `screens.js`.
 
+import { actsOf } from '../acts.js'
 import { answersWith } from '../conversation.js'
 import { el, textIn } from '../dom.js'
 import { shortClockOf } from '../figures.js'
@@ -80,6 +81,8 @@ let rows = []
 let broke = null
 let changed = false
 let restart = false
+/** The restart bar was put away: until Tade comes back and says it again. */
+let restartHidden = false
 let newer = false
 /** Why this browser kept no copy, where the machine offered one: the address, or the browser. */
 let refused = null
@@ -131,6 +134,11 @@ const ctx = {
     requestAnimationFrame(() => requestAnimationFrame(() => pane.type()))
   },
   freshen: () => freshen(),
+  /** Restart Tade (Settings → Updates): settled once the machine answered, then where it stands. */
+  restart: async () => {
+    await restarting.press()
+    return restarting.standing()
+  },
   shell: () => held.shell,
   signedOut: () => signedOut(),
   openSaid: (one) => {
@@ -148,6 +156,7 @@ const proving = passkeys({
   paint: () => paint(),
   credentials: () => navigator.credentials,
 })
+/** Restarting Tade: pressed on Settings → Updates, and said by the bars while it goes. */
 const restarting = restarter(ctx, () => paint())
 const frame = frameOf(ctx)
 const list = listOf(ctx)
@@ -642,11 +651,24 @@ function barsNow(how, now) {
     ...(ending === null ? [] : [ending]),
     ...proving.bars(held.session),
     ...shellBars(
-      { refused, restart, restarting: restarting.standing(), changed, newer },
+      {
+        refused,
+        restart,
+        hidden: restartHidden,
+        theirs: actsOf(held.session).steer,
+        restarting: restarting.standing(),
+        changed,
+        newer,
+      },
       {
         reload: () => location.reload(),
         update: () => void takeUpdate(),
-        restart: () => restarting.press(),
+        restart: () => go({ ...HOME, view: 'updates' }, 'push'),
+        hide: () => {
+          restartHidden = true
+          if (!restarting.going()) restarting.back()
+          paint()
+        },
       },
     ),
   ]
@@ -688,6 +710,7 @@ const link = stream(held.store, ask, {
   },
   back: () => {
     restart = false
+    restartHidden = false
     restarting.back()
     talk.back()
   },

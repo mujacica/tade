@@ -8,23 +8,9 @@ import { shellBars } from '../src/assets/shell-bars.js'
 // paired device has but one paired in the clear, which is told who has.
 
 const NONE = { refused: null, restart: false, changed: false, newer: false }
-const DOES = { reload: () => {}, update: () => {}, restart: () => {} }
+const DOES = { reload: () => {}, update: () => {}, restart: () => {}, hide: () => {} }
 
-const ASKED = {
-  theirs: true,
-  stops: 0,
-  armed: false,
-  busy: false,
-  going: false,
-  said: null as string | null,
-  cannot: false,
-}
-
-/** The restart bar for one state of its press. */
-function restartFor(over: Partial<typeof ASKED>) {
-  const [bar] = shellBars({ ...NONE, restart: true, restarting: { ...ASKED, ...over } }, DOES)
-  return bar
-}
+const STANDING = { going: false, said: null as string | null }
 
 describe('the shell’s own bars', () => {
   it('raises none where nothing is owed', () => {
@@ -52,43 +38,45 @@ describe('the shell’s own bars', () => {
 })
 
 describe('the restart bar', () => {
-  it('offers a device paired in the clear no press, and says who can restart it', () => {
-    const [restart] = shellBars({ ...NONE, restart: true }, DOES)
-    expect(restart?.press).toBeUndefined()
-    expect(restart?.under).toContain('from a device paired over https')
-    expect(restartFor({ theirs: false })?.press).toBeUndefined()
-  })
-
-  it('offers a paired device the restart itself', () => {
-    const bar = restartFor({})
-    expect(bar?.press?.said).toBe('Restart Tade')
+  it('is one line of news that leads to where Tade is restarted, and never restarts it', () => {
+    const [bar] = shellBars({ ...NONE, restart: true, theirs: true }, DOES)
+    expect(bar?.lead).toBe('Tade’s code changed since it started.')
+    expect(bar?.under).toBe('')
+    expect(bar?.press?.said).toBe('Restart…')
     expect(bar?.press?.does).toBe(DOES.restart)
+    expect(bar?.shut).toBe(DOES.hide)
   })
 
-  it('names the lanes that would stop before the press that stops them', () => {
-    const bar = restartFor({ armed: true, stops: 2 })
-    expect(bar?.key).toBe('restart-armed')
-    expect(bar?.lead).toBe('Restarting stops 2 lanes running inside Tade.')
-    expect(bar?.press?.said).toBe('Restart anyway')
-    expect(restartFor({ armed: true, stops: 1 })?.lead).toContain('1 lane running')
+  it('offers a device paired in the clear no way there, and says where it is restarted', () => {
+    const [bar] = shellBars({ ...NONE, restart: true, theirs: false }, DOES)
+    expect(bar?.press).toBeUndefined()
+    expect(bar?.under).toBe('It is restarted at the machine.')
   })
 
-  it('takes its press away while asking and once Tade is going, each as a bar of its own', () => {
-    const busy = restartFor({ busy: true })
-    const going = restartFor({ going: true })
-    expect(busy?.press).toBeUndefined()
-    expect(going?.press).toBeUndefined()
-    expect(going?.lead).toBe('Tade is starting again.')
-    expect(new Set(['restart', busy?.key, going?.key]).size).toBe(3)
+  it('stays put away once hidden, until Tade says it again', () => {
+    expect(shellBars({ ...NONE, restart: true, theirs: true, hidden: true }, DOES)).toEqual([])
   })
 
-  it('says what the machine said, and offers again only where pressing again could work', () => {
-    const refused = restartFor({ said: 'Tade isn’t answering · Try again' })
-    expect(refused?.under).toBe('Tade isn’t answering · Try again')
-    expect(refused?.press?.said).toBe('Try again')
-    const cannot = restartFor({ said: 'no window here', cannot: true })
-    expect(cannot?.under).toBe('no window here')
-    expect(cannot?.press).toBeUndefined()
+  it('says a restart pressed on Updates is going, and one that never went, over every page', () => {
+    const going = { ...NONE, restart: true, hidden: true, restarting: { ...STANDING, going: true } }
+    const [bar] = shellBars(going, DOES)
+    expect([bar?.key, bar?.lead, bar?.press, bar?.shut]).toEqual([
+      'restart-going',
+      'Tade is starting again.',
+      undefined,
+      undefined,
+    ])
+    const stuck = shellBars(
+      { ...NONE, restart: true, restarting: { ...STANDING, said: DID_NOT_GO } },
+      DOES,
+    )
+    expect(stuck.map((one) => [one.key, one.under])).toEqual([['restart-said', DID_NOT_GO]])
+    // What the machine answered the press itself is said where it was pressed.
+    const refused = shellBars(
+      { ...NONE, restart: true, theirs: true, restarting: { ...STANDING, said: 'no window' } },
+      DOES,
+    )
+    expect(refused.map((one) => one.key)).toEqual(['restart'])
   })
 })
 
@@ -125,11 +113,9 @@ describe('the restart press', () => {
       { status: 200, body: { restarting: false, stops: 2, said: null } },
       { status: 200, body: { restarting: true, stops: 2, said: null } },
     ])
-    one.press()
-    await settle()
+    await one.press()
     expect(one.standing()).toMatchObject({ theirs: true, armed: true, stops: 2, going: false })
-    one.press()
-    await settle()
+    await one.press()
     expect(sent).toEqual([
       { path: '/api/restart', body: { stops: 0 } },
       { path: '/api/restart', body: { stops: 2 } },

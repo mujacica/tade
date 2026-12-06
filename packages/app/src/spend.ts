@@ -222,9 +222,11 @@ export interface SpendView {
    * What the turns a plan paid for would have cost at list price, and not a
    * bill: nobody is charged it, and it is in none of the figures above.
    *
-   * Kept for the rows and the plan list to be read against, and drawn in
-   * neither of the totals at the head of the page: a figure nobody is charged
-   * standing where the money goes is the one thing this page may never draw.
+   * Kept for the rows and the plan list to be read against, and added to
+   * neither of the totals: a figure nobody is charged counted where the money
+   * goes is the one thing this page may never draw. Where it is said at the
+   * head (the away view's Usage), it is said beside the money as what it is —
+   * `≈$54 at list price · on plans, not billed`.
    */
   usdOnPlan: number
   /** Whether a rate covered all of a plan's turns, some of them, or there are none. */

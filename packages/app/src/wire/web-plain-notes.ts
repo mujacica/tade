@@ -79,7 +79,7 @@ function noteRow(one: Note): PlainRow {
   return rowOf(key, one.summary ?? one.text, {
     facts: [
       { name: 'About', words: scopes.join(', '), tone: '' },
-      { name: 'Said', words: `${one.at.slice(0, 16).replace('T', ' ')}, ${one.by}`, tone: '' },
+      { name: 'Said', words: `${instantOf(one.at)}, ${one.by}`, tone: '' },
       ...(one.from === undefined ? [] : [{ name: 'Taken on', words: one.from, tone: '' as const }]),
       ...(one.retired === undefined
         ? []
@@ -110,4 +110,10 @@ function noteRow(one: Note): PlainRow {
             }),
           ],
   })
+}
+
+/** A note's moment as an instant the device says on its own clock; as written where it is not one. */
+function instantOf(at: string): string {
+  const was = Date.parse(at)
+  return Number.isNaN(was) ? at : new Date(was).toISOString()
 }

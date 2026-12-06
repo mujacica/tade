@@ -209,7 +209,7 @@ describe('overruling a red check', () => {
     const got = await overrule()
     expect(got).toMatchObject({
       did: true,
-      said: 'Written down, for 4 hours. The check stays red.',
+      said: 'Pushes for 4 hours go through anyway. The check stays red.',
     })
     const now = Date.parse('2026-12-03T10:00:00Z')
     const one = overrideFor(lines, { task: 'app/any', project: 'app', now })
@@ -229,7 +229,7 @@ describe('overruling a red check', () => {
     own = repo.addTask('mine', { project: 'app' })
     await red('app/mine', own)
     const got = await overrule({ scope: 'next push', hours: 0 }, 'app/mine')
-    expect(got.said).toContain('for the next push')
+    expect(got.said).toContain('The next push goes through anyway')
     const at = (task: string) => overrideFor(lines, { task, project: 'app', now: 0 })
     expect(at('app/mine')).toMatchObject({ scope: 'next push', task: 'app/mine', until: null })
     expect(at('app/other')).toBeNull()

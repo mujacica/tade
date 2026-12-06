@@ -3,6 +3,8 @@
 // is put into the same shape the machine sends for the others, and a press
 // here names its own door (`post`) instead of a verb.
 
+import { momentsIn } from '../figures.js'
+
 const part = (key, title, over = {}) => ({ key, title, said: '', rows: [], presses: [], ...over })
 const row = (key, name, over = {}) => ({
   key,
@@ -279,15 +281,44 @@ export const reloadSaid = (stops) =>
     ? 'Nothing is done yet. 1 terminal would stop.'
     : `Nothing is done yet. ${stops} terminals would stop.`
 
-/** Starting Tade again: a second press on the number that would stop, where any would. */
+/**
+ * Starting Tade again: what it does to the work, said before the press, and a
+ * second press on the number that would stop, where any would. The one place a
+ * device restarts Tade; the restart bar leads here (`shell-bars.js`).
+ */
 export const reloadPart = (stops) =>
-  part('reload', 'Reload Tade', {
-    said: 'It starts again on the code that is on disk now.',
+  part('reload', 'Restart Tade', {
+    said:
+      stops === 0
+        ? 'It starts again on the code on disk now, and this page reconnects by itself. Agents keep working, and any that run inside the window itself are named before anything stops.'
+        : `It starts again on the code on disk now, and this page reconnects by itself. ${stops === 1 ? '1 terminal runs' : `${stops} terminals run`} inside the window itself: ${stops === 1 ? 'it stops and reopens' : 'they stop and reopen'} where ${stops === 1 ? 'it was' : 'they were'}.`,
     presses: [
       press(
-        stops === 0 ? 'Reload' : `Reload and stop ${stops}`,
+        stops === 0 ? 'Restart' : `Restart and stop ${stops}`,
         { does: 'reload' },
-        { sure: stops === 0 ? 'Reload? Press again' : `Stop ${stops} and reload? Press again` },
+        { sure: stops === 0 ? 'Restart? Press again' : `Stop ${stops} and restart? Press again` },
       ),
     ],
   })
+
+/**
+ * One part of a plain screen with the moments in its words said for this
+ * device (`momentsIn`): only words that are read, never what a press sends back.
+ */
+export function partInLocalTime(part, now) {
+  const say = (words) => momentsIn(words, now)
+  return {
+    ...part,
+    title: say(part.title),
+    said: say(part.said),
+    rows: part.rows.map((row) => ({
+      ...row,
+      said: say(row.said),
+      long: say(row.long),
+      facts: row.facts.map((one) => ({ ...one, words: say(one.words) })),
+    })),
+    ...(part.blocks === undefined
+      ? {}
+      : { blocks: part.blocks.map((one) => ({ ...one, words: say(one.words) })) }),
+  }
+}

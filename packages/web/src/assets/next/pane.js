@@ -71,10 +71,20 @@ export function paneOf(ctx) {
     label: 'More about this agent',
     does: () => menu.open(row, ownActs()),
   })
-  const changes = el('a', { class: 'btn to-changes', text: 'Changes' })
-  const terminal = el('a', { class: 'btn', text: 'Terminal' })
+  // Where to look, as tabs, and apart from what is done to it (`actsIn`): its
+  // conversation, what it changed, and the project's shells, which are not the
+  // agent's own terminal, so they are not called that.
+  const tabs = el('nav', { class: 'tree-nav mtabs', attrs: { 'aria-label': 'This agent' } })
+  const talking = el('span', {
+    class: 'tree-tab on',
+    text: 'Conversation',
+    attrs: { 'aria-current': 'page' },
+  })
+  const changes = el('a', { class: 'tree-tab to-changes', text: 'Changes' })
+  const terminal = el('a', { class: 'tree-tab to-shells', text: 'Shells' })
+  into(tabs, talking, changes, terminal)
   into(tools, search, more)
-  into(head, back, title, sub, tools, acts)
+  into(head, back, title, sub, acts, tools)
 
   /** A queued task or a request, which has no work to show. */
   const scroll = el('div', {
@@ -496,7 +506,7 @@ export function paneOf(ctx) {
           ? 'Or say what to do instead'
           : row?.group === 'need'
             ? 'Answer it'
-            : `Message ${row?.name ?? ''}${via || tade ? ' through Tade' : ''}`
+            : `Message ${toWhom(row, via || tade ? ' through Tade' : '')}`
         if (input.getAttribute('placeholder') !== words) input.setAttribute('placeholder', words)
       },
     }
@@ -507,7 +517,6 @@ export function paneOf(ctx) {
     const asks = !decide.node.hidden && asksLow?.matches === true
     const one = row?.kind === 'task' && (low?.matches === true || asks)
     classOn(over, 'is-long', one && row.name.length > LONG_NAME)
-    more.hidden = row === null || !(menuOf(row) || one)
     if (over.classList.contains('is-line') === one) return
     classOn(over, 'is-line', one)
     if (one) {
@@ -523,23 +532,25 @@ export function paneOf(ctx) {
     }
   }
 
-  /** The presses on the head. Closing one for good is in its menu, where there is a menu. */
+  /** What can be done to it. Closing one for good is in the machine's menu, where there is one. */
   const listed = () =>
     headActs(row, ctx.session()).filter((one) => one.verb !== 'remove' || !menuOf(row))
-  /** The one that stays where there is room for one. */
-  const kept = (list) => list.find((one) => one.verb === 'stop') ?? list[0]
+  /** The one press its head offers, for the state it is in; everything else is in its menu. */
+  const kept = (list) => primaryOf(row, list)
 
-  /** What its menu has because the line has no room for it. */
+  /** What its menu has that its head does not. */
   function ownActs() {
-    if (!over.classList.contains('is-line')) return []
-    const list = listed()
-    const links = [changes, terminal]
-      .filter((one) => !one.hidden)
-      .map((one) => ({ word: one.textContent, href: one.getAttribute('href') }))
+    const list = row === null ? [] : listed()
+    const line = over.classList.contains('is-line')
+    const links = line
+      ? [changes, terminal]
+          .filter((one) => !one.hidden)
+          .map((one) => ({ word: one.textContent, href: one.getAttribute('href') }))
+      : []
     const find = { word: 'Search this conversation', does: () => work.search() }
     return [
       ...links,
-      ...(over.classList.contains('is-long') && !search.hidden ? [find] : []),
+      ...(line && over.classList.contains('is-long') && !search.hidden ? [find] : []),
       ...list.filter((one) => one !== kept(list)),
     ]
   }
@@ -547,14 +558,14 @@ export function paneOf(ctx) {
   function actsIn() {
     const all = row === null ? [] : listed()
     const line = over.classList.contains('is-line')
-    const list = line ? all.filter((one) => one === kept(all)) : all
+    const one = kept(all)
+    const list = one === null ? [] : [one]
+    more.hidden = row === null || !(menuOf(row) || line || all.length > list.length)
     const is = `${row?.key}|${line}|${list.map((one) => `${one.verb}${one.word}`).join(',')}`
     // Only when they change, so one being asked twice keeps its question.
     if (is === actsAre) return
     actsAre = is
-    // With the presses, so on a phone the head has one row of them.
     acts.replaceChildren(
-      ...(line ? [] : [changes, terminal]),
       ...list.map((one) =>
         one.sure
           ? sureButton(one.word, () => void does(one.verb, one.typed, headSaid), {
@@ -566,7 +577,8 @@ export function paneOf(ctx) {
   }
   const headSaid = el('p', { class: 'came head-came', attrs: { role: 'status' } })
   headSaid.hidden = true
-  head.after(headSaid)
+  head.after(tabs)
+  tabs.after(headSaid)
   /** What came of the last press on this one that went to Tade. */
   const handLine = handLineOf(ctx)
   handLine.node.classList.add('head-came')
@@ -680,16 +692,19 @@ export function paneOf(ctx) {
         asked.node.hidden = words === ''
         asked.say(words)
         seat()
+        tabs.hidden = !agent
         changes.hidden = !agent
         if (agent) changes.setAttribute('href', changesOf(row))
         // A shell where it works. Another machine's is opened at that machine.
         terminal.hidden = !agent
-        if (agent)
+        if (agent) {
           terminal.setAttribute(
             'href',
             pathOf(row.machine === '' ? shellPlace(row.project, row.id) : shellsThere(row.machine)),
           )
-      }
+          terminal.setAttribute('aria-label', `Shells in ${row.project}`)
+        }
+      } else tabs.hidden = true
       handLine.update(row?.key ?? null)
       // Before the work is drawn, so what is over and under it has its room already.
       dock.update()
@@ -713,6 +728,49 @@ export function paneOf(ctx) {
       if (row !== null && !more.hidden) menu.open(row, ownActs())
     },
   }
+}
+
+/**
+ * Who the box is to, in its placeholder: by name where the name fits a
+ * phone's box whole, and `this agent` where it would be cut mid-word — its
+ * name is over the box already.
+ */
+const toWhom = (row, then) => {
+  const name = row?.name ?? ''
+  const whom = name !== '' && name.length + then.length <= PLACEHOLDER_ROOM ? name : 'this agent'
+  return `${whom}${then}`
+}
+/** What fits after `Message ` in a phone's box at its width. */
+const PLACEHOLDER_ROOM = 22
+
+/**
+ * The one press an agent's head offers for the state it is in, or none: Stop
+ * while it works, Done once it has stopped, Start while it waits. One that asks
+ * is answered where it asks, so its head offers nothing. The rest are in its
+ * menu, and Done and Stop ask once more there too.
+ */
+export function primaryOf(row, list) {
+  if (row === null) return null
+  const want = PRIMARY[row.group] ?? []
+  for (const verb of want) {
+    const one = list.find((each) =>
+      verb === 'queue-start'
+        ? each.verb === 'queue' && each.typed.change === 'start'
+        : each.verb === verb,
+    )
+    if (one !== undefined) return one
+  }
+  return null
+}
+
+const PRIMARY = {
+  work: ['stop'],
+  idle: ['done'],
+  review: ['done'],
+  fail: ['done'],
+  done: ['done'],
+  queue: ['queue-start', 'start'],
+  off: ['start'],
 }
 
 /** What its work has changed, on the screen for that. */

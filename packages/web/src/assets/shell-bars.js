@@ -5,16 +5,18 @@
 // rest of its bars.
 
 import { NOT_SECURE } from './install.js'
+import { DID_NOT_GO } from './restart.js'
 
 /**
  * The shell's bars, in the order they stand.
  *
  * `standing` is what `next/boot.js` holds: why this browser kept no copy (`refused`,
  * null where it did), whether Tade runs older code than its own files
- * (`restart`) and where pressing to restart it stands (`restarting`, from
- * `restart.js`), whether the page's files changed on the machine (`changed`),
- * and whether a new shell waits (`newer`). `does` is the three presses, so
- * this file reaches nothing itself.
+ * (`restart`), whether that was put away (`hidden`), whether this device
+ * may restart it (`theirs`) and where a press on Settings → Updates to restart
+ * it stands (`restarting`, from `restart.js`), whether the page's files changed on the machine
+ * (`changed`), and whether a new shell waits (`newer`). `does` is the presses,
+ * so this file reaches nothing itself.
  */
 export function shellBars(standing, does) {
   const said = []
@@ -37,7 +39,12 @@ export function shellBars(standing, does) {
           : 'Everything else here works exactly as it does now.',
     })
   }
-  if (standing.restart) said.push(restartBar(standing.restarting ?? NOT_ASKED, does.restart))
+  // What the machine answered a press is said on Updates, where it was pressed;
+  // only a restart going, or one that never went, is said over every page.
+  const going = standing.restarting ?? NOT_ASKED
+  if (going.going || going.said === DID_NOT_GO) said.push(restartingBar(going, does))
+  else if (standing.restart && !standing.hidden)
+    said.push(restartBar(standing.theirs === true, does))
   if (standing.changed) {
     said.push({
       key: 'changed',
@@ -66,31 +73,35 @@ export function shellBars(standing, does) {
   return said
 }
 
-/** A restart nobody has pressed, on a device that may not ask for one. */
-const NOT_ASKED = {
-  theirs: false,
-  stops: 0,
-  armed: false,
-  busy: false,
-  going: false,
-  said: null,
-  cannot: false,
-}
-
 /**
  * Tade's code changed since it started — said by a Tade running from its
  * repository (`reloading.ts`), so this page may be newer than what answers it.
  *
- * **A paired device restarts it from here** (`POST /api/restart`,
- * `restart.js` holds the press): one press where nothing would stop, and where
- * lanes run inside the window and would, the machine answers how many and the
- * second press is on that number — the window's reload panel, asked from
- * away. A device paired in the clear, which never acts, is told who can. Each state is its own key, because
- * a bar keeps its press until its key changes (`barsIn`).
+ * **News, in one line, and never the press itself.** Restarting Tade from a
+ * phone with agents working is not a thing to offer on top of every page: the
+ * press is on Settings → Updates (`plain-own.js` `reloadPart`), with what a
+ * restart does and a second press, and this leads there (`does.restart`).
+ * It can be put away (`does.hide`) until Tade says it again. A device paired
+ * in the clear, which never acts, is offered no way there.
  */
-function restartBar(asked, restart) {
-  const base = { tone: 'is-stale', glyph: '⚠', lead: 'Tade’s code changed since it started.' }
-  if (asked.going) {
+function restartBar(theirs, does) {
+  return {
+    key: 'restart',
+    tone: 'is-stale',
+    glyph: '↻',
+    lead: 'Tade’s code changed since it started.',
+    under: theirs ? '' : 'It is restarted at the machine.',
+    ...(theirs ? { press: { said: 'Restart…', does: does.restart } } : {}),
+    shut: does.hide,
+  }
+}
+
+/** Nothing pressed yet. */
+const NOT_ASKED = { going: false, said: null }
+
+/** A restart that was pressed: going, or what the machine said instead. */
+function restartingBar(asked, does) {
+  if (asked.going)
     return {
       key: 'restart-going',
       tone: 'is-stale',
@@ -98,41 +109,12 @@ function restartBar(asked, restart) {
       lead: 'Tade is starting again.',
       under: 'This page reconnects by itself when it is back. Agents reopen where they were.',
     }
-  }
-  if (!asked.theirs) {
-    return {
-      ...base,
-      key: 'restart',
-      under:
-        'Parts of this page may not work until Tade is restarted — at the machine, or from a device paired over https.',
-    }
-  }
-  if (asked.busy) {
-    return { ...base, key: 'restart-busy', under: 'Asking the machine to start Tade again.' }
-  }
-  if (asked.said !== null) {
-    return {
-      ...base,
-      key: 'restart-said',
-      under: asked.said,
-      // Where Tade cannot start itself again, pressing again would not either.
-      ...(asked.cannot ? {} : { press: { said: 'Try again', does: restart } }),
-    }
-  }
-  if (asked.armed) {
-    const n = asked.stops
-    return {
-      ...base,
-      key: 'restart-armed',
-      lead: `Restarting stops ${n} lane${n === 1 ? '' : 's'} running inside Tade.`,
-      under: 'They reopen where they were once Tade is back. Press again to restart anyway.',
-      press: { said: 'Restart anyway', does: restart },
-    }
-  }
   return {
-    ...base,
-    key: 'restart',
-    under: 'Parts of this page may not work until Tade starts again on its new code.',
-    press: { said: 'Restart Tade', does: restart },
+    key: 'restart-said',
+    tone: 'is-stale',
+    glyph: '⚠',
+    lead: 'Tade did not restart.',
+    under: asked.said,
+    shut: does.hide,
   }
 }

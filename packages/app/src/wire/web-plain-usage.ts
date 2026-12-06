@@ -74,26 +74,29 @@ export function usagePage(
     ...page,
     ...plainPaged(
       [
+        // How much room is left comes first: on a plan that is the real question.
+        partOf('plans', 'Plans', {
+          said: view.plan.length === 0 ? 'No plan reported.' : '',
+          rows: [...view.plan]
+            .sort((a, b) => Number(a.cannotTell !== null) - Number(b.cannotTell !== null))
+            .map((one) =>
+              rowOf(one.label, one.label, {
+                said: one.cannotTell ?? '',
+                tone: one.cannotTell === null ? '' : 'quiet',
+                facts: one.windows.map((each) => ({
+                  name: each.label,
+                  words: `${Math.round(each.used)}% used${
+                    each.resetsIn === null ? '' : `, again in ${duration(each.resetsIn)}`
+                  }`,
+                  tone: each.used >= 90 ? ('bad' as const) : ('' as const),
+                })),
+              }),
+            ),
+        }),
         partOf('total', 'Total', { rows: [totalRow(view)] }),
         partOf('rows', 'By what', {
           said: view.rows.length === 0 ? `Nothing ${over}.` : '',
           rows: view.rows.map((one) => spendRow(one)),
-        }),
-        partOf('plans', 'Plans', {
-          said: view.plan.length === 0 ? 'No plan reported.' : '',
-          rows: view.plan.map((one) =>
-            rowOf(one.label, one.label, {
-              said: one.cannotTell ?? '',
-              tone: one.cannotTell === null ? '' : 'quiet',
-              facts: one.windows.map((each) => ({
-                name: each.label,
-                words: `${Math.round(each.used)}% used${
-                  each.resetsIn === null ? '' : `, again in ${duration(each.resetsIn)}`
-                }`,
-                tone: each.used >= 90 ? ('bad' as const) : ('' as const),
-              })),
-            }),
-          ),
         }),
         partOf('budgets', 'Budgets today', {
           rows: view.budgets
@@ -113,8 +116,19 @@ export function usagePage(
   }
 }
 
+/**
+ * The headline: the money, and beside it what the plans' turns would have cost
+ * at list price, said as what it is and never added to it — so a week run on
+ * plans reads `≈$54 at list price · on plans, not billed` rather than `—`.
+ */
 function totalRow(view: SpendView): PlainRow {
-  return rowOf('total', moneyOf(view), {
+  const money = moneyOf(view)
+  const plan =
+    view.usdOnPlan > 0
+      ? `${view.onPlan === 'partly' ? '≥' : '≈'}${dollarsOf(view.usdOnPlan)} at list price · on plans, not billed`
+      : ''
+  const said = [money === '—' && plan !== '' ? '' : money, plan].filter((one) => one !== '')
+  return rowOf('total', said.join(' · '), {
     facts: [
       { name: 'Tokens', words: tokensOf(view.tokens), tone: '' },
       { name: 'Working', words: timeOf(view.runtime), tone: '' },
@@ -143,8 +157,8 @@ function spendRow(one: SpendRow): PlainRow {
       ...(one.usdOnPlan > 0
         ? [
             {
-              name: 'At list price, on a plan',
-              words: `≈${dollarsOf(one.usdOnPlan)}`,
+              name: 'On a plan, not billed',
+              words: `≈${dollarsOf(one.usdOnPlan)} at list price`,
               tone: '' as const,
             },
           ]

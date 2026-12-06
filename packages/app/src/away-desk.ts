@@ -136,7 +136,13 @@ export function bySaid(by: string): string {
   if (by === 'you') return 'you'
   if (by === 'orchestrator') return 'Tade'
   if (by.startsWith('device ')) return 'you, from another device'
-  return by === '' ? 'somebody' : 'something Tade runs'
+  if (by === '') return 'somebody'
+  if (by === 'batch') return 'the full run of a batch'
+  // An agent, by the task it works on: `agent:<task>`, or a check run's bare task id.
+  const task = by.startsWith('agent:') ? by.slice('agent:'.length) : by.includes('/') ? by : ''
+  if (task !== '') return `the agent on ${task.slice(task.indexOf('/') + 1)}`
+  if (by.startsWith('schedule') || by.startsWith('watch')) return 'a schedule'
+  return 'Tade itself'
 }
 
 /** Who said a task is finished: `Finished.by`'s four words, for a reader. */

@@ -327,7 +327,7 @@ async function used(made: Engine, origin: string, state: object): Promise<void> 
   const page = await context.newPage()
   await go(page, origin, `?t=${TASK}`)
   await page.evaluate(
-    `[...document.querySelectorAll('.pane .acts a')].find((one) => one.textContent === 'Terminal').click()`,
+    `[...document.querySelectorAll('.pane .mtabs a')].find((one) => one.textContent === 'Shells').click()`,
   )
   await page.waitForTimeout(900)
   note('from the agent', 'used', page.url().includes('v=terminals'), page.url())

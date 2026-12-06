@@ -385,8 +385,9 @@ export function checkSaid(one, now) {
 /** What was overruled, in a sentence. */
 export function overruledSaid(one, now) {
   if (one === null) return ''
-  const until = one.until === '' ? 'for the next push' : `until ${momentSaid(one.until, now)}`
-  return `Overruled by ${one.by}, ${until}: ${one.reason.replace(/[.\s]+$/, '')}. It is still red.`
+  const what = one.until === '' ? 'the next push' : `pushes until ${momentSaid(one.until, now)}`
+  const who = one.by === '' ? 'Somebody' : `${one.by[0].toUpperCase()}${one.by.slice(1)}`
+  return `${who} let ${what} through anyway: ${one.reason.replace(/[.\s]+$/, '')}. The check is still red.`
 }
 
 /** A review's mark. */

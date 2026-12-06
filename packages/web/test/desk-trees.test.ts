@@ -359,7 +359,7 @@ describe('what the page works out', () => {
     const one = { by: 'you', reason: 'Flaky.', at: '', scope: 'next push', until: '' }
     expect(overruledSaid(null, NOW)).toBe('')
     expect(overruledSaid(one, NOW)).toBe(
-      'Overruled by you, for the next push: Flaky. It is still red.',
+      'You let the next push through anyway: Flaky. The check is still red.',
     )
     const until = new Date(NOW + 3_600_000).toISOString()
     expect(overruledSaid({ ...one, until }, NOW)).toContain('until ')
@@ -971,7 +971,9 @@ describe('the checks screen', () => {
     all.later(LIST_MS + 1)
     await all.at()
     expect(all.one('.stand b')?.textContent).toBe('Red')
-    expect(all.words()).toContain('Overruled by you, for the next push: down. It is still red.')
+    expect(all.words()).toContain(
+      'You let the next push through anyway: down. The check is still red.',
+    )
   })
 
   it('overrules a checkout only for some hours, and nothing that is not red', async () => {

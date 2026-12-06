@@ -11,6 +11,7 @@ import {
   chatsRev,
   evaluationsPage,
   intakePage,
+  startPage,
 } from '../../src/wire/web-plain-rest.ts'
 import { templateRev, templatesPage } from '../../src/wire/web-plain-templates.ts'
 import { extensionsPage } from '../../src/wire/web-plain-tools.ts'
@@ -455,10 +456,38 @@ describe('usage', () => {
     // What a plan covers is beside the money and never in it.
     expect(row?.said).toBe('—')
     expect(row?.facts).toContainEqual({
-      name: 'At list price, on a plan',
-      words: '≈$3.00',
+      name: 'On a plan, not billed',
+      words: '≈$3.00 at list price',
       tone: '',
     })
+  })
+
+  it('heads a window run on plans with what it would have cost, said as not billed and added to nothing', () => {
+    const planned = usagePage(WANTED, () =>
+      view({ tokens: 783_500_000, tokensUnpriced: 783_500_000, usdOnPlan: 54.2, onPlan: 'listed' }),
+    )
+    expect(rowsOf(planned)[0]?.name).toBe('≈$54 at list price · on plans, not billed')
+    const both = usagePage(WANTED, () =>
+      view({ usd: 3.2, usdExact: 3.2, hasCost: true, usdOnPlan: 54.2, onPlan: 'partly' }),
+    )
+    expect(rowsOf(both)[0]?.name).toBe('$3.20 billed · ≥$54 at list price · on plans, not billed')
+  })
+
+  it('puts the plans first, and those that can tell before those that cannot', () => {
+    const page = usagePage(WANTED, () =>
+      view({
+        plan: [
+          { label: 'work', windows: [], cannotTell: 'It did not say.' },
+          { label: 'own', windows: [{ label: '7d', used: 34, resetsIn: null }], cannotTell: null },
+        ],
+      }),
+    )
+    expect(page.parts.map((one) => one.key).slice(0, 2)).toEqual(['plans', 'total'])
+    expect(
+      rowsOf(page)
+        .map((one) => one.key)
+        .slice(0, 2),
+    ).toEqual(['own', 'work'])
   })
 
   it('says what a plan could not tell, and what is left of a budget', () => {
@@ -603,12 +632,23 @@ describe('updates', () => {
       programs: [
         {
           need: { command: 'tmux', title: 'tmux', oldest: '3.0' },
+          install: null,
           behind: false,
           latest: null,
           version: null,
           tooOld: null,
           cannotTell: 'It did not answer.',
           update: { cannot: 'Update it by hand.' },
+        },
+        {
+          // A Mac's own: on PATH, and says no version to any argument.
+          need: { command: 'ps', title: 'ps' },
+          install: { where: '/bin/ps', how: 'system' },
+          behind: false,
+          latest: null,
+          version: null,
+          cannotTell: 'nobody has been asked what is current',
+          update: { cannot: 'macOS ships with it' },
         },
       ],
     }) as never
@@ -621,6 +661,8 @@ describe('updates', () => {
     expect(tade).toMatchObject({ long: 'npm i -g tade-sh', tone: 'warn' })
     expect(tmux).toMatchObject({ said: 'Not here', long: 'Update it by hand.', presses: [] })
     expect(tmux?.facts).toContainEqual({ name: 'Why', words: 'It did not answer.', tone: '' })
+    // Here and saying no version is not missing.
+    expect(rowsOf(page)[2]).toMatchObject({ said: 'Here, says no version', tone: '' })
     expect(updatesPage(held({ look: null }), WANTED, String).said).toBe('Not read yet.')
     const going = updatesPage(held({ running: { done: 1, of: 2 } }), WANTED, String)
     expect(going.said).toBe('Updating: 1 of 2 done.')
@@ -648,5 +690,31 @@ describe('updates', () => {
     expect(await acting.update({ what: 'tade', was }, FROM)).toMatchObject({ did: true })
     await expect(acting.update({ what: 'tade', was: 'u1' }, FROM)).rejects.toThrow('asked again')
     expect(ran).toEqual(['tade'])
+  })
+})
+
+describe('a new agent', () => {
+  const open = [{ name: 'tade', rev: 'r1', closes: true }]
+
+  it('names the projects closed here and the way to open one, rather than leaving them out without a word', () => {
+    const page = startPage(open, WANTED, ['vrolta', 'riftwright'])
+    expect(rowsOf(page).map((one) => one.key)).toEqual(['tade'])
+    const closed = page.parts.find((one) => one.key === 'closed')
+    expect(closed?.said).toBe(
+      'vrolta, riftwright are closed here, so they take no agent until they are opened.',
+    )
+    expect(closed?.presses[0]).toMatchObject({ words: 'Open a project', to: { page: 'folders' } })
+    expect(startPage(open, WANTED, ['a', 'b', 'c', 'd', 'e']).parts.at(-1)?.said).toContain(
+      'a, b, c and 2 more are closed here',
+    )
+    expect(startPage(open, WANTED, ['vrolta']).parts.at(-1)?.said).toBe(
+      'vrolta is closed here, so it takes no agent until it is opened.',
+    )
+  })
+
+  it('says nothing of closed ones where none are, or where one project was named', () => {
+    expect(startPage(open, WANTED).parts.map((one) => one.key)).toEqual(['projects'])
+    const named = startPage(open, { ...WANTED, at: 'tade' }, ['vrolta'])
+    expect(named.parts.map((one) => one.key)).toEqual(['projects'])
   })
 })

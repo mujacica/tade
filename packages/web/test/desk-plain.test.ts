@@ -156,11 +156,15 @@ describe('devices', () => {
 })
 
 describe('reloading Tade', () => {
-  it('asks once more, and names how many terminals would stop', () => {
+  it('says what a restart does to the work, asks once more, and names how many terminals would stop', () => {
     expect(reloadPart(0).presses).toMatchObject([
-      { words: 'Reload', sure: 'Reload? Press again', post: { does: 'reload' } },
+      { words: 'Restart', sure: 'Restart? Press again', post: { does: 'reload' } },
     ])
-    expect(reloadPart(3).presses[0].sure).toBe('Stop 3 and reload? Press again')
+    expect(reloadPart(0).said).toContain('Agents keep working')
+    expect(reloadPart(0).said).toContain('this page reconnects by itself')
+    expect(reloadPart(3).presses[0].sure).toBe('Stop 3 and restart? Press again')
+    expect(reloadPart(3).said).toContain('3 terminals run inside the window itself')
+    expect(reloadPart(1).said).toContain('it stops and reopens where it was')
     expect(reloadSaid(1)).toContain('1 terminal would stop')
     expect(reloadSaid(2)).toContain('2 terminals would stop')
   })

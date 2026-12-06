@@ -132,10 +132,30 @@ export interface ProjectShown {
   title?: { value: string; was: string }
 }
 
-/** Every project, with the press that starts an agent in it; one alone where it is named. */
-export function startPage(projects: readonly ProjectShown[], wanted: PlainWanted): PlainPage {
+/**
+ * Every open project, with the press that starts an agent in it; one alone
+ * where it is named. A project that is closed here takes no agent, so it is not
+ * a row — but it is named, with the way to open it, rather than missing
+ * without a word (`closed`: the projects known here that are not open).
+ */
+export function startPage(
+  projects: readonly ProjectShown[],
+  wanted: PlainWanted,
+  closed: readonly string[] = [],
+): PlainPage {
   const named = projects.filter((one) => one.name === wanted.at)
   const shown = named.length > 0 ? named : projects
+  const opening =
+    named.length > 0 || closed.length === 0
+      ? []
+      : [
+          partOf('closed', '', {
+            said: `${closedSaid(closed)} closed here, so ${closed.length === 1 ? 'it takes' : 'they take'} no agent until ${closed.length === 1 ? 'it is' : 'they are'} opened.`,
+            presses: [
+              pressOf('folders', 'Open a project', '', { to: { page: 'folders', at: '' } }),
+            ],
+          }),
+        ]
   return {
     ...plainNone('start', null),
     at: named.length > 0 ? wanted.at : '',
@@ -154,10 +174,19 @@ export function startPage(projects: readonly ProjectShown[], wanted: PlainWanted
             }),
           ),
         }),
+        ...opening,
       ],
       wanted.from,
     ),
   }
+}
+
+/** The closed projects by name, the first few and how many more. */
+function closedSaid(closed: readonly string[]): string {
+  const named = closed.slice(0, 3).join(', ')
+  const more = closed.length - 3
+  if (closed.length === 1) return `${named} is`
+  return more > 0 ? `${named} and ${more} more are` : `${named} are`
 }
 
 export interface FoldersShown {

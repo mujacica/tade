@@ -140,6 +140,45 @@ export function shortClockOf(at) {
 }
 
 /**
+ * A moment as a person reads it on this device: how far off while it is
+ * within the hour (`in 4 min`, `10 min ago`), then as the rest of the page
+ * says one (`next/work.js` `momentSaid`) — the time today on this device's own
+ * clock, the day as well on any other (`16:20 on Thu 3 Dec`). `now` is this
+ * device's clock. Not a moment, it is left as it was.
+ */
+export function whenSaid(at, now) {
+  const was = Date.parse(at)
+  if (Number.isNaN(was)) return at
+  const off = was - now
+  const minutes = Math.round(Math.abs(off) / 60_000)
+  if (minutes < 1) return off > 0 ? 'in a moment' : 'just now'
+  if (minutes < 60) return off > 0 ? `in ${minutes} min` : `${minutes} min ago`
+  const clock = shortClockOf(new Date(was).toISOString())
+  if (new Date(was).toDateString() === new Date(now).toDateString()) return clock
+  const day = new Date(was).toLocaleDateString('en-GB', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  })
+  const year = new Date(was).getFullYear()
+  return `${clock} on ${day}${year === new Date(now).getFullYear() ? '' : ` ${year}`}`
+}
+
+/** A moment a machine wrote in its words: ISO 8601 in UTC, which no person should have to read. */
+const INSTANT = /\b\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?Z\b/g
+
+/**
+ * Words with each moment written in them read out for this device
+ * (`whenSaid`): the plain screens' words come from a machine that may be in
+ * another zone, so it writes instants and the device says them.
+ */
+export function momentsIn(words, now) {
+  return typeof words === 'string' && words.includes('T')
+    ? words.replace(INSTANT, (at) => whenSaid(at, now))
+    : words
+}
+
+/**
  * What a sign-in is called, as the window's strip and Spend page and
  * `tade_limits` call it (`@tade/core`'s `planLabel`): `claude-code` for the
  * harness's own, `claude-code @personal` for an added account or the name its

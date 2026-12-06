@@ -48,6 +48,8 @@ declare module '*/assets/figures.js' {
   export function ageSaid(at: string | null, asOf: number, frozen?: boolean): string | null
   export function clockOf(at: string): string
   export function shortClockOf(at: string): string
+  export function whenSaid(at: string, now: number): string
+  export function momentsIn(words: string, now: number): string
 }
 
 declare module '*/assets/glyphs.js' {
@@ -180,24 +182,19 @@ declare module '*/assets/shell-bars.js' {
     standing: {
       refused: string | null
       restart: boolean
-      restarting?: {
-        theirs: boolean
-        stops: number
-        armed: boolean
-        busy: boolean
-        going: boolean
-        said: string | null
-        cannot: boolean
-      }
+      hidden?: boolean
+      theirs?: boolean
+      restarting?: { going: boolean; said: string | null }
       changed: boolean
       newer: boolean
     },
-    does: { reload: () => void; update: () => void; restart?: () => void },
+    does: { reload: () => void; update: () => void; restart?: () => void; hide?: () => void },
   ): readonly {
     key: string
     lead: string
     under: string
     press?: { said: string; does: () => void }
+    shut?: () => void
   }[]
 }
 
@@ -226,7 +223,7 @@ declare module '*/assets/restart.js' {
       said: string | null
       cannot: boolean
     }
-    press(): void
+    press(): Promise<void>
     going(): boolean
     ended(): void
     back(): void

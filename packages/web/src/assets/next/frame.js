@@ -352,10 +352,21 @@ function barsIn(node, bars) {
       into(bar, into(el('p'), lead, under))
       if (one.press !== undefined)
         bar.append(button(one.press.said, { does: () => bar.tadePress?.() }))
+      // One that is only news can be put away.
+      if (one.shut !== undefined)
+        bar.append(
+          button('', {
+            kind: 'bare note-shut',
+            icon: 'close',
+            label: 'Hide this',
+            does: () => bar.tadeShut?.(),
+          }),
+        )
       return bar
     },
     (bar, one) => {
       bar.tadePress = one.press?.does
+      bar.tadeShut = one.shut
       textIn(bar.querySelector('b'), one.lead)
       textIn(
         bar.querySelector('.under'),

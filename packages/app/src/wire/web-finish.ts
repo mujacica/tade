@@ -179,8 +179,8 @@ async function overrule(deps: FinishDeps, call: OverruleCall, from: From): Promi
       },
     },
   })
-  const lasts = call.hours === 0 ? 'for the next push' : `for ${call.hours} hours`
-  return { did: true, rev: page.rev, said: `Written down, ${lasts}. The check stays red.` }
+  const lasts = call.hours === 0 ? 'The next push goes' : `Pushes for ${call.hours} hours go`
+  return { did: true, rev: page.rev, said: `${lasts} through anyway. The check stays red.` }
 }
 
 async function merge(deps: FinishDeps, call: MergeCall): Promise<Outcome> {

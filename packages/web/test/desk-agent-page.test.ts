@@ -614,11 +614,16 @@ describe('an agent’s screen', () => {
     )
     expect(made).toEqual([])
     expect(page.node.querySelectorAll('.ti').length).toBeGreaterThan(5)
+    // It asks, so it is answered where it asks: its head has no press, and its menu has the rest.
     const words = page.node.querySelectorAll('.acts button').map((one) => one.textContent)
-    expect(words).toEqual(['Set aside', 'Stop'])
+    expect(words).toEqual([])
     expect(page.saidIn('.dock-why')).toContain('You cannot message it from here')
     page.it.menu()
     expect(page.asked.some((one) => one.path.includes('/menu'))).toBe(false)
+    const listed = page.node
+      .querySelectorAll('.wmenu-item')
+      .map((one) => one.firstElementChild?.textContent)
+    expect(listed).toEqual(['Set aside', 'Stop'])
     vi.advanceTimersByTime(3_000)
     await settled()
     expect(page.asked.at(-1)?.path).toContain('after=')
@@ -1159,7 +1164,7 @@ describe('its menu', () => {
 
   it('goes to a terminal where it works, and of another machine to where that is opened', async () => {
     const { page } = await menu()
-    const link = () => page.node.querySelectorAll('a').find((one) => one.textContent === 'Terminal')
+    const link = () => page.node.querySelectorAll('a').find((one) => one.textContent === 'Shells')
     expect(link()?.getAttribute('href')).toBe(
       '/?v=terminals&j=parcel-api&w=parcel-api/refill-limiter',
     )
@@ -1177,22 +1182,30 @@ describe('its menu', () => {
   const onHead = (node: StillElement) =>
     node.querySelectorAll('.acts > *').map((one) => one.textContent)
 
-  it('has what the line on a phone on its side has no room for, and each once', async () => {
+  const tabsOf = (node: StillElement) =>
+    node.querySelectorAll('.mtabs > *').map((one) => one.textContent)
+
+  it('has one press on its head for the state it is in, where to look as tabs, and the rest in its menu', async () => {
     const upright = await menu()
-    const all = onHead(upright.page.node)
-    expect(all.slice(0, 2)).toEqual(['Changes', 'Terminal'])
-    expect(items(upright.dialog).slice(0, 2)).toEqual(['Changes', 'Copy branch'])
+    // Working: Stop, and never beside where to look.
+    expect(onHead(upright.page.node)).toEqual(['Stop'])
+    expect(tabsOf(upright.page.node)).toEqual(['Conversation', 'Changes', 'Shells'])
+    expect(items(upright.dialog).slice(0, 3)).toEqual(['Done', 'Set aside', 'Changes'])
+    expect(items(upright.dialog)).not.toContain('Stop')
+  })
+
+  it('has what the line on a phone on its side has no room for, and each once', async () => {
     low = true
     const { page, dialog, pick } = await menu({
       items: [...MENU, item('done', 'Mark finished', { kind: 'verb', verb: 'done' })],
       why: null,
     })
     expect(onHead(page.node)).toEqual(['Stop'])
-    expect([...items(dialog)].slice(0, 4)).toEqual(all.filter((one) => one !== 'Stop'))
+    expect([...items(dialog)].slice(0, 4)).toEqual(['Changes', 'Shells', 'Done', 'Set aside'])
     expect(items(dialog).filter((one) => one === 'Changes')).toHaveLength(1)
     expect(items(dialog)).not.toContain('Mark finished')
     expect(items(dialog)).toContain('Remove agent')
-    const link = dialog.querySelectorAll('a').find((one) => one.textContent === 'Terminal')
+    const link = dialog.querySelectorAll('a').find((one) => one.textContent === 'Shells')
     expect(link?.getAttribute('href')).toContain('v=terminals')
     await pick('Done')
     expect(page.posts()).toEqual([])
@@ -1204,7 +1217,7 @@ describe('its menu', () => {
   it('has them where the machine’s own is not answered, or is another machine’s', async () => {
     low = true
     const none = await menu({ items: [], why: 'the machine took too long' })
-    expect(items(none.dialog)).toEqual(['Changes', 'Terminal', 'Done', 'Set aside'])
+    expect(items(none.dialog)).toEqual(['Changes', 'Shells', 'Done', 'Set aside'])
     expect(none.dialog.textContent).toContain('the machine took too long.')
     const { page, dialog } = none
     await page.open('tax-rounding')
@@ -1217,12 +1230,26 @@ describe('its menu', () => {
     await settled()
     expect(items(dialog)[0]).toBe('Changes')
     // Another machine's leads to the words that say where it is opened.
-    const there = dialog.querySelectorAll('a').find((one) => one.textContent === 'Terminal')
+    const there = dialog.querySelectorAll('a').find((one) => one.textContent === 'Shells')
     expect(there?.getAttribute('href')).toMatch(/^\/\?v=terminals&wm=./)
     expect(page.asked.filter((one) => one.path.endsWith('/menu'))).toHaveLength(before)
     low = false
     for (const hear of turned) hear()
-    expect(more?.hidden).toBe(true)
+    // Upright it still has what its head does not: Set aside and Stop, while it asks.
+    expect(more?.hidden).toBe(false)
+    expect(onHead(page.node)).toEqual([])
+  })
+
+  it('names who its box is to only where the name fits whole, never cut mid-word', async () => {
+    const { page } = await menu()
+    const box = () =>
+      page.node
+        .querySelectorAll('textarea, input')
+        .map((one) => one.getAttribute('placeholder'))
+        .find((one) => one?.startsWith('Message') === true)
+    expect(box()).toBe('Message refill-limiter')
+    await page.open('refill-limiter', { name: 'away-acting-and-documents' })
+    expect(box()).toBe('Message this agent')
   })
 
   it('has the search too where the name is long, and opens it from there', async () => {

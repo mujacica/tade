@@ -128,7 +128,9 @@ export function plainWired(
     }
     return undefined
   }
-  const when = (at: number): string => new Date(at).toISOString().slice(0, 16).replace('T', ' ')
+  // An instant, never a wall clock: this machine may be in another zone than the
+  // device reading it, which says it on its own clock (`figures.js` `momentsIn`).
+  const when = (at: number): string => new Date(at).toISOString()
   const schedules = () => scheduleViews(client.schedules(), wire.live ?? null, wire.now())
   const work: WorkDoors = {
     config: () => wire.opts.config,
@@ -182,7 +184,14 @@ export function plainWired(
   const pages: Record<PlainName, (wanted: PlainWanted) => Promise<PlainPage> | PlainPage> = {
     settings: (wanted) => settingsPage(of.settings.reachable(), wanted),
     usage: (wanted) => usagePage(wanted, (window, by) => usageNow(wire, window, by)),
-    start: (wanted) => startPage(opened(), wanted),
+    start: (wanted) =>
+      startPage(
+        opened(),
+        wanted,
+        recentProjects(readRecents(wire.opts.home), wire.opts.config.projects)
+          .map((one) => one.name)
+          .filter((name) => !names().includes(name)),
+      ),
     queued: (wanted) => queuedPage(work.queued(), names(), wanted),
     schedules: (wanted) => schedulesPage(schedules(), names(), wanted, when),
     branches: async (wanted) => {

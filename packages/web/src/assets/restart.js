@@ -1,5 +1,6 @@
-// Restarting Tade from the page's restart bar (`shell-bars.js` draws it): the
-// press, what the machine answered, and nothing else. `POST /api/restart` is
+// Restarting Tade, pressed on Settings → Updates and said by the restart bar
+// (`shell-bars.js`) while it goes: the press, what the machine answered, and
+// nothing else. `POST /api/restart` is
 // every paired device's (`restarted.ts`) but one paired in the clear, which
 // is drawn the bar with no press and told who can.
 //
@@ -60,7 +61,8 @@ export function restarter(ctx, paint, later = (fn, ms) => setTimeout(fn, ms)) {
      * ask — every paired device may, but one paired in the clear (`actsOf`).
      */
     standing: () => ({ ...asked, theirs: actsOf(ctx.session()).steer }),
-    press: () => void press(),
+    /** Settled once the machine has answered; `standing()` says what it answered. */
+    press: () => press(),
     /** Asked to start again and told it is: the stream's end is Tade going, not a door shut. */
     going: () => asked.going,
     /** The stream ended while Tade was going, which is it going. */
