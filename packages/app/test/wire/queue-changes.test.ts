@@ -264,7 +264,7 @@ describe('changing work already queued', () => {
       'why it started, written down',
       async () =>
         (await client.events({ types: ['queue_started'], task: 'app/link-c' }))[0]?.detail.why ===
-        'Tade started it: app/link-a has finished',
+        'app/link-a has finished',
     )
     expect(await client.events({ types: ['queue_held'] })).toEqual([])
     expect(told.filter((text) => text.includes(' is held'))).toEqual([])
