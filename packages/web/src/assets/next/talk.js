@@ -14,6 +14,7 @@ import { composerOf } from './composer.js'
 import { handsTo } from './hand.js'
 import { button, topHeading } from './make.js'
 import { outboxOf } from './outbox.js'
+import { HOME, pathOf } from './place.js'
 import { briefSaid, callSaid, itemsOf, wordsOf } from './talk-items.js'
 import { linesOf } from './talk-lines.js'
 import { rowsOf } from './talk-row.js'
@@ -45,7 +46,18 @@ export function talkScreen(ctx) {
   })
   const title = el('h2', { text: 'Tade' })
   const sub = el('span', { class: 'sub' })
-  into(head, back, title, sub)
+  // What Tade was told to remember and its other chats, beside the conversation
+  // they belong to rather than only in Find.
+  const beside = el('nav', { class: 'talk-beside-links', attrs: { 'aria-label': 'With Tade' } })
+  for (const view of ['notes', 'chats'])
+    beside.append(
+      el('a', {
+        class: 'btn',
+        text: view === 'notes' ? 'Notes' : 'Chats',
+        attrs: { href: pathOf({ ...HOME, view }) },
+      }),
+    )
+  into(head, back, title, sub, beside)
   const scroll = el('div', {
     class: 'scroll talk-scroll',
     attrs: { tabindex: '0', role: 'region', 'aria-label': 'The conversation with Tade' },
@@ -447,7 +459,9 @@ export function talkScreen(ctx) {
     update(next) {
       view = next
       node.setAttribute('role', next.on ? 'main' : 'complementary')
-      topHeading(title, next.on && next.alone)
+      // With the screen to itself the list is hidden at every width, so this is the page's heading.
+      topHeading(title, next.on)
+      beside.hidden = !next.on
       const talk = talkOf(next.store)
       const at = next.store.fresh?.at ?? ''
       if (at !== heard.at) heard = { at, machine: Date.parse(at) || next.now, here: Date.now() }

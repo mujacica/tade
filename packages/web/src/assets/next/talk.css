@@ -15,6 +15,13 @@
 body.on-talk .tade {
   display: flex;
 }
+.talk-beside-links {
+  display: flex;
+  gap: 6px;
+}
+.talk-beside-links[hidden] {
+  display: none;
+}
 .talk-scroll {
   padding: 0 24px;
   overflow-anchor: none;

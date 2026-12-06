@@ -133,8 +133,21 @@ describe('the top heading, on a phone and beside the list', () => {
       return tops(talk.node)
     }
     expect(at(true, true)).toEqual(['Tade'])
-    expect(at(true, false)).toEqual([])
+    // Wide, it still has the screen to itself: the list is hidden, so it is the heading.
+    expect(at(true, false)).toEqual(['Tade'])
     expect(at(false, true)).toEqual([])
+  })
+
+  it('has Notes and Chats beside the conversation, where it is the screen', () => {
+    const talk = talkScreen(ctx)
+    talk.update({ store, rows, now: NOW, on: true, alone: false })
+    const links = talk.node.querySelectorAll('.talk-beside-links a')
+    expect(links.map((one) => [one.textContent, one.getAttribute('href')])).toEqual([
+      ['Notes', '/?v=notes'],
+      ['Chats', '/?v=chats'],
+    ])
+    talk.update({ store, rows, now: NOW, on: false, alone: false })
+    expect((talk.node.querySelector('.talk-beside-links') as StillElement).hidden).toBe(true)
   })
 
   it('says Tade may have stopped where what came back was not its own answer', async () => {
