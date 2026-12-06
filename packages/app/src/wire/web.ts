@@ -777,6 +777,15 @@ export class Away implements Subject {
     return this.devices
   }
 
+  /**
+   * A paired device's name, for a sentence about something it did (a start,
+   * `whyStarting`): null where the list does not know it, never the id.
+   */
+  deviceName(id: string): string | null {
+    const label = this.devices.find((one) => one.id === id)?.label.trim() ?? ''
+    return label === '' ? null : label.slice(0, 120)
+  }
+
   /** The devices whose new name could not be written down, said once each. */
   private readonly unnamed = new Set<string>()
 

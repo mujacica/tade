@@ -30,32 +30,57 @@ const refunds: Queued = {
 }
 
 describe('what the queue says', () => {
-  it('says why something started', () => {
-    expect(whyStarting(refunds, facts())).toBe('shop/fix-charge has finished')
-    const anyway = facts([
-      {
-        seq: 1,
-        ts: '',
-        type: 'queue_changed',
-        urgency: 'notable',
-        task: 'shop/add-refunds',
-        lane: null,
-        run: null,
-        detail: { change: 'start', by: 'you' },
-      },
-    ])
-    expect(whyStarting(refunds, anyway)).toBe('it was started anyway')
+  it('says why something started, and whose start it was', () => {
+    expect(whyStarting(refunds, facts())).toBe('Tade started it: shop/fix-charge has finished')
+    const start = (detail: Record<string, unknown>): TadeEvent => ({
+      seq: 1,
+      ts: '',
+      type: 'queue_changed',
+      urgency: 'notable',
+      task: 'shop/add-refunds',
+      lane: null,
+      run: null,
+      detail: { change: 'start', ...detail },
+    })
+    // Pressed while what it waits on is still working: said, so collisions are watched for.
+    expect(whyStarting(refunds, facts([start({ by: 'you', door: 'window' })]))).toBe(
+      'the person started it from the window while it still waited on shop/fix-charge',
+    )
+    expect(whyStarting(refunds, facts([start({ by: 'you', door: 'cli' })]))).toBe(
+      'the person started it from the CLI while it still waited on shop/fix-charge',
+    )
+    // A line from before doors were written says only whose it was.
+    expect(whyStarting(refunds, facts([start({ by: 'you' })], ['shop/fix-charge']))).toBe(
+      'the person started it',
+    )
+    const phone = facts([start({ by: 'device 0123456789abcdef' })], ['shop/fix-charge'])
+    expect(whyStarting(refunds, phone, (id) => (id === '0123456789abcdef' ? 'Pixel' : null))).toBe(
+      'the person started it from a paired device (Pixel)',
+    )
+    // Never the id where the device has no name here.
+    expect(whyStarting(refunds, phone, () => null)).toBe(
+      'the person started it from a paired device',
+    )
+    expect(whyStarting(refunds, facts([start({ by: 'orchestrator' })], ['shop/fix-charge']))).toBe(
+      'the orchestrator started it',
+    )
     const timed: Queued = {
       ...refunds,
       start: { ...refunds.start, after: [], at: '2026-09-15T12:00:00Z' },
     }
-    expect(whyStarting(timed, facts())).toBe('its time came')
+    expect(whyStarting(timed, facts())).toBe('Tade started it: its time came')
+    const early: Queued = { ...timed, start: { ...timed.start, at: '2026-09-15T18:00:00Z' } }
+    expect(whyStarting(early, facts([start({ by: 'orchestrator' })]))).toBe(
+      'the orchestrator started it before the time it waited for',
+    )
+    const room: Queued = { ...refunds, start: { ...refunds.start, after: [] } }
+    expect(whyStarting(room, facts())).toBe('Tade started it: there was room for it')
     const approved: Queued = {
       ...refunds,
       start: { ...refunds.start, after: [{ task: 'shop/plan', why: 'the plan', approved: true }] },
     }
     expect(whyStarting(approved, facts())).toBe(
-      'shop/plan has finished and the person approved what shop/plan produced',
+      'Tade started it: shop/plan has finished and the person approved what shop/plan produced',
     )
   })
 

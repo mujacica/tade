@@ -55,7 +55,7 @@ export function registerQueue(program: Command, io: Io, setExit: (code: number) 
       .action((task: string) =>
         writing(async (tade) => {
           await queued(tade, task)
-          await tade.changeQueued({ task, change, by: 'you' })
+          await tade.changeQueued({ task, change, by: 'you', door: 'cli' })
           io.out(`${task} ${DONE[change]}. ${LATER}`)
         }),
       )
@@ -81,7 +81,12 @@ export function registerQueue(program: Command, io: Io, setExit: (code: number) 
           else if (!tade.config.projects[project]) {
             throw new Error(`there is no project called ${project}`)
           }
-          await tade.changeQueued({ ...(task ? { task } : { project }), change, by: 'you' })
+          await tade.changeQueued({
+            ...(task ? { task } : { project }),
+            change,
+            by: 'you',
+            door: 'cli',
+          })
           io.out(`${task ?? `${project}'s queue`} ${DONE[change]}. ${LATER}`)
         })
       })

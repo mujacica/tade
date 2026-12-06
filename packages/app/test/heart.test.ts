@@ -635,14 +635,14 @@ describe('the heart, with no screen', () => {
       SPAWNING_MS,
     )
     await until('it said so', () =>
-      sayings().includes('started app/refund-back: app/charge-once has finished'),
+      sayings().includes('started app/refund-back: Tade started it: app/charge-once has finished'),
     )
     // Said once, though it was news for an orchestrator as well: there is none
     // here, and the conversation already said it in the same words.
     expect(sayings().filter((text) => text.startsWith(NOBODY_TO_TELL))).toEqual([])
-    expect(sayings().filter((text) => text.includes('refund-back: app/charge-once'))).toHaveLength(
-      1,
-    )
+    expect(
+      sayings().filter((text) => text.includes('refund-back: Tade started it: app/charge-once')),
+    ).toHaveLength(1)
   })
 
   it('runs a schedule that came due, and says what was only for the orchestrator', async () => {

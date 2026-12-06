@@ -120,7 +120,7 @@ describe('changing work already queued', () => {
       'why it started, written down',
       async () =>
         (await client.events({ types: ['queue_started'], task: 'app/write-up' }))[0]?.detail.why ===
-        'app/look-around and app/fix-charge have finished',
+        'Tade started it: app/look-around and app/fix-charge have finished',
     )
   })
 

@@ -598,6 +598,7 @@ export class Heart {
       orchestrator: () => this.told,
       comingBack: () => this.agents.comingBack(),
       places: () => face.places?.() ?? null,
+      deviceName: (id) => this.away?.deviceName(id) ?? null,
       schedules: {
         views: () => this.schedules.views(),
         set: (req) => this.schedules.set(req),

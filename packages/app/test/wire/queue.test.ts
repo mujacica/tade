@@ -89,7 +89,7 @@ describe('the window, and the work waiting in it', () => {
       'why it started, written down',
       async () =>
         (await client.events({ types: ['queue_started'], task: 'app/refund-back' }))[0]?.detail
-          .why === 'app/charge-once has finished',
+          .why === 'Tade started it: app/charge-once has finished',
     )
   })
 
@@ -704,7 +704,10 @@ describe('the window, and the work waiting in it', () => {
     release()
     expect(await answer).toBe('Done. Started app/write-up.')
     const [started] = await client.events({ types: ['queue_started'], task: 'app/write-up' })
-    expect(started?.detail.why).toBe('it was started anyway')
+    // The window's press, said as the person's and from where — past the hold on the tree.
+    expect(started?.detail.why).toMatch(
+      /^the person started it from the window though it was held: /,
+    )
   })
 
   it('keeps work held on the tree held while git cannot read the tree, and says why once', async () => {

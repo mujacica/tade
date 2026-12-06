@@ -151,8 +151,8 @@ describe('queued work', () => {
     await client.parkTask(check.id, true, { by: 'schedule:jev-mistakes-app' })
     await client.parkTask(other.id, true, { by: 'schedule:jev-mistakes-app' })
 
-    // The person, at the machine.
-    await client.changeQueued({ task: check.id, change: 'start', by: 'you' })
+    // The person, at the machine — from the window, which says so.
+    await client.changeQueued({ task: check.id, change: 'start', by: 'you', door: 'window' })
     // The orchestrator, asked to.
     await client.changeQueued({ task: other.id, change: 'start', by: 'orchestrator' })
 
@@ -177,6 +177,9 @@ describe('queued work', () => {
       [other.id, 'state_change', 'resumed', 'orchestrator'],
       [other.id, 'queue_changed', 'start', 'orchestrator'],
     ])
+    // Where a person's press came from is written with it; the orchestrator is no door.
+    const starts = lines.filter((one) => one.detail.change === 'start')
+    expect(starts.map((one) => one.detail.door ?? null)).toEqual(['window', null])
     // And the door the rule reaches opens, now that nothing is parked.
     await client.startQueued({ task: check.id, worktree: check.worktree, why: 'started anyway' })
     expect((await client.events({ types: ['queue_started'] })).map((one) => one.task)).toEqual([

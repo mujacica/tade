@@ -86,7 +86,9 @@ describe('tade queue', () => {
     expect(r.stdout).toBe(
       'app/refund-back waits again, past what held it. A window acts on it the next time it looks at the tasks.',
     )
-    expect(await changes()).toEqual([{ task: 'app/refund-back', change: 'wait', by: 'you' }])
+    expect(await changes()).toEqual([
+      { task: 'app/refund-back', change: 'wait', by: 'you', door: 'cli' },
+    ])
   })
 
   it('starts, pauses, resumes and orders through the same operation the window uses', async () => {
@@ -96,11 +98,12 @@ describe('tade queue', () => {
     const ordered = await tade('queue', 'order', 'app/refund-back', 'app/charge-once')
     expect(ordered.stdout).toContain('app/refund-back and app/charge-once, in that order')
     expect(await changes()).toEqual([
-      // Yours, so it goes past the project's max_parallel.
-      { task: 'app/refund-back', change: 'start', by: 'you', past: true },
-      { task: 'app/charge-once', change: 'pause', by: 'you' },
+      // Yours, so it goes past the project's max_parallel — and from here, so
+      // what is told when it starts says the CLI started it.
+      { task: 'app/refund-back', change: 'start', by: 'you', door: 'cli', past: true },
+      { task: 'app/charge-once', change: 'pause', by: 'you', door: 'cli' },
       // A whole project's queue, which is what pausing everything is read from.
-      { task: null, change: 'resume', by: 'you', all: true, project: 'app' },
+      { task: null, change: 'resume', by: 'you', door: 'cli', all: true, project: 'app' },
       {
         task: null,
         change: 'order',

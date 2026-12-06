@@ -25,6 +25,7 @@ import {
   runsOf,
   STARTS_AGENTS,
   scheduleEnded,
+  startedAnyway,
   WATCH_REACH,
 } from '@tade/core/pure'
 import type { WatchOffer } from '@tade/extensions-core'
@@ -280,13 +281,66 @@ export function foundMessage(req: {
   return lines.join('\n')
 }
 
-/** Why queued work is starting now. */
-export function whyStarting(item: Queued, facts: QueueFacts): string {
-  const anyway = facts.events.some(
-    (event) =>
-      event.type === 'queue_changed' && event.task === item.task && event.detail.change === 'start',
-  )
-  if (anyway) return 'it was started anyway'
+/**
+ * Why queued work is starting now, and whose start it is: the person's, from
+ * the window, the CLI or a paired device (named where `deviceName` knows it),
+ * the orchestrator's, or Tade's by rule — read off the line written at the
+ * moment of the press (`startedAnyway`), never guessed afterwards. A start
+ * that went past what it waited on says what that was, which is what to watch
+ * for collisions.
+ */
+export function whyStarting(
+  item: Queued,
+  facts: QueueFacts,
+  deviceName?: (id: string) => string | null,
+): string {
+  const anyway = startedAnyway(item, facts)
+  if (anyway) {
+    const went = anyway.past ? wentPast(anyway.past) : ''
+    return `${startedBy(anyway.by, anyway.door, deviceName)}${went ? ` ${went}` : ''}`
+  }
+  return `Tade started it: ${byRule(item)}`
+}
+
+/** Who pressed start, in words: never a device's id where it has a name. */
+function startedBy(
+  by: string,
+  door: string | null,
+  deviceName?: (id: string) => string | null,
+): string {
+  if (by === 'orchestrator') return 'the orchestrator started it'
+  if (by === 'you') {
+    if (door === 'window') return 'the person started it from the window'
+    if (door === 'cli') return 'the person started it from the CLI'
+    return 'the person started it'
+  }
+  if (by.startsWith('device ')) {
+    const name = deviceName?.(by.slice('device '.length))?.trim()
+    return `the person started it from a paired device${name ? ` (${name})` : ''}`
+  }
+  return by === '' ? 'somebody started it' : `${by} started it`
+}
+
+/** What a start went past: what the queue would have said without it. */
+function wentPast(state: QueueState): string {
+  switch (state.kind) {
+    case 'waiting':
+      return `while it still waited on ${joined(state.on)}`
+    case 'held':
+      return state.on
+        ? `while it still waited on ${state.on}, which was in trouble: ${state.because}`
+        : `though it was held: ${state.because}`
+    case 'scheduled':
+      return 'before the time it waited for'
+    case 'paused':
+      return state.all ? 'while its project’s queue was paused' : 'though it was paused'
+    case 'ready':
+      return ''
+  }
+}
+
+/** Why the queue's own rule started it. */
+function byRule(item: Queued): string {
   const waited = item.start.after.map((dep) => dep.task)
   const approved = item.start.after.filter((dep) => dep.approved).map((dep) => dep.task)
   if (waited.length > 0) {

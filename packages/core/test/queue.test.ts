@@ -16,6 +16,7 @@ import {
   queueStateOf,
   type Reality,
   readyToStart,
+  startedAnyway,
   startFrom,
 } from '../src/queue.ts'
 import { inWrittenOrder, orderFirst, writtenOrder } from '../src/queue-order.ts'
@@ -177,6 +178,39 @@ describe('where queued work stands', () => {
       on: null,
       because: 'max_parallel is 1',
     })
+  })
+
+  it('says whose start stands, through which door, and what it went past', () => {
+    // None stands: the queue's own rule starts it, and nobody is named.
+    expect(startedAnyway(refunds, facts({ finished: ['shop/fix-charge'] }))).toBeNull()
+    const pressed = event('queue_changed', 'shop/add-refunds', {
+      change: 'start',
+      by: 'you',
+      door: 'cli',
+    })
+    const working = facts({ tasks: { 'shop/fix-charge': 'working' }, events: [pressed] })
+    expect(startedAnyway(refunds, working)).toEqual({
+      by: 'you',
+      door: 'cli',
+      past: { kind: 'waiting', on: ['shop/fix-charge'] },
+    })
+    // What it waited on had finished anyway: it went past nothing.
+    const done = facts({ finished: ['shop/fix-charge'], events: [pressed] })
+    expect(startedAnyway(refunds, done)).toEqual({ by: 'you', door: 'cli', past: null })
+    // The newest start is the one that stands, and a device names itself in `by`.
+    const phone = event('queue_changed', 'shop/add-refunds', {
+      change: 'start',
+      by: 'device 0123456789abcdef',
+    })
+    expect(
+      startedAnyway(refunds, facts({ events: [pressed, phone], finished: ['shop/fix-charge'] })),
+    ).toEqual({ by: 'device 0123456789abcdef', door: null, past: null })
+    // A wait written after it takes the start back, so it is never the reason.
+    const taken = [
+      pressed,
+      event('queue_changed', 'shop/add-refunds', { change: 'wait', by: 'you' }),
+    ]
+    expect(startedAnyway(refunds, facts({ events: taken }))).toBeNull()
   })
 
   it('pauses on its own, or with its whole project, and waits for its time', () => {

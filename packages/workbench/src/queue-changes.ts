@@ -61,7 +61,16 @@ export interface QueueChangeRequest {
    */
   said?: string
   by: Asker
+  /**
+   * Where a person's own press came from, beside `by: you`, which the window
+   * and the CLI both write: so a start can say which it was (`whyStarting`).
+   * A device says itself in `by`, and the orchestrator is never a door.
+   */
+  door?: QueueDoor
 }
+
+/** The two places `by: you` is pressed. */
+export type QueueDoor = 'window' | 'cli'
 
 /** What a queue change needs of the workbench. */
 export interface QueueChanger {
@@ -114,6 +123,7 @@ export async function changeQueued(
     detail: {
       change: req.change,
       by: req.by,
+      ...(req.door && req.by === 'you' ? { door: req.door } : {}),
       ...(past ? { past: true } : {}),
       ...(req.change === 'order' ? { order } : {}),
       ...(whole ? { all: true } : {}),

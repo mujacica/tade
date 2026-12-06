@@ -132,6 +132,8 @@ export interface QueueDeps {
   }
   /** The other machines a plan's work may go to (`placing.ts`); null where this window links to none. */
   places?(): Places | null
+  /** A paired device's name, so a start from it says which (`whyStarting`); null where unknown. */
+  deviceName?(id: string): string | null
 }
 
 /** What the orchestrator's queue tools do, answered from this window. */
@@ -390,10 +392,8 @@ export class Queue implements Subject {
       }
       this.starting.add(task)
       // Let through to make a plan known says so, since nothing else would.
-      const because =
-        says?.kind === 'probe'
-          ? `${whyStarting(item, facts)} — ${says.because}`
-          : whyStarting(item, facts)
+      const whose = whyStarting(item, facts, (id) => this.deps.deviceName?.(id) ?? null)
+      const because = says?.kind === 'probe' ? `${whose} — ${says.because}` : whose
       try {
         const lane = await this.wire.opts.client.startQueued({
           task,
@@ -590,6 +590,8 @@ export class Queue implements Subject {
           ...(change === 'start' && req.said ? { said: req.said } : {}),
           change,
           by: req.by ?? 'orchestrator',
+          // `you` here is a press in this window: the CLI says itself.
+          ...(req.by === 'you' ? { door: 'window' as const } : {}),
         })
         // Answered with where things stand once the queue has looked again,
         // never with what the change meant to do: the piece it was about, the

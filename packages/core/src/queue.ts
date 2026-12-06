@@ -434,6 +434,45 @@ export function queueStateOf(item: Queued, facts: QueueFacts): QueueState {
 }
 
 /**
+ * The start-anyway that stands on one piece of queued work, as its line wrote
+ * it at the moment of the press: who (`by`), where a person's own press came
+ * from (`door`, `window` or `cli`, beside `by: you`), and what it went past —
+ * the answer the queue would give with that one line taken out, or null where
+ * it would have started by rule anyway. Null where no start stands, so a start
+ * a later wait took back is never read as the reason it started.
+ *
+ * So what is told when it starts says whose start it was rather than "it was
+ * started anyway", which read the same whether the person pressed it, the
+ * orchestrator decided it or something else wrote it — and a start that went
+ * past a wait is the one to watch for collisions.
+ */
+export interface StartedAnyway {
+  by: string
+  door: string | null
+  past: QueueState | null
+}
+
+export function startedAnyway(item: Queued, given: QueueFacts): StartedAnyway | null {
+  const facts = ownFacts(given)
+  const at = choicesFor(item.task, facts.events).startedAt
+  if (at === 0) return null
+  const line = linesOf(facts.events, item.task).find(
+    (event) => event.type === 'queue_changed' && event.seq === at,
+  )
+  if (line === undefined) return null
+  const without = stateOf(
+    item,
+    { ...facts, events: facts.events.filter((one) => one !== line) },
+    true,
+  )
+  return {
+    by: typeof line.detail.by === 'string' ? line.detail.by : '',
+    door: typeof line.detail.door === 'string' ? line.detail.door : null,
+    past: without.kind === 'ready' ? null : without,
+  }
+}
+
+/**
  * The facts with only this machine's own lines in them (`ownLines`). Every
  * fold here compares `seq` — a pause after a start, trouble since an answer —
  * and a number out of another machine's journal is a number in another file:
