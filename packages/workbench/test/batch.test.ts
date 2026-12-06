@@ -76,6 +76,56 @@ describe('a batch tree', () => {
   })
 })
 
+describe('a fresh batch tree', () => {
+  // agewright's shape: its setup fetches what its commit hook runs into an
+  // ignored folder, and installs the hook. A clone without it failed every
+  // related run for a reason that was not the change.
+  function prepares() {
+    const repo = mkrepo()
+    const hook = '#!/bin/sh\ntools/bin/check\n'
+    repo.commit('the setup and the gate', {
+      '.gitignore': '/tools/bin/\n',
+      'package.json': JSON.stringify({
+        scripts: {
+          setup:
+            "mkdir -p tools/bin && printf '#!/bin/sh\\ntest ! -e broken\\n' > tools/bin/check && chmod +x tools/bin/check && printf '#!/bin/sh\\nexit 3\\n' > .git/hooks/pre-commit",
+        },
+      }),
+      [CI_WORKFLOW]: ciWorkflow([{ id: 'tests', run: 'tools/bin/check' }]),
+    })
+    mkdirSync(join(repo.root, '.git', 'hooks'), { recursive: true })
+    writeFileSync(join(repo.root, '.git', 'hooks', 'pre-commit'), hook, { mode: 0o755 })
+    const config = ConfigSchema.parse({
+      projects: { shop: { root: repo.root, checks: { full: 'batched' } } },
+    })
+    return { repo, at: { config, home: repo.home, project: 'shop', root: repo.root } }
+  }
+
+  it('is prepared as the project says, so a related run’s hook finds what the setup made', async () => {
+    const { repo, at } = prepares()
+    writeFileSync(join(repo.root, 'a.txt'), 'a')
+    const related = await runBatch({
+      ...at,
+      userHome: repo.home,
+      commit: repo.head(),
+      by: 'shop/a',
+      paths: ['a.txt'],
+    })
+    if (!('runs' in related)) throw new Error(related.problem)
+    // The checkout's hook, not the one the setup wrote over it.
+    expect(related.runs.map((run) => [run.check, run.state])).toEqual([['pre-commit', 'passed']])
+    expect(existsSync(join(batchDir(repo.home, 'shop'), 'tools', 'bin', 'check'))).toBe(true)
+  })
+
+  it('holds no hook a setup installed in a full run', async () => {
+    const { repo, at } = prepares()
+    const full = await runBatch({ ...at, userHome: repo.home, commit: repo.head() })
+    if (!('runs' in full)) throw new Error(full.problem)
+    expect(full.runs.map((run) => [run.check, run.state])).toEqual([['tests', 'passed']])
+    expect(existsSync(join(batchDir(repo.home, 'shop'), '.git', 'hooks', 'pre-commit'))).toBe(false)
+  })
+})
+
 describe('a batch', () => {
   it('runs the full checks at the commit and records them as the checkout’s', async () => {
     const { repo, config, at } = project()

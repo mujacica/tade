@@ -257,7 +257,10 @@ against real repositories and real processes.
   Cursor's `.cursor/worktrees.json` (`setup-worktree-unix`, else `setup-worktree`, a list of
   commands), then a devcontainer's `postCreateCommand`, then the lockfile's package manager
   (`packageManager` in `package.json` over the lockfiles, installing without changing the lockfile)
-  — and stops at the first. Everything it cannot place goes in `unread` with why: a script path, an
+  followed by `package.json`'s own `setup` script under that manager, npm where nothing says
+  (`fromPackageJson`) — and stops at the first. The batch tree (`prepared`, `batch.ts`) is a fresh
+  clone too and runs the same reading, so a project whose hook needs what its setup fetched is not
+  red in it for a reason that is not the change. Everything it cannot place goes in `unread` with why: a script path, an
   object of side-by-side commands, a `${…}` only a container's tooling fills in, two lockfiles and
   no declaration, a command that installs a program. Those land in the journal's `task_created`
   (`prepare_said`). A new source is a new `from…` function with a table case for what it reads

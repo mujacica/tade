@@ -5,6 +5,7 @@ import {
   fromCursor,
   fromDevcontainer,
   fromLockfiles,
+  fromPackageJson,
   type PrepareSources,
   parseJsonc,
   readingOf,
@@ -163,6 +164,46 @@ describe('fromLockfiles', () => {
     expect(unread).toEqual([
       'lockfiles for npm and yarn and no packageManager to say which',
       'package.json declares bun, and there is no bun lockfile to install from',
+    ])
+  })
+})
+
+describe('fromPackageJson', () => {
+  const setup = (more: object) =>
+    JSON.stringify({ scripts: { setup: 'node tools/setup.ts' }, ...more })
+
+  it('runs the project’s own setup script after its install, by the manager it uses', () => {
+    const unread: string[] = []
+    // agewright: a setup script, no lockfile, nothing declared.
+    expect(fromPackageJson(setup({}), [], unread)).toEqual({
+      command: 'npm run setup',
+      from: 'package.json scripts.setup',
+    })
+    expect(fromPackageJson(setup({}), ['pnpm-lock.yaml'], unread)).toEqual({
+      command: 'pnpm install --frozen-lockfile && pnpm run setup',
+      from: 'pnpm-lock.yaml and package.json scripts.setup',
+    })
+    expect(fromPackageJson(setup({ packageManager: 'bun@1.2.0' }), [], unread)?.command).toBe(
+      'bun run setup',
+    )
+    // No setup script: the install alone, as before.
+    expect(fromPackageJson('{"scripts": {"test": "x"}}', ['yarn.lock'], unread)?.command).toBe(
+      'yarn install',
+    )
+    expect(unread).toEqual([])
+  })
+
+  it('names a setup that installs a program, or one whose manager is not settled', () => {
+    const unread: string[] = []
+    expect(
+      fromPackageJson('{"scripts": {"setup": "brew install godot"}}', ['package-lock.json'], unread)
+        ?.command,
+    ).toBe('npm ci')
+    expect(fromPackageJson(setup({}), ['yarn.lock', 'package-lock.json'], unread)).toBeNull()
+    expect(unread).toEqual([
+      'package.json scripts.setup installs a program on the machine, which this machine is not asked to',
+      'lockfiles for npm and yarn and no packageManager to say which',
+      'package.json scripts.setup: not run, since which package manager installs is not settled',
     ])
   })
 })

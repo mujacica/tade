@@ -278,10 +278,18 @@ export async function prepared(
   const key = `${reading.setup.command}\n${inputs}`
   const stamp = join(dir, '.git', 'tade-prepared')
   if (listed.ok && (await stampOf(stamp)) === key) return null
+  // A setup may install the project's commit hook (agewright's does), which
+  // would make the hook a check here only on the batches that ran it. Which
+  // hook this tree holds is the run's own to say (`treeOfPaths`), so it is put
+  // back as it was.
+  const hook = installedHook(dir)
+  const hookWas = existsSync(hook) ? await readFile(hook) : null
   const ran = await runProgram('sh', ['-c', reading.setup.command], {
     cwd: dir,
     timeoutMs: reading.setup.deadline_s * 1_000,
   })
+  if (hookWas === null) await rm(hook, { force: true })
+  else await writeFile(hook, hookWas, { mode: 0o755 })
   if (ran.code !== 0) {
     return {
       problem: `the batch tree's setup (${reading.setup.command}) ${ran.timedOut ? 'ran out of time' : `failed: ${lastLine(ran.stderr || ran.stdout)}`}`,

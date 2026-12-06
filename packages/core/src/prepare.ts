@@ -121,7 +121,7 @@ export function readingOf(found: PrepareSources, configured?: PrepareConfig): Pr
     for (const read of [
       () => fromCursor(found.cursor, unread),
       () => fromDevcontainer(found.devcontainer, unread),
-      () => fromLockfiles(found.packageJson, found.lockfiles, unread),
+      () => fromPackageJson(found.packageJson, found.lockfiles, unread),
     ]) {
       const one = read()
       if (one) {
@@ -265,6 +265,54 @@ export function fromLockfiles(
   }
   const lock = known[0]
   return lock ? { command: LOCKFILES[lock]!.install, from: lock } : null
+}
+
+/**
+ * What `package.json` says a fresh tree needs: the install its lockfile reads
+ * as (`fromLockfiles`), then its own `setup` script, run by the package
+ * manager the project uses — npm where nothing says which. A script named
+ * `setup` is the project saying how a clone is made ready (agewright fetches
+ * its pinned checker and hook into ignored folders that way), and a tree
+ * without it fails every check for a reason that is not the change. Named
+ * rather than run: one that installs a program on the machine, and one where
+ * which manager installs is itself the question `fromLockfiles` could not
+ * answer.
+ */
+export function fromPackageJson(
+  packageJson: string | null,
+  lockfiles: readonly string[],
+  unread: string[],
+): Found {
+  const install = fromLockfiles(packageJson, lockfiles, unread)
+  const json = packageJson === null ? undefined : parseJsonc(packageJson)
+  const scripts = isRecord(json) && isRecord(json.scripts) ? json.scripts : {}
+  const script = typeof scripts.setup === 'string' ? scripts.setup.trim() : ''
+  if (!script) return install
+  if (INSTALLS_A_PROGRAM.test(script)) {
+    unread.push(
+      'package.json scripts.setup installs a program on the machine, which this machine is not asked to',
+    )
+    return install
+  }
+  const known = lockfiles.filter((name) => LOCKFILES[name])
+  if (!install && known.length > 0) {
+    unread.push(
+      'package.json scripts.setup: not run, since which package manager installs is not settled',
+    )
+    return null
+  }
+  const declared =
+    isRecord(json) && typeof json.packageManager === 'string'
+      ? json.packageManager.split('@')[0]
+      : ''
+  const manager = declared || (known[0] ? LOCKFILES[known[0]]!.manager : 'npm')
+  const run = `${manager} run setup`
+  return install
+    ? {
+        command: `${install.command} && ${run}`,
+        from: `${install.from} and package.json scripts.setup`,
+      }
+    : { command: run, from: 'package.json scripts.setup' }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
