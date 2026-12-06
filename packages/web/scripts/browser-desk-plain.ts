@@ -128,8 +128,22 @@ const LOOKS: Look[] = [
     name: `plain-${view}`,
     path: `?v=${view}`,
   })),
-  { name: 'plain-set', path: '?v=settings', does: (page) => press(page, 'Change') },
-  { name: 'plain-key', path: '?v=settings', does: (page) => press(page, 'Set it') },
+  {
+    name: 'plain-set',
+    path: '?v=settings',
+    does: async (page) => {
+      await firstGroup(page)
+      await press(page, 'Change')
+    },
+  },
+  {
+    name: 'plain-key',
+    path: '?v=settings',
+    does: async (page) => {
+      await firstGroup(page)
+      await press(page, 'Set it')
+    },
+  },
   { name: 'plain-note', path: '?v=notes', does: (page) => press(page, 'Add a note') },
   {
     name: 'plain-retell',
@@ -186,6 +200,21 @@ async function press(page: Page, words: string, into = false): Promise<void> {
     `const one = [...document.querySelectorAll('.plain-screen button')].find((one) => one.checkVisibility() && one.textContent.trim().startsWith(${JSON.stringify(words)})); one?.click(); if (${into}) one?.scrollIntoView({ block: 'center' })`,
   )
   await page.waitForTimeout(300)
+}
+
+/**
+ * Settings' first group, which `?v=settings` opened until its first page became
+ * the index of sections (`settings-home.js`): the machine's own first, by its tabs.
+ */
+async function firstGroup(page: Page): Promise<void> {
+  const at = String(
+    await page.evaluate(
+      `fetch('/api/plain/settings').then((one) => one.json()).then((body) => body.tabs[0]?.at ?? '')`,
+    ),
+  )
+  await page.goto(new URL(`/?v=settings&at=${encodeURIComponent(at)}`, page.url()).href)
+  await page.waitForSelector('.plain-screen .mh', { state: 'attached', timeout: 8_000 })
+  await page.waitForTimeout(600)
 }
 
 async function go(page: Page, origin: string, path: string): Promise<void> {
@@ -258,6 +287,7 @@ async function used(made: Engine, origin: string, state: object): Promise<void> 
   const context = await contextOf(made, SIZES[6], false, state)
   const page = await context.newPage()
   await go(page, origin, '?v=settings')
+  await firstGroup(page)
   await press(page, 'Change')
   await page.evaluate(
     `{ const pick = document.querySelector('.plain-form select'); pick.value = 'pi'; pick.form.requestSubmit() }`,
@@ -273,6 +303,7 @@ async function used(made: Engine, origin: string, state: object): Promise<void> 
     await route.fulfill({ status: 502, body: '<h1>Bad gateway</h1>' })
   })
   await go(page, origin, '?v=settings')
+  await firstGroup(page)
   await press(page, 'Change')
   for (const turn of ['first', 'second']) {
     await page.evaluate(
