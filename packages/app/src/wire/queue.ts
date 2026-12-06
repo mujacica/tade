@@ -888,6 +888,11 @@ export class Queue implements Subject {
         { task, by: by ?? 'orchestrator' },
         removing,
       )
+      // Left alone until a look begun after their waits were rewritten has
+      // landed. One begun before read them still waiting on the task removed,
+      // and the pass it set off once it landed found that task gone and held
+      // them on it — after the answer had said they took over its waits.
+      await this.wire.live?.refresh()
     } finally {
       for (const one of waited) this.handing.delete(one)
     }
