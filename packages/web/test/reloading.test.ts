@@ -5,7 +5,15 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Streams } from '../src/peers.ts'
 import { projector } from '../src/reading.ts'
-import { fromSource, isServerCode, serverDir, type Watch, watchFolder } from '../src/reloading.ts'
+import {
+  fromSource,
+  isServerCode,
+  LIVE_RELOAD_ENV,
+  liveReloadAsked,
+  serverDir,
+  type Watch,
+  watchFolder,
+} from '../src/reloading.ts'
 import { STREAM_EVENTS } from '../src/stream.ts'
 import { input, NOW, reach } from './fixtures.ts'
 
@@ -18,6 +26,21 @@ describe('whether this is the repository’s copy', () => {
     expect(fromSource('file:///opt/node_modules/tade-sh/packages/web/src/reloading.js')).toBe(false)
     // And this suite runs from source, so it is the repository's here.
     expect(fromSource()).toBe(true)
+  })
+})
+
+describe('whether live reload was asked for', () => {
+  const repo = 'file:///Users/me/tade/packages/web/src/reloading.ts'
+  it('is off from the repository unless the window was started asking for it', () => {
+    // The person's own window runs from the checkout agents are editing, so
+    // running from source alone must not put their half-done files on a phone.
+    expect(liveReloadAsked({}, repo)).toBe(false)
+    expect(liveReloadAsked({ [LIVE_RELOAD_ENV]: '0' }, repo)).toBe(false)
+    expect(liveReloadAsked({ [LIVE_RELOAD_ENV]: '1' }, repo)).toBe(true)
+  })
+  it('is never on in an installed Tade, asked or not', () => {
+    const installed = 'file:///opt/node_modules/tade-sh/packages/web/src/reloading.js'
+    expect(liveReloadAsked({ [LIVE_RELOAD_ENV]: '1' }, installed)).toBe(false)
   })
 })
 

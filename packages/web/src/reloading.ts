@@ -8,8 +8,17 @@ import { fileURLToPath } from 'node:url'
 // configured: the published tarball renames every `.ts` to `.js` when it is
 // staged (`cut-a-release`), so a module of this package whose own URL ends in
 // `.ts` is the repository's copy, run by Node from source — `pnpm tade app`
-// — and nothing else is. There is no setting for it, so there is no setting
-// to leave on.
+// — and nothing else is.
+//
+// **And only when asked for, in the environment that started the window**
+// (`TADE_LIVE_RELOAD=1`, `liveReloadAsked`). Running from the repository is
+// not the same as working on the page: the person's own window runs from the
+// checkout agents are editing, and reloading on every save there put their
+// half-done `assets/` on the person's phone — a screen from one agent's edit
+// asking a menu another had not finished. Off, the page is what was on disk
+// when the listener first read it, until the window starts again. An
+// environment variable and not a config key, because it is for the session in
+// front of whoever set it, never a thing the window should come back with.
 //
 // Asked for by the window's own listener (`liveReload`) and by nothing else,
 // so a test or the browser harness never has a page reloaded under it.
@@ -30,6 +39,17 @@ import { fileURLToPath } from 'node:url'
 /** Whether this is the repository's own copy, running from source. */
 export function fromSource(url: string = import.meta.url): boolean {
   return url.endsWith('.ts')
+}
+
+/** What turns live reload on, set to `1` where the window is started. */
+export const LIVE_RELOAD_ENV = 'TADE_LIVE_RELOAD'
+
+/** Whether this listener live-reloads: the repository's copy, and asked to. */
+export function liveReloadAsked(
+  env: NodeJS.ProcessEnv = process.env,
+  url: string = import.meta.url,
+): boolean {
+  return fromSource(url) && env[LIVE_RELOAD_ENV] === '1'
 }
 
 /** How long after the last write in a burst the pages are told. */

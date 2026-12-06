@@ -57,7 +57,7 @@ import { type Sink, Streams } from './peers.ts'
 import { isPlain, plainNone, plainWanted } from './plain.ts'
 import { carryPush } from './pushed.ts'
 import { Receipts } from './receipts.ts'
-import { fromSource, isServerCode, SETTLE_MS, serverDir, watchFolder } from './reloading.ts'
+import { isServerCode, liveReloadAsked, SETTLE_MS, serverDir, watchFolder } from './reloading.ts'
 import { askingOf, goneSignal, header, pathOf, queryOf, readBody, wentAway } from './request.ts'
 import { type Route, routeFor, routesFor } from './routes.ts'
 import { sentPictureHere, sentPictureWanted } from './sent-picture.ts'
@@ -1190,12 +1190,13 @@ export function webServer(opts: ServerOptions): WebServer {
       boundHosts.push(...up.hosts)
       publicAt = up.public
       publicTrouble = up.trouble
-      // **Live reload, from the repository only** (`reloading.ts`): the
-      // folder changed on disk, so what was read is dropped and every open
-      // page is told. An installed Tade is never this. Its own code is
-      // watched too, because that is never reloaded: once it changed, every
-      // page is told Tade has to be restarted to serve it.
-      if (opts.liveReload === true && fromSource() && bound.length > 0) {
+      // **Live reload, from the repository and asked for** (`reloading.ts`):
+      // the folder changed on disk, so what was read is dropped and every
+      // open page is told. An installed Tade is never this, and neither is a
+      // window from the shared checkout nobody set `TADE_LIVE_RELOAD` for.
+      // Its own code is watched too, because that is never reloaded: once it
+      // changed, every page is told Tade has to be restarted to serve it.
+      if (opts.liveReload === true && liveReloadAsked() && bound.length > 0) {
         const pages = watchFolder(assetsDir(), () => {
           files.reset()
           streams.reloadAll()
