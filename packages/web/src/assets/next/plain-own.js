@@ -183,7 +183,10 @@ export function devicesPage(away, mine, told, now) {
             said: told.on ? 'On' : 'Off',
             long: told.said,
             presses: told.can
-              ? [press(told.on ? 'Turn them off' : 'Turn them on', { does: 'notify' })]
+              ? [
+                  press(told.on ? 'Turn them off' : 'Turn them on', { does: 'notify' }),
+                  ...(told.on ? [press('Show a test', { does: 'notify-test' })] : []),
+                ]
               : [],
           }),
         ],

@@ -144,6 +144,26 @@ async function heldBy(reg) {
 }
 
 /**
+ * A notification shown by this page's own worker, for a person to see that
+ * this device shows them: true where one was shown. **Never one the machine
+ * sends**: no route asks the machine to send anything (`test/routes.test.ts`),
+ * so this proves the half on this device, and says so.
+ */
+export async function showTest() {
+  const reg = await registered()
+  if (reg === null) return false
+  try {
+    await reg.showNotification('Tade', {
+      body: 'A test from this page. When work wants you, the machine sends one like it.',
+      tag: 'tade-test',
+    })
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
  * Stop. The machine first, then the browser.
  *
  * That order on purpose: the row going and the browser's subscription staying
@@ -193,7 +213,8 @@ export function keyBytes(key) {
  * table rather than a hole on a page.
  */
 export const PUSH_SAID = {
-  [NOT_OFFERED]: 'this machine is not sending notifications',
+  [NOT_OFFERED]:
+    'this machine sends none: at the machine, Settings → Away view, “Install the page” and “Get notifications” turn them on',
   [INSECURE]: 'needs https or this machine itself; a LAN address is not',
   [CANNOT]: `this browser will not offer notifications here — ${NEEDS_HOME_SCREEN}`,
   [DENIED]: 'notifications are blocked for this page in your browser’s own settings',

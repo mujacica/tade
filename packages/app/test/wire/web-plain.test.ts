@@ -106,7 +106,9 @@ describe('a race', () => {
 
   it('says what is not read yet, rather than that there is none', () => {
     const nothing = evaluationsFor(() => null)
-    expect(evaluationsPage(nothing, WANTED).parts[0]?.said).toBe('Not read yet.')
+    expect(evaluationsPage(nothing, WANTED).parts[0]?.said).toContain(
+      'Tade has not finished reading its record',
+    )
     expect(evaluationsPage(nothing, { ...WANTED, at: 'cards' }).why).toBe('early')
     expect(evaluationsPage(nothing, { ...WANTED, at: 'judge' }).why).toBe('early')
   })
@@ -663,7 +665,10 @@ describe('updates', () => {
     expect(tmux?.facts).toContainEqual({ name: 'Why', words: 'It did not answer.', tone: '' })
     // Here and saying no version is not missing.
     expect(rowsOf(page)[2]).toMatchObject({ said: 'Here, says no version', tone: '' })
-    expect(updatesPage(held({ look: null }), WANTED, String).said).toBe('Not read yet.')
+    const unread = updatesPage(held({ look: null }), WANTED, String)
+    expect(unread.said).toBe('Not checked yet.')
+    expect(pressesOf(unread).map((one) => one.words)).toEqual(['Check what is current'])
+    expect(pressesOf(updatesPage(held({ look: null, busy: true }), WANTED, String))).toEqual([])
     const going = updatesPage(held({ running: { done: 1, of: 2 } }), WANTED, String)
     expect(going.said).toBe('Updating: 1 of 2 done.')
     expect(pressesOf(going).map((one) => one.words)).toEqual(['Check what is current'])

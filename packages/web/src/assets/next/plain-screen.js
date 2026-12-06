@@ -6,7 +6,7 @@ import { keyOf } from '../controls.js'
 import { el, into, keyed, textIn } from '../dom.js'
 import { momentsIn } from '../figures.js'
 import { icon } from '../icons.js'
-import { OFF, ON, PUSH_SAID, pushState, subscribe, unsubscribe } from '../push.js'
+import { OFF, ON, PUSH_SAID, pushState, showTest, subscribe, unsubscribe } from '../push.js'
 import { unheard } from '../trouble.js'
 import { deliver, maybeSaid } from './acts.js'
 import { handing, handSaid } from './hand.js'
@@ -142,6 +142,17 @@ export function plainScreen(ctx, shell) {
 
   /** A press whose door is its own: what it answers is the screen as it is now. */
   async function sendOwn(press, filled) {
+    // Shown by this page's own worker: the machine is asked to send nothing.
+    if (press.post.does === 'notify-test') {
+      const shown = await showTest()
+      say(
+        shown
+          ? 'Shown. If nothing appeared, this device keeps notifications from this page in its own settings.'
+          : 'This browser would not show one here. Its own settings decide that.',
+        shown,
+      )
+      return
+    }
     if (press.post.does === 'notify') {
       const state = await pushState(ctx.shell())
       if (state === ON) await unsubscribe(ctx.ask)

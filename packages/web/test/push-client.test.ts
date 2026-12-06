@@ -16,6 +16,7 @@ import {
   pushable,
   pushState,
   resend,
+  showTest,
   subscribe,
   unsubscribe,
 } from '../src/assets/push.js'
@@ -48,6 +49,8 @@ interface Browser {
   subscribed?: boolean
   /** Whether `pushManager.subscribe` throws. */
   refuses?: boolean
+  /** Whether `showNotification` throws: permission taken back since. */
+  hides?: boolean
 }
 
 const ENDPOINT = 'https://web.push.apple.com/QDzVM4rMVZ1l0bT8VvPaDQ'
@@ -96,6 +99,10 @@ function browser(over: Browser = {}) {
     },
   }
   const registration = {
+    showNotification: (title: string, opts: { body?: string; tag?: string }) => {
+      asked.push(`show ${title}: ${opts.tag}`)
+      return over.hides === true ? Promise.reject(new Error('no')) : Promise.resolve()
+    },
     pushManager: {
       getSubscription: () =>
         over.opaque === true
@@ -439,6 +446,22 @@ describe('saying this page is in front of somebody', () => {
     browser({ notification: 'granted', subscribed: true, secure: false })
     looking(shell(), asks.ask, page())
     expect(asks.sent).toEqual([])
+  })
+})
+
+describe('a test, shown by this page', () => {
+  it('is shown by the page’s own worker, and asks the machine nothing', async () => {
+    // No route asks the machine to send one (`routes.test.ts`): this proves the half here.
+    const fake = browser({ notification: 'granted', subscribed: true })
+    expect(await showTest()).toBe(true)
+    expect(fake.asked).toEqual(['show Tade: tade-test'])
+  })
+
+  it('says it could not where there is no worker, or the browser will not show one', async () => {
+    browser({ registration: false })
+    expect(await showTest()).toBe(false)
+    browser({ notification: 'granted', hides: true })
+    expect(await showTest()).toBe(false)
   })
 })
 

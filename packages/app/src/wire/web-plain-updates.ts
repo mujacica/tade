@@ -31,8 +31,26 @@ export function updatesPage(
   when: (at: number) => string,
 ): PlainPage {
   const { look, busy, running } = shown
+  // Never read: the press that reads it, rather than a sentence with no way on.
   if (look === null) {
-    return { ...plainNone('updates', null), said: busy ? 'Reading this machine…' : 'Not read yet.' }
+    return {
+      ...plainNone('updates', null),
+      said: busy ? 'Reading this machine…' : 'Not checked yet.',
+      ...plainPaged(
+        busy
+          ? []
+          : [
+              partOf('presses', '', {
+                presses: [
+                  pressOf('update', 'Check what is current', updatesRev(shown), {
+                    typed: { what: 'check' },
+                  }),
+                ],
+              }),
+            ],
+        wanted.from,
+      ),
+    }
   }
   const was = updatesRev(shown)
   const behind = behindIn(look)

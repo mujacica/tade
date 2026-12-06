@@ -133,6 +133,13 @@ describe('devices', () => {
       expect(AwayAskSchema.safeParse(press.post?.body).success).toBe(true)
     }
     expect(presses.map((one) => one.post?.does).filter(Boolean)).toEqual(['sign-out', 'notify'])
+    // On, a test can be shown; off, there is nothing to show one with.
+    const on = pressesOf(devicesPage(AWAY(NOW), 'phone1', { ...told, on: true }, NOW))
+    expect(on.map((one) => one.post?.does).filter(Boolean)).toEqual([
+      'sign-out',
+      'notify',
+      'notify-test',
+    ])
   })
 
   it('sign out another, and this one only from its own press', () => {

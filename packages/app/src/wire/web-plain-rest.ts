@@ -321,7 +321,13 @@ export function evaluationsPage(out: EvaluationsOut, wanted: PlainWanted): Plain
       ...page,
       ...plainPaged(
         out.races.length === 0
-          ? [partOf('none', '', { said: out.read ? 'There is none.' : 'Not read yet.' })]
+          ? [
+              partOf('none', '', {
+                said: out.read
+                  ? 'No race has been run.'
+                  : 'Tade has not finished reading its record, so it cannot say yet. Look again in a minute.',
+              }),
+            ]
           : out.races.map((one) => racePart(one)),
         wanted.from,
       ),
