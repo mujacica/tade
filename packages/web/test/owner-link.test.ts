@@ -38,6 +38,7 @@ const PROJECT = 'tade'
 const BODIES: Readonly<Record<string, Record<string, unknown>>> = {
   park: { parked: true },
   answer: { approval: 'req-1', allow: true },
+  reply: { asked: 'prompt-1', picks: [[0]] },
   steer: { said: 'try the other migration' },
   queue: { change: 'pause' },
   done: { confirm: true, summary: 'the migration runs' },

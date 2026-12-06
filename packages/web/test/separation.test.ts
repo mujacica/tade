@@ -597,6 +597,7 @@ describe('the sentences', () => {
     const names: Record<string, string> = {
       park: 'hold or release',
       answer: 'answer what an agent is waiting on',
+      reply: 'a yes/no or question it put up in its own terminal',
       steer: 'tell one something',
       queue: 'queued work',
       done: 'mark work finished',
