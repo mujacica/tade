@@ -1,6 +1,9 @@
-// One project's screen: its facts, its queue, its clocks, its checks and what
-// finished, on every machine that has it. Built once and patched from one view
-// (`work.js`), and read once somebody opens a project (`screens.js`).
+// One project's screen, read at a glance: a tile each for what needs you, who
+// works, what is queued and starts next, what finished today, the checks, the
+// reviews and the documents; then that work, the queue drawn as what waits on
+// what, the checks, what finished, the clocks, and the facts last — on every
+// machine that has it. Built once and patched from one view (`work.js`), and
+// read once somebody opens a project (`screens.js`).
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { listOf } from './list.js'
@@ -8,7 +11,7 @@ import { button, markOf } from './make.js'
 import { HOME, machineNamed, pathOf, shellPlace, shellsThere } from './place.js'
 import { addPart, headOf, queuePart } from './queue-part.js'
 import { projectChecks, treeLinks } from './tree-screen.js'
-import { projectView } from './work.js'
+import { glanceOf, projectView } from './work.js'
 import { pressOn, standingOn } from './work-acts.js'
 
 export function projectScreen(ctx, shell) {
@@ -20,6 +23,7 @@ export function projectScreen(ctx, shell) {
   })
   const start = el('a', { class: 'btn', text: 'New agent' })
   into(shell.acts, start, only, talk)
+  const glance = glancePart((to) => jump(to))
   const work = listOf(ctx)
   const quiet = el('p', { class: 'quiet' })
   const hosts = el('div', { class: 'parts' })
@@ -27,11 +31,28 @@ export function projectScreen(ctx, shell) {
   for (const one of [work, over]) one.node.classList.add('in-work')
   /** Where the work is drawn when it is not one machine's. */
   const own = el('div', { class: 'slot' })
-  into(shell.col, own, hosts, over.node)
+  into(shell.col, glance.node, own, hosts, over.node)
   let name = null
   let view = null
   const add = addPart(ctx, () => addable(), false)
   into(shell.node, add.node)
+
+  /** A tile pressed: the section it counts, at the top of the column. */
+  function jump(to) {
+    const first = hosts.firstChild?.tade
+    const at =
+      to === 'now'
+        ? work.node
+        : to === 'queue'
+          ? first?.queue
+          : to === 'checks'
+            ? first?.checks
+            : to === 'done'
+              ? first?.finished
+              : null
+    at?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+    at?.querySelector('a, button')?.focus({ preventScroll: true })
+  }
 
   function onlyThis() {
     const on = ctx.place().projects
@@ -81,6 +102,8 @@ export function projectScreen(ctx, shell) {
       work.update({ sections: view.sections, place, open: null, now, none: '' })
       quiet.hidden = !view.here || !view.quiet
       textIn(quiet, 'Nothing here needs you and nobody is working.')
+      const stands = [...hosts.children].map((one) => one.tade.standing())
+      glance.update(view.here ? glanceOf(view, now, stands) : [])
       over.update({ sections: view.over, place, open: null, now, none: '' })
       add.update()
     },
@@ -110,7 +133,10 @@ function hostPart(ctx) {
   const clockCame = el('p', { class: 'came', attrs: { role: 'status' } })
   clockCame.hidden = true
   into(clocks.node, clockCame)
-  into(node, name, facts, links.node, slot, queue.node, clocks.node, checks.node, finished.node)
+  const about = el('section', { class: 'sec about' })
+  const aboutHead = headOf('About it')
+  into(about, aboutHead.node, facts, links.node)
+  into(node, name, slot, queue.node, checks.node, finished.node, clocks.node, about)
   let host = null
 
   async function turn(clock, change) {
@@ -124,13 +150,18 @@ function hostPart(ctx) {
   return {
     node,
     slot,
+    queue: queue.node,
+    checks: checks.node,
+    finished: finished.node,
+    standing: () => checks.standing(),
     update(one, several) {
       host = one.host
       name.hidden = !several
       textIn(name, `On ${machineNamed(host.machine)}`)
       keyed(
         facts,
-        one.facts,
+        // How the checks stand is their own section's, and the tile's over it.
+        one.facts.filter((fact) => fact.key !== 'Checks'),
         (fact) => fact.key,
         () => {
           const item = el('div')
@@ -236,6 +267,49 @@ function secOf(word) {
       none.hidden = words === ''
       textIn(none, words)
       list.hidden = words !== ''
+    },
+  }
+}
+
+/**
+ * The tiles over a project: a figure each and a line under it, pressed to go to
+ * what it counts. A figure nobody could say is `—`, never 0.
+ */
+function glancePart(go) {
+  const node = el('ul', { class: 'glance', attrs: { 'aria-label': 'At a glance' } })
+  return {
+    node,
+    update(tiles) {
+      node.hidden = tiles.length === 0
+      keyed(
+        node,
+        tiles,
+        (one) => one.key,
+        (one) => {
+          const item = el('li')
+          const press = el('button', { class: 'gl', attrs: { type: 'button' } })
+          into(
+            press,
+            el('span', { class: 'gl-n' }),
+            el('span', { class: 'gl-w' }),
+            el('span', { class: 'gl-s' }),
+          )
+          press.addEventListener('click', () => go(item.tadeTo))
+          item.append(press)
+          item.tadeTo = one.to
+          return item
+        },
+        (item, one) => {
+          const press = item.firstChild
+          const [n, word, said] = press.children
+          item.tadeTo = one.to
+          press.className = `gl t-${one.tone}${one.shown === undefined ? '' : ' is-word'}`
+          textIn(n, one.shown ?? (one.n === null ? '—' : String(one.n)))
+          textIn(word, one.word)
+          textIn(said, one.said)
+          press.setAttribute('aria-label', `${one.word}: ${n.textContent}. ${one.said}`)
+        },
+      )
     },
   }
 }

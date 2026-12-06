@@ -5,6 +5,7 @@ import { type RemoteLink, readKept, writeKept } from '@tade/remotes-core'
 import { COLLECTIONS, type Pieces, type Snapshot } from '@tade/web'
 import { describe, expect, it } from 'vitest'
 import {
+  copiesFolded,
   copiesJoined,
   KEEP_EVERY_MS,
   KEEP_QUIET_MS,
@@ -391,5 +392,68 @@ describe('the copies the page is handed', () => {
     ]
     expect(copiesJoined(told, linked).map((one) => one.name)).toEqual(['ipax', 'laptop'])
     expect(copiesJoined(told, linked)[0]?.projection?.tasks[0]?.title?.words).toBe('live')
+  })
+})
+
+describe('a copy of a machine the page draws already', () => {
+  /** A queued row as `queueIn` writes it: one of its own, or another machine's `there`. */
+  const own = (task: string) => ({
+    task,
+    project: task.split('/')[0] ?? task,
+    state: { kind: 'ready' as const },
+    order: null,
+    waitsOn: [],
+  })
+  const there = (machine: string, task: string) => ({
+    task: `${machine}:${task}`,
+    project: task.split('/')[0] ?? task,
+    state: {
+      kind: 'there' as const,
+      machine,
+      heardAt: null,
+      silentDays: null,
+      parked: false,
+      why: 'after nothing',
+    },
+    order: null,
+    waitsOn: [],
+  })
+  const withQueue = (rows: Snapshot['queue']): Snapshot => ({ ...snap(1, []), queue: rows })
+
+  it('loses the rows it reports of this machine, so a task is drawn once, by its owner', () => {
+    // ipax reads the laptop's journal and lists its queue as `laptop:…`: the
+    // laptop's own page draws those already, out of its own projection.
+    const ipax = withQueue([
+      own('agewright/one-batched-gate-run'),
+      there('laptop', 'tade/release-0-5-0'),
+      there('laptop', 'vrolta/lesson-plan'),
+    ])
+    const [folded] = copiesFolded([{ name: 'ipax', projection: ipax }], ['laptop'])
+    expect(folded?.projection?.queue.map((row) => row.task)).toEqual([
+      'agewright/one-batched-gate-run',
+    ])
+  })
+
+  it('loses what it reports of another copy the page holds, and keeps a machine nobody else draws', () => {
+    const ipax = withQueue([there('mini', 'app/a'), there('vps', 'app/b')])
+    const mini = withQueue([own('app/a')])
+    const folded = copiesFolded(
+      [
+        { name: 'ipax', projection: ipax },
+        { name: 'mini', projection: mini },
+      ],
+      ['laptop'],
+    )
+    // vps is drawn nowhere else, so ipax's word is the only place its work is seen.
+    expect(folded[0]?.projection?.queue.map((row) => row.task)).toEqual(['vps:app/b'])
+    expect(folded[1]?.projection?.queue.map((row) => row.task)).toEqual(['app/a'])
+  })
+
+  it('hands a copy with nothing to fold back as it was, and one never heard as it was', () => {
+    const ipax = { name: 'ipax', projection: withQueue([own('app/a')]) }
+    const silent = { name: 'mini', projection: null }
+    const folded = copiesFolded([ipax, silent], ['laptop'])
+    expect(folded[0]).toBe(ipax)
+    expect(folded[1]).toBe(silent)
   })
 })

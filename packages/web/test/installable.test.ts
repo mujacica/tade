@@ -255,6 +255,7 @@ describe('the real folder', () => {
       'next/plain-screen.js',
       'next/project-screen.js',
       'next/proof.js',
+      'next/queue-graph.js',
       'next/settings-groups.js',
       'next/settings-home.js',
       'next/shell-grid.js',
@@ -299,11 +300,15 @@ describe('the real folder', () => {
     // A machine's overview and Settings' sections are read when opened.
     // 118 KB until 2026-12-06, when an agent's page came to answer what is up in
     // its own lane by its options (`lane-reply.js`, and its lines in `pane.js`,
-    // `words.js` and `pane.css`): 2.3 KB, asked for by the person.
-    expect(wire).toBeLessThan(121 * 1024)
+    // `words.js` and `pane.css`): 2.3 KB, asked for by the person. 121 KB until
+    // a project's overview came to say it at a glance and its queue to ask for a
+    // drawing of what waits on what (`work.js`, `work.css`, `queue-part.js`):
+    // 2.1 KB, asked for by the person the same day.
+    expect(wire).toBeLessThan(123 * 1024)
     // What is read once it is needed: 44 KB until a machine's overview and
-    // Settings' sections joined it on 2026-12-06.
-    expect(after).toBeLessThan(46 * 1024)
+    // Settings' sections joined it on 2026-12-06, 46 KB until the drawing of a
+    // queue (`queue-graph.js`, 4.7 KB) did the same day.
+    expect(after).toBeLessThan(51 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     expect(type).toBeLessThan(84 * 1024)
   })
@@ -346,7 +351,8 @@ describe('the real folder', () => {
     // where an install was asked for. What a first visit waits for is above.
     // 295 KB until 2026-12-06, when the Inbox, a machine's overview and Settings'
     // sections came with the page (`inbox.js`, `machine-screen.js`,
-    // `settings-groups.js`): about 9 KB, asked for by the person.
-    expect(wire).toBeLessThan(300 * 1024)
+    // `settings-groups.js`): about 9 KB, asked for by the person; 300 KB until a
+    // project's glance and its queue's drawing (`queue-graph.js`) added 7.4 KB.
+    expect(wire).toBeLessThan(308 * 1024)
   })
 })

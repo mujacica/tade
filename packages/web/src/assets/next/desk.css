@@ -348,9 +348,21 @@ body:has(> .outside) {
   border: 1.5px dashed var(--faint);
   border-radius: 50%;
 }
+/* Finished: a tick in a green disc, never the grey dot an idle or stopped one has. */
 .mk-done {
-  background: var(--faint);
+  background: var(--add);
   border-radius: 50%;
+}
+.mk-done::after {
+  content: "";
+  position: absolute;
+  left: 3.6px;
+  top: 1.6px;
+  width: 3px;
+  height: 6px;
+  border: solid var(--bg);
+  border-width: 0 1.6px 1.6px 0;
+  transform: rotate(45deg);
 }
 .mk-off,
 .mk-away {

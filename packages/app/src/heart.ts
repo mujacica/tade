@@ -1,5 +1,12 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { type Arming, loadConfig, printable, type TadeEvent, titlesOf } from '@tade/core'
+import {
+  type Arming,
+  loadConfig,
+  machineLabel,
+  printable,
+  type TadeEvent,
+  titlesOf,
+} from '@tade/core'
 import { machineWatch } from '@tade/extension-resources'
 import type { StatusAsk } from '@tade/status'
 import {
@@ -65,7 +72,7 @@ import { Orchestrator, type OrchestratorDeps } from './wire/orchestrator.ts'
 import { OwnCode } from './wire/own-code.ts'
 import type { Places } from './wire/placing.ts'
 import { type ProjectSync, projectSyncFor } from './wire/project-sync.ts'
-import { copiesJoined, ProjectionsHeld } from './wire/projection-shared.ts'
+import { copiesFolded, copiesJoined, ProjectionsHeld } from './wire/projection-shared.ts'
 import { Projects, type ProjectsDeps, type ProjectTools } from './wire/projects.ts'
 import { Queue, type QueueTools } from './wire/queue.ts'
 import { type Remotes, remotesFor } from './wire/remotes.ts'
@@ -787,17 +794,22 @@ export class Heart {
       }),
       // What an agent there has said and done, read for a page here.
       workThere: workThereFor({ reach: (name) => this.remotes.reachFor(name) }),
+      // Each copy without what it says of this machine's queue, or another's
+      // the page draws already: a task once, on the machine that owns it.
       copies: () =>
-        copiesJoined(
-          this.projections.copies(),
-          this.remotes.held().map((held) => {
-            const starting = this.remotes.startingOn(held.remote)
-            return {
-              name: held.remote,
-              projection: held.projection,
-              ...(starting !== undefined && { starting }),
-            }
-          }),
+        copiesFolded(
+          copiesJoined(
+            this.projections.copies(),
+            this.remotes.held().map((held) => {
+              const starting = this.remotes.startingOn(held.remote)
+              return {
+                name: held.remote,
+                projection: held.projection,
+                ...(starting !== undefined && { starting }),
+              }
+            }),
+          ),
+          [machineLabel()],
         ),
     })
     this.remotes = remotesFor(this.wire, {

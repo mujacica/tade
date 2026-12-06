@@ -17,6 +17,8 @@ import { inFilter, machineNamed } from './place.js'
 const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
 const capital = (said) => (said === '' ? '' : said[0].toUpperCase() + said.slice(1))
 const dayOf = (at) => new Date(at).toDateString()
+/** A machine at the start of a line: `This machine`, and another by its own name, never capitalised. */
+const machineCalled = (machine) => (machine === '' ? 'This machine' : machine)
 
 /** A moment in words: the time today, the day as well on any other. */
 export function momentSaid(at, now) {
@@ -118,7 +120,7 @@ export function queueView(host, rows, now) {
     docs: docsFor(row, rows),
     why: whySaid(row, { ...about, turn: ready.indexOf(row) }),
   }))
-  return {
+  const view = {
     key: host.key,
     host,
     agents: agentsOf(host, rows),
@@ -133,7 +135,15 @@ export function queueView(host, rows, now) {
       why: whySaid(row, about),
     })),
     lead: leadSaid(items, held, about),
+    // Whether anything in it waits on other work: the picture of what waits on
+    // what (`queue-graph.js`) is read only where there is one to draw.
+    chained: mine.some(
+      (row) => (row.queued.waitsOn ?? []).length > 0 || row.queued.state.kind === 'waiting',
+    ),
   }
+  // And the rows it is drawn from, kept out of sight of anything that walks the view.
+  Object.defineProperty(view, 'rows', { value: rows })
+  return view
 }
 
 /** The documents a queued row waits for a person to approve, where they are here. */
@@ -308,12 +318,12 @@ export function costSaid(spend) {
 /** The four facts at the top of a project's screen, for one machine. */
 export function factsFor(host, rows, now) {
   const { desk } = host
-  const older = `${capital(machineNamed(host.machine))} runs an older Tade, which does not say`
+  const older = `${machineCalled(host.machine)} runs an older Tade, which does not say`
   if (desk === null) {
-    const none = host.up ? older : `${capital(machineNamed(host.machine))} is not answering`
+    const none = host.up ? older : `${machineCalled(host.machine)} is not answering`
     return [
       { key: 'Branch', said: 'Not known', under: none, bad: false },
-      { key: 'Machine', said: capital(machineNamed(host.machine)), under: '', bad: false },
+      { key: 'Machine', said: machineCalled(host.machine), under: '', bad: false },
       checkFact(host, now),
       { key: 'Cost', said: 'Not known', under: '', bad: false },
     ]
@@ -322,7 +332,7 @@ export function factsFor(host, rows, now) {
     branchFact(desk.branch),
     {
       key: 'Machine',
-      said: capital(machineNamed(host.machine)),
+      said: machineCalled(host.machine),
       under: capital(
         `${agentsSaid(agentsOf(host, rows))}, ${desk.limit === null ? 'no limit' : `${desk.limit} at most`}`,
       ),
@@ -402,9 +412,152 @@ export function finishedOf(host, rows, now) {
   return (host.desk?.finished ?? []).map((one) => ({
     key: one.task,
     name: nameOf(one.task),
+    at: one.at,
     said: `${momentSaid(one.at, now)}, said by ${one.by}`,
     row: rows.find((row) => row.id === one.task && row.machine === host.machine) ?? null,
   }))
+}
+
+/**
+ * One project at a glance, on every machine that has it: what needs you, who
+ * works, what is queued and starts next, what finished today, how its checks
+ * stand, the reviews open and the documents to decide — a figure each, with
+ * where to look. A figure nobody could say is `null`, drawn as `—`, never 0.
+ */
+export function glanceOf(view, now, stands = []) {
+  const mine = view.rows
+  const of = (group) => mine.filter((row) => row.group === group)
+  const queues = view.hosts.map((one) => one.queue)
+  const said = view.hosts.every((one) => one.host.desk !== null)
+  const queued = queues.reduce((n, one) => n + one.items.length + one.aside.length, 0)
+  const next = queues.flatMap((one) => one.items).find((one) => one.next) ?? null
+  const finished = view.hosts.reduce((n, one) => n + one.finished.length, 0)
+  const docs = mine.filter((row) => row.kind === 'doc').length
+  const need = of('need').length + of('fail').length
+  const work = of('work').length
+  return [
+    {
+      key: 'need',
+      word: 'Needs you',
+      n: need,
+      said:
+        need === 0
+          ? 'Nothing waits on you'
+          : of('fail').length > 0
+            ? `${of('fail').length} failed`
+            : 'Answer, approve or decide',
+      tone: need > 0 ? 'need' : 'quiet',
+      to: 'now',
+    },
+    {
+      key: 'work',
+      word: 'Working',
+      n: work,
+      said:
+        work === 0
+          ? of('idle').length > 0
+            ? `${of('idle').length} idle`
+            : 'Nobody'
+          : of('idle').length > 0
+            ? `${of('idle').length} idle besides`
+            : 'Agents at it',
+      tone: work > 0 ? 'work' : 'quiet',
+      to: 'now',
+    },
+    {
+      key: 'queue',
+      word: 'Queued',
+      n: said || queued > 0 ? queued : null,
+      said:
+        next !== null
+          ? `Next: ${next.row.name}`
+          : queued > 0
+            ? 'Nothing can start yet'
+            : 'Nothing waits',
+      tone: queued > 0 ? 'queue' : 'quiet',
+      to: 'queue',
+    },
+    {
+      key: 'done',
+      word: 'Finished today',
+      n: said ? finished : null,
+      said:
+        finished === 0
+          ? said
+            ? 'Nothing yet'
+            : 'Not known'
+          : `Last: ${lastFinished(view.hosts, now)}`,
+      tone: finished > 0 ? 'done' : 'quiet',
+      to: 'done',
+    },
+    checkTile(view.hosts, stands),
+    {
+      key: 'review',
+      word: 'Open for review',
+      n: of('review').length,
+      said:
+        of('review').length === 0
+          ? 'None open'
+          : of('review')
+              .map((row) => row.name)
+              .slice(0, 2)
+              .join(', '),
+      tone: of('review').length > 0 ? 'review' : 'quiet',
+      to: 'now',
+    },
+    {
+      key: 'docs',
+      word: 'To decide',
+      n: docs,
+      said:
+        docs === 0
+          ? 'No documents wait'
+          : docs === 1
+            ? '1 document waits for you'
+            : `${docs} documents wait for you`,
+      tone: docs > 0 ? 'need' : 'quiet',
+      to: 'now',
+    },
+  ]
+}
+
+const STAND_TONES = { fail: 'fail', review: 'pass', work: 'work', idle: 'quiet' }
+
+/**
+ * The checks' tile: how the list of them under it stands (`standSaid`, each
+ * machine's), so the two never disagree — red on one machine is red. Before
+ * that list is read, what the runs on record say, and that it is the record.
+ */
+function checkTile(hosts, stands) {
+  const read = stands.filter((one) => one !== null && one !== undefined)
+  const tile = { key: 'checks', word: 'Checks', n: null, to: 'checks' }
+  if (read.length > 0) {
+    const worst =
+      read.find((one) => one.group === 'fail') ??
+      read.find((one) => one.group === 'work') ??
+      read.find((one) => one.group === 'idle') ??
+      read[0]
+    const said = worst.said.replace(/\.$/, '')
+    return { ...tile, shown: worst.word, said, tone: STAND_TONES[worst.group] ?? 'quiet' }
+  }
+  const records = hosts.map((one) => one.checks)
+  const red = records.find((one) => one.bad)
+  if (red !== undefined) {
+    return {
+      ...tile,
+      shown: 'Red',
+      said: `${red.said.replace(/^Red: /, '')}, as last run`,
+      tone: 'fail',
+    }
+  }
+  return { ...tile, shown: '—', said: 'Reading…', tone: 'quiet' }
+}
+
+/** The newest of what finished today on any machine, with when. */
+function lastFinished(hosts, now) {
+  const all = hosts.flatMap((one) => one.finished)
+  const top = all.reduce((best, one) => (best === null || one.at > best.at ? one : best), null)
+  return top === null ? '' : `${top.name}, ${momentSaid(top.at, now)}`
 }
 
 /** The groups of a project's own work, in order; what is over or put away opens on a press. */
@@ -426,6 +579,7 @@ export function projectView(store, rows, name, place, now) {
   const away = mine.filter((row) => row.group === 'away')
   return {
     name,
+    rows: mine,
     here: hosts.length > 0,
     sections: [
       ...WORK.map((group) => ({

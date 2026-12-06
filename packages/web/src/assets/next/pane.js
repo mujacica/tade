@@ -858,9 +858,23 @@ export function factsOf(row, now) {
     add(at === 0 ? 'Wrote' : `Wrote (${at + 1})`, `${one.name}, to decide`, { href })
   }
   if (row.queued !== null) {
-    add('Queue', queueSaid(row.queued.state, shortClockOf))
+    // The queue's own sentence is often the row's Why already: said once.
+    const queue = queueSaid(row.queued.state, shortClockOf)
+    if (queue.toLowerCase() !== (row.what ?? '').toLowerCase()) add('Queue', queue)
+    // What it waits for, each a way to that task, with the reason somebody gave.
+    const open = row.queued.state.kind === 'waiting' ? row.queued.state.on : []
     for (const one of row.queued.waitsOn ?? []) {
-      add(`Waits on ${one.task}`, one.why?.words ?? 'no reason was written down')
+      const name = one.task.startsWith(`${row.project}/`)
+        ? one.task.slice(row.project.length + 1)
+        : one.task
+      const why = one.why?.words || 'no reason was written down'
+      add(
+        `Waits for ${name}`,
+        open.includes(one.task) ? why : `finished: ${why}`,
+        one.task.includes(':')
+          ? {}
+          : { href: pathOf({ ...HOME, task: one.task, machine: row.machine }) },
+      )
     }
   }
   if (row.kind === 'ask') {

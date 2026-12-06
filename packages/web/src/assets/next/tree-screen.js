@@ -22,6 +22,7 @@ import {
   reviewFor,
   sameTree,
   shortSha,
+  standSaid,
   treeOf,
   whySaid,
 } from './trees.js'
@@ -544,6 +545,11 @@ export function projectChecks(ctx) {
         },
       )
       all.setAttribute('href', pathOf(treePlace(place, tree, 'checks')))
+    },
+    /** How they stand, as the list says it (`standSaid`), or null before it is read. */
+    standing() {
+      const page = checks.held()
+      return page === null ? null : standSaid(page)
     },
   }
 }

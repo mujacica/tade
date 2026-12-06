@@ -77,6 +77,8 @@ export function everyRow(store) {
   const linked = new Map(ways.map((one) => [one.name, one]))
   for (const one of storesDrawn(store, null)) {
     const queue = new Map(queuedHere(one.store).map((row) => [row.task, row]))
+    // A project that machine has open: only there is its queue drawn, and counted.
+    const open = new Set(projectsOf(one.store).map((project) => project.name))
     const docs = projectsOf(one.store).flatMap((project) =>
       (project.desk?.documents?.waiting ?? []).map((doc) => docRow(one.machine, doc, one.up)),
     )
@@ -94,6 +96,7 @@ export function everyRow(store) {
         linked: linked.get(one.machine) ?? null,
         up: one.up,
         project: task.project,
+        hosted: open.has(task.project),
         name: task.name ?? nameOf(task.id),
         group,
         task,
@@ -113,6 +116,7 @@ export function everyRow(store) {
         machine: one.machine,
         up: one.up,
         project: queued.project,
+        hosted: open.has(queued.project),
         name: nameOf(queued.task),
         group: one.up ? 'queue' : 'away',
         task: null,
@@ -234,9 +238,15 @@ export function sectionsOf(rows, place) {
 
 const OPEN = new Set(GROUPS.filter((group) => group.open).map((group) => group.key))
 
-/** How many pieces of work wait in the queues, held and parked ones too. */
+/**
+ * How many pieces of work wait in the queues, held and parked ones too: the
+ * rows the Queue and each project's screen draw (`queuesOf`), and no others,
+ * so the badge and the screen it opens never disagree.
+ */
 export function queuedIn(rows, place) {
-  return rows.filter((row) => row.queued !== null && row.up && inFilter(place, row)).length
+  return rows.filter(
+    (row) => row.queued !== null && row.up && row.hosted === true && inFilter(place, row),
+  ).length
 }
 
 /** How many documents nobody has decided about, on machines that answer. */

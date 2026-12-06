@@ -247,6 +247,33 @@ export function copiesJoined(told: readonly CopyIn[], linked: readonly CopyIn[])
   return [...linked, ...told.filter((one) => !names.has(one.name))]
 }
 
+/**
+ * Every copy with the queued work it reports *of another machine* taken out
+ * where the page draws that machine already: this one, by any name in `here`
+ * (`machineLabel`, what the others' journals call it), or a machine the page
+ * holds a copy of. ipax reads the Mac's journal and lists its queued work as
+ * `laptop:tade/x` (`queueIn`'s `there` rows), so without this the Mac's page
+ * drew its own queue a second time as ipax's — 179 dead-end rows, and counts
+ * that disagreed with every screen. **A task appears once, on the machine that
+ * owns it**; a `there` row for a machine nobody else draws stays, being the
+ * only place that work is seen. The page's own half is `queuedHere`.
+ *
+ * Pure, and the one exception to a copy being that machine's answer as given:
+ * a row taken out here is one that machine said about somebody else.
+ */
+export function copiesFolded(copies: readonly CopyIn[], here: readonly string[]): CopyIn[] {
+  const drawn = new Set([...here, ...copies.map((one) => one.name)])
+  return copies.map((one) => {
+    const projection = one.projection
+    if (projection === null) return one
+    const queue = projection.queue.filter(
+      (row) => row.state.kind !== 'there' || !drawn.has(row.state.machine),
+    )
+    if (queue.length === projection.queue.length) return one
+    return { ...one, projection: { ...projection, queue } }
+  })
+}
+
 /** A projection whose freshness says the cursor it was told at. */
 function stamped(projection: Snapshot, epoch: string, rev: number): Snapshot {
   return { ...projection, fresh: { ...projection.fresh, epoch, rev } }

@@ -804,6 +804,10 @@ declare module '*/assets/next/work.js' {
     items: readonly QueueItem[]
     aside: readonly QueueItem[]
     lead: string
+    /** Whether anything in it waits on other work, which `queue-graph.js` draws. */
+    chained: boolean
+    /** The rows it was folded out of, for `chainsOf`. */
+    readonly rows: readonly Row[]
   }
   export interface Agents {
     work: number
@@ -856,7 +860,22 @@ declare module '*/assets/next/work.js' {
     host: Host,
     rows: readonly Row[],
     now: number,
-  ): { key: string; name: string; said: string; row: Row | null }[]
+  ): { key: string; name: string; at: string; said: string; row: Row | null }[]
+  export interface Tile {
+    key: string
+    word: string
+    n: number | null
+    /** A word in the figure's place, where the figure is a state. */
+    shown?: string
+    said: string
+    tone: string
+    to: string
+  }
+  export function glanceOf(
+    view: ReturnType<typeof projectView>,
+    now: number,
+    stands?: readonly ({ word: string; said: string; group: string } | null)[],
+  ): Tile[]
   export function projectView(
     store: Store,
     rows: readonly Row[],
@@ -865,11 +884,18 @@ declare module '*/assets/next/work.js' {
     now: number,
   ): {
     name: string
+    rows: readonly Row[]
     here: boolean
     quiet: boolean
     sections: readonly Section[]
     over: readonly Section[]
-    hosts: readonly { key: string; host: Host; queue: QueueView }[]
+    hosts: readonly {
+      key: string
+      host: Host
+      queue: QueueView
+      checks: ReturnType<typeof checksOf>
+      finished: ReturnType<typeof finishedOf>
+    }[]
   }
   export function projectsView(
     store: Store,
@@ -885,6 +911,69 @@ declare module '*/assets/next/work.js' {
     red: string
     said: string
   }[]
+}
+
+declare module '*/assets/next/queue-graph.js' {
+  import type { Row } from '*/assets/next/folds.js'
+  import type { QueueView } from '*/assets/next/work.js'
+  export interface Wait {
+    from: string
+    to: string
+    /** The queue still waits on it: unfinished. */
+    open: boolean
+    why: string
+  }
+  export interface Box {
+    id: string
+    name: string
+    tone: string
+    word: string
+    said: string
+    queued: boolean
+    next: boolean
+    you: boolean
+    order: number
+    row: Row | null
+  }
+  export interface Slot {
+    id: string
+    through: Wait | null
+  }
+  export interface Steps {
+    columns: Slot[][]
+    lines: (Wait & { via: string[] })[]
+  }
+  export interface Chain {
+    key: string
+    boxes: Box[]
+    waits: Wait[]
+    steps: Steps
+  }
+  export interface Drawn {
+    chains: Chain[]
+    loose: QueueView['items'][number][]
+    because: Wait[]
+  }
+  export function chainsOf(view: QueueView, rows: readonly Row[]): Drawn
+  export function stepsOf(
+    ids: readonly string[],
+    waits: readonly Pick<Wait, 'from' | 'to'>[],
+    orderOf?: (id: string) => number,
+  ): Steps
+  export const SIZES: Record<
+    'across' | 'down',
+    { box: number; high: number; step: number; gap: number }
+  >
+  export function placed(
+    chain: Pick<Chain, 'boxes' | 'steps'>,
+    how: 'across' | 'down',
+  ): {
+    width: number
+    height: number
+    boxes: (Box & { x: number; y: number })[]
+    paths: { key: string; d: string; open: boolean; from: string; to: string }[]
+  }
+  export function graphSaid(view: QueueView, chains: readonly Chain[]): string
 }
 
 declare module '*/assets/next/work-acts.js' {
@@ -1105,7 +1194,7 @@ declare module '*/assets/next/pane.js' {
     search(): void
     menu(): void
   }
-  export function factsOf(row: unknown, now: number): { key: string; said: string }[]
+  export function factsOf(row: unknown, now: number): { key: string; said: string; href?: string }[]
 }
 
 declare module '*/assets/next/acts.js' {
