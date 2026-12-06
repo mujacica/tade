@@ -5,22 +5,25 @@
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { icon } from '../icons.js'
 import { button, kbd } from './make.js'
-import { filtered, filterSaid, HOME, onPlain, pathOf, toggled } from './place.js'
+import { filtered, filterSaid, HOME, machinePlace, onPlain, pathOf } from './place.js'
 import { keepTheme, nextTheme, THEMES, themeKept } from './theme.js'
 import { untilSaid } from './words.js'
 
-/** The screens in the sidebar and the bottom bar. */
+/**
+ * The screens at the top of the sidebar: the Inbox, which is what waits on you,
+ * then Documents, Projects and Settings. The queue is drawn in each project, and
+ * the conversation with Tade is at the sidebar's foot (`TALK`).
+ */
 const SCREENS = [
-  { key: 'you', word: 'For you', icon: 'inbox', count: 'need', hot: true },
-  { key: 'tade', word: 'Tade', icon: 'talk' },
-  { key: 'queue', word: 'Queue', icon: 'queue', count: 'queue' },
+  { key: 'you', word: 'Inbox', icon: 'inbox', count: 'need', hot: true },
+  { key: 'docs', word: 'Documents', icon: 'file', count: 'docs' },
   { key: 'projects', word: 'Projects', icon: 'folder', also: 'project' },
-  // Five fit along a phone's foot: there it is at the end of the list, and in Find.
-  { key: 'docs', word: 'Documents', icon: 'file', count: 'docs', side: true },
-  // Where the other plain screens are found too (`plain-screen.js`'s own list of them).
-  { key: 'settings', word: 'Settings and the rest', icon: 'more', side: true, plain: true },
+  // Every setting, and the screens that are about the machine (`settings-groups.js`).
+  { key: 'settings', word: 'Settings', icon: 'more', side: true, plain: true },
 ]
-const TABS = SCREENS.filter((screen) => screen.side !== true)
+const TALK = { key: 'tade', word: 'Tade', icon: 'talk' }
+/** Five fit along a phone's foot, Find the fifth: Settings is at the end of the list, and in Find. */
+const TABS = [...SCREENS.filter((screen) => screen.side !== true), TALK]
 
 export const THEME_WORDS = {
   system: 'Colours: as the system',
@@ -68,7 +71,7 @@ export function frameOf(ctx) {
     announce,
     update(view) {
       const { place } = view
-      textIn(title, 'For you')
+      textIn(title, 'Inbox')
       textIn(pick.querySelector('.btn-words'), filterSaid(place))
       classOn(pick, 'is-on', filtered(place))
       clear.hidden = !filtered(place)
@@ -138,6 +141,17 @@ function tabsOf(ctx) {
   return { node, update: (view) => screensIn(links, view, TABS) }
 }
 
+/**
+ * Whether the conversation with Tade stays open beside everything on a very
+ * wide screen: off at every load, as the person asked for it folded by default,
+ * and kept in memory alone (nothing new goes on a device's disk, `assets.test.ts`).
+ */
+let beside = false
+export const talkBeside = () => beside
+const keepBeside = (on) => {
+  beside = on
+}
+
 function sideOf(ctx) {
   const node = el('aside', {
     class: 'side',
@@ -147,17 +161,21 @@ function sideOf(ctx) {
   into(brand, el('i', { attrs: { 'aria-hidden': 'true' } }), el('span', { text: 'Tade' }))
   const nav = el('nav', { class: 'nav' })
   const links = SCREENS.map((screen) => screenLink(ctx, screen, false))
-  const all = el('button', { attrs: { type: 'button' } })
-  into(all, el('span', { text: 'Everything else' }), kbd('Ctrl K'))
-  all.addEventListener('click', () => ctx.find())
-  into(nav, ...links, all)
-  const projects = projectsOf(ctx)
-  const machines = picksOf('Machines', (name, also) => {
-    const held = ctx.place().machines
-    ctx.filter({
-      machines: also ? toggled(held, name) : held.length === 1 && held[0] === name ? [] : [name],
-    })
+  const find = el('button', { attrs: { type: 'button' } })
+  into(find, el('span', { text: 'Find' }), kbd('Ctrl K'))
+  find.addEventListener('click', () => ctx.find())
+  into(nav, ...links, find)
+  const projects = linksOf('Projects')
+  const machines = linksOf('Machines')
+  // The conversation is always at the foot, and stays beside only when asked to.
+  const talk = el('div', { class: 'nav side-talk' })
+  const talkLink = screenLink(ctx, TALK, false)
+  const beside = el('button', { class: 'beside', attrs: { type: 'button' } })
+  beside.addEventListener('click', () => {
+    keepBeside(!talkBeside())
+    ctx.paint()
   })
+  into(talk, into(el('div', { class: 'side-talk-row' }), talkLink, beside))
   const foot = el('div', { class: 'foot' })
   const limits = limitsOf()
   const live = el('p', { class: 'live' })
@@ -169,19 +187,27 @@ function sideOf(ctx) {
   })
   themeIn()
   into(foot, limits.node, live, theme)
-  into(node, brand, nav, projects.node, machines.node, foot)
+  into(node, brand, nav, projects.node, machines.node, talk, foot)
   return {
     node,
     update(view) {
       screensIn(links, view)
+      screensIn([talkLink], view, [TALK])
+      const on = talkBeside()
+      beside.setAttribute('aria-pressed', on ? 'true' : 'false')
+      textIn(beside, on ? 'Beside: on' : 'Beside')
+      beside.title = on
+        ? 'The conversation stays open beside everything on a wide screen'
+        : 'Keep the conversation open beside everything on a wide screen'
       projects.in(
         view.projects.map((one) => ({
           key: one.name,
           name: one.name,
           need: one.need,
           said: one.work > 0 ? `${one.work} working` : '',
+          href: PROJECT_AT(view.place, one.name),
+          here: view.place.view === 'project' && view.place.project === one.name,
         })),
-        view.place,
       )
       machines.in(
         view.machines.map((one) => ({
@@ -189,8 +215,9 @@ function sideOf(ctx) {
           name: one.name,
           need: one.need,
           said: one.said,
+          href: MACHINE_AT(one.machine),
+          here: view.place.view === 'machine' && view.place.on === one.machine,
         })),
-        view.place.machines,
       )
       limits.update(view.limits, view.now)
       textIn(live, view.live)
@@ -199,47 +226,27 @@ function sideOf(ctx) {
 }
 
 /**
- * The projects: a name opens its screen, and the funnel beside it shows only it
- * everywhere, with ctrl or shift as well as what is shown already.
+ * Names that each open their own overview: a project's screen, or a machine's.
+ * Filtering is the Inbox's (its filter), never a press here.
  */
-function projectsOf(ctx) {
+function linksOf(word) {
   const node = el('div', { class: 'nav picks-side' })
   const list = el('div')
-  into(node, el('p', { class: 'cap', text: 'Projects' }), list)
+  into(node, el('p', { class: 'cap', text: word }), list)
   return {
     node,
-    in(rows, place) {
+    in(rows) {
       keyed(
         list,
         rows,
         (one) => one.key,
-        () => {
-          const row = el('div', { class: 'side-project' })
-          const link = el('a')
-          saidOf(link)
-          const only = el('button', { attrs: { type: 'button' } })
-          only.append(icon('filter'))
-          only.addEventListener('click', (event) => {
-            const name = row.getAttribute('data-key')
-            const held = ctx.place().projects
-            if (event.ctrlKey || event.metaKey || event.shiftKey) {
-              ctx.filter({ projects: toggled(held, name) })
-            } else ctx.filter({ projects: held.length === 1 && held[0] === name ? [] : [name] })
-          })
-          return into(row, link, only)
-        },
-        (row, one) => {
-          const [link, only] = row.children
+        () => saidOf(el('a', { class: 'side-pick' })),
+        (link, one) => {
           saidIn(link, one)
-          link.setAttribute('href', PROJECT_AT(place, one.name))
-          const here = place.view === 'project' && place.project === one.name
-          classOn(link, 'on', here)
-          if (here) link.setAttribute('aria-current', 'page')
+          if (link.getAttribute('href') !== one.href) link.setAttribute('href', one.href)
+          classOn(link, 'on', one.here)
+          if (one.here) link.setAttribute('aria-current', 'page')
           else link.removeAttribute('aria-current')
-          const on = place.projects.includes(one.key)
-          only.setAttribute('aria-pressed', on ? 'true' : 'false')
-          only.setAttribute('aria-label', `Show only ${one.name}`)
-          only.title = on ? 'In the filter' : 'Show only this project'
         },
       )
     },
@@ -267,53 +274,28 @@ function saidIn(node, one) {
 const PROJECT_AT = (place, name) =>
   pathOf({ ...place, view: 'project', project: name, task: null, machine: '' })
 
-/** A list of names to filter by: a press picks one, with ctrl or shift it adds one. */
-function picksOf(word, does) {
-  const node = el('div', { class: 'nav picks-side' })
-  const list = el('div')
-  into(node, el('p', { class: 'cap', text: word }), list)
-  return {
-    node,
-    in(rows, picked) {
-      keyed(
-        list,
-        rows,
-        (one) => one.key,
-        () => {
-          const press = el('button', { class: 'side-pick', attrs: { type: 'button' } })
-          saidOf(press)
-          press.addEventListener('click', (event) =>
-            does(press.getAttribute('data-key'), event.ctrlKey || event.metaKey || event.shiftKey),
-          )
-          return press
-        },
-        (press, one) => {
-          saidIn(press, one)
-          const on = picked.includes(one.key)
-          classOn(press, 'on', on)
-          press.setAttribute('aria-pressed', on ? 'true' : 'false')
-        },
-      )
-    },
-  }
-}
+/** Where a machine's overview is. */
+const MACHINE_AT = (machine) => pathOf(machinePlace(machine))
 
-/** The plan limits: a bar for each window of each sign-in, with its share in figures. */
+/**
+ * The plan limits: a bar for each window of each sign-in, with its share in
+ * figures. A sign-in that could not say is left out (its account says why), and
+ * two of the same name are told apart by where they are.
+ */
 export function limitsOf() {
   const node = el('div', { class: 'limits' })
   return {
     node,
     update(limits, now) {
-      const rows = limits.flatMap((one) =>
-        one.why !== null
-          ? [{ key: one.key, word: one.name, said: 'cannot tell', used: null, why: one.why }]
-          : one.windows.map((window) => ({
-              key: `${one.key}|${window.label}`,
-              word: `${one.name}, ${window.label}`,
-              said: `${window.used}%`,
-              used: window.used,
-              why: untilSaid(window.resetsAt, now),
-            })),
+      const told = namedApart(limits.filter((one) => one.why === null))
+      const rows = told.flatMap((one) =>
+        one.windows.map((window) => ({
+          key: `${one.key}|${window.label}`,
+          word: `${one.name}, ${window.label}`,
+          said: `${window.used}%`,
+          used: window.used,
+          why: untilSaid(window.resetsAt, now),
+        })),
       )
       keyed(
         node,
@@ -329,7 +311,6 @@ export function limitsOf() {
           textIn(line.firstChild, one.word)
           textIn(line.lastChild, one.said)
           if (item.title !== one.why) item.title = one.why
-          bar.hidden = one.used === null
           const width = `${Math.min(100, one.used ?? 0)}%`
           if (bar.firstChild.style.width !== width) bar.firstChild.style.width = width
           classOn(item, 'is-tight', (one.used ?? 0) >= 90)
@@ -337,6 +318,24 @@ export function limitsOf() {
       )
     },
   }
+}
+
+/**
+ * Sign-ins with their names told apart: one name twice is said with the machine
+ * it was read on (a key `machine<mark>id`), and otherwise numbered.
+ */
+export function namedApart(limits) {
+  const count = new Map()
+  for (const one of limits) count.set(one.name, (count.get(one.name) ?? 0) + 1)
+  const nth = new Map()
+  return limits.map((one) => {
+    if (count.get(one.name) < 2) return one
+    const cut = one.key.indexOf('\u001f')
+    const n = (nth.get(one.name) ?? 0) + 1
+    nth.set(one.name, n)
+    const where = cut > 0 ? `on ${one.key.slice(0, cut)}` : cut === 0 ? 'here' : `#${n}`
+    return { ...one, name: `${one.name} (${where})` }
+  })
 }
 
 /** The bars, rebuilt only when the set of them changes, so a press under a thumb stays. */

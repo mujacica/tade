@@ -3,8 +3,11 @@
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { icon } from '../icons.js'
+import { docPath } from './docs.js'
+import { askInTime } from './in-time.js'
 import { button, kbd } from './make.js'
-import { toggled } from './place.js'
+import { docIdOf, HOME, toggled } from './place.js'
+import { plainPath } from './plain.js'
 
 /** A dialog closed by Escape, by its own press, or by a press outside it. */
 export function dialogOf(klass, label) {
@@ -106,11 +109,30 @@ export function filterOf(ctx) {
 export const FIND_PAGE = 40
 
 /**
+ * Which kinds come first among results that match as well: work, then projects,
+ * documents, settings and screens, then the rest. Something said in a
+ * conversation is after all of them, and only when asked for (`findOf`).
+ */
+export const KIND_RANK = {
+  Agent: 0,
+  Queue: 0,
+  Request: 0,
+  Review: 0,
+  Project: 1,
+  Document: 2,
+  Setting: 3,
+  Screen: 4,
+  Machine: 5,
+  Do: 6,
+}
+const rankOf = (item) => KIND_RANK[item.group] ?? 7
+
+/**
  * The results for what was typed, best first: every word somewhere in it, a
- * name that starts with the first word before one that only holds it. An item
- * with `words` is something said: found by all of them, after everything that
- * has a name, shown by the passage that was found, and only once something is
- * typed.
+ * name that starts with the first word before one that only holds it, and
+ * among those as good, by kind (`KIND_RANK`). An item with `words` is something
+ * said: found by all of them, after everything that has a name, shown by the
+ * passage that was found, and only once something is typed.
  */
 export function findIn(items, typed) {
   const words = typed
@@ -132,7 +154,9 @@ export function findIn(items, typed) {
     const score = name.startsWith(words[0]) ? 0 : name.includes(words[0]) ? 1 : 2
     scored.push({ item, at, score })
   }
-  return scored.sort((a, b) => a.score - b.score || a.at - b.at).map((one) => one.item)
+  return scored
+    .sort((a, b) => a.score - b.score || rankOf(a.item) - rankOf(b.item) || a.at - b.at)
+    .map((one) => one.item)
 }
 
 /** How much of something said a result shows, around what was found. */
@@ -170,7 +194,43 @@ export function dateSaid(at, now = Date.now()) {
 }
 const MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ')
 
-/** Find: type, and go to an agent, a project, a machine, a screen or an action. */
+/** How long after the last letter settings are looked through, and the fewest letters. */
+const SETTINGS_MS = 250
+const SETTINGS_FROM = 2
+
+/** Settings found by the machine's own search over them, as things to go to. */
+export function settingsFound(page) {
+  const groups = new Map((page?.tabs ?? []).map((tab) => [tab.words, tab.at]))
+  return (page?.parts ?? []).flatMap((part) =>
+    part.rows.map((row) => ({
+      key: `setting:${row.key}`,
+      name: row.name,
+      said: part.title,
+      where: part.title,
+      group: 'Setting',
+      at: groups.get(part.title) ?? '',
+    })),
+  )
+}
+
+/** This machine's documents, decided ones too, as things to go to. */
+export function documentsFound(page) {
+  return (page?.documents ?? []).map((doc) => ({
+    key: `doc:${doc.task}:${doc.name}`,
+    name: doc.name,
+    said: doc.task,
+    where: doc.task.slice(0, doc.task.indexOf('/')),
+    group: 'Document',
+    id: docIdOf(doc.task, doc.name),
+  }))
+}
+
+/**
+ * Find: type, and go to an agent, a project, a document, a setting, a machine,
+ * a screen or an action. One compact row each — its name, where it is, what it
+ * is — so a screen holds many, as the window's own ctrl+k does. What was said
+ * in the conversations is behind one row of its own.
+ */
 export function findOf(ctx) {
   const node = dialogOf('find', 'Find')
   const line = el('div', { class: 'find-line' })
@@ -211,6 +271,11 @@ export function findOf(ctx) {
   into(node, line, body)
 
   let items = []
+  /** Settings the machine found for what is typed, and this machine's documents. */
+  let settings = []
+  let documents = []
+  /** Whether what is shown is what was said in the conversations, rather than names. */
+  let saying = false
   /** What is on this page, and what was said before it. */
   let here = []
   let found = []
@@ -220,6 +285,19 @@ export function findOf(ctx) {
   let deep = null
   let far = null
   let due = 0
+  let settingsDue = 0
+  let asked = 0
+
+  const go = (place) => () => ctx.go(place, 'push')
+  const named = () =>
+    items
+      .filter((one) => one.words === undefined)
+      .concat(
+        settings.map((one) => ({ ...one, does: go({ ...HOME, view: 'settings', at: one.at }) })),
+        documents
+          .filter((one) => !items.some((held) => held.id === one.id))
+          .map((one) => ({ ...one, does: go({ ...HOME, task: one.id }) })),
+      )
 
   /** What was found further back, under what is here. */
   const heard = (said) => {
@@ -228,13 +306,43 @@ export function findOf(ctx) {
     found = [...here, ...said.rows.filter((one) => !keys.has(one.key)).map(dated)]
     draw(false)
   }
-  const dated = (one) => ({ ...one, group: dateSaid(one.at), does: () => ctx.openSaid(one) })
+  const dated = (one) => ({
+    ...one,
+    where: dateSaid(one.at),
+    group: 'Said',
+    does: () => ctx.openSaid(one),
+  })
   const stop = () => {
     clearTimeout(due)
+    clearTimeout(settingsDue)
     deep?.stop()
     deep = null
     far = null
   }
+
+  /** The row that looks through the conversations, and the one that comes back from them. */
+  const intoSaid = (typed) => ({
+    key: 'go:said',
+    name: `Search the conversations for “${typed}”`,
+    where: '',
+    group: 'Conversation',
+    stays: true,
+    does: () => {
+      saying = true
+      search()
+    },
+  })
+  const outOfSaid = (typed) => ({
+    key: 'go:names',
+    name: `Back to everything called “${typed}”`,
+    where: '',
+    group: '',
+    stays: true,
+    does: () => {
+      saying = false
+      search()
+    },
+  })
 
   const draw = (scrolls = true) => {
     const rows = found.slice(0, shown)
@@ -255,9 +363,12 @@ export function findOf(ctx) {
         const on = rows[at]?.key === one.key
         item.id = `hit-${rows.indexOf(one)}`
         classOn(item, 'on', on)
+        classOn(item, 'is-said', one.words !== undefined)
+        classOn(item, 'is-turn', one.stays === true)
         item.setAttribute('aria-selected', on ? 'true' : 'false')
         textIn(item.children[0], one.name)
-        textIn(item.children[1], one.said)
+        // Where it is, never what it says: a passage only for something said.
+        textIn(item.children[1], one.words === undefined ? (one.where ?? '') : one.said)
         textIn(item.children[2], one.group)
       },
     )
@@ -273,25 +384,68 @@ export function findOf(ctx) {
 
   const search = () => {
     stop()
-    here = findIn(items, input.value)
+    const typed = input.value.trim()
+    if (saying && typed !== '') {
+      here = [
+        outOfSaid(typed),
+        ...findIn(
+          items.filter((one) => one.words !== undefined),
+          typed,
+        ),
+      ]
+      // Once the typing has stopped for a moment: every letter would be a search.
+      due = setTimeout(() => (deep = ctx.deep(typed, heard)), DEEP_MS)
+    } else {
+      saying = false
+      here = findIn(named(), typed)
+      if (typed !== '') here.push(intoSaid(typed))
+      if (typed.length >= SETTINGS_FROM)
+        settingsDue = setTimeout(() => lookSettings(typed), SETTINGS_MS)
+    }
     found = here
     at = 0
     shown = FIND_PAGE
-    const typed = input.value.trim()
-    // Once the typing has stopped for a moment: every letter would be a search.
-    if (typed !== '') due = setTimeout(() => (deep = ctx.deep(typed, heard)), DEEP_MS)
     draw()
+  }
+
+  /** Settings, by the machine's own search over them: added when they come. */
+  async function lookSettings(typed) {
+    const mine = ++asked
+    const answer = await askInTime(ctx.ask, plainPath('settings', { find: typed }))
+    if (mine !== asked || !node.open || saying) return
+    settings = answer.status === 200 ? settingsFound(answer.body) : []
+    const was = found[at]?.key
+    here = findIn(named(), input.value.trim())
+    if (input.value.trim() !== '') here.push(intoSaid(input.value.trim()))
+    found = here
+    at = Math.max(
+      0,
+      found.findIndex((one) => one.key === was),
+    )
+    draw(false)
+  }
+
+  /** This machine's documents, decided ones too: once each time Find opens. */
+  async function lookDocuments() {
+    const answer = await askInTime(ctx.ask, docPath('', 'list', { from: '0' }))
+    if (!node.open || answer.status !== 200) return
+    documents = documentsFound(answer.body)
+    if (!saying) search()
   }
 
   const choose = (one) => {
     if (one === undefined) return
-    node.close()
+    if (one.stays !== true) node.close()
     one.does()
+    if (one.stays === true) input.focus()
   }
 
   input.addEventListener('input', search)
   // Closed is nobody asking any more, however it was closed.
-  node.addEventListener('close', stop)
+  node.addEventListener('close', () => {
+    stop()
+    asked++
+  })
   more.addEventListener('click', () => {
     if (found.length > shown) shown += FIND_PAGE
     else deep?.more()
@@ -316,10 +470,13 @@ export function findOf(ctx) {
     open() {
       if (node.open) return
       items = ctx.findable()
+      settings = []
+      saying = false
       input.value = ''
       node.showModal()
       search()
       input.focus()
+      void lookDocuments()
     },
   }
 }

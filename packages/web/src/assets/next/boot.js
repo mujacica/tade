@@ -24,7 +24,6 @@ import { headActs, press } from './acts.js'
 import { asker, sentence, stream } from './ask.js'
 import { docsPaneOf } from './docs-pane.js'
 import {
-  countOf,
   crossed,
   docsIn,
   everyRow,
@@ -34,10 +33,11 @@ import {
   openedIn,
   projectsIn,
   queuedIn,
-  sectionsOf,
   sorted,
 } from './folds.js'
-import { frameOf, limitsOf as limitsNode, themeActions } from './frame.js'
+import { frameOf, limitsOf as limitsNode, talkBeside, themeActions } from './frame.js'
+import { emptySaid, inboxGroupOf, inboxOf, needCount, seenIn } from './inbox.js'
+import { rowPress } from './inbox-press.js'
 import { listOf } from './list.js'
 import { filterOf, findOf } from './over.js'
 import { paneOf } from './pane.js'
@@ -47,6 +47,7 @@ import {
   filtered,
   HOME,
   inFilter,
+  machinePlace,
   onPlain,
   onShells,
   onTree,
@@ -61,6 +62,7 @@ import {
 import { PLAIN_VIEWS, PLAIN_WORDS } from './plain.js'
 import { reviewRows } from './review-rows.js'
 import { PANE_VIEWS, screensOf } from './screens.js'
+import { standingScreen, standingView } from './standing.js'
 import { talkScreen } from './talk.js'
 import { followSystem, themeKept, themeOn } from './theme.js'
 import { unreached } from './unreached.js'
@@ -78,6 +80,8 @@ if (location.pathname !== DESK) history.replaceState(null, '', pathOf(place))
 let auto = null
 let wanted = null
 let rows = []
+/** Where each Inbox row was first drawn, so none moves under a finger (`inbox.js`). */
+const seen = new Map()
 let broke = null
 let changed = false
 let restart = false
@@ -107,6 +111,7 @@ const ctx = {
     paint()
   },
   now: () => Date.now(),
+  live: () => live(),
   rows: () => rows,
   go: (next, how) => go(next, how),
   filter: (part) => go({ ...place, ...part, task: null, machine: '' }, 'replace'),
@@ -117,7 +122,11 @@ const ctx = {
     else if (place.task !== null) go({ ...place, task: null, machine: '' }, 'replace')
     else if (onTree(place)) go(outOf(place), 'replace')
     else if (onShells(place)) go(outOfShells(place), 'replace')
-    else if (onPlain(place)) go(place.at === '' ? HOME : { ...place, at: '' }, 'replace')
+    else if (onPlain(place) && place.at !== '') go({ ...place, at: '' }, 'replace')
+    // A screen of Settings goes back to Settings, and Settings to the Inbox.
+    else if (onPlain(place))
+      go(place.view === 'settings' ? HOME : { ...HOME, view: 'settings' }, 'replace')
+    else if (place.view === 'machine') go(HOME, 'replace')
     else go({ ...place, view: 'projects', project: null }, 'replace')
   },
   peek: (link) => {
@@ -141,6 +150,7 @@ const ctx = {
   },
   shell: () => held.shell,
   signedOut: () => signedOut(),
+  rowPress: (row) => rowPress(ctx, row, () => pane.type()),
   openSaid: (one) => {
     ctx.screen('tade')
     void one.open()
@@ -166,13 +176,15 @@ const screens = screensOf(ctx)
 const filter = filterOf(ctx)
 const find = findOf(ctx)
 const talk = talkScreen(ctx)
+/** Where things stand, in the pane's place on a wide screen with nothing open. */
+const standingPane = standingScreen()
 /** The plan limits again, at the foot of the list, where there is no sidebar to say them. */
 const foot = limitsNode()
 foot.node.classList.add('limits-foot')
 /** Where there is no sidebar, the way to every document. */
 const allDocs = el('a', { class: 'all-docs', text: 'All documents' })
 allDocs.setAttribute('href', pathOf({ ...HOME, view: 'docs' }))
-const allSettings = el('a', { class: 'all-docs', text: 'Settings and the rest' })
+const allSettings = el('a', { class: 'all-docs', text: 'Settings' })
 allSettings.setAttribute('href', pathOf({ ...HOME, view: 'settings' }))
 list.node.append(allDocs, allSettings, foot.node)
 frame.list.append(list.node)
@@ -186,7 +198,12 @@ function go(next, how) {
   const path = pathOf(next)
   place = next
   const opened =
-    next.task !== null || next.view === 'project' || onTree(next) || onShells(next) || onPlain(next)
+    next.task !== null ||
+    next.view === 'project' ||
+    next.view === 'machine' ||
+    onTree(next) ||
+    onShells(next) ||
+    onPlain(next)
   if (how === 'push') history.pushState({ opened }, '', path)
   else if (how === 'replace') history.replaceState(history.state, '', path)
   if (next.task !== null) auto = null
@@ -273,7 +290,12 @@ function wireKeys() {
     else if (key === 'm' && !pane.node.hidden) pane.menu()
     else if (key === 'm' && onScreen()) screens.press()
     else if (event.key === 'Escape') {
-      const out = place.view === 'project' || onTree(place) || onShells(place) || onPlain(place)
+      const out =
+        place.view === 'project' ||
+        place.view === 'machine' ||
+        onTree(place) ||
+        onShells(place) ||
+        onPlain(place)
       if (place.task !== null || out) ctx.back()
       else if (filtered(place)) ctx.filter({ projects: [], machines: [] })
       return
@@ -283,6 +305,9 @@ function wireKeys() {
 }
 
 // ── everything there is to find ─────────────────────────────────────────────
+
+/** Where something is, as one row of Find says it: its project, and the machine where it is not this one. */
+const whereOf = (project, machine) => (machine === '' ? project : `${project} · ${machine}`)
 
 /** What each kind of row is called in Find. */
 const KINDS = { task: 'Agent', queue: 'Queue', ask: 'Request', doc: 'Document', review: 'Review' }
@@ -307,6 +332,7 @@ function findable() {
             key: `act:${one.verb}:${one.word}`,
             name: `${one.word}: ${open.name}`,
             said: open.project,
+            where: open.project,
             group: 'Do',
             does: () =>
               void press(ctx, open, one.verb, one.typed).then((came) =>
@@ -317,8 +343,10 @@ function findable() {
     ...acts,
     ...[...rows].sort(sorted).map((row) => ({
       key: `row:${row.key}`,
+      id: row.machine === '' ? row.id : null,
       name: row.name,
       said: `${row.project}${row.machine === '' ? '' : ` on ${row.machine}`}, ${row.what}`,
+      where: whereOf(row.project, row.machine),
       group: KINDS[row.kind],
       does: () =>
         go(
@@ -336,6 +364,7 @@ function findable() {
           key: `queue:${host.key}`,
           name: `${paused ? 'Resume' : 'Pause'} ${host.project}’s queue`,
           said: paused ? `Paused by ${host.desk.queue.paused.by}` : '',
+          where: whereOf(host.project, host.machine),
           group: 'Do',
           does: () =>
             void screens
@@ -347,6 +376,7 @@ function findable() {
       key: `open:${one.name}`,
       name: one.name,
       said: 'Its queue, its agents, its schedules, its checks',
+      where: '',
       group: 'Project',
       does: () => go({ ...place, view: 'project', project: one.name, ...NOTHING }, 'push'),
     })),
@@ -355,6 +385,7 @@ function findable() {
         key: `tree:${view}:${host.key}`,
         name: `${TREE_WORDS[view]} of ${host.project}`,
         said: `${TREE_SAYS[view]}${host.machine === '' ? '' : `, on ${host.machine}`}`,
+        where: whereOf(host.project, host.machine),
         group: 'Project',
         does: () =>
           go(treePlace(HOME, { project: host.project, of: '', on: host.machine }, view), 'push'),
@@ -362,22 +393,34 @@ function findable() {
     ),
     ...projectsIn(held.store, rows).map((one) => ({
       key: `project:${one.name}`,
-      name: one.name,
-      said: 'Show only this project',
-      group: 'Project',
-      does: () => go({ ...HOME, ...screenNow(), projects: [one.name] }, 'push'),
+      name: `Inbox: only ${one.name}`,
+      said: 'Show only this project in the Inbox',
+      where: '',
+      group: 'Do',
+      does: () => go({ ...HOME, projects: [one.name] }, 'push'),
     })),
-    ...machinesIn(held.store, rows, live()).map((one) => ({
-      key: `machine:${one.machine}`,
-      name: one.name,
-      said: `Show only this machine, ${one.said}`,
-      group: 'Machine',
-      does: () => go({ ...HOME, ...screenNow(), machines: [one.machine] }, 'push'),
-    })),
+    ...machinesIn(held.store, rows, live()).flatMap((one) => [
+      {
+        key: `machine:${one.machine}`,
+        name: one.name,
+        said: `Its overview, ${one.said}`,
+        where: one.said,
+        group: 'Machine',
+        does: () => go(machinePlace(one.machine), 'push'),
+      },
+      {
+        key: `only:${one.machine}`,
+        name: `Inbox: only ${one.name}`,
+        said: 'Show only this machine in the Inbox',
+        where: '',
+        group: 'Do',
+        does: () => go({ ...HOME, machines: [one.machine] }, 'push'),
+      },
+    ]),
     {
       key: 'go:you',
-      name: 'For you',
-      said: 'What needs you and who is working',
+      name: 'Inbox',
+      said: 'What needs you: questions, approvals, documents, red checks',
       group: 'Screen',
       does: () => ctx.screen('you'),
     },
@@ -429,6 +472,7 @@ function findable() {
       key: `go:${view}`,
       name: PLAIN_WORDS[view].name,
       said: PLAIN_WORDS[view].said,
+      where: view === 'settings' ? '' : 'Settings',
       group: 'Screen',
       does: () => go({ ...HOME, view }, 'push'),
     })),
@@ -458,16 +502,24 @@ const standing = () => {
 }
 const live = () => standing() === 'live'
 
-/** The row in the pane: the one the address names, or on a wide screen the first that needs you. */
+/**
+ * The row in the pane: the one the address names, or on a wide screen the first
+ * that needs you. Never an agent that is only working: with nothing waiting,
+ * the pane says where things stand (`standingOf` in `machine-screen.js`).
+ */
 function opened() {
   const named = openedIn(rows, place)
   if (named !== null || place.task !== null || narrow()) return named
   if (PANE_VIEWS.includes(place.view) || place.view === 'tade') return null
-  const still = rows.find((row) => row.key === auto && inFilter(place, row))
+  const waits = (row) => {
+    const group = inboxGroupOf(row)
+    return group !== null && group !== 'running' && row.kind !== 'review'
+  }
+  const still = rows.find((row) => row.key === auto && inFilter(place, row) && waits(row))
   if (still !== undefined) return still
-  const first = sectionsOf(rows, place)
-    .flatMap((section) => (section.open ? section.rows : []))
-    .find((row) => row.kind !== 'review')
+  const first = inboxOf(rows, place, seen, Date.now())
+    .flatMap((section) => section.rows)
+    .find(waits)
   auto = first?.key ?? null
   return first ?? null
 }
@@ -502,11 +554,6 @@ const onTalk = () => place.view === 'tade' && place.task === null
 /** What up and down move through. */
 const moving = () => (onScreen() ? screens : list)
 const NOTHING = { task: null, machine: '' }
-/** The screen that is open, where a filter over it means something. */
-const screenNow = () =>
-  onTree(place) || onShells(place) || onPlain(place)
-    ? { view: 'you' }
-    : { view: place.view, project: place.project }
 
 let painting = false
 
@@ -548,22 +595,32 @@ function draw() {
   const how = standing()
   const screen = onScreen()
   const read = screen || onTalk() ? null : docOpen(open)
+  seenIn(seen, rows, now)
   const counts = {
-    need: countOf(rows, 'need', place),
+    need: needCount(rows, place),
     queue: queuedIn(rows, place),
     docs: docsIn(rows, place),
   }
   const all = {
-    need: countOf(rows, 'need'),
+    need: needCount(rows),
     queue: queuedIn(rows, HOME),
     docs: docsIn(rows, HOME),
   }
   const limits = limitsOf(held.store)
-  const machines = machinesIn(held.store, rows, how === 'live')
-  const projects = projectsIn(held.store, rows)
+  // What needs you in each is the Inbox's count, so a badge never says less than it.
+  const needIn = (key, name) => needCount(rows.filter((row) => row[key] === name))
+  const machines = machinesIn(held.store, rows, how === 'live').map((one) => ({
+    ...one,
+    need: needIn('machine', one.machine),
+  }))
+  const projects = projectsIn(held.store, rows).map((one) => ({
+    ...one,
+    need: needIn('project', one.name),
+  }))
   document.body.classList.toggle('pushed', place.task !== null)
   document.body.classList.toggle('on-screen', onScreen() || onTalk())
   document.body.classList.toggle('on-talk', onTalk())
+  document.body.classList.toggle('talk-beside', talkBeside())
   document.body.classList.toggle('held', how === 'unreachable' || how === 'closed')
   frame.update({
     place,
@@ -578,7 +635,7 @@ function draw() {
     outside: all.need - counts.need,
   })
   list.update({
-    sections: sectionsOf([...rows, ...asked], place),
+    sections: inboxOf([...rows, ...asked], place, seen, now),
     place,
     open: read?.key ?? open?.key ?? null,
     now,
@@ -587,8 +644,12 @@ function draw() {
   foot.update(limits, now)
   filter.update({ place, projects, machines })
   screens.node.hidden = !screen
-  pane.node.hidden = screen || onTalk() || read !== null
   const alone = narrow()
+  // Wide, with nothing waiting on you open: where things stand, never an agent nobody picked.
+  const summary = !alone && !screen && !onTalk() && read === null && open === null
+  standingPane.node.hidden = !summary
+  if (summary) standingPane.update(standingView(rows, machines, limits, now))
+  pane.node.hidden = screen || onTalk() || read !== null || summary
   if (screen) screens.update({ store: held.store, rows, place, now, alone })
   else screens.rest()
   if (!screen && !pane.node.hidden) pane.update({ row: open, now, none: noPaneSaid(), alone })
@@ -609,7 +670,10 @@ function keep(now) {
 /** What needs you everywhere, filtered or not: the tab's title and the home screen's badge. */
 let badged = -1
 function titleIn() {
-  const need = rows.filter((row) => row.group === 'need')
+  const need = rows.filter((row) => {
+    const group = inboxGroupOf(row)
+    return group !== null && group !== 'running'
+  })
   const n = need.length
   if (n !== badged) {
     badged = n
@@ -625,8 +689,8 @@ function titleIn() {
 
 function noneSaid() {
   if (!held.store.had) return 'Asking the machine…'
-  if (filtered(place)) return 'Nothing here inside this filter.'
-  return 'Nothing needs you and nobody is working.'
+  const at = held.store.fresh === null ? '' : shortClockOf(held.store.fresh.at)
+  return emptySaid(filtered(place), at)
 }
 
 function noPaneSaid() {
@@ -797,6 +861,7 @@ function opens(devices) {
     frame.side.node,
     frame.list,
     pane.node,
+    standingPane.node,
     docs.node,
     screens.node,
     talk.node,

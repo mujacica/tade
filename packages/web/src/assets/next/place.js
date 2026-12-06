@@ -11,7 +11,7 @@ import { PLAIN_VIEWS } from './plain.js'
 export const DESK = '/'
 
 /** The screens the Desk has so far. One that takes the pane whole is in `screens.js` too. */
-export const VIEWS = ['you', 'tade', 'queue', 'projects', 'project', 'docs', 'terminals']
+export const VIEWS = ['you', 'tade', 'queue', 'projects', 'project', 'docs', 'terminals', 'machine']
 
 /** The screens of one tree's work: a project's checkout, or a task's own. */
 export const TREE_VIEWS = ['changes', 'commits', 'checks', 'reviews', 'files']
@@ -66,6 +66,7 @@ export function placeOf(search) {
   const tree = TREE_VIEWS.includes(asked)
   const shells = asked === 'terminals'
   const takes = tree || shells || asked === 'project'
+  const machine = asked === 'machine'
   const project = takes && named !== null && named !== '' ? named : null
   // A project's screen with no project is the list of them.
   const view = takes && !shells && project === null ? 'projects' : asked
@@ -74,7 +75,10 @@ export function placeOf(search) {
     view: [VIEWS, TREE_VIEWS, PLAIN_VIEWS].some((all) => all.includes(view)) ? view : 'you',
     project,
     of: tree || (shells && project !== null) ? (query.get('w') ?? '') : '',
-    on: tree || (shells && project === null) ? (query.get('wm') ?? '') : '',
+    on:
+      tree || machine || (shells && project === null)
+        ? fromAddress(query.get('wm') ?? (machine ? HERE_WORD : ''))
+        : '',
     at: tree || shells || PLAIN_VIEWS.includes(asked) ? (query.get('at') ?? '') : '',
     task: task === null || task === '' ? null : task,
     machine: query.get('on') ?? '',
@@ -116,6 +120,7 @@ export function pathOf(place) {
   }
   if (shells && place.project !== null && place.of !== '') query.set('w', place.of)
   if (shells && place.project === null && place.on !== '') query.set('wm', place.on)
+  if (place.view === 'machine') query.set('wm', place.on === '' ? HERE_WORD : place.on)
   if (tree) {
     for (const [name, held] of [
       ['w', place.of],
@@ -157,6 +162,12 @@ export const shellPlace = (project, of = '', at = '') => ({
   of,
   at,
 })
+
+/** One machine's overview: `on` is its name, and this machine's is empty (`~` in the address). */
+export const machinePlace = (machine) => ({ ...HOME, view: 'machine', on: machine })
+
+/** A machine's name as the address writes it, back: `~` is this machine. */
+const fromAddress = (said) => (said === HERE_WORD ? '' : said)
 
 /** The terminals, saying where one on another machine is opened: none of those is typed into here. */
 export const shellsThere = (machine) => ({ ...HOME, view: 'terminals', on: machine })

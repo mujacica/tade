@@ -52,10 +52,14 @@ export const CUT_ALLOWED: readonly Cut[] = [
   // The Desk's: what an agent was asked, over 420 characters, with `Show all`
   // under it that opens every character in place (`foldable`, next/make.js).
   { selector: '.fold-text.is-folded', how: 'clamp', mark: 'button.more' },
-  // A command waiting to be allowed, in the Desk's list, at two lines: the row
-  // only names it and has no press to allow it, and the whole of it is shown
-  // where it is approved (`decideOf`, next/pane.js; held by `desk-acts.test.ts`).
-  { selector: '.row.is-command .s', how: 'clamp', mark: null },
+  // What an agent is doing, on one line of its row in the Inbox: the person asked
+  // on 2026-12-06 for one plain line per agent, so a screen holds many. Its row
+  // opens the agent, where all of it is. A command waiting to be allowed is never
+  // cut (`.row.is-command .s` wraps): its row offers Allow.
+  { selector: '.row .s', how: 'ellipsis', mark: null },
+  // One compact row per result in Find — name, where, what — asked for on
+  // 2026-12-06 like the window's own ctrl+k; the press opens it whole.
+  { selector: '.hit > *', how: 'ellipsis', mark: null },
 ]
 
 /** What `CUT` found: each element drawn cut, each rule asking to, and the folds with their mark. */

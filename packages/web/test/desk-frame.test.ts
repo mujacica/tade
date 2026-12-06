@@ -98,20 +98,20 @@ describe('the top heading, on a phone and beside the list', () => {
   }
 
   it('is the list’s own where the list is', () => {
-    expect(tops(frame().list)).toEqual(['For you'])
+    expect(tops(frame().list)).toEqual(['Inbox'])
   })
 
   it.each([
     ['queue', 'Queue'],
     ['projects', 'Projects'],
     ['project', 'parcel-api'],
-  ])('is the screen’s name on %s, where the list is not', (view, words) => {
+  ])('is the screen’s name on %s, which puts the list away at every width', (view, words) => {
     const screens = screensOf(ctx)
     const place = { ...HOME, view, project: view === 'project' ? 'parcel-api' : null }
     screens.update({ store, rows, place, now: NOW, alone: true })
     expect(tops(screens.node)).toEqual([words])
     screens.update({ store, rows, place, now: NOW, alone: false })
-    expect(tops(screens.node)).toEqual([])
+    expect(tops(screens.node)).toEqual([words])
   })
 
   it('is the agent’s name, or that it is not here', () => {
@@ -150,7 +150,7 @@ describe('the top heading, on a phone and beside the list', () => {
 
   it('is followed by names that start with what is shown', () => {
     const all = frame().side.node as StillElement
-    const links = all.querySelectorAll('.side-project a')
+    const links = all.querySelectorAll('a.side-pick')
     expect(links.length).toBeGreaterThan(3)
     for (const link of links) {
       // Nothing speaks over the words that are there.

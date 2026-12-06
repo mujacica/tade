@@ -1,0 +1,268 @@
+// The Inbox, Settings' sections, a machine's overview and Find's rows, from
+// what the machine really sends (the same world as `desk-folds.test.ts`).
+
+import { describe, expect, it } from 'vitest'
+import { everyRow, limitsOf, machinesIn, type Row } from '../src/assets/next/folds.js'
+import { namedApart } from '../src/assets/next/frame.js'
+import {
+  emptySaid,
+  INBOX,
+  inboxGroupOf,
+  inboxOf,
+  NEW_MS,
+  needCount,
+  rowPressOf,
+  seenIn,
+} from '../src/assets/next/inbox.js'
+import { bytesSaid, healthOf, machineView } from '../src/assets/next/machine-screen.js'
+import { documentsFound, findIn, KIND_RANK, settingsFound } from '../src/assets/next/over.js'
+import { HOME, machinePlace, pathOf, placeOf } from '../src/assets/next/place.js'
+import { PLAIN_WORDS } from '../src/assets/next/plain.js'
+import {
+  ELSEWHERE,
+  SECTIONS,
+  sectionNamed,
+  settingsIndex,
+  siblingsOf,
+} from '../src/assets/next/settings-groups.js'
+import { standingView } from '../src/assets/next/standing.js'
+import { applyCopy, applySnapshot, emptyStore } from '../src/assets/store.js'
+import { copyFrame } from '../src/copies.ts'
+import { PROTOCOL_VERSION } from '../src/protocol.ts'
+import { projector } from '../src/reading.ts'
+import { deskCopies, deskInput } from './desk-world.ts'
+import { NOW, reach } from './fixtures.ts'
+
+function storeOf() {
+  const store = emptyStore()
+  applySnapshot(store, projector(deskInput({ reach: reach() }), NOW).snapshot())
+  for (const { machine, snapshot } of deskCopies()) {
+    applyCopy(store, copyFrame({ v: PROTOCOL_VERSION, machine, kind: 'whole', snapshot }).data)
+  }
+  return store
+}
+
+const row = (over: Partial<Row> & { key: string }): Row =>
+  ({
+    kind: 'task',
+    id: over.key,
+    machine: '',
+    up: true,
+    project: 'app',
+    name: over.key,
+    group: 'work',
+    task: { approval: null, checks: { state: 'unknown' } },
+    queued: null,
+    at: 0,
+    what: '',
+    ...over,
+  }) as Row
+
+describe('the Inbox', () => {
+  it('holds only what waits on you, in the order it is answered, and folds what runs', () => {
+    const rows = everyRow(storeOf())
+    const seen = seenIn(new Map(), rows, NOW)
+    const sections = inboxOf(rows, HOME, seen, NOW)
+    const order = INBOX.map((one) => one.key)
+    const keys = sections.map((one) => one.key)
+    expect(keys).toEqual([...keys].sort((a, b) => order.indexOf(a) - order.indexOf(b)))
+    expect(keys[0]).toBe('asks')
+    expect(sections.find((one) => one.key === 'running')?.open).toBe(false)
+    for (const section of sections)
+      for (const one of section.rows) expect(inboxGroupOf(one)).toBe(section.key)
+    // Nothing queued, finished or stopped is in it.
+    const all = sections.flatMap((one) => one.rows)
+    expect(all.some((one) => ['queue', 'done', 'off'].includes(one.group))).toBe(false)
+    expect(needCount(rows)).toBe(all.filter((one) => one.inbox !== 'running').length)
+  })
+
+  it('puts each kind where it is answered', () => {
+    expect(inboxGroupOf(row({ key: 'a', group: 'need' }))).toBe('asks')
+    expect(inboxGroupOf(row({ key: 'd', kind: 'doc', group: 'need' }))).toBe('decide')
+    expect(inboxGroupOf(row({ key: 'r', kind: 'ask', group: 'need' }))).toBe('proposed')
+    const red = { approval: null, checks: { state: 'fail' } }
+    expect(inboxGroupOf(row({ key: 'c', group: 'idle', task: red }))).toBe('red')
+    expect(inboxGroupOf(row({ key: 'f', group: 'fail' }))).toBe('stuck')
+    const quiet = { approval: null, stalled: true, checks: { state: 'unknown' } }
+    expect(inboxGroupOf(row({ key: 's', group: 'work', task: quiet }))).toBe('stuck')
+    expect(inboxGroupOf(row({ key: 'w', group: 'work' }))).toBe('running')
+    expect(inboxGroupOf(row({ key: 'q', kind: 'queue', group: 'queue' }))).toBeNull()
+    expect(inboxGroupOf(row({ key: 'x', group: 'need', up: false }))).toBeNull()
+    expect(inboxGroupOf(row({ key: 'o', group: 'done', task: red }))).toBeNull()
+  })
+
+  it('never moves a row under a finger: what comes later goes at the foot, counted as new', () => {
+    const a = row({ key: 'a', group: 'need', at: 300 })
+    const b = row({ key: 'b', group: 'need', at: 100 })
+    const seen = seenIn(new Map(), [a, b], NOW)
+    const first = inboxOf([a, b], HOME, seen, NOW)[0]
+    expect(first?.rows.map((one) => one.key)).toEqual(['b', 'a'])
+    expect(first?.fresh).toBe(0)
+    // An older one that arrives later is still below what was there.
+    const c = row({ key: 'c', group: 'need', at: 1 })
+    seenIn(seen, [a, b, c], NOW)
+    const then = inboxOf([a, b, c], HOME, seen, NOW)[0]
+    expect(then?.rows.map((one) => one.key)).toEqual(['b', 'a', 'c'])
+    expect(then?.fresh).toBe(1)
+    expect(then?.rows.at(-1)?.fresh).toBe(true)
+    expect(inboxOf([a, b, c], HOME, seen, NOW + NEW_MS)[0]?.fresh).toBe(0)
+    // One that moves group arrives in the new one, at its foot.
+    const moved = { ...b, group: 'work' }
+    seenIn(seen, [a, moved, c], NOW)
+    const after = inboxOf([a, moved, c], HOME, seen, NOW)
+    expect(after.find((one) => one.key === 'asks')?.rows.map((one) => one.key)).toEqual(['a', 'c'])
+  })
+
+  it('offers the one press that answers a row', () => {
+    const command = (text: string) => ({
+      approval: { tool: 'Bash', command: { text, notShown: 0 } },
+      checks: { state: 'unknown' },
+    })
+    expect(rowPressOf(row({ key: 'a', group: 'need', task: command('npm i') }))?.kind).toBe('allow')
+    expect(rowPressOf(row({ key: 'b', group: 'need', task: command('x'.repeat(300)) }))?.kind).toBe(
+      'open',
+    )
+    const question = { approval: null, reason: 'wants approval: a question in its lane: Which?' }
+    expect(rowPressOf(row({ key: 'q', group: 'need', task: question }))?.kind).toBe('answer')
+    const yesNo = { approval: null, reason: 'wants approval: a yes/no in its lane: Run it?' }
+    expect(rowPressOf(row({ key: 'p', group: 'need', task: yesNo }))).toMatchObject({
+      kind: 'permission',
+      what: 'Run it?',
+    })
+    expect(rowPressOf(row({ key: 'd', kind: 'doc', group: 'need' }))?.kind).toBe('decide')
+    expect(rowPressOf(row({ key: 'w', group: 'work' }))).toBeNull()
+  })
+
+  it('says it is empty with when the machine last said so', () => {
+    expect(emptySaid(false, '16:20')).toBe('Nothing needs you · as of 16:20')
+    expect(emptySaid(true, '')).toBe('Nothing needs you inside this filter')
+  })
+})
+
+describe('Settings, in sections', () => {
+  const tabs = [
+    { at: 'agents', words: 'Agents', on: true },
+    { at: 'away', words: 'Away view', on: false },
+    { at: 'brand-new', words: 'Brand new', on: false },
+  ]
+
+  it('puts every group and machine screen in a section, and loses none it does not know', () => {
+    const index = settingsIndex(tabs, PLAIN_WORDS)
+    const links = index.flatMap((one) => one.links.map((link) => link.key))
+    expect(links).toContain('g:agents')
+    expect(links).toContain('s:devices')
+    expect(index.at(-1)).toMatchObject({ key: 'more', links: [{ at: 'brand-new' }] })
+    // What is not a setting is not in Settings.
+    for (const view of ELSEWHERE) expect(links).not.toContain(`s:${view}`)
+    // Every plain screen is either in a section or found elsewhere.
+    for (const view of Object.keys(PLAIN_WORDS)) {
+      if (view === 'settings') continue
+      const placed = SECTIONS.some((one) => one.screens.includes(view)) || ELSEWHERE.includes(view)
+      expect(placed, view).toBe(true)
+    }
+  })
+
+  it('shows a group’s page with only the groups of its section', () => {
+    expect(siblingsOf(tabs, 'agents').map((one) => one.at)).toEqual(['agents'])
+    expect(siblingsOf(tabs, 'brand-new').map((one) => one.at)).toEqual(['brand-new'])
+    expect(sectionNamed('devices')).toBe('This page, devices and voice')
+  })
+})
+
+describe('a machine’s overview', () => {
+  it('has its own address, this machine’s too', () => {
+    expect(pathOf(machinePlace('ipax'))).toBe('/?v=machine&wm=ipax')
+    expect(pathOf(machinePlace(''))).toBe('/?v=machine&wm=~')
+    expect(placeOf('?v=machine&wm=~')).toMatchObject({ view: 'machine', on: '' })
+    expect(placeOf('?v=machine&wm=ipax')).toMatchObject({ view: 'machine', on: 'ipax' })
+  })
+
+  it('draws what is on one machine and nothing of another', () => {
+    const store = storeOf()
+    const rows = everyRow(store)
+    const view = machineView(store, rows, '', true)
+    expect(view?.name).toBe('This machine')
+    const listed = view?.sections.flatMap((one) => one.rows) ?? []
+    expect(listed.length).toBeGreaterThan(0)
+    expect(listed.every((one) => one.machine === '')).toBe(true)
+    expect(machineView(store, rows, 'nowhere', true)).toBeNull()
+  })
+
+  it('says its health in words, only what it said', () => {
+    expect(bytesSaid(2 * 1024 ** 3)).toBe('2.0 GB')
+    expect(bytesSaid(512 * 1024 ** 2)).toBe('512 MB')
+    const facts = healthOf({
+      cpu: 12.4,
+      load: null,
+      memory: { used: 15 * 1024 ** 3, total: 16 * 1024 ** 3 },
+      tade: null,
+      disk: null,
+      trail: { cpu: [], memory: [] },
+    })
+    expect(facts.map((one) => one.name)).toEqual(['Processors', 'Memory'])
+    expect(facts[1]).toMatchObject({ tight: true })
+    expect(healthOf(null)).toEqual([])
+  })
+
+  it('stands everything together where nothing is open', () => {
+    const store = storeOf()
+    const rows = everyRow(store)
+    const view = standingView(rows, machinesIn(store, rows, true), limitsOf(store), NOW)
+    expect(view.waits).toBe(needCount(rows))
+    expect(view.machines[0]?.name).toBe('This machine')
+  })
+})
+
+describe('Find', () => {
+  it('ranks work, projects, documents, settings and screens in that order when they match as well', () => {
+    const item = (name: string, group: string) => ({
+      key: name,
+      name,
+      said: '',
+      group,
+      does: () => {},
+    })
+    const found = findIn(
+      [
+        item('model screen', 'Screen'),
+        item('model setting', 'Setting'),
+        item('model task', 'Agent'),
+      ],
+      'model',
+    )
+    expect(found.map((one) => one.group)).toEqual(['Agent', 'Setting', 'Screen'])
+    expect(KIND_RANK.Project ?? 9).toBeLessThan(KIND_RANK.Document ?? 0)
+  })
+
+  it('names each setting the machine found, and where it goes', () => {
+    const page = {
+      tabs: [{ at: 'agents', words: 'Agents' }],
+      parts: [{ title: 'Agents', rows: [{ key: 'agents.model', name: 'Agent model' }] }],
+    }
+    expect(settingsFound(page)).toEqual([
+      expect.objectContaining({
+        name: 'Agent model',
+        group: 'Setting',
+        at: 'agents',
+        where: 'Agents',
+      }),
+    ])
+    expect(settingsFound(null)).toEqual([])
+  })
+
+  it('names each document by its file, in its project', () => {
+    const found = documentsFound({ documents: [{ task: 'tade/plan', name: 'PLAN.md' }] })
+    expect(found[0]).toMatchObject({ name: 'PLAN.md', where: 'tade', id: 'doc:tade/plan:PLAN.md' })
+  })
+})
+
+describe('the sidebar’s plan rows', () => {
+  it('tells two sign-ins of one name apart by where they are', () => {
+    const one = (key: string) => ({ key, name: 'Codex', why: null, windows: [] })
+    expect(namedApart([one('ipax\u001fcodex/1'), one('id-2')]).map((x) => x.name)).toEqual([
+      'Codex (on ipax)',
+      'Codex (#2)',
+    ])
+    expect(namedApart([one('a')]).map((x) => x.name)).toEqual(['Codex'])
+  })
+})

@@ -16,7 +16,8 @@ export function listOf(ctx) {
   const node = el('div', { class: 'rows', attrs: { tabindex: '-1' } })
   const held = el('div', { class: 'secs' })
   const none = el('p', { class: 'empty' })
-  into(node, held, none)
+  // Said above the folded Running group: nothing needing you is the news.
+  into(node, none, held)
   /** Which sections were opened or closed by a press, by their keys. */
   const pressed = new Map()
   let drawn = null
@@ -25,7 +26,13 @@ export function listOf(ctx) {
     const one = el('section', { class: 'sec' })
     const head = el('div', { class: 'grp' })
     const fold = el('button', { class: 'grp-fold', attrs: { type: 'button' } })
-    into(fold, icon('chevron'), el('span', { class: 'grp-word' }), el('span', { class: 'grp-n' }))
+    into(
+      fold,
+      icon('chevron'),
+      el('span', { class: 'grp-word' }),
+      el('span', { class: 'grp-n' }),
+      el('span', { class: 'grp-new' }),
+    )
     fold.addEventListener('click', () => {
       const key = one.getAttribute('data-key')
       pressed.set(key, fold.getAttribute('aria-expanded') !== 'true')
@@ -53,9 +60,12 @@ export function listOf(ctx) {
     classOn(one, 'is-project', section.project === true)
     textIn(fold.children[1], section.word)
     textIn(fold.children[2], String(section.rows.length + over.length))
+    // What came since: counted here, at the foot of the group, never pushed in above.
+    const fresh = section.fresh ?? 0
+    textIn(fold.children[3], fresh === 0 ? '' : `${fresh} new`)
     fold.setAttribute('aria-expanded', open ? 'true' : 'false')
     rest.hidden = !open || over.length === 0
-    textIn(rest, restOpen ? 'Hide what is over' : `Show ${over.length} finished or stopped`)
+    textIn(rest, restOpen ? 'Hide what is running' : `Show ${over.length} running`)
     const shown = open ? [...section.rows, ...(restOpen ? over : [])] : []
     keyed(
       list,
@@ -72,12 +82,15 @@ export function listOf(ctx) {
     const first = el('span', { class: 'row-1' })
     into(first, el('b'), el('span', { class: 'pj' }))
     into(link, markOf('off'), first, el('span', { class: 't' }), el('span', { class: 's' }))
-    item.append(link)
+    // Beside the link, never in it: one press that answers the row (`rowPressOf`).
+    const press = el('button', { class: 'row-press', attrs: { type: 'button' } })
+    press.addEventListener('click', () => item.tadePress?.())
+    item.append(link, press)
     return item
   }
 
   function rowIn(item, row, section) {
-    const link = item.firstChild
+    const [link, press] = item.children
     const [mark, first, time, said] = link.children
     markIn(mark, row.mark ?? row.group)
     textIn(first.firstChild, row.name)
@@ -91,6 +104,13 @@ export function listOf(ctx) {
     textIn(said, row.what)
     classOn(link, 'is-need', row.group === 'need')
     classOn(link, 'is-command', (row.task?.approval ?? null) !== null)
+    classOn(link, 'is-new', row.fresh === true)
+    const one = ctx.rowPress?.(row) ?? null
+    press.hidden = one === null
+    item.tadePress = one?.does
+    textIn(press, one?.word ?? '')
+    if (one !== null) press.setAttribute('aria-label', `${one.word}: ${row.name}`)
+    classOn(item, 'has-press', one !== null)
     const on = row.key === drawn.open
     classOn(link, 'on', on)
     if (on) link.setAttribute('aria-current', 'true')
@@ -108,7 +128,7 @@ export function listOf(ctx) {
   function draw() {
     if (drawn === null) return
     keyed(held, drawn.sections, (one) => one.key, sectionNode, sectionIn)
-    none.hidden = drawn.sections.length > 0
+    none.hidden = drawn.sections.some((one) => one.key !== 'running')
     textIn(none, drawn.none)
   }
 

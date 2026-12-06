@@ -250,10 +250,13 @@ describe('the real folder', () => {
     const later = new Set(desk.filter((name) => !first.has(name) && name !== 'next/pair.js'))
     expect([...later].sort()).toEqual([
       'next/asked-rows.js',
+      'next/machine-screen.js',
       'next/plain-own.js',
       'next/plain-screen.js',
       'next/project-screen.js',
       'next/proof.js',
+      'next/settings-groups.js',
+      'next/settings-home.js',
       'next/shell-grid.js',
       'next/shell-screen.js',
       'next/shells.js',
@@ -290,9 +293,14 @@ describe('the real folder', () => {
     // the Projects, the conversation with Tade, an agent's work and the documents. One
     // project, a project's work, the terminals and the plain screens were 41 KB of it
     // until they were read when they are opened.
-    expect(wire).toBeLessThan(112 * 1024)
-    // What is read once it is needed.
-    expect(after).toBeLessThan(44 * 1024)
+    // 112 KB until 2026-12-06: 404b0ff8 stood at 112.6 KB, and the Inbox, its one
+    // press a row and where things stand (`inbox.js`, `inbox-press.js`,
+    // `standing.js`) came with the page for another 5.3 KB, asked for by the person.
+    // A machine's overview and Settings' sections are read when opened.
+    expect(wire).toBeLessThan(118 * 1024)
+    // What is read once it is needed: 44 KB until a machine's overview and
+    // Settings' sections joined it on 2026-12-06.
+    expect(after).toBeLessThan(46 * 1024)
     // And its type, which a phone fetches once: two weights' worth of two families.
     expect(type).toBeLessThan(84 * 1024)
   })
@@ -333,6 +341,9 @@ describe('the real folder', () => {
     }
     // Everything the Desk has, screens nobody opened yet and type included: only
     // where an install was asked for. What a first visit waits for is above.
-    expect(wire).toBeLessThan(295 * 1024)
+    // 295 KB until 2026-12-06, when the Inbox, a machine's overview and Settings'
+    // sections came with the page (`inbox.js`, `machine-screen.js`,
+    // `settings-groups.js`): about 9 KB, asked for by the person.
+    expect(wire).toBeLessThan(300 * 1024)
   })
 })

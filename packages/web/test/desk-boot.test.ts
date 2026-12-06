@@ -143,8 +143,12 @@ async function opened() {
     )
 }
 
-const row = (name: string) =>
-  doc.querySelectorAll('a.row').find((one) => one.textContent.includes(name))
+/** A row by its name, with the Inbox's folded Running group opened, where it is. */
+const row = (name: string) => {
+  for (const fold of doc.querySelectorAll('.grp-fold'))
+    if (fold.getAttribute('aria-expanded') === 'false') fold.click()
+  return doc.querySelectorAll('a.row').find((one) => one.textContent.includes(name))
+}
 const one: Starts = { 'parcel-api/brand-new': { said: 'starting', how: 'asked' } }
 
 it('reads the rows of what another machine was asked to start once there are some, and once', async () => {

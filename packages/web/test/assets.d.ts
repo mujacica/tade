@@ -526,6 +526,7 @@ declare module '*/assets/next/place.js' {
   export function filterSaid(place: Place): string
   export function docIdOf(task: string, name: string): string
   export function docOf(id: string | null): { task: string; name: string } | null
+  export function machinePlace(machine: string): Place
   export interface Tree {
     project: string
     of: string
@@ -959,6 +960,13 @@ declare module '*/assets/next/over.js' {
   export function lookedSaid(far: Looked | null): string
   export function dateSaid(at: string, now?: number): string
   export function findIn<T extends Found>(items: readonly T[], typed: string): readonly T[]
+  export const KIND_RANK: Readonly<Record<string, number>>
+  export function settingsFound(
+    page: unknown,
+  ): (Found & { key: string; where: string; at: string })[]
+  export function documentsFound(
+    page: unknown,
+  ): (Found & { key: string; where: string; id: string })[]
 }
 
 declare module '*/assets/next/frame.js' {
@@ -969,6 +977,79 @@ declare module '*/assets/next/frame.js' {
     announce: any
     update(view: unknown): void
   }
+  export function namedApart<T extends { key: string; name: string }>(limits: readonly T[]): T[]
+}
+
+declare module '*/assets/next/inbox.js' {
+  import type { Row, Section } from '*/assets/next/folds.js'
+  import type { Place } from '*/assets/next/place.js'
+  export const INBOX: readonly { key: string; word: string; open: boolean }[]
+  export const NEW_MS: number
+  export type Seen = Map<string, { n: number; at: number | null }>
+  export function inboxGroupOf(row: Row): string | null
+  export function seenIn(seen: Seen, rows: readonly Row[], now: number): Seen
+  export function inboxOf(
+    rows: readonly Row[],
+    place: Place,
+    seen: Seen,
+    now: number,
+  ): (Section & { fresh: number })[]
+  export function needCount(rows: readonly Row[], place?: Place | null): number
+  export function rowPressOf(row: Row): { kind: string; word: string; what?: string } | null
+  export function emptySaid(filtered: boolean, at: string): string
+}
+
+declare module '*/assets/next/machine-screen.js' {
+  import type { Row, Section } from '*/assets/next/folds.js'
+  import type { Store } from '*/assets/store.js'
+  export interface Fact {
+    name: string
+    words: string
+    tight?: boolean
+  }
+  export function bytesSaid(bytes: number): string
+  export function healthOf(host: unknown): Fact[]
+  export function machineView(
+    store: Store,
+    rows: readonly Row[],
+    machine: string,
+    live: boolean,
+  ): { name: string; up: boolean; waits: number; sections: Section[]; health: Fact[] } | null
+}
+
+declare module '*/assets/next/standing.js' {
+  import type { Row } from '*/assets/next/folds.js'
+  export function standingView(
+    rows: readonly Row[],
+    machines: readonly unknown[],
+    limits: readonly unknown[],
+    now: number,
+  ): { waits: number; finished: number; red: number; machines: { name: string }[] }
+}
+
+declare module '*/assets/next/settings-groups.js' {
+  export interface Link {
+    key: string
+    kind: string
+    name: string
+    said: string
+    at?: string
+    view?: string
+  }
+  export const SECTIONS: readonly {
+    key: string
+    word: string
+    groups: string[]
+    screens: string[]
+  }[]
+  export const ELSEWHERE: readonly string[]
+  export function settingsIndex(
+    tabs: readonly { at: string; words: string }[],
+    words: Readonly<Record<string, { name: string; said: string }>>,
+  ): { key: string; word: string; links: Link[] }[]
+  export function siblingsOf<T extends { at: string }>(tabs: readonly T[], at: string): T[]
+  export function sectionNamed(id: string): string
+  export function linkMatches(link: Link, typed: string): boolean
 }
 
 declare module '*/assets/next/talk.js' {

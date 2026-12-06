@@ -273,6 +273,15 @@ body {
   margin-left: auto;
   font-variant-numeric: tabular-nums;
 }
+/* What came since the first paint: said, never pushed in above what is there. */
+.grp-new {
+  color: var(--ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.grp-new:empty {
+  display: none;
+}
 .grp-rest {
   margin: 2px 18px 4px 40px;
 }
@@ -313,22 +322,157 @@ body {
 .row .s {
   grid-column: 2 / 4;
   color: var(--dim);
-  overflow-wrap: anywhere;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .row.is-need .s {
   color: var(--ink);
 }
-/* Two lines of a command: a row only names it, and has no press to allow it.
-   The whole of it is where it is approved (`pane.js`). */
+/* A command is said whole or not at all (`agentDoing` names a long one by its
+   length), because a row whose command is short enough offers Allow. */
 .row.is-command .s {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.row.is-new .row-1 b::after {
+  content: " · new";
+  color: var(--dim);
+  font-weight: 400;
+  font-size: 12px;
+}
+/* The one press that answers a row, beside its link (`rowPressOf`). */
+.grp-rows > li.has-press {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.row-press {
+  margin-right: 14px;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.row-press:hover {
+  background: var(--hover);
+}
+@media (pointer: coarse) {
+  .row-press {
+    min-height: 44px;
+  }
 }
 body.held .rows,
 body.held .pane .scroll {
   opacity: 0.6;
+}
+
+/* A screen of its own takes the list's place as well as the pane's: the Inbox
+   is one press away at the top of the sidebar, never left open beside Settings
+   or a project, where it read as part of them. */
+@media (min-width: 721px) {
+  body.on-screen .list,
+  body.on-talk .list {
+    display: none;
+  }
+  body.on-screen .screen-pane,
+  body.on-talk .tade {
+    grid-column: 2 / span 2;
+  }
+}
+@media (min-width: 721px) and (max-width: 1100px) {
+  body.on-screen .screen-pane,
+  body.on-talk .tade {
+    grid-column: 1 / -1;
+  }
+}
+/* The conversation, always at the sidebar's foot, and whether it stays beside. */
+.side-talk {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.side-talk-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px;
+}
+.side-talk .beside {
+  width: auto;
+  min-height: 28px;
+  padding: 2px 8px;
+  font-size: 12px;
+  color: var(--dim);
+}
+.side-talk .beside[aria-pressed="true"] {
+  color: var(--ink);
+}
+/* Wider than a laptop only: below it the conversation is a screen, never beside. */
+@media (max-width: 1699px) {
+  .side-talk .beside {
+    display: none;
+  }
+}
+
+/* A machine's overview, and where things stand. */
+.machine-said {
+  margin: 14px 0 6px;
+}
+.machine-part {
+  margin-top: 18px;
+}
+.machine-facts,
+.standing-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 10px;
+  margin: 12px 0 0;
+}
+.machine-facts .fact,
+.standing-tiles .fact {
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  padding: 10px 12px;
+}
+.machine-facts dt,
+.standing-tiles dt {
+  color: var(--dim);
+  font-size: 13px;
+}
+.machine-facts dd,
+.standing-tiles dd {
+  margin: 2px 0 0;
+  font-variant-numeric: tabular-nums;
+}
+.standing-tiles dd {
+  font-size: 22px;
+  font-weight: 650;
+}
+.machine-facts .is-bad,
+.standing-tiles .is-bad {
+  color: var(--del);
+}
+.machine-links {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.machine-link {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  border-bottom: 1px solid var(--line);
+}
+.machine-link:hover {
+  background: var(--hover);
+}
+.machine-link.is-away {
+  color: var(--dim);
 }
 
 @media (min-width: 1700px) {

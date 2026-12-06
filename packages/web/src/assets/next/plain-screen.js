@@ -3,8 +3,9 @@
 // rows, facts, and the presses the machine said may be pressed.
 
 import { keyOf } from '../controls.js'
-import { classOn, el, into, keyed, textIn } from '../dom.js'
+import { el, into, keyed, textIn } from '../dom.js'
 import { momentsIn } from '../figures.js'
+import { icon } from '../icons.js'
 import { OFF, ON, PUSH_SAID, pushState, subscribe, unsubscribe } from '../push.js'
 import { unheard } from '../trouble.js'
 import { deliver, maybeSaid } from './acts.js'
@@ -13,7 +14,7 @@ import { handButtonOf } from './hand-line.js'
 import { askInTime, readSaid } from './in-time.js'
 import { button, foldable, sureButton } from './make.js'
 import { HOME, pathOf, treePlace } from './place.js'
-import { bodyOf, filledIn, PLAIN_VIEWS, PLAIN_WORDS, plainPath, plainWhy } from './plain.js'
+import { bodyOf, filledIn, PLAIN_WORDS, plainPath, plainWhy } from './plain.js'
 import {
   accountsAsked,
   accountsPage,
@@ -24,6 +25,8 @@ import {
   toldOf,
 } from './plain-own.js'
 import { NO_PASSKEY, proofNeed, prover } from './proof.js'
+import { siblingsOf } from './settings-groups.js'
+import { settingsHome } from './settings-home.js'
 
 /** The screens with something to look for in them. */
 const FINDS = ['settings', 'notes', 'search', 'branches']
@@ -34,17 +37,10 @@ const fileOf = ({ project, path }) =>
 export function plainScreen(ctx, shell) {
   const tabs = el('nav', { class: 'tree-nav', attrs: { 'aria-label': 'Which part' } })
   const by = el('nav', { class: 'tree-nav plain-by', attrs: { 'aria-label': 'Split by' } })
-  const all = el('nav', { class: 'tree-nav plain-all', attrs: { 'aria-label': 'Screens' } })
-  // On a phone every screen's name would fill half of it, so there they fold.
-  const others = button('Other screens', { kind: 'bare plain-others' })
-  const unfold = (is) => {
-    all.classList.toggle('is-open', is)
-    others.setAttribute('aria-expanded', is ? 'true' : 'false')
-  }
-  others.addEventListener('click', () => unfold(!all.classList.contains('is-open')))
-  unfold(false)
-  into(shell.acts, others)
-  shell.head.after(all, tabs, by)
+  // Every screen is reached from Settings' own sections (`settings-home.js`), and
+  // a group's page shows only the groups of its section: never a wall of tabs.
+  const home = settingsHome()
+  shell.head.after(tabs, by)
   const findBox = el('div', { class: 'plain-find' })
   const find = el('input', {
     class: 'find-in',
@@ -64,7 +60,7 @@ export function plainScreen(ctx, shell) {
   const more = button('Show more', { does: () => void readOn() })
   const came = el('p', { class: 'came', attrs: { role: 'status' } })
   came.hidden = true
-  into(shell.col, findBox, said, came, why, parts, more)
+  into(shell.col, findBox, home.node, said, came, why, parts, more)
 
   let place = null
   let page = null
@@ -391,19 +387,30 @@ export function plainScreen(ctx, shell) {
   function rowIn(item, row) {
     const [head, facts, , out, presses] = item.children
     const [name, word] = head.children
+    // Changed only at the machine: a mark here, and the reason once above the group.
+    const locked = heldAt(row) !== ''
+    item.classList.toggle('is-locked', locked)
     textIn(name, row.name)
+    if (locked)
+      name.append(
+        ' ',
+        icon('lock'),
+        el('span', { class: 'sr-only', text: '(changed at the machine)' }),
+      )
     if (row.file !== null && row.file !== undefined) name.setAttribute('href', fileOf(row.file))
     else if (row.to === null) name.removeAttribute('href')
     else name.setAttribute('href', pathOf({ ...HOME, view: row.to.page, at: row.to.at }))
     textIn(word, row.said)
     word.className = `plain-said ${row.tone === '' ? '' : `is-${row.tone}`}`.trim()
     facts.replaceChildren(
-      ...row.facts.flatMap((one) => [
-        el('dt', { text: one.name }),
-        el('dd', { class: one.tone === '' ? '' : `is-${one.tone}`, text: one.words }),
-      ]),
+      ...row.facts
+        .filter((one) => !isHeld(row, one))
+        .flatMap((one) => [
+          el('dt', { text: one.name }),
+          el('dd', { class: one.tone === '' ? '' : `is-${one.tone}`, text: one.words }),
+        ]),
     )
-    facts.hidden = row.facts.length === 0
+    facts.hidden = facts.children.length === 0
     item.tadeLong.say(row.long)
     item.tadeLong.node.hidden = row.long === ''
     out.hidden = row.url === ''
@@ -434,13 +441,27 @@ export function plainScreen(ctx, shell) {
     const head = el('header')
     into(head, el('h3'))
     const lead = el('p', { class: 'quiet lead' })
+    const held = el('ul', { class: 'plain-held' })
     const rows = el('ul', { class: 'plain-rows' })
     const blocks = el('div', { class: 'plain-blocks' })
-    return into(node, head, lead, blocks, el('div', { class: 'plain-presses' }), rows)
+    return into(node, head, lead, held, blocks, el('div', { class: 'plain-presses' }), rows)
   }
 
   function partIn(node, part) {
-    const [head, lead, blocks, presses, rows] = node.children
+    const [head, lead, held, blocks, presses, rows] = node.children
+    const why = [...new Set(part.rows.map(heldAt).filter((one) => one !== ''))]
+    keyed(
+      held,
+      why.map((words) => ({ words })),
+      (one) => one.words,
+      () => {
+        const item = el('li')
+        into(item, icon('lock'), el('span'))
+        return item
+      },
+      (item, one) => textIn(item.lastChild, one.words),
+    )
+    held.hidden = why.length === 0
     textIn(head.firstChild, part.title)
     head.hidden = part.title === ''
     textIn(lead, part.said)
@@ -486,20 +507,10 @@ export function plainScreen(ctx, shell) {
 
   function draw() {
     if (page === null || place === null) return
-    keyed(
-      all,
-      PLAIN_VIEWS.map((view) => ({ view })),
-      (one) => one.view,
-      () => el('a', { class: 'tree-tab' }),
-      (link, one) => {
-        textIn(link, PLAIN_WORDS[one.view].name)
-        link.setAttribute('href', pathOf({ ...HOME, view: one.view }))
-        classOn(link, 'on', one.view === place.view)
-        if (one.view === place.view) link.setAttribute('aria-current', 'page')
-        else link.removeAttribute('aria-current')
-      },
-    )
-    navIn(tabs, page.tabs)
+    const onHome = place.view === 'settings' && place.at === ''
+    home.update({ tabs: page.tabs, typed: wanted, on: onHome })
+    const group = page.tabs.find((one) => one.on)?.at ?? place.at.split('/')[0]
+    navIn(tabs, onHome ? [] : place.view === 'settings' ? siblingsOf(page.tabs, group) : page.tabs)
     navIn(by, page.by)
     said.hidden = page.said === ''
     why.hidden = page.why === null
@@ -516,6 +527,13 @@ export function plainScreen(ctx, shell) {
       partIn,
     )
     more.hidden = page.next === null
+    // Settings' first page is its sections: what the machine sent is only its first group.
+    const index = onHome && wanted === ''
+    parts.hidden = index
+    if (index) {
+      more.hidden = true
+      said.hidden = true
+    }
     typeAtOnce()
   }
 
@@ -534,13 +552,13 @@ export function plainScreen(ctx, shell) {
       place = next
       textIn(shell.title, PLAIN_WORDS[next.view].name)
       findBox.hidden = !FINDS.includes(next.view)
+      find.setAttribute('placeholder', next.view === 'settings' ? 'Find a setting' : 'Find here')
       if (!moved) {
         if (Math.floor(ctx.now() / 60_000) !== drawnAt) draw()
         return
       }
       open = null
       typed = false
-      unfold(false)
       wanted = ''
       find.value = ''
       say('', true)
@@ -554,6 +572,14 @@ export function plainScreen(ctx, shell) {
 }
 
 const EMPTY = { tabs: [], by: [], said: '', parts: [], next: null, why: null }
+
+/**
+ * Whether a fact is the machine saying a row is changed only there: the row
+ * has no press, and its `Change` fact is why (`heldAtMachine`).
+ */
+const isHeld = (row, fact) => fact.name === 'Change' && row.presses.length === 0
+/** Why a row is changed only at the machine, or the empty string. */
+const heldAt = (row) => row.facts.find((one) => isHeld(row, one))?.words ?? ''
 
 /** The rows of two pages of the same parts, in order. */
 function joined(one, two) {

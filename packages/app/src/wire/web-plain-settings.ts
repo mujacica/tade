@@ -133,12 +133,33 @@ function settingRow(group: SettingGroup, one: Setting, wide: boolean): PlainRow 
   })
 }
 
-/** A value as a person reads it: a flag's words, an option's own name. */
+/** A value as a person reads it: a flag's words, an option's own name, or what it means. */
 function shownAs(one: Setting, value: string): string {
   if (one.type.kind === 'flag') return value === 'true' ? 'On' : 'Off'
-  if (one.type.kind === 'choice') return one.type.about?.[value]?.label ?? value
+  if (one.type.kind === 'choice') return one.type.about?.[value]?.label ?? meantBy(one, value)
   if (one.type.kind === 'number' && one.type.unit !== undefined && value !== '')
     return `${value} ${one.type.unit}`
+  return value
+}
+
+/**
+ * What one option of a choice means, in the words its setting already says it
+ * in (`means`: `checkout: all in the project’s own checkout at once; worktree:
+ * one each`), so a page reads *All in the project’s own checkout at once* rather
+ * than `checkout`. The option itself where `means` does not say.
+ */
+export function meantBy(one: Pick<Setting, 'means'>, value: string): string {
+  if (value === '') return value
+  for (const part of one.means.split(/;\s*/)) {
+    const said = part.trim()
+    const words = said.startsWith(`${value}: `)
+      ? said.slice(value.length + 2)
+      : said.startsWith(`${value} `) && !said.startsWith(`${value} -`)
+        ? said.slice(value.length + 1)
+        : ''
+    const plain = words.split(/\.\s/)[0]?.trim() ?? ''
+    if (plain !== '' && plain.length <= 80) return `${plain[0]?.toUpperCase()}${plain.slice(1)}`
+  }
   return value
 }
 
@@ -170,8 +191,8 @@ function pressesOf(group: SettingGroup, one: Setting, secret: boolean): PlainPre
             words:
               type.about?.[option]?.label ??
               (option === ''
-                ? `As it comes${one.fallback === '' ? '' : ` (${one.fallback})`}`
-                : option),
+                ? `As it comes${one.fallback === '' ? '' : ` (${meantBy(one, one.fallback)})`}`
+                : meantBy(one, option)),
             note: type.about?.[option]?.note ?? '',
           })),
         })

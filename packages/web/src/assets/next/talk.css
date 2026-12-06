@@ -285,20 +285,22 @@ body.on-talk .tade {
   pointer-events: none;
 }
 
+/* Beside everything only when asked (the sidebar's Beside): by default it is a
+   screen of its own, so a wide desk is not a third of conversation. */
 @media (min-width: 1700px) {
-  body:not(.on-talk) {
+  body.talk-beside:not(.on-talk) {
     grid-template-columns: 240px 420px minmax(0, 1fr) 420px;
   }
-  .tade {
+  body.talk-beside .tade {
     display: flex;
   }
-  body:not(.on-talk) .tade {
+  body.talk-beside:not(.on-talk) .tade {
     border-left: 1px solid var(--line);
   }
-  body:not(.on-talk) .talk-scroll {
+  body.talk-beside:not(.on-talk) .talk-scroll {
     padding: 0 20px;
   }
-  body:not(.on-talk) .tade .dock {
+  body.talk-beside:not(.on-talk) .tade .dock {
     padding: 10px 16px 16px;
   }
 }

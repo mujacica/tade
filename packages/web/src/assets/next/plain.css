@@ -2,16 +2,52 @@
 .plain-screen .tree-nav {
   max-width: 100%;
 }
-.plain-others {
-  display: none;
+/* Settings' first page: a few sections, each a list of whole-row links. */
+.settings-home {
+  display: grid;
+  gap: 22px;
+  margin-top: 6px;
 }
-@media (max-width: 720px), (max-width: 1100px) and (max-height: 520px) {
-  .plain-others {
-    display: inline-flex;
-  }
-  .plain-all:not(.is-open) {
-    display: none;
-  }
+.settings-links {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.settings-link {
+  display: grid;
+  align-content: center;
+  min-height: 52px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.settings-link:hover {
+  background: var(--hover);
+}
+.settings-link b {
+  font-weight: 600;
+}
+.settings-link .quiet {
+  font-size: 13px;
+}
+/* Changed only at the machine: a mark on the row, and the reason said once above. */
+.plain-held {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--dim);
+  font-size: 13px;
+}
+.plain-held li {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+}
+.plain-held .ic,
+.plain-name .ic-lock {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  color: var(--dim);
 }
 .plain-screen .parts {
   display: grid;
@@ -28,6 +64,18 @@
   padding: 10px 0;
   border-bottom: 1px solid var(--line);
   min-width: 0;
+  min-height: 44px;
+  position: relative;
+}
+/* The whole row is its link's target; what can be pressed in it sits above that. */
+.plain-name[href]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.plain-row :is(.plain-presses, .plain-long, .review-out) {
+  position: relative;
+  z-index: 1;
 }
 .plain-head {
   display: flex;

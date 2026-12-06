@@ -8,7 +8,7 @@ import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { docsScreen } from './docs-screen.js'
 import { laterScreen } from './later.js'
 import { button, topHeading } from './make.js'
-import { filtered, filterSaid, machineNamed, pathOf, TREE_VIEWS } from './place.js'
+import { filtered, filterSaid, HOME, machineNamed, pathOf, TREE_VIEWS } from './place.js'
 import { PLAIN_VIEWS, PLAIN_WORDS } from './plain.js'
 import { addPart, queuePart } from './queue-part.js'
 import { agentsSaid, countsSaid, hostsOf, parts, projectsView, queuesOf } from './work.js'
@@ -21,14 +21,15 @@ export const PANE_VIEWS = [
   'project',
   'docs',
   'terminals',
+  'machine',
   ...TREE_VIEWS,
   ...PLAIN_VIEWS,
 ]
 
 /** The screen that draws each: a tree's five are one, and so are the plain ones. */
-const DRAWN = ['queue', 'projects', 'project', 'docs', 'terminals', 'tree', 'plain']
+const DRAWN = ['queue', 'projects', 'project', 'docs', 'terminals', 'machine', 'tree', 'plain']
 /** Read when they are opened. */
-const LATER = ['project', 'terminals', 'tree', 'plain']
+const LATER = ['project', 'terminals', 'machine', 'tree', 'plain']
 const drawnBy = (view) =>
   TREE_VIEWS.includes(view) ? 'tree' : PLAIN_VIEWS.includes(view) ? 'plain' : view
 
@@ -43,10 +44,17 @@ const treeFiles = () => [
 ]
 const readProject = async () =>
   (await Promise.all([import('./project-screen.js'), ...treeFiles()]))[0].projectScreen
+const readMachine = async () => (await import('./machine-screen.js')).machineScreen
 const readTree = async () => (await Promise.all(treeFiles()))[0].treeScreen
 const readPlain = async () =>
   (
-    await Promise.all([import('./plain-screen.js'), import('./plain-own.js'), import('./proof.js')])
+    await Promise.all([
+      import('./plain-screen.js'),
+      import('./plain-own.js'),
+      import('./proof.js'),
+      import('./settings-home.js'),
+      import('./settings-groups.js'),
+    ])
   )[0].plainScreen
 const readShells = async () =>
   (
@@ -71,6 +79,7 @@ export function screensOf(ctx) {
     project: later('project-screen', '', readProject, (place) => place.project),
     docs: docsScreen(ctx, shellOf('docs-screen', 'Documents'), filterBar(ctx)),
     terminals: later('terminals-screen', 'Terminals', readShells, () => 'Terminals'),
+    machine: later('machine-screen', '', readMachine, (place) => machineNamed(place.on)),
     tree: later('tree-screen', '', readTree, (place) => place.project),
     plain: later('plain-screen', '', readPlain, (place) => PLAIN_WORDS[place.view].name),
   }
@@ -84,7 +93,8 @@ export function screensOf(ctx) {
       for (const key of LATER) if (key !== now) screens[key].close()
       for (const key of DRAWN) screens[key].node.hidden = key !== now
       screens[now].update(view)
-      topHeading(screens[now].title, view.alone)
+      // The list is put away wherever a screen is open (`frame.css`), so its name is the page's.
+      topHeading(screens[now].title, true)
     },
     type: () => screens[now].type?.(),
     /** The one press a screen is for: a merge, a run of the checks. */
@@ -236,7 +246,13 @@ function noneSaid(store, place, words) {
 function projectsScreen(ctx) {
   const shell = shellOf('projects-screen', 'Projects')
   const bar = filterBar(ctx)
-  into(shell.acts, bar.node)
+  // Where a new agent is started, now that Settings holds only settings.
+  const start = el('a', {
+    class: 'btn',
+    text: 'New agent',
+    attrs: { href: pathOf({ ...HOME, view: 'start' }) },
+  })
+  into(shell.acts, start, bar.node)
   const list = el('ul', { class: 'prows' })
   const none = el('p', { class: 'empty' })
   into(shell.col, list, none)
