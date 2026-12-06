@@ -377,6 +377,13 @@ body {
 .row-press:hover {
   background: var(--hover);
 }
+/* The press is part of its row: the row's highlight reaches under it too. */
+.grp-rows > li.has-press:has(> .row:hover) {
+  background: var(--hover);
+}
+.grp-rows > li.has-press:has(> .row.on) {
+  background: var(--sel);
+}
 @media (pointer: coarse) {
   .row-press {
     min-height: 44px;

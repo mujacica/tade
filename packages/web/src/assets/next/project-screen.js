@@ -127,7 +127,7 @@ function hostPart(ctx) {
   const checks = projectChecks(ctx)
   const links = treeLinks()
   // Another machine's leads to where it is opened: at that machine (`shellsThere`).
-  const terminals = el('a', { class: 'btn', text: 'Terminals' })
+  const terminals = el('a', { class: 'btn', text: 'Shells' })
   links.node.append(terminals)
   const finished = secOf('Finished today')
   const clockCame = el('p', { class: 'came', attrs: { role: 'status' } })

@@ -132,7 +132,7 @@ const figuresSaid = (view) =>
 
 export function machineScreen(ctx, shell) {
   const inbox = el('a', { class: 'btn' })
-  const terminals = el('a', { class: 'btn', text: 'Terminals' })
+  const terminals = el('a', { class: 'btn', text: 'Shells' })
   const settings = el('a', {
     class: 'btn',
     text: 'Settings',

@@ -228,7 +228,7 @@ describe('what the page works out', () => {
     }
     // A tree with no project is no tree, and what was open in one is nowhere else.
     expect(placeOf('?v=changes').view).toBe('projects')
-    expect(placeOf('?v=queue&j=app&w=app/fix&at=x')).toEqual({ ...HOME, view: 'queue' })
+    expect(placeOf('?v=docs&j=app&w=app/fix&at=x')).toEqual({ ...HOME, view: 'docs' })
     expect(treeOf(HOME)).toBeNull()
     expect(treeOf(treePlace(HOME, TREE, 'files'))).toEqual(TREE)
     expect(sameTree(TREE, { ...TREE })).toBe(true)
@@ -799,7 +799,7 @@ describe('the changes screen', () => {
     expect(all.one('.changes-said')?.textContent).toContain('not committed')
     all.screens.rest()
     all.screens.rest()
-    await all.at({ ...HOME, view: 'queue' })
+    await all.at({ ...HOME, view: 'projects' })
     all.screens.press()
   })
 })
@@ -1478,7 +1478,7 @@ describe('a project’s own screen', () => {
     await all.at({ ...HOME, view: 'project', project: PROJECT })
     expect(all.words).toBeDefined()
     const links = all.all('.tree-links a').map((one) => one.textContent)
-    expect(links).toEqual(['Changes', 'Commits', 'Checks', 'Reviews', 'Files', 'Terminals'])
+    expect(links).toEqual(['Changes', 'Commits', 'Checks', 'Reviews', 'Files', 'Shells'])
     const part = all.all('.sec').find((one) => one.textContent.startsWith('Checks'))
     expect(part?.querySelectorAll('.ck')).toHaveLength(4)
     expect(part?.textContent).toContain('Red')

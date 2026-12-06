@@ -76,7 +76,7 @@ export function screensOf(ctx) {
     projects: projectsScreen(ctx),
     project: later('project-screen', '', readProject, (place) => place.project),
     docs: docsScreen(ctx, shellOf('docs-screen', 'Documents'), filterBar(ctx)),
-    terminals: later('terminals-screen', 'Terminals', readShells, () => 'Terminals'),
+    terminals: later('terminals-screen', 'Shells', readShells, () => 'Shells'),
     machine: later('machine-screen', '', readMachine, (place) => machineNamed(place.on)),
     tree: later('tree-screen', '', readTree, (place) => place.project),
     plain: later('plain-screen', '', readPlain, (place) => PLAIN_WORDS[place.view].name),

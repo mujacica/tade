@@ -42,7 +42,7 @@ const ENDED = 'This terminal is closed.'
 
 export function shellScreen(ctx, shell) {
   const { node, title, sub, acts, scroll, col } = shell
-  const tabs = el('nav', { class: 'tree-nav term-tabs', attrs: { 'aria-label': 'Terminals' } })
+  const tabs = el('nav', { class: 'tree-nav term-tabs', attrs: { 'aria-label': 'Shells' } })
   const came = el('p', { class: 'came head-came', attrs: { role: 'status' } })
   came.hidden = true
   shell.head.after(tabs, came)
@@ -389,7 +389,7 @@ export function shellScreen(ctx, shell) {
   const named = (task) => ctx.rows().find((row) => row.id === task && row.machine === '')?.name
 
   function listIn(view) {
-    title.textContent !== 'Terminals' && textIn(title, 'Terminals')
+    title.textContent !== 'Shells' && textIn(title, 'Shells')
     const shells = list?.shells ?? []
     textIn(sub, shells.length === 0 ? '' : shells.length === 1 ? '1 open' : `${shells.length} open`)
     const said = thereSaid(place.on, machinesOf(view.store).length > 0)
@@ -457,7 +457,7 @@ export function shellScreen(ctx, shell) {
         ? (own[0] ?? null)
         : (own.find((each) => shellAt(each) === place.at) ?? (list === null ? null : asked))
     textIn(title, place.of === '' ? place.project : (named(place.of) ?? place.of))
-    textIn(sub, place.of === '' ? 'Terminals' : `Terminals, ${place.project}`)
+    textIn(sub, place.of === '' ? 'Shells' : `Shells, ${place.project}`)
     tabs.hidden = own.every((each) => want !== null && shellAt(each) === shellAt(want))
     keyed(
       tabs,

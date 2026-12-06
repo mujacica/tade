@@ -446,8 +446,8 @@ function findable() {
     },
     {
       key: 'go:terminals',
-      name: 'Terminals',
-      said: 'Open a shell on this machine and type in it',
+      name: 'Shells',
+      said: 'Open a terminal on this machine and type in it',
       group: 'Screen',
       does: () => go({ ...HOME, view: 'terminals' }, 'push'),
     },
@@ -455,7 +455,7 @@ function findable() {
       .filter((host) => host.machine === '')
       .map((host) => ({
         key: `terminals:${host.key}`,
-        name: `Terminals of ${host.project}`,
+        name: `Shells of ${host.project}`,
         said: 'Open a shell in it',
         group: 'Project',
         does: () => go(shellPlace(host.project), 'push'),
