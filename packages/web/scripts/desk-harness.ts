@@ -75,6 +75,7 @@ export interface Route {
   request(): { postData(): string | null }
   fetch(): Promise<{ text(): Promise<string>; status(): number }>
   fulfill(opts: object): Promise<void>
+  abort(): Promise<void>
 }
 export interface Engine {
   newContext(opts: object): Promise<Context>
@@ -136,9 +137,18 @@ export async function contextOf(made: Engine, size: Size, dark: boolean, state: 
   await context.addInitScript({
     content: `addEventListener('DOMContentLoaded', () => { const s = document.documentElement.style; ${vars.join(';')} })`,
   })
+  // A route handler that throws is rethrown by Playwright where nothing awaits it,
+  // so one `route.fetch: read ECONNRESET` ended the whole run before any verdict
+  // was printed. A reset is asked again once; a second is a finding, and the run
+  // goes on.
   await context.route('**/assets/**/*.css', async (route) => {
-    const answer = await route.fetch()
-    await route.fulfill({ contentType: 'text/css', body: insetsAsVars(await answer.text()) })
+    try {
+      const answer = await route.fetch().catch(() => route.fetch())
+      await route.fulfill({ contentType: 'text/css', body: insetsAsVars(await answer.text()) })
+    } catch (problem) {
+      note('css', size.name, false, `a stylesheet could not be read: ${said(problem)}`)
+      await route.abort().catch(() => {})
+    }
   })
   return context
 }
