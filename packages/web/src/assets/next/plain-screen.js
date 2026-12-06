@@ -10,6 +10,7 @@ import { unheard } from '../trouble.js'
 import { deliver, maybeSaid } from './acts.js'
 import { handing, handSaid } from './hand.js'
 import { handButtonOf } from './hand-line.js'
+import { askInTime, readSaid } from './in-time.js'
 import { button, foldable, sureButton } from './make.js'
 import { HOME, pathOf, treePlace } from './place.js'
 import { bodyOf, filledIn, PLAIN_VIEWS, PLAIN_WORDS, plainPath, plainWhy } from './plain.js'
@@ -89,9 +90,9 @@ export function plainScreen(ctx, shell) {
   /** How many terminals the machine said a reload would end: nothing is ended on another number. */
   let stops = 0
   const failed = (answer) => say(unheard(answer) ? maybeSaid() : ctx.sentence(answer), false)
-  const bad = (answer) => ({ ...EMPTY, why: ctx.sentence(answer) })
+  const bad = (answer) => ({ ...EMPTY, why: readSaid(answer, ctx.sentence) })
   async function machine(name) {
-    const answer = await ctx.ask('GET', plainPath(name, where()))
+    const answer = await askInTime(ctx.ask, plainPath(name, where()))
     return answer.status === 200 ? answer.body : bad(answer)
   }
   /** The screens other doors answer, by their word. */

@@ -6,6 +6,7 @@ import { confirms } from '../acts.js'
 import { el, into, textIn } from '../dom.js'
 import { press } from './acts.js'
 import { handedFrom, handing, handSaid, handTo, wantSaid } from './hand.js'
+import { askInTime, readSaid } from './in-time.js'
 import { button, sureButton } from './make.js'
 import { dialogOf } from './over.js'
 import { HOME, pathOf, treePlace } from './place.js'
@@ -54,12 +55,12 @@ export function agentMenuOf(ctx, on) {
     if (row.machine !== '') return
     into(body, el('p', { class: 'quiet wmenu-line', text: 'Asking the machine…' }))
     const path = row.id.split('/').map(encodeURIComponent).join('/')
-    const got = await ctx.ask('GET', `/api/agent/${path}/menu`)
+    const got = await askInTime(ctx.ask, `/api/agent/${path}/menu`)
     if (row !== mine || !node.open) return
     if (got.status !== 200 || got.body === null) {
       body.replaceChildren(
         ...head,
-        el('p', { class: 'quiet wmenu-line', text: ctx.sentence(got) }),
+        el('p', { class: 'quiet wmenu-line', text: readSaid(got, ctx.sentence) }),
         button('Try again', { does: () => void list() }),
       )
       return

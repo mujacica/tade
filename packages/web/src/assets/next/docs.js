@@ -3,6 +3,7 @@
 // reader's asking, which touches nothing on the page (`test/desk-docs.test.ts`).
 
 import { docRow, nameOf } from './folds.js'
+import { askInTime } from './in-time.js'
 import { inFilter } from './place.js'
 import { momentSaid } from './work.js'
 
@@ -119,7 +120,7 @@ export function readerOf(ctx, changed) {
     held.reading = true
     held.failed = false
     const asked = { task: of.task, name: of.name, from: String(from), file: held.file }
-    const answer = await ctx.ask('GET', docPath(of.machine, 'piece', asked))
+    const answer = await askInTime(ctx.ask, docPath(of.machine, 'piece', asked))
     if (mine !== turn) return
     held.reading = false
     const body = answer.status === 200 ? answer.body : null

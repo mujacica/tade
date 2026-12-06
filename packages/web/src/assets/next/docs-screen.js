@@ -9,6 +9,7 @@ import { docPath, docSections } from './docs.js'
 import { CLOSE_WORD } from './docs-pane.js'
 import { handedFrom, handSaid, handTo } from './hand.js'
 import { handLineOf } from './hand-line.js'
+import { askInTime, LATE } from './in-time.js'
 import { listOf } from './list.js'
 import { button } from './make.js'
 import { HOME, machineNamed } from './place.js'
@@ -29,7 +30,14 @@ export function docsScreen(ctx, shell, bar) {
   const quiet = el('p', { class: 'quiet', attrs: { role: 'status' } })
   const several = severalOf()
   into(shell.acts, several.toggle)
-  into(shell.col, several.node, list.node, more, quiet)
+  // A list that could not be read is asked again on a press, never waited on for ever.
+  const again = button('Try again', {
+    does: () => {
+      was = null
+      ctx.paint()
+    },
+  })
+  into(shell.col, several.node, list.node, more, quiet, again)
   /** What each machine's list said, by machine. */
   const held = new Map()
   let was = null
@@ -41,11 +49,11 @@ export function docsScreen(ctx, shell, bar) {
     if (mine.reading) return
     held.set(machine, mine)
     mine.reading = true
-    const answer = await ctx.ask('GET', docPath(machine, 'list', { from: String(from) }))
+    const answer = await askInTime(ctx.ask, docPath(machine, 'list', { from: String(from) }))
     mine.reading = false
     mine.read = true
     const body = answer.status === 200 ? answer.body : null
-    mine.why = body === null ? 'unread' : body.why
+    mine.why = answer.late === true ? 'late' : body === null ? 'unread' : body.why
     if (mine.why === null) {
       mine.documents = from === 0 ? body.documents : [...mine.documents, ...body.documents]
       mine.all = body.all
@@ -264,10 +272,11 @@ export function docsScreen(ctx, shell, bar) {
         .filter(([, one]) => one.why !== null)
         .map(([machine, one]) => {
           const said = `The documents on ${machineNamed(machine)} could not be read`
-          return `${said}: ${whySaid(one.why)}.`
+          return one.why === 'late' ? `${said}: ${LATE}` : `${said}: ${whySaid(one.why)}.`
         })
       textIn(quiet, [...bad, ...down].join(' '))
       quiet.hidden = bad.length + down.length === 0
+      again.hidden = bad.length === 0
     },
   }
 }

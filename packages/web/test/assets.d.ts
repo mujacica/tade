@@ -1047,6 +1047,19 @@ declare module '*/assets/next/acts.js' {
   }>
 }
 
+declare module '*/assets/next/in-time.js' {
+  export const ANSWER_MS: number
+  export const LATE: string
+  export function askInTime(
+    ask: (...args: any[]) => Promise<unknown>,
+    path: string,
+    ms?: number,
+    later?: (does: () => void, ms: number) => unknown,
+    unlater?: (timer: any) => void,
+  ): Promise<any>
+  export function readSaid(answer: any, sentence: (answer: any) => string): string
+}
+
 declare module '*/assets/next/hand.js' {
   export interface Conversation {
     on(): boolean
