@@ -6,8 +6,8 @@ import {
   groupsOf,
   nowOf,
   type PlanRow,
-  partGlyph,
   partTone,
+  planGlyph,
   planSays,
   STANDING_PART,
   STANDINGS,
@@ -602,7 +602,7 @@ export function planEntries(plans: readonly PlanRow[], now: number): SearchEntry
           STANDINGS[standing].group === 'needs'
             ? STANDINGS[standing].word
             : `${plan.finished}/${plan.total}`,
-        mark: partGlyph(part, now),
+        mark: planGlyph(plan, now),
         ...(tone === 'faded' || tone === 'line' || tone === 'label' || tone === 'here'
           ? {}
           : { tone }),

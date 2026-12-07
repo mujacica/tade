@@ -1,5 +1,5 @@
 import type { TaskState } from '@tade/core'
-import { markGlyph } from './model.ts'
+import { markGlyph, STALLED } from './model.ts'
 import type { PlanTone } from './plan-graph.ts'
 
 // The plans, folded for the window's Plans screen: how a plan's steps divide,
@@ -33,6 +33,12 @@ export interface PlanStep {
   /** How many agents have been started on it. Two is a retry. */
   runs: number
   active: boolean
+  /**
+   * Its agent is on a turn that has said nothing for a while, as status flags
+   * it (`AgentPane.stalled`): still working, but its mark holds still. The
+   * window's alone — another machine's plans and the away view carry no flag.
+   */
+  stalled?: boolean
   checks: 'pass' | 'fail' | 'unknown'
   review: 'draft' | 'open' | 'merged' | 'closed' | null
   usd: number | null
@@ -386,6 +392,28 @@ export function partGlyph(part: Part | 'unseen', now: number): string {
     default:
       return '○'
   }
+}
+
+/**
+ * One step's mark: its part's, except that a working step whose agent has
+ * stalled holds still (`STALLED`), as that agent's own row does — `turning`
+ * asks no frames for it, so a spinner here would freeze on whichever frame
+ * was drawn last.
+ */
+export function stepGlyph(step: PlanStep, now: number): string {
+  const part = partOf(step)
+  return part === 'working' && step.stalled === true ? STALLED : partGlyph(part, now)
+}
+
+/**
+ * A plan's own mark (`STANDING_PART`): working turns while any of its working
+ * steps is still saying something, and holds still once every one has stalled.
+ */
+export function planGlyph(plan: PlanRow, now: number): string {
+  const part = STANDING_PART[standingOf(plan)]
+  if (part !== 'working') return partGlyph(part, now)
+  const working = plan.steps.filter((step) => partOf(step) === 'working')
+  return working.every((step) => step.stalled === true) ? STALLED : partGlyph(part, now)
 }
 
 /** How each part is painted, named by what it is: `MARK_TONES`' words. */

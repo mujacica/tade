@@ -15,12 +15,14 @@ import {
   partsOf,
   partTone,
   partWord,
+  planGlyph,
   planSays,
   STANDING_PART,
   STANDINGS,
   shortNamesOf,
   stagesOf,
   standingOf,
+  stepGlyph,
   stepSays,
   waitsOf,
 } from '../plans.ts'
@@ -134,8 +136,9 @@ function progress(
   const room = Math.max(1, width - 16)
   const marks: { glyph: string; tone: PlanTone }[] = []
   for (const part of parts) {
-    for (let i = 0; i < part.n; i++) {
-      marks.push({ glyph: partGlyph(part.key, now), tone: partTone(part.key) })
+    for (const step of steps) {
+      if (partOf(step) === part.key)
+        marks.push({ glyph: stepGlyph(step, now), tone: partTone(part.key) })
     }
   }
   const r = new Row(width, skin, pointer).space(2)
@@ -170,7 +173,7 @@ function graphOf(
     const part = partOf(step)
     return {
       task: step.task,
-      mark: partGlyph(part, now),
+      mark: stepGlyph(step, now),
       name: printable(names.get(step.task) ?? step.name),
       right: step.usd !== null && step.usd > 0 ? dollars(step.usd) : '',
       note: `${printable(step.project)} · ${partWord(part)}`,
@@ -242,10 +245,14 @@ function listPage(
       const said = nowOf(plan)
       for (const line of said.lines) {
         const target: Target = { kind: 'task', task: line.task }
+        const step = plan.steps.find((one) => one.task === line.task)
         rows.push(
           new Row(width, skin, pointer)
             .space(4)
-            .text(partGlyph(line.part, now), paintOf(skin, partTone(line.part)))
+            .text(
+              step ? stepGlyph(step, now) : partGlyph(line.part, now),
+              paintOf(skin, partTone(line.part)),
+            )
             .space()
             .text(
               shortened(printable(line.name), Math.max(8, width - 24)),
@@ -273,7 +280,7 @@ function planLine(plan: PlanRow, width: number, skin: Skin, pointer: Pointer, no
   const tally = `${plan.finished}/${plan.total}`
   return new Row(width, skin, pointer)
     .space(2)
-    .text(partGlyph(part, now), paintOf(skin, partTone(part)))
+    .text(planGlyph(plan, now), paintOf(skin, partTone(part)))
     .space()
     .text(
       shortened(printable(plan.run), Math.max(8, width - 14)),
@@ -408,7 +415,7 @@ function stepRows(
   const rows: Line[] = [
     new Row(width, skin, pointer)
       .space(4)
-      .text(partGlyph(part, now), paintOf(skin, partTone(part)))
+      .text(stepGlyph(step, now), paintOf(skin, partTone(part)))
       .space()
       .text(
         shortened(printable(names.get(step.task) ?? step.name), Math.max(8, width - 30)),
@@ -424,11 +431,12 @@ function stepRows(
   if (!waits) return rows
   for (const wait of waitsOf(step, plan)) {
     const mark = wait.finished ? 'finished' : wait.part
+    const on = plan.steps.find((one) => one.task === wait.task)
     const why = printable(wait.why).trim() || 'no reason given'
     rows.push(
       new Row(width, skin, pointer)
         .space(6)
-        .text(partGlyph(mark, now), paintOf(skin, partTone(mark)))
+        .text(on ? stepGlyph(on, now) : partGlyph(mark, now), paintOf(skin, partTone(mark)))
         .space()
         .text(
           shortened(

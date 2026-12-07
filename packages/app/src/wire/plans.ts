@@ -75,7 +75,10 @@ export class Plans implements Subject {
       }),
       from,
     )
-    const rows = planRowsOf(runs)
+    const stalled = new Set<string>()
+    for (const project of world.projects)
+      for (const task of project.tasks) if (task.stalled) stalled.add(task.id)
+    const rows = planRowsOf(runs, stalled)
     this.kept = { revision: live.revision, world, from, rows }
     return rows
   }

@@ -8,9 +8,13 @@ import type { PlanRow } from './plans.ts'
  * The plans as the screen reads them: each run with the rollups `runRow` makes
  * for a device that may read everything — how many steps finished, the checks
  * with `unknown` beating `pass` — and its cost, null where no step has a
- * figure yet rather than a nought nobody recorded.
+ * figure yet rather than a nought nobody recorded. A step whose agent status
+ * flags as stalled says so (`PlanStep.stalled`), so its mark holds still.
  */
-export function planRowsOf(runs: readonly RunIn[]): PlanRow[] {
+export function planRowsOf(
+  runs: readonly RunIn[],
+  stalled: ReadonlySet<string> = new Set(),
+): PlanRow[] {
   return runs.map((run): PlanRow => {
     const usd = run.steps.reduce<number | null>(
       (total, step) => (step.usd === null ? total : (total ?? 0) + step.usd),
@@ -19,7 +23,7 @@ export function planRowsOf(runs: readonly RunIn[]): PlanRow[] {
     return {
       run: run.run,
       projects: run.projects,
-      steps: run.steps,
+      steps: run.steps.map((step) => (stalled.has(step.task) ? { ...step, stalled: true } : step)),
       finished: run.steps.filter((step) => step.finished).length,
       total: run.steps.length,
       from: run.from,

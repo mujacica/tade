@@ -1,6 +1,7 @@
 import { BUDGET, type RunIn, type RunStepIn, runRow } from '@tade/web'
 import { describe, expect, it } from 'vitest'
 import { runsIn } from '../src/away-factory.ts'
+import { SPIN_MS, STALLED } from '../src/model.ts'
 import {
   GROUPS,
   groupsOf,
@@ -10,11 +11,13 @@ import {
   type PlanRow,
   partOf,
   partsOf,
+  planGlyph,
   planSays,
   STANDINGS,
   shortNamesOf,
   stagesOf,
   standingOf,
+  stepGlyph,
   stepSays,
   waitsOf,
 } from '../src/plans.ts'
@@ -945,5 +948,38 @@ describe('the rows come out of the away view’s own fold', () => {
     ])
     expect(plan?.checks).toBe('unknown')
     expect(plan?.projects).toEqual(['app', 'web'])
+  })
+})
+
+describe('a step whose agent has stalled', () => {
+  const working = (task: string): RunStepIn =>
+    step({ task, name: task.slice('sentry/'.length), state: 'working', active: true, runs: 1 })
+  const plan = (stalled: string[]) =>
+    planRowsOf(
+      [run('quiet', [working('sentry/ship-a'), working('sentry/ship-b')])],
+      new Set(stalled),
+    )[0]
+  // Two moments a turning spinner draws differently.
+  const moments = [0, SPIN_MS] as const
+
+  it('is carried onto the step from what status flagged, and onto no other', () => {
+    expect(plan(['sentry/ship-a'])?.steps.map((one) => one.stalled === true)).toEqual([true, false])
+  })
+
+  it('holds still, still counted as working, while one that is saying something turns', () => {
+    const [quiet, talking] = plan(['sentry/ship-a'])?.steps ?? []
+    if (!quiet || !talking) throw new Error('no steps')
+    expect(partOf(quiet)).toBe('working')
+    expect(moments.map((now) => stepGlyph(quiet, now))).toEqual([STALLED, STALLED])
+    expect(new Set(moments.map((now) => stepGlyph(talking, now))).size).toBe(2)
+  })
+
+  it('stills the plan’s own mark, here and in search, only once every working step has stalled', () => {
+    const some = plan(['sentry/ship-a'])
+    const every = plan(['sentry/ship-a', 'sentry/ship-b'])
+    if (!some || !every) throw new Error('no plan')
+    expect(new Set(moments.map((now) => planGlyph(some, now))).size).toBe(2)
+    expect(moments.map((now) => planGlyph(every, now))).toEqual([STALLED, STALLED])
+    expect(moments.map((now) => planEntries([every], now)[0]?.mark)).toEqual([STALLED, STALLED])
   })
 })
