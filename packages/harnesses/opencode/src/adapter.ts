@@ -1195,10 +1195,12 @@ export class OpenCodeAdapter implements WorkerAdapter {
         // What was said for after it, and what its plugin never got to hear,
         // is the next turn; a name or a model is still the next plugin's. A
         // steer sent once OpenCode had said the turn was over crossed its end
-        // on the way, and the process went without taking it: a steer in the
-        // same millisecond is carried too, as twice is better than never.
+        // on the way, and the process went without taking it. One in the same
+        // millisecond is not: a plugin that takes a steer and ends the turn on
+        // it at once dates its end in that millisecond, and carrying it would
+        // say the steer twice, the second time as a turn of its own.
         const crossed = headless.ended
-          ? headless.steered.filter((one) => one.at >= headless.endedAt).map((one) => one.message)
+          ? headless.steered.filter((one) => one.at > headless.endedAt).map((one) => one.message)
           : []
         headless.steered = []
         const unheard = entry.queued.flatMap((one) =>
