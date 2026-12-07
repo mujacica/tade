@@ -1072,11 +1072,29 @@ async function timed(made: Engine, origin: string, state: object): Promise<void>
   world(manyLines(600))
   const { context, page } = await open(made, origin, state, 0)
   const hand = await context.newCDPSession(page)
-  await hand.send('Emulation.setCPUThrottlingRate', { rate: 4 })
-  const frames = (await page.evaluate(
-    `new Promise((done) => { const one = document.querySelector('.talk-scroll'); const took = []; let was = performance.now(); let n = 0; const go = () => { const now = performance.now(); took.push(now - was); was = now; one.scrollTop -= 60; n += 1; if (n < 90) requestAnimationFrame(go); else done(took.slice(5).sort((a, b) => a - b)) }; requestAnimationFrame(go) })`,
-  )) as number[]
-  const p95 = frames[Math.floor(frames.length * 0.95)] ?? 0
+  await hand.send('Performance.enable', {})
+  // The main thread's own CPU time in each step — the scroll, its handlers, style, layout and
+  // paint — times four, rather than the browser slowed four times and a clock read: the gap
+  // between two animation frames, and even how long each task took, is mostly the wait for a
+  // loaded machine to schedule the renderer, so it measured the load and failed whatever the page
+  // did (at load 28 on 14 cores an empty page read 148 ms a frame, and 36 ms of tasks throttled).
+  // Thread time cannot be read throttled either: it counts the throttler's own.
+  const cpu = async (): Promise<number> => {
+    const { metrics } = (await hand.send('Performance.getMetrics', {})) as {
+      metrics: { name: string; value: number }[]
+    }
+    return (metrics.find((one) => one.name === 'ThreadTime')?.value ?? Number.NaN) * 1000
+  }
+  const took: number[] = []
+  for (let n = 0; n < 90; n += 1) {
+    const was = await cpu()
+    await page.evaluate(
+      `new Promise((done) => { document.querySelector('.talk-scroll').scrollTop -= 60; requestAnimationFrame(() => requestAnimationFrame(done)) })`,
+    )
+    took.push(((await cpu()) - was) * 4)
+  }
+  const frames = took.slice(5).sort((a, b) => a - b)
+  const p95 = frames[Math.floor(frames.length * 0.95)] ?? Number.NaN
   const back = Number(
     await page.evaluate(
       `(() => { const one = document.querySelector('.talk-scroll'); return one.scrollHeight - one.scrollTop - one.clientHeight })()`,
@@ -1088,7 +1106,7 @@ async function timed(made: Engine, origin: string, state: object): Promise<void>
     'scrolling',
     'phone, 4x slower',
     p95 < 60,
-    `${Math.round(p95)} ms a frame at the 95th in 100`,
+    `${Math.round(p95)} ms a frame at the 95th of ${frames.length}, four times its CPU`,
   )
   await context.close()
 }
