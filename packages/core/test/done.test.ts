@@ -69,6 +69,7 @@ describe('when a task is finished', () => {
       reason: IDLE_REASON,
       workspace: 'checkout' as const,
       worked: true,
+      turning: false,
     }
     expect(ruleMet('idle', idle)).toBe(true)
     // Opened and waiting, having done nothing: not a job finished.
@@ -81,6 +82,8 @@ describe('when a task is finished', () => {
     expect(ruleMet('committed', { ...review, workspace: 'checkout' })).toBe(false)
     expect(ruleMet('merged', review)).toBe(false)
     expect(ruleMet('merged', { ...review, state: 'merged' })).toBe(true)
+    // A branch that reads merged under an agent still at work waits for its turn to end.
+    expect(ruleMet('merged', { ...review, state: 'merged', turning: true })).toBe(false)
     // Nothing Tade sees can say these: they are said.
     expect(ruleMet('said', review)).toBe(false)
     expect(ruleMet('manual', { ...review, state: 'merged' })).toBe(false)

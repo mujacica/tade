@@ -1222,6 +1222,7 @@ export class Live {
             workspace:
               task.workspace === 'checkout' ? ('checkout' as const) : ('worktree' as const),
             worked: this.worked.has(task.id),
+            turning: task.agents.some((a) => a.turn === 'running' && a.alive !== false),
           }
           if (ruleMet(rule, facts)) this.met.push({ task: task.id, rule })
         }

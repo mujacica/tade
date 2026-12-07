@@ -279,6 +279,8 @@ export interface GitProbeOptions {
   baseOid?: string | null | undefined
   /** Commit the task branched from (from task.yaml). */
   taskBase?: string | undefined
+  /** The task's id, as its commits' `Tade-Task:` trailer names it. */
+  task?: string | undefined
   /** Ask the forge what review this branch has. Off in tests: it is a network call. */
   pr: boolean
   /** How to reach a forge: which one serves which host, and which account. Defaults suffice. */
@@ -315,6 +317,78 @@ export interface GitProbeResult {
    * missing, which is what a null snapshot alone means.
    */
   unread?: string
+}
+
+/**
+ * What the worktree's HEAD reflog calls a commit made there: written, amended,
+ * picked across, or replayed by a rebase. Not `merge <x>: Fast-forward`, `reset`,
+ * `checkout` or a rebase's start and finish, which move a branch onto commits
+ * somebody else made.
+ */
+const MADE_HERE =
+  /^(?:commit\b|cherry-pick\b|revert\b|am\b|rebase(?: -i)? \((?:pick|reword|edit|squash|fixup|continue)\))/
+
+/**
+ * Whether any commit between the task's base and HEAD is one the task made —
+ * the question "merged" is really asking once HEAD is contained in the base.
+ *
+ * Ancestry cannot answer it. A branch the person fast-forwarded main onto and
+ * a branch that fast-forwarded itself onto main look the same afterwards: every
+ * commit past the task's base is in main either way. On 2026-12-07
+ * tade/merge-main-9285be5 was finished as merged while its agent was still in
+ * the middle of merging main in — its branch had fast-forwarded to a commit main
+ * already had, with nothing of its own — and two tasks waiting on it started.
+ *
+ * So two things git kept say whose a commit is: its `Tade-Task:` trailer naming
+ * this task, which survives a fetch from another machine, and the worktree's own
+ * HEAD reflog, which records every commit made in it whether or not anybody
+ * remembered the trailer. A commit the base brought in has neither. A reflog
+ * that could not be read is a commit not shown to be the task's — the rule then
+ * waits for somebody to say, rather than finishing work nobody did.
+ */
+async function madeAny(
+  worktree: string,
+  taskBase: string,
+  task: string | undefined,
+): Promise<boolean> {
+  const range = await git(worktree, [
+    'log',
+    '--format=%H%x00%(trailers:key=Tade-Task,valueonly,separator=%x2C)',
+    'HEAD',
+    `^${taskBase}`,
+  ])
+  if (!range.ok) return false
+  const shas = new Set<string>()
+  for (const line of range.stdout.split('\n')) {
+    const [sha, trailers] = line.split('\0')
+    if (!sha) continue
+    if (task && trailers?.split(',').some((one) => one.trim() === task)) return true
+    shas.add(sha)
+  }
+  if (shas.size === 0) return false
+  const log = await git(worktree, ['log', '-g', '--format=%H%x00%gs', 'HEAD'])
+  if (!log.ok) return false
+  return log.stdout.split('\n').some((line) => {
+    const [sha, subject] = line.split('\0')
+    return sha !== undefined && shas.has(sha) && MADE_HERE.test(subject ?? '')
+  })
+}
+
+/**
+ * Whether the branch has a commit of its own that the base lacks, other than a
+ * merge: one whose only new commits merged the base in has done nothing a
+ * squash merge could have taken.
+ */
+async function ownWorkAhead(worktree: string, baseRef: string, taskBase: string): Promise<boolean> {
+  const count = await git(worktree, [
+    'rev-list',
+    '--count',
+    '--no-merges',
+    'HEAD',
+    `^${baseRef}`,
+    `^${taskBase}`,
+  ])
+  return count.ok && Number(count.stdout.trim()) > 0
 }
 
 /**
@@ -488,13 +562,23 @@ async function lookAtGit(worktree: string, opts: GitProbeOptions): Promise<GitPr
       // exactly when the base has every commit HEAD has, which is `ahead` of
       // nought. `merge-base --is-ancestor` asks the same question and costs
       // another spawn, so it is only asked when the count could not be had.
-      mergedIntoBase =
+      const contained =
         ahead !== null
           ? ahead === 0
           : (await git(worktree, ['merge-base', '--is-ancestor', 'HEAD', opts.baseRef])).ok
+      // Contained is not merged: a branch fast-forwarded onto the base is
+      // contained and has made nothing (`madeAny`).
+      mergedIntoBase = contained && (await madeAny(worktree, opts.taskBase, opts.task))
       // A squash merge puts the work in the base under a commit of its own, so
-      // there is no ancestry to follow: ask whether anything is left to merge.
-      if (!mergedIntoBase && (ahead ?? 0) > 0 && status.paths.length === 0) {
+      // there is no ancestry to follow: ask whether anything is left to merge —
+      // of a branch with work of its own, since one that has only merged the
+      // base in has nothing left to merge either.
+      if (
+        !contained &&
+        (ahead ?? 0) > 0 &&
+        status.paths.length === 0 &&
+        (await ownWorkAhead(worktree, opts.baseRef, opts.taskBase))
+      ) {
         mergedIntoBase = await givesNothing(worktree, opts.baseRef, status.oid)
       }
     }

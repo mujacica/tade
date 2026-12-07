@@ -79,6 +79,10 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
   exactly the same, nor from a checkout agent having stopped, which status already calls `review`. A
   squash-merged branch counts as merged: its commits are nowhere in the base, so where there is no
   ancestry to follow Tade asks whether merging it would still change anything (`status/src/git.ts`).
+  **Merged means commits the task made are in the base**, never a branch contained in it: one at
+  its base, fast-forwarded onto main or that only merged main in has made nothing (`madeAny`, by its
+  `Tade-Task:` trailer or the worktree's HEAD reflog), and the rule waits while an agent is mid-turn
+  (`ruleMet`'s `turning`).
 - **A task may say what it produces, and a document is not a change to the code.** An agent sent to
   plan, audit or research writes one, and a task finishing reached the orchestrator as a single
   line — the summary its agent wrote — with nothing saying a document existed or where, so a person

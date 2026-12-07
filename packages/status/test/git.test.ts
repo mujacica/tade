@@ -144,6 +144,57 @@ describe('probeGit on real repos', () => {
     expect(res.snapshot?.ahead).toBe(0)
   })
 
+  it('is not merged with no commits of its own, however far it has moved onto the base', async () => {
+    const r = mkrepo()
+    const wt = r.addTask('empty', { project: 'p' })
+    const taskBase = r.head()
+    const look = () => probeGit(wt, { baseRef: 'main', taskBase, task: 'p/empty', ...noPr })
+    // At its base.
+    expect((await look()).snapshot?.mergedIntoBase).toBe(false)
+
+    // Fast-forwarded onto commits main already had, which is where
+    // tade/merge-main-9285be5 stood when it was finished as merged mid-merge.
+    r.commit('somebody else', { 'other.ts': 'theirs\n' })
+    r.commit('somebody else again', { 'other.ts': 'still theirs\n' })
+    runGit(wt, 'merge', '-q', '--ff-only', 'main')
+    let res = await look()
+    expect(res.snapshot).toMatchObject({ ahead: 0, mergedIntoBase: false })
+
+    // Merged main in under a commit of its own, which changes nothing main lacks:
+    // nothing a squash merge could have taken either.
+    r.commit('and another', { 'other.ts': 'later\n' })
+    runGit(wt, 'merge', '-q', '--no-ff', '--no-edit', 'main')
+    res = await look()
+    expect(res.snapshot).toMatchObject({ ahead: 1, mergedIntoBase: false })
+  })
+
+  it('is merged once a commit of its own is in the base, by trailer or made here', async () => {
+    const r = mkrepo()
+    const wt = r.addTask('own', { project: 'p' })
+    const taskBase = r.head()
+    const look = () => probeGit(wt, { baseRef: 'main', taskBase, task: 'p/own', ...noPr })
+
+    // Made in the worktree, merged into main with a merge commit.
+    r.commit('the work', { 'work.ts': 'mine\n' }, wt)
+    expect((await look()).snapshot?.mergedIntoBase).toBe(false)
+    r.git('merge', '-q', '--no-ff', '--no-edit', 'tade/own')
+    expect((await look()).snapshot?.mergedIntoBase).toBe(true)
+
+    // Made somewhere else and reaching the worktree only by fast-forward: its
+    // trailer is what says it is this task's.
+    const other = r.addTask('elsewhere', { project: 'p' })
+    const otherBase = r.head()
+    r.commit('done on another machine\n\nTade-Task: p/elsewhere', { 'far.ts': 'far\n' })
+    runGit(other, 'merge', '-q', '--ff-only', 'main')
+    const far = await probeGit(other, {
+      baseRef: 'main',
+      taskBase: otherBase,
+      task: 'p/elsewhere',
+      ...noPr,
+    })
+    expect(far.snapshot?.mergedIntoBase).toBe(true)
+  })
+
   it('detects a squash merge, where the work is in the base but the commits are not', async () => {
     const r = mkrepo()
     const wt = r.addTask('squash', { project: 'p' })
@@ -200,13 +251,14 @@ describe('probeGit on real repos', () => {
 
     // HEAD is an ancestor of the base exactly when the base has every commit
     // HEAD has, which is `ahead` of nought — so `merge-base --is-ancestor` is
-    // never spawned while the counts could be had. Three spawns: status, log
-    // and rev-list — and not the squash check either, which a branch already
-    // contained in the base never reaches.
+    // never spawned while the counts could be had. Five spawns: status, log
+    // and rev-list, then whose the commits are — the range with its trailers,
+    // and the reflog because this one has none — and not the squash check
+    // either, which a branch already contained in the base never reaches.
     const before = gitLoad().started
     const res = await probeGit(wt, { baseRef: 'main', taskBase, ...noPr })
     expect(res.snapshot).toMatchObject({ ahead: 0, mergedIntoBase: true })
-    expect(gitLoad().started - before).toBe(3)
+    expect(gitLoad().started - before).toBe(5)
   })
 
   it('a missing worktree degrades to null with a warning', async () => {

@@ -383,6 +383,7 @@ async function probeOf(
       baseRef: base?.ref ?? null,
       baseOid: base?.oid ?? null,
       taskBase: one.tf?.base,
+      task: one.id,
       pr: opts.pr,
       gate: opts.gate,
       now: opts.now,

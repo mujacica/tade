@@ -42,6 +42,8 @@ export interface RuleFacts {
   workspace: 'checkout' | 'worktree'
   /** Its agent has ended a turn since it last started: it has done something. */
   worked: boolean
+  /** An agent of its is in the middle of a turn now. */
+  turning: boolean
 }
 
 /**
@@ -60,7 +62,11 @@ export function ruleMet(rule: DoneRule, facts: RuleFacts): boolean {
     case 'committed':
       return facts.worked && facts.workspace === 'worktree' && facts.state === 'review'
     case 'merged':
-      return facts.state === 'merged'
+      // `merged` is ahead of everything in `deriveState`, an agent at work
+      // included, so the rule waits for the turn to end: an agent still
+      // answering a review or mid-merge is not finished because a branch
+      // reads merged under it, and finishing it takes its lane away.
+      return facts.state === 'merged' && !facts.turning
     default:
       return false
   }
