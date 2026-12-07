@@ -4,6 +4,7 @@
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { icon } from '../icons.js'
+import { pressureOf } from './folds.js'
 import { button, kbd } from './make.js'
 import { filtered, filterSaid, HOME, machinePlace, onPlain, pathOf } from './place.js'
 import { keepTheme, nextTheme, THEMES, themeKept } from './theme.js'
@@ -167,6 +168,7 @@ function sideOf(ctx) {
   into(nav, ...links, find)
   const projects = linksOf('Projects')
   const machines = linksOf('Machines')
+  machines.node.classList.add('is-machines')
   // The conversation is always at the foot, and stays beside only when asked to.
   const talk = el('div', { class: 'nav side-talk' })
   const talkLink = screenLink(ctx, TALK, false)
@@ -313,7 +315,9 @@ export function limitsOf() {
           if (item.title !== one.why) item.title = one.why
           const width = `${Math.min(100, one.used ?? 0)}%`
           if (bar.firstChild.style.width !== width) bar.firstChild.style.width = width
-          classOn(item, 'is-tight', (one.used ?? 0) >= 90)
+          const tone = pressureOf(one.used ?? 0)
+          classOn(item, 'is-warm', tone === 'need')
+          classOn(item, 'is-tight', tone === 'fail')
         },
       )
     },

@@ -11,7 +11,7 @@ import { button, markOf } from './make.js'
 import { HOME, machineNamed, pathOf, shellPlace, shellsThere } from './place.js'
 import { addPart, headOf, queuePart } from './queue-part.js'
 import { projectChecks, treeLinks } from './tree-screen.js'
-import { glanceOf, projectView } from './work.js'
+import { glanceOf, glanceSplit, projectView } from './work.js'
 import { pressOn, standingOn } from './work-acts.js'
 
 export function projectScreen(ctx, shell) {
@@ -273,16 +273,23 @@ function secOf(word) {
 
 /**
  * The tiles over a project: a figure each and a line under it, pressed to go to
- * what it counts. A figure nobody could say is `—`, never 0.
+ * what it counts — only those with something to say; the rest is one quiet line
+ * (`glanceSplit`). A figure nobody could say is `—`, never 0.
  */
 function glancePart(go) {
-  const node = el('ul', { class: 'glance', attrs: { 'aria-label': 'At a glance' } })
+  const list = el('ul', { class: 'glance', attrs: { 'aria-label': 'At a glance' } })
+  const rest = el('p', { class: 'quiet' })
+  const node = into(el('div', { class: 'glance-all' }), list, rest)
   return {
     node,
-    update(tiles) {
-      node.hidden = tiles.length === 0
+    update(all) {
+      const { tiles, rest: said } = glanceSplit(all)
+      node.hidden = all.length === 0
+      list.hidden = tiles.length === 0
+      textIn(rest, said)
+      rest.hidden = said === ''
       keyed(
-        node,
+        list,
         tiles,
         (one) => one.key,
         (one) => {

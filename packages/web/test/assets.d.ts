@@ -731,6 +731,9 @@ declare module '*/assets/next/folds.js' {
   import type { Store } from '*/assets/store.js'
   export const GROUPS: readonly { key: string; word: string; open: boolean }[]
   export const MARK_WORDS: Readonly<Record<string, string>>
+  export const PLAN_WARM: number
+  export const PLAN_TIGHT: number
+  export function pressureOf(used: number): 'done' | 'need' | 'fail'
   /** One row of the Desk: loose, as the store it is folded out of is. */
   export type Row = Record<string, any>
   export interface Section {
@@ -885,6 +888,7 @@ declare module '*/assets/next/work.js' {
     now: number,
     stands?: readonly ({ word: string; said: string; group: string } | null)[],
   ): Tile[]
+  export function glanceSplit(tiles: readonly Tile[]): { tiles: Tile[]; rest: string }
   export function projectView(
     store: Store,
     rows: readonly Row[],

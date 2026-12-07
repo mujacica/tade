@@ -5,6 +5,7 @@
 // its overview. `standingView` is pure (`test/desk-inbox.test.ts`).
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
+import { pressureOf } from './folds.js'
 import { inboxGroupOf } from './inbox.js'
 import { machinePlace, pathOf } from './place.js'
 
@@ -60,22 +61,60 @@ export function standingView(rows, machines, limits, now) {
     room:
       room === undefined
         ? null
-        : { said: `${room.name}, ${room.label}: ${room.used}% used`, tight: room.used >= 90 },
+        : {
+            said: `${room.used}% used`,
+            of: `${room.name}, ${room.label}`,
+            tone: pressureOf(room.used),
+          },
     machines: machines.map((one) => ({
       key: one.machine,
       href: pathOf(machinePlace(one.machine)),
       name: one.name,
-      said: [
-        one.up ? (one.machine === '' ? 'up' : one.said) : one.said,
-        one.need === 0 ? '' : `${one.need} ${one.need === 1 ? 'needs' : 'need'} you`,
-        one.work === 0 ? '' : `${one.work} working`,
-        one.queue === 0 ? '' : `${one.queue} queued`,
-      ]
-        .filter((part) => part !== '')
-        .join(' · '),
+      said: one.up ? (one.machine === '' ? 'up' : one.said) : one.said,
+      // Each count with the mark its rows have, so how many are at work is seen before it is read.
+      counts: [
+        { mark: 'need', said: `${one.need} ${one.need === 1 ? 'needs' : 'need'} you`, n: one.need },
+        { mark: 'work', said: `${one.work} working`, n: one.work },
+        { mark: 'queue', said: `${one.queue} queued`, n: one.queue },
+      ].filter((part) => part.n > 0),
       up: one.up,
     })),
   }
+}
+
+/** The tiles: a figure or a word, what it is, and a line under it where there is one. */
+export function standingTiles(view) {
+  return [
+    {
+      key: 'need',
+      word: 'Needs you',
+      shown: view.waits === 0 ? 'Nothing' : String(view.waits),
+      tone: view.waits === 0 ? 'quiet' : 'need',
+    },
+    {
+      key: 'red',
+      word: 'Red checks',
+      shown: String(view.red),
+      tone: view.red > 0 ? 'fail' : 'quiet',
+    },
+    {
+      key: 'done',
+      word: 'Finished in the last day',
+      shown: String(view.finished),
+      tone: view.finished > 0 ? 'done' : 'quiet',
+    },
+    ...(view.room === null
+      ? []
+      : [
+          {
+            key: 'room',
+            word: 'Least room left',
+            shown: view.room.said,
+            sub: view.room.of,
+            tone: view.room.tone,
+          },
+        ]),
+  ]
 }
 
 /** The pane on a wide screen when nothing is open: where things stand. */
@@ -87,7 +126,7 @@ export function standingScreen() {
   const scroll = el('div', { class: 'scroll', attrs: { tabindex: '0', role: 'region' } })
   scroll.setAttribute('aria-label', 'Where things stand')
   const col = el('div', { class: 'col work' })
-  const tiles = el('dl', { class: 'standing-tiles' })
+  const tiles = el('dl', { class: 'glance standing-tiles' })
   const machines = partOf('Machines')
   const list = el('ul', { class: 'machine-links' })
   machines.body.append(list)
@@ -98,14 +137,27 @@ export function standingScreen() {
     node,
     title,
     update(view) {
-      factsIn(tiles, [
-        { name: 'Needs you', words: view.waits === 0 ? 'Nothing' : String(view.waits) },
-        { name: 'Finished in the last day', words: String(view.finished) },
-        { name: 'Red checks', words: String(view.red), tight: view.red > 0 },
-        ...(view.room === null
-          ? []
-          : [{ name: 'Least room left', words: view.room.said, tight: view.room.tight }]),
-      ])
+      keyed(
+        tiles,
+        standingTiles(view),
+        (one) => one.key,
+        () =>
+          into(
+            el('div'),
+            el('dt', { class: 'gl-w' }),
+            el('dd', { class: 'gl-n' }),
+            el('dd', { class: 'gl-s' }),
+          ),
+        (item, one) => {
+          const [word, shown, sub] = item.children
+          const cls = `gl t-${one.tone}${/^\d+$/.test(one.shown) ? '' : ' is-word'}`
+          if (item.className !== cls) item.className = cls
+          textIn(word, one.word)
+          textIn(shown, one.shown)
+          textIn(sub, one.sub ?? '')
+          sub.hidden = one.sub === undefined
+        },
+      )
       keyed(
         list,
         view.machines,
@@ -113,7 +165,17 @@ export function standingScreen() {
         () => into(el('li'), el('a', { class: 'machine-link' })),
         (item, one) => {
           const link = item.firstChild
-          textIn(link, `${one.name} · ${one.said}`)
+          link.replaceChildren(
+            el('b', { text: one.name }),
+            el('span', { class: 'quiet', text: one.said }),
+            ...one.counts.map((part) =>
+              into(
+                el('span', { class: 'mc' }),
+                el('span', { class: `mk mk-${part.mark}`, attrs: { 'aria-hidden': 'true' } }),
+                part.said,
+              ),
+            ),
+          )
           link.setAttribute('href', one.href)
           classOn(link, 'is-away', !one.up)
         },

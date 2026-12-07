@@ -46,7 +46,7 @@
   flex-wrap: wrap;
   gap: 8px 14px;
   align-items: center;
-  border-left: 8px solid var(--amber);
+  border-left: 8px solid var(--st-need);
   padding-left: 10px;
 }
 .doc-foot {
@@ -228,7 +228,7 @@ fieldset.ask + fieldset.ask {
   min-width: 0;
 }
 .hand-said.is-bad {
-  color: var(--del);
+  color: var(--st-fail);
 }
 .doc-several {
   margin-bottom: 12px;

@@ -26,13 +26,13 @@
   color: var(--dim);
 }
 .step[data-state="done"] .step-dot {
-  border-color: var(--add);
-  color: var(--add);
+  border-color: var(--st-done);
+  color: var(--st-done);
 }
 .step[data-state="now"] .step-dot {
-  border-color: var(--main);
-  background: var(--main);
-  color: var(--main-ink);
+  border-color: var(--st-here);
+  background: var(--st-here);
+  color: var(--bg);
 }
 .step-words {
   display: grid;
@@ -58,13 +58,13 @@
 }
 .pair-trouble {
   padding: 14px;
-  border: 1px solid var(--del);
+  border: 1px solid var(--st-fail);
   border-radius: var(--r);
   color: var(--ink);
 }
 .pair-trouble h2 {
   font-size: 16px;
-  color: var(--del);
+  color: var(--st-fail);
 }
 .pair-trouble ol {
   list-style: decimal;

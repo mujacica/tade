@@ -101,7 +101,11 @@ export function listOf(ctx) {
   function rowIn(item, row, section) {
     const [link, press] = item.children
     const [mark, first, time, said, deadline] = link.children
-    markIn(mark, row.mark ?? row.group)
+    // Filed under stuck, so it holds still rather than spinning (`inboxGroupOf`).
+    markIn(
+      mark,
+      row.group === 'work' && row.task?.stalled === true ? 'stall' : (row.mark ?? row.group),
+    )
     textIn(first.firstChild, row.name)
     // Under a project's own heading the project is said already; the machine never is.
     const where = [

@@ -103,7 +103,7 @@ export function mergeBand(ctx, again) {
       word.hidden = is.word === ''
       textIn(said, is.said)
       classOn(node, 'is-ready', kind === 'ready')
-      classOn(node, 'is-red', kind === 'red')
+      classOn(node, 'is-red', kind === 'red' || is.red === true)
       const want = kind === 'no' ? '' : `${kind} ${is.said} ${about()} ${page.rev}`
       if (want !== made) {
         // Another review, or this one moved: a press already asked is asked again.
@@ -371,7 +371,7 @@ function reviewPart(ctx) {
         lineNode,
         (item, one) => {
           const bad = one.kind === 'changes requested'
-          markIn(item.firstChild, one.kind === 'approved' ? 'review' : bad ? 'fail' : 'idle')
+          markIn(item.firstChild, one.kind === 'approved' ? 'pass' : bad ? 'fail' : 'idle')
           textIn(item.firstChild.firstChild, '')
           textIn(item.lastChild.firstChild, `${one.by}${one.bot ? ' (a robot)' : ''}`)
           const at = one.at === '' ? '' : `, ${momentSaid(one.at, now)}`
@@ -385,7 +385,7 @@ function reviewPart(ctx) {
         (one) => `${one.n}`,
         lineNode,
         (item, one) => {
-          const group = { passed: 'review', failed: 'fail', running: 'work' }[one.state] ?? 'idle'
+          const group = { passed: 'pass', failed: 'fail', running: 'work' }[one.state] ?? 'idle'
           markIn(item.firstChild, group)
           textIn(item.firstChild.firstChild, '')
           const name = item.lastChild.firstChild

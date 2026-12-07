@@ -324,7 +324,7 @@ export function tookSaid(seconds) {
 
 /** The mark of one check, by its state: green only where it passed. */
 export function checkGroup(state) {
-  if (state === 'passed') return 'review'
+  if (state === 'passed') return 'pass'
   if (state === 'running') return 'work'
   return state === 'failed' || state === 'timed out' ? 'fail' : 'idle'
 }
@@ -345,7 +345,7 @@ export function standSaid(page) {
     const said = red.length === 0 ? '' : `${red.map((one) => one.title).join(', ')}.`
     return { word: 'Red', said, group: 'fail' }
   }
-  if (state === 'pass') return { word: 'Green', said: `${passedSaid(checks)}.`, group: 'review' }
+  if (state === 'pass') return { word: 'Green', said: `${passedSaid(checks)}.`, group: 'pass' }
   if (checks.length === 0) {
     return { word: 'Not known', said: 'Tade found no checks to run here.', group: 'idle' }
   }
@@ -447,7 +447,9 @@ export function readySaid(page, may, checks, where = 'here') {
   const here = hereSaid(checks, where)
   const there = thereSaid(review)
   const both = `The checks are ${there} and ${here.said}.`
-  const no = (said) => ({ kind: 'no', word: 'Not ready to merge', said })
+  // Not ready because checks are red, here or at the forge: the band is red when its words are.
+  const red = here.side === 'red' || review.checks === 'failed'
+  const no = (said) => ({ kind: 'no', word: 'Not ready to merge', said, ...(red && { red }) })
   if (page.unmerged !== '') {
     const differ = here.side === 'red' || (here.side === 'green' && review.checks === 'failed')
     return no(differ ? `${page.unmerged} ${both}` : page.unmerged)

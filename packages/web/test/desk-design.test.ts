@@ -1,9 +1,12 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { PLAN_TIGHT, PLAN_WARM } from '@tade/core'
 import { describe, expect, it } from 'vitest'
+import { PLAN_TIGHT as PAGE_TIGHT, PLAN_WARM as PAGE_WARM } from '../src/assets/next/folds.js'
 import { barsFor, ENDING_WARNS_MS, endingBar } from '../src/assets/shell.js'
 import { emptyStore } from '../src/assets/store.js'
 import { assetsDir } from '../src/assets.ts'
+import { contrast, hexOf } from './colour.ts'
 
 // Rules about everything the page is made of, asked of the files themselves.
 
@@ -83,5 +86,55 @@ describe('the bars about the page itself', () => {
     expect(endingBar(at(ENDING_WARNS_MS - 60_000), now)).not.toBeNull()
     expect(endingBar(at(-1), now)).toBeNull()
     expect(endingBar('soon', now)).toBeNull()
+  })
+})
+
+describe('the state colours', () => {
+  // The window's tone for each state, by its name in `skin.ts` `TONE`/`GREY`, read
+  // out of the file rather than copied: the arrow between the packages points the
+  // other way (`colour.ts`), and a copy of a number is how two palettes drift.
+  const skin = readFileSync(join(DIR, '../../../app/src/skin.ts'), 'utf8')
+  const tone = (name: string) => {
+    const found = skin.match(new RegExp(`^\\s+${name}: (\\d+),`, 'm'))?.[1]
+    if (found === undefined) throw new Error(`skin.ts names no ${name}`)
+    return Number(found)
+  }
+  // Which of the window's tones each state is drawn in (`MARK_TONES`, `view/actions.ts`).
+  const ROLES = {
+    '--st-work': 'amber',
+    '--st-need': 'violetText',
+    '--st-fail': 'red',
+    '--st-done': 'green',
+    '--st-idle': 'quiet',
+    '--st-here': 'cyan',
+  }
+  const sheet = read('next/desk.css')
+  const block = (open: string) =>
+    sheet.slice(sheet.indexOf(open), sheet.indexOf('}', sheet.indexOf(open)))
+  const value = (text: string, name: string) =>
+    text.match(new RegExp(`${name}: (#[0-9a-f]{3,6});`))?.[1] ?? `no ${name}`
+  const light = block(':root {')
+  const dark = block('[data-theme="dark"] {')
+
+  it('are the window’s own tones in the dark, exactly', () => {
+    for (const [name, role] of Object.entries(ROLES))
+      expect(value(dark, name), `${name} is ${role}`).toBe(hexOf(tone(role)))
+  })
+
+  it('read at 4.5:1 on every ground a row is drawn on, in both themes', () => {
+    for (const [theme, text] of [
+      ['light', light],
+      ['dark', dark],
+    ] as const)
+      for (const ground of ['--bg', '--side', '--sel'])
+        for (const name of Object.keys(ROLES))
+          expect(
+            contrast(value(text, name), value(text, ground)),
+            `${theme} ${name} on ${ground}`,
+          ).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('turn warm and tight where the window’s do', () => {
+    expect([PAGE_WARM, PAGE_TIGHT]).toEqual([PLAN_WARM, PLAN_TIGHT])
   })
 })

@@ -340,15 +340,7 @@ describe('what the page works out', () => {
       group: 'work',
     })
     const states = ['passed', 'running', 'failed', 'timed out', 'not run', 'cancelled', 'queued']
-    expect(states.map(checkGroup)).toEqual([
-      'review',
-      'work',
-      'fail',
-      'fail',
-      'idle',
-      'idle',
-      'idle',
-    ])
+    expect(states.map(checkGroup)).toEqual(['pass', 'work', 'fail', 'fail', 'idle', 'idle', 'idle'])
     expect(checkSaid({ ...CHECKS[1] }, NOW)).toContain('the same files as now')
     expect(checkSaid({ ...CHECKS[1], state: 'cancelled', carried: false }, NOW)).toMatch(
       /^Cancelled, .*at 00000000|^Cancelled, .*at cccccccc/,
@@ -432,8 +424,10 @@ describe('what the page works out', () => {
     expect(readySaid(ready, yes, at({ state: 'pass', checks: [extra] })).kind).toBe('ready')
     // The reverse: the forge says no, and the machine keeps the press away.
     const there = { review: { ...REVIEWS[0]!, checks: 'failed' }, unmerged: 'Its checks are red.' }
+    // Red in its words, so red on the band, and still no press.
     expect(readySaid(there, yes, at({ state: 'pass', checks: [CHECKS[1]] }))).toEqual({
       kind: 'no',
+      red: true,
       word: 'Not ready to merge',
       said: 'Its checks are red. The checks are red on GitHub and green here.',
     })

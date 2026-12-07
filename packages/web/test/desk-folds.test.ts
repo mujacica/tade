@@ -251,14 +251,15 @@ describe('a group', () => {
   })
 
   it('has a word for its mark, each its own', () => {
-    // `asked` is no group: it is what its machine has not reported yet.
+    // No group: `asked` is what its machine has not reported yet, `stall` working
+    // that went quiet (filed as stuck), `pass` a check that passed.
+    const BESIDE = ['asked', 'stall', 'pass']
     expect(
       Object.keys(MARK_WORDS)
-        .filter((key) => key !== 'asked')
+        .filter((key) => !BESIDE.includes(key))
         .sort(),
     ).toEqual(GROUPS.map((one) => one.key).sort())
-    // One more than the groups: what was asked of a machine that has not said.
-    expect(new Set(Object.values(MARK_WORDS)).size).toBe(GROUPS.length + 1)
+    expect(new Set(Object.values(MARK_WORDS)).size).toBe(GROUPS.length + BESIDE.length)
   })
 })
 

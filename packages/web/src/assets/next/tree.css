@@ -71,10 +71,10 @@
   display: none;
 }
 .band.merge.is-ready {
-  border-left-color: var(--amber);
+  border-left-color: var(--st-done);
 }
 .band.merge.is-red {
-  border-left-color: var(--del);
+  border-left-color: var(--st-fail);
 }
 .band.merge b {
   display: block;
@@ -177,7 +177,7 @@
   font-weight: 650;
 }
 .is-bad {
-  color: var(--del);
+  color: var(--st-fail);
 }
 .run-checks {
   display: grid;
@@ -345,7 +345,7 @@
   gap: 8px 14px;
 }
 .file-changed {
-  border-left: 8px solid var(--amber);
+  border-left: 8px solid var(--st-need);
   margin: 8px 12px;
   padding-left: 10px;
 }
@@ -612,6 +612,9 @@
   gap: 6px;
 }
 @media (min-width: 1700px) {
+  .tree-screen {
+    --col: 1240px;
+  }
   .tree-screen .col {
     max-width: 1240px;
   }

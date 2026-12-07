@@ -61,7 +61,7 @@
 }
 .wfacts .is-bad b,
 .work .is-bad {
-  color: var(--del);
+  color: var(--st-fail);
 }
 
 /* A section: its head, then its rows. */
@@ -82,7 +82,7 @@
 }
 .sec > header :is(h3, h4) {
   margin: 0;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 650;
 }
 .sec > header h4 {
@@ -188,7 +188,7 @@
   display: inline-block;
   width: 9px;
   height: 9px;
-  background: var(--amber);
+  background: var(--st-need);
   margin-right: 7px;
 }
 .aside .qm b {
@@ -311,7 +311,7 @@
   display: inline-block;
   width: 9px;
   height: 9px;
-  background: var(--amber);
+  background: var(--st-need);
   margin-right: 6px;
 }
 
@@ -522,11 +522,17 @@
   }
 }
 
-/* A project at a glance: a figure each, a line under it, pressed to go there. */
+/* A project at a glance, and where things stand: one tile, a figure each and a
+   line under it. Only a state worth a look has an edge, in the state's colour. */
 .glance {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
-  gap: 8px;
+  gap: var(--s2);
+  margin: 0;
+}
+.glance-all {
+  display: grid;
+  gap: var(--s2);
 }
 .gl {
   display: grid;
@@ -536,12 +542,11 @@
   width: 100%;
   height: 100%;
   min-height: 76px;
-  padding: 10px 12px 10px 14px;
+  padding: var(--s3);
   border: 1px solid var(--line);
-  border-radius: 10px;
-  box-shadow: inset 3px 0 0 var(--line2);
+  border-radius: var(--r);
 }
-.gl:hover {
+button.gl:hover {
   background: var(--hover);
 }
 .gl-n {
@@ -553,6 +558,7 @@
 .gl.is-word .gl-n {
   font-size: 18px;
   line-height: 1.5;
+  font-variant-numeric: normal;
 }
 .gl-w {
   font-size: 13px;
@@ -562,26 +568,32 @@
   font-size: 13px;
   color: var(--dim);
   overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 .gl.t-need {
-  box-shadow: inset 4px 0 0 var(--amber);
-  border-color: var(--amber);
+  box-shadow: inset 4px 0 0 var(--st-need);
+  border-color: var(--st-need);
+}
+.gl.t-need .gl-n {
+  color: var(--st-need);
 }
 .gl.t-fail {
-  box-shadow: inset 4px 0 0 var(--del);
+  box-shadow: inset 4px 0 0 var(--st-fail);
 }
 .gl.t-fail .gl-n {
-  color: var(--del);
+  color: var(--st-fail);
 }
-.gl.t-work,
-.gl.t-queue {
-  box-shadow: inset 4px 0 0 var(--ink);
+.gl:is(.t-work, .t-queue) {
+  box-shadow: inset 4px 0 0 var(--st-work);
 }
-.gl:is(.t-pass, .t-done, .t-review) {
-  box-shadow: inset 4px 0 0 var(--add);
+.gl:is(.t-pass, .t-done) {
+  box-shadow: inset 4px 0 0 var(--st-done);
 }
 .gl:is(.t-pass, .t-done) .gl-n {
-  color: var(--add);
+  color: var(--st-done);
+}
+.gl.t-review {
+  box-shadow: inset 4px 0 0 var(--st-idle);
 }
 .gl.t-quiet .gl-n {
   color: var(--faint);
@@ -691,9 +703,11 @@
   color: var(--ink);
   font-weight: 600;
 }
-.qg-box.t-ready a,
+.qg-box.t-ready a {
+  border-left-color: var(--st-done);
+}
 .qg-box.t-review a {
-  border-left-color: var(--add);
+  border-left-color: var(--st-idle);
 }
 .qg-box.t-wait a,
 .qg-box.t-time a,
@@ -701,28 +715,28 @@
 .qg-box.t-gone a {
   border-style: dashed;
   border-left-style: solid;
-  border-left-color: var(--faint);
+  border-left-color: var(--st-idle);
 }
 .qg-box.t-held a,
 .qg-box.t-need a {
-  border-left-color: var(--amber);
+  border-left-color: var(--st-need);
 }
 .qg-box.t-busy a {
-  border-left-color: var(--ink);
+  border-left-color: var(--st-work);
 }
 .qg-box.t-fail a {
-  border-left-color: var(--del);
+  border-left-color: var(--st-fail);
 }
 .qg-box.t-off a,
 .qg-box.t-idle a {
   border-left-color: var(--line2);
 }
 .qg-box.t-done a {
-  border-left-color: var(--add);
+  border-left-color: var(--st-done);
 }
 .qg-box.t-done .qg-w::before {
   content: "✓ ";
-  color: var(--add);
+  color: var(--st-done);
 }
 .qg-why summary {
   cursor: pointer;

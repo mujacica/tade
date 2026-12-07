@@ -41,6 +41,8 @@ export const MARK_WORDS = {
   off: 'not running',
   away: 'its machine is not answering',
   asked: 'asked to start',
+  stall: 'quiet for a while',
+  pass: 'passed',
 }
 
 const MARK_GROUPS = {
@@ -301,6 +303,14 @@ export function machinesIn(store, rows, live) {
     })),
   ]
 }
+
+/** Where a plan window stops being ordinary, and where it is tight: `@tade/core`'s `PLAN_WARM`/`PLAN_TIGHT` (`desk-design.test.ts`). */
+export const PLAN_WARM = 75
+export const PLAN_TIGHT = 90
+
+/** A share used, as the window's tone says it: done (fine), need (warm), fail (tight). */
+export const pressureOf = (used) =>
+  used >= PLAN_TIGHT ? 'fail' : used >= PLAN_WARM ? 'need' : 'done'
 
 /**
  * The plan limits: one entry for each sign-in, once however many machines use

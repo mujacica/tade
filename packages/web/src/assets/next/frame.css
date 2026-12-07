@@ -70,7 +70,12 @@ body {
   font-weight: 400;
   font-size: 13px;
   text-align: right;
-  font-variant-numeric: tabular-nums;
+}
+/* A machine's state is a line of its own on every one, so the column reads the same down. */
+.is-machines .side-pick:not(.hot) .n {
+  flex-basis: 100%;
+  margin-left: 0;
+  text-align: left;
 }
 /* A name is never broken to make room: what is said of it takes a line of its own. */
 .nav .side-pick,
@@ -83,8 +88,8 @@ body {
 }
 .nav .hot .n,
 .tabs .hot .n {
-  background: var(--amber);
-  color: #171716;
+  background: var(--st-need);
+  color: var(--bg);
   font-weight: 600;
   border-radius: 9px;
   padding: 0 7px;
@@ -141,13 +146,19 @@ body {
 .lim .bar i {
   display: block;
   height: 100%;
-  background: var(--ink);
+  background: var(--st-done);
+}
+.lim.is-warm .bar i {
+  background: var(--st-need);
 }
 .lim.is-tight .bar i {
-  background: var(--del);
+  background: var(--st-fail);
+}
+.lim.is-warm b {
+  color: var(--st-need);
 }
 .lim.is-tight b {
-  color: var(--del);
+  color: var(--st-fail);
 }
 .limits-foot {
   display: none;
@@ -169,7 +180,7 @@ body {
   gap: 10px;
 }
 .lh h1 {
-  font-size: 18px;
+  font-size: 20px;
   font-weight: 650;
   margin-right: auto;
 }
@@ -301,7 +312,7 @@ body {
 }
 .row.on {
   background: var(--sel);
-  border-left-color: var(--amber);
+  border-left-color: var(--st-here);
 }
 .row-1 b {
   font-weight: 600;
@@ -366,6 +377,8 @@ body {
 .row-press {
   margin-right: 14px;
   min-height: 32px;
+  min-width: 80px;
+  text-align: center;
   padding: 0 12px;
   border: 1px solid var(--line);
   border-radius: 999px;
@@ -448,36 +461,26 @@ body.held .pane .scroll {
 .machine-part {
   margin-top: 18px;
 }
-.machine-facts,
-.standing-tiles {
+.machine-facts {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-  gap: 10px;
-  margin: 12px 0 0;
+  gap: var(--s2);
+  margin: var(--s3) 0 0;
 }
-.machine-facts .fact,
-.standing-tiles .fact {
+.machine-facts .fact {
   border: 1px solid var(--line);
   border-radius: var(--r);
-  padding: 10px 12px;
+  padding: var(--s3);
 }
-.machine-facts dt,
-.standing-tiles dt {
+.machine-facts dt {
   color: var(--dim);
   font-size: 13px;
 }
-.machine-facts dd,
-.standing-tiles dd {
+.machine-facts dd {
   margin: 2px 0 0;
-  font-variant-numeric: tabular-nums;
 }
-.standing-tiles dd {
-  font-size: 22px;
-  font-weight: 650;
-}
-.machine-facts .is-bad,
-.standing-tiles .is-bad {
-  color: var(--del);
+.machine-facts .is-bad {
+  color: var(--st-fail);
 }
 .machine-links {
   list-style: none;
@@ -486,9 +489,18 @@ body.held .pane .scroll {
 }
 .machine-link {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  gap: var(--s1) var(--s3);
   min-height: 44px;
+  padding: var(--s1) 0;
   border-bottom: 1px solid var(--line);
+}
+.machine-link .mc {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
 }
 .machine-link:hover {
   background: var(--hover);

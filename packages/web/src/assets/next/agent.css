@@ -349,7 +349,7 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   text-align: left;
 }
 .btn.is-danger {
-  color: var(--del);
+  color: var(--st-fail);
 }
 .btn.is-danger:disabled {
   color: var(--faint);

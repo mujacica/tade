@@ -556,7 +556,23 @@ export function glanceOf(view, now, stands = []) {
   ]
 }
 
-const STAND_TONES = { fail: 'fail', review: 'pass', work: 'work', idle: 'quiet' }
+/**
+ * The tiles worth a tile — a count above nothing, or a state to look at — and
+ * the rest as one quiet line, so a quiet project is a line rather than seven
+ * noughts that each repeat a section below.
+ */
+export function glanceSplit(tiles) {
+  const loud = tiles.filter((one) => one.tone !== 'quiet')
+  const rest = tiles
+    .filter((one) => one.tone === 'quiet')
+    .map(
+      (one) =>
+        `${one.word}: ${(one.shown ?? (one.n === null ? '—' : String(one.n))).toLowerCase()}`,
+    )
+  return { tiles: loud, rest: rest.join(' · ') }
+}
+
+const STAND_TONES = { fail: 'fail', pass: 'pass', work: 'work', idle: 'quiet' }
 
 /**
  * The checks' tile: how the list of them under it stands (`standSaid`, each

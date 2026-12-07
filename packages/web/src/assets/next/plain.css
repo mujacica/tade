@@ -107,15 +107,15 @@
 }
 .plain-said.is-good,
 .plain-facts .is-good {
-  color: var(--add);
+  color: var(--st-done);
 }
 .plain-said.is-warn,
 .plain-facts .is-warn {
-  color: var(--ink);
+  color: var(--st-need);
 }
 .plain-said.is-bad,
 .plain-facts .is-bad {
-  color: var(--del);
+  color: var(--st-fail);
 }
 .plain-row *,
 .plain-part .lead {
