@@ -514,7 +514,11 @@ export function machinesTold(
   }
   if (linkingHere.length > 0) {
     const each = linkingHere.map((one) => `${one.machine} ${seenSaid(one, clock)}`)
-    lines.push(`Machines that link to this one: ${each.join('; ')}.`)
+    // What reaches them, said here because "this one holds no link to it" was
+    // read on the hub as "nothing can be done there" (`ACT_THERE`).
+    lines.push(
+      `Machines that link to this one: ${each.join('; ')}. This machine cannot call them, so tade_remote_tell and tade_task_move do not reach them; to have something done on one, use tade_remote_act, which it takes from here when its window next asks.`,
+    )
   }
   return lines.join('\n')
 }

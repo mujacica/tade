@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseConfig } from '../src/config-file.ts'
-import { ConfigSchema, carryOf, hubOwns, settingReach } from '../src/index.ts'
+import { ConfigSchema, carryOf, hubMayOf, hubOwns, settingReach } from '../src/index.ts'
 import { REMOTE_KEPT_HERE, remotePort } from '../src/remotes.ts'
 
 // `remotes.<name>`: another machine's Tade this one is an owner of. Every value
@@ -110,6 +110,24 @@ describe('who owns the conversation', () => {
     expect(of({ orchestrator: 'hub' }, {})).toBeNull()
     expect(of({ orchestrator: 'hub', hub: 'here' })).toBeNull()
     expect(of({ orchestrator: 'hub' }, { vps: remote, nas: remote })).toBeNull()
+  })
+
+  it('lets the hub do what a person here said, whether it owns the conversation or keeps one with it', () => {
+    // The laptop keeps its conversation one with ipax by exchange, and the
+    // person's phone talks to ipax: `hub_may` must count there too, or an
+    // away request about the laptop's work can never be more than tidy.
+    const of = (machine: object, owned: string | null = null, remotes: object = { vps: remote }) =>
+      hubMayOf(ConfigSchema.parse({ machine, remotes }), owned)
+    expect(of({})).toEqual({ hub: 'vps', may: 'tidy' })
+    expect(of({ hub_may: 'everything' })).toEqual({ hub: 'vps', may: 'everything' })
+    expect(of({ orchestrator: 'hub', hub_may: 'everything' }, 'vps')).toEqual({
+      hub: 'vps',
+      may: 'everything',
+    })
+    // No hub, or one that is not one: nothing more for anybody.
+    expect(of({ hub_may: 'everything', hub: 'here' })).toBeNull()
+    expect(of({ hub_may: 'everything' }, null, {})).toBeNull()
+    expect(of({ hub_may: 'everything' }, null, { vps: remote, nas: remote })).toBeNull()
   })
 
   it('is never the orchestrator’s to change, nor what the hub may do here', () => {

@@ -140,6 +140,19 @@ describe('the other machines, as the orchestrator is told them', () => {
     expect(linesOf(told, 'mini')).toEqual(['  site: deploy (working — pushing the site)'])
     expect(told).toContain('- lab (linked):')
   })
+
+  it('says what reaches a machine that links here, so the hub never says nothing can', () => {
+    // ipax, 7 Dec: the phone asked for an agewright build on the laptop, and
+    // the hub's orchestrator answered that it had no link back to it.
+    const told = machinesTold(
+      { here: 'ipax', remotes: [] },
+      [{ machine: 'laptop', way: 'from', state: 'up', at: NOW, since: null }],
+      clock,
+    )
+    expect(told).toBe(
+      `Machines that link to this one: laptop up since ${clock(NOW)}. This machine cannot call them, so tade_remote_tell and tade_task_move do not reach them; to have something done on one, use tade_remote_act, which it takes from here when its window next asks.`,
+    )
+  })
 })
 
 /** An orchestrator that hands back what it was asked, over the machines `machines` returns. */

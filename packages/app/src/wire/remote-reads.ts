@@ -56,6 +56,33 @@ interface There {
   told: boolean
 }
 
+/**
+ * What reaches a machine that links here, said wherever something would
+ * otherwise read as "nothing does": `tade_remote_act` waits in this machine's
+ * outbox and that machine takes it on its own beat (`acts.ts`), so the hub
+ * never needs a link to it. Without this the orchestrator on the hub read
+ * "holds no link to it" as "nothing can be done there", and said so to the
+ * person on their phone.
+ */
+export const ACT_THERE = (name: string): string =>
+  `To have something done on ${name} — start, steer, park or stop work there — use tade_remote_act, which ${name} takes from this machine when its window next asks, and runs through its own rules.`
+
+/**
+ * Why `tade_remote_tell` or `tade_task_move` cannot reach a machine, where it
+ * is one that links here, so that this machine cannot call it: what does reach
+ * it, rather than "no machine is called that". Null for any other name, which
+ * the tool's own refusal answers.
+ */
+export function onlyActedOn(
+  remotes: { machines(): Machines; told?(): readonly ToldCopy[] },
+  name: string,
+  what: string,
+): string | null {
+  if (remotes.machines().remotes.some((one) => one.name === name)) return null
+  if (!(remotes.told?.() ?? []).some((one) => one.name === name)) return null
+  return `${name} links to this machine, and this one cannot call it, so ${what} from here. ${ACT_THERE(name)}`
+}
+
 /** The reads, over the remotes as this window holds them. */
 export function remoteReads(
   remotes: {
@@ -85,7 +112,7 @@ export function remoteReads(
   const linkedTo = (there: There): string => {
     if (there.told) {
       throw new Error(
-        `${there.machine.name} links to this machine, and this one holds no link to it: that is read on ${there.machine.name} itself.`,
+        `${there.machine.name} links to this machine, and this one holds no link to it: that is read on ${there.machine.name} itself. ${ACT_THERE(there.machine.name)}`,
       )
     }
     return there.machine.name
@@ -171,7 +198,7 @@ function asOf(
 function stale(machine: Machine, clock: (at: number) => string, told = false): string {
   if (told) {
     const at = machine.asOf === null ? '' : `, as of ${clock(machine.asOf)}`
-    return `${machine.name} links to this machine, and this one holds no link to it: this is what it last told this machine${at}.`
+    return `${machine.name} links to this machine, and this one holds no link to it: this is what it last told this machine${at}. ${ACT_THERE(machine.name)}`
   }
   if (!machine.heard) return machine.said ?? `${machine.name} has not been heard from yet.`
   if (machine.link === 'live' && machine.busy != null) {

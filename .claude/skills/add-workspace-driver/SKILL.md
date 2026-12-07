@@ -392,7 +392,12 @@ over loopback) and `ssh`.
   outbox is not an owner's**: it is schema-read (`readOutboxAnswer`), run under `outboxArm` (the
   tidy tier alone — stop, close, park, pause — never a steer or a note, judged by `allowMethod`)
   and its quoted lines are not read — anything that controls the hub, an injected agent there
-  included, writes whatever it likes into its outbox.
+  included, writes whatever it likes into its outbox. More than tidy only where a person on that
+  machine wrote `machine.hub_may: everything`, which counts for its hub whether the hub owns its
+  conversation or keeps one with it; a refusal by the gate there names that setting (`tidyOnly`,
+  `OutOfReach`). **On the hub, a machine that links in is reached by `tade_remote_act` alone**, and
+  everything that could read as "nothing reaches it" says so (`ACT_THERE`, `onlyActedOn`): its
+  orchestrator once told the person on their phone that nothing could be done on the laptop.
 - **A browser here reaches that machine's own `/connect` through `pages`** (`pages.ts`, `tade remote
   connect`): what a source's own page shows the person is pasted into that machine's page and never
   carried by an owner's ask, so a loopback port here passes `GET`/`POST` on `/connect` and below,

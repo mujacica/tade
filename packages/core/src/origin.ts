@@ -330,6 +330,13 @@ export const OWNER_IS_YOUR_SSH_KEY =
   '`tade web revoke <device>` ends it, with no window and no network.'
 
 /**
+ * A call a narrowed arm may not make, refused by the gate before it ran
+ * (`ToolHost.act`): nothing was done. Its own class so that whoever ran it for
+ * another machine can say what would let that machine do it (`acts.ts`).
+ */
+export class OutOfReach extends Error {}
+
+/**
  * What a narrowed request is told when it asked for something only the person
  * can do.
  *

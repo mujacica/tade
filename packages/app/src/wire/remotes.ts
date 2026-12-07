@@ -98,7 +98,7 @@ import { type RemoteAgentDeps, RemoteAgents, type ThereDoor } from './remote-age
 import { RemoteAways } from './remote-away.ts'
 import { RemoteMachines } from './remote-machine.ts'
 import { closeThere, remoteProjectItems } from './remote-project.ts'
-import { type RemoteReads, remoteReads, type ToldCopy } from './remote-reads.ts'
+import { onlyActedOn, type RemoteReads, remoteReads, type ToldCopy } from './remote-reads.ts'
 import { RemoteTalks, type RemoteTalkTools } from './remote-talk.ts'
 import type { Settings } from './settings.ts'
 import { type Asking, StartingThere } from './starting-there.ts'
@@ -348,10 +348,14 @@ export class Remotes implements Subject {
   tools(): RemoteTools {
     return {
       tell: async (req) => {
+        const there = onlyActedOn(this, req.machine, 'nothing is passed to its orchestrator')
+        if (there !== null) throw new Error(there)
         if (this.talks === null) throw new Error('this window talks to no other machine')
         return this.talks.tell(req)
       },
       move: async (req) => {
+        const there = onlyActedOn(this, req.machine, 'no work is moved to it')
+        if (there !== null) throw new Error(there)
         if (this.moves === null) throw new Error('this window moves no work to another machine')
         return this.moves.tools().move(req)
       },
