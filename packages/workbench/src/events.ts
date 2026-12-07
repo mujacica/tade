@@ -85,6 +85,12 @@ export class EventLog {
   readonly index: EventIndex | null
   /** The clock every `config_changed` line is stamped by, caught up with the journal at open. */
   private stamps: SettingStamps
+  /**
+   * Lines opening this journal folded into others (`FOLDED_TYPES`): more than
+   * none is a journal whose history another machine's copy no longer matches,
+   * which is a new epoch for it (`workbench.ts`).
+   */
+  folded = 0
 
   private constructor(
     path: string,
@@ -166,6 +172,7 @@ export class EventLog {
     // the database's own mode, so narrowing all three keeps them narrow.
     if (index && indexPath && unnarrowed === null) unnarrowed = await narrowIndex(indexPath)
     const log = new EventLog(opts.path, fh, from, index, opts.subscriberQueue ?? 1_000)
+    log.folded = compacted?.folded ?? 0
     // Before anything is appended, so the first setting changed after an open
     // is stamped later than every one the journal already holds. A journal
     // that could not be read for them still stamps by the wall clock, and says
@@ -218,8 +225,8 @@ export class EventLog {
           what:
             'the oldest sampled lane output, to fit the ceiling, and nothing else is ever dropped;' +
             " a watch's look whose cursor had not moved is written with sinceSame in its place;" +
-            ' and where no other machine holds a copy, usage and empty schedule lines alike but' +
-            ' for their counts are one line with the counts added',
+            ' and usage and empty schedule lines from before the newest day, alike but for their' +
+            ' counts, are one line with the counts added',
         },
       }).catch(() => {})
     }

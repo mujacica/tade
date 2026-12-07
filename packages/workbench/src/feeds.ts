@@ -6,6 +6,7 @@ import {
   readdir,
   readFile,
   rename,
+  rm,
   stat,
   writeFile,
 } from 'node:fs/promises'
@@ -36,6 +37,7 @@ import {
 } from '@tade/core'
 import { linesFrom } from '@tade/core/file-lines'
 import { type Answer, LinkError, SIGNED_OUT } from '@tade/remotes-core'
+import { foldCopy } from './compact.ts'
 import { copiesReadDir, KeptRecords } from './copy-read.ts'
 import { ifMissing } from './machine-file.ts'
 
@@ -64,6 +66,19 @@ import { ifMissing } from './machine-file.ts'
 // **Nothing is thrown away.** A copy that stops agreeing — a new epoch, or the
 // same numbers with another history — is set aside whole beside the new one,
 // `<id>.<epoch>.jsonl`, and said (`feed_forked`).
+//
+// **Except a fold, which a copy follows.** A journal that folds its usage and
+// empty schedule runs (`compact.ts`) begins a new epoch, and a copy of the old
+// one folds itself by the same rule (`foldCopy`) into `events.jsonl.folding`
+// and offers where that ends, `(seq, h)`, as its cursor in the new life: asked
+// for as the lines after it, or answered as where it stands when the new life
+// is given from the start. Whoever holds the new life checks the cursor
+// against its own chain, as it checks every cursor, and where the two agree
+// the folded copy is the copy — every line it held is in the new life, folded
+// — and the exchange goes on from there instead of from line one. Where they
+// do not (a restore, a copy a day behind, another version's rule), the copy is
+// set aside and the new life fetched whole, as for any other epoch. Nothing
+// new goes over the wire, so a machine on an older Tade does exactly that.
 
 /** What one request may give, in bytes of lines: the far side reads no more than 64 KB of body. */
 export const GIVE_BYTES = 48 * 1024
@@ -406,6 +421,16 @@ export class FeedFile {
     this.stretch = null
   }
 
+  /** The file put back by the one at `from` (a copy that followed a fold), and read again from the start. */
+  replaced(from: string): Promise<void> {
+    return this.inTurn(async () => {
+      await rename(from, this.path)
+      this.takenUp = true
+      this.reset()
+      await this.read()
+    })
+  }
+
   /**
    * The lines after `seq`, as many as fit `bytes` and always the first, read
    * back from the file exactly as they were written — and whether more follow.
@@ -580,6 +605,38 @@ export interface FeedsAnswer {
 /** What a new copy costs before its first line, as `PeerRoom` counts it: its folder's `feed.json`. */
 const COPY_BYTES = 1024
 
+/**
+ * A copy folded here as its origin folded its own, for that origin's new life:
+ * where it ends once it is folded (`ready`), false where it could not be, and
+ * whether its end was offered as the cursor in the new life yet — once is all
+ * it gets, because whoever answered from the start after that does not hold
+ * it.
+ */
+interface Following {
+  epoch: string
+  ready: { path: string; seq: number; h: string } | false | null
+  folding: Promise<void>
+  offered: boolean
+}
+
+/** Beside a copy, while it is folded to follow its origin. */
+const FOLDING = 'events.jsonl.folding'
+
+/**
+ * How far lines given from the start chain, up to number `most`: the last
+ * number reached and the chain there — the same walk `take` makes, stopped
+ * where a line is not one or does not go on.
+ */
+function reachOf(lines: readonly string[], most: number): { seq: number; h: string } {
+  let at = { seq: 0, h: CHAIN_START }
+  for (const text of lines) {
+    const head = headOf(text)
+    if (head === null || head.seq <= at.seq || head.seq > most || !travels(head.type)) break
+    at = { seq: head.seq, h: chainNext(at.h, text) }
+  }
+  return at
+}
+
 /** A refusal that means: give it again from line one. */
 const FROM_START = 'from the start'
 
@@ -602,6 +659,8 @@ export class Feeds {
   private readonly room: PeerRoom
   /** Where what was read of a copy could not be kept, or did not hold. */
   private readonly warn: ((text: string) => void) | undefined
+  /** Copies being folded to follow their origin's new life, by machine (`Following`). */
+  private readonly follows = new Map<string, Following>()
 
   private constructor(
     home: string,
@@ -643,6 +702,8 @@ export class Feeds {
       const dir = join(home, 'machines', entry.name)
       const meta = await readMeta(dir)
       if (meta === null || meta.machine !== entry.name) continue
+      // A copy folded by a window that closed before it was offered: folded again when wanted.
+      await rm(join(dir, FOLDING), { force: true })
       const file = feeds.copyFile(meta.machine)
       await file.catchUp()
       feeds.copies.set(meta.machine, { meta, file })
@@ -776,12 +837,20 @@ export class Feeds {
     if (copy !== undefined && laterEpoch(given.epoch, copy.meta.epoch) < 0) {
       return no(`an earlier life of ${copy.meta.name}’s journal than the one held here`)
     }
+    if (copy !== undefined && laterEpoch(given.epoch, copy.meta.epoch) > 0) {
+      const step = await this.follow(copy, given)
+      if ('took' in step) return { took: step.took, forked: null }
+      if (step.copy !== null) copy = step.copy
+    }
     if (copy === undefined || laterEpoch(given.epoch, copy.meta.epoch) > 0) {
       if (given.after !== 0) return no(FROM_START)
       // A new copy is a folder and its `feed.json` before any line: a machine
       // id made up per beat would be a folder per beat, so it asks for room too.
       if (!(await this.room.fits(COPY_BYTES, now))) return no(this.room.says())
-      if (copy !== undefined) forked = await this.setAside(copy, 'epoch', giver, now)
+      if (copy !== undefined) {
+        await this.unfollow(copy.meta.machine)
+        forked = await this.setAside(copy, 'epoch', giver, now)
+      }
       copy = await this.begin(given, copy?.meta.forks ?? [])
     } else if (given.after <= copy.file.seq && (await copy.file.hAt(given.after)) !== given.h) {
       // The giver's history at its cursor is not this copy's.
@@ -879,6 +948,136 @@ export class Feeds {
     }
     this.pieces.set(key, { text, at: now })
     return text.length
+  }
+
+  /**
+   * A new life of a machine's journal given to a copy of the old one: the copy
+   * folded to follow it (`Following`). Hands back an answer to give instead of
+   * taking anything — still folding, or the folded copy's end offered as where
+   * it stands — or the copy as it now is: the folded one where the giver's
+   * cursor is its end, and null where it cannot follow and is set aside as for
+   * any other new life.
+   */
+  private async follow(copy: Copy, given: Given): Promise<{ took: Took } | { copy: Copy | null }> {
+    const machine = copy.meta.machine
+    const one = this.follows.get(machine)
+    if (one === undefined || one.epoch !== given.epoch.id) {
+      // A cursor in the new life that this copy never offered is not one it holds.
+      if (given.after !== 0 || copy.file.n === 0) return { copy: null }
+      this.startFollowing(copy, given.epoch)
+      return {
+        took: {
+          machine,
+          lines: 0,
+          refused: `${copy.meta.name}’s journal began a new life, and the copy here is being folded to follow it before it is taken`,
+        },
+      }
+    }
+    if (one.ready === null) {
+      return {
+        took: {
+          machine,
+          lines: 0,
+          refused: `the copy here of ${copy.meta.name}’s journal is still being folded to follow its new life`,
+        },
+      }
+    }
+    const ready = one.ready
+    if (ready !== false && given.after === ready.seq && given.h === ready.h) {
+      return { copy: await this.followed(copy, ready.path, given.epoch) }
+    }
+    // Any other cursor is the giver's guess, given again from the start.
+    if (ready !== false && given.after !== 0) return { copy: null }
+    if (ready !== false) {
+      // Given from the start as far as where it ends: the chain is right here.
+      const reach = reachOf(given.lines, ready.seq)
+      if (reach.seq === ready.seq && reach.h === ready.h) {
+        return { copy: await this.followed(copy, ready.path, given.epoch) }
+      }
+      if (reach.seq < ready.seq && !one.offered) {
+        one.offered = true
+        return { took: { machine, lines: 0, seq: ready.seq, h: ready.h } }
+      }
+    }
+    await this.unfollow(machine)
+    return { copy: null }
+  }
+
+  /** Begin folding a copy to follow its origin's new life, unless it is already. Returns at once. */
+  private startFollowing(copy: Copy, epoch: Epoch): Following {
+    const machine = copy.meta.machine
+    const was = this.follows.get(machine)
+    if (was !== undefined && was.epoch === epoch.id) return was
+    const path = join(feedDir(this.home, machine), FOLDING)
+    const one: Following = {
+      epoch: epoch.id,
+      ready: null,
+      folding: Promise.resolve(),
+      offered: false,
+    }
+    one.folding = (async () => {
+      await was?.folding
+      const size = (await stat(copy.file.path).catch(ifMissing(null)))?.size ?? 0
+      // Folding writes no more than the copy is, and that is asked for like any copy.
+      if (size === 0 || !(await this.room.fits(size, Date.now()))) {
+        one.ready = false
+        return
+      }
+      const done = await foldCopy(copy.file.path, path)
+      this.room.spent(done.bytes)
+      const folded = new FeedFile(path, true)
+      await folded.catchUp()
+      one.ready = folded.n === 0 ? false : { path, seq: folded.seq, h: folded.chain }
+    })().catch((err: unknown) => {
+      one.ready = false
+      this.warn?.(
+        `the copy here of ${copy.meta.name}’s journal could not be folded to follow its new life, so it is fetched again: ${String(err)}`,
+      )
+    })
+    this.follows.set(machine, one)
+    return one
+  }
+
+  /**
+   * Where a copy folded to follow its origin's new life ends, offered as the
+   * cursor to ask the new life from — folded first where it is not yet — or
+   * null where it cannot follow it. Once: an answer from the start after this
+   * is a giver that does not hold it.
+   */
+  async following(machine: string, epoch: Epoch): Promise<{ seq: number; h: string } | null> {
+    const copy = this.copies.get(machine)
+    if (copy === undefined || laterEpoch(epoch, copy.meta.epoch) <= 0) return null
+    await copy.file.catchUp()
+    if (copy.file.n === 0) return null
+    const one = this.startFollowing(copy, epoch)
+    await one.folding
+    if (one.ready === null || one.ready === false || one.offered) return null
+    one.offered = true
+    return { seq: one.ready.seq, h: one.ready.h }
+  }
+
+  /** Settles once a copy being folded to follow its origin's new life is folded, or at once where none is. */
+  async whenFolded(machine: string): Promise<void> {
+    await this.follows.get(machine)?.folding
+  }
+
+  /** The folded copy made the copy, of the new life its origin's chain says it is. */
+  private async followed(copy: Copy, path: string, epoch: Epoch): Promise<Copy> {
+    const dir = feedDir(this.home, copy.meta.machine)
+    this.follows.delete(copy.meta.machine)
+    await copy.file.replaced(path)
+    copy.meta = { ...copy.meta, epoch }
+    await writeMeta(dir, copy.meta)
+    return copy
+  }
+
+  /** A copy that will not follow a new life after all: what was folded of it goes. */
+  private async unfollow(machine: string): Promise<void> {
+    const one = this.follows.get(machine)
+    if (one === undefined) return
+    this.follows.delete(machine)
+    await one.folding
+    await rm(join(feedDir(this.home, machine), FOLDING), { force: true })
   }
 
   /** A relay's history of a machine that disagrees with the copy here: the copy kept, and the other said. */
@@ -1152,7 +1351,10 @@ export async function shareFeeds(
     // The far side's own journal is never given to it, and this one's never taken.
     if (t !== undefined && id !== feeds.me.id) {
       if (m === undefined || laterEpoch(t.epoch, m.epoch) > 0) {
-        wanting.push({ machine: id, epoch: t.epoch, after: 0, h: CHAIN_START })
+        // A copy of an earlier life asks for the new one after where it ends
+        // folded, which the far side gives from where its chain agrees.
+        const at = m === undefined ? null : await feeds.following(id, t.epoch)
+        wanting.push({ machine: id, epoch: t.epoch, after: at?.seq ?? 0, h: at?.h ?? CHAIN_START })
       } else if (laterEpoch(t.epoch, m.epoch) === 0) {
         if (t.seq > m.seq) wanting.push({ machine: id, epoch: t.epoch, after: m.seq, h: m.h })
         else if (t.seq === m.seq && t.h !== m.h) {

@@ -5,11 +5,13 @@ import { type Epoch, isEpoch, MACHINE_ID, machineFile } from '@tade/core'
 
 // Who this machine is to the person's other machines (`@tade/core`'s
 // `feeds.ts`): an id, minted the first time a window opens this home and never
-// again, and the epoch of its journal — minted with the journal, and again by
+// again, and the epoch of its journal — minted with the journal, again by
 // `tade host restore`, because a restored journal hands out numbers it has
-// handed out before. Written by whoever holds the home (the window opening it,
-// or a restore, which refuses a held home), by rename so a reader never sees
-// half a file; read by anything, without the lock.
+// handed out before, and again when opening it folded lines it had served
+// (`workbench.ts`), because the same numbers then hold another history.
+// Written by whoever holds the home (the window opening it, or a restore,
+// which refuses a held home), by rename so a reader never sees half a file;
+// read by anything, without the lock.
 
 /** What `machine.json` holds. */
 export interface MachineFile {

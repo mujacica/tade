@@ -17,9 +17,11 @@ import { type FleetEvent, foreign, MACHINE_ID } from './feed-lines.ts'
 //
 // **Who a feed is, and which life of it.** A machine id, minted once in
 // `<home>/machine.json` and kept across renames, and a journal epoch, minted
-// when the journal is created and again by `tade host restore`: a restored
+// when the journal is created, again by `tade host restore` — a restored
 // journal numbers its lines again from where the backup was, so the numbers it
-// hands out next have been handed out before, to other lines.
+// hands out next have been handed out before, to other lines — and again when
+// compaction folds lines it had served, which a copy follows by folding itself
+// the same way (`@tade/workbench`'s `feeds.ts`).
 //
 // **The cursor is `(machine, epoch, seq)`, and integrity a hash chain** over
 // the lines a machine serves, `h_n = sha256(h_{n-1} ‖ line_n)`. Two copies

@@ -79,16 +79,19 @@ nothing anywhere reads back: 232,324 of 270,784 lines, 42 MB of 54, in eleven da
   `check_ran` are written once precisely because `git log` and a worktree's `checks.jsonl` cannot
   answer again. So the list is the list: nothing outside it is droppable, and adding to it is a line
   somebody argues for.
-- **Two kinds are folded, never dropped, and only in a journal that has never travelled.** `usage`
+- **Two kinds are folded, never dropped, and never on the newest day.** `usage`
   and a `schedule_fired` with no task and nothing proposed (`FOLDED_TYPES`, `foldKeyOf`,
   `core/src/journal.ts`) are written as one line with the counts added — usage exactly as `UsageFold`
   merges it (a quarter hour, one run, every fact the same), a schedule's empty runs one line a day
   carrying `times`, the newest day left as it was. They were 278 MB of a laptop's 484 MB, 13 folded,
   and every total the same. **Anything that counts a schedule's runs counts `firedTimes`, never
-  lines.** Folding is `JournalPolicy.fold`, which the workbench sets only where `journalGiven` says
-  no other machine holds a copy: a copy is the lines as served under a hash chain and only appended
-  to, so folding a line it holds is a fork — that copy set aside whole and fetched again — and the
-  over-ceiling warning says that is why the lines are still there.
+  lines.** A copy elsewhere is the lines as served under a hash chain, so a journal that folded
+  begins a new epoch (`workbench.ts`) and each copy folds itself by the same rule (`foldCopy`) and
+  offers where it ends as its cursor in the new life (`workbench/src/feeds.ts`); only where the
+  origin's chain disagrees is it set aside and fetched again. That is why nothing on the newest day
+  (over the lines that travel) is folded and no group spans two days: a copy whose newest line is on
+  the origin's newest day holds every line the origin folds. Change the rule and a copy on the old
+  one no longer follows — it is fetched whole, which is safe and costly.
 - **What opening the journal says about it stops standing at the next open** (`OPEN_SAID`,
   `core/src/standing.ts`): every open looks again and says again what holds, so a size or a failed
   compaction from a window before is not a problem now. Begin a new open-time warning with one of

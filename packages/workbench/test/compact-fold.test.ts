@@ -1,24 +1,24 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { JournalPolicy, TadeEvent } from '@tade/core'
 import { firedTimes } from '@tade/core/journal'
 import { spendFrom } from '@tade/core/spend'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
-import { compactJournal, journalGiven } from '../src/compact.ts'
+import { compactJournal } from '../src/compact.ts'
 import { EventIndex } from '../src/event-index.ts'
 import { EventLog } from '../src/events.ts'
+import { ensureMachine, readMachine } from '../src/machine-file.ts'
+import { Workbench } from '../src/workbench.ts'
 
-// What compaction folds, where no other machine holds a copy to fork: usage
-// lines alike in everything but their counts, and the lines a schedule writes
-// every time it comes due with nothing to show for it. On a laptop's 484 MB
-// journal they were 278 MB, and every total read out of them is the same
-// answer folded.
+// What compaction folds: usage lines alike in everything but their counts, and
+// the lines a schedule writes every time it comes due with nothing to show for
+// it, from before the newest day. On a laptop's 484 MB journal they were
+// 278 MB, and every total read out of them is the same answer folded. How a
+// copy elsewhere follows a fold is `feeds.test.ts`'s.
 
 /** Small enough that a few hundred made-up lines are over it. */
-const FOLDING: JournalPolicy = { maxBytes: 8 * 1024, fold: true }
-/** The same ceiling, on a journal another machine holds a copy of. */
-const GIVEN: JournalPolicy = { maxBytes: 8 * 1024 }
+const FOLDING: JournalPolicy = { maxBytes: 8 * 1024 }
 
 let seq = 0
 function event(over: Partial<TadeEvent>): TadeEvent {
@@ -66,6 +66,11 @@ function fired(schedule: string, day: number, minute: number, missed = 0): TadeE
   })
 }
 
+/** Something said the next morning, which makes the 1st a day before the newest. */
+function nextDay(): TadeEvent {
+  return event({ ts: '2026-12-02T08:00:00.000Z', type: 'said', detail: { text: 'morning' } })
+}
+
 function journal(events: TadeEvent[]): string {
   const path = join(tmp('tade-compact-fold-'), 'events.jsonl')
   writeFileSync(path, events.map((e) => `${JSON.stringify(e)}\n`).join(''))
@@ -111,19 +116,19 @@ function anHourOfUsage(): TadeEvent[] {
 describe('what compaction folds', () => {
   it('folds usage into a line a quarter hour per run, and every figure of spend is the same', async () => {
     const before = anHourOfUsage()
-    const path = journal(before)
+    const path = journal([...before, nextDay()])
     const done = await compactJournal(path, FOLDING)
     const after = read(path)
-    // Sixty minutes is four quarter hours, for each of two runs.
-    expect(after).toHaveLength(8)
+    // Sixty minutes is four quarter hours, for each of two runs, and the morning after.
+    expect(after).toHaveLength(9)
     expect(done?.folded).toBe(192)
     expect(done?.dropped).toBe(0)
     expect(done?.bytesAfter).toBeLessThan((done?.bytesBefore ?? 0) / 10)
     expect(spent(after)).toEqual(spent(before))
     // Each carries the number and time of the newest line it holds, so it
-    // sorts where that one did, and the newest line of all is still there.
-    expect(after.at(-1)?.seq).toBe(before.at(-1)?.seq)
-    expect(done?.merged.map((e) => e.seq)).toEqual(after.map((e) => e.seq))
+    // sorts where that one did, and the newest usage line of all is still there.
+    expect(after.at(-2)?.seq).toBe(before.at(-1)?.seq)
+    expect(done?.merged.map((e) => e.seq)).toEqual(after.slice(0, -1).map((e) => e.seq))
     expect(done?.gone).toHaveLength(192)
   })
 
@@ -133,9 +138,10 @@ describe('what compaction folds', () => {
     sonnet.detail.model = 'claude-sonnet-5-5'
     const nothing = usage('app/refunds', 3, 100)
     nothing.detail.usd = 0
-    const path = journal([...anHourOfUsage(), opus, sonnet, nothing])
+    const path = journal([...anHourOfUsage(), opus, sonnet, nothing, nextDay()])
     await compactJournal(path, FOLDING)
     const after = read(path)
+    expect(after.length).toBeLessThan(20)
     expect(after.filter((e) => e.detail.model === 'claude-sonnet-5-5')).toHaveLength(1)
     // Money and none is a different answer to how a line is priced.
     expect(after.filter((e) => e.detail.usd === 0)).toHaveLength(1)
@@ -180,22 +186,37 @@ describe('what compaction folds', () => {
     expect(ranBySchedule(after)).toEqual(ranBySchedule([...lines, fired('nightly', 2, 0)]))
   })
 
-  it('folds nothing in a journal another machine holds a copy of, and says that is why', async () => {
+  it('keeps every line of the newest day as it was, usage too, and no group spans two days', async () => {
     const before = anHourOfUsage()
     const path = journal(before)
     const text = readFileSync(path, 'utf8')
-    const done = await compactJournal(path, GIVEN)
+    // Everything is on the 1st, which is the newest day: nothing to fold.
+    expect((await compactJournal(path, FOLDING))?.folded ?? 0).toBe(0)
     expect(readFileSync(path, 'utf8')).toBe(text)
-    expect(done?.folded).toBe(0)
-    expect(done?.stillOver).toContain('another machine holds a copy of this journal')
+    // A schedule due late on the 1st and run past midnight is two lines, a day each.
+    const late = fired('nightly', 1, 0)
+    const past = event({
+      ts: '2026-12-02T00:03:00.000Z',
+      type: 'schedule_fired',
+      detail: { schedule: 'nightly', due: '2026-12-01T23:59:00.000Z', missed: 0, ran: true },
+    })
+    const again = { ...past, seq: ++seq }
+    const third = event({ ts: '2026-12-03T08:00:00.000Z', type: 'said' })
+    const days = journal([late, fired('nightly', 1, 1), past, again, third])
+    await compactJournal(days, { maxBytes: 100 })
+    const fold = read(days).filter((e) => e.type === 'schedule_fired')
+    expect(fold.map((e) => [e.ts.slice(0, 10), firedTimes(e)])).toEqual([
+      ['2026-12-01', 2],
+      ['2026-12-02', 2],
+    ])
   })
 
-  it('does not take a look made without folding as the answer for one that folds', async () => {
-    const path = journal(anHourOfUsage())
-    // The first open was of a journal that had travelled, and remembers it.
-    await compactJournal(path, GIVEN)
-    const done = await compactJournal(path, FOLDING)
-    expect(done?.folded).toBe(192)
+  it('finds the newest day among the lines that travel to other machines', async () => {
+    // A tool call stays on this machine, so the 2nd it is written on is not a
+    // day a copy elsewhere could find: the 1st is still the newest.
+    const stays = event({ ts: '2026-12-02T08:00:00.000Z', type: 'tool_call', detail: {} })
+    const path = journal([...anHourOfUsage(), stays])
+    expect((await compactJournal(path, FOLDING))?.folded ?? 0).toBe(0)
   })
 })
 
@@ -205,9 +226,10 @@ describe('the journal Tade opens, folded', () => {
     const path = join(dir, 'events.jsonl')
     const indexPath = join(dir, 'events.jsonl.db')
     const before = anHourOfUsage()
-    writeFileSync(path, before.map((e) => `${JSON.stringify(e)}\n`).join(''))
+    const lines = [...before, nextDay()]
+    writeFileSync(path, lines.map((e) => `${JSON.stringify(e)}\n`).join(''))
     const kept = EventIndex.open(indexPath)
-    kept?.insertMany(before)
+    kept?.insertMany(lines)
     kept?.close()
     const last = seq
 
@@ -219,32 +241,37 @@ describe('the journal Tade opens, folded', () => {
       expect(spent(await log.read({ types: ['usage'] }))).toEqual(spent(before))
       const said = (await log.read({ types: ['journal_compacted'] })).at(-1)
       expect(said?.detail).toMatchObject({ folded: 192, dropped: 0 })
+      expect(log.folded).toBe(192)
       expect((await log.append({ type: 'said' })).seq).toBe(last + 2)
     } finally {
       await log.close()
     }
   })
-})
 
-describe('whether another machine may hold a copy of a journal', () => {
-  it('is no for a home that never exchanged one', async () => {
-    const home = tmp('tade-given-')
-    expect(await journalGiven(home)).toBe(false)
-    // A remote's own folder is kept by its name, and holds no copy of a journal.
-    mkdirSync(join(home, 'machines', 'laptop'), { recursive: true })
-    expect(await journalGiven(home)).toBe(false)
-  })
-
-  it('is yes for a home holding a copy of another machine’s', async () => {
-    const home = tmp('tade-given-')
-    mkdirSync(join(home, 'machines', '47329b67-eb7a-46a7-a144-b01e34b9e3bb'), { recursive: true })
-    expect(await journalGiven(home)).toBe(true)
-  })
-
-  it('is yes for a home that has read its own journal for the chain it serves', async () => {
-    const home = tmp('tade-given-')
-    mkdirSync(join(home, 'copies-read'), { recursive: true })
-    writeFileSync(join(home, 'copies-read', 'own.chain'), '')
-    expect(await journalGiven(home)).toBe(true)
+  it('begins a new epoch where it folded, because a copy elsewhere holds the lines as they were', async () => {
+    const home = tmp('tade-fold-epoch-')
+    writeFileSync(join(home, 'config.yaml'), 'journal:\n  max_mb: 1\n')
+    // Who it was before, with its journal begun.
+    const before = (await ensureMachine(home, Date.parse('2026-12-01T00:00:00Z'))).file
+    // Over a megabyte of the 1st's usage, and the morning after.
+    const lines: TadeEvent[] = []
+    while (lines.length < 4_000) lines.push(...anHourOfUsage())
+    writeFileSync(
+      join(home, 'events.jsonl'),
+      [...lines, nextDay()].map((e) => `${JSON.stringify(e)}\n`).join(''),
+    )
+    const first = await Workbench.open({ home })
+    const folded = first.machine
+    await first.close()
+    expect(folded.id).toBe(before.id)
+    expect(folded.epoch.id).not.toBe(before.epoch.id)
+    expect(await readMachine(home)).toEqual(folded)
+    const second = await Workbench.open({ home })
+    try {
+      // Nothing more to fold, so the life stands.
+      expect(second.machine).toEqual(folded)
+    } finally {
+      await second.close()
+    }
   })
 })

@@ -256,10 +256,10 @@ export class WorkerSupervisor {
    * with any alike in everything but its counts (`usageKeyOf`).
    *
    * A harness says what each message cost, and a turn is a dozen or twenty of
-   * them: they were a line apiece, which is most of what a journal is. Where
-   * no other machine holds a copy, compaction folds them later; a linked
-   * journal cannot be folded once a copy has a line, so it kept every one. A
-   * turn's usage is written when it ends instead — or when the run stops, the
+   * them: they were a line apiece, which is most of what a journal is.
+   * Compaction folds them later, but only over the ceiling and never on the
+   * newest day, and every other machine's copy then folds too (`feeds.ts`).
+   * A turn's usage is written when it ends instead — or when the run stops, the
    * window lets go, or a quarter hour turns, so no line lands outside the
    * quarter hour a range could start on by more than the wait for the
    * run's next usage. What a crash loses is what was held, which opening

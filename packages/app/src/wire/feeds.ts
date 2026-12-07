@@ -547,7 +547,7 @@ export function forkSays(fork: Forked): string {
     return `${fork.from} holds a different history of ${fork.name}'s journal than this machine: the copy here is kept, and ${fork.name} itself settles it when it is next heard.`
   }
   return fork.why === 'epoch'
-    ? `${fork.name}'s journal began a new life (a restore): the copy of the old one is kept at ${fork.kept}.`
+    ? `${fork.name}'s journal began a new life (a restore, or a fold the copy here could not follow): the copy of the old one is kept at ${fork.kept}.`
     : `${fork.name}'s journal and the copy here disagree: the copy is kept at ${fork.kept}, and ${fork.name}'s own is taken from the start.`
 }
 

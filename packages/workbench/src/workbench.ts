@@ -117,7 +117,6 @@ import { type WorkSource, workCan, workOptions } from './agent-work.ts'
 import { recordAuthored } from './authored.ts'
 import { guardBudget } from './budget.ts'
 import { checksGate, checksTold, sharesCheckout } from './checks.ts'
-import { journalGiven } from './compact.ts'
 import { type KeptWrite, keptIn, recordKept } from './config-kept.ts'
 import { copyLines } from './copy-lines.ts'
 import { documentsFolder, removedDocument, settleDocuments, waitedDetail } from './documents.ts'
@@ -128,7 +127,7 @@ import { accountKey, adapterKey, HARNESS_ADAPTERS, type HarnessOptions } from '.
 import { takeBackOwnIgnore } from './ignore.ts'
 import { type Taken, takeIntake } from './intake.ts'
 import { type HomeLock, lockHome } from './lock.ts'
-import { ensureMachine, type MachineFile } from './machine-file.ts'
+import { ensureMachine, type MachineFile, mintEpoch } from './machine-file.ts'
 import { Memory, type Noted } from './memory.ts'
 import { type MovedAsk, type MovedDoors, startsHere } from './moved-away.ts'
 import { type RetireRequest, retireNote, settleNotes } from './notes.ts'
@@ -452,13 +451,14 @@ export class Workbench {
       const machine = await ensureMachine(opts.home, Date.now())
       const log = await EventLog.open({
         path: join(opts.home, 'events.jsonl'),
-        journal: {
-          maxBytes: config.journal.max_mb * 1_048_576,
-          // Folded only where no other machine holds a copy to fork.
-          fold: !(await journalGiven(opts.home)),
-        },
+        journal: { maxBytes: config.journal.max_mb * 1_048_576 },
       })
       journal = log
+      // A journal that folded is another history of the lines it had served,
+      // so it is a new life of it: every other machine's copy of the old one
+      // folds itself by the same rule and goes on where the chains agree, or
+      // is set aside and fetched again where they do not (`feeds.ts`).
+      if (log.folded > 0) machine.file = await mintEpoch(opts.home, Date.now())
       if (unnarrowed) await log.append({ type: 'warning', detail: { message: unnarrowed } })
       // A home met for the first time is not news; a known one whose journal
       // began again, or whose machine file would not read, is.

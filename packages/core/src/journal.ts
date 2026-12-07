@@ -43,23 +43,10 @@ export function isSample(e: TadeEvent): boolean {
 /** How big the journal may get before Tade compacts it. */
 export interface JournalPolicy {
   maxBytes: number
-  /**
-   * Whether lines another machine is given may be folded (`FOLDED_TYPES`):
-   * only where no other machine has ever been given any of this journal.
-   *
-   * A copy elsewhere is the lines as they were served, under a hash chain over
-   * each (`feeds.ts`), and only ever appended to. Folding a line it already
-   * holds is the same numbers with another history — a fork, and that copy set
-   * aside whole beside a new one fetched from nothing — so a journal that has
-   * travelled keeps its lines as they were written, and says so when that is
-   * why it is still over its ceiling. Absent is false: a fork is the costlier
-   * mistake by far.
-   */
-  fold?: boolean
 }
 
 /**
- * The kinds of line compaction may fold into a total, where `fold` says it may.
+ * The kinds of line compaction folds into a total.
  *
  * Neither is ever dropped: lines alike in everything but their counts become
  * one line with the counts added, so every fold that reads them gives the same
@@ -75,8 +62,16 @@ export interface JournalPolicy {
  *   A schedule's lines on one day are one line saying how many (`times`, read
  *   by `firedTimes`) and how many runs were missed, with the newest's `due`,
  *   which is all anything reads of them: how many times it ran, when it last
- *   came due, and the newest few to draw. The newest day in the file is not
- *   folded, so what a schedule's page draws of today is what happened today.
+ *   came due, and the newest few to draw.
+ *
+ * **Nothing written on the newest day in the file is folded** (`newestDay`,
+ * over the lines that travel), and no group of lines spans two days. That is
+ * what lets another machine's copy follow a fold rather than be fetched again
+ * (`@tade/workbench`'s `feeds.ts`): a copy is the lines as they were served,
+ * and one whose newest line is on the same day as the origin's holds every
+ * line the origin folds, so folding it by this same rule makes the same lines
+ * the origin's chain is over. It is also why what a schedule's page draws of
+ * today is what happened today.
  *
  * A `schedule_fired` that made a task is the record of that task's making, and
  * is never folded.
@@ -87,14 +82,20 @@ export const FOLDED_TYPES: readonly EventType[] = ['usage', 'schedule_fired']
  * What a line folds with — lines with the same key are one line — or null for
  * a line that is kept as it is.
  *
- * `newestDay` is the newest UTC day (`YYYY-MM-DD`) the file has a line on, and
- * a schedule's lines on it are kept as they are.
+ * `newestDay` is the newest UTC day (`YYYY-MM-DD`) a line that travels was
+ * written on in the file, and nothing written on it or after is folded. A key
+ * names the day a line was written on, so a group never spans two.
  */
 export function foldKeyOf(event: TadeEvent, newestDay: string): string | null {
   if (typeof event.seq !== 'number' || !Number.isFinite(event.seq)) return null
+  const at = typeof event.ts === 'string' ? Date.parse(event.ts) : Number.NaN
+  if (Number.isNaN(at)) return null
+  const written = new Date(at).toISOString().slice(0, 10)
+  if (written >= newestDay) return null
   const type = typeNow(event.type)
   // Nothing is opened inside a journal being compacted: every line is before
-  // the window about to open, so none is split on it.
+  // the window about to open, so none is split on it. A quarter hour is inside
+  // one day, so a usage key already names the day.
   if (type === 'usage') return `u${usageKeyOf(event, Number.POSITIVE_INFINITY)}`
   if (type !== 'schedule_fired') return null
   const { schedule, due, ran, proposed, missed } = event.detail
@@ -109,7 +110,7 @@ export function foldKeyOf(event: TadeEvent, newestDay: string): string | null {
     .filter((name) => !['schedule', 'due', 'ran', 'missed', 'times'].includes(name))
     .sort()
     .map((name) => [name, event.detail[name]])
-  return `s${JSON.stringify([schedule, day, ran !== false, event.urgency, event.lane, event.run, others])}`
+  return `s${JSON.stringify([schedule, day, written, ran !== false, event.urgency, event.lane, event.run, others])}`
 }
 
 /** Two lines with the same `foldKeyOf`, as one: the newer's, carrying what both counted. */

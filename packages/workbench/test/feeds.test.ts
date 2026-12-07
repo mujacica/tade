@@ -1,4 +1,11 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import {
+  appendFileSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 import {
   CHAIN_START,
@@ -401,6 +408,145 @@ describe('the origin’s compaction', () => {
     expect(copyOf(vps, mac)).toEqual([...held, travelling(mac).at(-1)])
     await mac.log.close()
     await vps.log.close()
+  })
+})
+
+/** One line of a journal as `EventLog` writes it, on a day of December. */
+function line(seq: number, day: number, minute: number, type: string, detail: object): string {
+  const ts = new Date(Date.UTC(2026, 11, day, 9, minute, 3)).toISOString()
+  return JSON.stringify({
+    seq,
+    ts,
+    type,
+    urgency: 'routine',
+    task: 'p/t',
+    lane: null,
+    run: 'p/t/agent',
+    detail,
+  })
+}
+
+/** An agent answered every half minute of an hour on each of `days`, and said something each morning. */
+function aBusyJournal(days: readonly number[]): string[] {
+  const lines: string[] = []
+  for (const day of days) {
+    lines.push(line(lines.length + 1, day, 0, 'said', { text: `morning ${day}` }))
+    for (let i = 0; i < 120; i++) {
+      lines.push(
+        line(lines.length + 1, day, Math.floor(i / 2), 'usage', {
+          model: 'claude-opus-5-5',
+          input: 2,
+          output: 100 + i,
+          tokens: 107 + i,
+          usd: (100 + i) / 1000,
+          priced: 'exact',
+        }),
+      )
+    }
+  }
+  return lines
+}
+
+/** A machine whose journal already holds `lines`, written before its window opened. */
+async function machineHolding(name: string, lines: readonly string[]): Promise<Machine> {
+  const home = tmp(`tade-feeds-${name}-`)
+  const opened = await ensureMachine(home, now())
+  writeFileSync(join(home, 'events.jsonl'), lines.map((one) => `${one}\n`).join(''))
+  const log = await EventLog.open({ path: join(home, 'events.jsonl'), indexPath: null })
+  const feeds = await Feeds.open(home, { ...opened.file, name })
+  return { name, home, file: opened.file, log, feeds }
+}
+
+/** Its window closed and opened again with `more` written meanwhile, folding as it opens, as `Workbench.open` does. */
+async function reopenFolding(one: Machine, more: readonly string[] = []): Promise<number> {
+  await one.log.close()
+  const path = join(one.home, 'events.jsonl')
+  appendFileSync(path, more.map((each) => `${each}\n`).join(''))
+  one.log = await EventLog.open({ path, indexPath: null, journal: { maxBytes: 1_024 } })
+  if (one.log.folded > 0) one.file = await mintEpoch(one.home, now())
+  one.feeds = await Feeds.open(one.home, { ...one.file, name: one.name })
+  return one.log.folded
+}
+
+/** How many lines that travel a machine wrote after number `seq`. */
+function since(one: Machine, seq: number): number {
+  return travelling(one).filter((each) => (JSON.parse(each) as { seq: number }).seq > seq).length
+}
+
+/** The epoch a machine holds another's journal at. */
+async function heldEpoch(holder: Machine, of: Machine): Promise<string | undefined> {
+  return (await holder.feeds.summaries()).find((one) => one.machine === of.file.id)?.epoch.id
+}
+
+describe('a fold the origin made', () => {
+  it('is followed by a copy that dials it: folded here by the same rule, and nothing fetched again', async () => {
+    const vps = await machineHolding('vps', aBusyJournal([1, 2]))
+    const mac = await machine('mac')
+    await exchange(mac, vps).done
+    const was = copyOf(mac, vps).length
+    const folded = await reopenFolding(vps)
+    expect(folded).toBeGreaterThan(100)
+    await vps.log.append({ type: 'said', detail: { text: 'after the fold' } })
+    const shared = await exchange(mac, vps).done
+    expect(shared.forks).toEqual([])
+    expect(shared.refused).toEqual([])
+    // What was written since the window opened again, and not the journal from its first line.
+    expect(shared.took).toBe(since(vps, was))
+    expect(shared.took).toBeLessThan(4)
+    expect(copyOf(mac, vps)).toEqual(travelling(vps))
+    expect(copyOf(mac, vps)).toHaveLength(was - folded + shared.took)
+    expect(await heldEpoch(mac, vps)).toBe(vps.file.epoch.id)
+    expect(existsSync(join(feedDir(mac.home, vps.file.id), 'events.jsonl.folding'))).toBe(false)
+    expect(stateHash((await exchange(mac, vps).done).here)).toBe(
+      stateHash({ feeds: await vps.feeds.summaries(), ...EXTRAS }),
+    )
+    await vps.log.close()
+    await mac.log.close()
+  })
+
+  it('is followed by a copy it dials: folded there, offered as where it stands, and gone on from', async () => {
+    const vps = await machineHolding('vps', aBusyJournal([1, 2]))
+    const hub = await machine('hub')
+    await exchange(vps, hub).done
+    expect(await reopenFolding(vps)).toBeGreaterThan(100)
+    for (let i = 0; i < 3; i++)
+      await vps.log.append({ type: 'said', detail: { text: `after ${i}` } })
+    // The first exchange finds the copy there of an earlier life, and it folds.
+    const first = await exchange(vps, hub).done
+    expect(first.forks).toEqual([])
+    expect(first.refused.join(' ')).toContain('being folded')
+    await hub.feeds.whenFolded(vps.file.id)
+    const second = await exchange(vps, hub).done
+    expect(second.forks).toEqual([])
+    expect(second.refused).toEqual([])
+    expect(second.gave).toBe(since(vps, 242))
+    expect(copyOf(hub, vps)).toEqual(travelling(vps))
+    expect(await heldEpoch(hub, vps)).toBe(vps.file.epoch.id)
+    await vps.log.close()
+    await hub.log.close()
+  })
+
+  it('is fetched again from its first line, and the copy kept, where the copy here does not fold to the same lines', async () => {
+    const vps = await machineHolding('vps', aBusyJournal([1]))
+    const mac = await machine('mac')
+    await exchange(mac, vps).done
+    const before = copyOf(mac, vps)
+    // A day the Mac never heard, then the next morning: the origin folds the
+    // 1st and the 2nd, and a copy whose newest day is the 1st folds nothing.
+    const more = aBusyJournal([1, 2, 3]).slice(before.length).slice(0, 122)
+    expect(await reopenFolding(vps, more)).toBeGreaterThan(200)
+    const shared = await exchange(mac, vps).done
+    expect(shared.forks).toEqual([
+      expect.objectContaining({ machine: vps.file.id, why: 'epoch', kept: expect.any(String) }),
+    ])
+    expect(
+      readFileSync(shared.forks[0]?.kept ?? '', 'utf8')
+        .split('\n')
+        .filter((one) => one !== ''),
+    ).toEqual(before)
+    expect(copyOf(mac, vps)).toEqual(travelling(vps))
+    await vps.log.close()
+    await mac.log.close()
   })
 })
 

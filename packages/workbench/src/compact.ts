@@ -1,8 +1,8 @@
 import { createReadStream, type Stats } from 'node:fs'
-import { open, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { open, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { createInterface } from 'node:readline'
 import type { TadeEvent } from '@tade/core/events'
+import { travels } from '@tade/core/feeds'
 import {
   foldedTogether,
   foldKeyOf,
@@ -12,7 +12,6 @@ import {
 } from '@tade/core/journal'
 import { JOURNAL_OVER_SAID } from '@tade/core/standing'
 import { Cursors } from '@tade/core/watch-looks'
-import { copiesReadDir } from './copy-read.ts'
 import type { IndexedRow } from './event-index.ts'
 
 // Compacting the journal: dropping the lines that were only ever a sample of
@@ -54,14 +53,14 @@ import type { IndexedRow } from './event-index.ts'
 // was 323 MB of the Mac's 785 MB journal on 28 Nov, which no amount of
 // dropping samples could ever have touched.
 //
-// And one thing it folds rather than drops, where the journal has never been
-// given to another machine (`JournalPolicy.fold`): `usage` and `schedule_fired`
-// lines with nothing to show for them, alike in everything but their counts,
-// written as one line with the counts added (`FOLDED_TYPES`). On a laptop's
-// 484 MB journal on 7 Dec they were 278 MB of it, and folded would be 13 — and
-// every total read out of them the same. Where another machine holds a copy
-// they are kept as they were written, because folding a line a copy holds is a
-// fork of that copy, and the warning says that is why.
+// And one thing it folds rather than drops: `usage` and `schedule_fired` lines
+// with nothing to show for them, alike in everything but their counts, written
+// as one line with the counts added (`FOLDED_TYPES`). On a laptop's 484 MB
+// journal on 7 Dec they were 278 MB of it, and folded would be 13 — and every
+// total read out of them the same. Both travel to the person's other machines,
+// so a journal that folded begins a new epoch (`workbench.ts`), and a copy
+// elsewhere folds itself by the same rule (`foldCopy`) and goes on from where
+// the origin's chain says the two agree, rather than being fetched again.
 
 /** What a compaction did, for the line that says it happened. */
 export interface Compaction {
@@ -147,7 +146,7 @@ export async function compactJournal(
   // could be a sample, and fitting never takes out more than the file is over
   // by and one line more, so the most this could drop is the smaller of the
   // two — and under `least`, the file need not be read to know the answer.
-  const known = await recall(path, before, policy.fold === true)
+  const known = await recall(path, before)
   if (known && mostDroppable(known, before.size, policy) < least) {
     return declined(known, before.size, policy)
   }
@@ -156,7 +155,7 @@ export async function compactJournal(
   // for. A journal whose weight is all record has nothing for this to do, and
   // finding that out must not cost a rewrite of it — so the write only
   // happens once there is a reason for one.
-  const survey = await weigh(path, policy.fold === true)
+  const survey = await weigh(path)
   // The record as it will be written, which is what the samples must fit beside.
   const record = survey.recordBytes - survey.restatedBytes - survey.foldedBytes
   const fit = sampledThatFit(record, survey.sampled, policy.maxBytes)
@@ -278,18 +277,11 @@ function tooBig(bytes: number, policy: JournalPolicy, records: number | null): s
       ? ` but what sampled output there is, under ${LEAST_GAIN * 100}% of it and not worth` +
         ' rewriting it for: the rest is the only record there is of a'
       : `: those ${records} lines are the only record there is of a`
-  // Where folding was not allowed, that is part of why, and the way out is
-  // the copies, not the lines.
-  const unfolded =
-    policy.fold === true
-      ? ''
-      : ' Its usage and schedule lines are kept as they were written too, because another' +
-        ' machine holds a copy of this journal and folding a line a copy holds forks it.'
   return (
     // Begun as `standingWarnings` knows it, so a window that opens under the
     // ceiling stops listing it.
     `${JOURNAL_OVER_SAID}${mb(bytes)} MB, over the ${mb(policy.maxBytes)} MB it may be, and nothing` +
-    ` left in it may be dropped${left} commit, a check, a turn or something you said.${unfolded}` +
+    ` left in it may be dropped${left} commit, a check, a turn or something you said.` +
     ' Raise journal.max_mb if this is the size it is.'
   )
 }
@@ -318,14 +310,12 @@ interface Survey {
   restated: number
   /** What writing them that way takes out of the file. */
   restatedBytes: number
-  /** Lines folded into another (`FOLDED_TYPES`), where folding is allowed. */
+  /** Lines folded into another (`FOLDED_TYPES`). */
   folded: number
   /** What folding them takes out of the file. */
   foldedBytes: number
-  /** Which lines fold into which, for the rewrite: null where folding is not allowed. */
-  plan: FoldPlan | null
-  /** Whether folding was allowed when this was looked at, which a look kept says. */
-  fold: boolean
+  /** Which lines fold into which, for the rewrite. */
+  plan: FoldPlan
 }
 
 /**
@@ -355,7 +345,14 @@ interface FoldGroup {
  */
 const NO_DAY_YET = '9999-12-31'
 
-async function weigh(path: string, fold = false): Promise<Survey> {
+/**
+ * Which rule a look folded by, kept with it: a look made by another rule —
+ * before folding, or before the newest day was left as it was — says nothing
+ * of what this one takes out, and the file is read again once.
+ */
+const FOLD_RULE = 2
+
+async function weigh(path: string): Promise<Survey> {
   const survey: Survey = {
     records: 0,
     recordBytes: 0,
@@ -366,8 +363,7 @@ async function weigh(path: string, fold = false): Promise<Survey> {
     restatedBytes: 0,
     folded: 0,
     foldedBytes: 0,
-    plan: null,
-    fold,
+    plan: { newestDay: '', groups: new Map() },
   }
   const cursors = new Cursors()
   const groups = new Map<string, FoldGroup>()
@@ -380,9 +376,10 @@ async function weigh(path: string, fold = false): Promise<Survey> {
     if (event && typeof event.seq === 'number' && event.seq > survey.seqHigh) {
       survey.seqHigh = event.seq
     }
-    if (fold && event && typeof event.ts === 'string' && event.ts.slice(0, 10) > newestDay) {
-      newestDay = event.ts.slice(0, 10)
-    }
+    // Over the lines that travel, which are all a copy elsewhere has to find
+    // the same day by (`foldCopy`).
+    const day = event && typeof event.ts === 'string' ? event.ts.slice(0, 10) : ''
+    if (day > newestDay && event && travels(event.type)) newestDay = day
     if (event && isSample(event)) {
       survey.sampled.push(bytes)
       if (bytes > survey.longest) survey.longest = bytes
@@ -394,7 +391,7 @@ async function weigh(path: string, fold = false): Promise<Survey> {
         survey.restated++
         survey.restatedBytes += bytes - Buffer.byteLength(JSON.stringify(restated)) - 1
       }
-      const key = fold && event ? foldKeyOf(event, NO_DAY_YET) : null
+      const key = event ? foldKeyOf(event, NO_DAY_YET) : null
       if (event && key !== null) {
         const group = groups.get(key)
         if (group === undefined) groups.set(key, { count: 1, bytes, merged: event, at })
@@ -408,11 +405,10 @@ async function weigh(path: string, fold = false): Promise<Survey> {
       }
     }
   }
-  if (!fold) return survey
   const plan: FoldPlan = { newestDay, groups: new Map() }
   for (const [key, group] of groups) {
-    // A group of one is written as it is, and so is a schedule's newest day —
-    // which the rewrite, asking with the day it now knows, never groups.
+    // A group of one is written as it is, and so is the newest day — which
+    // the rewrite, asking with the day it now knows, never groups.
     if (group.count < 2 || foldKeyOf(group.merged, newestDay) === null) continue
     plan.groups.set(key, group)
     survey.folded += group.count - 1
@@ -442,8 +438,8 @@ interface Weighed {
   restatedBytes: number
   folded: number
   foldedBytes: number
-  /** Whether folding was allowed, which a look is only of use to a compaction asking the same. */
-  fold: boolean
+  /** The rule it folded by (`FOLD_RULE`), which a look is only of use to a compaction folding by. */
+  fold: number
 }
 
 function weighed(survey: Survey, bytes: number): Weighed {
@@ -459,7 +455,7 @@ function weighed(survey: Survey, bytes: number): Weighed {
     restatedBytes: survey.restatedBytes,
     folded: survey.folded,
     foldedBytes: survey.foldedBytes,
-    fold: survey.fold,
+    fold: FOLD_RULE,
   }
 }
 
@@ -482,7 +478,7 @@ interface Remembered extends Weighed {
 const surveyPath = (path: string): string => `${path}.survey`
 
 /** The last look at this file, or null when there was none or it was of another one. */
-async function recall(path: string, now: Stats, fold: boolean): Promise<Remembered | null> {
+async function recall(path: string, now: Stats): Promise<Remembered | null> {
   try {
     const kept = JSON.parse(await readFile(surveyPath(path), 'utf8')) as Record<string, unknown>
     const keys = [
@@ -501,8 +497,8 @@ async function recall(path: string, now: Stats, fold: boolean): Promise<Remember
       'foldedBytes',
     ]
     if (![...keys, 'dev', 'ino'].every((key) => Number.isFinite(kept[key]))) return null
-    // A look that did not fold says nothing of what folding would take out.
-    if (kept.fold !== fold) return null
+    // A look by another rule says nothing of what this one takes out.
+    if (kept.fold !== FOLD_RULE) return null
     if (kept.dev !== now.dev || kept.ino !== now.ino) return null
     // Shorter than when it was looked at is not this file appended to.
     if ((kept.bytes as number) > now.size) return null
@@ -544,7 +540,7 @@ async function rewrite(
   path: string,
   tmp: string,
   drop: number,
-  plan: FoldPlan | null,
+  plan: FoldPlan,
 ): Promise<Rewritten> {
   // Renamed over the journal, so made as the journal is: its owner's alone.
   const fh = await open(tmp, 'w', 0o600)
@@ -574,8 +570,8 @@ async function rewrite(
       const event = parsed(line)
       // Asked again exactly as the first pass asked, with the day it found,
       // so the two agree by construction.
-      const key = plan && event ? foldKeyOf(event, plan.newestDay) : null
-      const group = key === null ? undefined : plan?.groups.get(key)
+      const key = event ? foldKeyOf(event, plan.newestDay) : null
+      const group = key === null ? undefined : plan.groups.get(key)
       if (event && group) {
         if (at !== group.at) {
           folded++
@@ -701,32 +697,31 @@ export async function weighJournal(path: string, policy: JournalPolicy): Promise
   }
 }
 
-/** A machine id, which is how a copy of another machine's journal is kept (`feedDir`). */
-const MACHINE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
-
 /**
- * Whether another machine may hold a copy of this home's journal, which is
- * whether compaction may fold it (`JournalPolicy.fold`): false only where this
- * home has never exchanged a journal with another machine.
+ * A copy of another machine's journal (`feeds.ts`), folded into `out` exactly
+ * as its origin folds its own (`FOLDED_TYPES`): how many lines went, and the
+ * bytes written. The copy itself is not touched.
  *
- * An exchange goes both ways (`feeds.ts`), so a home that has given its lines
- * to anyone holds a copy of that machine's under `machines/<id>/`, and has read
- * its own journal for the chain (`copies-read/own.chain`). Either is enough.
- * A folder that could not be read is a home that cannot say, and that is a yes:
- * folding a journal a copy holds forks the copy, and not folding costs only
- * the size it already is.
+ * A copy is the lines that travel, as the origin wrote them: no samples, no
+ * watch looks to restate, so what compaction does to it is the fold and only
+ * the fold — the same two passes, the same day found over the same lines, and
+ * every line nothing folds written back byte for byte. Whether the result is
+ * the origin's is not this function's to say: the origin's chain says it.
  */
-export async function journalGiven(home: string): Promise<boolean> {
+export async function foldCopy(
+  path: string,
+  out: string,
+): Promise<{ folded: number; bytes: number }> {
+  const survey = await weigh(path)
   try {
-    const entries = await readdir(join(home, 'machines'))
-    if (entries.some((name) => MACHINE_ID.test(name))) return true
+    const wrote = await rewrite(path, out, 0, survey.plan)
+    return { folded: wrote.folded, bytes: wrote.bytes }
   } catch (cause) {
-    if ((cause as NodeJS.ErrnoException).code !== 'ENOENT') return true
-  }
-  try {
-    await stat(join(copiesReadDir(home), 'own.chain'))
-    return true
-  } catch (cause) {
-    return (cause as NodeJS.ErrnoException).code !== 'ENOENT'
+    // A half-written fold is nobody's: `force` passes over one that was never begun,
+    // and the fold's own trouble is still the one said, before the file's.
+    await rm(out, { force: true }).catch((also: unknown) => {
+      throw new Error(`${String(cause)}, and ${out} could not be taken away: ${String(also)}`)
+    })
+    throw cause
   }
 }

@@ -677,8 +677,8 @@ describe('WorkerSupervisor', () => {
 
   it("writes a turn's usage once, when it ends, with the counts of every message added", async () => {
     // A harness says what each message cost, and a turn is a dozen or twenty
-    // of them: a line apiece is what kept a linked journal growing, which
-    // compaction may not fold once another machine holds a copy.
+    // of them: a line apiece is what kept a journal growing between the
+    // folds compaction makes of them.
     const { log, adapter, supervisor } = await setup('bypass')
     close = () => log.close()
     const message = (input: number, usd: number) => ({
