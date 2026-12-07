@@ -29,7 +29,9 @@ const FIXTURES = fileURLToPath(
  * dials the run's socket, says it is there — `idle` too, as the plugin does
  * on every connect — and answers its message. With `hold` in its folder as
  * it starts it waits to be told something first: a steer ends the turn well,
- * an abort ends it stopped. With `crash` it says what went wrong and never connects.
+ * an abort ends it stopped. With `late` as well, OpenCode had ended the turn
+ * as it began, so a steer finds it over: it says so, dated before the steer,
+ * and goes without taking it. With `crash` it says what went wrong and never connects.
  * What it was run with is written down, and what it heard.
  */
 function turnOf(dir: string): string {
@@ -45,11 +47,13 @@ if (existsSync(here + '/crash')) {
 // Whether it holds is decided as it starts, before it says anything: a test
 // that takes the file away once it has heard \`started\` is not to end it.
 const holding = existsSync(here + '/hold')
+const late = existsSync(here + '/late')
+const over = Date.now()
 const message = process.argv.at(-1)
 const socket = connect(env.TADE_RUN_SOCKET)
 const say = (signal) => socket.write(JSON.stringify({ run: env.TADE_RUN_ID, at: Date.now(), ...signal }) + '\\n')
-const end = (status) => {
-  say({ type: 'turn_done', status })
+const end = (status, at = Date.now()) => {
+  say({ type: 'turn_done', status, at })
   say({ type: 'idle' })
   socket.end(() => process.exit(0))
 }
@@ -65,7 +69,7 @@ socket.on('data', (chunk) => {
   for (const line of chunk.trim().split('\\n')) {
     appendFileSync(here + '/heard', line + '\\n')
     const command = JSON.parse(line)
-    if (command.type === 'steer') end('ok')
+    if (command.type === 'steer') end('ok', late ? over : Date.now())
     if (command.type === 'abort') end('aborted')
   }
 })
@@ -519,6 +523,29 @@ describe('the OpenCode adapter', () => {
         status: 'error',
         reason: 'the model is not connected',
       })
+    })
+
+    it('makes a steer that reached a turn OpenCode had already ended the next turn', async () => {
+      const stand = standIn()
+      const one = adapter(stand.bin)
+      const seen = watch(one, stand.dir)
+      writeFileSync(join(stand.dir, 'hold'), '')
+      writeFileSync(join(stand.dir, 'late'), '')
+      await one.start(spec(tmp('tade-opencode-cwd-'), { prompt: 'first' }))
+      await until(() => seen.signals.filter((s) => s.type === 'started').length === 2, {
+        timeout: 15_000,
+      })
+      rmSync(join(stand.dir, 'hold'))
+      rmSync(join(stand.dir, 'late'))
+      await one.prompt(RUN, 'also this')
+      // Its process heard it and went: the steer is said again, as a turn.
+      await until(() => seen.idles() === 1, { timeout: 15_000 })
+      expect(seen.heard()).toEqual([{ type: 'steer', message: 'also this' }])
+      expect(stand.ran().at(-1)).toMatch(/ --auto -- also this \|/)
+      expect(seen.signals.flatMap((s) => (s.type === 'message' ? [s.text] : []))).toEqual([
+        'heard: first',
+        'heard: also this',
+      ])
     })
 
     it('stops a turn through its plugin, and holds a name and a model for the next one', async () => {

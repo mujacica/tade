@@ -264,8 +264,11 @@ interface Headless {
   child: ChildProcess | null
   /** The plugin of this turn's process has said it is there. */
   listening: boolean
-  /** The plugin said this turn is over. */
+  /** The plugin said this turn is over, and when it did: its own clock, which is this machine's. */
   ended: boolean
+  endedAt: number
+  /** What was steered into this turn's plugin, and when: kept until the turn is over. */
+  steered: { message: string; at: number }[]
   aborting: boolean
   /** The line made the session already, so later turns need not. */
   made: boolean
@@ -764,6 +767,8 @@ export class OpenCodeAdapter implements WorkerAdapter {
       child: null,
       listening: false,
       ended: false,
+      endedAt: 0,
+      steered: [],
       aborting: false,
       made: false,
       stderr: '',
@@ -1045,14 +1050,17 @@ export class OpenCodeAdapter implements WorkerAdapter {
       // turn's: said as one, it would answer whatever was asked next.
       if (headless.compacting && signal.type === 'turn_done') return
       if (headless.compacting && signal.type === 'context') headless.compacting.context = true
-      if (signal.type === 'turn_done') headless.ended = true
+      if (signal.type === 'turn_done') {
+        headless.ended = true
+        headless.endedAt = signal.at
+      }
       if (signal.type === 'started') headless.listening = true
     }
     if (signal.type === 'started') {
       if (signal.model) entry.model = signal.model
       this.emit(entry, signal)
       // Anything said before it could listen, said now it can.
-      for (const one of entry.queued.splice(0)) entry.channel.send(one)
+      for (const one of entry.queued.splice(0)) this.sendInto(entry, one)
       return
     }
     if (signal.type === 'usage') {
@@ -1102,8 +1110,20 @@ export class OpenCodeAdapter implements WorkerAdapter {
     else if (headless.compacting) headless.waiting.push(message)
     else if (!headless.child) this.turnOf(entry, message)
     else if (type === 'queue' || headless.ended) headless.waiting.push(message)
-    else if (headless.listening) entry.channel.send({ type, message })
+    else if (headless.listening) this.sendInto(entry, { type, message })
     else entry.queued.push({ type, message })
+  }
+
+  /**
+   * Told to the plugin that is listening. A steer into a headless turn is
+   * kept as well: OpenCode may have ended the turn before it got there, and
+   * the process that would have heard it is then gone.
+   */
+  private sendInto(entry: Run, one: Told): void {
+    entry.channel.send(one)
+    if (entry.headless && one.type === 'steer') {
+      entry.headless.steered.push({ message: one.message, at: Date.now() })
+    }
   }
 
   /** One headless turn: an `opencode run` on the task's session, until its process ends. */
@@ -1138,6 +1158,7 @@ export class OpenCodeAdapter implements WorkerAdapter {
     headless.made = true
     headless.listening = false
     headless.ended = false
+    headless.steered = []
     headless.aborting = false
     headless.stderr = ''
     const env = { ...this.accountEnv(), ...spec.env, ...this.runEnv(spec, files, true) }
@@ -1172,12 +1193,19 @@ export class OpenCodeAdapter implements WorkerAdapter {
           })
         }
         // What was said for after it, and what its plugin never got to hear,
-        // is the next turn; a name or a model is still the next plugin's.
+        // is the next turn; a name or a model is still the next plugin's. A
+        // steer sent once OpenCode had said the turn was over crossed its end
+        // on the way, and the process went without taking it: a steer in the
+        // same millisecond is carried too, as twice is better than never.
+        const crossed = headless.ended
+          ? headless.steered.filter((one) => one.at >= headless.endedAt).map((one) => one.message)
+          : []
+        headless.steered = []
         const unheard = entry.queued.flatMap((one) =>
           one.type === 'steer' || one.type === 'queue' ? [one.message] : [],
         )
         entry.queued = entry.queued.filter((one) => one.type !== 'steer' && one.type !== 'queue')
-        const next = [...unheard, ...headless.waiting.splice(0)].join('\n\n')
+        const next = [...crossed, ...unheard, ...headless.waiting.splice(0)].join('\n\n')
         if (next) this.turnOf(entry, next)
         else this.tadeSays(entry, { type: 'idle' })
       })
