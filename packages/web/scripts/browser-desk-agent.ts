@@ -721,14 +721,16 @@ async function sent(made: Engine, origin: string, state: object): Promise<void> 
   // Typed and not sent: there when this agent is opened again.
   await page.keyboard.type('half a thou')
   await page.keyboard.press('Escape')
-  await page.evaluate(
-    `[...document.querySelectorAll('a.row')].find((one) => one.href.includes('webhook')).click()`,
-  )
+  // Another agent and back, within the page: the Inbox lists only what waits on
+  // you, so a working agent is reached by its address rather than by a row.
+  const visit = (task: string) =>
+    page.evaluate(
+      `history.pushState(null, '', '/?t=${task}'); dispatchEvent(new PopStateEvent('popstate'))`,
+    )
+  await visit('parcel-api/webhook-retries')
   await page.waitForTimeout(400)
   const other = await page.evaluate(`document.querySelector('.pane .dock textarea').value`)
-  await page.evaluate(
-    `[...document.querySelectorAll('a.row')].find((one) => one.href.includes('refill')).click()`,
-  )
+  await visit(WORKING)
   await page.waitForTimeout(400)
   const mine = await page.evaluate(`document.querySelector('.pane .dock textarea').value`)
   note(
@@ -945,7 +947,7 @@ async function unsentAnswer(made: Engine, origin: string, state: object): Promis
     })
     await page.fill(first, 'neither')
     await page.fill(second, 'later')
-    await page.click('.decide .row-btn .btn.main')
+    await page.click('.decide .row-btn .btn.main:has-text("Answer")')
     await page.waitForTimeout(500)
     await at(ASKS)
     note('not by itself', where, asked.length === 0, `${asked.length} asked`)
@@ -955,7 +957,7 @@ async function unsentAnswer(made: Engine, origin: string, state: object): Promis
     )
     await shaped('unsent-answer-maybe')
     cut = false
-    await page.click('.decide .row-btn .btn.main')
+    await page.click('.decide .row-btn .btn.main:has-text("Answer")')
     await page.waitForTimeout(700)
     note('on a press', where, asked.length === 1, `${asked.length} asked`)
     await says('and is gone', KEPT, (said) => said === 'nothing')

@@ -645,7 +645,15 @@ async function readBack(made: Engine, origin: string, state: object): Promise<vo
   await page.mouse.wheel(0, 3_000)
   await page.waitForTimeout(300)
   const place = `(() => { const box = document.querySelector('.talk-scroll').getBoundingClientRect(); const one = [...document.querySelectorAll('.tade .ti')].find((x) => x.getBoundingClientRect().bottom > box.top + 5); return one.dataset.k ?? one.textContent.slice(0, 40) + '@' + Math.round(one.getBoundingClientRect().top) })()`
-  const before = await page.evaluate(place)
+  // Once the wheel has come to rest and what it read in is drawn: what is
+  // measured is what new lines do, not the scroll still settling.
+  let before = await page.evaluate(place)
+  for (let n = 0; n < 30; n += 1) {
+    await page.waitForTimeout(100)
+    const now = await page.evaluate(place)
+    if (now === before) break
+    before = now
+  }
   for (let n = 0; n < 6; n += 1) {
     put(...manyLines(4).map((one) => ({ ...one, id: `2027-01-0${n + 1}T${one.id.slice(11)}` })))
     beat()
@@ -712,9 +720,11 @@ async function found(made: Engine, origin: string, state: object): Promise<void>
       await page.fill('dialog.find .find-in', words)
     }
     await find('lighthouse invoices')
+    // Find looks through names first; what was said is the row that asks for it.
+    await page.click('.hit.is-turn')
     await page.waitForTimeout(450)
     await shot('found-1-looking')
-    await page.waitForSelector('.hit', { timeout: 6_000 })
+    await page.waitForSelector('.hit:not(.is-turn)', { timeout: 6_000 })
     for (let n = 0; n < 40; n += 1) {
       if ((await text('.looked')) === 'That is the whole conversation.') break
       await page.waitForTimeout(100)
@@ -724,7 +734,7 @@ async function found(made: Engine, origin: string, state: object): Promise<void>
     await measured(page, size, `${where} results`)
     await uncut(page, `${where} results`)
     const asks = read.find
-    await page.click('.hit')
+    await page.click('.hit:not(.is-turn)')
     await page.waitForTimeout(900)
     const seen = `(() => { const box = document.querySelector('.talk-scroll').getBoundingClientRect(); const one = [...document.querySelectorAll('.tade .ti')].find((x) => x.textContent.includes('lighthouse invoices')); if (!one) return 'not there'; const at = one.getBoundingClientRect(); return at.top >= box.top && at.bottom <= box.bottom ? 'seen' : 'at ' + Math.round(at.top) })()`
     const on = await page.evaluate(seen)
@@ -761,6 +771,7 @@ async function found(made: Engine, origin: string, state: object): Promise<void>
     // Closed is nobody asking any more.
     Object.assign(read, { find: 0, slow: 200 })
     await find('nothing is called this')
+    await page.click('.hit.is-turn')
     await page.waitForTimeout(900)
     await page.keyboard.press('Escape')
     await page.waitForTimeout(250)
@@ -775,6 +786,7 @@ async function found(made: Engine, origin: string, state: object): Promise<void>
     // A record that could not be read is said, and can be tried again.
     Object.assign(read, { bad: true, slow: 0 })
     await find('lighthouse')
+    await page.click('.hit.is-turn')
     await page.waitForTimeout(800)
     note(
       'says it could not',
@@ -786,8 +798,9 @@ async function found(made: Engine, origin: string, state: object): Promise<void>
     await measured(page, size, `${where} unread`)
     read.bad = false
     await page.click('.over .more')
-    await page.waitForSelector('.hit', { timeout: 6_000 })
-    note('and tries again', where, (await text('.hit')).includes('lighthouse'), await text('.hit'))
+    await page.waitForSelector('.hit:not(.is-turn)', { timeout: 6_000 })
+    const again = await text('.hit:not(.is-turn)')
+    note('and tries again', where, again.includes('lighthouse'), again)
     note('quiet', where, noise.length === 0, noise.join('; ') || 'nothing thrown')
     await context.close()
   }
@@ -950,6 +963,10 @@ async function sent(made: Engine, origin: string, state: object): Promise<void> 
   // Something said a while ago, found by its words.
   await page.keyboard.press('Control+k')
   await page.keyboard.type('nightly job')
+  // Into what was said, past the row back to the names, onto the first line found.
+  await page.keyboard.press('Enter')
+  await page.waitForTimeout(200)
+  await page.keyboard.press('ArrowDown')
   await page.keyboard.press('Enter')
   await page.waitForTimeout(400)
   const found = await page.evaluate(

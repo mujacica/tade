@@ -143,10 +143,11 @@ export function DUO_SHAPE(
     ' "' + (one.getAttribute('aria-label') || one.textContent || '').trim().replace(/\\s+/g, ' ').slice(0, 28) + '"'
   const seen = (one) => one.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) &&
     one.closest('[inert], [hidden], [aria-hidden="true"]:not(svg)') === null
-  // Every region between it and the page that clips it; the body is the screen.
+  // Every region between it and the page that clips it, its own box included —
+  // what a text's own element hides is not drawn either; the body is the screen.
   const clipOf = (one, page) => {
     let box = { l: -Infinity, t: -Infinity, r: Infinity, b: Infinity }
-    for (let up = one.parentElement; up !== null; up = up.parentElement) {
+    for (let up = one; up !== null; up = up.parentElement) {
       if (up === document.body || up === document.documentElement) break
       const style = getComputedStyle(up)
       if (style.overflowX === 'visible' && style.overflowY === 'visible') continue

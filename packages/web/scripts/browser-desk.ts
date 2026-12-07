@@ -456,8 +456,8 @@ async function queuePressed(page: Page, origin: string): Promise<void> {
   await page.waitForSelector('.decide:not([hidden]) .cmdline:not(:empty)')
   await page.evaluate(`document.activeElement.blur()`)
   await page.keyboard.press('g')
-  await page.keyboard.press('q')
-  await page.waitForSelector('.screen-pane:not([hidden]) .qr')
+  await page.keyboard.press('p')
+  await page.waitForSelector('.screen-pane:not([hidden]) .projects-screen:not([hidden])')
   const before = asked.length
   await page.keyboard.press('y')
   await page.keyboard.press('n')
