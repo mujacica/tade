@@ -86,9 +86,13 @@ describe('how a pane and a list are laid out', () => {
       .join('\n')
 
   it('puts what is asked under a short conversation, not at the foot of an empty pane', () => {
-    expect(ruled('next/agent.css', '.pane:has(> .decide:not([hidden])) > .work')).toContain(
-      'flex: 0 1 auto',
+    // Grows by nothing, from what its lines need; and short of room it gives way
+    // long before the question, which shrinking by their sizes squeezed under its
+    // own answers on a phone (`browser-desk-agent.ts`, 'answers' and 'covered').
+    const shrinks = /flex: 0 (\d+) auto/.exec(
+      ruled('next/agent.css', '.pane:has(> .decide:not([hidden])) > .work'),
     )
+    expect(Number(shrinks?.[1])).toBeGreaterThanOrEqual(100)
     expect(ruled('next/agent.css', '.pane > .decide:not([hidden])')).toContain(
       'margin-bottom: auto',
     )

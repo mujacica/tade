@@ -90,9 +90,12 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
 /* With something asked, the work takes the room its lines need and no more: a
    short conversation has the question and its answer right under it, and the
    room left over goes below them, never above. A long one still fills the pane
-   and scrolls, the question at its foot. */
+   and scrolls, the question at its foot. Short of room, the work gives way
+   first, to its three lines, and only then the question: shrinking by their
+   sizes would squeeze the question under its own answers, and what it asks,
+   Allow once and Deny would lie under the to-do line and the box. */
 .pane:has(> .decide:not([hidden])) > .work {
-  flex: 0 1 auto;
+  flex: 0 1000 auto;
 }
 .pane > .decide:not([hidden]) {
   margin-bottom: auto;
@@ -594,11 +597,12 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
 /* A question there: three lines of the conversation stay in view and what it
    asks scrolls in itself, which leaves two answers whole beside Stop and the box
    once its heading and how to answer go to a screen reader (`only-how`, pane.js):
-   the line over it says it needs you, and the box says to answer it. */
+   the line over it says it needs you, and the box says to answer it. A phone on
+   its side has no 4px to spare for more than --s1 over it. */
 @media (max-height: 520px) {
   .pane > .is-line ~ .decide {
     max-height: 66%;
-    padding-top: var(--s2);
+    padding-top: var(--s1);
     padding-bottom: 0;
   }
   .is-line ~ .decide.only-how :is(h3, .cut) {
