@@ -1029,12 +1029,17 @@ async function wide(made: Engine, origin: string, state: object): Promise<void> 
   const context = await contextOf(made, SIZES[7] as (typeof SIZES)[number], true, state)
   const page = await context.newPage()
   await page.goto(`${origin}/`)
+  await page.waitForSelector('.row')
+  // Folded by default, beside everything once the sidebar's Beside is pressed (88ea32e1).
+  const folded = await page.evaluate(`getComputedStyle(document.querySelector('.tade')).display`)
+  note('folded at first', 'wide', folded === 'none', String(folded))
+  await page.click('.side-talk .beside')
   await ready(page)
   await page.waitForTimeout(400)
   const at = await page.evaluate(
     `(() => { const box = document.querySelector('.tade').getBoundingClientRect(); return [Math.round(box.left), Math.round(box.right), document.querySelector('.pane:not([hidden])').getBoundingClientRect().width > 500].join() })()`,
   )
-  note('always there', 'wide', at === '1500,1920,true', String(at))
+  note('beside when asked', 'wide', at === '1500,1920,true', String(at))
   if (shots !== null) await page.screenshot({ path: join(shots, 'talk-column-wide-dark.png') })
   await uncut(page, 'the column @ wide dark')
   await page.fill('.talk-dock textarea', 'typed in the column')
