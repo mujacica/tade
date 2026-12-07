@@ -203,7 +203,7 @@ body:has(> .outside) {
 .outside {
   height: calc(100dvh - var(--sat) - var(--sab));
   overflow: auto;
-  padding: 24px max(24px, 100% - 544px) 24px 24px;
+  padding: var(--s5) max(var(--s5), 100% - 544px) var(--s5) var(--s5);
   color: var(--dim);
   display: grid;
   align-content: start;
@@ -228,7 +228,7 @@ body:has(> .outside) {
 .last-counts > div {
   display: flex;
   flex-direction: column-reverse;
-  padding: 10px 12px;
+  padding: 10px var(--s3);
   border: 1px solid var(--line);
   border-radius: var(--r);
 }
@@ -254,7 +254,7 @@ body:has(> .outside) {
 }
 .empty {
   color: var(--dim);
-  padding: 24px 18px;
+  padding: var(--s5) 18px;
 }
 .quiet {
   color: var(--dim);
@@ -268,7 +268,7 @@ body:has(> .outside) {
 .btn {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--s2);
   min-height: 36px;
   padding: 0 14px;
   border: 1px solid var(--line2);
@@ -298,7 +298,7 @@ body:has(> .outside) {
 .btn.bare {
   border-color: transparent;
   background: none;
-  padding: 0 8px;
+  padding: 0 var(--s2);
 }
 .btn.is-asked {
   border-color: var(--st-fail);

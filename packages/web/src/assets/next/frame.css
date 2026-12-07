@@ -52,7 +52,7 @@ body {
   align-items: center;
   gap: 10px;
   min-height: 34px;
-  padding: 4px 10px;
+  padding: var(--s1) 10px;
   border-radius: var(--r);
   width: 100%;
 }
@@ -110,7 +110,7 @@ body {
   color: var(--dim);
   font-size: 13px;
   display: grid;
-  gap: 8px;
+  gap: var(--s2);
   flex: none;
 }
 .foot-press {
@@ -122,7 +122,7 @@ body {
 }
 .limits {
   display: grid;
-  gap: 8px;
+  gap: var(--s2);
   color: var(--dim);
   font-size: 13px;
 }
@@ -193,13 +193,13 @@ body {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 0 18px 8px;
+  padding: 0 18px var(--s2);
 }
 .pick-press {
   min-width: 0;
   flex: 0 1 auto;
   border-color: var(--line);
-  padding: 4px 10px;
+  padding: var(--s1) 10px;
   font-size: 13px;
   min-height: 32px;
   white-space: normal;
@@ -250,7 +250,7 @@ body {
   overflow: auto;
   flex: 1;
   min-height: 0;
-  padding-bottom: 12px;
+  padding-bottom: var(--s3);
   overscroll-behavior: contain;
 }
 .rows:focus-visible {
@@ -261,7 +261,7 @@ body {
   align-items: center;
   gap: 6px;
   width: 100%;
-  padding: 12px 18px 5px 14px;
+  padding: var(--s3) 18px 5px 14px;
   font-size: 12px;
   color: var(--dim);
 }
@@ -299,7 +299,7 @@ body {
   display: none;
 }
 .grp-rest {
-  margin: 2px 18px 4px 40px;
+  margin: 2px 18px var(--s1) 40px;
 }
 .row {
   display: grid;
@@ -321,7 +321,7 @@ body {
 }
 .row-1 b {
   font-weight: 600;
-  margin-right: 8px;
+  margin-right: var(--s2);
 }
 .row .pj {
   display: inline-block;
@@ -386,7 +386,7 @@ body {
   min-height: 32px;
   width: 88px;
   text-align: center;
-  padding: 0 8px;
+  padding: 0 var(--s2);
   border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--bg);
@@ -436,18 +436,18 @@ body.held .pane .scroll {
 /* The conversation, always at the sidebar's foot, and whether it stays beside. */
 .side-talk {
   border-top: 1px solid var(--line);
-  padding-top: 8px;
+  padding-top: var(--s2);
 }
 .side-talk-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 4px;
+  gap: var(--s1);
 }
 .side-talk .beside {
   width: auto;
   min-height: 28px;
-  padding: 2px 8px;
+  padding: 2px var(--s2);
   font-size: 12px;
   color: var(--dim);
 }
@@ -564,7 +564,7 @@ body.held .pane .scroll {
     line-height: 16px;
     min-width: 16px;
     text-align: center;
-    padding: 0 4px;
+    padding: 0 var(--s1);
   }
   .tabs .n:empty {
     display: none;
@@ -572,7 +572,7 @@ body.held .pane .scroll {
   .tabs .hot .n {
     font-size: 11px;
     line-height: 16px;
-    padding: 0 4px;
+    padding: 0 var(--s1);
     border-radius: 8px;
   }
   .find-press {
@@ -581,7 +581,7 @@ body.held .pane .scroll {
   .limits-foot {
     display: grid;
     padding: 18px;
-    margin-top: 12px;
+    margin-top: var(--s3);
     border-top: 1px solid var(--line);
   }
 }
@@ -609,15 +609,15 @@ body.held .pane .scroll {
   .lh,
   .tools,
   .note {
-    padding-left: 16px;
-    padding-right: 16px;
+    padding-left: var(--s4);
+    padding-right: var(--s4);
   }
   .row {
-    padding: 10px 16px 10px 13px;
+    padding: 10px var(--s4) 10px 13px;
   }
   .grp-fold {
-    padding-left: 12px;
-    padding-right: 16px;
+    padding-left: var(--s3);
+    padding-right: var(--s4);
   }
 }
 @media (max-height: 520px) {
@@ -625,7 +625,7 @@ body.held .pane .scroll {
   .tabs button {
     min-height: 44px;
     flex-direction: row;
-    gap: 8px;
+    gap: var(--s2);
   }
   .tabs .n {
     position: static;
@@ -646,8 +646,8 @@ body.held .pane .scroll {
   }
   .grp-fold {
     min-height: 44px;
-    padding-top: 8px;
-    padding-bottom: 8px;
+    padding-top: var(--s2);
+    padding-bottom: var(--s2);
   }
   .nav a,
   .nav button,

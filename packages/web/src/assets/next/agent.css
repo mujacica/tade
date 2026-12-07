@@ -25,10 +25,10 @@
 }
 .about > summary {
   display: flex;
-  gap: 8px;
+  gap: var(--s2);
   align-items: center;
   min-height: 38px;
-  padding: 4px 24px;
+  padding: var(--s1) var(--s5);
   font-size: 14px;
 }
 .about > summary:hover {
@@ -50,10 +50,10 @@
   max-height: 42dvh;
   overflow: auto;
   overscroll-behavior: contain;
-  padding: 4px 24px 14px;
+  padding: var(--s1) var(--s5) 14px;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
+  gap: var(--s3);
 }
 .about-body .facts {
   border: 0;
@@ -65,7 +65,7 @@
 }
 .about-notes {
   display: grid;
-  gap: 4px;
+  gap: var(--s1);
 }
 
 .work {
@@ -101,7 +101,7 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   min-height: 0;
 }
 .work-scroll {
-  padding: 0 24px;
+  padding: 0 var(--s5);
   overflow-anchor: none;
 }
 .work .latest {
@@ -109,7 +109,7 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
 }
 .work-quiet {
   flex: none;
-  padding: 8px 24px;
+  padding: var(--s2) var(--s5);
   text-align: center;
 }
 .say-you,
@@ -138,16 +138,16 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
 }
 .helper {
   border-left: 2px solid var(--line2);
-  padding-left: 12px;
+  padding-left: var(--s3);
   min-width: 0;
 }
 .helper > summary {
   display: grid;
   grid-template-columns: auto auto minmax(0, auto) minmax(0, 1fr);
-  gap: 2px 8px;
+  gap: 2px var(--s2);
   align-items: center;
   min-height: 36px;
-  padding: 4px 0;
+  padding: var(--s1) 0;
 }
 .helper > summary b {
   font-weight: 600;
@@ -160,7 +160,7 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 10px;
-  padding: 6px 0 4px;
+  padding: 6px 0 var(--s1);
   justify-items: start;
 }
 .helper-list {
@@ -170,15 +170,15 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   padding-top: 0;
 }
 .helper-list .ti {
-  padding-bottom: 12px;
+  padding-bottom: var(--s3);
 }
 .question,
 .answered {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
+  gap: var(--s2);
   border-left: 2px solid var(--line2);
-  padding-left: 12px;
+  padding-left: var(--s3);
 }
 .question .answered {
   border: 0;
@@ -220,7 +220,7 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
 .todo {
   flex: none;
   border-top: 1px solid var(--line);
-  padding: 0 24px;
+  padding: 0 var(--s5);
 }
 .todo > summary > .ic {
   color: var(--faint);
@@ -230,7 +230,7 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   transform: rotate(-90deg);
 }
 .todo > summary {
-  gap: 8px;
+  gap: var(--s2);
   max-width: 720px;
   margin: 0 auto;
   min-height: 36px;
@@ -283,7 +283,7 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   display: flex;
   align-items: center;
   gap: 2px;
-  padding: 4px 16px 4px 24px;
+  padding: var(--s1) var(--s4) var(--s1) var(--s5);
 }
 .wfind-line .find-in {
   font-size: 15px;
@@ -311,10 +311,10 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
 .whit {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 2px 12px;
+  gap: 2px var(--s3);
   width: 100%;
   text-align: left;
-  padding: 8px 24px;
+  padding: var(--s2) var(--s5);
   min-height: 44px;
   font-size: 14px;
   border-bottom: 1px solid var(--line);
@@ -335,15 +335,15 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   overflow-wrap: anywhere;
 }
 .wfound-foot {
-  padding: 10px 24px;
+  padding: 10px var(--s5);
   display: grid;
-  gap: 8px;
+  gap: var(--s2);
   justify-items: start;
 }
 
 /* Its menu. */
 .wmenu-item {
-  padding: 4px 18px;
+  padding: var(--s1) 18px;
   display: grid;
   gap: 2px;
 }
@@ -373,18 +373,18 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
 }
 .wmenu-type {
   display: flex;
-  gap: 8px;
+  gap: var(--s2);
   align-items: center;
   padding: 6px 18px;
 }
 .wmenu-type .find-in {
   border: 1px solid var(--line2);
   border-radius: var(--r);
-  padding: 0 12px;
+  padding: 0 var(--s3);
 }
 .wmenu-came {
   flex: none;
-  padding: 8px 18px 12px;
+  padding: var(--s2) 18px var(--s3);
 }
 
 @container (max-width: 560px) {
@@ -416,16 +416,16 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   .work-scroll,
   .work-quiet,
   .todo {
-    padding-left: 16px;
-    padding-right: 16px;
+    padding-left: var(--s4);
+    padding-right: var(--s4);
   }
   .wfind-line {
-    padding: 2px 6px 2px 16px;
+    padding: 2px 6px 2px var(--s4);
   }
   .whit,
   .wfound-foot {
-    padding-left: 16px;
-    padding-right: 16px;
+    padding-left: var(--s4);
+    padding-right: var(--s4);
   }
 }
 @media (pointer: coarse) {
@@ -517,8 +517,8 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   border: 0;
 }
 .is-line > .about > summary {
-  gap: 4px;
-  padding: 3px 4px 3px 14px;
+  gap: var(--s1);
+  padding: 3px var(--s1) 3px 14px;
 }
 .is-line .about-name {
   min-width: 0;
@@ -565,7 +565,7 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   flex: 1 0 100%;
   max-height: 33dvh;
   margin: 0;
-  padding: 4px 18px 8px;
+  padding: var(--s1) 18px var(--s2);
   border-top: 1px solid var(--line);
 }
 .is-line > .about:not([open]) ~ .about-body,
@@ -619,17 +619,17 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
     line-height: 19px;
   }
   .is-line ~ .decide .ask legend {
-    margin-bottom: 4px;
+    margin-bottom: var(--s1);
   }
   .is-line ~ .decide .opts {
-    gap: 4px;
+    gap: var(--s1);
   }
   .is-line ~ .decide .opt {
     padding: 2px 10px;
   }
   .is-line ~ .decide .opt b {
     display: inline;
-    margin-right: 8px;
+    margin-right: var(--s2);
   }
 }
 /* With the keys up there is room for the box and the newest words. */
@@ -662,7 +662,7 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
 }
 @media (max-width: 720px) {
   .mtabs {
-    padding: 0 8px;
+    padding: 0 var(--s2);
   }
 }
 /* A phone on its side while it asks: the answers come before the line saying

@@ -16,7 +16,7 @@
   margin-top: 14px;
 }
 .doc-pages .ui-md-h {
-  margin-top: 24px;
+  margin-top: var(--s5);
 }
 .doc-pages > .ui-md:first-child > :first-child .ui-md-h:first-child {
   margin-top: 0;
@@ -44,7 +44,7 @@
 .doc-again {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 14px;
+  gap: var(--s2) 14px;
   align-items: center;
   border-left: 8px solid var(--st-need);
   padding-left: 10px;
@@ -52,7 +52,7 @@
 .doc-foot {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 14px;
+  gap: var(--s2) 14px;
   align-items: center;
 }
 .doc-again[hidden],
@@ -72,7 +72,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--s3);
 }
 .doc-fold {
   display: none;
@@ -109,7 +109,7 @@
 .opts {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
+  gap: var(--s2);
 }
 .opts-of {
   gap: 18px;
@@ -128,14 +128,14 @@ fieldset.ask + fieldset.ask {
 }
 .ask legend {
   padding: 0;
-  margin-bottom: 8px;
+  margin-bottom: var(--s2);
   overflow-wrap: anywhere;
 }
 .opt {
   text-align: left;
   border: 1px solid var(--line2);
   border-radius: var(--r);
-  padding: 9px 12px;
+  padding: 9px var(--s3);
   min-height: 44px;
   background: var(--bg);
   overflow-wrap: anywhere;
@@ -160,11 +160,11 @@ fieldset.ask + fieldset.ask {
 }
 .opt-other {
   width: 100%;
-  margin-top: 8px;
+  margin-top: var(--s2);
   min-height: 40px;
   border: 1px solid var(--line2);
   border-radius: var(--r);
-  padding: 8px 12px;
+  padding: var(--s2) var(--s3);
   background: var(--bg);
 }
 @media (max-width: 1100px) {
@@ -173,7 +173,7 @@ fieldset.ask + fieldset.ask {
     align-items: center;
     min-height: 44px;
     padding: 0 18px;
-    margin-top: 12px;
+    margin-top: var(--s3);
     border-top: 1px solid var(--line);
     text-decoration: underline;
     text-underline-offset: 3px;
@@ -190,7 +190,7 @@ fieldset.ask + fieldset.ask {
 }
 @media (max-width: 720px) {
   .doc-pane .mh .sub {
-    padding-left: 8px;
+    padding-left: var(--s2);
   }
   /* The end of the list has it, and the document needs the row. */
   .doc-pane .to-all {
@@ -207,7 +207,7 @@ fieldset.ask + fieldset.ask {
 /* Too short for the document and what is decided of it at once: the pane scrolls. */
 @media (max-height: 520px) {
   .doc-pane .doc-decide {
-    padding-bottom: 8px;
+    padding-bottom: var(--s2);
   }
   .doc-pane:has(> .is-open) > .scroll {
     flex: 1 0 180px;
@@ -218,7 +218,7 @@ fieldset.ask + fieldset.ask {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 10px;
+  gap: var(--s1) 10px;
   min-width: 0;
 }
 .hand-said {
@@ -231,8 +231,8 @@ fieldset.ask + fieldset.ask {
   color: var(--st-fail);
 }
 .doc-several {
-  margin-bottom: 12px;
+  margin-bottom: var(--s3);
 }
 .doc-several .picks {
-  padding: 0 0 8px;
+  padding: 0 0 var(--s2);
 }

@@ -31,7 +31,7 @@
 }
 /* Changed only at the machine: a mark on the row, and the reason said once above. */
 .plain-held {
-  margin: 4px 0 0;
+  margin: var(--s1) 0 0;
   padding: 0;
   list-style: none;
   color: var(--dim);
@@ -81,7 +81,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 2px 12px;
+  gap: 2px var(--s3);
   margin: 0;
 }
 .plain-name {
@@ -152,7 +152,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 8px;
+  gap: 6px var(--s2);
 }
 .plain-part > .plain-presses,
 .plain-find {
@@ -162,18 +162,18 @@
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 8px;
+  gap: var(--s1) var(--s2);
 }
 .plain-form {
   display: grid;
   grid-template-columns: minmax(0, 40rem);
   gap: 10px;
   flex: 1 0 100%;
-  padding: 10px 0 4px;
+  padding: 10px 0 var(--s1);
 }
 .plain-field {
   display: grid;
-  gap: 4px;
+  gap: var(--s1);
 }
 .plain-field > span:first-child {
   color: var(--dim);

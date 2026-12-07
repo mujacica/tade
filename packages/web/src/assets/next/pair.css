@@ -1,6 +1,6 @@
 /* Pairing a device (`pair.js`): four steps, the one you are on marked, and its controls. */
 .pair {
-  padding-inline: max(24px, 50% - 230px);
+  padding-inline: max(var(--s5), 50% - 230px);
   gap: 18px;
   justify-items: stretch;
 }
@@ -11,9 +11,9 @@
 .step {
   display: grid;
   grid-template-columns: 28px minmax(0, 1fr);
-  gap: 12px;
+  gap: var(--s3);
   align-items: start;
-  padding: 8px 0;
+  padding: var(--s2) 0;
 }
 .step-dot {
   display: grid;
@@ -72,7 +72,7 @@
 }
 .pair label {
   display: grid;
-  gap: 4px;
+  gap: var(--s1);
   width: 100%;
   font-size: 13px;
 }

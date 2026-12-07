@@ -42,9 +42,9 @@
 .wfacts {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px 18px;
+  gap: var(--s3) 18px;
   border-bottom: 1px solid var(--line);
-  padding-bottom: 16px;
+  padding-bottom: var(--s4);
 }
 .wfacts dt {
   font-size: 13px;
@@ -102,7 +102,7 @@
   flex-wrap: wrap;
   justify-content: flex-end;
   align-items: center;
-  gap: 4px 10px;
+  gap: var(--s1) 10px;
 }
 .sec > header .btn,
 .ck .btn {
@@ -114,7 +114,7 @@
   margin: 10px 0 2px;
 }
 .sec > .came {
-  padding: 8px 0 0;
+  padding: var(--s2) 0 0;
 }
 .qrs + .came + header {
   margin-top: 14px;
@@ -122,10 +122,10 @@
 .band {
   display: flex;
   align-items: center;
-  gap: 8px 14px;
+  gap: var(--s2) 14px;
   border-left: 8px solid var(--dim);
-  padding: 4px 0 4px 14px;
-  margin: 12px 0 4px;
+  padding: var(--s1) 0 var(--s1) 14px;
+  margin: var(--s3) 0 var(--s1);
 }
 .band p {
   flex: 1;
@@ -157,14 +157,14 @@
   display: grid;
   gap: 1px;
   align-content: center;
-  padding: 8px 0;
+  padding: var(--s2) 0;
   min-height: 56px;
   width: 100%;
 }
 .q1 {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 8px;
+  gap: 0 var(--s2);
   align-items: baseline;
   min-width: 0;
 }
@@ -210,8 +210,8 @@
 .qa {
   display: none;
   flex-wrap: wrap;
-  gap: 4px;
-  padding: 4px 4px 4px 10px;
+  gap: var(--s1);
+  padding: var(--s1) var(--s1) var(--s1) 10px;
 }
 .qr.open .qa {
   display: flex;
@@ -255,7 +255,7 @@
 /* Schedules, checks and what finished. */
 .ck {
   display: flex;
-  gap: 12px;
+  gap: var(--s3);
   align-items: center;
   border-bottom: 1px solid var(--line);
   min-height: 52px;
@@ -271,7 +271,7 @@
 }
 .ck b {
   font-weight: 600;
-  margin-right: 8px;
+  margin-right: var(--s2);
 }
 .ck b a:hover {
   text-decoration: underline;
@@ -327,7 +327,7 @@
 }
 .closed-waiting > ul {
   display: grid;
-  gap: 4px;
+  gap: var(--s1);
   list-style: none;
   padding: 0;
   margin: 0;
@@ -371,7 +371,7 @@
   border: 0;
   border-radius: var(--r);
   min-height: 36px;
-  padding: 0 8px;
+  padding: 0 var(--s2);
   max-width: 190px;
   min-width: 0;
 }
@@ -444,7 +444,7 @@
   }
   .screen:not(.project-screen) .mh {
     row-gap: 10px;
-    padding: calc(10px + var(--sat)) 16px 12px;
+    padding: calc(10px + var(--sat)) var(--s4) var(--s3);
   }
   .screen:not(.project-screen) .mh .acts {
     padding-left: 0;
@@ -456,7 +456,7 @@
   }
   .queue-part > header:first-child .cn {
     grid-column: 1;
-    margin: -9px 0 4px;
+    margin: -9px 0 var(--s1);
   }
   .queue-part > header:first-child .r {
     grid-area: 1 / 2 / span 2;
@@ -610,14 +610,14 @@ button.gl:hover {
 }
 .host .about .wfacts {
   border-bottom: 0;
-  padding: 12px 0 4px;
+  padding: var(--s3) 0 var(--s1);
 }
 
 /* What waits on what: a picture of a queue's chains, over its list. */
 .qg-all {
   display: grid;
-  gap: 8px;
-  margin: 12px 0 8px;
+  gap: var(--s2);
+  margin: var(--s3) 0 var(--s2);
 }
 .qg-said {
   font-size: 13px;
@@ -672,7 +672,7 @@ button.gl:hover {
   align-content: center;
   gap: 1px;
   height: 100%;
-  padding: 0 10px 0 12px;
+  padding: 0 10px 0 var(--s3);
   border: 1px solid var(--line2);
   border-left-width: 4px;
   border-radius: 8px;
@@ -754,7 +754,7 @@ button.gl:hover {
 }
 .qg-why li {
   font-size: 14px;
-  padding: 4px 0;
+  padding: var(--s1) 0;
   border-bottom: 1px solid var(--line);
 }
 .qg-why li b {
@@ -771,7 +771,7 @@ button.gl:hover {
   }
   .gl {
     min-height: 68px;
-    padding: 8px 10px 8px 12px;
+    padding: var(--s2) 10px var(--s2) var(--s3);
   }
   .gl-n {
     font-size: 20px;

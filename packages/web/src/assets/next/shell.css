@@ -22,7 +22,7 @@
   min-width: 0;
   overflow: auto;
   overflow-anchor: none;
-  padding: 6px 8px;
+  padding: 6px var(--s2);
   overscroll-behavior: contain;
   -webkit-text-size-adjust: none;
 }
@@ -113,29 +113,29 @@
 }
 .term.is-over .term-lost {
   position: static;
-  margin: 8px;
+  margin: var(--s2);
 }
 .term.is-over .term-box {
   min-height: 0;
 }
 .term-why,
 .term-hint {
-  padding: 8px 12px;
+  padding: var(--s2) var(--s3);
   color: #a2a29c;
   border-top: 1px solid #2c2c2b;
 }
 .term-keys {
   display: none;
   flex-wrap: wrap;
-  gap: 4px;
-  padding: 6px 8px calc(6px + var(--sab));
+  gap: var(--s1);
+  padding: 6px var(--s2) calc(6px + var(--sab));
   border-top: 1px solid #2c2c2b;
 }
 .term-more {
   flex-basis: 100%;
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: var(--s1);
 }
 .term-more[hidden],
 .term-keys[hidden] {
@@ -145,7 +145,7 @@
   flex: 1 0 44px;
   min-width: 44px;
   min-height: 44px;
-  padding: 0 4px;
+  padding: 0 var(--s1);
   justify-content: center;
   background: #2b2b2a;
   color: #ededea;
@@ -161,11 +161,11 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 4px 12px;
+  gap: var(--s1) var(--s3);
 }
 .term-group {
   display: grid;
-  gap: 4px;
+  gap: var(--s1);
 }
 @media (pointer: coarse) {
   .term-keys:not([hidden]) {
@@ -180,7 +180,7 @@
     flex: none;
     width: auto;
     height: 44px;
-    padding: 12px;
+    padding: var(--s3);
     opacity: 1;
     pointer-events: auto;
     border-top: 1px solid #2c2c2b;

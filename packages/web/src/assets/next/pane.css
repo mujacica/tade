@@ -18,11 +18,11 @@
 }
 .mh {
   min-height: calc(56px + var(--sat));
-  padding: calc(8px + var(--sat)) max(24px, (100% - var(--col, 720px)) / 2) 8px;
+  padding: calc(var(--s2) + var(--sat)) max(var(--s5), (100% - var(--col, 720px)) / 2) var(--s2);
   flex: none;
   display: flex;
   align-items: center;
-  gap: 4px 12px;
+  gap: var(--s1) var(--s3);
   flex-wrap: wrap;
   border-bottom: 1px solid var(--line);
 }
@@ -44,21 +44,21 @@
   flex-wrap: wrap;
 }
 .acts .btn {
-  padding: 0 12px;
+  padding: 0 var(--s3);
 }
 /* A head's "⋯" is a phone's: wider, what it holds is in the head itself. */
 .acts .acts-more {
   display: none;
 }
 .head-came {
-  padding: 8px 24px;
+  padding: var(--s2) var(--s5);
   border-bottom: 1px solid var(--line);
 }
 .scroll {
   flex: 1;
   overflow: auto;
   min-height: 0;
-  padding: 22px 24px 28px;
+  padding: 22px var(--s5) 28px;
   overscroll-behavior: contain;
 }
 .col {
@@ -70,7 +70,7 @@
 }
 .facts {
   display: grid;
-  gap: 8px;
+  gap: var(--s2);
   padding-bottom: 14px;
   border-bottom: 1px solid var(--line);
 }
@@ -85,7 +85,7 @@
 .facts dl {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 18px;
+  gap: var(--s1) 18px;
   font-size: 13px;
 }
 .facts dl > div {
@@ -142,11 +142,11 @@
 }
 .steps {
   border-left: 2px solid var(--line2);
-  padding-left: 12px;
+  padding-left: var(--s3);
 }
 .steps summary {
   display: flex;
-  gap: 8px;
+  gap: var(--s2);
   align-items: center;
   color: var(--dim);
   min-height: 32px;
@@ -175,7 +175,7 @@
   min-height: 0;
   max-height: 60%;
   border-top: 1px solid var(--line);
-  padding: 14px 24px;
+  padding: 14px var(--s5);
   background: var(--bg);
 }
 .decide .in {
@@ -202,7 +202,7 @@
   min-height: 46px;
   font: 400 14px / 1.5 var(--mono);
   background: var(--side);
-  padding: 12px 14px;
+  padding: var(--s3) 14px;
   border-radius: 8px;
   white-space: pre-wrap;
   overflow: auto;
@@ -210,7 +210,7 @@
 /* What is up in its own lane (`lane-reply.js`): each question's words, and what is ticked. */
 .lane-reply .lane-ask {
   font-weight: 600;
-  margin: 8px 0 6px;
+  margin: var(--s2) 0 6px;
 }
 .lane-reply .row-btn {
   flex-wrap: wrap;
@@ -221,13 +221,13 @@
 }
 .row-btn {
   display: flex;
-  gap: 8px;
+  gap: var(--s2);
   align-items: center;
   flex-wrap: wrap;
 }
 .dock {
   flex: none;
-  padding: 10px 24px calc(14px + var(--sab));
+  padding: 10px var(--s5) calc(14px + var(--sab));
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 6px;
@@ -240,7 +240,7 @@
 .composer {
   display: flex;
   align-items: flex-end;
-  gap: 4px;
+  gap: var(--s1);
   border: 1px solid var(--line2);
   border-radius: 10px;
   padding: 3px;
@@ -255,7 +255,7 @@
   border: 0;
   background: none;
   resize: none;
-  padding: 8px 10px;
+  padding: var(--s2) 10px;
   outline: 0;
   max-height: 180px;
   line-height: 1.45;
@@ -314,7 +314,7 @@
   font-variant-numeric: normal;
 }
 .ui-md li + li {
-  margin-top: 4px;
+  margin-top: var(--s1);
 }
 .ui-md strong {
   font-weight: 650;
@@ -325,7 +325,7 @@
 }
 .ui-md code {
   background: var(--side);
-  padding: 1px 4px;
+  padding: 1px var(--s1);
   border-radius: 3px;
 }
 /* The box scrolls and not the words in it: it is what the keyboard reaches. */
@@ -337,7 +337,7 @@
 .ui-md pre {
   width: max-content;
   min-width: 100%;
-  padding: 12px 14px;
+  padding: var(--s3) 14px;
   line-height: 1.5;
 }
 .ui-md pre code {
@@ -359,7 +359,7 @@
 .ui-md th,
 .ui-md td {
   border-bottom: 1px solid var(--line);
-  padding: 6px 16px 6px 0;
+  padding: 6px var(--s4) 6px 0;
   text-align: left;
   vertical-align: top;
   min-width: 80px;
@@ -383,7 +383,7 @@
 .ui-call-press {
   display: grid;
   grid-template-columns: 16px auto minmax(0, 1fr) auto;
-  gap: 8px;
+  gap: var(--s2);
   align-items: baseline;
   width: 100%;
   padding: 7px 0;
@@ -435,7 +435,7 @@
   color: var(--st-fail);
 }
 .ui-call-body {
-  padding: 0 0 10px 24px;
+  padding: 0 0 10px var(--s5);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 6px;
@@ -447,7 +447,7 @@
 .ui-call-text {
   background: var(--side);
   border-radius: 8px;
-  padding: 10px 12px;
+  padding: 10px var(--s3);
   max-height: 50vh;
   overflow: auto;
   font-size: 14px;
@@ -475,8 +475,8 @@
 }
 @media (max-width: 720px) {
   .mh {
-    padding: calc(4px + var(--sat)) 16px 8px 8px;
-    gap: 0 8px;
+    padding: calc(var(--s1) + var(--sat)) var(--s4) var(--s2) var(--s2);
+    gap: 0 var(--s2);
   }
   .mh .back {
     display: inline-flex;
@@ -488,7 +488,7 @@
   }
   .mh .acts {
     flex-basis: 100%;
-    padding-left: 8px;
+    padding-left: var(--s2);
   }
   .mh .acts .btn {
     padding: 0 10px;
@@ -510,8 +510,8 @@
   .decide,
   .dock,
   .head-came {
-    padding-left: 16px;
-    padding-right: 16px;
+    padding-left: var(--s4);
+    padding-right: var(--s4);
   }
   .dock {
     padding-bottom: calc(10px + var(--sab));
@@ -527,12 +527,12 @@
     flex-basis: auto;
   }
   .scroll {
-    padding-top: 12px;
+    padding-top: var(--s3);
     padding-bottom: 14px;
   }
   .decide {
-    padding-top: 8px;
-    padding-bottom: 8px;
+    padding-top: var(--s2);
+    padding-bottom: var(--s2);
     max-height: 60%;
   }
   .dock {
@@ -566,5 +566,5 @@
   }
 }
 .keyboard-up .dock {
-  padding-bottom: 8px;
+  padding-bottom: var(--s2);
 }

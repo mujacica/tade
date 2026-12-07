@@ -23,12 +23,12 @@ body.on-talk .tade {
   display: none;
 }
 .talk-scroll {
-  padding: 0 24px;
+  padding: 0 var(--s5);
   overflow-anchor: none;
 }
 .talk-opening {
   color: var(--dim);
-  padding: 8px 24px;
+  padding: var(--s2) var(--s5);
   text-align: center;
 }
 .tlist {
@@ -52,7 +52,7 @@ body.on-talk .tade {
 .ti-line {
   text-align: center;
   display: grid;
-  gap: 8px;
+  gap: var(--s2);
   justify-items: center;
 }
 .ti.is-found {
@@ -86,7 +86,7 @@ body.on-talk .tade {
 }
 .waits {
   display: flex;
-  gap: 6px 8px;
+  gap: 6px var(--s2);
   align-items: center;
   flex-wrap: wrap;
   justify-content: flex-end;
@@ -94,7 +94,7 @@ body.on-talk .tade {
 .files {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--s2);
   justify-content: flex-end;
   align-items: flex-end;
   max-width: 85%;
@@ -115,15 +115,15 @@ body.on-talk .tade {
 }
 .pic > .quiet {
   display: block;
-  padding: 12px 14px;
+  padding: var(--s3) 14px;
 }
 .file {
   display: inline-flex;
-  gap: 8px;
+  gap: var(--s2);
   align-items: center;
   border: 1px solid var(--line);
   border-radius: 10px;
-  padding: 8px 12px;
+  padding: var(--s2) var(--s3);
   min-width: 0;
 }
 
@@ -131,7 +131,7 @@ body.on-talk .tade {
 .say-tade {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
+  gap: var(--s2);
 }
 .refs {
   display: grid;
@@ -162,7 +162,7 @@ body.on-talk .tade {
 }
 .refs-more > summary {
   display: flex;
-  gap: 8px;
+  gap: var(--s2);
   align-items: center;
   color: var(--dim);
   min-height: 32px;
@@ -177,7 +177,7 @@ body.on-talk .tade {
 }
 .calls .ui-call-press {
   min-height: 30px;
-  padding: 4px 0;
+  padding: var(--s1) 0;
   font-size: 13px;
   color: var(--dim);
 }
@@ -192,7 +192,7 @@ body.on-talk .tade {
   color: var(--dim);
   font-size: 13px;
   border-left: 2px solid var(--line2);
-  padding-left: 12px;
+  padding-left: var(--s3);
 }
 .told-words {
   white-space: pre-wrap;
@@ -211,7 +211,7 @@ body.on-talk .tade {
 }
 .offer {
   display: grid;
-  gap: 8px;
+  gap: var(--s2);
   justify-items: start;
 }
 .doing > span {
@@ -230,7 +230,7 @@ body.on-talk .tade {
 .talk-row {
   display: flex;
   align-items: flex-end;
-  gap: 4px;
+  gap: var(--s1);
 }
 .talk-field textarea {
   max-height: 200px;
@@ -262,11 +262,11 @@ body.on-talk .tade {
 .chip {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--s2);
   max-width: 100%;
   border: 1px solid var(--line);
   border-radius: 8px;
-  padding: 2px 2px 2px 8px;
+  padding: 2px 2px 2px var(--s2);
   font-size: 13px;
 }
 .chip img {
@@ -308,7 +308,7 @@ body.on-talk .tade {
     padding: 0 20px;
   }
   body.talk-beside:not(.on-talk) .tade .dock {
-    padding: 10px 16px 16px;
+    padding: 10px var(--s4) var(--s4);
   }
 }
 @media (max-width: 1100px) {
@@ -324,7 +324,7 @@ body.on-talk .tade {
     display: none;
   }
   .talk-scroll {
-    padding: 0 16px;
+    padding: 0 var(--s4);
   }
   .tade .mh {
     flex-wrap: nowrap;
@@ -394,7 +394,7 @@ body.on-talk .tade {
     padding-bottom: 0;
   }
   .tade .dock {
-    padding-top: 4px;
+    padding-top: var(--s1);
     padding-bottom: 6px;
   }
   .talk-field textarea {

@@ -3,12 +3,12 @@
   flex: none;
   display: flex;
   flex-wrap: wrap;
-  gap: 0 4px;
+  gap: 0 var(--s1);
   padding: 0 18px;
   border-bottom: 1px solid var(--line);
 }
 .tree-tab {
-  padding: 8px 8px 7px;
+  padding: var(--s2) var(--s2) 7px;
   border-bottom: 3px solid transparent;
   color: var(--dim);
 }
@@ -91,7 +91,7 @@
 .findings {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
+  gap: var(--s2);
   min-width: 0;
 }
 .tree-changes .findings {
@@ -146,7 +146,7 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px 14px;
+  gap: var(--s2) 14px;
 }
 .stand-row[hidden] {
   display: none;
@@ -168,7 +168,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 2px 8px;
+  gap: 2px var(--s2);
 }
 .stand-1 .mk {
   align-self: center;
@@ -181,7 +181,7 @@
 }
 .run-checks {
   display: grid;
-  gap: 4px;
+  gap: var(--s1);
   justify-items: end;
 }
 .run-checks[hidden] {
@@ -227,7 +227,7 @@
 .overrule {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
+  gap: var(--s2);
   justify-items: start;
 }
 .overrule[hidden],
@@ -246,7 +246,7 @@
 .overrule-pick {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--s2);
 }
 .overrule .composer textarea {
   min-height: 60px;
@@ -256,7 +256,7 @@
 .cfiles {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
+  gap: var(--s3);
   min-width: 0;
 }
 .cfiles-list,
@@ -275,10 +275,10 @@
 .file-fold {
   display: flex;
   align-items: center;
-  gap: 4px 10px;
+  gap: var(--s1) 10px;
   width: 100%;
   min-height: 40px;
-  padding: 5px 12px;
+  padding: 5px var(--s3);
   background: var(--side);
   border-radius: 8px;
 }
@@ -335,18 +335,18 @@
   min-width: 0;
 }
 .file-body > .piece-foot {
-  padding: 8px 12px;
+  padding: var(--s2) var(--s3);
 }
 .file-changed,
 .piece-foot {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 14px;
+  gap: var(--s2) 14px;
 }
 .file-changed {
   border-left: 8px solid var(--st-need);
-  margin: 8px 12px;
+  margin: var(--s2) var(--s3);
   padding-left: 10px;
 }
 .file-changed[hidden],
@@ -357,7 +357,7 @@
 /* A diff, line by line, each folded where it is long. */
 .diff {
   font: 400 13px / 1.55 var(--mono);
-  padding-bottom: 4px;
+  padding-bottom: var(--s1);
 }
 .dl {
   display: grid;
@@ -396,7 +396,7 @@
 .dl.is-note {
   display: block;
   color: var(--dim);
-  padding: 4px 12px;
+  padding: var(--s1) var(--s3);
   overflow-wrap: anywhere;
 }
 
@@ -411,7 +411,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 10px;
-  padding: 12px 18px 16px;
+  padding: var(--s3) 18px var(--s4);
   overflow-y: auto;
 }
 .wline-at,
@@ -436,14 +436,14 @@
   background: none;
   border: 1px solid var(--line2);
   border-radius: var(--r);
-  padding: 9px 12px;
+  padding: 9px var(--s3);
   resize: vertical;
 }
 .wline-foot {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 14px;
+  gap: var(--s2) 14px;
 }
 .wline-part {
   display: grid;
@@ -456,7 +456,7 @@
 .say-facts {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
-  gap: 4px 14px;
+  gap: var(--s1) 14px;
   margin: 0;
 }
 .say-facts dt {
@@ -473,7 +473,7 @@
   border-left: 3px solid var(--line2);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
+  gap: var(--s2);
 }
 .say-talk[hidden] {
   display: none;
@@ -491,7 +491,7 @@
 .say-words {
   border: 1px solid var(--line2);
   border-radius: var(--r);
-  padding: 9px 12px;
+  padding: 9px var(--s3);
 }
 /* The sides are the heading's and the body's own (`over.css`), so the line under the heading runs across. */
 @media (max-width: 1100px) {
@@ -522,7 +522,7 @@
   overflow-wrap: anywhere;
   border: 1px solid var(--line);
   border-radius: 8px;
-  padding: 10px 12px;
+  padding: 10px var(--s3);
 }
 .text-body[hidden] {
   display: none;
@@ -549,10 +549,10 @@
   padding: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
+  gap: var(--s3);
 }
 .thread > .btn {
-  margin-top: 8px;
+  margin-top: var(--s2);
 }
 .thread.is-over ol {
   color: var(--dim);
@@ -573,7 +573,7 @@
 .crumbs {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 4px;
+  gap: 0 var(--s1);
 }
 .crumbs a {
   text-decoration: underline;
@@ -583,14 +583,14 @@
 .crumbs a:not(:last-child)::after {
   content: "/";
   display: inline-block;
-  padding-left: 4px;
+  padding-left: var(--s1);
   color: var(--dim);
 }
 .entries li {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 12px;
+  gap: var(--s3);
   border-bottom: 1px solid var(--line);
   min-height: 36px;
 }
@@ -621,11 +621,11 @@
 }
 @media (max-width: 720px) {
   .tree-nav {
-    padding: 0 8px;
+    padding: 0 var(--s2);
   }
   .file-fold {
     padding: 5px 10px;
-    gap: 4px 8px;
+    gap: var(--s1) var(--s2);
   }
   .dl {
     grid-template-columns: 4.5ch 1.5ch minmax(0, 1fr);
