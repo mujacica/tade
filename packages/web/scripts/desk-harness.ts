@@ -66,6 +66,7 @@ export interface Context {
   newPage(): Promise<Page>
   addInitScript(script: { content: string }): Promise<void>
   route(url: string, does: (route: Route) => Promise<void>): Promise<void>
+  unroute(url: string): Promise<void>
   storageState(): Promise<object>
   setOffline(off: boolean): Promise<void>
   newCDPSession(page: Page): Promise<{ send(method: string, params: object): Promise<unknown> }>
@@ -115,6 +116,9 @@ export async function paired(made: Engine, origin: string, tickets: Tickets): Pr
   return state
 }
 
+/** Every stylesheet, which `contextOf` rewrites for the foldable's insets. */
+export const STYLESHEETS = '**/assets/**/*.css'
+
 export async function contextOf(made: Engine, size: Size, dark: boolean, state: object) {
   const context = await made.newContext({
     viewport: { width: size.width, height: size.height },
@@ -141,7 +145,7 @@ export async function contextOf(made: Engine, size: Size, dark: boolean, state: 
   // so one `route.fetch: read ECONNRESET` ended the whole run before any verdict
   // was printed. A reset is asked again once; a second is a finding, and the run
   // goes on.
-  await context.route('**/assets/**/*.css', async (route) => {
+  await context.route(STYLESHEETS, async (route) => {
     try {
       const answer = await route.fetch().catch(() => route.fetch())
       await route.fulfill({ contentType: 'text/css', body: insetsAsVars(await answer.text()) })

@@ -26,6 +26,7 @@ import {
   SCRATCH,
   SIZES,
   type Size,
+  STYLESHEETS,
   shots,
   spoken,
   uncut,
@@ -508,6 +509,10 @@ async function queuePressed(page: Page, origin: string): Promise<void> {
 /** What a paint and a key cost here, in a browser four times slower than this one. */
 async function timed(made: Engine, origin: string, state: object): Promise<void> {
   const context = await contextOf(made, SIZES[0], true, state)
+  // The stylesheets as the server sends them, compressed: `contextOf` rewrites each one
+  // for the foldable's insets and hands it over whole, which weighed about 84 KB of CSS
+  // at its full size rather than the 19 KB a phone is sent.
+  await context.unroute(STYLESHEETS)
   const page = await context.newPage()
   const from = Date.now()
   await page.goto(`${origin}/`)
@@ -527,8 +532,10 @@ async function timed(made: Engine, origin: string, state: object): Promise<void>
     // Its type is 46 KB of it. One project, a project's work, the terminals, the plain
     // screens and a machine's overview are not in it: they are read when they are opened
     // (`later.js`). 240 KB until 2026-12-06, when it stood at 241 and the Inbox, its press
-    // a row and where things stand (`installable.test.ts` says the same) made it 251.
-    Number(bytes) < 256 * 1024,
+    // a row and where things stand (`installable.test.ts` says the same) made it 251;
+    // 256 KB until 2026-12-07, when it stood at 258 only because its stylesheets were
+    // weighed uncompressed. Weighed as sent, it was 201 KB.
+    Number(bytes) < 206 * 1024,
     `${Math.round(Number(bytes) / 1024)} KB of files`,
   )
   await context.close()
