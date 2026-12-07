@@ -13,7 +13,7 @@
   line-height: 1.6;
 }
 .doc-pages > .ui-md + .ui-md {
-  margin-top: 14px;
+  margin-top: var(--s3);
 }
 .doc-pages .ui-md-h {
   margin-top: var(--s5);
@@ -44,15 +44,15 @@
 .doc-again {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--s2) 14px;
+  gap: var(--s2) var(--s3);
   align-items: center;
   border-left: 8px solid var(--st-need);
-  padding-left: 10px;
+  padding-left: var(--s3);
 }
 .doc-foot {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--s2) 14px;
+  gap: var(--s2) var(--s3);
   align-items: center;
 }
 .doc-again[hidden],
@@ -63,7 +63,7 @@
   border-left-color: var(--line2);
 }
 .doc-pane .doc-decide {
-  padding-bottom: calc(14px + var(--sab));
+  padding-bottom: calc(var(--s4) + var(--sab));
 }
 .doc-decide .asked-of {
   min-height: 44px;
@@ -112,7 +112,7 @@
   gap: var(--s2);
 }
 .opts-of {
-  gap: 18px;
+  gap: var(--s4);
 }
 .opts-of[hidden] {
   display: none;
@@ -135,7 +135,7 @@ fieldset.ask + fieldset.ask {
   text-align: left;
   border: 1px solid var(--line2);
   border-radius: var(--r);
-  padding: 9px var(--s3);
+  padding: var(--s2) var(--s3);
   min-height: 44px;
   background: var(--bg);
   overflow-wrap: anywhere;
@@ -172,7 +172,7 @@ fieldset.ask + fieldset.ask {
     display: flex;
     align-items: center;
     min-height: 44px;
-    padding: 0 18px;
+    padding: 0 var(--s4);
     margin-top: var(--s3);
     border-top: 1px solid var(--line);
     text-decoration: underline;
@@ -218,7 +218,7 @@ fieldset.ask + fieldset.ask {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--s1) 10px;
+  gap: var(--s1) var(--s2);
   min-width: 0;
 }
 .hand-said {

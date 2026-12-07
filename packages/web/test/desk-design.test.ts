@@ -103,6 +103,38 @@ describe('how a pane and a list are laid out', () => {
     expect(ruled('next/work.css', '.in-work .grp-rows > li')).toContain('border-bottom')
   })
 
+  it('spaces by the scale it defines, --s1 to --s6', () => {
+    // Below the scale's first step a length is a hairline (1–3px: a divider's gap, a
+    // border taken out of a padding); a negative one undoes something else's size; one
+    // taken from a percentage is a width. What is left are lengths that are not spacing:
+    const NOT_SPACING: Record<string, number[]> = {
+      // A mark is moved down onto the first line of its text, by the font's measure.
+      '.row .mk margin-top': [6],
+      '.todo-list li > .mk margin-top': [5],
+      '.wrong .mk margin-top': [6],
+      '.ref .mk margin-top': [6],
+      '.checks-short .mk margin-top': [6],
+      '.ck > .mk margin-top': [7],
+      // Starts where a row's words do: past its mark's column (`.row`, 22px).
+      '.grp-rest margin': [22],
+    }
+    const off: string[] = []
+    for (const name of SHEETS.filter((one) => one.startsWith('next')))
+      for (const [, selector = '', body = ''] of read(name)
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .matchAll(/([^{}]+)\{([^{}]*)\}/g))
+        for (const [, prop = '', value = ''] of body.matchAll(
+          /(?:^|;)\s*((?:padding|margin|gap|row-gap|column-gap)(?:-[a-z-]+)?)\s*:([^;]*)/g,
+        ))
+          for (const one of value.matchAll(/(var\(--[\w-]+,\s*|%\s*-\s*|-)?\b(\d+(?:\.\d+)?)px/g)) {
+            const px = Number(one[2])
+            const where = `${selector.trim()} ${prop}`
+            if (one[1] === undefined && px >= 4 && !NOT_SPACING[where]?.includes(px))
+              off.push(`${name} ${where}: ${px}px`)
+          }
+    expect(off).toEqual([])
+  })
+
   it('says a heading’s count beside its word, one way everywhere', () => {
     for (const name of SHEETS)
       for (const selector of ['.grp-n', '.sec .cn', '.in-work .grp-n'])

@@ -1,7 +1,7 @@
 /* Pairing a device (`pair.js`): four steps, the one you are on marked, and its controls. */
 .pair {
   padding-inline: max(var(--s5), 50% - 230px);
-  gap: 18px;
+  gap: var(--s4);
   justify-items: stretch;
 }
 .steps {
@@ -53,11 +53,11 @@
 .pair-form,
 .pair-trouble {
   display: grid;
-  gap: 10px;
+  gap: var(--s2);
   justify-items: start;
 }
 .pair-trouble {
-  padding: 14px;
+  padding: var(--s4);
   border: 1px solid var(--st-fail);
   border-radius: var(--r);
   color: var(--ink);
@@ -68,7 +68,7 @@
 }
 .pair-trouble ol {
   list-style: decimal;
-  padding-left: 20px;
+  padding-left: var(--s5);
 }
 .pair label {
   display: grid;
@@ -79,7 +79,7 @@
 .pair input {
   width: 100%;
   min-height: 44px;
-  padding: 6px 10px;
+  padding: var(--s2) var(--s3);
   border: 1px solid var(--line2);
   border-radius: 6px;
   background: var(--bg);

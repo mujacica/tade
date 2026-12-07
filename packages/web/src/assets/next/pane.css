@@ -40,7 +40,7 @@
 }
 .acts {
   display: flex;
-  gap: 6px;
+  gap: var(--s1);
   flex-wrap: wrap;
 }
 .acts .btn {
@@ -58,7 +58,7 @@
   flex: 1;
   overflow: auto;
   min-height: 0;
-  padding: 22px var(--s5) 28px;
+  padding: var(--s5) var(--s5) var(--s6);
   overscroll-behavior: contain;
 }
 .col {
@@ -66,17 +66,17 @@
   margin: 0 auto;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 18px;
+  gap: var(--s4);
 }
 .facts {
   display: grid;
   gap: var(--s2);
-  padding-bottom: 14px;
+  padding-bottom: var(--s4);
   border-bottom: 1px solid var(--line);
 }
 .state {
   display: flex;
-  gap: 10px;
+  gap: var(--s2);
   align-items: center;
 }
 .state b {
@@ -85,12 +85,12 @@
 .facts dl {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--s1) 18px;
+  gap: var(--s1) var(--s4);
   font-size: 13px;
 }
 .facts dl > div {
   display: flex;
-  gap: 6px;
+  gap: var(--s1);
   min-width: 0;
 }
 .facts dt {
@@ -118,7 +118,7 @@
 .doing {
   color: var(--dim);
   display: flex;
-  gap: 10px;
+  gap: var(--s2);
   align-items: baseline;
 }
 .doing::before {
@@ -175,7 +175,7 @@
   min-height: 0;
   max-height: 60%;
   border-top: 1px solid var(--line);
-  padding: 14px var(--s5);
+  padding: var(--s4) var(--s5);
   background: var(--bg);
 }
 .decide .in {
@@ -185,7 +185,7 @@
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--s2);
 }
 .decide .in > * {
   flex: none;
@@ -194,7 +194,7 @@
   font-size: 15px;
   font-weight: 650;
   border-left: 8px solid var(--st-need);
-  padding-left: 10px;
+  padding-left: var(--s3);
   line-height: 1.35;
 }
 .decide .cmdline {
@@ -202,7 +202,7 @@
   min-height: 46px;
   font: 400 14px / 1.5 var(--mono);
   background: var(--side);
-  padding: var(--s3) 14px;
+  padding: var(--s3) var(--s4);
   border-radius: 8px;
   white-space: pre-wrap;
   overflow: auto;
@@ -210,7 +210,7 @@
 /* What is up in its own lane (`lane-reply.js`): each question's words, and what is ticked. */
 .lane-reply .lane-ask {
   font-weight: 600;
-  margin: var(--s2) 0 6px;
+  margin: var(--s2) 0 var(--s1);
 }
 .lane-reply .row-btn {
   flex-wrap: wrap;
@@ -227,10 +227,10 @@
 }
 .dock {
   flex: none;
-  padding: 10px var(--s5) calc(14px + var(--sab));
+  padding: var(--s3) var(--s5) calc(var(--s4) + var(--sab));
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 6px;
+  gap: var(--s1);
 }
 .dock > * {
   max-width: 720px;
@@ -255,7 +255,7 @@
   border: 0;
   background: none;
   resize: none;
-  padding: var(--s2) 10px;
+  padding: var(--s2) var(--s3);
   outline: 0;
   max-height: 180px;
   line-height: 1.45;
@@ -269,7 +269,7 @@
   color: var(--main-ink);
   border-color: var(--main);
   border-radius: 7px;
-  padding: 0 10px;
+  padding: 0 var(--s3);
   min-width: 38px;
   justify-content: center;
 }
@@ -281,7 +281,7 @@
 .ui-md > * + *,
 .ui-md li > * + *,
 .ui-md blockquote > * + * {
-  margin-top: 10px;
+  margin-top: var(--s2);
 }
 .ui-md {
   white-space: normal;
@@ -301,7 +301,7 @@
 }
 .ui-md ul,
 .ui-md ol {
-  padding-left: 22px;
+  padding-left: var(--s5);
 }
 .ui-md ul {
   list-style: disc;
@@ -337,7 +337,7 @@
 .ui-md pre {
   width: max-content;
   min-width: 100%;
-  padding: var(--s3) 14px;
+  padding: var(--s3) var(--s4);
   line-height: 1.5;
 }
 .ui-md pre code {
@@ -347,7 +347,7 @@
 .ui-md blockquote {
   margin: 0;
   border-left: 2px solid var(--line2);
-  padding-left: 14px;
+  padding-left: var(--s4);
   color: var(--dim);
 }
 .ui-md table {
@@ -359,7 +359,7 @@
 .ui-md th,
 .ui-md td {
   border-bottom: 1px solid var(--line);
-  padding: 6px var(--s4) 6px 0;
+  padding: var(--s2) var(--s4) var(--s2) 0;
   text-align: left;
   vertical-align: top;
   min-width: 80px;
@@ -386,7 +386,7 @@
   gap: var(--s2);
   align-items: baseline;
   width: 100%;
-  padding: 7px 0;
+  padding: var(--s2) 0;
   min-height: 36px;
 }
 .ui-call-name {
@@ -435,10 +435,10 @@
   color: var(--st-fail);
 }
 .ui-call-body {
-  padding: 0 0 10px var(--s5);
+  padding: 0 0 var(--s3) var(--s5);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 6px;
+  gap: var(--s1);
 }
 .ui-call-label {
   font-size: 12px;
@@ -447,7 +447,7 @@
 .ui-call-text {
   background: var(--side);
   border-radius: 8px;
-  padding: 10px var(--s3);
+  padding: var(--s3);
   max-height: 50vh;
   overflow: auto;
   font-size: 14px;
@@ -459,18 +459,18 @@
 
 @media (max-width: 1100px) {
   .mh {
-    padding-left: max(18px, (100% - var(--col, 720px)) / 2);
-    padding-right: max(18px, (100% - var(--col, 720px)) / 2);
+    padding-left: max(var(--s4), (100% - var(--col, 720px)) / 2);
+    padding-right: max(var(--s4), (100% - var(--col, 720px)) / 2);
   }
   .scroll,
   .decide,
   .dock,
   .head-came {
-    padding-left: 18px;
-    padding-right: 18px;
+    padding-left: var(--s4);
+    padding-right: var(--s4);
   }
   .dock {
-    padding-bottom: 10px;
+    padding-bottom: var(--s3);
   }
 }
 @media (max-width: 720px) {
@@ -491,7 +491,7 @@
     padding-left: var(--s2);
   }
   .mh .acts .btn {
-    padding: 0 10px;
+    padding: 0 var(--s3);
     font-size: 14px;
   }
   /* One press and a "⋯" on a phone, never a second line: the rest is in its menu. */
@@ -514,7 +514,7 @@
     padding-right: var(--s4);
   }
   .dock {
-    padding-bottom: calc(10px + var(--sab));
+    padding-bottom: calc(var(--s3) + var(--sab));
   }
 }
 @media (max-height: 520px) {
@@ -528,7 +528,7 @@
   }
   .scroll {
     padding-top: var(--s3);
-    padding-bottom: 14px;
+    padding-bottom: var(--s4);
   }
   .decide {
     padding-top: var(--s2);
@@ -536,8 +536,8 @@
     max-height: 60%;
   }
   .dock {
-    padding-top: 6px;
-    padding-bottom: calc(6px + var(--sab));
+    padding-top: var(--s2);
+    padding-bottom: calc(var(--s2) + var(--sab));
   }
 }
 @media (pointer: coarse) {
@@ -547,7 +547,7 @@
   }
   .composer textarea {
     min-height: 44px;
-    padding-top: 10px;
+    padding-top: var(--s3);
   }
   .ui-call-press,
   .steps summary {

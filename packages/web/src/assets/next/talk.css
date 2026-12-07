@@ -17,7 +17,7 @@ body.on-talk .tade {
 }
 .talk-beside-links {
   display: flex;
-  gap: 6px;
+  gap: var(--s1);
 }
 .talk-beside-links[hidden] {
   display: none;
@@ -36,18 +36,18 @@ body.on-talk .tade {
   margin: 0 auto;
 }
 .ti {
-  padding-bottom: 18px;
+  padding-bottom: var(--s4);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
 }
 .ti:first-child {
-  padding-top: 22px;
+  padding-top: var(--s5);
 }
 .ti-day {
   color: var(--dim);
   font-size: 13px;
   text-align: center;
-  padding: 6px 0 14px;
+  padding: var(--s2) 0 var(--s4);
 }
 .ti-line {
   text-align: center;
@@ -63,7 +63,7 @@ body.on-talk .tade {
 .you {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 6px;
+  gap: var(--s1);
   justify-items: end;
 }
 .by-line {
@@ -74,7 +74,7 @@ body.on-talk .tade {
   max-width: 85%;
   background: var(--side);
   border-radius: 10px;
-  padding: 9px 14px;
+  padding: var(--s2) var(--s4);
   white-space: normal;
 }
 .say-you-words {
@@ -86,7 +86,7 @@ body.on-talk .tade {
 }
 .waits {
   display: flex;
-  gap: 6px var(--s2);
+  gap: var(--s1) var(--s2);
   align-items: center;
   flex-wrap: wrap;
   justify-content: flex-end;
@@ -115,7 +115,7 @@ body.on-talk .tade {
 }
 .pic > .quiet {
   display: block;
-  padding: var(--s3) 14px;
+  padding: var(--s3) var(--s4);
 }
 .file {
   display: inline-flex;
@@ -141,10 +141,10 @@ body.on-talk .tade {
 .ref {
   display: grid;
   grid-template-columns: auto auto minmax(0, 1fr) auto;
-  gap: 10px;
+  gap: var(--s2);
   align-items: center;
   min-height: 38px;
-  padding: 6px 0;
+  padding: var(--s2) 0;
   border-bottom: 1px solid var(--line);
 }
 .ref:hover {
@@ -200,7 +200,7 @@ body.on-talk .tade {
 .wrong {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
-  gap: 10px;
+  gap: var(--s2);
 }
 .wrong .mk {
   align-self: start;
@@ -256,8 +256,8 @@ body.on-talk .tade {
 .chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  padding: 5px 5px 7px;
+  gap: var(--s1);
+  padding: var(--s1) var(--s1) var(--s2);
 }
 .chip {
   display: flex;
@@ -305,15 +305,15 @@ body.on-talk .tade {
     border-left: 1px solid var(--line);
   }
   body.talk-beside:not(.on-talk) .talk-scroll {
-    padding: 0 20px;
+    padding: 0 var(--s5);
   }
   body.talk-beside:not(.on-talk) .tade .dock {
-    padding: 10px var(--s4) var(--s4);
+    padding: var(--s3) var(--s4) var(--s4);
   }
 }
 @media (max-width: 1100px) {
   .talk-scroll {
-    padding: 0 18px;
+    padding: 0 var(--s4);
   }
 }
 @media (max-width: 720px) {
@@ -376,7 +376,7 @@ body.on-talk .tade {
   }
   .calls .ui-call-press {
     min-height: 44px;
-    padding: 11px 0;
+    padding: var(--s3) 0;
   }
   .refs-more > summary,
   .calls .steps summary {
@@ -395,7 +395,7 @@ body.on-talk .tade {
   }
   .tade .dock {
     padding-top: var(--s1);
-    padding-bottom: 6px;
+    padding-bottom: var(--s2);
   }
   .talk-field textarea {
     max-height: 92px;

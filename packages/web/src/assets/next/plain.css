@@ -5,8 +5,8 @@
 /* Settings' first page: a few sections, each a list of whole-row links. */
 .settings-home {
   display: grid;
-  gap: 22px;
-  margin-top: 6px;
+  gap: var(--s5);
+  margin-top: var(--s1);
 }
 .settings-links {
   margin: 0;
@@ -17,7 +17,7 @@
   display: grid;
   align-content: center;
   min-height: 52px;
-  padding: 6px 0;
+  padding: var(--s2) 0;
   border-bottom: 1px solid var(--line);
 }
 .settings-link:hover {
@@ -39,7 +39,7 @@
 }
 .plain-held li {
   display: flex;
-  gap: 6px;
+  gap: var(--s1);
   align-items: baseline;
 }
 .plain-held .ic,
@@ -51,7 +51,7 @@
 }
 .plain-screen .parts {
   display: grid;
-  gap: 22px;
+  gap: var(--s5);
 }
 .plain-rows {
   margin: 0;
@@ -60,8 +60,8 @@
 }
 .plain-row {
   display: grid;
-  gap: 6px;
-  padding: 10px 0;
+  gap: var(--s1);
+  padding: var(--s3) 0;
   border-bottom: 1px solid var(--line);
   min-width: 0;
   min-height: 44px;
@@ -98,7 +98,7 @@
 .plain-facts {
   display: grid;
   grid-template-columns: minmax(6rem, max-content) minmax(0, 1fr);
-  gap: 2px 14px;
+  gap: 2px var(--s3);
   margin: 0;
   font-size: 13px;
 }
@@ -127,8 +127,8 @@
 }
 .plain-blocks {
   display: grid;
-  gap: 14px;
-  padding: 6px 0;
+  gap: var(--s3);
+  padding: var(--s2) 0;
 }
 .plain-block {
   min-width: 0;
@@ -152,11 +152,11 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px var(--s2);
+  gap: var(--s1) var(--s2);
 }
 .plain-part > .plain-presses,
 .plain-find {
-  padding: 10px 0 2px;
+  padding: var(--s3) 0 2px;
 }
 .plain-off {
   display: inline-flex;
@@ -167,9 +167,9 @@
 .plain-form {
   display: grid;
   grid-template-columns: minmax(0, 40rem);
-  gap: 10px;
+  gap: var(--s2);
   flex: 1 0 100%;
-  padding: 10px 0 var(--s1);
+  padding: var(--s3) 0 var(--s1);
 }
 .plain-field {
   display: grid;
@@ -183,7 +183,7 @@
 .plain-screen .find-in {
   width: 100%;
   min-height: 36px;
-  padding: 6px 10px;
+  padding: var(--s2) var(--s3);
   border: 1px solid var(--line2);
   border-radius: 6px;
   background: var(--bg);

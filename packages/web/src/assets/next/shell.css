@@ -22,7 +22,7 @@
   min-width: 0;
   overflow: auto;
   overflow-anchor: none;
-  padding: 6px var(--s2);
+  padding: var(--s2);
   overscroll-behavior: contain;
   -webkit-text-size-adjust: none;
 }
@@ -103,7 +103,7 @@
   left: 8px;
   right: 8px;
   top: 8px;
-  padding: 6px 10px;
+  padding: var(--s2) var(--s3);
   border-radius: var(--r);
   background: #3a2f12;
   color: #ffd98a;
@@ -128,7 +128,7 @@
   display: none;
   flex-wrap: wrap;
   gap: var(--s1);
-  padding: 6px var(--s2) calc(6px + var(--sab));
+  padding: var(--s2) var(--s2) calc(var(--s2) + var(--sab));
   border-top: 1px solid #2c2c2b;
 }
 .term-more {
@@ -204,7 +204,7 @@
 @media (min-width: 721px) and (max-width: 1100px) {
   /* The bar of screens is under it, and has the phone's own band. */
   .term-keys {
-    padding-bottom: 6px;
+    padding-bottom: var(--s2);
   }
 }
 /* A phone on its side: the head is one line, so both rows of keys are whole. */
@@ -233,7 +233,7 @@
 }
 @media (max-width: 720px) {
   body.on-screen .term-keys {
-    padding-bottom: 6px;
+    padding-bottom: var(--s2);
   }
   /* The keys are up: what is typed into has the room. */
   .keyboard-up .terminals-screen .mh .acts,

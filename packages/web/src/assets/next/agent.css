@@ -50,7 +50,7 @@
   max-height: 42dvh;
   overflow: auto;
   overscroll-behavior: contain;
-  padding: var(--s1) var(--s5) 14px;
+  padding: var(--s1) var(--s5) var(--s4);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--s3);
@@ -122,7 +122,7 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
 }
 .say-it > * + .more-text,
 .thought-words + .more-text {
-  margin-top: 10px;
+  margin-top: var(--s2);
 }
 .more-text {
   justify-self: start;
@@ -134,7 +134,7 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
 }
 .thought-words {
   color: var(--dim);
-  padding: 2px 0 6px;
+  padding: 2px 0 var(--s2);
 }
 .helper {
   border-left: 2px solid var(--line2);
@@ -159,8 +159,8 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
 .helper-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
-  padding: 6px 0 var(--s1);
+  gap: var(--s2);
+  padding: var(--s2) 0 var(--s1);
   justify-items: start;
 }
 .helper-list {
@@ -185,7 +185,7 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   padding: 0;
 }
 .ask + .ask {
-  margin-top: 14px;
+  margin-top: var(--s3);
 }
 .ask-said {
   font-weight: 500;
@@ -194,9 +194,9 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
 .ask ul {
   list-style: none;
   padding: 0;
-  margin: 6px 0 0;
+  margin: var(--s1) 0 0;
   display: grid;
-  gap: 6px;
+  gap: var(--s1);
 }
 .ask li b {
   font-weight: 600;
@@ -234,7 +234,7 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   max-width: 720px;
   margin: 0 auto;
   min-height: 36px;
-  padding: 6px 0;
+  padding: var(--s2) 0;
   display: flex;
   align-items: center;
   font-size: 14px;
@@ -246,7 +246,7 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
 .todo-list {
   max-width: 720px;
   margin: 0 auto;
-  padding: 0 0 10px;
+  padding: 0 0 var(--s3);
   list-style: none;
   max-height: 32dvh;
   overflow: auto;
@@ -255,9 +255,9 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
 .todo-list li {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: 10px;
+  gap: var(--s2);
   align-items: start;
-  padding: 5px 0;
+  padding: var(--s1) 0;
   font-size: 14px;
 }
 .todo-list li > .mk {
@@ -300,7 +300,7 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
 .wfind-count {
   font-size: 13px;
   white-space: nowrap;
-  padding: 0 6px;
+  padding: 0 var(--s2);
 }
 .wfound {
   min-height: 0;
@@ -335,7 +335,7 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   overflow-wrap: anywhere;
 }
 .wfound-foot {
-  padding: 10px var(--s5);
+  padding: var(--s3) var(--s5);
   display: grid;
   gap: var(--s2);
   justify-items: start;
@@ -343,14 +343,14 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
 
 /* Its menu. */
 .wmenu-item {
-  padding: var(--s1) 18px;
+  padding: var(--s1) var(--s4);
   display: grid;
   gap: 2px;
 }
 .wmenu-item.is-first {
   border-top: 1px solid var(--line);
-  margin-top: 6px;
-  padding-top: 10px;
+  margin-top: var(--s1);
+  padding-top: var(--s3);
 }
 .btn.wide {
   width: 100%;
@@ -369,13 +369,13 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   font-size: 13px;
 }
 .wmenu-line {
-  padding: 10px 18px;
+  padding: var(--s3) var(--s4);
 }
 .wmenu-type {
   display: flex;
   gap: var(--s2);
   align-items: center;
-  padding: 6px 18px;
+  padding: var(--s2) var(--s4);
 }
 .wmenu-type .find-in {
   border: 1px solid var(--line2);
@@ -384,7 +384,7 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
 }
 .wmenu-came {
   flex: none;
-  padding: var(--s2) 18px var(--s3);
+  padding: var(--s2) var(--s4) var(--s3);
 }
 
 @container (max-width: 560px) {
@@ -406,8 +406,8 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   .work-scroll,
   .work-quiet,
   .todo {
-    padding-left: 18px;
-    padding-right: 18px;
+    padding-left: var(--s4);
+    padding-right: var(--s4);
   }
 }
 @media (max-width: 720px) {
@@ -420,7 +420,7 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
     padding-right: var(--s4);
   }
   .wfind-line {
-    padding: 2px 6px 2px var(--s4);
+    padding: 2px var(--s2) 2px var(--s4);
   }
   .whit,
   .wfound-foot {
@@ -453,7 +453,7 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
     margin-bottom: var(--sab);
   }
   .pane:not(:has(> .is-line)):has(> .decide:not([hidden])) > .dock {
-    padding-bottom: 6px;
+    padding-bottom: var(--s2);
   }
   .pane:not(:has(> .is-line)):has(> .decide:not([hidden])) > .decide {
     flex-shrink: 0;
@@ -476,7 +476,7 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   flex-wrap: wrap;
   background: var(--bg);
   border-bottom: 1px solid var(--line);
-  padding: var(--sat) 18px 0 0;
+  padding: var(--sat) var(--s4) 0 0;
 }
 .is-line .mh {
   display: contents;
@@ -499,11 +499,11 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   padding: 0;
 }
 .is-line .acts .btn {
-  padding: 0 10px;
+  padding: 0 var(--s3);
 }
 .is-line .acts .btn.is-asked {
   max-width: 104px;
-  padding: 0 6px;
+  padding: 0 var(--s2);
   white-space: normal;
   line-height: 1.2;
 }
@@ -518,7 +518,7 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
 }
 .is-line > .about > summary {
   gap: var(--s1);
-  padding: 3px var(--s1) 3px 14px;
+  padding: 3px var(--s1) 3px var(--s4);
 }
 .is-line .about-name {
   min-width: 0;
@@ -534,7 +534,7 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   word-break: break-all;
 }
 .is-line .state {
-  gap: 6px;
+  gap: var(--s1);
   font-size: 13px;
   line-height: 18px;
 }
@@ -552,7 +552,7 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   text-align: center;
   font-size: 13px;
   line-height: 16px;
-  padding: 0 5px;
+  padding: 0 var(--s1);
   border: 1px solid var(--line2);
   border-radius: var(--r);
 }
@@ -565,7 +565,7 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   flex: 1 0 100%;
   max-height: 33dvh;
   margin: 0;
-  padding: var(--s1) 18px var(--s2);
+  padding: var(--s1) var(--s4) var(--s2);
   border-top: 1px solid var(--line);
 }
 .is-line > .about:not([open]) ~ .about-body,
@@ -584,11 +584,11 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   bottom: 0;
   z-index: 2;
   background: var(--bg);
-  padding-top: 6px;
+  padding-top: var(--s2);
 }
 @media (min-width: 721px) {
   .is-line ~ .dock {
-    padding-bottom: 6px;
+    padding-bottom: var(--s2);
   }
 }
 /* A question there: three lines of the conversation stay in view and what it
@@ -598,7 +598,7 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
 @media (max-height: 520px) {
   .pane > .is-line ~ .decide {
     max-height: 66%;
-    padding-top: 6px;
+    padding-top: var(--s2);
     padding-bottom: 0;
   }
   .is-line ~ .decide.only-how :is(h3, .cut) {
@@ -612,7 +612,7 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
     white-space: nowrap;
   }
   .is-line ~ .decide .in {
-    gap: 6px;
+    gap: var(--s1);
   }
   .is-line ~ .decide :is(h3, .ask-said, .opt, .cut) {
     font-size: 14px;
@@ -625,7 +625,7 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
     gap: var(--s1);
   }
   .is-line ~ .decide .opt {
-    padding: 2px 10px;
+    padding: 2px var(--s3);
   }
   .is-line ~ .decide .opt b {
     display: inline;
@@ -654,7 +654,7 @@ html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   order: 0;
 }
 .mtabs {
-  padding: 0 18px;
+  padding: 0 var(--s4);
 }
 .mtabs[hidden],
 .is-line > .mtabs {

@@ -17,18 +17,18 @@
 .slot {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 26px;
+  gap: var(--s5);
 }
 .slot:empty,
 .parts:empty {
   display: none;
 }
 .slot {
-  gap: 10px;
+  gap: var(--s2);
 }
 .host + .host {
   border-top: 1px solid var(--line2);
-  padding-top: 26px;
+  padding-top: var(--s5);
 }
 .host-name {
   font-size: 18px;
@@ -42,7 +42,7 @@
 .wfacts {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--s3) 18px;
+  gap: var(--s3) var(--s4);
   border-bottom: 1px solid var(--line);
   padding-bottom: var(--s4);
 }
@@ -75,7 +75,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 2px 10px;
+  gap: 2px var(--s2);
   border-bottom: 1px solid var(--line2);
   min-height: 40px;
   padding: 3px 0;
@@ -102,29 +102,29 @@
   flex-wrap: wrap;
   justify-content: flex-end;
   align-items: center;
-  gap: var(--s1) 10px;
+  gap: var(--s1) var(--s2);
 }
 .sec > header .btn,
 .ck .btn {
   min-height: 32px;
-  padding: 0 10px;
+  padding: 0 var(--s3);
   font-size: 13px;
 }
 .sec .lead {
-  margin: 10px 0 2px;
+  margin: var(--s2) 0 2px;
 }
 .sec > .came {
   padding: var(--s2) 0 0;
 }
 .qrs + .came + header {
-  margin-top: 14px;
+  margin-top: var(--s3);
 }
 .band {
   display: flex;
   align-items: center;
-  gap: var(--s2) 14px;
+  gap: var(--s2) var(--s3);
   border-left: 8px solid var(--dim);
-  padding: var(--s1) 0 var(--s1) 14px;
+  padding: var(--s1) 0 var(--s1) var(--s4);
   margin: var(--s3) 0 var(--s1);
 }
 .band p {
@@ -150,7 +150,7 @@
   color: var(--dim);
   font-size: 13px;
   align-self: start;
-  padding-top: 10px;
+  padding-top: var(--s3);
   font-variant-numeric: tabular-nums;
 }
 .qm {
@@ -189,7 +189,7 @@
   width: 9px;
   height: 9px;
   background: var(--st-need);
-  margin-right: 7px;
+  margin-right: var(--s2);
 }
 .aside .qm b {
   font-weight: 500;
@@ -199,7 +199,7 @@
   font-weight: 600;
   border: 1px solid var(--line2);
   border-radius: 3px;
-  padding: 0 6px;
+  padding: 0 var(--s2);
   flex: none;
 }
 .is-next .nx {
@@ -211,7 +211,7 @@
   display: none;
   flex-wrap: wrap;
   gap: var(--s1);
-  padding: var(--s1) var(--s1) var(--s1) 10px;
+  padding: var(--s1) var(--s1) var(--s1) var(--s3);
 }
 .qr.open .qa {
   display: flex;
@@ -222,7 +222,7 @@
 }
 .qb {
   min-height: 34px;
-  padding: 0 10px;
+  padding: 0 var(--s3);
   font-size: 14px;
 }
 .qa-why {
@@ -241,7 +241,7 @@
 .qa {
   grid-column: 2 / -1;
   justify-content: flex-start;
-  padding: 0 0 10px;
+  padding: 0 0 var(--s3);
 }
 .aside .qa {
   grid-column: 1 / -1;
@@ -259,7 +259,7 @@
   align-items: center;
   border-bottom: 1px solid var(--line);
   min-height: 52px;
-  padding: 6px 0;
+  padding: var(--s2) 0;
 }
 .ck > .mk {
   align-self: flex-start;
@@ -291,9 +291,9 @@
 .prow {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  padding: 10px 0;
+  padding: var(--s3) 0;
   border-bottom: 1px solid var(--line);
-  gap: 0 10px;
+  gap: 0 var(--s2);
 }
 .prow:hover {
   background: var(--hover);
@@ -312,15 +312,15 @@
   width: 9px;
   height: 9px;
   background: var(--st-need);
-  margin-right: 6px;
+  margin-right: var(--s1);
 }
 
 /* Closed projects with work waiting for them: a line each, under the list. */
 .closed-waiting {
   display: grid;
-  gap: 10px;
+  gap: var(--s2);
   justify-items: start;
-  padding-top: 14px;
+  padding-top: var(--s4);
 }
 .closed-waiting[hidden] {
   display: none;
@@ -348,7 +348,7 @@
   border-bottom: 1px solid var(--line);
 }
 .in-work .grp-fold {
-  padding: 14px 0 6px;
+  padding: var(--s4) 0 var(--s2);
   border-bottom: 1px solid var(--line2);
 }
 .in-work .sec:first-child .grp-fold {
@@ -413,7 +413,7 @@
   }
   .side-project:is(:hover, :focus-within) .n,
   .side-project:has(> button[aria-pressed="true"]) .n {
-    margin-right: 26px;
+    margin-right: var(--s5);
   }
 }
 
@@ -443,8 +443,8 @@
     display: flex;
   }
   .screen:not(.project-screen) .mh {
-    row-gap: 10px;
-    padding: calc(10px + var(--sat)) var(--s4) var(--s3);
+    row-gap: var(--s2);
+    padding: calc(var(--s3) + var(--sat)) var(--s4) var(--s3);
   }
   .screen:not(.project-screen) .mh .acts {
     padding-left: 0;
@@ -485,7 +485,7 @@
     margin-left: 0;
   }
   body.on-screen .dock {
-    padding-bottom: 10px;
+    padding-bottom: var(--s3);
   }
 }
 @media (max-height: 520px) {
@@ -625,7 +625,7 @@ button.gl:hover {
 }
 .qg-chains {
   display: grid;
-  gap: 10px;
+  gap: var(--s2);
 }
 .qg {
   margin: 0;
@@ -634,7 +634,7 @@ button.gl:hover {
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--side);
-  padding: 10px;
+  padding: var(--s3);
 }
 .qg-in {
   position: relative;
@@ -672,7 +672,7 @@ button.gl:hover {
   align-content: center;
   gap: 1px;
   height: 100%;
-  padding: 0 10px 0 var(--s3);
+  padding: 0 var(--s3);
   border: 1px solid var(--line2);
   border-left-width: 4px;
   border-radius: 8px;
@@ -767,11 +767,11 @@ button.gl:hover {
 @media (max-width: 720px) {
   .glance {
     grid-template-columns: 1fr 1fr;
-    gap: 6px;
+    gap: var(--s1);
   }
   .gl {
     min-height: 68px;
-    padding: var(--s2) 10px var(--s2) var(--s3);
+    padding: var(--s2) var(--s3);
   }
   .gl-n {
     font-size: 20px;
@@ -784,7 +784,7 @@ button.gl:hover {
     display: none;
   }
   .qg {
-    padding: 10px;
+    padding: var(--s3);
     margin: 0 -4px;
   }
 }

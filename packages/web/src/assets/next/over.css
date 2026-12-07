@@ -23,7 +23,7 @@
   display: flex;
   align-items: center;
   gap: var(--s2);
-  padding: var(--s3) 18px;
+  padding: var(--s3) var(--s4);
   border-bottom: 1px solid var(--line);
   flex: none;
 }
@@ -41,7 +41,7 @@
 .picks {
   border: 0;
   margin: 0;
-  padding: 6px 18px 10px;
+  padding: var(--s2) var(--s4) var(--s3);
   min-width: 0;
 }
 .picks legend {
@@ -92,8 +92,8 @@
 .find-line {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: var(--s2) 10px var(--s2) 18px;
+  gap: var(--s2);
+  padding: var(--s2) var(--s3) var(--s2) var(--s4);
   border-bottom: 1px solid var(--line);
   flex: none;
 }
@@ -117,7 +117,7 @@
   grid-template-columns: minmax(0, max-content) minmax(0, 1fr) auto;
   gap: 0 var(--s3);
   align-items: center;
-  padding: 6px 18px;
+  padding: var(--s2) var(--s4);
   cursor: pointer;
 }
 .hit > * {
@@ -148,11 +148,11 @@
   font-size: 13px;
 }
 .over .more {
-  margin: 6px 18px;
+  margin: var(--s1) var(--s4);
 }
 .looked {
   color: var(--dim);
-  padding: 9px 18px;
+  padding: var(--s2) var(--s4);
 }
 @media (max-width: 720px) {
   .over {
@@ -199,7 +199,7 @@
   .over-head,
   .find-line {
     padding-left: calc(var(--s4) + var(--sal));
-    padding-right: calc(10px + var(--sar));
+    padding-right: calc(var(--s3) + var(--sar));
   }
   .over.find,
   .over.filter,

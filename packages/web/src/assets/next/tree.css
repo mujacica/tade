@@ -4,11 +4,11 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0 var(--s1);
-  padding: 0 18px;
+  padding: 0 var(--s4);
   border-bottom: 1px solid var(--line);
 }
 .tree-tab {
-  padding: var(--s2) var(--s2) 7px;
+  padding: var(--s2);
   border-bottom: 3px solid transparent;
   color: var(--dim);
 }
@@ -27,12 +27,12 @@
 :is(.checks-all, .commit, .review, .review-held, .log) {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 18px;
+  gap: var(--s4);
   align-content: start;
   min-width: 0;
 }
 .review-held {
-  gap: 26px;
+  gap: var(--s5);
 }
 :is(.tree-changes, .tree-commits, .tree-reviews, .tree-files, .tree-checks)[hidden],
 :is(.checks-all, .commit, .review, .review-held, .log)[hidden] {
@@ -96,7 +96,7 @@
 }
 .tree-changes .findings {
   border-bottom: 1px solid var(--line);
-  padding-bottom: 14px;
+  padding-bottom: var(--s4);
 }
 .findings[hidden] {
   display: none;
@@ -126,9 +126,9 @@
 .aside-checks {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 6px;
+  gap: var(--s1);
   border-bottom: 1px solid var(--line);
-  padding-bottom: 14px;
+  padding-bottom: var(--s4);
 }
 .aside-checks[hidden] {
   display: none;
@@ -146,13 +146,13 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--s2) 14px;
+  gap: var(--s2) var(--s3);
 }
 .stand-row[hidden] {
   display: none;
 }
 .sec > .stand-row {
-  padding: 10px 0;
+  padding: var(--s3) 0;
   border-bottom: 1px solid var(--line);
 }
 .sec > .more {
@@ -195,7 +195,7 @@
 .checks-short li {
   display: grid;
   grid-template-columns: 18px minmax(0, 1fr);
-  gap: 0 10px;
+  gap: 0 var(--s2);
   align-items: baseline;
   padding: 3px 0;
 }
@@ -237,11 +237,11 @@
 .overrule-form {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
+  gap: var(--s2);
   width: 100%;
   max-width: 640px;
   border-left: 8px solid var(--line2);
-  padding-left: 14px;
+  padding-left: var(--s4);
 }
 .overrule-pick {
   display: flex;
@@ -269,16 +269,16 @@
 .cfile {
   border: 1px solid var(--line);
   border-radius: 8px;
-  margin-bottom: 10px;
+  margin-bottom: var(--s2);
   min-width: 0;
 }
 .file-fold {
   display: flex;
   align-items: center;
-  gap: var(--s1) 10px;
+  gap: var(--s1) var(--s2);
   width: 100%;
   min-height: 40px;
-  padding: 5px var(--s3);
+  padding: var(--s1) var(--s3);
   background: var(--side);
   border-radius: 8px;
 }
@@ -317,7 +317,7 @@
   color: var(--dim);
   border: 1px solid var(--line2);
   border-radius: 3px;
-  padding: 0 5px;
+  padding: 0 var(--s1);
 }
 .k-add,
 .k-del {
@@ -342,12 +342,12 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--s2) 14px;
+  gap: var(--s2) var(--s3);
 }
 .file-changed {
   border-left: 8px solid var(--st-need);
   margin: var(--s2) var(--s3);
-  padding-left: 10px;
+  padding-left: var(--s3);
 }
 .file-changed[hidden],
 .piece-foot[hidden] {
@@ -362,7 +362,7 @@
 .dl {
   display: grid;
   grid-template-columns: 5ch 2ch minmax(0, 1fr);
-  padding-right: 10px;
+  padding-right: var(--s3);
 }
 .dl code {
   font: inherit;
@@ -410,8 +410,8 @@
 .wline-in {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
-  padding: var(--s3) 18px var(--s4);
+  gap: var(--s2);
+  padding: var(--s3) var(--s4) var(--s4);
   overflow-y: auto;
 }
 .wline-at,
@@ -425,7 +425,7 @@
   overflow-y: auto;
   white-space: pre-wrap;
   border-left: 3px solid var(--line2);
-  padding-left: 10px;
+  padding-left: var(--s3);
 }
 .wline-at {
   flex: 1 1 100%;
@@ -436,19 +436,19 @@
   background: none;
   border: 1px solid var(--line2);
   border-radius: var(--r);
-  padding: 9px var(--s3);
+  padding: var(--s2) var(--s3);
   resize: vertical;
 }
 .wline-foot {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--s2) 14px;
+  gap: var(--s2) var(--s3);
 }
 .wline-part {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
+  gap: var(--s2);
 }
 .wline-part[hidden] {
   display: none;
@@ -456,7 +456,7 @@
 .say-facts {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
-  gap: var(--s1) 14px;
+  gap: var(--s1) var(--s3);
   margin: 0;
 }
 .say-facts dt {
@@ -469,7 +469,7 @@
 .say-talk {
   list-style: none;
   margin: 0;
-  padding: 0 0 0 10px;
+  padding: 0 0 0 var(--s3);
   border-left: 3px solid var(--line2);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -491,13 +491,13 @@
 .say-words {
   border: 1px solid var(--line2);
   border-radius: var(--r);
-  padding: 9px var(--s3);
+  padding: var(--s2) var(--s3);
 }
 /* The sides are the heading's and the body's own (`over.css`), so the line under the heading runs across. */
 @media (max-width: 1100px) {
   .wline-in {
-    padding-left: calc(18px + var(--sal));
-    padding-right: calc(18px + var(--sar));
+    padding-left: calc(var(--s4) + var(--sal));
+    padding-right: calc(var(--s4) + var(--sar));
   }
 }
 @media (max-width: 720px) {
@@ -510,7 +510,7 @@
 .text {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
+  gap: var(--s2);
 }
 .text[hidden] {
   display: none;
@@ -522,7 +522,7 @@
   overflow-wrap: anywhere;
   border: 1px solid var(--line);
   border-radius: 8px;
-  padding: 10px var(--s3);
+  padding: var(--s3);
 }
 .text-body[hidden] {
   display: none;
@@ -535,7 +535,7 @@
 }
 .thread {
   border-bottom: 1px solid var(--line);
-  padding: 10px 0;
+  padding: var(--s3) 0;
   min-width: 0;
 }
 .thread-at {
@@ -545,7 +545,7 @@
 }
 .thread ol {
   list-style: none;
-  margin: 6px 0 0;
+  margin: var(--s1) 0 0;
   padding: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -559,7 +559,7 @@
 }
 .cks > .remark {
   border-bottom: 1px solid var(--line);
-  padding: 10px 0;
+  padding: var(--s3) 0;
   min-width: 0;
 }
 .said-by {
@@ -609,7 +609,7 @@
 .tree-links {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--s1);
 }
 @media (min-width: 1700px) {
   .tree-screen {
@@ -624,12 +624,12 @@
     padding: 0 var(--s2);
   }
   .file-fold {
-    padding: 5px 10px;
+    padding: var(--s1) var(--s3);
     gap: var(--s1) var(--s2);
   }
   .dl {
     grid-template-columns: 4.5ch 1.5ch minmax(0, 1fr);
-    padding-right: 6px;
+    padding-right: var(--s2);
   }
   .diff,
   .text-body {
