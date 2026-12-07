@@ -308,8 +308,11 @@ export class Shells implements WebShells, WebShellActing {
       .watch(held.id, () => this.wake(held), { lines: 1, onExit: () => this.over(held) })
       .then(({ stop }) => {
         // Let go while it was being watched.
-        if (this.held.get(key) === held) held.stop = stop
-        else stop()
+        if (this.held.get(key) !== held) return stop()
+        held.stop = stop
+        // A watch hears nothing until its first capture is back, which a starting
+        // emulator thread answers seconds late: what was printed meanwhile woke no read.
+        this.wake(held)
       })
       .catch((err: unknown) => (isGone(err) ? this.over(held) : this.said(id, err)))
     this.wake(held)

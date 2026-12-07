@@ -530,7 +530,7 @@ describe('keys in rows', () => {
 // A terminal that keeps only so many lines, read without a real one behind it.
 describe('a terminal read', () => {
   const ID = 'app/terminals/1'
-  function made(keep = 100) {
+  function made(keep = 100, watching: Promise<void> = Promise.resolve()) {
     let written: string[] = []
     // What the cursor is on the last row of.
     let typing: string[] = ['']
@@ -552,7 +552,9 @@ describe('a terminal read', () => {
         spec: { args: ['-l'], cols, rows },
       }),
       lanes: () => [client.lane()],
+      // As the workbench's does: what it prints is heard only once its first capture is back.
       watch: async (_id: string, on: () => void, opts: { onExit: () => void }) => {
+        await watching
         heard = on
         ended = opts.onExit
         return { capture: '', stop: () => {} }
@@ -641,6 +643,22 @@ describe('a terminal read', () => {
     expect(back.lines[0]).toBe('line 5')
     expect(back.lines.slice(-4)).toEqual(numbered(second.top, 4))
     expect(await one.shells.older(ID, 1, 5)).toEqual({ why: null, from: 5, lines: [] })
+    one.shells.stop()
+  })
+
+  it('reads again what it printed while it was still being watched for the first time', async () => {
+    // A starting emulator thread answers the watch's first capture seconds late (CI run 47734764931).
+    let watched = () => {}
+    const one = made(100, new Promise((done) => (watched = done)))
+    one.print('$')
+    const first = await one.next(null)
+    one.print('$ echo done', 'done', '$')
+    watched()
+    const next = await Promise.race([
+      one.next(first),
+      new Promise<null>((done) => setTimeout(() => done(null), 5_000)),
+    ])
+    expect(next?.lines.map((line) => line[1])).toContain('done')
     one.shells.stop()
   })
 
