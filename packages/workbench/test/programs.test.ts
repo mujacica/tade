@@ -126,6 +126,35 @@ describe('finding a program on this machine', () => {
     expect(found?.version).toBe('1.2.3')
   })
 
+  it('tells an npm global under a Homebrew prefix from a formula in the same bin', () => {
+    // Homebrew's node keeps its globals under Homebrew's own prefix, so one
+    // bin holds a link into lib/node_modules (npm's) beside one into the
+    // Cellar (Homebrew's), and only where each points says which is whose.
+    const prefix = join(bin, 'opt', 'homebrew')
+    const modules = join(prefix, 'lib', 'node_modules', '@opencode', 'cli')
+    const cellar = join(prefix, 'Cellar', 'gh', '2.62.0', 'bin')
+    for (const dir of [join(modules, 'bin'), cellar, join(prefix, 'bin')]) {
+      mkdirSync(dir, { recursive: true })
+    }
+    writeFileSync(
+      join(modules, 'package.json'),
+      JSON.stringify({ name: '@opencode/cli', version: '2.4.1' }),
+    )
+    writeFileSync(join(modules, 'bin', 'opencode.exe'), '#!/bin/sh\n', { mode: 0o755 })
+    writeFileSync(join(cellar, 'gh'), '#!/bin/sh\n', { mode: 0o755 })
+    symlinkSync(
+      '../lib/node_modules/@opencode/cli/bin/opencode.exe',
+      join(prefix, 'bin', 'opencode'),
+    )
+    symlinkSync('../Cellar/gh/2.62.0/bin/gh', join(prefix, 'bin', 'gh'))
+    const env = { PATH: join(prefix, 'bin') }
+
+    const opencode = whereIs('opencode', env)
+    expect(opencode).toMatchObject({ manager: 'npm', name: '@opencode/cli', version: '2.4.1' })
+    const gh = whereIs('gh', env)
+    expect(gh).toMatchObject({ manager: 'homebrew', name: 'gh', brew: 'formula' })
+  })
+
   it('answers with nothing at all when nothing on PATH answers to it', () => {
     expect(whereIs('no-such-program-anywhere', { PATH: bin })).toBeNull()
   })

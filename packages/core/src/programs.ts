@@ -403,7 +403,16 @@ export function installOf(place: ProgramPlace): Install {
   }
   const cellar = /[/\\]Cellar[/\\]([^/\\]+)[/\\]/.exec(realPath)
   const caskroom = /[/\\]Caskroom[/\\]([^/\\]+)[/\\]/.exec(realPath)
-  if (cellar?.[1] || caskroom?.[1] || BREW_PREFIXES.some((prefix) => both.includes(prefix))) {
+  const pkg = place.package
+  // Homebrew's prefix is also its node's npm prefix: a global npm package
+  // links into /opt/homebrew/bin from /opt/homebrew/lib/node_modules, and
+  // `brew upgrade` on it fails with "not installed" (OpenCode's @opencode/cli
+  // did). So the prefix alone says Homebrew only where no global package's
+  // folder says npm; a Cellar or a Caskroom always says Homebrew, a formula
+  // that bundles its own node_modules included.
+  const globalPackage = pkg != null && /[/\\]node_modules[/\\]/.test(realPath)
+  const underBrew = !globalPackage && BREW_PREFIXES.some((prefix) => both.includes(prefix))
+  if (cellar?.[1] || caskroom?.[1] || underBrew) {
     const kind = cellar?.[1] ? 'formula' : caskroom?.[1] ? 'cask' : null
     return {
       manager: 'homebrew',
@@ -413,7 +422,6 @@ export function installOf(place: ProgramPlace): Install {
       ...(kind ? { brew: kind } : {}),
     }
   }
-  const pkg = place.package
   if (pkg) {
     // Either side may be the one that names the manager: what PATH holds is
     // often a link in the manager's own folder, and what it points at is

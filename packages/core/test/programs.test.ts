@@ -110,6 +110,33 @@ describe('how a program got onto this machine', () => {
     })
   })
 
+  it('reads a global npm package under Homebrew’s prefix as npm’s, not Homebrew’s', () => {
+    // Homebrew's node puts its globals in /opt/homebrew/lib/node_modules and
+    // links them into /opt/homebrew/bin: `brew upgrade opencode` failed with
+    // "opencode not installed".
+    const install = installOf({
+      path: '/opt/homebrew/bin/opencode',
+      realPath: '/opt/homebrew/lib/node_modules/@opencode/cli/bin/opencode.exe',
+      package: { name: '@opencode/cli', version: '2.4.1', dir: '/x' },
+    })
+    expect(install.manager).toBe('npm')
+    expect(install.name).toBe('@opencode/cli')
+    expect(updateWith(install, undefined, MAC)).toEqual({
+      command: 'npm install --global --prefix=/opt/homebrew @opencode/cli@latest',
+    })
+  })
+
+  it('keeps a formula that bundles its own node_modules Homebrew’s', () => {
+    const install = installOf({
+      path: '/opt/homebrew/bin/gemini',
+      realPath:
+        '/opt/homebrew/Cellar/gemini-cli/0.9.0/libexec/lib/node_modules/@google/gemini-cli/dist/index.js',
+      package: { name: '@google/gemini-cli', version: '0.9.0', dir: '/x' },
+    })
+    expect(install.manager).toBe('homebrew')
+    expect(updateWith(install, undefined, MAC)).toEqual({ command: 'brew upgrade gemini-cli' })
+  })
+
   it('reads an Intel-Mac Homebrew, whose bin is /usr/local', () => {
     const install = installOf({
       path: '/usr/local/bin/tmux',
