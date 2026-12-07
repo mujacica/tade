@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { TadeEvent } from '../src/events.ts'
-import { AWAY_REQUEST_SAID, ORCHESTRATOR_SAID, standingWarnings } from '../src/standing.ts'
+import {
+  AWAY_REQUEST_SAID,
+  JOURNAL_OVER_SAID,
+  JOURNAL_UNCOMPACTED_SAID,
+  ORCHESTRATOR_SAID,
+  standingWarnings,
+} from '../src/standing.ts'
 
 // Which of the journal's warnings still stand, as the journal's lines say,
 // in the order the window writes them.
@@ -53,5 +59,51 @@ describe('a start of the orchestrator inside one window supersedes what an earli
   it('keeps every orchestrator line where no start of it is in the journal, as before', () => {
     const events = journal({ type: 'warning', message: unplaced })
     expect(said(events)).toEqual([unplaced])
+  })
+})
+
+describe('what opening the journal said about it stands until a later window has looked again', () => {
+  const over = (mb: string) =>
+    `${JOURNAL_OVER_SAID}${mb} MB, over the 16.0 MB it may be, and nothing left in it may be dropped`
+  const failed = `${JOURNAL_UNCOMPACTED_SAID}/home/x/.tade/events.jsonl, which is unchanged: EIO`
+
+  it('keeps it through the window whose open said it, which writes it before its own tade_opened', () => {
+    const events = journal(
+      { type: 'tade_opened' },
+      { type: 'warning', message: over('2243.9') },
+      { type: 'tade_opened' },
+    )
+    expect(said(events)).toEqual([over('2243.9')])
+  })
+
+  it('drops it once a later window opened and said nothing, which is what an open under the ceiling says', () => {
+    const events = journal(
+      { type: 'warning', message: over('2243.9') },
+      { type: 'warning', message: failed },
+      { type: 'tade_opened' },
+      { type: 'tade_opened' },
+    )
+    expect(said(events)).toEqual([])
+  })
+
+  it('lists the newest size where a later open is still over, and not every size it has been', () => {
+    const events = journal(
+      { type: 'warning', message: over('2243.9') },
+      { type: 'tade_opened' },
+      { type: 'warning', message: over('20.1') },
+      { type: 'tade_opened' },
+    )
+    expect(said(events)).toEqual([over('20.1')])
+  })
+
+  it('keeps a warning that does not begin as the journal’s own, however many windows opened since', () => {
+    const other = 'the index could not be built'
+    const events = journal(
+      { type: 'warning', message: other },
+      { type: 'tade_opened' },
+      { type: 'tade_opened' },
+      { type: 'tade_opened' },
+    )
+    expect(said(events)).toEqual([other])
   })
 })

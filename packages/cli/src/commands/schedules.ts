@@ -1,4 +1,5 @@
 import { tadeHome } from '@tade/core/home'
+import { firedTimes } from '@tade/core/journal'
 import { taskOrigin } from '@tade/core/model'
 import { printable } from '@tade/core/printable'
 import { defaultClock, describeWhen, runsOf, scheduleEnded } from '@tade/core/schedule'
@@ -28,7 +29,10 @@ export function registerSchedules(program: Command, io: Io): void {
       const shown = kept.map((one) => {
         const runs = fired.filter((event) => event.detail.schedule === one.id)
         const last = runs.length > 0 ? Date.parse(String(runs.at(-1)?.detail.due ?? '')) : null
-        const ran = runs.filter((event) => event.detail.ran !== false).length
+        // A line compaction folded is every time it stood for (`firedTimes`).
+        const ran = runs
+          .filter((event) => event.detail.ran !== false)
+          .reduce((n, event) => n + firedTimes(event), 0)
         const created = Date.parse(one.created)
         const next = scheduleEnded(one, last, ran, now)
           ? null

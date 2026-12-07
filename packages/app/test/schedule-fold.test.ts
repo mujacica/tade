@@ -56,6 +56,15 @@ describe('what a schedule has done, folded', () => {
     expect(folded([]).runsOf('nightly')).toEqual({ ran: 0, runs: [] })
   })
 
+  it('counts a line compaction folded as every run it stands for', () => {
+    // A day of a watch's empty runs, written as one line by compaction (`FOLDED_TYPES`).
+    const day = { ...fired(60), detail: { ...fired(60).detail, times: 288, missed: 3 } }
+    const { ran, runs } = folded([day, fired(24 * 60)]).runsOf('nightly')
+    expect(ran).toBe(289)
+    expect(runs.map((one) => one.times)).toEqual([288, undefined])
+    expect(runs[0]?.missed).toBe(3)
+  })
+
   it('says what a watch has done as the whole journal does, but for how many looks are kept', () => {
     const lines = [
       looked(0, { since: 'cursor-1' }),

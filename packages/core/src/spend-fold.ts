@@ -33,7 +33,7 @@ const COUNTS: ReadonlySet<string> = new Set([
  * hours, so a quarter hour is the coarsest grain no range but the window's
  * can begin inside. A day would put the hour after the clocks went back on
  * the wrong side of a week. The window's own moment is kept by splitting on
- * it (`keyOf`), since it falls wherever it falls.
+ * it (`usageKeyOf`), since it falls wherever it falls.
  */
 const GRAIN = 15 * 60_000
 
@@ -86,15 +86,19 @@ export class UsageFold {
     this.listed = null
     if (event.seq < this.newest) this.inOrder = false
     this.newest = Math.max(this.newest, event.seq)
-    const key = keyOf(event, this.opened)
+    const key = usageKeyOf(event, this.opened)
     const was = this.lines.get(key)
     this.lines.delete(key)
-    this.lines.set(key, was ? merged(was, event) : event)
+    this.lines.set(key, was ? usageMerged(was, event) : event)
   }
 }
 
-/** Everything about a line that is not a count, which is what two lines must share to be one. */
-function keyOf(event: TadeEvent, opened: number): string {
+/**
+ * Everything about a line that is not a count, which is what two lines must
+ * share to be one — here, and where compaction folds a journal's own usage
+ * lines (`foldKeyOf`, `journal.ts`), with nothing opened to split on.
+ */
+export function usageKeyOf(event: TadeEvent, opened: number): string {
   const facts: [string, unknown][] = []
   for (const name of Object.keys(event.detail).sort()) {
     const value = event.detail[name]
@@ -117,7 +121,7 @@ function keyOf(event: TadeEvent, opened: number): string {
 }
 
 /** Two lines alike in everything but their counts, as one: the newer's, with the counts added. */
-function merged(a: TadeEvent, b: TadeEvent): TadeEvent {
+export function usageMerged(a: TadeEvent, b: TadeEvent): TadeEvent {
   const [older, newer] = a.seq <= b.seq ? [a, b] : [b, a]
   const detail = { ...newer.detail }
   for (const name of COUNTS) {

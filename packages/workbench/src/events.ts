@@ -13,6 +13,7 @@ import {
 } from '@tade/core/events'
 import type { JournalPolicy } from '@tade/core/journal'
 import { machineLabel } from '@tade/core/remotes'
+import { JOURNAL_UNCOMPACTED_SAID } from '@tade/core/standing'
 import { type Compaction, compactJournal } from './compact.ts'
 import { EventIndex } from './event-index.ts'
 import { SettingStamps } from './setting-stamps.ts'
@@ -113,7 +114,7 @@ export class EventLog {
     let trouble: string | null = null
     const compacted = opts.journal
       ? await compactJournal(opts.path, opts.journal).catch((cause: unknown) => {
-          trouble = `could not compact ${opts.path}, which is unchanged: ${String(cause)}`
+          trouble = `${JOURNAL_UNCOMPACTED_SAID}${opts.path}, which is unchanged: ${String(cause)}`
           return null
         })
       : null
@@ -200,13 +201,14 @@ export class EventLog {
    * warning either way, because that one is a thing to act on.
    */
   private async recordCompaction(done: Compaction): Promise<void> {
-    if (done.dropped > 0 || done.restated.length > 0) {
+    if (done.dropped > 0 || done.restated.length > 0 || done.folded > 0) {
       await this.append({
         type: 'journal_compacted',
         detail: {
           dropped: done.dropped,
           restated: done.restated.length,
-          kept: done.read - done.dropped,
+          folded: done.folded,
+          kept: done.read - done.dropped - done.folded,
           was_mb: Number((done.bytesBefore / 1_048_576).toFixed(1)),
           now_mb: Number((done.bytesAfter / 1_048_576).toFixed(1)),
           // The highest number the file held before any of it went, so the
@@ -215,7 +217,9 @@ export class EventLog {
           seq_high: done.seqHigh,
           what:
             'the oldest sampled lane output, to fit the ceiling, and nothing else is ever dropped;' +
-            " a watch's look whose cursor had not moved is written with sinceSame in its place",
+            " a watch's look whose cursor had not moved is written with sinceSame in its place;" +
+            ' and where no other machine holds a copy, usage and empty schedule lines alike but' +
+            ' for their counts are one line with the counts added',
         },
       }).catch(() => {})
     }
@@ -442,7 +446,8 @@ interface Tail {
  */
 function agrees(index: EventIndex, compacted: Compaction | null, tail: Tail): boolean {
   const gone = compacted?.gone ?? []
-  const restated = compacted?.restated ?? []
+  // A line that carries what was folded into it is written again like a look is.
+  const restated = [...(compacted?.restated ?? []), ...(compacted?.merged ?? [])]
   if (gone.length === 0 && restated.length === 0) return index.maxSeq() === tail.lastSeq
   index.forget(gone)
   // A look written again is its row written again, taken out by number and

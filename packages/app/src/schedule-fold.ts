@@ -1,4 +1,5 @@
 import type { HookSource, TadeEvent, Watched } from '@tade/core'
+import { firedTimes } from '@tade/core/journal'
 import { handedKeys, rungFrom, saysSince, watchedFrom } from '@tade/core/pure'
 
 // What each schedule has done, folded as the journal says it rather than kept
@@ -21,6 +22,8 @@ export interface ScheduleRun {
   task: string | null
   /** That its task was made parked, for the orchestrator to decide (`proposals.ts`). */
   proposed?: boolean
+  /** How many times it came due on this line's day, where compaction folded them into one (`firedTimes`). */
+  times?: number
 }
 
 /** What a schedule has done: how many times it ran in all, and its newest runs, oldest first. */
@@ -84,13 +87,15 @@ export class ScheduleFold {
       const kept = this.fired.get(schedule) ?? { ran: 0, runs: [] }
       this.fired.set(schedule, kept)
       const ran = event.detail.ran !== false
-      if (ran) kept.ran++
+      const times = firedTimes(event)
+      if (ran) kept.ran += times
       keep(kept.runs, {
         due: Date.parse(String(event.detail.due ?? event.ts)),
         ran,
         missed: typeof event.detail.missed === 'number' ? event.detail.missed : 0,
         task: event.task,
         ...(event.detail.proposed === true ? { proposed: true } : {}),
+        ...(times > 1 ? { times } : {}),
       })
     } else if (event.type === 'watch_checked') {
       const kept = this.looked.get(schedule) ?? { lines: [], since: null }

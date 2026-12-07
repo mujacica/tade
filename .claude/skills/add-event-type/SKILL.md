@@ -79,6 +79,20 @@ nothing anywhere reads back: 232,324 of 270,784 lines, 42 MB of 54, in eleven da
   `check_ran` are written once precisely because `git log` and a worktree's `checks.jsonl` cannot
   answer again. So the list is the list: nothing outside it is droppable, and adding to it is a line
   somebody argues for.
+- **Two kinds are folded, never dropped, and only in a journal that has never travelled.** `usage`
+  and a `schedule_fired` with no task and nothing proposed (`FOLDED_TYPES`, `foldKeyOf`,
+  `core/src/journal.ts`) are written as one line with the counts added — usage exactly as `UsageFold`
+  merges it (a quarter hour, one run, every fact the same), a schedule's empty runs one line a day
+  carrying `times`, the newest day left as it was. They were 278 MB of a laptop's 484 MB, 13 folded,
+  and every total the same. **Anything that counts a schedule's runs counts `firedTimes`, never
+  lines.** Folding is `JournalPolicy.fold`, which the workbench sets only where `journalGiven` says
+  no other machine holds a copy: a copy is the lines as served under a hash chain and only appended
+  to, so folding a line it holds is a fork — that copy set aside whole and fetched again — and the
+  over-ceiling warning says that is why the lines are still there.
+- **What opening the journal says about it stops standing at the next open** (`OPEN_SAID`,
+  `core/src/standing.ts`): every open looks again and says again what holds, so a size or a failed
+  compaction from a window before is not a problem now. Begin a new open-time warning with one of
+  those prefixes, or it is listed for ever — ipax listed "2243.9 MB" for nine days at 14.
 - **A journal with nothing left to drop says so rather than shrinking.** Over the ceiling with only
   records in it, compaction writes a `warning` naming what those lines are — a commit, a check, a
   turn, something you said — and deletes none of them. What it cannot bound is about a megabyte a

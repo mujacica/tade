@@ -117,6 +117,7 @@ import { type WorkSource, workCan, workOptions } from './agent-work.ts'
 import { recordAuthored } from './authored.ts'
 import { guardBudget } from './budget.ts'
 import { checksGate, checksTold, sharesCheckout } from './checks.ts'
+import { journalGiven } from './compact.ts'
 import { type KeptWrite, keptIn, recordKept } from './config-kept.ts'
 import { copyLines } from './copy-lines.ts'
 import { documentsFolder, removedDocument, settleDocuments, waitedDetail } from './documents.ts'
@@ -451,7 +452,11 @@ export class Workbench {
       const machine = await ensureMachine(opts.home, Date.now())
       const log = await EventLog.open({
         path: join(opts.home, 'events.jsonl'),
-        journal: { maxBytes: config.journal.max_mb * 1_048_576 },
+        journal: {
+          maxBytes: config.journal.max_mb * 1_048_576,
+          // Folded only where no other machine holds a copy to fork.
+          fold: !(await journalGiven(opts.home)),
+        },
       })
       journal = log
       if (unnarrowed) await log.append({ type: 'warning', detail: { message: unnarrowed } })

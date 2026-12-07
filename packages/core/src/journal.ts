@@ -1,4 +1,5 @@
 import { type EventType, type TadeEvent, typeNow } from './events.ts'
+import { usageKeyOf, usageMerged } from './spend-fold.ts'
 
 // What the journal keeps, and what it is allowed to forget.
 //
@@ -42,6 +43,99 @@ export function isSample(e: TadeEvent): boolean {
 /** How big the journal may get before Tade compacts it. */
 export interface JournalPolicy {
   maxBytes: number
+  /**
+   * Whether lines another machine is given may be folded (`FOLDED_TYPES`):
+   * only where no other machine has ever been given any of this journal.
+   *
+   * A copy elsewhere is the lines as they were served, under a hash chain over
+   * each (`feeds.ts`), and only ever appended to. Folding a line it already
+   * holds is the same numbers with another history — a fork, and that copy set
+   * aside whole beside a new one fetched from nothing — so a journal that has
+   * travelled keeps its lines as they were written, and says so when that is
+   * why it is still over its ceiling. Absent is false: a fork is the costlier
+   * mistake by far.
+   */
+  fold?: boolean
+}
+
+/**
+ * The kinds of line compaction may fold into a total, where `fold` says it may.
+ *
+ * Neither is ever dropped: lines alike in everything but their counts become
+ * one line with the counts added, so every fold that reads them gives the same
+ * answer.
+ *
+ * - **`usage`**, one per message an agent was answered with: 612,561 lines and
+ *   237 MB of a laptop's 484 MB journal, about twenty to a turn. Folded exactly
+ *   as a window already folds them (`UsageFold`): a quarter hour, one run, every
+ *   fact the same — which `core/test/spend-fold.test.ts` holds to `spendFrom`
+ *   over the lines themselves. 237 MB of them folded is 12.
+ * - **`schedule_fired` with nothing to show for it** — no task made, nothing
+ *   proposed — which a watch writes every time it looks: 179,955 lines, 41 MB.
+ *   A schedule's lines on one day are one line saying how many (`times`, read
+ *   by `firedTimes`) and how many runs were missed, with the newest's `due`,
+ *   which is all anything reads of them: how many times it ran, when it last
+ *   came due, and the newest few to draw. The newest day in the file is not
+ *   folded, so what a schedule's page draws of today is what happened today.
+ *
+ * A `schedule_fired` that made a task is the record of that task's making, and
+ * is never folded.
+ */
+export const FOLDED_TYPES: readonly EventType[] = ['usage', 'schedule_fired']
+
+/**
+ * What a line folds with — lines with the same key are one line — or null for
+ * a line that is kept as it is.
+ *
+ * `newestDay` is the newest UTC day (`YYYY-MM-DD`) the file has a line on, and
+ * a schedule's lines on it are kept as they are.
+ */
+export function foldKeyOf(event: TadeEvent, newestDay: string): string | null {
+  if (typeof event.seq !== 'number' || !Number.isFinite(event.seq)) return null
+  const type = typeNow(event.type)
+  // Nothing is opened inside a journal being compacted: every line is before
+  // the window about to open, so none is split on it.
+  if (type === 'usage') return `u${usageKeyOf(event, Number.POSITIVE_INFINITY)}`
+  if (type !== 'schedule_fired') return null
+  const { schedule, due, ran, proposed, missed } = event.detail
+  if (event.task !== null || proposed === true || typeof schedule !== 'string') return null
+  if (typeof due !== 'string' || Number.isNaN(Date.parse(due))) return null
+  if (missed !== undefined && (typeof missed !== 'number' || !Number.isFinite(missed))) return null
+  const day = new Date(Date.parse(due)).toISOString().slice(0, 10)
+  if (day >= newestDay) return null
+  // Every other fact on the line, so a line written with something this does
+  // not know about is never merged into one without it.
+  const others = Object.keys(event.detail)
+    .filter((name) => !['schedule', 'due', 'ran', 'missed', 'times'].includes(name))
+    .sort()
+    .map((name) => [name, event.detail[name]])
+  return `s${JSON.stringify([schedule, day, ran !== false, event.urgency, event.lane, event.run, others])}`
+}
+
+/** Two lines with the same `foldKeyOf`, as one: the newer's, carrying what both counted. */
+export function foldedTogether(a: TadeEvent, b: TadeEvent): TadeEvent {
+  if (typeNow(a.type) === 'usage') return usageMerged(a, b)
+  const [older, newer] = a.seq <= b.seq ? [a, b] : [b, a]
+  const missed = (line: TadeEvent) =>
+    typeof line.detail.missed === 'number' ? line.detail.missed : 0
+  return {
+    ...newer,
+    detail: {
+      ...newer.detail,
+      missed: missed(older) + missed(newer),
+      times: firedTimes(older) + firedTimes(newer),
+    },
+  }
+}
+
+/**
+ * How many times a schedule came due on one `schedule_fired` line: one, or
+ * what compaction folded into it (`FOLDED_TYPES`). Everything that counts a
+ * schedule's runs counts this, never the lines.
+ */
+export function firedTimes(event: TadeEvent): number {
+  const times = event.detail.times
+  return typeof times === 'number' && Number.isInteger(times) && times > 0 ? times : 1
 }
 
 /**
