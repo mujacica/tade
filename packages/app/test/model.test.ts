@@ -22,6 +22,7 @@ import {
   laneShown,
   laneWithKeyboard,
   leaveLine,
+  markGlyph,
   markOf,
   moveProject,
   noteTyping,
@@ -34,6 +35,8 @@ import {
   projects,
   removeAttachment,
   resizeTo,
+  SPINNER,
+  STALLED,
   scrollBarTo,
   scrollBy,
   searchKey,
@@ -270,6 +273,21 @@ describe('what the window shows', () => {
     // Working turns, a tenth of a second a step.
     expect(glyph(marks.working, 0)).not.toBe(glyph(marks.working, 100))
     expect(glyph(marks.idle, 0)).toBe(glyph(marks.idle, 100))
+    // Quiet for a while: still working, in working's tone, but it holds still
+    // in a shape of its own — the away view files it as stuck and stops it too.
+    const stalled = { ...marks.working, stalled: true }
+    expect(markOf(stalled)).toBe('working')
+    expect(glyph(stalled, 0)).toBe(STALLED)
+    expect(glyph(stalled, 100)).toBe(STALLED)
+    expect(Object.values(marks).map((one) => glyph(one, 0))).not.toContain(STALLED)
+    expect(SPINNER).not.toContain(STALLED)
+    // A stall is only a working agent's: one waiting on you is drawn as that.
+    expect(glyph({ ...stalled, waiting: true }, 0)).toBe(markGlyph('needs-you'))
+    // And the window is told it, from status's own flag.
+    const [told] = withTasks(initialState(), [
+      { task: 'checkout/quiet', state: 'working', stalled: true },
+    ]).panes
+    expect(told?.stalled).toBe(true)
   })
 
   it('says what is waiting, and whether it is listening', () => {

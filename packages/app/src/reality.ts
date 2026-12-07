@@ -100,6 +100,8 @@ export function snapshotsFrom(
         ...(task.start && task.start.touches.length > 0 ? { touches: task.start.touches } : {}),
         ...(servers.length > 0 ? { servers } : {}),
         ...(conflicts.length > 0 ? { conflicts } : {}),
+        // Quiet for a while: its mark holds still, as the away view's does.
+        ...(task.stalled ? { stalled: true } : {}),
         title: task.title ?? null,
         // Verbatim, as its task file has it: nothing can recover what somebody
         // asked for once it has been reworded, which is why search matches it

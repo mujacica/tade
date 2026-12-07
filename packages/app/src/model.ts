@@ -96,6 +96,8 @@ export interface AgentPane {
   conflicts?: readonly ConflictOn[]
   /** Asked to start on another machine, which has not said it did (`starting.ts`): the word for it. */
   starting?: string
+  /** A running turn that has said nothing for a while, as status flags it (`deriveState`). */
+  stalled?: boolean
 }
 
 /** Queued work, as the window shows it: where it stands, and what it is waiting to do. */
@@ -518,6 +520,7 @@ export interface TaskSnapshot {
   effort?: string
   servers?: readonly number[]
   conflicts?: readonly ConflictOn[]
+  stalled?: boolean
 }
 
 /**
@@ -547,6 +550,7 @@ export function withTasks(state: AppState, tasks: TaskSnapshot[]): AppState {
     ...(task.queued ? { queued: task.queued } : {}),
     ...(task.servers ? { servers: task.servers } : {}),
     ...(task.conflicts ? { conflicts: task.conflicts } : {}),
+    ...(task.stalled ? { stalled: true } : {}),
   }))
   const focused = refocus(state, panes)
   const project =
@@ -1992,8 +1996,17 @@ export function markGlyph(mark: AgentMark | 'queued', now = 0): string {
   }
 }
 
-export function glyph(pane: Marked, now = 0): string {
-  return markGlyph(markOf(pane), now)
+/**
+ * A working agent that has said nothing for a while: the spinner's cell, full
+ * and still. It is still working — `markOf` says so, and it keeps working's
+ * tone — but it no longer turns, which is how the away view draws it too
+ * (`.mk-stall`), where it is filed as stuck.
+ */
+export const STALLED = '⣿'
+
+export function glyph(pane: Marked & { stalled?: boolean }, now = 0): string {
+  const mark = markOf(pane)
+  return mark === 'working' && pane.stalled === true ? STALLED : markGlyph(mark, now)
 }
 
 export function paneTitle(pane: AgentPane): string {
