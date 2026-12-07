@@ -489,6 +489,7 @@ declare module '*/assets/machines.js' {
 
 declare module '*/assets/there.js' {
   export const THERE_VERBS: string[]
+  export function carriedThere(verb: string, typed?: Record<string, unknown>): boolean
   export function thereCtx(ctx: any, machine: string): any
 }
 
@@ -1003,6 +1004,7 @@ declare module '*/assets/next/work-acts.js' {
   ): { kind: string; why: string; via?: 'tade' }
   export function queueActs(view: QueueView, item: QueueItem | undefined, session: unknown): Act[]
   export function waitersOn(view: QueueView, row: Row): string[]
+  export function meantForTade(words: string): boolean
   export function dropOf(
     view: QueueView,
     key: string,
@@ -1218,6 +1220,7 @@ declare module '*/assets/next/acts.js' {
     row: unknown,
     verb: string,
     session: unknown,
+    typed?: Record<string, unknown>,
   ): { kind: string; why: string; via?: 'tade' }
   export function headActs(
     row: unknown,

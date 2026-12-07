@@ -16,7 +16,9 @@
 // of that turn is not — passing its words on through it would launder them
 // into the keyboard's reach on that machine.
 
-type Handler = (params: Record<string, unknown>) => Promise<string>
+import type { Arm } from '@tade/core'
+
+type Handler = (params: Record<string, unknown>, arm?: Arm) => Promise<string>
 
 /** What the window answers for it. Without a window, there is no link to pass anything over. */
 export interface RemoteHost {
@@ -51,7 +53,27 @@ export interface ActHost {
     key: string
     method: string
     params: Record<string, unknown>
+    /**
+     * Who asked, where the turn is the person's own (`personOf`): `you` at this
+     * machine's keyboard, or the device they paired. The far side reads it only
+     * to give the start tier to an act from its hub's outbox (`startsWork`).
+     */
+    person?: string
   }): Promise<unknown>
+}
+
+/**
+ * The person behind a turn, for an act it sends to another machine: the
+ * keyboard, or a device of theirs (`Arm`'s owner variant with `theirs`). A
+ * machine link's words are a person's only where it says they were typed there
+ * (`typed`), and nothing is carried for those: an act is never sent on to a
+ * third machine, so what reached here from one stops here.
+ */
+export function personOf(arm: Arm): string | undefined {
+  if (arm.how === 'local') return 'you'
+  if (arm.how === 'owner' && arm.theirs === true && arm.typed !== true)
+    return `device ${arm.device}`
+  return undefined
 }
 
 /** A string parameter where one was given, or nothing: never `"undefined"`. */
@@ -61,7 +83,7 @@ const given = (value: unknown): string | undefined =>
 /** `remote/act`: one method of this host's, asked of another machine instead (`tade_remote_act`). */
 export function actMethods(host: () => ActHost | undefined): Record<string, Handler> {
   return {
-    'remote/act': async (p) => {
+    'remote/act': async (p, arm) => {
       const found = host()
       if (!found) throw new Error('nothing here acts on another machine')
       const params =
@@ -74,6 +96,7 @@ export function actMethods(host: () => ActHost | undefined): Record<string, Hand
         key: String(p.key ?? ''),
         method: String(p.method ?? ''),
         params,
+        ...(arm && personOf(arm) ? { person: personOf(arm) } : {}),
       })
       return typeof result === 'string' ? result : JSON.stringify(result)
     },

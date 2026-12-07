@@ -18,9 +18,12 @@ import { KEY } from './verbs.ts'
 //
 // **This door names the presses too**, a short list it maps to that
 // machine's tool methods itself: stop, close, park, and pausing or resuming
-// queued work — the tidy tier, so it carries nothing that machine would refuse. Nothing a page sends becomes a method name, so a
-// page — or anything that took one over — can ask for nothing else of the
-// door either, whatever the far gate would say.
+// queued work — the tidy tier — and, as the person's own press, starting queued
+// work now and bringing an agent back to its task with nothing said (the start
+// tier, which that machine gives an outbox act only where it says who pressed
+// it: the device, carried as `person`). Nothing a page sends becomes a method
+// name, so a page — or anything that took one over — can ask for nothing else
+// of the door either, whatever the far gate would say.
 //
 // **Any paired device**: every one is the person's own, and is sent the other
 // machines' rows (`sentCopies`, `wire/web.ts`). An owner link is a machine whose SSH key
@@ -39,13 +42,16 @@ const On = { machine: Machine, key: z.string().regex(KEY) }
 
 const PressText = z.discriminatedUnion('verb', [
   z.strictObject({ ...On, verb: z.literal('stop'), task: Task, confirm: z.literal(true) }),
+  // Its agent brought back with nothing said: what it works on is what its task says there.
+  z.strictObject({ ...On, verb: z.literal('start'), task: Task }),
   // Closing one that is not running, never forced: that machine keeps what is not merged.
   z.strictObject({ ...On, verb: z.literal('close'), task: Task }),
   z.strictObject({ ...On, verb: z.literal('park'), task: Task, parked: z.boolean() }),
   z.strictObject({
     ...On,
     verb: z.literal('queue'),
-    change: z.enum(['pause', 'resume']),
+    // `start` is now, past its waits, as the window's start is: never parked work, which that machine refuses.
+    change: z.enum(['pause', 'resume', 'start']),
     task: Task,
   }),
   z.strictObject({
@@ -59,13 +65,15 @@ const PressText = z.discriminatedUnion('verb', [
 export type PressThere = z.infer<typeof PressText>
 
 /** The presses this door carries to another machine, by the word the page sends. */
-export const PRESSES_THERE = ['stop', 'close', 'park', 'queue', 'queue project'] as const
+export const PRESSES_THERE = ['stop', 'start', 'close', 'park', 'queue', 'queue project'] as const
 
 /** One of that machine's tool methods and its parameters, for a press: this door's own mapping. */
 export function methodOf(press: PressThere): { method: string; params: Record<string, unknown> } {
   switch (press.verb) {
     case 'stop':
       return { method: 'worker/stop', params: { task: press.task } }
+    case 'start':
+      return { method: 'worker/start', params: { task: press.task } }
     case 'close':
       return { method: 'worker/close', params: { task: press.task } }
     case 'park':
@@ -90,6 +98,8 @@ export interface WebPressThere {
     key: string
     method: string
     params: Record<string, unknown>
+    /** The device that pressed it: that machine starts work only on a press it can say is the person's. */
+    device: string
   }): Promise<PressedThere>
 }
 
@@ -112,6 +122,7 @@ export async function pressThereHere(
       key: `${device.id}-${parsed.data.key}`,
       method,
       params,
+      device: device.id,
     }),
   }
 }

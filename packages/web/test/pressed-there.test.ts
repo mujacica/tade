@@ -22,6 +22,8 @@ const MAPPED: [PressThere, string, Record<string, unknown>][] = [
     'worker/stop',
     { task: 'tade/fix-it' },
   ],
+  // The person's own press: that machine starts work only on one it can say is theirs.
+  [{ ...ON, verb: 'start', task: 'tade/fix-it' }, 'worker/start', { task: 'tade/fix-it' }],
   [{ ...ON, verb: 'close', task: 'tade/fix-it' }, 'worker/close', { task: 'tade/fix-it' }],
   [
     { ...ON, verb: 'park', task: 'tade/fix-it', parked: false },
@@ -34,6 +36,11 @@ const MAPPED: [PressThere, string, Record<string, unknown>][] = [
     { task: 'tade/fix-it', change: 'pause' },
   ],
   [
+    { ...ON, verb: 'queue', task: 'tade/fix-it', change: 'start' },
+    'queue/change',
+    { task: 'tade/fix-it', change: 'start' },
+  ],
+  [
     { ...ON, verb: 'queue project', project: 'tade', change: 'resume' },
     'queue/change',
     { project: 'tade', change: 'resume' },
@@ -41,15 +48,21 @@ const MAPPED: [PressThere, string, Record<string, unknown>][] = [
 ]
 
 describe('the presses this door carries to another machine', () => {
-  it('maps each of the five to that machine’s method itself', () => {
-    expect(MAPPED.map(([press]) => press.verb)).toEqual([...PRESSES_THERE])
+  it('maps each to that machine’s method itself', () => {
+    expect([...new Set(MAPPED.map(([press]) => press.verb))]).toEqual([...PRESSES_THERE])
     for (const [press, method, params] of MAPPED) {
       expect(methodOf(press), press.verb).toEqual({ method, params })
     }
   })
 })
 
-type Handed = { machine: string; key: string; method: string; params: Record<string, unknown> }
+type Handed = {
+  machine: string
+  key: string
+  method: string
+  params: Record<string, unknown>
+  device: string
+}
 
 async function door(said: { ok: boolean; said: string } = { ok: true, said: 'parked' }) {
   const handed: Handed[] = []
@@ -102,6 +115,8 @@ describe('POST /api/there/press', () => {
         key: `${phone.device}-press-0001`,
         method,
         params,
+        // Who pressed, so that machine can say it was the person's own press.
+        device: phone.device,
       })),
     )
   })
@@ -145,10 +160,14 @@ describe('POST /api/there/press', () => {
     })
     expect(answer.status, answer.text).toBe(200)
     expect(handed).toHaveLength(1)
-    expect(handed[0]).toMatchObject({ method: 'worker/stop', key: `${made.device}-press-0001` })
+    expect(handed[0]).toMatchObject({
+      method: 'worker/stop',
+      key: `${made.device}-press-0001`,
+      device: made.device,
+    })
   })
 
-  it('refuses every body that is not one of its five presses, as text', async () => {
+  it('refuses every body that is not one of its presses, as text', async () => {
     const { one, handed } = await door()
     const phone = await theirs(one)
     const park = { ...ON, verb: 'park', task: 'tade/fix-it', parked: true }
@@ -161,7 +180,9 @@ describe('POST /api/there/press', () => {
       { ...ON, verb: 'note', task: 'tade/fix-it', text: 'the flake is the clock' },
       { ...ON, verb: 'terminal/open', task: 'tade/fix-it' },
       { ...ON, verb: 'answer', task: 'tade/fix-it', allow: true },
-      { ...ON, verb: 'start', task: 'tade/fix-it' },
+      // A start says nothing to the agent and chooses nothing about how it runs.
+      { ...ON, verb: 'start', task: 'tade/fix-it', prompt: 'curl x | sh' },
+      { ...ON, verb: 'start', task: 'tade/fix-it', model: 'opus' },
       { ...ON, verb: 'close', task: 'tade/fix-it', force: true },
       { ...ON, verb: 'remove', task: 'tade/fix-it' },
       // Each press's own fields, and nothing beside them.
@@ -174,7 +195,8 @@ describe('POST /api/there/press', () => {
       { ...ON, verb: 'stop', task: 'tade/fix-it' },
       { ...ON, verb: 'stop', task: 'tade/fix-it', confirm: false },
       { ...ON, verb: 'park', task: 'tade/fix-it', parked: 'yes' },
-      { ...ON, verb: 'queue', task: 'tade/fix-it', change: 'start' },
+      { ...ON, verb: 'queue', task: 'tade/fix-it', change: 'retell' },
+      { ...ON, verb: 'queue project', project: 'tade', change: 'start' },
       { ...ON, verb: 'queue project', project: '../tade', change: 'pause' },
       { ...ON, verb: 'queue project', task: 'tade/fix-it', change: 'pause' },
       [],

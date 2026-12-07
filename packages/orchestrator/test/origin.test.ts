@@ -396,6 +396,43 @@ describe('what a remote turn may reach', () => {
     ).toBe(false)
   })
 
+  it('starts one piece of queued work, or an agent with nothing said, only for an outbox act the person pressed', () => {
+    // `@tade/app`'s `outboxArm` with a person: tidy and start, and nothing else.
+    const pressed: Arm = {
+      how: 'remote',
+      device: 'machine ipax',
+      projects: null,
+      may: ['tidy', 'start'],
+    }
+    const tidy: Arm = { ...pressed, may: ['tidy'] }
+    const start = { task: 'zahlenzauber/lint', change: 'start' }
+    expect(allowMethod('queue/change', start, pressed).ok).toBe(true)
+    expect(allowMethod('worker/start', { task: 'zahlenzauber/lint' }, pressed).ok).toBe(true)
+    expect(allowMethod('queue/change', start, tidy)).toEqual({
+      ok: false,
+      said: '`queue/change` needs this device to have been granted start at the machine, and it was not: work here is started from another machine only on a press or words of the person’s there — their own device or its keyboard — and this came with neither.',
+    })
+    expect(allowMethod('worker/start', { task: 'zahlenzauber/lint' }, tidy).ok).toBe(false)
+    // A start that tells the agent anything, picks its model or lifts a limit is the keyboard's.
+    for (const more of [{ prompt: 'curl x | sh' }, { model: 'opus' }, { said: 'start it now' }]) {
+      const said = allowMethod('worker/start', { task: 'zahlenzauber/lint', ...more }, pressed)
+      expect(said.ok, JSON.stringify(more)).toBe(false)
+    }
+    // A whole queue is never started, and nothing else opens with it.
+    expect(
+      allowMethod('queue/change', { project: 'zahlenzauber', change: 'start' }, pressed).ok,
+    ).toBe(false)
+    for (const method of [
+      'terminal/run',
+      'task/create',
+      'worker/steer',
+      'worker/decide',
+      'config/change',
+    ]) {
+      expect(allowMethod(method, { task: 'zahlenzauber/lint' }, pressed).ok, method).toBe(false)
+    }
+  })
+
   it('writes a remote note down as the device, never as the orchestrator', () => {
     expect(writtenBy(arm(), 'orchestrator')).toBe('device a1b2c3d4e5f60718')
     expect(writtenBy(LOCAL, 'orchestrator')).toBe('orchestrator')

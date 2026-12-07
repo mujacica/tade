@@ -9,7 +9,7 @@ import { press } from './acts.js'
 import { button, sureButton } from './make.js'
 import { HOME, pathOf } from './place.js'
 import { pausedSaid } from './work.js'
-import { dropOf, pressOn, queueActs, standingOn } from './work-acts.js'
+import { dropOf, meantForTade, pressOn, queueActs, standingOn } from './work-acts.js'
 
 /** The keys a row answers, by what each does. */
 const KEYS = { K: 'up', J: 'down', h: 'hold', s: 'start', u: 'back' }
@@ -333,16 +333,21 @@ export function addPart(ctx, hosts, picks) {
   const pick = el('select', { attrs: { 'aria-label': 'Which project' } })
   const send = button('Add to queue', { kind: 'main' })
   send.setAttribute('type', 'submit')
+  // The same words to Tade, which can start, stop or tidy what is already
+  // there — on any machine — where new work in a queue cannot (`meantForTade`).
+  const toTade = button('Ask Tade', { does: () => tell() })
   const came = el('p', { class: 'came', attrs: { role: 'status' } })
   came.hidden = true
   const why = el('p', { class: 'quiet' })
   into(field, input)
   if (picks) into(field, pick)
-  into(field, send)
+  into(field, toTade, send)
   into(node, field, came, why)
   let picked = null
   /** The press's own key, kept until the words change or the work is in. */
   let key = null
+  /** Words that read as Tade's and were not added: pressing Add again with them adds them. */
+  let warned = null
   const kept = new Map()
 
   const host = () => {
@@ -358,6 +363,18 @@ export function addPart(ctx, hosts, picks) {
     const at = host()
     const words = input.value
     if (at === null || words.trim() === '' || send.disabled) return
+    // Something for Tade about work already there is not new work: say so once,
+    // and the same press again adds it all the same.
+    if (meantForTade(words) && warned !== words && !toTade.hidden) {
+      warned = words
+      came.hidden = false
+      classOn(came, 'is-bad', true)
+      textIn(
+        came,
+        'That reads like something for Tade about work already there, so it was not added: Ask Tade, or press Add to queue again to make it new work.',
+      )
+      return
+    }
     send.disabled = true
     came.hidden = false
     classOn(came, 'is-bad', false)
@@ -374,12 +391,26 @@ export function addPart(ctx, hosts, picks) {
     kept.delete(at.key)
     fit()
   }
+  /** The words to Tade, sent as its own box sends them, and Tade's screen opened on them. */
+  function tell() {
+    const words = input.value
+    if (words.trim() === '' || ctx.toTade === undefined) return
+    ctx.toTade(words)
+    const at = host()
+    if (at !== null) kept.delete(at.key)
+    input.value = ''
+    warned = null
+    key = null
+    came.hidden = true
+    fit()
+  }
   node.addEventListener('submit', (event) => {
     event.preventDefault()
     void go()
   })
   input.addEventListener('input', () => {
     key = null
+    warned = null
     const at = host()
     if (at !== null) kept.set(at.key, input.value)
     fit()
@@ -414,6 +445,8 @@ export function addPart(ctx, hosts, picks) {
     }
     const can = standingOn(at, 'add', ctx.session())
     field.hidden = can.kind !== 'yes'
+    // Only where talking to Tade is on here.
+    toTade.hidden = ctx.talking?.() !== true
     why.hidden = can.kind === 'yes' || can.why === ''
     textIn(why, can.kind === 'yes' ? '' : `You cannot add work from here: ${can.why}.`)
     const words = picks ? 'Add work, in your own words' : `Put work into ${at.project}`

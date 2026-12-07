@@ -9,10 +9,12 @@ import {
   inboxWaiting,
   type LaneId,
   LOCAL,
+  narrowedArm,
   OWN_SIGN_IN,
   type Plan,
   pastLimitSays,
   planReport,
+  startsWork,
   type When,
   type Workspace,
 } from '@tade/core'
@@ -310,8 +312,20 @@ export class ToolHost {
           ...wouldRunSays(would),
         ].join('\n')
       },
-      'queue/change': async (p) =>
-        queueOf(opts).change({
+      'queue/change': async (p, arm) => {
+        // A narrowed arm's start (`startsWork`, the start tier) starts work that
+        // is already queued here and waiting, never parked work: picking that up
+        // is approving it, which is the person's at this machine.
+        if (narrowedArm(arm) && startsWork('queue/change', p)) {
+          const file = await readTaskFile(tade.home, String(p.task))
+          if (!file?.start) throw new Error(`${String(p.task)} is not queued work here`)
+          if (file.parked) {
+            throw new Error(
+              `${String(p.task)} is parked here, and picking it up is the person’s to do at this machine or a device paired to it`,
+            )
+          }
+        }
+        return queueOf(opts).change({
           ...(p.task ? { task: String(p.task) } : {}),
           ...(p.schedule ? { schedule: String(p.schedule) } : {}),
           ...(p.project ? { project: String(p.project) } : {}),
@@ -324,7 +338,8 @@ export class ToolHost {
           ...(Array.isArray(p.touches) ? { touches: p.touches.map(String) } : {}),
           ...(p.dependents === undefined ? {} : { dependents: dependentsOf(p.dependents) }),
           change: String(p.change ?? ''),
-        }),
+        })
+      },
       // Work on a clock, and what is decided about what one makes: `host-queue.ts`.
       ...scheduleMethods(() => queueOf(opts)),
       'config/settings': async (p) => configOf(opts).settings(p.find ? String(p.find) : ''),
@@ -476,11 +491,17 @@ export class ToolHost {
           throw new Error('this window cannot change the orchestrator model')
         return opts.orchestratorModel(String(p.model), String(p.said ?? ''))
       },
-      'worker/start': async (p) => {
+      'worker/start': async (p, arm) => {
         // The model is settled before anything starts: one that cannot be
         // found is a question for the human, never a run on some other model.
         const prompt = String(p.prompt ?? '')
-        const cwd = String(p.cwd)
+        // The task's own folder for a narrowed arm, whatever it sent (the start
+        // tier runs what is here, where it is), and for a call that sent none: a
+        // call from another machine cannot look a folder up here.
+        const given = typeof p.cwd === 'string' ? p.cwd : ''
+        const cwd =
+          narrowedArm(arm) || given === '' ? await whereTaskWorks(tade, String(p.task)) : given
+        if (cwd === null) throw new Error(`no such task here: ${String(p.task)}`)
         // Nothing to say to an agent never told anything is an agent that sits
         // idle and reads as started (2026-11-22): refused before anything starts.
         if (!prompt.trim()) {

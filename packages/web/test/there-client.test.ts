@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { THERE_VERBS, thereCtx } from '../src/assets/there.js'
+import { carriedThere, THERE_VERBS, thereCtx } from '../src/assets/there.js'
 
 // A press on another machine's agent, from the overview (§10 T5 of the Duo
 // plan): carried through this door's outbox (`pressed-there.ts`) as the press
@@ -19,8 +19,38 @@ function door(answer: (body: Record<string, unknown>) => { status: number; body:
 }
 
 describe('a press on another machine’s agent', () => {
-  it('takes setting work aside, stopping an agent and closing a finished one: what that outbox carries', () => {
-    expect(THERE_VERBS).toEqual(['park', 'stop', 'remove'])
+  it('takes setting work aside, stopping, closing and starting an agent, and queued work paused, resumed or started: what that outbox carries', () => {
+    expect(THERE_VERBS).toEqual(['park', 'stop', 'remove', 'start', 'queue'])
+    for (const change of ['pause', 'resume', 'start']) {
+      expect(carriedThere('queue', { change }), change).toBe(true)
+    }
+    for (const change of ['wait', 'retell', 'order']) {
+      expect(carriedThere('queue', { change }), change).toBe(false)
+    }
+  })
+
+  it('carries a start with nothing said, and queued work started now as that change alone', async () => {
+    const { ctx, asked } = door(() => ({ status: 200, body: { ok: true, said: 'started' } }))
+    const there = thereCtx(ctx, 'laptop')
+    await there.ask('POST', '/api/act/start', { key: 'k1', task: 'z/lint', was: 'r' })
+    await there.ask('POST', '/api/act/queue', {
+      key: 'k2',
+      task: 'z/board',
+      change: 'start',
+      was: 'r',
+    })
+    expect(asked.map((one) => one.body)).toEqual([
+      { machine: 'laptop', key: 'k1', verb: 'start', task: 'z/lint' },
+      { machine: 'laptop', key: 'k2', verb: 'queue', task: 'z/board', change: 'start' },
+    ])
+    // A change that machine does not take from here is refused here, and asks it nothing.
+    const wait = await there.ask('POST', '/api/act/queue', {
+      key: 'k3',
+      task: 'z/b',
+      change: 'wait',
+    })
+    expect(wait.status).toBe(409)
+    expect(asked).toHaveLength(2)
   })
 
   it('carries a stop with its literal, and a close as that machine’s close, never forced', async () => {
@@ -58,7 +88,7 @@ describe('a press on another machine’s agent', () => {
   it('asks this door nothing for what that machine’s outbox does not take, and says so', async () => {
     const { ctx, asked } = door(() => ({ status: 200, body: { ok: true } }))
     const there = thereCtx(ctx, 'mac')
-    for (const verb of ['answer', 'done', 'steer', 'start', 'rename']) {
+    for (const verb of ['answer', 'done', 'steer', 'rename', 'place']) {
       const got = await there.ask('POST', `/api/act/${verb}`, { key: 'k', task: 'tade/window' })
       expect(got.status, verb).toBe(409)
       expect(got.body.said, verb).toBe('mac takes that only at its own screen: ask Tade')
