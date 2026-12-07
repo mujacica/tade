@@ -422,6 +422,11 @@ export function talkScreen(ctx) {
   return {
     node,
     type: () => composer.focus(),
+    /** Words typed somewhere else on the page, sent as this box sends them (`outbox.js`). */
+    say(words) {
+      outbox.send(words, [])
+      items.toFoot()
+    },
     /** What was kept when the page was last closed, once it is known whose this device is. */
     restore() {
       const { words, files } = unsent.draft()

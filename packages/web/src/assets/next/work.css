@@ -474,6 +474,10 @@
   .addw .btn {
     margin-left: auto;
   }
+  /* Ask Tade and Add to queue sit together at the end of the line. */
+  .addw .btn:not([hidden]) + .btn {
+    margin-left: 0;
+  }
   body.on-screen .dock {
     padding-bottom: 10px;
   }

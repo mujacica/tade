@@ -846,7 +846,8 @@ export const ConfigSchema = z
         orchestrator: z.enum(ORCHESTRATOR_AT).optional(),
         /**
          * What the hub's orchestrator may do here while it is the one this
-         * machine talks to: `tidy` or unset, stop, park and pause (`outboxArm`), or
+         * machine talks to: `tidy` or unset, stop, park and pause, and start what is
+         * already queued here on the person's own press there (`outboxArm`), or
          * `everything` this machine's own could — which is code from the hub
          * running here, so it is off until a person writes it.
          */

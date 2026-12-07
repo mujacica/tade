@@ -330,7 +330,8 @@ export function orchestratorTools(
     async (p) => {
       const task = String(p.task)
       const worktree = await worktreeOf(task)
-      if (!worktree) throw new Error(`no such task: ${task}`)
+      if (worktree === null || (worktree === '' && !elsewhere.getStore()))
+        throw new Error(`no such task: ${task}`)
       return rpc('worker/start', {
         task,
         cwd: worktree,
@@ -817,9 +818,11 @@ async function worktreeOf(task: string): Promise<string | null> {
     }
     for (const project of there.projects ?? []) {
       const found = project.tasks?.find((t) => t.id === task)
-      if (found) return found.worktree
+      if (found?.worktree) return found.worktree
     }
-    return null
+    // Not said there — an outbox's status is that machine's narrowed view, with
+    // no paths in it: no folder, which `worker/start` there looks up itself.
+    return ''
   }
   // The window's own answer, out of the task's file: `tade status` derives
   // every project to find one folder, which takes seconds. Asked only where

@@ -6,6 +6,8 @@ import {
   narrowedArm,
   needsYouHere,
   type RemoteGrant,
+  startsSilently,
+  startsWork,
   type Who,
   whoOf,
 } from '@tade/core'
@@ -176,6 +178,8 @@ const READS_ELSEWHERE =
  */
 const NOT_GIVEN_BECAUSE: Partial<Record<RemoteGrant, string>> = {
   answer: 'approving a command an agent here is waiting on is running it',
+  start:
+    'work here is started from another machine only on a press or words of the person’s there — their own device or its keyboard — and this came with neither',
   steer:
     'a steer reaches an agent running here, and a note every agent here, as the person’s own words, and those agents have a shell',
 }
@@ -498,7 +502,8 @@ export const REMOTE_METHODS: Readonly<Record<string, MethodReaching>> = {
   // device. Each only ever makes less happen — an agent stopped keeps its
   // lane's spec and is opened again by a person; work paused or resumed is
   // still started by `readyToStart` and nothing else — so a hub that forges
-  // one can stop work here and never start any.
+  // one can stop work here, and start none but what the start tier below
+  // reaches: work already queued here, or an agent brought back saying nothing.
   'worker/stop': {
     reaching: { kind: 'needs', grant: 'tidy' },
     project: (p) => projectOfTask(p.task),
@@ -528,14 +533,18 @@ export const REMOTE_METHODS: Readonly<Record<string, MethodReaching>> = {
   'documents/delete': never(CONFIRMS),
   'documents/cleanup': never(CONFIRMS),
   // Pausing or resuming queued work — one task, a whole project's queue, or a
-  // schedule — is the tidy tier; every other change (start, order, retell,
-  // remove…) is never, as it was.
+  // schedule — is the tidy tier; starting one piece now is the start tier
+  // (`startsWork`), which an outbox has only for the person's own press, and the
+  // queue's door refuses it for parked work under a narrowed arm (`tool-host.ts`);
+  // every other change (order, retell, remove…) is never, as it was.
   'queue/change': {
     reaching: { kind: 'local', because: PUBLISHES },
     by: (p) =>
       p.change === 'pause' || p.change === 'resume'
         ? { kind: 'needs', grant: 'tidy' }
-        : { kind: 'local', because: PUBLISHES },
+        : startsWork('queue/change', p)
+          ? { kind: 'needs', grant: 'start' }
+          : { kind: 'local', because: PUBLISHES },
     project: (p) =>
       p.task !== undefined
         ? projectOfTask(p.task)
@@ -574,7 +583,16 @@ export const REMOTE_METHODS: Readonly<Record<string, MethodReaching>> = {
   'worker/harness': never(GRANTS),
   'worker/account': never(GRANTS),
   'orchestrator/model': never(GRANTS),
-  'worker/start': never(EXECUTES),
+  // Bringing an agent back to its own task with nothing said to it is the start
+  // tier: it runs what this machine already holds, in the task's own folder
+  // (`tool-host.ts` ignores a `cwd` from a narrowed arm). Any word, model or
+  // limit lifted is the keyboard's, as it was.
+  'worker/start': {
+    reaching: { kind: 'local', because: EXECUTES },
+    by: (p) =>
+      startsSilently(p) ? { kind: 'needs', grant: 'start' } : { kind: 'local', because: EXECUTES },
+    project: (p) => projectOfTask(p.task),
+  },
   'updates/read': never(PUBLISHES),
   'updates/run': never(EXECUTES),
   'window/reload': never(EXECUTES),
