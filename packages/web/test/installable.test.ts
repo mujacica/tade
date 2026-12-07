@@ -356,7 +356,11 @@ describe('the real folder', () => {
     // 295 KB until 2026-12-06, when the Inbox, a machine's overview and Settings'
     // sections came with the page (`inbox.js`, `machine-screen.js`,
     // `settings-groups.js`): about 9 KB, asked for by the person; 300 KB until a
-    // project's glance and its queue's drawing (`queue-graph.js`) added 7.4 KB.
-    expect(wire).toBeLessThan(308 * 1024)
+    // project's glance and its queue's drawing (`queue-graph.js`) added 7.4 KB;
+    // 308 KB until the Desk carried Start, Hold and Put back to another
+    // machine's rows and the add box got Ask Tade (e7efc6e2, in `work-acts.js`,
+    // `queue-part.js`, `acts.js`, `there.js`), asked for by the person: about
+    // 1.5 KB, which put the whole at 308.2 KB on 2026-12-07.
+    expect(wire).toBeLessThan(310 * 1024)
   })
 })
