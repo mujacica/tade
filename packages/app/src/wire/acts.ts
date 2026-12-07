@@ -3,6 +3,7 @@ import {
   type Arm,
   LINES_LOOKED_BACK,
   machineLabel,
+  OutOfReach,
   printable,
   REMOTE_ACT_REACH,
   type RemoteGrant,
@@ -179,6 +180,17 @@ export function outboxArm(from: string, may: 'tidy' | 'everything' = 'tidy', per
   return { how: 'remote', device: `machine ${from}`, projects: null, may: [...grants] }
 }
 
+/**
+ * Why an act from a hub's outbox was refused by the gate here, said to the
+ * hub's orchestrator: what this machine lets it do, and the setting a person
+ * here would change for more — never "this device", which it is not, and
+ * never a way around it.
+ */
+export function tidyOnly(method: string, from: string): string {
+  const here = machineLabel()
+  return `\`${method}\` is more than ${from}'s orchestrator may do on ${here}: machine.hub_may is tidy there, which stops, parks and pauses work, and starts what is already queued when the person asks for it. Nothing was done. For ${from}'s orchestrator to do on ${here} whatever one there could, a person at ${here} sets machine.hub_may to everything — which lets whatever gets hold of ${from} run commands on ${here}; otherwise it is asked at ${here} itself. Say that to the person rather than trying another way.`
+}
+
 /** What an outbox act the person pressed or typed there may reach here: tidy, and starting what is here. */
 export const PRESSED_GRANTS: readonly RemoteGrant[] = ['tidy', 'start']
 
@@ -240,7 +252,7 @@ export interface MachineActsDeps {
   receipts?: ActReceipts
   /** Whether that machine's conversation is this one's, so this orchestrator is its own (`hub-words.ts`). */
   owns?: (machine: string) => boolean
-  /** The hub that owns this machine's conversation, and what it may do here, or null. */
+  /** The hub — owning this machine's conversation or keeping one with it — and what it may do here, or null. */
   ownedBy?: () => { hub: string; may: 'tidy' | 'everything' } | null
   /** How each of the person's other machines last stood (`machines-seen.ts`). */
   seen: () => readonly {
@@ -646,13 +658,10 @@ export class MachineActs {
     }
     const runner = this.runner
     const from = seenName(act.from)
+    const may = this.allowed(act.from)
     const arm: Arm =
       door === 'outbox'
-        ? outboxArm(
-            from,
-            this.allowed(act.from),
-            personFor(act.method, act.params, act.person).person,
-          )
+        ? outboxArm(from, may, personFor(act.method, act.params, act.person).person)
         : { how: 'owner', device: `machine ${from}`, theirs: true, typed: true }
     const quoted = door === 'outbox' ? [] : act.quoted
     const answer = await actingFor(quoted, from, async (): Promise<ActAnswer> => {
@@ -662,6 +671,9 @@ export class MachineActs {
           typeof result === 'string' ? result : JSON.stringify(result ?? { ok: true }, null, 2)
         return { key: act.key, ok: true, text }
       } catch (err) {
+        if (door === 'outbox' && may === 'tidy' && err instanceof OutOfReach) {
+          return no(tidyOnly(act.method, from))
+        }
         return no(err instanceof Error ? err.message : String(err))
       }
     })
@@ -674,7 +686,7 @@ export class MachineActs {
     return answer
   }
 
-  /** What the machine whose outbox an act came from may do here: more than tidy only for the hub that owns the conversation. */
+  /** What the machine whose outbox an act came from may do here: more than tidy only for the hub, where a person here said so. */
   private allowed(from: string): 'tidy' | 'everything' {
     const owned = this.deps.ownedBy?.() ?? null
     return owned !== null && owned.hub === from ? owned.may : 'tidy'

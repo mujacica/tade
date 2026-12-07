@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import {
   type Arming,
+  hubMayOf,
   loadConfig,
   machineLabel,
   printable,
@@ -736,10 +737,10 @@ export class Heart {
       seen: () => this.machinesSeen.all(),
       receipts: new ActReceipts(this.opts.home, () => this.now()),
       owns: (machine) => this.hubWords.owns(machine),
-      ownedBy: () => {
-        const hub = this.conversation.owned()
-        return hub === null ? null : { hub, may: this.wire.opts.config.machine.hub_may ?? 'tidy' }
-      },
+      // The hub, whether it owns this machine's conversation or keeps one with
+      // it by exchange: `machine.hub_may` is what a person here said its
+      // orchestrator may do here, and from the away view it is the one talked to.
+      ownedBy: () => hubMayOf(this.wire.opts.config, this.conversation.owned()),
     })
     this.ownCode = new OwnCode(this.opts.checkout ?? null)
     this.away = new Away(this.wire, {

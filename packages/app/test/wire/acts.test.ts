@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { type Arm, ConfigSchema, namedBy, type RemoteGrant } from '@tade/core'
+import { type Arm, ConfigSchema, namedBy, OutOfReach, type RemoteGrant } from '@tade/core'
 import { type Answer, LinkError } from '@tade/remotes-core'
 import { theirLine } from '@tade/workbench/documents'
 import { describe, expect, it, vi } from 'vitest'
@@ -17,6 +17,7 @@ import {
   PRESSED_GRANTS,
   quotedFor,
   STILL_GOING_MS,
+  tidyOnly,
 } from '../../src/wire/acts.ts'
 import { saidLately, type Wiring } from '../../src/wire/context.ts'
 
@@ -317,7 +318,7 @@ describe('acting on another machine through its own gate', () => {
     expect(mac.ran.at(-1)?.arm).toEqual(outboxArm('vps'))
   })
 
-  it('lets only the hub that owns the conversation do more here, and only where a person said so', async () => {
+  it('lets only the hub do more here, and only where a person said so', async () => {
     const owner = { how: 'owner', device: 'machine vps' }
     for (const [ownedBy, arm] of [
       [null, outboxArm('vps')],
@@ -334,6 +335,67 @@ describe('acting on another machine through its own gate', () => {
       // Its words are never the person's here, whatever it may do.
       expect(here.ran[0]?.quoted).toEqual([])
     }
+  })
+
+  // ipax, 7 Dec: the phone on the hub asked for an agewright build on the
+  // laptop, which dials the hub. Through the outbox, the laptop's gate refuses
+  // starting new work under tidy — and the refusal must say what would let it,
+  // not "nothing this device asks for", which sent the person nowhere.
+  it('says which setting here would let the hub start work, and does it once a person set it', async () => {
+    const create = 'tade_task_create'
+    const hubAsks = (key: string) => ({
+      machine: 'mac',
+      asked: 'get me a new agewright build installed on the mac',
+      key,
+      method: 'task/create',
+      params: { project: 'agewright', name: 'install' },
+    })
+    for (const [may, answer] of [
+      ['tidy', 'refused'],
+      ['everything', 'done'],
+    ] as const) {
+      const vps = machine('vps', ['get me a new agewright build installed on the mac'])
+      const mac = machine('mac', [], { vps: REMOTE }, undefined, {
+        ownedBy: () => ({ hub: 'vps', may }),
+      })
+      // `ToolHost.act`'s own refusal of a narrowed arm, as it throws it.
+      mac.acts.useRunner(async (method, _params, arm) => {
+        mac.ran.push({ method, arm, quoted: [], by: '', named: null })
+        if (arm.how === 'remote') throw new OutOfReach(`\`${method}\`: not for a device`)
+        return `${create} done on mac`
+      })
+      vps.seen.push({ machine: 'mac', way: 'from', state: 'up', at: Date.now(), since: null })
+      mac.acts.withReach(link(mac, vps))
+      const came = vps.acts.act(hubAsks(`k-${may}`)).then(
+        (done) => ({ done }),
+        (err: Error) => ({ refused: err.message }),
+      )
+      await waitFor(async () => {
+        mac.acts.beat(['vps'])
+        return mac.ran.length > 0
+      })
+      if (answer === 'done') {
+        expect(await came).toEqual({ done: `${create} done on mac` })
+        expect(mac.ran[0]?.arm).toEqual({ how: 'owner', device: 'machine vps' })
+      } else {
+        expect(await came).toEqual({ refused: `mac: ${tidyOnly('task/create', 'vps')}` })
+        expect(tidyOnly('task/create', 'vps')).toMatch(
+          /^`task\/create` is more than vps's orchestrator may do on .+: machine\.hub_may is tidy there.* Nothing was done\. .*sets machine\.hub_may to everything/,
+        )
+      }
+    }
+  })
+
+  it('keeps any other trouble of an outbox act in its own words', async () => {
+    const mac = machine('mac', [], { vps: REMOTE })
+    mac.acts.useRunner(async () => {
+      throw new Error('no task api/gone here')
+    })
+    const answer = await mac.acts.take(
+      { key: 'k-gone', method: 'task/park', params: {}, quoted: [], from: 'vps' },
+      'outbox',
+    )
+    expect(answer).toMatchObject({ ok: false, text: 'no task api/gone here' })
   })
 
   it('acts on a machine whose orchestrator it is without its being named, and on no other', async () => {

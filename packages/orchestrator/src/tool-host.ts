@@ -10,6 +10,7 @@ import {
   type LaneId,
   LOCAL,
   narrowedArm,
+  OutOfReach,
   OWN_SIGN_IN,
   type Plan,
   pastLimitSays,
@@ -734,7 +735,7 @@ export class ToolHost {
       const allowed = allowMethod(method, params, arm, this.projectFor(method, params))
       if (!allowed.ok) {
         this.opts.remote?.refused(arm, method, allowed.said)
-        throw new Error(allowed.said)
+        throw new OutOfReach(allowed.said)
       }
     }
     return handler(params, arm)

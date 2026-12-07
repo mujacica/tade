@@ -1,7 +1,7 @@
 import type { Held } from '@tade/remotes-core'
 import { describe, expect, it } from 'vitest'
 import { NO_DETAIL, unheard } from '../../src/machines.ts'
-import { remoteReads } from '../../src/wire/remote-reads.ts'
+import { onlyActedOn, remoteReads } from '../../src/wire/remote-reads.ts'
 
 // What the orchestrator's reading tools answer about another machine
 // (`remote-reads.ts`), out of what this window holds of it: the requests
@@ -139,7 +139,7 @@ describe('the reading tools, about a machine that links here', () => {
     expect(laptop).toMatchObject({
       machine: 'laptop',
       link: 'links here',
-      note: 'laptop links to this machine, and this one holds no link to it: this is what it last told this machine, as of 12:00.',
+      note: 'laptop links to this machine, and this one holds no link to it: this is what it last told this machine, as of 12:00. To have something done on laptop — start, steer, park or stop work there — use tade_remote_act, which laptop takes from this machine when its window next asks, and runs through its own rules.',
       heardAt: new Date(NOW).toISOString(),
       projects: [{ name: 'tade' }],
     })
@@ -156,6 +156,25 @@ describe('the reading tools, about a machine that links here', () => {
     await expect(told.status('lab')).rejects.toThrow(
       'No machine here is called lab: none is linked (tade remote add), and the ones that link here are laptop.',
     )
+  })
+
+  // What happened on ipax, 7 Dec: asked from the phone to have agewright
+  // built and installed on the laptop, its orchestrator tried
+  // tade_remote_tell, was told "none is linked", read the status's "holds no
+  // link to it" as nothing reaching it, and told the person it could not —
+  // without ever trying tade_remote_act, which does.
+  it('says what reaches it where passing words on or moving work cannot', () => {
+    const remotes = {
+      machines: () => ({ here: 'ipax', remotes: [vps] }),
+      told: () => [{ name: 'laptop', projection: null, heardAt: NOW }],
+    }
+    expect(onlyActedOn(remotes, 'laptop', 'nothing is passed to its orchestrator')).toBe(
+      'laptop links to this machine, and this one cannot call it, so nothing is passed to its orchestrator from here. To have something done on laptop — start, steer, park or stop work there — use tade_remote_act, which laptop takes from this machine when its window next asks, and runs through its own rules.',
+    )
+    // One linked from here goes the tool's own way, and a name nobody has gets its own refusal.
+    expect(onlyActedOn(remotes, 'vps', 'nothing is passed')).toBeNull()
+    expect(onlyActedOn(remotes, 'lab', 'nothing is passed')).toBeNull()
+    expect(onlyActedOn({ machines: remotes.machines }, 'laptop', 'nothing is passed')).toBeNull()
   })
 
   it('answers a machine from its link where it both links here and is linked from here', async () => {

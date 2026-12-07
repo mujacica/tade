@@ -68,6 +68,21 @@ export function hubOwns(config: Pick<Config, 'machine' | 'remotes'>): string | n
   return config.machine.orchestrator === 'hub' ? (hubOf(config).hub?.name ?? null) : null
 }
 
+/**
+ * The hub whose orchestrator may act here, and how far (`machine.hub_may`): the
+ * hub that owns this machine's conversation (`owned`, the window's settled
+ * answer), else the one `hubOf` names — so a person who keeps the conversation
+ * one by exchange, as the laptop does with ipax, can still let the hub do more
+ * than tidy. Null where there is no hub.
+ */
+export function hubMayOf(
+  config: Pick<Config, 'machine' | 'remotes'>,
+  owned: string | null,
+): { hub: string; may: (typeof HUB_MAY)[number] } | null {
+  const hub = owned ?? hubOf(config).hub?.name ?? null
+  return hub === null ? null : { hub, may: config.machine.hub_may ?? 'tidy' }
+}
+
 /** What placing one piece of queued work is decided on. */
 export interface PlaceFacts {
   hub: Hub | null
