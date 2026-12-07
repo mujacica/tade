@@ -27,9 +27,9 @@ const FIXTURES = fileURLToPath(
 /**
  * One `opencode run` of the stand-in, as Tade's plugin inside it speaks: it
  * dials the run's socket, says it is there — `idle` too, as the plugin does
- * on every connect — and answers its message. With `hold` in its folder it
- * waits to be told something first: a steer ends the turn well, an abort
- * ends it stopped. With `crash` it says what went wrong and never connects.
+ * on every connect — and answers its message. With `hold` in its folder as
+ * it starts it waits to be told something first: a steer ends the turn well,
+ * an abort ends it stopped. With `crash` it says what went wrong and never connects.
  * What it was run with is written down, and what it heard.
  */
 function turnOf(dir: string): string {
@@ -42,6 +42,9 @@ if (existsSync(here + '/crash')) {
   process.stderr.write('starting\\nthe model is not connected\\n')
   process.exit(3)
 }
+// Whether it holds is decided as it starts, before it says anything: a test
+// that takes the file away once it has heard \`started\` is not to end it.
+const holding = existsSync(here + '/hold')
 const message = process.argv.at(-1)
 const socket = connect(env.TADE_RUN_SOCKET)
 const say = (signal) => socket.write(JSON.stringify({ run: env.TADE_RUN_ID, at: Date.now(), ...signal }) + '\\n')
@@ -55,7 +58,7 @@ socket.on('connect', () => {
   say({ type: 'idle' })
   say({ type: 'turn_started' })
   say({ type: 'message', text: 'heard: ' + message })
-  if (!existsSync(here + '/hold')) end('ok')
+  if (!holding) end('ok')
 })
 socket.setEncoding('utf8')
 socket.on('data', (chunk) => {
