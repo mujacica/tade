@@ -613,9 +613,36 @@ export const REMOTE_ACT_REACH: Reaches = {
     'it does what its own orchestrator would on another machine, as that machine’s owner, so it happens when they name that machine',
 }
 
-/** The line of theirs that names a machine this one is linked to, or null when none does. */
-export function remoteNamedBy(machine: string, lines: readonly string[]): string | null {
-  return namedBy({ path: machine, title: machine }, lines)
+/** One of the person's machines and the projects on its list, as it last told this one. */
+export interface ProjectsOn {
+  machine: string
+  projects: readonly string[]
+}
+
+/**
+ * The line of theirs that names a machine this one is linked to, or null when
+ * none does. With `homes` — every one of the person's machines, this one
+ * included, and its projects — a line naming a project that is on exactly one
+ * machine names that machine too: "install agewright" names the laptop where
+ * agewright is nowhere else. A project on two machines names neither.
+ */
+export function remoteNamedBy(
+  machine: string,
+  lines: readonly string[],
+  homes: readonly ProjectsOn[] = [],
+): string | null {
+  const direct = namedBy({ path: machine, title: machine }, lines)
+  if (direct !== null) return direct
+  const on = new Map<string, Set<string>>()
+  for (const home of homes)
+    for (const project of home.projects)
+      on.set(project, (on.get(project) ?? new Set()).add(home.machine))
+  for (const [project, machines] of on) {
+    if (machines.size !== 1 || !machines.has(machine)) continue
+    const line = namedBy({ path: project, title: project }, lines)
+    if (line !== null) return line
+  }
+  return null
 }
 
 /** The line of theirs that asks for an update, or null when none does. */

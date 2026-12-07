@@ -392,10 +392,14 @@ over loopback) and `ssh`.
   outbox is not an owner's**: it is schema-read (`readOutboxAnswer`), run under `outboxArm` (the
   tidy tier alone — stop, close, park, pause — never a steer or a note, judged by `allowMethod`)
   and its quoted lines are not read — anything that controls the hub, an injected agent there
-  included, writes whatever it likes into its outbox. More than tidy only where a person on that
-  machine wrote `machine.hub_may: everything`, which counts for its hub whether the hub owns its
-  conversation or keeps one with it; a refusal by the gate there names that setting (`tidyOnly`,
-  `OutOfReach`). **On the hub, a machine that links in is reached by `tade_remote_act` alone**, and
+  included, writes whatever it likes into its outbox. Its hub gets more than tidy by
+  `machine.hub_may`, which is `everything` unless a person on that machine chose `tidy` — the phone
+  talks to the hub, and a hub that can only tidy cannot start what is asked of it there; Settings
+  says that whatever holds the hub then runs commands here. It counts for its hub whether the hub
+  owns its conversation or keeps one with it; a refusal under `tidy` names that setting
+  (`tidyOnly`, `OutOfReach`). **A project on one machine alone names it** for `tade_remote_act`
+  (`remoteNamedBy`'s `homes`, as each machine last told this one): "install agewright" names the
+  laptop where agewright is nowhere else; on two machines it names neither. **On the hub, a machine that links in is reached by `tade_remote_act` alone**, and
   everything that could read as "nothing reaches it" says so (`ACT_THERE`, `onlyActedOn`): its
   orchestrator once told the person on their phone that nothing could be done on the laptop.
 - **A browser here reaches that machine's own `/connect` through `pages`** (`pages.ts`, `tade remote

@@ -716,6 +716,16 @@ describe('whether the person asked for something on another machine', () => {
     expect(remoteNamedBy('vps', ['start the deps bump on VPS'])).toBe('start the deps bump on VPS')
     expect(remoteNamedBy('vps', ['how are the vpsx agents', 'open shop'])).toBeNull()
     expect(remoteNamedBy('lab', ['tell vps to stop'])).toBeNull()
+    // A project on one machine alone names that machine; on two, neither.
+    const homes = [
+      { machine: 'vps', projects: ['tade', 'shop'] },
+      { machine: 'laptop', projects: ['agewright', 'shop'] },
+    ]
+    expect(remoteNamedBy('laptop', ['install agewright'], homes)).toBe('install agewright')
+    expect(remoteNamedBy('vps', ['install agewright'], homes)).toBeNull()
+    expect(remoteNamedBy('laptop', ['deploy the shop'], homes)).toBeNull()
+    expect(remoteNamedBy('vps', ['deploy the shop'], homes)).toBeNull()
+    expect(remoteNamedBy('laptop', ['install agewright'])).toBeNull()
   })
 })
 

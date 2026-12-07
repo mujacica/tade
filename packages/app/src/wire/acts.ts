@@ -4,6 +4,7 @@ import {
   LINES_LOOKED_BACK,
   machineLabel,
   OutOfReach,
+  type ProjectsOn,
   printable,
   REMOTE_ACT_REACH,
   type RemoteGrant,
@@ -65,11 +66,14 @@ import type { Asking } from './starting-there.ts'
 // controls the hub (an agent that read a hostile ticket included) can answer
 // the outbox ask with any act and any "person's words" it likes. So an act
 // taken from an outbox is read by the same schema as one sent to this
-// machine's door (`readOutboxAnswer`), run under a narrowed arm with the
-// tidy tier only (`outboxArm`, judged by `allowMethod`), and the
-// lines it quotes are not read: a terminal, an agent started, an approval
-// answered or a setting changed here needs the person here, or their own
-// device paired here.
+// machine's door (`readOutboxAnswer`), and the lines it quotes are not read.
+// What it may do is `machine.hub_may`: `everything` unless a person here chose
+// otherwise — an owner's arm, because the person's phone talks to the hub and
+// a hub that can only tidy cannot start what they ask of it, and Settings says
+// what that costs. Under `tidy`, a narrowed arm with the tidy tier only
+// (`outboxArm`, judged by `allowMethod`): a terminal, an agent started, an
+// approval answered or a setting changed here needs the person here, or their
+// own device paired here.
 //
 // **Starting work, on the person's own press.** An act the person pressed on
 // the hub's page, or asked for in words at its keyboard or on a device paired
@@ -172,9 +176,9 @@ export const OUTBOX_GRANTS: readonly RemoteGrant[] = ['tidy']
 
 /** The arm an act from `from`'s outbox runs under here. */
 export function outboxArm(from: string, may: 'tidy' | 'everything' = 'tidy', person?: string): Arm {
-  // The hub's orchestrator is this machine's too, and a person here said it may
-  // do here what one of its own could (`machine.hub_may`). Its words are still
-  // not the person's here, so it names no setting.
+  // The hub's orchestrator is this machine's too, and may do here what one of
+  // its own could unless a person here chose tidy (`machine.hub_may`). Its words
+  // are still not the person's here, so it names no setting.
   if (may === 'everything') return { how: 'owner', device: `machine ${from}` }
   const grants = person === undefined ? OUTBOX_GRANTS : PRESSED_GRANTS
   return { how: 'remote', device: `machine ${from}`, projects: null, may: [...grants] }
@@ -252,6 +256,12 @@ export interface MachineActsDeps {
   receipts?: ActReceipts
   /** Whether that machine's conversation is this one's, so this orchestrator is its own (`hub-words.ts`). */
   owns?: (machine: string) => boolean
+  /**
+   * Every one of the person's machines, this one included, and the projects on
+   * its list as it last told this one: a project on one machine alone names it
+   * (`remoteNamedBy`). Absent, only a machine's own name does.
+   */
+  homes?: () => readonly ProjectsOn[]
   /** The hub — owning this machine's conversation or keeping one with it — and what it may do here, or null. */
   ownedBy?: () => { hub: string; may: 'tidy' | 'everything' } | null
   /** How each of the person's other machines last stood (`machines-seen.ts`). */
@@ -349,9 +359,9 @@ export class MachineActs {
       )
     }
     const said = await saidLately(this.wire, LINES_LOOKED_BACK)
-    if (!own && !remoteNamedBy(machine, said)) {
+    if (!own && !remoteNamedBy(machine, said, this.deps.homes?.() ?? [])) {
       throw new Error(
-        `Nothing they have said names ${machine}, so I will not: ${REMOTE_ACT_REACH.because}.`,
+        `Nothing they have said names ${machine}, or a project that is on ${machine} alone, so I will not: ${REMOTE_ACT_REACH.because}.`,
       )
     }
     return this.send(
@@ -686,7 +696,7 @@ export class MachineActs {
     return answer
   }
 
-  /** What the machine whose outbox an act came from may do here: more than tidy only for the hub, where a person here said so. */
+  /** What the machine whose outbox an act came from may do here: more than tidy only for the hub, as `machine.hub_may` says. */
   private allowed(from: string): 'tidy' | 'everything' {
     const owned = this.deps.ownedBy?.() ?? null
     return owned !== null && owned.hub === from ? owned.may : 'tidy'

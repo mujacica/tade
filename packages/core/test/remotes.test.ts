@@ -118,7 +118,10 @@ describe('who owns the conversation', () => {
     // away request about the laptop's work can never be more than tidy.
     const of = (machine: object, owned: string | null = null, remotes: object = { vps: remote }) =>
       hubMayOf(ConfigSchema.parse({ machine, remotes }), owned)
-    expect(of({})).toEqual({ hub: 'vps', may: 'tidy' })
+    // Unset, the hub may do here what one of this machine's own could: the
+    // person's phone talks to it, and it starts the work they ask for.
+    expect(of({})).toEqual({ hub: 'vps', may: 'everything' })
+    expect(of({ hub_may: 'tidy' })).toEqual({ hub: 'vps', may: 'tidy' })
     expect(of({ hub_may: 'everything' })).toEqual({ hub: 'vps', may: 'everything' })
     expect(of({ orchestrator: 'hub', hub_may: 'everything' }, 'vps')).toEqual({
       hub: 'vps',

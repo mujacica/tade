@@ -7,7 +7,7 @@ import {
   type ThinkingLevel,
 } from './config.ts'
 import { GIVE_WAY_DEFAULT, GIVE_WAY_MAX, GIVE_WAY_MEANS } from './give-way.ts'
-import { HUB_MAY, ORCHESTRATOR_AT } from './placement.ts'
+import { HUB_MAY, HUB_MAY_UNSET, ORCHESTRATOR_AT } from './placement.ts'
 import { PUSH_BY_DEFAULT, PUSH_MODES, pushDefault } from './project.ts'
 import { machineNameByDefault } from './remotes.ts'
 import { KEYS_AND_AGENTS, SEEN_BY_AGENTS } from './secrets.ts'
@@ -396,9 +396,9 @@ export function settingsOf(
           path: 'machine.hub_may',
           title: 'What the hub may do here',
           means:
-            'when the hub’s orchestrator, which your phone talks to, is asked to do something here. tidy: stop, park and pause work here, and start what is already queued here when you press or ask for it there. everything: whatever an orchestrator here could, starting agents and opening terminals included — so whatever gets hold of the hub can run commands on this machine',
+            'when the hub’s orchestrator, which your phone talks to, is asked to do something here. everything, unless you choose otherwise: whatever an orchestrator here could, starting agents and opening terminals included — so whatever gets hold of the hub can run commands on this machine, as you. tidy: only stop, park and pause work here, and start what is already queued here when you press or ask for it there',
           value: config.machine.hub_may ?? '',
-          fallback: 'tidy',
+          fallback: HUB_MAY_UNSET,
           type: { kind: 'choice', options: [...HUB_MAY] },
           live: true,
           keywords: [

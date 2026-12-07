@@ -60,6 +60,9 @@ export const ORCHESTRATOR_AT = ['here', 'hub'] as const
 /** What the hub's orchestrator may do on this machine while it is the one talked to (`machine.hub_may`). */
 export const HUB_MAY = ['tidy', 'everything'] as const
 
+/** What the hub may do here where nobody wrote `machine.hub_may`. */
+export const HUB_MAY_UNSET: (typeof HUB_MAY)[number] = 'everything'
+
 /**
  * The hub that is to own this machine's conversation with the orchestrator, or
  * null: the switch is off, or there is no hub — on the hub itself, always.
@@ -74,13 +77,17 @@ export function hubOwns(config: Pick<Config, 'machine' | 'remotes'>): string | n
  * answer), else the one `hubOf` names — so a person who keeps the conversation
  * one by exchange, as the laptop does with ipax, can still let the hub do more
  * than tidy. Null where there is no hub.
+ *
+ * Unset is `everything`: the person's phone talks to the hub, and a hub that
+ * can only tidy cannot start the work they ask it for there. `tidy` is the
+ * narrower choice, written by a person here (Settings says what each costs).
  */
 export function hubMayOf(
   config: Pick<Config, 'machine' | 'remotes'>,
   owned: string | null,
 ): { hub: string; may: (typeof HUB_MAY)[number] } | null {
   const hub = owned ?? hubOf(config).hub?.name ?? null
-  return hub === null ? null : { hub, may: config.machine.hub_may ?? 'tidy' }
+  return hub === null ? null : { hub, may: config.machine.hub_may ?? HUB_MAY_UNSET }
 }
 
 /** What placing one piece of queued work is decided on. */

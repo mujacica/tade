@@ -65,7 +65,7 @@ function machine(
   said: string[],
   remotes: Record<string, unknown> = {},
   receipts?: ActReceipts,
-  owning: Partial<Pick<MachineActsDeps, 'owns' | 'ownedBy'>> = {},
+  owning: Partial<Pick<MachineActsDeps, 'owns' | 'ownedBy' | 'homes'>> = {},
 ) {
   const ran: {
     method: string
@@ -386,6 +386,51 @@ describe('acting on another machine through its own gate', () => {
     }
   })
 
+  // ipax, 7 Dec: "install agewright" from the phone was refused for not
+  // naming the laptop, though agewright is on the laptop and nowhere else.
+  it('takes a project that is on one machine alone as naming that machine, and one on two as naming neither', async () => {
+    const said = 'install agewright'
+    const tries = [
+      // Only on the mac: the line names the mac.
+      { agewright: ['mac'], done: true },
+      // On the mac and here too: it names neither.
+      { agewright: ['mac', 'vps'], done: false },
+      // Only on another machine: it names that one, never the mac.
+      { agewright: ['nas'], done: false },
+    ]
+    for (const [n, one] of tries.entries()) {
+      const on = (name: string) => (one.agewright.includes(name) ? ['agewright'] : [])
+      const vps = machine('vps', [said], {}, undefined, {
+        homes: () => [
+          { machine: 'vps', projects: [...on('vps'), 'tade'] },
+          { machine: 'mac', projects: on('mac') },
+          { machine: 'nas', projects: on('nas') },
+        ],
+      })
+      const mac = machine('mac', [], { vps: REMOTE }, undefined, {
+        ownedBy: () => ({ hub: 'vps', may: 'everything' }),
+      })
+      vps.seen.push({ machine: 'mac', way: 'from', state: 'up', at: Date.now(), since: null })
+      mac.acts.withReach(link(mac, vps))
+      const came = vps.acts.act(asked('mac', said, `k-home-${n}`, 'task/park')).then(
+        (done) => ({ done }),
+        (err: Error) => ({ refused: err.message }),
+      )
+      if (one.done) {
+        await waitFor(async () => {
+          mac.acts.beat(['vps'])
+          return mac.ran.length > 0
+        })
+        expect(await came).toEqual({ done: 'task/park done on mac' })
+      } else {
+        expect(await came).toEqual({
+          refused: expect.stringContaining('Nothing they have said names mac'),
+        })
+        expect(mac.ran).toEqual([])
+      }
+    }
+  })
+
   it('keeps any other trouble of an outbox act in its own words', async () => {
     const mac = machine('mac', [], { vps: REMOTE })
     mac.acts.useRunner(async () => {
@@ -601,7 +646,7 @@ describe('acting on another machine through its own gate', () => {
     const vps = machine('vps', [])
     mac.acts.withReach(link(mac, vps))
     await expect(mac.acts.act(asked('vps', 'turn the holds off on the vps', 'k3'))).rejects.toThrow(
-      'Nothing they have said names vps, so I will not',
+      'Nothing they have said names vps, or a project that is on vps alone, so I will not',
     )
     expect(vps.ran).toEqual([])
     // Named, but the setting there needs its own words, which the agent's are not.

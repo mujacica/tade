@@ -76,6 +76,7 @@ import { type ProjectSync, projectSyncFor } from './wire/project-sync.ts'
 import { copiesFolded, copiesJoined, ProjectionsHeld } from './wire/projection-shared.ts'
 import { Projects, type ProjectsDeps, type ProjectTools } from './wire/projects.ts'
 import { Queue, type QueueTools } from './wire/queue.ts'
+import { projectHomes } from './wire/remote-reads.ts'
 import { type Remotes, remotesFor } from './wire/remotes.ts'
 import { Schedules, type WatchTools } from './wire/schedules.ts'
 import { Settings, type SettingsDeps, type SettingTools } from './wire/settings.ts'
@@ -741,6 +742,11 @@ export class Heart {
       // it by exchange: `machine.hub_may` is what a person here said its
       // orchestrator may do here, and from the away view it is the one talked to.
       ownedBy: () => hubMayOf(this.wire.opts.config, this.conversation.owned()),
+      // Where each project is, so "install agewright" names the one machine it is on.
+      homes: () => [
+        { machine: machineLabel(), projects: Object.keys(this.wire.opts.config.projects) },
+        ...projectHomes(this.remotes),
+      ],
     })
     this.ownCode = new OwnCode(this.opts.checkout ?? null)
     this.away = new Away(this.wire, {

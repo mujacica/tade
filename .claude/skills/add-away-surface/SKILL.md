@@ -537,7 +537,8 @@ which are about another *machine*, never a device.
   (`origin.test.ts` asserts every `local` line is open to it, `tool-host-away.test.ts` over the
   socket). What it still cannot reach is what the keyboard cannot either, held in the window for
   every arm: a `never` setting, and an act needing a `said` line an agent's output never is.
-  Revoking it is read at every call. **The narrowed `remote` arm stays for the hub's outbox**
+  Revoking it is read at every call. **The narrowed `remote` arm stays for the hub's outbox where a
+  person there chose `machine.hub_may: tidy`** — unset is `everything`, an owner's arm
   (`outboxArm`, tidy alone, plus `start` — queued work started now, an agent brought back saying
   nothing, never parked work — where the act says the person pressed or typed it there, a word the
   hub could forge and so bounded to what this machine already holds; never a steer or a note, which reach an agent with a shell as the

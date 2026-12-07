@@ -383,7 +383,8 @@ describe('the hub owns the conversation', { timeout: 180_000 }, () => {
   })
 
   it('tells the hub once what this machine has for the orchestrator, and it acts on it here', async () => {
-    await up()
+    // A person here chose tidy, the narrower answer: everything is the default.
+    await up(true, { hub_may: 'tidy' })
     await pair.tools('mac')
     await pair.tools('vps')
     const made = await mac.client.createTask({
@@ -416,7 +417,7 @@ describe('the hub owns the conversation', { timeout: 180_000 }, () => {
     const act = (method: string, params: Record<string, unknown>) =>
       acts.act({ machine: name, asked: '', key: '', method, params })
     await act('queue/change', { change: 'pause', project: 'app', by: 'orchestrator' })
-    // Tidy is all the hub may do here until a person says otherwise.
+    // Tidy is all the hub may do here until a person says more.
     await expect(
       act('queue/decide', { task: made.id, decision: 'leave', because: 'not now' }),
     ).rejects.toThrow()

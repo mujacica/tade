@@ -847,10 +847,10 @@ export const ConfigSchema = z
         /**
          * What the hub's orchestrator may do here — the one talked to from
          * the away view, whether it owns this machine's conversation or keeps
-         * one with it: `tidy` or unset, stop, park and pause, and start what is
-         * already queued here on the person's own press there (`outboxArm`), or
-         * `everything` this machine's own could — which is code from the hub
-         * running here, so it is off until a person writes it.
+         * one with it: `everything` or unset, whatever this machine's own
+         * could — code from the hub running here, said where it is chosen
+         * (Settings) — or `tidy`: stop, park and pause, and start what is
+         * already queued here on the person's own press there (`outboxArm`).
          */
         hub_may: z.enum(HUB_MAY).optional(),
         /**

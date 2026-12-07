@@ -1,4 +1,4 @@
-import { WAITING_STATES } from '@tade/core'
+import { type ProjectsOn, WAITING_STATES } from '@tade/core'
 import { type Held, heldFor } from '@tade/remotes-core'
 import { findingCounts, lookSaid, machineThere } from '../machine-there.ts'
 import { type Machine, type Machines, skewOf } from '../machines.ts'
@@ -173,6 +173,26 @@ export function remoteReads(
       return asked().tool(at, tool, input)
     },
   }
+}
+
+/**
+ * Every other machine of the person's and the projects open on it, as each
+ * last told this one — linked to, or linking here — once per name: what
+ * `remoteNamedBy` reads a project naming its one machine from.
+ */
+export function projectHomes(remotes: {
+  machines(): Machines
+  told?(): readonly ToldCopy[]
+}): ProjectsOn[] {
+  const homes = new Map<string, Set<string>>()
+  const add = (machine: Machine) => {
+    const projects = homes.get(machine.name) ?? new Set<string>()
+    for (const project of machine.projects) projects.add(project.name)
+    homes.set(machine.name, projects)
+  }
+  for (const machine of remotes.machines().remotes) add(machine)
+  for (const copy of remotes.told?.() ?? []) add(machineOfCopy(copy))
+  return [...homes].map(([machine, projects]) => ({ machine, projects: [...projects] }))
 }
 
 /** A machine as the copy it told this one has it: heard, as of when it was told, with no link from here. */
