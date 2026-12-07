@@ -12,6 +12,7 @@ import {
   markOf,
   paneLane,
   projects,
+  STALLED,
   shownName,
   shownProject,
   spinner,
@@ -116,15 +117,33 @@ export function toastFor(
  */
 export function projectStandings(state: AppState): Map<string, ProjectStanding> {
   const tallies = new Map<string, Record<ProjectMark, number>>()
+  const stalled = new Map<string, number>()
   for (const pane of state.panes) {
     const tally = tallies.get(pane.project) ?? noneYet()
     tallies.set(pane.project, tally)
-    tally[projectMark(pane)] += 1
+    const mark = projectMark(pane)
+    tally[mark] += 1
+    if (mark === 'working' && pane.stalled === true)
+      stalled.set(pane.project, (stalled.get(pane.project) ?? 0) + 1)
   }
   const standings = new Map<string, ProjectStanding>()
-  for (const [project, counts] of tallies) standings.set(project, standingOf(counts))
+  for (const [project, counts] of tallies)
+    standings.set(project, standingOf(counts, stalled.get(project) ?? 0))
   return standings
 }
+
+/**
+ * A mark as a count of agents draws it: working turns while any of them is
+ * still saying something, and holds still (`STALLED`, as `glyph` draws one
+ * agent) once every one of them has stalled — so nothing on screen turns for
+ * an agent that is not, which is what `turning` asks.
+ */
+function countedGlyph(mark: ProjectMark, working: number, stalled: number, now: number): string {
+  return mark === 'working' && working > 0 && stalled >= working ? STALLED : markGlyph(mark, now)
+}
+
+const standingGlyph = (standing: ProjectStanding, mark: ProjectMark, now: number): string =>
+  countedGlyph(mark, standing.counts.working, standing.stalled, now)
 
 /**
  * What one task counts as. Queued work is what `markOf` cannot answer for — it
@@ -182,9 +201,11 @@ function tabSays(standing: ProjectStanding, detail: TabDetail, now: number): str
   const present = MARKS.filter((mark) => standing.counts[mark] > 0)
   const first = present[0]
   if (first === undefined) return ''
-  if (detail === 'busiest') return markGlyph(first, now)
-  if (detail === 'marks') return present.map((mark) => markGlyph(mark, now)).join('')
-  return present.map((mark) => counted(markGlyph(mark, now), standing.counts[mark])).join(' ')
+  if (detail === 'busiest') return standingGlyph(standing, first, now)
+  if (detail === 'marks') return present.map((mark) => standingGlyph(standing, mark, now)).join('')
+  return present
+    .map((mark) => counted(standingGlyph(standing, mark, now), standing.counts[mark]))
+    .join(' ')
 }
 
 const counted = (glyph: string, how: number): string => (how === 1 ? glyph : `${glyph}${how}`)
@@ -421,7 +442,14 @@ function moreLabel(
   const mark = MARKS.find((one) =>
     hidden.some((project) => (standings.get(project)?.counts[one] ?? 0) > 0),
   )
-  return mark === undefined ? `⋯${hidden.length}` : `⋯${hidden.length} ${markGlyph(mark, now)}`
+  if (mark === undefined) return `⋯${hidden.length}`
+  let working = 0
+  let stalled = 0
+  for (const project of hidden) {
+    working += standings.get(project)?.counts.working ?? 0
+    stalled += standings.get(project)?.stalled ?? 0
+  }
+  return `⋯${hidden.length} ${countedGlyph(mark, working, stalled, now)}`
 }
 
 /**
@@ -454,9 +482,11 @@ export function renderTop(
   // total at the right and the marks on the tabs can never disagree.
   let waiting = 0
   let working = 0
+  let stalled = 0
   for (const standing of standings.values()) {
     waiting += standing.counts['needs-you']
     working += standing.counts.working
+    stalled += standing.stalled
   }
 
   // The wordmark, a tab per project, the `⋯` for any with no room, then the
@@ -587,7 +617,7 @@ export function renderTop(
       r.text(label, skin.waiting, { kind: 'action', name: 'next-waiting' }).space(2)
     }
     if (working > 0 && (show.counts === 'full' || show.counts === 'short')) {
-      const turning = spinner(now)
+      const turning = stalled >= working ? STALLED : spinner(now)
       r.text(
         show.counts === 'full' ? `${turning} ${working} working` : `${turning} ${working}`,
         skin.busy,

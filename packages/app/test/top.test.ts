@@ -6,6 +6,7 @@ import {
   type AppState,
   focusTask,
   initialState,
+  STALLED,
   selectProject,
   showTerminal,
   type TaskSnapshot,
@@ -176,6 +177,27 @@ describe('the project tabs', () => {
     expect(said(120)).toContain('checkout !⠋')
     expect(said(96)).not.toContain('checkout !⠋')
     expect(said(96)).toMatch(/checkout !\s/)
+  })
+
+  it('holds a stalled agent still, as the agent list does, and turns while one still speaks', () => {
+    const stalled: TaskSnapshot = { ...working, stalled: true }
+    const mailer: TaskSnapshot = {
+      task: 'checkout/mailer',
+      state: 'working',
+      lane: 'checkout/mailer/agent',
+    }
+    // Still counted as working — it is — but drawn as the spinner's cell, full and still.
+    expect(projectStandings(world([stalled])).get('checkout')).toMatchObject({
+      counts: { working: 1 },
+      stalled: 1,
+    })
+    const text = strip(world([stalled]))
+    expect(text).toContain(`checkout ${STALLED}`)
+    expect(text).toContain(`${STALLED} 1 working`)
+    expect(text).not.toContain('⠋')
+    // One of two quiet: the other is still going, so the mark turns for both.
+    expect(strip(world([stalled, mailer]))).toContain('checkout ⠋2')
+    expect(strip(world([stalled, mailer]))).toContain('⠋ 2 working')
   })
 })
 

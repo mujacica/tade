@@ -23,6 +23,18 @@ describe('whether anything on screen turns', () => {
     expect(turning(withTasks(initialState(), [{ task: 'app/two', state: 'review' }]))).toBe(false)
   })
 
+  it('is false for an agent that has stalled, whose mark holds still everywhere it is drawn', () => {
+    const quiet = withTasks(initialState(), [{ task: 'app/one', state: 'working', stalled: true }])
+    expect(turning(quiet)).toBe(false)
+    expect(turnedSince(quiet, 0, SPIN_MS)).toBe(false)
+    // Beside one still speaking, the spinner turns for that one.
+    const going = withTasks(initialState(), [
+      { task: 'app/one', state: 'working', stalled: true },
+      { task: 'app/two', state: 'working' },
+    ])
+    expect(turning(going)).toBe(true)
+  })
+
   it('is true while the orchestrator thinks, or one of its tools runs', () => {
     const quiet = initialState()
     expect(turning(quiet)).toBe(false)

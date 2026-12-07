@@ -45,6 +45,13 @@ export interface ProjectStanding {
    * you switching to ask.
    */
   settled: boolean
+  /**
+   * How many of the working have stalled (`AgentPane.stalled`): still counted
+   * as working, but where every one of them has, the mark holds still
+   * (`STALLED`) rather than turning. None on another machine, which sends its
+   * marks and no flag.
+   */
+  stalled: number
 }
 
 export const noneYet = (): Record<ProjectMark, number> => ({
@@ -58,10 +65,10 @@ export const noneYet = (): Record<ProjectMark, number> => ({
   queued: 0,
 })
 
-export function standingOf(counts: Record<ProjectMark, number>): ProjectStanding {
+export function standingOf(counts: Record<ProjectMark, number>, stalled = 0): ProjectStanding {
   let outstanding = 0
   for (const mark of MARKS) outstanding += counts[mark]
-  return { counts, outstanding, settled: outstanding === 0 && counts.done > 0 }
+  return { counts, outstanding, settled: outstanding === 0 && counts.done > 0, stalled }
 }
 
 /**
