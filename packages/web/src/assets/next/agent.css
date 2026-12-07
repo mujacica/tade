@@ -87,6 +87,16 @@
 html:not(.keyboard-up) .pane:has(> .decide:not([hidden])) > .work {
   min-height: 72px;
 }
+/* With something asked, the work takes the room its lines need and no more: a
+   short conversation has the question and its answer right under it, and the
+   room left over goes below them, never above. A long one still fills the pane
+   and scrolls, the question at its foot. */
+.pane:has(> .decide:not([hidden])) > .work {
+  flex: 0 1 auto;
+}
+.pane > .decide:not([hidden]) {
+  margin-bottom: auto;
+}
 .keyboard-up .pane > .work {
   min-height: 0;
 }

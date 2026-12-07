@@ -1481,6 +1481,33 @@ describe('a project’s own screen', () => {
     expect(all.posts[0]?.body).toMatchObject({ project: PROJECT, task: '' })
   })
 
+  it('keeps one press and a “⋯” in its head on a phone, the other two in its menu', async () => {
+    const all = page()
+    const filtered: unknown[] = []
+    all.ctx.filter = (to: unknown) => filtered.push(to)
+    await all.at({ ...HOME, view: 'project', project: PROJECT })
+    const head = all.one('.screen .mh .acts')
+    const presses = [...(head?.children ?? [])]
+    // The two a phone has no room for are marked, and the "⋯" is the phone's (`pane.css`).
+    expect(presses.filter((one) => one.classList.contains('acts-wide')).map(shown)).toEqual([
+      'Only this project',
+      'Talk about it',
+    ])
+    const more = presses.find((one) => one.classList.contains('acts-more'))
+    expect(more?.getAttribute('aria-label')).toBe('More about this project')
+    const menu: any = all.screens.node.querySelector('dialog.wmenu')
+    expect(menu?.open).toBe(false)
+    click(more)
+    expect(menu.open).toBe(true)
+    expect(menu.querySelector('h2').textContent).toBe(PROJECT)
+    const items = [...menu.querySelectorAll('.wmenu-item > *')]
+    expect(items.map(shown)).toEqual(['Only this project', 'Talk about it'])
+    expect(items[1].getAttribute('href')).toBe(pathOf({ ...HOME, view: 'tade' }))
+    click(items[0])
+    expect(menu.open).toBe(false)
+    expect(filtered).toEqual([{ projects: [PROJECT] }])
+  })
+
   it('says it is not known where nothing could be read', async () => {
     const all = page()
     all.falls(true)

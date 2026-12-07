@@ -46,6 +46,10 @@
 .acts .btn {
   padding: 0 12px;
 }
+/* A head's "⋯" is a phone's: wider, what it holds is in the head itself. */
+.acts .acts-more {
+  display: none;
+}
 .head-came {
   padding: 8px 24px;
   border-bottom: 1px solid var(--line);
@@ -486,10 +490,18 @@
     flex-basis: 100%;
     padding-left: 8px;
   }
-  /* Three presses on one line on a phone, never a second. */
   .mh .acts .btn {
     padding: 0 10px;
     font-size: 14px;
+  }
+  /* One press and a "⋯" on a phone, never a second line: the rest is in its menu. */
+  .mh .acts .acts-wide {
+    display: none;
+  }
+  .mh .acts .acts-more {
+    display: inline-flex;
+    min-width: 44px;
+    justify-content: center;
   }
   .acts:empty {
     display: none;

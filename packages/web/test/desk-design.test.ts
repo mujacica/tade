@@ -73,6 +73,43 @@ describe('what a person can do to the page', () => {
   })
 })
 
+describe('how a pane and a list are laid out', () => {
+  /** Each rule's body for exactly this selector, wherever in the sheet it is. */
+  const ruled = (name: string, selector: string) =>
+    [
+      ...read(name)
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .matchAll(/([^{}]+)\{([^{}]*)\}/g),
+    ]
+      .filter((one) => (one[1] ?? '').trim() === selector)
+      .map((one) => one[2] ?? '')
+      .join('\n')
+
+  it('puts what is asked under a short conversation, not at the foot of an empty pane', () => {
+    expect(ruled('next/agent.css', '.pane:has(> .decide:not([hidden])) > .work')).toContain(
+      'flex: 0 1 auto',
+    )
+    expect(ruled('next/agent.css', '.pane > .decide:not([hidden])')).toContain(
+      'margin-bottom: auto',
+    )
+  })
+
+  it('draws a row’s press in a column of one width, and its rule under the press too', () => {
+    expect(ruled('next/frame.css', '.grp-rows:has(> li.has-press) > li')).toMatch(
+      /grid-template-columns: minmax\(0, 1fr\) \d+px/,
+    )
+    expect(ruled('next/frame.css', '.row-press')).toMatch(/(^|\s)width: \d+px/)
+    expect(ruled('next/work.css', '.in-work .row')).not.toContain('border-bottom')
+    expect(ruled('next/work.css', '.in-work .grp-rows > li')).toContain('border-bottom')
+  })
+
+  it('says a heading’s count beside its word, one way everywhere', () => {
+    for (const name of SHEETS)
+      for (const selector of ['.grp-n', '.sec .cn', '.in-work .grp-n'])
+        expect(ruled(name, selector), `${name} ${selector}`).not.toContain('margin-left: auto')
+  })
+})
+
 describe('the bars about the page itself', () => {
   it('are none on the first ask, when nothing was read and so nothing is behind', () => {
     expect(barsFor('connecting', {}, emptyStore(), 0, 0)).toEqual([])

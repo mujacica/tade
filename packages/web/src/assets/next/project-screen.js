@@ -8,6 +8,7 @@
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { listOf } from './list.js'
 import { button, markOf } from './make.js'
+import { dialogOf } from './over.js'
 import { HOME, machineNamed, pathOf, shellPlace, shellsThere } from './place.js'
 import { addPart, headOf, queuePart } from './queue-part.js'
 import { projectChecks, treeLinks } from './tree-screen.js'
@@ -22,7 +23,17 @@ export function projectScreen(ctx, shell) {
     attrs: { href: pathOf({ ...HOME, view: 'tade' }) },
   })
   const start = el('a', { class: 'btn', text: 'New agent' })
-  into(shell.acts, start, only, talk)
+  // On a phone the head keeps one press and a "⋯", never a second line: the
+  // other two are in its menu (`.acts-wide`, `.acts-more`).
+  for (const one of [only, talk]) one.classList.add('acts-wide')
+  const menu = projectMenuOf(() => onlyThis())
+  const more = button('', {
+    kind: 'bare acts-more',
+    icon: 'more',
+    label: 'More about this project',
+    does: () => menu.open(),
+  })
+  into(shell.acts, start, only, talk, more)
   const glance = glancePart((to) => jump(to))
   const work = listOf(ctx)
   const quiet = el('p', { class: 'quiet' })
@@ -35,7 +46,7 @@ export function projectScreen(ctx, shell) {
   let name = null
   let view = null
   const add = addPart(ctx, () => addable(), false)
-  into(shell.node, add.node)
+  into(shell.node, add.node, menu.node)
 
   /** A tile pressed: the section it counts, at the top of the column. */
   function jump(to) {
@@ -83,6 +94,7 @@ export function projectScreen(ctx, shell) {
         filteredTo ? 'Show every project' : 'Only this project',
       )
       only.setAttribute('aria-pressed', filteredTo ? 'true' : 'false')
+      menu.update(name, filteredTo)
       textIn(shell.sub, subSaid(store, view))
       keyed(
         hosts,
@@ -106,6 +118,48 @@ export function projectScreen(ctx, shell) {
       glance.update(view.here ? glanceOf(view, now, stands) : [])
       over.update({ sections: view.over, place, open: null, now, none: '' })
       add.update()
+    },
+  }
+}
+
+/** The phone's "⋯": what the head has no room for there, done as it is done in the head. */
+function projectMenuOf(onlyThis) {
+  const node = dialogOf('wmenu', 'More about this project')
+  const head = el('div', { class: 'over-head' })
+  const title = el('h2')
+  into(head, title, button('Close', { does: () => node.close() }))
+  const only = button('Only this project', {
+    kind: 'wide',
+    does() {
+      node.close()
+      onlyThis()
+    },
+  })
+  const talk = el('a', {
+    class: 'btn wide',
+    text: 'Talk about it',
+    attrs: { href: pathOf({ ...HOME, view: 'tade' }) },
+  })
+  talk.addEventListener('click', () => node.close())
+  const body = el('div', { class: 'over-body' })
+  into(
+    body,
+    into(el('div', { class: 'wmenu-item' }), only),
+    into(el('div', { class: 'wmenu-item' }), talk),
+  )
+  into(node, head, body)
+  return {
+    node,
+    open() {
+      if (!node.open) node.showModal()
+    },
+    update(name, filteredTo) {
+      textIn(title, name ?? '')
+      textIn(
+        only.querySelector('.btn-words'),
+        filteredTo ? 'Show every project' : 'Only this project',
+      )
+      only.setAttribute('aria-pressed', filteredTo ? 'true' : 'false')
     },
   }
 }

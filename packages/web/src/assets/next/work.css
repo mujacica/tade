@@ -342,6 +342,9 @@
   padding-left: 0;
   padding-right: 0;
   border-left: 0;
+}
+/* The rule is the row's whole width, under its press as well as its words. */
+.in-work .grp-rows > li {
   border-bottom: 1px solid var(--line);
 }
 .in-work .grp-fold {
@@ -353,6 +356,9 @@
 }
 .in-work .grp .grp-word {
   font-size: 16px;
+}
+.in-work .grp-n {
+  font-size: 13px;
 }
 
 .addw .composer {

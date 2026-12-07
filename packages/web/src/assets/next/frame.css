@@ -280,8 +280,8 @@ body {
   font-size: 14px;
   font-weight: 650;
 }
+/* A heading's count is beside its word, as every section's is (`.sec .cn`). */
 .grp-n {
-  margin-left: auto;
   font-variant-numeric: tabular-nums;
 }
 /* What came since the first paint: said, never pushed in above what is there. */
@@ -289,6 +289,11 @@ body {
   color: var(--ink);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+.grp-new::before {
+  content: "· ";
+  color: var(--dim);
+  font-weight: 400;
 }
 .grp-new:empty {
   display: none;
@@ -368,18 +373,20 @@ body {
   font-weight: 400;
   font-size: 12px;
 }
-/* The one press that answers a row, beside its link (`rowPressOf`). */
-.grp-rows > li.has-press {
+/* The one press that answers a row, beside its link (`rowPressOf`), in a column
+   of one width: mark | words | time | press, so the times line up down a list
+   whichever word each press says, and a row with none keeps the column empty. */
+.grp-rows:has(> li.has-press) > li {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) 102px;
   align-items: center;
 }
 .row-press {
   margin-right: 14px;
   min-height: 32px;
-  min-width: 80px;
+  width: 88px;
   text-align: center;
-  padding: 0 12px;
+  padding: 0 8px;
   border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--bg);
@@ -391,10 +398,10 @@ body {
   background: var(--hover);
 }
 /* The press is part of its row: the row's highlight reaches under it too. */
-.grp-rows > li.has-press:has(> .row:hover) {
+.grp-rows > li:has(> .row:hover) {
   background: var(--hover);
 }
-.grp-rows > li.has-press:has(> .row.on) {
+.grp-rows > li:has(> .row.on) {
   background: var(--sel);
 }
 @media (pointer: coarse) {
