@@ -29,7 +29,7 @@ arithmetic over the same tokens, in no total of money and no budget, and nobody'
 | `packages/harnesses/core/src/port.ts` | what a harness declares: `capabilities.spend` (`usd`, `tokens`, `limits`), `why.limits`, `WorkerAdapter.provider`, `limits()` |
 | `packages/workbench/src/accounts.ts` | which sign-ins there are and what each says about its plan: `signIns`, `planSources`, `planWindows`, `askPlans` |
 | `packages/orchestrator/src/tools-extension.ts`, `tool-host.ts` | `tade_limits`, over `plan/limits` |
-| `packages/workbench/src/workers.ts` | what is written down: `usage`, `run_started`, `run_model`, and `agentTurns` for the reporter |
+| `packages/workbench/src/workers.ts` | what is written down: `usage` — one line a turn per kind, held and merged until the turn ends, the run stops or a quarter hour turns (`heldUsage`), never a line per message —, `run_started`, `run_model`, and `agentTurns` for the reporter |
 | `packages/workbench/src/workbench.ts` | the two that cannot be re-derived: `lookAtCommits` → `commit_seen`, `lookAtChecks` → `check_ran` |
 | `packages/app/src/spend.ts` | `spendView`, `SpendRow`, `PlanRow`, `BudgetRow`, `SPEND_BY`, `SPEND_WINDOWS`, `sinceOf` |
 | `packages/app/src/wire/spend.ts` | the `Spend` subject: the fold on the window's beat kept for `REFOLD_MS`, `planUsage` read from what each harness already holds |

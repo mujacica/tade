@@ -10,9 +10,13 @@ import {
   modelDetail,
   modelIdentity,
   type PastLimit,
+  type TadeEvent,
   type TaskId,
   type ThinkingLevel,
   type Tier,
+  usageGrainOf,
+  usageKeyOf,
+  usageMerged,
   type Wrote,
   withCaution,
 } from '@tade/core'
@@ -247,6 +251,24 @@ export class WorkerSupervisor {
   private readonly turns = new Map<string, 'running' | 'idle'>()
   /** By run: a turn begun and not ended — `turns` stays `running` through one. */
   private readonly inTurn = new Set<string>()
+  /**
+   * By run: the usage of the turn it is in, not yet written, each line merged
+   * with any alike in everything but its counts (`usageKeyOf`).
+   *
+   * A harness says what each message cost, and a turn is a dozen or twenty of
+   * them: they were a line apiece, which is most of what a journal is. Where
+   * no other machine holds a copy, compaction folds them later; a linked
+   * journal cannot be folded once a copy has a line, so it kept every one. A
+   * turn's usage is written when it ends instead — or when the run stops, the
+   * window lets go, or a quarter hour turns, so no line lands outside the
+   * quarter hour a range could start on by more than the wait for the
+   * run's next usage. What a crash loses is what was held, which opening
+   * again takes back from the harness's own record where it keeps one
+   * (`reconcileSpend`).
+   */
+  private readonly heldUsage = new Map<string, { since: number; lines: Map<string, TadeEvent> }>()
+  /** Orders held lines, so a merge keeps the newer's facts (`usageMerged`). */
+  private usageSeq = 0
   /**
    * By run: what it has up in its own lane for a person — a harness's yes/no
    * nothing answered, or a question it put up as a form (`asks`) — with the
@@ -555,12 +577,14 @@ export class WorkerSupervisor {
     // Asked first: once forgotten, `adapterOf` is the default adapter, not this
     // run's, and an account's adapter left holding it refuses its next start.
     const adapter = this.adapterOf(run)
+    const spent = this.takeUsage(run)
     // A refusal is scoped to the run it was given in, so this drops that too.
     this.forget(run)
     const unsent = adapter.takeUnsent?.(run) ?? []
     try {
       await adapter.stop(run)
     } finally {
+      await this.writeUsage(spent)
       await this.noteUnsent(run, state.task, unsent, 'the agent was stopped first')
     }
     await this.log.append({ type: 'run_exited', task: state.task, run, detail: { stopped: true } })
@@ -596,12 +620,14 @@ export class WorkerSupervisor {
     // approvals would sit there looking like something needs you, keeping the
     // task `blocked` against an agent that cannot act on a yes.
     const adapter = this.adapterOf(run)
+    const spent = this.takeUsage(run)
     this.forget(run)
     if (task) this.vitalsByTask.delete(task)
     const unsent = adapter.takeUnsent?.(run) ?? []
     // The harness holds the run too, and would refuse to supervise it again.
     // Its process is already gone, so stopping it only lets go.
     await adapter.stop(run).catch(() => {})
+    await this.writeUsage(spent)
     await this.noteUnsent(run, task, unsent, 'the agent ended first')
     await this.log.append({ type: 'run_exited', task, run, detail: { code } })
   }
@@ -613,9 +639,11 @@ export class WorkerSupervisor {
       ([run, { adapter, task }]) =>
         [run as RunId, task, adapter.takeUnsent?.(run as RunId) ?? []] as const,
     )
+    const spent = [...this.heldUsage.keys()].flatMap((run) => this.takeUsage(run))
     this.runs.clear()
     this.turns.clear()
     this.pendingApprovals.clear()
+    await this.writeUsage(spent)
     for (const adapter of Object.values(this.adapters)) await adapter.detach()
     for (const [run, task, words] of unsent) {
       await this.noteUnsent(run, task, words, 'Tade was closed first, and the agent works on')
@@ -687,6 +715,55 @@ export class WorkerSupervisor {
     return this.turns.get(run) ?? 'unknown'
   }
 
+  /**
+   * Hold a turn's usage, merged with a line alike; what is due to be written
+   * now, oldest first. Outside a turn — a harness that never says one began,
+   * or usage told after its turn ended — nothing is held and the line is due
+   * as itself, as is one a sum could change the meaning of (`usageKeyOf`).
+   */
+  private holdUsage(
+    run: RunId,
+    task: TaskId | null,
+    detail: Record<string, unknown>,
+    now: number,
+  ): TadeEvent[] {
+    const held = this.heldUsage.get(run)
+    const due = held && usageGrainOf(now) !== usageGrainOf(held.since) ? this.takeUsage(run) : []
+    // When it was is the moment it is written, so only the facts are keyed.
+    const line: TadeEvent = {
+      seq: ++this.usageSeq,
+      ts: new Date(0).toISOString(),
+      type: 'usage',
+      urgency: 'routine',
+      task,
+      lane: null,
+      run,
+      detail,
+    }
+    const key = usageKeyOf(line, Number.POSITIVE_INFINITY)
+    if (!this.inTurn.has(run) || key.startsWith('alone')) {
+      return [...due, line]
+    }
+    const into = this.heldUsage.get(run) ?? { since: now, lines: new Map<string, TadeEvent>() }
+    const was = into.lines.get(key)
+    into.lines.set(key, was ? usageMerged(was, line) : line)
+    this.heldUsage.set(run, into)
+    return due
+  }
+
+  /** A run's held usage, taken out to be written. */
+  private takeUsage(run: string): TadeEvent[] {
+    const held = this.heldUsage.get(run)
+    this.heldUsage.delete(run)
+    return held ? [...held.lines.values()] : []
+  }
+
+  private async writeUsage(lines: readonly TadeEvent[]): Promise<void> {
+    for (const { task, run, detail } of lines) {
+      await this.log.append({ type: 'usage', task, run, detail })
+    }
+  }
+
   private async onSignal(run: RunId, signal: WorkerSignal): Promise<void> {
     const state = this.runs.get(run)
     const task = state?.task ?? null
@@ -702,12 +779,14 @@ export class WorkerSupervisor {
         await this.onPermissionPrompt(run, signal, task)
         return
       case 'turn_done': {
+        const spent = this.takeUsage(run)
         this.inTurn.delete(run)
         // A form put away with Escape runs no hook: the turn's end is all that says so.
         this.upInLane.delete(run)
         this.answering.delete(run)
         this.doing.ended(run, { at: signal.at, status: signal.status })
         this.timing.done(run, { status: signal.status, at: signal.at })
+        await this.writeUsage(spent)
         await this.log.append({ type: 'turn_done', task, run, detail: { status: signal.status } })
         await this.notePlan(run, state)
         return
@@ -775,45 +854,45 @@ export class WorkerSupervisor {
       case 'extension_cancelled':
         this.calling.get(`${run}:${signal.callId}`)?.abort()
         return
-      case 'usage':
+      case 'usage': {
         if (task && signal.model) this.noteVitals(task, { type: 'started', model: signal.model })
         // Before anything is awaited: the turn this belongs to ends in the
         // signal after it, and a span that has already closed takes no tokens.
         this.timing.usage(run, signal)
+        // What the turn cost, as the harness priced it. The journal is where
+        // spend is read back from, so it goes in whether or not anyone asked —
+        // held until the turn ends (`heldUsage`), and decided before anything
+        // is awaited, so the `turn_done` after it finds it held.
+        const detail = {
+          ...modelDetail(signal.model),
+          input: signal.input,
+          output: signal.output,
+          cacheRead: signal.cacheRead,
+          cacheWrite: signal.cacheWrite,
+          tokens: signal.tokens,
+          usd: signal.usd,
+          // A plan paid for this turn — or did not — as the harness tells
+          // turn by turn where one sign-in reaches plans and keys alike:
+          // the fold reads it before anything the account says.
+          ...(signal.plan === undefined ? {} : { plan: signal.plan }),
+          // Whether that money was priced, guessed, or is no money at all
+          // because a plan pays — as the harness itself declares it. Written
+          // down beside the figure rather than worked out when it is read:
+          // adding an exact dollar to an estimated one without saying so is
+          // how a total nobody can defend gets onto a dashboard.
+          priced: this.adapterOf(run).capabilities.spend.usd,
+          // And which harness, sign-in and provider spent it: facts about
+          // the run, written beside the figure rather than read off a name.
+          ...factsDetail(this.runs.get(run)?.facts),
+        }
+        const due = this.holdUsage(run, task, detail, Date.now())
         // A harness that says what a turn cost without ever having said what
         // it opened on still says which model it is billing for, so the model
         // is written down here too — once, and again only if it changes.
         await this.noteModel(run, state, signal.model)
-        // What the turn cost, as the harness priced it. The journal is where
-        // spend is read back from, so it goes in whether or not anyone asked.
-        await this.log.append({
-          type: 'usage',
-          task,
-          run,
-          detail: {
-            ...modelDetail(signal.model),
-            input: signal.input,
-            output: signal.output,
-            cacheRead: signal.cacheRead,
-            cacheWrite: signal.cacheWrite,
-            tokens: signal.tokens,
-            usd: signal.usd,
-            // A plan paid for this turn — or did not — as the harness tells
-            // turn by turn where one sign-in reaches plans and keys alike:
-            // the fold reads it before anything the account says.
-            ...(signal.plan === undefined ? {} : { plan: signal.plan }),
-            // Whether that money was priced, guessed, or is no money at all
-            // because a plan pays — as the harness itself declares it. Written
-            // down beside the figure rather than worked out when it is read:
-            // adding an exact dollar to an estimated one without saying so is
-            // how a total nobody can defend gets onto a dashboard.
-            priced: this.adapterOf(run).capabilities.spend.usd,
-            // And which harness, sign-in and provider spent it: facts about
-            // the run, written beside the figure rather than read off a name.
-            ...factsDetail(this.runs.get(run)?.facts),
-          },
-        })
+        await this.writeUsage(due)
         return
+      }
       // Timed, not written down: what an agent did inside a turn is the shape
       // of the turn, and the journal keeps what was decided about it instead.
       case 'tool_call':

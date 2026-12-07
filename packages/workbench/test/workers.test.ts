@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { PermissionNotPendingError, type WorkerSpec } from '@tade/harnesses-core'
 import type { Reporter, Span, Work } from '@tade/telemetry'
-import { afterEach, describe, expect, it, onTestFinished } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { EventLog } from '../src/events.ts'
 import {
@@ -673,6 +673,90 @@ describe('WorkerSupervisor', () => {
     expect(supervisor.turnOf('r1')).toBe('running')
     const [first] = await logged(log, 'turn_started')
     expect(first).toMatchObject({ run: 'r1', task: 'app/refunds' })
+  })
+
+  it("writes a turn's usage once, when it ends, with the counts of every message added", async () => {
+    // A harness says what each message cost, and a turn is a dozen or twenty
+    // of them: a line apiece is what kept a linked journal growing, which
+    // compaction may not fold once another machine holds a copy.
+    const { log, adapter, supervisor } = await setup('bypass')
+    close = () => log.close()
+    const message = (input: number, usd: number) => ({
+      type: 'usage' as const,
+      model: 'openrouter/opus',
+      input,
+      output: 10,
+      cacheRead: 100,
+      cacheWrite: 0,
+      tokens: input + 110,
+      usd,
+    })
+    adapter.emit('r1', { type: 'started', sessionId: null, model: 'openrouter/opus' })
+    await until(() => supervisor.turnOf('r1') === 'idle')
+    adapter.emit('r1', { type: 'turn_started' })
+    await until(async () => (await logged(log, 'turn_started')).length === 1)
+    adapter.emit('r1', message(5, 0.25))
+    adapter.emit('r1', message(7, 0.5))
+    adapter.emit('r1', message(9, 0.25))
+    // A line a sum could change the meaning of is written as itself, at once.
+    adapter.emit('r1', { ...message(-1, 0), tokens: 0 })
+    await until(async () => (await logged(log, 'usage')).length === 1)
+    expect((await logged(log, 'usage'))[0]?.detail.input).toBe(-1)
+    adapter.emit('r1', { type: 'turn_done', status: 'ok' })
+    await until(async () => (await logged(log, 'turn_done')).length === 1)
+    const usage = await logged(log, 'usage')
+    expect(usage).toHaveLength(2)
+    expect(usage[1]).toMatchObject({
+      run: 'r1',
+      task: 'app/refunds',
+      detail: { input: 21, output: 30, cacheRead: 300, tokens: 351, usd: 1 },
+    })
+    // Before the turn's end, as each line was before.
+    const [done] = await logged(log, 'turn_done')
+    expect(usage[1]?.seq).toBeLessThan(done?.seq ?? 0)
+    // Told after its turn ended, it is not held for the next one.
+    adapter.emit('r1', message(3, 0))
+    await until(async () => (await logged(log, 'usage')).length === 3)
+    // And a run that ends mid-turn takes what it spent with it into the journal.
+    adapter.emit('r1', { type: 'turn_started' })
+    adapter.emit('r1', message(4, 0))
+    adapter.emit('r1', { type: 'exited', code: 1 })
+    await until(async () => (await logged(log, 'run_exited')).length === 1)
+    expect((await logged(log, 'usage')).map((one) => one.detail.input)).toEqual([-1, 21, 3, 4])
+  })
+
+  it('writes what a long turn has spent so far once a quarter hour turns', async () => {
+    // A range can start on any quarter hour, so a turn held past one would
+    // put what it spent before it on the wrong side.
+    const { log, adapter, supervisor } = await setup('bypass')
+    close = () => log.close()
+    const message = {
+      type: 'usage' as const,
+      model: 'openrouter/opus',
+      input: 5,
+      output: 10,
+      cacheRead: 0,
+      cacheWrite: 0,
+      tokens: 15,
+      usd: 0.25,
+    }
+    const quarter = 15 * 60_000
+    const start = Math.ceil(Date.now() / quarter) * quarter + 60_000
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(start)
+    onTestFinished(() => clock.mockRestore())
+    adapter.emit('r1', { type: 'started', sessionId: null, model: 'openrouter/opus' })
+    await until(() => supervisor.turnOf('r1') === 'idle')
+    adapter.emit('r1', { type: 'turn_started' })
+    await until(async () => (await logged(log, 'turn_started')).length === 1)
+    adapter.emit('r1', message)
+    adapter.emit('r1', message)
+    clock.mockReturnValue(start + quarter)
+    adapter.emit('r1', message)
+    await until(async () => (await logged(log, 'usage')).length === 1)
+    expect((await logged(log, 'usage'))[0]?.detail.input).toBe(10)
+    adapter.emit('r1', { type: 'turn_done', status: 'ok' })
+    await until(async () => (await logged(log, 'turn_done')).length === 1)
+    expect((await logged(log, 'usage')).map((one) => one.detail.input)).toEqual([10, 5])
   })
 
   it('takes an agent that kept working back as that, and hears what it missed about its task', async () => {

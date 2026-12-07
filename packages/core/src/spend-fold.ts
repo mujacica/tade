@@ -37,6 +37,11 @@ const COUNTS: ReadonlySet<string> = new Set([
  */
 const GRAIN = 15 * 60_000
 
+/** Which quarter hour a moment falls in: two moments in one can share a merged usage line. */
+export function usageGrainOf(at: number): number {
+  return Math.floor(at / GRAIN)
+}
+
 /**
  * Every usage line, merged where nothing could tell two apart.
  *
