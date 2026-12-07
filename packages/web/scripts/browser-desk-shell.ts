@@ -14,6 +14,7 @@ import type { WebVoice } from '../src/voice.ts'
 import { exitFor, said, sayReport, worstOf } from '../test/browser-plan.ts'
 import { deskInput } from '../test/desk-world.ts'
 import { NOW } from '../test/fixtures.ts'
+import { until } from './browser-until.ts'
 import {
   contextOf,
   type Engine,
@@ -471,33 +472,45 @@ async function spokenTo(made: Engine, origin: string, state: object): Promise<vo
   const context = await contextOf(made, SIZES[6], false, state)
   const page = await context.newPage()
   await go(page, origin, '?v=tade')
-  const hold = async (ms: number) => {
+  const came = `document.querySelector('.talk-dock .came').textContent`
+  // `mic.js` times a hold from when it begins to record, after it has asked the
+  // machine and opened the microphone. On a loaded machine that took most of a
+  // fixed 1.5 s press, and the rest was shorter than a tap. So a press that is
+  // meant to be heard is timed from `Listening`, and what it ended in is read
+  // once the page has said it rather than after a fixed while. A wait that runs
+  // out goes on: the note after it says what the box holds.
+  const hold = async (ms: number, listens: boolean) => {
+    const before = String(await page.evaluate(came))
     await page.evaluate(
       `document.querySelector('.talk-mic').dispatchEvent(new PointerEvent('pointerdown', { button: 0, pointerId: 1, bubbles: true }))`,
     )
+    if (listens) await until(page, `${came}.startsWith('Listening')`).catch(() => undefined)
     await page.waitForTimeout(ms)
     await page.evaluate(
       `document.querySelector('.talk-mic').dispatchEvent(new PointerEvent('pointerup', { button: 0, pointerId: 1, bubbles: true }))`,
     )
-    await page.waitForTimeout(1_200)
+    await until(
+      page,
+      `(t => t !== ${JSON.stringify(before)} && t !== 'Turning it into words…' && !t.startsWith('Listening'))(${came})`,
+    ).catch(() => undefined)
   }
   const box = () =>
     page.evaluate(
       `[document.querySelector('.talk-field textarea').value, document.querySelector('.talk-dock .came').textContent]`,
     ) as Promise<[string, string]>
-  await hold(1_500)
+  await hold(1_500, true)
   note('heard', 'voice', heard === 1 && (await box())[0] === words.words, String(await box()))
   note('not sent', 'voice', sent.length === 0, 'it is read before it is sent')
   if (shots !== null) await page.screenshot({ path: join(shots, 'voice-words-desk-light.png') })
-  await hold(120)
+  await hold(120, false)
   note('a tap says how', 'voice', (await box())[1].startsWith('Hold it'), String(await box()))
   words = { words: '', why: 'Nothing was heard.' }
-  await hold(900)
+  await hold(900, true)
   note('nothing heard', 'voice', (await box())[1] === 'Nothing was heard.', String(await box()))
   standing = { ready: false, why: 'Voice is not set up on this machine.' }
   await page.goto(`${origin}/?v=tade`)
   await page.waitForTimeout(900)
-  await hold(700)
+  await hold(700, false)
   note(
     'not set up',
     'voice',
