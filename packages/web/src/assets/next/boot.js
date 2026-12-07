@@ -75,8 +75,11 @@ followSystem()
 /** Everything this page holds. `auto` is the row opened for you because nothing was picked. */
 const held = { session: null, shell: null, store: emptyStore(), unproven: () => void freshen() }
 let place = placeAt(location.pathname, location.search)
-// An old address is this page's own from here on.
-if (location.pathname !== DESK) history.replaceState(null, '', pathOf(place))
+// An old address is this page's own from here on: another page's, or the Queue
+// screen's that went (`queueIs`), which a project's overview or the Projects took.
+const oldAddress =
+  location.pathname !== DESK || new URLSearchParams(location.search).get('v') === 'queue'
+if (oldAddress) history.replaceState(null, '', pathOf(place))
 let auto = null
 let wanted = null
 let rows = []

@@ -582,6 +582,10 @@
 .gl.t-quiet .gl-n {
   color: var(--faint);
 }
+/* A word is not a large figure, and is read at its own contrast. */
+.gl.t-quiet.is-word .gl-n {
+  color: var(--dim);
+}
 .host .about .wfacts {
   border-bottom: 0;
   padding: 12px 0 4px;

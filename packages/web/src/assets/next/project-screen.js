@@ -307,7 +307,7 @@ function glancePart(go) {
           textIn(n, one.shown ?? (one.n === null ? '—' : String(one.n)))
           textIn(word, one.word)
           textIn(said, one.said)
-          press.setAttribute('aria-label', `${one.word}: ${n.textContent}. ${one.said}`)
+          // Named by what it draws, in the order it draws it: no label of its own.
         },
       )
     },

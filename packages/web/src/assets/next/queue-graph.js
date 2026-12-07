@@ -476,8 +476,8 @@ export function graphPart(ctx) {
     item.className = `qg-box t-${box.tone}${box.you ? ' is-you' : ''}${box.queued ? '' : ' is-other'}`
     textIn(name, box.name)
     textIn(word, box.word)
+    // Named by what it draws; what it waits for is its title, read as its description.
     link.setAttribute('title', `${box.name}: ${box.said}`)
-    link.setAttribute('aria-label', `${box.name}, ${box.word.toLowerCase()}: ${box.said}`)
     if (box.row === null) link.removeAttribute('href')
     else link.setAttribute('href', pathOf({ ...place, task: box.row.id, machine: box.row.machine }))
   }
