@@ -192,6 +192,7 @@ install_tade() {
   run env PATH="$OPT/node/bin:/usr/bin:/bin" "$OPT/node/bin/node" \
     "$OPT/node/lib/node_modules/@anthropic-ai/claude-code/install.cjs"
   tade="$OPT/node/bin/tade"
+  node="$OPT/node/bin/node"
 }
 
 install_gvisor() {
@@ -264,25 +265,48 @@ write_units() {
   say "+ $tade server unit --origin $origin > $units/tade-server.service"
   say "+ $tade node unit > $units/tade-node.service"
   if [ -z "$dry" ]; then
+    # Run by the server's own Node, named: through `env node` the user
+    # manager's PATH finds the machine's, and a box sees the Node it runs on.
     "$tade" server unit --home /var/lib/tade-server --origin "$origin" --node-home /var/lib/tade-node \
-      --exec "$tade server run --home /var/lib/tade-server --listen 127.0.0.1:$port --origin $origin" \
+      --exec "$node $tade server run --home /var/lib/tade-server --listen 127.0.0.1:$port --origin $origin" \
       >"$units/tade-server.service"
-    "$tade" node unit --home /var/lib/tade-node --exec "$tade node run --home /var/lib/tade-node" \
+    "$tade" node unit --home /var/lib/tade-node --exec "$node $tade node run --home /var/lib/tade-node" \
       >"$units/tade-node.service"
     chown "$USER_NAME:$USER_NAME" "$units/tade-server.service" "$units/tade-node.service"
+  fi
+  # What its services and their children find on PATH: the server's own Node,
+  # pi and Claude Code first, then the machine's.
+  say "+ write /var/lib/tade-server/.config/environment.d/tade-server.conf"
+  if [ -z "$dry" ]; then
+    install -d -o "$USER_NAME" -g "$USER_NAME" -m 0755 /var/lib/tade-server/.config/environment.d
+    printf 'PATH=%s/node/bin:/usr/local/bin:/usr/bin:/bin\n' "$OPT" >/var/lib/tade-server/.config/environment.d/tade-server.conf
   fi
   run systemctl --user -M "$USER_NAME@" daemon-reload
 }
 
+# Started without waiting on systemd, then watched for two minutes at most: a
+# unit that never comes up is said, with where its log is, never a hang.
+start_unit() {
+  run systemctl --user -M "$USER_NAME@" enable --now --no-block "$1"
+  [ -n "$dry" ] && return 0
+  tries=0
+  until [ "$(systemctl --user -M "$USER_NAME@" is-active "$1" 2>/dev/null)" = active ]; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 120 ] || die "$1 did not come up within two minutes: journalctl --user -M $USER_NAME@ -u $1 says why."
+    sleep 1
+  done
+  say "$1 is up."
+}
+
 start() {
-  run systemctl --user -M "$USER_NAME@" enable --now tade-server.service
+  start_unit tade-server.service
   if [ -e "$R/var/lib/tade-node/master/device.json" ]; then
     say 'The node is linked to its server already.'
   else
     as_server "$tade" node link --local /var/lib/tade-server --home /var/lib/tade-node \
       --name "$(hostname -s | tr 'A-Z' 'a-z')"
   fi
-  run systemctl --user -M "$USER_NAME@" enable --now tade-node.service
+  start_unit tade-node.service
 }
 
 # Appended, never rewritten: the sites already in Caddy's file are somebody's.

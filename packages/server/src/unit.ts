@@ -35,7 +35,11 @@ export function serverUnit(opts: ServerUnitOptions): string {
     '',
     '[Service]',
     'Type=notify',
-    'NotifyAccess=main',
+    // `all`, not `main`: `tade` says it is ready through systemd's own
+    // `systemd-notify` (`notify.ts`), another process, which `main` refuses —
+    // and a start that is never heard from is timed out and started again,
+    // for ever, as `tade serve`'s unit learned first (`serviceUnit`).
+    'NotifyAccess=all',
     `ExecStart=${opts.execStart}`,
     `Environment=TADE_SERVER_HOME=${opts.home}`,
     ...(opts.nodeHome === undefined ? [] : [`Environment=TADE_NODE_HOME=${opts.nodeHome}`]),

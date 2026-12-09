@@ -227,6 +227,8 @@ it('prints the unit it runs under, with its home and its origin, and writes noth
   )
   expect(await ran.exited).toBe(0)
   expect(ran.out()).toContain('Type=notify')
+  // systemd-notify is another process: `main` would never hear it.
+  expect(ran.out()).toContain('NotifyAccess=all')
   expect(ran.out()).toMatch(
     /^ExecStart=.* server run --home \/var\/lib\/tade-server --origin https:\/\/next\.tade\.example$/m,
   )
