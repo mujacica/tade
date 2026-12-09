@@ -1,0 +1,14 @@
+{
+  "name": "@tade/sandboxes-none",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@lydell/node-pty": "1.2.0-beta.18",
+    "@tade/sandboxes-core": "workspace:*"
+  }
+}

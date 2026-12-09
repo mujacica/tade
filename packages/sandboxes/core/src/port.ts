@@ -1,0 +1,186 @@
+// The SandboxProvider port (Tade Server design §6.2): where an agent's work
+// runs when it must not run as you.
+//
+// Local Tade sandboxes nothing and says so (`SERVER_RUNS_AS_YOU`). A server
+// runs every agent in a sandbox from a provider that passes the conformance
+// suite beside this file, so what a box is — what it can reach, whose files it
+// can read, how much of the machine it may take — is one contract held the same
+// way for every implementation, and an implementation that cannot keep part of
+// it says which part and why (`capabilities.why`), never by being silent.
+//
+// **No key ever enters a box through this port.** A spec carries no secret: the
+// box's one way out is a Unix socket the node's egress proxy listens on
+// (`egress`), and the proxy attaches credentials after a request has left the
+// box (§7.3). The environment a spec names is placeholders and base URLs.
+//
+// R2: nothing here is a runtime's word. It is `exec`, `terminal`, `pause` —
+// never `runsc exec`, a bundle or a gofer.
+
+/** Whether a provider can make boxes here, and if not, which of the three ways it cannot. */
+export type Availability =
+  | { ok: true; detail?: string }
+  | { ok: false; why: 'not installed' | 'failed' | 'timed out'; reason: string }
+
+export interface SandboxCapabilities {
+  /** What stands between the work and the machine. `none` is no sandbox at all, and is labelled so everywhere. */
+  boundary: 'none' | 'namespaces' | 'userspace-kernel' | 'vm'
+  /** What a box can be kept as and started from again. */
+  snapshot: 'none' | 'filesystem' | 'memory'
+  /** Whether a box can be stopped where it is and carried on. */
+  pause: boolean
+  /** Whether containers can run inside a box. */
+  nested: 'none' | 'restricted' | 'full'
+  /**
+   * How a box reaches anything: only through the node's egress proxy, its one
+   * way out (`node-proxy`), or through a provider's own network (`provider`).
+   * A box that can reach the network another way is `boundary: 'none'`.
+   */
+  egress: 'node-proxy' | 'provider'
+  /** Whether a box's CPU, memory and processes are capped as its spec asks. */
+  limits: boolean
+  billing: 'own-hardware' | 'provisioned' | 'active-cpu'
+  /** For each capability this provider lacks or holds only in part, why — a sentence somebody can act on. */
+  why: Partial<Record<Exclude<keyof SandboxCapabilities, 'why'>, string>>
+}
+
+/** A box's ceiling. Absent is the provider's default, never unlimited by accident. */
+export interface SandboxLimits {
+  /** Whole CPUs' worth of time, e.g. 2 for two cores. */
+  cpus?: number
+  memoryBytes?: number
+  /** The most processes and threads at once. */
+  pids?: number
+}
+
+export interface SandboxSpec {
+  /** Unique among this provider's boxes: lower case, digits and dashes, at most 63. */
+  id: string
+  /** The task it works for (`project/name`), written beside it so a box is never anonymous. */
+  task: string
+  /**
+   * The environment every process in the box starts with, and nothing else:
+   * the node's own environment never leaks in. Placeholders and base URLs,
+   * never a key — the egress proxy attaches those outside.
+   */
+  env: Readonly<Record<string, string>>
+  /**
+   * The box's one way out: a Unix socket on the host the node's egress proxy
+   * listens on, reachable inside at `SandboxInfo.egress`. Null is no way out
+   * at all.
+   */
+  egress: { socket: string } | null
+  limits?: SandboxLimits
+}
+
+export interface SandboxInfo {
+  id: string
+  task: string
+  provider: string
+  state: 'running' | 'paused' | 'stopped'
+  /** Where work goes inside the box: writable, empty at first, the box's own. */
+  workdir: string
+  /** The user work runs as inside the box, which always has a passwd entry and a writable home. */
+  user: { name: string; uid: number; home: string }
+  /** Where the egress socket is inside the box, or null where it has none. */
+  egress: string | null
+  /** When it was made, as an ISO time. */
+  created: string
+}
+
+export interface ExecOptions {
+  /** Inside the box; its workdir unless said. */
+  cwd?: string
+  /** Added to the box's own environment for this process. */
+  env?: Readonly<Record<string, string>>
+  /** Bytes for its standard input, which is then closed. Empty unless said. */
+  stdin?: Uint8Array | string
+  /** Killed past this, and answered as timed out. */
+  timeoutMs?: number
+}
+
+export interface Executed {
+  /** Its exit code; null where it was killed by a signal or ran out of time. */
+  code: number | null
+  stdout: string
+  stderr: string
+  timedOut: boolean
+}
+
+export interface TerminalOptions {
+  cols: number
+  rows: number
+  cwd?: string
+  env?: Readonly<Record<string, string>>
+}
+
+/** A process inside the box on a terminal of its own, which the node draws or carries. */
+export interface SandboxTerminal {
+  write(bytes: Uint8Array | string): void
+  resize(cols: number, rows: number): void
+  onData(listener: (chunk: string) => void): void
+  onExit(listener: (code: number | null) => void): void
+  /** Its terminal closed, as a window closing does: the process is hung up. Safe twice. */
+  close(): void
+}
+
+export interface Sandbox {
+  readonly info: SandboxInfo
+  /** Run a program to its end. Never throws for the program failing; only for the box being unable to run it. */
+  exec(argv: readonly string[], options?: ExecOptions): Promise<Executed>
+  terminal(argv: readonly string[], options: TerminalOptions): SandboxTerminal
+  /** A file in the box, by its path inside. Throws where there is none. */
+  read(path: string): Promise<Uint8Array>
+  /** A file put in the box, its folders made; it belongs to the box's user. */
+  write(path: string, bytes: Uint8Array | string, mode?: number): Promise<void>
+  /** Throws, with the provider's `why`, where `capabilities.pause` is false. */
+  pause(): Promise<void>
+  resume(): Promise<void>
+  /** Gone, with everything in it. Safe to call twice. */
+  destroy(): Promise<void>
+}
+
+export interface SandboxProvider {
+  /** Its registry name: `gvisor`, `none`. */
+  readonly name: string
+  readonly capabilities: SandboxCapabilities
+  probe(): Promise<Availability>
+  create(spec: SandboxSpec): Promise<Sandbox>
+  /** Every box this provider holds, whoever made it: a node started again finds its boxes. */
+  list(): Promise<SandboxInfo[]>
+  /** A box by its id, from any instance of this provider on this machine; null where there is none. */
+  reopen(id: string): Promise<Sandbox | null>
+}
+
+/** What a box may be called. */
+export const SANDBOX_ID = /^[a-z0-9][a-z0-9-]{0,62}$/
+
+/** Thrown for what a provider declared it cannot do, with its own reason. */
+export class Unsupported extends Error {
+  constructor(provider: string, what: string, why: string | undefined) {
+    super(`${provider} cannot ${what}: ${why ?? 'it declares it does not'}`)
+    this.name = 'Unsupported'
+  }
+}
+
+/**
+ * A spec's id checked, and its environment checked for what looks like a key.
+ * Not a guarantee — a key need not look like one — but the one mistake a
+ * caller makes by habit (passing `process.env`, or a real key where a
+ * placeholder belongs) is refused here rather than carried into a box.
+ */
+export function checkSpec(spec: SandboxSpec): void {
+  if (!SANDBOX_ID.test(spec.id)) {
+    throw new Error(`a box may be called lower case letters, digits and dashes, not "${spec.id}"`)
+  }
+  for (const [key, value] of Object.entries(spec.env)) {
+    if (LOOKS_LIKE_A_KEY.test(value)) {
+      throw new Error(
+        `${key} looks like a real credential; a box is given a placeholder and the egress proxy attaches the key outside it`,
+      )
+    }
+  }
+}
+
+/** The shapes of the keys Tade knows to hold: Anthropic, OpenRouter, OpenAI, GitHub. */
+const LOOKS_LIKE_A_KEY =
+  /(sk-ant-(api|admin)\d\d-|sk-or-v1-[0-9a-f]{16}|sk-(proj|svcacct)-[A-Za-z0-9_-]{20}|gh[pousr]_[A-Za-z0-9]{30}|github_pat_[A-Za-z0-9_]{30})/

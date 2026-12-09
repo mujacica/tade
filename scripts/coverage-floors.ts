@@ -110,6 +110,13 @@ export const FLOOR: Record<string, number> = {
   'packages/journal-index/sqlite': 96,
   'packages/journal': 95,
   'packages/server': 91,
+  // The SandboxProvider port (server phase 1). Its suite's boxes run only where
+  // a provider can make them, so core reads 97.4 with gVisor and 92.3 without,
+  // and the gvisor provider 87.8 against 32.2 (`MOVES`). The floors are the
+  // lower: CI's runners have no runsc, and macOS never will.
+  'packages/sandboxes/core': 91,
+  'packages/sandboxes/gvisor': 31,
+  'packages/sandboxes/none': 91,
   // tade/1 (design §8.4), at 90.3 when it came in: its own conformance suite
   // run against the scripted server and the client both. The gap is the
   // client's reconnecting under a socket that errors rather than closes.
@@ -200,6 +207,10 @@ export const FLOOR: Record<string, number> = {
  * floor that goes red on somebody the first time either end moves.
  */
 export const MOVES: Record<string, string> = {
+  'packages/sandboxes/core':
+    'its conformance cases make boxes only where a provider can, and gVisor runs only on Linux with runsc',
+  'packages/sandboxes/gvisor':
+    'its conformance suite, limits and hang-up tests run only where rootless runsc can make a box',
   'packages/harnesses/claude': 'its live-lane tests run only where Claude Code is installed',
   'packages/harnesses/grok':
     'its live-lane and headless tests run only where Grok Build is installed',

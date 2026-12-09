@@ -201,6 +201,26 @@ const SAYS_ITS_PIDS = [
 
 const here = (program: string) => resolveCommand(program, stringEnv(process.env)) !== null
 
+/**
+ * Whether this kernel passes an I/O priority on to a child: set one with
+ * `ionice` and ask a grandchild. Linux does. gVisor keeps a process's own and
+ * hands its children none (`none: prio 0`), so inside a sandbox there is
+ * nothing for Tade's lowering to set — the host schedules the whole sandbox's
+ * I/O by its cgroup. Asked of the kernel rather than read from a name, because
+ * an untouched process on Linux reads `none` too, and taking that alone as the
+ * sign would hide Tade failing to set it.
+ */
+function ioprioInherited(): boolean {
+  const said = execFileSync(
+    IONICE,
+    ['-c', '2', '-n', '7', 'sh', '-c', 'sh -c "ionice -p \\$\\$; :"'],
+    {
+      encoding: 'utf8',
+    },
+  ).trim()
+  return said === 'best-effort: prio 7'
+}
+
 /** `ps`'s answer for one pid: niceness, and macOS's base priority, which QoS sets. */
 function psOf(pid: number): { nice: number; pri: number } {
   const [nice, pri] = execFileSync('ps', ['-o', 'nice=,pri=', '-p', String(pid)], {
@@ -318,7 +338,11 @@ describe.each(DRIVERS)('what an agent and its children are started at, under %s'
         expect(tree.lane.pri).toBeLessThanOrEqual(Math.min(own.pri, UTILITY_PRI))
         expect(tree.child.pri).toBeLessThanOrEqual(Math.min(own.pri, UTILITY_PRI))
       }
-      if (here(IONICE)) {
+      // Where the kernel keeps no I/O priority for a child (gVisor), there is
+      // nothing to hold, and that is said rather than passed over.
+      if (here(IONICE) && !ioprioInherited()) {
+        console.warn('this kernel passes no I/O priority to a child, so ionice is not checked here')
+      } else if (here(IONICE)) {
         expect(tree.io.lane).toBe('best-effort: prio 7')
         expect(tree.io.child).toBe('best-effort: prio 7')
       }

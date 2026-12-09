@@ -1,0 +1,279 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer, type Server } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import type { Sandbox, SandboxProvider, SandboxSpec } from './port.ts'
+
+// The suite every SandboxProvider must pass, written before either
+// implementation. It holds what a box is for: the work runs as a user with a
+// name and a home, sees only the environment it was given, keeps its files
+// apart from the machine's and every other box's, reaches nothing but its one
+// way out, and is found again by a node started again. A provider that cannot
+// keep part of it says so in `capabilities.why`, and the cases about that part
+// are skipped by that answer — never passed over quietly.
+
+export interface SandboxConformanceOptions {
+  /**
+   * A program the box can run that reads one line from a Unix socket path
+   * given as its argument after writing `ping` to it, and prints the line:
+   * how the suite proves the egress socket is the box's way out. Node's, by
+   * default (`node -e`), which every image Tade runs agents in has.
+   */
+  node?: string
+}
+
+const NODE_ASK_SOCKET =
+  "const c=require('net').connect(process.argv[1]);c.on('data',d=>{process.stdout.write(d);c.end()});c.on('error',e=>{process.stdout.write('ERR '+e.code);process.exit(3)});c.write('ping\\n')"
+
+const NODE_DIAL_OUT =
+  "const n=require('net');const c=n.connect(443,'1.1.1.1');c.setTimeout(3000,()=>{console.log('TIMEOUT');process.exit(0)});c.on('connect',()=>{console.log('CONNECTED');process.exit(0)});c.on('error',e=>{console.log('ERR '+e.code);process.exit(0)});require('dns').lookup('example.com',(e)=>{if(!e)console.log('RESOLVED')})"
+
+let made = 0
+
+export function testSandboxProvider(
+  name: string,
+  make: () => SandboxProvider,
+  options: SandboxConformanceOptions = {},
+): void {
+  const node = options.node ?? process.execPath
+  const provider = make()
+  const contained = provider.capabilities.boundary !== 'none'
+
+  describe(`SandboxProvider: ${name}`, () => {
+    let ready = false
+    let why = ''
+    const boxes: Sandbox[] = []
+    let host: string
+    let egress: Server
+    let socket: string
+
+    beforeAll(async () => {
+      const said = await provider.probe()
+      ready = said.ok
+      if (!said.ok) why = `${said.why}: ${said.reason}`
+      host = mkdtempSync(join(tmpdir(), 'tade-sandbox-suite-'))
+      socket = join(host, 'egress.sock')
+      egress = createServer((c) => {
+        c.once('data', (d) => c.end(`egress heard ${d.toString().trim()}\n`))
+      })
+      await new Promise<void>((resolve) => egress.listen(socket, resolve))
+    })
+
+    afterEach(async () => {
+      for (const box of boxes.splice(0)) await box.destroy()
+    })
+
+    afterAll(async () => {
+      await new Promise<void>((resolve) => egress.close(() => resolve()))
+      rmSync(host, { recursive: true, force: true })
+    })
+
+    const spec = (over: Partial<SandboxSpec> = {}): SandboxSpec => ({
+      id: `conf-${process.pid}-${++made}`,
+      task: 'suite/box',
+      env: { TADE_SUITE: 'yes' },
+      egress: { socket },
+      ...over,
+    })
+    const box = async (over: Partial<SandboxSpec> = {}) => {
+      const one = await provider.create(spec(over))
+      boxes.push(one)
+      return one
+    }
+
+    /** Where the provider cannot make boxes here, every case says why rather than passing. */
+    const skipUnlessReady = (ctx: { skip: (note?: string) => void }) => {
+      if (!ready) ctx.skip(`${name} cannot make boxes here (${why})`)
+    }
+
+    it('says whether it can make boxes here, and in which of three ways it cannot', async () => {
+      const said = await provider.probe()
+      if (said.ok) return
+      expect(['not installed', 'failed', 'timed out']).toContain(said.why)
+      expect(said.reason.length).toBeGreaterThan(0)
+    })
+
+    it('declares a reason for every capability it lacks', () => {
+      const caps = provider.capabilities
+      const lacking: string[] = []
+      if (caps.boundary === 'none') lacking.push('boundary')
+      if (caps.snapshot === 'none') lacking.push('snapshot')
+      if (!caps.pause) lacking.push('pause')
+      if (caps.nested === 'none') lacking.push('nested')
+      if (!caps.limits) lacking.push('limits')
+      for (const one of lacking) {
+        expect(caps.why[one as keyof typeof caps.why], `why ${one}`).toMatch(/\w{3,}/)
+      }
+    })
+
+    it('runs a program and hands back its output and exit code', async (ctx) => {
+      skipUnlessReady(ctx)
+      const b = await box()
+      const ran = await b.exec(['sh', '-c', 'echo out; echo err >&2; exit 7'])
+      expect(ran).toMatchObject({ code: 7, stdout: 'out\n', stderr: 'err\n', timedOut: false })
+      const fed = await b.exec(['cat'], { stdin: 'fed in' })
+      expect(fed.stdout).toBe('fed in')
+    })
+
+    it('runs the work as a user with a name and a writable home', async (ctx) => {
+      skipUnlessReady(ctx)
+      const b = await box()
+      const { user } = b.info
+      const who = await b.exec(['sh', '-c', 'id -u; id -un; echo "$HOME"'])
+      expect(who.stdout.trim().split('\n')).toEqual([String(user.uid), user.name, user.home])
+      // What `uv_os_get_passwd` asks, which Node's os.userInfo() and Tade's own
+      // suite need: a box whose uid has no passwd entry fails them.
+      const info = await b.exec([node, '-e', 'console.log(require("os").userInfo().username)'])
+      expect(info.stdout.trim()).toBe(user.name)
+      const home = await b.exec(['sh', '-c', 'touch "$HOME/.written" && echo ok'])
+      expect(home.stdout.trim()).toBe('ok')
+    })
+
+    it('starts in its workdir, which is writable and its own', async (ctx) => {
+      skipUnlessReady(ctx)
+      const a = await box()
+      const b = await box()
+      expect((await a.exec(['pwd'])).stdout.trim()).toBe(a.info.workdir)
+      await a.write(`${a.info.workdir}/mine.txt`, 'a only')
+      expect(new TextDecoder().decode(await a.read(`${a.info.workdir}/mine.txt`))).toBe('a only')
+      await expect(b.read(`${b.info.workdir}/mine.txt`)).rejects.toThrow()
+      const listed = await a.exec(['ls', '-l', 'mine.txt'])
+      expect(listed.code).toBe(0)
+    })
+
+    it('gives a process only the environment its spec names, and what the call adds', async (ctx) => {
+      skipUnlessReady(ctx)
+      const b = await box()
+      const env = await b.exec(['env'], { env: { ADDED: 'here' } })
+      const names = env.stdout
+        .trim()
+        .split('\n')
+        .map((line) => line.split('=')[0])
+      expect(names).toContain('TADE_SUITE')
+      expect(names).toContain('ADDED')
+      // Nothing of the node's own: its keys, its home, its Tade.
+      for (const leak of [
+        'TADE_HOME',
+        'ANTHROPIC_API_KEY',
+        'OPENROUTER_API_KEY',
+        'SSH_AUTH_SOCK',
+      ]) {
+        expect(names).not.toContain(leak)
+      }
+    })
+
+    it('refuses a spec that would carry a real key in', async () => {
+      await expect(
+        provider.create(spec({ env: { ANTHROPIC_API_KEY: 'sk-ant-api03-abcdefghijklmnop' } })),
+      ).rejects.toThrow(/placeholder/)
+    })
+
+    it('reaches its egress socket, and only that, as its one way out', async (ctx) => {
+      skipUnlessReady(ctx)
+      const b = await box()
+      expect(b.info.egress).not.toBeNull()
+      const asked = await b.exec([node, '-e', NODE_ASK_SOCKET, b.info.egress as string])
+      expect(asked.stdout).toBe('egress heard ping\n')
+      if (!contained) return
+      const out = await b.exec([node, '-e', NODE_DIAL_OUT], { timeoutMs: 20_000 })
+      expect(out.stdout).not.toMatch(/CONNECTED|RESOLVED/)
+    })
+
+    it('has no way out at all where its spec gives it none', async (ctx) => {
+      skipUnlessReady(ctx)
+      const b = await box({ egress: null })
+      expect(b.info.egress).toBeNull()
+      if (!contained) return
+      const out = await b.exec([node, '-e', NODE_DIAL_OUT], { timeoutMs: 20_000 })
+      expect(out.stdout).not.toMatch(/CONNECTED|RESOLVED/)
+    })
+
+    it('cannot read the machine’s files outside what it was given', async (ctx) => {
+      skipUnlessReady(ctx)
+      if (!contained) ctx.skip(`${name} has no boundary: ${provider.capabilities.why.boundary}`)
+      const secret = join(host, 'config.yaml')
+      writeFileSync(secret, 'anthropic: sk-held-outside\n')
+      const b = await box()
+      const read = await b.exec(['cat', secret])
+      expect(read.stdout).not.toContain('sk-held-outside')
+      // Nor what it writes reach the machine.
+      await b.exec(['sh', '-c', `mkdir -p ${host} && echo from-box > ${host}/written`])
+      expect(() => writeFileSync(join(host, 'written'), '', { flag: 'wx' })).not.toThrow()
+    })
+
+    it('runs a program on a terminal that follows its size', async (ctx) => {
+      skipUnlessReady(ctx)
+      const b = await box()
+      const term = b.terminal(['sh'], { cols: 91, rows: 27 })
+      let shown = ''
+      term.onData((chunk) => {
+        shown += chunk
+      })
+      const until = async (want: RegExp) => {
+        for (let n = 0; n < 100 && !want.test(shown); n++) {
+          await new Promise((r) => setTimeout(r, 100))
+        }
+        expect(shown).toMatch(want)
+      }
+      term.write('stty size\n')
+      await until(/27 91/)
+      term.resize(120, 40)
+      await new Promise((r) => setTimeout(r, 300))
+      term.write('stty size\n')
+      await until(/40 120/)
+      const ended = new Promise<number | null>((resolve) => term.onExit(resolve))
+      term.close()
+      term.close()
+      await ended
+    })
+
+    it('is listed, found again by a provider made afresh, and gone once destroyed', async (ctx) => {
+      skipUnlessReady(ctx)
+      const b = await box()
+      await b.write(`${b.info.workdir}/kept`, 'still here')
+      const listed = await provider.list()
+      expect(listed.map((one) => one.id)).toContain(b.info.id)
+      expect(listed.find((one) => one.id === b.info.id)).toMatchObject({
+        task: 'suite/box',
+        provider: provider.name,
+        state: 'running',
+      })
+      const again = await make().reopen(b.info.id)
+      expect(again).not.toBeNull()
+      expect(
+        new TextDecoder().decode(await (again as Sandbox).read(`${b.info.workdir}/kept`)),
+      ).toBe('still here')
+      await b.destroy()
+      await b.destroy()
+      expect((await provider.list()).map((one) => one.id)).not.toContain(b.info.id)
+      expect(await make().reopen(b.info.id)).toBeNull()
+    })
+
+    it('refuses a second box by the same id', async (ctx) => {
+      skipUnlessReady(ctx)
+      const b = await box()
+      await expect(provider.create(spec({ id: b.info.id }))).rejects.toThrow()
+    })
+
+    it('stops a box where it is and carries it on, or says why it cannot', async (ctx) => {
+      skipUnlessReady(ctx)
+      const b = await box()
+      if (!provider.capabilities.pause) {
+        await expect(b.pause()).rejects.toThrow(provider.capabilities.why.pause)
+        return
+      }
+      await b.pause()
+      expect((await provider.list()).find((one) => one.id === b.info.id)?.state).toBe('paused')
+      await b.resume()
+      expect((await b.exec(['echo', 'back'])).stdout).toBe('back\n')
+    })
+
+    it('ends a program that runs past its time, and says so', async (ctx) => {
+      skipUnlessReady(ctx)
+      const b = await box()
+      const ran = await b.exec(['sleep', '30'], { timeoutMs: 500 })
+      expect(ran).toMatchObject({ code: null, timedOut: true })
+    })
+  })
+}

@@ -1,0 +1,586 @@
+import { spawn } from 'node:child_process'
+import { closeSync, mkdirSync, openSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdir, readdir, readFile, rm, rmdir, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import { spawn as openPty } from '@lydell/node-pty'
+import type { RequiredProgram } from '@tade/core/programs'
+import {
+  type Availability,
+  baseEnv,
+  checkSpec,
+  collect,
+  type ExecOptions,
+  type Executed,
+  isMissing,
+  type Sandbox,
+  type SandboxCapabilities,
+  type SandboxInfo,
+  type SandboxLimits,
+  type SandboxProvider,
+  type SandboxSpec,
+  type SandboxTerminal,
+  type TerminalOptions,
+} from '@tade/sandboxes-core'
+import { type HostImage, hostImage } from './image.ts'
+import {
+  type Bind,
+  type CgroupAnswer,
+  cgroupFiles,
+  cgroupHere,
+  EGRESS_INSIDE,
+  kvmUsable,
+  ociSpec,
+  type Platform,
+  parseList,
+  platformFor,
+  runFlags,
+  runscFlags,
+  stateOf,
+  WORKDIR,
+} from './runsc.ts'
+
+export { hostImage } from './image.ts'
+export * from './runsc.ts'
+
+// gVisor, run rootless by the node itself: no Docker, no group `docker`, no
+// sudo (server p0 gVisor spike, decision 4). Each box is runsc's own
+// container, made from an OCI bundle in the node's folder, with the
+// network turned off and the egress socket bound in as its one way out.
+//
+// What the machine must have done once, as root (the install script's root
+// steps): runsc itself, pinned from gVisor's dated release, and the AppArmor
+// profile that lets that one binary make user namespaces — Ubuntu 24.04 and
+// later refuse them to every program without one
+// (`kernel.apparmor_restrict_unprivileged_userns`). For per-box limits, the
+// node runs as `tade-node.service` with `Delegate=yes`.
+
+export interface GvisorOptions {
+  /** The node's folder for boxes: runsc's state and each box's bundle and overlay. */
+  root: string
+  /** The image boxes start from. A host image under `root` unless given. */
+  image?: HostImage
+  /** `auto`: KVM where `/dev/kvm` can be opened, systrap elsewhere. */
+  platform?: 'auto' | Platform
+  /** The runsc to run; `runsc` on PATH unless said. */
+  runsc?: string
+  /** A box's limits where its spec names none. */
+  limits?: SandboxLimits
+  /**
+   * Whether to give each box a cgroup of its own: where the node's own cgroup
+   * is delegated to it (`auto`), or never. Read from the machine unless a
+   * test hands the answer.
+   */
+  cgroup?: 'auto' | 'off' | CgroupAnswer
+}
+
+/** Two CPUs, 6 GiB and 4,096 processes: four boxes inside the server's 24 GiB slice (design §10.6). */
+export const DEFAULT_LIMITS: Required<SandboxLimits> = {
+  cpus: 2,
+  memoryBytes: 6 * 1024 ** 3,
+  pids: 4_096,
+}
+
+/** How long runsc may take to answer about a box before it is said to have timed out. */
+const RUNSC_MS = 30_000
+
+const WHY_SNAPSHOT =
+  'boxes are made fresh from the image each time; snapshots come with built environments in phase 4'
+const WHY_NESTED =
+  'Docker inside a box is not set up: gVisor can run it, but nothing here builds images yet'
+
+interface Saved {
+  info: SandboxInfo
+  env: Record<string, string>
+  cgroup: string | null
+}
+
+export class GvisorProvider implements SandboxProvider {
+  readonly name = 'gvisor'
+  readonly capabilities: SandboxCapabilities
+  readonly programs: readonly RequiredProgram[] = [
+    {
+      command: 'runsc',
+      title: 'gVisor (runsc)',
+      why: 'running every agent in a sandbox with no keys and no network but the egress proxy',
+      versionArgs: ['--version'],
+      install: {
+        // Not apt: gVisor's repository serves only its latest build, so a
+        // pinned release is the dated tarball from its bucket (gVisor spike).
+        instead: {
+          linux:
+            'the Tade Server install script puts a pinned gVisor release in place, with its AppArmor profile',
+        },
+      },
+    },
+  ]
+  readonly platform: Platform
+  private readonly root: string
+  private readonly state: string
+  private readonly runsc: string
+  private readonly limits: Required<SandboxLimits>
+  private readonly cgroup: CgroupAnswer
+  private imageMade: HostImage | null
+  private leafMade = false
+
+  constructor(options: GvisorOptions) {
+    this.root = options.root
+    this.state = join(options.root, 'state')
+    this.runsc = options.runsc ?? 'runsc'
+    this.platform = platformFor(options.platform ?? 'auto', kvmUsable)
+    this.limits = { ...DEFAULT_LIMITS, ...options.limits }
+    this.imageMade = options.image ?? null
+    const said = options.cgroup ?? 'auto'
+    this.cgroup =
+      said === 'auto'
+        ? cgroupHere()
+        : said === 'off'
+          ? { ok: false, why: 'per-box limits are turned off for this node' }
+          : said
+    this.capabilities = {
+      boundary: 'userspace-kernel',
+      snapshot: 'none',
+      pause: true,
+      nested: 'none',
+      egress: 'node-proxy',
+      limits: this.cgroup.ok,
+      billing: 'own-hardware',
+      why: {
+        snapshot: WHY_SNAPSHOT,
+        nested: WHY_NESTED,
+        ...(this.cgroup.ok ? {} : { limits: this.cgroup.why }),
+      },
+    }
+  }
+
+  private image(): HostImage {
+    this.imageMade ??= hostImage(join(this.root, 'image'))
+    return this.imageMade
+  }
+
+  private run(
+    args: readonly string[],
+    options: { stdin?: Uint8Array | string; timeoutMs?: number } = {},
+  ) {
+    return collect(
+      [this.runsc, ...runscFlags({ state: this.state, platform: this.platform }), ...args],
+      {
+        env: { PATH: process.env.PATH ?? '/usr/bin:/bin' },
+        timeoutMs: options.timeoutMs ?? RUNSC_MS,
+        ...(options.stdin === undefined ? {} : { stdin: options.stdin }),
+      },
+    )
+  }
+
+  async probe(): Promise<Availability> {
+    let version: Executed
+    try {
+      version = await collect([this.runsc, '--version'], {
+        env: { PATH: process.env.PATH ?? '' },
+        timeoutMs: 10_000,
+      })
+    } catch (cause) {
+      if (!isMissing(cause, true))
+        return { ok: false, why: 'failed', reason: (cause as Error).message }
+      return { ok: false, why: 'not installed', reason: `${this.runsc} is not on this machine` }
+    }
+    if (version.timedOut)
+      return {
+        ok: false,
+        why: 'timed out',
+        reason: `${this.runsc} --version did not answer in 10 s`,
+      }
+    if (version.code !== 0)
+      return {
+        ok: false,
+        why: 'failed',
+        reason: lastLine(version.stderr) || `${this.runsc} --version failed`,
+      }
+    // The one thing a version does not say: whether this user may make the
+    // namespaces runsc needs, which an AppArmor profile decides on Ubuntu.
+    const tried = await collect(
+      [
+        this.runsc,
+        '--rootless',
+        '--network=none',
+        '--ignore-cgroups',
+        `--platform=${this.platform}`,
+        'do',
+        '/bin/true',
+      ],
+      { env: { PATH: process.env.PATH ?? '' }, timeoutMs: 30_000 },
+    )
+    if (tried.timedOut)
+      return { ok: false, why: 'timed out', reason: 'a first box did not start in 30 s' }
+    if (tried.code !== 0) {
+      return {
+        ok: false,
+        why: 'failed',
+        reason: `rootless runsc could not start a box: ${lastLine(tried.stderr)}. On Ubuntu it needs the install script’s AppArmor profile`,
+      }
+    }
+    return { ok: true, detail: `${firstLine(version.stdout)}, ${this.platform}` }
+  }
+
+  async create(spec: SandboxSpec): Promise<Sandbox> {
+    checkSpec(spec)
+    const boxDir = join(this.root, 'boxes', spec.id)
+    await mkdir(join(this.root, 'boxes'), { recursive: true })
+    await mkdir(this.state, { recursive: true })
+    try {
+      await mkdir(boxDir)
+    } catch (cause) {
+      if ((cause as NodeJS.ErrnoException).code === 'EEXIST')
+        throw new Error(`there is already a box called ${spec.id}`)
+      throw cause
+    }
+    try {
+      return await this.make(spec, boxDir)
+    } catch (cause) {
+      // What failed is the error; a cleanup that failed as well is said in it.
+      const left = await this.run(['delete', '--force', spec.id]).then(
+        () => null,
+        (err: Error) => err.message,
+      )
+      const kept = await rm(boxDir, { recursive: true, force: true }).then(
+        () => null,
+        (err: Error) => err.message,
+      )
+      if (left) (cause as Error).message += ` (and runsc could not delete what it began: ${left})`
+      if (kept) (cause as Error).message += ` (and its folder could not be removed: ${kept})`
+      throw cause
+    }
+  }
+
+  private async make(spec: SandboxSpec, boxDir: string): Promise<Sandbox> {
+    const image = this.image()
+    const nodeBin = image.binds.find(
+      (b) => !b.source.startsWith('/usr') && !b.source.startsWith('/etc'),
+    )
+    const env = {
+      ...baseEnv({
+        home: '/root',
+        user: 'root',
+        provider: this.name,
+        path: `/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin${nodeBin ? `:${nodeBin.source}/bin` : ''}`,
+      }),
+      ...spec.env,
+    }
+    const binds: Bind[] = [...image.binds]
+    await writeFile(
+      join(boxDir, 'config.json'),
+      JSON.stringify(
+        ociSpec({
+          id: spec.id,
+          image: image.root,
+          binds,
+          egress: spec.egress?.socket ?? null,
+          env,
+        }),
+      ),
+    )
+    const cgroup = this.cgroup.ok ? await this.cgroupFor(spec) : null
+    const log = join(boxDir, 'log')
+    const argv = [
+      this.runsc,
+      ...runscFlags({ state: this.state, platform: this.platform }),
+      ...runFlags({ boxDir }),
+      'run',
+      '-detach',
+      '--bundle',
+      boxDir,
+      spec.id,
+    ]
+    // Started from inside its cgroup, so everything runsc forks is charged
+    // there. Its standard streams go to the box's log and never to a pipe of
+    // ours: a detached box holds them open as long as it lives.
+    const started = await startDetached(argv, log, cgroup)
+    if (started !== 0) {
+      throw new Error(`gVisor could not start ${spec.id}: ${lastLine(await readFile(log, 'utf8'))}`)
+    }
+    const info: SandboxInfo = {
+      id: spec.id,
+      task: spec.task,
+      provider: this.name,
+      state: 'running',
+      workdir: WORKDIR,
+      user: { name: 'root', uid: 0, home: '/root' },
+      egress: spec.egress ? EGRESS_INSIDE : null,
+      created: new Date().toISOString(),
+    }
+    const saved: Saved = { info, env, cgroup }
+    await writeFile(join(boxDir, 'box.json'), `${JSON.stringify(saved, null, 2)}\n`)
+    const box = new GvisorBox(this, saved, boxDir)
+    // The passwd entry and the folders the work needs, in the box's own
+    // overlay: whatever image it came from, the user it runs as has a name.
+    const ready = await box.exec(
+      [
+        '/bin/sh',
+        '-c',
+        `grep -q '^root:' /etc/passwd || echo '${'root:x:0:0:root:/root:/bin/sh'}' >> /etc/passwd; mkdir -p /root ${WORKDIR}`,
+      ],
+      { cwd: '/' },
+    )
+    if (ready.code !== 0)
+      throw new Error(`${spec.id} started but could not be made ready: ${lastLine(ready.stderr)}`)
+    return box
+  }
+
+  /** The box's own cgroup under the node's, its limits written; the node moved into its own leaf first. */
+  private async cgroupFor(spec: SandboxSpec): Promise<string | null> {
+    if (!this.cgroup.ok) return null
+    const base = this.cgroup.base
+    if (!this.leafMade) {
+      mkdirSync(join(base, 'node'), { recursive: true })
+      writeFileSync(join(base, 'node', 'cgroup.procs'), String(process.pid))
+      writeFileSync(join(base, 'cgroup.subtree_control'), '+cpu +memory +pids')
+      this.leafMade = true
+    }
+    const dir = join(base, `box-${spec.id}`)
+    mkdirSync(dir, { recursive: true })
+    for (const [file, value] of Object.entries(cgroupFiles({ ...this.limits, ...spec.limits }))) {
+      writeFileSync(join(dir, file), value)
+    }
+    return dir
+  }
+
+  async list(): Promise<SandboxInfo[]> {
+    const ran = await this.run(['list', '--format=json'])
+    const live = new Map(parseList(ran.stdout).map((one) => [one.id, one.status]))
+    let names: string[]
+    try {
+      names = await readdir(join(this.root, 'boxes'))
+    } catch (cause) {
+      if (isMissing(cause)) return []
+      throw cause
+    }
+    const found: SandboxInfo[] = []
+    for (const name of names) {
+      const saved = await readSaved(join(this.root, 'boxes', name))
+      const status = live.get(name)
+      if (!saved || status === undefined) continue
+      found.push({ ...saved.info, state: stateOf(status) })
+    }
+    return found
+  }
+
+  async reopen(id: string): Promise<Sandbox | null> {
+    const boxDir = join(this.root, 'boxes', id)
+    const saved = await readSaved(boxDir)
+    if (!saved) return null
+    const ran = await this.run(['list', '--format=json'])
+    if (!parseList(ran.stdout).some((one) => one.id === id)) return null
+    return new GvisorBox(this, saved, boxDir)
+  }
+
+  /** runsc asked about one box, for that box. */
+  call(args: readonly string[], options?: { stdin?: Uint8Array | string; timeoutMs?: number }) {
+    return this.run(args, options)
+  }
+
+  runscArgv(args: readonly string[]): string[] {
+    return [this.runsc, ...runscFlags({ state: this.state, platform: this.platform }), ...args]
+  }
+}
+
+class GvisorBox implements Sandbox {
+  readonly info: SandboxInfo
+  private readonly provider: GvisorProvider
+  private readonly saved: Saved
+  private readonly dir: string
+  private readonly terminals = new Set<SandboxTerminal>()
+  private made = 0
+
+  constructor(provider: GvisorProvider, saved: Saved, dir: string) {
+    this.provider = provider
+    this.saved = saved
+    this.info = saved.info
+    this.dir = dir
+  }
+
+  private envFlags(env: Readonly<Record<string, string>> | undefined): string[] {
+    return Object.entries({ ...this.saved.env, ...env }).flatMap(([k, v]) => ['--env', `${k}=${v}`])
+  }
+
+  async exec(argv: readonly string[], options: ExecOptions = {}): Promise<Executed> {
+    if (argv.length === 0) throw new Error('there is no program to run')
+    const deadline = options.timeoutMs
+    // The deadline is kept inside the box, by `timeout`, which ends the whole
+    // process group there: ending only `runsc exec` out here would leave what
+    // it started running in the box.
+    const inner =
+      deadline === undefined
+        ? [...argv]
+        : ['timeout', '-s', 'KILL', `${Math.max(deadline, 1) / 1000}`, ...argv]
+    const started = Date.now()
+    const ran = await this.provider.call(
+      [
+        'exec',
+        '--user',
+        '0:0',
+        '--cwd',
+        options.cwd ?? this.info.workdir,
+        ...this.envFlags(options.env),
+        this.info.id,
+        ...inner,
+      ],
+      {
+        ...(options.stdin === undefined ? {} : { stdin: options.stdin }),
+        timeoutMs: (deadline ?? 24 * 3600_000) + RUNSC_MS,
+      },
+    )
+    const timedOut =
+      ran.timedOut ||
+      (deadline !== undefined && ran.code === 124 && Date.now() - started >= deadline)
+    return { ...ran, code: timedOut ? null : ran.code, timedOut }
+  }
+
+  terminal(argv: readonly string[], options: TerminalOptions): SandboxTerminal {
+    if (argv.length === 0) throw new Error('there is no program to run')
+    const file = join(this.dir, `terminal-${process.pid}-${++this.made}.json`)
+    const env = { ...this.saved.env, TERM: 'xterm-256color', ...options.env }
+    writeFileSync(
+      file,
+      JSON.stringify({
+        terminal: true,
+        user: { uid: 0, gid: 0 },
+        args: argv,
+        env: Object.entries(env).map(([k, v]) => `${k}=${v}`),
+        cwd: options.cwd ?? this.info.workdir,
+      }),
+    )
+    const [runsc, ...args] = this.provider.runscArgv(['exec', '--process', file, this.info.id])
+    const pty = openPty(runsc as string, args, {
+      name: 'xterm-256color',
+      cols: options.cols,
+      rows: options.rows,
+      cwd: this.dir,
+      env: { PATH: process.env.PATH ?? '/usr/bin:/bin' },
+    })
+    let closed = false
+    const term: SandboxTerminal = {
+      write: (bytes) =>
+        pty.write(typeof bytes === 'string' ? bytes : Buffer.from(bytes).toString()),
+      resize: (cols, rows) => pty.resize(cols, rows),
+      onData: (listener) => {
+        pty.onData(listener)
+      },
+      onExit: (listener) => {
+        pty.onExit(({ exitCode }) => listener(exitCode))
+      },
+      // Its end of the pty closed and runsc hung up, as a window closing does:
+      // the foreground job inside ends (measured under gVisor).
+      close: () => {
+        if (closed) return
+        closed = true
+        this.terminals.delete(term)
+        ;(pty as typeof pty & { destroy(): void }).destroy()
+        rmSync(file, { force: true })
+      },
+    }
+    pty.onExit(() => rmSync(file, { force: true }))
+    this.terminals.add(term)
+    return term
+  }
+
+  async read(path: string): Promise<Uint8Array> {
+    // Base64 across, because a program's output is collected as text.
+    const ran = await this.exec(['base64', '-w0', path], { cwd: '/' })
+    if (ran.code !== 0)
+      throw new Error(`${path} cannot be read in ${this.info.id}: ${lastLine(ran.stderr)}`)
+    return new Uint8Array(Buffer.from(ran.stdout, 'base64'))
+  }
+
+  async write(path: string, bytes: Uint8Array | string, mode?: number): Promise<void> {
+    const at = path.startsWith('/') ? path : `${this.info.workdir}/${path}`
+    const body = typeof bytes === 'string' ? Buffer.from(bytes) : Buffer.from(bytes)
+    const ran = await this.exec(
+      [
+        '/bin/sh',
+        '-c',
+        `mkdir -p "$(dirname "$1")" && base64 -d > "$1"${mode === undefined ? '' : ` && chmod ${mode.toString(8)} "$1"`}`,
+        'write',
+        at,
+      ],
+      { cwd: '/', stdin: body.toString('base64') },
+    )
+    if (ran.code !== 0)
+      throw new Error(`${path} cannot be written in ${this.info.id}: ${lastLine(ran.stderr)}`)
+  }
+
+  async pause(): Promise<void> {
+    const ran = await this.provider.call(['pause', this.info.id])
+    if (ran.code !== 0)
+      throw new Error(`${this.info.id} could not be paused: ${lastLine(ran.stderr)}`)
+  }
+
+  async resume(): Promise<void> {
+    const ran = await this.provider.call(['resume', this.info.id])
+    if (ran.code !== 0)
+      throw new Error(`${this.info.id} could not be resumed: ${lastLine(ran.stderr)}`)
+  }
+
+  async destroy(): Promise<void> {
+    for (const term of [...this.terminals]) term.close()
+    // Killing a box that has already stopped fails, and is not a failure.
+    await this.provider.call(['kill', this.info.id, 'KILL'])
+    const deleted = await this.provider.call(['delete', '--force', this.info.id])
+    if (deleted.code !== 0 && !/does not exist|not found/i.test(deleted.stderr)) {
+      throw new Error(`${this.info.id} could not be deleted: ${lastLine(deleted.stderr)}`)
+    }
+    if (this.saved.cgroup) {
+      // Empty once runsc has gone. One still holding something is said, and the
+      // box's folder is kept so the next destroy finds it and tries again.
+      try {
+        await rmdir(this.saved.cgroup)
+      } catch (cause) {
+        if (!isMissing(cause))
+          throw new Error(
+            `${this.info.id}'s cgroup could not be removed: ${(cause as Error).message}`,
+          )
+      }
+    }
+    await rm(this.dir, { recursive: true, force: true })
+  }
+}
+
+async function readSaved(dir: string): Promise<Saved | null> {
+  let text: string
+  try {
+    text = await readFile(join(dir, 'box.json'), 'utf8')
+  } catch (cause) {
+    if (isMissing(cause)) return null
+    throw cause
+  }
+  return JSON.parse(text) as Saved
+}
+
+/** What a program said last, which is where runsc and a shell put the error. */
+function lastLine(text: string): string {
+  return text.trim().split('\n').at(-1)?.trim() ?? ''
+}
+
+function firstLine(text: string): string {
+  return text.trim().split('\n')[0]?.trim() ?? ''
+}
+
+/** runsc's `run -detach` started with its streams on a file, from inside `cgroup` where there is one. */
+function startDetached(
+  argv: readonly string[],
+  log: string,
+  cgroup: string | null,
+): Promise<number | null> {
+  mkdirSync(dirname(log), { recursive: true })
+  const out = openSync(log, 'a')
+  const [file, args] = cgroup
+    ? ['/bin/sh', ['-c', 'echo $$ > "$0/cgroup.procs" && exec "$@"', cgroup, ...argv]]
+    : [argv[0] as string, argv.slice(1)]
+  return new Promise((resolve, reject) => {
+    const child = spawn(file, args as string[], {
+      stdio: ['ignore', out, out],
+      env: { PATH: process.env.PATH ?? '/usr/bin:/bin' },
+    })
+    closeSync(out)
+    child.on('error', reject)
+    child.on('exit', (code) => resolve(code))
+  })
+}
