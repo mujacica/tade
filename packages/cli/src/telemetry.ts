@@ -116,10 +116,13 @@ export function reporterFor(
  * for a config that is missing a DSN or will not load, which the owner's Tade
  * says when it opens it.
  */
-export async function reporterIn(configPath: string): Promise<Reporter> {
+export async function reporterIn(
+  configPath: string,
+  opts: { sink?: (envelope: unknown) => void } = {},
+): Promise<Reporter> {
   const loaded = await loadConfig(configPath)
   if (!loaded.ok) return noReporter()
-  return reporterFor(loaded.config, { configPath })
+  return reporterFor(loaded.config, { ...opts, configPath })
 }
 
 /**

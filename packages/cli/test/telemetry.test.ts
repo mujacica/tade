@@ -5,7 +5,7 @@ import { ConfigSchema, loadConfig } from '@tade/core'
 import { Workbench } from '@tade/workbench'
 import { afterEach, expect, it } from 'vitest'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
-import { heldBy, reportCrash, reporterFor, reportJournal } from '../src/telemetry.ts'
+import { heldBy, reportCrash, reporterFor, reporterIn, reportJournal } from '../src/telemetry.ts'
 
 // Tade reporting its own trouble. Nothing reaches a network: every send is
 // answered here, and what would have gone on the wire is read back as text.
@@ -173,3 +173,40 @@ it('takes out a key pasted into the config while Tade runs, as well as the ones 
   utimesSync(path, later, later)
   expect(held()).toEqual(expect.arrayContaining([opened, pasted]))
 })
+
+it('opens a home’s own reporter from its own config, and takes out the keys that file holds', async () => {
+  delete process.env.TADE_TELEMETRY_DSN
+  const dir = tmp()
+  const path = join(dir, 'config.yaml')
+  // No file, and a file that will not load, are both a reporter that sends nothing.
+  expect((await reporterIn(path)).on).toBe(false)
+  writeFileSync(path, 'telemetry: [not, a, map]\n')
+  expect((await reporterIn(path)).on).toBe(false)
+
+  const key = 'plainhexsecretinaserverhome0042'
+  writeFileSync(
+    path,
+    `projects: {}\ntelemetry:\n  dsn: ${DSN}\nextensions:\n  intake:\n    linear_webhook_secret: ${key}\n`,
+  )
+  const sent = sentry()
+  const report = await reporterIn(path, { sink: sent.sink })
+  expect(report.on).toBe(true)
+  // A key pasted into that file after it opened is read again from it, not from this machine's.
+  const pasted = 'plainhexpastedintoaserverhome42'
+  writeFileSync(
+    path,
+    `projects: {}\ntelemetry:\n  dsn: ${DSN}\nextensions:\n  intake:\n    linear_webhook_secret: ${key}\n    github_webhook_secret: ${pasted}\n`,
+  )
+  const later = new Date(Date.now() + 5_000)
+  utimesSync(path, later, later)
+  report.trouble({
+    error: new Error(`the doorbell would not ring: ${key} ${pasted}`),
+    where: 'tade server',
+  })
+  await report.flush(2_000)
+  await report.close()
+  const said = JSON.stringify(sent.sent)
+  expect(said).toContain('the doorbell would not ring')
+  expect(said).not.toContain(key)
+  expect(said).not.toContain(pasted)
+}, 30_000)
