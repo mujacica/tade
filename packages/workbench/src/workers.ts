@@ -758,10 +758,15 @@ export class WorkerSupervisor {
     return held ? [...held.lines.values()] : []
   }
 
+  /**
+   * Every line started in this tick, in order: `append` numbers a line as it
+   * is called, and signals are handled side by side, so an await between
+   * them lets the next signal's line in ahead of the rest.
+   */
   private async writeUsage(lines: readonly TadeEvent[]): Promise<void> {
-    for (const { task, run, detail } of lines) {
-      await this.log.append({ type: 'usage', task, run, detail })
-    }
+    await Promise.all(
+      lines.map(({ task, run, detail }) => this.log.append({ type: 'usage', task, run, detail })),
+    )
   }
 
   private async onSignal(run: RunId, signal: WorkerSignal): Promise<void> {
@@ -786,8 +791,12 @@ export class WorkerSupervisor {
         this.answering.delete(run)
         this.doing.ended(run, { at: signal.at, status: signal.status })
         this.timing.done(run, { status: signal.status, at: signal.at })
-        await this.writeUsage(spent)
-        await this.log.append({ type: 'turn_done', task, run, detail: { status: signal.status } })
+        // In the same tick as the turn's usage, so a `failed` told just after
+        // the turn ended is not written down before it.
+        await Promise.all([
+          this.writeUsage(spent),
+          this.log.append({ type: 'turn_done', task, run, detail: { status: signal.status } }),
+        ])
         await this.notePlan(run, state)
         return
       }
