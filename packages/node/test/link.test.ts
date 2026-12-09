@@ -259,6 +259,8 @@ describe('a node, asked', () => {
       ).rejects.toThrow(/no box called nothing-here/)
       expect(await ask('boxes', {})).toEqual({ boxes: [] })
     } finally {
+      // A failed assertion above must not leave a box, or its relay, behind.
+      for (const one of node.held()) await node.stop(one.box)
       await node.close()
     }
   })
@@ -308,6 +310,8 @@ describe('a node, asked', () => {
       expect(env).not.toContain(KEY)
       await node.stop('sub-1')
     } finally {
+      // A failed assertion above must not leave a box, or its relay, behind.
+      for (const one of node.held()) await node.stop(one.box)
       await node.close()
     }
   })
@@ -341,6 +345,8 @@ describe('a node, asked', () => {
       )
       await node.stop('pi-1')
     } finally {
+      // A failed assertion above must not leave a box, or its relay, behind.
+      for (const one of node.held()) await node.stop(one.box)
       await node.close()
     }
   })

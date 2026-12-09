@@ -96,6 +96,8 @@ describe('a node, on boxes that contain nothing', () => {
       await node.stop('box-1')
       expect(await node.provider.list()).toEqual([])
     } finally {
+      // A failed assertion above must not leave a box, or its relay, behind.
+      for (const one of node.held()) await node.stop(one.box)
       await node.close()
     }
   })
@@ -132,6 +134,8 @@ describe('a node, on boxes that contain nothing', () => {
       ).resolves.toBeTruthy()
       await node.stop('box-2')
     } finally {
+      // A failed assertion above must not leave a box, or its relay, behind.
+      for (const one of node.held()) await node.stop(one.box)
       await node.close()
     }
   })
@@ -177,6 +181,8 @@ describe('a node, on boxes that contain nothing', () => {
       expect((await master.summary('ipax-push'))?.n).toBe(1)
       await node.stop('box-3')
     } finally {
+      // A failed assertion above must not leave a box, or its relay, behind.
+      for (const one of node.held()) await node.stop(one.box)
       await node.close()
       server.close()
       await master.close()
@@ -243,6 +249,8 @@ describe('a node on gVisor', () => {
         await node.stop(box.info.id)
       }
     } finally {
+      // A failed assertion above must not leave a box, or its relay, behind.
+      for (const one of node.held()) await node.stop(one.box)
       await node.close()
     }
   }, 120_000)
