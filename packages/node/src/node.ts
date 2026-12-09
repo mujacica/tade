@@ -128,6 +128,20 @@ export interface BoxStart {
   trace?: Carried
 }
 
+/** A harness launched in a box (`Launch` on the wire, its extras unpacked). */
+export interface LaunchOptions {
+  box: string
+  lane: string
+  prompt?: string
+  model?: string
+  /** What Tade tells it and lends it, beside its harness's own (`BoxExtras`). */
+  extras?: BoxExtras
+  cols: number
+  rows: number
+  /** The server's trace this launch is part of, read again with `carriedOf`; never kept with the box. */
+  trace?: Carried
+}
+
 /** Who this node is, and which life of its journal: minted once, kept in `node.json`. */
 interface NodeFile {
   name: string
@@ -230,6 +244,14 @@ export class NodeAgent {
   private readonly found = new Map<string, { box: Sandbox; lanes: SandboxDriver }>()
   /** Every agent's lane, by its name: `<task>/agent`. */
   private readonly lanes = new Map<string, BoxLane>()
+  /**
+   * Each box's trace now, by box: the making of it, then its latest launch —
+   * what every call through its proxy goes on with (`BoxEgress.trace`), so its
+   * agent's calls out are part of the start or the reopen that launched it,
+   * with nothing asked of the harness. Kept in memory only: a box taken back
+   * after the node restarts has none until it is launched again.
+   */
+  private readonly traces = new Map<string, Carried>()
   /** The run supervised on each lane, by the lane's name. */
   private readonly runs = new Map<string, RunId>()
   /** Where the master's copy of this journal ends, as it last said. */
@@ -427,6 +449,7 @@ export class NodeAgent {
       harness: spec.harness,
       routes: routesFor(spec.route, Object.values(spec.git ?? {})),
       allow: allowFor(spec.route),
+      trace: () => this.traces.get(spec.id) ?? null,
     }
   }
 
@@ -569,7 +592,9 @@ export class NodeAgent {
       ...(from ? { from } : {}),
     })
     try {
-      return await this.making(start, span)
+      const box = await this.making(start, span)
+      this.traced(spec.id, span)
+      return box
     } catch (cause) {
       span.wrong(cause)
       throw cause
@@ -701,16 +726,35 @@ export class NodeAgent {
    * the line its own adapter writes, its opening instruction said once, at
    * this launch.
    */
-  async launch(opts: {
-    box: string
-    lane: string
-    prompt?: string
-    model?: string
-    /** What Tade tells it and lends it, beside its harness's own (`BoxExtras`). */
-    extras?: BoxExtras
-    cols: number
-    rows: number
-  }): Promise<BoxLane> {
+  async launch(opts: LaunchOptions): Promise<BoxLane> {
+    const { trace, ...launch } = opts
+    const from = carriedOf(trace)
+    const span = (this.opts.report ?? noReporter()).doing({
+      name: 'launch a harness in its box',
+      op: 'sandbox.launch',
+      attributes: { 'app.provider': this.provider.name },
+      ...(from ? { from } : {}),
+    })
+    try {
+      const lane = await this.launchingIn(launch)
+      this.traced(opts.box, span)
+      return lane
+    } catch (cause) {
+      span.wrong(cause)
+      throw cause
+    } finally {
+      span.end()
+    }
+  }
+
+  /** A box's trace from now on: `span`'s, where it is timed; a box that is not timed keeps none. */
+  private traced(box: string, span: Span): void {
+    const carried = span.carry()
+    if (carried) this.traces.set(box, carried)
+    else this.traces.delete(box)
+  }
+
+  private async launchingIn(opts: Omit<LaunchOptions, 'trace'>): Promise<BoxLane> {
     const held = this.boxes.get(opts.box)
     if (!held) throw new Error(`there is no box called ${opts.box} on this node`)
     const was = this.lanes.get(opts.lane)
@@ -960,6 +1004,7 @@ export class NodeAgent {
     await rm(tmuxFolder(this.opts.home, id), { recursive: true, force: true })
     this.boxes.delete(id)
     this.found.delete(id)
+    this.traces.delete(id)
     await this.keep(id)
   }
 

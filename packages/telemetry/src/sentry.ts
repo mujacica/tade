@@ -199,7 +199,10 @@ function begin(Sentry: typeof import('@sentry/node'), work: Work): SentrySpan {
     ...(work.attributes ? { attributes: { ...work.attributes } } : {}),
     ...(work.startedAt ? { startTime: work.startedAt } : {}),
   }
-  if (!from) return Sentry.startInactiveSpan(starting)
+  // Work nobody else began is a trace of its own: a root otherwise takes the
+  // scope's one trace id, so everything a long-lived process timed — every
+  // doorbell, start and reopen of a server's — would read as one trace.
+  if (!from) return Sentry.startNewTrace(() => Sentry.startInactiveSpan(starting))
   // Its own segment of the trace somebody else began: a root here, whatever
   // this process happened to be in the middle of.
   return Sentry.continueTrace({ sentryTrace: from.trace, baggage: from.baggage }, () =>

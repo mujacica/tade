@@ -66,3 +66,38 @@ it('times a tunnel’s opening by whether it opened, and nothing of where it was
     await proxy.closeAll()
   }
 })
+
+it('goes on with its box’s trace, read as its node has it at each call', async () => {
+  const { reporter, timed } = recording()
+  const proxy = new EgressProxy({
+    routes: ROUTES,
+    secret: () => undefined,
+    record: () => {},
+    events: () => [],
+    report: reporter,
+  })
+  const socket = join(dir, 'traced.sock')
+  const launched = `${'e'.repeat(32)}-${'f'.repeat(16)}-1`
+  let now: { trace: string } | null = { trace: launched }
+  await proxy.open({
+    socket,
+    task: 'shop/fix',
+    person: null,
+    harness: 'pi',
+    routes: [],
+    allow: [],
+    trace: () => now,
+  })
+  try {
+    expect(await asked(socket, 'CONNECT', 'example.com:443')).toBe(403)
+    // A box that is no longer timed, or one whose trace is not of the one shape: its own.
+    now = { trace: '../../etc' }
+    expect(await asked(socket, 'CONNECT', 'example.com:443')).toBe(403)
+    now = null
+    expect(await asked(socket, 'CONNECT', 'example.com:443')).toBe(403)
+    await expect.poll(() => timed.filter((one) => one.ended).length).toBe(3)
+    expect(timed.map((one) => one.work.from ?? null)).toEqual([{ trace: launched }, null, null])
+  } finally {
+    await proxy.closeAll()
+  }
+})

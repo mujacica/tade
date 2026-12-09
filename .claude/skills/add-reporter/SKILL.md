@@ -78,11 +78,12 @@ extension can watch Tade and hand an agent its own bug. It is off until someone 
   `inside(work)` is what happened within it. Nothing is instrumented automatically, so a span that
   is not worth a name is not worth having. Time work that is already over with `startedAt`, which is
   how a poll is timed only when it was slow.
-- **A trace crosses a process only as `Carried`, and only where the other side takes it.** The
-  server hands a node its start's trace in `BoxStart.trace`, which the node reads again with
-  `carriedOf`. A node from before a field refuses it (its schemas are strict), so a field added
-  to carry one is optional, and the sender asks again without it on exactly that refusal
-  (`NO_TRACE_TAKEN`) rather than failing the work: timing may never be why a box did not start.
+- **A trace crosses a process only as `Carried`, and only where the other side declared it takes
+  it.** The server hands a node its trace on `start` and `launch` (`BoxTrace`, a declared optional
+  field), which the node reads again with `carriedOf`; the node keeps each box's trace and its
+  proxy times every call out in it (`BoxEgress.trace`), so nothing is asked of the harness. A peer
+  is never recognised by the words of its refusal: how a field is added to `tade/1` is the design's
+  §6.2. Work nobody else began is a trace of its own (`startNewTrace`), never the process's one.
 - **An agent's turn is the work of a model, and is timed as one.** The supervisor sees a turn start,
   the tools it calls and what it cost, so that is where it is timed (`agentTurns`, used by
   `workbench/src/workers.ts`): a `gen_ai.invoke_agent` span per turn with `gen_ai.execute_tool` spans

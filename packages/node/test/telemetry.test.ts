@@ -13,8 +13,9 @@ import { NodeAgent } from '../src/node.ts'
 // A node times its own work where it happens (`add-reporter`): a box made, as
 // the server's start of it goes on where the start carried its trace, and each
 // call out of a box through its proxy — named by harness, route and provider,
-// never the task. A start that carries no trace — a server that times nothing,
-// or one from before the field — still makes its box. The reporter is a
+// never the task. A start that carries no trace — a server that times
+// nothing — still makes its box. The whole trace, through a launch, is
+// `trace.test.ts`'s. The reporter is a
 // recording one; nothing reaches a network but the fake Anthropic.
 
 const KEY = 'sk-ant-api03-FAKE-node-telemetry'

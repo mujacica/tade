@@ -1,9 +1,16 @@
-import { BoxStart } from '@tade/protocol/node'
+import { NODE_BODIES, type NodeVerb } from '@tade/protocol/node'
 import type { NodeSession } from '@tade/protocol/serve'
-import { type Attributes, noReporter, type Reporter, type Span, type Work } from '@tade/telemetry'
+import {
+  type Attributes,
+  type Carried,
+  noReporter,
+  type Reporter,
+  type Span,
+  type Work,
+} from '@tade/telemetry'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
-import { Nodes } from '../src/nodes.ts'
+import { boxFor, Nodes } from '../src/nodes.ts'
 import { Server } from '../src/server.ts'
 
 // The server times its own work where it happens (`add-reporter`): a doorbell
@@ -132,91 +139,96 @@ describe('the server’s own work, timed', () => {
   })
 })
 
-describe('a box’s start, carrying the server’s trace to its node', () => {
+describe('a box’s start and reopen, carrying the server’s trace to its node', () => {
   const CARRIED = { trace: TRACE, baggage: 'sentry-trace_id=aaaa' }
+  const LAUNCHED = { trace: `${'a'.repeat(32)}-${'c'.repeat(16)}-1` }
   const agent = { task: 'shop/fix', person: null, harness: 'pi', route: 'anthropic' as const }
 
-  /** A node that answers every verb, keeping the start bodies it was asked with, read by its own schema. */
-  function nodeReading(schema: {
-    safeParse(body: unknown): { success: boolean; error?: unknown }
-  }) {
-    const starts: Record<string, unknown>[] = []
-    const refused: string[] = []
+  /** A reporter whose spans carry `CARRIED`, and whose launches inside them carry `LAUNCHED`. */
+  function traced() {
+    const { reporter, timed } = recording()
+    const carrying = (span: Span, carried: Carried): Span => ({
+      ...span,
+      inside: (work) => carrying(span.inside(work), LAUNCHED),
+      carry: () => carried,
+    })
+    return {
+      timed,
+      reporter: { ...reporter, doing: (work: Work) => carrying(reporter.doing(work), CARRIED) },
+    }
+  }
+
+  /** A node that answers every verb, keeping each body it was asked with, read by the node's own schemas. */
+  function nodeReading() {
+    const asked: { verb: string; body: Record<string, unknown> }[] = []
     const session: NodeSession = {
       device: 'd_node',
-      ask: (async (verb: string, body: Record<string, unknown>) => {
-        if (verb === 'start') {
-          const read = schema.safeParse(body)
-          if (!read.success) {
-            // Said as a node's link says it (`@tade/node`'s `nodeHandler`).
-            const issues = (read.error as { issues: { message: string }[] }).issues
-            refused.push(issues[0]?.message ?? '')
-            throw new Error(`that is not a start: ${issues[0]?.message ?? 'its body is wrong'}`)
+      ask: (async (verb: NodeVerb, body: Record<string, unknown>) => {
+        const read = NODE_BODIES[verb].safeParse(body)
+        if (!read.success)
+          throw new Error(`that is not a ${verb}: ${read.error.issues[0]?.message}`)
+        asked.push({ verb, body })
+        if (verb === 'start') return { box: body.box, provider: 'none', boundary: 'none' }
+        if (verb === 'boxes')
+          return {
+            boxes: [{ box: boxFor('shop/fix'), task: 'shop/fix', state: 'running', lanes: [] }],
           }
-          starts.push(body)
-          return { box: body.box, provider: 'none', boundary: 'none' }
-        }
         return verb === 'launch' ? { lane: 'shop/fix/agent' } : {}
       }) as NodeSession['ask'],
       attach: async () => 'not here',
     }
-    return { session, starts, refused }
+    return { session, asked }
   }
 
-  it('hands the node the trace its start is timed in, so the node goes on with it', async () => {
-    const { reporter } = recording()
-    const traced: Reporter = {
-      ...reporter,
-      doing: (work) => ({ ...reporter.doing(work), carry: () => CARRIED }),
-    }
-    const nodes = new Nodes({ append: async () => {}, report: traced })
-    const node = nodeReading(BoxStart)
+  it('hands the node the start’s trace, and the launch’s inside it, so the node goes on with each', async () => {
+    const { reporter } = traced()
+    const nodes = new Nodes({ append: async () => {}, report: reporter })
+    const node = nodeReading()
     nodes.join({} as never, node.session)
     await nodes.start(agent)
-    expect(node.starts).toHaveLength(1)
-    expect(node.starts[0]?.trace).toEqual(CARRIED)
+    expect(node.asked.map(({ verb, body }) => [verb, body.trace])).toEqual([
+      ['start', CARRIED],
+      ['launch', LAUNCHED],
+    ])
+  })
+
+  it('times a reopen, and hands its launch the trace it is timed in', async () => {
+    const { reporter, timed } = traced()
+    const nodes = new Nodes({ append: async () => {}, report: reporter })
+    const node = nodeReading()
+    nodes.join({} as never, node.session)
+    await nodes.reopen({ task: 'shop/fix' })
+    expect(
+      node.asked.filter(({ verb }) => verb === 'launch').map(({ body }) => body.trace),
+    ).toEqual([LAUNCHED])
+    expect(timed.map((one) => [one.work, one.ended])).toEqual([
+      [{ name: 'reopen an agent in its box', op: 'sandbox.reopen' }, true],
+    ])
+    expect(timed[0]?.inside.map((one) => [one.work.op, one.ended])).toEqual([
+      ['sandbox.launch', true],
+    ])
+    // Never the task: its id is made from somebody's title.
+    expect(JSON.stringify(timed)).not.toContain('shop/fix')
+  })
+
+  it('says a reopen that found no box went wrong', async () => {
+    const { reporter, timed } = recording()
+    const nodes = new Nodes({ append: async () => {}, report: reporter })
+    nodes.join({} as never, {
+      device: 'd_node',
+      ask: (async () => ({ boxes: [] })) as NodeSession['ask'],
+      attach: async () => 'not here',
+    })
+    await expect(nodes.reopen({ task: 'shop/fix' })).rejects.toThrow('no node holds shop/fix')
+    expect(timed.map((one) => [one.ended, one.wrong.length])).toEqual([[true, 1]])
   })
 
   it('sends none where nothing is timed', async () => {
     const nodes = new Nodes({ append: async () => {} })
-    const node = nodeReading(BoxStart)
+    const node = nodeReading()
     nodes.join({} as never, node.session)
     await nodes.start(agent)
-    expect(node.starts[0]).not.toHaveProperty('trace')
-  })
-
-  it('starts the box on a node from before the field, which refuses it, and sends that node none again', async () => {
-    const { reporter } = recording()
-    const traced: Reporter = {
-      ...reporter,
-      doing: (work) => ({ ...reporter.doing(work), carry: () => CARRIED }),
-    }
-    const nodes = new Nodes({ append: async () => {}, report: traced })
-    // An older node's schema: the same start, strict, with no `trace` in it.
-    const older = nodeReading(BoxStart.omit({ trace: true }))
-    nodes.join({} as never, older.session)
-    await nodes.start(agent)
-    await nodes.start({ ...agent, task: 'shop/other' })
-    expect(older.starts).toHaveLength(2)
-    expect(older.starts.map((one) => 'trace' in one)).toEqual([false, false])
-    // Asked with it once, and refused for that key alone.
-    expect(older.refused).toEqual(['Unrecognized key: "trace"'])
-  })
-
-  it('still fails a start a node refuses for anything else', async () => {
-    const { reporter } = recording()
-    const traced: Reporter = {
-      ...reporter,
-      doing: (work) => ({ ...reporter.doing(work), carry: () => CARRIED }),
-    }
-    const nodes = new Nodes({ append: async () => {}, report: traced })
-    nodes.join({} as never, {
-      device: 'd_node',
-      ask: (async () => {
-        throw new Error('this node holds no key for the anthropic route')
-      }) as NodeSession['ask'],
-      attach: async () => 'not here',
-    })
-    await expect(nodes.start(agent)).rejects.toThrow('no key for the anthropic route')
+    await nodes.reopen({ task: 'shop/fix' })
+    for (const { body } of node.asked) expect(body).not.toHaveProperty('trace')
   })
 })

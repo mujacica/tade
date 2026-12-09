@@ -11,7 +11,7 @@ import type { Socket } from 'node:net'
 import { brotliDecompressSync, gunzipSync, inflateSync, zstdDecompressSync } from 'node:zlib'
 import type { EventInput, TadeEvent } from '@tade/core'
 import { modelDetail } from '@tade/core/spend'
-import { noReporter, type Reporter } from '@tade/telemetry'
+import { type Carried, carriedOf, noReporter, type Reporter, type Work } from '@tade/telemetry'
 import { type BudgetLimits, budgetFor, DEFAULT_LIMITS, refusalBody, refusedLine } from './budget.ts'
 import { happyEyeballs, interleave, isPublic } from './dial.ts'
 import { judgePush, type PushParse, readPush, refusedReport } from './git.ts'
@@ -56,6 +56,13 @@ export interface BoxEgress {
   routes: readonly string[]
   /** `host:port` a tunnel may go to. */
   allow: readonly string[]
+  /**
+   * The box's trace now — its making, then its latest launch, as its node
+   * has it — asked at each call, which goes on with it: the proxy is the
+   * box's alone, so its calls are part of the work that launched its agent
+   * with no header asked of the harness. None where nothing is timed.
+   */
+  trace?: () => Carried | null
 }
 
 export interface ProxyOptions {
@@ -127,11 +134,13 @@ export class EgressProxy {
     server.on('connect', (req: IncomingMessage, socket: Socket, head: Buffer) => {
       // Its opening timed, up to the moment the bytes are piped: a tunnel's
       // life after that is the client's, as long as it likes.
-      const span = this.report.doing({
-        name: 'CONNECT through egress',
-        op: 'net.tunnel',
-        attributes: { 'app.harness': box.harness },
-      })
+      const span = this.report.doing(
+        this.inTrace(box, {
+          name: 'CONNECT through egress',
+          op: 'net.tunnel',
+          attributes: { 'app.harness': box.harness },
+        }),
+      )
       this.tunnel(box, req, socket, head)
         .then((opened) => span.about({ 'app.egress.opened': opened }))
         .catch((cause: Error) => {
@@ -166,6 +175,12 @@ export class EgressProxy {
 
   async closeAll(): Promise<void> {
     for (const socket of [...this.boxes.keys()]) await this.close(socket)
+  }
+
+  /** A call's work, gone on with from its box's trace where it has one, read again by `carriedOf`. */
+  private inTrace(box: BoxEgress, work: Work): Work {
+    const from = carriedOf(box.trace?.() ?? null)
+    return from ? { ...work, from } : work
   }
 
   // ── refusals ────────────────────────────────────────────────────────────
@@ -218,16 +233,18 @@ export class EgressProxy {
     // Named by its route and method, which are this node's and HTTP's, and
     // answered by its status: an upstream that failed is a call that failed,
     // not Tade's trouble, so it is said on the span rather than as an issue.
-    const span = this.report.doing({
-      name: `${req.method ?? 'GET'} /${name}`,
-      op: 'http.client',
-      attributes: {
-        'http.request.method': req.method ?? 'GET',
-        'app.egress.route': name,
-        'app.egress.kind': route.kind,
-        'app.harness': box.harness,
-      },
-    })
+    const span = this.report.doing(
+      this.inTrace(box, {
+        name: `${req.method ?? 'GET'} /${name}`,
+        op: 'http.client',
+        attributes: {
+          'http.request.method': req.method ?? 'GET',
+          'app.egress.route': name,
+          'app.egress.kind': route.kind,
+          'app.harness': box.harness,
+        },
+      }),
+    )
     const done =
       route.kind === 'model'
         ? this.model(box, name, route, rest, req, res)

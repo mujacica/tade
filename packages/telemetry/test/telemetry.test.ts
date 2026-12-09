@@ -481,6 +481,21 @@ describe('sending', () => {
     expect(transaction.contexts.trace.parent_span_id).toBe('b7ad6b7169203331')
   })
 
+  it('makes work nobody else began a trace of its own, never the process’s one', async () => {
+    // A server lives for weeks: its doorbells, starts and reopens are each a
+    // trace, not one trace of everything it ever timed.
+    const sent: unknown[] = []
+    const report = await open({}, (envelope) => sent.push(envelope))
+    report.doing({ name: 'one start', op: 'tade.test' }).end()
+    report.doing({ name: 'another', op: 'tade.test' }).end()
+    await report.flush(1_000)
+    const traces = items(sent)
+      .filter((item) => item.type === 'transaction')
+      .map((item) => (item.payload.contexts as { trace: { trace_id: string } }).trace.trace_id)
+    expect(traces).toHaveLength(2)
+    expect(new Set(traces).size).toBe(2)
+  })
+
   it('sends no line at all when it was not asked for logs', async () => {
     // `beforeSendLog` is the whole of this gate since Sentry 11 took away the
     // option that used to stop a log being built in the first place, so the

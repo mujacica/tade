@@ -7,7 +7,6 @@ import {
   type Called,
   type LaneDoing,
   type Launch,
-  NO_TRACE_TAKEN,
   ROUTE_KINDS,
   type RouteKind,
   type ToolCall,
@@ -128,11 +127,6 @@ export class Nodes implements Lanes {
   private readonly lanesTold = new Map<string, Told>()
   private readonly hearing = new Set<(lane: string, now: LaneDoing | null) => void>()
   private answering: AnswerTool | null = null
-  /**
-   * Nodes from before `BoxStart.trace`, by device, found by their refusing
-   * one: sent none from then on, so each costs one start asked twice.
-   */
-  private readonly untraced = new Set<string>()
 
   constructor(opts: NodesOptions) {
     this.append = opts.append
@@ -272,20 +266,12 @@ export class Nodes implements Lanes {
     // A clone of a repository takes as long as its history.
     const ms = agent.repo ? CLONE_MS : undefined
     // The node's making of the box goes on with this trace, where one is timed.
-    const trace = this.untraced.has(node.device) ? null : span.carry()
-    const made = trace
-      ? await node.ask('start', { ...start, trace }, ms).catch((refused: Error) => {
-          // A node from before the field refuses the key, and nothing else of
-          // the start: asked again without it, and never sent it again.
-          if (!NO_TRACE_TAKEN.test(refused.message)) throw refused
-          this.untraced.add(node.device)
-          return node.ask('start', start, ms)
-        })
-      : await node.ask('start', start, ms)
+    const trace = span.carry()
+    const made = await node.ask('start', { ...start, ...(trace ? { trace } : {}) }, ms)
     try {
       // What would not fit a launch is said, and its box is stopped below.
       const extras = agent.told ? packExtras(await agent.told(made.workdir ?? null)) : null
-      const launch: Launch = {
+      const { lane } = await this.launching(node, span, {
         box,
         lane: agentLane(agent.task),
         ...(agent.prompt ? { prompt: agent.prompt } : {}),
@@ -293,9 +279,7 @@ export class Nodes implements Lanes {
         ...(extras ? { extras } : {}),
         cols: agent.cols ?? 120,
         rows: agent.rows ?? 40,
-      }
-      const launching = span.inside({ name: 'launch the harness', op: 'sandbox.launch' })
-      const { lane } = await node.ask('launch', launch).finally(() => launching.end())
+      })
       await this.append({
         type: 'box_started',
         task: agent.task,
@@ -310,6 +294,21 @@ export class Nodes implements Lanes {
       })
       throw cause
     }
+  }
+
+  /**
+   * A harness launched on its node, timed inside `span` — a start's or a
+   * reopen's — and carrying that launch's trace, which the node's launch and
+   * its box's calls out after it go on with.
+   */
+  private async launching(
+    node: NodeSession,
+    span: Span,
+    launch: Omit<Launch, 'trace'>,
+  ): Promise<{ lane: string }> {
+    const timed = span.inside({ name: 'launch the harness', op: 'sandbox.launch' })
+    const trace = timed.carry()
+    return node.ask('launch', { ...launch, ...(trace ? { trace } : {}) }).finally(() => timed.end())
   }
 
   /**
@@ -328,6 +327,23 @@ export class Nodes implements Lanes {
     cols?: number
     rows?: number
   }): Promise<{ node: string; box: string; lane: string }> {
+    // Timed as a start is, so the launch on the node and its box's calls out
+    // after it are one trace with it: no names but the work's own.
+    const span = this.report.doing({ name: 'reopen an agent in its box', op: 'sandbox.reopen' })
+    try {
+      return await this.reopening(agent, span)
+    } catch (cause) {
+      span.wrong(cause)
+      throw cause
+    } finally {
+      span.end()
+    }
+  }
+
+  private async reopening(
+    agent: Parameters<Nodes['reopen']>[0],
+    span: Span,
+  ): Promise<{ node: string; box: string; lane: string }> {
     const found = await this.holdingBox(agent.task)
     if (!found)
       throw new Error(
@@ -336,7 +352,7 @@ export class Nodes implements Lanes {
     const { node, held } = found
     const extras = agent.told ? packExtras(await agent.told(held.workdir ?? null)) : null
     const box = held.box
-    const { lane } = await node.ask('launch', {
+    const { lane } = await this.launching(node, span, {
       box,
       lane: agentLane(agent.task),
       ...(agent.model ? { model: agent.model } : {}),

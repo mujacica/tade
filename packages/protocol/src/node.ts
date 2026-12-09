@@ -49,15 +49,16 @@ export type RouteKind = (typeof ROUTE_KINDS)[number]
  * A trace as it crosses from the server to a node: the values of Sentry's
  * `sentry-trace` and `baggage` headers, of exactly the shape they have
  * (`@tade/telemetry`'s `carriedOf`, which the node still reads it through).
+ * A declared optional field of the frames that do a box's work — `start` and
+ * `launch` — so a node goes on with the server's trace rather than beginning
+ * its own; a server that times nothing sends none (design §6.2 says how an
+ * optional field is added to `tade/1`).
  */
 export const BoxTrace = z.strictObject({
   trace: z.string().regex(/^[0-9a-f]{32}-[0-9a-f]{16}(-[01])?$/),
   baggage: z.string().min(1).max(8_192).optional(),
 })
 export type BoxTrace = z.infer<typeof BoxTrace>
-
-/** Said by a node from before `BoxStart.trace` of a start that carried one: it refuses the key. */
-export const NO_TRACE_TAKEN = /\bUnrecognized keys?: [^\n]*"trace"/
 
 export const BoxStart = z.strictObject({
   box: BoxId,
@@ -109,14 +110,7 @@ export const BoxStart = z.strictObject({
         .optional(),
     })
     .optional(),
-  /**
-   * The server's trace this start is part of, so the node's making of the box
-   * goes on with it rather than starting its own. Optional both ways: a
-   * server that times nothing sends none, and a node from before this field
-   * refuses a start that carries one — its schema is strict — so the server
-   * sends the start again without it (`NO_TRACE_TAKEN`) and sends that node
-   * none from then on.
-   */
+  /** The server's trace this start is part of, which the node's making of the box goes on with. */
   trace: BoxTrace.optional(),
 })
 export type BoxStart = z.infer<typeof BoxStart>
@@ -140,6 +134,11 @@ export const Launch = z.strictObject({
   extras: z.string().max(56_000).optional(),
   cols: z.int().min(1).max(1000),
   rows: z.int().min(1).max(1000),
+  /**
+   * The server's trace this launch is part of — a start's or a reopen's —
+   * which the node's launch goes on with, and its box's calls out after it.
+   */
+  trace: BoxTrace.optional(),
 })
 export type Launch = z.infer<typeof Launch>
 
