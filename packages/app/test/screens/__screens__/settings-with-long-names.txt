@@ -17,7 +17,7 @@
   M │                            █│                                                                               █│    
     │  Window                    █│ What agents do             ────████ on                           ↻ on restart █│    
  ▾ F│                            █│                                                                               █│    
-   ▾│  Away view                 █│ How much of Tade is timed    ‹   0.1   ›                         ↻ on restart █│    
+   ▾│  Away view                 █│ How much of Tade is timed    ‹   0.1   ›                         ↻ on restart ▕│    
     │                            █│                                                                               ▕│    
     │  Intake                    █│ Which Tade this is          laptop                               ↻ on restart ▕│    
    ▸│                            █│                                                                               ▕│    

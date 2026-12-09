@@ -1,0 +1,113 @@
+import { describe, expect, it } from 'vitest'
+import { mkrepo } from '../../../../test/fixtures/mkrepo.ts'
+import { beforeReview } from '../src/before.ts'
+import { RUBRIC } from '../src/questions.ts'
+import { type Review, recordReview } from '../src/reviews.ts'
+import { host, offline } from './harness.ts'
+
+// Jev before a review opens: a hold while the change was never read, or while
+// something it raised has no account — and never anything else.
+
+const ACT = 0.7
+
+function review(over: Partial<Review> = {}): Review {
+  return {
+    at: '2026-12-09T10:00:00.000Z',
+    project: 'shop',
+    unit: 'shop/add-refunds',
+    tasks: ['shop/add-refunds'],
+    base: 'a'.repeat(40),
+    head: 'b'.repeat(40),
+    commits: ['c'.repeat(40)],
+    version: 'jev-1',
+    rubric: RUBRIC,
+    files: 2,
+    part: null,
+    requests: 1,
+    cost_usd: 0.001,
+    answers: { test_missing: 0.88, secrets: 0.1 },
+    where: { test_missing: 'src/refund.ts' },
+    raised: ['test_missing'],
+    account: {},
+    verdict: {},
+    ...over,
+  }
+}
+
+describe('Jev before a review opens', () => {
+  it('holds a change it never read, and says what to do', () => {
+    expect(beforeReview([], 'shop/add-refunds', ACT)).toContain('call jev_review')
+    expect(
+      beforeReview(
+        [review({ unit: 'shop/other', tasks: ['shop/other'] })],
+        'shop/add-refunds',
+        ACT,
+      ),
+    ).toContain('has not read shop/add-refunds')
+  })
+
+  it('holds while a finding worth acting on has no account, naming it', () => {
+    const said = beforeReview([review()], 'shop/add-refunds', ACT)
+    expect(said).toContain('shop/add-refunds:test_missing')
+    expect(said).toContain('jev_account')
+  })
+
+  it('lets it through once the agent has accounted for it, whatever it said', () => {
+    const accounted = review({
+      account: {
+        test_missing: {
+          did: 'not real',
+          by: 'shop/add-refunds',
+          said: 'the refund path is covered by refund.test.ts',
+          at: '2026-12-09T10:05:00.000Z',
+          rubric: RUBRIC,
+        },
+      },
+    })
+    expect(beforeReview([accounted], 'shop/add-refunds', ACT)).toBeNull()
+  })
+
+  it('never holds for what was only reported, below the line worth acting on', () => {
+    expect(
+      beforeReview([review({ answers: { test_missing: 0.55 } })], 'shop/add-refunds', ACT),
+    ).toBeNull()
+  })
+})
+
+describe('Jev asked before a review opens', () => {
+  const asking = (task: string | null) => ({
+    act: 'review' as const,
+    project: 'shop',
+    task,
+    signal: new AbortController().signal,
+  })
+  const loaded = (home: string, env: Record<string, string> = { TYPESAFE_API_KEY: 'k' }) =>
+    host({ home, projects: { shop: { root: home } }, env, fetch: offline })
+
+  it('holds a task whose finding has no account, from what is written down', async () => {
+    const repo = mkrepo()
+    recordReview(repo.home, review())
+    const held = await (await loaded(repo.home)).hold(asking('shop/add-refunds'))
+    expect(held.problems).toEqual([])
+    expect(held.hold?.by).toBe('jev')
+    expect(held.hold?.wait).toContain('shop/add-refunds:test_missing')
+  })
+
+  it('holds nothing where Jev has no key, since nothing runs without one', async () => {
+    const repo = mkrepo()
+    expect((await (await loaded(repo.home, {})).hold(asking('shop/add-refunds'))).hold).toBeNull()
+  })
+
+  it('holds nothing that is not a task’s, nor outside the projects it was said to read', async () => {
+    const repo = mkrepo()
+    expect((await (await loaded(repo.home)).hold(asking(null))).hold).toBeNull()
+    const elsewhere = await host({
+      home: repo.home,
+      projects: { shop: { root: repo.home } },
+      settings: { projects: ['till'] },
+      env: { TYPESAFE_API_KEY: 'k' },
+      fetch: offline,
+    })
+    expect((await elsewhere.hold(asking('shop/add-refunds'))).hold).toBeNull()
+  })
+})

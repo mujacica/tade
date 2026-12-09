@@ -1,4 +1,5 @@
 import type { ConnectSource, DeclaredReach, JudgeReplayScore } from '@tade/core'
+import type { Hold, HoldRequest } from './hold.ts'
 import type { ExtensionWatch } from './watch.ts'
 
 // The TadeExtension port: something Tade can do that it was not built
@@ -611,6 +612,14 @@ export interface ToolContext extends ExtensionContext {
   signal: AbortSignal
   /** What only an open window can do. Null when there is none — a question asked from the CLI. */
   tade: ExtensionWorkbench | null
+  /**
+   * Ask every extension whether an act should wait (`hold.ts`): the first
+   * sentence that holds it, or null, and what could not be asked — said, never
+   * dropped. A tool that opens a review asks before it does.
+   */
+  holding?(
+    request: Omit<HoldRequest, 'signal'>,
+  ): Promise<{ wait: string | null; problems: readonly string[] }>
 }
 
 export interface TadeExtension {
@@ -655,6 +664,8 @@ export interface TadeExtension {
    * error, and never a hold of its own.
    */
   caution?(ctx: ExtensionContext, request: CautionRequest): Promise<CautionAnswer | null>
+  /** What should happen before an act reaches anybody — a review opened, an agent started (`hold.ts`). Only ever a wait. */
+  hold?(ctx: ExtensionContext, request: HoldRequest): Promise<Hold | null>
   /**
    * Which of the things in front of somebody they meant, when the letters they
    * typed matched none of them. Answered with ids from `choices` and nothing

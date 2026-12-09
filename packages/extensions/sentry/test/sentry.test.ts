@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
 import { nextCursor } from '../src/api.ts'
 import { findAccess, readIni } from '../src/auth.ts'
-import { issueIdOf, sentryExtension } from '../src/extension.ts'
+import { cameBackKey, issueIdOf, seerKey, sentryExtension } from '../src/extension.ts'
 import { rootCauseText, seriesSummary, traceTree } from '../src/format.ts'
 
 // Sentry, answered here the way sentry.io answers. Nothing reaches the
@@ -108,10 +108,19 @@ function sentry(overrides: Record<string, (url: URL, init?: RequestInit) => Resp
       Response.json({ slug: 'acme', links: { regionUrl: 'https://us.sentry.io' } }),
     'GET https://us.sentry.io/api/0/projects/acme/shop-api/': () =>
       Response.json({ id: '7', slug: 'shop-api' }),
-    'GET https://us.sentry.io/api/0/organizations/acme/issues/': () =>
-      new Response(JSON.stringify([issue]), {
-        headers: { link: '<x>; rel="next"; results="false"; cursor="0:25:0"' },
-      }),
+    // As Sentry searches: `is:regressed` and `is:escalating` only find an
+    // issue whose substatus is that, and the fixture's has none.
+    'GET https://us.sentry.io/api/0/organizations/acme/issues/': (url) =>
+      new Response(
+        JSON.stringify(
+          [issue].filter((one) => {
+            const query = url.searchParams.get('query') ?? ''
+            const wanted = /is:(regressed|escalating)/.exec(query)?.[1]
+            return wanted === undefined || (one as { substatus?: string }).substatus === wanted
+          }),
+        ),
+        { headers: { link: '<x>; rel="next"; results="false"; cursor="0:25:0"' } },
+      ),
     'GET https://us.sentry.io/api/0/organizations/acme/issues/SHOP-1A/': () => Response.json(issue),
     'GET https://us.sentry.io/api/0/organizations/acme/issues/4411/events/recommended/': () =>
       Response.json(event),
@@ -458,6 +467,163 @@ describe('watching Sentry for new errors', () => {
   })
 })
 
+describe('issues that came back, and Seer first', () => {
+  const regressed = {
+    ...issue,
+    substatus: 'regressed',
+    activity: [
+      { id: '9001', type: 'set_regression', dateCreated: '2026-09-14T08:00:00Z' },
+      { id: '8000', type: 'set_resolved', dateCreated: '2026-09-10T08:00:00Z' },
+    ],
+  }
+  const seerState = {
+    run_id: 77,
+    status: 'COMPLETED',
+    steps: [{ causes: [{ title: 'root cause', description: 'the order lookup is not awaited' }] }],
+  }
+
+  it('finds an issue that regressed since the last look, keyed by that return', async () => {
+    const { fetcher, asked } = sentry({
+      'GET https://us.sentry.io/api/0/organizations/acme/issues/': (url) =>
+        Response.json(/is:regressed/.test(url.searchParams.get('query') ?? '') ? [regressed] : []),
+      'GET https://us.sentry.io/api/0/organizations/acme/issues/4411/': () =>
+        Response.json(regressed),
+    })
+    const looked = await (await host(fetcher)).look('sentry.new-errors', {
+      project: 'shop',
+      input: {},
+      since: '2026-09-14T06:00:00.000Z',
+      turnedOn: '2026-09-01T00:00:00.000Z',
+    })
+    expect(looked.found).toEqual([
+      {
+        key: '4411:regressed@9001',
+        title: `SHOP-1A regressed: ${issue.title}`,
+        links: [{ title: 'SHOP-1A', url: 'https://acme.sentry.io/issues/4411/' }],
+      },
+    ])
+    const queries = asked
+      .filter((one) => one.url.pathname.endsWith('/issues/'))
+      .map((one) => one.url.searchParams.get('query'))
+    expect(queries).toContain('is:unresolved is:regressed lastSeen:>=2026-09-14T06:00:00.000Z')
+    expect(queries).toContain('is:unresolved is:escalating lastSeen:>=2026-09-14T06:00:00.000Z')
+  })
+
+  it('keys each return apart, and one with no record of it by the day it was last seen', () => {
+    expect(cameBackKey(regressed, 'regressed')).toBe('4411:regressed@9001')
+    expect(cameBackKey({ ...issue, activity: [] }, 'escalating')).toBe('4411:escalating@2026-09-14')
+  })
+
+  it('asks Seer for the root cause of what it proposes, and only as far as the root cause', async () => {
+    const { fetcher, asked } = sentry({
+      'GET https://us.sentry.io/api/0/organizations/acme/issues/4411/': () => Response.json(issue),
+      'GET https://us.sentry.io/api/0/organizations/acme/issues/4411/autofix/': () =>
+        Response.json({ autofix: null }),
+      'POST https://us.sentry.io/api/0/organizations/acme/issues/4411/autofix/': () =>
+        Response.json({ run_id: 77 }, { status: 202 }),
+    })
+    const extensions = await host(fetcher)
+    const looked = await extensions.look('sentry.new-errors', {
+      project: 'shop',
+      input: {},
+      since: null,
+      turnedOn: '2026-09-14T06:00:00.000Z',
+    })
+    const agent = await looked.agent(looked.found[0]!)
+    const started = asked.find(
+      (one) => one.method === 'POST' && one.url.pathname.endsWith('/autofix/'),
+    )
+    expect(JSON.parse(started?.body ?? '{}')).toMatchObject({
+      step: 'root_cause',
+      stopping_point: 'root_cause',
+    })
+    expect(agent.context).toContain('Call sentry_root_cause')
+  })
+
+  it('hands on what Seer already found, and asks nothing where it is turned off', async () => {
+    const done = sentry({
+      'GET https://us.sentry.io/api/0/organizations/acme/issues/4411/': () => Response.json(issue),
+      'GET https://us.sentry.io/api/0/organizations/acme/issues/4411/autofix/': () =>
+        Response.json({ autofix: seerState }),
+    })
+    const extensions = await host(done.fetcher)
+    const looked = await extensions.look('sentry.new-errors', {
+      project: 'shop',
+      input: {},
+      since: null,
+      turnedOn: '2026-09-14T06:00:00.000Z',
+    })
+    expect((await looked.agent(looked.found[0]!)).context).toContain(
+      'the order lookup is not awaited',
+    )
+
+    const off = sentry({
+      'GET https://us.sentry.io/api/0/organizations/acme/issues/4411/': () => Response.json(issue),
+      'GET https://us.sentry.io/api/0/organizations/acme/issues/4411/autofix/': () =>
+        Response.json({ autofix: null }),
+    })
+    const quiet = await (await host(off.fetcher, { seer: false })).look('sentry.new-errors', {
+      project: 'shop',
+      input: {},
+      since: null,
+      turnedOn: '2026-09-14T06:00:00.000Z',
+    })
+    expect((await quiet.agent(quiet.found[0]!)).context).not.toContain('Seer')
+    expect(off.asked.some((one) => one.method === 'POST')).toBe(false)
+  })
+
+  it('says nothing of Seer where the Sentry has none, and still proposes the issue', async () => {
+    const { fetcher } = sentry({
+      'GET https://us.sentry.io/api/0/organizations/acme/issues/4411/': () => Response.json(issue),
+    })
+    const looked = await (await host(fetcher)).look('sentry.new-errors', {
+      project: 'shop',
+      input: {},
+      since: null,
+      turnedOn: '2026-09-14T06:00:00.000Z',
+    })
+    const agent = await looked.agent(looked.found[0]!)
+    expect(agent.title).toBe('fix SHOP-1A')
+    expect(agent.context).not.toContain('Seer')
+  })
+
+  it('tells what Seer found about an issue a delivery named, once per run, and only its own project’s', async () => {
+    const { fetcher, asked } = sentry({
+      'GET https://us.sentry.io/api/0/organizations/acme/issues/4411/': () => Response.json(issue),
+      'GET https://us.sentry.io/api/0/organizations/acme/issues/5500/': () =>
+        Response.json({ ...issue, id: '5500', project: { id: '8', slug: 'elsewhere' } }),
+      'GET https://us.sentry.io/api/0/organizations/acme/issues/4411/autofix/': () =>
+        Response.json({ autofix: seerState }),
+    })
+    const extensions = await host(fetcher)
+    const nothing = await extensions.look('sentry.seer', {
+      project: 'shop',
+      input: {},
+      since: null,
+      turnedOn: '2026-09-14T06:00:00.000Z',
+    })
+    // With nothing rung, it asks Sentry nothing.
+    expect(nothing.found).toEqual([])
+    expect(asked).toEqual([])
+    const looked = await extensions.look('sentry.seer', {
+      project: 'shop',
+      input: {},
+      since: null,
+      turnedOn: '2026-09-14T06:00:00.000Z',
+      rang: ['4411', '5500'],
+    })
+    expect(looked.found).toEqual([
+      expect.objectContaining({
+        key: '4411:root-cause@77',
+        title: `Seer's root cause for SHOP-1A: ${issue.title}`,
+      }),
+    ])
+    expect(looked.found[0]?.detail).toContain('the order lookup is not awaited')
+    expect(looked.read).toEqual(['4411', '5500'])
+    expect(seerKey('4411', seerState)).toBe('4411:root-cause@77')
+  })
+})
+
 describe('setting Sentry up', () => {
   it('says where the token is, and offers the organizations it can see', async () => {
     const { fetcher } = sentry({
@@ -480,6 +646,8 @@ describe('setting Sentry up', () => {
       'org',
       'projects',
       'url',
+      'client_secret',
+      'seer',
       'brief',
     ])
     // The token is there to paste one in: nothing is written here, and what

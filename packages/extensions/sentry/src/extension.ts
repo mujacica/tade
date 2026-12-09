@@ -3,6 +3,7 @@ import {
   type BriefItem,
   boolean,
   type ExtensionContext,
+  HOOK_SECRETS,
   type Link,
   number,
   object,
@@ -11,7 +12,7 @@ import {
   type TadeExtension,
   type ToolContext,
 } from '@tade/extensions-core'
-import { asLookFailed, type Json, SentryApi } from './api.ts'
+import { asLookFailed, type Json, SentryApi, SentryError } from './api.ts'
 import { findAccess, findCredentials, type SentryAccess } from './auth.ts'
 import {
   issueDetails,
@@ -182,6 +183,61 @@ async function detailsOf(
   return { issue: found, text: issueDetails(found, event as Json, { trace: traceUrl }), links }
 }
 
+/**
+ * Seer, first (Tade Server design §8.6): what it has worked out about an issue,
+ * for whoever starts on it — or, where it has not looked yet, asked to look
+ * as far as the root cause, which spends Sentry's own credits and not a model
+ * budget of yours. On a Sentry without Seer (self-hosted) nothing is said.
+ * Never throws: an issue is worth proposing whatever Seer can say about it.
+ */
+async function seerFirst(sentry: SentryApi, id: string, start: boolean): Promise<string> {
+  let state: Json | null
+  try {
+    state = await sentry.rootCause(id)
+  } catch (err) {
+    // A Sentry with no Seer answers that it has no such thing: nothing to say.
+    if (err instanceof SentryError && err.status === 404) return ''
+    return `\n\n## Seer\n\nWhat Seer found could not be read: ${err instanceof Error ? err.message : String(err)}.`
+  }
+  if (state) return `\n\n## What Seer found\n\n${rootCauseText(state)}`
+  if (!start) return ''
+  try {
+    await sentry.startRootCause(id)
+    return "\n\n## Seer\n\nSeer was asked for this issue's root cause when it was found; it uses Sentry's own credits. Call sentry_root_cause for what it found before you read the code."
+  } catch (err) {
+    return `\n\n## Seer\n\nSeer could not be asked to look: ${err instanceof Error ? err.message : String(err)}.`
+  }
+}
+
+/** How an issue came back, in Sentry's words: `regressed` after it was resolved, `escalating` past its usual rate. */
+const CAME_BACK = ['regressed', 'escalating'] as const
+
+/**
+ * The key of an issue that came back: the issue, how, and which time — the
+ * id of Sentry's own record of it coming back where the issue lists its
+ * activity (`set_regression`, `set_escalating`), the day it was last seen
+ * where it does not. Each time it comes back is one finding, and a look that
+ * sees the same return twice finds nothing new.
+ */
+export function cameBackKey(issue: Json, how: (typeof CAME_BACK)[number]): string {
+  const id = String(issue.id ?? shortIdOf(issue))
+  const type = how === 'regressed' ? 'set_regression' : 'set_escalating'
+  const activity = Array.isArray(issue.activity) ? (issue.activity as Json[]) : []
+  const last = activity.find((one) => one?.type === type && one.id !== undefined)
+  const when =
+    last !== undefined
+      ? String(last.id)
+      : typeof issue.lastSeen === 'string'
+        ? issue.lastSeen.slice(0, 10)
+        : 'once'
+  return `${id}:${how}@${when}`
+}
+
+/** A Seer finding's key: the issue and Seer's run, so a run is told once and a new run again. */
+export function seerKey(id: string, autofix: Json): string {
+  return `${id}:root-cause@${String(autofix.run_id ?? autofix.updated_at ?? 'once')}`
+}
+
 export const sentryExtension: TadeExtension = {
   name: 'sentry',
   title: 'Sentry',
@@ -190,7 +246,8 @@ export const sentryExtension: TadeExtension = {
   workflow: [
     'Says what is breaking in production (sentry_issues, sentry_issue, sentry_trace).',
     'Turns an error into work (sentry_fix): an agent with the stack already in hand.',
-    'Lets new errors find you: the new-errors watch starts an agent on each.',
+    'Lets new errors find you: proposes a fix for each new or returning issue.',
+    'Asks Seer for the root cause first, and tells you what it found.',
     'Says something back — resolve, ignore, assign — only when you asked for it.',
     'The token is kept in `config.yaml`, which any agent you run can read.',
   ],
@@ -242,6 +299,22 @@ export const sentryExtension: TadeExtension = {
         reach: 'asked',
         because:
           'it only says which of your Sentry projects a project reads, in the same organization with the same token',
+      },
+    },
+    {
+      key: HOOK_SECRETS.sentry.key,
+      kind: 'secret',
+      env: [HOOK_SECRETS.sentry.env],
+      means: HOOK_SECRETS.sentry.means,
+    },
+    {
+      key: 'seer',
+      kind: 'boolean',
+      means:
+        "ask Seer for an issue's root cause when the new-errors watch finds it (true unless set false; sentry.io only)",
+      reach: {
+        reach: 'never',
+        because: "it spends your Sentry organization's Seer credits, which is a person's to decide",
       },
     },
     {
@@ -521,12 +594,18 @@ export const sentryExtension: TadeExtension = {
     {
       id: 'new-errors',
       title: 'New Sentry errors',
-      means: 'starts an agent on each issue first seen since its last look',
+      means:
+        'starts an agent on each issue first seen since its last look, or that came back — regressed or escalating',
       every: '1h',
       about: 'repository',
       // It asks Sentry, so an offline machine holds it rather than letting it
       // find that out once an hour, against two endpoints, all night.
       network: true,
+      // Where the Sentry internal integration's webhooks reach this machine
+      // (/hooks/sentry), a new issue or one that came back makes it look now.
+      // The delivery names no project, so every schedule of it looks — each
+      // at its own projects — and the hourly look stays, for the one missed.
+      doorbell: { source: 'sentry', events: ['issue.created', 'issue.unresolved'] },
       input: object({
         query: string(
           "a Sentry search narrowing what counts, like 'level:error' or '!culprit:*vendor*'; every unresolved issue unless said",
@@ -544,26 +623,112 @@ export const sentryExtension: TadeExtension = {
           .catch((err: unknown) => {
             throw asLookFailed(err)
           })
+        const links = (found: Json) =>
+          typeof found.permalink === 'string'
+            ? { links: [link(shortIdOf(found), found.permalink)] }
+            : {}
+        // What came back since the last look (design §8.6): an issue that was
+        // resolved and happened again, or one happening far more than it did.
+        // Its list carries no record of the return, so each is read whole —
+        // a handful at most — for the key that tells one return from the next.
+        const back: { key: string; title: string; links?: Link[] }[] = []
+        for (const how of CAME_BACK) {
+          const came = await sentry
+            .issues({
+              projects: slugs,
+              query: ['is:unresolved', `is:${how}`, narrower, `lastSeen:>=${from}`]
+                .filter(Boolean)
+                .join(' '),
+              sort: 'date',
+              period: '14d',
+              limit: 10,
+            })
+            .catch((err: unknown) => {
+              throw asLookFailed(err)
+            })
+          for (const listed of came.items) {
+            const whole = await sentry
+              .issue(String(listed.id ?? shortIdOf(listed)))
+              .catch((err: unknown) => {
+                throw asLookFailed(err)
+              })
+            back.push({
+              key: cameBackKey(whole, how),
+              title: `${shortIdOf(listed)} ${how}: ${String(listed.title ?? '')}`,
+              ...links(listed),
+            })
+          }
+        }
         return {
-          found: page.items.map((found) => ({
-            key: String(found.id ?? shortIdOf(found)),
-            title: `${shortIdOf(found)}: ${String(found.title ?? '')}`,
-            ...(typeof found.permalink === 'string'
-              ? { links: [link(shortIdOf(found), found.permalink)] }
-              : {}),
-          })),
+          found: [
+            ...page.items.map((found) => ({
+              key: String(found.id ?? shortIdOf(found)),
+              title: `${shortIdOf(found)}: ${String(found.title ?? '')}`,
+              ...links(found),
+            })),
+            ...back,
+          ],
           since: new Date(Math.max(Date.parse(from), ctx.now() - OVERLAP_MS)).toISOString(),
         }
       },
       agent: async (finding, ctx) => {
-        const details = await detailsOf(api(ctx), finding.key)
+        const sentry = api(ctx)
+        const details = await detailsOf(sentry, finding.key.split(':')[0] ?? finding.key)
         const shortId = shortIdOf(details.issue)
+        const id = String(details.issue.id ?? shortId)
+        const seer = await seerFirst(sentry, id, ctx.settings.seer !== false)
         return {
           title: `fix ${shortId}`,
           prompt: fixPrompt(shortId, String(details.issue.title ?? '')),
-          context: details.text,
+          context: `${details.text}${seer}`,
           links: details.links,
         }
+      },
+    },
+    {
+      id: 'seer',
+      title: "Seer's root causes",
+      means:
+        "tells you what Seer found about an issue once it has finished, where Sentry's webhooks reach this machine",
+      every: '1h',
+      about: 'repository',
+      network: true,
+      // Found only from deliveries: what Seer finished with is nothing a poll
+      // of issues can see, and a look with nothing rung asks Sentry nothing.
+      doorbell: { source: 'sentry', events: ['seer.root_cause_completed'] },
+      // What it finds is about work already proposed or going: told, never started.
+      offers: 'ask',
+      standing: true,
+      check: async (ctx) => {
+        const rang = ctx.rang ?? []
+        const since = ctx.since === null ? {} : { since: ctx.since }
+        if (rang.length === 0) return { found: [], ...since }
+        const sentry = api(ctx)
+        const { slugs } = slugsFor(ctx, ctx.watching.name)
+        const found: { key: string; title: string; detail: string; links?: Link[] }[] = []
+        const read: string[] = []
+        for (const id of rang) {
+          const issue = await sentry.issue(id).catch((err: unknown) => {
+            throw asLookFailed(err)
+          })
+          read.push(id)
+          // Every Seer delivery rings every project's look; each tells only its own.
+          const slug = (issue.project as Json | undefined)?.slug
+          if (typeof slug !== 'string' || !slugs.includes(slug)) continue
+          const autofix = await sentry.rootCause(String(issue.id ?? id)).catch((err: unknown) => {
+            throw asLookFailed(err)
+          })
+          if (!autofix) continue
+          found.push({
+            key: seerKey(String(issue.id ?? id), autofix),
+            title: `Seer's root cause for ${shortIdOf(issue)}: ${String(issue.title ?? '')}`,
+            detail: rootCauseText(autofix),
+            ...(typeof issue.permalink === 'string'
+              ? { links: [link(shortIdOf(issue), issue.permalink)] }
+              : {}),
+          })
+        }
+        return { found, ...since, read }
       },
     },
   ],
@@ -658,6 +823,7 @@ export const sentryExtension: TadeExtension = {
           : '**Organization:** type its slug below — the part after `sentry.io/organizations/` — or, with a token, choose from the ones it can see.',
         '**Projects:** a Tade project reports to the Sentry project with the same name. Where the names differ, add a row for it and put its Sentry projects beside it — as many as it reports to.',
         '**Your own Sentry:** leave Sentry empty for sentry.io; for a self-hosted or local one, give its address.',
+        `**Webhooks, where this machine has a public name:** in Sentry, Settings › Developer Settings › Custom Integrations › Create New Integration › Internal Integration. Webhook URL \`https://<this machine's name>/hooks/sentry\`, Alert Rule Action off, permissions Issue & Event: Read, and the webhooks **issue** and **seer** ticked. Save, then paste its Client Secret below (or \`export ${HOOK_SECRETS.sentry.env}=…\`). A new or regressed issue then makes the new-errors watch look at once, and Seer's root cause is told when it is done.`,
       ],
       fields: [
         {
@@ -702,6 +868,18 @@ export const sentryExtension: TadeExtension = {
           kind: 'text',
           placeholder: 'https://sentry.io',
           help: 'only for a Sentry you run yourself',
+        },
+        {
+          key: HOOK_SECRETS.sentry.key,
+          label: 'Webhook client secret',
+          kind: 'secret',
+          help: `the internal integration's Client Secret; $${HOOK_SECRETS.sentry.env} wins when it is set`,
+        },
+        {
+          key: 'seer',
+          kind: 'flag',
+          label: 'Ask Seer',
+          help: "ask Seer for the root cause of each issue the watch finds (Sentry's credits)",
         },
         {
           key: 'brief',

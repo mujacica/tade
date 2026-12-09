@@ -462,6 +462,7 @@ describe('the shape of the rule', () => {
       'extensions.sentry.enabled',
       'extensions.sentry.org',
       'extensions.sentry.projects',
+      'extensions.sentry.seer',
       'extensions.sentry.token_env',
       'extensions.sentry.url',
       // Where queued work is sent, and which settings this machine keeps out

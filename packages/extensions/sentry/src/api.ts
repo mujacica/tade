@@ -286,7 +286,9 @@ export class SentryApi {
       `/organizations/${this.access.org}/issues/${encodeURIComponent(id)}/autofix/`,
       {
         method: 'POST',
-        body: { step: 'root_cause', referrer: 'tade' },
+        // As far as the root cause and no further: what an agent or a person
+        // reads before deciding, and nothing Seer writes into a repository.
+        body: { step: 'root_cause', stopping_point: 'root_cause', referrer: 'tade' },
       },
     )
   }

@@ -1,4 +1,9 @@
+// The doorbells' secrets, one table (`@tade/core`'s `hooks.ts`): an extension
+// whose watch has a doorbell from a source it owns declares that source's
+// secret from it, so the door and the setting can never name a different key.
+export { HOOK_SECRETS } from '@tade/core'
 export type { FolderFile } from './folders.ts'
+export type * from './hold.ts'
 export {
   type DeclaredSecret,
   ExtensionHost,

@@ -47,6 +47,7 @@ import {
   type WebDocuments,
   type WebEarlier,
   type WebFinding,
+  type WebHooks,
   type WebReading,
   type WebSentPicture,
   type WebServer,
@@ -313,6 +314,17 @@ export class Away implements Subject {
   }
 
   /**
+   * The doorbells for a Tade Server's own listener (design §8.6): this Tade's
+   * secrets, which of its watches a delivery is for, and waking them — the
+   * away view's own (`hooksFor`), so a delivery to the server wakes a watch
+   * exactly as one to a public away view does. Null where nothing here can
+   * wake a schedule.
+   */
+  serverHooks(): WebHooks | null {
+    return this.deps.doorbell ? hooksFor(this.wire, () => this.config(), this.deps.doorbell) : null
+  }
+
+  /**
    * The verbs for a Tade Server's own listener (`tade/1`, design §8.4): the
    * acting half this away view would be handed, over the same doors and the
    * same rows, whatever this window's own away view is set to. A server's
@@ -359,6 +371,12 @@ export class Away implements Subject {
   taskRevOf(task: string): string | null {
     const facts = this.factsOn(task)
     return facts === null ? null : taskRev(facts)
+  }
+
+  /** A project's revision as this window's rows have it: what an `add`'s `was` is compared against. */
+  projectRevOf(project: string): string | null {
+    const facts = projectSeen(this.collections().projects, project)
+    return facts === null ? null : projectRev(facts)
   }
 
   /**

@@ -2,7 +2,7 @@
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ A╭─ Extensions ─────────────────────────────────────────────────────────────────────────────────────────── esc ─╮×   
     │  search extensions          │ Sentry  built-in                                                  needs setup  │────
- ▌ !│                             │ 8 tools · 1 watch · 2 settings                                                 │    
+ ▌ !│                             │ 8 tools · 2 watches · 2 settings                                               │    
  ▌  │ ● Checks                   ▕│                                                                                │    
     │                            ▕│ Reads the errors, traces, logs and metrics your projects send to Sentry, and  █│    
    ⠋│ ● Dependencies             ▕│ hands fixes to agents.                                                        █│    
@@ -15,16 +15,16 @@
   M │                            ▕│   Set up…     Turn off                                                        █│    
   A │ ● GitHub                   ▕│                                                                               █│    
   M │                            ▕│ HOW IT IS USED                                                                █│    
-    │ ○ release-notes            ▕│ · Says what is breaking in production (sentry_issues, sentry_issue,           █│    
+    │ ○ release-notes            ▕│ · Says what is breaking in production (sentry_issues, sentry_issue,           ▕│    
  ▾ F│                            ▕│   sentry_trace).                                                              ▕│    
    ▾│ · Written by Tade        1 ▕│ · Turns an error into work (sentry_fix): an agent with the stack already in   ▕│    
     │                            ▕│   hand.                                                                       ▕│    
-    │ · MCP servers            4 ▕│ · Lets new errors find you: the new-errors watch starts an agent on each.     ▕│    
-   ▸│                            ▕│ · Says something back — resolve, ignore, assign — only when you asked for     ▕│    
-━   │ · Harnesses' own         2 ▕│   it.                                                                         ▕│   ━
-    │                            ▕│ · The token is kept in `config.yaml`, which any agent you run can read.       ▕│    
+    │ · MCP servers            4 ▕│ · Lets new errors find you: proposes a fix for each new or returning issue.   ▕│    
+   ▸│                            ▕│ · Asks Seer for the root cause first, and tells you what it found.            ▕│    
+━   │ · Harnesses' own         2 ▕│ · Says something back — resolve, ignore, assign — only when you asked for     ▕│   ━
+    │                            ▕│   it.                                                                         ▕│    
+    │                            ▕│ · The token is kept in `config.yaml`, which any agent you run can read.       ▕│   ▕
     │                            ▕│                                                                               ▕│   ▕
-    │                            ▕│ TOOLS                                                                         ▕│   ▕
     │                            ▕│                                                                                │   ▕
     │                            ▕│ tab moves · ↑↓ reads · enter presses                                   Done    │   ▕
  ❯ w╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   ▕

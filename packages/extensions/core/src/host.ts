@@ -13,6 +13,7 @@ import {
 } from '@tade/core'
 import { askFindings, askJudgeReplays, askReadings } from './findings.ts'
 import { type FolderFile, firstComment, folderFiles, folderMark, yourFolders } from './folders.ts'
+import type { Hold, HoldRequest } from './hold.ts'
 import type { WatchOffer } from './offer.ts'
 import type {
   Audience,
@@ -293,6 +294,12 @@ const BRIEF_TIMEOUT_MS = 10_000
  * answered with nobody reading it at all.
  */
 const CAUTION_TIMEOUT_MS = 4_000
+/**
+ * Somebody is waiting on the act a hold is asked about — a review about to
+ * open, an agent about to start — and a judge answers in a second or two.
+ * Past this, the act goes ahead and the hold that did not answer is said.
+ */
+const HOLD_TIMEOUT_MS = 20_000
 /**
  * Somebody is looking at the box while this is asked, and what they typed is
  * still being matched the way it always was: past this, they have their
@@ -1173,6 +1180,10 @@ export class ExtensionHost {
           progress: (text) => emit('progress', text),
           signal: controller.signal,
           tade: options.tade ? asExtension(options.tade, entry.extension.name) : null,
+          holding: async (about) => {
+            const held = await this.hold({ ...about, signal: controller.signal })
+            return { wait: held.hold?.wait ?? null, problems: held.problems }
+          },
         }),
         new Promise<never>((_, reject) => {
           timer = setTimeout(() => {
@@ -1243,6 +1254,41 @@ export class ExtensionHost {
       }),
     )
     return { items, problems }
+  }
+
+  /**
+   * Whether an act should wait (`hold.ts`): the first extension that holds
+   * it, with its sentence, or nothing. It can only ever hold — there is no
+   * answer here that lets anything through that would not have gone — and one
+   * that fails or runs late holds nothing and is said in `problems`.
+   */
+  async hold(
+    request: HoldRequest,
+    timeoutMs = HOLD_TIMEOUT_MS,
+  ): Promise<{ hold: (Hold & { by: string }) | null; problems: string[] }> {
+    const holds: (Hold & { by: string })[] = []
+    const problems: string[] = []
+    await Promise.all(
+      this.ready().map(async (entry) => {
+        const read = entry.extension.hold
+        if (!read) return
+        const controller = stopAt(request.signal)
+        try {
+          const said = await inTime(
+            Promise.resolve().then(() =>
+              read(entry.ctx, { ...request, signal: controller.signal }),
+            ),
+            timeoutMs,
+            `it did not answer within ${timeoutMs}ms`,
+            controller,
+          )
+          if (said && said.wait.trim() !== '') holds.push({ ...said, by: entry.extension.name })
+        } catch (err) {
+          problems.push(`${entry.extension.title}: ${why(err)}`)
+        }
+      }),
+    )
+    return { hold: holds[0] ?? null, problems }
   }
 
   /**

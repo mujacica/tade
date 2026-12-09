@@ -28,6 +28,7 @@ import {
   readyProblem,
   thresholds,
 } from './ask.ts'
+import { beforeReview } from './before.ts'
 import {
   CHARS_PER_TOKEN,
   changesFor,
@@ -65,7 +66,7 @@ import { forgetRead, recordOf, whoseRecordOf } from './record.ts'
 import { judgeReplayFacts, replayTools } from './replay.ts'
 import { answersTable, describe, statusLine } from './report.ts'
 import { notAsked, raisedIn, readChange, reviewLine, reviewWatch } from './review.ts'
-import { recordReview } from './reviews.ts'
+import { readReviews, recordReview } from './reviews.ts'
 import { standingsOf, stuckSays } from './stuck.ts'
 import { loopTools, verdictsWatch } from './verdicts.ts'
 
@@ -1007,6 +1008,21 @@ export const jevExtension: TadeExtension = {
    * Never the reason anybody is given, either: what a person hears is the
    * `says` clause written beside the question in `questions.ts`.
    */
+  /**
+   * Before a review opens (design §12.3): the change has been read, and what
+   * Jev flagged about it has been fixed or accounted for. Only a wait, and
+   * only where Jev can read at all — with no key nothing runs, so nothing
+   * holds — and only in the projects it was said to read.
+   */
+  hold: async (ctx, request) => {
+    if (request.act !== 'review' || !request.task) return null
+    if (readyProblem(ctx)) return null
+    const named = ctx.settings.projects
+    const list = Array.isArray(named) ? named.map(String).filter(Boolean) : null
+    if (list && !list.includes(request.project)) return null
+    const wait = beforeReview(readReviews(ctx.home), request.task, thresholds(ctx).act)
+    return wait ? { wait } : null
+  },
   caution: async (ctx, request) => {
     if (ctx.settings.commands === false) return null
     if (!request.command) return null

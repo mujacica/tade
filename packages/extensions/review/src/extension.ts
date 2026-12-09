@@ -662,6 +662,18 @@ export const reviewExtension: TadeExtension = {
             "this review names this machine by its host name — in its branch, title or body — so it was not opened: call a machine by the name the person gave it (Settings › This machine's name), and rename the branch if it is there",
           )
         }
+        // What the extensions say should happen first (design §12.3: Jev's
+        // findings about the change answered before the pull request opens).
+        // Only ever a wait: the review is not opened, and whoever asked is
+        // told what to do before asking again. What could not be asked is said.
+        const held = ctx.holding
+          ? await ctx.holding({ act: 'review', project: where.project.name, task })
+          : { wait: null, problems: [] }
+        if (held.wait) throw new Error(`not opened yet: ${held.wait}`)
+        const unasked =
+          held.problems.length > 0
+            ? ` (asked first and not answered: ${held.problems.join('; ')})`
+            : ''
         const draft = input.draft === undefined ? settings.draft : input.draft === true
         const made = await where.forge.open({
           repo: where.repo,
@@ -673,7 +685,7 @@ export const reviewExtension: TadeExtension = {
         })
         forget()
         return {
-          text: `Opened ${where.forge.words.short} ${where.forge.words.number(made.ref.number)}${draft ? ' as a draft' : ''}: ${made.url}`,
+          text: `Opened ${where.forge.words.short} ${where.forge.words.number(made.ref.number)}${draft ? ' as a draft' : ''}: ${made.url}${unasked}`,
           said: `Opened ${where.forge.words.number(made.ref.number)}`,
           data: made,
           links: [{ title: made.title, url: made.url }],

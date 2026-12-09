@@ -1,5 +1,5 @@
 import { newFindings } from '@tade/core'
-import { ExtensionHost, Unreachable } from '@tade/extensions-core'
+import { ExtensionHost, type TadeExtension, Unreachable } from '@tade/extensions-core'
 import { extensionConformance } from '@tade/extensions-core/conformance'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { githubReplay, type ReplayOptions } from '../../../../test/fixtures/forge/github.ts'
@@ -36,6 +36,8 @@ function load(
     api?: Parameters<typeof checkout>[0]
     /** The projects this window holds, in the order they are polled. */
     projects?: Record<string, { root: string }>
+    /** Other extensions loaded beside it: one that holds an act, say. */
+    beside?: TadeExtension[]
   } = {},
 ) {
   const replay = githubReplay(options)
@@ -47,7 +49,7 @@ function load(
     /** Where `api` is checked out, which is where an agent on it works. */
     root: projects.api?.root ?? '',
     host: ExtensionHost.load({
-      builtin: [reviewExtension],
+      builtin: [reviewExtension, ...(options.beside ?? [])],
       config: { extensions: { review: options.settings ?? {} }, projects },
       home: tmp('tade-review-home-'),
       env,
@@ -307,6 +309,46 @@ describe('opening one', () => {
     const byInput = load(opening())
     await (await byInput.host).call('review_open', { draft: true }, asked)
     expect(opened(byInput.replay).draft).toBe(true)
+  })
+
+  it('waits where an extension says something should happen first, and opens nothing', async () => {
+    // Jev before a pull request (design §12.3) is one such: the hold is the
+    // sentence, and the review is opened when whoever asked has done it.
+    const asked: unknown[] = []
+    const judge: TadeExtension = {
+      name: 'judge',
+      title: 'Judge',
+      description: 'Holds a review until its findings are answered.',
+      hold: async (_ctx, request) => {
+        asked.push({ act: request.act, project: request.project, task: request.task })
+        return { wait: 'answer what was flagged with jev_account first' }
+      },
+    }
+    const { host, replay, root } = load({ ...opening(), beside: [judge] })
+    await expect(
+      (await host).call(
+        'review_open',
+        {},
+        { caller: { kind: 'agent', task: 'api/refunds', project: 'api', cwd: root } },
+      ),
+    ).rejects.toThrow('not opened yet: answer what was flagged with jev_account first')
+    expect(asked).toEqual([{ act: 'review', project: 'api', task: 'api/refunds' }])
+    expect(opened(replay)).toBeUndefined()
+  })
+
+  it('opens anyway when the one asked first fails, and says it was not answered', async () => {
+    const broken: TadeExtension = {
+      name: 'judge',
+      title: 'Judge',
+      description: 'Cannot read anything today.',
+      hold: async () => {
+        throw new Error('no key')
+      },
+    }
+    const { host, replay } = load({ ...opening(), beside: [broken] })
+    const answer = await (await host).call('review_open', {}, { caller: { kind: 'orchestrator' } })
+    expect(answer.text).toContain('asked first and not answered: Judge: no key')
+    expect(opened(replay).title).toBe('make refunds retry')
   })
 
   it('hands back the review a branch already has rather than opening a second', async () => {

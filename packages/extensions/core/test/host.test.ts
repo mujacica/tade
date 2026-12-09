@@ -1145,6 +1145,112 @@ describe('a second reading of a command', () => {
   })
 })
 
+describe('a hold before an act', () => {
+  const holder = (name: string, hold: TadeExtension['hold'], extra: Partial<TadeExtension> = {}) =>
+    ({
+      name,
+      title: name,
+      description: `Holds an act, as ${name}.`,
+      ...(hold ? { hold } : {}),
+      ...extra,
+    }) satisfies TadeExtension
+  const asking = {
+    act: 'review' as const,
+    project: 'checkout',
+    task: 'checkout/refunds',
+    signal: new AbortController().signal,
+  }
+  const loadOf = (
+    builtin: TadeExtension[],
+    extensions: Record<string, Record<string, unknown>> = {},
+  ) => ExtensionHost.load({ builtin, config: { extensions, projects }, home: '/home' })
+
+  it('says the first sentence that holds it, and whose it is', async () => {
+    const loaded = await loadOf([
+      holder('quiet', async () => null),
+      holder('judge', async (_ctx, request) => ({
+        wait: `answer what was flagged about ${request.task} first`,
+        version: 'j-1',
+      })),
+    ])
+    expect(await loaded.hold(asking)).toEqual({
+      hold: {
+        wait: 'answer what was flagged about checkout/refunds first',
+        version: 'j-1',
+        by: 'judge',
+      },
+      problems: [],
+    })
+  })
+
+  it('holds nothing on an empty sentence, or where nobody offered', async () => {
+    expect(
+      await (await loadOf([holder('blank', async () => ({ wait: '  ' }))])).hold(asking),
+    ).toEqual({ hold: null, problems: [] })
+    expect(await (await loadOf([holder('none', undefined)])).hold(asking)).toEqual({
+      hold: null,
+      problems: [],
+    })
+  })
+
+  it('never asks one that is off', async () => {
+    let asked = false
+    const loaded = await loadOf(
+      [
+        holder('judge', async () => {
+          asked = true
+          return { wait: 'no' }
+        }),
+      ],
+      { judge: { enabled: false } },
+    )
+    expect((await loaded.hold(asking)).hold).toBeNull()
+    expect(asked).toBe(false)
+  })
+
+  it('lets the act go when one fails or answers too late, and says so', async () => {
+    const loaded = await loadOf([
+      holder('late', () => new Promise(() => {})),
+      holder('broken', async () => {
+        throw new Error('no key')
+      }),
+    ])
+    const read = await loaded.hold(asking, 20)
+    expect(read.hold).toBeNull()
+    expect(read.problems).toEqual(
+      expect.arrayContaining(['late: it did not answer within 20ms', 'broken: no key']),
+    )
+  })
+
+  it('is what a tool asks before it acts, through its context', async () => {
+    const loaded = await loadOf([
+      holder('judge', async () => ({ wait: 'read the change first' })),
+      holder('opener', undefined, {
+        tools: [
+          {
+            name: 'opener_open',
+            description: 'Opens something, unless it should wait.',
+            parameters: { type: 'object', properties: {} },
+            for: ['orchestrator'],
+            run: async (_input, ctx) => {
+              const held = await ctx.holding?.({
+                act: 'review',
+                project: 'checkout',
+                task: 'checkout/refunds',
+              })
+              if (held?.wait) throw new Error(`not opened yet: ${held.wait}`)
+              return { text: 'opened' }
+            },
+          },
+        ],
+      }),
+    ])
+    await expect(
+      loaded.call('opener_open', {}, { caller: { kind: 'orchestrator' } }),
+    ).rejects.toThrow('not opened yet: read the change first')
+  })
+})
+
 describe('a sentence somebody typed into search', () => {
   const asking = {
     said: 'stop whoever is on the refunds thing',

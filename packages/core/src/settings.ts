@@ -831,6 +831,17 @@ export function settingsOf(
           keywords: ['sentry', 'brief', 'telemetry'],
         },
         {
+          path: 'extensions.sentry.seer',
+          title: 'Ask Seer',
+          means:
+            "ask Seer for the root cause of each issue the new-errors watch finds; it spends Sentry's own credits",
+          value: sentry.seer === false ? 'false' : 'true',
+          fallback: 'true',
+          type: { kind: 'flag' },
+          live: true,
+          keywords: ['sentry', 'seer', 'root cause', 'telemetry'],
+        },
+        {
           path: 'extensions.sentry.brief_query',
           title: 'What the brief counts',
           means: 'a Sentry search; is:unresolved firstSeen:-24h when empty',

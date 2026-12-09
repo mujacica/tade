@@ -287,6 +287,7 @@ describe('telemetry', () => {
       'extensions.sentry.url',
       'extensions.sentry.token_env',
       'extensions.sentry.brief',
+      'extensions.sentry.seer',
       'extensions.sentry.brief_query',
     ])
   })
