@@ -9,8 +9,9 @@ import type {
 } from '@tade/app/servers'
 import { serverDir } from '@tade/core/home'
 import type { LinkClient } from '@tade/protocol/client'
-import type { ConversationId, Item } from '@tade/protocol/frames'
+import { type ConversationId, type Item, turnOf } from '@tade/protocol/frames'
 import { clientOf, type LinkedServer, listLinked, StreamCopy } from '@tade/protocol/linked'
+import type { ProjectStanding } from '@tade/protocol/standing'
 import { LOST } from './server-attach.ts'
 
 // The window's linked servers (design §8.4, §8.5), read over `tade/1`: the one
@@ -30,7 +31,15 @@ import { LOST } from './server-attach.ts'
 // **And the person's orchestrator conversation there** (§8.4: the window's
 // tab for that server is it), read the same way on
 // `conversation/orchestrator:<user>` beside `tasks`, its own copy kept beside
-// that one's; `say` puts words into it. `terminal` is the command that takes
+// that one's; `say` puts words into it. Its turn lines say where its
+// orchestrator's turn stands (`turn`), and `interrupt` stops the one a line
+// began. **Where each project stands past its tasks** — its queued work,
+// schedules and checks, with the `was` each verb on them echoes — is asked
+// (`look`) of a server whose welcome says `looks`: when the link opens, when a
+// line about the project comes, after a press on it, and at most every
+// `LOOK_EVERY_MS` otherwise, since a schedule's changes are on no task's line.
+// One look per project at a time; what moved while it was out is looked at
+// once more after it. `terminal` is the command that takes
 // a lane's keyboard there (`tade server attach`), run in a lane by the window.
 
 /** The stream the window reads of each server. */
@@ -41,6 +50,9 @@ export const MOST_LINES = 20_000
 
 /** The most messages of the person's conversation held in memory per server. */
 export const MOST_TALK = 2_000
+
+/** How often each project's standing is asked again while nothing about it moved. */
+export const LOOK_EVERY_MS = 30_000
 
 /** This program, run again: how a lane here becomes `tade server attach`. */
 const SELF: ServerTerminal = {
@@ -66,8 +78,14 @@ interface One {
   told: Map<string, string>
   /** The person's orchestrator conversation there, its messages only. */
   talk: ServerLine[]
+  /** Where its orchestrator's turn stands, as that conversation's newest turn line said. */
+  turn: { seq: number; busy: boolean } | null
   /** Which conversation that is: null on the row that names no server. */
   conversation: ConversationId | null
+  /** Where each project stands past its tasks, as its newest look answered. */
+  standing: Map<string, ProjectStanding>
+  /** Ask where a project stands; asked again once, after, where one is out. */
+  look: (project: string) => void
   client: LinkClient | null
   close: () => Promise<void>
 }
@@ -108,12 +126,50 @@ export function linkedServers(
       lines: [],
       told: new Map(),
       talk: [],
+      turn: null,
       conversation: `orchestrator:${server.user}` as ConversationId,
+      standing: new Map(),
+      look: () => {},
       client: null,
       close: async () => {},
     }
     all.push(one)
     moved()
+    const out = new Set<string>()
+    const again = new Set<string>()
+    let lookSaid: string | null = null
+    one.look = (project) => {
+      const client = one.client
+      if (closed || client === null || one.link !== 'live' || project === '') return
+      if (client.welcome?.caps.looks !== true) return
+      if (out.has(project)) return void again.add(project)
+      out.add(project)
+      client
+        .look(project)
+        .then(
+          (standing) => {
+            one.standing.set(project, standing)
+            if (one.said !== null && one.said === lookSaid) one.said = null
+          },
+          (err: Error) => {
+            // Not said now: absent, so nothing of it is drawn as standing
+            // anywhere — and why, on its row, until a look answers again.
+            one.standing.delete(project)
+            lookSaid = `it would not say where ${project} stands: ${err.message}`
+            one.said = lookSaid
+          },
+        )
+        .finally(() => {
+          out.delete(project)
+          moved()
+          if (again.delete(project)) one.look(project)
+        })
+    }
+    const lookAll = () => {
+      for (const project of new Set(one.lines.map((line) => projectOf(line.task ?? '')))) {
+        one.look(project)
+      }
+    }
     const keep = (item: Item) => {
       one.lines.push(item)
       if (one.lines.length > MOST_LINES) one.lines.splice(0, one.lines.length - MOST_LINES)
@@ -127,6 +183,11 @@ export function linkedServers(
     const talkStream = `conversation/${conversation}`
     const talkCopy = new StreamCopy(serverDir(home, server.name), talkStream)
     const said = (item: Item) => {
+      const turn = turnOf(item)
+      if (turn !== null && item.detail.conversation === conversation) {
+        one.turn = { seq: item.seq, busy: turn.busy }
+        return
+      }
       if (item.message?.conversation !== conversation) return
       one.talk.push(item)
       if (one.talk.length > MOST_TALK) one.talk.splice(0, one.talk.length - MOST_TALK)
@@ -141,7 +202,10 @@ export function linkedServers(
       onState: (state, why) => {
         one.link = LINK_OF[state] ?? 'down'
         one.said = state === 'open' ? null : (why ?? one.said)
-        if (state === 'open') one.asOf = now()
+        if (state === 'open') {
+          one.asOf = now()
+          lookAll()
+        }
         moved()
       },
     })
@@ -160,10 +224,12 @@ export function linkedServers(
       add: (item: Item) => void,
       forget: () => void,
       what: string,
+      after: (item: Item) => void = () => {},
     ) =>
       client.subscribe(stream, from, {
         item: (item, at) => {
           add(item)
+          after(item)
           one.asOf = now()
           write(() => kept.add(item, at))
           moved()
@@ -193,6 +259,7 @@ export function linkedServers(
           one.lines = []
         },
         'its tasks',
+        (item) => one.look(projectOf(item.task ?? '')),
       ),
       follow(
         talkStream,
@@ -201,11 +268,15 @@ export function linkedServers(
         said,
         () => {
           one.talk = []
+          one.turn = null
         },
         'your conversation there',
       ),
     ]
+    const every = setInterval(lookAll, LOOK_EVERY_MS)
+    every.unref?.()
     one.close = async () => {
+      clearInterval(every)
       for (const sub of subs) sub.close()
       await client.close()
       await writes
@@ -228,7 +299,10 @@ export function linkedServers(
             lines: [],
             told: new Map(),
             talk: [],
+            turn: null,
             conversation: null,
+            standing: new Map(),
+            look: () => {},
             client: null,
             close: async () => {},
           })
@@ -246,6 +320,8 @@ export function linkedServers(
           lines: [...one.lines],
           told: new Map(one.told),
           talk: [...one.talk],
+          turn: one.turn,
+          standing: new Map(one.standing),
         }))
       }
       return shown
@@ -268,6 +344,8 @@ export function linkedServers(
         one.told.set(about, rev)
         moved()
       }
+      // What it changed past the project's tasks is looked at again, not guessed.
+      if (about !== null) one.look(about.includes('/') ? projectOf(about) : about)
       return { outcome: acted.outcome, refused: acted.refused }
     },
     async say(name, text, key) {
@@ -276,6 +354,13 @@ export function linkedServers(
       if (one.conversation === null) throw new Error(`${name} is not a linked server here`)
       if (one.link !== 'live') throw new Error(`${name} is not linked right now`)
       await one.client.say(one.conversation, text, key)
+    },
+    async interrupt(name, turn) {
+      const one = all.find((server) => server.name === name)
+      if (!one?.client || one.conversation === null)
+        throw new Error(`${name} is not a linked server here`)
+      if (one.link !== 'live') throw new Error(`${name} is not linked right now`)
+      await one.client.interrupt(one.conversation, turn)
     },
     terminal(name, lane) {
       const one = all.find((server) => server.name === name)

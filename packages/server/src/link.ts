@@ -3,7 +3,14 @@ import { join } from 'node:path'
 import type { TadeEvent } from '@tade/core/events'
 import type { Given, Taken } from '@tade/journal'
 import type { Where } from '@tade/journal-index-core'
-import type { Challenge, ConversationId, Item, Proof, StreamOf } from '@tade/protocol/frames'
+import {
+  type Challenge,
+  type ConversationId,
+  type Item,
+  type Proof,
+  type StreamOf,
+  TURN_TYPE,
+} from '@tade/protocol/frames'
 import type { Called, FeedBatch, FeedTaken, LaneDoing, ToolCall } from '@tade/protocol/node'
 import type {
   Asker,
@@ -14,10 +21,13 @@ import type {
   NodeSession,
   TerminalSide,
 } from '@tade/protocol/serve'
+import type { ProjectStanding } from '@tade/protocol/standing'
 import type { ServerActs } from './acting.ts'
 import { CONVERSATION_TYPES, type Conversations, conversationOf, partsOf } from './conversations.ts'
+import { type Looks, NOBODY_LOOKING } from './looks.ts'
 import { NO_NODE, type Nodes } from './nodes.ts'
 import type { Proving } from './proving.ts'
+import { NOBODY_THINKING, type Turns } from './turns.ts'
 
 // Tade Server's end of `tade/1` (design §8.4, §8.5): the protocol's
 // `LinkBackend` over the server's journal, its conversations, its acts and its
@@ -89,9 +99,12 @@ export function readingOf(
       if (parts.kind === 'orchestrator') {
         if (parts.user !== user)
           return 'a conversation with somebody else’s orchestrator is theirs alone'
+        // Its turns too, as they begin and end (`TURN_TYPE`), which carry no message.
         return {
-          where: { for: user, types: CONVERSATION_TYPES },
-          keep: (event) => conversationOf(event) === conversation,
+          where: { for: user, types: [...CONVERSATION_TYPES, TURN_TYPE] },
+          keep: (event) =>
+            conversationOf(event) === conversation ||
+            (event.type === TURN_TYPE && event.detail.conversation === conversation),
         }
       }
       return {
@@ -136,6 +149,10 @@ export interface ServerBackendOptions {
   nodes?: Nodes
   /** The ceremonies for acts that ask for the passkey on the press (`proving.ts`). */
   proving?: Proving
+  /** Each user's orchestrator's turns, as their Tade tells them (`turns.ts`). */
+  turns?: Turns
+  /** Each user's projects' queued work, schedules and checks, as their Tade reads them (`looks.ts`). */
+  looks?: Looks
   noted?: LinkBackend['noted']
   /**
    * Hold a batch of a node's journal (`Server.take`): what a node gives over
@@ -166,6 +183,8 @@ export class ServerBackend implements LinkBackend {
       terminal,
       node: nodes !== undefined,
       proofs: this.opts.proving !== undefined,
+      turns: this.opts.turns !== undefined,
+      looks: this.opts.looks !== undefined,
       why: terminal ? {} : { terminal: nodes ? NO_NODE : NO_LANES },
     }
   }
@@ -275,6 +294,21 @@ export class ServerBackend implements LinkBackend {
       key,
       device: asker.device,
     })
+  }
+
+  /** A device's stop for its person's orchestrator's turn begun at `turn`: null where it stopped. */
+  async interrupt(
+    asker: Asker,
+    conversation: ConversationId,
+    turn: number,
+  ): Promise<string | null> {
+    if (!this.opts.turns) return NOBODY_THINKING
+    return this.opts.turns.interrupt(asker.user, conversation, turn)
+  }
+
+  async look(asker: Asker, project: string): Promise<ProjectStanding | string> {
+    if (!this.opts.looks) return NOBODY_LOOKING
+    return this.opts.looks.look(asker.user, project)
   }
 
   act(asker: Asker, verb: string, body: unknown, proof?: Proof) {

@@ -500,6 +500,9 @@ export class Heart {
   readonly linear: LinearTokens
   /** The thing you talk to: what it is told, what it answers, and whose turn it is. */
   readonly orchestrator: Orchestrator
+  /** Who is told the orchestrator's turn moved (`onTurn`), and what they were last told. */
+  private readonly turnListeners = new Set<(busy: boolean) => void>()
+  private turnWas = false
   /** The away view and its notifications: who may read Tade from off this machine. */
   readonly away: Away
   /** Whether Tade's own checkout moved under it since it started, where it runs from one (`own-code.ts`). */
@@ -588,7 +591,10 @@ export class Heart {
       seen: () => this.machinesSeen?.all() ?? [],
       useConfig: (config) => this.settings.use(config),
       nobodyHere: () => this.away.nobodyHere(),
-      moved: () => this.away.talkMoved(),
+      moved: () => {
+        this.away.talkMoved()
+        this.turnMoved()
+      },
     })
     this.told = toldOrSaid(
       this.orchestrator,
@@ -1394,6 +1400,24 @@ export class Heart {
   }
 
   /** Stop listening, and stop the beat. The agents are the workbench's, and go on. */
+  /**
+   * Told each time the orchestrator begins a turn or its turn ends, whoever
+   * began it — what a Tade Server says on the person's conversation
+   * (`@tade/server`'s `turns.ts`). Returns the way to stop being told.
+   */
+  onTurn(listener: (busy: boolean) => void): () => void {
+    this.turnListeners.add(listener)
+    return () => this.turnListeners.delete(listener)
+  }
+
+  /** The conversation moved: where its turn now stands, told only where that changed. */
+  private turnMoved(): void {
+    const busy = this.orchestrator.busy()
+    if (busy === this.turnWas) return
+    this.turnWas = busy
+    for (const listener of this.turnListeners) listener(busy)
+  }
+
   async stop(): Promise<void> {
     await Promise.all(this.closes().map((one) => one.close()))
   }

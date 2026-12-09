@@ -13,6 +13,7 @@ import {
   type Taken,
 } from '@tade/journal'
 import type { JournalIndex } from '@tade/journal-index-core'
+import { TURN_TYPE } from '@tade/protocol/frames'
 import { LinkServer } from '@tade/protocol/serve'
 import { carriedOf, noReporter, type Reporter } from '@tade/telemetry'
 import {
@@ -41,10 +42,12 @@ import {
   USER_ID,
 } from './home.ts'
 import { type Lanes, ServerBackend } from './link.ts'
+import { Looks } from './looks.ts'
 import { Nodes } from './nodes.ts'
 import { ServerNotes } from './notes.ts'
 import { Proving } from './proving.ts'
 import { listen } from './socket.ts'
+import { Turns } from './turns.ts'
 
 // `tade server`'s core: a Tade home with people in it, held by one process.
 //
@@ -119,6 +122,10 @@ export class Server {
   readonly conversations: Conversations
   /** The nodes linked in over tade/1, which run agents in boxes and keep their lanes. */
   readonly nodes: Nodes
+  /** Each user's orchestrator's turns, said on their conversation and stopped from a device. */
+  readonly turns: Turns
+  /** Each user's projects' queued work, schedules and checks, as their Tade reads them. */
+  readonly looks = new Looks()
   /** Where its own work is timed; nowhere unless `tade server run` said. */
   readonly report: Reporter
   private people: People
@@ -163,6 +170,7 @@ export class Server {
     this.nodes = new Nodes({ append: (input) => this.append(input), report: parts.report })
     this.notes = new ServerNotes(parts.home, () => this.people)
     this.conversations = new Conversations(parts.home, (input) => this.append(input))
+    this.turns = new Turns((input) => this.append(input), parts.trouble)
   }
 
   /** The protocol's server end, once it listens. */
@@ -263,6 +271,12 @@ export class Server {
       server.conversations.remember(
         await journal.range({ where: { types: CONVERSATION_TYPES }, order: 'desc', limit: 5_000 }),
       )
+      // Which turns were open when it last stopped: the newest line of each, oldest first.
+      server.turns.remember(
+        (
+          await journal.range({ where: { types: [TURN_TYPE] }, order: 'desc', limit: 1_000 })
+        ).reverse(),
+      )
       if (opts.link) await server.listenForDevices(opts.link, clock)
       if (opts.socket !== false) {
         server.listener = await listen(socketPath(opts.home), {
@@ -352,6 +366,8 @@ export class Server {
         return { close: () => follower.close() }
       },
       conversations: this.conversations,
+      turns: this.turns,
+      looks: this.looks,
       acts,
       ...(opts.lanes ? { lanes: opts.lanes } : {}),
       nodes: this.nodes,

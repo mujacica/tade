@@ -3,6 +3,7 @@ import type { Server as HttpServer, IncomingMessage, ServerResponse } from 'node
 import { createServer } from 'node:http'
 import type { Duplex } from 'node:stream'
 import { type WebSocket, WebSocketServer } from 'ws'
+import { NO_LOOKS, NO_TURNS } from './client.ts'
 import {
   BYE_CODE,
   type Bye,
@@ -43,6 +44,7 @@ import {
   type ToolCall,
 } from './node.ts'
 import { fitCalled } from './packed.ts'
+import type { ProjectStanding } from './standing.ts'
 
 // The server end of `tade/1`: the HTTP before a session, the one WebSocket per
 // device after it, and the bookkeeping both need — link codes, devices,
@@ -126,6 +128,11 @@ export interface NodeSession {
 export const NO_PROOFS =
   'this server sets no passkey ceremony for an act, so one that asks for the passkey on the press is not done here'
 
+export { NO_LOOKS, NO_TURNS }
+
+/** What a backend says it lacks, by capability. */
+const caps = (backend: LinkBackend): Partial<Record<Capability, string>> => backend.capabilities.why
+
 /** Who is asking: the device, what kind it is, and its user. */
 export interface Asker {
   user: string
@@ -145,6 +152,10 @@ export interface BackendCapabilities {
    * run without its press.
    */
   proofs?: boolean
+  /** Whether it says its orchestrators' turns and stops one (`LinkBackend.interrupt`). */
+  turns?: boolean
+  /** Whether it says where a project's queued work, schedules and checks stand (`LinkBackend.look`). */
+  looks?: boolean
   /** A sentence for each it lacks (R3). */
   why: Partial<Record<Capability, string>>
 }
@@ -177,6 +188,21 @@ export interface LinkBackend {
     text: string,
     key: string,
   ): Promise<{ seq: number; again: boolean } | string>
+  /**
+   * Stop the turn in flight in one of this user's orchestrator conversations:
+   * the one whose turn line (`TURN_TYPE`) is `turn`. Null where it stopped; a
+   * string is why not — no turn in flight, another one, nobody holding the
+   * conversation, a harness that cannot stop mid-turn. Absent on a backend
+   * whose streams carry no turn lines, which refuses it in words.
+   */
+  interrupt?(asker: Asker, conversation: ConversationId, turn: number): Promise<string | null>
+  /**
+   * Where one of this user's projects stands past its tasks — its queued work,
+   * schedules and checks, each with the revision its verbs echo — or why not,
+   * in words. Only where `capabilities.looks`; cut to fit a frame by whoever
+   * answers (`fitStanding`).
+   */
+  look?(asker: Asker, project: string): Promise<ProjectStanding | string>
   /**
    * Run one verb. `proof` is the person's passkey for exactly this act, where
    * its verb asks for one: a backend runs such a verb only with it, held to the
@@ -675,6 +701,10 @@ class Peer {
     this.attaching.clear()
     for (const lane of this.nodeLanes.values()) lane.ended('the node’s link dropped')
     this.nodeLanes.clear()
+    // And every tool it had called is given up, as its `uncall` gives one up:
+    // the node has rejected them, so nothing would read what they came to.
+    for (const giving of this.calls.values()) giving.abort()
+    this.calls.clear()
     this.left?.()
     this.left = null
   }
@@ -696,6 +726,8 @@ class Peer {
         acts: caps.acts,
         terminal: caps.terminal,
         node: this.isNode,
+        turns: caps.turns === true && this.backend.interrupt !== undefined,
+        looks: caps.looks === true && this.backend.look !== undefined,
       },
       why: {
         ...(this.isNode
@@ -831,6 +863,22 @@ class Peer {
           at: { epoch: this.backend.epoch(), seq: said.seq },
           again: said.again,
         })
+      }
+      case 'interrupt': {
+        if (!this.backend.capabilities.turns || !this.backend.interrupt)
+          return this.out({ t: 'refused', id: frame.id, why: caps(this.backend).turns ?? NO_TURNS })
+        const why = await this.backend.interrupt(this.asker, frame.conversation, frame.turn)
+        if (why !== null)
+          return this.out({ t: 'refused', id: frame.id, why: why.slice(0, 300) || 'not stopped' })
+        return this.out({ t: 'interrupted', id: frame.id })
+      }
+      case 'look': {
+        if (!this.backend.capabilities.looks || !this.backend.look)
+          return this.out({ t: 'refused', id: frame.id, why: caps(this.backend).looks ?? NO_LOOKS })
+        const looked = await this.backend.look(this.asker, frame.project)
+        if (typeof looked === 'string')
+          return this.out({ t: 'refused', id: frame.id, why: looked.slice(0, 300) || 'not said' })
+        return this.out({ t: 'looked', id: frame.id, standing: looked })
       }
       case 'act': {
         if (!this.backend.capabilities.acts)

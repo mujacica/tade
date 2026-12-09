@@ -29,6 +29,32 @@ serverConformance('scripted', async () => {
     revoke: async (device) => {
       await server.link.revoke(device)
     },
+    thinking: async () => {
+      server.backend.thinking = true
+    },
+    standing: async () => {
+      server.backend.standings.set('demo', {
+        project: 'demo',
+        queued: [],
+        queuedMore: 0,
+        schedules: [
+          {
+            id: 'nightly',
+            name: 'nightly',
+            kind: 'agent',
+            when: 'every night at 2',
+            paused: false,
+            next: null,
+            clock: 's0.n0',
+            timer: 't1',
+          },
+        ],
+        schedulesMore: 0,
+        checks: null,
+        checksSaid: null,
+      })
+      return 'demo'
+    },
     restart: () => server.restart(),
     loseHistory: async () => {
       server.backend.loseHistory()

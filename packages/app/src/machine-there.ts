@@ -282,6 +282,12 @@ export interface MachineDetail {
   produced: readonly ProducedThere[]
   about: MachineAbout | null
   aboutSaid: string | null
+  /**
+   * Its schedules, where it sends them on their own — a linked server's, by
+   * `look` — rather than in what it says it is (`about`). Read through
+   * `schedulesOf`, never either alone.
+   */
+  schedules?: readonly ScheduleThere[]
   /** Its public name's records when it last looked, why there are none, and whether it is looking now. */
   records: RecordsThere | null
   recordsSaid: string | null
@@ -291,6 +297,13 @@ export interface MachineDetail {
   cardsSaid: string | null
   /** Connecting each source there, one a source, in the order the pages are. */
   connects: readonly ConnectShown[]
+}
+
+/** A machine's schedules, wherever it sent them. */
+export function schedulesOf(
+  detail: Pick<MachineDetail, 'about' | 'schedules'>,
+): readonly ScheduleThere[] {
+  return detail.schedules ?? detail.about?.schedules ?? []
 }
 
 /** What one machine's judge raised, counted out of the rows it sent and the settled ones it counted. */

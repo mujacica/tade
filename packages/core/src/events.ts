@@ -786,6 +786,14 @@ export const EventType = z.enum([
    * instruction.
    */
   'thread_message',
+  /**
+   * Tade Server: a user's orchestrator began a turn (`busy: true`) or its
+   * turn ended (`busy: false`, with `why` where it was stopped or its Tade
+   * closed mid-turn), in `conversation`. Carried on that conversation's
+   * stream (`@tade/protocol`'s `TURN_TYPE`), so every device draws it
+   * thinking and can stop the turn the line began. **No words.**
+   */
+  'orchestrator_turn',
   // the workbench itself
   'tade_opened',
   'tade_closing',
@@ -1006,6 +1014,8 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   // Routine: what was said is read back by the conversation it is in, and the words are not here.
   said_back: 'routine',
   thread_message: 'routine',
+  // Routine: a device draws it as a spinner, and two a turn are no news.
+  orchestrator_turn: 'routine',
   tade_opened: 'notable',
   tade_closing: 'notable',
   warning: 'notable',

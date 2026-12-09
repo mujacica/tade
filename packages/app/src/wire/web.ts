@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
-import type { Arming, Config, SeenWord } from '@tade/core'
+import type { Arming, Config, Queued, Schedule, SeenWord } from '@tade/core'
 import type { ToolAnswer } from '@tade/harnesses-core'
 import {
   AGENT,
@@ -57,14 +57,16 @@ import {
   withCalls,
   withoutCredentials,
 } from '@tade/web'
+import type { ChecksPage } from '@tade/web/trees'
 import { keptHere, lastUpdates } from '@tade/workbench/programs'
 import { awayCollections, chatLines } from '../away.ts'
 import { activityIn } from '../away-activity.ts'
 import type { Frame } from '../frame.ts'
-import { approvalInFront } from '../model.ts'
+import { approvalInFront, type ScheduleView } from '../model.ts'
 import { ASKING_FIRST, AWAY_CONTROLS, awayPanel, BEHIND_THE_PANEL } from '../panels/away/state.ts'
 import type { AwayView } from '../panels/away/view.ts'
 import type { PanelInputs } from '../panels.ts'
+import { scheduleViews } from '../queue.ts'
 import { shortModel } from '../view/text.ts'
 import type { ActAnswer } from './acts.ts'
 import { answerableIn } from './answer-there.ts'
@@ -154,6 +156,18 @@ const COPIES_EVERY_MS = 150
  * device in the list, so no page's projector is it.
  */
 const OWN: Reach = { device: 'every machine' }
+
+/** Where a project's work past its tasks is read, for a server's `look` (`standingDoors`). */
+export interface StandingDoors {
+  /** The projects this Tade has: no other is answered. */
+  projects(): readonly string[]
+  queued(): readonly Queued[]
+  schedules(): readonly (Schedule & { paused: boolean; turned?: { times: number } })[]
+  /** The same schedules as the away view draws them: their words for when, and their next runs. */
+  views(): readonly ScheduleView[]
+  /** The project's own checkout's checks page, as `GET /api/tree/checks` reads it. */
+  checks(project: string): Promise<ChecksPage>
+}
 
 export class Away implements Subject {
   private readonly wire: Wiring
@@ -371,6 +385,23 @@ export class Away implements Subject {
   taskRevOf(task: string): string | null {
     const facts = this.factsOn(task)
     return facts === null ? null : taskRev(facts)
+  }
+
+  /**
+   * What a project's queued work, schedules and checks are read out of, for a
+   * Tade Server's own Tade to say where they stand (`look`): the very doors
+   * the away view's `retell`, `timer`, `clock` and `check` compare against.
+   */
+  standingDoors(): StandingDoors {
+    const { client } = this.wire.opts
+    const trees = this.treesHalf().trees
+    return {
+      projects: () => Object.keys(this.config().projects),
+      queued: () => this.wire.live?.queued ?? [],
+      schedules: () => client.schedules(),
+      views: () => scheduleViews(client.schedules(), this.wire.live ?? null, this.wire.now()),
+      checks: (project) => trees.read('checks', { project, task: '' }),
+    }
   }
 
   /** A project's revision as this window's rows have it: what an `add`'s `was` is compared against. */

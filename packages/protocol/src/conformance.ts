@@ -11,6 +11,7 @@ import {
   PROTOCOL,
   ServerFrame,
   sessionProof,
+  turnOf,
 } from './frames.ts'
 import { makeDeviceKey, signWith } from './keys.ts'
 import { askToLink, pollOnce } from './linking.ts'
@@ -66,6 +67,20 @@ export interface ServerUnderTest {
     answerWith(answer: (call: ToolCall, signal?: AbortSignal) => Promise<string>): void
     told(lane: string): LaneDoing | null | undefined
   }
+  /**
+   * The person's orchestrator, thinking: from now on what is said to it begins
+   * a turn that goes on until it is stopped. Absent on a server whose streams
+   * carry no turn lines (`TURN_TYPE`), which must then refuse an `interrupt`
+   * in words rather than end the socket.
+   */
+  thinking?(): Promise<void>
+  /**
+   * A project of the person's that the server says stands somewhere: its
+   * name, once something of it is queued or kept on a clock. Absent on a
+   * server that says nothing of where a project stands, which must then
+   * refuse a `look` in words rather than end the socket.
+   */
+  standing?(): Promise<string>
   /**
    * The acts this server asks the person's passkey for on the very press, and
    * the person pressing it. Absent on a server that sets no ceremonies, which
@@ -513,6 +528,64 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect(again).toMatchObject({ again: true, at: said.at })
     })
 
+    it('says the orchestrator’s turn on its conversation, and stops only the turn it was asked to', async () => {
+      const device = await linkDevice(server)
+      const { raw, welcome } = await socket(await sessionOf(server, device))
+      const conversation = `orchestrator:${welcome.user}`
+      if (!server.thinking) {
+        raw.send({ t: 'interrupt', id: 'i1', conversation, turn: 1 })
+        expect((await raw.next('refused', (frame) => frame.id === 'i1')).why).toBeTruthy()
+        expect(raw.closed).toBeNull()
+        return
+      }
+      await server.thinking()
+      raw.send({ t: 'sub', id: 's1', stream: `conversation/${conversation}`, from: null })
+      await backlog(raw, 's1')
+      raw.send({ t: 'say', id: 'y1', conversation, text: 'think it over', key: key() })
+      await raw.next('said', (frame) => frame.id === 'y1')
+      const began = await raw.next(
+        'ev',
+        (frame) => frame.sub === 's1' && turnOf(frame.item)?.busy === true,
+      )
+      expect(began.item.detail.conversation).toBe(conversation)
+      // Somebody else's conversation is theirs, and a turn that is not this one is not stopped.
+      raw.send({ t: 'interrupt', id: 'i2', conversation: 'orchestrator:u_zz', turn: began.at.seq })
+      expect((await raw.next('refused', (frame) => frame.id === 'i2')).why).toBeTruthy()
+      raw.send({ t: 'interrupt', id: 'i3', conversation, turn: began.at.seq + 1_000 })
+      expect((await raw.next('refused', (frame) => frame.id === 'i3')).why).toBeTruthy()
+      raw.send({ t: 'interrupt', id: 'i4', conversation, turn: began.at.seq })
+      await raw.next('interrupted', (frame) => frame.id === 'i4')
+      const ended = await raw.next(
+        'ev',
+        (frame) => frame.sub === 's1' && turnOf(frame.item)?.busy === false,
+      )
+      expect(ended.at.seq).toBeGreaterThan(began.at.seq)
+      // Over: the same press again stops nothing, and says so.
+      raw.send({ t: 'interrupt', id: 'i5', conversation, turn: began.at.seq })
+      expect((await raw.next('refused', (frame) => frame.id === 'i5')).why).toBeTruthy()
+    })
+
+    it('says where a project of yours stands, and refuses one it has not', async () => {
+      const device = await linkDevice(server)
+      const { raw, welcome } = await socket(await sessionOf(server, device))
+      if (!server.standing) {
+        expect(welcome.caps.looks).not.toBe(true)
+        raw.send({ t: 'look', id: 'l1', project: 'demo' })
+        expect((await raw.next('refused', (frame) => frame.id === 'l1')).why).toBeTruthy()
+        expect(raw.closed).toBeNull()
+        return
+      }
+      expect(welcome.caps.looks).toBe(true)
+      const project = await server.standing()
+      raw.send({ t: 'look', id: 'l2', project })
+      // Read against the schema by the socket: every revision a verb echoes is there.
+      const looked = await raw.next('looked', (frame) => frame.id === 'l2')
+      expect(looked.standing.project).toBe(project)
+      expect(looked.standing.queued.length + looked.standing.schedules.length).toBeGreaterThan(0)
+      raw.send({ t: 'look', id: 'l3', project: 'no-such-project' })
+      expect((await raw.next('refused', (frame) => frame.id === 'l3')).why).toBeTruthy()
+    })
+
     it('runs an act once per key, and refuses a stale `was` by its target', async () => {
       const device = await linkDevice(server)
       const { raw, welcome } = await socket(await sessionOf(server, device))
@@ -880,6 +953,15 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       await until(() => tools.told(call.lane) === null, 'the lane told it ended')
       raw.send({ t: 'call', id: 'k6', call })
       expect((await raw.next('called', (frame) => frame.id === 'k6')).called.ok).toBe(false)
+      // A node whose socket drops gives up every call it had made: the tool stops, as on `uncall`.
+      raw.send({ t: 'doing', lane: call.lane, now })
+      await until(() => tools.told(call.lane)?.run === 'r_00000001', 'the lane told again')
+      waiting = null
+      raw.send({ t: 'call', id: 'k8', call: { ...call, input: { wait: true } } })
+      await until(() => waiting !== null, 'the call running')
+      const dropped = waiting as AbortSignal | null
+      raw.close()
+      await until(() => dropped?.aborted === true, 'the call given up with its socket')
     })
 
     it('ends every socket of a revoked device, and mints it no session again', async () => {
@@ -901,6 +983,8 @@ export type ClientUnderTest = Pick<
   | 'ready'
   | 'subscribe'
   | 'say'
+  | 'interrupt'
+  | 'look'
   | 'act'
   | 'prove'
   | 'actPressedAt'
@@ -1031,6 +1115,47 @@ export function clientConformance(name: string, make: ClientMaker): void {
       const said = client.say(`orchestrator:${user}`, 'while away', 'awaykey-1234')
       await server.start()
       expect((await said).again).toBe(false)
+    })
+
+    it('hears the orchestrator’s turn begin and end, and stops one in flight', async () => {
+      const { user } = await linked()
+      const conversation = `orchestrator:${user}` as const
+      const turns: { seq: number; busy: boolean }[] = []
+      client.subscribe(`conversation/${conversation}`, null, {
+        item: (item) => {
+          const turn = turnOf(item)
+          if (turn) turns.push({ seq: item.seq, busy: turn.busy })
+        },
+      })
+      await client.say(conversation, 'answer this one', key())
+      await until(() => turns.length === 2, 'a turn that answered')
+      expect(turns.map((one) => one.busy)).toEqual([true, false])
+      server.backend.thinking = true
+      await client.say(conversation, 'and think about this', key())
+      await until(() => turns.length === 3, 'a turn that goes on')
+      const began = turns[2]!
+      expect(began.busy).toBe(true)
+      await client.interrupt(conversation, began.seq)
+      await until(() => turns.length === 4, 'the turn stopped')
+      expect(turns[3]?.busy).toBe(false)
+      await expect(client.interrupt(conversation, began.seq)).rejects.toThrow(/nothing/)
+    })
+
+    it('asks where a project stands, and says why where it is not said', async () => {
+      await linked()
+      server.backend.standings.set('demo', {
+        project: 'demo',
+        queued: [{ task: 'demo/next', told: 'do it', cut: 0, after: [], parked: false, rev: 'w1' }],
+        queuedMore: 0,
+        schedules: [],
+        schedulesMore: 0,
+        checks: null,
+        checksSaid: 'there is no checkout of it here',
+      })
+      expect(await client.look('demo')).toMatchObject({
+        queued: [{ task: 'demo/next', rev: 'w1' }],
+      })
+      await expect(client.look('elsewhere')).rejects.toThrow(/no project/)
     })
 
     it('acts, and a repeat of the key is the first answer', async () => {

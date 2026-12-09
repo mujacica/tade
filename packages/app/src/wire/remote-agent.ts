@@ -4,6 +4,7 @@ import type { Answer, Held, Remote, RemoteLink } from '@tade/remotes-core'
 import { type AgentMenuOut, NOT_WHOLE } from '@tade/web'
 import { attachedFrom, attachedTo } from '@tade/workbench/attached'
 import type { Frame } from '../frame.ts'
+import { schedulesOf } from '../machine-there.ts'
 import type { MachineLink } from '../machines.ts'
 import {
   elsewhereOf,
@@ -54,6 +55,7 @@ import { NotKnown, pressed } from './press-there.ts'
 import { RemoteDisk, type RemoteDiskDeps } from './remote-disk.ts'
 import { RemoteSide } from './remote-side.ts'
 import { RemoteTerminals } from './remote-terminals.ts'
+import type { ServerPress } from './server-acts.ts'
 import type { Asking } from './starting-there.ts'
 
 // An agent on another machine, opened from this window:
@@ -95,9 +97,11 @@ import type { Asking } from './starting-there.ts'
 // (`serverTerminal`) rather than a line asked of a link. Where that server has
 // no terminals (no node holds its lanes), enter is the line that steers it.
 // A note about its project is the away view's `note` verb (`serverNote`); a
-// press that would be a tool call over a link — its checks, its queued work's
-// words, its schedules — is refused in words (`notSentThere`), since a server
-// takes no tool call and sends nothing of those a `was` could be made from.
+// press that would be a tool call over a link — its queued work retold, a
+// schedule turned, its checks run — is the away view's own verb (`retell`,
+// `clock`, `timer`, `check`) with the `was` the server's look sent
+// (`serverPress`); and what it sends nothing of — an agent's thinking or
+// harness — is refused in words (`notSentThere`).
 //
 // **Everything else is a verb** (`/api/act/<verb>`), with the target and
 // what this window last saw of it (`was`, `rev`), so a press against a screen
@@ -142,6 +146,12 @@ export interface RemoteAgentDeps {
   server?(machine: string): boolean
   /** One verb asked of a linked server (`server-acts.ts`): what it answered, or thrown with why. */
   serverAct?(machine: string, verb: string, body: Record<string, unknown>): Promise<string>
+  /**
+   * A press about a linked server's queued work, schedules or checks
+   * (`pressOnServer`), with the `was` its newest look sent: what it answered,
+   * or thrown with why.
+   */
+  serverPress?(machine: string, press: ServerPress): Promise<string>
   /** A note about a project on a linked server (`noteOnServer`): what it answered, or thrown with why. */
   serverNote?(machine: string, project: string, words: string): Promise<string>
   /** How a lane on a linked server is a terminal here, or why not: null where it is no server. */
@@ -666,7 +676,13 @@ export class RemoteAgents implements Subject, ThereDoor {
         return
       case 'queue-retell':
         return this.prompt(
-          promptPanel('queue-retell', `What ${name} is told on ${machine.name}`, 'PROMPT'),
+          // Its words where that machine said them, to be changed rather than typed again.
+          promptPanel(
+            'queue-retell',
+            `What ${name} is told on ${machine.name}`,
+            'PROMPT',
+            agent.told?.words ?? '',
+          ),
           id,
         )
       default:
@@ -708,7 +724,7 @@ export class RemoteAgents implements Subject, ThereDoor {
     const { machine } = refOf(id)
     const found = this.deps.machines().remotes.find((one) => one.name === machine)
     if (!found) return null
-    const all = (found.detail.about?.schedules ?? []).map((one) => scheduleThere(one, found.name))
+    const all = schedulesOf(found.detail).map((one) => scheduleThere(one, found.name))
     return all.find((one) => one.id === id) ?? null
   }
 
@@ -881,10 +897,14 @@ export class RemoteAgents implements Subject, ThereDoor {
     method: string,
     params: Record<string, unknown>,
   ): Promise<string> {
-    // A linked server has no link to carry a tool call over, and sends this
-    // window nothing of what these presses change: said, not "not linked".
-    if (this.deps.server?.(machine))
+    // A linked server takes no tool call: what it says of a project past its
+    // tasks is pressed as the away view's own verb, with the `was` its look
+    // sent; what it sends nothing of is said, not "not linked".
+    if (this.deps.server?.(machine)) {
+      const press = serverPressOf(method, params)
+      if (press !== null && this.deps.serverPress) return this.deps.serverPress(machine, press)
       throw new Error(`${machine}: ${notSentThere(sentOf(method, params))}`)
+    }
     const pressed = this.deps.pressed
     if (!pressed) throw new Error(`this window cannot act on ${machine}`)
     const reach = this.deps.reach(machine)
@@ -1158,6 +1178,36 @@ export class RemoteAgents implements Subject, ThereDoor {
 }
 
 /** What a tool call pressed on another machine is about, as a server's refusal names it. */
+/** A tool call's press as a server's verb, where a server's look says what it is about; null otherwise. */
+function serverPressOf(method: string, params: Record<string, unknown>): ServerPress | null {
+  const input = params.input as { project?: unknown } | undefined
+  if (method === 'extension/call' && params.tool === 'checks_run') {
+    return typeof input?.project === 'string' ? { kind: 'checks', project: input.project } : null
+  }
+  if (method !== 'queue/change') return null
+  if (typeof params.schedule === 'string') {
+    const change = params.change === 'start' ? 'run' : params.change
+    if (
+      change !== 'pause' &&
+      change !== 'resume' &&
+      change !== 'run' &&
+      change !== 'rename' &&
+      change !== 'remove'
+    )
+      return null
+    return {
+      kind: 'schedule',
+      schedule: params.schedule,
+      change,
+      ...(typeof params.name === 'string' ? { name: params.name } : {}),
+    }
+  }
+  if (params.change === 'retell' && typeof params.task === 'string') {
+    return { kind: 'retell', task: params.task, words: String(params.prompt ?? '') }
+  }
+  return null
+}
+
 function sentOf(method: string, params: Record<string, unknown>): string {
   if (method === 'extension/call' && params.tool === 'checks_run') return 'checks'
   if (method === 'queue/change' && 'schedule' in params) return 'schedules'

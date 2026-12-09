@@ -166,6 +166,8 @@ export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
     'a server’s reply in a conversation, whose words are in that server’s own file and travel by tade/1',
   thread_message:
     'a message on a server task’s thread, whose words are in that task’s own file and travel by tade/1',
+  orchestrator_turn:
+    'a server orchestrator’s turn beginning or ending, which its conversation’s stream carries by tade/1',
 }
 
 const TRAVELS: ReadonlySet<string> = new Set(FEED_TYPES)

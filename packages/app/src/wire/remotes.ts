@@ -108,7 +108,14 @@ import { RemoteMachines } from './remote-machine.ts'
 import { closeThere, remoteProjectItems } from './remote-project.ts'
 import { onlyActedOn, type RemoteReads, remoteReads, type ToldCopy } from './remote-reads.ts'
 import { RemoteTalks, type RemoteTalkTools } from './remote-talk.ts'
-import { actOnServer, addOnServer, noteOnServer, type ServerActsDeps } from './server-acts.ts'
+import {
+  actOnServer,
+  addOnServer,
+  noteOnServer,
+  pressOnServer,
+  type ServerActsDeps,
+  type ServerPress,
+} from './server-acts.ts'
 import type { Settings } from './settings.ts'
 import { type Asking, StartingThere } from './starting-there.ts'
 import type { WatchTwinsHere } from './watch-where.ts'
@@ -365,6 +372,13 @@ export class Remotes implements Subject {
     return (text, key) => source.say(machine, text, key)
   }
 
+  /** How the person's orchestrator's turn on a linked server is stopped: null for any other machine. */
+  serverStop(machine: string): ((turn: number) => Promise<void>) | null {
+    const source = this.deps.linkedServers
+    if (!source || !this.isServer(machine)) return null
+    return (turn) => source.interrupt(machine, turn)
+  }
+
   /** How a lane on a linked server is a terminal here, or why not: null for any other machine. */
   serverTerminal(machine: string, lane: string): ServerTerminal | string | null {
     const source = this.deps.linkedServers
@@ -383,6 +397,11 @@ export class Remotes implements Subject {
   }
 
   /** A note about a project on a linked server, kept by the person's Tade there. */
+  /** A press about a linked server's queued work, schedules or checks, as the verb its look's `was` is for. */
+  serverPress(machine: string, press: ServerPress): Promise<string> {
+    return pressOnServer(this.serverActsDeps(), machine, press)
+  }
+
   serverNote(machine: string, project: string, words: string): Promise<string> {
     return noteOnServer(this.serverActsDeps(), this.machines(), machine, project, words)
   }
@@ -1059,7 +1078,11 @@ export class Remotes implements Subject {
     if (this.stopped) return
     if (!this.serversOpened && this.deps.linkedServers) {
       this.serversOpened = true
-      this.deps.linkedServers.open(() => this.deps.draw())
+      // A server's orchestrator on a turn or off one is escape's and the spinner's at once.
+      this.deps.linkedServers.open(() => {
+        this.talks?.turnsMoved()
+        this.deps.draw()
+      })
     }
     const now = this.deps.now()
     this.follow(this.fromFile ?? this.deps.remotes())
@@ -1452,6 +1475,7 @@ export function remotesFor(
         serverTerminal: (machine, lane) => remotes.serverTerminal(machine, lane),
         serverAct: (machine, verb, body) => remotes.serverAct(machine, verb, body),
         serverNote: (machine, project, words) => remotes.serverNote(machine, project, words),
+        serverPress: (machine, press) => remotes.serverPress(machine, press),
         ...(acts && { pressed: (req) => acts().pressed(req) }),
         // A file, a change or the branches there, read and opened in this window's own panels.
         ...(subjects.files && { files: subjects.files }),
@@ -1465,6 +1489,7 @@ export function remotesFor(
           oneWith: subjects.oneWith,
           sharesWith: subjects.sharesWith,
           server: (machine) => remotes.serverSay(machine),
+          serverStop: (machine) => remotes.serverStop(machine),
           ...(subjects.orchestrator && { orchestrator: subjects.orchestrator }),
         }),
     )

@@ -58,7 +58,10 @@ import { NotKnown, NotSent, pressThere } from './press-there.ts'
 // (`RemoteTalkDeps.server`) rather than asked at an ssh link's door: one key
 // per message, so the client's resending it after a dropped link is one
 // message there. Nothing is passed to it by this machine's orchestrator — a
-// server is told things by the person, on its tab, the desk or Slack.
+// server is told things by the person, on its tab, the desk or Slack. Escape
+// on its tab stops its orchestrator's turn over `tade/1` too
+// (`RemoteTalkDeps.serverStop`): the turn its newest turn line began, which is
+// the talk's `rev`, so a press made on one turn never stops the next.
 
 /** What this window answers the orchestrator's `tade_remote_tell` with (`host-remotes.ts`). */
 export interface RemoteTalkTools {
@@ -85,6 +88,12 @@ export interface RemoteTalkDeps {
    * (`ServerSource.say`), for a machine that is one; null for any other.
    */
   server?(machine: string): ((text: string, key: string) => Promise<void>) | null
+  /**
+   * How the turn of the person's orchestrator on a linked Tade Server is
+   * stopped (`ServerSource.interrupt`), by the line that began it; null for
+   * any other machine.
+   */
+  serverStop?(machine: string): ((turn: number) => Promise<void>) | null
 }
 
 /**
@@ -254,6 +263,11 @@ export class RemoteTalks {
       }
     }
     this.links.set(name, { live: live ?? was?.live ?? null, heardAt: held.heardAt })
+    this.busyNow()
+  }
+
+  /** A linked server's lines moved: whether its orchestrator is on a turn, into the state. */
+  turnsMoved(): void {
     this.busyNow()
   }
 
@@ -603,10 +617,11 @@ export class RemoteTalks {
     if (answer.status !== 200) throw new Error(`${refusedSaid(answer, name)}, so nothing was sent`)
   }
 
-  /** Stop that machine's turn, where one is in flight there. */
   /** Its turn stopped there, said on its tab — or in the strip, from this machine's own line (`own`). */
   private async stop(name: string, own = false): Promise<void> {
     const machine = this.deps.machines().remotes.find((one) => one.name === name)
+    const server = this.deps.serverStop?.(name) ?? null
+    if (server !== null) return this.stopThere(name, server, machine?.talk ?? null)
     const reach = this.deps.reach(name)
     const talk = machine?.talk ?? null
     if (reach === null || !reach.live || talk === null || talk.rev === null || !talk.busy) return
@@ -621,6 +636,31 @@ export class RemoteTalks {
       else if (own) flash(this.wire, `stopped the orchestrator's turn on ${name}`)
     } catch (err) {
       refused(`${name}: ${printable(why(err))}`)
+    }
+    this.wire.draw()
+  }
+
+  /**
+   * A linked server's turn stopped: the one its newest turn line began, as
+   * this window drew it. What it refused is said on its tab; that it stopped,
+   * by the turn's end arriving on its conversation.
+   */
+  private async stopThere(
+    name: string,
+    stop: (turn: number) => Promise<void>,
+    talk: RemoteTalk | null,
+  ): Promise<void> {
+    const turn = Number(talk?.rev ?? Number.NaN)
+    if (talk === null || !talk.busy || !Number.isSafeInteger(turn)) return
+    try {
+      const went = await inTime(
+        stop(turn).then(() => true),
+        PASS_MS,
+        false,
+      )
+      if (!went) this.note(name, `${name} has not said whether its orchestrator's turn stopped`)
+    } catch (err) {
+      this.note(name, `${name}: ${printable(why(err))}`)
     }
     this.wire.draw()
   }

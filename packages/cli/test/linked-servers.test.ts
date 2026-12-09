@@ -323,6 +323,120 @@ describe('the linked servers the window reads', () => {
     expect(again.terminal('next', 'demo/echo/agent')).toContain('next is not linked right now')
   })
 
+  it('says where its orchestrator’s turn stands, stops the one it named, and keeps it in the copy', async () => {
+    const server = new ScriptedServer()
+    await server.start()
+    let up = true
+    stops.push(async () => {
+      if (up) await server.stop()
+    })
+    const home = tmp('tade-linked-servers-')
+    await linkedTo(server, home, 'next')
+    const source = linkedServers(home)
+    stops.push(() => source.close())
+    source.open(() => {})
+    await vi.waitFor(() => expect(source.held()[0]?.link).toBe('live'))
+    expect(source.held()[0]?.turn).toBeNull()
+
+    server.backend.thinking = true
+    await source.say('next', 'think about the refunds', 'turn-key-0001')
+    await vi.waitFor(() => expect(source.held()[0]?.turn?.busy).toBe(true))
+    const turn = source.held()[0]!.turn!
+    // The tab draws it thinking, and names the turn a stop is for.
+    expect(serverMachine(source.held()[0]!).talk).toMatchObject({ busy: true, rev: `${turn.seq}` })
+    // Turn lines are not messages: the conversation is still only what was said.
+    expect(source.held()[0]?.talk?.map((one) => one.message?.text)).toEqual([
+      'think about the refunds',
+    ])
+    await expect(source.interrupt('next', turn.seq + 1)).rejects.toThrow(/another/)
+    await source.interrupt('next', turn.seq)
+    await vi.waitFor(() => expect(source.held()[0]?.turn?.busy).toBe(false))
+    expect(serverMachine(source.held()[0]!).talk?.busy).toBe(false)
+    await expect(source.interrupt('elsewhere', 1)).rejects.toThrow('not a linked server here')
+
+    await source.close()
+    await server.stop()
+    up = false
+    // Read back from the copy: where it stood, never drawn as thinking while it is not linked.
+    const again = linkedServers(home)
+    stops.push(() => again.close())
+    again.open(() => {})
+    await vi.waitFor(() => expect(again.held()[0]?.turn).toMatchObject({ busy: false }))
+    await expect(again.interrupt('next', turn.seq)).rejects.toThrow('next is not linked right now')
+  })
+
+  it('asks where each project stands, draws its queued work and schedules, and asks again as it moves', async () => {
+    const server = new ScriptedServer()
+    await server.start()
+    stops.push(() => server.stop())
+    server.backend.standings.set('demo', {
+      project: 'demo',
+      queued: [
+        {
+          task: 'demo/two',
+          told: 'Look at the refunds.',
+          cut: 0,
+          after: [{ task: 'demo/one', why: 'it builds on it' }],
+          parked: false,
+          rev: 'w1',
+        },
+      ],
+      queuedMore: 0,
+      schedules: [
+        {
+          id: 'nightly',
+          name: 'nightly',
+          kind: 'agent',
+          when: 'every night at 2',
+          paused: false,
+          next: '2026-12-10T02:00:00.000Z',
+          clock: 's0.n0',
+          timer: 't1',
+        },
+      ],
+      schedulesMore: 0,
+      checks: null,
+      checksSaid: 'there is no checkout of it there to check',
+    })
+    const home = tmp('tade-linked-servers-')
+    await linkedTo(server, home, 'next')
+    const source = linkedServers(home)
+    stops.push(() => source.close())
+    source.open(() => {})
+    await vi.waitFor(() => expect(source.held()[0]?.standing?.get('demo')?.queued).toHaveLength(1))
+    const machine = serverMachine(source.held()[0]!)
+    const two = machine.projects[0]?.agents.find((agent) => agent.id === 'demo/two')
+    expect(two).toMatchObject({
+      queued: true,
+      counts: 'queued',
+      told: {
+        words: 'Look at the refunds.',
+        after: [{ task: 'demo/one', why: 'it builds on it' }],
+      },
+    })
+    expect(machine.projects[0]?.agents.find((agent) => agent.id === 'demo/one')?.queued).toBe(false)
+    expect(machine.detail.schedules).toMatchObject([
+      { id: 'nightly', project: 'demo', paused: false, next: Date.parse('2026-12-10T02:00:00Z') },
+    ])
+
+    // A line about the project is looked at again: here, the schedule paused there.
+    server.backend.standings.set('demo', {
+      ...server.backend.standings.get('demo')!,
+      schedules: [{ ...server.backend.standings.get('demo')!.schedules[0]!, paused: true }],
+    })
+    server.backend.happen('demo/one')
+    await vi.waitFor(() =>
+      expect(serverMachine(source.held()[0]!).detail.schedules?.[0]?.paused).toBe(true),
+    )
+    // Where it no longer says, nothing of it is drawn as standing.
+    server.backend.standings.delete('demo')
+    server.backend.happen('demo/one')
+    await vi.waitFor(() => expect(source.held()[0]?.standing?.has('demo')).toBe(false))
+    expect(serverMachine(source.held()[0]!).projects[0]?.agents.every((one) => !one.queued)).toBe(
+      true,
+    )
+  })
+
   it('says it where the servers it is linked to cannot be read, rather than drawing none', async () => {
     const source = linkedServers(tmp('tade-linked-servers-'), {
       list: async () => {

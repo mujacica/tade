@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { Called, FeedBatch, FeedTaken, LaneDoing, LaneName, NODE_VERBS, ToolCall } from './node.ts'
+import { ProjectName, ProjectStanding } from './standing.ts'
 
 // `tade/1`, defined once (design §8.4): the frames a server and every client —
 // local Tade, the desk, a phone, a node — exchange, as strict zod schemas that
@@ -116,10 +117,41 @@ export function streamFor(conversation: ConversationId): string {
 }
 
 /**
+ * The line a person's orchestrator conversation carries as its orchestrator's
+ * turn begins and as it ends, whoever started it — words said on any surface,
+ * or something Tade told it — so every device draws it thinking, and can stop
+ * that turn (`interrupt`, naming the line it began with). No words: its detail
+ * is the conversation and `busy`.
+ *
+ * **A device sends `interrupt` only to a server whose welcome says `turns`**,
+ * and only for a turn such a line named — an older server would read the
+ * frame as malformed and end the socket — and an older device reads the line
+ * as one more with no message, which breaks nothing.
+ */
+export const TURN_TYPE = 'orchestrator_turn'
+
+/** Where a stream's line says its conversation's turn stands: null for any other line. */
+export function turnOf(item: Pick<Item, 'type' | 'detail'>): { busy: boolean } | null {
+  if (item.type !== TURN_TYPE || typeof item.detail.busy !== 'boolean') return null
+  return { busy: item.detail.busy }
+}
+
+/**
  * What a side can do, declared rather than sniffed (R3), and a sentence for
  * each it cannot.
  */
-export const CAPABILITIES = ['streams', 'says', 'acts', 'terminal', 'node', 'voice'] as const
+export const CAPABILITIES = [
+  'streams',
+  'says',
+  'acts',
+  'terminal',
+  'node',
+  'voice',
+  /** It says its orchestrators' turns on their conversations, and stops one (`interrupt`). */
+  'turns',
+  /** It says where a project's queued work, schedules and checks stand (`look`). */
+  'looks',
+] as const
 export type Capability = (typeof CAPABILITIES)[number]
 const Caps = z.partialRecord(z.enum(CAPABILITIES), z.boolean())
 const Why = z.partialRecord(z.enum(CAPABILITIES), z.string().min(1).max(300))
@@ -186,6 +218,25 @@ export const ClientFrame = z.discriminatedUnion('t', [
     text: z.string().min(1).max(20_000),
     key: Key,
   }),
+  /**
+   * Stop the turn in flight in this user's orchestrator conversation: the one
+   * whose `TURN_TYPE` line is `turn` (its `seq`), and no other — a turn that
+   * ended since, or one that began after it, is refused rather than stopped by
+   * a press made on a screen that drew this one. Answered by `interrupted`, or
+   * `refused` in words. Stopping is not ending: the conversation carries on.
+   */
+  z.strictObject({
+    t: z.literal('interrupt'),
+    id: Id,
+    conversation: ConversationId,
+    turn: z.int().nonnegative(),
+  }),
+  /**
+   * Where one project's queued work, schedules and checks stand now, with the
+   * revision each one's verbs echo as `was` (`standing.ts`): answered by
+   * `looked`, or `refused` in words. Only to a server whose welcome says `looks`.
+   */
+  z.strictObject({ t: z.literal('look'), id: Id, project: ProjectName }),
   /**
    * One of the away view's verbs (`@tade/web`'s `verbs.ts`); `body` is that
    * verb's own strict body, with its target, `was` and `key` inside.
@@ -345,10 +396,14 @@ export const ServerFrame = z.discriminatedUnion('t', [
   z.strictObject({ t: z.literal('caught'), sub: Id, at: Cursor }),
   /** The cursor was of another epoch: forget what the stream held; it starts again from its start. */
   z.strictObject({ t: z.literal('resync'), sub: Id, epoch: z.string() }),
-  /** A `sub`, `say`, `open`, `prove`, `give` or `call` that was not done, and why, in words. */
+  /** A `sub`, `say`, `interrupt`, `look`, `open`, `prove`, `give` or `call` that was not done, and why, in words. */
   z.strictObject({ t: z.literal('refused'), id: Id, why: z.string().min(1).max(300) }),
   /** A say was taken: the journal's line for it, or the first answer again. */
   z.strictObject({ t: z.literal('said'), id: Id, at: Cursor, again: z.boolean() }),
+  /** The turn an `interrupt` named was stopped: its end follows on the conversation's stream. */
+  z.strictObject({ t: z.literal('interrupted'), id: Id }),
+  /** Where the project a `look` named stands now. */
+  z.strictObject({ t: z.literal('looked'), id: Id, standing: ProjectStanding }),
   z.strictObject({
     t: z.literal('acted'),
     id: Id,

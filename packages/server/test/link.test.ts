@@ -207,6 +207,35 @@ serverConformance('Tade Server', async () => {
       was: (await serverTaskRev(home, 'pay/fix-refund'))!,
     }),
     revoke: (device) => person.revoke(device),
+    // The person's Tade, thinking: what is said to it begins a turn that only a stop ends.
+    thinking: async () => {
+      const held = server.turns.hold('u_1', async () => {
+        held.moved(false)
+        return true
+      })
+      server.conversations.onSaid((event) => {
+        if (event.detail.conversation === 'orchestrator:u_1') held.moved(true)
+      })
+    },
+    // The person's Tade, reading where its projects stand: one piece queued in pay.
+    standing: async () => {
+      server.looks.hold('u_1', async (project) =>
+        project !== 'pay'
+          ? `there is no project called ${project} here`
+          : {
+              project,
+              queued: [
+                { task: 'pay/next', told: 'refunds', cut: 0, after: [], parked: false, rev: 'w1' },
+              ],
+              queuedMore: 0,
+              schedules: [],
+              schedulesMore: 0,
+              checks: null,
+              checksSaid: 'its checks could not be read there',
+            },
+      )
+      return 'pay'
+    },
     node: (device) => server.nodes.of(device),
     agentTools: {
       answerWith: (answer) => {

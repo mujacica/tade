@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { EventInput, TadeEvent } from '@tade/core/events'
 import { taskDir } from '@tade/core/home'
-import type { WebActing } from '@tade/web'
+import { Moved, NotOffered, NotThere, type WebActing } from '@tade/web'
 import { expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { NOT_ON_THE_SERVER_YET, ServerActs, serverTaskRev } from '../src/acting.ts'
@@ -59,4 +59,55 @@ it('hands a user’s verbs to their own Tade while it holds the server, and nobo
   const after = await acts.act(me, 'stop', stop('k0000000000000003'))
   expect(after.outcome).toMatchObject({ did: false, said: NOT_ON_THE_SERVER_YET })
   expect(ran).toHaveLength(1)
+})
+
+it('answers a press its Tade refuses as moved or not there, once per key, as the away view does', async () => {
+  const home = tmp('tade-server-held-')
+  const lines: EventInput[] = []
+  const append = async (line: EventInput) => {
+    lines.push(line)
+    return { ...line, seq: lines.length } as unknown as TadeEvent
+  }
+  const acts = await ServerActs.open({ home, epoch: 'e1', append, tell: () => {} })
+  let refuse: Error = new Moved('nightly was paused since that screen was drawn', 's1.n1')
+  let ran = 0
+  const yours = new Proxy({} as WebActing, {
+    get: (_, verb: string) =>
+      verb === 'unlocked'
+        ? () => true
+        : async () => {
+            ran += 1
+            throw refuse
+          },
+  })
+  acts.hold('u_1', yours)
+  const clock = (key: string) => ({
+    project: 'pay',
+    was: 's0.n0',
+    clock: 'nightly',
+    change: 'pause',
+    key,
+    rev: 0,
+  })
+  const moved = await acts.act(me, 'clock', clock('k0000000000000011'))
+  expect(moved).toMatchObject({
+    refused: null,
+    outcome: { did: false, rev: 's1.n1', said: 'nightly was paused since that screen was drawn' },
+  })
+  // Kept by its key: asked again, the same answer, and nothing runs twice.
+  expect(await acts.act(me, 'clock', clock('k0000000000000011'))).toMatchObject({
+    again: true,
+    outcome: moved.outcome,
+  })
+  expect(ran).toBe(1)
+  refuse = new NotThere('pay has no schedule called nightly')
+  expect((await acts.act(me, 'clock', clock('k0000000000000012'))).outcome).toMatchObject({
+    did: false,
+    rev: 'gone',
+  })
+  // What its Tade cannot do is said in its own words, not as a fault.
+  refuse = new NotOffered('its checks are running already')
+  expect((await acts.act(me, 'clock', clock('k0000000000000013'))).refused).toBe(
+    'its checks are running already',
+  )
 })

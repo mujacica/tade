@@ -4,6 +4,7 @@ import type { SideAnswer, SideAsk } from '@tade/web'
 import type { FileEntry } from './files.ts'
 import type { ActionsView, Change, Frame, NoteShown, TaskSpent } from './frame.ts'
 import type { Target } from './hits.ts'
+import { schedulesOf } from './machine-there.ts'
 import {
   elsewhereOf,
   type Machine,
@@ -731,7 +732,7 @@ function fromProjection(machine: Machine, project: RemoteProject): SideThere {
     where: null,
     notes: [],
     retired: [],
-    schedules: (machine.detail.about?.schedules ?? [])
+    schedules: schedulesOf(machine.detail)
       .filter((one) => one.project === project.name)
       .map((one) => scheduleOf(one, machine.name)),
     intake: machine.detail.requests

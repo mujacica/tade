@@ -48,6 +48,12 @@ export interface RemoteAgent {
   counts: AgentMark | 'queued'
   /** It is queued work there, waiting to start. */
   queued: boolean
+  /**
+   * What queued work there is told when it starts, how many characters of it
+   * were not sent, and what it waits for, each with why — where that machine
+   * said (a linked server's `look`). Absent is not said, never told nothing.
+   */
+  told?: { words: string; cut: number; after: readonly { task: string; why: string }[] }
   /** `deriveState`'s clause, in the remote's words. */
   reason: string
   /** When it last moved, in **this** machine's clock. Null where the remote did not say. */

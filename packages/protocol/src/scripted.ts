@@ -1,5 +1,13 @@
 import { createHash, randomBytes } from 'node:crypto'
-import type { Challenge, ConversationId, Item, Outcome, Proof, StreamOf } from './frames.ts'
+import {
+  type Challenge,
+  type ConversationId,
+  type Item,
+  type Outcome,
+  type Proof,
+  type StreamOf,
+  TURN_TYPE,
+} from './frames.ts'
 import type { Called, FeedBatch, FeedTaken, LaneDoing, ToolCall } from './node.ts'
 import {
   type Asker,
@@ -9,6 +17,7 @@ import {
   LinkServer,
   type NodeSession,
 } from './serve.ts'
+import type { ProjectStanding } from './standing.ts'
 
 // A `tade/1` backend held in memory, for tests: a journal that is a list, a
 // handful of tasks with a revision each, one act (`park`), and one lane that
@@ -68,8 +77,12 @@ export class ScriptedBackend implements LinkBackend {
     terminal: true,
     node: true,
     proofs: true,
+    turns: true,
+    looks: true,
     why: {},
   }
+  /** Where each project stands past its tasks, as a test sets it: what `look` answers. */
+  readonly standings = new Map<string, ProjectStanding>()
   /** The nodes linked in now, by device: what a test asks of each. */
   readonly nodes = new Map<string, NodeSession>()
   private epochId = randomBytes(6).toString('hex')
@@ -85,6 +98,14 @@ export class ScriptedBackend implements LinkBackend {
   readonly feeds = new Map<string, { seq: number; h: string; lines: string[] }>()
   /** What was typed into the lane, for a test to read. */
   typed = ''
+  /**
+   * Whether what is said to an orchestrator begins a turn that goes on until
+   * it is stopped (`interrupt`), rather than one that answers and ends: a
+   * test's orchestrator thinking.
+   */
+  thinking = false
+  /** Each orchestrator conversation's turn in flight, by the `seq` of the line that began it. */
+  private readonly turns = new Map<string, number>()
   /** What each node last told of each of its lanes' agents, by lane (`doing`). */
   readonly doings = new Map<string, LaneDoing | null>()
   /** How a tool a node's agent calls is answered: by its name and words, unless a test says. */
@@ -208,21 +229,57 @@ export class ScriptedBackend implements LinkBackend {
       message: { conversation, role: 'person', author: asker.user, surface: 'scripted', text },
     })
     this.saids.set(key, { seq: said.seq, text })
-    if (conversation.startsWith('orchestrator:'))
-      this.write({
-        type: 'said_back',
-        actor: `orchestrator:${asker.user}`,
-        for: asker.user,
-        detail: { conversation, surface: 'scripted' },
-        message: {
-          conversation,
-          role: 'tade',
-          author: `orchestrator:${asker.user}`,
-          surface: 'scripted',
-          text: `heard: ${text}`,
-        },
-      })
+    if (!conversation.startsWith('orchestrator:')) return { seq: said.seq, again: false }
+    if (this.turns.has(conversation)) return { seq: said.seq, again: false }
+    const began = this.turn(asker.user, conversation, true)
+    this.turns.set(conversation, began.seq)
+    if (this.thinking) return { seq: said.seq, again: false }
+    this.write({
+      type: 'said_back',
+      actor: `orchestrator:${asker.user}`,
+      for: asker.user,
+      detail: { conversation, surface: 'scripted' },
+      message: {
+        conversation,
+        role: 'tade',
+        author: `orchestrator:${asker.user}`,
+        surface: 'scripted',
+        text: `heard: ${text}`,
+      },
+    })
+    this.turns.delete(conversation)
+    this.turn(asker.user, conversation, false)
     return { seq: said.seq, again: false }
+  }
+
+  /** A turn of a user's orchestrator beginning or ending, as the line its conversation carries. */
+  private turn(user: string, conversation: ConversationId, busy: boolean): Item {
+    return this.write({
+      type: TURN_TYPE,
+      actor: `orchestrator:${user}`,
+      for: user,
+      detail: { conversation, busy },
+    })
+  }
+
+  /** The turn begun at `turn` stopped, where it is the one in flight in this user's conversation. */
+  async look(_asker: Asker, project: string): Promise<ProjectStanding | string> {
+    return this.standings.get(project) ?? `there is no project called ${project} here`
+  }
+
+  async interrupt(
+    asker: Asker,
+    conversation: ConversationId,
+    turn: number,
+  ): Promise<string | null> {
+    if (conversation !== `orchestrator:${asker.user}`)
+      return 'a conversation with somebody else’s orchestrator is theirs alone'
+    const now = this.turns.get(conversation)
+    if (now === undefined) return 'nothing is in flight to stop'
+    if (now !== turn) return 'that turn is over, and another has begun'
+    this.turns.delete(conversation)
+    this.turn(asker.user, conversation, false)
+    return null
   }
 
   /** A ceremony for exactly one comment: this device, this task, these words, this `was` and key. */
@@ -469,7 +526,10 @@ function matches(stream: StreamOf, asker: Asker, item: Item): boolean {
     case 'task':
       return item.task === stream.task
     case 'conversation':
-      return item.message?.conversation === stream.conversation
+      return (
+        item.message?.conversation === stream.conversation ||
+        (item.type === TURN_TYPE && item.detail.conversation === stream.conversation)
+      )
     case 'conversations':
       return item.message !== undefined
     case 'usage':

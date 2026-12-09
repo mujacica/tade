@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { printable } from '@tade/core'
 import { inTime, verbFor } from '@tade/web'
 import type { Machines } from '../machines.ts'
-import type { ServerSource } from '../servers.ts'
+import type { ServerSource, StandingHeld } from '../servers.ts'
 import { PRESS_MS } from './press-there.ts'
 
 // A press in this window carried to a linked Tade Server (`tade server link`,
@@ -145,5 +145,106 @@ export function noteOnServer(
     note: '',
     words,
     scope: project,
+  })
+}
+
+/**
+ * A press about what a server says of a project past its tasks (its `look`):
+ * queued work retold, a schedule paused, turned back on, run, renamed or
+ * removed, a project's checks run.
+ */
+export type ServerPress =
+  | { kind: 'retell'; task: string; words: string }
+  | {
+      kind: 'schedule'
+      schedule: string
+      change: 'pause' | 'resume' | 'run' | 'rename' | 'remove'
+      name?: string
+    }
+  | { kind: 'checks'; project: string }
+
+/**
+ * One of those presses, carried as the away view's own verb — `retell`,
+ * `clock`, `timer`, `check` — with the `was` the server's newest look said,
+ * so a press against a screen that has moved on is the server saying so. The
+ * sentence it answered, or thrown with why: where the server has not said
+ * where the thing stands, that, in words.
+ */
+export function pressOnServer(
+  deps: ServerActsDeps,
+  server: string,
+  press: ServerPress,
+): Promise<string> {
+  const held = deps.source.held().find((one) => one.name === server)
+  if (held === undefined) {
+    return Promise.reject(new Error(`${server} is not a linked server here any more`))
+  }
+  const rev = held.lines.at(-1)?.seq
+  if (rev === undefined) {
+    return Promise.reject(new Error(`${server} has not said enough about its projects yet`))
+  }
+  const standing = held.standing ?? new Map<string, StandingHeld>()
+  const base = { key: pressKey(), rev }
+  if (press.kind === 'retell') {
+    const project = press.task.slice(0, Math.max(0, press.task.indexOf('/')))
+    const one = standing.get(project)?.queued.find((each) => each.task === press.task)
+    if (one === undefined)
+      return Promise.reject(
+        new Error(
+          `${server} has not said that ${press.task} is queued there: its newest look does not name it`,
+        ),
+      )
+    return actOnServer(deps, server, 'retell', {
+      ...base,
+      project,
+      was: one.rev,
+      task: press.task,
+      change: 'told',
+      words: press.words,
+    })
+  }
+  if (press.kind === 'schedule') {
+    for (const [project, one] of standing) {
+      const schedule = one.schedules.find((each) => each.id === press.schedule)
+      if (schedule === undefined) continue
+      const turned = press.change === 'pause' || press.change === 'resume'
+      return turned
+        ? actOnServer(deps, server, 'clock', {
+            ...base,
+            project,
+            was: schedule.clock,
+            clock: schedule.id,
+            change: press.change,
+          })
+        : actOnServer(deps, server, 'timer', {
+            ...base,
+            project,
+            was: schedule.timer,
+            clock: schedule.id,
+            change: press.change,
+            name: press.change === 'rename' ? (press.name ?? '') : '',
+          })
+    }
+    return Promise.reject(
+      new Error(
+        `${server} has not said it has a schedule ${press.schedule}: its newest look does not name it`,
+      ),
+    )
+  }
+  const one = standing.get(press.project)
+  if (one?.checks == null) {
+    return Promise.reject(
+      new Error(
+        one?.checksSaid
+          ? `${server}: ${printable(one.checksSaid)}`
+          : `${server} has not said how ${press.project}’s checks stand yet`,
+      ),
+    )
+  }
+  return actOnServer(deps, server, 'check', {
+    ...base,
+    project: press.project,
+    was: one.checks.rev,
+    task: '',
   })
 }

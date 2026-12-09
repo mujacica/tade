@@ -17,8 +17,9 @@ import { fileURLToPath } from 'node:url'
 //   turns a watch on. And three a plan is made and let go of by, phase by phase
 //   (`packages/cli/test/server-plan.test.ts`): `hold <project>` pauses its
 //   queue, `plan from <file>` calls `tade_plan` with the plan that file holds,
-//   and `go <project>/<task> …` starts each, one call each. Anything else is
-//   "Noted.".
+//   and `go <project>/<task> …` starts each, one call each. `ponder` begins a
+//   reply and never finishes it, so the turn goes on until somebody stops it
+//   (`packages/cli/test/server-turns.test.ts`). Anything else is "Noted.".
 // - **An agent** (its request offers `bash`) waits `workSeconds`, so it is seen
 //   working, commits a line to WORK.md with its task's own trailer, runs its
 //   checks where it is offered `checks_run`, then calls `tade_done`.
@@ -38,7 +39,11 @@ export interface StandIn {
 }
 
 type Message = { role?: string; content?: unknown }
-type Answer = { text: string } | { tool: string; args: Record<string, unknown> }
+type Answer =
+  | { text: string }
+  | { tool: string; args: Record<string, unknown> }
+  /** A reply begun and never finished: a turn only a stop ends. */
+  | { ponder: string }
 
 /** The text of a message, whether its content is a string or parts. */
 function textOf(message: Message | undefined): string {
@@ -59,6 +64,7 @@ function orchestrate(messages: Message[]): Answer {
   const last = messages.map((one) => one.role).lastIndexOf('user')
   const said = textOf(messages[last])
   const step = messages.slice(last + 1).filter((one) => one.role === 'tool').length
+  if (/^ponder$/m.test(said)) return { ponder: 'Thinking it over' }
   const start = /start ([a-z0-9][\w-]*)\/([a-z0-9][\w-]*): ([^\n]+)/.exec(said)
   if (start) {
     const [, project = '', name = '', intent = ''] = start
@@ -184,6 +190,16 @@ export async function startStandIn(
       } else if (tools.includes('bash')) {
         asked.agent++
         answer = work(messages, tools, seconds)
+      }
+      if ('ponder' in answer) {
+        // Its first words, then nothing until the asker goes: a turn in flight.
+        if (!request.stream) return
+        res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' })
+        const delta = { role: 'assistant', content: answer.ponder }
+        res.write(
+          `data: ${JSON.stringify({ id: 'chatcmpl-stand-in', object: 'chat.completion.chunk', model: STAND_IN.model, choices: [{ index: 0, delta, finish_reason: null }] })}\n\n`,
+        )
+        return
       }
       const call =
         'tool' in answer

@@ -1,7 +1,12 @@
 import { verbFor } from '@tade/web'
 import { describe, expect, it } from 'vitest'
-import type { ServerActed, ServerHeld, ServerSource } from '../../src/servers.ts'
-import { actOnServer, addOnServer, noteOnServer } from '../../src/wire/server-acts.ts'
+import type { ServerActed, ServerHeld, ServerSource, StandingHeld } from '../../src/servers.ts'
+import {
+  actOnServer,
+  addOnServer,
+  noteOnServer,
+  pressOnServer,
+} from '../../src/wire/server-acts.ts'
 
 // A press carried to a linked Tade Server: what it answered said as text, why
 // not thrown, a verb that wants the passkey on the very press asked through its
@@ -30,6 +35,7 @@ function source(
       return answer(one)
     },
     say: () => Promise.reject(new Error('not asked here')),
+    interrupt: () => Promise.reject(new Error('not asked here')),
     terminal: () => 'not asked here',
     async close() {},
   }
@@ -174,5 +180,91 @@ describe('a note carried to a linked server', () => {
       'next has not said enough about shop yet',
     )
     expect(servers.asked).toHaveLength(0)
+  })
+})
+
+describe('a press about what a server says of a project past its tasks', () => {
+  const standing: StandingHeld = {
+    queued: [{ task: 'shop/later', told: 'refunds', cut: 0, after: [], parked: false, rev: 'w1' }],
+    queuedMore: 0,
+    schedules: [
+      {
+        id: 'nightly',
+        name: 'nightly',
+        kind: 'agent',
+        when: 'every night',
+        paused: false,
+        next: null,
+        clock: 's0.n0',
+        timer: 't1',
+      },
+    ],
+    schedulesMore: 0,
+    checks: { state: 'unknown', running: false, checks: [], rev: 'kabc.ui.0' },
+    checksSaid: null,
+  }
+  const line = {
+    seq: 7,
+    ts: '2026-12-09T12:00:00.000Z',
+    type: 'task_created',
+    task: 'shop/later',
+    actor: 'you',
+    detail: {},
+  }
+  const held: ServerHeld = { ...NEXT, lines: [line], standing: new Map([['shop', standing]]) }
+
+  it('is the away view’s own verb, with the `was` its newest look said', async () => {
+    const servers = source(() => did('done'), held)
+    const deps = { source: servers, say: () => {} }
+    await pressOnServer(deps, 'next', { kind: 'retell', task: 'shop/later', words: 'and receipts' })
+    await pressOnServer(deps, 'next', { kind: 'schedule', schedule: 'nightly', change: 'pause' })
+    await pressOnServer(deps, 'next', {
+      kind: 'schedule',
+      schedule: 'nightly',
+      change: 'rename',
+      name: 'nights',
+    })
+    await pressOnServer(deps, 'next', { kind: 'schedule', schedule: 'nightly', change: 'run' })
+    await pressOnServer(deps, 'next', { kind: 'checks', project: 'shop' })
+    expect(servers.asked.map(({ verb, body: { key: _key, ...rest } }) => [verb, rest])).toEqual([
+      [
+        'retell',
+        {
+          project: 'shop',
+          was: 'w1',
+          task: 'shop/later',
+          change: 'told',
+          words: 'and receipts',
+          rev: 7,
+        },
+      ],
+      ['clock', { project: 'shop', was: 's0.n0', clock: 'nightly', change: 'pause', rev: 7 }],
+      [
+        'timer',
+        { project: 'shop', was: 't1', clock: 'nightly', change: 'rename', name: 'nights', rev: 7 },
+      ],
+      ['timer', { project: 'shop', was: 't1', clock: 'nightly', change: 'run', name: '', rev: 7 }],
+      ['check', { project: 'shop', was: 'kabc.ui.0', task: '', rev: 7 }],
+    ])
+    // Each body is one the server's own table reads.
+    for (const { verb, body } of servers.asked) expect(verbFor(verb)?.read(body).ok).toBe(true)
+  })
+
+  it('says why where the newest look did not name it, and asks nothing', async () => {
+    const servers = source(() => did('done'), {
+      ...held,
+      standing: new Map([['shop', { ...standing, checks: null, checksSaid: 'no checkout' }]]),
+    })
+    const deps = { source: servers, say: () => {} }
+    await expect(
+      pressOnServer(deps, 'next', { kind: 'retell', task: 'shop/other', words: 'x' }),
+    ).rejects.toThrow('has not said that shop/other is queued there')
+    await expect(
+      pressOnServer(deps, 'next', { kind: 'schedule', schedule: 'gone', change: 'pause' }),
+    ).rejects.toThrow('has not said it has a schedule gone')
+    await expect(pressOnServer(deps, 'next', { kind: 'checks', project: 'shop' })).rejects.toThrow(
+      'next: no checkout',
+    )
+    expect(servers.asked).toEqual([])
   })
 })

@@ -3,14 +3,22 @@ import type { TadeEvent } from '@tade/core/events'
 import type { Item, Proof, Outcome as WireOutcome } from '@tade/protocol/frames'
 import { NO_PROOFS } from '@tade/protocol/serve'
 import {
+  AtMachine,
   boundTo,
   type From,
+  Moved,
+  NotOffered,
+  NotThere,
+  NotWhole,
   noFacts,
   type Outcome,
+  OutOfScope,
   type ParkCall,
   provedFor,
   Receipts,
+  TooMuch,
   taskRev,
+  Unsure,
   verbFor,
   type WebActing,
 } from '@tade/web'
@@ -245,13 +253,34 @@ export class ServerActs {
     const acting =
       this.held.get(asker.user)?.acting ??
       actingFor(new ServerActing(this.home, this.append, asker.user))
-    const outcome = await this.receipts.while(asked.key, () =>
-      asked.run(acting, { how: 'remote', device: asker.device }),
-    )
+    let outcome: Outcome
+    try {
+      outcome = await this.receipts.while(asked.key, () =>
+        asked.run(acting, { how: 'remote', device: asker.device }),
+      )
+    } catch (error) {
+      // A screen that moved on, or a thing that is not there, is an answer —
+      // kept by its key like any other — as the away view's own route says it
+      // (`acted.ts`). What the window could not do is said in its words; and
+      // anything else leaves the key standing with nothing after it, so a
+      // repeat is `unsure` rather than a second attempt.
+      if (error instanceof Moved || error instanceof NotThere) {
+        outcome = {
+          did: false,
+          rev: error instanceof Moved ? error.rev : 'gone',
+          said: error.message,
+        }
+      } else if (SAID.some((kind) => error instanceof kind)) {
+        return { outcome: null, again: false, refused: (error as Error).message.slice(0, 300) }
+      } else throw error
+    }
     await this.receipts.came(asked.key, bound, outcome, this.clock())
     return { outcome, again: false, refused: null }
   }
 }
+
+/** What the acting half refuses in words: said to the device as its reason, never as a fault. */
+const SAID = [NotOffered, TooMuch, AtMachine, OutOfScope, NotWhole, Unsure]
 
 /** A revision as a line may carry one (`Item.now`): one the protocol would refuse is none. */
 function bounded(rev: string | null): string | null {

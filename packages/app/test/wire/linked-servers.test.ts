@@ -60,6 +60,7 @@ function source(
   closed: number
   asked: Asked[]
   said: { server: string; text: string; key: string }[]
+  stopped: { server: string; turn: number }[]
   lanes: string[]
 } {
   return {
@@ -67,9 +68,12 @@ function source(
     closed: 0,
     asked: [],
     said: [],
+    stopped: [],
     lanes: [],
-    open() {
+    // As the CLI's does once it has read its copy: what is held moved.
+    open(changed) {
       this.opened++
+      changed()
     },
     held: () => held,
     async act(_server, verb, body, press): Promise<ServerActed> {
@@ -78,6 +82,9 @@ function source(
     },
     async say(server, text, key) {
       this.said.push({ server, text, key })
+    },
+    async interrupt(server, turn) {
+      this.stopped.push({ server, turn })
     },
     terminal(_server, lane) {
       this.lanes.push(lane)
@@ -238,6 +245,150 @@ describe('a linked server in the project list', () => {
     await until(said('the words said there'), () => servers.said.length === 1)
     expect(servers.said[0]).toMatchObject({ server: 'next', text: 'and the cart?' })
     expect(servers.said[0]?.key).toMatch(/^[\w-]{8,64}$/)
+  })
+
+  it('draws its orchestrator thinking on its tab, and escape there stops that very turn', async () => {
+    const servers = source([
+      {
+        ...NEXT,
+        talk: [
+          {
+            seq: 4,
+            ts: at(4),
+            type: 'said',
+            task: null,
+            detail: {},
+            message: {
+              conversation: 'orchestrator:u_1',
+              role: 'person',
+              author: 'u_1',
+              surface: 'desk',
+              text: 'plan the refunds',
+            },
+          },
+        ],
+        turn: { seq: 5, busy: true },
+      },
+    ])
+    await wired.start({ linkedServers: servers })
+    const tabs = () => rows().findLast((row) => row.startsWith('━') && row.includes('orchestrator'))
+    await until(
+      said('its tab beside the orchestrator'),
+      () => /\snext(\s|$)/.test(tabs() ?? ''),
+      20_000,
+    )
+    tab('next')
+    await until(said('your conversation there'), () =>
+      rows().some((row) => row.includes('plan the refunds')),
+    )
+    expect(rows().some((row) => row.includes("next's orchestrator is answering you"))).toBe(true)
+    // On the line, half a thought typed: escape stops the turn there and keeps the words.
+    for (const char of 'and') terminal.press(char)
+    terminal.press('\x1b')
+    await until(said('its turn stopped there'), () => servers.stopped.length === 1)
+    expect(servers.stopped[0]).toEqual({ server: 'next', turn: 5 })
+    expect(servers.said).toEqual([])
+  })
+
+  it('draws its queued work and schedules as its look said, and presses each with the `was` it carried', async () => {
+    const LATER: ServerHeld = {
+      ...STANDING,
+      lines: [
+        ...STANDING.lines,
+        { seq: 4, ts: at(4), type: 'task_created', task: 'shop/later', detail: {} },
+      ],
+      standing: new Map([
+        [
+          'shop',
+          {
+            queued: [
+              {
+                task: 'shop/later',
+                told: 'Look at the receipts.',
+                cut: 0,
+                after: [],
+                parked: false,
+                rev: 'w1',
+              },
+            ],
+            queuedMore: 0,
+            schedules: [
+              {
+                id: 'nightly',
+                name: 'nightly',
+                kind: 'agent',
+                when: 'every night at 2',
+                paused: false,
+                next: '2026-12-10T02:00:00.000Z',
+                clock: 's0.n0',
+                timer: 't1',
+              },
+            ],
+            schedulesMore: 0,
+            checks: null,
+            checksSaid: null,
+          },
+        ],
+      ]),
+    }
+    const servers = source([LATER])
+    await wired.start({ linkedServers: servers })
+    await until(said('the server along the top'), () => top().includes('next'), 20_000)
+    wired.click(top().indexOf('next') + 1, 0)
+    await until(said('its projects in the menu'), () =>
+      rows()
+        .slice(1)
+        .some((row) => row.includes('shop')),
+    )
+    const project = wired.find('shop')
+    wired.click(project.col + 1, project.row)
+    await until(said('its queued work and schedule'), () =>
+      ['later', 'SCHEDULES (1)'].every((one) => wired.sidebar().includes(one)),
+    )
+    // Its agents folded away, so its schedule's row has room down the side.
+    const agents = wired.find('AGENTS (1)')
+    wired.click(agents.col + 1, agents.row)
+    await until(said('its schedule'), () => wired.sidebar().includes('nightly'))
+
+    // Queued there: retold from its own words, with the `was` its look carried.
+    menuOf('later')
+    await until(said('its queued menu'), () => rows().some((row) => row.includes('Retell')))
+    const retell = wired.find('Retell')
+    wired.click(retell.col + 1, retell.row)
+    await until(said('its words to change'), () =>
+      rows().some((row) => row.includes('Look at the receipts.')),
+    )
+    terminal.press(' And the refunds.')
+    terminal.press('\r')
+    await until(said('the retell asked there'), () =>
+      servers.asked.some((one) => one.verb === 'retell'),
+    )
+    expect(servers.asked.find((one) => one.verb === 'retell')?.body).toMatchObject({
+      project: 'shop',
+      task: 'shop/later',
+      was: 'w1',
+      change: 'told',
+      words: 'Look at the receipts. And the refunds.',
+      rev: 4,
+    })
+
+    await until(said('the prompt closed'), () =>
+      rows().every((row) => !row.includes('What later is told')),
+    )
+    // Its schedule: paused with its clock's `was`.
+    menuOf('nightly')
+    await until(said('its schedule menu'), () => rows().some((row) => row.includes('Pause')))
+    const pause = wired.find('Pause')
+    wired.click(pause.col + 1, pause.row)
+    await until(said('the pause asked there'), () =>
+      servers.asked.some((one) => one.verb === 'clock'),
+    )
+    expect(servers.asked.find((one) => one.verb === 'clock')?.body).toMatchObject({
+      project: 'shop',
+      clock: 'nightly',
+      was: 's0.n0',
+      change: 'pause',
+    })
   })
 
   it('keeps a note about a project there with the + beside NOTES: the note verb over tade/1, never a link', async () => {

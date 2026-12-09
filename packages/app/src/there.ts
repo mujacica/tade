@@ -1,6 +1,6 @@
 import type { QueueState } from '@tade/core'
 import { IDLE_REASON } from '@tade/core/pure'
-import type { ScheduleThere } from './machine-there.ts'
+import { type ScheduleThere, schedulesOf } from './machine-there.ts'
 import type { Machine, Place, RemoteAgent, RemoteProject } from './machines.ts'
 import type { AgentPane, QueuedView, ScheduleView } from './model.ts'
 import { type MenuItem, menuItems, queueMenuItems, scheduleMenuItems } from './panels/menu/state.ts'
@@ -128,7 +128,14 @@ export function queuedOf(
   return {
     ...paneOf(agent, project),
     state: 'queued',
-    queued: { state, after: [], prompt: '', touches: [], at: null },
+    // Its words and waits where that machine said them; never invented where it did not.
+    queued: {
+      state,
+      after: agent.told?.after ?? [],
+      prompt: agent.told?.words ?? '',
+      touches: [],
+      at: null,
+    },
   }
 }
 
@@ -202,7 +209,7 @@ export function scheduleOf(one: ScheduleThere, machine: string): ScheduleView {
 
 /** The schedules of the project a place names, as this machine's are shown. */
 export function schedulesThere(machine: Machine, place: Place): ScheduleView[] {
-  return (machine.detail.about?.schedules ?? [])
+  return schedulesOf(machine.detail)
     .filter((one) => one.project === place.project)
     .map((one) => scheduleThere(one, machine.name))
 }

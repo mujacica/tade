@@ -11,6 +11,7 @@ import type {
   Session,
 } from './frames.ts'
 import type { Called, FeedBatch, FeedTaken, LaneDoing, NodeVerb, ToolCall } from './node.ts'
+import type { ProjectStanding } from './standing.ts'
 
 // A `tade/1` client: what local Tade, the desk and a node hold to talk to a
 // server. It imports nothing but types, and needs only the platform's own
@@ -36,6 +37,13 @@ import type { Called, FeedBatch, FeedTaken, LaneDoing, NodeVerb, ToolCall } from
 //   the server answers the first answer again rather than doing it twice.
 // - **Revoked is the end.** A revoked device stops, and says so, rather than
 //   trying again for ever.
+
+/** Why a turn is not stopped where a server says no turns (its welcome lacks `turns`). */
+export const NO_TURNS = 'this server says no turns of its orchestrator, so it stops none'
+
+/** Why a project's queued work, schedules and checks are not asked where a server says none. */
+export const NO_LOOKS =
+  'this server does not say where a project’s queued work, schedules and checks stand'
 
 /** The constructor of a WebSocket, as the platform has it. */
 export type SocketMaker = new (url: string) => WebSocket
@@ -288,6 +296,39 @@ export class LinkClient {
     if (answer.t === 'said') return { at: answer.at, again: answer.again }
     if (answer.t === 'refused') throw new Error(answer.why)
     throw new Error(`the server answered a say with ${answer.t}`)
+  }
+
+  /**
+   * Stop the turn in flight in a conversation of this user's orchestrator: the
+   * one its stream's turn line (`TURN_TYPE`) at `turn` began. Resolves once it
+   * stopped, and rejects with the server's words where it did not — that turn
+   * ended, another began, or nothing there can stop one.
+   */
+  async interrupt(conversation: ConversationId, turn: number): Promise<void> {
+    // Never to a server that does not say it takes one: an older one would end the socket.
+    const welcome = this.welcomed
+    if (welcome !== null && welcome.caps.turns !== true)
+      throw new Error(welcome.why.turns ?? NO_TURNS)
+    const answer = await this.request({ t: 'interrupt', id: this.id('i'), conversation, turn })
+    if (answer.t === 'interrupted') return
+    if (answer.t === 'refused') throw new Error(answer.why)
+    throw new Error(`the server answered a stop with ${answer.t}`)
+  }
+
+  /**
+   * Where one project's queued work, schedules and checks stand on the server,
+   * each with the revision its verbs echo as `was` (`standing.ts`). Rejects with
+   * why where it does not say, and without asking a server whose welcome does
+   * not say `looks`.
+   */
+  async look(project: string): Promise<ProjectStanding> {
+    const welcome = this.welcomed
+    if (welcome !== null && welcome.caps.looks !== true)
+      throw new Error(welcome.why.looks ?? NO_LOOKS)
+    const answer = await this.request({ t: 'look', id: this.id('l'), project })
+    if (answer.t === 'looked') return answer.standing
+    if (answer.t === 'refused') throw new Error(answer.why)
+    throw new Error(`the server answered a look with ${answer.t}`)
   }
 
   /**
@@ -696,6 +737,8 @@ export class LinkClient {
         return
       }
       case 'said':
+      case 'interrupted':
+      case 'looked':
       case 'acted':
       case 'challenge':
         this.answered(frame.id, frame)

@@ -1131,8 +1131,30 @@ first.** What breaks quietly:
   signs in with the passkey at the desk.
 - **Says and acts are once per key**: a say is idempotent by its key (with a digest, so a reused key
   with other words is refused), an act goes through the away view's own `verbFor`, `boundTo` and
-  `Receipts`. Only `park` runs on the server yet; every other verb is refused in words
-  (`NOT_ON_THE_SERVER_YET`).
+  `Receipts`. While the user's own Tade holds the server (`ServerActs.hold`, from
+  `cli/src/server-tade.ts`) every verb is its acting half's, the same as the away view's; until then
+  only `park` runs and the rest is refused in words (`NOT_ON_THE_SERVER_YET`). **A refusal the acting
+  half throws is an answer**, as `acted.ts` says it: `Moved` and `NotThere` are an outcome kept by its
+  key, `NotOffered` and its kind are `refused` in their words, anything else leaves the key `unsure`.
+- **Local Tade acts on a server as the away view's verbs, never a tool call**: a note about a project
+  there is the `note` verb (`noteOnServer`), its queued work, schedules and checks are `retell`,
+  `clock`, `timer` and `check` (`pressOnServer`), each with the `was` the server sent; **what a server
+  sends nothing of is refused in words** (`notSentThere` — an agent's thinking or harness, its model
+  or account list), never as "not linked".
+- **An orchestrator's turn is a line on its conversation** (`TURN_TYPE`, `busy` true then false,
+  written by `packages/server/src/turns.ts` as the server's Tade says it moved — `Heart.onTurn` —
+  and ended in words if that Tade stops or the server restarts mid-turn) and stopped by `interrupt`
+  naming the line it began with, so a stop pressed on one turn never stops the next. Its seq is
+  `talk.rev` on the tab (`servers.ts` `talkOf`), and Escape there is `RemoteTalks.stopThere`.
+- **Where a project stands past its tasks is asked, not streamed** (`look` → `looked`,
+  `protocol/src/standing.ts`): its queued work, schedules and its checkout's checks, each with the
+  revision its verb compares (`queuedRev`, `clockRev`/`timerRev`, the checks page's `rev`), read by
+  the server's Tade (`cli/src/server-standing.ts` over `Away.standingDoors`) and held per user
+  (`packages/server/src/looks.ts`), cut to a frame by `fitStanding`. The CLI's source asks when the
+  link opens, on a line about the project, after a press on it and every `LOOK_EVERY_MS`, since a
+  schedule's change is on no task's line; a project it no longer answers for is absent, never empty.
+- **`turns` and `looks` are capabilities in the welcome**, and a client sends neither frame to a
+  server that does not say it — an older one ends the socket on a frame it cannot parse.
 - **A verb with `proof` runs only with the person's press for exactly that act** (`prove` →
   `challenge`, then `act` with `proof`; the server's `proving.ts` over the desk's passkeys, always
   asked — the listener cannot tell the tunnel from this machine). A device that holds no passkey
@@ -1170,7 +1192,8 @@ first.** What breaks quietly:
   `steer` and `answer` reach a boxed agent through its node; coming back to one is `launch` with no
   opening, in the box that keeps its conversation, and is journalled (`box_reopened`). A call its
   agent gives up is `uncall` of the call's id, which aborts the `signal` the server's Tade ran it
-  with — only that socket's own calls — and the `called` still comes. Skills, native extensions and
+  with — only that socket's own calls — and the `called` still comes; a node's socket that drops
+  aborts every call it had made the same way (`Peer.end`), since the node has already rejected them. Skills, native extensions and
   MCP configs ride `launch` as files (`BoxExtras`, `workbench/src/carried.ts`), each MCP server
   without its `env` and `headers`, written by the node where the box sees them read-only. Its
   branch is fetched back into the project's repository by the master after every turn it ends and

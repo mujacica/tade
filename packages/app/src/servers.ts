@@ -1,5 +1,6 @@
 import type { AgentMark } from '@tade/core'
 import { printable, printableLines } from '@tade/core/pure'
+import type { ScheduleThere } from './machine-there.ts'
 import {
   type Machine,
   type MachineLink,
@@ -40,6 +41,10 @@ import {
 // `conversation/orchestrator:<user>` stream, folded into the talk every other
 // machine's tab draws (`talkOf`), and what is typed on it said into that
 // conversation (`ServerSource.say`) — the same one as the desk's and Slack's.
+// **Its turn is drawn and stopped as a local one is**: the server says on that
+// conversation as its orchestrator's turn begins and ends (`ServerHeld.turn`),
+// so the tab draws it thinking, and Escape on it stops that very turn
+// (`ServerSource.interrupt`, naming the line that began it as `RemoteTalk.rev`).
 // **`t` on an agent there opens its terminal** (`ServerSource.terminal`): a
 // lane here running `tade server attach`, which takes its keyboard over
 // `tade/1`, where the server says it has terminals at all.
@@ -85,6 +90,55 @@ export interface ServerHeld {
    * device's user is, which names the conversation.
    */
   talk?: readonly ServerLine[]
+  /**
+   * Where its orchestrator's turn stands, as the newest turn line of that
+   * conversation said it (`@tade/protocol`'s `TURN_TYPE`): the line's `seq`,
+   * which a stop names, and whether it began or ended. Absent before such a
+   * line, or from a server that says no turns.
+   */
+  turn?: { seq: number; busy: boolean } | null
+  /**
+   * Where each project stands past its tasks, by its name, as the server last
+   * answered a look (`@tade/protocol`'s `standing.ts`): its queued work, its
+   * schedules and its checks, each with the revision its verb echoes as `was`.
+   * A project it did not answer for is absent — not said, never "none".
+   */
+  standing?: ReadonlyMap<string, StandingHeld>
+}
+
+/** One project's standing, as a server's `look` answers it. */
+export interface StandingHeld {
+  queued: readonly {
+    task: string
+    told: string
+    cut: number
+    after: readonly { task: string; why: string }[]
+    parked: boolean
+    /** What a `retell` echoes as `was`. */
+    rev: string
+  }[]
+  queuedMore: number
+  schedules: readonly {
+    id: string
+    name: string
+    kind: 'agent' | 'ask' | 'watch'
+    when: string
+    paused: boolean
+    next: string | null
+    /** What `clock` echoes as `was`. */
+    clock: string
+    /** What `timer` echoes as `was`. */
+    timer: string
+  }[]
+  schedulesMore: number
+  checks: {
+    state: 'pass' | 'fail' | 'unknown'
+    running: boolean
+    checks: readonly { id: string; required: boolean; state: string; at: string | null }[]
+    /** What `check` echoes as `was`. */
+    rev: string
+  } | null
+  checksSaid: string | null
 }
 
 /** What the server answered an act: what came of it, or why it would not take it. */
@@ -121,6 +175,12 @@ export interface ServerSource {
    */
   say(server: string, text: string, key: string): Promise<void>
   /**
+   * Stop the turn of the person's orchestrator on the server named that began
+   * at `turn` (`ServerHeld.turn`'s `seq`): resolves once it stopped, and rejects
+   * with why where it did not — it ended, another began — or nothing could be asked.
+   */
+  interrupt(server: string, turn: number): Promise<void>
+  /**
    * How a terminal here takes the keyboard of a lane on the server named:
    * the command to run in a lane of this window's, or why there is none.
    */
@@ -148,10 +208,11 @@ export const NOT_SAID_THERE =
 export const NOT_LISTED_THERE = 'a server does not list its models or accounts to this window'
 
 /**
- * Why a press about what a server sends this window nothing of — its checks,
- * its queued work's words, its schedules, an agent's thinking or harness — is
- * not carried: each verb's `was` is that thing's own revision, which
- * `tade/1` does not carry, so nothing here could say what it would change.
+ * Why a press about what a server sends this window nothing of — an agent's
+ * thinking or harness — is not carried: each verb's `was` is that thing's own
+ * revision, which `tade/1` does not carry, so nothing here could say what it
+ * would change. Its queued work, schedules and checks it does send, by `look`
+ * (`ServerHeld.standing`), and those are pressed with the `was` it said.
  */
 export function notSentThere(what: string): string {
   return `a server does not send its ${what} to this window over tade/1, so nothing here can say what that would change: ask its orchestrator on its tab`
@@ -233,23 +294,41 @@ export function serverMachine(held: ServerHeld): Machine {
     if (line.now !== undefined) projectRevs.set(projectOf(line.task), revOf(line.now.project))
   }
   const told = held.told ?? new Map<string, string>()
+  const standing = held.standing ?? new Map<string, StandingHeld>()
   const byProject = new Map<string, RemoteAgent[]>()
   for (const task of tasks.values()) {
     const [project = '', name = ''] = task.id.split('/')
     const agents = byProject.get(project) ?? []
     const rev = told.get(task.id) ?? task.rev
+    // Queued there, as its newest look said, and not since started or finished.
+    const waiting =
+      task.mark === 'stopped'
+        ? standing.get(project)?.queued.find((one) => one.task === task.id)
+        : undefined
     agents.push({
       id: task.id,
       name: text(name, NAME_MOST),
       title: task.title,
       mark: task.mark,
-      counts: task.mark,
-      queued: false,
-      reason: REASON_OF[task.mark],
+      counts: waiting ? 'queued' : task.mark,
+      queued: waiting !== undefined,
+      ...(waiting
+        ? {
+            told: {
+              words: text(waiting.told, TOLD_MOST),
+              cut: waiting.cut,
+              after: waiting.after.map((one) => ({
+                task: text(one.task, SAID_MOST),
+                why: text(one.why, SAID_MOST),
+              })),
+            },
+          }
+        : {}),
+      reason: waiting ? QUEUED_THERE : REASON_OF[task.mark],
       movedAt: task.movedAt,
       rev,
       approval: null,
-      parked: false,
+      parked: waiting?.parked ?? false,
       lane: 'none',
       can: rev === null ? [] : TASK_VERBS,
       cannot: [
@@ -287,10 +366,35 @@ export function serverMachine(held: ServerHeld): Machine {
     talk: talkOf(held),
     closed: false,
     seen: [],
-    detail: NO_DETAIL,
+    detail: standing.size === 0 ? NO_DETAIL : { ...NO_DETAIL, schedules: schedulesIn(standing) },
   }
   FOLDED.set(held, machine)
   return machine
+}
+
+/** Why queued work there is drawn as queued: the server's look said so. */
+const QUEUED_THERE = 'queued, as the server last said'
+
+/** The longest a queued piece's words are drawn: what the server sends is its own bound. */
+const TOLD_MOST = 2_000
+
+/** Every project's schedules, as the window draws another machine's. */
+function schedulesIn(standing: ReadonlyMap<string, StandingHeld>): ScheduleThere[] {
+  return [...standing.entries()].flatMap(([project, one]) =>
+    one.schedules.map((schedule) => {
+      const next = schedule.next === null ? Number.NaN : Date.parse(schedule.next)
+      return {
+        id: text(schedule.id, NAME_MOST),
+        name: text(schedule.name, NAME_MOST),
+        project,
+        kind: schedule.kind,
+        when: text(schedule.when, SAID_MOST),
+        paused: schedule.paused,
+        next: Number.isFinite(next) ? next : null,
+        watch: null,
+      }
+    }),
+  )
 }
 
 /** The longest message of its conversation drawn on its tab. */
@@ -310,9 +414,10 @@ const KIND_OF: Readonly<Record<string, RemoteLine['kind']>> = {
 /**
  * The person's conversation with their orchestrator there, as every machine's
  * tab draws one: null before the server said whose it is. A message may be
- * sent whenever the link is up; the server keeps nothing like a turn in
- * flight to refuse it against, so a message said meanwhile waits there for
- * its own turn, and nothing here says it is busy.
+ * sent whenever the link is up — one said while a turn is in flight waits
+ * there for its own. On a turn while the link is up, as the server's newest
+ * turn line says (`ServerHeld.turn`), and `rev` is that line's `seq`: the turn
+ * a stop names, so a press made on this turn never stops the next one.
  */
 function talkOf(held: ServerHeld): RemoteTalk | null {
   if (held.talk === undefined) return null
@@ -336,10 +441,11 @@ function talkOf(held: ServerHeld): RemoteTalk | null {
     })
   }
   const shown = lines.slice(-TALK_MOST)
+  const turn = held.turn ?? null
   return {
     lines: shown,
-    rev: null,
-    busy: false,
+    rev: turn === null ? null : `${turn.seq}`,
+    busy: held.link === 'live' && turn?.busy === true,
     whose: null,
     mine: true,
     more: lines.length - shown.length,

@@ -1,0 +1,127 @@
+import { z } from 'zod'
+
+// Where a project's work stands past its tasks, as a server's Tade says it
+// (design §8.4): its queued work, its schedules and its checks, each with the
+// revision a verb on it echoes as `was` — `queuedRev` for a retell, `clockRev`
+// to pause or turn a schedule back on, `timerRev` to run, rename or remove one,
+// `checksRev` to run its checks. Asked by `look`, answered by `looked`, so a
+// device draws them and acts on what it drew.
+//
+// **Not a stream**: none of it is a journal line — a queued piece's words are
+// its task file's, a schedule is kept by the schedules, a check's rollup is
+// read from its runs — so a device asks for it again whenever its project's
+// lines move, and an act on a screen that moved on since is refused by its
+// `was` all the same. **Bounded to a frame** (`fitStanding`): a list that does
+// not fit is cut and says how many it left out, never dropped in silence.
+
+/** A project's name, as config names one. */
+export const ProjectName = z.string().regex(/^[a-z0-9][a-z0-9._-]{0,99}$/)
+
+/** A revision a verb echoes as `was`: opaque, and only ever compared. */
+const Rev = z.string().min(1).max(64)
+
+/** The most of what queued work is told that one look carries. */
+export const TOLD_MOST = 2_000
+
+/** One piece of queued work: what its agent will be told, what it waits for, and its revision. */
+export const QueuedNow = z.strictObject({
+  task: z.string().min(3).max(300),
+  /** What its agent is told when it starts, cut to `TOLD_MOST`. */
+  told: z.string().max(TOLD_MOST),
+  /** How many characters of it were not sent. */
+  cut: z.int().nonnegative(),
+  /** What it waits for, each with why. */
+  after: z.array(z.strictObject({ task: z.string().max(300), why: z.string().max(300) })).max(16),
+  /** Set aside there: it does not start until somebody picks it back up. */
+  parked: z.boolean(),
+  /** What a retell must still find true (`queuedRev`). */
+  rev: Rev,
+})
+export type QueuedNow = z.infer<typeof QueuedNow>
+
+/** One schedule or watch: what it does, when, and the two revisions its verbs echo. */
+export const ScheduleNow = z.strictObject({
+  id: z.string().min(1).max(120),
+  name: z.string().max(120),
+  kind: z.enum(['agent', 'ask', 'watch']),
+  /** When it runs, in its own words. */
+  when: z.string().max(200),
+  paused: z.boolean(),
+  /** Its next run, as an ISO date; null where it has none. */
+  next: z.string().max(40).nullable(),
+  /** What pausing it or turning it back on must still find true (`clockRev`). */
+  clock: Rev,
+  /** What running, renaming or removing it must still find true (`timerRev`). */
+  timer: Rev,
+})
+export type ScheduleNow = z.infer<typeof ScheduleNow>
+
+/** One check of a project's own checkout, as it last ran. */
+export const CheckNow = z.strictObject({
+  id: z.string().min(1).max(120),
+  required: z.boolean(),
+  /** Its newest run's state, or what it is doing now: `pass`, `fail`, `running`, `not run`… */
+  state: z.string().min(1).max(20),
+  /** When that run ended, as an ISO date; null where none has. */
+  at: z.string().max(40).nullable(),
+})
+export type CheckNow = z.infer<typeof CheckNow>
+
+/** A project's own checkout's checks: what the required ones add up to, each one, and the revision. */
+export const ChecksNow = z.strictObject({
+  /** What the required ones add up to. `unknown` is never green. */
+  state: z.enum(['pass', 'fail', 'unknown']),
+  running: z.boolean(),
+  checks: z.array(CheckNow).max(32),
+  /** What running them must still find true (`checksRev`). */
+  rev: Rev,
+})
+export type ChecksNow = z.infer<typeof ChecksNow>
+
+/** Everything a look says of one project. */
+export const ProjectStanding = z.strictObject({
+  project: ProjectName,
+  queued: z.array(QueuedNow).max(64),
+  /** Queued pieces it holds and did not send. */
+  queuedMore: z.int().nonnegative(),
+  schedules: z.array(ScheduleNow).max(64),
+  schedulesMore: z.int().nonnegative(),
+  /** Null where they could not be read now, with why. */
+  checks: ChecksNow.nullable(),
+  checksSaid: z.string().max(300).nullable(),
+})
+export type ProjectStanding = z.infer<typeof ProjectStanding>
+
+/**
+ * A standing cut to fit `most` bytes as JSON: the longest words first, then
+ * the last rows of the longer list, each counted — never more than it says.
+ */
+export function fitStanding(standing: ProjectStanding, most: number): ProjectStanding {
+  let out: ProjectStanding = {
+    ...standing,
+    queued: standing.queued.slice(0, 64),
+    queuedMore: standing.queuedMore + Math.max(0, standing.queued.length - 64),
+    schedules: standing.schedules.slice(0, 64),
+    schedulesMore: standing.schedulesMore + Math.max(0, standing.schedules.length - 64),
+    checks: standing.checks && { ...standing.checks, checks: standing.checks.checks.slice(0, 32) },
+  }
+  const size = (one: ProjectStanding) => new TextEncoder().encode(JSON.stringify(one)).length
+  // What queued work is told, cut to a tenth, before any row goes.
+  if (size(out) > most) {
+    out = {
+      ...out,
+      queued: out.queued.map((one) => {
+        if (one.told.length <= TOLD_MOST / 10) return one
+        const told = one.told.slice(0, TOLD_MOST / 10)
+        return { ...one, told, cut: one.cut + one.told.length - told.length }
+      }),
+    }
+  }
+  while (size(out) > most && (out.queued.length > 0 || out.schedules.length > 0)) {
+    out =
+      out.queued.length >= out.schedules.length
+        ? { ...out, queued: out.queued.slice(0, -1), queuedMore: out.queuedMore + 1 }
+        : { ...out, schedules: out.schedules.slice(0, -1), schedulesMore: out.schedulesMore + 1 }
+  }
+  return out
+}
