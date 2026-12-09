@@ -310,7 +310,7 @@ const ALLOWED: Record<string, number> = {
   // they are.
   'packages/harnesses/opencode/src/plugin/index.ts': 4,
   'packages/harnesses/opencode/src/record.ts': 1,
-  'packages/harnesses/pi/src/adapter.ts': 11,
+  'packages/harnesses/pi/src/adapter.ts': 10,
   'packages/harnesses/pi/src/compat.ts': 1,
   'packages/harnesses/pi/src/installed.ts': 2,
   'packages/harnesses/pi/src/models.ts': 1,

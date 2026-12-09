@@ -937,11 +937,21 @@ export class PiAdapter implements WorkerAdapter {
 
   async abort(run: RunId): Promise<void> {
     const entry = this.require(run)
+    // An agent in a lane has no protocol, only its channel, which its
+    // extension answers by aborting the session it was given.
+    if (!entry.child) {
+      if (!entry.channel?.connected)
+        throw new Error(`${run} is not connected: open its agent first`)
+      entry.channel.send({ type: 'abort' })
+      return
+    }
     // Asked once pi has answered what it was said: until then its turn does
     // not exist yet, and pi answers an abort with nothing to stop as done.
     // Bounded by the prompt's own deadline; a prompt it refused has no turn.
+    // What pi did not answer is thrown, never taken as stopped: a caller that
+    // says it stopped a turn still running is the failure this guards.
     await Promise.allSettled([...entry.preparing])
-    await this.rpc(entry, { type: 'abort' }).catch(() => {})
+    await this.rpc(entry, { type: 'abort' })
   }
 
   /** Its own `compact`, given as long as a summary takes to write: minutes, not seconds. */
