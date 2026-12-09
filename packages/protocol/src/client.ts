@@ -1,0 +1,546 @@
+import type {
+  Capability,
+  ClientFrame,
+  ConversationId,
+  Cursor,
+  Item,
+  Outcome,
+  ServerFrame,
+  Session,
+} from './frames.ts'
+
+// A `tade/1` client: what local Tade, the desk and a node hold to talk to a
+// server. It imports nothing but types, and needs only the platform's own
+// `WebSocket` and `fetch`, so the very same file runs in Node and — with its
+// types stripped as it is served — in the desk's browser.
+//
+// What it keeps for its caller:
+//
+// - **A session.** Minted by signing the server's nonce with the device's key
+//   (the caller's `sign`, so the key never passes through here), renewed before
+//   it lapses by dialling again with a new one, and minted again whenever the
+//   server says `expired` or `no_session` — which is what a restarted server
+//   says, because sessions live in its memory. Streams resume by cursor, so a
+//   redial loses nothing.
+// - **Streams by cursor.** Every subscription remembers the cursor after the
+//   last line it was handed, and on every reconnect asks again from there, so a
+//   dropped socket or a restarted server costs exactly the lines it missed. A
+//   `resync` (the server's history was lost) is handed to the caller, whose copy
+//   is then stale, and the stream starts again from its start.
+// - **What was said and acted while away.** A say or an act made while the
+//   socket is down waits with its idempotency key and is sent once it is back;
+//   one in flight when the socket dropped is sent again with the same key, and
+//   the server answers the first answer again rather than doing it twice.
+// - **Revoked is the end.** A revoked device stops, and says so, rather than
+//   trying again for ever.
+
+/** The constructor of a WebSocket, as the platform has it. */
+export type SocketMaker = new (url: string) => WebSocket
+
+export type LinkState = 'connecting' | 'open' | 'offline' | 'revoked' | 'closed'
+
+export interface ClientOptions {
+  /** The server: `https://next.tade.example`, or `http://127.0.0.1:7480` on one machine. */
+  url: string
+  device: string
+  /** Sign a session proof with the device's own key. */
+  sign: (text: string) => string | Promise<string>
+  /** The server's origin, as the proof names it; the URL's own unless said. */
+  origin?: string
+  caps?: Partial<Record<Capability, boolean>>
+  why?: Partial<Record<Capability, string>>
+  WebSocket?: SocketMaker
+  fetch?: typeof fetch
+  /** How long to wait before the next try, by how many have failed in a row. */
+  backoff?: (attempt: number) => number
+  /** Told whenever the link changes state. */
+  onState?: (state: LinkState, why: string | null) => void
+  /** How long before a session lapses it is renewed. */
+  renewBeforeMs?: number
+  clock?: () => number
+}
+
+/** What a stream hands its reader. */
+export interface StreamReader {
+  /** Each line, once and in order. */
+  item(item: Item, at: Cursor): void
+  /** The backlog is over; what follows is live. */
+  caught?(at: Cursor): void
+  /** The server lost the history this stream's copy was of: forget it; the stream starts again. */
+  resync?(epoch: string): void
+  /** The server would not serve it, and why. The subscription ends. */
+  refused?(why: string): void
+}
+
+export interface Subscription {
+  readonly stream: string
+  /** Where it resumes from: just after the last line it handed over. */
+  readonly cursor: Cursor | null
+  close(): void
+}
+
+export interface Said {
+  at: Cursor
+  again: boolean
+}
+
+export interface Acted {
+  outcome: Outcome | null
+  again: boolean
+  refused: string | null
+}
+
+export interface Terminal {
+  readonly channel: number
+  readonly lane: string
+  readonly mode: 'watch' | 'take'
+  /** Keys typed into the lane; only with `take`. */
+  write(bytes: Uint8Array): void
+  resize(cols: number, rows: number): void
+  close(): void
+}
+
+export interface TerminalReader {
+  bytes(data: Uint8Array): void
+  closed?(why: string): void
+}
+
+interface Sub {
+  id: string
+  stream: string
+  cursor: Cursor | null
+  reader: StreamReader
+  closed: boolean
+}
+
+interface Pending {
+  frame: ClientFrame
+  resolve: (frame: ServerFrame) => void
+  reject: (error: Error) => void
+}
+
+/** Why a link stopped for good. */
+export class LinkEnded extends Error {
+  constructor(why: string) {
+    super(why)
+    this.name = 'LinkEnded'
+  }
+}
+
+const words = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause))
+
+/** A key nobody else will mint: what makes a say or an act safe to send twice. */
+export function newKey(): string {
+  const bytes = new Uint8Array(16)
+  globalThis.crypto.getRandomValues(bytes)
+  let out = ''
+  for (const byte of bytes) out += byte.toString(16).padStart(2, '0')
+  return out
+}
+
+export class LinkClient {
+  private readonly opts: ClientOptions
+  private readonly clock: () => number
+  private socket: WebSocket | null = null
+  private session: Session | null = null
+  private state: LinkState = 'closed'
+  private attempt = 0
+  private stopped = false
+  private retry: ReturnType<typeof setTimeout> | null = null
+  private renewal: ReturnType<typeof setTimeout> | null = null
+  private next = 0
+  private readonly subs = new Map<string, Sub>()
+  private readonly pending = new Map<string, Pending>()
+  private readonly terminals = new Map<number, TerminalReader>()
+  private readonly opening = new Map<string, Pending & { reader: TerminalReader }>()
+  private welcomed: Extract<ServerFrame, { t: 'welcome' }> | null = null
+  private waiters: Array<() => void> = []
+
+  constructor(opts: ClientOptions) {
+    this.opts = opts
+    this.clock = opts.clock ?? Date.now
+  }
+
+  /** What the server said of itself and this device when the socket opened; null until it has. */
+  get welcome(): Extract<ServerFrame, { t: 'welcome' }> | null {
+    return this.welcomed
+  }
+
+  get status(): LinkState {
+    return this.state
+  }
+
+  /** Start, and keep, the link. */
+  connect(): void {
+    this.stopped = false
+    if (this.socket === null && this.retry === null) void this.dial()
+  }
+
+  /** Resolves once the socket is open and welcomed. */
+  ready(): Promise<void> {
+    if (this.state === 'open') return Promise.resolve()
+    if (this.state === 'revoked') return Promise.reject(new LinkEnded('this device was revoked'))
+    return new Promise((resolve) => this.waiters.push(resolve))
+  }
+
+  /** Read a stream after a cursor, or from its start. */
+  subscribe(stream: string, from: Cursor | null, reader: StreamReader): Subscription {
+    const sub: Sub = { id: this.id('s'), stream, cursor: from, reader, closed: false }
+    this.subs.set(sub.id, sub)
+    this.send({ t: 'sub', id: sub.id, stream, from })
+    return {
+      stream,
+      get cursor() {
+        return sub.cursor
+      },
+      close: () => {
+        if (sub.closed) return
+        sub.closed = true
+        this.subs.delete(sub.id)
+        this.send({ t: 'unsub', id: sub.id })
+      },
+    }
+  }
+
+  /** Say something into a conversation. Waits while offline; safe to send again with the same key. */
+  async say(conversation: ConversationId, text: string, key: string = newKey()): Promise<Said> {
+    const answer = await this.request({ t: 'say', id: this.id('y'), conversation, text, key })
+    if (answer.t === 'said') return { at: answer.at, again: answer.again }
+    if (answer.t === 'refused') throw new Error(answer.why)
+    throw new Error(`the server answered a say with ${answer.t}`)
+  }
+
+  /** Ask for one of the away view's verbs. `body` carries its own `key`. */
+  async act(verb: string, body: unknown): Promise<Acted> {
+    const answer = await this.request({ t: 'act', id: this.id('a'), verb, body })
+    if (answer.t === 'acted')
+      return { outcome: answer.outcome, again: answer.again, refused: answer.refused }
+    if (answer.t === 'refused') return { outcome: null, again: false, refused: answer.why }
+    throw new Error(`the server answered an act with ${answer.t}`)
+  }
+
+  /** Watch a lane's terminal, or take its keyboard. */
+  open(lane: string, mode: 'watch' | 'take', reader: TerminalReader): Promise<Terminal> {
+    if (this.state !== 'open')
+      return Promise.reject(new Error('a terminal opens only while linked'))
+    const frame: ClientFrame = { t: 'open', id: this.id('t'), lane, mode }
+    return new Promise<Terminal>((resolve, reject) => {
+      this.opening.set(frame.id, {
+        frame,
+        reader,
+        reject,
+        resolve: (answer) => {
+          if (answer.t === 'refused') return reject(new Error(answer.why))
+          if (answer.t !== 'opened') return reject(new Error(`the server answered ${answer.t}`))
+          const channel = answer.channel
+          this.terminals.set(channel, reader)
+          resolve({
+            channel,
+            lane: answer.lane,
+            mode: answer.mode,
+            write: (bytes) => {
+              const out = new Uint8Array(bytes.length + 1)
+              out[0] = channel
+              out.set(bytes, 1)
+              this.socket?.send(out)
+            },
+            resize: (cols, rows) => this.send({ t: 'resize', channel, cols, rows }),
+            close: () => {
+              this.terminals.delete(channel)
+              this.send({ t: 'close', channel })
+            },
+          })
+        },
+      })
+      this.send(frame)
+    })
+  }
+
+  /** Stop for good: the socket closed, every wait rejected. */
+  async close(): Promise<void> {
+    this.stopped = true
+    if (this.retry) clearTimeout(this.retry)
+    if (this.renewal) clearTimeout(this.renewal)
+    this.retry = null
+    const socket = this.socket
+    this.socket = null
+    if (socket && socket.readyState <= 1) socket.close(1000, 'closing')
+    this.fail(new LinkEnded('the link was closed'))
+    this.setState('closed', null)
+  }
+
+  // --- the session, over HTTPS ---
+
+  private origin(): string {
+    return this.opts.origin ?? new URL(this.opts.url).origin
+  }
+
+  private async post(path: string, body: unknown): Promise<{ status: number; json: unknown }> {
+    const fetcher = this.opts.fetch ?? globalThis.fetch
+    const response = await fetcher(new URL(path, this.opts.url), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    const json: unknown = await response.json().catch(() => null)
+    return { status: response.status, json }
+  }
+
+  /** A new session, signed by the device. Null where the server no longer knows the device. */
+  private async mint(): Promise<Session | null> {
+    const device = this.opts.device
+    const asked = await this.post('/v1/sessions/challenge', { device })
+    if (asked.status === 404) return null
+    const nonce = (asked.json as { nonce?: unknown } | null)?.nonce
+    if (asked.status !== 200 || typeof nonce !== 'string')
+      throw new Error(`the server would not hand out a session challenge (${asked.status})`)
+    const signature = await this.opts.sign(proofOf(this.origin(), device, nonce))
+    const minted = await this.post('/v1/sessions', { device, nonce, signature })
+    if (minted.status === 401 || minted.status === 404) return null
+    const session = minted.json as Session | null
+    if (minted.status !== 201 || typeof session?.token !== 'string')
+      throw new Error(`the server would not mint a session (${minted.status})`)
+    return session
+  }
+
+  // --- the socket ---
+
+  private socketUrl(): string {
+    const url = new URL('/v1/link', this.opts.url)
+    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+    return url.toString()
+  }
+
+  private async dial(): Promise<void> {
+    this.retry = null
+    if (this.stopped) return
+    this.setState('connecting', null)
+    try {
+      this.session = await this.mint()
+    } catch (cause) {
+      return this.later(words(cause))
+    }
+    if (this.session === null) return this.revoked('the server no longer knows this device')
+    const Maker = this.opts.WebSocket ?? (globalThis.WebSocket as SocketMaker)
+    let socket: WebSocket
+    try {
+      socket = new Maker(this.socketUrl())
+    } catch (cause) {
+      return this.later(words(cause))
+    }
+    socket.binaryType = 'arraybuffer'
+    this.socket = socket
+    const session = this.session
+    socket.onopen = () =>
+      this.raw({
+        t: 'hello',
+        v: 'tade/1',
+        session: session.token,
+        caps: this.opts.caps ?? { streams: true, says: true, acts: true, terminal: true },
+        why: this.opts.why ?? {},
+      })
+    socket.onmessage = (message) => this.heard(message.data)
+    socket.onclose = () => {
+      if (this.socket !== socket) return
+      this.socket = null
+      this.dropped()
+    }
+    socket.onerror = () => {}
+  }
+
+  private dropped(): void {
+    if (this.renewal) clearTimeout(this.renewal)
+    this.welcomed = null
+    for (const [channel, reader] of this.terminals) {
+      this.terminals.delete(channel)
+      reader.closed?.('the link dropped')
+    }
+    for (const [id, one] of this.opening) {
+      this.opening.delete(id)
+      one.reject(new Error('the link dropped'))
+    }
+    if (this.state === 'revoked' || this.stopped) return
+    this.later('the link dropped')
+  }
+
+  private later(why: string): void {
+    if (this.stopped || this.state === 'revoked') return
+    this.setState('offline', why)
+    const wait = (this.opts.backoff ?? ((n) => Math.min(30_000, 250 * 2 ** n)))(this.attempt++)
+    this.retry = setTimeout(() => void this.dial(), wait)
+  }
+
+  private revoked(why: string): void {
+    this.stopped = true
+    this.setState('revoked', why)
+    this.fail(new LinkEnded(why))
+  }
+
+  private fail(error: Error): void {
+    for (const [id, one] of this.pending) {
+      this.pending.delete(id)
+      one.reject(error)
+    }
+    for (const [id, one] of this.opening) {
+      this.opening.delete(id)
+      one.reject(error)
+    }
+  }
+
+  private setState(state: LinkState, why: string | null): void {
+    if (this.state === state) return
+    this.state = state
+    this.opts.onState?.(state, why)
+  }
+
+  private raw(frame: ClientFrame): void {
+    this.socket?.send(JSON.stringify(frame))
+  }
+
+  /** Send now if open; otherwise what matters is sent on the next welcome. */
+  private send(frame: ClientFrame): void {
+    if (this.state === 'open') this.raw(frame)
+  }
+
+  private request(frame: Extract<ClientFrame, { id: string }>): Promise<ServerFrame> {
+    if (this.state === 'revoked') return Promise.reject(new LinkEnded('this device was revoked'))
+    return new Promise((resolve, reject) => {
+      this.pending.set(frame.id, { frame, resolve, reject })
+      this.send(frame)
+    })
+  }
+
+  private id(kind: string): string {
+    this.next++
+    return `${kind}${this.next}`
+  }
+
+  private heard(data: unknown): void {
+    if (typeof data !== 'string') {
+      const bytes = new Uint8Array(data as ArrayBuffer)
+      const reader = this.terminals.get(bytes[0] ?? 0)
+      reader?.bytes(bytes.subarray(1))
+      return
+    }
+    let frame: ServerFrame
+    try {
+      frame = JSON.parse(data) as ServerFrame
+    } catch {
+      return
+    }
+    switch (frame.t) {
+      case 'welcome':
+        this.welcome_(frame)
+        return
+      case 'ev': {
+        const sub = this.subs.get(frame.sub)
+        if (!sub || sub.closed) return
+        sub.cursor = frame.at
+        sub.reader.item(frame.item, frame.at)
+        return
+      }
+      case 'caught': {
+        const sub = this.subs.get(frame.sub)
+        if (!sub || sub.closed) return
+        sub.cursor = frame.at
+        sub.reader.caught?.(frame.at)
+        return
+      }
+      case 'resync': {
+        const sub = this.subs.get(frame.sub)
+        if (!sub || sub.closed) return
+        sub.cursor = null
+        sub.reader.resync?.(frame.epoch)
+        return
+      }
+      case 'refused': {
+        const sub = this.subs.get(frame.id)
+        if (sub) {
+          this.subs.delete(frame.id)
+          sub.closed = true
+          sub.reader.refused?.(frame.why)
+          return
+        }
+        this.answered(frame.id, frame)
+        return
+      }
+      case 'said':
+      case 'acted':
+        this.answered(frame.id, frame)
+        return
+      case 'opened':
+        this.answered(frame.id, frame)
+        return
+      case 'closed': {
+        const reader = this.terminals.get(frame.channel)
+        this.terminals.delete(frame.channel)
+        reader?.closed?.(frame.why)
+        return
+      }
+      case 'bye':
+        this.bye(frame.why)
+        return
+    }
+  }
+
+  private answered(id: string, frame: ServerFrame): void {
+    const opening = this.opening.get(id)
+    if (opening) {
+      this.opening.delete(id)
+      opening.resolve(frame)
+      return
+    }
+    const one = this.pending.get(id)
+    if (!one) return
+    this.pending.delete(id)
+    one.resolve(frame)
+  }
+
+  private welcome_(frame: Extract<ServerFrame, { t: 'welcome' }>): void {
+    this.welcomed = frame
+    this.attempt = 0
+    this.setState('open', null)
+    // Every stream again, from where each got to; every say and act not yet answered, with its key.
+    for (const sub of this.subs.values())
+      this.raw({ t: 'sub', id: sub.id, stream: sub.stream, from: sub.cursor })
+    for (const one of this.pending.values()) this.raw(one.frame)
+    this.renewLater(Date.parse(frame.until))
+    const waiters = this.waiters
+    this.waiters = []
+    for (const wake of waiters) wake()
+  }
+
+  /** A new session on the open socket, before this one lapses: the socket is the same, and so are its streams. */
+  private renewLater(until: number): void {
+    if (this.renewal) clearTimeout(this.renewal)
+    const wait = Math.max(1_000, until - this.clock() - (this.opts.renewBeforeMs ?? 5 * 60_000))
+    this.renewal = setTimeout(() => {
+      const socket = this.socket
+      // A socket that closes on a renewal is redialled, and dialling mints its own session.
+      if (socket) socket.close(1000, 'renewing')
+    }, wait)
+  }
+
+  private bye(why: string): void {
+    if (why === 'revoked') {
+      this.revoked('this device was revoked at the server')
+      return
+    }
+    if (why === 'malformed' || why === 'version') {
+      this.stopped = true
+      this.setState('closed', `the server ended the link: ${why}`)
+      this.fail(new LinkEnded(`the server ended the link: ${why}`))
+      return
+    }
+    // expired, no_session, closing: the close that follows redials, with a new session.
+  }
+}
+
+/**
+ * `sessionProof` (`frames.ts`), said again here so this file imports nothing
+ * at load and a browser can be served it as it is; a test holds the two to the
+ * same words.
+ */
+export function proofOf(origin: string, device: string, nonce: string): string {
+  return `tade/1 session\n${origin}\n${device}\n${nonce}`
+}

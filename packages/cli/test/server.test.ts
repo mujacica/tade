@@ -1,9 +1,11 @@
 import { type ChildProcess, spawn } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ask, socketPath } from '@tade/server'
 import { afterEach, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
+import { SoftAuthenticator } from '../../web/test/authenticator.ts'
 
 // `tade server` as a service manager runs it: the real binary over a home of
 // its own, and its questions asked beside it by the binary too.
@@ -22,13 +24,13 @@ afterEach(() => {
   for (const { child } of started.splice(0)) if (child.exitCode === null) child.kill('SIGKILL')
 })
 
-function tade(args: string[], home: string): Ran {
+function tade(args: string[], home: string, local: string = tmp('tade-local-')): Ran {
   // TADE_HOME points elsewhere on purpose: the server never reads a local Tade's home.
   const child = spawn(process.execPath, [bin, ...args], {
     env: {
       ...process.env,
       TADE_SERVER_HOME: home,
-      TADE_HOME: tmp('tade-local-'),
+      TADE_HOME: local,
       NOTIFY_SOCKET: '',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -58,7 +60,7 @@ async function until(what: string, ok: () => boolean, ran: Ran): Promise<void> {
 
 it('holds its own home, takes a line over its socket, is read beside, and stops on a signal', async () => {
   const home = tmp('tade-server-')
-  const run = tade(['server', 'run'], home)
+  const run = tade(['server', 'run', '--no-listen'], home)
   await until('the server to say what it serves', () => /Not served yet/.test(run.err()), run)
   expect(run.out()).toBe('')
   expect(run.err()).toMatch(/tade server on .*: the journal in sealed segments/)
@@ -68,7 +70,7 @@ it('holds its own home, takes a line over its socket, is read beside, and stops 
     event: { type: 'task_created', task: 'pay/fix', actor: 'orchestrator:u_1', for: 'u_1' },
   })
 
-  const second = tade(['server', 'run'], home)
+  const second = tade(['server', 'run', '--no-listen'], home)
   expect(await second.exited).not.toBe(0)
   expect(second.err()).toMatch(/One server holds a home/)
 
@@ -122,4 +124,85 @@ it('refuses a page size that is not one, and says a home nobody opened has no jo
   const status = tade(['server', 'status'], home)
   expect(await status.exited).toBe(0)
   expect(status.out()).toMatch(/no server has opened this home/)
+})
+
+it('links a local Tade to it with a code the owner approves, and carries a conversation on from there', async () => {
+  const home = tmp('tade-server-')
+  const local = tmp('tade-local-')
+  const run = tade(['server', 'run', '--listen', '127.0.0.1:0'], home)
+  await until('the server to listen', () => /listening on port \d+/.test(run.err()), run)
+  const port = Number(/listening on port (\d+)/.exec(run.err())![1])
+  const url = `http://127.0.0.1:${port}`
+  expect(run.err()).toMatch(
+    /The owner has no passkey yet: the one-time link that makes it is in .*setup-url/,
+  )
+
+  // The owner makes their passkey with the setup link (wizard step 1), as the desk does.
+  const passkey = new SoftAuthenticator(-7)
+  const post = async (path: string, body: unknown) => {
+    const response = await fetch(new URL(path, url), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    // biome-ignore lint/suspicious/noExplicitAny: a JSON answer, read field by field as the test reads it
+    return { status: response.status, json: (await response.json()) as any }
+  }
+  const setup = /#k=(.+)$/.exec(readFileSync(join(home, 'setup-url'), 'utf8').trim())![1]
+  const made = await post('/v1/owner/passkey/options', { setup })
+  // biome-ignore lint/suspicious/noExplicitAny: a JSON answer, read field by field as the test reads it
+  const ceremony = (options: any) => ({
+    challenge: options.challenge,
+    origin: url,
+    rpId: options.rp?.id ?? options.rpId,
+  })
+  expect(
+    (
+      await post('/v1/owner/passkey', {
+        setup,
+        ceremony: made.json.ceremony,
+        credential: passkey.make(ceremony(made.json.options)),
+      })
+    ).status,
+  ).toBe(201)
+
+  const link = tade(['server', 'link', url, '--name', 'dev', '--label', 'the laptop'], home, local)
+  await until('a code to approve', () => /code [B-Z]{4}-[B-Z]{4}/.test(link.err()), link)
+  const code = /code ([B-Z]{4}-[B-Z]{4})/.exec(link.err())![1]
+  const fingerprint = /key ([0-9a-f ]{19})/.exec(link.err())![1]
+  const asked = await post(`/v1/devices/link/${code}/challenge`, {})
+  // The desk shows what is being approved: the label and the same key the terminal printed.
+  expect(asked.json).toMatchObject({ label: 'the laptop', kind: 'local', fingerprint })
+  passkey.counter++
+  const approved = await post(`/v1/devices/link/${code}/approve`, {
+    ceremony: asked.json.ceremony,
+    assertion: passkey.prove({ ...ceremony(asked.json.options), counter: passkey.counter }),
+  })
+  expect(approved.status).toBe(201)
+  expect(await link.exited).toBe(0)
+  expect(link.out()).toMatch(/Linked to http:\/\/127\.0\.0\.1:\d+ as dev: device [0-9a-f]{16}\./)
+  expect(link.err()).toMatch(/readable by anything that runs as you here/)
+  expect(statSync(join(local, 'servers', 'dev', 'device.json')).mode & 0o777).toBe(0o600)
+
+  const said = tade(['server', 'say', 'orchestrator:u_1', 'what', 'is', 'running?'], home, local)
+  expect(await said.exited).toBe(0)
+  expect(said.out()).toMatch(/^said, at \d+/)
+
+  const read = tade(['server', 'read', 'conversation/orchestrator:u_1'], home, local)
+  expect(await read.exited).toBe(0)
+  expect(read.out()).toMatch(/u_1 \(local\): what is running\?/)
+  // A copy is kept here, so the next read resumes after it rather than reading it again.
+  const again = tade(['server', 'read', 'conversation/orchestrator:u_1'], home, local)
+  expect(await again.exited).toBe(0)
+  expect(again.out()).toBe('')
+
+  const linked = tade(['server', 'linked', '--json'], home, local)
+  expect(await linked.exited).toBe(0)
+  expect(JSON.parse(linked.out())).toEqual([
+    expect.objectContaining({ name: 'dev', url, user: 'u_1' }),
+  ])
+  expect(linked.out()).not.toContain('privateKey')
+
+  run.child.kill('SIGTERM')
+  expect(await run.exited).toBe(0)
 })

@@ -1,0 +1,607 @@
+// The desk on `tade/1` (design §8.4, §8.5): the same client local Tade runs
+// (`/desk/client.js` is `@tade/protocol`'s own, its types stripped as served),
+// the away view's passkey ceremonies (`/desk/passkey.js`), and a page that
+// reads every conversation the person may see and carries any of them on.
+//
+// A browser is a device like any other: it makes its own key pair here
+// (WebCrypto, the private half never extractable and never sent), proves the
+// owner's passkey once to be enrolled, and from then on mints its sessions by
+// signing, so closing the tab and coming back asks for nothing.
+//
+// Three pages: `/setup#k=…` makes the owner's passkey (wizard step 1),
+// `/link#CODE` approves a device's code, and everything else is the desk.
+
+import { LinkClient, newKey } from '/desk/client.js'
+import { answerOf, creationIn, refusedBy, requestIn, textOf } from '/desk/passkey.js'
+
+const main = document.getElementById('main')
+const stateChip = document.getElementById('state')
+const nav = document.getElementById('nav')
+
+/** Make an element: `h('li', {class: 'x'}, 'text', child)`. Text is always text, never markup. */
+function h(tag, attrs = {}, ...children) {
+  const el = document.createElement(tag)
+  for (const [name, value] of Object.entries(attrs)) {
+    if (value === false || value === null || value === undefined) continue
+    if (name.startsWith('on')) el.addEventListener(name.slice(2), value)
+    else el.setAttribute(name, value === true ? '' : String(value))
+  }
+  for (const child of children.flat()) {
+    if (child === null || child === undefined || child === false) continue
+    el.append(child instanceof Node ? child : document.createTextNode(String(child)))
+  }
+  return el
+}
+
+function show(...children) {
+  main.replaceChildren(...children)
+}
+
+async function post(path, body, token) {
+  const response = await fetch(path, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify(body ?? {}),
+  })
+  return { status: response.status, json: await response.json().catch(() => null) }
+}
+
+// --- this browser's device key, kept in IndexedDB ---
+
+function store() {
+  return new Promise((resolve, reject) => {
+    const asked = indexedDB.open('tade-desk', 1)
+    asked.onupgradeneeded = () => asked.result.createObjectStore('device')
+    asked.onsuccess = () => resolve(asked.result)
+    asked.onerror = () => reject(asked.error)
+  })
+}
+
+async function held(op, value) {
+  const db = await store()
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('device', op === 'get' ? 'readonly' : 'readwrite')
+    const os = tx.objectStore('device')
+    const asked = op === 'get' ? os.get('me') : op === 'put' ? os.put(value, 'me') : os.delete('me')
+    asked.onsuccess = () => resolve(asked.result ?? null)
+    asked.onerror = () => reject(asked.error)
+  })
+}
+
+/** A new key pair: Ed25519 where the browser makes one, P-256 where it does not. */
+async function makeKey() {
+  for (const algorithm of [{ name: 'Ed25519' }, { name: 'ECDSA', namedCurve: 'P-256' }]) {
+    try {
+      const pair = await crypto.subtle.generateKey(algorithm, false, ['sign', 'verify'])
+      const spki = await crypto.subtle.exportKey('spki', pair.publicKey)
+      return { algorithm, privateKey: pair.privateKey, publicKey: textOf(spki) }
+    } catch {
+      // Not made here: try the next.
+    }
+  }
+  throw new Error('this browser can make no key the server takes')
+}
+
+async function signWith(me, text) {
+  const params =
+    me.algorithm.name === 'ECDSA' ? { name: 'ECDSA', hash: 'SHA-256' } : { name: 'Ed25519' }
+  const signature = await crypto.subtle.sign(params, me.privateKey, new TextEncoder().encode(text))
+  return textOf(signature)
+}
+
+/** A bearer session for the desk's own HTTP routes, minted the way the client mints one. */
+async function sessionOf(me) {
+  const asked = await post('/v1/sessions/challenge', { device: me.device })
+  if (asked.status !== 200) return null
+  const proof = `tade/1 session\n${location.origin}\n${me.device}\n${asked.json.nonce}`
+  const minted = await post('/v1/sessions', {
+    device: me.device,
+    nonce: asked.json.nonce,
+    signature: await signWith(me, proof),
+  })
+  return minted.status === 201 ? minted.json.token : null
+}
+
+// --- passkey ceremonies ---
+
+async function proveFor(challengePath, body = {}, token) {
+  const asked = await post(challengePath, body, token)
+  if (asked.status !== 200) throw new Error(asked.json?.why ?? 'the server set no challenge')
+  let made
+  try {
+    made = await navigator.credentials.get({ publicKey: requestIn(asked.json.options) })
+  } catch (error) {
+    throw new Error(refusedBy(error))
+  }
+  return { asked: asked.json, ceremony: asked.json.ceremony, assertion: answerOf(made, 'get') }
+}
+
+// --- the three pages ---
+
+async function setupPage() {
+  const secret = new URLSearchParams(location.hash.slice(1)).get('k')
+  history.replaceState(null, '', '/setup')
+  const said = h('p', { class: 'said' })
+  const button = h('button', { class: 'primary' }, 'Make the owner’s passkey')
+  button.addEventListener('click', async () => {
+    button.disabled = true
+    said.textContent = ''
+    try {
+      const asked = await post('/v1/owner/passkey/options', { setup: secret })
+      if (asked.status !== 200)
+        throw new Error('This setup link was used already, or is not this server’s.')
+      let made
+      try {
+        made = await navigator.credentials.create({ publicKey: creationIn(asked.json.options) })
+      } catch (error) {
+        throw new Error(refusedBy(error))
+      }
+      const done = await post('/v1/owner/passkey', {
+        setup: secret,
+        ceremony: asked.json.ceremony,
+        credential: answerOf(made, 'create'),
+      })
+      if (done.status !== 201) throw new Error(done.json?.why ?? 'The passkey was not taken.')
+      show(
+        h(
+          'div',
+          { class: 'card center' },
+          h('h2', {}, 'Your passkey is made'),
+          h('p', {}, 'It is what signs you in here and approves every device you link.'),
+          h('a', { href: '/' }, 'Open the desk'),
+        ),
+      )
+    } catch (error) {
+      said.textContent = error.message
+      button.disabled = false
+    }
+  })
+  show(
+    h(
+      'div',
+      { class: 'card center' },
+      h('h2', {}, 'Set up this server'),
+      h('p', {}, 'Make the passkey that is yours as this server’s owner. This link works once.'),
+      secret
+        ? button
+        : h(
+            'p',
+            { class: 'said' },
+            'This page needs the setup link the server wrote, with its secret.',
+          ),
+      said,
+    ),
+  )
+}
+
+async function linkPage() {
+  const code = location.hash.slice(1).toUpperCase()
+  const said = h('p', { class: 'said' })
+  if (!/^[B-Z]{4}-[B-Z]{4}$/.test(code)) {
+    show(
+      h(
+        'div',
+        { class: 'card center' },
+        h('h2', {}, 'Link a device'),
+        h('p', { class: 'said' }, 'This page needs the code the device printed: /link#ABCD-EFGH'),
+      ),
+    )
+    return
+  }
+  const button = h('button', { class: 'primary' }, 'Approve with my passkey')
+  button.addEventListener('click', async () => {
+    button.disabled = true
+    said.textContent = ''
+    try {
+      const proved = await proveFor(`/v1/devices/link/${code}/challenge`)
+      const done = await post(`/v1/devices/link/${code}/approve`, {
+        ceremony: proved.ceremony,
+        assertion: proved.assertion,
+      })
+      if (done.status !== 201)
+        throw new Error('Not approved: the code is gone now, so ask the device for a new one.')
+      show(
+        h(
+          'div',
+          { class: 'card center' },
+          h('h2', {}, `${done.json.label} is linked`),
+          h(
+            'p',
+            {},
+            'It can read and carry on your conversations now. Revoke it under Devices if it is ever lost.',
+          ),
+          h('a', { href: '/' }, 'Open the desk'),
+        ),
+      )
+    } catch (error) {
+      said.textContent = error.message
+      button.disabled = false
+    }
+  })
+  show(
+    h(
+      'div',
+      { class: 'card center' },
+      h('h2', {}, 'Link a device'),
+      h('p', { class: 'code' }, code),
+      h('p', {}, 'Approve only if the device in front of you shows this code and this key:'),
+      h('p', { class: 'mono', id: 'fingerprint' }, '…'),
+      button,
+      said,
+    ),
+  )
+  // What is being approved comes with the challenge; asking for it here sets one, which the press asks for again.
+  const peek = await post(`/v1/devices/link/${code}/challenge`)
+  const fingerprint = document.getElementById('fingerprint')
+  if (peek.status === 200)
+    fingerprint.textContent = `${peek.json.label} (${peek.json.kind}) · key ${peek.json.fingerprint}`
+  else {
+    fingerprint.textContent = 'No such code is waiting: it was approved, refused or ran out.'
+    button.disabled = true
+  }
+}
+
+async function signInPage(why) {
+  const said = h('p', { class: 'said' }, why ?? '')
+  const button = h('button', { class: 'primary' }, 'Sign in with my passkey')
+  button.addEventListener('click', async () => {
+    button.disabled = true
+    said.textContent = ''
+    try {
+      const key = await makeKey()
+      const proved = await proveFor('/v1/desk/passkey/options')
+      const done = await post('/v1/desk/passkey', {
+        ceremony: proved.ceremony,
+        assertion: proved.assertion,
+        key: key.publicKey,
+        label: browserLabel(),
+      })
+      if (done.status !== 201) throw new Error('That passkey did not sign you in.')
+      await held('put', {
+        device: done.json.device,
+        user: done.json.user,
+        algorithm: key.algorithm,
+        privateKey: key.privateKey,
+      })
+      await deskPage()
+    } catch (error) {
+      said.textContent = error.message
+      button.disabled = false
+    }
+  })
+  show(
+    h(
+      'div',
+      { class: 'card center' },
+      h('h2', {}, 'Your Tade'),
+      h('p', {}, 'Every conversation you have with Tade and its agents, from anywhere.'),
+      button,
+      said,
+    ),
+  )
+}
+
+function browserLabel() {
+  const ua = navigator.userAgent
+  const browser = /Firefox\//.test(ua)
+    ? 'Firefox'
+    : /Edg\//.test(ua)
+      ? 'Edge'
+      : /Chrome\//.test(ua)
+        ? 'Chrome'
+        : /Safari\//.test(ua)
+          ? 'Safari'
+          : 'A browser'
+  const on = /iPhone|iPad/.test(ua)
+    ? 'iOS'
+    : /Android/.test(ua)
+      ? 'Android'
+      : /Mac OS X/.test(ua)
+        ? 'macOS'
+        : /Windows/.test(ua)
+          ? 'Windows'
+          : /Linux/.test(ua)
+            ? 'Linux'
+            : ''
+  return `${browser}${on ? ` on ${on}` : ''}`
+}
+
+// --- the desk ---
+
+const STATES = {
+  open: 'linked',
+  connecting: 'connecting…',
+  offline: 'offline — what you say waits',
+  revoked: 'revoked',
+  closed: 'closed',
+}
+
+function titleOf(conversation, user) {
+  if (conversation === `orchestrator:${user}`) return 'Your Tade'
+  if (conversation.startsWith('agent:')) return `Agent · ${conversation.slice(6)}`
+  if (conversation.startsWith('thread:')) return `Thread · ${conversation.slice(7)}`
+  return conversation
+}
+
+function streamOf(conversation) {
+  return conversation.startsWith('thread:')
+    ? `thread/${conversation.slice(7)}`
+    : `conversation/${conversation}`
+}
+
+async function deskPage() {
+  const me = await held('get')
+  if (!me) return signInPage()
+  nav.hidden = false
+  const client = new LinkClient({
+    url: location.origin,
+    device: me.device,
+    sign: (text) => signWith(me, text),
+    caps: { streams: true, says: true, acts: true, terminal: false },
+    why: { terminal: 'the desk shows conversations; a terminal is local Tade’s' },
+    onState: async (state) => {
+      stateChip.textContent = STATES[state] ?? state
+      stateChip.className = `state is-${state}`
+      if (state === 'revoked') {
+        await held('delete')
+        nav.hidden = true
+        signInPage('This browser was revoked. Sign in again to link it anew.')
+      }
+    },
+  })
+  client.connect()
+
+  const user = me.user
+  /** Every conversation's newest message, as the `conversations` stream says. */
+  const heads = new Map([[`orchestrator:${user}`, null]])
+  const tasks = new Map()
+  let open = `orchestrator:${user}`
+  let openSub = null
+  let view = 'talk'
+
+  const list = h('ul', { class: 'list', role: 'listbox' })
+  const messages = h('div', { class: 'messages', 'aria-live': 'polite' })
+  const title = h('h2', { style: 'margin:0 0 8px;font-size:17px' })
+  const words = h('textarea', { placeholder: 'Say something…', 'aria-label': 'Say something' })
+  const said = h('p', { class: 'said' })
+  const form = h(
+    'form',
+    { class: 'say' },
+    words,
+    h('button', { class: 'primary', type: 'submit' }, 'Send'),
+  )
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault()
+    const text = words.value.trim()
+    if (!text) return
+    words.value = ''
+    said.textContent = ''
+    try {
+      await client.say(open, text, newKey())
+    } catch (error) {
+      words.value = text
+      said.textContent = error.message
+    }
+  })
+  words.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault()
+      form.requestSubmit()
+    }
+  })
+  const talk = h(
+    'div',
+    { class: 'desk' },
+    h('div', { class: 'card' }, list),
+    h('div', { class: 'card' }, title, messages, form, said),
+  )
+  const taskTable = h('tbody')
+  const taskView = h(
+    'div',
+    { class: 'card' },
+    h(
+      'table',
+      {},
+      h('thead', {}, h('tr', {}, h('th', {}, 'Task'), h('th', {}, 'Last'), h('th', {}, 'When'))),
+      taskTable,
+    ),
+  )
+  const deviceTable = h('tbody')
+  const deviceSaid = h('p', { class: 'said' })
+  const deviceView = h(
+    'div',
+    { class: 'card' },
+    h(
+      'table',
+      {},
+      h(
+        'thead',
+        {},
+        h(
+          'tr',
+          {},
+          h('th', {}, 'Device'),
+          h('th', {}, 'Kind'),
+          h('th', {}, 'Linked'),
+          h('th', {}, ''),
+        ),
+      ),
+      deviceTable,
+    ),
+    deviceSaid,
+  )
+
+  function drawList() {
+    const rows = [...heads.entries()].sort(([a, x], [b, y]) => {
+      if (a === `orchestrator:${user}`) return -1
+      if (b === `orchestrator:${user}`) return 1
+      return (y?.seq ?? 0) - (x?.seq ?? 0)
+    })
+    list.replaceChildren(
+      ...rows.map(([conversation, last]) =>
+        h(
+          'li',
+          {
+            role: 'option',
+            'aria-selected': conversation === open,
+            onclick: () => choose(conversation),
+          },
+          h('div', { class: 'what' }, titleOf(conversation, user)),
+          h('div', { class: 'last' }, last?.message?.text ?? 'nothing said yet'),
+        ),
+      ),
+    )
+  }
+
+  function choose(conversation) {
+    open = conversation
+    openSub?.close()
+    messages.replaceChildren()
+    title.textContent = titleOf(conversation, user)
+    drawList()
+    openSub = client.subscribe(streamOf(conversation), null, {
+      item: (item) => {
+        if (!item.message) return
+        const m = item.message
+        messages.append(
+          h(
+            'div',
+            { class: `message ${m.role}` },
+            h('div', { class: 'who' }, `${m.author} · ${m.surface} · ${item.ts.slice(11, 16)}`),
+            m.text ?? '(no longer kept)',
+          ),
+        )
+        messages.scrollTop = messages.scrollHeight
+      },
+      resync: () => messages.replaceChildren(),
+      refused: (why) => messages.replaceChildren(h('p', { class: 'said' }, why)),
+    })
+  }
+
+  function drawTasks() {
+    taskTable.replaceChildren(
+      ...[...tasks.entries()]
+        .sort(([, a], [, b]) => b.seq - a.seq)
+        .map(([task, last]) =>
+          h(
+            'tr',
+            {},
+            h(
+              'td',
+              {},
+              h(
+                'a',
+                {
+                  href: '#',
+                  onclick: (event) => {
+                    event.preventDefault()
+                    go('talk')
+                    choose(`agent:${task}`)
+                  },
+                },
+                task,
+              ),
+            ),
+            h('td', {}, last.type.replace(/_/g, ' ')),
+            h('td', { class: 'muted' }, last.ts.slice(0, 16).replace('T', ' ')),
+          ),
+        ),
+    )
+  }
+
+  async function drawDevices() {
+    deviceSaid.textContent = ''
+    const token = await sessionOf(me)
+    const got = token
+      ? await fetch('/v1/devices', { headers: { authorization: `Bearer ${token}` } })
+      : null
+    const devices = got?.ok ? await got.json() : []
+    deviceTable.replaceChildren(
+      ...devices.map((one) =>
+        h(
+          'tr',
+          {},
+          h(
+            'td',
+            {},
+            one.label,
+            one.id === me.device ? h('span', { class: 'muted' }, ' (this browser)') : null,
+          ),
+          h('td', {}, one.kind),
+          h('td', { class: 'muted' }, one.revoked ? 'revoked' : one.linked.slice(0, 10)),
+          h(
+            'td',
+            {},
+            one.revoked
+              ? null
+              : h(
+                  'button',
+                  {
+                    class: 'quiet',
+                    onclick: async () => {
+                      try {
+                        const fresh = await sessionOf(me)
+                        const proved = await proveFor(
+                          `/v1/devices/${one.id}/revoke/challenge`,
+                          {},
+                          fresh,
+                        )
+                        const done = await post(
+                          `/v1/devices/${one.id}/revoke`,
+                          { ceremony: proved.ceremony, assertion: proved.assertion },
+                          fresh,
+                        )
+                        if (done.status !== 200) throw new Error('Not revoked.')
+                        await drawDevices()
+                      } catch (error) {
+                        deviceSaid.textContent = error.message
+                      }
+                    },
+                  },
+                  'Revoke',
+                ),
+          ),
+        ),
+      ),
+    )
+  }
+
+  function go(next) {
+    view = next
+    for (const button of nav.querySelectorAll('button'))
+      button.setAttribute('aria-current', button.dataset.view === view ? 'page' : 'false')
+    show(view === 'talk' ? talk : view === 'tasks' ? taskView : deviceView)
+    if (view === 'devices') void drawDevices()
+  }
+  nav.onclick = (event) => {
+    const view = event.target?.dataset?.view
+    if (view) go(view)
+  }
+
+  client.subscribe('conversations', null, {
+    item: (item) => {
+      if (!item.message) return
+      heads.set(item.message.conversation, item)
+      drawList()
+    },
+    resync: () => heads.clear(),
+  })
+  client.subscribe('tasks', null, {
+    item: (item) => {
+      tasks.set(item.task, item)
+      if (view === 'tasks') drawTasks()
+    },
+    caught: () => drawTasks(),
+    resync: () => tasks.clear(),
+  })
+  go('talk')
+  choose(open)
+}
+
+const page = location.pathname
+if (page === '/setup') void setupPage()
+else if (page === '/link') void linkPage()
+else void deskPage()

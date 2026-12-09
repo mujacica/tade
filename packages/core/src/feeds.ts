@@ -158,6 +158,10 @@ export const STAYS_HERE: Readonly<Partial<Record<EventType, string>>> = {
   scratch_deleted: 'a temporary folder gone from this machine’s disk',
   scratch_kept: 'a temporary folder left on this machine’s disk',
   person_present: 'a cursor for what the person missed at this machine',
+  said_back:
+    'a server’s reply in a conversation, whose words are in that server’s own file and travel by tade/1',
+  thread_message:
+    'a message on a server task’s thread, whose words are in that task’s own file and travel by tade/1',
 }
 
 const TRAVELS: ReadonlySet<string> = new Set(FEED_TYPES)

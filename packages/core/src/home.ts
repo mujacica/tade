@@ -210,6 +210,23 @@ export function machineDir(home: string, machine: string): string {
 }
 
 /**
+ * A Tade Server this machine is linked to (`tade server link`, `tade/1`): this
+ * machine's device key for it in `device.json` — told, and the one thing here
+ * the server cannot give back, so never deleted unasked — and a read-only copy
+ * of the streams it has read, so a conversation shows while offline. The copy
+ * is always safe to delete. A name a server is kept by is the same shape as a
+ * machine's.
+ */
+export function serverDir(home: string, server: string): string {
+  if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(server)) {
+    throw new Error(
+      `a server is kept only by a short lower-case name, not ${JSON.stringify(server)}`,
+    )
+  }
+  return join(home, 'servers', server)
+}
+
+/**
  * Who this machine is, to every other machine of the person's: its id, minted
  * once and kept across renames, and its journal's epoch, minted when the
  * journal is created and again by `tade host restore` (`@tade/workbench`'s

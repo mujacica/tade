@@ -1,6 +1,6 @@
 ---
 name: add-away-surface
-description: Add or change what the away view serves — a route, a verb a device may ask for, the live stream, what a device reads, the pairing flow, the session credential, the window's pairing panel, `tade web`, or what the guard asks of a request. Use when a phone should be able to read or do something it cannot, when a security claim about the away view needs changing, or when something about pairing, sessions, devices, acting, idempotency, reconnection or the listener's lifetime does the wrong thing.
+description: Add or change what the away view serves — or Tade Server's `tade/1` (devices, sessions, streams, says, acts, terminals, the desk, `tade server link`) — a route, a verb a device may ask for, the live stream, what a device reads, the pairing flow, the session credential, the window's pairing panel, `tade web`, or what the guard asks of a request. Use when a phone should be able to read or do something it cannot, when a security claim about the away view needs changing, or when something about pairing, sessions, devices, acting, idempotency, reconnection or the listener's lifetime does the wrong thing.
 ---
 
 # Changing what the away view serves
@@ -1110,3 +1110,35 @@ refused press on an open page brought the bar back. Safari, Firefox and a hardwa
 reaches the pairing page with nothing to present and is told to scan the code in the window.
 A six-digit code was once wanted as the typeable path; that is a second kind of credential with
 its own threat model, and it is **not built** — outstanding, not decided against.
+
+## `tade/1`: the server's protocol, which builds on all of the above
+
+Tade Server speaks `tade/1` (`@tade/protocol`; design §8.4–§8.5): HTTPS to link a device and mint
+a session, then one WebSocket per device at `/v1/link` — JSON frames, terminal bytes in binary
+frames with the channel first. The port is `LinkBackend` (`serve.ts`); `ScriptedBackend` and the
+server's `ServerBackend` (`packages/server/src/link.ts`) both pass `serverConformance`, and the one
+client, `LinkClient`, passes `clientConformance`. **A change to a frame is a change to both suites
+first.** What breaks quietly:
+
+- **A stream's epoch changes only when its history is lost** (`bumpEpoch`), never at a start: it is
+  kept in `server.json`, so a restarted server's clients resume by cursor. Minting one per start
+  makes every client read everything again, which looks like nothing is wrong.
+- **The session is in the `hello` frame**, never a header or cookie, and is minted by the device
+  signing `sessionProof` with its own key — a browser's is WebCrypto, never extractable. Sessions
+  are memory-only; a restart is a re-mint, never a re-link.
+- **Linking is RFC 8628's device code** — the code is *claimed* before the passkey is checked, so a
+  code is one attempt; a poll is 428, then 200 once, then 410. A browser never links by code: it
+  signs in with the passkey at the desk.
+- **Says and acts are once per key**: a say is idempotent by its key (with a digest, so a reused key
+  with other words is refused), an act goes through the away view's own `verbFor`, `boundTo` and
+  `Receipts`. Only `park` runs on the server yet; every other verb is refused in words
+  (`NOT_ON_THE_SERVER_YET`), and a verb with `proof` is refused rather than run without its press.
+- **The journal holds pointers, never a message's text** — `said` keeps the person's words as it
+  always has; a reply is a line in the conversation's file (`conversations.ts`) and a `said_back`
+  naming it; a thread line is `thread_message`. A stream joins the two at read time.
+- **The desk is served its client, not a copy**: `/desk/client.js` is `client.ts` with its types
+  stripped, which is why `client.ts` imports types only. Its page has no inline script (CSP).
+- **Local Tade keeps a server in `servers/<name>/`** (`serverDir`): `device.json` at 0600 — said to
+  be readable by agents (`DEVICE_KEY_HERE`) — and a copy of each stream read, which a `resync`
+  throws away. A copy, never a second truth.
+

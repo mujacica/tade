@@ -1,0 +1,21 @@
+{
+  "name": "@tade/protocol",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./client": "./src/client.ts",
+    "./conformance": "./src/conformance.ts",
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "vitest": "^5.1.2",
+    "ws": "^8.21.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.18.1"
+  }
+}

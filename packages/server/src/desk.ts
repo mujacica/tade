@@ -1,0 +1,375 @@
+import { randomBytes, timingSafeEqual } from 'node:crypto'
+import { appendFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { LinkAsk } from '@tade/protocol/frames'
+import { bodyOf, type LinkServer, send } from '@tade/protocol/serve'
+import { Challenges } from '@tade/web/passkeys'
+import { ALGORITHMS, type Credential, userIdOf, verifyMade, verifyProved } from '@tade/web/webauthn'
+import { userDir } from './home.ts'
+
+// The desk's side of `tade/1` (design §8.4): what is done with the person's
+// passkey, and the pages that do it.
+//
+// - **The owner's passkey** is made once, with the setup secret the server
+//   wrote in its home (`setup-url`, wizard step 1, §10.1–10.2), and kept with
+//   the owner (`users/<id>/passkeys.jsonl`).
+// - **A browser signs in with it**: the page makes its own device key (WebCrypto,
+//   never sent), proves the passkey, and is enrolled as a device of kind
+//   `browser` with a session — from then on it renews by signing, like any other
+//   device.
+// - **A link code is approved with it** — the challenge is set for exactly that
+//   act (`link <code> <fingerprint>`), and the code is claimed before the
+//   passkey is looked at, so a wrong passkey, a replay and a race all find
+//   nothing. Revoking a device asks for it the same way (`revoke <device>`).
+// - **Challenges are kept by the ceremony that asked**, never by the user, so
+//   two desks approving at once do not replace each other's (the pairing
+//   spike's §2.3 #5).
+
+const OWNER = 'u_1'
+
+/** The pages and scripts of the desk, served from beside this file. */
+const DESK_DIR = join(dirname(fileURLToPath(import.meta.url)), 'desk')
+
+const require = createRequire(import.meta.url)
+
+/** One line of what is kept of a user's passkeys. */
+type PasskeyLine =
+  | { kind: 'made'; credential: Credential; at: string }
+  | { kind: 'used'; id: string; counter: number }
+
+export const passkeysPath = (home: string, user: string) =>
+  join(userDir(home, user), 'passkeys.jsonl')
+export const setupPath = (home: string) => join(home, 'setup-url')
+
+export interface DeskOptions {
+  home: string
+  origin: string
+  link: () => LinkServer
+  clock?: () => number
+  /** Told of what happened, for the journal. */
+  noted?: (what: {
+    type: 'web_paired' | 'web_denied' | 'web_proved'
+    detail: Record<string, unknown>
+  }) => void
+}
+
+export class Desk {
+  private readonly opts: DeskOptions
+  private readonly clock: () => number
+  private readonly challenges = new Challenges()
+  private credentials: Credential[] = []
+  private setupSecret: string | null = null
+
+  private constructor(opts: DeskOptions) {
+    this.opts = opts
+    this.clock = opts.clock ?? Date.now
+  }
+
+  /** Read the owner's passkeys; where there are none, write the one-time setup link. */
+  static async open(opts: DeskOptions): Promise<Desk> {
+    const desk = new Desk(opts)
+    desk.credentials = await readPasskeys(opts.home, OWNER)
+    if (desk.credentials.length === 0) {
+      desk.setupSecret = randomBytes(20).toString('base64url')
+      await writeFile(setupPath(opts.home), `${opts.origin}/setup#k=${desk.setupSecret}\n`, {
+        mode: 0o600,
+      })
+    }
+    return desk
+  }
+
+  /** Whether the owner has made a passkey yet; until then, where the link to make one is. */
+  get waitingForOwner(): string | null {
+    return this.setupSecret === null ? null : setupPath(this.opts.home)
+  }
+
+  private rpId(): string {
+    return new URL(this.opts.origin).hostname
+  }
+
+  private ask(
+    ceremony: 'create' | 'get',
+    act?: string,
+  ): { ceremony: string; options: Record<string, unknown> } {
+    const id = randomBytes(12).toString('base64url')
+    const set = this.challenges.set(id, ceremony, this.opts.origin, this.rpId(), this.clock(), act)
+    const options =
+      ceremony === 'create'
+        ? {
+            challenge: set.challenge,
+            rp: { id: set.rpId, name: 'Tade Server' },
+            user: { id: userIdOf(OWNER), name: 'owner', displayName: 'Tade Server owner' },
+            pubKeyCredParams: ALGORITHMS.map((alg) => ({ type: 'public-key', alg })),
+            timeout: 120_000,
+            attestation: 'none',
+            authenticatorSelection: { residentKey: 'preferred', userVerification: 'required' },
+          }
+        : {
+            challenge: set.challenge,
+            rpId: set.rpId,
+            allowCredentials: this.credentials.map((one) => ({ type: 'public-key', id: one.id })),
+            userVerification: 'required',
+            timeout: 120_000,
+          }
+    return { ceremony: id, options }
+  }
+
+  /** A passkey assertion by the owner, for exactly this act — or why not. Its challenge is taken once. */
+  private async proved(
+    ceremony: unknown,
+    assertion: unknown,
+    act: string | null,
+  ): Promise<string | null> {
+    if (typeof ceremony !== 'string') return 'no ceremony'
+    const set = this.challenges.take(ceremony, this.clock())
+    if (set === null || set.ceremony !== 'get') return 'no challenge for this'
+    if ((set.act ?? null) !== act) return 'a challenge set for something else'
+    const id = (assertion as { id?: unknown } | null)?.id
+    const credential = this.credentials.find((one) => one.id === id)
+    if (!credential) return 'a passkey this server does not know'
+    const proved = verifyProved(assertion, {
+      challenge: set.challenge,
+      origin: set.origin,
+      rpId: set.rpId,
+      credential,
+      device: OWNER,
+    })
+    if (!proved.ok) return proved.why
+    credential.counter = proved.counter
+    await appendFile(
+      passkeysPath(this.opts.home, OWNER),
+      `${JSON.stringify({ kind: 'used', id: credential.id, counter: proved.counter } satisfies PasskeyLine)}\n`,
+      { mode: 0o600 },
+    )
+    return null
+  }
+
+  /** The routes the desk serves beside the protocol's own. True where it answered. */
+  async route(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
+    const path = url.pathname
+    const method = req.method ?? 'GET'
+    if (method === 'GET')
+      return path === '/v1/devices' ? this.devices(req, res) : this.page(path, res)
+    if (method !== 'POST') return false
+    const link = this.opts.link()
+
+    if (path === '/v1/owner/passkey/options') {
+      if (!this.setupOk((await bodyOf(req))?.setup)) return deny(res, 403, 'not the setup link')
+      send(res, 200, this.ask('create'))
+      return true
+    }
+    if (path === '/v1/owner/passkey') {
+      const body = await bodyOf(req)
+      if (!this.setupOk(body?.setup)) return deny(res, 403, 'not the setup link')
+      const set =
+        typeof body?.ceremony === 'string'
+          ? this.challenges.take(body.ceremony, this.clock())
+          : null
+      if (set === null || set.ceremony !== 'create') return deny(res, 409, 'no challenge for this')
+      const made = verifyMade(body?.credential, {
+        challenge: set.challenge,
+        origin: set.origin,
+        rpId: set.rpId,
+      })
+      if (!made.ok) return deny(res, 403, made.why)
+      await mkdir(dirname(passkeysPath(this.opts.home, OWNER)), { recursive: true, mode: 0o700 })
+      await appendFile(
+        passkeysPath(this.opts.home, OWNER),
+        `${JSON.stringify({ kind: 'made', credential: made.credential, at: new Date(this.clock()).toISOString() } satisfies PasskeyLine)}\n`,
+        { mode: 0o600 },
+      )
+      this.credentials.push(made.credential)
+      // The setup link is good once: gone from memory and from the home.
+      this.setupSecret = null
+      await rm(setupPath(this.opts.home), { force: true })
+      this.opts.noted?.({ type: 'web_proved', detail: { what: 'the owner made a passkey' } })
+      send(res, 201, { ok: true })
+      return true
+    }
+
+    if (path === '/v1/desk/passkey/options') {
+      if (this.credentials.length === 0) return deny(res, 409, 'the owner has no passkey yet')
+      send(res, 200, this.ask('get', 'desk'))
+      return true
+    }
+    if (path === '/v1/desk/passkey') {
+      const body = await bodyOf(req)
+      const ask = LinkAsk.safeParse({ key: body?.key, label: body?.label, kind: 'browser' })
+      if (!ask.success) return deny(res, 400, 'malformed')
+      const why = await this.proved(body?.ceremony, body?.assertion, 'desk')
+      if (why !== null) {
+        this.opts.noted?.({ type: 'web_denied', detail: { why: 'passkey', code: 'desk' } })
+        return deny(res, 403, 'not signed in')
+      }
+      const device = await link.enrol(OWNER, ask.data)
+      send(res, 201, { device: device.id, user: device.user, ...link.sessionFor(device.id) })
+      return true
+    }
+
+    const code = /^\/v1\/devices\/link\/([B-Z]{4}-[B-Z]{4})\/(challenge|approve)$/.exec(path)
+    if (code) {
+      const [, userCode, step] = code as unknown as [string, string, string]
+      if (step === 'challenge') {
+        const pending = link.pendingCode(userCode)
+        if (pending === null) return deny(res, 404, 'no such code')
+        send(res, 200, {
+          ...this.ask('get', `link ${userCode} ${pending.fingerprint}`),
+          ...pending,
+        })
+        return true
+      }
+      // Claimed before the passkey is looked at: one code, one attempt.
+      const claimed = link.claim(userCode)
+      const body = await bodyOf(req)
+      if (claimed === null) return deny(res, 404, 'no such code')
+      const why = await this.proved(
+        body?.ceremony,
+        body?.assertion,
+        `link ${userCode} ${claimed.fingerprint}`,
+      )
+      const device = await claimed.finish(why === null)
+      if (device === null) {
+        this.opts.noted?.({ type: 'web_denied', detail: { why: 'passkey', code: 'link' } })
+        return deny(res, 403, 'not approved')
+      }
+      send(res, 201, { device: device.id, label: device.label })
+      return true
+    }
+
+    const revoke = /^\/v1\/devices\/([0-9a-f]{16})\/revoke(\/challenge)?$/.exec(path)
+    if (revoke) {
+      const signedIn = this.signedIn(req)
+      if (signedIn === null) return deny(res, 401, 'not signed in')
+      const device = revoke[1] as string
+      if (!link.devicesOf(signedIn).some((one) => one.id === device && !one.revoked))
+        return deny(res, 404, 'no such device')
+      if (revoke[2] !== undefined) {
+        send(res, 200, this.ask('get', `revoke ${device}`))
+        return true
+      }
+      const body = await bodyOf(req)
+      const why = await this.proved(body?.ceremony, body?.assertion, `revoke ${device}`)
+      if (why !== null) return deny(res, 403, 'not approved')
+      await link.revoke(device)
+      send(res, 200, { revoked: device })
+      return true
+    }
+    return false
+  }
+
+  /** The user a desk request's bearer session is, or null. */
+  private signedIn(req: IncomingMessage): string | null {
+    const header = req.headers.authorization ?? ''
+    const token = /^Bearer ([A-Za-z0-9_-]{32,128})$/.exec(header)?.[1]
+    if (!token) return null
+    return this.opts.link().sessionOf(token)?.device.user ?? null
+  }
+
+  private setupOk(given: unknown): boolean {
+    const secret = this.setupSecret
+    if (secret === null || typeof given !== 'string' || given.length !== secret.length) return false
+    return timingSafeEqual(Buffer.from(given), Buffer.from(secret))
+  }
+
+  /** The desk's pages and scripts, and the devices a signed-in desk lists. */
+  private async page(path: string, res: ServerResponse): Promise<boolean> {
+    if (path === '/' || path === '/link' || path === '/setup' || path === '/devices') {
+      const html = await readFile(join(DESK_DIR, 'desk.html'), 'utf8')
+      res.writeHead(200, {
+        'content-type': 'text/html; charset=utf-8',
+        'cache-control': 'no-store',
+        'content-security-policy':
+          "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'",
+        'x-content-type-options': 'nosniff',
+        'referrer-policy': 'no-referrer',
+      })
+      res.end(html)
+      return true
+    }
+    if (path === '/desk/desk.js') {
+      script(res, await readFile(join(DESK_DIR, 'desk.js'), 'utf8'))
+      return true
+    }
+    if (path === '/desk/passkey.js') {
+      // The away view's own ceremonies: one encoding of a passkey's answer, for both pages.
+      script(
+        res,
+        await readFile(join(dirname(require.resolve('@tade/web')), 'assets', 'passkey.js'), 'utf8'),
+      )
+      return true
+    }
+    if (path === '/desk/client.js') {
+      // The protocol's own client, its types taken off as it is served: the desk and local Tade run one client.
+      const source = await readFile(require.resolve('@tade/protocol/client'), 'utf8')
+      script(res, strip(source))
+      return true
+    }
+    return false
+  }
+
+  /** The devices a signed-in desk may list: its user's. */
+  async devices(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
+    const user = this.signedIn(req)
+    if (user === null) return deny(res, 401, 'not signed in')
+    send(
+      res,
+      200,
+      this.opts
+        .link()
+        .devicesOf(user)
+        .map(({ key: _key, ...one }) => one),
+    )
+    return true
+  }
+}
+
+function deny(res: ServerResponse, status: number, why: string): true {
+  send(res, status, { why })
+  return true
+}
+
+function script(res: ServerResponse, text: string): void {
+  res.writeHead(200, {
+    'content-type': 'text/javascript; charset=utf-8',
+    'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff',
+  })
+  res.end(text)
+}
+
+/** Node's own type stripping, as the release does it (`scripts/release/stage.ts`). */
+function strip(source: string): string {
+  const { stripTypeScriptTypes } = require('node:module') as {
+    stripTypeScriptTypes: (source: string, options: { mode: 'strip' }) => string
+  }
+  return stripTypeScriptTypes(source, { mode: 'strip' })
+}
+
+/** A user's passkeys, with the newest counter each was seen at. */
+export async function readPasskeys(home: string, user: string): Promise<Credential[]> {
+  const text = await readFile(passkeysPath(home, user), 'utf8').catch(
+    (cause: NodeJS.ErrnoException) => {
+      if (cause.code === 'ENOENT') return ''
+      throw cause
+    },
+  )
+  const byId = new Map<string, Credential>()
+  for (const one of text.split('\n')) {
+    if (one.trim() === '') continue
+    let line: PasskeyLine
+    try {
+      line = JSON.parse(one) as PasskeyLine
+    } catch {
+      continue
+    }
+    if (line.kind === 'made') byId.set(line.credential.id, { ...line.credential })
+    else {
+      const known = byId.get(line.id)
+      if (known) known.counter = line.counter
+    }
+  }
+  return [...byId.values()]
+}

@@ -40,53 +40,89 @@ export function registerServer(program: Command, io: Io, setExit: (code: number)
     )
     .option(...homeOption)
     .option('--index <name>', 'the journal index, by its name', 'sqlite')
-    .action(async (opts: { home?: string; index: string }) => {
-      const told = takeNotifySocket()
-      const { HomeBusyError } = await import('@tade/workbench/lock')
-      const { NOT_YET, SERVES, Server, serverHome } = await import('@tade/server')
-      const home = opts.home ?? serverHome()
-      let running: Awaited<ReturnType<typeof Server.open>>
-      try {
-        running = await Server.open({ home, index: opts.index, version: version() })
-      } catch (err) {
-        io.err(
-          err instanceof HomeBusyError
-            ? `${err.message}. One server holds a home; \`tade server status --home ${home}\` reads it beside that one.`
-            : why(err),
-        )
-        setExit(Exit.error)
-        return
-      }
-      const notify = notifier(told, (message) => io.err(message))
-      let stop: () => void = () => {}
-      const stopped = new Promise<void>((resolve) => {
-        stop = resolve
-      })
-      const unlisten = onSignals(
-        process,
-        stop,
-        () => process.exit(130),
-        () => false,
-        hangingUp(process, stop),
-      )
-      try {
-        io.err(
-          `tade server on ${home} (${running.identity.id}, epoch ${running.identity.epoch.id}): ${SERVES}.`,
-        )
-        io.err(NOT_YET)
-        void notify.ready(`holding ${home}`)
-        await stopped
-      } finally {
-        unlisten()
-        await notify.stopping()
-        await running.close().catch((err: unknown) => {
-          io.err(`the server did not close cleanly: ${why(err)}`)
+    .option(
+      '--listen <host:port>',
+      'where devices and the desk reach it over tade/1 (behind the tunnel)',
+      '127.0.0.1:7480',
+    )
+    .option('--no-listen', 'take no devices: the journal and the local socket only')
+    .option('--origin <url>', 'the address devices and the desk use: https://next.tade.example')
+    .action(
+      async (opts: { home?: string; index: string; listen: string | false; origin?: string }) => {
+        const told = takeNotifySocket()
+        const { HomeBusyError } = await import('@tade/workbench/lock')
+        const { NOT_YET, SERVES, Server, serverHome } = await import('@tade/server')
+        const home = opts.home ?? serverHome()
+        const listen = opts.listen === false ? null : /^(.+):(\d{1,5})$/.exec(opts.listen)
+        if (opts.listen !== false && listen === null) {
+          io.err('--listen is a host and a port: 127.0.0.1:7480')
+          setExit(Exit.invalidInput)
+          return
+        }
+        let running: Awaited<ReturnType<typeof Server.open>>
+        try {
+          running = await Server.open({
+            home,
+            index: opts.index,
+            version: version(),
+            ...(listen
+              ? {
+                  link: {
+                    host: listen[1] as string,
+                    port: Number(listen[2]),
+                    ...(opts.origin ? { origin: opts.origin } : {}),
+                  },
+                }
+              : {}),
+          })
+        } catch (err) {
+          io.err(
+            err instanceof HomeBusyError
+              ? `${err.message}. One server holds a home; \`tade server status --home ${home}\` reads it beside that one.`
+              : why(err),
+          )
           setExit(Exit.error)
+          return
+        }
+        const notify = notifier(told, (message) => io.err(message))
+        let stop: () => void = () => {}
+        const stopped = new Promise<void>((resolve) => {
+          stop = resolve
         })
-        io.err(`tade server on ${home} stopped.`)
-        endSoon()
-      }
-    })
+        const unlisten = onSignals(
+          process,
+          stop,
+          () => process.exit(130),
+          () => false,
+          hangingUp(process, stop),
+        )
+        try {
+          io.err(
+            `tade server on ${home} (${running.identity.id}, epoch ${running.identity.epoch.id}): ${SERVES}.`,
+          )
+          io.err(NOT_YET)
+          if (running.linked)
+            io.err(
+              `devices and the desk reach it at ${running.linked.originNow} (listening on port ${running.port}).`,
+            )
+          if (running.setupWaiting)
+            io.err(
+              `The owner has no passkey yet: the one-time link that makes it is in ${running.setupWaiting}, readable by this server's user alone.`,
+            )
+          void notify.ready(`holding ${home}`)
+          await stopped
+        } finally {
+          unlisten()
+          await notify.stopping()
+          await running.close().catch((err: unknown) => {
+            io.err(`the server did not close cleanly: ${why(err)}`)
+            setExit(Exit.error)
+          })
+          io.err(`tade server on ${home} stopped.`)
+          endSoon()
+        }
+      },
+    )
 
   server
     .command('status')
@@ -231,4 +267,257 @@ export function registerServer(program: Command, io: Io, setExit: (code: number)
       io.out(`the server's (${shared.length}):`)
       for (const note of shared) io.out(`  ${note.at}  ${note.scope ?? 'everything'}  ${note.text}`)
     })
+
+  registerLinked(server, io, setExit)
+}
+
+/**
+ * Said where somebody decides to link this machine: the device key is a file
+ * here, and anything running as you can read it.
+ */
+export const DEVICE_KEY_HERE =
+  'This machine’s key for the server is kept in that file, readable by anything that runs as you here — your agents included. If this machine is lost, revoke it from the desk.'
+
+/** Local Tade's side of `tade/1`: link to a server, read its conversations, and carry them on. */
+function registerLinked(server: Command, io: Io, setExit: (code: number) => void): void {
+  server
+    .command('link <url>')
+    .description(
+      'Link this machine to a Tade Server: prints a code to approve at the desk with your passkey, then keeps this machine’s device key for it',
+    )
+    .option('--name <name>', 'what this machine calls it (default: its host’s first word)')
+    .option('--label <label>', 'what the server calls this machine (default: its hostname)')
+    .option('--json', 'the outcome as JSON')
+    .action(async (url: string, opts: { name?: string; label?: string; json?: boolean }) => {
+      const { hostname } = await import('node:os')
+      const { serverDir, tadeHome } = await import('@tade/core/home')
+      const { askToLink, waitToBeLinked } = await import('@tade/protocol/linking')
+      const { keepLinked, readLinked } = await import('@tade/protocol/linked')
+      const { makeDeviceKey } = await import('@tade/protocol/keys')
+      const base = URL.canParse(url) ? new URL(url) : null
+      if (base === null || (base.protocol !== 'https:' && base.protocol !== 'http:')) {
+        io.err(`${url} is not a server's address: https://next.tade.example`)
+        setExit(Exit.invalidInput)
+        return
+      }
+      if (
+        base.protocol === 'http:' &&
+        !['127.0.0.1', 'localhost', '[::1]'].includes(base.hostname)
+      ) {
+        io.err('A server is linked over https, except on this machine itself.')
+        setExit(Exit.invalidInput)
+        return
+      }
+      const name = opts.name ?? (base.hostname.split('.')[0] || 'server').toLowerCase()
+      let dir: string
+      try {
+        dir = serverDir(tadeHome(), name)
+      } catch (err) {
+        io.err(`${why(err)} (--name)`)
+        setExit(Exit.invalidInput)
+        return
+      }
+      if (await readLinked(dir)) {
+        io.err(`This machine is linked to a server called ${name} already; --name another.`)
+        setExit(Exit.invalidInput)
+        return
+      }
+      const key = makeDeviceKey()
+      try {
+        const given = await askToLink({
+          url: base.origin,
+          key: key.publicKey,
+          label: (opts.label ?? hostname()).slice(0, 64) || 'a machine',
+          kind: 'local',
+        })
+        io.err(`Approve this machine at ${given.approve} with your passkey.`)
+        io.err(`  code ${given.user_code}   key ${given.fingerprint}`)
+        io.err(`Waiting for up to ${Math.round(given.expires_in / 60)} minutes…`)
+        const linked = await waitToBeLinked(base.origin, given)
+        if (linked === null) {
+          io.err('The code lapsed or was refused; nothing was kept. Run it again to get a new one.')
+          setExit(Exit.error)
+          return
+        }
+        const record = {
+          name,
+          url: base.origin,
+          device: linked.device,
+          user: linked.user,
+          key,
+          linked: new Date().toISOString(),
+        }
+        await keepLinked(dir, record)
+        if (opts.json)
+          io.out(
+            JSON.stringify({ name, url: base.origin, device: linked.device, user: linked.user }),
+          )
+        else io.out(`Linked to ${base.origin} as ${name}: device ${linked.device}.`)
+        io.err(`${dir}/device.json — ${DEVICE_KEY_HERE}`)
+      } catch (err) {
+        io.err(why(err))
+        setExit(Exit.error)
+      }
+    })
+
+  server
+    .command('linked')
+    .description('The servers this machine is linked to')
+    .option('--json', 'as JSON')
+    .action(async (opts: { json?: boolean }) => {
+      const { join } = await import('node:path')
+      const { tadeHome } = await import('@tade/core/home')
+      const { listLinked } = await import('@tade/protocol/linked')
+      const all = await listLinked(join(tadeHome(), 'servers'))
+      if (opts.json) {
+        io.out(
+          JSON.stringify(
+            all.map(({ key: _key, ...one }) => one),
+            null,
+            2,
+          ),
+        )
+        return
+      }
+      if (all.length === 0) io.out('Linked to no server (`tade server link <url>`).')
+      for (const one of all)
+        io.out(`${one.name}  ${one.url}  device ${one.device}  since ${one.linked}`)
+    })
+
+  server
+    .command('read <stream>')
+    .description(
+      'Read a stream of a linked server — conversations, conversation/orchestrator:u_1, conversation/agent:<task>, thread/<task>, tasks, task/<task> — from where this machine last read it',
+    )
+    .option('--server <name>', 'which linked server (default: the only one)')
+    .option('--from-start', 'read it from its start rather than where this machine got to')
+    .option('--follow', 'keep reading as it is written, until stopped')
+    .option('--json', 'one JSON line per line of the stream')
+    .action(
+      async (
+        stream: string,
+        opts: { server?: string; fromStart?: boolean; follow?: boolean; json?: boolean },
+      ) => {
+        const { streamOf } = await import('@tade/protocol/frames')
+        if (streamOf(stream) === null) {
+          io.err(`${stream} is not a stream a server serves`)
+          setExit(Exit.invalidInput)
+          return
+        }
+        const linked = await oneLinked(opts.server, io, setExit)
+        if (!linked) return
+        const { clientOf, StreamCopy } = await import('@tade/protocol/linked')
+        const { serverDir, tadeHome } = await import('@tade/core/home')
+        const copy = new StreamCopy(serverDir(tadeHome(), linked.name), stream)
+        const before = await copy.read()
+        const print = (item: import('@tade/protocol/frames').Item) =>
+          io.out(opts.json ? JSON.stringify(item) : lineOf(item))
+        if (opts.fromStart) for (const item of before.items) print(item)
+        const client = clientOf(linked, {
+          onState: (state, said) => {
+            if (state === 'revoked') io.err(`${linked.name} revoked this machine: ${said ?? ''}`)
+          },
+        })
+        client.connect()
+        let writes = Promise.resolve()
+        const done = new Promise<void>((resolve, reject) => {
+          client.subscribe(stream, opts.fromStart ? null : before.cursor, {
+            item: (item, at) => {
+              print(item)
+              writes = writes.then(() => copy.add(item, at))
+            },
+            caught: (at) => {
+              writes = writes.then(() => copy.at(at))
+              if (!opts.follow) void writes.then(() => resolve())
+            },
+            resync: () => {
+              io.err(
+                `${linked.name} lost what this machine had read of ${stream}; reading it again from its start.`,
+              )
+              writes = writes.then(() => copy.forget())
+            },
+            refused: (said) => reject(new Error(said)),
+          })
+        })
+        const stop = new Promise<void>((resolve) => process.once('SIGINT', () => resolve()))
+        try {
+          await Promise.race([done, stop])
+          await writes
+        } catch (err) {
+          io.err(why(err))
+          setExit(Exit.error)
+        } finally {
+          await client.close()
+        }
+      },
+    )
+
+  server
+    .command('say <conversation> <words...>')
+    .description(
+      'Say something into a conversation on a linked server: orchestrator:u_1 (your orchestrator), agent:<task> (a steer), thread:<task> (a reply on its thread)',
+    )
+    .option('--server <name>', 'which linked server (default: the only one)')
+    .action(async (conversation: string, words: string[], opts: { server?: string }) => {
+      const { ConversationId } = await import('@tade/protocol/frames')
+      if (!ConversationId.safeParse(conversation).success) {
+        io.err(
+          `${conversation} is not a conversation: orchestrator:u_1, agent:<task> or thread:<task>`,
+        )
+        setExit(Exit.invalidInput)
+        return
+      }
+      const linked = await oneLinked(opts.server, io, setExit)
+      if (!linked) return
+      const { clientOf } = await import('@tade/protocol/linked')
+      const client = clientOf(linked)
+      client.connect()
+      try {
+        const said = await client.say(conversation as `orchestrator:u_${string}`, words.join(' '))
+        io.out(`said, at ${said.at.seq}${said.again ? ' (already said)' : ''}`)
+      } catch (err) {
+        io.err(why(err))
+        setExit(Exit.error)
+      } finally {
+        await client.close()
+      }
+    })
+}
+
+/** The one linked server asked for, or the only one; null where it is said why not. */
+async function oneLinked(
+  name: string | undefined,
+  io: Io,
+  setExit: (code: number) => void,
+): Promise<import('@tade/protocol/linked').LinkedServer | null> {
+  const { join } = await import('node:path')
+  const { tadeHome } = await import('@tade/core/home')
+  const { listLinked } = await import('@tade/protocol/linked')
+  const all = await listLinked(join(tadeHome(), 'servers'))
+  const found =
+    name === undefined
+      ? all.length === 1
+        ? all[0]
+        : undefined
+      : all.find((one) => one.name === name)
+  if (found) return found
+  io.err(
+    all.length === 0
+      ? 'This machine is linked to no server (`tade server link <url>`).'
+      : name === undefined
+        ? `This machine is linked to ${all.map((one) => one.name).join(', ')}; say which with --server.`
+        : `This machine is linked to no server called ${name}.`,
+  )
+  setExit(Exit.invalidInput)
+  return null
+}
+
+/** One line of a stream, as a person reads it. */
+function lineOf(item: import('@tade/protocol/frames').Item): string {
+  const when = item.ts.slice(0, 19).replace('T', ' ')
+  if (item.message) {
+    const m = item.message
+    return `${when}  ${m.author} (${m.surface}): ${m.text ?? '(no longer kept)'}`
+  }
+  return `${when}  ${item.type}${item.task ? `  ${item.task}` : ''}`
 }

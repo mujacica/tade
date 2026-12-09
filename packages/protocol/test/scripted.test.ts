@@ -1,0 +1,47 @@
+import { expect, it } from 'vitest'
+import { proofOf } from '../src/client.ts'
+import { clientConformance, makeLinkClient, serverConformance } from '../src/conformance.ts'
+import { sessionProof } from '../src/frames.ts'
+import { SCRIPTED_LANE, ScriptedServer } from '../src/scripted.ts'
+
+// The scripted server passes the server suite — which is how the suite is
+// known to ask for nothing a server cannot do — and the one client passes the
+// client suite against it.
+
+serverConformance('scripted', async () => {
+  const server = new ScriptedServer()
+  await server.start()
+  return {
+    url: server.url,
+    lane: SCRIPTED_LANE,
+    approve: async (code) => {
+      const claimed = server.link.claim(code)
+      if (!claimed) throw new Error(`no code ${code}`)
+      await claimed.finish(true)
+    },
+    happen: async () => {
+      server.backend.happen()
+    },
+    parkable: async () => {
+      const task = 'demo/one'
+      return { task, was: `r${server.backend.tasks.get(task)!.rev}` }
+    },
+    revoke: async (device) => {
+      await server.link.revoke(device)
+    },
+    restart: () => server.restart(),
+    loseHistory: async () => {
+      server.backend.loseHistory()
+      await server.restart()
+    },
+    close: () => server.stop(),
+  }
+})
+
+clientConformance('LinkClient', makeLinkClient)
+
+it('signs the words the frames say a session proof is', () => {
+  expect(proofOf('https://a.example', 'd1', 'n1')).toBe(
+    sessionProof('https://a.example', 'd1', 'n1'),
+  )
+})

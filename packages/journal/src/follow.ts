@@ -94,6 +94,12 @@ export interface FollowOptions {
   queue?: number
   /** Lines read from the backlog at once. */
   page?: number
+  /**
+   * Told each time it has read everything it was behind on and goes live,
+   * with its cursor: once after the backlog, and again after any catch-up.
+   * How a stream says `caught` (`@tade/protocol`).
+   */
+  caught?: (cursor: number) => void
 }
 
 export class Follower {
@@ -108,6 +114,7 @@ export class Follower {
   private readonly limit: number
   private readonly page: number
   private readonly backlog: Backlog
+  private readonly onCaught: ((cursor: number) => void) | null
   private queue: Held[] = []
   private catching = true
   /** Lines were let go of since the page being read began, so that page is not the end of the backlog. */
@@ -126,6 +133,7 @@ export class Follower {
     this.limit = Math.max(1, opts.queue ?? 1_000)
     this.page = Math.max(1, opts.page ?? 500)
     this.backlog = backlog
+    this.onCaught = opts.caught ?? null
     this.done = this.pump()
   }
 
@@ -185,7 +193,10 @@ export class Follower {
             if (this.closed) return
             await this.send(one)
           }
-          if (page.length < this.page && !this.lost) this.catching = false
+          if (page.length < this.page && !this.lost) {
+            this.catching = false
+            this.onCaught?.(this.cursor)
+          }
           continue
         }
         const next = this.queue.shift()

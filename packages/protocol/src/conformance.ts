@@ -1,0 +1,668 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { LinkClient, type LinkState } from './client.ts'
+import {
+  BYE_CODE,
+  type ClientFrame,
+  type Cursor,
+  type Item,
+  LINK_PATH,
+  PROTOCOL,
+  ServerFrame,
+  sessionProof,
+} from './frames.ts'
+import { makeDeviceKey, signWith } from './keys.ts'
+import { askToLink, pollOnce } from './linking.ts'
+import { SCRIPTED_LANE, ScriptedServer } from './scripted.ts'
+
+// `tade/1`'s two conformance suites (design §8.4): **every server against a
+// scripted client, and every client against a scripted server**, so the two
+// ends cannot drift apart.
+//
+// `serverConformance` speaks raw frames over a real socket — the scripted
+// client is this file, and nothing of any client's own code — to whatever a
+// server hands it as a `ServerUnderTest`. `clientConformance` runs a client
+// against the scripted server (`scripted.ts`), which itself passes the server
+// suite.
+//
+// The one step the prompt for this work asked for by name: **a server that
+// restarts keeps its epoch**, so a client that comes back with its cursor
+// resumes where it was — the lines it missed and nothing else, and no
+// `resync` — rather than starting its streams over.
+
+/** A server, as its suite drives it. */
+export interface ServerUnderTest {
+  url: string
+  /** Approve a waiting link code as the person would: with their passkey, at a real server. */
+  approve(code: string): Promise<void>
+  /** Something happening on a task, as an agent's work would write: a line on the `tasks` stream. */
+  happen(): Promise<void>
+  /** A task that may be parked now, and the revision it is at. */
+  parkable(): Promise<{ task: string; was: string }>
+  /** Revoke a device as the person would. */
+  revoke(device: string): Promise<void>
+  /** Stop and start again on the same home. */
+  restart(): Promise<void>
+  /** The history is lost — a restore: the epoch must change. */
+  loseHistory(): Promise<void>
+  /** A lane a device may open, where the server offers terminals. */
+  lane: string | null
+  close(): Promise<void>
+}
+
+const TIMEOUT = 5_000
+
+/** A device as the scripted client holds it. */
+interface Held {
+  id: string
+  privateKey: string
+}
+
+/** One socket, raw: frames in, frames out, and a wait for the one wanted. */
+class Raw {
+  readonly frames: ServerFrame[] = []
+  readonly bytes: Uint8Array[] = []
+  closed: { code: number } | null = null
+  private readonly socket: WebSocket
+  private wake: (() => void) | null = null
+
+  constructor(url: string) {
+    const ws = new URL(LINK_PATH, url)
+    ws.protocol = ws.protocol === 'https:' ? 'wss:' : 'ws:'
+    this.socket = new WebSocket(ws)
+    this.socket.binaryType = 'arraybuffer'
+    this.socket.onmessage = (message) => {
+      if (typeof message.data === 'string')
+        this.frames.push(ServerFrame.parse(JSON.parse(message.data)))
+      else this.bytes.push(new Uint8Array(message.data as ArrayBuffer))
+      this.wake?.()
+    }
+    this.socket.onclose = (event) => {
+      this.closed = { code: event.code }
+      this.wake?.()
+    }
+  }
+
+  opened(): Promise<void> {
+    if (this.socket.readyState === WebSocket.OPEN) return Promise.resolve()
+    return new Promise((resolve, reject) => {
+      this.socket.onopen = () => resolve()
+      this.socket.onerror = () => reject(new Error('the socket would not open'))
+    })
+  }
+
+  send(frame: ClientFrame | Record<string, unknown>): void {
+    this.socket.send(JSON.stringify(frame))
+  }
+
+  sendBytes(bytes: Uint8Array): void {
+    this.socket.send(bytes)
+  }
+
+  /** Wait until a frame that passes has been heard, and leave it where it is. */
+  async heard(pass: (frame: ServerFrame) => boolean, label: string): Promise<number> {
+    const until = Date.now() + TIMEOUT
+    for (;;) {
+      const i = this.frames.findIndex(pass)
+      if (i >= 0) return i
+      if (this.closed) throw new Error(`the socket closed (${this.closed.code}) before ${label}`)
+      if (Date.now() > until) throw new Error(`no ${label} within ${TIMEOUT} ms`)
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, 50)
+        this.wake = () => {
+          clearTimeout(timer)
+          resolve()
+        }
+      })
+    }
+  }
+
+  /** The first frame of a kind that passes, taken out of what was heard. */
+  async next<T extends ServerFrame['t']>(
+    t: T,
+    pass: (frame: Extract<ServerFrame, { t: T }>) => boolean = () => true,
+  ): Promise<Extract<ServerFrame, { t: T }>> {
+    const i = await this.heard(
+      (one) => one.t === t && pass(one as Extract<ServerFrame, { t: T }>),
+      `a ${t} frame`,
+    )
+    return this.frames.splice(i, 1)[0] as Extract<ServerFrame, { t: T }>
+  }
+
+  /** Waits for the close. */
+  async ended(): Promise<{ code: number }> {
+    const until = Date.now() + TIMEOUT
+    while (!this.closed) {
+      if (Date.now() > until) throw new Error(`the socket did not close within ${TIMEOUT} ms`)
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    }
+    return this.closed
+  }
+
+  close(): void {
+    this.socket.close()
+  }
+}
+
+async function post(
+  url: string,
+  path: string,
+  body: unknown,
+  // biome-ignore lint/suspicious/noExplicitAny: a JSON answer, read field by field as the test reads it
+): Promise<{ status: number; json: any }> {
+  const response = await fetch(new URL(path, url), {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  return { status: response.status, json: await response.json().catch(() => null) }
+}
+
+/** Link a new device through the server's own flow, approved as the person would. */
+async function linkDevice(server: ServerUnderTest): Promise<Held> {
+  const key = makeDeviceKey()
+  const given = await askToLink({
+    url: server.url,
+    key: key.publicKey,
+    label: 'conformance',
+    kind: 'local',
+  })
+  await server.approve(given.user_code)
+  const polled = await pollOnce(server.url, given.device_code)
+  if (!('linked' in polled)) throw new Error('the device was not linked once approved')
+  return { id: polled.linked.device, privateKey: key.privateKey }
+}
+
+/** A session for a device: the server's nonce, signed. */
+async function sessionOf(server: ServerUnderTest, device: Held): Promise<string> {
+  const origin = new URL(server.url).origin
+  const asked = await post(server.url, '/v1/sessions/challenge', { device: device.id })
+  expect(asked.status).toBe(200)
+  const nonce = asked.json.nonce as string
+  const minted = await post(server.url, '/v1/sessions', {
+    device: device.id,
+    nonce,
+    signature: signWith(device.privateKey, sessionProof(origin, device.id, nonce)),
+  })
+  expect(minted.status).toBe(201)
+  return minted.json.token as string
+}
+
+/** A socket that has said hello and been welcomed. */
+async function welcomed(
+  server: ServerUnderTest,
+  token: string,
+): Promise<{ raw: Raw; welcome: Extract<ServerFrame, { t: 'welcome' }> }> {
+  const raw = new Raw(server.url)
+  await raw.opened()
+  raw.send({ t: 'hello', v: PROTOCOL, session: token, caps: { streams: true }, why: {} })
+  return { raw, welcome: await raw.next('welcome') }
+}
+
+/** Every `ev` of one subscription before its `caught`, and where it caught up. */
+async function backlog(raw: Raw, sub: string): Promise<{ items: Item[]; caught: Cursor }> {
+  const at = await raw.heard((one) => one.t === 'caught' && one.sub === sub, `${sub} caught`)
+  const caught = raw.frames[at] as Extract<ServerFrame, { t: 'caught' }>
+  const items: Item[] = []
+  const kept: ServerFrame[] = []
+  for (const one of raw.frames.slice(0, at))
+    if (one.t === 'ev' && one.sub === sub) items.push(one.item)
+    else kept.push(one)
+  raw.frames.splice(0, at + 1, ...kept)
+  return { items, caught: caught.at }
+}
+
+const key = () => Math.random().toString(36).slice(2).padEnd(12, 'x')
+
+/** The server suite: any `tade/1` server, driven by raw frames. */
+export function serverConformance(name: string, open: () => Promise<ServerUnderTest>): void {
+  describe(`tade/1 server conformance: ${name}`, () => {
+    let server: ServerUnderTest
+    const sockets: Raw[] = []
+    const socket = async (token: string) => {
+      const got = await welcomed(server, token)
+      sockets.push(got.raw)
+      return got
+    }
+
+    beforeEach(async () => {
+      server = await open()
+    })
+    afterEach(async () => {
+      for (const one of sockets.splice(0)) one.close()
+      await server.close()
+    })
+
+    it('links a device by its code: waiting, linked once, then gone', async () => {
+      const keys = makeDeviceKey()
+      const given = await askToLink({
+        url: server.url,
+        key: keys.publicKey,
+        label: 'a laptop',
+        kind: 'local',
+      })
+      expect(given.user_code).toMatch(/^[B-Z]{4}-[B-Z]{4}$/)
+      expect(await pollOnce(server.url, given.device_code)).toEqual({ waiting: true })
+      await server.approve(given.user_code)
+      const polled = await pollOnce(server.url, given.device_code)
+      expect('linked' in polled && polled.linked.user).toMatch(/^u_/)
+      expect(await pollOnce(server.url, given.device_code)).toEqual({ ended: 'expired_or_refused' })
+    })
+
+    it('refuses a key that is not a device key, and a browser asking for a code', async () => {
+      expect(
+        (
+          await post(server.url, '/v1/devices/link', {
+            key: 'x'.repeat(60),
+            label: 'x',
+            kind: 'local',
+          })
+        ).status,
+      ).toBe(400)
+      const keys = makeDeviceKey()
+      expect(
+        (
+          await post(server.url, '/v1/devices/link', {
+            key: keys.publicKey,
+            label: 'x',
+            kind: 'browser',
+          })
+        ).status,
+      ).toBe(400)
+    })
+
+    it('mints a session only for a signature by the device, over a nonce used once', async () => {
+      const device = await linkDevice(server)
+      const other = makeDeviceKey()
+      const origin = new URL(server.url).origin
+      const asked = await post(server.url, '/v1/sessions/challenge', { device: device.id })
+      const forged = await post(server.url, '/v1/sessions', {
+        device: device.id,
+        nonce: asked.json.nonce,
+        signature: signWith(other.privateKey, sessionProof(origin, device.id, asked.json.nonce)),
+      })
+      expect(forged.status).toBe(401)
+      // The nonce went with the failed try.
+      const again = await post(server.url, '/v1/sessions', {
+        device: device.id,
+        nonce: asked.json.nonce,
+        signature: signWith(device.privateKey, sessionProof(origin, device.id, asked.json.nonce)),
+      })
+      expect(again.status).toBe(401)
+      expect(await sessionOf(server, device)).toMatch(/^[A-Za-z0-9_-]{32,}$/)
+    })
+
+    it('welcomes a hello with a session, and says who, which device and its epoch', async () => {
+      const device = await linkDevice(server)
+      const { welcome } = await socket(await sessionOf(server, device))
+      expect(welcome.v).toBe(PROTOCOL)
+      expect(welcome.device).toBe(device.id)
+      expect(welcome.epoch.length).toBeGreaterThan(0)
+      // Declared, never sniffed: each capability it lacks has a sentence.
+      for (const [cap, has] of Object.entries(welcome.caps))
+        if (has === false) expect(welcome.why[cap as keyof typeof welcome.why]).toBeTruthy()
+    })
+
+    it('ends a socket whose first frame is not a hello with a session, and one that sends nonsense', async () => {
+      const first = new Raw(server.url)
+      sockets.push(first)
+      await first.opened()
+      first.send({ t: 'sub', id: 's1', stream: 'tasks', from: null })
+      expect((await first.next('bye')).why).toBe('no_session')
+      expect((await first.ended()).code).toBe(BYE_CODE)
+
+      const forged = new Raw(server.url)
+      sockets.push(forged)
+      await forged.opened()
+      forged.send({ t: 'hello', v: PROTOCOL, session: 'x'.repeat(43), caps: {}, why: {} })
+      expect((await forged.next('bye')).why).toBe('no_session')
+
+      const device = await linkDevice(server)
+      const { raw } = await socket(await sessionOf(server, device))
+      raw.send({ t: 'sub', id: 's1', stream: 'tasks', from: null, extra: true })
+      expect((await raw.next('bye')).why).toBe('malformed')
+    })
+
+    it('serves a stream from its start: the backlog, caught, then live', async () => {
+      const device = await linkDevice(server)
+      const { raw } = await socket(await sessionOf(server, device))
+      raw.send({ t: 'sub', id: 's1', stream: 'tasks', from: null })
+      const { caught } = await backlog(raw, 's1')
+      await server.happen()
+      const live = await raw.next('ev', (frame) => frame.sub === 's1')
+      expect(live.at.seq).toBeGreaterThan(caught.seq)
+      expect(live.at.epoch).toBe(caught.epoch)
+      expect(live.item.task).not.toBeNull()
+    })
+
+    it('resumes a stream from a cursor: exactly what was missed', async () => {
+      const device = await linkDevice(server)
+      const token = await sessionOf(server, device)
+      const first = await socket(token)
+      first.raw.send({ t: 'sub', id: 's1', stream: 'tasks', from: null })
+      const { items: before, caught } = await backlog(first.raw, 's1')
+      first.raw.close()
+      await server.happen()
+      await server.happen()
+      const second = await socket(token)
+      second.raw.send({ t: 'sub', id: 's2', stream: 'tasks', from: caught })
+      const { items } = await backlog(second.raw, 's2')
+      expect(items).toHaveLength(2)
+      expect(items.every((one) => one.seq > caught.seq)).toBe(true)
+      expect(items.some((one) => before.some((old) => old.seq === one.seq))).toBe(false)
+      expect(second.raw.frames.some((one) => one.t === 'resync')).toBe(false)
+    })
+
+    it('answers a cursor of another epoch with resync, then the stream from its start', async () => {
+      await server.happen()
+      const device = await linkDevice(server)
+      const { raw } = await socket(await sessionOf(server, device))
+      raw.send({ t: 'sub', id: 's0', stream: 'tasks', from: null })
+      const whole = await backlog(raw, 's0')
+      expect(whole.items.length).toBeGreaterThan(0)
+      raw.send({
+        t: 'sub',
+        id: 's1',
+        stream: 'tasks',
+        from: { epoch: 'not-this-one', seq: whole.caught.seq },
+      })
+      const resync = await raw.next('resync', (frame) => frame.sub === 's1')
+      const { items } = await backlog(raw, 's1')
+      // From its start: every line the stream has, not those after the stale cursor.
+      expect(items.map((one) => one.seq)).toEqual(whole.items.map((one) => one.seq))
+      expect(resync.epoch).not.toBe('not-this-one')
+    })
+
+    it('keeps its epoch across a restart, so a client resumes rather than starting over', async () => {
+      await server.happen()
+      const device = await linkDevice(server)
+      const first = await socket(await sessionOf(server, device))
+      first.raw.send({ t: 'sub', id: 's1', stream: 'tasks', from: null })
+      const { items: before, caught } = await backlog(first.raw, 's1')
+      expect(before.length).toBeGreaterThan(0)
+      first.raw.close()
+
+      await server.restart()
+      await server.happen()
+
+      // The device is still linked, and mints a session again by signing.
+      const second = await socket(await sessionOf(server, device))
+      expect(second.welcome.epoch).toBe(caught.epoch)
+      second.raw.send({ t: 'sub', id: 's2', stream: 'tasks', from: caught })
+      const { items } = await backlog(second.raw, 's2')
+      expect(second.raw.frames.some((one) => one.t === 'resync')).toBe(false)
+      expect(items.length).toBeGreaterThan(0)
+      expect(items.every((one) => one.seq > caught.seq)).toBe(true)
+    })
+
+    it('changes its epoch when its history is lost, and a returning cursor is resynced', async () => {
+      const device = await linkDevice(server)
+      const first = await socket(await sessionOf(server, device))
+      first.raw.send({ t: 'sub', id: 's1', stream: 'tasks', from: null })
+      const { caught } = await backlog(first.raw, 's1')
+      first.raw.close()
+      await server.loseHistory()
+      const second = await socket(await sessionOf(server, device))
+      expect(second.welcome.epoch).not.toBe(caught.epoch)
+      second.raw.send({ t: 'sub', id: 's2', stream: 'tasks', from: caught })
+      expect((await second.raw.next('resync', (frame) => frame.sub === 's2')).epoch).toBe(
+        second.welcome.epoch,
+      )
+    })
+
+    it('takes a say once per key, and answers the same key with the first answer', async () => {
+      const device = await linkDevice(server)
+      const { raw, welcome } = await socket(await sessionOf(server, device))
+      if (!welcome.caps.says) {
+        expect(welcome.why.says).toBeTruthy()
+        return
+      }
+      const conversation = `orchestrator:${welcome.user}`
+      raw.send({ t: 'sub', id: 's1', stream: `conversation/${conversation}`, from: null })
+      const { caught } = await backlog(raw, 's1')
+      const words = key()
+      raw.send({ t: 'say', id: 'y1', conversation, text: 'what is running?', key: words })
+      const said = await raw.next('said', (frame) => frame.id === 'y1')
+      expect(said.again).toBe(false)
+      expect(said.at.seq).toBeGreaterThan(caught.seq)
+      const heard = await raw.next(
+        'ev',
+        (frame) => frame.sub === 's1' && frame.at.seq === said.at.seq,
+      )
+      expect(heard.item.message).toMatchObject({
+        conversation,
+        role: 'person',
+        text: 'what is running?',
+      })
+      raw.send({ t: 'say', id: 'y2', conversation, text: 'what is running?', key: words })
+      const again = await raw.next('said', (frame) => frame.id === 'y2')
+      expect(again).toMatchObject({ again: true, at: said.at })
+    })
+
+    it('runs an act once per key, and refuses a stale `was` by its target', async () => {
+      const device = await linkDevice(server)
+      const { raw, welcome } = await socket(await sessionOf(server, device))
+      if (!welcome.caps.acts) {
+        expect(welcome.why.acts).toBeTruthy()
+        return
+      }
+      const { task, was } = await server.parkable()
+      const body = { task, was, key: key(), rev: 0, parked: true }
+      raw.send({ t: 'act', id: 'a1', verb: 'park', body })
+      const acted = await raw.next('acted', (frame) => frame.id === 'a1')
+      expect(acted.outcome?.did).toBe(true)
+      expect(acted.again).toBe(false)
+      raw.send({ t: 'act', id: 'a2', verb: 'park', body })
+      expect(await raw.next('acted', (frame) => frame.id === 'a2')).toMatchObject({
+        again: true,
+        outcome: acted.outcome,
+      })
+      raw.send({ t: 'act', id: 'a3', verb: 'park', body: { ...body, key: key(), parked: false } })
+      const stale = await raw.next('acted', (frame) => frame.id === 'a3')
+      expect(stale.outcome?.did).toBe(false)
+      raw.send({ t: 'act', id: 'a4', verb: 'park', body: { ...body, key: key(), nonsense: 1 } })
+      expect((await raw.next('acted', (frame) => frame.id === 'a4')).refused).toBeTruthy()
+    })
+
+    it('opens a terminal to watch, and types only into one it took', async () => {
+      const device = await linkDevice(server)
+      const { raw, welcome } = await socket(await sessionOf(server, device))
+      if (!welcome.caps.terminal || server.lane === null) {
+        expect(welcome.why.terminal).toBeTruthy()
+        raw.send({ t: 'open', id: 't1', lane: 'any/lane', mode: 'watch' })
+        await raw.next('refused', (frame) => frame.id === 't1')
+        return
+      }
+      raw.send({ t: 'open', id: 't1', lane: server.lane, mode: 'take' })
+      const opened = await raw.next('opened', (frame) => frame.id === 't1')
+      raw.sendBytes(new Uint8Array([opened.channel, ...new TextEncoder().encode('ls\r')]))
+      const until = Date.now() + TIMEOUT
+      while (
+        !raw.bytes.some(
+          (one) =>
+            one[0] === opened.channel && new TextDecoder().decode(one.subarray(1)).includes('ls'),
+        )
+      )
+        if (Date.now() > until) throw new Error('the lane never showed what was typed')
+        else await new Promise((resolve) => setTimeout(resolve, 20))
+      raw.send({ t: 'open', id: 't2', lane: 'no/such/lane', mode: 'watch' })
+      await raw.next('refused', (frame) => frame.id === 't2')
+    })
+
+    it('ends every socket of a revoked device, and mints it no session again', async () => {
+      const device = await linkDevice(server)
+      const { raw, welcome } = await socket(await sessionOf(server, device))
+      await server.revoke(welcome.device)
+      expect((await raw.next('bye')).why).toBe('revoked')
+      expect((await post(server.url, '/v1/sessions/challenge', { device: device.id })).status).toBe(
+        404,
+      )
+    })
+  })
+}
+
+/** What a client suite drives: the surface `LinkClient` offers. */
+export type ClientUnderTest = Pick<
+  LinkClient,
+  'connect' | 'ready' | 'subscribe' | 'say' | 'act' | 'open' | 'close' | 'status'
+>
+
+export type ClientMaker = (opts: {
+  url: string
+  device: string
+  sign: (text: string) => string
+  onState: (state: LinkState) => void
+}) => ClientUnderTest
+
+/** The client suite: any `tade/1` client, against the scripted server. */
+export function clientConformance(name: string, make: ClientMaker): void {
+  describe(`tade/1 client conformance: ${name}`, () => {
+    let server: ScriptedServer
+    let client: ClientUnderTest
+    const states: LinkState[] = []
+
+    const linked = async () => {
+      const keys = makeDeviceKey()
+      const given = await askToLink({
+        url: server.url,
+        key: keys.publicKey,
+        label: 'client',
+        kind: 'local',
+      })
+      const claimed = server.link.claim(given.user_code)
+      await claimed!.finish(true)
+      const polled = await pollOnce(server.url, given.device_code)
+      if (!('linked' in polled)) throw new Error('not linked')
+      client = make({
+        url: server.url,
+        device: polled.linked.device,
+        sign: (text) => signWith(keys.privateKey, text),
+        onState: (state) => states.push(state),
+      })
+      client.connect()
+      await client.ready()
+      return polled.linked
+    }
+
+    const until = async (what: () => boolean, label: string) => {
+      const end = Date.now() + TIMEOUT
+      while (!what()) {
+        if (Date.now() > end) throw new Error(`timed out waiting for ${label}`)
+        await new Promise((resolve) => setTimeout(resolve, 10))
+      }
+    }
+
+    beforeEach(async () => {
+      states.length = 0
+      server = new ScriptedServer()
+      await server.start()
+    })
+    afterEach(async () => {
+      await client?.close()
+      await server.stop()
+    })
+
+    it('links, signs for a session and is welcomed', async () => {
+      await linked()
+      expect(client.status).toBe('open')
+    })
+
+    it('reads a stream: the backlog, then what happens', async () => {
+      await linked()
+      const seen: number[] = []
+      let caught = false
+      client.subscribe('tasks', null, {
+        item: (item) => seen.push(item.seq),
+        caught: () => (caught = true),
+      })
+      await until(() => caught, 'caught')
+      expect(seen.length).toBe(2)
+      server.backend.happen()
+      await until(() => seen.length === 3, 'a live line')
+    })
+
+    it('resumes every stream where it was after a restart, without starting over', async () => {
+      await linked()
+      const seen: number[] = []
+      let resynced = 0
+      client.subscribe('tasks', null, {
+        item: (item) => seen.push(item.seq),
+        resync: () => resynced++,
+      })
+      await until(() => seen.length === 2, 'the backlog')
+      await server.restart()
+      server.backend.happen()
+      await until(() => seen.length === 3, 'the line written while it was away')
+      expect(new Set(seen).size).toBe(seen.length)
+      expect(resynced).toBe(0)
+      expect(states).toContain('offline')
+    })
+
+    it('hands over a resync when the server lost its history, and reads again from the start', async () => {
+      await linked()
+      const seen: number[] = []
+      let resynced = 0
+      client.subscribe('tasks', null, {
+        item: (item) => seen.push(item.seq),
+        resync: () => resynced++,
+      })
+      await until(() => seen.length === 2, 'the backlog')
+      server.backend.loseHistory()
+      await server.restart()
+      await until(() => resynced === 1 && seen.length === 4, 'the stream again from its start')
+    })
+
+    it('says something once even when it is sent twice, and hears the answer', async () => {
+      const { user } = await linked()
+      const heard: string[] = []
+      client.subscribe(`conversation/orchestrator:${user}`, null, {
+        item: (item) => heard.push(item.message?.text ?? ''),
+      })
+      const first = await client.say(`orchestrator:${user}`, 'hello', 'samekey-123')
+      const second = await client.say(`orchestrator:${user}`, 'hello', 'samekey-123')
+      expect(second).toEqual({ at: first.at, again: true })
+      await until(() => heard.includes('heard: hello'), 'the answer')
+      expect(heard.filter((one) => one === 'hello')).toHaveLength(1)
+    })
+
+    it('keeps what was said while offline, and sends it once back online', async () => {
+      const { user } = await linked()
+      await server.stop()
+      await until(() => client.status === 'offline', 'offline')
+      const said = client.say(`orchestrator:${user}`, 'while away', 'awaykey-1234')
+      await server.start()
+      expect((await said).again).toBe(false)
+    })
+
+    it('acts, and a repeat of the key is the first answer', async () => {
+      await linked()
+      const body = { task: 'demo/one', was: 'r1', key: 'actkey-12345', rev: 0, parked: true }
+      const first = await client.act('park', body)
+      expect(first.outcome?.did).toBe(true)
+      expect(await client.act('park', body)).toMatchObject({ again: true, outcome: first.outcome })
+    })
+
+    it('takes a terminal and types into it', async () => {
+      await linked()
+      let shown = ''
+      const terminal = await client.open(SCRIPTED_LANE, 'take', {
+        bytes: (data) => (shown += new TextDecoder().decode(data)),
+      })
+      terminal.write(new TextEncoder().encode('echo hi\r'))
+      await until(() => shown.includes('echo hi'), 'the echo')
+      expect(server.backend.typed).toContain('echo hi')
+      terminal.close()
+    })
+
+    it('stops for good when its device is revoked, rather than trying again', async () => {
+      const { device } = await linked()
+      await server.link.revoke(device)
+      await until(() => client.status === 'revoked', 'revoked')
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      expect(client.status).toBe('revoked')
+    })
+  })
+}
+
+/** The one client there is, as the suite makes it. */
+export const makeLinkClient: ClientMaker = (opts) =>
+  new LinkClient({ ...opts, backoff: () => 50, onState: (state) => opts.onState(state) })

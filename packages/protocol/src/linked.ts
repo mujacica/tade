@@ -1,0 +1,148 @@
+import { appendFile, mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { LinkClient, type LinkState } from './client.ts'
+import type { Cursor, Item } from './frames.ts'
+import { type DeviceKey, signWith } from './keys.ts'
+
+// What local Tade keeps of a server it is linked to (design §8.4, §8.5), under
+// `<TADE_HOME>/servers/<name>/` (`serverDir`):
+//
+// - `device.json` (0600): which server, this machine's device there, and its
+//   key pair. The private half never leaves this machine — but it is a file
+//   that anything running as you here can read, agents included
+//   (`KEYS_AND_AGENTS`), which `tade server link` says where it is being
+//   decided. A lost machine is revoked from the desk.
+// - `streams/<name>.jsonl`: a read-only copy of each stream read, with the
+//   cursor to resume it from, so a conversation shows while offline. **A copy,
+//   never a second truth**: the server is the only writer, a `resync` throws
+//   the copy away, and the folder is always safe to delete.
+//
+// Nothing else crosses the link: no journal feed, no notes, no projection.
+
+export interface LinkedServer {
+  /** What this machine calls it: `ipax`, `next`. */
+  name: string
+  url: string
+  /** The origin its proofs name, where it is not the URL's own. */
+  origin?: string
+  device: string
+  user: string
+  key: DeviceKey
+  linked: string
+}
+
+/** Where every linked server is kept: `serverDir`'s parent, by name. */
+const deviceFile = (dir: string) => join(dir, 'device.json')
+
+/** Keep a newly linked server, its key readable by its owner alone. */
+export async function keepLinked(dir: string, server: LinkedServer): Promise<void> {
+  await mkdir(dir, { recursive: true, mode: 0o700 })
+  const path = deviceFile(dir)
+  const tmp = `${path}.${process.pid}.tmp`
+  await writeFile(tmp, `${JSON.stringify(server, null, 2)}\n`, { mode: 0o600 })
+  await rename(tmp, path)
+}
+
+/** One linked server, or null where this machine is linked to none by that name. */
+export async function readLinked(dir: string): Promise<LinkedServer | null> {
+  const text = await readFile(deviceFile(dir), 'utf8').catch((cause: NodeJS.ErrnoException) => {
+    if (cause.code === 'ENOENT') return null
+    throw cause
+  })
+  if (text === null) return null
+  const got = JSON.parse(text) as LinkedServer
+  if (
+    typeof got.url !== 'string' ||
+    typeof got.device !== 'string' ||
+    typeof got.key?.privateKey !== 'string'
+  )
+    throw new Error(`${deviceFile(dir)} does not say which server and device this is`)
+  return got
+}
+
+/** Every server this machine is linked to, by the folder each is kept in. */
+export async function listLinked(serversDir: string): Promise<LinkedServer[]> {
+  const names = await readdir(serversDir).catch((cause: NodeJS.ErrnoException) => {
+    if (cause.code === 'ENOENT') return [] as string[]
+    throw cause
+  })
+  const out: LinkedServer[] = []
+  for (const name of names.sort()) {
+    const one = await readLinked(join(serversDir, name))
+    if (one) out.push(one)
+  }
+  return out
+}
+
+/** A client for a linked server, signing with this machine's key. */
+export function clientOf(
+  server: LinkedServer,
+  opts: { onState?: (state: LinkState, why: string | null) => void } = {},
+): LinkClient {
+  return new LinkClient({
+    url: server.url,
+    device: server.device,
+    ...(server.origin ? { origin: server.origin } : {}),
+    sign: (text) => signWith(server.key.privateKey, text),
+    caps: { streams: true, says: true, acts: true, terminal: true },
+    ...(opts.onState ? { onState: opts.onState } : {}),
+  })
+}
+
+const fileOf = (stream: string) => `${stream.replace(/[^A-Za-z0-9._-]/g, '_')}.jsonl`
+
+/**
+ * The copy of one stream kept on this machine: every line it has read, and
+ * where to resume. Appended as lines arrive; thrown away on a resync.
+ */
+export class StreamCopy {
+  private readonly path: string
+  private readonly cursorPath: string
+
+  constructor(dir: string, stream: string) {
+    this.path = join(dir, 'streams', fileOf(stream))
+    this.cursorPath = `${this.path}.cursor`
+  }
+
+  /** What was read before, oldest first, and where to resume; nothing where this machine never read it. */
+  async read(): Promise<{ items: Item[]; cursor: Cursor | null }> {
+    const text = await readFile(this.path, 'utf8').catch((cause: NodeJS.ErrnoException) => {
+      if (cause.code === 'ENOENT') return ''
+      throw cause
+    })
+    const items: Item[] = []
+    for (const one of text.split('\n')) {
+      if (one.trim() === '') continue
+      try {
+        items.push(JSON.parse(one) as Item)
+      } catch {
+        // A torn last line: read again from the server next time, by the cursor before it.
+      }
+    }
+    const raw = await readFile(this.cursorPath, 'utf8').catch((cause: NodeJS.ErrnoException) => {
+      if (cause.code === 'ENOENT') return 'null'
+      throw cause
+    })
+    // A cursor torn by a crash is read again from the start, which the server answers by seq.
+    const cursor = /^\{.*\}$/s.test(raw.trim()) ? (JSON.parse(raw) as Cursor) : null
+    return { items, cursor }
+  }
+
+  async add(item: Item, at: Cursor): Promise<void> {
+    await mkdir(join(this.path, '..'), { recursive: true, mode: 0o700 })
+    await appendFile(this.path, `${JSON.stringify(item)}\n`, { mode: 0o600 })
+    await this.at(at)
+  }
+
+  async at(cursor: Cursor): Promise<void> {
+    await mkdir(join(this.path, '..'), { recursive: true, mode: 0o700 })
+    await writeFile(this.cursorPath, JSON.stringify(cursor), { mode: 0o600 })
+  }
+
+  /** The server lost what this was a copy of. */
+  async forget(): Promise<void> {
+    await mkdir(join(this.path, '..'), { recursive: true, mode: 0o700 })
+    await writeFile(this.path, '', { mode: 0o600 })
+    await writeFile(this.cursorPath, 'null', { mode: 0o600 })
+  }
+}

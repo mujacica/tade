@@ -23,6 +23,7 @@
     "@tade/mcp-broker": "workspace:*",
     "@tade/mcp-core": "workspace:*",
     "@tade/orchestrator": "workspace:*",
+    "@tade/protocol": "workspace:*",
     "@tade/remotes-core": "workspace:*",
     "@tade/server": "workspace:*",
     "@tade/status": "workspace:*",

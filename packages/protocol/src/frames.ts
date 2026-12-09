@@ -1,0 +1,312 @@
+import { z } from 'zod'
+
+// `tade/1`, defined once (design §8.4): the frames a server and every client —
+// local Tade, the desk, a phone, a node — exchange, as strict zod schemas that
+// both ends import, so the two cannot drift apart. The conformance suites
+// (`conformance.ts`) hold every server and every client to these.
+//
+// The transport is HTTPS for the few requests that come before a session —
+// linking a device, minting a session — and then one WebSocket per device at
+// `LINK_PATH` for everything else: streams, says, acts and terminals. JSON text
+// frames carry the protocol; binary frames carry a terminal's bytes, the first
+// byte naming the channel `opened` handed out.
+//
+// **The session rides in the first frame**, never a header or a cookie (the
+// pairing spike, `p0-slack-and-pairing.md` §2.3 #1): a browser cannot set a
+// header on a WebSocket, and a cookie on the upgrade is something any other
+// site's page could ride on. A socket that has not said `hello` within
+// `HELLO_MS` is closed.
+//
+// **A stream is the journal, read by cursor** — `(epoch, seq)`, the feed rule.
+// `seq` is the server journal's and is never renumbered; the epoch changes only
+// when the server's history is actually lost (a restore, an erasure), never at
+// a restart, so a client that comes back resumes where it was rather than
+// starting over. A cursor of another epoch is answered `resync`.
+
+export const PROTOCOL = 'tade/1'
+
+/** Where the one WebSocket per device is. */
+export const LINK_PATH = '/v1/link'
+
+/** How long a socket may stay open without saying `hello`. */
+export const HELLO_MS = 5_000
+
+/** How long a session lasts. A stolen token expires; a stolen device is revoked. */
+export const SESSION_MS = 60 * 60_000
+
+/** How long a link code may wait for a person to approve it. */
+export const LINK_MS = 10 * 60_000
+
+/** How long a session nonce may wait to be signed. */
+export const NONCE_MS = 60_000
+
+/** The most a text frame may be, either way. */
+export const MAX_FRAME = 64 * 1024
+
+/** The WebSocket close code that goes with a `bye`. */
+export const BYE_CODE = 4000
+
+/**
+ * The string a device signs to mint a session: the protocol, the server's
+ * origin, the device and the server's nonce, so a signature is good for this
+ * server, this device and this once.
+ */
+export function sessionProof(origin: string, device: string, nonce: string): string {
+  return `${PROTOCOL} session\n${origin}\n${device}\n${nonce}`
+}
+
+/** `(epoch, seq)`: where a stream resumes. */
+export const Cursor = z.strictObject({
+  epoch: z.string().min(1).max(64),
+  seq: z.int().nonnegative(),
+})
+export type Cursor = z.infer<typeof Cursor>
+
+/** A user's id, as the server's journal names them. */
+export const UserId = z.string().regex(/^u_[a-z0-9]{1,32}$/)
+
+/** A task's id: `<project>/<name>`, as task files say it. */
+const TASK = '[a-z0-9][a-z0-9._-]{0,99}/[a-z0-9][a-z0-9._-]{0,99}'
+
+/**
+ * Which conversation: a user's orchestrator, or a task's agent. A task's
+ * thread is a conversation too, read as `thread/<task>`.
+ */
+export const ConversationId = z
+  .string()
+  .max(240)
+  .regex(new RegExp(`^(orchestrator:u_[a-z0-9]{1,32}|agent:${TASK}|thread:${TASK})$`))
+export type ConversationId = z.infer<typeof ConversationId>
+
+/** Every stream a server serves, by its name. */
+export type StreamOf =
+  | { kind: 'conversations' }
+  | { kind: 'conversation'; conversation: ConversationId }
+  | { kind: 'tasks' }
+  | { kind: 'task'; task: string }
+  | { kind: 'usage' }
+  | { kind: 'nodes' }
+
+export const StreamName = z
+  .string()
+  .max(260)
+  .regex(
+    new RegExp(
+      `^(conversations|tasks|usage|nodes|task/${TASK}|conversation/(orchestrator:u_[a-z0-9]{1,32}|agent:${TASK})|thread/${TASK})$`,
+    ),
+  )
+
+/** What a stream's name says: one reading, for both ends. Null for a name that is none. */
+export function streamOf(name: string): StreamOf | null {
+  if (!StreamName.safeParse(name).success) return null
+  if (name === 'conversations' || name === 'tasks' || name === 'usage' || name === 'nodes')
+    return { kind: name }
+  if (name.startsWith('task/')) return { kind: 'task', task: name.slice('task/'.length) }
+  if (name.startsWith('thread/'))
+    return { kind: 'conversation', conversation: `thread:${name.slice('thread/'.length)}` }
+  return { kind: 'conversation', conversation: name.slice('conversation/'.length) }
+}
+
+/** The stream a conversation is read on. */
+export function streamFor(conversation: ConversationId): string {
+  return conversation.startsWith('thread:')
+    ? `thread/${conversation.slice('thread:'.length)}`
+    : `conversation/${conversation}`
+}
+
+/**
+ * What a side can do, declared rather than sniffed (R3), and a sentence for
+ * each it cannot.
+ */
+export const CAPABILITIES = ['streams', 'says', 'acts', 'terminal', 'node', 'voice'] as const
+export type Capability = (typeof CAPABILITIES)[number]
+const Caps = z.partialRecord(z.enum(CAPABILITIES), z.boolean())
+const Why = z.partialRecord(z.enum(CAPABILITIES), z.string().min(1).max(300))
+
+/** An idempotency key, as the client mints one (the away view's `KEY`). */
+export const Key = z.string().regex(/^[A-Za-z0-9_-]{8,64}$/)
+
+/** A frame's id, the client's own, echoed on whatever answers it. */
+const Id = z.string().min(1).max(32)
+
+/** A lane, as the server names one: `<task>/agent` and the like. */
+const Lane = z.string().min(1).max(240)
+
+export const ClientFrame = z.discriminatedUnion('t', [
+  /** The first frame, always. */
+  z.strictObject({
+    t: z.literal('hello'),
+    v: z.literal(PROTOCOL),
+    session: z.string().min(32).max(128),
+    caps: Caps,
+    why: Why,
+  }),
+  /** Read a stream: after a cursor, or from its start (`null`). */
+  z.strictObject({ t: z.literal('sub'), id: Id, stream: StreamName, from: Cursor.nullable() }),
+  z.strictObject({ t: z.literal('unsub'), id: Id }),
+  /**
+   * A message from this user into a conversation, idempotent by key: to their
+   * orchestrator it is a turn, to an agent a steer, on a thread a reply.
+   */
+  z.strictObject({
+    t: z.literal('say'),
+    id: Id,
+    conversation: ConversationId,
+    text: z.string().min(1).max(20_000),
+    key: Key,
+  }),
+  /**
+   * One of the away view's verbs (`@tade/web`'s `verbs.ts`); `body` is that
+   * verb's own strict body, with its target, `was` and `key` inside.
+   */
+  z.strictObject({
+    t: z.literal('act'),
+    id: Id,
+    verb: z.string().min(1).max(32),
+    body: z.unknown(),
+  }),
+  /** A lane's terminal: watch it, or `take` the keyboard. */
+  z.strictObject({
+    t: z.literal('open'),
+    id: Id,
+    lane: Lane,
+    mode: z.enum(['watch', 'take']),
+  }),
+  z.strictObject({ t: z.literal('close'), channel: z.int().min(1).max(255) }),
+  z.strictObject({
+    t: z.literal('resize'),
+    channel: z.int().min(1).max(255),
+    cols: z.int().min(1).max(1000),
+    rows: z.int().min(1).max(1000),
+  }),
+])
+export type ClientFrame = z.infer<typeof ClientFrame>
+
+/**
+ * One message of a conversation, as a stream carries it: who said it, where,
+ * and the words. The journal holds that it was said; the words come from where
+ * the conversation keeps them, never from the journal (§8.5).
+ */
+export const Message = z.strictObject({
+  conversation: ConversationId,
+  /** The person, Tade, the task's agent, or somebody else on a thread. */
+  role: z.enum(['person', 'tade', 'agent', 'other']),
+  /** Who, as the server names them: `u_…`, `orchestrator:u_…`, `agent:<task>`, or a surface's own name for somebody. */
+  author: z.string().min(1).max(200),
+  /** Where it was said: `desk`, `local`, `slack`, `linear`, `github`, `server`… */
+  surface: z.string().min(1).max(40),
+  /** The words; null where they are no longer kept (past retention, or erased). */
+  text: z.string().max(200_000).nullable(),
+})
+export type Message = z.infer<typeof Message>
+
+/** One line of a stream: the journal's event as a client may see it, and its message where it is one. */
+export const Item = z.strictObject({
+  seq: z.int().nonnegative(),
+  ts: z.string(),
+  type: z.string().min(1).max(64),
+  urgency: z.enum(['blocking', 'notable', 'routine', 'trace']),
+  actor: z.string().nullable(),
+  for: z.string().nullable(),
+  task: z.string().nullable(),
+  detail: z.record(z.string(), z.unknown()),
+  message: Message.optional(),
+})
+export type Item = z.infer<typeof Item>
+
+/** What an act came to: the away view's `Outcome`. */
+export const Outcome = z.strictObject({ did: z.boolean(), rev: z.string(), said: z.string() })
+export type Outcome = z.infer<typeof Outcome>
+
+/** Why a socket ends. */
+export const BYES = ['revoked', 'expired', 'no_session', 'malformed', 'version', 'closing'] as const
+export type Bye = (typeof BYES)[number]
+
+export const ServerFrame = z.discriminatedUnion('t', [
+  z.strictObject({
+    t: z.literal('welcome'),
+    v: z.literal(PROTOCOL),
+    user: UserId,
+    device: z.string(),
+    /** The server's epoch now: a cursor of any other must start again. */
+    epoch: z.string(),
+    /** When this session ends, unless it is renewed. */
+    until: z.string(),
+    caps: Caps,
+    why: Why,
+  }),
+  /** One line of a stream, with the cursor that resumes just after it. */
+  z.strictObject({ t: z.literal('ev'), sub: Id, at: Cursor, item: Item }),
+  /** The backlog is over; what follows is live. `at` resumes from here. */
+  z.strictObject({ t: z.literal('caught'), sub: Id, at: Cursor }),
+  /** The cursor was of another epoch: forget what the stream held; it starts again from its start. */
+  z.strictObject({ t: z.literal('resync'), sub: Id, epoch: z.string() }),
+  /** A `sub`, `say` or `open` that was not done, and why, in words. */
+  z.strictObject({ t: z.literal('refused'), id: Id, why: z.string().min(1).max(300) }),
+  /** A say was taken: the journal's line for it, or the first answer again. */
+  z.strictObject({ t: z.literal('said'), id: Id, at: Cursor, again: z.boolean() }),
+  z.strictObject({
+    t: z.literal('acted'),
+    id: Id,
+    outcome: Outcome.nullable(),
+    again: z.boolean(),
+    refused: z.string().nullable(),
+  }),
+  /** A terminal is open on `channel`; its bytes follow as binary frames. */
+  z.strictObject({
+    t: z.literal('opened'),
+    id: Id,
+    channel: z.int().min(1).max(255),
+    lane: Lane,
+    mode: z.enum(['watch', 'take']),
+  }),
+  z.strictObject({
+    t: z.literal('closed'),
+    channel: z.int().min(1).max(255),
+    why: z.string().max(300),
+  }),
+  /** The socket is ending, and why. */
+  z.strictObject({ t: z.literal('bye'), why: z.enum(BYES) }),
+])
+export type ServerFrame = z.infer<typeof ServerFrame>
+
+// --- the requests before a session, over HTTPS ---
+
+/** What kind of device asks to be linked. A browser signs in with a passkey instead. */
+export const DEVICE_KINDS = ['local', 'phone', 'browser', 'node'] as const
+export type DeviceKind = (typeof DEVICE_KINDS)[number]
+
+/** `POST /v1/devices/link`: `tade server link <url>`. */
+export const LinkAsk = z.strictObject({
+  /** The device's public key: SPKI DER, base64url. Ed25519 or P-256. */
+  key: z.string().min(40).max(200),
+  label: z.string().min(1).max(64),
+  kind: z.enum(DEVICE_KINDS),
+})
+export type LinkAsk = z.infer<typeof LinkAsk>
+
+export const LinkGiven = z.strictObject({
+  /** The secret only the device polls with, never shown. */
+  device_code: z.string().min(16).max(64),
+  /** The short code the person compares and approves. */
+  user_code: z.string().regex(/^[B-Z]{4}-[B-Z]{4}$/),
+  /** Where the person approves it. */
+  approve: z.string(),
+  fingerprint: z.string(),
+  interval: z.int().positive(),
+  expires_in: z.int().positive(),
+})
+export type LinkGiven = z.infer<typeof LinkGiven>
+
+/** `POST /v1/devices/link/poll`'s answer once approved. */
+export const Linked = z.strictObject({ device: z.string(), user: UserId })
+export type Linked = z.infer<typeof Linked>
+
+/** `POST /v1/sessions`: the device's signature over `sessionProof`. */
+export const SessionAsk = z.strictObject({
+  device: z.string().min(1).max(32),
+  nonce: z.string().min(16).max(128),
+  signature: z.string().min(16).max(256),
+})
+export const Session = z.strictObject({ token: z.string().min(32).max(128), until: z.string() })
+export type Session = z.infer<typeof Session>

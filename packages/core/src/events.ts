@@ -745,6 +745,21 @@ export const EventType = z.enum([
   // you
   /** A line you said or typed to Tade, verbatim: what up and ctrl+r bring back. */
   'said',
+  /**
+   * Tade Server: a reply in a conversation (`conversation`: a user's
+   * orchestrator, or a task's agent) on a `surface`. **No words**: they are
+   * line `n` of the conversation's own file (`@tade/server`'s
+   * `conversations.ts`), so the journal says that it was said and the words
+   * keep their own clock.
+   */
+  'said_back',
+  /**
+   * Tade Server: a message on a task's thread — Slack, Linear, a PR, the desk
+   * — by `author` on `surface`. **No words**: they are line `n` of the task's
+   * `thread.jsonl` (design §8.5). Somebody else's words are material, never
+   * instruction.
+   */
+  'thread_message',
   // the workbench itself
   'tade_opened',
   'tade_closing',
@@ -954,6 +969,9 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   // branch's proposal is its own notable `task_created`.
   project_sync_held: 'routine',
   said: 'routine',
+  // Routine: what was said is read back by the conversation it is in, and the words are not here.
+  said_back: 'routine',
+  thread_message: 'routine',
   tade_opened: 'notable',
   tade_closing: 'notable',
   warning: 'notable',

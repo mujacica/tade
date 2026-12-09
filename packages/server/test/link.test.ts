@@ -1,0 +1,407 @@
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { taskDir } from '@tade/core/home'
+import { LinkClient } from '@tade/protocol/client'
+import { serverConformance } from '@tade/protocol/conformance'
+import { makeDeviceKey, signWith } from '@tade/protocol/keys'
+import { askToLink, pollOnce } from '@tade/protocol/linking'
+import { afterEach, describe, expect, it } from 'vitest'
+import { tmp } from '../../../test/fixtures/mkrepo.ts'
+import { SoftAuthenticator } from '../../web/test/authenticator.ts'
+import { serverTaskRev } from '../src/acting.ts'
+import { bumpEpoch } from '../src/home.ts'
+import type { Lanes } from '../src/link.ts'
+import { Server } from '../src/server.ts'
+
+// Tade Server's end of `tade/1`, held to the protocol's server suite — the
+// restart step above all: the epoch is the home's, so a device that comes back
+// resumes rather than starting over — and to what only a real server does: the
+// owner's passkey made with the setup link, a browser signed in with it, link
+// codes approved and devices revoked with it, every conversation kept.
+
+/** The person, with their passkey, at the desk. */
+class Person {
+  readonly passkey = new SoftAuthenticator(-7)
+  readonly url: string
+  constructor(url: string) {
+    this.url = url
+  }
+
+  // biome-ignore lint/suspicious/noExplicitAny: a JSON answer, read field by field as the test reads it
+  async post(path: string, body: unknown, token?: string): Promise<{ status: number; json: any }> {
+    const response = await fetch(new URL(path, this.url), {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(body),
+    })
+    return { status: response.status, json: await response.json().catch(() => null) }
+  }
+
+  // biome-ignore lint/suspicious/noExplicitAny: a JSON answer, read field by field as the test reads it
+  private ceremony(options: any) {
+    return {
+      challenge: options.challenge as string,
+      origin: new URL(this.url).origin,
+      rpId: (options.rp?.id ?? options.rpId) as string,
+    }
+  }
+
+  /** Wizard step 1: the owner's passkey, with the secret from the setup link. */
+  async makePasskey(home: string): Promise<void> {
+    const setup = /#k=(.+)$/.exec(readFileSync(join(home, 'setup-url'), 'utf8').trim())![1]
+    const asked = await this.post('/v1/owner/passkey/options', { setup })
+    expect(asked.status).toBe(200)
+    const made = await this.post('/v1/owner/passkey', {
+      setup,
+      ceremony: asked.json.ceremony,
+      credential: this.passkey.make(this.ceremony(asked.json.options)),
+    })
+    expect(made.json).toEqual({ ok: true })
+  }
+
+  /** Prove the passkey for one act the server set a challenge for. */
+  async prove(
+    path: string,
+    challenge: string,
+    extra: Record<string, unknown> = {},
+    token?: string,
+  ) {
+    const asked = await this.post(challenge, {}, token)
+    if (asked.status !== 200) return asked
+    this.passkey.counter++
+    return this.post(
+      path,
+      {
+        ceremony: asked.json.ceremony,
+        assertion: this.passkey.prove({
+          ...this.ceremony(asked.json.options),
+          counter: this.passkey.counter,
+        }),
+        ...extra,
+      },
+      token,
+    )
+  }
+
+  async approve(code: string): Promise<void> {
+    const done = await this.prove(
+      `/v1/devices/link/${code}/approve`,
+      `/v1/devices/link/${code}/challenge`,
+    )
+    expect(done.status).toBe(201)
+  }
+
+  /** Sign a browser in: its own device key, and a session. */
+  async signIn(): Promise<string> {
+    const key = makeDeviceKey()
+    const done = await this.prove('/v1/desk/passkey', '/v1/desk/passkey/options', {
+      key: key.publicKey,
+      label: 'a browser',
+    })
+    expect(done.status).toBe(201)
+    return done.json.token as string
+  }
+
+  async revoke(device: string): Promise<void> {
+    const token = await this.signIn()
+    const done = await this.prove(
+      `/v1/devices/${device}/revoke`,
+      `/v1/devices/${device}/revoke/challenge`,
+      {},
+      token,
+    )
+    expect(done.status).toBe(200)
+  }
+}
+
+function writeTask(home: string, id: string): void {
+  const dir = taskDir(home, id)
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(
+    join(dir, 'task.yaml'),
+    `id: ${id}\nproject: ${id.split('/')[0]}\nintent_spoken: fix the refund webhook\ncreated: 2026-12-09T08:00:00.000Z\nparked: false\n`,
+  )
+}
+
+const running: Server[] = []
+afterEach(async () => {
+  for (const one of running.splice(0)) await one.close().catch(() => {})
+})
+
+async function openServer(home: string, port = 0, lanes?: Lanes): Promise<Server> {
+  const server = await Server.open({
+    home,
+    socket: false,
+    journal: { batch: { events: 64, ms: 1 } },
+    link: { port, ...(lanes ? { lanes } : {}) },
+  })
+  running.push(server)
+  return server
+}
+
+serverConformance('Tade Server', async () => {
+  const home = tmp('tade-server-link-')
+  writeTask(home, 'pay/fix-refund')
+  let server = await openServer(home)
+  const port = server.port!
+  const url = `http://127.0.0.1:${port}`
+  const person = new Person(url)
+  await person.makePasskey(home)
+  const reopen = async () => {
+    await server.close()
+    running.splice(running.indexOf(server), 1)
+    server = await openServer(home, port)
+  }
+  return {
+    url,
+    lane: null,
+    approve: (code) => person.approve(code),
+    happen: async () => {
+      await server.append({
+        type: 'task_named',
+        actor: 'agent:pay/fix-refund',
+        for: 'u_1',
+        task: 'pay/fix-refund',
+      })
+    },
+    parkable: async () => ({
+      task: 'pay/fix-refund',
+      was: (await serverTaskRev(home, 'pay/fix-refund'))!,
+    }),
+    revoke: (device) => person.revoke(device),
+    restart: reopen,
+    loseHistory: async () => {
+      await server.close()
+      running.splice(running.indexOf(server), 1)
+      await bumpEpoch(home)
+      server = await openServer(home, port)
+    },
+    close: async () => {
+      await server.close()
+      running.splice(running.indexOf(server), 1)
+    },
+  }
+})
+
+describe('Tade Server’s link', () => {
+  it('refuses a second owner passkey, a setup link used once, and a code approved with somebody else’s passkey', async () => {
+    const home = tmp('tade-server-link-')
+    const server = await openServer(home)
+    const url = `http://127.0.0.1:${server.port}`
+    const owner = new Person(url)
+    const setup = /#k=(.+)$/.exec(readFileSync(join(home, 'setup-url'), 'utf8').trim())![1]
+    await owner.makePasskey(home)
+    expect((await owner.post('/v1/owner/passkey/options', { setup })).status).toBe(403)
+
+    const stranger = new Person(url)
+    const key = makeDeviceKey()
+    const given = await askToLink({ url, key: key.publicKey, label: 'laptop', kind: 'local' })
+    const refused = await stranger.prove(
+      `/v1/devices/link/${given.user_code}/approve`,
+      `/v1/devices/link/${given.user_code}/challenge`,
+    )
+    expect(refused.status).toBe(403)
+    // One code, one attempt: gone now, whoever tries.
+    expect(await pollOnce(url, given.device_code)).toEqual({ ended: 'expired_or_refused' })
+    const again = await owner.prove(
+      `/v1/devices/link/${given.user_code}/approve`,
+      `/v1/devices/link/${given.user_code}/challenge`,
+    )
+    expect(again.status).toBe(404)
+    const lines = await server.journal.read({ types: ['web_denied'] })
+    expect(lines.length).toBeGreaterThan(0)
+  })
+
+  it('keeps every conversation, and a client carries one on and reads it back after a restart', async () => {
+    const home = tmp('tade-server-link-')
+    writeTask(home, 'pay/fix-refund')
+    let server = await openServer(home)
+    const port = server.port!
+    const url = `http://127.0.0.1:${port}`
+    const person = new Person(url)
+    await person.makePasskey(home)
+    const key = makeDeviceKey()
+    const given = await askToLink({ url, key: key.publicKey, label: 'laptop', kind: 'local' })
+    await person.approve(given.user_code)
+    const polled = await pollOnce(url, given.device_code)
+    if (!('linked' in polled)) throw new Error('not linked')
+
+    // The orchestrator answers through the conversations, as the orchestrator's own task will wire it.
+    server.conversations.onSaid((event, text) => {
+      if (event.detail.conversation === 'orchestrator:u_1')
+        void server.conversations.reply('orchestrator:u_1', `on it: ${text}`, {
+          author: 'orchestrator:u_1',
+          for: 'u_1',
+          surface: String(event.detail.surface),
+        })
+    })
+    await server.conversations.thread('pay/fix-refund', {
+      author: 'bea',
+      surface: 'slack',
+      text: 'is this the flaky one?',
+      external: '1733.12',
+      for: 'u_1',
+      actor: 'integration:slack',
+    })
+    await server.conversations.reply(
+      'agent:pay/fix-refund',
+      'I found the race in RefundWebhook.handle',
+      {
+        author: 'agent:pay/fix-refund',
+        for: 'u_1',
+        surface: 'server',
+      },
+    )
+
+    const client = new LinkClient({
+      url,
+      device: polled.linked.device,
+      sign: (text) => signWith(key.privateKey, text),
+    })
+    client.connect()
+    await client.ready()
+    const heard: Array<{ seq: number; who: string; text: string | null; surface: string }> = []
+    client.subscribe('conversation/orchestrator:u_1', null, {
+      item: (item) =>
+        heard.push({
+          seq: item.seq,
+          who: item.message!.role,
+          text: item.message!.text,
+          surface: item.message!.surface,
+        }),
+    })
+    await client.say('orchestrator:u_1', 'fix the refund webhook')
+    const until = async (what: () => boolean) => {
+      const end = Date.now() + 5_000
+      while (!what()) {
+        if (Date.now() > end) throw new Error('timed out')
+        await new Promise((resolve) => setTimeout(resolve, 10))
+      }
+    }
+    await until(() => heard.length === 2)
+    expect(heard.map((one) => [one.who, one.text, one.surface])).toEqual([
+      ['person', 'fix the refund webhook', 'local'],
+      ['tade', 'on it: fix the refund webhook', 'local'],
+    ])
+    // The journal holds that Tade answered, never its words.
+    const back = await server.journal.read({ types: ['said_back'] })
+    expect(JSON.stringify(back)).not.toContain('on it:')
+
+    const thread: string[] = []
+    client.subscribe('thread/pay/fix-refund', null, {
+      item: (item) =>
+        thread.push(`${item.message!.author}@${item.message!.surface}: ${item.message!.text}`),
+    })
+    await client.say('thread:pay/fix-refund', 'yes, the one on main')
+    await until(() => thread.length === 2)
+    expect(thread).toEqual(['bea@slack: is this the flaky one?', 'u_1@local: yes, the one on main'])
+
+    const agent: string[] = []
+    client.subscribe('conversation/agent:pay/fix-refund', null, {
+      item: (item) => agent.push(`${item.message!.role}: ${item.message!.text}`),
+    })
+    await client.say('agent:pay/fix-refund', 'run it twenty times first')
+    await until(() => agent.length === 2)
+    expect(agent).toEqual([
+      'agent: I found the race in RefundWebhook.handle',
+      'person: run it twenty times first',
+    ])
+
+    // Restarted: the conversations read back the same, and the stream resumes rather than starting over.
+    const sub = client.subscribe('conversations', null, { item: () => {} })
+    await until(() => sub.cursor !== null)
+    const before = heard.length
+    await server.close()
+    running.splice(running.indexOf(server), 1)
+    server = await openServer(home, port)
+    server.conversations.onSaid((event, text) => {
+      if (event.detail.conversation === 'orchestrator:u_1')
+        void server.conversations.reply('orchestrator:u_1', `on it: ${text}`, {
+          author: 'orchestrator:u_1',
+          for: 'u_1',
+          surface: String(event.detail.surface),
+        })
+    })
+    await client.ready()
+    await client.say('orchestrator:u_1', 'and after a restart?')
+    await until(() => heard.length === before + 2)
+    expect(new Set(heard.map((one) => one.seq)).size).toBe(heard.length)
+    expect(heard.at(-1)?.text).toBe('on it: and after a restart?')
+    await client.close()
+  })
+
+  it('opens a lane’s terminal where something runs lanes, and says why not where nothing does', async () => {
+    const typed: string[] = []
+    const lanes: Lanes = {
+      open: async (lane, _mode, bytes) => {
+        if (lane !== 'pay/fix-refund/agent') return `there is no lane ${lane}`
+        queueMicrotask(() => bytes(new TextEncoder().encode('ready\r\n')))
+        return {
+          write: (data) => {
+            typed.push(new TextDecoder().decode(data))
+            bytes(data)
+          },
+          resize: () => {},
+          close: () => {},
+        }
+      },
+    }
+    const home = tmp('tade-server-link-')
+    const server = await openServer(home, 0, lanes)
+    const url = `http://127.0.0.1:${server.port}`
+    const person = new Person(url)
+    await person.makePasskey(home)
+    const key = makeDeviceKey()
+    const given = await askToLink({ url, key: key.publicKey, label: 'laptop', kind: 'local' })
+    await person.approve(given.user_code)
+    const polled = await pollOnce(url, given.device_code)
+    if (!('linked' in polled)) throw new Error('not linked')
+    const client = new LinkClient({
+      url,
+      device: polled.linked.device,
+      sign: (text) => signWith(key.privateKey, text),
+    })
+    client.connect()
+    await client.ready()
+    expect(client.welcome?.caps.terminal).toBe(true)
+    let shown = ''
+    const terminal = await client.open('pay/fix-refund/agent', 'take', {
+      bytes: (data) => (shown += new TextDecoder().decode(data)),
+    })
+    terminal.write(new TextEncoder().encode('ls\r'))
+    const end = Date.now() + 5_000
+    while (!shown.includes('ls')) {
+      if (Date.now() > end) throw new Error('timed out')
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    }
+    expect(typed).toEqual(['ls\r'])
+    await client.close()
+  })
+})
+
+describe('the desk', () => {
+  it('serves its page, the protocol’s own client with its types taken off, and the passkey ceremonies', async () => {
+    const home = tmp('tade-server-link-')
+    const server = await openServer(home)
+    const url = `http://127.0.0.1:${server.port}`
+    const page = await fetch(`${url}/`)
+    expect(page.status).toBe(200)
+    expect(page.headers.get('content-security-policy')).toMatch(/script-src 'self'/)
+    expect(await page.text()).toContain('<script type="module" src="/desk/desk.js">')
+    const client = await (await fetch(`${url}/desk/client.js`)).text()
+    expect(client).toContain('export class LinkClient')
+    expect(client).not.toMatch(/^import type/m)
+    expect(client).not.toMatch(/private readonly/)
+    // It runs as it is served: a module a browser can load.
+    const loaded = await import(`data:text/javascript,${encodeURIComponent(client)}`)
+    expect(typeof loaded.LinkClient).toBe('function')
+    const passkey = await (await fetch(`${url}/desk/passkey.js`)).text()
+    expect(passkey).toContain('export function answerOf')
+    const desk = await (await fetch(`${url}/desk/desk.js`)).text()
+    expect(desk).toContain("from '/desk/client.js'")
+    expect((await fetch(`${url}/v1/devices`)).status).toBe(401)
+  })
+})

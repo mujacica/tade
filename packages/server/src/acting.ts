@@ -1,0 +1,182 @@
+import type { EventInput } from '@tade/core/event-input'
+import type { TadeEvent } from '@tade/core/events'
+import type { Outcome as WireOutcome } from '@tade/protocol/frames'
+import {
+  boundTo,
+  type From,
+  noFacts,
+  type Outcome,
+  type ParkCall,
+  Receipts,
+  taskRev,
+  verbFor,
+  type WebActing,
+} from '@tade/web'
+import { NoTaskFile, ParkMovedOn, readTaskFile, setParked } from '@tade/workbench/tasks'
+
+// Acts on the server (design §8.4): `act(verb, target, was, key)` is the away
+// view's own vocabulary, read by its own closed table (`@tade/web`'s
+// `verbFor`), bound to the device (`boundTo`) and kept once per key in its
+// own receipts (`Receipts`, `web-acts.jsonl` in the server's home) — the
+// pairing spike ran exactly this path unchanged (§2.3 #2).
+//
+// **What the server can do yet is what it holds.** It keeps task files, so
+// `park` is real here, refused by `was` when the task moved on since the screen
+// showed it. Every other verb is about agents, checks and queues the server
+// does not run until its sandboxes, harnesses and runner arrive (phase 1's
+// other parts), and each answers that in a sentence rather than pretending.
+// A verb that wants the passkey for the very press (`proof`) is refused here
+// until the desk can carry one.
+
+/** What a verb the server cannot do yet answers. */
+export const NOT_ON_THE_SERVER_YET =
+  'the server cannot do that yet: it runs no agents, checks or queues until its sandboxes and runner arrive'
+
+/** A task's revision on the server: the away view's own rule, over what the server holds of it. */
+export async function serverTaskRev(home: string, task: string): Promise<string | null> {
+  const file = await readTaskFile(home, task)
+  if (!file) return null
+  return taskRev({ ...noFacts(), parked: file.parked === true })
+}
+
+class ServerActing {
+  private readonly home: string
+  private readonly append: (input: EventInput) => Promise<TadeEvent>
+  private readonly user: string
+
+  constructor(home: string, append: (input: EventInput) => Promise<TadeEvent>, user: string) {
+    this.home = home
+    this.append = append
+    this.user = user
+  }
+
+  unlocked(): boolean {
+    return true
+  }
+
+  async park(call: ParkCall, from: From): Promise<Outcome> {
+    const rev = await serverTaskRev(this.home, call.task)
+    if (rev === null)
+      return { did: false, rev: 'gone', said: 'there is no such task on the server' }
+    if (rev !== call.was)
+      return { did: false, rev, said: 'the task moved on since your screen showed it' }
+    try {
+      const done = await setParked(this.home, call.task, call.parked, !call.parked)
+      const after = taskRev({ ...noFacts(), parked: done.parked })
+      await this.append({
+        type: 'web_did',
+        actor: this.user,
+        for: this.user,
+        task: call.task,
+        detail: {
+          verb: 'park',
+          by: from.how === 'remote' ? `device ${from.device}` : 'you',
+          parked: done.parked,
+          rev: after,
+          state: 'did',
+        },
+      })
+      return { did: true, rev: after, said: call.parked ? 'parked' : 'picked back up' }
+    } catch (cause) {
+      if (cause instanceof ParkMovedOn)
+        return {
+          did: false,
+          rev: taskRev({ ...noFacts(), parked: cause.parked }),
+          said: cause.message,
+        }
+      if (cause instanceof NoTaskFile) return { did: false, rev: 'gone', said: cause.message }
+      throw cause
+    }
+  }
+}
+
+/** Every verb the table has, each refused in words but `park`. */
+function actingFor(acting: ServerActing): WebActing {
+  return new Proxy(acting as unknown as WebActing, {
+    get(target, name, receiver) {
+      const own = Reflect.get(target, name, receiver)
+      if (own !== undefined) return typeof own === 'function' ? own.bind(target) : own
+      return async (): Promise<Outcome> => ({ did: false, rev: '', said: NOT_ON_THE_SERVER_YET })
+    },
+  })
+}
+
+export interface Acted {
+  outcome: WireOutcome | null
+  again: boolean
+  refused: string | null
+}
+
+/** The acts of one server: read, bound, kept once per key, and run. */
+export class ServerActs {
+  private readonly home: string
+  private readonly append: (input: EventInput) => Promise<TadeEvent>
+  private readonly receipts: Receipts
+  private readonly clock: () => number
+
+  private constructor(
+    home: string,
+    append: (input: EventInput) => Promise<TadeEvent>,
+    receipts: Receipts,
+    clock: () => number,
+  ) {
+    this.home = home
+    this.append = append
+    this.receipts = receipts
+    this.clock = clock
+  }
+
+  static async open(opts: {
+    home: string
+    epoch: string
+    append: (input: EventInput) => Promise<TadeEvent>
+    tell: (said: string) => void
+    clock?: () => number
+  }): Promise<ServerActs> {
+    const receipts = new Receipts({ home: opts.home, epoch: opts.epoch, tell: opts.tell })
+    await receipts.open()
+    return new ServerActs(opts.home, opts.append, receipts, opts.clock ?? Date.now)
+  }
+
+  async act(asker: { user: string; device: string }, name: string, body: unknown): Promise<Acted> {
+    const verb = verbFor(name)
+    if (verb === null) return { outcome: null, again: false, refused: `there is no verb ${name}` }
+    const read = verb.read(body)
+    if (!read.ok) return { outcome: null, again: false, refused: 'malformed' }
+    if (verb.proof !== undefined)
+      return {
+        outcome: null,
+        again: false,
+        refused:
+          'that one asks for your passkey on the very press, which the desk does not carry yet',
+      }
+    const asked = read.asked
+    const bound = boundTo(asker.device, asked)
+    const claimed = await this.receipts.claim({
+      key: asked.key,
+      bound,
+      device: asker.device,
+      verb: asked.verb,
+      task: asked.task,
+      now: this.clock(),
+    })
+    if (claimed.kind === 'again') return { outcome: claimed.outcome, again: true, refused: null }
+    if (claimed.kind === 'running')
+      return { outcome: await claimed.outcome, again: true, refused: null }
+    if (claimed.kind === 'reused')
+      return { outcome: null, again: false, refused: 'that key was used for a different act' }
+    if (claimed.kind === 'unsure')
+      return {
+        outcome: null,
+        again: false,
+        refused:
+          'that act began before the server stopped, and nothing says how it ended; look before asking again',
+      }
+    const acting = actingFor(new ServerActing(this.home, this.append, asker.user))
+    const outcome = await this.receipts.while(asked.key, () =>
+      asked.run(acting, { how: 'remote', device: asker.device }),
+    )
+    await this.receipts.came(asked.key, bound, outcome, this.clock())
+    return { outcome, again: false, refused: null }
+  }
+}

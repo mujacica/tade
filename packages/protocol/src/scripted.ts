@@ -1,0 +1,289 @@
+import { randomBytes } from 'node:crypto'
+import type { ConversationId, Item, Outcome, StreamOf } from './frames.ts'
+import {
+  type Asker,
+  type DeviceLine,
+  type Following,
+  type LinkBackend,
+  LinkServer,
+} from './serve.ts'
+
+// A `tade/1` backend held in memory, for tests: a journal that is a list, a
+// handful of tasks with a revision each, one act (`park`), and one lane that
+// echoes what is typed into it. It is what clients are held to in the client
+// conformance suite, and it passes the server suite itself, which is how that
+// suite is known to ask for nothing a server cannot do.
+//
+// Its state outlives the `LinkServer` in front of it, so a test can close one
+// and open another on the same backend: a restart, with every device and every
+// line kept and the epoch unchanged. `loseHistory` is the other case — a
+// restore — which changes the epoch.
+
+interface Follower {
+  asker: Asker
+  stream: StreamOf
+  cursor: number
+  deliver: (item: Item) => void
+  live: boolean
+}
+
+/** The one lane the scripted backend has. */
+export const SCRIPTED_LANE = 'demo/echo/agent'
+
+export class ScriptedBackend implements LinkBackend {
+  readonly name = 'scripted'
+  readonly capabilities = { says: true, acts: true, terminal: true, why: {} }
+  private epochId = randomBytes(6).toString('hex')
+  private readonly lines: Item[] = []
+  private readonly deviceLines: DeviceLine[] = []
+  private readonly followers = new Set<Follower>()
+  private readonly saids = new Map<string, { seq: number; text: string }>()
+  private readonly acted = new Map<string, Outcome>()
+  readonly tasks = new Map<string, { parked: boolean; rev: number }>()
+  /** What was typed into the lane, for a test to read. */
+  typed = ''
+
+  constructor() {
+    for (const task of ['demo/one', 'demo/two']) {
+      this.tasks.set(task, { parked: false, rev: 1 })
+      this.write({ type: 'task_created', task, detail: { rev: 'r1' } })
+    }
+  }
+
+  epoch(): string {
+    return this.epochId
+  }
+
+  get seq(): number {
+    return this.lines.at(-1)?.seq ?? 0
+  }
+
+  async devices(): Promise<DeviceLine[]> {
+    return [...this.deviceLines]
+  }
+
+  async tellDevice(line: DeviceLine): Promise<void> {
+    this.deviceLines.push(line)
+  }
+
+  /** Something happening on the server: a line on a task, as an agent's work would write. */
+  happen(task = 'demo/two', urgency: Item['urgency'] = 'notable'): Item {
+    const one = this.tasks.get(task)
+    if (one) one.rev++
+    return this.write({ type: 'task_named', task, urgency, detail: { rev: `r${one?.rev ?? 0}` } })
+  }
+
+  /** The history was lost — a restore: a new epoch, and every cursor into the old one is stale. */
+  loseHistory(): void {
+    this.epochId = randomBytes(6).toString('hex')
+  }
+
+  private write(line: {
+    type: string
+    task?: string | null
+    urgency?: Item['urgency']
+    actor?: string | null
+    for?: string | null
+    detail?: Record<string, unknown>
+    message?: Item['message']
+  }): Item {
+    const item: Item = {
+      seq: this.seq + 1,
+      ts: new Date().toISOString(),
+      type: line.type,
+      urgency: line.urgency ?? 'routine',
+      actor: line.actor ?? 'system',
+      for: line.for ?? 'u_1',
+      task: line.task ?? null,
+      detail: line.detail ?? {},
+      ...(line.message ? { message: line.message } : {}),
+    }
+    this.lines.push(item)
+    for (const follower of this.followers) this.offer(follower, item)
+    return item
+  }
+
+  private offer(follower: Follower, item: Item): void {
+    if (!follower.live || item.seq <= follower.cursor) return
+    if (!matches(follower.stream, follower.asker, item)) return
+    follower.cursor = item.seq
+    follower.deliver(item)
+  }
+
+  follow(
+    asker: Asker,
+    stream: StreamOf,
+    after: number,
+    deliver: (item: Item) => void,
+    caught: (seq: number) => void,
+  ): Following | string {
+    if (stream.kind === 'nodes') return 'the scripted server has no nodes'
+    const follower: Follower = { asker, stream, cursor: after, deliver, live: false }
+    for (const item of this.lines) {
+      if (item.seq <= follower.cursor || !matches(stream, asker, item)) continue
+      follower.cursor = item.seq
+      deliver(item)
+    }
+    caught(Math.max(after, follower.cursor))
+    follower.live = true
+    this.followers.add(follower)
+    return { close: () => this.followers.delete(follower) }
+  }
+
+  async say(
+    asker: Asker,
+    conversation: ConversationId,
+    text: string,
+    key: string,
+  ): Promise<{ seq: number; again: boolean } | string> {
+    const before = this.saids.get(key)
+    if (before)
+      return before.text === text
+        ? { seq: before.seq, again: true }
+        : 'that key was used for other words'
+    const said = this.write({
+      type: 'said',
+      actor: asker.user,
+      for: asker.user,
+      detail: { conversation, surface: 'scripted', key },
+      message: { conversation, role: 'person', author: asker.user, surface: 'scripted', text },
+    })
+    this.saids.set(key, { seq: said.seq, text })
+    if (conversation.startsWith('orchestrator:'))
+      this.write({
+        type: 'said_back',
+        actor: `orchestrator:${asker.user}`,
+        for: asker.user,
+        detail: { conversation, surface: 'scripted' },
+        message: {
+          conversation,
+          role: 'tade',
+          author: `orchestrator:${asker.user}`,
+          surface: 'scripted',
+          text: `heard: ${text}`,
+        },
+      })
+    return { seq: said.seq, again: false }
+  }
+
+  async act(
+    asker: Asker,
+    verb: string,
+    body: unknown,
+  ): Promise<{ outcome: Outcome | null; again: boolean; refused: string | null }> {
+    const call = body as { task?: unknown; was?: unknown; key?: unknown; parked?: unknown } | null
+    const fields = new Set(['task', 'was', 'key', 'rev', 'parked'])
+    if (
+      verb !== 'park' ||
+      Object.keys(call ?? {}).some((field) => !fields.has(field)) ||
+      typeof call?.task !== 'string' ||
+      typeof call.was !== 'string' ||
+      typeof call.key !== 'string' ||
+      typeof call.parked !== 'boolean'
+    )
+      return { outcome: null, again: false, refused: 'malformed' }
+    const before = this.acted.get(call.key)
+    if (before) return { outcome: before, again: true, refused: null }
+    const task = this.tasks.get(call.task)
+    let outcome: Outcome
+    if (!task) outcome = { did: false, rev: 'gone', said: 'there is no such task' }
+    else if (call.was !== `r${task.rev}`)
+      outcome = {
+        did: false,
+        rev: `r${task.rev}`,
+        said: 'the task moved on since your screen showed it',
+      }
+    else {
+      task.parked = call.parked
+      task.rev++
+      outcome = { did: true, rev: `r${task.rev}`, said: call.parked ? 'parked' : 'picked back up' }
+      this.write({
+        type: 'web_did',
+        task: call.task,
+        actor: asker.user,
+        detail: { verb, device: asker.device, rev: outcome.rev },
+      })
+    }
+    this.acted.set(call.key, outcome)
+    return { outcome, again: false, refused: null }
+  }
+
+  async terminal(
+    _asker: Asker,
+    lane: string,
+    mode: 'watch' | 'take',
+    bytes: (data: Uint8Array) => void,
+    ended: (why: string) => void,
+  ): Promise<import('./serve.ts').TerminalSide | string> {
+    if (lane !== SCRIPTED_LANE) return `there is no lane ${lane}`
+    queueMicrotask(() => bytes(new TextEncoder().encode(`$ ${mode}ing ${lane}\r\n`)))
+    let open = true
+    return {
+      write: (data) => {
+        if (!open) return
+        const text = new TextDecoder().decode(data)
+        this.typed += text
+        bytes(new TextEncoder().encode(text))
+        if (text.includes('\u0004')) {
+          open = false
+          ended('the lane exited')
+        }
+      },
+      resize: () => {},
+      close: () => {
+        open = false
+      },
+    }
+  }
+}
+
+/** Which lines a stream carries, in the scripted backend: by kind, and the user's own. */
+function matches(stream: StreamOf, asker: Asker, item: Item): boolean {
+  if (item.for !== null && item.for !== asker.user) return false
+  switch (stream.kind) {
+    case 'tasks':
+      return item.task !== null
+    case 'task':
+      return item.task === stream.task
+    case 'conversation':
+      return item.message?.conversation === stream.conversation
+    case 'conversations':
+      return item.message !== undefined
+    case 'usage':
+      return item.type === 'usage'
+    case 'nodes':
+      return false
+  }
+}
+
+/** A scripted server listening on loopback, which can be restarted over the same state. */
+export class ScriptedServer {
+  readonly backend = new ScriptedBackend()
+  private server: LinkServer | null = null
+  port = 0
+
+  get url(): string {
+    return `http://127.0.0.1:${this.port}`
+  }
+
+  get link(): LinkServer {
+    if (!this.server) throw new Error('the scripted server is not running')
+    return this.server
+  }
+
+  /** Listen on loopback: a new port the first time, the same one after a restart. */
+  async start(): Promise<void> {
+    this.server = await LinkServer.open({ backend: this.backend })
+    this.port = await this.server.listen(this.port)
+  }
+
+  async restart(): Promise<void> {
+    await this.stop()
+    await this.start()
+  }
+
+  async stop(): Promise<void> {
+    await this.server?.close()
+    this.server = null
+  }
+}

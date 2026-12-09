@@ -12,7 +12,12 @@ import {
   type Taken,
 } from '@tade/journal'
 import type { JournalIndex } from '@tade/journal-index-core'
+import { LinkServer } from '@tade/protocol/serve'
+import { pairKeyOf, Window } from '@tade/web'
 import { type HomeLock, lockHome } from '@tade/workbench/lock'
+import { ServerActs } from './acting.ts'
+import { CONVERSATION_TYPES, Conversations } from './conversations.ts'
+import { Desk } from './desk.ts'
 import {
   ensurePeople,
   ensureServerFile,
@@ -26,6 +31,7 @@ import {
   socketPath,
   USER_ID,
 } from './home.ts'
+import { type Lanes, ServerBackend } from './link.ts'
 import { ServerNotes } from './notes.ts'
 import { listen } from './socket.ts'
 
@@ -41,11 +47,26 @@ import { listen } from './socket.ts'
 
 /** What `tade server run` serves today, said first in its log. */
 export const SERVES =
-  'the journal in sealed segments with one writer, its index, the nodes’ journals held as feeds, and notes per user'
+  'the journal in sealed segments with one writer, its index, the nodes’ journals held as feeds, notes per user, every conversation, and tade/1 with the desk'
 
 /** What it does not serve yet, said beside it, because a person reading the log is deciding whether it is enough. */
 export const NOT_YET =
-  'Not served yet: the orchestrators, the tade/1 protocol and the desk, sandboxes and the node agent, which are phase 1’s other parts.'
+  'Not served yet: the orchestrators, sandboxes and the node agent, which are phase 1’s other parts.'
+
+/** Where the server listens for devices unless said: loopback, behind the tunnel (§10.6). */
+export const LINK_PORT = 7480
+
+export interface LinkOptions {
+  /** 7480 unless said; nought for any free port, which a test asks for. */
+  port?: number
+  host?: string
+  /** The origin devices and the desk reach it at: `https://next.tade.example`. Loopback unless said. */
+  origin?: string
+  /** Other origins the desk may be served from. */
+  origins?: readonly string[]
+  /** What runs lanes, for terminals; none yet on a server without sandboxes. */
+  lanes?: Lanes
+}
 
 export interface ServerOptions {
   home: string
@@ -55,6 +76,8 @@ export interface ServerOptions {
   makeIndex?: () => JournalIndex
   /** Listen on the local socket; on unless a test says not. */
   socket?: boolean
+  /** Listen for devices over tade/1, and serve the desk. Off unless said. */
+  link?: LinkOptions
   /** The journal's batch, segment size and ring, for a test. */
   journal?: Pick<JournalOptions, 'batch' | 'maxSegmentBytes' | 'ring'>
   clock?: () => number
@@ -76,7 +99,13 @@ export class Server {
   readonly feeds: HeldFeeds
   readonly notes: ServerNotes
   readonly index: JournalIndex
+  /** Every conversation: the orchestrators', the agents', the tasks' threads (§8.5). */
+  readonly conversations: Conversations
   private people: People
+  private link: LinkServer | null = null
+  private desk: Desk | null = null
+  /** The port devices reach it on, once it listens. */
+  port: number | null = null
   private readonly lock: HomeLock
   private readonly trouble: (message: string) => void
   private listener: NetServer | null = null
@@ -102,6 +131,17 @@ export class Server {
     this.lock = parts.lock
     this.trouble = parts.trouble
     this.notes = new ServerNotes(parts.home, () => this.people)
+    this.conversations = new Conversations(parts.home, (input) => this.append(input))
+  }
+
+  /** The protocol's server end, once it listens. */
+  get linked(): LinkServer | null {
+    return this.link
+  }
+
+  /** Where the owner's setup link was written, while the owner has no passkey; null after. */
+  get setupWaiting(): string | null {
+    return this.desk?.waitingForOwner ?? null
   }
 
   /** The users the server has; in personal mode, its owner. */
@@ -188,6 +228,10 @@ export class Server {
           users: people.users.length,
         },
       })
+      server.conversations.remember(
+        await journal.range({ where: { types: CONVERSATION_TYPES }, order: 'desc', limit: 5_000 }),
+      )
+      if (opts.link) await server.listenForDevices(opts.link, clock)
       if (opts.socket !== false) {
         server.listener = await listen(socketPath(opts.home), {
           hello: async () => ({
@@ -215,6 +259,88 @@ export class Server {
         `${words(cause)}; and letting go of what was opened failed too: ${left.map(words).join('; ')}`,
       )
     }
+  }
+
+  /**
+   * Serve `tade/1` and the desk: devices, sessions, streams, says, acts and
+   * terminals over the journal (`link.ts`), the desk's passkey routes beside
+   * them (`desk.ts`).
+   */
+  private async listenForDevices(opts: LinkOptions, clock: () => number): Promise<void> {
+    const port = opts.port ?? LINK_PORT
+    const host = opts.host ?? '127.0.0.1'
+    const tell = (message: string) =>
+      void this.journal
+        .append({ type: 'warning', actor: 'system', detail: { message } })
+        .catch((cause: unknown) =>
+          this.trouble(`${message} (and the journal would not take it: ${words(cause)})`),
+        )
+    const acts = await ServerActs.open({
+      home: this.home,
+      epoch: this.identity.epoch.id,
+      append: (input) => this.append(input),
+      tell,
+      clock,
+    })
+    const note = (
+      type: 'web_paired' | 'web_revoked' | 'web_denied' | 'web_proved',
+      detail: Record<string, unknown>,
+    ) =>
+      void this.journal
+        .append({ type, actor: 'system', for: this.owner, detail })
+        .catch((cause: unknown) =>
+          this.trouble(`the journal would not take a ${type} line: ${words(cause)}`),
+        )
+    const backend = new ServerBackend({
+      home: this.home,
+      epoch: () => this.identity.epoch.id,
+      follow: (one) => {
+        const follower = this.journal.follow({
+          after: one.after,
+          where: one.where,
+          deliver: one.deliver,
+          caught: one.caught,
+        })
+        return { close: () => follower.close() }
+      },
+      conversations: this.conversations,
+      acts,
+      ...(opts.lanes ? { lanes: opts.lanes } : {}),
+      noted: (what) =>
+        note(
+          what.type === 'linked'
+            ? 'web_paired'
+            : what.type === 'revoked'
+              ? 'web_revoked'
+              : 'web_denied',
+          {
+            device: what.device,
+            code: 'link',
+            ...(what.why ? { why: what.why } : {}),
+          },
+        ),
+    })
+    // Ten tries a minute from one address (its /64 for IPv6), as pairing at the away view is held.
+    const tries = new Window(10, 60_000)
+    let desk: Desk | null = null
+    const link = await LinkServer.open({
+      backend,
+      ...(opts.origin ? { origin: opts.origin } : {}),
+      ...(opts.origins ? { origins: opts.origins } : {}),
+      admit: (address) => tries.add(pairKeyOf(address), clock()) <= 10,
+      route: (req, res, url) => (desk ? desk.route(req, res, url) : Promise.resolve(false)),
+      clock,
+    })
+    this.link = link
+    this.port = await link.listen(port, host)
+    desk = await Desk.open({
+      home: this.home,
+      origin: link.originNow,
+      link: () => link,
+      clock,
+      noted: (what) => note(what.type, what.detail),
+    })
+    this.desk = desk
   }
 
   /**
@@ -295,6 +421,7 @@ export class Server {
     this.closing ??= (async () => {
       if (this.compaction) clearInterval(this.compaction)
       if (this.compactionFirst) clearTimeout(this.compactionFirst)
+      await this.link?.close()
       const listener = this.listener
       if (listener) await new Promise<void>((resolve) => listener.close(() => resolve()))
       await rm(socketPath(this.home), { force: true })

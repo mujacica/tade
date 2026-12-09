@@ -1,0 +1,736 @@
+import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
+import type { Server as HttpServer, IncomingMessage, ServerResponse } from 'node:http'
+import { createServer } from 'node:http'
+import type { Duplex } from 'node:stream'
+import { type WebSocket, WebSocketServer } from 'ws'
+import {
+  BYE_CODE,
+  type Bye,
+  type Capability,
+  ClientFrame,
+  type ConversationId,
+  type DeviceKind,
+  HELLO_MS,
+  type Item,
+  LINK_MS,
+  LINK_PATH,
+  LinkAsk,
+  type LinkGiven,
+  MAX_FRAME,
+  NONCE_MS,
+  type Outcome,
+  PROTOCOL,
+  SESSION_MS,
+  type ServerFrame,
+  SessionAsk,
+  type StreamOf,
+  sessionProof,
+  streamOf,
+} from './frames.ts'
+import { fingerprintOf, publicKeyOf, signedBy } from './keys.ts'
+
+// The server end of `tade/1`: the HTTP before a session, the one WebSocket per
+// device after it, and the bookkeeping both need — link codes, devices,
+// sessions — over a `LinkBackend` that holds what the protocol serves.
+//
+// **The backend is the port** (R1): the protocol's server end is written once,
+// here, and whatever serves it — Tade Server over its journal, the scripted one
+// over a list in memory — implements `LinkBackend` and passes the server
+// conformance suite (`conformance.ts`) through this. Its words are the
+// protocol's own (R2): `follow`, `say`, `act`, `terminal`, never a journal's
+// or a harness's.
+//
+// What lives here rather than in a backend:
+// - **Link codes** (the device-code flow, RFC 8628): a device brings its public
+//   key and gets two codes, a secret it polls with and a short one a person
+//   compares and approves. **Claimed before anything is checked**, so a wrong
+//   passkey, a replay and a race all find nothing: one code, one attempt.
+// - **Devices**, told to the backend line by line and read back at open, so a
+//   restart keeps every device it had.
+// - **Sessions**, in memory only and an hour long: a restart ends them, and a
+//   device mints another by signing a fresh nonce, which its client does by
+//   itself. Only digests of tokens are held.
+// - **Streams by cursor**, with the epoch check: a cursor of another epoch is
+//   answered `resync` and the stream starts again from its start.
+// - **Backpressure**: a socket that is behind loses `trace` lines first; one
+//   far behind is closed, and its client resumes by cursor, so a `blocking`
+//   line is never dropped.
+
+/** A device as the server knows it. */
+export interface Device {
+  id: string
+  user: string
+  kind: DeviceKind
+  label: string
+  /** Its public key: SPKI DER, base64url. */
+  key: string
+  linked: string
+  revoked: boolean
+}
+
+/** One line of what is told about devices, in order: how a backend keeps them. */
+export type DeviceLine =
+  | { kind: 'linked'; device: Device }
+  | { kind: 'revoked'; device: string; at: string }
+
+/** A stream being read, as a backend hands it back. */
+export interface Following {
+  close(): void
+}
+
+/** A lane's terminal, as a backend hands it over. */
+export interface TerminalSide {
+  /** Keys typed in; only called for `take`. */
+  write(bytes: Uint8Array): void
+  resize(cols: number, rows: number): void
+  close(): void
+}
+
+/** Who is asking: the device, what kind it is, and its user. */
+export interface Asker {
+  user: string
+  device: string
+  kind: DeviceKind
+}
+
+export interface BackendCapabilities {
+  says: boolean
+  acts: boolean
+  terminal: boolean
+  /** A sentence for each it lacks (R3). */
+  why: Partial<Record<Capability, string>>
+}
+
+export interface LinkBackend {
+  readonly name: string
+  readonly capabilities: BackendCapabilities
+  /** The journal's epoch now. A cursor of any other is answered `resync`. */
+  epoch(): string
+  /** What was told about devices, oldest first. */
+  devices(): Promise<DeviceLine[]>
+  /** Keep one more line about devices, before anybody is answered. */
+  tellDevice(line: DeviceLine): Promise<void>
+  /**
+   * Follow a stream for one user: every line after `after` (a `seq`) that
+   * this user may see, then every new one, each once and in order; `caught`
+   * once the backlog is over. A string is why it will not.
+   */
+  follow(
+    asker: Asker,
+    stream: StreamOf,
+    after: number,
+    deliver: (item: Item) => void,
+    caught: (seq: number) => void,
+  ): Following | string
+  /** Say into a conversation, once per key: the journal's `seq` for it, and whether it was said before. */
+  say(
+    asker: Asker,
+    conversation: ConversationId,
+    text: string,
+    key: string,
+  ): Promise<{ seq: number; again: boolean } | string>
+  /** Run one verb. */
+  act(
+    asker: Asker,
+    verb: string,
+    body: unknown,
+  ): Promise<{ outcome: Outcome | null; again: boolean; refused: string | null }>
+  /** A lane's terminal; `bytes` is handed what it shows. A string is why not. */
+  terminal(
+    asker: Asker,
+    lane: string,
+    mode: 'watch' | 'take',
+    bytes: (data: Uint8Array) => void,
+    ended: (why: string) => void,
+  ): Promise<TerminalSide | string>
+  /** Something about a device the journal should say: linked, revoked, refused. */
+  noted?(what: {
+    type: 'linked' | 'revoked' | 'refused'
+    device: string | null
+    why?: string
+  }): void
+}
+
+export interface LinkServerOptions {
+  backend: LinkBackend
+  /**
+   * The server's origin as devices name it in their proofs and the desk is
+   * served from; where none is said, the loopback address it listens on.
+   */
+  origin?: string
+  /** Where a person approves a code: `${approveAt}#${code}`. */
+  approveAt?: string
+  /** Every origin a browser's socket may come from; the server's own always. */
+  origins?: readonly string[]
+  /** Whether a request from this address may go on; the link routes ask. */
+  admit?: (address: string) => boolean
+  /** Routes the backend serves beside these: the desk, approving, revoking. True where it answered. */
+  route?: (req: IncomingMessage, res: ServerResponse, url: URL) => Promise<boolean>
+  clock?: () => number
+  helloMs?: number
+  sessionMs?: number
+}
+
+const digest = (secret: string) => createHash('sha256').update(secret).digest('hex')
+const sameDigest = (a: string, b: string) =>
+  a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b))
+
+/** RFC 8628 §6.1: no vowels and no look-alikes, so a code reads aloud and is never a word. */
+const ALPHABET = 'BCDFGHJKLMNPQRSTVWXZ'
+const userCode = () =>
+  Array.from(
+    { length: 8 },
+    (_, i) => (i === 4 ? '-' : '') + ALPHABET[randomInt(ALPHABET.length)],
+  ).join('')
+
+interface Pending {
+  ask: LinkAsk
+  user: string
+  fingerprint: string
+  /** Digest of the secret the device polls with. */
+  polls: string
+  until: number
+}
+
+/** Bytes buffered on a socket past which trace lines are dropped. */
+const BEHIND = 1 << 20
+/** Past which the socket is closed, to resume by cursor. */
+const FAR_BEHIND = 16 << 20
+
+export class LinkServer {
+  readonly http: HttpServer
+  private readonly opts: LinkServerOptions
+  private readonly backend: LinkBackend
+  private readonly clock: () => number
+  private readonly wss: WebSocketServer
+  private readonly byId = new Map<string, Device>()
+  private readonly pendingCodes = new Map<string, Pending>()
+  private readonly approved = new Map<string, { device: string; user: string; until: number }>()
+  private readonly nonces = new Map<string, { nonce: string; until: number }>()
+  private readonly sessions = new Map<string, { device: string; user: string; until: number }>()
+  private readonly peers = new Set<Peer>()
+  private origin: string
+
+  private constructor(opts: LinkServerOptions, devices: DeviceLine[]) {
+    this.opts = opts
+    this.backend = opts.backend
+    this.clock = opts.clock ?? Date.now
+    this.origin = opts.origin ?? 'http://127.0.0.1'
+    for (const line of devices) {
+      if (line.kind === 'linked') this.byId.set(line.device.id, { ...line.device })
+      else {
+        const one = this.byId.get(line.device)
+        if (one) one.revoked = true
+      }
+    }
+    this.http = createServer((req, res) => {
+      this.request(req, res).catch((cause: unknown) => {
+        if (!res.headersSent) send(res, 500, { why: 'the server failed answering this' })
+        else res.end()
+        this.backend.noted?.({ type: 'refused', device: null, why: String(cause).slice(0, 200) })
+      })
+    })
+    this.wss = new WebSocketServer({ noServer: true, maxPayload: MAX_FRAME })
+    this.http.on('upgrade', (req, socket, head) => this.upgrade(req, socket, head))
+  }
+
+  /** Open over a backend, with every device it was told of. */
+  static async open(opts: LinkServerOptions): Promise<LinkServer> {
+    return new LinkServer(opts, await opts.backend.devices())
+  }
+
+  /** Listen; the port it got. */
+  listen(port: number, host = '127.0.0.1'): Promise<number> {
+    return new Promise((resolve, reject) => {
+      this.http.once('error', reject)
+      this.http.listen(port, host, () => {
+        const address = this.http.address()
+        const got = typeof address === 'object' && address !== null ? address.port : port
+        if (this.opts.origin === undefined) this.origin = `http://${host}:${got}`
+        resolve(got)
+      })
+    })
+  }
+
+  /** The origin devices name in their proofs: the one said, or the loopback address it listens on. */
+  get originNow(): string {
+    return this.origin
+  }
+
+  /** Every device a user has, revoked ones included. */
+  devicesOf(user: string): Device[] {
+    return [...this.byId.values()].filter((one) => one.user === user)
+  }
+
+  /** What a person is shown before approving a code; null for none. */
+  pendingCode(code: string): { label: string; kind: DeviceKind; fingerprint: string } | null {
+    const one = this.pendingCodes.get(code)
+    if (!one || this.clock() >= one.until) return null
+    return { label: one.ask.label, kind: one.ask.kind, fingerprint: one.fingerprint }
+  }
+
+  /**
+   * Take a code out, before anything about the approval is checked: whatever
+   * comes of it, the code is gone. Its fingerprint, for the act the approval
+   * must be bound to; null where there was no such code.
+   */
+  claim(
+    code: string,
+  ): { fingerprint: string; finish: (approved: boolean) => Promise<Device | null> } | null {
+    const one = this.pendingCodes.get(code)
+    this.pendingCodes.delete(code)
+    if (!one || this.clock() >= one.until) return null
+    return {
+      fingerprint: one.fingerprint,
+      finish: async (yes) => {
+        if (!yes) {
+          this.backend.noted?.({
+            type: 'refused',
+            device: null,
+            why: 'a link code was not approved',
+          })
+          return null
+        }
+        return this.enrol(one.user, one.ask, one.polls)
+      },
+    }
+  }
+
+  /** A device enrolled directly: a browser that proved a passkey, or a test. */
+  async enrol(user: string, ask: LinkAsk, polls: string | null = null): Promise<Device> {
+    const key = publicKeyOf(ask.key)
+    if (!key.ok) throw new Error(key.why)
+    const device: Device = {
+      id: randomBytes(8).toString('hex'),
+      user,
+      kind: ask.kind,
+      label: ask.label,
+      key: ask.key,
+      linked: new Date(this.clock()).toISOString(),
+      revoked: false,
+    }
+    await this.backend.tellDevice({ kind: 'linked', device })
+    this.byId.set(device.id, device)
+    if (polls !== null)
+      this.approved.set(polls, { device: device.id, user, until: this.clock() + LINK_MS })
+    this.backend.noted?.({ type: 'linked', device: device.id })
+    return device
+  }
+
+  /** A session for a device, as if it had signed for one: for a browser that has just proved a passkey. */
+  sessionFor(device: string): { token: string; until: string } {
+    const one = this.byId.get(device)
+    if (!one || one.revoked) throw new Error('no such device')
+    return this.mintSession(one)
+  }
+
+  /** Revoke a device: told first, then every session it holds and every socket it has ends now. */
+  async revoke(device: string): Promise<boolean> {
+    const one = this.byId.get(device)
+    if (!one || one.revoked) return false
+    await this.backend.tellDevice({
+      kind: 'revoked',
+      device,
+      at: new Date(this.clock()).toISOString(),
+    })
+    one.revoked = true
+    for (const [key, session] of this.sessions)
+      if (session.device === device) this.sessions.delete(key)
+    for (const peer of this.peers) if (peer.device?.id === device) peer.bye('revoked')
+    this.backend.noted?.({ type: 'revoked', device })
+    return true
+  }
+
+  /** Who a session token is, still; null where it is not one. For the backend's own routes. */
+  sessionOf(token: string): { device: Device; until: number } | null {
+    const session = this.sessions.get(digest(token))
+    if (!session || this.clock() >= session.until) return null
+    const device = this.byId.get(session.device)
+    return device && !device.revoked ? { device, until: session.until } : null
+  }
+
+  /** End every socket and stop listening. */
+  async close(): Promise<void> {
+    for (const peer of this.peers) peer.bye('closing')
+    await new Promise<void>((resolve) => this.wss.close(() => resolve()))
+    this.http.closeAllConnections()
+    await new Promise<void>((resolve) => this.http.close(() => resolve()))
+  }
+
+  private mintSession(device: Device): { token: string; until: string } {
+    const token = randomBytes(32).toString('base64url')
+    const until = this.clock() + (this.opts.sessionMs ?? SESSION_MS)
+    for (const [key, session] of this.sessions)
+      if (this.clock() >= session.until) this.sessions.delete(key)
+    this.sessions.set(digest(token), { device: device.id, user: device.user, until })
+    return { token, until: new Date(until).toISOString() }
+  }
+
+  // --- HTTP ---
+
+  private async request(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const url = new URL(req.url ?? '/', this.origin)
+    const path = url.pathname
+    const post = req.method === 'POST'
+    const address = req.socket.remoteAddress ?? ''
+    if (post && path.startsWith('/v1/devices/link') && this.opts.admit && !this.opts.admit(address))
+      return send(res, 429, { why: 'too many tries from here; wait a minute' })
+    if (post && path === '/v1/devices/link') return this.linkAsk(req, res)
+    if (post && path === '/v1/devices/link/poll') return this.linkPoll(req, res)
+    if (post && path === '/v1/sessions/challenge') return this.challenge(req, res)
+    if (post && path === '/v1/sessions') return this.session(req, res)
+    if (this.opts.route && (await this.opts.route(req, res, url))) return
+    send(res, 404, { why: 'no such route' })
+  }
+
+  private async linkAsk(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const parsed = LinkAsk.safeParse(await bodyOf(req))
+    if (!parsed.success) return send(res, 400, { why: 'malformed' })
+    const key = publicKeyOf(parsed.data.key)
+    if (!key.ok) return send(res, 400, { why: key.why })
+    if (parsed.data.kind === 'browser')
+      return send(res, 400, { why: 'a browser signs in with a passkey at the desk' })
+    for (const [code, one] of this.pendingCodes)
+      if (this.clock() >= one.until) this.pendingCodes.delete(code)
+    if (this.pendingCodes.size >= 32) return send(res, 429, { why: 'too many codes waiting' })
+    let code = userCode()
+    while (this.pendingCodes.has(code)) code = userCode()
+    const secret = randomBytes(20).toString('base64url')
+    const fingerprint = fingerprintOf(parsed.data.key)
+    this.pendingCodes.set(code, {
+      ask: parsed.data,
+      user: this.ownerOf(),
+      fingerprint,
+      polls: digest(secret),
+      until: this.clock() + LINK_MS,
+    })
+    const given: LinkGiven = {
+      device_code: secret,
+      user_code: code,
+      approve: `${this.opts.approveAt ?? `${this.origin}/link`}#${code}`,
+      fingerprint,
+      interval: 1,
+      expires_in: LINK_MS / 1000,
+    }
+    send(res, 201, given)
+  }
+
+  /** Personal mode: a device is its one user's, the owner's, until team mode says whose. */
+  private ownerOf(): string {
+    return 'u_1'
+  }
+
+  private async linkPoll(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const secret = (await bodyOf(req))?.device_code
+    if (typeof secret !== 'string' || secret.length > 64)
+      return send(res, 400, { why: 'malformed' })
+    const polls = digest(secret)
+    const yes = this.approved.get(polls)
+    if (yes && this.clock() < yes.until) {
+      this.approved.delete(polls) // answered once
+      return send(res, 200, { device: yes.device, user: yes.user })
+    }
+    for (const one of this.pendingCodes.values())
+      if (sameDigest(one.polls, polls) && this.clock() < one.until)
+        return send(res, 428, { why: 'authorization_pending' })
+    send(res, 410, { why: 'expired_or_refused' })
+  }
+
+  private async challenge(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const id = (await bodyOf(req))?.device
+    const device = typeof id === 'string' ? this.byId.get(id) : undefined
+    if (!device || device.revoked) return send(res, 404, { why: 'no such device' })
+    const nonce = randomBytes(32).toString('base64url')
+    this.nonces.set(device.id, { nonce, until: this.clock() + NONCE_MS })
+    send(res, 200, { nonce })
+  }
+
+  private async session(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const parsed = SessionAsk.safeParse(await bodyOf(req))
+    if (!parsed.success) return send(res, 400, { why: 'malformed' })
+    const { device: id, nonce, signature } = parsed.data
+    const device = this.byId.get(id)
+    const held = this.nonces.get(id)
+    this.nonces.delete(id) // taken, whatever comes of it
+    if (!device || device.revoked) return send(res, 404, { why: 'no such device' })
+    if (!held || this.clock() >= held.until || held.nonce !== nonce)
+      return send(res, 401, { why: 'no_session' })
+    if (!signedBy(device.key, sessionProof(this.origin, id, nonce), signature))
+      return send(res, 401, { why: 'no_session' })
+    send(res, 201, this.mintSession(device))
+  }
+
+  // --- the socket ---
+
+  private upgrade(req: IncomingMessage, socket: Duplex, head: Buffer): void {
+    const url = new URL(req.url ?? '/', this.origin)
+    if (url.pathname !== LINK_PATH) return void socket.destroy()
+    // A browser always says where its page came from; only the desk's own may open the socket.
+    // Local Tade and nodes send none. The session in the first frame is what decides; this is
+    // defence in depth against another site's page.
+    const origin = req.headers.origin
+    const allowed = new Set([this.origin, ...(this.opts.origins ?? [])])
+    if (origin !== undefined && !allowed.has(origin)) {
+      socket.write('HTTP/1.1 403 Forbidden\r\nconnection: close\r\n\r\n')
+      return void socket.destroy()
+    }
+    this.wss.handleUpgrade(req, socket, head, (ws) => this.serve(ws))
+  }
+
+  private serve(ws: WebSocket): void {
+    const peer = new Peer(ws, this.backend, this.clock)
+    this.peers.add(peer)
+    const helloBy = setTimeout(() => peer.bye('no_session'), this.opts.helloMs ?? HELLO_MS)
+    ws.on('close', () => {
+      clearTimeout(helloBy)
+      peer.end()
+      this.peers.delete(peer)
+    })
+    ws.on('error', () => peer.end())
+    ws.on('message', (data, binary) => {
+      if (binary) return peer.typed(data as Buffer)
+      let frame: ClientFrame
+      try {
+        frame = ClientFrame.parse(JSON.parse(String(data)))
+      } catch {
+        return peer.bye('malformed')
+      }
+      if (peer.device === null) {
+        clearTimeout(helloBy)
+        if (frame.t !== 'hello') return peer.bye('no_session')
+        const session = this.sessions.get(digest(frame.session))
+        const device = session ? this.byId.get(session.device) : undefined
+        if (!session || !device || device.revoked) return peer.bye('no_session')
+        if (this.clock() >= session.until) return peer.bye('expired')
+        return peer.welcome(device, session.until)
+      }
+      if (frame.t === 'hello') return peer.bye('malformed')
+      void peer.frame(frame).catch((cause: unknown) => {
+        // The backend threw rather than answering: said, and the device redials and resumes.
+        this.backend.noted?.({
+          type: 'refused',
+          device: peer.device?.id ?? null,
+          why: String(cause).slice(0, 200),
+        })
+        peer.bye('closing')
+      })
+    })
+  }
+}
+
+/** One device's socket. */
+class Peer {
+  device: Device | null = null
+  private readonly ws: WebSocket
+  private readonly backend: LinkBackend
+  private readonly clock: () => number
+  private readonly following = new Map<string, Following>()
+  private readonly lanes = new Map<number, { side: TerminalSide; mode: 'watch' | 'take' }>()
+  private expiry: ReturnType<typeof setTimeout> | null = null
+  private ended = false
+  /** Trace lines this socket was too far behind to be sent. */
+  dropped = 0
+
+  constructor(ws: WebSocket, backend: LinkBackend, clock: () => number) {
+    this.ws = ws
+    this.backend = backend
+    this.clock = clock
+  }
+
+  private get asker(): Asker {
+    const device = this.device as Device
+    return { user: device.user, device: device.id, kind: device.kind }
+  }
+
+  out(frame: ServerFrame): void {
+    if (this.ws.readyState === this.ws.OPEN) this.ws.send(JSON.stringify(frame))
+  }
+
+  bye(why: Bye): void {
+    if (this.ended) return
+    this.out({ t: 'bye', why })
+    this.ws.close(BYE_CODE, why)
+    this.end()
+  }
+
+  end(): void {
+    if (this.ended) return
+    this.ended = true
+    if (this.expiry) clearTimeout(this.expiry)
+    for (const one of this.following.values()) one.close()
+    this.following.clear()
+    for (const lane of this.lanes.values()) lane.side.close()
+    this.lanes.clear()
+  }
+
+  welcome(device: Device, until: number): void {
+    this.device = device
+    const caps = this.backend.capabilities
+    this.expiry = setTimeout(() => this.bye('expired'), Math.max(0, until - this.clock()))
+    this.out({
+      t: 'welcome',
+      v: PROTOCOL,
+      user: device.user,
+      device: device.id,
+      epoch: this.backend.epoch(),
+      until: new Date(until).toISOString(),
+      caps: {
+        streams: true,
+        says: caps.says,
+        acts: caps.acts,
+        terminal: caps.terminal,
+        node: false,
+      },
+      why: { node: 'this server takes no node on this socket yet', ...caps.why },
+    })
+  }
+
+  async frame(frame: ClientFrame): Promise<void> {
+    switch (frame.t) {
+      case 'sub':
+        return this.sub(frame.id, frame.stream, frame.from)
+      case 'unsub': {
+        this.following.get(frame.id)?.close()
+        this.following.delete(frame.id)
+        return
+      }
+      case 'say': {
+        if (!this.backend.capabilities.says)
+          return this.out({
+            t: 'refused',
+            id: frame.id,
+            why: this.backend.capabilities.why.says ?? 'no says here',
+          })
+        const said = await this.backend.say(this.asker, frame.conversation, frame.text, frame.key)
+        if (typeof said === 'string') return this.out({ t: 'refused', id: frame.id, why: said })
+        return this.out({
+          t: 'said',
+          id: frame.id,
+          at: { epoch: this.backend.epoch(), seq: said.seq },
+          again: said.again,
+        })
+      }
+      case 'act': {
+        if (!this.backend.capabilities.acts)
+          return this.out({
+            t: 'acted',
+            id: frame.id,
+            outcome: null,
+            again: false,
+            refused: this.backend.capabilities.why.acts ?? 'no acts here',
+          })
+        const acted = await this.backend.act(this.asker, frame.verb, frame.body)
+        return this.out({ t: 'acted', id: frame.id, ...acted })
+      }
+      case 'open':
+        return this.open(frame.id, frame.lane, frame.mode)
+      case 'close': {
+        const lane = this.lanes.get(frame.channel)
+        this.lanes.delete(frame.channel)
+        lane?.side.close()
+        return
+      }
+      case 'resize':
+        return this.lanes.get(frame.channel)?.side.resize(frame.cols, frame.rows)
+      case 'hello':
+        return
+    }
+  }
+
+  private sub(id: string, name: string, from: { epoch: string; seq: number } | null): void {
+    const stream = streamOf(name)
+    if (stream === null) {
+      this.out({ t: 'refused', id, why: `no stream ${name}` })
+      return
+    }
+    this.following.get(id)?.close()
+    const epoch = this.backend.epoch()
+    let after = from?.seq ?? 0
+    if (from !== null && from.epoch !== epoch) {
+      this.out({ t: 'resync', sub: id, epoch })
+      after = 0
+    }
+    const followed = this.backend.follow(
+      this.asker,
+      stream,
+      after,
+      (item) => {
+        // Behind: trace goes first; far behind, the socket closes and its client resumes by cursor.
+        if (this.ws.bufferedAmount > FAR_BEHIND) return this.bye('closing')
+        if (this.ws.bufferedAmount > BEHIND && item.urgency === 'trace') {
+          this.dropped++
+          return
+        }
+        this.out({ t: 'ev', sub: id, at: { epoch, seq: item.seq }, item })
+      },
+      (seq) => this.out({ t: 'caught', sub: id, at: { epoch, seq } }),
+    )
+    if (typeof followed === 'string') {
+      this.out({ t: 'refused', id, why: followed })
+      return
+    }
+    this.following.set(id, followed)
+  }
+
+  private async open(id: string, lane: string, mode: 'watch' | 'take'): Promise<void> {
+    if (!this.backend.capabilities.terminal)
+      return this.out({
+        t: 'refused',
+        id,
+        why: this.backend.capabilities.why.terminal ?? 'no terminals here',
+      })
+    let channel = 1
+    while (this.lanes.has(channel) && channel < 255) channel++
+    if (this.lanes.has(channel))
+      return this.out({ t: 'refused', id, why: 'too many terminals open' })
+    const side = await this.backend.terminal(
+      this.asker,
+      lane,
+      mode,
+      (data) => {
+        if (!this.lanes.has(channel) || this.ws.readyState !== this.ws.OPEN) return
+        const frame = Buffer.allocUnsafe(data.length + 1)
+        frame[0] = channel
+        frame.set(data, 1)
+        this.ws.send(frame)
+      },
+      (why) => {
+        if (!this.lanes.delete(channel)) return
+        this.out({ t: 'closed', channel, why })
+      },
+    )
+    if (typeof side === 'string') return this.out({ t: 'refused', id, why: side })
+    this.lanes.set(channel, { side, mode })
+    this.out({ t: 'opened', id, channel, lane, mode })
+  }
+
+  /** Bytes typed into a lane: only one this socket took. */
+  typed(data: Buffer): void {
+    const lane = this.lanes.get(data[0] ?? 0)
+    if (lane?.mode !== 'take') return
+    lane.side.write(data.subarray(1))
+  }
+}
+
+async function bodyOf(req: IncomingMessage): Promise<Record<string, unknown> | null> {
+  let text = ''
+  for await (const chunk of req) {
+    text += chunk
+    if (text.length > MAX_FRAME) return null
+  }
+  try {
+    const got: unknown = JSON.parse(text || '{}')
+    return typeof got === 'object' && got !== null && !Array.isArray(got)
+      ? (got as Record<string, unknown>)
+      : null
+  } catch {
+    return null
+  }
+}
+
+export function send(res: ServerResponse, status: number, out: unknown): void {
+  res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' })
+  res.end(JSON.stringify(out))
+}
+
+export { bodyOf }
