@@ -68,7 +68,7 @@ attached to the decision it governs. Load the matching one rather than working f
 | a `tade` subcommand · a config key or secret · an event type | `add-cli-command` · `add-config-key` · `add-event-type` |
 | an extension · an MCP server · a reporter or telemetry | `add-extension` · `add-mcp-server` · `add-reporter` |
 | an orchestrator tool · a workbench operation | `add-orchestrator-tool` · `add-workbench-operation` |
-| a driver · a harness · a status probe · a task's state | `add-workspace-driver` · `add-worker-adapter` · `add-status-probe` · `change-task-state` |
+| a driver · a harness · a status probe · a task's state · a journal index | `add-workspace-driver` · `add-worker-adapter` · `add-status-probe` · `change-task-state` · `add-journal-index` |
 | a judge · the checks · the reviews · an intake source | `add-judge` · `change-the-checks` · `change-the-reviews` · `add-intake-source` |
 | the queue, schedules and watches · spend and plan limits | `change-the-queue` · `change-the-spend` |
 | a workflow template or a persona | `add-template-or-persona` |
@@ -383,12 +383,12 @@ Recipes: `set-up-the-machine` and `cut-a-release`.
   Never advertise what is not built — that goes under Planned, at its port.
 - **There is no `docs/` folder, and adding one is going backwards**: a plan lives in the work, then
   in the commit and the review, then in whatever fails when it stops being true.
-  `test/guide.test.ts` fails if one comes back, and prints where the reasoning goes instead.
+  `test/guide.test.ts` fails if one comes back.
 - **`.claude/skills/` holds the recipes** (the table above). Add or update one when you create a new
   extension point, or when a change teaches you something a recipe should have said. Not
   `<TADE_HOME>/skills`, which is what Tade itself has learned.
 - **Third-party notices are generated**: after changing dependencies run `pnpm notices`, or a test
-  fails while the file is behind the lockfile and the script it is made from.
+  fails while the file is behind the lockfile or its script.
 
 ## Where things go
 
