@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from 'node:child_process'
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -31,6 +31,8 @@ describe('a gVisor box’s limits', () => {
     const missing = canScope()
     if (missing) ctx.skip(missing)
     const root = mkdtempSync(join(tmpdir(), 'tade-gv-lim-'))
+    // The fixture removes it; here too, for a fixture that died before it could.
+    ctx.onTestFinished(() => rmSync(root, { recursive: true, force: true }))
     const said = execFileSync(
       'systemd-run',
       ['--user', '--scope', '--quiet', '-p', 'Delegate=yes', process.execPath, fixture, root],
