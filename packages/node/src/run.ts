@@ -3,7 +3,8 @@ import { LinkClient, type LinkState } from '@tade/protocol/client'
 import { signWith } from '@tade/protocol/keys'
 import { type LinkedServer, readLinked } from '@tade/protocol/linked'
 import { nodeHandler } from './link.ts'
-import { NodeAgent } from './node.ts'
+import { NodeAgent, type NodeOptions } from './node.ts'
+import { FeedPush } from './push.ts'
 
 // The node's process (`tade node run`, under `tade-node.service`): its agent
 // opened on its home, and its link to the master — a device of kind `node`,
@@ -43,6 +44,8 @@ export interface RunningNode {
   readonly agent: NodeAgent
   readonly link: LinkClient
   readonly master: LinkedServer
+  /** The node's journal, given to the master over the link (`push.ts`). */
+  readonly push: FeedPush
   /** The link closed and the node's own things with it; its boxes are left as they are. */
   stop(): Promise<void>
 }
@@ -53,6 +56,8 @@ export async function runNode(opts: {
   env?: NodeJS.ProcessEnv
   onState?: (state: LinkState, why: string | null) => void
   trouble?: (message: string) => void
+  /** What a test hands the node agent: its routes' upstreams, its relay's port, its harnesses. */
+  node?: Pick<NodeOptions, 'routes' | 'relayPort' | 'harnesses' | 'makeIndex' | 'limits'>
 }): Promise<RunningNode> {
   const master = await readLinked(masterDir(opts.home))
   if (!master)
@@ -66,32 +71,49 @@ export async function runNode(opts: {
     provider: opts.provider,
     secret,
     ...(opts.trouble ? { trouble: opts.trouble } : {}),
+    ...opts.node,
   })
   const probe = await agent.provider.probe()
   if (!probe.ok) {
     await agent.close()
     throw new Error(`the ${opts.provider} sandbox provider cannot make boxes here: ${probe.reason}`)
   }
+  // Its journal goes to the master as soon as the link is up and whenever it
+  // takes a line: the proxy's `usage` is what the server's budgets add up.
+  let push: FeedPush | null = null
   const link = new LinkClient({
     url: master.url,
     device: master.device,
     ...(master.origin ? { origin: master.origin } : {}),
     sign: (text) => signWith(master.key.privateKey, text),
-    // A node reads no streams and says nothing: it is asked.
+    // A node reads no streams and says nothing: it is asked, and gives its journal.
     caps: { streams: false, says: false, acts: false, terminal: false },
     why: {
       streams: 'a node is asked, and reads nothing',
       terminal: 'a node carries its own lanes, and opens nobody else’s',
     },
     node: nodeHandler(agent, secret),
-    ...(opts.onState ? { onState: opts.onState } : {}),
+    onState: (state, why) => {
+      opts.onState?.(state, why)
+      if (state === 'open') void push?.kick()
+    },
   })
+  const pushing = new FeedPush({
+    agent,
+    give: (batch) => link.give(batch),
+    linked: () => link.status === 'open',
+  })
+  push = pushing
+  const unwatch = agent.onWritten(() => void pushing.kick())
   link.connect()
   return {
     agent,
     link,
     master,
+    push: pushing,
     stop: async () => {
+      unwatch()
+      await pushing.stop()
       await link.close()
       await agent.close()
     },

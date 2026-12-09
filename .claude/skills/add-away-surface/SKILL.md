@@ -1150,3 +1150,9 @@ first.** What breaks quietly:
   and what a lane shows before `opened` is held, not dropped: a second watcher sees the screen so far.
   The server's `Nodes` (`packages/server/src/nodes.ts`) asks where a lane is rather than keeping a
   table, and the terminals a device opens are the nodes' lanes; no node linked is said, not `NO_LANES`.
+- **A node gives its own journal, and only its own** (`give` → `taken`, `FeedBatch`/`FeedTaken`):
+  `Peer` refuses a batch from a device that is not a node, or one named for any node but the label
+  it was linked under, before a backend sees it; the server holds it as a feed (`Server.take`), so
+  the proxy's `usage` counts in its budgets. The node (`packages/node/src/push.ts`) gives on every
+  connect and every line, a frame's worth at a time (`BATCH_BYTES`), never queues a batch while
+  offline — its cursor moves only on what the server took — and says a failure in its own journal.

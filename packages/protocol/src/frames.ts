@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { NODE_VERBS } from './node.ts'
+import { FeedBatch, FeedTaken, NODE_VERBS } from './node.ts'
 
 // `tade/1`, defined once (design §8.4): the frames a server and every client —
 // local Tade, the desk, a phone, a node — exchange, as strict zod schemas that
@@ -201,6 +201,12 @@ export const ClientFrame = z.discriminatedUnion('t', [
     channel: z.int().min(1).max(255),
     why: z.string().max(300),
   }),
+  /**
+   * A batch of the node's own journal, for the server to hold as a feed;
+   * answered by `taken` of the same id, or `refused` where this device may not
+   * give one. The whole frame fits `MAX_FRAME`, so a node sends small batches.
+   */
+  z.strictObject({ t: z.literal('give'), id: Id, batch: FeedBatch }),
 ])
 export type ClientFrame = z.infer<typeof ClientFrame>
 
@@ -263,7 +269,7 @@ export const ServerFrame = z.discriminatedUnion('t', [
   z.strictObject({ t: z.literal('caught'), sub: Id, at: Cursor }),
   /** The cursor was of another epoch: forget what the stream held; it starts again from its start. */
   z.strictObject({ t: z.literal('resync'), sub: Id, epoch: z.string() }),
-  /** A `sub`, `say` or `open` that was not done, and why, in words. */
+  /** A `sub`, `say`, `open` or `give` that was not done, and why, in words. */
   z.strictObject({ t: z.literal('refused'), id: Id, why: z.string().min(1).max(300) }),
   /** A say was taken: the journal's line for it, or the first answer again. */
   z.strictObject({ t: z.literal('said'), id: Id, at: Cursor, again: z.boolean() }),
@@ -303,6 +309,8 @@ export const ServerFrame = z.discriminatedUnion('t', [
     mode: z.enum(['watch', 'take']),
   }),
   z.strictObject({ t: z.literal('detach'), channel: z.int().min(1).max(255) }),
+  /** What the server did with a node's `give` of the same id. */
+  z.strictObject({ t: z.literal('taken'), id: Id, taken: FeedTaken }),
   z.strictObject({
     t: z.literal('resize'),
     channel: z.int().min(1).max(255),

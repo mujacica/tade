@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { LinkClient, type LinkState, type NodeHandler } from './client.ts'
 import {
@@ -13,6 +14,7 @@ import {
 } from './frames.ts'
 import { makeDeviceKey, signWith } from './keys.ts'
 import { askToLink, pollOnce } from './linking.ts'
+import type { FeedBatch } from './node.ts'
 import { SCRIPTED_LANE, ScriptedServer } from './scripted.ts'
 import type { NodeSession } from './serve.ts'
 
@@ -221,6 +223,37 @@ async function backlog(raw: Raw, sub: string): Promise<{ items: Item[]; caught: 
 const key = () => Math.random().toString(36).slice(2).padEnd(12, 'x')
 
 const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes)
+
+/**
+ * A batch of a node's journal as a node gives one: two lines after the start,
+ * the chain over them as the feed rules make it (`sha256(h ‖ '\n' ‖ line)`).
+ */
+export function batchOf(node: string, seqs: readonly number[] = [1, 2]): FeedBatch {
+  let h = '0'.repeat(64)
+  const lines = seqs.map((seq) =>
+    JSON.stringify({
+      seq,
+      ts: '2026-12-09T10:00:00.000Z',
+      type: 'warning',
+      urgency: 'notable',
+      task: null,
+      lane: null,
+      run: null,
+      actor: `node:${node}`,
+      detail: { message: `line ${seq}` },
+    }),
+  )
+  for (const line of lines)
+    h = createHash('sha256').update(h).update('\n').update(line).digest('hex')
+  return {
+    node,
+    epoch: { id: 'c0ffee00c0ffee00', at: '2026-12-09T09:00:00.000Z' },
+    after: 0,
+    h: '0'.repeat(64),
+    lines,
+    to: { seq: seqs.at(-1) ?? 0, h },
+  }
+}
 
 /** Wait until something is so, or say what never was. */
 async function until(what: () => boolean, label: string): Promise<void> {
@@ -588,6 +621,58 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       await expect(pending).rejects.toThrow(/dropped/)
     })
 
+    it('takes a batch of a node’s own journal, and nobody else’s', async () => {
+      // `linkDevice` links every device as `conformance`: a node's name is its label.
+      const batch = batchOf('conformance')
+      const plain = await linkDevice(server)
+      const { raw: notNode } = await socket(await sessionOf(server, plain))
+      notNode.send({ t: 'give', id: 'g1', batch })
+      expect((await notNode.next('refused', (frame) => frame.id === 'g1')).why).toBeTruthy()
+      if (!server.node) return
+      const device = await linkDevice(server, 'node')
+      const raw = new Raw(server.url)
+      sockets.push(raw)
+      await raw.opened()
+      raw.send({
+        t: 'hello',
+        v: PROTOCOL,
+        session: await sessionOf(server, device),
+        caps: { streams: true, node: true },
+        why: {},
+      })
+      expect((await raw.next('welcome')).caps.node).toBe(true)
+      // Another node's journal is never taken from this one.
+      raw.send({ t: 'give', id: 'g2', batch: { ...batch, node: 'somebody-else' } })
+      expect((await raw.next('refused', (frame) => frame.id === 'g2')).why).toMatch(/own journal/)
+      // Its own is: held up to where its lines end.
+      raw.send({ t: 'give', id: 'g3', batch })
+      expect((await raw.next('taken', (frame) => frame.id === 'g3')).taken).toEqual({
+        took: 2,
+        held: batch.to,
+      })
+      // The same batch again follows nothing the server holds: refused, with where to give from.
+      raw.send({ t: 'give', id: 'g4', batch })
+      expect((await raw.next('taken', (frame) => frame.id === 'g4')).taken).toMatchObject({
+        want: batch.to,
+      })
+      // And a batch whose chain is not its lines' is never held.
+      const next = batchOf('conformance', [1, 2, 3])
+      raw.send({
+        t: 'give',
+        id: 'g5',
+        batch: {
+          ...next,
+          after: 2,
+          h: batch.to.h,
+          lines: next.lines.slice(2),
+          to: { seq: 3, h: batch.to.h },
+        },
+      })
+      expect((await raw.next('taken', (frame) => frame.id === 'g5')).taken).toMatchObject({
+        want: batch.to,
+      })
+    })
+
     it('ends every socket of a revoked device, and mints it no session again', async () => {
       const device = await linkDevice(server)
       const { raw, welcome } = await socket(await sessionOf(server, device))
@@ -603,7 +688,7 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
 /** What a client suite drives: the surface `LinkClient` offers. */
 export type ClientUnderTest = Pick<
   LinkClient,
-  'connect' | 'ready' | 'subscribe' | 'say' | 'act' | 'open' | 'close' | 'status'
+  'connect' | 'ready' | 'subscribe' | 'say' | 'act' | 'open' | 'close' | 'status' | 'give'
 >
 
 export type ClientMaker = (opts: {
@@ -793,6 +878,27 @@ export function clientConformance(name: string, make: ClientMaker): void {
           () => {},
         ),
       ).toBe('there is no lane no/such/agent')
+    })
+
+    it('as a node, gives its own journal and hears what the server took', async () => {
+      await linked({ ask: async () => ({ boxes: [] }), attach: async () => 'no lanes here' })
+      // `linked` links every device as `client`: a node's name is its label.
+      const batch = batchOf('client')
+      expect(await client.give(batch)).toEqual({ took: 2, held: batch.to })
+      expect(server.backend.feeds.get('client')?.lines).toEqual(batch.lines)
+      expect(await client.give(batch)).toMatchObject({ want: batch.to })
+      // Another node's is refused, in the server's words.
+      await expect(client.give({ ...batch, node: 'somebody-else' })).rejects.toThrow(/own journal/)
+      // And never kept to send later: a batch is given only while linked.
+      await server.stop()
+      await until(() => client.status === 'offline', 'offline')
+      await expect(client.give(batchOf('client', [3]))).rejects.toThrow(/only while linked/)
+      await server.start()
+    })
+
+    it('a device that is not a node gives no journal', async () => {
+      await linked()
+      await expect(client.give(batchOf('client'))).rejects.toThrow(/linked as a node/)
     })
 
     it('a device that is not a node is never asked to be one', async () => {

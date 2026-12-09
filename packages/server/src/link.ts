@@ -1,8 +1,10 @@
 import { appendFile, open, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { TadeEvent } from '@tade/core/events'
+import type { Given, Taken } from '@tade/journal'
 import type { Where } from '@tade/journal-index-core'
 import type { ConversationId, Item, StreamOf } from '@tade/protocol/frames'
+import type { FeedBatch, FeedTaken } from '@tade/protocol/node'
 import type {
   Asker,
   BackendCapabilities,
@@ -131,6 +133,11 @@ export interface ServerBackendOptions {
   /** The nodes that dial in, which run agents in boxes and keep their lanes (`nodes.ts`). */
   nodes?: Nodes
   noted?: LinkBackend['noted']
+  /**
+   * Hold a batch of a node's journal (`Server.take`): what a node gives over
+   * `tade/1`, as the local socket hands one in for a node on this machine.
+   */
+  take?: (given: Given) => Promise<Taken>
 }
 
 export class ServerBackend implements LinkBackend {
@@ -164,6 +171,20 @@ export class ServerBackend implements LinkBackend {
   }
 
   noted?: LinkBackend['noted']
+
+  /**
+   * A node's journal, given over `tade/1`: held as its feed, and answered with
+   * where the copy ends. `Peer` has already said the batch is this node's own.
+   */
+  async take(_node: { device: string; name: string }, batch: FeedBatch): Promise<FeedTaken> {
+    if (!this.opts.take) return { refused: 'this server holds no node’s journal', want: null }
+    const taken = await this.opts.take(batch)
+    if ('took' in taken) return { took: taken.took, held: { seq: taken.held.seq, h: taken.held.h } }
+    return {
+      refused: taken.refused.slice(0, 300) || 'the batch was not taken',
+      want: taken.want ? { seq: taken.want.seq, h: taken.want.h } : null,
+    }
+  }
 
   epoch(): string {
     return this.opts.epoch()

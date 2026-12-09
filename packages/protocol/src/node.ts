@@ -101,3 +101,47 @@ export const NODE_ANSWERS = {
 
 export type NodeAnswer<V extends NodeVerb> = z.infer<(typeof NODE_ANSWERS)[V]>
 export type NodeBody<V extends NodeVerb> = z.infer<(typeof NODE_BODIES)[V]>
+
+// --- a node's journal, given to the server (design §6.3: nodes are feeds) ---
+//
+// The other way round from `ask`: a node writes a journal of its own — its
+// proxy's `usage` and refusals, which budgets and spend are folds over — and
+// gives it to the server a batch at a time (`give`), which the server holds as
+// a feed (`@tade/journal`'s `HeldFeeds.take`, which reads a batch again before
+// it keeps a line). **A node gives only its own journal**: a batch names the
+// node, and the server takes one only from a device linked as a node under
+// that name. These schemas are `Given` and what `take` answers, said again
+// here because this package imports nothing of the journal's; the server's
+// conformance case holds the two to one batch.
+
+const CHAIN = /^[0-9a-f]{64}$/
+
+/** Where a copy of a node's journal ends: a line's number, and the chain after it. */
+export const FeedCursor = z.strictObject({ seq: z.int().nonnegative(), h: z.string().regex(CHAIN) })
+export type FeedCursor = z.infer<typeof FeedCursor>
+
+/** A node's name, as it was linked: what a batch of its journal is filed under. */
+export const NodeName = z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/)
+
+/** One batch of a node's journal: its lines after a cursor, exactly as written, and the chain on both sides. */
+export const FeedBatch = z.strictObject({
+  node: NodeName,
+  /** Which life of the node's journal: a restored node begins a new one. */
+  epoch: z.strictObject({ id: z.string().regex(/^[0-9a-f]{16}$/), at: z.string().max(40) }),
+  after: z.int().nonnegative(),
+  h: z.string().regex(CHAIN),
+  lines: z.array(z.string()).max(10_000),
+  to: FeedCursor,
+})
+export type FeedBatch = z.infer<typeof FeedBatch>
+
+/**
+ * What the server did with a batch: took it, and holds the node's journal up
+ * to `held`; or refused it, with where to give from again (`want`), or null
+ * where nothing the node gives from anywhere will be taken until it is looked at.
+ */
+export const FeedTaken = z.union([
+  z.strictObject({ took: z.int().nonnegative(), held: FeedCursor }),
+  z.strictObject({ refused: z.string().min(1).max(300), want: FeedCursor.nullable() }),
+])
+export type FeedTaken = z.infer<typeof FeedTaken>

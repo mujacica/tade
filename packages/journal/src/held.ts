@@ -379,6 +379,13 @@ export class FeedServer {
     after: number
     h: string
     limit?: number
+    /**
+     * At most this many bytes of lines, each counted as the JSON string it
+     * travels as, so a batch fits a frame (`tade/1`'s `MAX_FRAME`). The first
+     * line goes whatever its size, so a batch is never empty for want of room;
+     * whoever sends it says where one is too large to.
+     */
+    maxBytes?: number
   }): Promise<Given | { forked: string }> {
     const here = await this.chainAt(opts.after)
     if (here !== opts.h) {
@@ -391,13 +398,26 @@ export class FeedServer {
     let chain = here
     let to = opts.after
     let after = opts.after
-    while (lines.length < limit) {
+    let bytes = 0
+    let full = false
+    while (lines.length < limit && !full) {
       // The lines exactly as the journal holds them: the chain is over those bytes.
       const page = await this.journal.rangeHeld({ order: 'asc', after, limit: 1_000 })
       for (const one of page) {
         if (lines.length >= limit) break
+        if (isSample(one.event)) {
+          after = one.event.seq
+          continue
+        }
+        if (opts.maxBytes !== undefined) {
+          const size = Buffer.byteLength(JSON.stringify(one.line))
+          if (lines.length > 0 && bytes + size > opts.maxBytes) {
+            full = true
+            break
+          }
+          bytes += size
+        }
         after = one.event.seq
-        if (isSample(one.event)) continue
         lines.push(one.line)
         chain = chainNext(chain, one.line)
         to = one.event.seq

@@ -14,7 +14,7 @@ import {
   type Route,
   routesFor,
 } from '@tade/egress'
-import { DEFAULT_INDEX, FeedServer, Journal, openIndex } from '@tade/journal'
+import { DEFAULT_INDEX, FeedServer, type Given, Journal, openIndex } from '@tade/journal'
 import type { JournalIndex } from '@tade/journal-index-core'
 import type { NodeTerminal } from '@tade/protocol/client'
 import type { BoxHeld } from '@tade/protocol/node'
@@ -69,6 +69,15 @@ export interface NodeOptions {
   /** For tests of the egress proxy: how a tunnel's name resolves and what counts as public. */
   tunnels?: Pick<ConstructorParameters<typeof EgressProxy>[0], 'lookup' | 'reachable' | 'connect'>
 }
+
+/**
+ * What the master answers a batch of this node's journal with, whichever way
+ * it went — its socket on this machine, or `tade/1`'s `give`: the part a node
+ * acts on.
+ */
+export type FeedAnswer =
+  | { took: number; held: { seq: number; h: string } }
+  | { refused: string; want: { seq: number; h: string } | null }
 
 export interface BoxStart {
   /** The box's id, as the provider names it. */
@@ -344,6 +353,26 @@ export class NodeAgent {
     this.boxes.delete(id)
   }
 
+  /** Where the master's copy of this journal ends, as it last said. */
+  get pushed(): { after: number; h: string } {
+    return { ...this.cursor }
+  }
+
+  /** The newest line of the node's journal. */
+  get seq(): number {
+    return this.journal.seq
+  }
+
+  /** Told of every line the node's journal takes from now on. Returns the way to stop. */
+  onWritten(listener: (event: TadeEvent) => void): () => void {
+    return this.journal.subscribe(listener)
+  }
+
+  /** Write a line in the node's journal, as the node itself: what it has to say about itself. */
+  say(message: string): void {
+    this.write({ type: 'warning', actor: `node:${this.name}`, detail: { message } })
+  }
+
   /** The node's journal, read: what the proxy wrote, for the node's own questions and tests. */
   read(types?: TadeEvent['type'][]): Promise<TadeEvent[]> {
     return this.journal.read(types ? { types } : {})
@@ -356,23 +385,45 @@ export class NodeAgent {
    * fork is said. Returns how many lines the master took.
    */
   async push(ms = 10_000): Promise<number> {
-    if (!this.opts.master) return 0
-    const given = await this.feed.give({ node: this.name, epoch: this.epoch, ...this.cursor })
+    const master = this.opts.master
+    if (!master) return 0
+    const pushed = await this.pushWith(async (given) => {
+      const answer = await ask(master, { op: 'take', given }, ms)
+      const taken = answer.taken as FeedAnswer | undefined
+      if (!taken)
+        throw new Error(`the master answered a push with ${JSON.stringify(answer).slice(0, 200)}`)
+      return taken
+    })
+    return pushed.took
+  }
+
+  /**
+   * One batch of this node's journal, given to the master by whatever reaches
+   * it (`give`), from where the master's copy ends as it last said: the same
+   * cursor and the same rules whichever way it travels. A refusal that says
+   * where the copy ends moves the cursor there, to give from next time, and is
+   * answered with its words; one that does not is thrown. Answers how many
+   * lines the master took, and what it refused.
+   */
+  async pushWith(
+    give: (given: Given) => Promise<FeedAnswer>,
+    opts: { maxBytes?: number } = {},
+  ): Promise<{ took: number; refused: string | null }> {
+    const given = await this.feed.give({
+      node: this.name,
+      epoch: this.epoch,
+      ...this.cursor,
+      ...(opts.maxBytes !== undefined ? { maxBytes: opts.maxBytes } : {}),
+    })
     if ('forked' in given) throw new Error(`the node's journal cannot be pushed: ${given.forked}`)
-    const answer = await ask(this.opts.master, { op: 'take', given }, ms)
-    const taken = answer.taken as
-      | { took: number; held: { seq: number; h: string } }
-      | { refused: string; want: { seq: number; h: string } | null }
-      | undefined
-    if (!taken)
-      throw new Error(`the master answered a push with ${JSON.stringify(answer).slice(0, 200)}`)
+    const taken = await give(given)
     if ('took' in taken) {
       this.cursor = { after: taken.held.seq, h: taken.held.h }
-      return taken.took
+      return { took: taken.took, refused: null }
     }
     if (taken.want) {
       this.cursor = { after: taken.want.seq, h: taken.want.h }
-      return 0
+      return { took: 0, refused: taken.refused }
     }
     throw new Error(`the master refused this node's journal: ${taken.refused}`)
   }

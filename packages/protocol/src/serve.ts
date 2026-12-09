@@ -28,7 +28,14 @@ import {
   streamOf,
 } from './frames.ts'
 import { fingerprintOf, publicKeyOf, signedBy } from './keys.ts'
-import { NODE_ANSWERS, NODE_ASK_MS, type NodeAnswer, type NodeVerb } from './node.ts'
+import {
+  type FeedBatch,
+  type FeedTaken,
+  NODE_ANSWERS,
+  NODE_ASK_MS,
+  type NodeAnswer,
+  type NodeVerb,
+} from './node.ts'
 
 // The server end of `tade/1`: the HTTP before a session, the one WebSocket per
 // device after it, and the bookkeeping both need — link codes, devices,
@@ -169,6 +176,14 @@ export interface LinkBackend {
    * ended. Only where `capabilities.node`.
    */
   node?(asker: Asker, session: NodeSession): () => void
+  /**
+   * A batch of a node's own journal, to hold as a feed: what was taken, or
+   * refused with where to give from again. Only a device linked as a node
+   * reaches it, and only with a batch named for that node (`Peer`), so a
+   * backend never takes one node's lines as another's. Only where
+   * `capabilities.node`.
+   */
+  take?(node: { device: string; name: string }, batch: FeedBatch): Promise<FeedTaken>
   /** Something about a device the journal should say: linked, revoked, refused. */
   noted?(what: {
     type: 'linked' | 'revoked' | 'refused'
@@ -792,11 +807,51 @@ class Peer {
         lane.ended(frame.why)
         return
       }
+      case 'give':
+        return this.give(frame)
       case 'hello':
         return
     }
   }
 
+  /**
+   * A node's journal, given: only from a device linked as a node, only its own
+   * — the batch names the node as it was linked — and only to a backend that
+   * holds feeds. What the backend could not do is refused in its words, so the
+   * node says it and gives again on its next connect.
+   */
+  private async give(frame: Extract<ClientFrame, { t: 'give' }>): Promise<void> {
+    const device = this.device as Device
+    const take = this.backend.take
+    if (!this.isNode || !take)
+      return this.out({
+        t: 'refused',
+        id: frame.id,
+        why: this.isNode
+          ? 'this server holds no node’s journal'
+          : 'only a device linked as a node gives its journal',
+      })
+    if (frame.batch.node !== device.label)
+      return this.out({
+        t: 'refused',
+        id: frame.id,
+        why: `a node gives only its own journal, and this one was linked as ${device.label}`.slice(
+          0,
+          300,
+        ),
+      })
+    try {
+      const taken = await take.call(
+        this.backend,
+        { device: device.id, name: device.label },
+        frame.batch,
+      )
+      return this.out({ t: 'taken', id: frame.id, taken })
+    } catch (cause) {
+      const why = (cause instanceof Error ? cause.message : String(cause)).trim().slice(0, 300)
+      return this.out({ t: 'refused', id: frame.id, why: why || 'the batch was not taken' })
+    }
+  }
   private sub(id: string, name: string, from: { epoch: string; seq: number } | null): void {
     const stream = streamOf(name)
     if (stream === null) {

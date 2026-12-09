@@ -236,3 +236,38 @@ it('lists what it holds, opens it again after a restart, and forgets a node whol
   expect(existsSync(join(home, 'machines', 'node-2'))).toBe(false)
   expect(await again.list()).toEqual([])
 })
+
+it('gives a frame’s worth at a time where it is told the bytes, and the first line whatever its size', async () => {
+  const { node, server, feeds } = await pair()
+  for (let i = 0; i < 6; i++)
+    await node.append({ type: 'warning', detail: { message: 'x'.repeat(400) } })
+  const one = (await server.give({
+    node: 'node-2',
+    epoch: EPOCH,
+    after: 0,
+    h: CHAIN_START,
+    maxBytes: 1_200,
+  })) as Given
+  // Each line is over 400 bytes as the JSON string it travels as: two fit, a third does not.
+  expect(one.lines).toHaveLength(2)
+  expect(one.to.seq).toBe(2)
+  expect(await feeds.take(one)).toMatchObject({ took: 2 })
+  // The rest follows from where the master's copy ends, and is held whole.
+  const held = (await feeds.summary('node-2'))!
+  const rest = (await server.give({
+    node: 'node-2',
+    epoch: EPOCH,
+    after: held.seq,
+    h: held.h,
+  })) as Given
+  expect(await feeds.take(rest)).toMatchObject({ took: 4, held: { seq: 6, n: 6 } })
+  // A budget smaller than any one line still gives that line, so nothing is stuck short of one.
+  const tight = (await server.give({
+    node: 'node-2',
+    epoch: EPOCH,
+    after: 0,
+    h: CHAIN_START,
+    maxBytes: 10,
+  })) as Given
+  expect(tight.lines).toHaveLength(1)
+})

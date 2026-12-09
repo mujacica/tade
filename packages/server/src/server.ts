@@ -309,6 +309,8 @@ export class Server {
       acts,
       ...(opts.lanes ? { lanes: opts.lanes } : {}),
       nodes: this.nodes,
+      // A node's journal, given over tade/1: held as its feed, as the local socket hands one in.
+      take: (given) => this.take(given),
       noted: (what) =>
         note(
           what.type === 'linked'

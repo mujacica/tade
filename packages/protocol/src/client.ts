@@ -8,7 +8,7 @@ import type {
   ServerFrame,
   Session,
 } from './frames.ts'
-import type { NodeVerb } from './node.ts'
+import type { FeedBatch, FeedTaken, NodeVerb } from './node.ts'
 
 // A `tade/1` client: what local Tade, the desk and a node hold to talk to a
 // server. It imports nothing but types, and needs only the platform's own
@@ -183,6 +183,11 @@ export class LinkClient {
   private readonly opening = new Map<string, Pending & { reader: TerminalReader }>()
   /** Lanes this node carries for its server, by the channel the server gave each. */
   private readonly carried = new Map<number, NodeTerminal>()
+  /** Batches of this node's journal given and not yet answered: never sent again, since a node gives from the server's cursor. */
+  private readonly giving = new Map<
+    string,
+    { resolve: (taken: FeedTaken) => void; reject: (error: Error) => void }
+  >()
   private welcomed: Extract<ServerFrame, { t: 'welcome' }> | null = null
   private waiters: Array<() => void> = []
 
@@ -247,6 +252,22 @@ export class LinkClient {
       return { outcome: answer.outcome, again: answer.again, refused: answer.refused }
     if (answer.t === 'refused') return { outcome: null, again: false, refused: answer.why }
     throw new Error(`the server answered an act with ${answer.t}`)
+  }
+
+  /**
+   * Give the server a batch of this node's own journal: what it took, or where
+   * it wants the next batch from. Only while linked, and never kept to send
+   * later — a batch that went unanswered is given again from wherever the
+   * server says its copy ends — so a dropped link rejects it.
+   */
+  give(batch: FeedBatch): Promise<FeedTaken> {
+    if (this.state !== 'open')
+      return Promise.reject(new Error('a node gives its journal only while linked'))
+    const id = this.id('g')
+    return new Promise<FeedTaken>((resolve, reject) => {
+      this.giving.set(id, { resolve, reject })
+      this.raw({ t: 'give', id, batch })
+    })
   }
 
   /** Watch a lane's terminal, or take its keyboard. */
@@ -392,6 +413,10 @@ export class LinkClient {
       this.opening.delete(id)
       one.reject(new Error('the link dropped'))
     }
+    for (const [id, one] of this.giving) {
+      this.giving.delete(id)
+      one.reject(new Error('the link dropped before the server said what it took'))
+    }
     // Nobody is watching what this node carried any more: let each go, and the lane runs on.
     for (const [channel, side] of this.carried) {
       this.carried.delete(channel)
@@ -415,6 +440,10 @@ export class LinkClient {
   }
 
   private fail(error: Error): void {
+    for (const [id, one] of this.giving) {
+      this.giving.delete(id)
+      one.reject(error)
+    }
     for (const [id, one] of this.pending) {
       this.pending.delete(id)
       one.reject(error)
@@ -497,6 +526,12 @@ export class LinkClient {
         return
       }
       case 'refused': {
+        const giving = this.giving.get(frame.id)
+        if (giving) {
+          this.giving.delete(frame.id)
+          giving.reject(new Error(frame.why))
+          return
+        }
         const sub = this.subs.get(frame.id)
         if (sub) {
           this.subs.delete(frame.id)
@@ -514,6 +549,12 @@ export class LinkClient {
       case 'opened':
         this.answered(frame.id, frame)
         return
+      case 'taken': {
+        const giving = this.giving.get(frame.id)
+        this.giving.delete(frame.id)
+        giving?.resolve(frame.taken)
+        return
+      }
       case 'closed': {
         const reader = this.terminals.get(frame.channel)
         this.terminals.delete(frame.channel)

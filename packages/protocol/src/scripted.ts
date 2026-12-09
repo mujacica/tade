@@ -1,5 +1,6 @@
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import type { ConversationId, Item, Outcome, StreamOf } from './frames.ts'
+import type { FeedBatch, FeedTaken } from './node.ts'
 import {
   type Asker,
   type DeviceLine,
@@ -43,6 +44,8 @@ export class ScriptedBackend implements LinkBackend {
   private readonly saids = new Map<string, { seq: number; text: string }>()
   private readonly acted = new Map<string, Outcome>()
   readonly tasks = new Map<string, { parked: boolean; rev: number }>()
+  /** Each node's journal as given, by its name: the lines held, and the chain after the last. */
+  readonly feeds = new Map<string, { seq: number; h: string; lines: string[] }>()
   /** What was typed into the lane, for a test to read. */
   typed = ''
 
@@ -216,6 +219,33 @@ export class ScriptedBackend implements LinkBackend {
     return () => {
       if (this.nodes.get(asker.device) === session) this.nodes.delete(asker.device)
     }
+  }
+
+  /**
+   * A node's journal, held by the feed rules at their plainest: a batch follows
+   * the copy exactly, with the chain its lines make (`sha256(h ‖ '\n' ‖ line)`),
+   * or it is refused with where the copy ends.
+   */
+  async take(node: { device: string; name: string }, batch: FeedBatch): Promise<FeedTaken> {
+    const held = this.feeds.get(node.name) ?? { seq: 0, h: '0'.repeat(64), lines: [] }
+    const want = { seq: held.seq, h: held.h }
+    if (batch.after !== held.seq || batch.h !== held.h)
+      return {
+        refused: `the batch follows line ${batch.after}, and the copy holds up to ${held.seq}`,
+        want,
+      }
+    let h = held.h
+    let seq = held.seq
+    for (const line of batch.lines) {
+      const at = (JSON.parse(line) as { seq?: unknown }).seq
+      if (typeof at !== 'number' || at <= seq) return { refused: 'a line is out of order', want }
+      h = createHash('sha256').update(h).update('\n').update(line).digest('hex')
+      seq = at
+    }
+    if (batch.lines.length > 0 && (seq !== batch.to.seq || h !== batch.to.h))
+      return { refused: 'the chain the batch says it ends at is not the one its lines make', want }
+    this.feeds.set(node.name, { seq, h, lines: [...held.lines, ...batch.lines] })
+    return { took: batch.lines.length, held: { seq, h } }
   }
 
   async terminal(
