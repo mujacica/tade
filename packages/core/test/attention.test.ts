@@ -302,3 +302,14 @@ describe('an agent that could not reach Tade', () => {
     )
   })
 })
+
+describe('a refusal on an agent’s way out', () => {
+  it('says a spent budget plainly, and any other refusal with its kind', () => {
+    expect(
+      describeEvent(event('egress_refused', { detail: { why: 'budget', level: 'task' } })),
+    ).toBe('has spent its budget, and its model calls are refused')
+    expect(describeEvent(event('egress_refused', { detail: { why: 'push' } }))).toBe(
+      'was refused on its way out (push)',
+    )
+  })
+})

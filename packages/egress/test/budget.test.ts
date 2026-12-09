@@ -1,0 +1,151 @@
+import type { TadeEvent } from '@tade/core'
+import { describe, expect, it } from 'vitest'
+import {
+  budgetFor,
+  dayStart,
+  monthStart,
+  refusalBody,
+  refusedLine,
+  spentIn,
+} from '../src/budget.ts'
+
+let seq = 0
+function usage(over: {
+  task?: string
+  for?: string | null
+  ts?: string
+  detail?: Record<string, unknown>
+}): TadeEvent {
+  return {
+    seq: ++seq,
+    ts: over.ts ?? '2026-12-09T10:00:00.000Z',
+    type: 'usage',
+    urgency: 'routine',
+    task: over.task ?? 'tade/a',
+    lane: null,
+    run: null,
+    for: over.for ?? null,
+    // A million input tokens of Sonnet 5.5 at list is $2.
+    detail: {
+      model: 'claude-sonnet-5-5',
+      input: 1_000_000,
+      output: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
+      priced: 'none',
+      plan: false,
+      provider: 'anthropic',
+      ...over.detail,
+    },
+  }
+}
+
+const NOW = Date.parse('2026-12-09T12:00:00Z')
+const LIMITS = { taskUsd: 10, personDayUsd: 40, orgMonthUsd: 600 }
+
+describe('the budget', () => {
+  it('prices the proxy’s rows at list, as spendFrom does', () => {
+    expect(spentIn([usage({}), usage({})])).toEqual({ usd: 4, unpriced: 0 })
+  })
+
+  it('counts the provider’s own figure only where nothing here has a rate, and says what neither could price', () => {
+    const deepseek = usage({
+      detail: { model: 'deepseek-v4', modelId: 'deepseek/deepseek-v4', providerUsd: 0.5 },
+    })
+    const mystery = usage({ detail: { model: 'mystery-1' } })
+    const sonnetWithCost = usage({ detail: { providerUsd: 99 } })
+    expect(spentIn([deepseek, mystery, sonnetWithCost])).toEqual({ usd: 2.5, unpriced: 1 })
+  })
+
+  it('prices a response-cache hit, every counter zero, at nothing', () => {
+    expect(
+      spentIn([usage({ detail: { input: 0, providerUsd: 0, responseCached: true } })]),
+    ).toEqual({ usd: 0, unpriced: 0 })
+  })
+
+  it('lets a task under every ceiling go on', () => {
+    expect(budgetFor([usage({})], { task: 'tade/a', person: 'u_1' }, NOW, LIMITS)).toEqual({
+      ok: true,
+    })
+  })
+
+  it('refuses a task past its own ceiling, whoever else has spent what', () => {
+    const rows = Array.from({ length: 5 }, () => usage({}))
+    const answer = budgetFor(rows, { task: 'tade/a', person: 'u_1' }, NOW, LIMITS)
+    expect(answer).toMatchObject({ ok: false, level: 'task', spentUsd: 10, limitUsd: 10 })
+    expect(budgetFor(rows, { task: 'tade/b', person: 'u_1' }, NOW, LIMITS)).toEqual({ ok: true })
+  })
+
+  it('refuses a person past their day, counting only today in UTC', () => {
+    const today = Array.from({ length: 20 }, (_, i) => usage({ task: `tade/t${i}`, for: 'u_1' }))
+    const yesterday = Array.from({ length: 20 }, (_, i) =>
+      usage({ task: `tade/y${i}`, for: 'u_1', ts: '2026-12-08T23:59:00.000Z' }),
+    )
+    expect(budgetFor(today, { task: 'tade/new', person: 'u_1' }, NOW, LIMITS)).toMatchObject({
+      ok: false,
+      level: 'person',
+    })
+    expect(budgetFor(yesterday, { task: 'tade/new', person: 'u_1' }, NOW, LIMITS)).toEqual({
+      ok: true,
+    })
+    expect(budgetFor(today, { task: 'tade/new', person: 'u_2' }, NOW, LIMITS)).toEqual({ ok: true })
+  })
+
+  it('refuses everybody past the month, counting only this month', () => {
+    const rows = Array.from({ length: 300 }, (_, i) => usage({ task: `tade/m${i}`, for: `u_${i}` }))
+    expect(budgetFor(rows, { task: 'tade/new', person: 'u_x' }, NOW, LIMITS)).toMatchObject({
+      ok: false,
+      level: 'org',
+      limitUsd: 600,
+    })
+    expect(
+      budgetFor(
+        rows,
+        { task: 'tade/new', person: 'u_x' },
+        Date.parse('2027-01-01T00:00:01Z'),
+        LIMITS,
+      ),
+    ).toEqual({ ok: true })
+  })
+
+  it('says ≥ where some of what was spent could not be priced', () => {
+    const rows = [
+      ...Array.from({ length: 5 }, () => usage({})),
+      usage({ detail: { model: 'mystery-1' } }),
+    ]
+    const answer = budgetFor(rows, { task: 'tade/a', person: null }, NOW, LIMITS)
+    expect(answer.ok === false && answer.message).toMatch(/\(≥\$10\.00\)/)
+  })
+
+  it('answers a refusal as a 400 invalid_request_error in the API’s own shape', () => {
+    expect(JSON.parse(refusalBody('anthropic', 'spent'))).toEqual({
+      type: 'error',
+      error: { type: 'invalid_request_error', message: 'spent' },
+    })
+    expect(JSON.parse(refusalBody('openai', 'spent')).error).toMatchObject({
+      type: 'invalid_request_error',
+      message: 'spent',
+    })
+    const answer = budgetFor(
+      Array.from({ length: 5 }, () => usage({})),
+      { task: 'tade/a', person: 'u_1' },
+      NOW,
+      LIMITS,
+    )
+    if (answer.ok) throw new Error('expected a refusal')
+    expect(refusedLine('tade/a', 'u_1', answer)).toEqual({
+      type: 'egress_refused',
+      task: 'tade/a',
+      actor: 'agent:tade/a',
+      for: 'u_1',
+      detail: { why: 'budget', level: 'task', spentUsd: 10, limitUsd: 10 },
+    })
+  })
+
+  it('keeps days and months in UTC', () => {
+    expect(new Date(dayStart(Date.parse('2026-12-09T23:30:00-05:00'))).toISOString()).toBe(
+      '2026-12-10T00:00:00.000Z',
+    )
+    expect(new Date(monthStart(NOW)).toISOString()).toBe('2026-12-01T00:00:00.000Z')
+  })
+})

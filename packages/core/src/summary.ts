@@ -128,6 +128,11 @@ export function summariseWork(
       case 'message_unsent':
         summary.unsent = unsentSaid(event)
         break
+      case 'egress_refused':
+        summary.notable.push(
+          `Its way out refused something (${String(event.detail.why ?? 'a refusal')}).`,
+        )
+        break
       case 'scratch_saved':
       case 'scratch_kept':
         // A folder kept says where what was saved is, so the last one is all of it.

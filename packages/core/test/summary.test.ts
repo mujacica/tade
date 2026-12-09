@@ -328,3 +328,14 @@ describe('words an agent was not given', () => {
     expect(unsentSaid(unsentLine({ stands: 'lost' }))).toContain('nobody said why')
   })
 })
+
+describe('what an agent’s way out refused', () => {
+  it('is among the notable things it did, by kind', () => {
+    const summary = summariseWork(
+      [unsentLine({ why: 'not on the allow-list' }, 'egress_refused')],
+      'shop/refunds',
+      Date.parse('2026-12-03T11:00:00Z'),
+    )
+    expect(summary.notable).toContain('Its way out refused something (not on the allow-list).')
+  })
+})

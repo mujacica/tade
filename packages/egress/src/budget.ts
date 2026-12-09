@@ -1,0 +1,153 @@
+import type { EventInput, TadeEvent } from '@tade/core'
+import { priceFor } from '@tade/core/prices'
+import { modelIn, spendFrom } from '@tade/core/spend'
+
+// Whether a box may make one more model call, as a fold over the journal's
+// `usage` rows — never a tally the proxy keeps (design §12.4).
+//
+// Three ceilings, any one of which refuses: a task's whole life, a person's
+// day and the organisation's month. A day and a month are UTC: the node and
+// the master agree on them without agreeing on a time zone.
+//
+// **What a row costs** is what `spendFrom` makes of it — the proxy writes its
+// tokens with `priced: 'none'`, so the money is Tade's own figure at list
+// (`listed`). Where nothing here has a rate for the model (a DeepSeek or GLM
+// through OpenRouter), the provider's own word (`providerUsd`) is what the
+// budget counts instead: never added to a priced figure, and never in a
+// total anybody reads as Tade's — only here, because a budget that cannot see
+// a call is no budget. A call neither could price is counted as unknown, and
+// the answer says `≥`.
+
+export interface BudgetLimits {
+  /** A task's whole life, in dollars. Hard: past it the task's calls are refused. */
+  taskUsd: number
+  /** One person's tasks in a UTC day. */
+  personDayUsd: number
+  /** Everything in a UTC month. */
+  orgMonthUsd: number
+}
+
+/** Amir's numbers for the first server (context file): $10 a task, $40 a person a day, $600 a month. */
+export const DEFAULT_LIMITS: BudgetLimits = { taskUsd: 10, personDayUsd: 40, orgMonthUsd: 600 }
+
+export interface Spent {
+  usd: number
+  /** Calls whose money nothing could say: the figure is at least `usd`. */
+  unpriced: number
+}
+
+export type BudgetAnswer =
+  | { ok: true }
+  | {
+      ok: false
+      level: 'task' | 'person' | 'org'
+      spentUsd: number
+      limitUsd: number
+      message: string
+    }
+
+/** What these rows cost, by the rules above. */
+export function spentIn(rows: readonly TadeEvent[]): Spent {
+  let total = 0
+  let unpriced = 0
+  for (const row of rows) {
+    if (row.type !== 'usage') continue
+    const usd = spendFrom([row]).total.usd
+    const counts = ['input', 'output', 'cacheRead', 'cacheWrite'].map((k) => row.detail[k])
+    const used = counts.some((n) => typeof n === 'number' && n > 0)
+    // Money, or nothing used (a response-cache hit), or a model with a rate
+    // here that came to nought: what spendFrom says is the answer.
+    if (usd > 0 || !used || priceFor(modelIn(row).name) !== null) {
+      total += usd
+      continue
+    }
+    const said = row.detail.providerUsd
+    if (typeof said === 'number' && Number.isFinite(said)) total += said
+    else unpriced += 1
+  }
+  return { usd: total, unpriced }
+}
+
+export function dayStart(now: number): number {
+  const d = new Date(now)
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())
+}
+
+export function monthStart(now: number): number {
+  const d = new Date(now)
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)
+}
+
+/** Whether `task`, `person`'s, may spend more at `now`, given every usage row there is. */
+export function budgetFor(
+  events: readonly TadeEvent[],
+  who: { task: string; person: string | null },
+  now: number,
+  limits: BudgetLimits = DEFAULT_LIMITS,
+): BudgetAnswer {
+  const usage = events.filter((e) => e.type === 'usage')
+  const at = (e: TadeEvent) => Date.parse(e.ts)
+  const task = spentIn(usage.filter((e) => e.task === who.task))
+  if (task.usd >= limits.taskUsd) return refused('task', task, limits.taskUsd)
+  if (who.person !== null) {
+    const day = dayStart(now)
+    const person = spentIn(usage.filter((e) => (e.for ?? null) === who.person && at(e) >= day))
+    if (person.usd >= limits.personDayUsd) return refused('person', person, limits.personDayUsd)
+  }
+  const month = monthStart(now)
+  const org = spentIn(usage.filter((e) => at(e) >= month))
+  if (org.usd >= limits.orgMonthUsd) return refused('org', org, limits.orgMonthUsd)
+  return { ok: true }
+}
+
+const WHOSE = {
+  task: "this task's budget",
+  person: "today's budget for the person this task is for",
+  org: "this month's budget",
+}
+
+function refused(level: 'task' | 'person' | 'org', spent: Spent, limit: number): BudgetAnswer {
+  const figure = `${spent.unpriced > 0 ? '≥' : ''}$${spent.usd.toFixed(2)}`
+  return {
+    ok: false,
+    level,
+    spentUsd: spent.usd,
+    limitUsd: limit,
+    message: `Tade: ${WHOSE[level]} of $${limit.toFixed(2)} is spent (${figure}). Commit and push what you have, say where you got to, and stop.`,
+  }
+}
+
+/**
+ * The body a refused call is answered with: a 400 `invalid_request_error`,
+ * which is what the APIs answer an exhausted credit balance with (egress spike,
+ * correction 4). Claude Code prints its message and stops; a 403 it reads as a
+ * login problem and a 429 or 5xx it retries.
+ */
+export function refusalBody(shape: 'anthropic' | 'openai', message: string): string {
+  if (shape === 'anthropic') {
+    return JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message } })
+  }
+  return JSON.stringify({
+    error: { message, type: 'invalid_request_error', param: null, code: 'budget_exhausted' },
+  })
+}
+
+/** The journal line a refusal is, bounded where the proxy writes it. */
+export function refusedLine(
+  task: string,
+  person: string | null,
+  answer: BudgetAnswer & { ok: false },
+): EventInput {
+  return {
+    type: 'egress_refused',
+    task,
+    actor: `agent:${task}`,
+    for: person,
+    detail: {
+      why: 'budget',
+      level: answer.level,
+      spentUsd: Number(answer.spentUsd.toFixed(6)),
+      limitUsd: answer.limitUsd,
+    },
+  }
+}

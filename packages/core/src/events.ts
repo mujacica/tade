@@ -384,6 +384,15 @@ export const EventType = z.enum([
   /** What a turn consumed, in tokens and money. */
   'usage',
   /**
+   * What a box's way out refused (`@tade/egress`): a tunnel off the allow-list
+   * or to an address that is not public, a server name that is not the one
+   * asked for, a push outside the task's own branches, a spent budget, plain
+   * HTTP. Whatever runs in a box can cause it as often as it likes, so it is
+   * bounded where it is written: one line a minute per box and kind, carrying
+   * `times` for the ones in between.
+   */
+  'egress_refused',
+  /**
    * How much of a plan's windows was used as a turn ended, as the service told
    * the harness: each window's length, share used and reset, and when it said.
    *
@@ -875,6 +884,9 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   // Routine rather than trace: spend is read back out of the journal, and
   // trace is the first thing dropped when a subscriber falls behind.
   usage: 'routine',
+  // Notable: an agent that hit its budget or tried to push to main is worth an
+  // earcon, and the writer bounds how many there are, not the urgency.
+  egress_refused: 'notable',
   // Routine, for the reason `usage` is: it is read back to answer how full a
   // plan ran, and a reading dropped under backpressure is one nobody has.
   plan_said: 'routine',

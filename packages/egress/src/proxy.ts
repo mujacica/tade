@@ -1,0 +1,627 @@
+import { createHash } from 'node:crypto'
+import { lookup as dnsLookup } from 'node:dns/promises'
+import { chmodSync, rmSync } from 'node:fs'
+import http, {
+  type IncomingHttpHeaders,
+  type IncomingMessage,
+  type ServerResponse,
+} from 'node:http'
+import https from 'node:https'
+import type { Socket } from 'node:net'
+import { brotliDecompressSync, gunzipSync, inflateSync, zstdDecompressSync } from 'node:zlib'
+import type { EventInput, TadeEvent } from '@tade/core'
+import { modelDetail } from '@tade/core/spend'
+import { type BudgetLimits, budgetFor, DEFAULT_LIMITS, refusalBody, refusedLine } from './budget.ts'
+import { happyEyeballs, interleave, isPublic } from './dial.ts'
+import { judgePush, type PushParse, readPush, refusedReport } from './git.ts'
+import { type GitRoute, type ModelRoute, ROUTES, type Route, usageShapeFor } from './routes.ts'
+import { HELLO_MOST, helloAllowed, readHello } from './sni.ts'
+import { usageReader, usedNothing } from './usage.ts'
+
+// The egress proxy (design §6.2, §7.3, §12, §13.2), built from the phase 0
+// spike. Every box's one way out is a Unix socket of its own, bound into it;
+// the proxy knows whose a request is by which socket it came in on, so nothing
+// a box says can make it somebody else.
+//
+// Three jobs on each socket:
+//
+// - **Routes**: `/<route>/…` goes to the route's upstream with the credential
+//   attached and the box's placeholder stripped. Bodies and every other header
+//   go byte for byte, so prompt caching survives. A model route reads the
+//   response's usage as it streams past and writes one `usage` row — on a key
+//   route that row is *the* record of the call (egress spike, correction 3),
+//   and the harness's own is not written. The budget is asked first.
+// - **Git**: the route attaches the token and reads a push's command list
+//   before a byte reaches the forge (`git.ts`).
+// - **Tunnels**: `CONNECT host:port`, which `HTTPS_PROXY` makes every client
+//   send, for an allow-listed `host:port` only, every address it resolves to
+//   public, the TLS ClientHello's server name the one asked for (`sni.ts`), and
+//   dialled by happy eyeballs (`dial.ts`). No TLS is intercepted, so there is
+//   no CA in any box.
+//
+// Credentials are read when a call needs one, by name, from outside the box:
+// a key is never in a box's environment, files or memory.
+
+/** One box's way out, as the node opens it. */
+export interface BoxEgress {
+  /** Where the box's socket is, on the node. */
+  socket: string
+  task: string
+  /** Whose the task is: the user id budgets are kept per, or null for the owner. */
+  person: string | null
+  /** The harness in the box, as its `usage` rows name it. */
+  harness: string
+  /** Routes this box may use; a subscription box has none. */
+  routes: readonly string[]
+  /** `host:port` a tunnel may go to. */
+  allow: readonly string[]
+}
+
+export interface ProxyOptions {
+  routes?: Readonly<Record<string, Route>>
+  /** A route's credential by name, read at the moment of the call; undefined where there is none. */
+  secret: (name: string) => string | undefined
+  /** Write a line to the journal. Never awaited by a box's request. */
+  record: (line: EventInput) => void
+  /** Every `usage` row there is, which the budget folds: the node's journal, read when a call is asked for. */
+  events: () => readonly TadeEvent[] | Promise<readonly TadeEvent[]>
+  limits?: BudgetLimits
+  now?: () => number
+  /** How a tunnel's host is resolved: the system's, unless a test says. */
+  lookup?: (host: string) => Promise<{ address: string; family: number }[]>
+  /** How an address is decided to be one a box may reach: `isPublic`, unless a test says. */
+  reachable?: (address: string) => boolean
+  connect?: NonNullable<Parameters<typeof happyEyeballs>[2]>['connect']
+}
+
+/** How often one box's refusals of one kind are written: once a minute, with the count. */
+export const REFUSED_EVERY_MS = 60_000
+
+/** The most of a request body held to read before forwarding: far past any prompt. */
+export const BODY_MOST = 64 * 1024 * 1024
+
+const HOP = new Set([
+  'connection',
+  'keep-alive',
+  'proxy-authenticate',
+  'proxy-authorization',
+  'proxy-connection',
+  'te',
+  'trailer',
+  'transfer-encoding',
+  'upgrade',
+  'host',
+])
+
+export class EgressProxy {
+  private readonly routes: Readonly<Record<string, Route>>
+  private readonly opts: ProxyOptions
+  private readonly now: () => number
+  private readonly boxes = new Map<string, { server: http.Server; box: BoxEgress }>()
+  /** Refusals said this minute, by box and kind: when, and how many since. */
+  private readonly said = new Map<string, { at: number; more: number; line: EventInput }>()
+
+  constructor(opts: ProxyOptions) {
+    this.opts = opts
+    this.routes = opts.routes ?? ROUTES
+    this.now = opts.now ?? Date.now
+  }
+
+  /** Listen on the box's socket. Resolves once it is there to be bound into the box. */
+  async open(box: BoxEgress): Promise<void> {
+    if (this.boxes.has(box.socket)) throw new Error(`${box.socket} is already open`)
+    for (const name of box.routes) {
+      if (!this.routes[name]) throw new Error(`there is no route called ${name}`)
+    }
+    rmSync(box.socket, { force: true })
+    const server = http.createServer((req, res) => this.request(box, req, res))
+    server.on('connect', (req: IncomingMessage, socket: Socket, head: Buffer) => {
+      this.tunnel(box, req, socket, head).catch((cause: Error) => {
+        // Whatever went wrong mid-tunnel is said, and the tunnel is closed.
+        this.refuse(box, 'failed', `CONNECT ${req.url ?? ''}: ${cause.message}`)
+        socket.destroy()
+      })
+    })
+    server.on('clientError', (_err, socket) => socket.destroy())
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', reject)
+      server.listen(box.socket, () => resolve())
+    })
+    // The box is its user, so its user is who may connect.
+    chmodSync(box.socket, 0o600)
+    this.boxes.set(box.socket, { server, box })
+  }
+
+  async close(socket: string): Promise<void> {
+    const open = this.boxes.get(socket)
+    if (!open) return
+    this.boxes.delete(socket)
+    this.flush(open.box.task)
+    await new Promise<void>((resolve) => {
+      open.server.close(() => resolve())
+      open.server.closeAllConnections()
+    })
+    rmSync(socket, { force: true })
+  }
+
+  async closeAll(): Promise<void> {
+    for (const socket of [...this.boxes.keys()]) await this.close(socket)
+  }
+
+  // ── refusals ────────────────────────────────────────────────────────────
+
+  /**
+   * A refusal is something a box — whatever runs in it — can cause as often as
+   * it likes, so it is bounded where it is written: the first of a kind at
+   * once, then one line a minute carrying how many there were.
+   */
+  private refuse(box: BoxEgress, why: string, what: string): void {
+    this.boundedRecord(box, why, {
+      type: 'egress_refused',
+      task: box.task,
+      actor: `agent:${box.task}`,
+      for: box.person,
+      detail: { why, what: what.slice(0, 200) },
+    })
+  }
+
+  /** What was counted and not yet written, written: when a box closes. */
+  private flush(task: string): void {
+    for (const [key, last] of this.said) {
+      if (!key.startsWith(`${task}\0`)) continue
+      if (last.more > 0) this.opts.record(withTimes(last.line, last.more))
+      this.said.delete(key)
+    }
+  }
+
+  // ── requests ────────────────────────────────────────────────────────────
+
+  private request(box: BoxEgress, req: IncomingMessage, res: ServerResponse): void {
+    const url = req.url ?? '/'
+    // An absolute-form request is plain-HTTP egress through HTTP_PROXY: never.
+    if (/^[a-z]+:\/\//i.test(url)) {
+      this.refuse(box, 'plain http', `${req.method} ${safeHost(url)}`)
+      plain(
+        res,
+        403,
+        'tade egress: plain HTTP is not allowed; only the routes and HTTPS tunnels are',
+      )
+      return
+    }
+    const [, name = '', rest = ''] = url.match(/^\/([^/?]+)(.*)$/) ?? []
+    const route = box.routes.includes(name) ? this.routes[name] : undefined
+    if (!route) {
+      this.refuse(box, 'no such route', `${req.method} /${name}`)
+      plain(res, 404, `tade egress: this box has no route called "${name}"`)
+      return
+    }
+    const done =
+      route.kind === 'model'
+        ? this.model(box, name, route, rest, req, res)
+        : this.git(box, route, rest, req, res)
+    done.catch((cause: Error) => {
+      // A request that failed after its answer began cannot be answered again;
+      // one that had not is answered with what went wrong, never silence.
+      if (!res.headersSent) plain(res, 502, `tade egress: ${cause.message}`)
+      else res.destroy(cause)
+    })
+  }
+
+  private async model(
+    box: BoxEgress,
+    name: string,
+    route: ModelRoute,
+    rest: string,
+    req: IncomingMessage,
+    res: ServerResponse,
+  ): Promise<void> {
+    const body = await readBody(req, BODY_MOST)
+    if (body === null) {
+      this.refuse(box, 'too large', `${req.method} /${name}`)
+      shaped(
+        res,
+        route.errors,
+        413,
+        `tade egress: a request over ${BODY_MOST} bytes is not forwarded`,
+      )
+      return
+    }
+    const budget = budgetFor(
+      await this.opts.events(),
+      { task: box.task, person: box.person },
+      this.now(),
+      this.opts.limits ?? DEFAULT_LIMITS,
+    )
+    if (!budget.ok) {
+      this.boundedRecord(box, `budget ${budget.level}`, refusedLine(box.task, box.person, budget))
+      res.writeHead(400, { 'content-type': 'application/json', 'x-tade-refused': 'budget' })
+      res.end(refusalBody(route.errors, budget.message))
+      return
+    }
+    const key = this.opts.secret(route.credential)
+    if (!key) {
+      this.refuse(box, 'no credential', `/${name}`)
+      shaped(res, route.errors, 503, `tade egress: the ${name} route has no key on this node`)
+      return
+    }
+    const headers = forwarded(req.headers, route.strip)
+    headers[route.attach.header] = route.attach.format.replace('%s', key)
+    headers['content-length'] = String(body.length)
+    if (route.session) headers[route.session.header] = box.task.slice(0, route.session.most)
+    const asked = modelAsked(body)
+    const up = new URL(route.upstream + rest)
+    const started = this.now()
+    const sent = createHash('sha256').update(body).digest('hex')
+    await new Promise<void>((resolve, reject) => {
+      const out = (up.protocol === 'https:' ? https : http).request(
+        up,
+        { method: req.method, headers },
+        (upRes) => {
+          res.writeHead(upRes.statusCode ?? 502, withoutHop(upRes.headers))
+          const reader = usageReader(
+            usageShapeFor(route, up.pathname),
+            String(upRes.headers['content-type'] ?? ''),
+          )
+          upRes.on('data', (chunk: Buffer) => {
+            reader.push(chunk)
+            res.write(chunk)
+          })
+          upRes.on('error', reject)
+          upRes.on('end', () => {
+            res.end()
+            let used: ReturnType<typeof reader.done>
+            let unread = ''
+            try {
+              used = reader.done(decoderFor(upRes.headers['content-encoding']))
+            } catch (cause) {
+              used = null
+              unread = `: ${(cause as Error).message}`
+            }
+            const status = upRes.statusCode ?? 0
+            if (!used && status >= 200 && status < 300) {
+              // A call that worked and said nothing readable about what it used is
+              // a call the budget cannot see, and that is said.
+              this.boundedRecord(box, 'usage unread', {
+                type: 'warning',
+                task: box.task,
+                actor: `agent:${box.task}`,
+                for: box.person,
+                detail: {
+                  message: `tade egress: a call on the ${name} route answered without a usage Tade could read${unread}, so the budget does not count it`,
+                  route: name,
+                },
+              })
+            }
+            if (used) {
+              const cached =
+                String(upRes.headers['x-openrouter-cache'] ?? '').toUpperCase() === 'HIT'
+              this.opts.record({
+                type: 'usage',
+                task: box.task,
+                actor: `agent:${box.task}`,
+                for: box.person,
+                detail: {
+                  ...modelDetail(used.model ?? asked),
+                  provider: route.provider,
+                  harness: box.harness,
+                  route: name,
+                  status: upRes.statusCode,
+                  input: used.input,
+                  output: used.output,
+                  cacheRead: used.cacheRead,
+                  cacheWrite: used.cacheWrite,
+                  tokens: used.input + used.output + used.cacheRead + used.cacheWrite,
+                  // Priced here from tokens, by `spendFrom`, at list: the proxy
+                  // writes no money of its own and the key's call is not a plan.
+                  priced: 'none',
+                  plan: false,
+                  ...(used.providerUsd === null ? {} : { providerUsd: used.providerUsd }),
+                  ...(cached && usedNothing(used) ? { responseCached: true } : {}),
+                  ms: this.now() - started,
+                  requestSha256: sent,
+                },
+              })
+            }
+            resolve()
+          })
+        },
+      )
+      out.on('error', reject)
+      out.end(body)
+    })
+  }
+
+  /** A line written at most once a minute per box and kind, like a refusal. */
+  private boundedRecord(box: BoxEgress, kind: string, line: EventInput): void {
+    const key = `${box.task}\0${kind}`
+    const now = this.now()
+    const last = this.said.get(key)
+    if (last && now - last.at < REFUSED_EVERY_MS) {
+      last.more += 1
+      last.line = line
+      return
+    }
+    if (last && last.more > 0) this.opts.record(withTimes(last.line, last.more))
+    this.said.set(key, { at: now, more: 0, line })
+    this.opts.record(line)
+  }
+
+  private async git(
+    box: BoxEgress,
+    route: GitRoute,
+    rest: string,
+    req: IncomingMessage,
+    res: ServerResponse,
+  ): Promise<void> {
+    const up = new URL(route.upstream + rest)
+    if (/\/info\/lfs(\/|$)/.test(up.pathname)) {
+      this.refuse(box, 'lfs', `${req.method} ${up.pathname}`)
+      plain(res, 403, 'tade egress: Git LFS is not carried')
+      return
+    }
+    const headers = forwarded(req.headers, route.strip)
+    const token = this.opts.secret(route.credential)
+    if (token)
+      headers.authorization = `Basic ${Buffer.from(`${route.user}:${token}`).toString('base64')}`
+    const pushing = req.method === 'POST' && up.pathname.endsWith('/git-receive-pack')
+    let prefix: Uint8Array = new Uint8Array(0)
+    if (pushing) {
+      // git never compresses a push; anything that does is not git, and cannot be read.
+      if (req.headers['content-encoding'] && req.headers['content-encoding'] !== 'identity') {
+        this.refuse(box, 'compressed push', up.pathname)
+        plain(res, 415, 'tade egress: a compressed push cannot be read, so it is refused')
+        return
+      }
+      const read = await readCommands(req)
+      if (read.kind === 'bad') {
+        this.refuse(box, 'unreadable push', `${up.pathname}: ${read.why}`)
+        plain(res, 400, `tade egress: this push could not be read: ${read.why}`)
+        return
+      }
+      const verdicts = judgePush(box.task, read.push.commands)
+      const refused = verdicts.filter((v) => v.why !== null)
+      if (refused.length > 0) {
+        this.refuse(box, 'push', refused.map((v) => `${v.ref}: ${v.why}`).join('; '))
+        req.resume() // the pack is dropped; nothing of it reaches the forge
+        res.writeHead(200, {
+          'content-type': 'application/x-git-receive-pack-result',
+          'cache-control': 'no-cache',
+        })
+        res.end(refusedReport(read.push.capabilities, verdicts))
+        return
+      }
+      prefix = read.push.raw
+    }
+    await new Promise<void>((resolve, reject) => {
+      const out = (up.protocol === 'https:' ? https : http).request(
+        up,
+        { method: req.method, headers },
+        (upRes) => {
+          res.writeHead(upRes.statusCode ?? 502, withoutHop(upRes.headers))
+          upRes.pipe(res)
+          upRes.on('end', resolve)
+          upRes.on('error', reject)
+        },
+      )
+      out.on('error', reject)
+      if (prefix.length) out.write(prefix)
+      req.pipe(out)
+    })
+  }
+
+  // ── tunnels ─────────────────────────────────────────────────────────────
+
+  private async tunnel(
+    box: BoxEgress,
+    req: IncomingMessage,
+    socket: Socket,
+    head: Buffer,
+  ): Promise<void> {
+    const target = req.url ?? ''
+    const [host, port] = splitHostPort(target)
+    socket.on('error', () => socket.destroy())
+    const no = (why: string) => {
+      this.refuse(box, why, `CONNECT ${target}`)
+      socket.end(`HTTP/1.1 403 Forbidden\r\nX-Tade-Refused: ${why}\r\nContent-Length: 0\r\n\r\n`)
+    }
+    if (!host || !port || !box.allow.includes(`${host.toLowerCase()}:${port}`)) {
+      no('not on the allow-list')
+      return
+    }
+    let addresses: { address: string; family: number }[]
+    try {
+      addresses = await (this.opts.lookup ?? ((name) => dnsLookup(name, { all: true })))(host)
+    } catch (cause) {
+      no(`does not resolve (${(cause as NodeJS.ErrnoException).code ?? (cause as Error).message})`)
+      return
+    }
+    // Every address must be public, and the one dialled is one checked — never
+    // a second lookup, which is how a rebinding name gets in.
+    const reachable = this.opts.reachable ?? isPublic
+    const bad = addresses.find((a) => !reachable(a.address))
+    if (bad) {
+      no(`resolves to ${bad.address}, which is not public`)
+      return
+    }
+    // Established first, so the client sends its hello; nothing is dialled
+    // until the hello names the host the tunnel was opened for.
+    socket.write('HTTP/1.1 200 Connection Established\r\n\r\n')
+    const hello = await readFirst(socket, head, 10_000)
+    const verdict = helloAllowed(host, readHello(hello))
+    if (!verdict.ok) {
+      this.refuse(box, 'server name', `CONNECT ${target}: ${verdict.why}`)
+      socket.destroy()
+      return
+    }
+    let upstream: Socket
+    try {
+      upstream = (await happyEyeballs(interleave(addresses), port, { connect: this.opts.connect }))
+        .socket
+    } catch (cause) {
+      this.refuse(box, 'unreachable', `CONNECT ${target}: ${(cause as Error).message}`)
+      socket.destroy()
+      return
+    }
+    upstream.write(hello)
+    upstream.pipe(socket)
+    socket.pipe(upstream)
+    socket.resume()
+    upstream.on('error', () => socket.destroy())
+    socket.on('close', () => upstream.destroy())
+  }
+}
+
+function withTimes(line: EventInput, more: number): EventInput {
+  return { ...line, detail: { ...(line.detail ?? {}), times: more } } as EventInput
+}
+
+function safeHost(url: string): string {
+  return URL.canParse(url) ? new URL(url).host : url.slice(0, 80)
+}
+
+/** The model a request body asks for, where it is JSON that says one. */
+function modelAsked(body: Buffer): unknown {
+  try {
+    return (JSON.parse(body.toString('utf8')) as { model?: unknown } | null)?.model ?? null
+  } catch (cause) {
+    // Not JSON is the upstream's to refuse; there is then no model asked for.
+    if (!(cause instanceof SyntaxError)) throw cause
+    return null
+  }
+}
+
+function splitHostPort(target: string): [string, number] {
+  const i = target.lastIndexOf(':')
+  if (i <= 0) return ['', 0]
+  const port = Number(target.slice(i + 1))
+  return [
+    target.slice(0, i).replace(/^\[|\]$/g, ''),
+    Number.isInteger(port) && port > 0 && port < 65536 ? port : 0,
+  ]
+}
+
+function forwarded(
+  incoming: IncomingHttpHeaders,
+  strip: readonly string[],
+): Record<string, string | string[]> {
+  const out: Record<string, string | string[]> = {}
+  for (const [k, v] of Object.entries(incoming)) {
+    if (v === undefined || HOP.has(k) || strip.includes(k)) continue
+    out[k] = v
+  }
+  return out
+}
+
+function withoutHop(headers: IncomingHttpHeaders): Record<string, string | string[]> {
+  const out: Record<string, string | string[]> = {}
+  for (const [k, v] of Object.entries(headers)) if (v !== undefined && !HOP.has(k)) out[k] = v
+  return out
+}
+
+function plain(res: ServerResponse, status: number, message: string): void {
+  res.writeHead(status, {
+    'content-type': 'text/plain; charset=utf-8',
+    'x-tade-refused': message.slice(0, 120),
+  })
+  res.end(`${message}\n`)
+}
+
+function shaped(
+  res: ServerResponse,
+  shape: 'anthropic' | 'openai',
+  status: number,
+  message: string,
+): void {
+  const type = status === 400 || status === 413 ? 'invalid_request_error' : 'api_error'
+  const body =
+    shape === 'anthropic'
+      ? JSON.stringify({ type: 'error', error: { type, message } })
+      : JSON.stringify({ error: { message, type, param: null, code: null } })
+  res.writeHead(status, {
+    'content-type': 'application/json',
+    'x-tade-refused': message.slice(0, 120),
+  })
+  res.end(body)
+}
+
+/** The whole body, or null past `most` bytes. */
+function readBody(req: IncomingMessage, most: number): Promise<Buffer | null> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = []
+    let size = 0
+    req.on('data', (chunk: Buffer) => {
+      size += chunk.length
+      if (size > most) {
+        req.destroy()
+        resolve(null)
+        return
+      }
+      chunks.push(chunk)
+    })
+    req.on('end', () => resolve(Buffer.concat(chunks)))
+    req.on('error', reject)
+  })
+}
+
+/** The command list of a push, read up to its flush and no further. */
+function readCommands(req: IncomingMessage): Promise<Exclude<PushParse, { kind: 'more' }>> {
+  return new Promise((resolve, reject) => {
+    let buf: Buffer = Buffer.alloc(0)
+    const stop = () => {
+      req.off('data', onData)
+      req.off('end', onEnd)
+      req.pause()
+    }
+    const onData = (chunk: Buffer) => {
+      buf = Buffer.concat([buf, chunk])
+      const read = readPush(buf)
+      if (read.kind === 'more') return
+      stop()
+      resolve(read)
+    }
+    const onEnd = () => {
+      stop()
+      resolve({ kind: 'bad', why: 'the push ended before its command list did' })
+    }
+    req.on('data', onData)
+    req.on('end', onEnd)
+    req.on('error', reject)
+  })
+}
+
+/** The first bytes a tunnel's client sends, up to one whole ClientHello, or what came by the deadline. */
+function readFirst(socket: Socket, head: Buffer, ms: number): Promise<Buffer> {
+  return new Promise((resolve) => {
+    let buf = Buffer.from(head)
+    const done = () => {
+      clearTimeout(timer)
+      socket.off('data', onData)
+      socket.off('close', done)
+      socket.pause()
+      resolve(buf)
+    }
+    const onData = (chunk: Buffer) => {
+      buf = Buffer.concat([buf, chunk])
+      if (readHello(buf).kind !== 'more' || buf.length >= HELLO_MOST) done()
+    }
+    const timer = setTimeout(done, ms)
+    if (readHello(buf).kind !== 'more') {
+      done()
+      return
+    }
+    socket.on('data', onData)
+    socket.on('close', done)
+  })
+}
+
+/** How a response's bytes are undone before its usage is read: the bytes the box gets are never touched. */
+function decoderFor(encoding: string | string[] | undefined): (bytes: Buffer) => Buffer {
+  const said = String(encoding ?? '')
+    .toLowerCase()
+    .trim()
+  if (said === 'gzip' || said === 'x-gzip') return gunzipSync
+  if (said === 'br') return brotliDecompressSync
+  if (said === 'deflate') return inflateSync
+  if (said === 'zstd') return zstdDecompressSync
+  return (bytes) => bytes
+}

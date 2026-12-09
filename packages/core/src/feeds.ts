@@ -99,6 +99,7 @@ export const FEED_TYPES: readonly EventType[] = [
   'agent_continued',
   'agent_unheard',
   'usage',
+  'egress_refused',
   'plan_said',
   'check_ran',
   'commit_seen',

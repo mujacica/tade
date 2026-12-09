@@ -110,6 +110,10 @@ export const FLOOR: Record<string, number> = {
   'packages/journal-index/sqlite': 96,
   'packages/journal': 95,
   'packages/server': 91,
+  // The egress proxy (server phase 1): 95.2 when it came in, driven by the
+  // three provider fakes, real git through git http-backend and a real TLS
+  // client's hello. What is not reached is upstream sockets failing mid-stream.
+  'packages/egress': 93,
   // The SandboxProvider port (server phase 1). Its suite's boxes run only where
   // a provider can make them, so core reads 97.4 with gVisor and 92.3 without,
   // and the gvisor provider 87.8 against 32.2 (`MOVES`). The floors are the

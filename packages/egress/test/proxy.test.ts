@@ -1,0 +1,727 @@
+import { execFile, execFileSync } from 'node:child_process'
+import { mkdtempSync, rmSync } from 'node:fs'
+import http from 'node:http'
+import {
+  type AddressInfo,
+  createServer,
+  type Server,
+  type Socket,
+  createConnection as tcp,
+} from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { connect as tlsConnect } from 'node:tls'
+import { promisify } from 'node:util'
+import type { EventInput, TadeEvent } from '@tade/core'
+import { spendFrom } from '@tade/core/spend'
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { mkrepo, runGit } from '../../../test/fixtures/mkrepo.ts'
+import { type BoxEgress, EgressProxy, REFUSED_EVERY_MS } from '../src/proxy.ts'
+import { relay } from '../src/relay.ts'
+import { ROUTES, withUpstreams } from '../src/routes.ts'
+import { fakeAnthropic } from './fakes/anthropic.ts'
+import { fakeForge } from './fakes/forge.ts'
+import { fakeOpenAi } from './fakes/openai.ts'
+import { fakeOpenRouter } from './fakes/openrouter.ts'
+
+const run = promisify(execFile)
+const KEYS = {
+  anthropic: 'sk-ant-api03-FAKE-anthropic',
+  openrouter: 'sk-or-v1-FAKE',
+  openai: 'sk-proj-FAKE',
+  github: 'ghs_FAKE',
+}
+const dir = mkdtempSync(join(tmpdir(), 'tade-egress-'))
+let sockets = 0
+
+/** A proxy over the fakes, writing what it records where the test can read it, on a clock the test moves. */
+function rig(
+  upstreams: Record<string, string>,
+  opts: { limits?: { taskUsd: number; personDayUsd: number; orgMonthUsd: number } } = {},
+) {
+  const lines: EventInput[] = []
+  let now = Date.parse('2026-12-09T12:00:00Z')
+  const proxy = new EgressProxy({
+    routes: withUpstreams(ROUTES, upstreams),
+    secret: (name) => KEYS[name as keyof typeof KEYS],
+    record: (line) => lines.push(line),
+    events: () => lines.map(asEvent),
+    limits: opts.limits,
+    now: () => now,
+  })
+  return {
+    proxy,
+    lines,
+    tick: (ms: number) => {
+      now += ms
+    },
+    box: (over: Partial<BoxEgress> = {}): BoxEgress => ({
+      socket: join(dir, `box-${++sockets}.sock`),
+      task: 'tade/egress-test',
+      person: 'u_amir',
+      harness: 'claude-code',
+      routes: ['anthropic', 'openrouter', 'openai', 'github'],
+      allow: [],
+      ...over,
+    }),
+  }
+}
+
+let seq = 0
+function asEvent(line: EventInput): TadeEvent {
+  return {
+    seq: ++seq,
+    ts: '2026-12-09T12:00:00.000Z',
+    urgency: 'routine',
+    task: null,
+    lane: null,
+    run: null,
+    detail: {},
+    ...line,
+  } as TadeEvent
+}
+
+interface Answered {
+  status: number
+  headers: http.IncomingHttpHeaders
+  body: string
+}
+
+function ask(
+  socket: string,
+  method: string,
+  path: string,
+  body?: unknown,
+  headers: Record<string, string> = {},
+): Promise<Answered> {
+  return new Promise((resolve, reject) => {
+    const payload =
+      body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body)
+    const req = http.request(
+      {
+        socketPath: socket,
+        method,
+        path,
+        headers: { 'content-type': 'application/json', ...headers },
+      },
+      (res) => {
+        const chunks: Buffer[] = []
+        res.on('data', (c: Buffer) => chunks.push(c))
+        res.on('end', () =>
+          resolve({
+            status: res.statusCode ?? 0,
+            headers: res.headers,
+            body: Buffer.concat(chunks).toString(),
+          }),
+        )
+      },
+    )
+    req.on('error', reject)
+    req.end(payload)
+  })
+}
+
+/** A request big enough to be cached, with its one mark on the system prompt. */
+function cachedRequest(model: string, stream: boolean, words = 'You are a careful agent. ') {
+  return {
+    model,
+    max_tokens: 64,
+    stream,
+    system: [{ type: 'text', text: words.repeat(400), cache_control: { type: 'ephemeral' } }],
+    messages: [{ role: 'user', content: 'say ok' }],
+  }
+}
+
+const usageLines = (lines: EventInput[]) => lines.filter((l) => l.type === 'usage')
+
+describe('a model route to Anthropic', () => {
+  let fake: Awaited<ReturnType<typeof fakeAnthropic>>
+  beforeAll(async () => {
+    fake = await fakeAnthropic({ key: KEYS.anthropic })
+  })
+  afterAll(() => fake.close())
+
+  it('forwards the body byte for byte with the key attached and the placeholder gone, and the cache holds', async () => {
+    const r = rig({ anthropic: fake.url })
+    const box = r.box()
+    await r.proxy.open(box)
+    try {
+      const body = JSON.stringify(cachedRequest('claude-sonnet-5-5', true))
+      const first = await ask(box.socket, 'POST', '/anthropic/v1/messages', body, {
+        'x-api-key': 'tade-egress-placeholder',
+        'anthropic-version': '2023-06-01',
+      })
+      const second = await ask(box.socket, 'POST', '/anthropic/v1/messages', body, {
+        'x-api-key': 'tade-egress-placeholder',
+        'anthropic-version': '2023-06-01',
+      })
+      expect(first.status).toBe(200)
+      expect(second.status).toBe(200)
+      const heard = fake.heard.slice(-2)
+      for (const h of heard) {
+        expect(h.body.toString()).toBe(body)
+        expect(h.headers['x-api-key']).toBe(KEYS.anthropic)
+        expect(h.headers['anthropic-version']).toBe('2023-06-01')
+        expect(JSON.stringify(h.headers)).not.toContain('placeholder')
+      }
+      const [written, read] = usageLines(r.lines)
+      expect(written).toMatchObject({
+        type: 'usage',
+        task: 'tade/egress-test',
+        actor: 'agent:tade/egress-test',
+        for: 'u_amir',
+        detail: {
+          model: 'claude-sonnet-5-5',
+          provider: 'anthropic',
+          harness: 'claude-code',
+          priced: 'none',
+          plan: false,
+          cacheRead: 0,
+        },
+      })
+      // The second call reads exactly what the first wrote, and writes nothing.
+      const wrote = written?.detail?.cacheWrite as number
+      expect(wrote).toBeGreaterThan(1024)
+      expect(read?.detail).toMatchObject({ cacheRead: wrote, cacheWrite: 0 })
+      expect(read?.detail?.input).toBeLessThan(20)
+      // Priced here, at list, by the same fold the Spend page uses.
+      const spend = spendFrom(usageLines(r.lines).map(asEvent))
+      expect(spend.total.usdListed).toBeGreaterThan(0)
+      expect(spend.total.tokensUnpriced).toBe(0)
+    } finally {
+      await r.proxy.close(box.socket)
+    }
+  })
+
+  it('refuses a call once the task’s budget is spent, as a 400 the harness stops on', async () => {
+    const r = rig(
+      { anthropic: fake.url },
+      { limits: { taskUsd: 0.0001, personDayUsd: 40, orgMonthUsd: 600 } },
+    )
+    const box = r.box()
+    await r.proxy.open(box)
+    try {
+      const body = cachedRequest('claude-sonnet-5-5', false)
+      expect((await ask(box.socket, 'POST', '/anthropic/v1/messages', body)).status).toBe(200)
+      const before = fake.heard.length
+      const refused = await ask(box.socket, 'POST', '/anthropic/v1/messages', body)
+      expect(refused.status).toBe(400)
+      expect(JSON.parse(refused.body)).toMatchObject({
+        type: 'error',
+        error: { type: 'invalid_request_error', message: /this task's budget of \$0\.00 is spent/ },
+      })
+      expect(fake.heard.length).toBe(before)
+      expect(r.lines.find((l) => l.type === 'egress_refused')).toMatchObject({
+        detail: { why: 'budget', level: 'task' },
+      })
+    } finally {
+      await r.proxy.close(box.socket)
+    }
+  })
+
+  it('answers what the upstream answered, errors included, and writes no usage for one', async () => {
+    const r = rig({ anthropic: fake.url })
+    const box = r.box()
+    await r.proxy.open(box)
+    try {
+      fake.failNext(429, 'rate_limit_error')
+      const limited = await ask(
+        box.socket,
+        'POST',
+        '/anthropic/v1/messages',
+        cachedRequest('claude-sonnet-5-5', false),
+      )
+      expect(limited.status).toBe(429)
+      expect(JSON.parse(limited.body).error.type).toBe('rate_limit_error')
+      expect(usageLines(r.lines)).toEqual([])
+    } finally {
+      await r.proxy.close(box.socket)
+    }
+  })
+
+  it('says, rather than passes over, a call that worked and whose usage could not be read', async () => {
+    const odd = http.createServer((_req, res) => {
+      res.writeHead(200, { 'content-type': 'application/json' })
+      res.end('{"no":"usage"}')
+    })
+    await new Promise<void>((resolve) => odd.listen(0, '127.0.0.1', resolve))
+    const r = rig({ anthropic: `http://127.0.0.1:${(odd.address() as AddressInfo).port}` })
+    const box = r.box()
+    await r.proxy.open(box)
+    try {
+      expect(
+        (await ask(box.socket, 'POST', '/anthropic/v1/messages', { model: 'claude-sonnet-5-5' }))
+          .status,
+      ).toBe(200)
+      expect(r.lines).toMatchObject([
+        {
+          type: 'warning',
+          detail: { message: /without a usage Tade could read.*budget does not count it/ },
+        },
+      ])
+    } finally {
+      await r.proxy.close(box.socket)
+      odd.close()
+    }
+  })
+
+  it('has no route a box was not given, and no key it does not have', async () => {
+    const r = rig({ anthropic: fake.url })
+    const box = r.box({ routes: ['openai'] })
+    await r.proxy.open(box)
+    const bare = new EgressProxy({
+      routes: withUpstreams(ROUTES, { anthropic: fake.url }),
+      secret: () => undefined,
+      record: () => {},
+      events: () => [],
+    })
+    const keyless = r.box()
+    await bare.open(keyless)
+    try {
+      const none = await ask(box.socket, 'POST', '/anthropic/v1/messages', {})
+      expect(none.status).toBe(404)
+      expect(none.body).toMatch(/no route called "anthropic"/)
+      const unkeyed = await ask(keyless.socket, 'POST', '/anthropic/v1/messages', {})
+      expect(unkeyed.status).toBe(503)
+      expect(JSON.parse(unkeyed.body).error.message).toMatch(/has no key on this node/)
+      await expect(r.proxy.open(r.box({ routes: ['nowhere'] }))).rejects.toThrow(
+        /no route called nowhere/,
+      )
+      await expect(r.proxy.open(box)).rejects.toThrow(/already open/)
+    } finally {
+      await r.proxy.close(box.socket)
+      await bare.closeAll()
+    }
+  })
+})
+
+describe('a model route to OpenRouter', () => {
+  it.each(['start', 'delta'] as const)(
+    'sends the session as a header, keeps the cost from message_%s beside the figure priced here',
+    async (costOn) => {
+      const fake = await fakeOpenRouter({ key: KEYS.openrouter, costOn })
+      const r = rig({ openrouter: fake.url })
+      const box = r.box()
+      await r.proxy.open(box)
+      try {
+        const body = JSON.stringify(cachedRequest('anthropic/claude-sonnet-5.5', true))
+        await ask(box.socket, 'POST', '/openrouter/api/v1/messages', body, {
+          authorization: 'Bearer tade-egress-placeholder',
+          'x-api-key': '',
+        })
+        const second = await ask(box.socket, 'POST', '/openrouter/api/v1/messages', body, {
+          authorization: 'Bearer tade-egress-placeholder',
+        })
+        expect(second.status).toBe(200)
+        const heard = fake.heard.at(-1)
+        expect(heard?.headers.authorization).toBe(`Bearer ${KEYS.openrouter}`)
+        expect(heard?.headers['x-session-id']).toBe('tade/egress-test')
+        expect(heard?.headers['x-api-key']).toBeUndefined()
+        expect(heard?.body.toString()).toBe(body)
+        const [, hit] = usageLines(r.lines)
+        expect(hit?.detail).toMatchObject({
+          model: 'claude-sonnet-5.5',
+          modelId: 'anthropic/claude-sonnet-5.5',
+          provider: 'openrouter',
+        })
+        expect(hit?.detail?.cacheRead).toBeGreaterThan(1024)
+        expect(typeof hit?.detail?.providerUsd).toBe('number')
+        expect(hit?.detail?.providerUsd).toBeGreaterThan(0)
+        expect(hit?.detail?.usd).toBeUndefined()
+      } finally {
+        await r.proxy.close(box.socket)
+        await fake.close()
+      }
+    },
+  )
+
+  it('holds a long task name to 256 characters, and the session still keeps its provider', async () => {
+    const fake = await fakeOpenRouter({ key: KEYS.openrouter })
+    const r = rig({ openrouter: fake.url })
+    const box = r.box({ task: `tade/${'x'.repeat(300)}` })
+    await r.proxy.open(box)
+    try {
+      const body = cachedRequest('anthropic/claude-sonnet-5.5', false)
+      await ask(box.socket, 'POST', '/openrouter/api/v1/messages', body)
+      await ask(box.socket, 'POST', '/openrouter/api/v1/messages', body)
+      expect(fake.heard.at(-1)?.headers['x-session-id']).toHaveLength(256)
+      expect(usageLines(r.lines).at(-1)?.detail?.cacheRead).toBeGreaterThan(1024)
+    } finally {
+      await r.proxy.close(box.socket)
+      await fake.close()
+    }
+  })
+
+  it('prices a response-cache hit, every counter zero, at nothing', async () => {
+    const fake = await fakeOpenRouter({ key: KEYS.openrouter })
+    const r = rig({ openrouter: fake.url })
+    const box = r.box()
+    await r.proxy.open(box)
+    try {
+      const body = cachedRequest('anthropic/claude-sonnet-5.5', true)
+      const miss = await ask(box.socket, 'POST', '/openrouter/api/v1/messages', body, {
+        'x-openrouter-cache': 'true',
+      })
+      const hit = await ask(box.socket, 'POST', '/openrouter/api/v1/messages', body, {
+        'x-openrouter-cache': 'true',
+      })
+      expect(miss.headers['x-openrouter-cache']).toBe('MISS')
+      expect(hit.headers['x-openrouter-cache']).toBe('HIT')
+      const row = usageLines(r.lines).at(-1)
+      expect(row?.detail).toMatchObject({
+        input: 0,
+        output: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+        providerUsd: 0,
+        responseCached: true,
+      })
+      const spend = spendFrom([asEvent(row as EventInput)])
+      expect(spend.total.usd).toBe(0)
+      expect(spend.total.tokensUnpriced).toBe(0)
+    } finally {
+      await r.proxy.close(box.socket)
+      await fake.close()
+    }
+  })
+
+  it('reads pi’s chat completions, the cached tokens taken out of the prompt', async () => {
+    const fake = await fakeOpenRouter({ key: KEYS.openrouter })
+    const r = rig({ openrouter: fake.url })
+    const box = r.box({ harness: 'pi' })
+    await r.proxy.open(box)
+    try {
+      const body = {
+        model: 'deepseek/deepseek-v4',
+        stream: true,
+        messages: [
+          { role: 'system', content: 'You are a careful agent. '.repeat(400) },
+          { role: 'user', content: 'say ok' },
+        ],
+      }
+      await ask(box.socket, 'POST', '/openrouter/api/v1/chat/completions', body)
+      await ask(box.socket, 'POST', '/openrouter/api/v1/chat/completions', body)
+      const [first, second] = usageLines(r.lines)
+      expect(first?.detail).toMatchObject({
+        model: 'deepseek-v4',
+        harness: 'pi',
+        cacheRead: 0,
+        cacheWrite: 0,
+      })
+      // What was cached is taken out of the prompt, not counted twice.
+      const prompt = (first?.detail?.input as number) + (first?.detail?.cacheRead as number)
+      expect(second?.detail?.cacheRead).toBeGreaterThan(1024)
+      expect((second?.detail?.input as number) + (second?.detail?.cacheRead as number)).toBe(prompt)
+      expect(second?.detail?.providerUsd).toBeGreaterThan(0)
+    } finally {
+      await r.proxy.close(box.socket)
+      await fake.close()
+    }
+  })
+})
+
+describe('a model route to OpenAI', () => {
+  it('reads Codex’s Responses usage, cached tokens out of the input, and charges no cache write', async () => {
+    const fake = await fakeOpenAi({ key: KEYS.openai })
+    const r = rig({ openai: fake.url })
+    const box = r.box({ harness: 'codex' })
+    await r.proxy.open(box)
+    try {
+      const body = {
+        model: 'gpt-5.3-codex',
+        stream: true,
+        instructions: 'Be careful. '.repeat(500),
+        input: [{ role: 'user', content: 'say ok' }],
+      }
+      await ask(box.socket, 'POST', '/openai/v1/responses', body, {
+        authorization: 'Bearer tade-egress-placeholder',
+      })
+      const answered = await ask(box.socket, 'POST', '/openai/v1/responses', body, {
+        authorization: 'Bearer tade-egress-placeholder',
+      })
+      expect(answered.status).toBe(200)
+      expect(fake.heard.at(-1)?.headers.authorization).toBe(`Bearer ${KEYS.openai}`)
+      const [first, second] = usageLines(r.lines)
+      expect(first?.detail).toMatchObject({ model: 'gpt-5.3-codex', cacheRead: 0, cacheWrite: 0 })
+      expect(second?.detail?.cacheWrite).toBe(0)
+      expect(second?.detail?.cacheRead).toBeGreaterThanOrEqual(1024)
+      expect((second?.detail?.cacheRead as number) % 128).toBe(0)
+      expect((second?.detail?.input as number) + (second?.detail?.cacheRead as number)).toBe(
+        first?.detail?.input,
+      )
+      expect(spendFrom(usageLines(r.lines).map(asEvent)).total.tokensUnpriced).toBe(0)
+      // Refused in OpenAI's own shape, not Anthropic's.
+      fake.failNext(400, 'invalid_request_error')
+      const failed = await ask(box.socket, 'POST', '/openai/v1/responses', body)
+      expect(JSON.parse(failed.body).error.type).toBe('invalid_request_error')
+    } finally {
+      await r.proxy.close(box.socket)
+      await fake.close()
+    }
+  })
+})
+
+describe('refusals', () => {
+  it('refuses plain HTTP, and writes one line a minute per kind with the count', async () => {
+    const r = rig({})
+    const box = r.box()
+    await r.proxy.open(box)
+    try {
+      for (let i = 0; i < 3; i++) {
+        const said = await ask(box.socket, 'GET', 'http://example.com/', undefined)
+        expect(said.status).toBe(403)
+      }
+      expect(r.lines.filter((l) => l.type === 'egress_refused')).toEqual([
+        expect.objectContaining({ detail: { why: 'plain http', what: 'GET example.com' } }),
+      ])
+      r.tick(REFUSED_EVERY_MS)
+      await ask(box.socket, 'GET', 'http://example.com/', undefined)
+      const refused = r.lines.filter((l) => l.type === 'egress_refused')
+      expect(refused.map((l) => l.detail?.times)).toEqual([undefined, 2, undefined])
+    } finally {
+      await r.proxy.close(box.socket)
+    }
+    // What was counted when the box closed is written then.
+    expect(r.lines.filter((l) => l.type === 'egress_refused')).toHaveLength(3)
+  })
+})
+
+describe('tunnels', () => {
+  /** A TLS-speaking "upstream" that answers whatever comes with a fixed reply, and what it was asked to dial. */
+  let echo: Server
+  let echoPort: number
+  beforeAll(async () => {
+    echo = createServer((s) => s.on('data', () => s.end('upstream heard you')))
+    await new Promise<void>((resolve) => echo.listen(0, '127.0.0.1', resolve))
+    echoPort = (echo.address() as AddressInfo).port
+  })
+  afterAll(() => echo.close())
+
+  /** Open a CONNECT through the box's socket, and say what came of it. */
+  function tunnel(
+    socket: string,
+    target: string,
+    servername?: string,
+  ): Promise<{ status: number; reply: string }> {
+    return new Promise((resolve) => {
+      const req = http.request({ socketPath: socket, method: 'CONNECT', path: target })
+      req.on('connect', async (res, raw: Socket) => {
+        if (res.statusCode !== 200) {
+          raw.destroy()
+          resolve({ status: res.statusCode ?? 0, reply: '' })
+          return
+        }
+        let reply = ''
+        raw.on('data', (c: Buffer) => {
+          reply += c.toString()
+        })
+        raw.on('error', () => undefined)
+        raw.on('close', () => resolve({ status: 200, reply }))
+        // A real client's hello, sent as it would be: the proxy reads it in the clear.
+        raw.write(await helloFrom(servername ?? ''))
+      })
+      req.end()
+    })
+  }
+
+  /** The first bytes Node's own TLS client sends, asking for `servername`. */
+  function helloFrom(servername: string): Promise<Buffer> {
+    return new Promise((resolve) => {
+      const catcher = createServer((s) => {
+        s.once('data', (chunk: Buffer) => {
+          resolve(chunk)
+          s.destroy()
+          catcher.close()
+        })
+      })
+      catcher.listen(0, '127.0.0.1', () => {
+        const { port } = catcher.address() as AddressInfo
+        const client = tlsConnect({
+          host: '127.0.0.1',
+          port,
+          servername,
+          rejectUnauthorized: false,
+        })
+        client.on('error', () => client.destroy())
+      })
+    })
+  }
+
+  function tunnelling(allow: string[], resolved: string) {
+    const lines: EventInput[] = []
+    const proxy = new EgressProxy({
+      secret: () => undefined,
+      record: (l) => lines.push(l),
+      events: () => [],
+      lookup: async () => [{ address: resolved, family: 4 }],
+      // The test's stand-in for a public address is loopback, reached by the connect below.
+      reachable: (a) => a === '203.0.113.7',
+      connect: ((o: { host: string; port: number }) => createConnection(o)) as never,
+    })
+    return {
+      proxy,
+      lines,
+      box: {
+        socket: join(dir, `t-${++sockets}.sock`),
+        task: 'tade/t',
+        person: null,
+        harness: 'claude-code',
+        routes: [],
+        allow,
+      },
+    }
+  }
+
+  function createConnection(o: { host: string; port: number }) {
+    return tcp({ host: '127.0.0.1', port: o.host === '203.0.113.7' ? echoPort : o.port })
+  }
+
+  it('carries a tunnel to an allowed name whose hello asks for that name', async () => {
+    const t = tunnelling(['api.anthropic.com:443'], '203.0.113.7')
+    await t.proxy.open(t.box)
+    try {
+      const said = await tunnel(t.box.socket, 'api.anthropic.com:443', 'api.anthropic.com')
+      expect(said.status).toBe(200)
+      expect(said.reply).toContain('upstream heard you')
+      expect(t.lines).toEqual([])
+    } finally {
+      await t.proxy.closeAll()
+    }
+  })
+
+  it('cuts a tunnel whose hello asks for another name, before anything is dialled', async () => {
+    const t = tunnelling(['api.anthropic.com:443'], '203.0.113.7')
+    await t.proxy.open(t.box)
+    try {
+      const said = await tunnel(t.box.socket, 'api.anthropic.com:443', 'evil.example.net')
+      expect(said.reply).not.toContain('upstream heard you')
+      expect(t.lines).toMatchObject([
+        {
+          type: 'egress_refused',
+          detail: { why: 'server name', what: /asks for evil\.example\.net/ },
+        },
+      ])
+    } finally {
+      await t.proxy.closeAll()
+    }
+  })
+
+  it('refuses a host off the allow-list, and one that resolves to an address that is not public', async () => {
+    const off = tunnelling(['api.anthropic.com:443'], '203.0.113.7')
+    const rebinding = tunnelling(['api.anthropic.com:443'], '169.254.169.254')
+    await off.proxy.open(off.box)
+    await rebinding.proxy.open(rebinding.box)
+    try {
+      expect((await tunnel(off.box.socket, 'example.com:443')).status).toBe(403)
+      expect((await tunnel(off.box.socket, 'api.anthropic.com:22')).status).toBe(403)
+      expect((await tunnel(rebinding.box.socket, 'api.anthropic.com:443')).status).toBe(403)
+      expect(off.lines.map((l) => l.detail?.why)).toEqual(['not on the allow-list'])
+      expect(rebinding.lines.map((l) => l.detail?.why)).toEqual([
+        'resolves to 169.254.169.254, which is not public',
+      ])
+    } finally {
+      await off.proxy.closeAll()
+      await rebinding.proxy.closeAll()
+    }
+  })
+})
+
+describe('the git route, against real git', () => {
+  const repo = mkrepo({ remote: true })
+  const remoteRoot = join(repo.remote as string, '..')
+  let forge: Awaited<ReturnType<typeof fakeForge>>
+  let r: ReturnType<typeof rig>
+  let box: BoxEgress
+  let inBox: Server
+  let url: string
+  beforeAll(async () => {
+    forge = await fakeForge(remoteRoot)
+    r = rig({ github: forge.url })
+    box = r.box({ task: 'tade/x' })
+    await r.proxy.open(box)
+    inBox = await relay(box.socket, 0)
+    url = `http://127.0.0.1:${(inBox.address() as AddressInfo).port}/github/remote.git`
+  })
+  afterAll(async () => {
+    inBox.close()
+    await r.proxy.closeAll()
+    await forge.close()
+  })
+  afterEach(() => {
+    r.lines.length = 0
+  })
+
+  // Asynchronously: the proxy answering git is in this process, and a
+  // synchronous git would wait on it for ever.
+  const git = async (...args: string[]) =>
+    (
+      await run('git', ['-C', repo.root, ...args], {
+        encoding: 'utf8',
+        env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+      })
+    ).stdout
+  const tryGit = async (...args: string[]) => {
+    try {
+      return { ok: true, said: await git(...args) }
+    } catch (cause) {
+      return { ok: false, said: String((cause as { stderr?: string }).stderr ?? cause) }
+    }
+  }
+
+  it('fetches with the token attached, which the box never had', async () => {
+    await git('fetch', url, 'main')
+    expect(forge.seen.at(-1)?.authorization).toBe(
+      `Basic ${Buffer.from(`x-access-token:${KEYS.github}`).toString('base64')}`,
+    )
+  })
+
+  it('pushes the task’s own branch, force included', async () => {
+    repo.commit('work', { 'a.txt': 'one\n' })
+    expect((await tryGit('push', url, 'HEAD:refs/heads/tade/tade/x/work')).ok).toBe(true)
+    runGit(repo.root, 'commit', '--amend', '-qm', 'rewritten')
+    expect((await tryGit('push', '--force', url, 'HEAD:refs/heads/tade/tade/x/work')).ok).toBe(true)
+    expect(
+      execFileSync(
+        'git',
+        ['-C', repo.remote as string, 'log', '-1', '--format=%s', 'tade/tade/x/work'],
+        { encoding: 'utf8' },
+      ).trim(),
+    ).toBe('rewritten')
+  })
+
+  it('refuses main, another task’s branch and a delete, before the forge sees the pack', async () => {
+    const before = execFileSync('git', ['-C', repo.remote as string, 'rev-parse', 'main'], {
+      encoding: 'utf8',
+    }).trim()
+    const main = await tryGit('push', url, 'HEAD:refs/heads/main')
+    expect(main.ok).toBe(false)
+    expect(main.said).toMatch(
+      /\[remote rejected\] HEAD -> main \(only refs\/heads\/tade\/tade\/x\/\* may be pushed\)/,
+    )
+    expect(main.said).toMatch(/refused before it reached the forge/)
+    expect(
+      execFileSync('git', ['-C', repo.remote as string, 'rev-parse', 'main'], {
+        encoding: 'utf8',
+      }).trim(),
+    ).toBe(before)
+    expect((await tryGit('push', url, 'HEAD:refs/heads/tade/tade/y/work')).said).toMatch(
+      /remote rejected/,
+    )
+    expect((await tryGit('push', url, ':refs/heads/tade/tade/x/work')).said).toMatch(
+      /deleting a branch is not allowed/,
+    )
+    expect(r.lines.map((l) => l.detail?.why)).toEqual(['push'])
+  })
+
+  it('refuses Git LFS and a compressed push', async () => {
+    expect(
+      (await ask(box.socket, 'POST', '/github/remote.git/info/lfs/objects/batch', '{}')).status,
+    ).toBe(403)
+    const zipped = await ask(box.socket, 'POST', '/github/remote.git/git-receive-pack', 'x', {
+      'content-encoding': 'gzip',
+    })
+    expect(zipped.status).toBe(415)
+  })
+})
+
+afterAll(() => rmSync(dir, { recursive: true, force: true }))
