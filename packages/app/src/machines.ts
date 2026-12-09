@@ -166,6 +166,12 @@ export interface Machine {
    * which folds it): kept, like the rest, as of when it was last heard.
    */
   detail: MachineDetail
+  /**
+   * Why this window only reads it — starts no work there and has no tab for
+   * its orchestrator — declared by whoever folded it (a linked server,
+   * `servers.ts`); absent where it does both.
+   */
+  readOnly?: string
 }
 
 /** One of the person's machines as another machine has seen it, as text. */

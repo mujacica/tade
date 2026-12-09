@@ -15,6 +15,7 @@ import { lookAtCertificate } from '@tade/workbench/certificate'
 import type { Command } from 'commander'
 import { agentsWork } from '../agents-work.ts'
 import { Exit, type Io } from '../io.ts'
+import { linkedServers } from '../linked-servers.ts'
 import { notifier, takeNotifySocket } from '../notify.ts'
 import { type Orchestrating, orchestrating } from '../orchestrating.ts'
 import { closeAll, endSoon, hangingUp, leftBehind, onSignals } from '../quitting.ts'
@@ -214,6 +215,8 @@ export function registerServe(program: Command, io: Io, setExit: (code: number) 
             callAnswer: callAnswers(home, cfg.config),
             // And agents' own records read, for the pages that follow one.
             work,
+            // The Tade Servers this machine is linked to, read over `tade/1`.
+            linkedServers: linkedServers(home),
             // The public name's certificate, looked at on the away view's
             // clock: a real window's, and this is one.
             certificate: (name) => lookAtCertificate(name),

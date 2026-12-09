@@ -36,6 +36,7 @@ import { lookAtUpdates } from '@tade/workbench/programs'
 import type { Command } from 'commander'
 import { agentsWork } from '../agents-work.ts'
 import { Exit, type Io } from '../io.ts'
+import { linkedServers } from '../linked-servers.ts'
 import { handOverOpening, unsayOpening } from '../opening.ts'
 import { orchestrating } from '../orchestrating.ts'
 import { closeAll, endSoon, hangingUp, leftBehind, onSignals } from '../quitting.ts'
@@ -264,6 +265,8 @@ export function registerApp(program: Command, io: Io, setExit: (code: number) =>
           record,
           // And agents' own records read, for the pages that follow one.
           work,
+          // The Tade Servers this machine is linked to, read over `tade/1`.
+          linkedServers: linkedServers(home),
           // The orchestrator's own harness may offer other models than agents'.
           // Before it is up there is nobody to ask, which is said rather than
           // answered with somebody else's list.

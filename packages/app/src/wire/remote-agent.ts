@@ -121,6 +121,11 @@ export interface RemoteAgentDeps {
   files?(): ReturnType<RemoteDiskDeps['files']>
   /** Something put on the clipboard, said in the strip. */
   copy?(text: string): Promise<void>
+  /**
+   * An agent on a linked server, as its conversation was read (`servers.ts`):
+   * null where that machine is no server, whose screen is asked over its link.
+   */
+  serverScreen?(machine: string, task: string): RemoteScreen | null
 }
 
 /**
@@ -219,7 +224,10 @@ export class RemoteAgents implements Subject, ThereDoor {
   facts(): Partial<Frame> {
     const side = this.side.facts()
     const looked = this.looked()
-    if (looked === null || this.screen?.of !== keyOf(looked.place)) return side
+    if (looked === null) return side
+    const served = this.deps.serverScreen?.(looked.machine.name, looked.place.agent) ?? null
+    if (served !== null) return { ...side, remoteScreen: served }
+    if (this.screen?.of !== keyOf(looked.place)) return side
     return { ...side, remoteScreen: this.screen.screen }
   }
 

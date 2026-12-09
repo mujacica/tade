@@ -63,6 +63,7 @@ function atControl(from: Pressed | undefined): { row: number; col: number; contr
 
 /** Why a machine takes nothing new now, or null where it does. */
 function notNow(machine: Machine): string | null {
+  if (machine.readOnly !== undefined) return machine.readOnly
   if (machine.link !== 'live') return machine.said ?? `${machine.name} is not linked right now`
   if (machine.projects.length === 0) {
     return machine.heard ? 'no project is open there' : 'nothing heard from it yet'

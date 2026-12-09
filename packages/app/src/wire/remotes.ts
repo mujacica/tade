@@ -44,6 +44,7 @@ import {
   type Machines,
   type Place,
   type RemoteProject,
+  type RemoteScreen,
   skewOf,
   steadySkew,
   unheard,
@@ -60,6 +61,7 @@ import {
 } from '../panels/settings/remotes.ts'
 import type { Panel } from '../panels.ts'
 import type { Ui } from '../screen.ts'
+import { type ServerHeld, type ServerSource, serverMachine, serverScreen } from '../servers.ts'
 import { showTalk, talkTab } from '../talk-tab.ts'
 import { remoteStanding } from '../view/standing.ts'
 import { projectSays } from '../view/top.ts'
@@ -147,6 +149,9 @@ export type RemoteTools = RemoteTalkTools & RemoteReads & MoveTools
 // side, and a row on the Spend page. Folded again only when a link's held
 // value moved, because the frame asks four times a second.
 
+/** No linked servers: one array, so a fold over none is kept. */
+const NO_SERVERS: readonly ServerHeld[] = []
+
 /** What the links need of the window, named once so a test can hand it over. */
 export interface RemotesDeps {
   home: string
@@ -195,6 +200,12 @@ export interface RemotesDeps {
   talk?: (machine: string) => void
   /** Something a remote holds moved: a frame, to draw it. */
   draw: () => void
+  /**
+   * The Tade Servers this machine is linked to (`tade server link`), read by
+   * whatever speaks `tade/1` (`servers.ts`): drawn after the remotes, as
+   * machines whose work is only read from here. Absent, there are none.
+   */
+  linkedServers?: ServerSource
   /** Open a file here in the viewer: a copy of another machine's document, once it is read. */
   open?: (path: string) => void
   /** Put a page in front: one of another machine's requests, read-only. */
@@ -266,8 +277,11 @@ export class Remotes implements Subject {
     names: readonly string[]
     helds: readonly (Held | null)[]
     about: number
+    servers: readonly ServerHeld[]
     machines: Machines
   } | null = null
+  /** Whether the linked servers have been opened: once, on the first beat. */
+  private serversOpened = false
   /** What was asked to start on them and not yet said to have (`starting-there.ts`). */
   private readonly starts = new StartingThere({
     now: () => this.deps.now(),
@@ -319,6 +333,16 @@ export class Remotes implements Subject {
     const talks = this.talks?.facts() ?? {}
     if (machines.remotes.length === 0) return {}
     return { machines, ...this.agents?.facts(), ...talks, ...this.moves?.facts() }
+  }
+
+  /**
+   * An agent on a linked server, opened on its conversation as its tasks were
+   * read: null where that machine is no linked server, or a remote has its name.
+   */
+  serverScreen(machine: string, task: string): RemoteScreen | null {
+    if (machine in (this.fromFile ?? this.deps.remotes())) return null
+    const held = this.deps.linkedServers?.held().find((one) => one.name === machine)
+    return held === undefined ? null : serverScreen(held, task)
   }
 
   /** What was typed, sent to the machine whose orchestrator's tab is in front: false where none is. */
@@ -685,10 +709,12 @@ export class Remotes implements Subject {
       (name) => this.links.get(this.holder.get(name) ?? '')?.held(name) ?? null,
     )
     const about = this.about?.revision() ?? 0
+    const servers = this.deps.linkedServers?.held() ?? NO_SERVERS
     const was = this.folded
     if (
       was !== null &&
       was.about === about &&
+      was.servers === servers &&
       was.names.length === names.length &&
       was.names.every((name, at) => name === names[at]) &&
       was.helds.every((held, at) => held === helds[at])
@@ -703,8 +729,18 @@ export class Remotes implements Subject {
         return unheard(name, this.unreachable.has(name) ? 'no link here can reach it' : null)
       }),
     }
-    this.folded = { names, helds, about, machines }
-    return machines
+    // A server is drawn after the remotes, and never in place of one: a remote
+    // of the same name keeps it, and the server is said once and not drawn.
+    const taken = new Set(names)
+    const shown = servers.filter((one) => !taken.has(one.name))
+    if (shown.length !== servers.length)
+      this.sameNamed(servers.filter((one) => taken.has(one.name)))
+    const all: Machines =
+      shown.length === 0
+        ? machines
+        : { ...machines, remotes: [...machines.remotes, ...shown.map((one) => serverMachine(one))] }
+    this.folded = { names, helds, about, servers, machines: all }
+    return all
   }
 
   /**
@@ -956,6 +992,10 @@ export class Remotes implements Subject {
   /** The window's beat. Returns at once. */
   beat(): void {
     if (this.stopped) return
+    if (!this.serversOpened && this.deps.linkedServers) {
+      this.serversOpened = true
+      this.deps.linkedServers.open(() => this.deps.draw())
+    }
     const now = this.deps.now()
     this.follow(this.fromFile ?? this.deps.remotes())
     this.waking = beat(this.waking, now)
@@ -1007,7 +1047,22 @@ export class Remotes implements Subject {
     this.projection?.stop()
     if (!this.stopped) await Promise.all([...this.links.values()].map((link) => link.goodbye()))
     this.stopped = true
-    await Promise.all([...this.links.values()].map((link) => link.shutdown()))
+    await Promise.all([
+      ...[...this.links.values()].map((link) => link.shutdown()),
+      this.deps.linkedServers?.close(),
+    ])
+  }
+
+  /** Servers drawn under no name, because a remote has theirs: said once each. */
+  private readonly sameNamedSaid = new Set<string>()
+  private sameNamed(servers: readonly ServerHeld[]): void {
+    for (const one of servers) {
+      if (this.sameNamedSaid.has(one.name)) continue
+      this.sameNamedSaid.add(one.name)
+      this.deps.say(
+        `The server linked as ${one.name} is not drawn: a machine in remotes has that name. Link it again with \`tade server link --name\` another.`,
+      )
+    }
   }
 
   /**
@@ -1305,6 +1360,7 @@ export function remotesFor(
     },
     home: wire.opts.home,
     ...(wire.opts.remoteLinks ? { links: wire.opts.remoteLinks } : {}),
+    ...(wire.opts.linkedServers ? { linkedServers: wire.opts.linkedServers } : {}),
     remotes: () => wire.opts.config.remotes,
     configPath: configPathOf(wire.opts),
     lastInputAt: () => wire.state.lastKeyAt,
@@ -1325,6 +1381,7 @@ export function remotesFor(
       return new RemoteAgents(wire, {
         ...reachingOf(remotes),
         starting: (machine, task, word) => remotes.startAsked(machine, task, word),
+        serverScreen: (machine, task) => remotes.serverScreen(machine, task),
         ...(acts && { pressed: (req) => acts().pressed(req) }),
         // A file, a change or the branches there, read and opened in this window's own panels.
         ...(subjects.files && { files: subjects.files }),

@@ -33,6 +33,7 @@ import type { McpServerShown } from '../panels/extensions/state.ts'
 import type { MenuItem, MenuSubject, ThinkerOffers } from '../panels/menu/state.ts'
 import type { PromptPanel } from '../panels/small/state.ts'
 import type { Panel, PanelInputs } from '../panels.ts'
+import type { ServerSource } from '../servers.ts'
 import type { ThinkerEvent } from '../transcript.ts'
 import { quotedWords } from './acting.ts'
 import type { Hold } from './awake.ts'
@@ -414,6 +415,12 @@ export interface AppOptions {
    * test links to far ends on this machine and never dials anybody's host.
    */
   remoteLinks?: Readonly<Record<string, MakeRemoteLink>>
+  /**
+   * The Tade Servers this machine is linked to, read by whatever speaks
+   * `tade/1` (the CLI, over `@tade/protocol`): drawn beside the other
+   * machines (`servers.ts`). Absent, none are.
+   */
+  linkedServers?: ServerSource
   /**
    * What keeps this window open, where a service manager does (`keptByService`,
    * read once by whoever starts the window): the always-on box, said in

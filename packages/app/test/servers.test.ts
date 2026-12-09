@@ -1,0 +1,166 @@
+import { describe, expect, it } from 'vitest'
+import {
+  READ_ONLY_THERE,
+  type ServerHeld,
+  type ServerLine,
+  serverMachine,
+  serverScreen,
+} from '../src/servers.ts'
+import { placesOffered } from '../src/wire/new-where.ts'
+
+// A linked Tade Server in the window's project list (design §8.5): its tasks
+// stream folded into the machine every other machine is drawn as.
+
+let seq = 0
+function line(type: string, task: string | null, more: Partial<ServerLine> = {}): ServerLine {
+  seq++
+  return {
+    seq,
+    ts: new Date(Date.UTC(2026, 11, 9, 12, 0, seq)).toISOString(),
+    type,
+    task,
+    detail: {},
+    ...more,
+  }
+}
+
+function held(lines: ServerLine[], more: Partial<ServerHeld> = {}): ServerHeld {
+  return { name: 'next', link: 'live', said: null, asOf: 1, lines, ...more }
+}
+
+describe('a linked server, as a machine', () => {
+  it('lists its tasks under their projects, each marked by the newest line that says how it stands', () => {
+    const machine = serverMachine(
+      held([
+        line('task_created', 'shop/refund', { detail: { title: 'Fix the refund' } }),
+        line('turn_started', 'shop/refund'),
+        line('task_created', 'shop/cart'),
+        line('turn_started', 'shop/cart'),
+        line('permission_request', 'shop/cart'),
+        line('task_created', 'blog/post'),
+        line('turn_started', 'blog/post'),
+        line('turn_done', 'blog/post'),
+        line('task_done', 'blog/post'),
+        line('usage', 'blog/post'),
+        line('task_created', 'blog/gone'),
+        line('task_removed', 'blog/gone'),
+        line('said', null),
+      ]),
+    )
+    expect(machine.name).toBe('next')
+    expect(machine.link).toBe('live')
+    expect(machine.heard).toBe(true)
+    expect(machine.projects.map((one) => one.name)).toEqual(['blog', 'shop'])
+    const marks = machine.projects.flatMap((one) =>
+      one.agents.map((agent) => [agent.id, agent.mark, agent.title]),
+    )
+    expect(marks).toEqual([
+      ['blog/post', 'done', null],
+      ['shop/refund', 'working', 'Fix the refund'],
+      ['shop/cart', 'needs-you', null],
+    ])
+  })
+
+  it('offers nothing to do there, and says why the + starts nothing on it', () => {
+    const machine = serverMachine(held([line('task_created', 'shop/refund')]))
+    const agent = machine.projects[0]?.agents[0]
+    expect(agent?.can).toEqual([])
+    expect(agent?.rev).toBeNull()
+    expect(machine.projects[0]?.can).toEqual([])
+    const offered = placesOffered(
+      { here: 'this Mac', remotes: [machine] },
+      { label: 'here' },
+      'An agent',
+      'p:',
+    )
+    expect(offered.at(-1)).toMatchObject({ off: READ_ONLY_THERE })
+  })
+
+  it('draws what a server wrote as text, never as escapes', () => {
+    const machine = serverMachine(
+      held([
+        line('task_created', 'shop/refund', {
+          detail: { title: 'evil\u001b]0;owned\u0007 title' },
+        }),
+      ]),
+    )
+    expect(machine.projects[0]?.agents[0]?.title).not.toContain('\u001b')
+  })
+
+  it('is drawn from the copy while its link is down, and says so', () => {
+    const down = serverMachine(
+      held([line('task_created', 'shop/refund')], {
+        link: 'down',
+        said: 'offline',
+        asOf: null,
+      }),
+    )
+    expect(down.link).toBe('down')
+    expect(down.said).toBe('offline')
+    expect(down.heard).toBe(true)
+    expect(down.projects).toHaveLength(1)
+    const never = serverMachine(held([], { link: 'linking', asOf: null }))
+    expect(never.heard).toBe(false)
+    expect(never.projects).toEqual([])
+  })
+
+  it('is the same object for the same held value, so a frame keeps what it drew', () => {
+    const one = held([line('task_created', 'shop/refund')])
+    expect(serverMachine(one)).toBe(serverMachine(one))
+    expect(serverScreen(one, 'shop/refund')).toBe(serverScreen(one, 'shop/refund'))
+  })
+})
+
+describe('an agent on a server, opened', () => {
+  it('shows its conversation and its thread, who said each and where, oldest first', () => {
+    const one = held([
+      line('task_created', 'shop/refund'),
+      line('said', 'shop/refund', {
+        message: {
+          conversation: 'agent:shop/refund',
+          role: 'person',
+          author: 'u_1',
+          surface: 'desk',
+          text: 'look at the refund\nfirst',
+        },
+      }),
+      line('thread_message', 'shop/refund', {
+        message: {
+          conversation: 'thread:shop/refund',
+          role: 'other',
+          author: 'Kim',
+          surface: 'slack',
+          text: null,
+        },
+      }),
+      line('said', 'shop/cart', {
+        message: {
+          conversation: 'agent:shop/cart',
+          role: 'person',
+          author: 'u_1',
+          surface: 'desk',
+          text: 'not this one',
+        },
+      }),
+    ])
+    const screen = serverScreen(one, 'shop/refund')
+    expect(screen.why).toBeNull()
+    expect(screen.lines).toEqual([
+      'u_1 · desk',
+      '  look at the refund',
+      '  first',
+      '',
+      'Kim · slack · thread',
+      '  (no longer kept)',
+      '',
+    ])
+  })
+
+  it('says why there is nothing to show rather than drawing an empty pane', () => {
+    const live = serverScreen(held([line('task_created', 'shop/refund')]), 'shop/refund')
+    expect(live.lines).toEqual([])
+    expect(live.why).toBe('nothing has been said in its conversation yet')
+    const down = serverScreen(held([], { link: 'down' }), 'shop/refund')
+    expect(down.why).toBe('nothing of its conversation was read before next went')
+  })
+})

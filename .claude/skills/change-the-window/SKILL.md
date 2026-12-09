@@ -1213,6 +1213,13 @@ drawn from what its away view sends — the projection the link holds.
   wake redials live → dialling → live and `wordOf` hears nothing. `/api/since` takes how long ago the
   link came back; the card (`missedOf`, `missedLines`) stays on its tab until a message is sent
   there or the link comes back again, and is said once in the strip.
+- **A linked Tade Server is one more machine, and only read** (`servers.ts`, design §8.5): the
+  window never speaks `tade/1` — the CLI does (`cli/src/linked-servers.ts`, `AppOptions.linkedServers`)
+  and hands it each server's `tasks` stream, the copy under `servers/<name>/` first — and
+  `serverMachine` folds those lines into the `Machine` every remote is drawn as, after the remotes,
+  never over one of the same name. An agent there opens on its conversation (`serverScreen`, as
+  `remoteScreen`). It declares `Machine.readOnly`, so no `can`, no `+` there and no orchestrator tab:
+  a server's verbs are `act`s, and offering them is its own change.
 - **Down is drawn from what it last said**: the chip wears `○` (`machineMark`), the rows stay with
   their ages as of `asOf` (`ageThere`, the remote's moments moved by `skewOf` into this clock), and
   the heading says `as of 14:02` — never an empty list.

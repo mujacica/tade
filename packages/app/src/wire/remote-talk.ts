@@ -190,8 +190,9 @@ export class RemoteTalks {
   facts(): Partial<Frame> {
     const all = this.deps.machines()
     const shared = this.deps.sharesWith?.() ?? null
-    const machines =
-      shared === null ? all : { ...all, remotes: all.remotes.filter((one) => one.name !== shared) }
+    // A machine this window only reads (a linked server) has no tab to talk to it on.
+    const talked = all.remotes.filter((one) => one.name !== shared && one.readOnly === undefined)
+    const machines = talked.length === all.remotes.length ? all : { ...all, remotes: talked }
     const front = talkingTo(this.wire.state)
     const machine = machines.remotes.find((one) => one.name === front)
     // A machine taken out of the config takes its tab with it, and the line
