@@ -244,6 +244,13 @@ interface Run {
   /** Null when the run is not supervised. */
   channel: SignalChannel | null
   pendingRpc: Map<string, (response: RpcResponse) => void>
+  /**
+   * Prompts pi has been sent and has not yet answered. pi answers one once its
+   * preflight is over and the turn is under way; an abort that arrives before
+   * then finds no turn to stop, says it stopped, and the turn runs on — so a
+   * stop waits for these first (`abort`).
+   */
+  preparing: Set<Promise<unknown>>
   stdout: string
   /** The last things it wrote to stderr, which is where pi says why it would not start. */
   stderr: string
@@ -709,6 +716,7 @@ export class PiAdapter implements WorkerAdapter {
       child: null,
       channel,
       pendingRpc: new Map(),
+      preparing: new Set(),
       stdout: '',
       stderr: '',
       rpcId: 0,
@@ -780,6 +788,7 @@ export class PiAdapter implements WorkerAdapter {
       child,
       channel,
       pendingRpc: new Map(),
+      preparing: new Set(),
       stdout: '',
       stderr: '',
       rpcId: 0,
@@ -829,12 +838,18 @@ export class PiAdapter implements WorkerAdapter {
     // and ignores the saying when it is not busy — so it is always said. Knowing
     // whether a turn is running from out here was a race: between two turns of
     // one answer, or a moment after sending, it looked idle and was not.
-    await this.rpc(entry, {
+    const asked = this.rpc(entry, {
       type: 'prompt',
       message,
       ...attached,
       streamingBehavior: opts.whenBusy === 'queue' ? 'followUp' : 'steer',
     })
+    entry.preparing.add(asked)
+    try {
+      await asked
+    } finally {
+      entry.preparing.delete(asked)
+    }
   }
 
   /** The model a run is actually on, which is not always the one asked for. */
@@ -922,6 +937,10 @@ export class PiAdapter implements WorkerAdapter {
 
   async abort(run: RunId): Promise<void> {
     const entry = this.require(run)
+    // Asked once pi has answered what it was said: until then its turn does
+    // not exist yet, and pi answers an abort with nothing to stop as done.
+    // Bounded by the prompt's own deadline; a prompt it refused has no turn.
+    await Promise.allSettled([...entry.preparing])
     await this.rpc(entry, { type: 'abort' }).catch(() => {})
   }
 
