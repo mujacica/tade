@@ -841,8 +841,10 @@ async function deskPage(start = 'talk') {
  */
 async function githubBack() {
   const query = new URLSearchParams(location.search)
+  // Which return this is, read before the address is put back to the desk's.
+  const installed = location.pathname === '/setup/github/installed'
   history.replaceState(null, '', '/')
-  if (location.pathname === '/setup/github/installed') return deskPage('setup')
+  if (installed) return deskPage('setup')
   const me = await held('get')
   if (!me) return signInPage('Sign in to finish making the GitHub App.')
   const token = await sessionOf(me)
