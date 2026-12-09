@@ -8,8 +8,10 @@
 // owner's passkey once to be enrolled, and from then on mints its sessions by
 // signing, so closing the tab and coming back asks for nothing.
 //
-// Three pages: `/setup#k=…` makes the owner's passkey (wizard step 1),
-// `/link#CODE` approves a device's code, and everything else is the desk.
+// Four pages: `/setup#k=…` makes the owner's passkey (wizard step 1),
+// `/link#CODE` approves a device's code, `/prove#c=…` presses the passkey for
+// one act a device with no passkey of its own asked for (local Tade's keys),
+// and everything else is the desk.
 
 import { LinkClient, newKey } from '/desk/client.js'
 import { answerOf, creationIn, refusedBy, requestIn, textOf } from '/desk/passkey.js'
@@ -242,6 +244,57 @@ async function linkPage() {
     fingerprint.textContent = 'No such code is waiting: it was approved, refused or ran out.'
     button.disabled = true
   }
+}
+
+/**
+ * The passkey pressed for one act a device asked for: what it is for first —
+ * the verb, its target and what the press is good for, each as text — then the
+ * press. The ceremony comes in the link's fragment and goes in a body, never a path.
+ */
+async function provePage() {
+  const ceremony = new URLSearchParams(location.hash.slice(1)).get('c') ?? ''
+  const said = h('p', { class: 'said' })
+  const card = (...children) => show(h('div', { class: 'card center' }, ...children))
+  const look = await post('/v1/acts/proof/look', { ceremony })
+  if (look.status !== 200) {
+    card(
+      h('h2', {}, 'Approve an act'),
+      h('p', { class: 'said' }, 'Nothing is waiting for this link: it was pressed, or it ran out.'),
+    )
+    return
+  }
+  const shown = look.json
+  const button = h('button', { class: 'primary' }, 'Approve with my passkey')
+  button.addEventListener('click', async () => {
+    button.disabled = true
+    said.textContent = ''
+    let made
+    try {
+      made = await navigator.credentials.get({ publicKey: requestIn(shown.options) })
+    } catch (error) {
+      said.textContent = refusedBy(error)
+      button.disabled = false
+      return
+    }
+    const done = await post('/v1/acts/proof', { ceremony, assertion: answerOf(made, 'get') })
+    if (done.status === 200)
+      card(
+        h('h2', {}, 'Approved'),
+        h('p', {}, `${shown.verb} on ${shown.target} goes ahead now. You can close this page.`),
+      )
+    else said.textContent = 'Not approved: ask for it again from the device.'
+  })
+  card(
+    h('h2', {}, `Approve: ${shown.verb}`),
+    h(
+      'p',
+      {},
+      `On ${shown.target}, asked by device ${shown.device}. Your passkey is for this and nothing else:`,
+    ),
+    h('pre', { class: 'mono' }, shown.payload || '(no words)'),
+    button,
+    said,
+  )
 }
 
 async function signInPage(why) {
@@ -604,4 +657,5 @@ async function deskPage() {
 const page = location.pathname
 if (page === '/setup') void setupPage()
 else if (page === '/link') void linkPage()
+else if (page === '/prove') void provePage()
 else void deskPage()

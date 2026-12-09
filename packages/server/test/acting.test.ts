@@ -2,13 +2,15 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { EventInput, TadeEvent } from '@tade/core/events'
 import { taskDir } from '@tade/core/home'
+import { NO_PROOFS } from '@tade/protocol/serve'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { NOT_ON_THE_SERVER_YET, ServerActs, serverTaskRev } from '../src/acting.ts'
 
 // The acts a device may ask of the server, in process: park is the one that
 // runs; every other verb is refused in words, and so is one that needs a
-// passkey on the press, which no device carries over `tade/1` yet.
+// passkey on the press where nothing sets its ceremony (`proving.ts`, held in
+// `link.test.ts` over `tade/1`).
 
 const me = { user: 'u_1', device: '0123456789abcdef' }
 let n = 0
@@ -91,7 +93,8 @@ describe('what a device may ask the server to do', () => {
       as: 'a-reviewer',
       words: 'looks right',
     })
-    expect(comment.refused).toMatch(/asks for your passkey on the very press/)
+    // With nothing to set a ceremony, a verb that asks for the passkey is refused, never run without it.
+    expect(comment.refused).toBe(NO_PROOFS)
     const once = key()
     await server.act(me, 'park', { task: 'pay/fix', was, key: once, rev: 0, parked: true })
     expect(

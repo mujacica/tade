@@ -7,6 +7,7 @@ import {
   BYE_CODE,
   type Bye,
   type Capability,
+  type Challenge,
   ClientFrame,
   type ConversationId,
   type DeviceKind,
@@ -20,6 +21,7 @@ import {
   NONCE_MS,
   type Outcome,
   PROTOCOL,
+  type Proof,
   SESSION_MS,
   type ServerFrame,
   SessionAsk,
@@ -111,6 +113,10 @@ export interface NodeSession {
   ): Promise<TerminalSide | string>
 }
 
+/** Why a passkey for an act cannot be proved where a backend sets no ceremonies. */
+export const NO_PROOFS =
+  'this server sets no passkey ceremony for an act, so one that asks for the passkey on the press is not done here'
+
 /** Who is asking: the device, what kind it is, and its user. */
 export interface Asker {
   user: string
@@ -124,6 +130,12 @@ export interface BackendCapabilities {
   terminal: boolean
   /** Whether it takes nodes: a device of kind `node` that says `node` in its hello is handed over (`LinkBackend.node`). */
   node?: boolean
+  /**
+   * Whether it sets passkey ceremonies for the acts whose verbs ask for one
+   * (`LinkBackend.prove`). Without it, such an act is refused in words, never
+   * run without its press.
+   */
+  proofs?: boolean
   /** A sentence for each it lacks (R3). */
   why: Partial<Record<Capability, string>>
 }
@@ -156,12 +168,24 @@ export interface LinkBackend {
     text: string,
     key: string,
   ): Promise<{ seq: number; again: boolean } | string>
-  /** Run one verb. */
+  /**
+   * Run one verb. `proof` is the person's passkey for exactly this act, where
+   * its verb asks for one: a backend runs such a verb only with it, held to the
+   * ceremony it set (`prove`), and good once.
+   */
   act(
     asker: Asker,
     verb: string,
     body: unknown,
+    proof?: Proof,
   ): Promise<{ outcome: Outcome | null; again: boolean; refused: string | null }>
+  /**
+   * Set a passkey ceremony for exactly this act, which its verb asks for on the
+   * very press: the options for an authenticator, the page a person presses it
+   * on for a device that holds no passkey, and when it runs out. A string is
+   * why not — a verb that asks for none among them. Only where `capabilities.proofs`.
+   */
+  prove?(asker: Asker, verb: string, body: unknown): Promise<Challenge | string>
   /** A lane's terminal; `bytes` is handed what it shows. A string is why not. */
   terminal(
     asker: Asker,
@@ -781,8 +805,20 @@ class Peer {
             again: false,
             refused: this.backend.capabilities.why.acts ?? 'no acts here',
           })
-        const acted = await this.backend.act(this.asker, frame.verb, frame.body)
+        const acted = await this.backend.act(this.asker, frame.verb, frame.body, frame.proof)
         return this.out({ t: 'acted', id: frame.id, ...acted })
+      }
+      case 'prove': {
+        const why = !this.backend.capabilities.acts
+          ? (this.backend.capabilities.why.acts ?? 'no acts here')
+          : !this.backend.capabilities.proofs || !this.backend.prove
+            ? NO_PROOFS
+            : null
+        if (why !== null) return this.out({ t: 'refused', id: frame.id, why })
+        const set = await this.backend.prove!(this.asker, frame.verb, frame.body)
+        if (typeof set === 'string')
+          return this.out({ t: 'refused', id: frame.id, why: set.slice(0, 300) || 'not set' })
+        return this.out({ t: 'challenge', id: frame.id, ...set })
       }
       case 'open':
         return this.open(frame.id, frame.lane, frame.mode)
@@ -852,6 +888,7 @@ class Peer {
       return this.out({ t: 'refused', id: frame.id, why: why || 'the batch was not taken' })
     }
   }
+
   private sub(id: string, name: string, from: { epoch: string; seq: number } | null): void {
     const stream = streamOf(name)
     if (stream === null) {

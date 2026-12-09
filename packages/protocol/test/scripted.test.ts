@@ -2,7 +2,7 @@ import { expect, it } from 'vitest'
 import { proofOf } from '../src/client.ts'
 import { clientConformance, makeLinkClient, serverConformance } from '../src/conformance.ts'
 import { sessionProof } from '../src/frames.ts'
-import { SCRIPTED_LANE, ScriptedServer } from '../src/scripted.ts'
+import { SCRIPTED_LANE, SCRIPTED_PROVED, ScriptedServer, scriptedAnswer } from '../src/scripted.ts'
 
 // The scripted server passes the server suite — which is how the suite is
 // known to ask for nothing a server cannot do — and the one client passes the
@@ -35,6 +35,19 @@ serverConformance('scripted', async () => {
       await server.restart()
     },
     node: (device) => server.backend.nodes.get(device) ?? null,
+    proofs: {
+      act: async () => ({
+        verb: SCRIPTED_PROVED,
+        body: {
+          task: 'demo/one',
+          was: `r${server.backend.tasks.get('demo/one')!.rev}`,
+          key: Math.random().toString(36).slice(2).padEnd(12, 'x'),
+          words: 'looks right',
+        },
+      }),
+      answer: async (options) => scriptedAnswer(options),
+      press: async (at) => server.backend.press(at),
+    },
     close: () => server.stop(),
   }
 })

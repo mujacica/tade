@@ -9,6 +9,7 @@ import { bodyOf, type LinkServer, send } from '@tade/protocol/serve'
 import { Challenges } from '@tade/web/passkeys'
 import { ALGORITHMS, type Credential, userIdOf, verifyMade, verifyProved } from '@tade/web/webauthn'
 import { userDir } from './home.ts'
+import type { Proving } from './proving.ts'
 
 // The desk's side of `tade/1` (design §8.4): what is done with the person's
 // passkey, and the pages that do it.
@@ -24,6 +25,10 @@ import { userDir } from './home.ts'
 //   act (`link <code> <fingerprint>`), and the code is claimed before the
 //   passkey is looked at, so a wrong passkey, a replay and a race all find
 //   nothing. Revoking a device asks for it the same way (`revoke <device>`).
+// - **An act whose verb asks for the passkey on the press** is proved with it
+//   too (`proving.ts`): a challenge set for exactly that act (`challengeFor`),
+//   answered on the device or, for one that holds no passkey, on `/prove#c=…`,
+//   where the page shows what the press is for before it is made.
 // - **Challenges are kept by the ceremony that asked**, never by the user, so
 //   two desks approving at once do not replace each other's (the pairing
 //   spike's §2.3 #5).
@@ -49,6 +54,8 @@ export interface DeskOptions {
   origin: string
   link: () => LinkServer
   clock?: () => number
+  /** The ceremonies set for acts, whose page and press the desk serves. */
+  proving?: Proving
   /** Told of what happened, for the journal. */
   noted?: (what: {
     type: 'web_paired' | 'web_denied' | 'web_proved'
@@ -88,6 +95,26 @@ export class Desk {
 
   private rpId(): string {
     return new URL(this.opts.origin).hostname
+  }
+
+  /** Where the desk is served: the origin a passkey's answer is held to. */
+  get origin(): string {
+    return this.opts.origin
+  }
+
+  /**
+   * A challenge for the owner's passkey, set for exactly one act (`proving.ts`):
+   * its ceremony and the options a browser hands its authenticator. Null where
+   * the owner has made no passkey yet.
+   */
+  challengeFor(act: string): { ceremony: string; options: Record<string, unknown> } | null {
+    if (this.credentials.length === 0) return null
+    return this.ask('get', act)
+  }
+
+  /** The owner's passkey used for exactly this act: null where it holds, or why not. Its challenge is taken once. */
+  proveFor(ceremony: string, assertion: unknown, act: string): Promise<string | null> {
+    return this.proved(ceremony, assertion, act)
   }
 
   private ask(
@@ -239,6 +266,25 @@ export class Desk {
       return true
     }
 
+    // The page a device with no passkey of its own sends the person to: what the
+    // press is for, then the press. The ceremony is in the body, never the path.
+    const proving = this.opts.proving
+    if (path === '/v1/acts/proof/look') {
+      const shown = proving?.look((await bodyOf(req))?.ceremony) ?? null
+      if (shown === null) return deny(res, 404, 'no such challenge is waiting')
+      send(res, 200, shown)
+      return true
+    }
+    if (path === '/v1/acts/proof') {
+      if (!proving) return deny(res, 404, 'no such challenge is waiting')
+      const body = await bodyOf(req)
+      const why = await proving.pressed(body?.ceremony, body?.assertion)
+      if (why === 'no such challenge is waiting') return deny(res, 404, why)
+      if (why !== null) return deny(res, 403, 'not approved')
+      send(res, 200, { proved: true })
+      return true
+    }
+
     const revoke = /^\/v1\/devices\/([0-9a-f]{16})\/revoke(\/challenge)?$/.exec(path)
     if (revoke) {
       const signedIn = this.signedIn(req)
@@ -276,7 +322,13 @@ export class Desk {
 
   /** The desk's pages and scripts, and the devices a signed-in desk lists. */
   private async page(path: string, res: ServerResponse): Promise<boolean> {
-    if (path === '/' || path === '/link' || path === '/setup' || path === '/devices') {
+    if (
+      path === '/' ||
+      path === '/link' ||
+      path === '/setup' ||
+      path === '/devices' ||
+      path === '/prove'
+    ) {
       const html = await readFile(join(DESK_DIR, 'desk.html'), 'utf8')
       res.writeHead(200, {
         'content-type': 'text/html; charset=utf-8',

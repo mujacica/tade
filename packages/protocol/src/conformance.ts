@@ -15,7 +15,7 @@ import {
 import { makeDeviceKey, signWith } from './keys.ts'
 import { askToLink, pollOnce } from './linking.ts'
 import type { FeedBatch } from './node.ts'
-import { SCRIPTED_LANE, ScriptedServer } from './scripted.ts'
+import { SCRIPTED_LANE, SCRIPTED_PROVED, ScriptedServer, scriptedAnswer } from './scripted.ts'
 import type { NodeSession } from './serve.ts'
 
 // `tade/1`'s two conformance suites (design §8.4): **every server against a
@@ -55,6 +55,19 @@ export interface ServerUnderTest {
    * open; null where it holds none. Absent on a server that takes no nodes.
    */
   node?(device: string): NodeSession | null
+  /**
+   * The acts this server asks the person's passkey for on the very press, and
+   * the person pressing it. Absent on a server that sets no ceremonies, which
+   * must then refuse a `prove` in words.
+   */
+  proofs?: {
+    /** An act whose verb asks for the passkey, with a fresh key each time. */
+    act(): Promise<{ verb: string; body: unknown }>
+    /** The person's authenticator answering a challenge's options, as a browser hands it to a device. */
+    answer(options: Record<string, unknown>): Promise<unknown>
+    /** The person pressing their passkey on the page a challenge named, for a device that holds none. */
+    press(at: string, options: Record<string, unknown>): Promise<void>
+  }
   close(): Promise<void>
 }
 
@@ -514,6 +527,78 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect((await raw.next('acted', (frame) => frame.id === 'a4')).refused).toBeTruthy()
     })
 
+    it('runs an act that asks for the passkey only with that very press, and only once', async () => {
+      const device = await linkDevice(server)
+      const { raw, welcome } = await socket(await sessionOf(server, device))
+      if (!welcome.caps.acts) return
+      const proofs = server.proofs
+      const { task, was } = await server.parkable()
+      if (!proofs) {
+        raw.send({ t: 'prove', id: 'p0', verb: 'park', body: { task, was, key: key() } })
+        expect((await raw.next('refused', (frame) => frame.id === 'p0')).why).toBeTruthy()
+        return
+      }
+      const act = await proofs.act()
+      raw.send({ t: 'act', id: 'p1', verb: act.verb, body: act.body })
+      const unproved = await raw.next('acted', (frame) => frame.id === 'p1')
+      expect(unproved.refused).toBeTruthy()
+      expect(unproved.outcome).toBeNull()
+      // A verb that asks for none has no ceremony to set.
+      const park = { task, was, key: key(), rev: 0, parked: true }
+      raw.send({ t: 'prove', id: 'p2', verb: 'park', body: park })
+      expect((await raw.next('refused', (frame) => frame.id === 'p2')).why).toBeTruthy()
+
+      raw.send({ t: 'prove', id: 'p3', verb: act.verb, body: act.body })
+      const challenge = await raw.next('challenge', (frame) => frame.id === 'p3')
+      expect(Date.parse(challenge.until)).toBeGreaterThan(Date.now())
+      const assertion = await proofs.answer(challenge.options)
+      const proof = { ceremony: challenge.ceremony, assertion }
+      raw.send({ t: 'act', id: 'p4', verb: act.verb, body: act.body, proof })
+      const done = await raw.next('acted', (frame) => frame.id === 'p4')
+      expect(done.refused).toBeNull()
+      expect(done.outcome).not.toBeNull()
+      // Good once, and for that act alone: the same press for another is refused.
+      const other = await proofs.act()
+      raw.send({ t: 'act', id: 'p5', verb: other.verb, body: other.body, proof })
+      const again = await raw.next('acted', (frame) => frame.id === 'p5')
+      expect(again.refused).toBeTruthy()
+      expect(again.outcome).toBeNull()
+    })
+
+    it('holds a press-less act from a device with no passkey until the person presses on the page', async () => {
+      const device = await linkDevice(server)
+      const { raw, welcome } = await socket(await sessionOf(server, device))
+      const proofs = server.proofs
+      if (!welcome.caps.acts || !proofs) return
+      const act = await proofs.act()
+      raw.send({ t: 'prove', id: 'q1', verb: act.verb, body: act.body })
+      const challenge = await raw.next('challenge', (frame) => frame.id === 'q1')
+      // Another device cannot use a ceremony set for this one.
+      const thief = await socket(await sessionOf(server, await linkDevice(server)))
+      thief.raw.send({
+        t: 'act',
+        id: 'q2',
+        verb: act.verb,
+        body: act.body,
+        proof: { ceremony: challenge.ceremony, assertion: await proofs.answer(challenge.options) },
+      })
+      expect((await thief.raw.next('acted', (frame) => frame.id === 'q2')).refused).toBeTruthy()
+
+      raw.send({
+        t: 'act',
+        id: 'q3',
+        verb: act.verb,
+        body: act.body,
+        proof: { ceremony: challenge.ceremony },
+      })
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(raw.frames.some((frame) => frame.t === 'acted')).toBe(false)
+      await proofs.press(challenge.at, challenge.options)
+      const done = await raw.next('acted', (frame) => frame.id === 'q3')
+      expect(done.refused).toBeNull()
+      expect(done.outcome).not.toBeNull()
+    })
+
     it('opens a terminal to watch, and types only into one it took', async () => {
       const device = await linkDevice(server)
       const { raw, welcome } = await socket(await sessionOf(server, device))
@@ -688,7 +773,17 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
 /** What a client suite drives: the surface `LinkClient` offers. */
 export type ClientUnderTest = Pick<
   LinkClient,
-  'connect' | 'ready' | 'subscribe' | 'say' | 'act' | 'open' | 'close' | 'status' | 'give'
+  | 'connect'
+  | 'ready'
+  | 'subscribe'
+  | 'say'
+  | 'act'
+  | 'prove'
+  | 'actPressedAt'
+  | 'open'
+  | 'close'
+  | 'status'
+  | 'give'
 >
 
 export type ClientMaker = (opts: {
@@ -819,6 +914,31 @@ export function clientConformance(name: string, make: ClientMaker): void {
       const first = await client.act('park', body)
       expect(first.outcome?.did).toBe(true)
       expect(await client.act('park', body)).toMatchObject({ again: true, outcome: first.outcome })
+    })
+
+    it('acts with the person’s passkey for that act, and from a device with none, by the page', async () => {
+      await linked()
+      const body = { task: 'demo/two', was: 'r1', key: 'proofkey-1234', words: 'looks right' }
+      expect((await client.act(SCRIPTED_PROVED, body)).refused).toBeTruthy()
+      const challenge = await client.prove(SCRIPTED_PROVED, body)
+      const proved = await client.act(SCRIPTED_PROVED, body, {
+        ceremony: challenge.ceremony,
+        assertion: scriptedAnswer(challenge.options),
+      })
+      expect(proved).toMatchObject({ refused: null, outcome: { did: true } })
+      await expect(client.prove('park', body)).rejects.toThrow()
+
+      const opened: string[] = []
+      const pressed = await client.actPressedAt(
+        SCRIPTED_PROVED,
+        { ...body, key: 'proofkey-5678' },
+        (at) => {
+          opened.push(at)
+          server.backend.press(at)
+        },
+      )
+      expect(opened).toHaveLength(1)
+      expect(pressed).toMatchObject({ refused: null, outcome: { did: true } })
     })
 
     it('takes a terminal and types into it', async () => {

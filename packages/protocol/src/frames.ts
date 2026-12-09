@@ -133,6 +133,36 @@ const Id = z.string().min(1).max(32)
 /** A lane, as the server names one: `<task>/agent` and the like. */
 const Lane = z.string().min(1).max(240)
 
+/** A passkey ceremony the server set for one act: random, short-lived, and good once. */
+export const Ceremony = z.string().regex(/^[A-Za-z0-9_-]{16,64}$/)
+
+/**
+ * The person's passkey used for one act (design §8.4: the away view's `proof`,
+ * carried): the ceremony the server set for exactly that act — this device,
+ * this verb on this target with these words, what its screen showed and its
+ * key (`@tade/web`'s `provedFor`) — and the authenticator's answer to it.
+ *
+ * **A device that holds no passkey sends no answer.** Local Tade and a node
+ * have a device key, never a passkey: they ask for the challenge, open the page
+ * it names (`challenge.at`) for the person, and send the act with the ceremony
+ * alone. The server holds that act until the person presses their passkey on
+ * that page, or the challenge runs out — so local Tade's keys stay the
+ * server's verbs, and the passkey is still pressed by a person for that very act.
+ */
+export const Proof = z.strictObject({ ceremony: Ceremony, assertion: z.unknown().optional() })
+export type Proof = z.infer<typeof Proof>
+
+/** A passkey ceremony the server set for one act: what a `challenge` frame carries but its id. */
+export interface Challenge {
+  ceremony: string
+  /** WebAuthn's request options, for a browser to hand its authenticator. */
+  options: Record<string, unknown>
+  /** The page where the person presses their passkey for it, for a device that holds none. */
+  at: string
+  /** When it runs out, as an ISO date. */
+  until: string
+}
+
 export const ClientFrame = z.discriminatedUnion('t', [
   /** The first frame, always. */
   z.strictObject({
@@ -162,6 +192,19 @@ export const ClientFrame = z.discriminatedUnion('t', [
    */
   z.strictObject({
     t: z.literal('act'),
+    id: Id,
+    verb: z.string().min(1).max(32),
+    body: z.unknown(),
+    /** The person's passkey for exactly this act, where its verb asks for one (`prove`). */
+    proof: Proof.optional(),
+  }),
+  /**
+   * Set a passkey ceremony for exactly this act, which its verb asks for on the
+   * very press: answered by `challenge`, or `refused`. `body` is the act's body
+   * as it will be sent, so the challenge is good for that act and no other.
+   */
+  z.strictObject({
+    t: z.literal('prove'),
     id: Id,
     verb: z.string().min(1).max(32),
     body: z.unknown(),
@@ -269,7 +312,7 @@ export const ServerFrame = z.discriminatedUnion('t', [
   z.strictObject({ t: z.literal('caught'), sub: Id, at: Cursor }),
   /** The cursor was of another epoch: forget what the stream held; it starts again from its start. */
   z.strictObject({ t: z.literal('resync'), sub: Id, epoch: z.string() }),
-  /** A `sub`, `say`, `open` or `give` that was not done, and why, in words. */
+  /** A `sub`, `say`, `open`, `prove` or `give` that was not done, and why, in words. */
   z.strictObject({ t: z.literal('refused'), id: Id, why: z.string().min(1).max(300) }),
   /** A say was taken: the journal's line for it, or the first answer again. */
   z.strictObject({ t: z.literal('said'), id: Id, at: Cursor, again: z.boolean() }),
@@ -279,6 +322,20 @@ export const ServerFrame = z.discriminatedUnion('t', [
     outcome: Outcome.nullable(),
     again: z.boolean(),
     refused: z.string().nullable(),
+  }),
+  /**
+   * The passkey ceremony a `prove` asked for: the options a browser hands its
+   * authenticator (WebAuthn's request options, the challenge in them set for
+   * exactly that act), the page where the person can press it for a device that
+   * holds no passkey, and when it runs out.
+   */
+  z.strictObject({
+    t: z.literal('challenge'),
+    id: Id,
+    ceremony: Ceremony,
+    options: z.record(z.string(), z.unknown()),
+    at: z.string().min(1).max(500),
+    until: z.string(),
   }),
   /** A terminal is open on `channel`; its bytes follow as binary frames. */
   z.strictObject({

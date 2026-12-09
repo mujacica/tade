@@ -34,6 +34,7 @@ import {
 import { type Lanes, ServerBackend } from './link.ts'
 import { Nodes } from './nodes.ts'
 import { ServerNotes } from './notes.ts'
+import { Proving } from './proving.ts'
 import { listen } from './socket.ts'
 
 // `tade server`'s core: a Tade home with people in it, held by one process.
@@ -277,12 +278,27 @@ export class Server {
         .catch((cause: unknown) =>
           this.trouble(`${message} (and the journal would not take it: ${words(cause)})`),
         )
+    // The person's passkey for an act that asks for it on the press: set and
+    // checked by the desk once it is up, held to exactly that act.
+    const proving = new Proving({
+      desk: () => this.desk,
+      owner: () => this.owner,
+      clock,
+      noted: (what) =>
+        note(what.proved ? 'web_proved' : 'web_denied', {
+          what: 'the passkey for one act',
+          verb: what.verb,
+          device: what.device,
+          ...(what.why ? { why: what.why } : {}),
+        }),
+    })
     const acts = await ServerActs.open({
       home: this.home,
       epoch: this.identity.epoch.id,
       append: (input) => this.append(input),
       tell,
       clock,
+      prove: (asker, act, proof) => proving.prove(asker, act, proof),
     })
     const note = (
       type: 'web_paired' | 'web_revoked' | 'web_denied' | 'web_proved',
@@ -309,6 +325,7 @@ export class Server {
       acts,
       ...(opts.lanes ? { lanes: opts.lanes } : {}),
       nodes: this.nodes,
+      proving,
       // A node's journal, given over tade/1: held as its feed, as the local socket hands one in.
       take: (given) => this.take(given),
       noted: (what) =>
@@ -343,6 +360,7 @@ export class Server {
       origin: link.originNow,
       link: () => link,
       clock,
+      proving,
       noted: (what) => note(what.type, what.detail),
     })
     this.desk = desk

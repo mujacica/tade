@@ -86,6 +86,25 @@ class Person {
     )
   }
 
+  /** The authenticator's answer to a challenge's options, as a browser hands it on. */
+  // biome-ignore lint/suspicious/noExplicitAny: a JSON answer, read field by field as the test reads it
+  answer(options: any): unknown {
+    this.passkey.counter++
+    return this.passkey.prove({ ...this.ceremony(options), counter: this.passkey.counter })
+  }
+
+  /** The press on the page a challenge named: what it is for, read first, then the passkey. */
+  async pressAt(at: string): Promise<void> {
+    const ceremony = /#c=([A-Za-z0-9_-]+)$/.exec(at)![1]
+    const shown = await this.post('/v1/acts/proof/look', { ceremony })
+    expect(shown.status).toBe(200)
+    const done = await this.post('/v1/acts/proof', {
+      ceremony,
+      assertion: this.answer(shown.json.options),
+    })
+    expect(done.status).toBe(200)
+  }
+
   async approve(code: string): Promise<void> {
     const done = await this.prove(
       `/v1/devices/link/${code}/approve`,
@@ -124,6 +143,22 @@ function writeTask(home: string, id: string): void {
     join(dir, 'task.yaml'),
     `id: ${id}\nproject: ${id.split('/')[0]}\nintent_spoken: fix the refund webhook\ncreated: 2026-12-09T08:00:00.000Z\nparked: false\n`,
   )
+}
+
+let made = 0
+
+/** A comment on a review: a verb that asks for the passkey on the very press, with a fresh key. */
+function comment(words = 'looks right') {
+  return {
+    project: 'pay',
+    was: 'r1',
+    key: `proof${String(++made).padStart(8, '0')}`,
+    rev: 0,
+    review: 12,
+    thread: 't1',
+    as: 'a-reviewer',
+    words,
+  }
 }
 
 const running: Server[] = []
@@ -173,6 +208,11 @@ serverConformance('Tade Server', async () => {
     }),
     revoke: (device) => person.revoke(device),
     node: (device) => server.nodes.of(device),
+    proofs: {
+      act: async () => ({ verb: 'comment', body: comment() }),
+      answer: async (options) => person.answer(options),
+      press: (at) => person.pressAt(at),
+    },
     restart: reopen,
     loseHistory: async () => {
       await server.close()
@@ -380,6 +420,66 @@ describe('Tade Server’s link', () => {
     }
     expect(typed).toEqual(['ls\r'])
     await client.close()
+  })
+})
+
+describe('the passkey for one act, over tade/1', () => {
+  it('lets local Tade, which holds no passkey, ask for one on the desk’s page, and runs the act once it is pressed', async () => {
+    const home = tmp('tade-server-link-')
+    const server = await openServer(home)
+    const url = `http://127.0.0.1:${server.port}`
+    const person = new Person(url)
+    await person.makePasskey(home)
+    const key = makeDeviceKey()
+    const given = await askToLink({ url, key: key.publicKey, label: 'laptop', kind: 'local' })
+    await person.approve(given.user_code)
+    const polled = await pollOnce(url, given.device_code)
+    if (!('linked' in polled)) throw new Error('not linked')
+    const client = new LinkClient({
+      url,
+      device: polled.linked.device,
+      sign: (text) => signWith(key.privateKey, text),
+    })
+    client.connect()
+    await client.ready()
+    try {
+      // Never without the press, and a verb that asks for none has no ceremony.
+      expect((await client.act('comment', comment())).refused).toMatch(/passkey on the very press/)
+      await expect(
+        client.prove('park', { task: 'pay/x', was: 'r', key: 'k1234567' }),
+      ).rejects.toThrow(/asks for no passkey/)
+
+      // The page shows what the press is for — these very words — and a stranger's passkey is no press.
+      const words = 'ship it once the flake is gone'
+      const challenge = await client.prove('comment', comment(words))
+      expect(challenge.at).toBe(`${url}/prove#c=${challenge.ceremony}`)
+      const shown = await person.post('/v1/acts/proof/look', { ceremony: challenge.ceremony })
+      expect(shown.json).toMatchObject({ verb: 'comment', target: 'pay' })
+      expect(shown.json.payload).toContain(`words=${words}`)
+      const stranger = new Person(url)
+      const refused = await stranger.post('/v1/acts/proof', {
+        ceremony: challenge.ceremony,
+        assertion: stranger.answer(shown.json.options),
+      })
+      expect(refused.status).toBe(403)
+
+      // Local Tade's way: the page opened for the person, the act sent with the ceremony alone.
+      const opened: string[] = []
+      const acted = await client.actPressedAt('comment', comment(), (at) => {
+        opened.push(at)
+        void person.pressAt(at)
+      })
+      expect(opened).toHaveLength(1)
+      expect(acted.refused).toBeNull()
+      expect(acted.outcome).not.toBeNull()
+      expect((await fetch(`${url}/prove`)).status).toBe(200)
+    } finally {
+      await client.close()
+    }
+    const lines = await server.journal.read({ types: ['web_proved', 'web_denied'] })
+    const forActs = lines.filter((one) => one.detail.what === 'the passkey for one act')
+    expect(forActs.map((one) => one.type)).toEqual(['web_denied', 'web_proved'])
+    expect(JSON.stringify(forActs)).not.toContain('flake')
   })
 })
 

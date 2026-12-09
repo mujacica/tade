@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import type { TadeEvent } from '@tade/core/events'
 import type { Given, Taken } from '@tade/journal'
 import type { Where } from '@tade/journal-index-core'
-import type { ConversationId, Item, StreamOf } from '@tade/protocol/frames'
+import type { Challenge, ConversationId, Item, Proof, StreamOf } from '@tade/protocol/frames'
 import type { FeedBatch, FeedTaken } from '@tade/protocol/node'
 import type {
   Asker,
@@ -17,6 +17,7 @@ import type {
 import type { ServerActs } from './acting.ts'
 import { CONVERSATION_TYPES, type Conversations, conversationOf, partsOf } from './conversations.ts'
 import { NO_NODE, type Nodes } from './nodes.ts'
+import type { Proving } from './proving.ts'
 
 // Tade Server's end of `tade/1` (design §8.4, §8.5): the protocol's
 // `LinkBackend` over the server's journal, its conversations, its acts and its
@@ -132,6 +133,8 @@ export interface ServerBackendOptions {
   lanes?: Lanes
   /** The nodes that dial in, which run agents in boxes and keep their lanes (`nodes.ts`). */
   nodes?: Nodes
+  /** The ceremonies for acts that ask for the passkey on the press (`proving.ts`). */
+  proving?: Proving
   noted?: LinkBackend['noted']
   /**
    * Hold a batch of a node's journal (`Server.take`): what a node gives over
@@ -161,6 +164,7 @@ export class ServerBackend implements LinkBackend {
       acts: true,
       terminal,
       node: nodes !== undefined,
+      proofs: this.opts.proving !== undefined,
       why: terminal ? {} : { terminal: nodes ? NO_NODE : NO_LANES },
     }
   }
@@ -255,8 +259,13 @@ export class ServerBackend implements LinkBackend {
     })
   }
 
-  act(asker: Asker, verb: string, body: unknown) {
-    return this.opts.acts.act(asker, verb, body)
+  act(asker: Asker, verb: string, body: unknown, proof?: Proof) {
+    return this.opts.acts.act(asker, verb, body, proof)
+  }
+
+  async prove(asker: Asker, verb: string, body: unknown): Promise<Challenge | string> {
+    if (!this.opts.proving) return 'this server sets no passkey ceremony for an act'
+    return this.opts.proving.challenge(asker, verb, body)
   }
 
   async terminal(

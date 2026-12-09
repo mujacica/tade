@@ -1132,7 +1132,12 @@ first.** What breaks quietly:
 - **Says and acts are once per key**: a say is idempotent by its key (with a digest, so a reused key
   with other words is refused), an act goes through the away view's own `verbFor`, `boundTo` and
   `Receipts`. Only `park` runs on the server yet; every other verb is refused in words
-  (`NOT_ON_THE_SERVER_YET`), and a verb with `proof` is refused rather than run without its press.
+  (`NOT_ON_THE_SERVER_YET`).
+- **A verb with `proof` runs only with the person's press for exactly that act** (`prove` →
+  `challenge`, then `act` with `proof`; the server's `proving.ts` over the desk's passkeys, always
+  asked — the listener cannot tell the tunnel from this machine). A device that holds no passkey
+  (local Tade, a node) sends the ceremony alone and `actPressedAt` opens the desk's `/prove#c=…`,
+  which shows what the press is for; the act is held until it is pressed or runs out.
 - **The journal holds pointers, never a message's text** — `said` keeps the person's words as it
   always has; a reply is a line in the conversation's file (`conversations.ts`) and a `said_back`
   naming it; a thread line is `thread_message`. A stream joins the two at read time.

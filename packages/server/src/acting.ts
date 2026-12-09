@@ -1,12 +1,14 @@
 import type { EventInput } from '@tade/core/event-input'
 import type { TadeEvent } from '@tade/core/events'
-import type { Outcome as WireOutcome } from '@tade/protocol/frames'
+import type { Proof, Outcome as WireOutcome } from '@tade/protocol/frames'
+import { NO_PROOFS } from '@tade/protocol/serve'
 import {
   boundTo,
   type From,
   noFacts,
   type Outcome,
   type ParkCall,
+  provedFor,
   Receipts,
   taskRev,
   verbFor,
@@ -25,8 +27,10 @@ import { NoTaskFile, ParkMovedOn, readTaskFile, setParked } from '@tade/workbenc
 // showed it. Every other verb is about agents, checks and queues the server
 // does not run until its sandboxes, harnesses and runner arrive (phase 1's
 // other parts), and each answers that in a sentence rather than pretending.
-// A verb that wants the passkey for the very press (`proof`) is refused here
-// until the desk can carry one.
+// A verb that wants the passkey for the very press (`proof`) runs only with
+// the person's press for exactly that act (`proving.ts`), asked after
+// everything else that would refuse it and before the receipt, as the away
+// view asks it (`carryOut`).
 
 /** What a verb the server cannot do yet answers. */
 export const NOT_ON_THE_SERVER_YET =
@@ -101,6 +105,13 @@ function actingFor(acting: ServerActing): WebActing {
   })
 }
 
+/** The person's passkey for exactly this act (`Proving.prove`): null where it holds, or why not. */
+export type Prove = (
+  asker: { user: string; device: string },
+  act: string,
+  proof: Proof | undefined,
+) => Promise<string | null>
+
 export interface Acted {
   outcome: WireOutcome | null
   again: boolean
@@ -132,25 +143,35 @@ export class ServerActs {
     append: (input: EventInput) => Promise<TadeEvent>
     tell: (said: string) => void
     clock?: () => number
+    prove?: Prove
   }): Promise<ServerActs> {
     const receipts = new Receipts({ home: opts.home, epoch: opts.epoch, tell: opts.tell })
     await receipts.open()
-    return new ServerActs(opts.home, opts.append, receipts, opts.clock ?? Date.now)
+    const acts = new ServerActs(opts.home, opts.append, receipts, opts.clock ?? Date.now)
+    if (opts.prove) acts.prove = opts.prove
+    return acts
   }
 
-  async act(asker: { user: string; device: string }, name: string, body: unknown): Promise<Acted> {
+  private prove: Prove | null = null
+
+  async act(
+    asker: { user: string; device: string },
+    name: string,
+    body: unknown,
+    proof?: Proof,
+  ): Promise<Acted> {
     const verb = verbFor(name)
     if (verb === null) return { outcome: null, again: false, refused: `there is no verb ${name}` }
     const read = verb.read(body)
     if (!read.ok) return { outcome: null, again: false, refused: 'malformed' }
-    if (verb.proof !== undefined)
-      return {
-        outcome: null,
-        again: false,
-        refused:
-          'that one asks for your passkey on the very press, which the desk does not carry yet',
-      }
     const asked = read.asked
+    if (verb.proof !== undefined) {
+      const refused =
+        this.prove === null
+          ? NO_PROOFS
+          : await this.prove(asker, provedFor(asker.device, asked), proof)
+      if (refused !== null) return { outcome: null, again: false, refused }
+    }
     const bound = boundTo(asker.device, asked)
     const claimed = await this.receipts.claim({
       key: asked.key,

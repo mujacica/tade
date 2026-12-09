@@ -1,10 +1,12 @@
 import type {
   Capability,
+  Challenge,
   ClientFrame,
   ConversationId,
   Cursor,
   Item,
   Outcome,
+  Proof,
   ServerFrame,
   Session,
 } from './frames.ts'
@@ -245,9 +247,18 @@ export class LinkClient {
     throw new Error(`the server answered a say with ${answer.t}`)
   }
 
-  /** Ask for one of the away view's verbs. `body` carries its own `key`. */
-  async act(verb: string, body: unknown): Promise<Acted> {
-    const answer = await this.request({ t: 'act', id: this.id('a'), verb, body })
+  /**
+   * Ask for one of the away view's verbs. `body` carries its own `key`; `proof`
+   * is the person's passkey for exactly this act, where its verb asks for one.
+   */
+  async act(verb: string, body: unknown, proof?: Proof): Promise<Acted> {
+    const answer = await this.request({
+      t: 'act',
+      id: this.id('a'),
+      verb,
+      body,
+      ...(proof ? { proof } : {}),
+    })
     if (answer.t === 'acted')
       return { outcome: answer.outcome, again: answer.again, refused: answer.refused }
     if (answer.t === 'refused') return { outcome: null, again: false, refused: answer.why }
@@ -268,6 +279,47 @@ export class LinkClient {
       this.giving.set(id, { resolve, reject })
       this.raw({ t: 'give', id, batch })
     })
+  }
+
+  /**
+   * A passkey ceremony for exactly this act, which its verb asks for on the very
+   * press. A browser hands `options` to its authenticator and acts with the
+   * answer; a device that holds no passkey uses `actPressedAt`. Throws why not.
+   */
+  async prove(verb: string, body: unknown): Promise<Challenge> {
+    const answer = await this.request({ t: 'prove', id: this.id('p'), verb, body })
+    if (answer.t === 'challenge')
+      return {
+        ceremony: answer.ceremony,
+        options: answer.options,
+        at: answer.at,
+        until: answer.until,
+      }
+    if (answer.t === 'refused') throw new Error(answer.why)
+    throw new Error(`the server answered a prove with ${answer.t}`)
+  }
+
+  /**
+   * An act whose verb asks for the person's passkey, from a device that holds
+   * none — local Tade, whose keys are the server's verbs. The challenge is set
+   * for exactly this act; `open` puts the page it names in front of the person
+   * (a browser, a link to follow), and the act is sent with the ceremony alone:
+   * the server answers it once they pressed their passkey there, or says it ran
+   * out. Never a way round the press — nothing here can answer a challenge.
+   */
+  async actPressedAt(verb: string, body: unknown, open: (at: string) => void): Promise<Acted> {
+    let set: Challenge
+    try {
+      set = await this.prove(verb, body)
+    } catch (cause) {
+      return {
+        outcome: null,
+        again: false,
+        refused: cause instanceof Error ? cause.message : String(cause),
+      }
+    }
+    open(set.at)
+    return this.act(verb, body, { ceremony: set.ceremony })
   }
 
   /** Watch a lane's terminal, or take its keyboard. */
@@ -544,6 +596,7 @@ export class LinkClient {
       }
       case 'said':
       case 'acted':
+      case 'challenge':
         this.answered(frame.id, frame)
         return
       case 'opened':
