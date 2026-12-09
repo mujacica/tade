@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
+  commandOf,
   EGRESS_DIR_INSIDE,
   egressInside,
+  logsOf,
   ociSpec,
   parseList,
   platformFor,
@@ -11,6 +13,7 @@ import {
   scopeProperties,
   scopesFor,
   stateOf,
+  whyFromLogs,
 } from '../src/runsc.ts'
 
 describe('the platform', () => {
@@ -132,6 +135,62 @@ describe('the spec a box runs from', () => {
   it('runs as root inside, which is the node’s own unprivileged user outside', () => {
     expect(spec.process.user.uid).toBe(0)
     expect(spec.process.env).toContain('TADE_SANDBOX=gvisor')
+  })
+})
+
+describe('runsc’s own logs', () => {
+  it('are kept in the box’s own folder, a file per command, so they go with it', () => {
+    expect(runFlags({ boxDir: '/nodes/boxes/box-1' })).toContain(
+      '--debug-log=/nodes/boxes/box-1/runsc/',
+    )
+    expect(logsOf('/nodes/boxes/box-1')).toBe('/nodes/boxes/box-1/runsc')
+    // Info level: never every RPC.
+    expect(runFlags({ boxDir: '/b' })).not.toContain('--debug')
+    expect(commandOf('runsc.log.20261209-170840.838785.gofer.txt')).toBe('gofer')
+    expect(commandOf('runsc.log.20261209-170840.838785.boot.txt')).toBe('boot')
+    expect(commandOf('config.json')).toBeNull()
+  })
+
+  // What runsc 20261130.0 wrote when a box was shown a folder that was not
+  // there: its own error names only SetNetworkArgs, the first call to find
+  // the sandbox gone.
+  const logs = [
+    {
+      command: 'run',
+      text: [
+        'I1209 17:08:40.842200  2951525 container.go:2099] Gofer started, PID: 2951535',
+        'W1209 17:08:40.845395  2951525 urpc.go:385] urpc: RPC call for method goferToHostRPC.OpenMount failed: open /gone: no such file or directory',
+        'W1209 17:08:40.852312  2951525 util.go:107] FATAL ERROR: running container: starting container: setting up network: creating default loopback interface: creating loopback link and routes: urpc method "containerManager.SetNetworkArgs" failed: connection reset by peer: the sandbox exited before the container started (see the sandbox logs)',
+      ].join('\n'),
+    },
+    {
+      command: 'boot',
+      text: 'W1209 17:08:40.851148       1 util.go:107] FATAL ERROR: Error reading mounts file: error unmarshaling mounts: unexpected end of JSON input\nJSON bytes:\n',
+    },
+    {
+      command: 'gofer',
+      text: [
+        'I1209 17:08:40.845093       1 gofer_mount.go:455] Mounting src: "/gone", dst: "/proc/fs/root/gone", flags: 0x5001, idMapped: false',
+        'W1209 17:08:40.845462       1 util.go:107] FATAL ERROR: Error setting up root FS: setting up mounts: opening /gone: no such file or directory',
+        'Error setting up root FS: setting up mounts: opening /gone: no such file or directory',
+      ].join('\n'),
+    },
+  ]
+
+  it('say why a box did not start: the gofer’s and the sentry’s fatal errors first, then a call that failed', () => {
+    expect(whyFromLogs(logs)).toEqual([
+      'gofer: Error setting up root FS: setting up mounts: opening /gone: no such file or directory',
+      'boot: Error reading mounts file: error unmarshaling mounts: unexpected end of JSON input',
+      'run: RPC call for method goferToHostRPC.OpenMount failed: open /gone: no such file or directory',
+    ])
+  })
+
+  it('leave out what runsc already said, and say nothing where nothing failed', () => {
+    expect(whyFromLogs(logs).join('\n')).not.toContain('SetNetworkArgs')
+    expect(whyFromLogs([{ command: 'gofer', text: logs[2]?.text.split('\n')[0] ?? '' }])).toEqual(
+      [],
+    )
+    expect(whyFromLogs(logs, 1)).toHaveLength(1)
   })
 })
 

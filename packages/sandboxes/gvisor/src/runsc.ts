@@ -249,6 +249,13 @@ export function ociSpec(box: {
  *   (a host file) kept with the box.
  * - `--ignore-cgroups`: said, because it is so: rootless runsc configures none,
  *   and the node puts the box in one itself (`cgroupFor`).
+ * - `--debug-log=<box>/runsc/`: runsc's own log, a file per command (`run`,
+ *   `gofer`, `boot`), kept in the box's folder and gone with it. Without it a
+ *   box that dies starting says only "the sandbox exited before the container
+ *   started (see the sandbox logs)", and there are none: the reason — a gofer
+ *   that could not open what it was to mount — is written nowhere else
+ *   (`whyFromLogs`). Info level, never `--debug`: that is the reason and a few
+ *   lines a start, where `--debug` is every RPC.
  */
 export function runscFlags(opts: { state: string; platform: Platform }): string[] {
   return ['--rootless', `--root=${opts.state}`, `--platform=${opts.platform}`]
@@ -260,7 +267,46 @@ export function runFlags(opts: { boxDir: string }): string[] {
     '--host-uds=open',
     '--ignore-cgroups',
     `--overlay2=root:dir=${opts.boxDir}`,
+    `--debug-log=${logsOf(opts.boxDir)}/`,
   ]
+}
+
+/** The folder a box's runsc logs go in. */
+export function logsOf(boxDir: string): string {
+  return join(boxDir, 'runsc')
+}
+
+/** Which runsc command wrote a log, from the name runsc gave it: `runsc.log.<time>.<command>.txt`. */
+export function commandOf(file: string): string | null {
+  return /^runsc\.log\.[^.]+\.\d+\.([a-z-]+)\.txt$/.exec(file)?.[1] ?? null
+}
+
+/**
+ * The lines of a box's runsc logs that say why it did not start. runsc's own
+ * error names only the first call that found the sandbox gone — very often
+ * `containerManager.SetNetworkArgs … connection reset by peer`, whatever
+ * killed it — so the cause is the gofer's or the sentry's (`boot`) fatal error,
+ * said first, then a call `run` saw fail. `run`'s own fatal error is what
+ * runsc already printed, and is left out. Each line once, as runsc wrote it
+ * less its prefix, and at most `most` of them.
+ */
+export function whyFromLogs(
+  logs: readonly { command: string; text: string }[],
+  most = 6,
+): string[] {
+  const order = (command: string) => (command === 'gofer' ? 0 : command === 'boot' ? 1 : 2)
+  const said: string[] = []
+  for (const log of [...logs].sort((a, b) => order(a.command) - order(b.command))) {
+    for (const line of log.text.split('\n')) {
+      const fatal = /\] FATAL ERROR: (.+)$/.exec(line)?.[1]
+      const call = /\] urpc: (RPC call for method .+ failed: .+)$/.exec(line)?.[1]
+      const why = log.command === 'run' ? call : (fatal ?? call)
+      if (!why) continue
+      const one = `${log.command}: ${why.trim().slice(0, 400)}`
+      if (!said.includes(one)) said.push(one)
+    }
+  }
+  return said.slice(0, most)
 }
 
 /** What `runsc list --format=json` says of one container. */

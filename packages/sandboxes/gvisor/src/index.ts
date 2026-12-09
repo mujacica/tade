@@ -1,6 +1,18 @@
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { closeSync, existsSync, mkdirSync, openSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  appendFileSync,
+  closeSync,
+  existsSync,
+  ftruncateSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { mkdir, readdir, readFile, rm, rmdir, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { spawn as openPty } from '@lydell/node-pty'
@@ -27,8 +39,10 @@ import {
 import { dropMountPoint, type HostImage, hostImage, makeMountPoint } from './image.ts'
 import {
   type Bind,
+  commandOf,
   egressInside,
   kvmUsable,
+  logsOf,
   ociSpec,
   type Platform,
   parseList,
@@ -42,6 +56,7 @@ import {
   scopesHere,
   stateOf,
   WORKDIR,
+  whyFromLogs,
 } from './runsc.ts'
 
 export { hostImage } from './image.ts'
@@ -87,6 +102,15 @@ export const DEFAULT_LIMITS: Required<SandboxLimits> = {
 
 /** How long runsc may take to answer about a box before it is said to have timed out. */
 const RUNSC_MS = 30_000
+
+/**
+ * How big one of a live box's runsc logs may grow (`--debug-log`), and how
+ * much of its end is kept past that. A start writes some 25 KiB, and only the
+ * sentry's (`boot`) grows after it, by some 700 bytes a `runsc exec` (measured
+ * at info level, release 20261130.0).
+ */
+const LOG_MOST = 1024 ** 2
+const LOG_KEPT = 256 * 1024
 
 const WHY_SNAPSHOT =
   'boxes are made fresh from the image each time; snapshots come with built environments in phase 4'
@@ -311,6 +335,7 @@ export class GvisorProvider implements SandboxProvider {
       ),
     )
     const log = join(boxDir, 'log')
+    await mkdir(logsOf(boxDir), { recursive: true })
     const argv = [
       this.runsc,
       ...runscFlags({ state: this.state, platform: this.platform }),
@@ -330,7 +355,12 @@ export class GvisorProvider implements SandboxProvider {
       log,
     )
     if (started !== 0) {
-      throw new Error(`gVisor could not start ${spec.id}: ${lastLine(await readFile(log, 'utf8'))}`)
+      // runsc's own last word names the call that found the sandbox gone; its
+      // logs say what took it (`whyFromLogs`).
+      const why = whyFromLogs(await readLogs(boxDir))
+      throw new Error(
+        `gVisor could not start ${spec.id}: ${lastLine(await readFile(log, 'utf8'))}${why.length > 0 ? `. runsc's logs say why: ${why.join('; ')}` : ''}`,
+      )
     }
     const info: SandboxInfo = {
       id: spec.id,
@@ -476,6 +506,7 @@ class GvisorBox implements Sandbox {
 
   async exec(argv: readonly string[], options: ExecOptions = {}): Promise<Executed> {
     if (argv.length === 0) throw new Error('there is no program to run')
+    keepLogsSmall(this.dir)
     const deadline = options.timeoutMs
     // The deadline is kept inside the box, by `timeout`, which ends the whole
     // process group there: ending only `runsc exec` out here would leave what
@@ -509,6 +540,7 @@ class GvisorBox implements Sandbox {
 
   terminal(argv: readonly string[], options: TerminalOptions): SandboxTerminal {
     if (argv.length === 0) throw new Error('there is no program to run')
+    keepLogsSmall(this.dir)
     const file = join(this.dir, `terminal-${process.pid}-${++this.made}.json`)
     const env = { ...this.saved.env, TERM: 'xterm-256color', ...options.env }
     writeFileSync(
@@ -557,6 +589,7 @@ class GvisorBox implements Sandbox {
 
   program(argv: readonly string[], options: ProgramOptions = {}): BoxProgram {
     if (argv.length === 0) throw new Error('there is no program to run')
+    keepLogsSmall(this.dir)
     const cwd = options.cwd ?? this.info.workdir
     const env = {
       ...this.saved.env,
@@ -678,6 +711,54 @@ async function mountsOf(boxDir: string): Promise<string[] | null> {
   } catch (cause) {
     if (isMissing(cause)) return null
     throw cause
+  }
+}
+
+/** A box's runsc logs, each with the command that wrote it; none where there are none. */
+async function readLogs(boxDir: string): Promise<{ command: string; text: string }[]> {
+  let names: string[]
+  try {
+    names = await readdir(logsOf(boxDir))
+  } catch (cause) {
+    if (isMissing(cause)) return []
+    throw cause
+  }
+  const logs: { command: string; text: string }[] = []
+  for (const name of names.sort()) {
+    const command = commandOf(name)
+    if (command) logs.push({ command, text: await readFile(join(logsOf(boxDir), name), 'utf8') })
+  }
+  return logs
+}
+
+/**
+ * A live box's runsc logs held to `LOG_MOST` each: past it, only the last
+ * `LOG_KEPT` of it, from a whole line. runsc writes them appending
+ * (`O_APPEND`, measured), so the sentry goes on at the new end; a line it
+ * writes while this cuts may be lost, which a log may afford.
+ */
+function keepLogsSmall(boxDir: string): void {
+  const dir = logsOf(boxDir)
+  let names: string[]
+  try {
+    names = readdirSync(dir)
+  } catch (cause) {
+    if (isMissing(cause)) return
+    throw cause
+  }
+  for (const name of names) {
+    const at = join(dir, name)
+    const size = statSync(at, { throwIfNoEntry: false })?.size ?? 0
+    if (size <= LOG_MOST) continue
+    const tail = Buffer.alloc(LOG_KEPT)
+    const fd = openSync(at, 'r+')
+    try {
+      const read = readSync(fd, tail, 0, LOG_KEPT, size - LOG_KEPT)
+      ftruncateSync(fd, 0)
+      appendFileSync(at, tail.subarray(tail.indexOf(10) + 1, read))
+    } finally {
+      closeSync(fd)
+    }
   }
 }
 
