@@ -115,3 +115,56 @@ it('runs a linked node: welcomed by its server, asked what it holds, and stopped
   expect(ran.err()).toContain('its boxes are left as they are')
   await until('the node gone from its server', () => server.nodes.linked.length === 0, ran)
 }, 60_000)
+
+it('links a node to a server on this machine through its socket, with no code to approve', async () => {
+  const serverHome = tmp('tade-node-local-server-')
+  const server = await Server.open({
+    home: serverHome,
+    journal: { batch: { events: 64, ms: 1 } },
+    link: { port: 0 },
+  })
+  servers.push(server)
+  const home = tmp('tade-node-local-home-')
+  const ran = tade([
+    'node',
+    'link',
+    '--local',
+    serverHome,
+    '--home',
+    home,
+    '--name',
+    'ipax',
+    '--json',
+  ])
+  expect(await ran.exited).toBe(0)
+  const said = JSON.parse(ran.out()) as { name: string; url: string; device: string }
+  expect(said).toEqual({
+    name: 'ipax',
+    url: `http://127.0.0.1:${server.port}`,
+    device: said.device,
+  })
+  const devices = server.linked!.devicesOf(server.owner)
+  expect(devices.find((one) => one.id === said.device)).toMatchObject({
+    kind: 'node',
+    label: 'ipax',
+  })
+  // Kept as a node linked any other way is, so `tade node run` dials it.
+  const { readLinked } = await import('@tade/protocol/linked')
+  expect(await readLinked(join(home, 'master'))).toMatchObject({
+    device: said.device,
+    url: said.url,
+  })
+  // And once is enough: a second link is refused, and nothing more is enrolled.
+  const again = tade(['node', 'link', '--local', serverHome, '--home', home])
+  expect(await again.exited).not.toBe(0)
+  expect(again.err()).toContain('linked to a server already')
+  expect(server.linked!.devicesOf(server.owner)).toHaveLength(devices.length)
+}, 60_000)
+
+it('says why a node cannot link through the socket of a server that takes no devices', async () => {
+  const serverHome = tmp('tade-node-local-nolisten-')
+  servers.push(await Server.open({ home: serverHome, journal: { batch: { events: 64, ms: 1 } } }))
+  const ran = tade(['node', 'link', '--local', serverHome, '--home', tmp('tade-node-local-none-')])
+  expect(await ran.exited).not.toBe(0)
+  expect(ran.err()).toContain('takes no devices')
+}, 60_000)

@@ -277,6 +277,15 @@ export class Server {
             return { seq: written.seq }
           },
           take: async (given) => ({ taken: await server.take(given) }),
+          enrol: async (ask) => {
+            const link = server.link
+            if (link === null)
+              throw new Error(
+                'this server takes no devices (--no-listen), so no node can link to it',
+              )
+            const device = await link.enrol(server.owner, ask)
+            return { device: device.id, user: device.user, port: server.port }
+          },
         })
       }
       server.compactLater()

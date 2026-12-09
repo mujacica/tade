@@ -381,6 +381,22 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect(await sessionOf(server, device)).toMatch(/^[A-Za-z0-9_-]{32,}$/)
     })
 
+    it('mints a session for each of one device’s clients asking at once, the second ask not taking the first’s nonce', async () => {
+      const device = await linkDevice(server)
+      const origin = new URL(server.url).origin
+      const ask = () => post(server.url, '/v1/sessions/challenge', { device: device.id })
+      const [first, second] = [await ask(), await ask()]
+      for (const asked of [second, first]) {
+        const nonce = asked.json.nonce as string
+        const minted = await post(server.url, '/v1/sessions', {
+          device: device.id,
+          nonce,
+          signature: signWith(device.privateKey, sessionProof(origin, device.id, nonce)),
+        })
+        expect(minted.status).toBe(201)
+      }
+    })
+
     it('welcomes a hello with a session, and says who, which device and its epoch', async () => {
       const device = await linkDevice(server)
       const { welcome } = await socket(await sessionOf(server, device))

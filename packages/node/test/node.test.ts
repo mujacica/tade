@@ -150,6 +150,9 @@ describe('a node, on boxes that contain nothing', () => {
       hello: async () => ({}),
       append: async () => ({}),
       take: async (given) => ({ taken: await master.take(given) }),
+      enrol: async () => {
+        throw new Error('this master enrols nothing')
+      },
     })
     const node = await NodeAgent.open({
       home: join(dir, 'node-push'),

@@ -8,6 +8,8 @@ import { parse } from 'yaml'
 import { parsePersona } from '../packages/core/src/personas.ts'
 import { BUILT_IN_PERSONAS, BUILT_IN_TEMPLATES } from '../packages/core/src/templates-builtin.ts'
 import { parseTemplate } from '../packages/core/src/templates-store.ts'
+// What the desk serves its protocol client as, pointed at the staged file.
+import { deskClient } from '../packages/server/src/desk.ts'
 // The server's own reader of the browser's files, pointed at the staged tree
 // rather than at the checkout — which is the whole of what these two assert.
 import { assetFor, readAssets, WORKER_FILE } from '../packages/web/src/assets.ts'
@@ -156,6 +158,28 @@ describe('the publish directory', () => {
       expect(theirs.get(name)?.bytes, name).toEqual(mine.get(name)?.bytes)
     }
     expect([...theirs.keys()].filter((name) => name.endsWith('.png')).length).toBeGreaterThan(0)
+  })
+
+  it('ships the desk’s protocol client stripped, so an installed server serves it as it is', async () => {
+    // The desk serves `@tade/protocol/client` to a browser. From a checkout it
+    // strips the `.ts` as it serves it, which prints Node's ExperimentalWarning;
+    // an installed server resolves the staged `.js`, stripped here with the
+    // same call, and hands it over byte for byte.
+    const staged = join(where, 'package/packages/protocol/src/client.js')
+    const text = readFileSync(staged, 'utf8')
+    expect(text).toContain('export class LinkClient')
+    expect(text).not.toMatch(/^import type/m)
+    const warned: string[] = []
+    const onWarning = (warning: Error) => warned.push(warning.message)
+    process.on('warning', onWarning)
+    try {
+      expect(await deskClient(staged)).toBe(text)
+    } finally {
+      process.off('warning', onWarning)
+    }
+    expect(warned.filter((one) => /stripTypeScriptTypes/.test(one))).toEqual([])
+    const loaded = await import(`data:text/javascript,${encodeURIComponent(text)}`)
+    expect(typeof loaded.LinkClient).toBe('function')
   })
 
   it('leaves no TypeScript among the files a browser is served', async () => {

@@ -287,7 +287,13 @@ describe('Tade Server’s link', () => {
       `/v1/devices/link/${given.user_code}/challenge`,
     )
     expect(again.status).toBe(404)
-    const lines = await server.journal.read({ types: ['web_denied'] })
+    // The refusal is written down beside the answer, not before it: paced by the line itself.
+    const deadline = Date.now() + 10_000
+    let lines = await server.journal.read({ types: ['web_denied'] })
+    while (lines.length === 0 && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      lines = await server.journal.read({ types: ['web_denied'] })
+    }
     expect(lines.length).toBeGreaterThan(0)
   })
 

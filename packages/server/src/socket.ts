@@ -35,8 +35,22 @@ const Appended = z
     message: "a warning's words are its detail.message",
   })
 
+/**
+ * A node on the server's own machine, enrolled without a code (`tade node link
+ * --local`). Reaching this socket is already being the server's Unix user —
+ * who can read its whole home, every device and key in it — so a passkey
+ * would prove nothing more about this one; a node is all it may enrol, as the
+ * owner's, and anything else still links with a code approved at the desk.
+ */
+const Enrol = z.strictObject({
+  key: z.string().min(40).max(200),
+  label: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/),
+  kind: z.literal('node'),
+})
+
 export const SocketRequest = z.discriminatedUnion('op', [
   z.strictObject({ id: z.int(), op: z.literal('hello') }),
+  z.strictObject({ id: z.int(), op: z.literal('enrol'), ask: Enrol }),
   z.strictObject({ id: z.int(), op: z.literal('append'), event: Appended }),
   z.strictObject({ id: z.int(), op: z.literal('take'), given: Given }),
 ])
@@ -54,6 +68,8 @@ export interface SocketAnswers {
   hello(): Promise<Record<string, unknown>>
   append(event: EventInput): Promise<Record<string, unknown>>
   take(given: Given): Promise<Record<string, unknown>>
+  /** A node of this machine's, enrolled as the owner's device: its id. */
+  enrol(ask: z.infer<typeof Enrol>): Promise<Record<string, unknown>>
 }
 
 /** Listen at a path, a stale socket there taken away first: the caller holds the home, so nobody else is listening. */
@@ -125,7 +141,9 @@ async function answer(line: string, answers: SocketAnswers): Promise<Record<stri
         ? await answers.hello()
         : request.op === 'append'
           ? await answers.append(request.event as EventInput)
-          : await answers.take(request.given)
+          : request.op === 'enrol'
+            ? await answers.enrol(request.ask)
+            : await answers.take(request.given)
     return { id: request.id, ok: true, ...out }
   } catch (cause) {
     return {

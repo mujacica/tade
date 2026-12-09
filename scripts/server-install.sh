@@ -1,0 +1,381 @@
+#!/bin/sh
+#
+# What `curl -fsSL https://tade.sh/server | sudo sh -s -- --mode personal` runs
+# (Tade Server design §10.1): Tade Server, installed once on a Linux machine.
+#
+# **The script installs things, so Tade never does** ("nothing installs
+# anything" stays true of the program). The rules of `scripts/install.sh`
+# hold here too, and `test/server-install.test.ts` holds them:
+#
+#   1. It prints every command before it runs it, and runs nothing it did not
+#      print. `--dry-run` prints the whole plan and changes nothing.
+#   2. It never prompts: `curl … | sh` has no terminal to answer from.
+#   3. Every refusal comes before the first change — another Tade on the
+#      machine, too little of it, a flag that cannot be honoured — so a
+#      refused install has touched nothing.
+#   4. Nothing happens until the last line (`main "$@"`), so a pipe cut off
+#      halfway runs nothing at all.
+#   5. Everything it fetches is pinned, and checked against a digest written
+#      here: Node by sha256, gVisor's `runsc` by sha512 (its apt repository
+#      only ever holds the newest build, so a pin is the dated tarball).
+#
+# **One Tade per machine.** It refuses where a Tade is already here — a home
+# with `tade.lock`, a `tade` unit — except with `--beside`, which only the dev
+# channel accepts and the install record keeps (§10.6): that is how ipax
+# builds the server next to the Tade it runs today, until the switch.
+#
+# What it makes, and nothing else:
+#
+#   - the `tade-server` system user (no sudo, no login shell), its home
+#     `/var/lib/tade-server` and its node's `/var/lib/tade-node`;
+#   - Node, `tade-sh` and the harnesses its boxes run, in `/opt/tade-server`;
+#   - gVisor's `runsc`, and the AppArmor profile that lets that one binary make
+#     user namespaces (Ubuntu restricts them; rootless gVisor needs them);
+#   - the two user units, `tade-server` and `tade-node`, as `tade server unit`
+#     and `tade node unit` print them, with lingering on so they run with
+#     nobody signed in, in `tade-server.slice`;
+#   - the node linked to the server through the server's own socket
+#     (`tade node link --local`), so there is no code to approve;
+#   - with `--caddy`, the site in Caddy's file for `--origin`'s name;
+#   - `/etc/tade-server/install.env`, what was installed and how.
+#
+# It never touches another user's home, units or files, and nothing of a Tade
+# already here.
+#
+#   sudo sh server-install.sh --origin https://next.tade.example [--caddy]
+#        [--from tade-sh-X.tgz | --version X.Y.Z] [--beside --channel dev]
+#        [--port 7480] [--dry-run]
+
+set -eu
+
+NODE_VERSION='22.23.5'
+NODE_SHA256_X64='cdeb8670a0c81f51b4dc4ac61919f9b1ad917b304bf8221eb939570663d240f8'
+NODE_SHA256_ARM64='2babb9eb5264860d540849f4b064a6fbdebcdc323657d9d382ce23d313fd5e09'
+GVISOR_VERSION='20261130.0'
+GVISOR_SHA512_X64='8f8f9763dc3dc7df0962ad1cd694d06542154f9b56bfc5d385d94efb698a55e5bef9835841840f173725c3a8f029c33d786f6902225dbd05edeb5984fa2c2a55'
+# The harnesses a box runs, pinned as Tade declares them.
+CLAUDE_CODE='@anthropic-ai/claude-code@2.1.337'
+PI='@earendil-works/pi-coding-agent@1.8.0'
+
+USER_NAME='tade-server'
+OPT='/opt/tade-server'
+# What the machine is read from: `/` here, a folder of its own in a test.
+R="${TADE_SERVER_ROOT:-}"
+
+say() { printf '%s\n' "$*"; }
+die() { printf 'tade server install: %s\n' "$*" >&2; exit 1; }
+have() { command -v "$1" >/dev/null 2>&1; }
+
+# Every change goes through here: printed, then run — or only printed.
+run() {
+  say "+ $*"
+  [ -n "$dry" ] || "$@"
+}
+
+usage() {
+  say 'Install Tade Server on this machine: the tade-server user, its server and node, and their units.'
+  say ''
+  say '  --origin URL        the address the desk and devices use (default: http://localhost:PORT, over ssh -L)'
+  say '  --caddy             put the site for --origin in Caddy, which gets its certificate'
+  say '  --from FILE.tgz     install this tade-sh tarball (default: tade-sh from npm)'
+  say '  --version X.Y.Z     install this version of tade-sh from npm'
+  say '  --mode personal     one owner, subscriptions allowed (team mode is not built yet)'
+  say '  --beside            install beside a Tade already here: the dev channel only'
+  say '  --channel dev       the dev channel'
+  say '  --port N            where the server listens, on loopback (default 7480)'
+  say '  --dry-run           print the plan and change nothing'
+}
+
+# --- what is already here --------------------------------------------------
+
+# A Tade that is not this install: a home somebody's Tade holds, or its unit.
+another_tade() {
+  for lock in "$R"/home/*/.tade/tade.lock "$R"/root/.tade/tade.lock; do
+    [ -e "$lock" ] && { say "a Tade home at ${lock%/tade.lock}"; return 0; }
+  done
+  for unit in "$R"/etc/systemd/system/tade.service "$R"/home/*/.config/systemd/user/tade.service; do
+    [ -e "$unit" ] && { say "a Tade unit at ${unit#"$R"}"; return 0; }
+  done
+  return 1
+}
+
+kib_free() { df -Pk "$1" | awk 'NR == 2 { print $4 }'; }
+
+preflight() {
+  [ "$(uname -s)" = Linux ] || die 'Tade Server runs on Linux.'
+  case "$(uname -m)" in
+    x86_64) arch=x64 node_sha="$NODE_SHA256_X64" gvisor_arch=x86_64 gvisor_sha="$GVISOR_SHA512_X64" ;;
+    aarch64) arch=arm64 node_sha="$NODE_SHA256_ARM64" gvisor_arch=aarch64 gvisor_sha='' ;;
+    *) die "Tade Server runs on x86_64 or aarch64, not $(uname -m)." ;;
+  esac
+  [ -d "$R/run/systemd/system" ] || die 'Tade Server runs under systemd, and this machine was not started by it.'
+  [ -n "$dry" ] || [ "$(id -u)" = 0 ] || die 'Run it as root (sudo sh …), or with --dry-run to see the plan.'
+  [ "$mode" = personal ] || die "--mode $mode: team mode is phase 6 and not built yet. Install personal."
+  if [ -n "$beside" ] && [ "$channel" != dev ]; then
+    die '--beside is the dev channel only: one Tade per machine is the rule (pass --channel dev to build one beside another).'
+  fi
+  if here="$(another_tade)"; then
+    [ -n "$beside" ] || die "Another Tade is on this machine ($here). One Tade per machine: \`tade server migrate\` moves it into a server."
+    say "Beside another Tade ($here), as --beside asks: kept apart by its own user, home, port and slice."
+  fi
+  cpus="$(grep -c '^processor' "$R/proc/cpuinfo")"
+  [ "$cpus" -ge 2 ] || die "Tade Server needs 2 CPUs at least; this machine has $cpus."
+  mem_kib="$(awk '/^MemTotal:/ { print $2 }' "$R/proc/meminfo")"
+  [ "$mem_kib" -ge 3900000 ] || die "Tade Server needs 4 GiB of memory at least; this machine has $((mem_kib / 1048576)) GiB."
+  disk="$R/var/lib"
+  [ "$(kib_free "$disk")" -ge 10485760 ] || die "Tade Server needs 10 GiB free under /var/lib; there is $(($(kib_free "$disk") / 1048576)) GiB."
+  if [ -r "$R/dev/kvm" ] && [ -c "$R/dev/kvm" ]; then platform='kvm (/dev/kvm is here)'; else platform='systrap (no /dev/kvm)'; fi
+  case "$origin" in
+    https://*) ;;
+    http://localhost:* | http://127.0.0.1:*) ;;
+    *) die "--origin is https://<name> (a passkey needs a secure address), or http://localhost:$port over ssh -L." ;;
+  esac
+  host="${origin#*://}"
+  case "$host" in '' | */*) die "--origin is an address with nothing after its name, not $origin" ;; esac
+  name="${host%%:*}"
+  if [ -n "$caddy" ]; then
+    case "$origin" in https://*) ;; *) die '--caddy serves an https --origin.' ;; esac
+    have caddy || die '--caddy needs Caddy here (https://caddyserver.com/docs/install).'
+    [ -f "$R/etc/caddy/Caddyfile" ] || die "--caddy needs Caddy's file at /etc/caddy/Caddyfile."
+  fi
+  [ -z "$from" ] || [ -r "$from" ] || die "--from $from: no such file to read."
+}
+
+# --- the plan --------------------------------------------------------------
+
+plan() {
+  say ''
+  say "Tade Server, personal, for $origin (listening on 127.0.0.1:$port), on $(uname -m) with $cpus CPUs."
+  say "Boxes run under gVisor, platform $platform."
+  say 'It installs, each pinned and checked:'
+  say "  Node $NODE_VERSION                  $OPT/node"
+  say "  ${from:-tade-sh${version:+@$version}}  $OPT/node (the command is $OPT/node/bin/tade)"
+  say "  $CLAUDE_CODE and $PI, the harnesses its boxes run"
+  say "  gVisor runsc $GVISOR_VERSION           /usr/local/lib/gvisor-$GVISOR_VERSION, and AppArmor's tade-runsc"
+  missing=''
+  for program in git tmux; do have "$program" || missing="$missing $program"; done
+  [ -z "$missing" ] || say "  from this machine's packages:$missing"
+  say "It makes the $USER_NAME user, /var/lib/tade-server, /var/lib/tade-node, and their two units."
+  [ -z "$caddy" ] || say "It adds $name to Caddy's file, which then asks for its certificate."
+  say ''
+}
+
+# --- the steps -------------------------------------------------------------
+
+install_packages() {
+  [ -n "$missing" ] || return 0
+  run apt-get install -y $missing
+}
+
+install_node() {
+  if [ -x "$OPT/node/bin/node" ] && [ "$("$OPT/node/bin/node" --version)" = "v$NODE_VERSION" ]; then
+    say "Node $NODE_VERSION is in $OPT/node already."
+    return 0
+  fi
+  tarball="node-v$NODE_VERSION-linux-$arch.tar.xz"
+  run mkdir -p "$OPT/node"
+  run curl -fsSL -o "/tmp/$tarball" "https://nodejs.org/dist/v$NODE_VERSION/$tarball"
+  say "+ echo '$node_sha  /tmp/$tarball' | sha256sum -c -"
+  [ -n "$dry" ] || echo "$node_sha  /tmp/$tarball" | sha256sum -c - >/dev/null
+  run tar -xJf "/tmp/$tarball" -C "$OPT/node" --strip-components=1 --no-same-owner
+  run rm -f "/tmp/$tarball"
+}
+
+install_tade() {
+  npm="$OPT/node/bin/npm"
+  # The tarball, or the package, and the two harnesses, into the server's own
+  # Node: nothing of the machine's global npm, and none of their install
+  # scripts but Claude Code's own, run by path below, which fetches nothing —
+  # it links the binary its platform package already brought.
+  run env PATH="$OPT/node/bin:/usr/bin:/bin" "$npm" install --global --ignore-scripts \
+    "${from:-tade-sh${version:+@$version}}" "$CLAUDE_CODE" "$PI"
+  run env PATH="$OPT/node/bin:/usr/bin:/bin" "$OPT/node/bin/node" \
+    "$OPT/node/lib/node_modules/@anthropic-ai/claude-code/install.cjs"
+  tade="$OPT/node/bin/tade"
+}
+
+install_gvisor() {
+  dir="/usr/local/lib/gvisor-$GVISOR_VERSION"
+  if [ ! -x "$R$dir/runsc" ]; then
+    [ -n "$gvisor_sha" ] || die "gVisor $GVISOR_VERSION has no digest written here for $gvisor_arch: add it before installing."
+    run mkdir -p "$dir"
+    run curl -fsSL -o /tmp/gvisor.tar.bz2 \
+      "https://storage.googleapis.com/gvisor/releases/release/$GVISOR_VERSION/$gvisor_arch/gvisor.tar.bz2"
+    say "+ echo '<sha512>  /tmp/gvisor.tar.bz2' | sha512sum -c -"
+    [ -n "$dry" ] || echo "$gvisor_sha  /tmp/gvisor.tar.bz2" | sha512sum -c - >/dev/null
+    run tar -xjf /tmp/gvisor.tar.bz2 -C "$dir" --no-same-owner
+    run rm -f /tmp/gvisor.tar.bz2
+  else
+    say "gVisor $GVISOR_VERSION is in $dir already."
+  fi
+  run ln -sfn "$dir/runsc" /usr/local/bin/runsc
+  # Ubuntu restricts unprivileged user namespaces to the binaries a profile
+  # names; this one names runsc and nothing else, as Ubuntu's own do for bwrap.
+  say '+ write /etc/apparmor.d/tade-runsc'
+  if [ -z "$dry" ] && [ -d /etc/apparmor.d ]; then
+    printf 'abi <abi/4.0>,\ninclude <tunables/global>\n\nprofile tade-runsc %s/runsc flags=(unconfined) {\n  userns,\n  include if exists <local/tade-runsc>\n}\n' "$dir" >/etc/apparmor.d/tade-runsc
+    apparmor_parser -r /etc/apparmor.d/tade-runsc
+  fi
+}
+
+make_user() {
+  if getent passwd "$USER_NAME" >/dev/null; then
+    say "The $USER_NAME user is here already."
+  else
+    run useradd --system --user-group --home-dir /var/lib/tade-server --create-home \
+      --shell /usr/sbin/nologin --comment 'Tade Server' "$USER_NAME"
+  fi
+  run install -d -o "$USER_NAME" -g "$USER_NAME" -m 0750 /var/lib/tade-server
+  run install -d -o "$USER_NAME" -g "$USER_NAME" -m 0700 /var/lib/tade-node
+  run install -d -o "$USER_NAME" -g "$USER_NAME" -m 0755 /var/lib/tade-server/.config/systemd/user
+}
+
+# The slice its user manager runs in, so the boxes — scopes of that manager —
+# are counted in it. A dash in a slice's name is nesting, and a weight only
+# counts against siblings: the weight that yields to the Tade beside it
+# belongs on `tade.slice` (the gVisor spike, §10.6).
+make_slice() {
+  uid="$(id -u "$USER_NAME" 2>/dev/null || echo '<uid>')"
+  say '+ write /etc/systemd/system/tade-server.slice'
+  [ -n "$dry" ] || printf '[Unit]\nDescription=Tade Server: its server, its node and their boxes\nBefore=slices.target\n\n[Slice]\n%s\n' \
+    "$(if [ -n "$beside" ]; then printf 'CPUWeight=20\nMemoryMax=24G'; else printf 'CPUWeight=100'; fi)" >/etc/systemd/system/tade-server.slice
+  if [ -n "$beside" ]; then
+    say '+ write /etc/systemd/system/tade.slice'
+    [ -n "$dry" ] || printf '[Unit]\nDescription=Tade Server beside another Tade: the weight here yields to it\nBefore=slices.target\n\n[Slice]\nCPUWeight=20\n' >/etc/systemd/system/tade.slice
+  fi
+  say "+ write /etc/systemd/system/user@$uid.service.d/tade-server.conf"
+  if [ -z "$dry" ]; then
+    mkdir -p "/etc/systemd/system/user@$uid.service.d"
+    printf '[Service]\nSlice=tade-server.slice\n' >"/etc/systemd/system/user@$uid.service.d/tade-server.conf"
+  fi
+  run systemctl daemon-reload
+  run loginctl enable-linger "$USER_NAME"
+  run systemctl start "user@$uid.service"
+}
+
+# As the server's user, with its own home: never root's environment.
+as_server() {
+  run runuser -u "$USER_NAME" -- env HOME=/var/lib/tade-server PATH="$OPT/node/bin:/usr/local/bin:/usr/bin:/bin" \
+    XDG_RUNTIME_DIR="/run/user/$uid" "$@"
+}
+
+write_units() {
+  units=/var/lib/tade-server/.config/systemd/user
+  say "+ $tade server unit --origin $origin > $units/tade-server.service"
+  say "+ $tade node unit > $units/tade-node.service"
+  if [ -z "$dry" ]; then
+    "$tade" server unit --home /var/lib/tade-server --origin "$origin" \
+      --exec "$tade server run --home /var/lib/tade-server --listen 127.0.0.1:$port --origin $origin" \
+      >"$units/tade-server.service"
+    "$tade" node unit --home /var/lib/tade-node --exec "$tade node run --home /var/lib/tade-node" \
+      >"$units/tade-node.service"
+    chown "$USER_NAME:$USER_NAME" "$units/tade-server.service" "$units/tade-node.service"
+  fi
+  run systemctl --user -M "$USER_NAME@" daemon-reload
+}
+
+start() {
+  run systemctl --user -M "$USER_NAME@" enable --now tade-server.service
+  if [ -e "$R/var/lib/tade-node/master/device.json" ]; then
+    say 'The node is linked to its server already.'
+  else
+    as_server "$tade" node link --local /var/lib/tade-server --home /var/lib/tade-node \
+      --name "$(hostname -s | tr 'A-Z' 'a-z')"
+  fi
+  run systemctl --user -M "$USER_NAME@" enable --now tade-node.service
+}
+
+# Appended, never rewritten: the sites already in Caddy's file are somebody's.
+# Checked by Caddy before it is reloaded, and put back as it was if refused.
+add_caddy() {
+  [ -n "$caddy" ] || return 0
+  file=/etc/caddy/Caddyfile
+  if grep -q "^$name {" "$R$file"; then
+    say "Caddy serves $name already."
+    return 0
+  fi
+  run cp "$file" "$file.before-tade-server"
+  say "+ append the site $name to $file"
+  [ -n "$dry" ] || printf '\n%s {\n\theader Strict-Transport-Security "max-age=31536000"\n\theader -Server\n\treverse_proxy 127.0.0.1:%s\n}\n' "$name" "$port" >>"$file"
+  if [ -z "$dry" ] && ! caddy validate --adapter caddyfile --config "$file" >/dev/null 2>&1; then
+    cp "$file.before-tade-server" "$file"
+    die "Caddy refused the site for $name, so its file is back as it was: \`caddy validate --config $file\` says why."
+  fi
+  run systemctl reload caddy
+  getent hosts "$name" >/dev/null 2>&1 ||
+    say "$name resolves to nothing yet: Caddy gets its certificate once its DNS record points here."
+}
+
+record() {
+  say '+ write /etc/tade-server/install.env'
+  [ -n "$dry" ] && return 0
+  mkdir -p /etc/tade-server
+  printf 'TADE_SERVER_CHANNEL=%s\nTADE_SERVER_BESIDE=%s\nTADE_SERVER_MODE=%s\nTADE_SERVER_ORIGIN=%s\nTADE_SERVER_INSTALLED=%s\nTADE_SERVER_PACKAGE=%s\n' \
+    "$channel" "${beside:+yes}" "$mode" "$origin" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+    "$(basename "${from:-tade-sh${version:+@$version}}")" >/etc/tade-server/install.env
+}
+
+# The one-time link that makes the owner's passkey: written by the server
+# into its home, readable by its user and root alone.
+report() {
+  say ''
+  if [ -n "$dry" ]; then
+    say 'Dry run: nothing was changed.'
+    return 0
+  fi
+  tries=0
+  while [ ! -s /var/lib/tade-server/setup-url ] && [ "$tries" -lt 30 ]; do
+    tries=$((tries + 1))
+    sleep 1
+  done
+  if [ -s /var/lib/tade-server/setup-url ]; then
+    say 'Tade Server is running. Make the owner’s passkey with this link — once, within the hour:'
+    say ''
+    say "  $(cat /var/lib/tade-server/setup-url)"
+  else
+    say 'Tade Server is running, and the owner has a passkey already (or it has not written its link yet):'
+    say "  sudo cat /var/lib/tade-server/setup-url"
+  fi
+  case "$origin" in http://*) say "  from your own machine: ssh -L $port:127.0.0.1:$port $(hostname -f)" ;; esac
+  say ''
+  say "Its log: journalctl --user -M $USER_NAME@ -u tade-server -u tade-node"
+}
+
+main() {
+  mode=personal origin='' caddy='' from='' version='' beside='' channel=stable port=7480 dry=''
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --mode) mode="${2:?--mode wants personal}"; shift ;;
+      --origin) origin="${2:?--origin wants https://<name>}"; shift ;;
+      --caddy) caddy=yes ;;
+      --from) from="${2:?--from wants a tade-sh tarball}"; shift ;;
+      --version) version="${2:?--version wants X.Y.Z}"; shift ;;
+      --beside) beside=yes ;;
+      --channel) channel="${2:?--channel wants stable or dev}"; shift ;;
+      --port) port="${2:?--port wants a number}"; shift ;;
+      --dry-run) dry=yes ;;
+      -h | --help) usage; return 0 ;;
+      *) usage >&2; die "no such option: $1" ;;
+    esac
+    shift
+  done
+  case "$port" in '' | *[!0-9]*) die "--port is a number, not $port" ;; esac
+  case "$channel" in stable | dev) ;; *) die "--channel is stable or dev, not $channel" ;; esac
+  [ -z "$from" ] || [ -z "$version" ] || die '--from and --version both say what to install: give one.'
+  origin="${origin:-http://localhost:$port}"
+  preflight
+  plan
+  install_packages
+  install_node
+  install_tade
+  install_gvisor
+  make_user
+  make_slice
+  write_units
+  start
+  add_caddy
+  record
+  report
+}
+
+main "$@"

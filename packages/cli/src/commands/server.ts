@@ -186,6 +186,38 @@ export function registerServer(program: Command, io: Io, setExit: (code: number)
     )
 
   server
+    .command('unit')
+    .description(
+      'Print the systemd user unit the server runs under, beside its node’s (`tade node unit`). Writes nothing: the install puts it in the server user’s ~/.config/systemd/user/tade-server.service',
+    )
+    .option(...homeOption)
+    .option(
+      '--exec <line>',
+      'the command line that runs the server (default: this tade, `server run`, its home and --origin)',
+    )
+    .option('--origin <url>', 'the address devices and the desk use: https://next.tade.example')
+    .action(async (opts: { home?: string; exec?: string; origin?: string }) => {
+      const { serverHome, serverUnit } = await import('@tade/server')
+      const home = opts.home ?? serverHome()
+      if (opts.origin !== undefined && !/^https?:\/\/[^\s/]+$/.test(opts.origin)) {
+        io.err(
+          `--origin is an address with nothing after its name: https://next.tade.example, not ${opts.origin}`,
+        )
+        setExit(Exit.invalidInput)
+        return
+      }
+      const execStart =
+        opts.exec ??
+        `${process.execPath} ${process.argv[1] ?? 'tade'} server run --home ${home}${opts.origin ? ` --origin ${opts.origin}` : ''}`
+      try {
+        io.out(serverUnit({ execStart, home }).trimEnd())
+      } catch (err) {
+        io.err(why(err))
+        setExit(Exit.invalidInput)
+      }
+    })
+
+  server
     .command('status')
     .description(
       'What the server’s home holds, read from its files: whether it runs, its journal, its nodes and its users',

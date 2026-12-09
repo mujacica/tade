@@ -309,6 +309,9 @@ interface Pending {
   until: number
 }
 
+/** The most nonces one device may have outstanding: a client each, with room to spare. */
+const NONCES_HELD = 16
+
 /** Bytes buffered on a socket past which trace lines are dropped. */
 const BEHIND = 1 << 20
 /** Past which the socket is closed, to resume by cursor. */
@@ -323,7 +326,13 @@ export class LinkServer {
   private readonly byId = new Map<string, Device>()
   private readonly pendingCodes = new Map<string, Pending>()
   private readonly approved = new Map<string, { device: string; user: string; until: number }>()
-  private readonly nonces = new Map<string, { nonce: string; until: number }>()
+  /**
+   * Each device's outstanding nonces, by nonce, each good until it is used or lapses. More than
+   * one, because one device is often more than one client at once — a local window, and a
+   * `tade server say` in a terminal beside it — and with one each, the second to ask took the
+   * first's away, which its client could only read as the device being revoked.
+   */
+  private readonly nonces = new Map<string, Map<string, number>>()
   private readonly sessions = new Map<string, { device: string; user: string; until: number }>()
   private readonly peers = new Set<Peer>()
   private origin: string
@@ -558,7 +567,13 @@ export class LinkServer {
     const device = typeof id === 'string' ? this.byId.get(id) : undefined
     if (!device || device.revoked) return send(res, 404, { why: 'no such device' })
     const nonce = randomBytes(32).toString('base64url')
-    this.nonces.set(device.id, { nonce, until: this.clock() + NONCE_MS })
+    const now = this.clock()
+    const held = this.nonces.get(device.id) ?? new Map<string, number>()
+    for (const [one, until] of held) if (now >= until) held.delete(one)
+    // Bounded, so asking again and again holds no more: the oldest goes first.
+    while (held.size >= NONCES_HELD) held.delete(held.keys().next().value as string)
+    held.set(nonce, now + NONCE_MS)
+    this.nonces.set(device.id, held)
     send(res, 200, { nonce })
   }
 
@@ -568,10 +583,11 @@ export class LinkServer {
     const { device: id, nonce, signature } = parsed.data
     const device = this.byId.get(id)
     const held = this.nonces.get(id)
-    this.nonces.delete(id) // taken, whatever comes of it
+    const until = held?.get(nonce)
+    held?.delete(nonce) // taken, whatever comes of it
+    if (held?.size === 0) this.nonces.delete(id)
     if (!device || device.revoked) return send(res, 404, { why: 'no such device' })
-    if (!held || this.clock() >= held.until || held.nonce !== nonce)
-      return send(res, 401, { why: 'no_session' })
+    if (until === undefined || this.clock() >= until) return send(res, 401, { why: 'no_session' })
     if (!signedBy(device.key, sessionProof(this.origin, id, nonce), signature))
       return send(res, 401, { why: 'no_session' })
     send(res, 201, this.mintSession(device))

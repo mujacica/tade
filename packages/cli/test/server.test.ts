@@ -218,3 +218,20 @@ it('links a local Tade to it with a code the owner approves, and carries a conve
   run.child.kill('SIGTERM')
   expect(await run.exited).toBe(0)
 })
+
+it('prints the unit it runs under, with its home and its origin, and writes nothing', async () => {
+  const home = tmp('tade-server-unit-')
+  const ran = tade(
+    ['server', 'unit', '--home', '/var/lib/tade-server', '--origin', 'https://next.tade.example'],
+    home,
+  )
+  expect(await ran.exited).toBe(0)
+  expect(ran.out()).toContain('Type=notify')
+  expect(ran.out()).toMatch(
+    /^ExecStart=.* server run --home \/var\/lib\/tade-server --origin https:\/\/next\.tade\.example$/m,
+  )
+  expect(ran.out()).toContain('Environment=TADE_SERVER_HOME=/var/lib/tade-server')
+  const wrong = tade(['server', 'unit', '--origin', 'https://next.tade.example/desk'], home)
+  expect(await wrong.exited).not.toBe(0)
+  expect(wrong.err()).toContain('nothing after its name')
+})

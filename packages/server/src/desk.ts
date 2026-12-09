@@ -354,9 +354,8 @@ export class Desk {
       return true
     }
     if (path === '/desk/client.js') {
-      // The protocol's own client, its types taken off as it is served: the desk and local Tade run one client.
-      const source = await readFile(require.resolve('@tade/protocol/client'), 'utf8')
-      script(res, strip(source))
+      // The protocol's own client: the desk and local Tade run one client.
+      script(res, await deskClient(require.resolve('@tade/protocol/client')))
       return true
     }
     return false
@@ -392,12 +391,24 @@ function script(res: ServerResponse, text: string): void {
   res.end(text)
 }
 
-/** Node's own type stripping, as the release does it (`scripts/release/stage.ts`). */
-function strip(source: string): string {
+/**
+ * The protocol's client as a browser loads it. **An installed server serves the
+ * file as it is**: release staging took its types off already, with the same
+ * `stripTypeScriptTypes` (`scripts/release/stage.ts`, held by
+ * `test/release.test.ts`), so `tade-sh/protocol/client` resolves to a `.js`
+ * that is never stripped again — and Node's ExperimentalWarning for the
+ * stripper is never printed by a server somebody installed. Only a checkout,
+ * where it resolves to the `.ts`, strips it here, once per process.
+ */
+let stripped: string | null = null
+export async function deskClient(resolved: string): Promise<string> {
+  if (!resolved.endsWith('.ts')) return readFile(resolved, 'utf8')
+  if (stripped !== null) return stripped
   const { stripTypeScriptTypes } = require('node:module') as {
     stripTypeScriptTypes: (source: string, options: { mode: 'strip' }) => string
   }
-  return stripTypeScriptTypes(source, { mode: 'strip' })
+  stripped = stripTypeScriptTypes(await readFile(resolved, 'utf8'), { mode: 'strip' })
+  return stripped
 }
 
 /** A user's passkeys, with the newest counter each was seen at. */

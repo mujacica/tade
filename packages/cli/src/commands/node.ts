@@ -30,81 +30,143 @@ export function registerNode(program: Command, io: Io, setExit: (code: number) =
   ] as const
 
   node
-    .command('link <url>')
+    .command('link [url]')
     .description(
-      'Link this node to its server: prints a code to approve at the desk with your passkey, then keeps the node’s device key in its home',
+      'Link this node to its server: prints a code to approve at the desk with your passkey, then keeps the node’s device key in its home. With --local, a server on this machine run as this same user enrols it through its own socket, with no code',
     )
     .option(...homeOption)
     .option('--name <name>', 'what the node is called (default: this host’s first word)')
+    .option(
+      '--local <server-home>',
+      'the home of a server on this machine, run as this same user: linked through its socket, no code to approve',
+    )
     .option('--json', 'the outcome as JSON')
-    .action(async (url: string, opts: { home?: string; name?: string; json?: boolean }) => {
-      const { hostname } = await import('node:os')
-      const { askToLink, waitToBeLinked } = await import('@tade/protocol/linking')
-      const { keepLinked, readLinked } = await import('@tade/protocol/linked')
-      const { makeDeviceKey } = await import('@tade/protocol/keys')
-      const { masterDir, nodeHome, KEYS_FILE } = await import('@tade/node')
-      const home = opts.home ?? nodeHome()
-      const base = URL.canParse(url) ? new URL(url) : null
-      if (base === null || (base.protocol !== 'https:' && base.protocol !== 'http:')) {
-        io.err(`${url} is not a server's address: https://next.tade.example`)
-        setExit(Exit.invalidInput)
-        return
-      }
-      if (
-        base.protocol === 'http:' &&
-        !['127.0.0.1', 'localhost', '[::1]'].includes(base.hostname)
-      ) {
-        io.err('A node links over https, except to a server on this machine itself.')
-        setExit(Exit.invalidInput)
-        return
-      }
-      const name = (opts.name ?? hostname().split('.')[0] ?? 'node').toLowerCase()
-      if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(name)) {
-        io.err(`a node may be called lower case letters, digits and dashes, not "${name}" (--name)`)
-        setExit(Exit.invalidInput)
-        return
-      }
-      try {
-        const dir = masterDir(home)
-        if (await readLinked(dir)) {
-          io.err(`This node is linked to a server already (${dir}/device.json).`)
+    .action(
+      async (
+        url: string | undefined,
+        opts: { home?: string; name?: string; local?: string; json?: boolean },
+      ) => {
+        const { hostname } = await import('node:os')
+        const { askToLink, waitToBeLinked } = await import('@tade/protocol/linking')
+        const { keepLinked, readLinked } = await import('@tade/protocol/linked')
+        const { makeDeviceKey } = await import('@tade/protocol/keys')
+        const { masterDir, nodeHome, KEYS_FILE } = await import('@tade/node')
+        const home = opts.home ?? nodeHome()
+        if (opts.local !== undefined) {
+          if (url !== undefined) {
+            io.err('--local finds the server by its home: give it no address as well')
+            setExit(Exit.invalidInput)
+            return
+          }
+          const name = (opts.name ?? hostname().split('.')[0] ?? 'node').toLowerCase()
+          try {
+            const dir = masterDir(home)
+            if (await readLinked(dir)) {
+              io.err(`This node is linked to a server already (${dir}/device.json).`)
+              setExit(Exit.invalidInput)
+              return
+            }
+            const { ask } = await import('@tade/server/socket')
+            const { socketPath } = await import('@tade/server/home')
+            const key = makeDeviceKey()
+            const given = await ask(socketPath(opts.local), {
+              op: 'enrol',
+              ask: { key: key.publicKey, label: name, kind: 'node' },
+            })
+            // The server on this machine, on loopback: the port it listens on, never a public name.
+            const local = `http://127.0.0.1:${String(given.port)}`
+            await keepLinked(dir, {
+              name,
+              url: local,
+              device: String(given.device),
+              user: String(given.user),
+              key,
+              linked: new Date().toISOString(),
+            })
+            if (opts.json) io.out(JSON.stringify({ name, url: local, device: given.device }))
+            else
+              io.out(
+                `Node ${name} linked to the server in ${opts.local} at ${local}: device ${String(given.device)}.`,
+              )
+          } catch (err) {
+            io.err(why(err))
+            setExit(Exit.error)
+          }
+          return
+        }
+        if (url === undefined) {
+          io.err(
+            "link wants the server's address, https://next.tade.example, or --local <server-home>",
+          )
           setExit(Exit.invalidInput)
           return
         }
-        const key = makeDeviceKey()
-        const given = await askToLink({
-          url: base.origin,
-          key: key.publicKey,
-          label: name,
-          kind: 'node',
-        })
-        io.err(`Approve node ${name} at ${given.approve} with your passkey.`)
-        io.err(`  code ${given.user_code}   key ${given.fingerprint}`)
-        io.err(`Waiting for up to ${Math.round(given.expires_in / 60)} minutes…`)
-        const linked = await waitToBeLinked(base.origin, given)
-        if (linked === null) {
-          io.err('The code lapsed or was refused; nothing was kept. Run it again to get a new one.')
-          setExit(Exit.error)
+        const base = URL.canParse(url) ? new URL(url) : null
+        if (base === null || (base.protocol !== 'https:' && base.protocol !== 'http:')) {
+          io.err(`${url} is not a server's address: https://next.tade.example`)
+          setExit(Exit.invalidInput)
           return
         }
-        await keepLinked(dir, {
-          name,
-          url: base.origin,
-          device: linked.device,
-          user: linked.user,
-          key,
-          linked: new Date().toISOString(),
-        })
-        if (opts.json) io.out(JSON.stringify({ name, url: base.origin, device: linked.device }))
-        else io.out(`Node ${name} linked to ${base.origin}: device ${linked.device}.`)
-        io.err(
-          `Its keys go in ${home}/${KEYS_FILE}, one TADE_NODE_KEY_<NAME>=… line each (0600): the model routes it attaches outside its boxes, and an owner's claude setup-token token as TADE_NODE_KEY_SUBSCRIPTION.`,
-        )
-      } catch (err) {
-        io.err(why(err))
-        setExit(Exit.error)
-      }
-    })
+        if (
+          base.protocol === 'http:' &&
+          !['127.0.0.1', 'localhost', '[::1]'].includes(base.hostname)
+        ) {
+          io.err('A node links over https, except to a server on this machine itself.')
+          setExit(Exit.invalidInput)
+          return
+        }
+        const name = (opts.name ?? hostname().split('.')[0] ?? 'node').toLowerCase()
+        if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(name)) {
+          io.err(
+            `a node may be called lower case letters, digits and dashes, not "${name}" (--name)`,
+          )
+          setExit(Exit.invalidInput)
+          return
+        }
+        try {
+          const dir = masterDir(home)
+          if (await readLinked(dir)) {
+            io.err(`This node is linked to a server already (${dir}/device.json).`)
+            setExit(Exit.invalidInput)
+            return
+          }
+          const key = makeDeviceKey()
+          const given = await askToLink({
+            url: base.origin,
+            key: key.publicKey,
+            label: name,
+            kind: 'node',
+          })
+          io.err(`Approve node ${name} at ${given.approve} with your passkey.`)
+          io.err(`  code ${given.user_code}   key ${given.fingerprint}`)
+          io.err(`Waiting for up to ${Math.round(given.expires_in / 60)} minutes…`)
+          const linked = await waitToBeLinked(base.origin, given)
+          if (linked === null) {
+            io.err(
+              'The code lapsed or was refused; nothing was kept. Run it again to get a new one.',
+            )
+            setExit(Exit.error)
+            return
+          }
+          await keepLinked(dir, {
+            name,
+            url: base.origin,
+            device: linked.device,
+            user: linked.user,
+            key,
+            linked: new Date().toISOString(),
+          })
+          if (opts.json) io.out(JSON.stringify({ name, url: base.origin, device: linked.device }))
+          else io.out(`Node ${name} linked to ${base.origin}: device ${linked.device}.`)
+          io.err(
+            `Its keys go in ${home}/${KEYS_FILE}, one TADE_NODE_KEY_<NAME>=… line each (0600): the model routes it attaches outside its boxes, and an owner's claude setup-token token as TADE_NODE_KEY_SUBSCRIPTION.`,
+          )
+        } catch (err) {
+          io.err(why(err))
+          setExit(Exit.error)
+        }
+      },
+    )
 
   node
     .command('run')
