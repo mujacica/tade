@@ -133,6 +133,14 @@ export function summariseWork(
           `Its way out refused something (${String(event.detail.why ?? 'a refusal')}).`,
         )
         break
+      case 'box_started':
+        summary.notable.push(
+          `It ran in a box (${String(event.detail.box ?? 'unnamed')}) on ${String(event.detail.node ?? 'a node')}.`,
+        )
+        break
+      case 'box_stopped':
+        summary.notable.push('Its box was stopped.')
+        break
       case 'scratch_saved':
       case 'scratch_kept':
         // A folder kept says where what was saved is, so the last one is all of it.

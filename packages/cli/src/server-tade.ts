@@ -10,9 +10,11 @@ import {
 } from '@tade/orchestrator'
 import type { ConversationId } from '@tade/protocol/frames'
 import type { Server } from '@tade/server'
+import { routeFor } from '@tade/server/nodes'
 import { journalFor } from '@tade/server/user-journal'
 import { makeCollector } from '@tade/status'
 import { Workbench } from '@tade/workbench'
+import type { BoxedAgents } from '@tade/workbench/boxed'
 import { type Orchestrating, orchestrating } from './orchestrating.ts'
 import { closeAll } from './quitting.ts'
 
@@ -35,6 +37,13 @@ import { closeAll } from './quitting.ts'
 // second time; what Tade says back is that conversation's reply, on the
 // surface the person last spoke from. The device is checked against the
 // server's own list at every tool call (`Away.linkedElsewhere`).
+//
+// **Its agents run in boxes on the server's nodes** (§6.2, §7), never on the
+// server's machine: every start the queue, a plan or a person makes is handed
+// to `server.nodes` (`held.agents`, `@tade/workbench`'s `boxed.ts`), which
+// makes the box, launches the harness in it and journals `box_started`; their
+// lanes open over `tade/1` from the node holding them. With no node linked a
+// start is refused in words, and the queue holds the work with them.
 //
 // **Verbs never reach it** (§4.5): a device's act is the heart's own acting
 // half (`Away.serverActing`), handed to the server's acts (`holdActs`).
@@ -69,6 +78,8 @@ export interface ServerTadeOptions {
   trouble?: (message: string) => void
   /** Overrides of the workbench's harness adapters, for a test. */
   harnesses?: Parameters<typeof Workbench.open>[0]['harnesses']
+  /** Where its agents run, for a test that scripts the boxes; the server's nodes otherwise. */
+  agents?: BoxedAgents
 }
 
 /** The surface a conversation's reply goes to: where the person last said something. */
@@ -92,9 +103,25 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
   const mcp = brokerFor({ config, home, safe, onWarning: trouble })
   const extensions = await loadExtensions({ config, home, safe, configPath, mcp })
   let forExtensions: ExtensionWorkbench | null = null
+  // The owner's agents are filed as nobody's in particular; anybody else's are theirs.
+  const person = user === server.owner ? null : user
   const client = await Workbench.open({
     home,
-    held: { journal: journalFor(server, user) },
+    held: {
+      journal: journalFor(server, user),
+      agents: opts.agents ?? {
+        start: (agent) =>
+          server.nodes.start({
+            task: agent.task,
+            person,
+            harness: agent.harness,
+            route: routeFor(agent.provider),
+            prompt: agent.prompt,
+            ...(agent.model ? { model: agent.model } : {}),
+          }),
+        stop: (task) => server.nodes.stop(task),
+      },
+    },
     extensions: workbenchExtensions(extensions, home, () => forExtensions),
     ...(opts.harnesses ? { harnesses: opts.harnesses } : {}),
   })
@@ -209,11 +236,17 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
       task: (task) => heart.away.taskRevOf(task),
       project: (project) => heart.away.projectRevOf(project),
     })
+    // The doorbells (§8.6): a Sentry issue or Seer's finding — or an intake
+    // source's delivery — wakes this Tade's matching watches, whose looks read
+    // the source themselves and park what they find for its orchestrator.
+    const hooks = heart.away.serverHooks()
+    const unrung = hooks ? server.holdHooks(hooks) : () => {}
     closings.unshift({
       name: 'what the server hands it',
       close: async () => {
         unheard()
         unheld()
+        unrung()
       },
     })
     return {

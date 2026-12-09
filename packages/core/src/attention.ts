@@ -278,6 +278,10 @@ export function describeEvent(event: TadeEvent): string {
       return event.detail.why === 'budget'
         ? 'has spent its budget, and its model calls are refused'
         : `was refused on its way out (${String(event.detail.why ?? 'a refusal')})`
+    case 'box_started':
+      return `started in a box on ${String(event.detail.node ?? 'a node')}`
+    case 'box_stopped':
+      return 'had its box stopped'
     case 'proposal_decided':
       return `was proposed, and the decision was ${String(event.detail.decision ?? 'made')}`
     case 'leftovers_reported': {

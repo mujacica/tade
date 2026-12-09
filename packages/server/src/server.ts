@@ -2,6 +2,7 @@ import { rm } from 'node:fs/promises'
 import type { Server as NetServer } from 'node:net'
 import type { EventInput } from '@tade/core/event-input'
 import type { TadeEvent } from '@tade/core/events'
+import { HOOK_SOURCES, type HookSource } from '@tade/core/hooks'
 import {
   DEFAULT_INDEX,
   type Given,
@@ -13,7 +14,14 @@ import {
 } from '@tade/journal'
 import type { JournalIndex } from '@tade/journal-index-core'
 import { LinkServer } from '@tade/protocol/serve'
-import { pairKeyOf, type WebActing, Window } from '@tade/web'
+import {
+  HookDoor,
+  pairKeyOf,
+  bodyOf as refusalBody,
+  type WebActing,
+  type WebHooks,
+  Window,
+} from '@tade/web'
 import { type HomeLock, lockHome } from '@tade/workbench/lock'
 import { ServerActs, type Standing } from './acting.ts'
 import { CONVERSATION_TYPES, Conversations } from './conversations.ts'
@@ -49,11 +57,10 @@ import { listen } from './socket.ts'
 
 /** What `tade server run` serves today, said first in its log. */
 export const SERVES =
-  'the journal in sealed segments with one writer, its index, the nodes’ journals held as feeds, notes per user, every conversation, tade/1 with the desk, and nodes that link in to run agents in boxes'
+  'the journal in sealed segments with one writer, its index, the nodes’ journals held as feeds, notes per user, every conversation, tade/1 with the desk, and nodes that link in to run the agents its queue starts, in boxes'
 
 /** What it does not serve yet, said beside it, because a person reading the log is deciding whether it is enough. */
-export const NOT_YET =
-  'Not served yet: an orchestrator for anybody but the owner, and agents started in boxes by the queue — they run on this machine.'
+export const NOT_YET = 'Not served yet: an orchestrator for anybody but the owner.'
 
 /** Where the server listens for devices unless said: loopback, behind the tunnel (§10.6). */
 export const LINK_PORT = 7480
@@ -104,12 +111,18 @@ export class Server {
   /** Every conversation: the orchestrators', the agents', the tasks' threads (§8.5). */
   readonly conversations: Conversations
   /** The nodes linked in over tade/1, which run agents in boxes and keep their lanes. */
-  readonly nodes = new Nodes()
+  readonly nodes = new Nodes({ append: (input) => this.append(input) })
   private people: People
   private link: LinkServer | null = null
   private desk: Desk | null = null
   /** The acts devices ask for, once it listens for them. */
   private acts: ServerActs | null = null
+  /**
+   * The doorbells, as the user's own Tade answers them (`holdHooks`): which
+   * secret each source signs with, which of its watches a delivery is for,
+   * and waking them. None held is every source the `404` of a path nobody built.
+   */
+  private hooks: WebHooks | null = null
   /** The port devices reach it on, once it listens. */
   port: number | null = null
   private readonly lock: HomeLock
@@ -348,13 +361,51 @@ export class Server {
     })
     // Ten tries a minute from one address (its /64 for IPv6), as pairing at the away view is held.
     const tries = new Window(10, 60_000)
+    // The doorbells (design §8.6: Sentry's issues and Seer's findings; the
+    // intake sources' too): the away view's own door (`HookDoor`), so one
+    // delivery is checked, answered and rung exactly as it is there — and only
+    // ever wakes a watch of the Tade that holds them, which reads the source
+    // itself. A source nobody holds a secret for is a path nobody built.
+    const hookDoor = new HookDoor({
+      hooks: {
+        secret: (source) => this.hooks?.secret(source) ?? null,
+        match: (address) => this.hooks?.match(address) ?? Promise.resolve([]),
+        wake: (schedules, item) => this.hooks?.wake(schedules, item),
+      },
+      now: clock,
+      tell: (told) =>
+        void this.journal
+          .append({ ...told, actor: 'system', for: this.owner } as EventInput)
+          .catch((cause: unknown) =>
+            this.trouble(`the journal would not take a ${told.type} line: ${words(cause)}`),
+          ),
+      answer: (res, refusal) => {
+        res.writeHead(refusal.status, {
+          'content-type': 'application/json',
+          'cache-control': 'no-store',
+          ...(refusal.after === undefined ? {} : { 'retry-after': String(refusal.after) }),
+        })
+        res.end(JSON.stringify(refusalBody(refusal)))
+      },
+      json: (res, body) => {
+        res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' })
+        res.end(JSON.stringify(body))
+      },
+    })
     let desk: Desk | null = null
     const link = await LinkServer.open({
       backend,
       ...(opts.origin ? { origin: opts.origin } : {}),
       ...(opts.origins ? { origins: opts.origins } : {}),
       admit: (address) => tries.add(pairKeyOf(address), clock()) <= 10,
-      route: (req, res, url) => (desk ? desk.route(req, res, url) : Promise.resolve(false)),
+      route: async (req, res, url) => {
+        const source = hookSourceOf(req.method, url.pathname)
+        if (source !== null) {
+          await hookDoor.ring(source, req, res)
+          return true
+        }
+        return desk ? desk.route(req, res, url) : false
+      },
       clock,
     })
     this.link = link
@@ -378,6 +429,19 @@ export class Server {
    */
   holdActs(user: string, acting: WebActing, standing?: Standing): () => void {
     return this.acts?.hold(user, acting, standing) ?? (() => {})
+  }
+
+  /**
+   * A user's own Tade answers the doorbells (`/hooks/<source>`): the secrets,
+   * which of its watches a delivery is for, and waking them. Returns the way to
+   * let go. One holder at a time — the owner's, in personal mode — so a
+   * delivery wakes one Tade's watches and never two.
+   */
+  holdHooks(hooks: WebHooks): () => void {
+    this.hooks = hooks
+    return () => {
+      if (this.hooks === hooks) this.hooks = null
+    }
   }
 
   /**
@@ -479,4 +543,11 @@ export class Server {
     })()
     return this.closing
   }
+}
+
+/** Which doorbell a request rings: a POST to `/hooks/<source>`, or none. */
+export function hookSourceOf(method: string | undefined, path: string): HookSource | null {
+  if (method !== 'POST' || !path.startsWith('/hooks/')) return null
+  const named = path.slice('/hooks/'.length)
+  return (HOOK_SOURCES as readonly string[]).includes(named) ? (named as HookSource) : null
 }

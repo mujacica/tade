@@ -393,6 +393,17 @@ export const EventType = z.enum([
    */
   'egress_refused',
   /**
+   * A Tade Server started a task's agent in a box on one of its nodes
+   * (`@tade/server`'s `Nodes.start`, design §6.2): which node (`node`), the
+   * box (`box`), the lane its agent is in (`lane`), its harness and its route.
+   * Written once the harness launched, never for a box taken down again
+   * because it would not. The master holds no lane of its own for it, so this
+   * and `box_stopped` are what "is it running, and where" is read out of.
+   */
+  'box_started',
+  /** A task's box stopped and gone, on the node that held it (`node`, `box`). */
+  'box_stopped',
+  /**
    * How much of a plan's windows was used as a turn ended, as the service told
    * the harness: each window's length, share used and reset, and when it said.
    *
@@ -887,6 +898,10 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   // Notable: an agent that hit its budget or tried to push to main is worth an
   // earcon, and the writer bounds how many there are, not the urgency.
   egress_refused: 'notable',
+  // Routine: an agent starting or stopping is said by its own lines (`run_started`,
+  // `queue_started`); these say where, which is read back, not announced.
+  box_started: 'routine',
+  box_stopped: 'routine',
   // Routine, for the reason `usage` is: it is read back to answer how full a
   // plan ran, and a reading dropped under backpressure is one nobody has.
   plan_said: 'routine',

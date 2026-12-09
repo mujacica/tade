@@ -1,9 +1,9 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { RunId, WorkerSpec } from '@tade/harnesses-core'
 import { LinkClient } from '@tade/protocol/client'
 import { makeDeviceKey, signWith } from '@tade/protocol/keys'
 import { Server } from '@tade/server'
+import type { BoxedAgents } from '@tade/workbench/boxed'
 import { readTaskFile } from '@tade/workbench/tasks'
 import { afterEach, expect, it, vi } from 'vitest'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
@@ -13,7 +13,6 @@ import {
   startStandIn,
   writeStandInModels,
 } from '../../../test/fixtures/stand-in-model.ts'
-import { FakeAdapter } from '../../workbench/test/workers-harness.ts'
 import { openServerTade, type ServerTade } from '../src/server-tade.ts'
 
 // Amir's requirement, in his words: "I still want to be able to run stuff like
@@ -26,8 +25,10 @@ import { openServerTade, type ServerTade } from '../src/server-tade.ts'
 //
 // Real: the server, its journal, `tade/1`, a linked local device, the server's
 // Tade (`openServerTade`) and its orchestrator — pi, with none of its own tools
-// — on the stand-in model. Scripted: the agents, which only have to be started
-// and say they are done (`FakeAdapter`, emitting `done` as `tade_done` would).
+// — on the stand-in model. Scripted: the boxes the agents run in, on a node
+// (`BoxedAgents`), which only have to be started and say they are done — the
+// lines a node's supervision writes and pushes, `run_started` and `task_done`.
+// An agent really started in a box on a node is `server-boxes.test.ts`'s.
 
 const PHASES = [3, 4, 4, 3, 4, 3, 3, 3]
 const PROJECT = 'tade'
@@ -42,17 +43,6 @@ async function until(what: string, check: () => boolean | Promise<boolean>, ms =
   while (!(await check())) {
     if (Date.now() > end) throw new Error(`timed out waiting for ${what}`)
     await new Promise((resolve) => setTimeout(resolve, 25))
-  }
-}
-
-/** An agent that is a lane with something alive in it, and is finished when the test says. */
-class StandingAgent extends FakeAdapter {
-  override launchSpec(spec: WorkerSpec) {
-    return {
-      command: process.execPath,
-      args: ['-e', 'setInterval(() => {}, 60_000)', spec.run],
-      env: {},
-    }
   }
 }
 
@@ -87,12 +77,20 @@ it('plans 27 agents in 8 phases on the server from local Tade, holds them, and l
   })
   closing.push(() => server.close())
 
-  const agents = new StandingAgent()
-  const tade: ServerTade = await openServerTade({
-    server,
-    harnesses: { pi: () => agents },
-    trouble: () => {},
-  })
+  // A box per agent on a node, as the node's own lines say: started, and done when the test says.
+  const boxes: BoxedAgents = {
+    start: async (agent) => {
+      await server.append({
+        type: 'run_started',
+        task: agent.task,
+        actor: `agent:${agent.task}`,
+        detail: { harness: agent.harness },
+      })
+      return { node: 'scripted', box: agent.task.replace('/', '-'), lane: `${agent.task}/agent` }
+    },
+    stop: async () => true,
+  }
+  const tade: ServerTade = await openServerTade({ server, agents: boxes, trouble: () => {} })
   closing.push(() => tade.close())
 
   // Local Tade, linked as the person would approve it at the desk.
@@ -187,7 +185,12 @@ it('plans 27 agents in 8 phases on the server from local Tade, holds them, and l
     ).toEqual([])
 
     for (const id of phase)
-      agents.emit(`${id}/agent` as RunId, { type: 'done', summary: `${id} built` })
+      await server.append({
+        type: 'task_done',
+        task: id,
+        actor: `agent:${id}`,
+        detail: { by: 'agent', summary: `${id} built` },
+      })
     await until(`phase ${p + 1} to finish`, () => phase.every((id) => finished.has(id)))
   }
   expect(started.size).toBe(27)

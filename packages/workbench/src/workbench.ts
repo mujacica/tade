@@ -117,6 +117,7 @@ import {
 import { answerAgentTool } from './agent-tools.ts'
 import { type WorkSource, workCan, workOptions } from './agent-work.ts'
 import { recordAuthored } from './authored.ts'
+import { type BoxedAgents, boxedHandle, boxedRecord } from './boxed.ts'
 import { guardBudget } from './budget.ts'
 import { checksGate, checksTold, sharesCheckout } from './checks.ts'
 import { type KeptWrite, keptIn, recordKept } from './config-kept.ts'
@@ -232,8 +233,11 @@ export interface WorkbenchOptions {
    * the seam (`EventStore`) as a window reads `events.jsonl`. Absent, the
    * workbench locks the home and opens its `events.jsonl` itself, as it always
    * has. Closing the workbench closes neither: they are the holder's.
+   *
+   * `agents`, where the holder has them: every agent starts in a box on the
+   * server's nodes rather than in a lane here (`boxed.ts`), and stops there.
    */
-  held?: { journal: EventStore }
+  held?: { journal: EventStore; agents?: BoxedAgents }
 }
 
 /** A lock somebody else holds: let go of by them. */
@@ -407,6 +411,11 @@ export class Workbench {
   /** The lanes already written down as not mended, so each is said once. */
   private readonly unheardTold = new Set<string>()
 
+  /** Where a server holds this workbench's agents: in boxes on its nodes (`boxed.ts`). */
+  private readonly boxed: BoxedAgents | null
+  /** The tasks whose agents this workbench started in a box, until it stops them. */
+  private readonly inBoxes = new Map<string, WorkerHandle>()
+
   private constructor(opts: {
     home: string
     version: string
@@ -421,7 +430,9 @@ export class Workbench {
     harnesses: Readonly<Record<string, (opts: HarnessOptions) => WorkerAdapter>>
     extensions?: WorkbenchExtensions
     machine: MachineFile
+    boxed?: BoxedAgents
   }) {
+    this.boxed = opts.boxed ?? null
     this.home = opts.home
     this.machine = opts.machine
     this.adapters = opts.adapters
@@ -604,6 +615,7 @@ export class Workbench {
         harnesses,
         ...(opts.extensions ? { extensions: opts.extensions } : {}),
         machine: machine.file,
+        ...(opts.held?.agents ? { boxed: opts.held.agents } : {}),
       })
       await log.append({
         type: 'tade_opened',
@@ -1852,6 +1864,7 @@ export class Workbench {
       throw new Error(
         `${req.task} is operate work — status, steering, approving, scheduling, settings — which Tade does itself and no agent starts for; make a change task for code`,
       )
+    if (this.boxed) return this.launchBoxed(this.boxed, req, over)
     const lane = `${req.task}/agent` as LaneId
     if (this.registry.get(lane)?.alive) {
       // Two agents in one worktree is two agents editing the same files.
@@ -1943,6 +1956,46 @@ export class Workbench {
       await this.workers.stop(lane as RunId).catch(() => {})
       throw err
     }
+  }
+
+  /**
+   * `launchAgent` where a server holds the agents: the start handed to its
+   * nodes, which make the box, launch the harness in it under its own
+   * adapter and supervise it there, and journal where (`box_started`). The
+   * harness and model are chosen here, by the same rules as a lane's.
+   */
+  private async launchBoxed(
+    boxed: BoxedAgents,
+    req: StartRunRequest,
+    over: PastLimit | null,
+  ): Promise<LaneRecord & { over?: PastLimit }> {
+    if (this.inBoxes.has(req.task))
+      throw new Error(`${req.task} already has an agent running: steer it or stop it first`)
+    // Its conversation is the box's, which nothing here can come back to yet:
+    // an agent started saying nothing would sit there looking as if it never
+    // got its prompt.
+    if (req.prompt === '')
+      throw new Error(
+        `${req.task}'s agent runs in a box on a node, and coming back to its conversation there is not built yet: start it with what it is to do`,
+      )
+    const harness = req.harness ?? (await this.harnessOf(req.task))
+    const project = req.task.split('/')[0] ?? ''
+    const { role } = await this.taskRoute(req.task)
+    const route = resolveRoute(this.config, { ...(project ? { project } : {}), role })
+    const model = req.model ?? (await this.modelFor(req.task, harness, this.adapterFor(harness)))
+    // Its harness's own provider under the route, never another harness's.
+    const provider = routeIn(route, harness).provider ?? model?.provider
+    const where = await boxed.start({
+      task: req.task,
+      harness,
+      ...(provider ? { provider } : {}),
+      prompt: req.prompt,
+      ...(model ? { model: model.id } : {}),
+    })
+    const at = Date.now()
+    this.inBoxes.set(req.task, boxedHandle(req.task, where.lane, harness, at))
+    const record = boxedRecord({ task: req.task, cwd: req.cwd, harness }, where, at)
+    return over ? { ...record, over } : record
   }
 
   /**
@@ -2771,6 +2824,13 @@ export class Workbench {
 
   /** Stop an agent: the lane ends, the task and its worktree stay. */
   async stopAgent(task: string): Promise<void> {
+    if (this.boxed) {
+      // Asked of the nodes whether or not it was started here: a server that
+      // restarted still stops what its nodes hold.
+      await this.boxed.stop(task)
+      this.inBoxes.delete(task)
+      return
+    }
     const lane = `${task}/agent` as LaneId
     await this.workers.stop(lane as RunId).catch(() => {})
     await this.registry.close(lane)
@@ -2783,7 +2843,8 @@ export class Workbench {
   }
 
   runs(): WorkerHandle[] {
-    return this.workers.list()
+    // An agent in a box is supervised on its node, and is working all the same.
+    return [...this.workers.list(), ...this.inBoxes.values()]
   }
 
   /** Whether an agent is in the middle of a turn, as it last said. */
@@ -2887,7 +2948,7 @@ export class Workbench {
     if (finished.has(task)) return null
     const running = atOnceIn(
       project,
-      [...this.workers.list().map((h) => h.task as string), ...this.pastGuard],
+      [...this.runs().map((h) => h.task as string), ...this.pastGuard],
       finished,
     )
     if (running < limit || pastLimit) {

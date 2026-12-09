@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
-import type { Launch, RouteKind } from '@tade/protocol/node'
+import type { EventInput } from '@tade/core/event-input'
+import { type Launch, ROUTE_KINDS, type RouteKind } from '@tade/protocol/node'
 import type { Asker, NodeSession, TerminalSide } from '@tade/protocol/serve'
 import type { Lanes } from './link.ts'
 
@@ -16,6 +17,11 @@ import type { Lanes } from './link.ts'
 // Phase 1 has one node, the master's own machine's. Choosing among several by
 // load and lease is the router's, which is phase 5's (§11); until then an
 // agent starts on the node linked first, and that is said where it is decided.
+//
+// **What it started and stopped is journalled** (`box_started`, `box_stopped`):
+// the master holds no lane of its own for a boxed agent, so the journal is
+// where task state, the desk and "what happened here" read that it ran, where,
+// and that it was stopped. Each line is written after the thing happened.
 
 /** Why a lane cannot be opened where no node is linked. */
 export const NO_NODE =
@@ -53,8 +59,31 @@ export interface AgentStart {
   approvals?: 'bypass' | 'policy'
 }
 
+/**
+ * The route a box's model calls leave by, for a provider a route names: the
+ * provider where it is one a box can take, and otherwise the owner's own
+ * subscription through the unmodified binary, which is personal mode's
+ * default (design §7.1). A harness that cannot take it is refused by the
+ * node, in its own words, before any box is made.
+ */
+export function routeFor(provider: string | undefined): RouteKind {
+  return (ROUTE_KINDS as readonly string[]).includes(provider ?? '')
+    ? (provider as RouteKind)
+    : 'subscription'
+}
+
+export interface NodesOptions {
+  /** Write one line in the server's journal (`Server.append`). */
+  append: (input: EventInput) => Promise<unknown>
+}
+
 export class Nodes implements Lanes {
   private readonly held = new Map<string, NodeSession>()
+  private readonly append: NodesOptions['append']
+
+  constructor(opts: NodesOptions) {
+    this.append = opts.append
+  }
 
   /** A node welcomed: held until its socket ends. */
   join(_asker: Asker, session: NodeSession): () => void {
@@ -82,8 +111,9 @@ export class Nodes implements Lanes {
 
   /**
    * A task's agent started: its box made on a node, its harness launched on
-   * the lane `<task>/agent`. A box whose harness would not launch is stopped
-   * again, so nothing is left running that nobody asked for.
+   * the lane `<task>/agent`, and `box_started` written. A box whose harness
+   * would not launch, or whose start the journal would not take, is stopped
+   * again, so nothing is left running that nobody asked for or knows of.
    */
   async start(agent: AgentStart): Promise<{ node: string; box: string; lane: string }> {
     const node = this.first()
@@ -107,6 +137,13 @@ export class Nodes implements Lanes {
     }
     try {
       const { lane } = await node.ask('launch', launch)
+      await this.append({
+        type: 'box_started',
+        task: agent.task,
+        actor: 'system',
+        ...(agent.person ? { for: agent.person } : {}),
+        detail: { node: node.device, box, lane, harness: agent.harness, route: agent.route },
+      })
       return { node: node.device, box, lane }
     } catch (cause) {
       await node.ask('stop', { box }).catch((left: Error) => {
@@ -116,11 +153,21 @@ export class Nodes implements Lanes {
     }
   }
 
-  /** A task's agent stopped and its box gone, on whichever node holds it. */
+  /**
+   * A task's agent stopped and its box gone, on whichever node holds it, and
+   * `box_stopped` written. False where no node holds it, which writes nothing.
+   */
   async stop(task: string): Promise<boolean> {
     const node = await this.holding(task)
     if (!node) return false
-    await node.ask('stop', { box: boxFor(task) })
+    const box = boxFor(task)
+    await node.ask('stop', { box })
+    await this.append({
+      type: 'box_stopped',
+      task,
+      actor: 'system',
+      detail: { node: node.device, box },
+    })
     return true
   }
 
