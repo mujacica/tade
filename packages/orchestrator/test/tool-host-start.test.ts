@@ -48,7 +48,7 @@ function queued(repo: Repo, name: string, parked = false): void {
   })
 }
 
-async function listen(repo: Repo) {
+async function listen(repo: Repo, hold?: Parameters<typeof ToolHost.listen>[0]['hold']) {
   const changed: Record<string, unknown>[] = []
   const started: { task: string; cwd: string; prompt: string }[] = []
   const tade = {
@@ -76,6 +76,7 @@ async function listen(repo: Repo) {
     path: join(tmp('tade-start-'), 'tools.sock'),
     status: async () => workspace,
     queue: queue as never,
+    ...(hold ? { hold } : {}),
   })
   return { host, changed, started }
 }
@@ -131,6 +132,61 @@ describe('starting work here for another machine, on the person’s press there'
     await expect(host.act('worker/start', { task: 'app/gone' }, PRESSED)).rejects.toThrow(
       'no such task here: app/gone',
     )
+    expect(started).toHaveLength(1)
+  })
+})
+
+describe('what should happen before the orchestrator starts an agent', () => {
+  const HERE: Arm = { how: 'local' }
+
+  it('waits for the requester where an extension holds it, and starts nothing', async () => {
+    const repo = mkrepo()
+    queued(repo, 'refunds')
+    const asked: unknown[] = []
+    const { host, started } = await listen(repo, async (request) => {
+      asked.push(request)
+      return {
+        wait: 'ask whoever asked before starting app/refunds: something is missing',
+        problems: [],
+      }
+    })
+    await expect(
+      host.act('worker/start', { task: 'app/refunds', prompt: 'fix it' }, HERE),
+    ).rejects.toThrow('not started: ask whoever asked before starting app/refunds')
+    expect(asked).toEqual([
+      { act: 'start', project: 'app', task: 'app/refunds', request: 'fix it' },
+    ])
+    expect(started).toEqual([])
+  })
+
+  it('starts it, and says what could not be asked, when the hold could not answer', async () => {
+    const repo = mkrepo()
+    queued(repo, 'refunds')
+    const { host, started } = await listen(repo, async () => ({
+      wait: null,
+      problems: ['Jev: TypeSafe answered 503'],
+    }))
+    const answer = await host.act(
+      'worker/start',
+      { task: 'app/refunds', prompt: 'make refunds retry three times' },
+      HERE,
+    )
+    expect(answer).toMatchObject({
+      unasked: 'asked first and not answered: Jev: TypeSafe answered 503',
+    })
+    expect(started).toHaveLength(1)
+  })
+
+  it('asks nothing when there is nothing to say to the agent', async () => {
+    const repo = mkrepo()
+    queued(repo, 'lint')
+    let asked = 0
+    const { host, started } = await listen(repo, async () => {
+      asked++
+      return { wait: 'no', problems: [] }
+    })
+    await host.act('worker/start', { task: 'app/lint' }, HERE)
+    expect(asked).toBe(0)
     expect(started).toHaveLength(1)
   })
 })

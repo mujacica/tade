@@ -322,6 +322,12 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
       if (orchestrator.capabilities.model !== 'live') await restart()
       return chosen
     },
+    // What should happen before the orchestrator starts an agent: Jev reading
+    // the request (design §12.3), and only ever a wait.
+    hold: async (request) => {
+      const held = await extensions.hold({ ...request, signal: quitting.signal })
+      return { wait: held.hold?.wait ?? null, problems: held.problems }
+    },
     extensions: async (call) =>
       (
         await extensions.call(call.tool, call.input, {

@@ -44,3 +44,36 @@ export function beforeReview(reviews: readonly Review[], task: string, act: numb
   const more = open.length > NAMED ? `, and ${open.length - NAMED} more` : ''
   return `Jev flagged ${open.length === 1 ? 'one thing' : `${open.length} things`} about ${task} that nobody has accounted for: ${named}${more}. Read each in the diff, fix it or say why it is not real with jev_account, then open the review.`
 }
+
+// ── Before a start ──────────────────────────────────────────────────────────
+//
+// Before an agent is started on a change (design §12.3): is the request
+// specific enough to act on? On doubt, the requester is asked first, and
+// nothing is spent on an agent or a sandbox meanwhile. Only the orchestrator's
+// own starts are asked about — a person who pressed start, or whose own words
+// said to start it, has already been asked.
+//
+// What whoever asked is told is the sentence written here beside the question,
+// never a probability and never "Jev said so".
+
+/** The questions asked before a start, by their id in `REQUEST_QUESTIONS`, and what each means when it holds. */
+export const BEFORE_START: Readonly<Record<string, string>> = {
+  underspecified: 'something needed to start it may be missing from what was asked',
+  needs_decision: 'it may need a choice only the person who asked can make',
+}
+
+/** Why a start should wait for its requester, or null. Pure: the answers in, a sentence out. */
+export function beforeStart(
+  answers: Readonly<Record<string, { kind: string; probability?: number }>>,
+  task: string,
+  act: number,
+): string | null {
+  const why = Object.entries(BEFORE_START)
+    .filter(([id]) => {
+      const answer = answers[id]
+      return answer?.kind === 'yes-no' && (answer.probability ?? 0) >= act
+    })
+    .map(([, says]) => says)
+  if (why.length === 0) return null
+  return `ask whoever asked before starting ${task}: ${why.join(', and ')}. Nothing was started; start it with their answer in the prompt, or once they say to start it as it is.`
+}

@@ -3,7 +3,7 @@ import { mkrepo } from '../../../../test/fixtures/mkrepo.ts'
 import { beforeReview } from '../src/before.ts'
 import { RUBRIC } from '../src/questions.ts'
 import { type Review, recordReview } from '../src/reviews.ts'
-import { host, offline } from './harness.ts'
+import { host, offline, typesafe } from './harness.ts'
 
 // Jev before a review opens: a hold while the change was never read, or while
 // something it raised has no account — and never anything else.
@@ -109,5 +109,59 @@ describe('Jev asked before a review opens', () => {
       fetch: offline,
     })
     expect((await elsewhere.hold(asking('shop/add-refunds'))).hold).toBeNull()
+  })
+})
+
+describe('Jev asked before the orchestrator starts an agent', () => {
+  const starting = (request: string) => ({
+    act: 'start' as const,
+    project: 'shop',
+    task: 'shop/refunds',
+    request,
+    signal: new AbortController().signal,
+  })
+  const loaded = (home: string, answers: Record<string, number>, seen?: unknown[]) =>
+    host({
+      home,
+      projects: { shop: { root: home } },
+      env: { TYPESAFE_API_KEY: 'k' },
+      fetch: typesafe(answers, seen),
+    })
+
+  it('holds an unclear request for its requester, in its own words and never a number', async () => {
+    const repo = mkrepo()
+    const seen: unknown[] = []
+    const held = await (await loaded(repo.home, { underspecified: 0.91 }, seen)).hold(
+      starting('fix it'),
+    )
+    expect(held.hold?.wait).toBe(
+      'ask whoever asked before starting shop/refunds: something needed to start it may be missing from what was asked. Nothing was started; start it with their answer in the prompt, or once they say to start it as it is.',
+    )
+    expect(held.hold?.wait).not.toMatch(/0\.9|Jev/)
+    // What was asked is the request, and only the questions a start asks.
+    const asked = seen.find((one) => (one as { questions?: object }).questions) as {
+      state: string
+      questions: Record<string, unknown>
+    }
+    expect(JSON.parse(asked.state)).toEqual({
+      said: 'fix it',
+      task: 'shop/refunds',
+      project: 'shop',
+    })
+    expect(Object.keys(asked.questions).sort()).toEqual(['needs_decision', 'underspecified'])
+  })
+
+  it('lets a clear request start, and holds nothing with no key', async () => {
+    const repo = mkrepo()
+    expect(
+      (await (await loaded(repo.home, {})).hold(starting('make refunds retry three times'))).hold,
+    ).toBeNull()
+    const keyless = await host({
+      home: repo.home,
+      projects: { shop: { root: repo.home } },
+      env: {},
+      fetch: offline,
+    })
+    expect((await keyless.hold(starting('fix it'))).hold).toBeNull()
   })
 })

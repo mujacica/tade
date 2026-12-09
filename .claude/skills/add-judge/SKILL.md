@@ -334,7 +334,7 @@ judge's can pass one.
 
 ## Where a judgement already sits
 
-Two advisory paths and no others. Both are asked without anybody asking for them, so both are
+Four advisory paths and no others. Both are asked without anybody asking for them, so both are
 bounded by what they may do rather than by being careful.
 
 - **A raised tier is the only thing a reading may do to a command.** The approval rules are patterns
@@ -358,6 +358,16 @@ bounded by what they may do rather than by being careful.
   question for good on 418 of the three-word sentences somebody would actually type. What counts as
   an answer is more than one of the sentence's meaningful words found in one row's own name
   (`wordsIn`, `answered`).
+- **A hold is a wait before an act, and nothing else** (`hold` on the extension port,
+  `extensions/core/src/hold.ts`). Before a review opens, Jev holds a change it never read, or one
+  with a finding at or above `act` that has no account (`beforeReview`, `jev/src/before.ts`) —
+  read at least once, never "read at this head", which moves with everybody's commits in a shared
+  checkout. Before the orchestrator starts an agent, Jev reads the request (`beforeStart`), and
+  on doubt the requester is asked first; a start the person's own words asked for is never held. A
+  hold that fails or runs late holds nothing and is said (`unasked`).
+- **The cheap step goes first** (`cascade`, `jev/src/cascade.ts`): Jev's doubt can only send work
+  to the dearer step, never down; no judge, a failure or no probability is the dearer step, said
+  on the span (`app.jev.p`, `app.escalated`, `app.jev.why`).
 
 ## What to run
 

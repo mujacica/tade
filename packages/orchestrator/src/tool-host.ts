@@ -200,6 +200,18 @@ export interface ToolHostOptions {
   remotes?: RemoteHost
   /** One of these tool calls run on another machine through its own gate (`tade_remote_act`). */
   acts?: ActHost
+  /**
+   * What the extensions say should happen before the orchestrator starts an
+   * agent with something to do (`@tade/extensions-core` `hold.ts`; design
+   * §12.3: an unclear request asks its requester before anything is spent).
+   * Only ever a wait; without it, nothing is asked.
+   */
+  hold?: (request: {
+    act: 'start'
+    project: string
+    task: string
+    request: string
+  }) => Promise<{ wait: string | null; problems: readonly string[] }>
   /** Runs the orchestrator's extension tools. Without it, it has none. */
   extensions?: (call: {
     tool: string
@@ -527,6 +539,15 @@ export class ToolHost {
         // what they said and never taken from the tool (`theirLine`).
         const said = typeof p.said === 'string' ? p.said.trim() : ''
         const pastLimit = said !== '' && (await theirLine(tade, said, 'start')) !== ''
+        // Asked before anything is spent, and only of the orchestrator's own
+        // judgement: where the person's own words said to start it, they were
+        // the one asked. Only ever a wait, and what could not be asked is said.
+        const project = String(p.task).split('/')[0] ?? ''
+        const held =
+          prompt.trim() && !pastLimit && opts.hold
+            ? await opts.hold({ act: 'start', project, task: String(p.task), request: prompt })
+            : { wait: null, problems: [] }
+        if (held.wait) throw new Error(`not started: ${held.wait}`)
         const lane = await tade.startAgent({
           ...(pastLimit ? { pastLimit } : {}),
           task: String(p.task) as never,
@@ -535,8 +556,13 @@ export class ToolHost {
           ...(model ? { model } : {}),
           ...(handed?.images.length ? { images: handed.images } : {}),
         })
-        const project = String(p.task).split('/')[0] ?? ''
-        return lane.over ? { ...lane, said: pastLimitSays(project, lane.over) } : lane
+        const unasked =
+          held.problems.length > 0
+            ? { unasked: `asked first and not answered: ${held.problems.join('; ')}` }
+            : {}
+        return lane.over
+          ? { ...lane, ...unasked, said: pastLimitSays(project, lane.over) }
+          : { ...lane, ...unasked }
       },
       'worker/list': () => tade.runs(),
       // Narrowed on the way out for a remote arm: the tool's name, the run and

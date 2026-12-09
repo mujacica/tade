@@ -28,7 +28,7 @@ import {
   readyProblem,
   thresholds,
 } from './ask.ts'
-import { beforeReview } from './before.ts'
+import { BEFORE_START, beforeReview, beforeStart } from './before.ts'
 import {
   CHARS_PER_TOKEN,
   changesFor,
@@ -931,6 +931,11 @@ export const jevExtension: TadeExtension = {
       // There is nothing to start work on: the work is already going, and
       // badly. This is for telling somebody.
       offers: 'ask',
+      // On without anybody turning it on (design §12.3: Jev on loops). Being
+      // on costs nothing until an agent repeats a failing call — the counting
+      // is code — and then one ask, of the judge whose key somebody already
+      // set up; no key, and no schedule is written at all.
+      standing: true,
       input: object({
         threshold: number('say it at or above this probability; the setting unless said'),
         repeats: number('how many times the same failing call counts as going round (3)'),
@@ -1015,13 +1020,27 @@ export const jevExtension: TadeExtension = {
    * holds — and only in the projects it was said to read.
    */
   hold: async (ctx, request) => {
-    if (request.act !== 'review' || !request.task) return null
+    if (!request.task) return null
     if (readyProblem(ctx)) return null
     const named = ctx.settings.projects
     const list = Array.isArray(named) ? named.map(String).filter(Boolean) : null
     if (list && !list.includes(request.project)) return null
-    const wait = beforeReview(readReviews(ctx.home), request.task, thresholds(ctx).act)
-    return wait ? { wait } : null
+    const limits = thresholds(ctx)
+    if (request.act === 'review') {
+      const wait = beforeReview(readReviews(ctx.home), request.task, limits.act)
+      return wait ? { wait } : null
+    }
+    // Before a start: the request read once, and nothing to read is nothing held.
+    const said = request.request?.trim() ?? ''
+    if (!said) return null
+    const asking = Asking.from(ctx)
+    const judged = await asking.askAll(
+      { said, task: request.task, project: request.project },
+      REQUEST_QUESTIONS.filter((one) => one.id in BEFORE_START),
+      request.signal,
+    )
+    const wait = beforeStart(judged.answers, request.task, limits.act)
+    return wait ? { wait, version: judged.version } : null
   },
   caution: async (ctx, request) => {
     if (ctx.settings.commands === false) return null

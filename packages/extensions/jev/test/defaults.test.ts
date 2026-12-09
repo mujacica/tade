@@ -71,7 +71,7 @@ describe('the watches that are on without anybody turning one on', () => {
       .watches()
       .filter((watch) => watch.standing)
       .map((watch) => watch.id)
-    expect(standing.sort()).toEqual(['jev.mistakes', 'jev.review', 'jev.verdicts'])
+    expect(standing.sort()).toEqual(['jev.circles', 'jev.mistakes', 'jev.review', 'jev.verdicts'])
     // A watch that stands has to be turnable on with nothing said to it: a
     // rule writes it, and a rule has nothing of its own to say.
     for (const id of standing) expect(loaded.watchProblem(id, {})).toBeNull()
@@ -79,6 +79,7 @@ describe('the watches that are on without anybody turning one on', () => {
     const made = standingSchedules(loaded.watches(), ['shop'], () => false, NOW)
     expect(made.map((one) => one.id)).toEqual([
       'jev-review-shop',
+      'jev-circles-shop',
       'jev-verdicts-shop',
       'jev-mistakes-shop',
     ])
@@ -92,16 +93,19 @@ describe('the watches that are on without anybody turning one on', () => {
     // is a decision, and a watch that is on for everybody may not make it for
     // them — somebody who wants an agent per finding says so when they change
     // it, and the reading still offers one.
-    expect(made[1]?.does).toMatchObject({ watch: 'jev.verdicts', found: 'ask' })
+    expect(made[2]?.does).toMatchObject({ watch: 'jev.verdicts', found: 'ask' })
+    // Agents going in circles are told about, never acted on (design §12.3:
+    // on doubt, ask): stopping or steering one is a person's.
+    expect(made[1]?.does).toMatchObject({ watch: 'jev.circles', found: 'ask' })
     // Two is the right ceiling on agents started and the wrong one on questions
     // asked. The sweep starts nothing, and metered at two an hour a backlog of
     // nine takes five hours to be mentioned once — which is how nine findings
     // came to sit open for three days with nobody having decided against them.
     expect(made[0]?.does).toMatchObject({ most: DEFAULT_MOST })
-    expect(made[1]?.does.kind === 'watch' && made[1].does.most).toBeGreaterThan(DEFAULT_MOST)
+    expect(made[2]?.does.kind === 'watch' && made[2].does.most).toBeGreaterThan(DEFAULT_MOST)
     // The one that makes work makes it parked (`mistakes.test.ts`): a check a
     // judge proposed is put to the orchestrator, so it starts nothing by rule either.
-    expect(made[2]?.does).toMatchObject({ watch: 'jev.mistakes', found: 'agent' })
+    expect(made[3]?.does).toMatchObject({ watch: 'jev.mistakes', found: 'agent' })
   })
 
   it('is on for nobody with no key: no schedule, no look, no file, no noise', async () => {
