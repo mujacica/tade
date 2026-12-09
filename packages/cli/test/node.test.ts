@@ -168,4 +168,16 @@ it('says why a node cannot link through the socket of a server that takes no dev
   const ran = tade(['node', 'link', '--local', serverHome, '--home', tmp('tade-node-local-none-')])
   expect(await ran.exited).not.toBe(0)
   expect(ran.err()).toContain('takes no devices')
+  const named = tade([
+    'node',
+    'link',
+    '--local',
+    serverHome,
+    '--name',
+    'Not a name!',
+    '--home',
+    tmp('tade-node-local-named-'),
+  ])
+  expect(await named.exited).not.toBe(0)
+  expect(named.err()).toContain('lower case letters, digits and dashes')
 }, 60_000)

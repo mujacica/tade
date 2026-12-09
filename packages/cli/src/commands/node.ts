@@ -59,6 +59,13 @@ export function registerNode(program: Command, io: Io, setExit: (code: number) =
             return
           }
           const name = (opts.name ?? hostname().split('.')[0] ?? 'node').toLowerCase()
+          if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(name)) {
+            io.err(
+              `a node may be called lower case letters, digits and dashes, not "${name}" (--name)`,
+            )
+            setExit(Exit.invalidInput)
+            return
+          }
           try {
             const dir = masterDir(home)
             if (await readLinked(dir)) {
