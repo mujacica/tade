@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { ServerActed, ServerHeld, ServerSource } from '../../src/servers.ts'
+import type { ServerActed, ServerHeld, ServerSource, ServerTerminal } from '../../src/servers.ts'
 import { type FakeTerminal, screenOf, until, windowUnderTest } from './harness.ts'
 import { pressRow } from './standing-there.ts'
 
@@ -7,8 +7,10 @@ import { pressRow } from './standing-there.ts'
 // (design §8.5), through the whole window: its name and its projects along
 // the top after this machine's, its tasks down the side once a tab is pressed,
 // an agent there opened on its conversation, and acted on — parked from its
-// menu, steered from enter. The server is a source handed over as the CLI
-// hands one, so nothing here dials anybody.
+// menu, steered from enter, or its terminal opened from enter where the server
+// has terminals — and its orchestrator on a tab of its own, your conversation
+// there. The server is a source handed over as the CLI hands one, so nothing
+// here dials anybody.
 
 const at = (second: number) => new Date(Date.UTC(2026, 11, 9, 12, 0, second)).toISOString()
 
@@ -44,13 +46,25 @@ interface Asked {
   pressed: boolean
 }
 
+/** Why the scripted server has no terminals, where a test does not give it one. */
+const NO_TERMINALS = 'this server takes no nodes, and nothing else here runs lanes'
+
 function source(
   held: readonly ServerHeld[],
-): ServerSource & { opened: number; closed: number; asked: Asked[] } {
+  terminal: ServerTerminal | string = NO_TERMINALS,
+): ServerSource & {
+  opened: number
+  closed: number
+  asked: Asked[]
+  said: { server: string; text: string; key: string }[]
+  lanes: string[]
+} {
   return {
     opened: 0,
     closed: 0,
     asked: [],
+    said: [],
+    lanes: [],
     open() {
       this.opened++
     },
@@ -58,6 +72,13 @@ function source(
     async act(_server, verb, body, press): Promise<ServerActed> {
       this.asked.push({ verb, body, pressed: press !== undefined })
       return { outcome: { did: true, rev: 'r2', said: `${verb} done there` }, refused: null }
+    },
+    async say(server, text, key) {
+      this.said.push({ server, text, key })
+    },
+    terminal(_server, lane) {
+      this.lanes.push(lane)
+      return terminal
     },
     async close() {
       this.closed++
@@ -85,8 +106,6 @@ describe('a linked server in the project list', () => {
     await wired.start({ linkedServers: servers })
     await until(said('the server along the top'), () => top().includes('next'), 20_000)
     expect(servers.opened).toBe(1)
-    // A server's orchestrator has no tab of its own here: it is talked to at its desk.
-    expect(rows().some((row) => row.includes('[ orchestrator ]   next'))).toBe(false)
 
     // Its projects are its chip's menu where the row has no room for their tabs.
     wired.click(top().indexOf('next') + 1, 0)
@@ -166,5 +185,85 @@ describe('a linked server in the project list', () => {
       was: 'r1',
       said: 'refund it twice',
     })
+  })
+
+  /** Press a tab on the lower pane's row of tabs. */
+  function tab(label: string): void {
+    const lines = rows()
+    const at = lines.findLastIndex((row) => row.startsWith('━') && row.includes('orchestrator'))
+    const col = lines[at]?.indexOf(` ${label} `) ?? -1
+    if (col < 0) throw new Error(`no tab "${label}" on ${lines[at]}`)
+    wired.click(col + 1, at)
+  }
+
+  it('has a tab for its orchestrator that is your conversation there, and says what is typed on it into it', async () => {
+    const message = (seq: number, role: 'person' | 'tade', text: string) => ({
+      seq,
+      ts: at(seq),
+      type: role === 'person' ? 'said' : 'said_back',
+      task: null,
+      detail: {},
+      message: { conversation: 'orchestrator:u_1', role, author: 'u_1', surface: 'slack', text },
+    })
+    const servers = source([
+      {
+        ...NEXT,
+        talk: [
+          message(4, 'person', 'is the refund fixed?'),
+          message(5, 'tade', 'shop/refund is on it'),
+        ],
+      },
+    ])
+    await wired.start({ linkedServers: servers })
+    const tabs = () => rows().findLast((row) => row.startsWith('━') && row.includes('orchestrator'))
+    await until(
+      said('its tab beside the orchestrator'),
+      () => /\snext(\s|$)/.test(tabs() ?? ''),
+      20_000,
+    )
+    tab('next')
+    await until(said('your conversation there'), () =>
+      rows().some((row) => row.includes('shop/refund is on it')),
+    )
+    expect(rows().some((row) => row.includes('is the refund fixed?'))).toBe(true)
+    expect(
+      rows().some((row) => row.includes('what you type here goes to the orchestrator on next')),
+    ).toBe(true)
+
+    for (const char of 'and the cart?') terminal.press(char)
+    terminal.press('\r')
+    await until(said('the words said there'), () => servers.said.length === 1)
+    expect(servers.said[0]).toMatchObject({ server: 'next', text: 'and the cart?' })
+    expect(servers.said[0]?.key).toMatch(/^[\w-]{8,64}$/)
+  })
+
+  it('opens a terminal here on an agent there from enter, where the server has terminals', async () => {
+    const servers = source([STANDING], {
+      command: '/bin/sh',
+      args: ['-c', 'echo the lane on next; sleep 30'],
+    })
+    await wired.start({ linkedServers: servers })
+    await until(said('the server along the top'), () => top().includes('next'), 20_000)
+    wired.click(top().indexOf('next') + 1, 0)
+    await until(said('its projects in the menu'), () =>
+      rows()
+        .slice(1)
+        .some((row) => row.includes('shop')),
+    )
+    const project = wired.find('shop')
+    wired.click(project.col + 1, project.row)
+    await until(said('its agents down the side'), () => /refund(?!s)/.test(wired.sidebar()), 20_000)
+    pressRow(wired, 'refund')
+    await until(said('its conversation'), () =>
+      rows().some((row) => row.includes('look at the double charge first')),
+    )
+    terminal.press('\r')
+    await until(
+      said('its lane, run here'),
+      () => rows().some((row) => row.includes('the lane on next')),
+      20_000,
+    )
+    expect(servers.lanes).toContain('shop/refund/agent')
+    expect(servers.asked.some((one) => one.verb === 'steer')).toBe(false)
   })
 })

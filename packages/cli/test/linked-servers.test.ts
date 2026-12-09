@@ -14,7 +14,9 @@ import { linkedServers } from '../src/linked-servers.ts'
 // The window's linked servers, read over `tade/1` from the protocol's scripted
 // server — live, then from the copy kept here once the server has gone — and
 // acted on, there and on a real Tade Server whose Tade says on every line it
-// sends where each task and project stands.
+// sends where each task and project stands; the person's orchestrator
+// conversation read and said into, and a lane's terminal handed over as the
+// command that takes it.
 
 const stops: (() => Promise<void>)[] = []
 afterEach(async () => {
@@ -239,6 +241,61 @@ describe('the linked servers the window reads', () => {
       was: 'p1',
       words: 'refund the double charge',
     })
+
+    // A server no node is linked to has no terminals, and says why rather than a command.
+    expect(source.terminal('ipax', 'pay/fix/agent')).toContain('no node is linked to this server')
+  })
+
+  it('reads your conversation there and says into it, and hands over the command that takes a lane', async () => {
+    const server = new ScriptedServer()
+    await server.start()
+    let up = true
+    stops.push(async () => {
+      if (up) await server.stop()
+    })
+    const home = tmp('tade-linked-servers-')
+    await linkedTo(server, home, 'next')
+    const source = linkedServers(home, {
+      self: { command: '/usr/bin/node', args: ['/opt/tade/bin.ts'] },
+    })
+    stops.push(() => source.close())
+    source.open(() => {})
+    await vi.waitFor(() => expect(source.held()[0]?.link).toBe('live'))
+    expect(source.held()[0]?.talk).toEqual([])
+
+    await source.say('next', 'what is running?', 'say-once-key-1')
+    await source.say('next', 'what is running?', 'say-once-key-1')
+    await vi.waitFor(() =>
+      expect(source.held()[0]?.talk?.map((one) => one.message?.text)).toEqual([
+        'what is running?',
+        'heard: what is running?',
+      ]),
+    )
+    // Only that conversation: the tasks stream's lines are not in it.
+    const talk = serverMachine(source.held()[0]!).talk
+    expect(talk?.lines.map((one) => one.kind)).toEqual(['asked', 'reply'])
+
+    expect(source.terminal('next', 'demo/echo/agent')).toEqual({
+      command: '/usr/bin/node',
+      args: ['/opt/tade/bin.ts', 'server', 'attach', 'demo/echo/agent', '--server', 'next'],
+    })
+    expect(source.terminal('elsewhere', 'demo/echo/agent')).toBe(
+      'elsewhere is not a linked server here',
+    )
+
+    await source.close()
+    await server.stop()
+    up = false
+    // What was said is drawn from the copy kept here while it is offline.
+    const again = linkedServers(home)
+    stops.push(() => again.close())
+    again.open(() => {})
+    await vi.waitFor(() => expect(again.held()[0]?.talk).toHaveLength(2))
+    await vi.waitFor(() => expect(again.held()[0]?.link).not.toBe('live'))
+    await expect(again.say('next', 'still there?', 'say-once-key-2')).rejects.toThrow(
+      'next is not linked right now',
+    )
+    expect(again.terminal('next', 'demo/echo/agent')).toContain('next is not linked right now')
   })
 
   it('says it where the servers it is linked to cannot be read, rather than drawing none', async () => {

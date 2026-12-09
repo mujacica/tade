@@ -7,6 +7,7 @@ import {
   remoteNamedBy,
 } from '@tade/core'
 import type { Answer, Held, Remote, RemoteLink } from '@tade/remotes-core'
+import { inTime } from '@tade/web'
 import type { Frame } from '../frame.ts'
 import { type Machine, type Machines, type Missed, missedOf, type RemoteTalk } from '../machines.ts'
 import { ORCHESTRATOR_TAB } from '../model.ts'
@@ -51,6 +52,13 @@ import { NotKnown, NotSent, pressThere } from './press-there.ts'
 // person present (`@tade/core`'s `since.ts`). Read like everything it wrote
 // (`missedOf`), kept on its tab until a message is sent there or the link
 // comes back again, and said once in the strip.
+//
+// **A linked Tade Server's tab is the person's own conversation there**
+// (design §8.4), so what is typed on it is said into it over `tade/1`
+// (`RemoteTalkDeps.server`) rather than asked at an ssh link's door: one key
+// per message, so the client's resending it after a dropped link is one
+// message there. Nothing is passed to it by this machine's orchestrator — a
+// server is told things by the person, on its tab, the desk or Slack.
 
 /** What this window answers the orchestrator's `tade_remote_tell` with (`host-remotes.ts`). */
 export interface RemoteTalkTools {
@@ -72,6 +80,11 @@ export interface RemoteTalkDeps {
    * drawn in the one strip as they run there (`fleet-talk.ts`).
    */
   sharesWith?(): string | null
+  /**
+   * How words are said into the person's conversation on a linked Tade Server
+   * (`ServerSource.say`), for a machine that is one; null for any other.
+   */
+  server?(machine: string): ((text: string, key: string) => Promise<void>) | null
 }
 
 /**
@@ -190,8 +203,7 @@ export class RemoteTalks {
   facts(): Partial<Frame> {
     const all = this.deps.machines()
     const shared = this.deps.sharesWith?.() ?? null
-    // A machine this window only reads (a linked server) has no tab to talk to it on.
-    const talked = all.remotes.filter((one) => one.name !== shared && one.noTalkTab === undefined)
+    const talked = all.remotes.filter((one) => one.name !== shared)
     const machines = talked.length === all.remotes.length ? all : { ...all, remotes: talked }
     const front = talkingTo(this.wire.state)
     const machine = machines.remotes.find((one) => one.name === front)
@@ -341,10 +353,50 @@ export class RemoteTalks {
   /** One message to that machine's orchestrator, said on its tab however it went. */
   private async send(name: string, said: string): Promise<void> {
     if (said === '') return
+    const server = this.deps.server?.(name) ?? null
+    if (server !== null) return this.sayThere(name, server, said)
     try {
       await this.carry(name, said, true)
     } catch (err) {
       this.note(name, `${why(err)}. What was typed: ${said}`)
+    }
+  }
+
+  /** Words said into the person's conversation on a linked server, said on its tab where they did not go. */
+  private async sayThere(
+    name: string,
+    say: (text: string, key: string) => Promise<void>,
+    said: string,
+  ): Promise<void> {
+    const machine = this.deps.machines().remotes.find((one) => one.name === name)
+    if (machine?.link !== 'live') {
+      return this.note(
+        name,
+        `${name} is not linked right now, so nothing was sent. What was typed: ${said}`,
+      )
+    }
+    this.sending.add(name)
+    this.wire.draw()
+    try {
+      const went = await inTime(
+        say(said, randomBytes(12).toString('base64url')).then(() => true),
+        PASS_MS,
+        false,
+      )
+      if (!went) {
+        this.note(
+          name,
+          `${name} has not said it has the words, so they may or may not have been said there. What was typed: ${said}`,
+        )
+      }
+    } catch (err) {
+      this.note(
+        name,
+        `${name}: ${printable(why(err))}, so nothing was sent. What was typed: ${said}`,
+      )
+    } finally {
+      this.sending.delete(name)
+      this.wire.draw()
     }
   }
 
@@ -375,6 +427,11 @@ export class RemoteTalks {
       )
     }
     if (req.said.trim() === '') throw new Error(`Say what to pass on to ${machine.name}.`)
+    if (this.deps.server?.(machine.name)) {
+      throw new Error(
+        `${machine.name} is a Tade Server: nothing is passed to it from here. The person says it on ${machine.name}'s tab in this window, at its desk or in Slack.`,
+      )
+    }
     const name = machine.name
     const what = `${name}\0${req.said}`
     const now = this.wire.now()

@@ -1,0 +1,108 @@
+import type { LinkClient, Terminal } from '@tade/protocol/client'
+
+// `tade server attach` (design §8.4: "a server agent opens as a lane … and `t`
+// attaches its terminal"): this terminal, as a lane on a linked server — its
+// screen what that lane shows, over `tade/1`'s binary channel, and with
+// `take`, what is typed here its keyboard. The window runs it in a lane of its
+// own (`remote-terminals.ts`), the way an ssh line to another machine's agent
+// is run, so it is drawn, scrolled and typed into as any terminal here is.
+//
+// **One way out, whatever ends it**: the lane ended there, the link dropped,
+// ctrl+] let go, or a signal — every one runs the same `restore`, which is
+// safe to run twice, so the terminal is never left raw.
+
+/** The key that lets go of the lane, as telnet's: ctrl+]. */
+export const LET_GO = 0x1d
+
+/** How long the server may take to answer before it is said it did not. */
+export const READY_MS = 20_000
+
+/** The terminal this runs in, as much of it as attaching needs. */
+export interface AttachIo {
+  /** What is typed: handed on to the lane with `take`, and read for ctrl+] either way. */
+  typed(fn: (bytes: Uint8Array) => void): () => void
+  /** What the lane shows. */
+  show(bytes: Uint8Array): void
+  /** Its size now, where it is a terminal. */
+  size(): { cols: number; rows: number } | null
+  /** Told each time it is resized; the way to stop being told. */
+  resized(fn: () => void): () => void
+  /** Raw, so every key reaches the lane as it was pressed; false puts it back. */
+  raw(on: boolean): void
+}
+
+/**
+ * A lane on the server, attached until it ends, the link drops or ctrl+] lets
+ * go: why it ended, in words. Throws where it was never attached — the server
+ * not answering in time, or refusing the lane — with why.
+ */
+export async function attachLane(
+  client: LinkClient,
+  lane: string,
+  mode: 'watch' | 'take',
+  io: AttachIo,
+  opts: { within?: number; server?: string; stop?: Promise<string> } = {},
+): Promise<string> {
+  const within = opts.within ?? READY_MS
+  const named = opts.server ?? 'the server'
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<'late'>((resolve) => {
+    timer = setTimeout(() => resolve('late'), within)
+  })
+  try {
+    const ready = await Promise.race([client.ready().then(() => 'ready' as const), late])
+    if (ready === 'late') {
+      throw new Error(`${named} did not answer within ${Math.ceil(within / 1000)} s`)
+    }
+  } finally {
+    clearTimeout(timer)
+  }
+  let end: (why: string) => void = () => {}
+  /** It ended there, so there is nothing left to close. */
+  let closedThere = false
+  const ended = new Promise<string>((resolve) => {
+    end = resolve
+  })
+  const terminal: Terminal = await client.open(lane, mode, {
+    bytes: (data) => io.show(data),
+    closed: (why) => {
+      closedThere = true
+      end(why)
+    },
+  })
+  const undo: Array<() => void> = []
+  let restored = false
+  const restore = () => {
+    if (restored) return
+    restored = true
+    for (const one of undo.splice(0)) one()
+    io.raw(false)
+  }
+  try {
+    io.raw(true)
+    const size = () => {
+      const now = io.size()
+      if (now) terminal.resize(now.cols, now.rows)
+    }
+    size()
+    undo.push(io.resized(size))
+    undo.push(
+      io.typed((bytes) => {
+        const at = bytes.indexOf(LET_GO)
+        if (at < 0) {
+          if (mode === 'take') terminal.write(bytes)
+          return
+        }
+        if (mode === 'take' && at > 0) terminal.write(bytes.subarray(0, at))
+        end('let go')
+      }),
+    )
+    if (opts.stop) void opts.stop.then((why) => end(why))
+    const why = await ended
+    // Only a lane still open is closed: one that ended there has nothing to close.
+    if (!closedThere) terminal.close()
+    return why
+  } finally {
+    restore()
+  }
+}

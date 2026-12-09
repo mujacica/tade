@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  NO_TALK_THERE,
   NOT_LISTED_THERE,
   NOT_SAID_THERE,
   type ServerHeld,
@@ -88,8 +87,7 @@ describe('a linked server, as a machine', () => {
     expect(shop?.agents[0]?.cannot.map((one) => one.verb)).toEqual(['model', 'account'])
     expect(shop?.agents[0]?.cannot[0]?.why).toBe(NOT_LISTED_THERE)
     expect(machine.rev).toBe(seq)
-    // Its orchestrator has no tab here, and the + offers each of its projects.
-    expect(machine.noTalkTab).toBe(NO_TALK_THERE)
+    // The + offers each of its projects.
     const offered = placesOffered(
       { here: 'this Mac', remotes: [machine] },
       { label: 'here' },
@@ -100,6 +98,36 @@ describe('a linked server, as a machine', () => {
       ['p:next blog', undefined],
       ['p:next shop', undefined],
     ])
+  })
+
+  it('has your conversation with its orchestrator there as its talk, a line per message, once the server is read for it', () => {
+    expect(serverMachine(held([])).talk).toBeNull()
+    const message = (role: 'person' | 'tade' | 'agent', text: string | null) =>
+      line(role === 'person' ? 'said' : 'said_back', null, {
+        message: { conversation: 'orchestrator:u_1', role, author: 'u_1', surface: 'slack', text },
+      })
+    const talk = serverMachine(
+      held([], {
+        talk: [
+          message('person', 'what is running?'),
+          message('tade', 'two agents\non shop'),
+          message('agent', 'shop/refund asks'),
+          line('said', null),
+          message('person', null),
+          message('tade', 'evil\u001b]0;owned\u0007 reply'),
+        ],
+      }),
+    ).talk
+    expect(talk?.lines.map((one) => [one.kind, one.from, one.text])).toEqual([
+      ['asked', null, 'what is running?'],
+      ['reply', null, 'two agents\non shop'],
+      ['tade', null, 'shop/refund asks'],
+      ['asked', null, '(no longer kept)'],
+      ['reply', null, 'evil␛ reply'],
+    ])
+    expect(talk?.lines.every((one) => typeof one.at === 'number')).toBe(true)
+    // Words may be sent whenever it is linked: nothing there refuses them against a turn.
+    expect([talk?.mine, talk?.busy, talk?.rev, talk?.more]).toEqual([true, false, null, 0])
   })
 
   it('offers nothing to do to a task or project whose standing the server has not said, and says why', () => {

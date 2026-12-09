@@ -61,7 +61,13 @@ import {
 } from '../panels/settings/remotes.ts'
 import type { Panel } from '../panels.ts'
 import type { Ui } from '../screen.ts'
-import { type ServerHeld, type ServerSource, serverMachine, serverScreen } from '../servers.ts'
+import {
+  type ServerHeld,
+  type ServerSource,
+  type ServerTerminal,
+  serverMachine,
+  serverScreen,
+} from '../servers.ts'
 import { showTalk, talkTab } from '../talk-tab.ts'
 import { remoteStanding } from '../view/standing.ts'
 import { projectSays } from '../view/top.ts'
@@ -350,6 +356,20 @@ export class Remotes implements Subject {
   isServer(machine: string): boolean {
     if (machine in (this.fromFile ?? this.deps.remotes())) return false
     return this.deps.linkedServers?.held().some((one) => one.name === machine) ?? false
+  }
+
+  /** How words are said into the person's conversation on a linked server: null for any other machine. */
+  serverSay(machine: string): ((text: string, key: string) => Promise<void>) | null {
+    const source = this.deps.linkedServers
+    if (!source || !this.isServer(machine)) return null
+    return (text, key) => source.say(machine, text, key)
+  }
+
+  /** How a lane on a linked server is a terminal here, or why not: null for any other machine. */
+  serverTerminal(machine: string, lane: string): ServerTerminal | string | null {
+    const source = this.deps.linkedServers
+    if (!source || !this.isServer(machine)) return null
+    return source.terminal(machine, lane)
   }
 
   /** One verb asked of a linked server: what it answered, as the sentence to say, or thrown with why. */
@@ -1410,6 +1430,7 @@ export function remotesFor(
         starting: (machine, task, word) => remotes.startAsked(machine, task, word),
         serverScreen: (machine, task) => remotes.serverScreen(machine, task),
         server: (machine) => remotes.isServer(machine),
+        serverTerminal: (machine, lane) => remotes.serverTerminal(machine, lane),
         serverAct: (machine, verb, body) => remotes.serverAct(machine, verb, body),
         ...(acts && { pressed: (req) => acts().pressed(req) }),
         // A file, a change or the branches there, read and opened in this window's own panels.
@@ -1423,6 +1444,7 @@ export function remotesFor(
           ...reachingOf(remotes),
           oneWith: subjects.oneWith,
           sharesWith: subjects.sharesWith,
+          server: (machine) => remotes.serverSay(machine),
           ...(subjects.orchestrator && { orchestrator: subjects.orchestrator }),
         }),
     )

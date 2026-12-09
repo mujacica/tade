@@ -28,6 +28,8 @@ function source(
       asked.push(one)
       return answer(one)
     },
+    say: () => Promise.reject(new Error('not asked here')),
+    terminal: () => 'not asked here',
     async close() {},
   }
 }

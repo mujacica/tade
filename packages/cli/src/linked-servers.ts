@@ -1,9 +1,15 @@
 import { join } from 'node:path'
 import type { MachineLink } from '@tade/app/machines'
-import type { ServerActed, ServerHeld, ServerLine, ServerSource } from '@tade/app/servers'
+import type {
+  ServerActed,
+  ServerHeld,
+  ServerLine,
+  ServerSource,
+  ServerTerminal,
+} from '@tade/app/servers'
 import { serverDir } from '@tade/core/home'
 import type { LinkClient } from '@tade/protocol/client'
-import type { Item } from '@tade/protocol/frames'
+import type { ConversationId, Item } from '@tade/protocol/frames'
 import { clientOf, type LinkedServer, listLinked, StreamCopy } from '@tade/protocol/linked'
 
 // The window's linked servers (design §8.4, §8.5), read over `tade/1`: the one
@@ -19,12 +25,27 @@ import { clientOf, type LinkedServer, listLinked, StreamCopy } from '@tade/proto
 // wants the person's passkey on the press through `actPressedAt`, whose page
 // the window opens. What an act's answer says a task or project stands at is
 // held (`told`) until a newer line about it says where it stands now.
+//
+// **And the person's orchestrator conversation there** (§8.4: the window's
+// tab for that server is it), read the same way on
+// `conversation/orchestrator:<user>` beside `tasks`, its own copy kept beside
+// that one's; `say` puts words into it. `terminal` is the command that takes
+// a lane's keyboard there (`tade server attach`), run in a lane by the window.
 
 /** The stream the window reads of each server. */
 const STREAM = 'tasks'
 
 /** The most lines held in memory per server: the copy on disk keeps every one. */
 export const MOST_LINES = 20_000
+
+/** The most messages of the person's conversation held in memory per server. */
+export const MOST_TALK = 2_000
+
+/** This program, run again: how a lane here becomes `tade server attach`. */
+const SELF: ServerTerminal = {
+  command: process.execPath,
+  args: [...process.execArgv, process.argv[1] ?? 'tade'],
+}
 
 const LINK_OF: Record<string, MachineLink> = {
   connecting: 'linking',
@@ -42,6 +63,10 @@ interface One {
   lines: ServerLine[]
   /** Where an act's answer said a task or project stands, newer than any line about it. */
   told: Map<string, string>
+  /** The person's orchestrator conversation there, its messages only. */
+  talk: ServerLine[]
+  /** Which conversation that is: null on the row that names no server. */
+  conversation: ConversationId | null
   client: LinkClient | null
   close: () => Promise<void>
 }
@@ -52,9 +77,15 @@ const projectOf = (task: string): string => task.slice(0, Math.max(0, task.index
 /** The servers linked under `<home>/servers`, read for the window. */
 export function linkedServers(
   home: string,
-  opts: { list?: (dir: string) => Promise<LinkedServer[]>; now?: () => number } = {},
+  opts: {
+    list?: (dir: string) => Promise<LinkedServer[]>
+    now?: () => number
+    /** How this program is run again, for a terminal; this process's own unless said. */
+    self?: ServerTerminal
+  } = {},
 ): ServerSource {
   const now = opts.now ?? Date.now
+  const self = opts.self ?? SELF
   const list = opts.list ?? listLinked
   const all: One[] = []
   let shown: readonly ServerHeld[] = []
@@ -75,6 +106,8 @@ export function linkedServers(
       asOf: null,
       lines: [],
       told: new Map(),
+      talk: [],
+      conversation: `orchestrator:${server.user}` as ConversationId,
       client: null,
       close: async () => {},
     }
@@ -89,15 +122,18 @@ export function linkedServers(
         one.told.delete(projectOf(item.task))
       }
     }
-    let before: Awaited<ReturnType<StreamCopy['read']>>
-    try {
-      before = await copy.read()
-    } catch (err) {
-      // A copy that cannot be read is read again from the server, from its start.
-      before = { items: [], cursor: null }
-      one.said = `its copy here could not be read: ${(err as Error).message}`
+    const conversation = one.conversation
+    const talkStream = `conversation/${conversation}`
+    const talkCopy = new StreamCopy(serverDir(home, server.name), talkStream)
+    const said = (item: Item) => {
+      if (item.message?.conversation !== conversation) return
+      one.talk.push(item)
+      if (one.talk.length > MOST_TALK) one.talk.splice(0, one.talk.length - MOST_TALK)
     }
+    const before = await readCopy(copy, one)
     for (const item of before.items) keep(item)
+    const talkBefore = await readCopy(talkCopy, one)
+    for (const item of talkBefore.items) said(item)
     moved()
     if (closed) return
     const client = clientOf(server, {
@@ -116,30 +152,60 @@ export function linkedServers(
         moved()
       })
     }
-    const sub = client.subscribe(STREAM, before.cursor, {
-      item: (item, at) => {
-        keep(item)
-        one.asOf = now()
-        write(() => copy.add(item, at))
-        moved()
-      },
-      caught: (at) => {
-        one.asOf = now()
-        write(() => copy.at(at))
-        moved()
-      },
-      resync: () => {
-        one.lines = []
-        write(() => copy.forget())
-        moved()
-      },
-      refused: (why) => {
-        one.said = `it would not serve its tasks: ${why}`
-        moved()
-      },
-    })
+    const follow = (
+      stream: string,
+      from: typeof before.cursor,
+      kept: StreamCopy,
+      add: (item: Item) => void,
+      forget: () => void,
+      what: string,
+    ) =>
+      client.subscribe(stream, from, {
+        item: (item, at) => {
+          add(item)
+          one.asOf = now()
+          write(() => kept.add(item, at))
+          moved()
+        },
+        caught: (at) => {
+          one.asOf = now()
+          write(() => kept.at(at))
+          moved()
+        },
+        resync: () => {
+          forget()
+          write(() => kept.forget())
+          moved()
+        },
+        refused: (why) => {
+          one.said = `it would not serve ${what}: ${why}`
+          moved()
+        },
+      })
+    const subs = [
+      follow(
+        STREAM,
+        before.cursor,
+        copy,
+        keep,
+        () => {
+          one.lines = []
+        },
+        'its tasks',
+      ),
+      follow(
+        talkStream,
+        talkBefore.cursor,
+        talkCopy,
+        said,
+        () => {
+          one.talk = []
+        },
+        'your conversation there',
+      ),
+    ]
     one.close = async () => {
-      sub.close()
+      for (const sub of subs) sub.close()
       await client.close()
       await writes
     }
@@ -160,6 +226,8 @@ export function linkedServers(
             asOf: null,
             lines: [],
             told: new Map(),
+            talk: [],
+            conversation: null,
             client: null,
             close: async () => {},
           })
@@ -176,6 +244,7 @@ export function linkedServers(
           asOf: one.asOf,
           lines: [...one.lines],
           told: new Map(one.told),
+          talk: [...one.talk],
         }))
       }
       return shown
@@ -200,9 +269,43 @@ export function linkedServers(
       }
       return { outcome: acted.outcome, refused: acted.refused }
     },
+    async say(name, text, key) {
+      const one = all.find((server) => server.name === name)
+      if (!one?.client) throw new Error(`${name} is not a linked server here`)
+      if (one.conversation === null) throw new Error(`${name} is not a linked server here`)
+      if (one.link !== 'live') throw new Error(`${name} is not linked right now`)
+      await one.client.say(one.conversation, text, key)
+    },
+    terminal(name, lane) {
+      const one = all.find((server) => server.name === name)
+      if (!one?.client) return `${name} is not a linked server here`
+      if (one.link !== 'live')
+        return `${name} is not linked right now, so no terminal to it can be opened`
+      const welcome = one.client.welcome
+      if (welcome !== null && welcome.caps.terminal !== true) {
+        return welcome.why.terminal ?? 'it opens no terminals'
+      }
+      return {
+        command: self.command,
+        args: [...self.args, 'server', 'attach', lane, '--server', name],
+      }
+    },
     async close() {
       closed = true
       await Promise.all(all.map((one) => one.close()))
     },
+  }
+}
+
+/** A copy kept here, read: one that cannot be is read again from the server, from its start, and said. */
+async function readCopy(
+  copy: StreamCopy,
+  one: { said: string | null },
+): Promise<Awaited<ReturnType<StreamCopy['read']>>> {
+  try {
+    return await copy.read()
+  } catch (err) {
+    one.said = `its copy here could not be read: ${(err as Error).message}`
+    return { items: [], cursor: null }
   }
 }

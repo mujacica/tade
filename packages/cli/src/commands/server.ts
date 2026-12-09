@@ -513,6 +513,71 @@ function registerLinked(server: Command, io: Io, setExit: (code: number) => void
         await client.close()
       }
     })
+
+  server
+    .command('attach <lane>')
+    .description(
+      'Take the keyboard of a lane on a linked server in this terminal — <project>/<task>/agent for a task’s agent; ctrl+] lets go',
+    )
+    .option('--server <name>', 'which linked server (default: the only one)')
+    .option('--watch', 'only watch it: nothing typed here reaches it')
+    .action(async (lane: string, opts: { server?: string; watch?: boolean }) => {
+      const linked = await oneLinked(opts.server, io, setExit)
+      if (!linked) return
+      const { clientOf } = await import('@tade/protocol/linked')
+      const { attachLane } = await import('../server-attach.ts')
+      const client = clientOf(linked, {
+        onState: (state, said) => {
+          if (state === 'revoked') io.err(`${linked.name} revoked this machine: ${said ?? ''}`)
+        },
+      })
+      client.connect()
+      const input = process.stdin
+      const output = process.stdout
+      // A signal ends it the same way ctrl+] does: the terminal put back first.
+      const signals = ['SIGTERM', 'SIGHUP', 'SIGINT'] as const
+      let onSignal: (signal: NodeJS.Signals) => void = () => {}
+      const stop = new Promise<string>((resolve) => {
+        onSignal = (signal) => resolve(`ended by ${signal}`)
+      })
+      for (const one of signals) process.on(one, onSignal)
+      try {
+        const ended = await attachLane(
+          client,
+          lane,
+          opts.watch ? 'watch' : 'take',
+          {
+            typed: (fn) => {
+              const on = (chunk: Buffer) => fn(chunk)
+              input.on('data', on)
+              input.resume()
+              return () => {
+                input.off('data', on)
+                input.pause()
+              }
+            },
+            show: (bytes) => output.write(bytes),
+            size: () =>
+              output.isTTY ? { cols: output.columns ?? 80, rows: output.rows ?? 24 } : null,
+            resized: (fn) => {
+              output.on('resize', fn)
+              return () => output.off('resize', fn)
+            },
+            raw: (on) => {
+              if (input.isTTY) input.setRawMode(on)
+            },
+          },
+          { server: linked.name, stop },
+        )
+        io.err(`\r\n${lane} on ${linked.name}: ${ended}`)
+      } catch (err) {
+        io.err(`${lane} on ${linked.name}: ${why(err)}`)
+        setExit(Exit.error)
+      } finally {
+        for (const one of signals) process.off(one, onSignal)
+        await client.close()
+      }
+    })
 }
 
 /** The one linked server asked for, or the only one; null where it is said why not. */

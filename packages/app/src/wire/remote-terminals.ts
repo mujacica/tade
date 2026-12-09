@@ -14,6 +14,7 @@ import { RepositoriesAnswerSchema } from '@tade/web'
 import { ATTACHED, type AttachedInfo, attachedFrom, nextAttached } from '@tade/workbench/attached'
 import type { LaneRecord } from '@tade/workbench/registry'
 import { ORCHESTRATOR_TAB, showTerminal } from '../model.ts'
+import type { ServerTerminal } from '../servers.ts'
 import { flash, notify, type Wiring, why } from './context.ts'
 
 // A terminal here that is an agent on another machine, and kept that way:
@@ -50,6 +51,11 @@ import { flash, notify, type Wiring, why } from './context.ts'
 export interface RemoteTerminalDeps {
   /** The link holding a machine, and the remote as it opened it, or null where none does. */
   reach(machine: string): { link: RemoteLink; remote: Remote; live: boolean } | null
+  /**
+   * How a lane on a linked Tade Server is a terminal here (`tade server
+   * attach`, over `tade/1`), or why not; null where the machine is no server.
+   */
+  server?(machine: string, lane: string): ServerTerminal | string | null
 }
 
 /** A terminal given a while to show it got through. */
@@ -178,6 +184,12 @@ export class RemoteTerminals {
    * task's — and how this link runs it there. Throws where neither could be asked.
    */
   private async there(machine: string, task: string): Promise<There> {
+    const parts = task.split('/')
+    // A server's lane is that server's to open, over the protocol this machine
+    // is linked to it by: a task's agent is its lane `<task>/agent`.
+    const server = parts.length >= 2 ? this.deps.server?.(machine, laneOn(task)) : null
+    if (typeof server === 'string') return { why: `${machine}: ${server}`, answered: true }
+    if (server) return { terminal: { ...server, by: 'tade/1' } }
     const reach = this.deps.reach(machine)
     if (reach === null || !reach.live) {
       return {
@@ -188,7 +200,6 @@ export class RemoteTerminals {
     // A task's agent there is that machine's own line for it, and so is
     // another of its lanes (its shell), named by its own id; a project's
     // shell is a login shell in its checkout there, at the root it says.
-    const parts = task.split('/')
     const line =
       parts.length >= 3
         ? lineIn(
@@ -503,4 +514,9 @@ export function lineIn(
   if (typeof command === 'string') return { command, why: null }
   const said = 'why' in body && typeof body.why === 'string' ? printable(body.why) : ''
   return { command: null, why: `${machine}: ${said || 'it gave no terminal for that agent'}` }
+}
+
+/** A task's agent lane on a server, or the lane named where it is one already (`<task>/<lane>`). */
+function laneOn(task: string): string {
+  return task.split('/').length >= 3 ? task : `${task}/agent`
 }

@@ -27,6 +27,7 @@ import {
 import { type MenuItem, menuPanel } from '../panels/menu/state.ts'
 import { closeDonePanel, confirmRemovePanel, promptPanel } from '../panels/small/state.ts'
 import { QUEUE_SCOPES } from '../queue-view.ts'
+import type { ServerTerminal } from '../servers.ts'
 import type { SideThere } from '../side.ts'
 import {
   paneOf,
@@ -87,6 +88,12 @@ import type { Asking } from './starting-there.ts'
 // (`Place.tab`), and its ACTIONS tab is what that machine's window draws
 // there (`/api/side`'s `actions`).
 //
+// **An agent on a linked Tade Server** opens on its conversation, as the server
+// streamed it (`serverScreen`), and enter on it is a terminal the same way, in
+// a lane here — the command is `tade server attach` over `tade/1`
+// (`serverTerminal`) rather than a line asked of a link. Where that server has
+// no terminals (no node holds its lanes), enter is the line that steers it.
+//
 // **Everything else is a verb** (`/api/act/<verb>`), with the target and
 // what this window last saw of it (`was`, `rev`), so a press against a screen
 // that is out of date is that machine saying so rather than doing the wrong
@@ -130,6 +137,8 @@ export interface RemoteAgentDeps {
   server?(machine: string): boolean
   /** One verb asked of a linked server (`server-acts.ts`): what it answered, or thrown with why. */
   serverAct?(machine: string, verb: string, body: Record<string, unknown>): Promise<string>
+  /** How a lane on a linked server is a terminal here, or why not: null where it is no server. */
+  serverTerminal?(machine: string, lane: string): ServerTerminal | string | null
 }
 
 /**
@@ -204,7 +213,10 @@ export class RemoteAgents implements Subject, ThereDoor {
   constructor(wire: Wiring, deps: RemoteAgentDeps) {
     this.wire = wire
     this.deps = deps
-    this.terminals = new RemoteTerminals(wire, { reach: (machine) => deps.reach(machine) })
+    this.terminals = new RemoteTerminals(wire, {
+      reach: (machine) => deps.reach(machine),
+      ...(deps.serverTerminal && { server: deps.serverTerminal }),
+    })
     this.side = new RemoteSide(wire, {
       reach: (machine) => deps.reach(machine),
       rev: (machine) => deps.machines().remotes.find((one) => one.name === machine)?.rev ?? null,
@@ -922,8 +934,12 @@ export class RemoteAgents implements Subject, ThereDoor {
     if (looked === null) return
     const machine = looked.machine.name
     const task = looked.place.agent
-    // A server's agent has no terminal here: what you would type is its `steer`.
-    if (this.deps.server?.(machine)) return this.steerPrompt(machine, task, typed)
+    // A server's agent is a terminal here where that server has terminals;
+    // where it has none, what you would type is its `steer`.
+    if (this.deps.server?.(machine)) {
+      const how = this.deps.serverTerminal?.(machine, `${task}/agent`) ?? null
+      if (how === null || typeof how === 'string') return this.steerPrompt(machine, task, typed)
+    }
     const put = (id: string) => {
       this.inPane(id)
       if (typed !== undefined) void this.typeInto(id, typed)

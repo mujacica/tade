@@ -5,8 +5,10 @@ import {
   type MachineLink,
   NO_DETAIL,
   type RemoteAgent,
+  type RemoteLine,
   type RemoteProject,
   type RemoteScreen,
+  type RemoteTalk,
 } from './machines.ts'
 
 // A Tade Server this machine is linked to (`tade server link`, design §8.4),
@@ -31,8 +33,16 @@ import {
 // project's queue there (`add`) — each carry the `was` the server last sent
 // for that task or project (`ServerLine.now`), or what an act's answer said
 // since (`ServerHeld.told`). Where the server has said none — no Tade of the
-// person's holds it — every verb is off with why. Its orchestrator has no tab
-// of its own here yet (`noTalkTab`).
+// person's holds it — every verb is off with why.
+//
+// **Its orchestrator has a tab here, and it is your conversation there**
+// (§8.4: "its line is your orchestrator's conversation on the server"): the
+// `conversation/orchestrator:<user>` stream, folded into the talk every other
+// machine's tab draws (`talkOf`), and what is typed on it said into that
+// conversation (`ServerSource.say`) — the same one as the desk's and Slack's.
+// **`t` on an agent there opens its terminal** (`ServerSource.terminal`): a
+// lane here running `tade server attach`, which takes its keyboard over
+// `tade/1`, where the server says it has terminals at all.
 
 /** One line of a server's stream, as the window reads it: `tade/1`'s `Item`, in the fields it uses. */
 export interface ServerLine {
@@ -69,6 +79,12 @@ export interface ServerHeld {
    * `was` the next press carries. A newer line about it takes its place.
    */
   told?: ReadonlyMap<string, string>
+  /**
+   * The person's orchestrator conversation there, oldest first, as its stream
+   * carried it: only its messages. Absent before the server said who this
+   * device's user is, which names the conversation.
+   */
+  talk?: readonly ServerLine[]
 }
 
 /** What the server answered an act: what came of it, or why it would not take it. */
@@ -98,12 +114,25 @@ export interface ServerSource {
     body: Record<string, unknown>,
     press?: (at: string) => void,
   ): Promise<ServerActed>
+  /**
+   * Words said into the person's orchestrator conversation on the server
+   * named, once per `key`: resolves once the server took them, and rejects
+   * with why where it did not — or where nothing could be asked.
+   */
+  say(server: string, text: string, key: string): Promise<void>
+  /**
+   * How a terminal here takes the keyboard of a lane on the server named:
+   * the command to run in a lane of this window's, or why there is none.
+   */
+  terminal(server: string, lane: string): ServerTerminal | string
   close(): Promise<void>
 }
 
-/** Why a server's orchestrator has no tab in this window. */
-export const NO_TALK_THERE =
-  'a server’s orchestrator is talked to at its desk: this window has no tab for its conversation yet'
+/** A command that is a lane on a server, run in a lane here. */
+export interface ServerTerminal {
+  command: string
+  args: string[]
+}
 
 /** Why nothing is done to a task or project there: the server has not said where it stands. */
 export const NOT_SAID_THERE =
@@ -239,14 +268,73 @@ export function serverMachine(held: ServerHeld): Machine {
     heard: held.asOf !== null || held.lines.length > 0,
     projects,
     spend: null,
-    talk: null,
+    talk: talkOf(held),
     closed: false,
     seen: [],
     detail: NO_DETAIL,
-    noTalkTab: NO_TALK_THERE,
   }
   FOLDED.set(held, machine)
   return machine
+}
+
+/** The longest message of its conversation drawn on its tab. */
+const TALK_LINE_MOST = 16_000
+
+/** The most messages of its conversation drawn on its tab: older ones are counted, not drawn. */
+const TALK_MOST = 400
+
+/** What kind of line on a tab a message is, by who said it. */
+const KIND_OF: Readonly<Record<string, RemoteLine['kind']>> = {
+  person: 'asked',
+  tade: 'reply',
+  agent: 'tade',
+  other: 'tade',
+}
+
+/**
+ * The person's conversation with their orchestrator there, as every machine's
+ * tab draws one: null before the server said whose it is. A message may be
+ * sent whenever the link is up; the server keeps nothing like a turn in
+ * flight to refuse it against, so a message said meanwhile waits there for
+ * its own turn, and nothing here says it is busy.
+ */
+function talkOf(held: ServerHeld): RemoteTalk | null {
+  if (held.talk === undefined) return null
+  const lines: RemoteLine[] = []
+  for (const line of held.talk) {
+    const said = line.message
+    if (said === undefined) continue
+    const at = Date.parse(line.ts)
+    lines.push({
+      id: `${line.seq}`,
+      at: Number.isFinite(at) ? at : null,
+      kind: KIND_OF[said.role] ?? 'tade',
+      from: null,
+      text: said.text === null ? '(no longer kept)' : paragraphs(said.text, TALK_LINE_MOST),
+      tool: null,
+      outcome: null,
+      streaming: false,
+      there: null,
+      read: false,
+      call: null,
+    })
+  }
+  const shown = lines.slice(-TALK_MOST)
+  return {
+    lines: shown,
+    rev: null,
+    busy: false,
+    whose: null,
+    mine: true,
+    more: lines.length - shown.length,
+  }
+}
+
+/** Free text whose line breaks are its own: each line reduced to text, the breaks kept, bounded. */
+function paragraphs(value: string, most: number): string {
+  const kept = printableLines(value).trim()
+  const points = [...kept]
+  return points.length <= most ? kept : `${points.slice(0, most - 1).join('')}…`
 }
 
 /** The most rows of a conversation drawn as an agent's screen, and the widest one. */
