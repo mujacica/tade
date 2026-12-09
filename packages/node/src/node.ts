@@ -25,6 +25,7 @@ import { ask } from '@tade/server/socket'
 import { type BoxedHarness, boxedHarness } from './harnesses.ts'
 import { BoxLane } from './lanes.ts'
 import { openProvider } from './providers.ts'
+import { BATCH_BYTES } from './push.ts'
 import { canSupervise, Supervision, supervisionFolder } from './supervised.ts'
 
 // The node agent (design §6.2, §13.2): what runs on a machine that runs
@@ -195,6 +196,9 @@ export class NodeAgent {
       journal = await Journal.open({
         dir: join(opts.home, 'journal'),
         index,
+        // Every line is given to the master in a batch that fits one frame, so
+        // none may be larger than a batch: one that was would stop the push there.
+        maxLineBytes: BATCH_BYTES,
         trouble: opts.trouble,
       })
     } catch (cause) {

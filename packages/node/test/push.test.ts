@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spendFrom, type TadeEvent } from '@tade/core'
 import { ROUTES, withUpstreams } from '@tade/egress'
+import { HeldFeeds } from '@tade/journal'
 import { makeScriptedIndex } from '@tade/journal-index-scripted'
 import { makeDeviceKey } from '@tade/protocol/keys'
 import { keepLinked } from '@tade/protocol/linked'
@@ -11,6 +12,7 @@ import type { FeedBatch, FeedTaken } from '@tade/protocol/node'
 import { Server } from '@tade/server'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { type AnthropicFake, fakeAnthropic } from '../../egress/test/fakes/anthropic.ts'
+import { NodeAgent } from '../src/node.ts'
 import { FeedPush } from '../src/push.ts'
 import { keyVariable, masterDir, runNode } from '../src/run.ts'
 
@@ -282,5 +284,44 @@ describe('giving a node’s journal', () => {
     // Given up on, rather than tried again and again.
     await huge.kick()
     expect(large.said).toHaveLength(1)
+  })
+
+  it('gives a line the node wrote far larger than a frame, cut to fit as it was written', async () => {
+    const master = new HeldFeeds({ root: join(dir, 'master-large'), index: makeScriptedIndex() })
+    await master.openAll()
+    const node = await NodeAgent.open({
+      home: join(dir, 'node-large'),
+      name: NODE,
+      provider: 'none',
+      secret: () => undefined,
+      makeIndex: makeScriptedIndex,
+    })
+    try {
+      node.say(`the agent's tool call was ${'x'.repeat(200_000)}`)
+      node.say('written after it')
+      await expect.poll(async () => (await node.read(['warning'])).length).toBe(2)
+      const push = new FeedPush({
+        agent: node,
+        give: async (batch) => {
+          const taken = await master.take(batch)
+          if ('took' in taken)
+            return { took: taken.took, held: { seq: taken.held.seq, h: taken.held.h } }
+          return { refused: taken.refused, want: taken.want }
+        },
+        linked: () => true,
+      })
+      await push.kick()
+      // Nothing was stuck on it: the master holds every line, the one after it too.
+      expect(node.pushed.after).toBe(node.seq)
+      expect((await master.summary(NODE))?.n).toBe(2)
+      const [cut, after] = await node.read(['warning'])
+      expect(cut?.detail.message).toMatch(
+        /^the agent's tool call was x+… \(cut from 200026 characters/,
+      )
+      expect(after?.detail.message).toBe('written after it')
+    } finally {
+      await node.close()
+      await master.close()
+    }
   })
 })

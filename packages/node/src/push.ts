@@ -39,7 +39,11 @@ export class FeedPush {
   private stopped = false
   /** What was last said about a give that failed, so a run of the same failure is said once. */
   private said: string | null = null
-  /** Why giving cannot go on whatever is tried: a line too large for a frame. Said, and given up on. */
+  /**
+   * Why giving cannot go on whatever is tried: a line too large for a frame.
+   * Said, and given up on. The node's journal cuts every line to a batch as it
+   * is written (`maxLineBytes`), so only one written before it did is.
+   */
   private stuck: string | null = null
 
   constructor(opts: FeedPushOptions) {

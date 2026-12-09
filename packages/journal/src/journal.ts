@@ -21,6 +21,7 @@ import {
   type SegmentReader,
   StaleRead,
 } from './files.ts'
+import { fitted } from './fit.ts'
 import { type Backlog, Follower, type FollowOptions, type Held, Ring } from './follow.ts'
 import { eventOf, lineOf, rowOf, type SegmentEntry } from './segments.ts'
 
@@ -76,6 +77,12 @@ export interface JournalOptions {
   /** Segments are sealed past this; 256 MB unless a test says less. */
   maxSegmentBytes?: number
   batch?: { events?: number; ms?: number }
+  /**
+   * The most bytes a line may be, as the JSON string it travels as: one longer
+   * is cut to fit as it is written (`fitted`). A node's, whose lines are given
+   * one batch to a frame; a server's has none.
+   */
+  maxLineBytes?: number
   ring?: number
   clock?: () => number
   /**
@@ -126,6 +133,7 @@ export class Journal {
   private readonly held: (origin: string) => SegmentReader | null
   private readonly batchEvents: number
   private readonly batchMs: number
+  private readonly maxLineBytes: number | undefined
   private readonly clock: () => number
   private readonly trouble: (message: string) => void
   private readonly ring: Ring
@@ -150,6 +158,7 @@ export class Journal {
     this.held = opts.held ?? (() => null)
     this.batchEvents = Math.max(1, opts.batch?.events ?? BATCH.events)
     this.batchMs = Math.max(0, opts.batch?.ms ?? BATCH.ms)
+    this.maxLineBytes = opts.maxLineBytes
     this.clock = opts.clock ?? Date.now
     this.trouble = opts.trouble ?? ((message) => process.stderr.write(`${message}\n`))
     this.handed = files.seq
@@ -269,7 +278,7 @@ export class Journal {
    */
   append(input: EventInput): Promise<TadeEvent> {
     if (this.shut) return Promise.reject(new JournalClosedError(this.dir, input.type))
-    const event: TadeEvent = {
+    const made: TadeEvent = {
       seq: ++this.handed,
       ts: new Date(this.clock()).toISOString(),
       type: input.type,
@@ -282,6 +291,7 @@ export class Journal {
       ...(input.project ? { project: input.project } : {}),
       detail: input.detail ?? {},
     }
+    const event = this.maxLineBytes === undefined ? made : fitted(made, this.maxLineBytes)
     const line = lineOf(event)
     return new Promise<TadeEvent>((resolve, reject) => {
       this.waiting.push({ event, line, resolve, reject })
