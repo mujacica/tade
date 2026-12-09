@@ -476,19 +476,23 @@ export class Workbench {
       // nothing begins a new epoch, so a copy of the old one elsewhere is set
       // aside rather than taken to go on (`machine-file.ts`).
       const machine = await ensureMachine(opts.home, Date.now())
-      const log: EventStore = opts.held
-        ? keptOpen(opts.held.journal)
-        : await EventLog.open({
-            path: join(opts.home, 'events.jsonl'),
-            journal: { maxBytes: config.journal.max_mb * 1_048_576 },
-          })
+      // This home's own `events.jsonl`, unless a server holds the journal.
+      let own: EventLog | null = null
+      let log: EventStore
+      if (opts.held) log = keptOpen(opts.held.journal)
+      else {
+        own = await EventLog.open({
+          path: join(opts.home, 'events.jsonl'),
+          journal: { maxBytes: config.journal.max_mb * 1_048_576 },
+        })
+        log = own
+      }
       journal = log
       // A journal that folded is another history of the lines it had served,
       // so it is a new life of it: every other machine's copy of the old one
       // folds itself by the same rule and goes on where the chains agree, or
       // is set aside and fetched again where they do not (`feeds.ts`).
-      if (log instanceof EventLog && log.folded > 0)
-        machine.file = await mintEpoch(opts.home, Date.now())
+      if (own !== null && own.folded > 0) machine.file = await mintEpoch(opts.home, Date.now())
       if (unnarrowed) await log.append({ type: 'warning', detail: { message: unnarrowed } })
       // A home met for the first time is not news; a known one whose journal
       // began again, or whose machine file would not read, is.
