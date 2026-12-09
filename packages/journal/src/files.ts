@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { closeSync, createReadStream, openSync, readSync } from 'node:fs'
-import { type FileHandle, mkdir, open, readdir, readFile, rename, rm, stat } from 'node:fs/promises'
+import { type FileHandle, mkdir, open, readdir, readFile, rename, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { TadeEvent } from '@tade/core/events'
 import { CHAIN_START, chainNext } from '@tade/core/feeds'
@@ -552,9 +552,4 @@ async function remake(
     })
   }
   return { shape: 1, seq, segments }
-}
-
-/** Take a file away whatever it is; for a copy set aside. */
-export async function removeQuietly(path: string): Promise<void> {
-  await rm(path, { recursive: true, force: true })
 }

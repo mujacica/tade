@@ -102,12 +102,18 @@ export const FLOOR: Record<string, number> = {
   // Tade Server's core (design §6.3), measured on their own when they came in:
   // the index port's suite and its scripted index wholly, SQLite at 97.6, the
   // segmented journal at 94.4 and the server at 92.4 — whose gap is reading a
-  // home whose files will not read.
+  // home whose files will not read. packages/journal 93 -> 95 at 97.2, when
+  // recovery.test.ts drove a segment gone, an index of another journal or far
+  // behind, a stale read, compacting what is sealed and a node's bad batch.
   'packages/journal-index/core': 99,
   'packages/journal-index/scripted': 99,
   'packages/journal-index/sqlite': 96,
-  'packages/journal': 93,
+  'packages/journal': 95,
   'packages/server': 91,
+  // tade/1 (design §8.4), at 90.3 when it came in: its own conformance suite
+  // run against the scripted server and the client both. The gap is the
+  // client's reconnecting under a socket that errors rather than closes.
+  'packages/protocol': 89,
   'packages/harnesses/pi': 89,
   // 89 -> 91 when macOS runners read 93.0. Not 92: `askCwds` reads `/proc` on
   // Linux and `lsof` everywhere else, so ubuntu covers three lines fewer.

@@ -90,15 +90,6 @@ export function sealsBefore(
   return batch.month !== open.month || open.bytes + batch.bytes > maxBytes
 }
 
-/** The segment a `seq` was written into, by the manifest's ranges; null where none holds it. */
-export function segmentHolding(manifest: Manifest, seq: number): SegmentEntry | null {
-  for (const entry of manifest.segments) {
-    if (entry.first !== null && entry.last !== null && seq >= entry.first && seq <= entry.last)
-      return entry
-  }
-  return null
-}
-
 /**
  * The project a task id is in: what comes before its first slash. A task id is
  * `<project>/<name>`; anything else is in no project of its own.

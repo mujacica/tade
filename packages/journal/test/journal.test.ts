@@ -362,6 +362,8 @@ describe('following', () => {
     release()
     while (got.filter((e) => e.urgency === 'blocking').length < 20)
       await new Promise((r) => setTimeout(r, 5))
+    // What it let go of is counted where whoever reports on the journal reads it.
+    expect(j.dropped).toBeGreaterThan(0)
     f.close()
     const seqs = got.map((e) => e.seq)
     expect(seqs).toEqual([...seqs].sort((a, b) => a - b))
