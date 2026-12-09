@@ -9,6 +9,7 @@ import {
   elsewhereOf,
   type Machine,
   type Place,
+  type ProjectChecks,
   placeIn,
   type RemoteAgent,
   type RemoteProject,
@@ -408,7 +409,14 @@ export function seenThere(
     intakeEmpty: side?.intakeEmpty ?? frame.intakeEmpty,
     lists: [],
     queuedThere: [],
-    actions: focused !== null && side?.actions?.task === focused ? side.actions : null,
+    actions:
+      focused === null
+        ? null
+        : side?.actions?.task === focused
+          ? side.actions
+          : found?.project
+            ? checksPage(found.machine.name, found.project, focused)
+            : null,
     route: agent?.route ?? frame.route,
     vitals: agent?.vitals ?? null,
     offers: agent?.offers ?? null,
@@ -433,6 +441,76 @@ function projected(machine: Machine, project: RemoteProject): SideThere {
   const side = fromProjection(machine, project)
   of.set(project, side)
   return side
+}
+
+const PAGES = new WeakMap<ProjectChecks, Map<string, ActionsView>>()
+
+/**
+ * The ACTIONS tab of an agent on a machine that sends how its project's own
+ * checkout's checks stand and nothing else of the work — a linked server's
+ * look (`RemoteProject.checks`): those checks and Run all, which is that
+ * server's `check` (`pressOnServer`), and its branch and commits said not sent
+ * rather than drawn as none. Null where the project carries no checks, which
+ * leaves the tab saying nothing is known. The same object for the same inputs.
+ */
+function checksPage(machine: string, project: RemoteProject, task: string): ActionsView | null {
+  const said = project.checks
+  if (said === undefined) return null
+  const of = PAGES.get(said) ?? new Map<string, ActionsView>()
+  PAGES.set(said, of)
+  const was = of.get(task)
+  if (was !== undefined) return was
+  const checks = said.checks.map((one) => ({
+    id: one.id,
+    title: null,
+    run: null,
+    state: one.state === 'pass' ? 'passed' : one.state === 'fail' ? 'failed' : one.state,
+    required: one.required,
+    skip: null,
+    chosen: null,
+    needs: [],
+    summary: null,
+    seconds: null,
+    startedAt: null,
+    at: one.at,
+    commit: null,
+    carried: false,
+    counts: [],
+    places: [],
+    more: 0,
+    tail: [],
+  }))
+  const going = (state: string) => state === 'running' || state === 'queued'
+  const page: ActionsView = {
+    task,
+    branch: null,
+    base: null,
+    ahead: null,
+    behind: null,
+    dirty: 0,
+    shared: true,
+    commit: null,
+    mine: [],
+    others: [],
+    review: null,
+    checks,
+    rollup: said.rollup,
+    pending: null,
+    source: `${machine} has named no check of ${project.name}’s checkout.`,
+    unread: [],
+    running: said.running
+      ? {
+          since: null,
+          by: machine,
+          done: checks.filter((one) => !going(one.state)).length,
+          total: checks.length,
+        }
+      : null,
+    notes: [],
+    unsaid: `${project.name}’s checkout’s checks, as ${machine} says them: its branch and commits are not sent here.`,
+  }
+  of.set(task, page)
+  return page
 }
 
 const NEWER = new WeakMap<SideThere, { project: RemoteProject; newer: boolean; side: SideThere }>()

@@ -111,6 +111,21 @@ export interface RemoteProject {
   can: readonly string[]
   /** The ones it says may not, each with its sentence why, as text (its `cannot`). */
   cannot: readonly { verb: string; why: string }[]
+  /**
+   * Its own checkout's checks, as a linked server's look says them: what the
+   * required ones add up to, whether a run is going, and each one as it last
+   * ran. Absent where its machine sends none this way — any other Tade, or a
+   * server that has not answered a look or could not read them — which is not
+   * *none*.
+   */
+  checks?: ProjectChecks
+}
+
+/** A project's own checkout's checks there, as its machine said them (`RemoteProject.checks`). */
+export interface ProjectChecks {
+  rollup: 'pass' | 'fail' | 'unknown'
+  running: boolean
+  checks: readonly { id: string; required: boolean; state: string; at: number | null }[]
 }
 
 /**
@@ -372,14 +387,12 @@ function projectsIn(projection: Record<string, unknown>, skew: number): RemotePr
     const task = stringIn(row, 'task')
     if (task !== null && stringIn(objectIn(row.state), 'kind') === 'paused') paused.add(task)
   }
-  const byName = new Map<
-    string,
-    Omit<RemoteProject, 'name' | 'agents'> & { agents: RemoteAgent[] }
-  >()
-  const named = (name: string) => {
+  type Named = Omit<RemoteProject, 'name' | 'agents'> & { agents: RemoteAgent[] }
+  const byName = new Map<string, Named>()
+  const named = (name: string): Named => {
     const already = byName.get(name)
     if (already) return already
-    const made = {
+    const made: Named = {
       title: null,
       agents: [],
       more: 0,

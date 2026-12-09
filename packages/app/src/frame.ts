@@ -308,10 +308,17 @@ export interface ActionsView {
    * as a tick there.
    */
   unread: readonly string[]
-  /** A run going on in this worktree now, whoever started it. */
-  running: { since: number; by: string; done: number; total: number } | null
+  /** A run going on in this worktree now, whoever started it; `since` null where its machine did not say. */
+  running: { since: number | null; by: string; done: number; total: number } | null
   /** What this cannot say: no forge, no network, what a local run does not prove. */
   notes: readonly string[]
+  /**
+   * Where its machine sends how the checks stand and nothing else of the work
+   * — a linked server's look — the sentence saying so, drawn once in place of
+   * the branch, the commits and what is uncommitted, which are not known
+   * rather than none. Absent everywhere else.
+   */
+  unsaid?: string
 }
 
 /**

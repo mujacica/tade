@@ -5,6 +5,7 @@ import {
   type Machine,
   type MachineLink,
   NO_DETAIL,
+  type ProjectChecks,
   type RemoteAgent,
   type RemoteLine,
   type RemoteProject,
@@ -343,6 +344,7 @@ export function serverMachine(held: ServerHeld): Machine {
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([name, agents]) => {
       const rev = told.get(name) ?? projectRevs.get(name) ?? null
+      const checks = checksIn(standing.get(name))
       return {
         name: text(name, NAME_MOST),
         title: null,
@@ -352,6 +354,7 @@ export function serverMachine(held: ServerHeld): Machine {
         rev,
         can: rev === null ? [] : ['add'],
         cannot: rev === null ? [{ verb: 'add', why: NOT_SAID_THERE }] : [],
+        ...(checks === null ? {} : { checks }),
       }
     })
   const machine: Machine = {
@@ -377,6 +380,28 @@ const QUEUED_THERE = 'queued, as the server last said'
 
 /** The longest a queued piece's words are drawn: what the server sends is its own bound. */
 const TOLD_MOST = 2_000
+
+/**
+ * A project's own checkout's checks, as its newest look said them; null where
+ * it has not answered one, or said why it could not read them — which the
+ * press on them says (`pressOnServer`), and which is never drawn as none.
+ */
+function checksIn(one: StandingHeld | undefined): ProjectChecks | null {
+  if (one?.checks == null) return null
+  return {
+    rollup: one.checks.state,
+    running: one.checks.running,
+    checks: one.checks.checks.map((check) => {
+      const at = check.at === null ? Number.NaN : Date.parse(check.at)
+      return {
+        id: text(check.id, NAME_MOST),
+        required: check.required,
+        state: text(check.state, 20),
+        at: Number.isFinite(at) ? at : null,
+      }
+    }),
+  }
+}
 
 /** Every project's schedules, as the window draws another machine's. */
 function schedulesIn(standing: ReadonlyMap<string, StandingHeld>): ScheduleThere[] {

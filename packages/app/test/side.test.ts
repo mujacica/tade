@@ -4,9 +4,13 @@ import { describe, expect, it } from 'vitest'
 import type { Target } from '../src/hits.ts'
 import { goElsewhere, machineOf } from '../src/machines.ts'
 import { type AgentPane, initialState, withProjects } from '../src/model.ts'
+import { type ServerHeld, type StandingHeld, serverMachine } from '../src/servers.ts'
 import { hereTarget, type SideThere, seenThere, thereTarget } from '../src/side.ts'
+import { PLAIN } from '../src/skin.ts'
 import { withStarting } from '../src/starting.ts'
 import { there } from '../src/there.ts'
+import { NO_POINTER } from '../src/ui.ts'
+import { actionRows } from '../src/view/actions.ts'
 import { frame, NOW } from './screens/scenarios/fixtures.ts'
 
 // What `side.ts` does between a project there and the views that draw it:
@@ -234,5 +238,109 @@ describe('a project there, answered for, while its projection moves on', () => {
     const [now] = drawn(side([queued]), 4, asked)
     expect(now).toMatchObject({ starting: 'starting', state: 'queued', lane: null })
     expect(now?.queued).not.toBeNull()
+  })
+})
+
+describe('an agent on a linked server, its ACTIONS tab', () => {
+  const lines = [
+    {
+      seq: 1,
+      ts: new Date(NOW).toISOString(),
+      type: 'task_created',
+      task: 'shop/refund',
+      detail: {},
+    },
+  ]
+  const standing = (checks: StandingHeld['checks'], checksSaid: string | null = null) =>
+    new Map<string, StandingHeld>([
+      ['shop', { queued: [], queuedMore: 0, schedules: [], schedulesMore: 0, checks, checksSaid }],
+    ])
+  const seen = (held: ServerHeld) =>
+    seenThere(
+      goElsewhere(withProjects(initialState(), ['checkout']), {
+        machine: 'next',
+        project: 'shop',
+        agent: 'shop/refund',
+      }),
+      frame({ machines: { here: 'this Mac', remotes: [serverMachine(held)] } }),
+    )
+  const server = (checks: StandingHeld['checks'], checksSaid: string | null = null) => ({
+    name: 'next',
+    link: 'live' as const,
+    said: null,
+    asOf: 1,
+    lines,
+    standing: standing(checks, checksSaid),
+  })
+
+  it('draws its checkout’s checks as the server’s look said them, with Run all, and its commits as not sent', () => {
+    const held = server({
+      state: 'fail',
+      running: false,
+      checks: [
+        { id: 'types', required: true, state: 'passed', at: new Date(NOW - 60_000).toISOString() },
+        { id: 'tests', required: true, state: 'failed', at: null },
+      ],
+      rev: 'c1',
+    })
+    const got = seen(held)
+    const actions = got?.frame.actions ?? null
+    expect(actions).toMatchObject({ task: 'shop/refund', rollup: 'fail', running: null })
+    expect(actions?.checks.map((one) => [one.id, one.state])).toEqual([
+      ['types', 'passed'],
+      ['tests', 'failed'],
+    ])
+    const pane = got?.state.panes[0]
+    if (!got || !pane) throw new Error('no agent there')
+    const rows = actionRows(actions, pane, got.state, got.frame, 100, PLAIN, NO_POINTER)
+    const text = rows.map((row) => row.text).join('\n')
+    expect(text).toContain('Run all')
+    expect(text).toContain('red')
+    expect(text).toContain('its branch and commits are not sent here')
+    // Not known is never drawn as none.
+    expect(text).not.toContain('nothing committed yet')
+    expect(text).not.toContain('Nothing uncommitted')
+    expect(text).not.toContain('no commit to check yet')
+    expect(rows.flatMap((row) => row.hits).map((hit) => hit.target)).toContainEqual({
+      kind: 'action',
+      name: 'checks-run:shop/refund',
+    })
+    // The same objects for the same inputs, so the region is kept from the last frame.
+    expect(seen(held)?.frame.actions).toBe(actions)
+  })
+
+  it('says a run going there as going, with nothing to press again', () => {
+    const got = seen(
+      server({
+        state: 'unknown',
+        running: true,
+        checks: [
+          { id: 'types', required: true, state: 'passed', at: null },
+          { id: 'tests', required: true, state: 'running', at: null },
+        ],
+        rev: 'c2',
+      }),
+    )
+    expect(got?.frame.actions?.running).toMatchObject({ since: null, done: 1, total: 2 })
+    const pane = got?.state.panes[0]
+    if (!got || !pane) throw new Error('no agent there')
+    const text = actionRows(
+      got.frame.actions ?? null,
+      pane,
+      got.state,
+      got.frame,
+      100,
+      PLAIN,
+      NO_POINTER,
+    )
+      .map((row) => row.text)
+      .join('\n')
+    expect(text).toContain('Running…')
+    expect(text).toContain('1 of 2')
+  })
+
+  it('knows nothing of the work where the server could not read its checks, or has not been asked', () => {
+    expect(seen(server(null, 'its checks could not be read'))?.frame.actions).toBeNull()
+    expect(seen({ ...server(null), standing: undefined })?.frame.actions).toBeNull()
   })
 })

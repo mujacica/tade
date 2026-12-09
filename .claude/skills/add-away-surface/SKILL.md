@@ -1153,6 +1153,8 @@ first.** What breaks quietly:
   (`packages/server/src/looks.ts`), cut to a frame by `fitStanding`. The CLI's source asks when the
   link opens, on a line about the project, after a press on it and every `LOOK_EVERY_MS`, since a
   schedule's change is on no task's line; a project it no longer answers for is absent, never empty.
+  Its checks are drawn on an agent's ACTIONS tab there (`RemoteProject.checks`, `side.ts`
+  `checksPage`) with Run all, and its branch and commits said not sent (`ActionsView.unsaid`), never none.
 - **`turns` and `looks` are capabilities in the welcome**, and a client sends neither frame to a
   server that does not say it — an older one ends the socket on a frame it cannot parse.
 - **A verb with `proof` runs only with the person's press for exactly that act** (`prove` →

@@ -129,62 +129,70 @@ export function actionRows(
 
   // ── Where the work is ──────────────────────────────────────────────────
   rows.push(blank(width))
-  const ahead = view.ahead ?? 0
-  const standing =
-    ahead === 0 && view.mine.length === 0
-      ? 'nothing committed yet'
-      : [
-          `${ahead} ahead${view.base ? ` of ${printable(view.base)}` : ''}`,
-          view.behind ? `${view.behind} behind` : '',
-        ]
-          .filter(Boolean)
-          .join(' · ')
-  line((r) => {
-    r.text(
-      tailOf(printable(view.branch ?? 'no branch yet'), Math.max(8, width - standing.length - 8)),
-      skin.you,
-    )
-    r.right((g) => g.text(standing, skin.hint).space(2))
-  })
-  // The review this branch is out for, drawn the way it is drawn down the
-  // side: its number and title over what its checks and verdicts came to and
-  // how long it has been open. One drawing, so the page and the side can never
-  // come to two readings of one answer — which is what taking this row apart
-  // out of the side's drawn title used to risk.
-  if (view.review) {
-    rows.push(...reviewRows(width, skin, pointer, view.review, now))
-  }
-
-  // ── What this agent committed, and what it has not ─────────────────────
-  rows.push(blank(width))
-  const added = view.mine.reduce((sum, one) => sum + (one.added ?? 0), 0)
-  const removed = view.mine.reduce((sum, one) => sum + (one.removed ?? 0), 0)
-  heading('THIS AGENT’S COMMITS', [
-    (g) => {
-      if (view.mine.length === 0) return void g.text('none yet', skin.hint)
-      g.text(`${view.mine.length}`, skin.hint)
-      if (added > 0) g.text(` +${added}`, skin.done)
-      if (removed > 0) g.text(` −${removed}`, skin.bad)
-    },
-  ])
-  for (const commit of view.mine.slice(0, OWN_COMMITS)) {
-    line((r) => commitRow(r, commit, now, skin, true))
-  }
-  if (view.mine.length > OWN_COMMITS) {
-    line((r) => r.text(`and ${view.mine.length - OWN_COMMITS} more`, skin.hint), 4)
-  }
-  // Uncommitted work is this agent's outstanding work — except where it is
-  // not, which is every shared checkout, and is said rather than counted as
-  // its own.
-  if (view.dirty === 0) {
-    line((r) => r.text('◌', skin.chrome).space().text('Nothing uncommitted.', skin.hint))
+  // A machine that says how the checks stand and nothing else of the work —
+  // a linked server — has its branch and commits said not known, once, and
+  // never drawn as `nothing committed yet` and `Nothing uncommitted.`.
+  if (view.unsaid !== undefined) {
+    const unsaid = view.unsaid
+    line((r) => r.text(said(unsaid, 4), skin.hint))
   } else {
-    const files = `${view.dirty} file${view.dirty === 1 ? '' : 's'} not committed`
-    const whose = view.shared ? 'shared checkout — nobody’s to attribute' : 'its own worktree'
+    const ahead = view.ahead ?? 0
+    const standing =
+      ahead === 0 && view.mine.length === 0
+        ? 'nothing committed yet'
+        : [
+            `${ahead} ahead${view.base ? ` of ${printable(view.base)}` : ''}`,
+            view.behind ? `${view.behind} behind` : '',
+          ]
+            .filter(Boolean)
+            .join(' · ')
     line((r) => {
-      r.text('◌', skin.waiting).space().text(files, skin.you)
-      r.right((g) => g.text(shortened(whose, Math.max(10, width - 30)), skin.hint).space(2))
+      r.text(
+        tailOf(printable(view.branch ?? 'no branch yet'), Math.max(8, width - standing.length - 8)),
+        skin.you,
+      )
+      r.right((g) => g.text(standing, skin.hint).space(2))
     })
+    // The review this branch is out for, drawn the way it is drawn down the
+    // side: its number and title over what its checks and verdicts came to and
+    // how long it has been open. One drawing, so the page and the side can never
+    // come to two readings of one answer — which is what taking this row apart
+    // out of the side's drawn title used to risk.
+    if (view.review) {
+      rows.push(...reviewRows(width, skin, pointer, view.review, now))
+    }
+
+    // ── What this agent committed, and what it has not ─────────────────────
+    rows.push(blank(width))
+    const added = view.mine.reduce((sum, one) => sum + (one.added ?? 0), 0)
+    const removed = view.mine.reduce((sum, one) => sum + (one.removed ?? 0), 0)
+    heading('THIS AGENT’S COMMITS', [
+      (g) => {
+        if (view.mine.length === 0) return void g.text('none yet', skin.hint)
+        g.text(`${view.mine.length}`, skin.hint)
+        if (added > 0) g.text(` +${added}`, skin.done)
+        if (removed > 0) g.text(` −${removed}`, skin.bad)
+      },
+    ])
+    for (const commit of view.mine.slice(0, OWN_COMMITS)) {
+      line((r) => commitRow(r, commit, now, skin, true))
+    }
+    if (view.mine.length > OWN_COMMITS) {
+      line((r) => r.text(`and ${view.mine.length - OWN_COMMITS} more`, skin.hint), 4)
+    }
+    // Uncommitted work is this agent's outstanding work — except where it is
+    // not, which is every shared checkout, and is said rather than counted as
+    // its own.
+    if (view.dirty === 0) {
+      line((r) => r.text('◌', skin.chrome).space().text('Nothing uncommitted.', skin.hint))
+    } else {
+      const files = `${view.dirty} file${view.dirty === 1 ? '' : 's'} not committed`
+      const whose = view.shared ? 'shared checkout — nobody’s to attribute' : 'its own worktree'
+      line((r) => {
+        r.text('◌', skin.waiting).space().text(files, skin.you)
+        r.right((g) => g.text(shortened(whose, Math.max(10, width - 30)), skin.hint).space(2))
+      })
+    }
   }
 
   // ── How it stands ──────────────────────────────────────────────────────
@@ -208,12 +216,15 @@ export function actionRows(
   const words = (g: Row) => {
     if (going) {
       g.text(`${going.done} of ${going.total}`, skin.busy)
-        .space()
-        .text(spell((now - going.since) / 1000), skin.hint)
+      if (going.since !== null) g.space().text(spell((now - going.since) / 1000), skin.hint)
       return
     }
     if (here.length === 0) return void g.text('nothing runs here', skin.waiting)
-    if (!view.commit) return void g.text('no commit to check yet', skin.waiting)
+    // Its machine said how they stand and not at which commit: no commit is
+    // asked for, and none is named.
+    if (!view.commit && view.unsaid === undefined) {
+      return void g.text('no commit to check yet', skin.waiting)
+    }
     const word =
       view.rollup === 'pass'
         ? 'green'
@@ -222,7 +233,8 @@ export function actionRows(
           : (view.pending ?? 'nobody has run these')
     const tone =
       view.rollup === 'pass' ? skin.done : view.rollup === 'fail' ? skin.bad : skin.waiting
-    g.text(word, tone).text(` at ${at}`, skin.hint)
+    g.text(word, tone)
+    if (view.commit) g.text(` at ${at}`, skin.hint)
   }
   const button = (r: Row) => {
     r.button(going ? 'Running…' : 'Run all', run, going ? 'rest' : 'primary').space()
