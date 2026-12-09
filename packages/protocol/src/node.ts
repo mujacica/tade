@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { NODE_OPEN_MS } from './client.ts'
 
 // What a server asks of its nodes over `tade/1` (design §6.1, §6.2): the
 // bodies of the `ask` frame a server sends a node and of the `answer` it gets
@@ -18,6 +19,12 @@ export type NodeVerb = (typeof NODE_VERBS)[number]
 
 /** How long a server waits for a node to answer, unless the verb says longer. */
 export const NODE_ASK_MS = 60_000
+
+/**
+ * How long a server waits for a node's `attached`: the node's own deadline
+ * (`NODE_OPEN_MS`), and room to say it, so a slow node is heard in its words.
+ */
+export const ATTACH_MS = NODE_OPEN_MS + 5_000
 
 /** A box, as a provider may call one. */
 export const BoxId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/)

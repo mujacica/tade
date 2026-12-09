@@ -67,7 +67,21 @@ export interface ClientOptions {
    * boxes and carry their lanes' terminals.
    */
   node?: NodeHandler
+  /** How long `open` waits for the server to say a terminal opened, or why not. */
+  openMs?: number
+  /** For a node: how long it gives itself to open a lane it was asked for before it says it could not. */
+  nodeOpenMs?: number
 }
+
+/**
+ * How long a device waits for a terminal to open: longer than the server's
+ * whole path to a node (where the lane is, then `ATTACH_MS`), so it is the
+ * server's words that arrive, and never silence.
+ */
+export const OPEN_MS = 30_000
+
+/** How long a node may take to open a lane it holds before it says it could not. A lane gone is answered at once. */
+export const NODE_OPEN_MS = 10_000
 
 /** A lane's terminal at a node, as it hands one over to be carried. */
 export interface NodeTerminal {
@@ -183,8 +197,12 @@ export class LinkClient {
   private readonly pending = new Map<string, Pending>()
   private readonly terminals = new Map<number, TerminalReader>()
   private readonly opening = new Map<string, Pending & { reader: TerminalReader }>()
+  /** Terminals whose opener stopped waiting: closed if the server opens one after all. */
+  private readonly late = new Set<string>()
   /** Lanes this node carries for its server, by the channel the server gave each. */
   private readonly carried = new Map<number, NodeTerminal>()
+  /** Lanes still being opened, by channel: how each is given up on when the server lets go first. */
+  private readonly unwanted = new Map<number, () => void>()
   /** Batches of this node's journal given and not yet answered: never sent again, since a node gives from the server's cursor. */
   private readonly giving = new Map<
     string,
@@ -327,12 +345,24 @@ export class LinkClient {
     if (this.state !== 'open')
       return Promise.reject(new Error('a terminal opens only while linked'))
     const frame: ClientFrame = { t: 'open', id: this.id('t'), lane, mode }
+    const ms = this.opts.openMs ?? OPEN_MS
     return new Promise<Terminal>((resolve, reject) => {
+      // A server that never says is not waited on for ever; one that opens it
+      // after all is told to close it (`answered`).
+      const timer = setTimeout(() => {
+        if (!this.opening.delete(frame.id)) return
+        this.late.add(frame.id)
+        reject(new Error(`the server did not open ${lane} within ${Math.round(ms / 1000)}s`))
+      }, ms)
       this.opening.set(frame.id, {
         frame,
         reader,
-        reject,
+        reject: (error) => {
+          clearTimeout(timer)
+          reject(error)
+        },
         resolve: (answer) => {
+          clearTimeout(timer)
           if (answer.t === 'refused') return reject(new Error(answer.why))
           if (answer.t !== 'opened') return reject(new Error(`the server answered ${answer.t}`))
           const channel = answer.channel
@@ -627,6 +657,7 @@ export class LinkClient {
         const side = this.carried.get(frame.channel)
         this.carried.delete(frame.channel)
         side?.close()
+        this.unwanted.get(frame.channel)?.()
         return
       }
       case 'resize':
@@ -663,8 +694,18 @@ export class LinkClient {
     // Open from the moment it is asked for: what the lane shows at once (its
     // screen so far) goes before `attached`, and the server takes it.
     let open = true
-    const side = node
-      ? await node
+    // Said to be open yet: until it is, a lane that ends — one whose program
+    // had already gone — waits to say so until `attached` has been sent, so
+    // the server hears that it opened and then why it ended, in that order.
+    let said = false
+    let endedEarly: string | null = null
+    const detached = (why: string) => {
+      if (this.socket === socket) this.raw({ t: 'detached', channel, why: why.slice(0, 300) })
+    }
+    const ms = this.opts.nodeOpenMs ?? NODE_OPEN_MS
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const opening = node
+      ? node
           .attach(
             frame.lane,
             frame.mode,
@@ -679,22 +720,43 @@ export class LinkClient {
               if (!open) return
               open = false
               this.carried.delete(channel)
-              if (this.socket === socket)
-                this.raw({ t: 'detached', channel, why: why.slice(0, 300) })
+              if (said) detached(why)
+              else endedEarly = why
             },
           )
           .catch((cause: unknown) => words(cause).slice(0, 300) || 'it would not open')
-      : 'this device is not a node'
+      : Promise.resolve('this device is not a node')
+    const late = new Promise<string>((resolve) => {
+      timer = setTimeout(
+        () => resolve(`${frame.lane} did not open within ${Math.round(ms / 1000)}s`),
+        ms,
+      )
+      this.unwanted.set(channel, () => resolve('the server let go of it'))
+    })
+    const side = await Promise.race([opening, late])
+    clearTimeout(timer)
+    this.unwanted.delete(channel)
     if (typeof side === 'string') {
       open = false
+      // One that opens after it was given up on is let go of at once.
+      void opening.then((one) => typeof one !== 'string' && one.close())
       if (this.socket === socket) this.raw({ t: 'attached', channel, refused: side })
       return
     }
-    if (this.socket !== socket || !open) {
+    if (this.socket !== socket) {
       open = false
       side.close()
       return
     }
+    if (!open) {
+      // It has gone: what it last showed went already; now that it opened, and why it ended.
+      side.close()
+      said = true
+      this.raw({ t: 'attached', channel, refused: null })
+      if (endedEarly !== null) detached(endedEarly)
+      return
+    }
+    said = true
     this.carried.set(channel, {
       // Keys reach a lane only where the server asked to take it.
       write: (bytes) => {
@@ -714,6 +776,11 @@ export class LinkClient {
     if (opening) {
       this.opening.delete(id)
       opening.resolve(frame)
+      return
+    }
+    if (this.late.delete(id)) {
+      // Opened after its opener gave up: nobody reads it, so it is let go of.
+      if (frame.t === 'opened') this.send({ t: 'close', channel: frame.channel })
       return
     }
     const one = this.pending.get(id)

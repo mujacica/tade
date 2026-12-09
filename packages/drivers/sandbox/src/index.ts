@@ -58,6 +58,14 @@ export interface SandboxDriverOptions {
    * signal anything tmux names. Not unless said.
    */
   sharesProcesses?: boolean
+  /**
+   * The folder in the box its tmux keeps its server's socket in: the box's
+   * own home's `.tade-tmux` unless said. A box whose home is deep in this
+   * machine's (one with no boundary keeps it in the node's) is given a short
+   * folder of its own here, because a socket's path is held to about a
+   * hundred bytes; never a shared one, and never another box's.
+   */
+  serverDir?: string
   /** The session holding one window per lane. */
   session?: string
   /** How often output and dead panes are checked. */
@@ -67,6 +75,31 @@ export interface SandboxDriverOptions {
 
 /** Where in the box tmux keeps its server's socket: the box's own home, never a shared folder. */
 const SERVER_DIR = '.tade-tmux'
+
+/**
+ * The longest a socket's path may be: a Unix socket's is held to 104 bytes on
+ * macOS and 108 on Linux, and tmux says only "File name too long" past it.
+ */
+export const SOCKET_PATH_MAX = 100
+
+/** The socket's own name in its folder. */
+const SOCKET = 'lanes'
+
+/** Where a box's tmux server's socket is: in `serverDir`, or the box's own home. */
+export function serverSocket(home: string, serverDir?: string): string {
+  return `${serverDir ?? `${home}/${SERVER_DIR}`}/${SOCKET}`
+}
+
+/**
+ * Why a socket cannot be at a path, naming it and the limit; null where it can.
+ * Said before tmux is asked, which would say only that a name is too long.
+ */
+export function socketTooLong(socket: string): string | null {
+  const bytes = Buffer.byteLength(socket)
+  return bytes > SOCKET_PATH_MAX
+    ? `its lanes' tmux socket ${socket} would be ${bytes} bytes long, past the ${SOCKET_PATH_MAX} a socket's path may be: give it a shorter folder`
+    : null
+}
 
 export class SandboxDriver extends TmuxDriver {
   override readonly id = 'sandbox'
@@ -88,9 +121,9 @@ export class SandboxDriver extends TmuxDriver {
   private made: Promise<void> | null = null
 
   constructor(opts: SandboxDriverOptions) {
-    const serverDir = `${opts.box.info.user.home}/${SERVER_DIR}`
+    const serverDir = opts.serverDir ?? `${opts.box.info.user.home}/${SERVER_DIR}`
     super({
-      socketPath: `${serverDir}/lanes`,
+      socketPath: serverSocket(opts.box.info.user.home, serverDir),
       session: opts.session ?? 'tade',
       env: {},
       place: inBox(opts.box, opts.folder, opts.sharesProcesses ?? false),
@@ -122,6 +155,8 @@ export class SandboxDriver extends TmuxDriver {
 
   /** The folder the server's socket goes in, made in the box where there is none. */
   private ready(): Promise<void> {
+    const tooLong = socketTooLong(`${this.serverDir}/${SOCKET}`)
+    if (tooLong) return Promise.reject(new Error(`${this.box.info.id}: ${tooLong}`))
     this.made ??= this.box
       .exec(['mkdir', '-p', '-m', '700', this.serverDir], { timeoutMs: 10_000 })
       .then((ran) => {

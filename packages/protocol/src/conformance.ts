@@ -699,6 +699,30 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       const again = await raw.next('attach')
       raw.send({ t: 'attached', channel: again.channel, refused: 'there is no lane no/such/agent' })
       expect(await missing).toBe('there is no lane no/such/agent')
+      // One whose program had already gone, from a node that says it ended
+      // before it says it opened: answered at once, and the reason given.
+      let gone: string | null = null
+      const exited = node.attach(
+        'demo/gone/agent',
+        'watch',
+        () => {},
+        (why) => (gone = why),
+      )
+      const third = await raw.next('attach')
+      raw.send({ t: 'detached', channel: third.channel, why: 'its program exited with 127' })
+      expect(typeof (await exited)).not.toBe('string')
+      expect(gone).toBe('its program exited with 127')
+      // A node that never says is not waited on for ever, and is told to let go.
+      const silent = node.attach(
+        'demo/silent/agent',
+        'watch',
+        () => {},
+        () => {},
+        200,
+      )
+      const fourth = await raw.next('attach')
+      expect(await silent).toMatch(/did not open demo\/silent\/agent within/)
+      expect(await raw.next('detach')).toMatchObject({ channel: fourth.channel })
       // And a node gone fails what it was asked and had not answered.
       const pending = node.ask('boxes', {})
       await raw.next('ask')

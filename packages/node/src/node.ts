@@ -118,6 +118,17 @@ interface NodeFile {
  */
 const RELAY = createRequire(import.meta.url).resolve('@tade/egress/relay')
 
+/**
+ * Where a box with no boundary keeps its lanes' tmux socket: `<home>/t/<hash>`,
+ * the node's own and that box's alone. Its home is deep in the node's
+ * (`<home>/boxes/<box>/home`), too deep for a socket under a long home or a
+ * long task's name; a box with a boundary keeps it in its own home, which is
+ * short and the only place in it that is its own (`@tade/drivers-sandbox`).
+ */
+export function tmuxFolder(home: string, box: string): string {
+  return join(home, 't', createHash('sha256').update(box).digest('hex').slice(0, 10))
+}
+
 /** A box's name in the node's folders: short, because a socket's path is held to about a hundred bytes. */
 const shortFor = (box: string) => createHash('sha256').update(box).digest('hex').slice(0, 10)
 
@@ -462,8 +473,13 @@ export class NodeAgent {
     return new SandboxDriver({
       box,
       folder: this.lanesFolder(box.info.id),
-      // A box that contains nothing runs its lanes as this machine's own processes.
+      // A box that contains nothing runs its lanes as this machine's own
+      // processes, and its home is deep in the node's: its socket goes in a
+      // short folder of the node's (`tmuxFolder`).
       sharesProcesses: this.provider.capabilities.boundary === 'none',
+      ...(this.provider.capabilities.boundary === 'none'
+        ? { serverDir: tmuxFolder(this.opts.home, box.info.id) }
+        : {}),
       trouble: (problem) => this.say(`${box.info.id}: ${problem.message}`),
     })
   }
@@ -712,6 +728,7 @@ export class NodeAgent {
     // A box found again after a restart has no supervision held, and its folder still goes.
     await rm(supervisionFolder(this.opts.home, id), { recursive: true, force: true })
     await rm(this.lanesFolder(id), { recursive: true, force: true })
+    await rm(tmuxFolder(this.opts.home, id), { recursive: true, force: true })
     this.boxes.delete(id)
     this.found.delete(id)
     await this.keep(id)

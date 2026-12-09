@@ -31,6 +31,7 @@ import {
 } from './frames.ts'
 import { fingerprintOf, publicKeyOf, signedBy } from './keys.ts'
 import {
+  ATTACH_MS,
   type FeedBatch,
   type FeedTaken,
   NODE_ANSWERS,
@@ -104,12 +105,16 @@ export interface NodeSession {
   readonly device: string
   /** One verb, answered as that verb's answer, or thrown with the node's own words. */
   ask<V extends NodeVerb>(verb: V, body: unknown, ms?: number): Promise<NodeAnswer<V>>
-  /** A lane's terminal at the node; `bytes` is handed what it shows. A string is why not. */
+  /**
+   * A lane's terminal at the node; `bytes` is handed what it shows. A string
+   * is why not — the node's words, or that it did not answer within `ms`.
+   */
   attach(
     lane: string,
     mode: 'watch' | 'take',
     bytes: (data: Uint8Array) => void,
     ended: (why: string) => void,
+    ms?: number,
   ): Promise<TerminalSide | string>
 }
 
@@ -715,15 +720,23 @@ class Peer {
           })
           this.out({ t: 'ask', id, verb, body })
         }),
-      attach: async (lane, mode, bytes, ended) => {
+      attach: async (lane, mode, bytes, ended, ms = ATTACH_MS) => {
         if (this.ended) return 'the node’s link dropped'
         const channel = this.freeChannel()
         if (channel === null) return 'too many terminals open'
+        let timer: ReturnType<typeof setTimeout> | undefined
         const refused = await new Promise<string | null>((resolve) => {
           this.attaching.set(channel, resolve)
           this.nodeLanes.set(channel, { bytes, ended })
           this.out({ t: 'attach', channel, lane, mode })
+          // A node that never says is let go of, and told to let go too, should it open it later.
+          timer = setTimeout(() => {
+            if (this.attaching.get(channel) !== resolve) return
+            this.out({ t: 'detach', channel })
+            resolve(`the node did not open ${lane} within ${Math.round(ms / 1000)}s`)
+          }, ms)
         })
+        clearTimeout(timer)
         this.attaching.delete(channel)
         if (refused !== null) {
           this.nodeLanes.delete(channel)
@@ -840,6 +853,9 @@ class Peer {
         const lane = this.isNode ? this.nodeLanes.get(frame.channel) : undefined
         if (!lane) return
         this.nodeLanes.delete(frame.channel)
+        // Ended before it was said to be open: it opened and has gone, which
+        // is an answer, and the one opening it hears why straight after.
+        this.attaching.get(frame.channel)?.(null)
         lane.ended(frame.why)
         return
       }
