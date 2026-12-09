@@ -44,7 +44,7 @@ afterEach(async () => {
   for (const close of opened.splice(0).reverse()) await close().catch(() => {})
 })
 
-async function until(what: string, check: () => boolean | Promise<boolean>, ms = 10_000) {
+async function until(what: string, check: () => boolean | Promise<boolean>, ms = 60_000) {
   const end = Date.now() + ms
   while (!(await check())) {
     if (Date.now() > end) throw new Error(`timed out waiting for ${what}`)
@@ -229,11 +229,29 @@ async function opening(adapter?: (home: string) => FakeAdapter) {
   return { home, client, tools, fake, journal }
 }
 
-/** What was warned of, in the journal's words. */
-async function warnings(journal: (type: string) => Promise<{ detail: unknown }[]>) {
-  return (await journal('warning')).map((event) =>
-    String((event.detail as { message?: unknown }).message),
+type Journal = (type: string) => Promise<{ detail: unknown }[]>
+
+/**
+ * The events of a type once there are `count` of them. Everything here is
+ * written as it happens and not waited on (`void client.log.append`), so
+ * what is counted is waited for, never assumed to have landed by the time
+ * something else has.
+ */
+async function written(journal: Journal, type: string, count = 1) {
+  await until(`${count} ${type}`, async () => (await journal(type)).length >= count)
+  return journal(type)
+}
+
+/** Once a warning saying `text` is in the journal: every warning, in its words. */
+async function warned(journal: Journal, text: string) {
+  const all = async () =>
+    (await journal('warning')).map((event) =>
+      String((event.detail as { message?: unknown }).message),
+    )
+  await until(`a warning saying ${text}`, async () =>
+    (await all()).some((one) => one.includes(text)),
   )
+  return all()
 }
 
 describe('the orchestrator for whatever holds the home', () => {
@@ -344,7 +362,7 @@ describe('the orchestrator for whatever holds the home', () => {
     // Nothing was chosen, so what its harness picked is kept.
     await until('its model to be kept', () => it.kept.length === 1)
     expect(it.kept).toEqual([{ provider: 'fake', id: 'picked' }])
-    expect((await journal('orchestrator_started')).map((one) => one.detail)).toEqual([
+    expect((await written(journal, 'orchestrator_started')).map((one) => one.detail)).toEqual([
       { again: false },
     ])
 
@@ -353,7 +371,7 @@ describe('the orchestrator for whatever holds the home', () => {
     expect(adapter.prompted.at(-1)?.message).toContain('where are we')
     // Every note is said once, and that it was is written down.
     expect(adapter.prompted.at(-1)?.message).toContain('ship on fridays')
-    expect((await journal('orchestrator_heard')).map((one) => one.detail)).toEqual([
+    expect((await written(journal, 'orchestrator_heard')).map((one) => one.detail)).toEqual([
       { notes: [expect.any(String)] },
     ])
     // By its key: a note's words are never in the journal.
@@ -408,7 +426,7 @@ describe('the orchestrator for whatever holds the home', () => {
     expect(adapter.starts.length).toBe(starts + 1)
     expect(adapter.starts.at(-1)?.task).toBe(adapter.starts[0]?.task)
     expect(it.thinkers).toHaveLength(2)
-    expect((await journal('orchestrator_started')).map((one) => one.detail)).toEqual([
+    expect((await written(journal, 'orchestrator_started', 2)).map((one) => one.detail)).toEqual([
       { again: false },
       { again: true },
     ])
@@ -417,7 +435,7 @@ describe('the orchestrator for whatever holds the home', () => {
     expect(await tools.fresh()).toContain('went on in a fresh conversation')
     const [start] = await readFreshStarts(home)
     expect(start?.summary).toBe(SUMMARY)
-    expect((await journal('orchestrator_fresh')).map((one) => one.detail)).toEqual([
+    expect((await written(journal, 'orchestrator_fresh')).map((one) => one.detail)).toEqual([
       expect.objectContaining({ session: start?.session, why: 'size', bytes: 4_096 }),
     ])
     expect(adapter.starts.at(-1)?.task).toBe(start?.session)
@@ -453,9 +471,8 @@ describe('the orchestrator for whatever holds the home', () => {
     )
     expect(problems.some((one) => one.includes(`(${TOOLS_AGAIN} of ${TOOLS_AGAIN})`))).toBe(true)
     await until('the last start again', () => adapter.starts.length === first + TOOLS_AGAIN)
-    expect(await warnings(journal)).toContain(
-      `${ORCHESTRATOR_SAID}its tools server did not connect (exited), so it started without Tade's own tools`,
-    )
+    const missed = `${ORCHESTRATOR_SAID}its tools server did not connect (exited), so it started without Tade's own tools`
+    expect(await warned(journal, missed)).toContain(missed)
   })
 
   it('starts none where another machine owns its conversation, and says so to whatever asks', async () => {
@@ -528,10 +545,10 @@ describe('the orchestrator for whatever holds the home', () => {
     tools.hold(it.held)
     tools.start()
     await until('the orchestrator to be attached', () => it.thinkers.length === 1)
-    expect(
-      (await warnings(journal)).some((one) =>
-        one.includes('which conversation it talks in could not be read, so it talks in its first'),
-      ),
-    ).toBe(true)
+    // Said once, and waited for as itself: the warning is written as it is
+    // found and nothing waits on the write, so the orchestrator coming up is
+    // no sign that it has landed.
+    const unread = 'which conversation it talks in could not be read, so it talks in its first'
+    expect((await warned(journal, unread)).filter((one) => one.includes(unread))).toHaveLength(1)
   })
 })
