@@ -420,6 +420,31 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.2)(vite@8.3.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
 
+  packages/drivers/sandbox:
+    dependencies:
+      '@tade/core':
+        specifier: workspace:*
+        version: link:../../core
+      '@tade/drivers-core':
+        specifier: workspace:*
+        version: link:../core
+      '@tade/drivers-tmux':
+        specifier: workspace:*
+        version: link:../tmux
+      '@tade/sandboxes-core':
+        specifier: workspace:*
+        version: link:../../sandboxes/core
+    devDependencies:
+      '@tade/sandboxes-gvisor':
+        specifier: workspace:*
+        version: link:../../sandboxes/gvisor
+      '@tade/sandboxes-none':
+        specifier: workspace:*
+        version: link:../../sandboxes/none
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.2)(vite@8.3.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
   packages/drivers/tmux:
     dependencies:
       '@tade/core':
@@ -833,6 +858,12 @@ importers:
       '@tade/core':
         specifier: workspace:*
         version: link:../core
+      '@tade/drivers-core':
+        specifier: workspace:*
+        version: link:../drivers/core
+      '@tade/drivers-sandbox':
+        specifier: workspace:*
+        version: link:../drivers/sandbox
       '@tade/egress':
         specifier: workspace:*
         version: link:../egress
@@ -981,6 +1012,9 @@ importers:
 
   packages/sandboxes/core:
     dependencies:
+      '@lydell/node-pty':
+        specifier: 1.2.0-beta.18
+        version: 1.2.0-beta.18
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.2)(vite@8.3.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))

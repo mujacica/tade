@@ -4,12 +4,14 @@ import { dirname, isAbsolute, join, relative } from 'node:path'
 import { spawn as openPty } from '@lydell/node-pty'
 import {
   type Availability,
+  type BoxProgram,
   baseEnv,
   checkSpec,
   collect,
   type ExecOptions,
   type Executed,
   isMissing,
+  type ProgramOptions,
   type Sandbox,
   type SandboxCapabilities,
   type SandboxInfo,
@@ -192,6 +194,23 @@ class NoneBox implements Sandbox {
     }
     this.terminals.add(term)
     return term
+  }
+
+  program(argv: readonly string[], options: ProgramOptions = {}): BoxProgram {
+    const [command, ...args] = argv
+    if (!command) throw new Error('there is no program to run')
+    // Nothing between this machine and the box: the program itself, with the
+    // box's environment in place of the node's, in the box's folder.
+    return {
+      command,
+      args,
+      env: {
+        ...this.env,
+        ...(options.terminal ? { TERM: 'xterm-256color' } : {}),
+        ...options.env,
+      },
+      cwd: this.inside(options.cwd ?? this.info.workdir),
+    }
   }
 
   async read(path: string): Promise<Uint8Array> {

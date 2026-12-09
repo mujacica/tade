@@ -4,7 +4,6 @@ import { dirname, join } from 'node:path'
 import type { EventInput, TadeEvent } from '@tade/core'
 import type { BoxRoute } from '@tade/egress'
 import type { LaunchSpec, PermissionDecision, RunId, WorkerAdapter } from '@tade/harnesses-core'
-import type { SandboxTerminal } from '@tade/sandboxes-core'
 import type { EventStore } from '@tade/workbench/events'
 import { type SpentBy, WorkerSupervisor } from '@tade/workbench/workers'
 import type { BoxedHarness } from './harnesses.ts'
@@ -64,6 +63,11 @@ export function canSupervise(home: string, box: string): string {
   return folder
 }
 
+/** Where a run's words are typed: its lane in the box (`BoxLane`). */
+export interface Placed {
+  write(text: string): Promise<void>
+}
+
 export interface SupervisionOptions {
   /** The node's home. */
   home: string
@@ -92,8 +96,8 @@ export class Supervision {
   private readonly supervisor: WorkerSupervisor
   private readonly task: string
   private readonly spentBy: SpentBy
-  /** Each run's terminal, once the node has placed it: what words are typed into. */
-  private readonly placed = new Map<RunId, SandboxTerminal>()
+  /** Each run's lane, once the node has placed it: what words are typed into. */
+  private readonly placed = new Map<RunId, Placed>()
 
   private constructor(opts: SupervisionOptions, folder: string) {
     this.folder = folder
@@ -104,9 +108,9 @@ export class Supervision {
       route: opts.route,
       approvals: opts.approvals,
       type: async (run, text) => {
-        const terminal = this.placed.get(run)
-        if (!terminal) throw new Error(`${run} has no lane in its box to type into`)
-        terminal.write(text)
+        const lane = this.placed.get(run)
+        if (!lane) throw new Error(`${run} has no lane in its box to type into`)
+        await lane.write(text)
       },
       onWarning: opts.onWarning,
     })
@@ -178,8 +182,8 @@ export class Supervision {
   }
 
   /** Where a run's words go: the terminal the node placed it on. */
-  placedOn(run: RunId, terminal: SandboxTerminal): void {
-    this.placed.set(run, terminal)
+  placedOn(run: RunId, lane: Placed): void {
+    this.placed.set(run, lane)
   }
 
   /** A run's harness ended on its own: said, as a lane's end is on the host. */

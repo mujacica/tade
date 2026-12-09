@@ -834,15 +834,20 @@ export function testWorkspaceDriver(
       await driver.detach()
       try {
         if (!driver.capabilities.detach) return
-        expect(pid).not.toBeNull()
         // Still running, and not because we are still holding it: this is a
-        // process that outlived the thing that started it.
-        expect(isRunning(pid!)).toBe(true)
+        // process that outlived the thing that started it. A driver whose
+        // lanes are not this machine's processes (a box's) has no pid to give,
+        // and is held to it below, by the lane still answering.
+        if (pid !== null) expect(isRunning(pid)).toBe(true)
 
         const reopened = await reopen()
         try {
           const found = await reopened.adopt({})
-          expect(found.map((h) => h.id)).toContain(s.id)
+          expect(found.find((h) => h.id === s.id)?.alive).toBe(true)
+          await reopened.write(s.id, line('outlived'))
+          await until(async () =>
+            (await reopened.capture(s.id, { lines: 50 })).includes('got:outlived'),
+          )
         } finally {
           await reopened.shutdown()
         }
@@ -860,6 +865,14 @@ export function testWorkspaceDriver(
       const pid = (await driver.get(s.id))?.pid
       await driver.shutdown()
       if (pid) await until(() => !isRunning(pid))
+      // However its lanes are run, none is left for Tade opened again to find.
+      if (!driver.capabilities.adopt) return
+      const reopened = await reopen()
+      try {
+        expect((await reopened.adopt({})).map((h) => h.id)).not.toContain(s.id)
+      } finally {
+        await reopened.shutdown()
+      }
     })
 
     it('adopting twice does not produce the same lane twice', async () => {

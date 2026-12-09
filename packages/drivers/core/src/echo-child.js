@@ -34,6 +34,8 @@ process.stdin.on('data', (chunk) => {
     const line = buffer.slice(0, cut).trim()
     buffer = buffer.slice(cut + 1)
     if (line === 'exit') process.exit(0)
+    // Killed, for a lane whose program the suite has no pid to kill by: one in a box.
+    if (line === 'die') process.kill(process.pid, 'SIGKILL')
     // Colour, for checking that a styled capture keeps it and a plain one does not.
     if (line === 'paint') process.stdout.write('\x1b[38;5;196mred\x1b[0m \x1b[1mbold\x1b[0m\r\n')
     // Take the whole screen and ask for the mouse, the way a program that

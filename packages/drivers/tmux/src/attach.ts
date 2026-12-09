@@ -63,11 +63,19 @@ const STANDING_IN = 'sleep 1'
 
 /** The line for the lane in `window` (`@3`), on the server `socket`. */
 export function attachLine(socket: string, window: string, options: AttachOptions = {}): string {
+  return quote(attachArgv(['-L', socket], window, options))
+}
+
+/** The words of that line, for the server `server` names (`-L <socket>` or `-S <path>`). */
+export function attachArgv(
+  server: readonly string[],
+  window: string,
+  options: AttachOptions = {},
+): string[] {
   const then = (...words: string[]) => [';', ...words]
-  return quote([
+  return [
     'tmux',
-    '-L',
-    socket,
+    ...server,
     'new-session',
     STANDING_IN,
     ...(options.embedded
@@ -83,7 +91,7 @@ export function attachLine(socket: string, window: string, options: AttachOption
     ...then('set-hook', 'client-resized', `run-shell -C '${FITTED}'`),
     ...then('link-window', '-k', '-s', window, '-t', ':^'),
     ...then('run-shell', '-C', FITTED),
-  ])
+  ]
 }
 
 /** The name a lane's window is opened with: its id, as tmux takes a name. */

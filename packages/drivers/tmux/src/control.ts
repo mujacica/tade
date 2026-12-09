@@ -1,5 +1,6 @@
 import { type ChildProcess, spawn } from 'node:child_process'
 import { located, stopGroup, stringEnv, turnToStart } from '@tade/core'
+import { HERE, type TmuxPlace } from './place.ts'
 
 // One tmux client that stays, for the questions asked many times a second: the
 // look that notices a lane has ended, forty a second, and a look at the screen
@@ -31,6 +32,10 @@ interface Asked {
 
 export interface ControlOptions {
   socket: string
+  /** How tmux is told which server: `-L <socket>` unless said (`-S <path>`). */
+  server?: readonly string[]
+  /** Where tmux runs: this machine unless said (`place.ts`). */
+  place?: TmuxPlace
   session: string
   env: NodeJS.ProcessEnv
   /** How long an answer may take before this client is given up on. */
@@ -123,13 +128,11 @@ export class Control {
     this.notBefore = Date.now() + AGAIN_MS
     await turnToStart()
     if (this.closed) return
-    const env = stringEnv(this.opts.env)
-    const child = spawn(
-      located('tmux', env),
+    const started = (this.opts.place ?? HERE).start(
       [
+        'tmux',
         '-N',
-        '-L',
-        this.opts.socket,
+        ...(this.opts.server ?? ['-L', this.opts.socket]),
         '-C',
         'attach-session',
         '-t',
@@ -137,8 +140,14 @@ export class Control {
         '-f',
         'no-output,ignore-size',
       ],
-      { env, detached: true, stdio: ['pipe', 'pipe', 'ignore'] },
+      stringEnv(this.opts.env),
     )
+    const child = spawn(located(started.command, started.env), started.args, {
+      env: started.env,
+      ...(started.cwd ? { cwd: started.cwd } : {}),
+      detached: true,
+      stdio: ['pipe', 'pipe', 'ignore'],
+    })
     this.child = child
     this.answered = false
     this.rest = ''

@@ -221,6 +221,31 @@ backend that is a separate program rather than a library:
   three `duplicate session`. The first open makes it and the rest wait on that promise
   (`session.ts`); the conformance suite opens its eight quick lanes from cold to hold it.
 
+## Lanes in a box: the sandbox driver
+
+`packages/drivers/sandbox` is the tmux driver run somewhere else, and is what makes an agent in a
+box outlive the node that started it (Tade Server design §6.2). Held by the suite in a `none` box,
+and in gVisor where runsc can make one here (`test/conformance.test.ts`).
+
+- **A place, not a second driver** (`TmuxPlace`, `drivers/tmux/src/place.ts`). Everything the tmux
+  driver starts — each tmux, the kept client, the server in its scope — goes through
+  `place.start`, which for a box is the line the box hands over (`Sandbox.program`, the sandbox
+  port's; gVisor's terminal form is a process file named by its contents). A lane's program is
+  found there (`find`), and its output is written by `cat` there into a folder the box shares with
+  the node at the same path (`folder`). Whatever a box can write, the driver reads with
+  `O_NOFOLLOW`, so a link in place of a pipe file reads nothing of the node's.
+- **Its server by path, in the box's own home** (`socketPath`, `-S`), never by name: tmux falls
+  back to `/tmp` for a `TMUX_TMPDIR` it cannot use, and a box with no boundary shares the machine's.
+- **A box's process ids are not this machine's**, so a lane reports `pid: null` unless the box
+  contains nothing (`sharesProcesses`, from `boundary: 'none'`), and the hang-up look and the
+  `SIGCHLD` nudge stay off (`ownProcesses`). The suite proves a pid-less lane outlived a detach by
+  driving it after adoption, kills one from inside (the echo child's `die`), and never signals a
+  pid it was not given — `kill(0)` is the test runner's own group.
+- **Made by the node for each box it holds** (`@tade/node`), never in the workbench's registry:
+  no `config.yaml` could give it a box. `NodeAgent.close()` detaches each box's driver;
+  `NodeAgent.open()` lists the provider's boxes and adopts their lanes, and a lane found again
+  opens on a styled capture of its screen, because its replay was the node that stopped.
+
 ## Native dependencies
 
 If the backend needs a native module, check it works under pnpm's layout before building on it, and

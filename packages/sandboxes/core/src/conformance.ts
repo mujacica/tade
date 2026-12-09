@@ -1,7 +1,9 @@
+import { spawn } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { spawn as openPty } from '@lydell/node-pty'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import type { Sandbox, SandboxProvider, SandboxSpec } from './port.ts'
 
@@ -270,6 +272,53 @@ export function testSandboxProvider(
       term.close()
       term.close()
       await ended
+    })
+
+    // The line a process here holds the streams of: a client kept and asked
+    // many times (the sandbox driver's tmux), or a person's terminal.
+    it('hands over the line that runs a program inside it, from here, on pipes or a terminal', async (ctx) => {
+      skipUnlessReady(ctx)
+      const b = await box({ env: { SAID: 'from the spec' } })
+      const piped = b.program(['sh', '-c', 'echo "$HOME|$SAID|$ADDED|$(pwd)"; cat'], {
+        env: { ADDED: 'by the call' },
+      })
+      // Nothing of this process's own environment: vitest's mark is in it, and must not be there.
+      expect(process.env.VITEST).toBeDefined()
+      expect(piped.env).not.toHaveProperty('VITEST')
+      const child = spawn(piped.command, piped.args, {
+        cwd: piped.cwd,
+        env: piped.env,
+        stdio: ['pipe', 'pipe', 'pipe'],
+      })
+      let out = ''
+      child.stdout.on('data', (chunk) => {
+        out += chunk
+      })
+      const ended = new Promise<number | null>((resolve) => child.on('exit', resolve))
+      child.stdin.end('echoed back\n')
+      expect(await ended).toBe(0)
+      expect(out.split('\n')).toEqual([
+        `${b.info.user.home}|from the spec|by the call|${b.info.workdir}`,
+        'echoed back',
+        '',
+      ])
+      // On a terminal of this machine's, the program inside has one too.
+      const line = b.program(['sh', '-c', 'test -t 0 && echo "on a terminal $TERM"'], {
+        terminal: true,
+      })
+      const term = openPty(line.command, line.args, {
+        name: 'xterm-256color',
+        cols: 80,
+        rows: 24,
+        cwd: line.cwd,
+        env: line.env,
+      })
+      let shown = ''
+      term.onData((chunk) => {
+        shown += chunk
+      })
+      await new Promise<void>((resolve) => term.onExit(() => resolve()))
+      expect(shown).toContain('on a terminal xterm-256color')
     })
 
     it('is listed, found again by a provider made afresh, and gone once destroyed', async (ctx) => {

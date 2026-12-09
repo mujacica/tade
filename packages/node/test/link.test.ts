@@ -452,6 +452,75 @@ describe('a node, asked', () => {
     }
   })
 
+  // The lane is the box's tmux's, not the node's: a node that stops — a
+  // restart, an upgrade, a crash — leaves the agent working, and the node
+  // started again on the same home finds the box and the lane and can drive it.
+  it('leaves its agents working when it stops, and finds them again when it starts', async () => {
+    const first = await openNode('ipax-again')
+    let again: NodeAgent | null = null
+    try {
+      const ask = nodeHandler(first, secret).ask
+      await ask('start', {
+        box: 'again-1',
+        task: 'tade/again',
+        person: null,
+        harness: 'claude-code',
+        route: 'anthropic',
+      })
+      await ask('launch', {
+        box: 'again-1',
+        lane: 'tade/again/agent',
+        prompt: 'say ok',
+        cols: 100,
+        rows: 30,
+      })
+      let before = ''
+      await first.attach(
+        'tade/again/agent',
+        'watch',
+        (data) => (before += new TextDecoder().decode(data)),
+        () => {},
+      )
+      await until(() => before.includes('answer: ok from the fake'), 'the agent’s answer')
+      await first.close()
+
+      again = await openNode('ipax-again')
+      expect(again.held()).toEqual([
+        {
+          box: 'again-1',
+          task: 'tade/again',
+          state: 'running',
+          lanes: [{ lane: 'tade/again/agent', alive: true }],
+        },
+      ])
+      // Opened on its screen as it is, and driven: the same agent, still listening.
+      let after = ''
+      let ended: string | null = null
+      const lane = await again.attach(
+        'tade/again/agent',
+        'take',
+        (data) => (after += new TextDecoder().decode(data)),
+        (why) => {
+          ended = why
+        },
+      )
+      if (typeof lane === 'string') throw new Error(lane)
+      await until(() => after.includes('answer: ok from the fake'), 'its screen')
+      lane.write(new TextEncoder().encode('still here\r'))
+      await until(() => after.includes('got:still here'), 'what was typed, answered')
+      expect(ended).toBeNull()
+      await again.stop('again-1')
+      expect(again.held()).toEqual([])
+      expect(ended).toMatch(/stopped/)
+    } finally {
+      // A failed assertion above must not leave a box, or its relay, behind.
+      for (const node of again ? [again] : [first]) {
+        for (const one of node.held()) await node.stop(one.box)
+      }
+      await (again ?? first).close()
+    }
+  })
+
   it('holds a call its gate asks a person about, and the master’s answer reaches the agent', async () => {
     const node = await openNode('ipax-gate')
     try {

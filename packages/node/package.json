@@ -9,6 +9,8 @@
   },
   "dependencies": {
     "@tade/core": "workspace:*",
+    "@tade/drivers-core": "workspace:*",
+    "@tade/drivers-sandbox": "workspace:*",
     "@tade/egress": "workspace:*",
     "@tade/harnesses-claude": "workspace:*",
     "@tade/harnesses-core": "workspace:*",

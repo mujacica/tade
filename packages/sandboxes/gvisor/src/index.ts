@@ -1,17 +1,20 @@
 import { spawn } from 'node:child_process'
-import { closeSync, mkdirSync, openSync, rmSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { closeSync, existsSync, mkdirSync, openSync, rmSync, writeFileSync } from 'node:fs'
 import { mkdir, readdir, readFile, rm, rmdir, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { spawn as openPty } from '@lydell/node-pty'
 import type { RequiredProgram } from '@tade/core/programs'
 import {
   type Availability,
+  type BoxProgram,
   baseEnv,
   checkSpec,
   collect,
   type ExecOptions,
   type Executed,
   isMissing,
+  type ProgramOptions,
   type Sandbox,
   type SandboxCapabilities,
   type SandboxInfo,
@@ -492,6 +495,52 @@ class GvisorBox implements Sandbox {
     pty.onExit(() => rmSync(file, { force: true }))
     this.terminals.add(term)
     return term
+  }
+
+  program(argv: readonly string[], options: ProgramOptions = {}): BoxProgram {
+    if (argv.length === 0) throw new Error('there is no program to run')
+    const cwd = options.cwd ?? this.info.workdir
+    const env = {
+      ...this.saved.env,
+      ...(options.terminal ? { TERM: 'xterm-256color' } : {}),
+      ...options.env,
+    }
+    let exec: string[]
+    if (options.terminal) {
+      // A terminal inside is said only in a process file, as `terminal` says
+      // it. Named by what it holds, so asking again for the same line is the
+      // same file rather than one more, and gone with the box's folder.
+      const spec = JSON.stringify({
+        terminal: true,
+        user: { uid: 0, gid: 0 },
+        args: argv,
+        env: Object.entries(env).map(([k, v]) => `${k}=${v}`),
+        cwd,
+      })
+      const name = createHash('sha256').update(spec).digest('hex').slice(0, 16)
+      const file = join(this.dir, `program-${name}.json`)
+      if (!existsSync(file)) writeFileSync(file, spec, { mode: 0o600 })
+      exec = ['exec', '--process', file, this.info.id]
+    } else {
+      exec = [
+        'exec',
+        '--user',
+        '0:0',
+        '--cwd',
+        cwd,
+        ...this.envFlags(options.env),
+        this.info.id,
+        ...argv,
+      ]
+    }
+    const [command, ...args] = this.provider.runscArgv(exec)
+    // runsc is all that runs here, and it is given nothing of the node's but where programs are.
+    return {
+      command: command as string,
+      args,
+      env: { PATH: process.env.PATH ?? '/usr/bin:/bin' },
+      cwd: this.dir,
+    }
   }
 
   async read(path: string): Promise<Uint8Array> {

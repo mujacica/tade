@@ -2,8 +2,9 @@ import { randomBytes } from 'node:crypto'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { createRequire, stripTypeScriptTypes } from 'node:module'
 import { join, resolve } from 'node:path'
-import type { EventInput, TadeEvent } from '@tade/core'
+import type { EventInput, LaneId, TadeEvent } from '@tade/core'
 import { CHAIN_START, type Epoch, isEpoch } from '@tade/core/feeds'
+import { SandboxDriver } from '@tade/drivers-sandbox'
 import {
   allowFor,
   type BoxRoute,
@@ -40,9 +41,11 @@ import { canSupervise, Supervision, supervisionFolder } from './supervised.ts'
 //   `take`), so the node is the one writer of its own lines and the master
 //   holds a copy, never a second truth.
 //
-// - **Its agents' lanes**: a harness on a terminal in its box (`launch`,
-//   `harnesses.ts`), kept with what it showed and carried to whoever opens it
-//   (`attach`).
+// - **Its agents' lanes**: a harness in a window of the tmux inside its box
+//   (`launch`, `harnesses.ts`, `@tade/drivers-sandbox`), carried to whoever
+//   opens it (`attach`). The box's tmux holds them, not this process, so a
+//   node that stops leaves every agent working, and the node started again
+//   finds each box it left and the lanes in it (`open`).
 //
 // What a node is told to do — start this box, launch that agent, stop it —
 // comes from the master over `tade/1` (`link.ts`, `@tade/protocol/node`).
@@ -133,8 +136,21 @@ export class NodeAgent {
   private readonly epoch: Epoch
   private readonly boxes = new Map<
     string,
-    { box: Sandbox; socket: string; start: BoxStart; port: number; supervision: Supervision }
+    {
+      box: Sandbox
+      socket: string
+      start: BoxStart
+      port: number
+      supervision: Supervision
+      lanes: SandboxDriver
+    }
   >()
+  /**
+   * Boxes a node before this one left, found again with their lanes: watched
+   * and stopped like any other, and nothing more yet — their way out and
+   * their agents' supervision were the node's that started them.
+   */
+  private readonly found = new Map<string, { box: Sandbox; lanes: SandboxDriver }>()
   /** Every agent's lane, by its name: `<task>/agent`. */
   private readonly lanes = new Map<string, BoxLane>()
   /** The run supervised on each lane, by the lane's name. */
@@ -190,7 +206,66 @@ export class NodeAgent {
       typeof opts.provider === 'string'
         ? openProvider(opts.provider, { root })
         : opts.provider(root)
-    return new NodeAgent(opts, { provider, journal, index, epoch: file.epoch })
+    const node = new NodeAgent(opts, { provider, journal, index, epoch: file.epoch })
+    await node.findAgain()
+    return node
+  }
+
+  /**
+   * Every box a node before this one left, and the lanes still in it: a
+   * node restarted finds its agents where they were, working (`BoxLane`).
+   * A box whose lanes cannot be read is said, and held all the same, so it
+   * can still be stopped.
+   */
+  private async findAgain(): Promise<void> {
+    let listed: Awaited<ReturnType<SandboxProvider['list']>>
+    try {
+      listed = await this.provider.list()
+    } catch (cause) {
+      this.say(
+        `the boxes a node before this one left could not be listed: ${(cause as Error).message}`,
+      )
+      return
+    }
+    for (const info of listed) {
+      const box = await this.provider.reopen(info.id).catch((cause: Error) => {
+        this.say(`${info.id} could not be found again: ${cause.message}`)
+        return null
+      })
+      if (!box) continue
+      const lanes = this.lanesOf(box)
+      this.found.set(info.id, { box, lanes })
+      const adopted = await lanes.adopt({}).catch((cause: Error) => {
+        this.say(`${info.id}: its lanes could not be found again: ${cause.message}`)
+        return []
+      })
+      for (const handle of adopted) {
+        this.lanes.set(
+          handle.id,
+          new BoxLane(handle.id, info.id, lanes, {
+            alive: handle.alive,
+            found: true,
+            trouble: (message) => this.say(message),
+          }),
+        )
+      }
+    }
+  }
+
+  /** Where a box's lanes are written by its tmux and read here: a folder of the node's the box sees. */
+  private lanesFolder(id: string): string {
+    return join(this.opts.home, 'lanes', id)
+  }
+
+  /** The driver of a box's lanes: tmux inside it (`@tade/drivers-sandbox`). */
+  private lanesOf(box: Sandbox): SandboxDriver {
+    return new SandboxDriver({
+      box,
+      folder: this.lanesFolder(box.info.id),
+      // A box that contains nothing runs its lanes as this machine's own processes.
+      sharesProcesses: this.provider.capabilities.boundary === 'none',
+      trouble: (problem) => this.say(`${box.info.id}: ${problem.message}`),
+    })
   }
 
   /**
@@ -207,7 +282,8 @@ export class NodeAgent {
 
   /** A box made, its way out opened and its relay listening, or nothing at all. */
   async start(spec: BoxStart): Promise<Sandbox> {
-    if (this.boxes.has(spec.id)) throw new Error(`there is already a box called ${spec.id}`)
+    if (this.boxes.has(spec.id) || this.found.has(spec.id))
+      throw new Error(`there is already a box called ${spec.id}`)
     // Before anything is made: a harness that cannot take this route never gets a box.
     const harness = boxedHarness(spec.harness, spec.route.kind, this.opts.harnesses)
     canSupervise(this.opts.home, spec.id)
@@ -215,6 +291,9 @@ export class NodeAgent {
     // the socket (gVisor does), and a box must never see another's way out.
     const folder = join(this.opts.home, 'egress', spec.id)
     await mkdir(folder, { recursive: true, mode: 0o700 })
+    // Where its lanes' tmux writes what they show, and this node reads it.
+    const lanesFolder = this.lanesFolder(spec.id)
+    await mkdir(lanesFolder, { recursive: true, mode: 0o700 })
     const socket = join(folder, 'egress.sock')
     const port = this.opts.relayPort ?? RELAY_PORT
     await this.proxy.open({
@@ -251,10 +330,21 @@ export class NodeAgent {
         egress: { socket },
         limits: spec.limits,
         // Its supervision, carried in (`supervised.ts`), and the code its hooks run.
-        shared: [{ path: supervision.folder, writable: true }, { path: TADE_CODE }],
+        shared: [
+          { path: supervision.folder, writable: true },
+          { path: lanesFolder, writable: true },
+          { path: TADE_CODE },
+        ],
       })
       await this.relay(box, port)
-      this.boxes.set(spec.id, { box, socket, start: spec, port, supervision })
+      this.boxes.set(spec.id, {
+        box,
+        socket,
+        start: spec,
+        port,
+        supervision,
+        lanes: this.lanesOf(box),
+      })
       return box
     } catch (cause) {
       // Whatever was begun is taken down; what failed is the error, and a
@@ -265,6 +355,9 @@ export class NodeAgent {
       await this.proxy.close(socket).catch((err: Error) => left.push(`its way out: ${err.message}`))
       await rm(folder, { recursive: true, force: true }).catch((err: Error) =>
         left.push(`its egress folder: ${err.message}`),
+      )
+      await rm(lanesFolder, { recursive: true, force: true }).catch((err: Error) =>
+        left.push(`its lanes' folder: ${err.message}`),
       )
       if (left.length > 0)
         (cause as Error).message += ` (and could not take down ${left.join('; ')})`
@@ -301,9 +394,9 @@ export class NodeAgent {
   }
 
   /**
-   * An agent's harness started on a terminal of its own in its box, as the
-   * lane `lane`: supervised from before its first word (`Supervision.launch`),
-   * on the line its own adapter writes, its opening instruction said once, at
+   * An agent's harness started in a lane of its own in its box, as the lane
+   * `lane`: supervised from before its first word (`Supervision.launch`), on
+   * the line its own adapter writes, its opening instruction said once, at
    * this launch.
    */
   async launch(opts: {
@@ -324,13 +417,17 @@ export class NodeAgent {
       ...(opts.prompt ? { prompt: opts.prompt } : {}),
       ...(opts.model ? { model: opts.model } : {}),
     })
-    let terminal: ReturnType<Sandbox['terminal']>
+    const id = opts.lane as LaneId
     try {
-      terminal = held.box.terminal([launch.command, ...launch.args, ...(launch.opening ?? [])], {
+      // The opening goes to this launch and is kept nowhere of the node's.
+      await held.lanes.open({
+        id,
+        cwd,
+        command: launch.command,
+        args: [...launch.args, ...(launch.opening ?? [])],
+        env: launch.env,
         cols: opts.cols,
         rows: opts.rows,
-        cwd,
-        env: launch.env,
       })
     } catch (cause) {
       // Its run is let go of; one that would not be is said in the error, never in its place.
@@ -339,17 +436,21 @@ export class NodeAgent {
       })
       throw cause
     }
-    held.supervision.placedOn(run, terminal)
+    const lane = new BoxLane(opts.lane, opts.box, held.lanes, {
+      alive: true,
+      found: false,
+      trouble: (message) => this.say(message),
+    })
+    held.supervision.placedOn(run, lane)
     // An agent in a lane cannot say it ended — its channel ends with it — so
     // the lane's end is said for it, as the workbench says a host lane's.
-    terminal.onExit((code) => {
+    held.lanes.onExit(id, ({ code }) => {
       held.supervision
         .gone(run, code)
         .catch((cause: Error) =>
           this.say(`${opts.lane}: its end could not be written down: ${cause.message}`),
         )
     })
-    const lane = new BoxLane(opts.lane, opts.box, terminal)
     this.lanes.set(opts.lane, lane)
     this.runs.set(opts.lane, run)
     return lane
@@ -369,27 +470,37 @@ export class NodeAgent {
   }
 
   /** A lane's terminal, for somebody at the far end; a string is why not. */
-  attach(
+  async attach(
     lane: string,
     mode: 'watch' | 'take',
     bytes: (data: Uint8Array) => void,
     ended: (why: string) => void,
-  ): NodeTerminal | string {
+  ): Promise<NodeTerminal | string> {
     const found = this.lanes.get(lane)
     if (!found) return `there is no lane ${lane} on this node`
     return found.open(mode, bytes, ended)
   }
 
-  /** Every box this node holds, and its lanes. */
+  /** Every box this node holds — started here, or found again — and its lanes. */
   held(): BoxHeld[] {
-    return [...this.boxes.entries()].map(([id, one]) => ({
-      box: id,
-      task: one.start.task,
-      state: one.box.info.state,
-      lanes: [...this.lanes.values()]
+    const lanesIn = (id: string) =>
+      [...this.lanes.values()]
         .filter((lane) => lane.box === id)
-        .map((lane) => ({ lane: lane.name, alive: lane.alive })),
-    }))
+        .map((lane) => ({ lane: lane.name, alive: lane.alive }))
+    return [
+      ...[...this.boxes.entries()].map(([id, one]) => ({
+        box: id,
+        task: one.start.task,
+        state: one.box.info.state,
+        lanes: lanesIn(id),
+      })),
+      ...[...this.found.entries()].map(([id, one]) => ({
+        box: id,
+        task: one.box.info.task,
+        state: one.box.info.state,
+        lanes: lanesIn(id),
+      })),
+    ]
   }
 
   /** The box gone and its way out closed. Safe twice. */
@@ -404,7 +515,12 @@ export class NodeAgent {
       this.lanes.delete(name)
       this.runs.delete(name)
     }
-    const box = open?.box ?? (await this.provider.reopen(id))
+    const again = this.found.get(id)
+    // Its lanes ended, and the tmux that held them with them.
+    await (open?.lanes ?? again?.lanes)
+      ?.shutdown()
+      .catch((cause: Error) => this.say(`${id}: its lanes could not be ended: ${cause.message}`))
+    const box = open?.box ?? again?.box ?? (await this.provider.reopen(id))
     // The relay was started to outlive the command that started it, so a box
     // that contains nothing (`none`) would leave it running after the box is
     // gone. Ended by its own path, which is this box's and nobody else's.
@@ -422,7 +538,9 @@ export class NodeAgent {
     await rm(join(this.opts.home, 'egress', id), { recursive: true, force: true })
     // A box found again after a restart has no supervision held, and its folder still goes.
     await rm(supervisionFolder(this.opts.home, id), { recursive: true, force: true })
+    await rm(this.lanesFolder(id), { recursive: true, force: true })
     this.boxes.delete(id)
+    this.found.delete(id)
   }
 
   /** Where the master's copy of this journal ends, as it last said. */
@@ -502,9 +620,8 @@ export class NodeAgent {
 
   /**
    * Every box left as it is — they are the work — and the node's own things
-   * closed. A lane's program is this process's child through its box's
-   * terminal, so it does not outlive the node yet: tmux in the box (§6.2) is
-   * what will make a lane survive a node's restart.
+   * closed. A lane is held by the tmux in its box (§6.2), so its agent goes
+   * on working, and the node opened again finds it (`findAgain`).
    */
   async close(): Promise<void> {
     // Every agent let go of, none ended: their channels close before the journal they write to.
@@ -512,6 +629,13 @@ export class NodeAgent {
       await one.supervision
         .detach()
         .catch((cause: Error) => this.say(`${one.start.id}: ${cause.message}`))
+    }
+    for (const [id, one] of [...this.boxes, ...this.found]) {
+      await one.lanes
+        .detach()
+        .catch((cause: Error) =>
+          this.say(`${id}: its lanes could not be let go of: ${cause.message}`),
+        )
     }
     await this.proxy.closeAll()
     await this.journal.close()

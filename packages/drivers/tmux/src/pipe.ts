@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, statSync } from 'node:fs'
+import { lstatSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -31,7 +31,8 @@ export function piping(window: string, pipe: string): string[] {
  * has finished.
  */
 export function written(pipe: string): boolean {
-  const file = statSync(pipe, { throwIfNoEntry: false })
+  // The file itself, never what a link in its place points at (`OutputFolder`).
+  const file = lstatSync(pipe, { throwIfNoEntry: false })
   return file !== undefined && (file.mode & 0o222) === 0
 }
 
@@ -45,10 +46,22 @@ export function written(pipe: string): boolean {
 export class OutputFolder {
   private dir: string | null = null
   private n = 0
+  private readonly make: () => string
+
+  /**
+   * `make` is where the folder is made: this machine's temporary folder, or
+   * one a box writes into and this machine reads (`place.ts`). What is in a
+   * folder somebody else can write to is read as it is — every read here and
+   * in the driver refuses to follow a link — so a box cannot swap one of this
+   * machine's files in for its output.
+   */
+  constructor(make: () => string = () => mkdtempSync(join(tmpdir(), 'tade-tmux-'))) {
+    this.make = make
+  }
 
   /** A new file for one lane's output, or for what one read of a lane's rows found (`read`). */
   next(kind: 'lane' | 'read' = 'lane'): string {
-    if (this.dir === null) this.dir = mkdtempSync(join(tmpdir(), 'tade-tmux-'))
+    if (this.dir === null) this.dir = this.make()
     return join(this.dir, `${kind}-${++this.n}.out`)
   }
 

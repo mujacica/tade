@@ -156,6 +156,11 @@ export const FLOOR: Record<string, number> = {
   'packages/mcp/stdio': 91,
   // 92 -> 95 when CI's own merged reports read 96.1 on Linux and 96.6 on macOS.
   'packages/drivers/tmux': 95,
+  // 100 of its lines when it came in, under the driver suite in a `none` box
+  // (and gVisor's where runsc is here, which covers nothing more of it): it is
+  // the tmux driver given a place, and what is left of it is a box that
+  // cannot hold tmux's folder, which its own test makes.
+  'packages/drivers/sandbox': 96,
   // 94.9 when it came in, driven over both links by the conformance suite: what
   // is uncovered is the follower's rarer failures (a presence refused, a frame
   // past every bound), which a far end that behaves never sends.

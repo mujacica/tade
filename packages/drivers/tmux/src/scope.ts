@@ -17,6 +17,7 @@
 
 import { readFile } from 'node:fs/promises'
 import { runProgram, stringEnv } from '@tade/core'
+import { HERE, type TmuxPlace } from './place.ts'
 
 /** A command that starts a server answers in milliseconds; one that has not in this long is stuck. */
 const START_MS = 10_000
@@ -53,7 +54,12 @@ export function userServiceOf(cgroup: string): string | null {
  * server this would have been is still running in the scope that has it.
  * `--collect` lets the scope go once the server ends, however it ended.
  */
-export function scopedStart(socket: string, tmux: readonly string[], unique: string): string[] {
+export function scopedStart(
+  socket: string,
+  tmux: readonly string[],
+  unique: string,
+  program: readonly string[] = ['tmux', '-L', socket],
+): string[] {
   const name = `tade-lanes-${socket}-${unique}`.replace(/[^A-Za-z0-9:_.-]+/g, '-')
   return [
     '--user',
@@ -62,9 +68,7 @@ export function scopedStart(socket: string, tmux: readonly string[], unique: str
     '--collect',
     `--unit=${name}`,
     `--description=Tade's lanes (tmux -L ${socket})`,
-    'tmux',
-    '-L',
-    socket,
+    ...program,
     ...tmux,
   ]
 }
@@ -86,6 +90,10 @@ export async function startServer(
     cgroup: string
     env: NodeJS.ProcessEnv
     trouble: (problem: Error) => void
+    /** How tmux is told which server, where it is not `-L <socket>`. */
+    server?: readonly string[]
+    /** Where tmux runs, where it is not this machine (`place.ts`). */
+    place?: TmuxPlace
   },
   plain: (args: string[]) => Promise<unknown>,
   args: string[],
@@ -105,8 +113,10 @@ export async function startServer(
   const service = userServiceOf(cgroup)
   if (service) {
     const unique = `${process.pid}-${Date.now().toString(36)}`
-    const ran = await runProgram('systemd-run', scopedStart(opts.socket, args, unique), {
-      env: stringEnv(opts.env),
+    const line = scoped(opts, args, unique)
+    const ran = await runProgram('systemd-run', line.args, {
+      env: line.env,
+      ...(line.cwd ? { cwd: line.cwd } : {}),
       timeoutMs: START_MS,
     })
     if (ran.code === 0) return
@@ -118,4 +128,39 @@ export async function startServer(
     )
   }
   await plain(args)
+}
+
+/**
+ * `systemd-run`'s arguments for a server started where `opts.place` says, and
+ * what it runs with. Here, tmux is run as it always was, in this process's
+ * environment. Where it is not, the line that starts it there runs in the
+ * scope with only its own environment (`env -i`): `systemd-run` needs this
+ * machine's to reach the user's manager, and none of this machine's may reach
+ * a box.
+ */
+function scoped(
+  opts: { socket: string; env: NodeJS.ProcessEnv; server?: readonly string[]; place?: TmuxPlace },
+  args: string[],
+  unique: string,
+): { args: string[]; env: Record<string, string>; cwd?: string } {
+  const server = opts.server ?? ['-L', opts.socket]
+  if (!opts.place || opts.place === HERE) {
+    return {
+      args: scopedStart(opts.socket, args, unique, ['tmux', ...server]),
+      env: stringEnv(opts.env),
+    }
+  }
+  const started = opts.place.start(['tmux', ...server, ...args], stringEnv(opts.env))
+  const env = Object.entries(started.env).map(([key, value]) => `${key}=${value}`)
+  return {
+    args: scopedStart(opts.socket, [], unique, [
+      'env',
+      '-i',
+      ...env,
+      started.command,
+      ...started.args,
+    ]),
+    env: stringEnv(process.env),
+    ...(started.cwd ? { cwd: started.cwd } : {}),
+  }
 }

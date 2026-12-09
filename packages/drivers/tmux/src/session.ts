@@ -1,3 +1,4 @@
+import type { TmuxPlace } from './place.ts'
 import { startServer } from './scope.ts'
 
 // The session every lane is a window of.
@@ -18,6 +19,10 @@ export interface SessionOptions {
   cgroup: string
   env: NodeJS.ProcessEnv
   trouble: (problem: Error) => void
+  /** How tmux is told which server, where it is not `-L <socket>`. */
+  server?: readonly string[]
+  /** Where tmux runs, where it is not this machine. */
+  place?: TmuxPlace
 }
 
 export function sessionExists(tmux: Tmux, session: string): Promise<boolean> {

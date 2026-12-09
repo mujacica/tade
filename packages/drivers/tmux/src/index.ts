@@ -1,10 +1,9 @@
 import { randomBytes } from 'node:crypto'
-import { closeSync, openSync, readSync, rmSync, statSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
+import { closeSync, constants, fstatSync, openSync, readSync, rmSync } from 'node:fs'
+import { open as openFile } from 'node:fs/promises'
 import {
   type LaneId,
   type RequiredProgram,
-  resolveCommand,
   runProgram,
   stringEnv,
   type Unsubscribe,
@@ -32,12 +31,17 @@ import {
   type WorkspaceDriver,
   wheelBytes,
 } from '@tade/drivers-core'
-import { attachLine, availableAs, OLDEST, windowName } from './attach.ts'
+import { attachArgv, availableAs, OLDEST, windowName } from './attach.ts'
 import { Control } from './control.ts'
 import { exitStatus, lookAgain, serverPid, signalNumber } from './ended.ts'
-import { HANGUP_LOOK_MS, hangUp, leaderGone } from './hangup.ts'
+import { HangUps } from './hangup.ts'
 import { drawn, PANE_FORMAT, type Pane, pointingOf, readPane, scrollingOf } from './pane.ts'
 import { literal, OutputFolder, piping, quote, shellArg, written } from './pipe.ts'
+import { HERE, type TmuxPlace } from './place.ts'
+
+export { quote } from './pipe.ts'
+export { HERE, type Started, type TmuxPlace } from './place.ts'
+
 import { Screens, type Size, sameSize, VIEWER_FORMAT, type Viewer, viewerFrom } from './screens.ts'
 import { makeSession, sessionExists, sessionGone } from './session.ts'
 
@@ -59,6 +63,15 @@ import { makeSession, sessionExists, sessionGone } from './session.ts'
 export interface TmuxDriverOptions {
   /** Server socket name. Its own, so your sessions are never touched. */
   socket?: string
+  /**
+   * The server's socket by its path (`-S`) rather than its name (`-L`): one
+   * that is somewhere else's, in a folder of its own. tmux falls back to
+   * `/tmp` for a `TMUX_TMPDIR` it cannot use, where a name could find this
+   * machine's own lanes; a path can only fail.
+   */
+  socketPath?: string
+  /** Where tmux and the lanes run (`place.ts`): this machine unless said. */
+  place?: TmuxPlace
   /** The session holding one window per lane. */
   session?: string
   /** Lines of scrollback tmux keeps per lane. */
@@ -140,7 +153,7 @@ const SPEC_OPTION = '@tade-spec'
 const FIELD = '|'
 
 export class TmuxDriver implements WorkspaceDriver {
-  readonly id = 'tmux'
+  readonly id: string = 'tmux'
   readonly capabilities: WorkspaceCapabilities = {
     // The point of this driver: lanes are the tmux server's children rather
     // than Tade's, so closing Tade leaves every agent running.
@@ -167,8 +180,14 @@ export class TmuxDriver implements WorkspaceDriver {
   ]
 
   private readonly lanes = new Map<string, Lane>()
-  private readonly opts: Required<Omit<TmuxDriverOptions, 'env'>> & { env: NodeJS.ProcessEnv }
-  private readonly outputs = new OutputFolder()
+  private readonly opts: Required<Omit<TmuxDriverOptions, 'env' | 'socketPath' | 'place'>> & {
+    env: NodeJS.ProcessEnv
+  }
+  /** Where tmux runs, and the lanes with it. */
+  protected readonly place: TmuxPlace
+  /** How every tmux here is told which server: `-L <socket>`, or `-S <path>`. */
+  private readonly server: string[]
+  private readonly outputs: OutputFolder
   /** The tmux client the poll asks through (`control.ts`), while there are lanes to ask about. */
   private control: Control | null = null
   private timer: NodeJS.Timeout | null = null
@@ -185,12 +204,14 @@ export class TmuxDriver implements WorkspaceDriver {
   /** And each read's, as the pastes' (`askKept`). */
   private reads = 0
   private polling = false
-  /** When the terminals were last looked at for one that went without tmux being told (`hangup.ts`). */
-  private hangupsLookedAt = 0
-  /** Clients hung up and not yet gone from tmux's list: none of them sets a size meanwhile. */
-  private readonly hungUp = new Set<string>()
+  /** Terminals that went without tmux being told, hung up as the kernel would have (`hangup.ts`). */
+  private readonly hangUps = new HangUps()
 
   constructor(opts: TmuxDriverOptions = {}) {
+    const place = opts.place ?? HERE
+    this.place = place
+    this.server = opts.socketPath ? ['-S', opts.socketPath] : ['-L', opts.socket ?? DEFAULTS.socket]
+    this.outputs = new OutputFolder(() => place.folder())
     this.opts = {
       socket: opts.socket ?? DEFAULTS.socket,
       session: opts.session ?? DEFAULTS.session,
@@ -200,7 +221,7 @@ export class TmuxDriver implements WorkspaceDriver {
       attachCommand:
         opts.attachCommand ??
         // By the window's id, which a retitled lane keeps and its name does not.
-        ((lane, how) => attachLine(this.opts.socket, this.live(lane).window, how)),
+        ((lane, how) => place.line(attachArgv(this.server, this.live(lane).window, how))),
       env: opts.env ?? process.env,
       cgroup: opts.cgroup ?? '/proc/self/cgroup',
       trouble: opts.trouble ?? (() => {}),
@@ -222,7 +243,7 @@ export class TmuxDriver implements WorkspaceDriver {
     const env = stringEnv({ ...this.opts.env, ...spec.env })
     // Resolved up front: tmux would happily open a window on a command that
     // does not exist and leave a dead pane behind pretending to be a lane.
-    const command = resolveCommand(spec.command, env)
+    const command = await this.place.find(spec.command, env)
     if (!command) throw new Error(`command not found: ${spec.command}`)
     // A dead pane stays open to be read; the one taking its place ends it, or a
     // later window would adopt two lanes under one id.
@@ -657,7 +678,7 @@ export class TmuxDriver implements WorkspaceDriver {
       const handle: LaneHandle = {
         id: id as LaneId,
         spec,
-        pid: pid ? Number(pid) : null,
+        pid: pid && this.place.ownProcesses ? Number(pid) : null,
         startedAt: Date.now(),
         title: spec.title ?? id,
         cols: spec.cols ?? DEFAULTS.cols,
@@ -783,7 +804,8 @@ export class TmuxDriver implements WorkspaceDriver {
   /** Made once, and every lane opened while it is being made waits for it (`session.ts`). */
   private ensureSession(cols: number, rows: number): Promise<void> {
     if (this.started) return Promise.resolve()
-    this.making ??= makeSession(this.opts, (args) => this.tmux(args), cols, rows)
+    const where = { ...this.opts, server: this.server, place: this.place }
+    this.making ??= makeSession(where, (args) => this.tmux(args), cols, rows)
       .then(() => this.start())
       .finally(() => {
         this.making = null
@@ -818,7 +840,7 @@ export class TmuxDriver implements WorkspaceDriver {
     }
     this.opts.trouble(
       new Error(
-        `the tmux server (-L ${this.opts.socket}) ended, and ${ended} lane${ended === 1 ? '' : 's'} with it`,
+        `the tmux server (${this.server.join(' ')}) ended, and ${ended} lane${ended === 1 ? '' : 's'} with it`,
       ),
     )
   }
@@ -827,7 +849,16 @@ export class TmuxDriver implements WorkspaceDriver {
     this.started = true
     if (this.timer) return
     const { socket, session, env, trouble } = this.opts
-    this.control ??= new Control({ socket, session, env, trouble, answerMs: TMUX_MS })
+    const { server, place } = this
+    this.control ??= new Control({
+      socket,
+      server,
+      place,
+      session,
+      env,
+      trouble,
+      answerMs: TMUX_MS,
+    })
     this.timer = setInterval(() => void this.poll(), this.opts.pollMs)
     this.timer.unref?.()
   }
@@ -840,7 +871,14 @@ export class TmuxDriver implements WorkspaceDriver {
     this.control = null
   }
 
+  /**
+   * The pid of a lane's program, where it is a process of this machine's. A
+   * place whose processes are not (a box) has none to give: the number tmux
+   * names there is somebody else's process here, and whatever reads a pid —
+   * a look at whether it is running, a signal — would be reading theirs.
+   */
   private async panePid(window: string): Promise<number | null> {
+    if (!this.place.ownProcesses) return null
     const out = await this.tmux(['display-message', '-p', '-t', window, '#{pane_pid}']).catch(
       () => '',
     )
@@ -868,25 +906,12 @@ export class TmuxDriver implements WorkspaceDriver {
   /**
    * The terminals looking at the lanes, less any whose terminal went without
    * tmux being told, which are hung up as the kernel would have (`hangup.ts`).
-   * Looked for once a second rather than on every poll; one hung up stays out
-   * until tmux stops listing it, so the lane is not made its size again
-   * while it goes.
    */
-  private async withoutHungUp(viewers: Viewer[], live: readonly Lane[]): Promise<Viewer[]> {
-    const listed = new Set(viewers.map((one) => one.id))
-    for (const id of this.hungUp) if (!listed.has(id)) this.hungUp.delete(id)
-    const now = Date.now()
-    if (now - this.hangupsLookedAt >= HANGUP_LOOK_MS) {
-      this.hangupsLookedAt = now
-      const windows = new Set(live.map((lane) => lane.window))
-      for (const one of viewers) {
-        if (!windows.has(one.window) || this.hungUp.has(one.id)) continue
-        if (!(await leaderGone(Number(one.id)))) continue
-        hangUp(Number(one.id))
-        this.hungUp.add(one.id)
-      }
-    }
-    return this.hungUp.size === 0 ? viewers : viewers.filter((one) => !this.hungUp.has(one.id))
+  private withoutHungUp(viewers: Viewer[], live: readonly Lane[]): Promise<Viewer[]> {
+    // A place whose processes are not this machine's names ids that are
+    // somebody else's here: nothing is read of them, and nobody is signalled.
+    if (!this.place.ownProcesses) return Promise.resolve(viewers)
+    return this.hangUps.without(viewers, new Set(live.map((lane) => lane.window)))
   }
 
   private drain(lane: Lane): void {
@@ -1015,7 +1040,7 @@ export class TmuxDriver implements WorkspaceDriver {
       const event = { code: end.code, signal: end.signal }
       for (const listener of lane.exits) safely(() => listener(event))
     }
-    if (unsaid && server !== null) lookAgain(server)
+    if (unsaid && server !== null && this.place.ownProcesses) lookAgain(server)
 
     for (const lane of live) {
       const actual = sizes.get(lane.window)
@@ -1065,7 +1090,13 @@ export class TmuxDriver implements WorkspaceDriver {
         ask(['save-buffer', '-b', buffer, file]),
         ask(['delete-buffer', '-b', buffer]),
       ])
-      return await readFile(file, 'utf8')
+      // The file tmux wrote, never a link somebody put in its place (`OutputFolder`).
+      const handle = await openFile(file, constants.O_RDONLY | constants.O_NOFOLLOW)
+      try {
+        return await handle.readFile('utf8')
+      } finally {
+        await handle.close()
+      }
     } finally {
       // As a closed lane's pipe file goes (`close`): nothing awaited here
       // stands in for what the read threw.
@@ -1076,10 +1107,11 @@ export class TmuxDriver implements WorkspaceDriver {
   /** Read a lane's output file between two offsets. Missing is not an error. */
   private read(lane: Lane, from: number, to?: number): Buffer | null {
     try {
-      const end = to ?? statSync(lane.pipe).size
-      if (end <= from) return null
-      const fd = openSync(lane.pipe, 'r')
+      // The file `cat` writes, never a link somebody put in its place (`OutputFolder`).
+      const fd = openSync(lane.pipe, constants.O_RDONLY | constants.O_NOFOLLOW)
       try {
+        const end = to ?? fstatSync(fd).size
+        if (end <= from) return null
         const buffer = Buffer.alloc(end - from)
         const read = readSync(fd, buffer, 0, buffer.length, from)
         return read === buffer.length ? buffer : buffer.subarray(0, read)
@@ -1098,8 +1130,10 @@ export class TmuxDriver implements WorkspaceDriver {
    * would otherwise retitle the terminal `tmux`. Throws what tmux said.
    */
   private async tmux(args: string[]): Promise<string> {
-    const ran = await runProgram('tmux', ['-L', this.opts.socket, ...args], {
-      env: stringEnv(this.opts.env),
+    const started = this.place.start(['tmux', ...this.server, ...args], stringEnv(this.opts.env))
+    const ran = await runProgram(started.command, started.args, {
+      env: started.env,
+      ...(started.cwd ? { cwd: started.cwd } : {}),
       maxBuffer: 32 * 1024 * 1024,
       timeoutMs: TMUX_MS,
     })

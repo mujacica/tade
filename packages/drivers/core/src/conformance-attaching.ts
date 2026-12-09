@@ -440,8 +440,10 @@ export function testAttaching(at: Attaching): void {
       try {
         await becomes(one, '110x31')
         const { pid } = (await at.driver().get(one)) ?? {}
-        if (how === 'killed') kill(pid ?? 0)
-        else await at.driver().write(one, line('exit'))
+        // A lane with no pid here (a box's) is killed from inside it, and never
+        // by `kill(0)`, which is this process's own group.
+        if (how === 'killed' && pid) kill(pid)
+        else await at.driver().write(one, line(how === 'killed' ? 'die' : 'exit'))
         await until(async () => (await at.driver().get(one))?.alive === false, apart)
         if (!ended) mine.term.write('astray\r')
         await at.driver().write(two, line('after'))

@@ -141,11 +141,47 @@ export interface SandboxTerminal {
   close(): void
 }
 
+export interface ProgramOptions {
+  /** Inside the box; its workdir unless said. */
+  cwd?: string
+  /** Added to the box's own environment for this process. */
+  env?: Readonly<Record<string, string>>
+  /**
+   * It will be started on a terminal of this machine's — a person's, or one
+   * the node opens — and is to be given that terminal inside, so a program
+   * that draws a screen can draw one there.
+   */
+  terminal?: boolean
+}
+
+/**
+ * How a process on this machine runs a program inside a box: what to start,
+ * with what arguments, in what environment and folder — all of this machine's.
+ * Whatever holds that process holds the program's streams: pipes for a client
+ * that stays and is asked many times, a person's terminal for one they type
+ * into. Ending that process ends what it ran in the box.
+ */
+export interface BoxProgram {
+  command: string
+  args: string[]
+  /** The whole environment it is started with here. Never this machine's own: nothing of it may reach the box. */
+  env: Record<string, string>
+  /** Where it is started here. */
+  cwd: string
+}
+
 export interface Sandbox {
   readonly info: SandboxInfo
   /** Run a program to its end. Never throws for the program failing; only for the box being unable to run it. */
   exec(argv: readonly string[], options?: ExecOptions): Promise<Executed>
   terminal(argv: readonly string[], options: TerminalOptions): SandboxTerminal
+  /**
+   * The line that runs a program in the box from this machine (`BoxProgram`),
+   * for whoever has to hold its streams itself: what `exec` and `terminal`
+   * do for a program that ends, or one the node draws, as a line a process
+   * here can be started with. Starts nothing.
+   */
+  program(argv: readonly string[], options?: ProgramOptions): BoxProgram
   /** A file in the box, by its path inside. Throws where there is none. */
   read(path: string): Promise<Uint8Array>
   /** A file put in the box, its folders made; it belongs to the box's user. */
