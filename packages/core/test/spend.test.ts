@@ -848,6 +848,21 @@ describe('the price table', () => {
     expect(priceFor('claude-opus-4-6@2025-11-01')).toEqual(priceFor('claude-opus-4-6'))
   })
 
+  it('reads a router’s dotted Claude version as the one Anthropic prices, and nobody else’s', () => {
+    // OpenRouter's spelling, through `modelIdentity`, as the egress proxy files it.
+    expect(priceFor('claude-sonnet-5.5')).toEqual(priceFor('claude-sonnet-5-5'))
+    expect(priceFor('claude-haiku-5.5')).not.toBeNull()
+    expect(priceFor('Claude-Opus-4.6-20251101')).toEqual(priceFor('claude-opus-4-6'))
+    // Other providers' dots are their names, and keep the prices they had.
+    expect(priceFor('gpt-5.3-codex')?.input).toBe(1.75)
+    expect(priceFor('grok-4.7')?.input).toBe(2)
+    expect(priceFor('gpt-5-3-codex')).toBeNull()
+    // A price somebody wrote the router's way answers for the model too.
+    const said = pricesFrom({ 'claude-sonnet-9.1': { input: 1, output: 2 } })
+    expect(priceFor('claude-sonnet-9-1', said)).toEqual(priceFor('claude-sonnet-9.1', said))
+    expect(priceFor('claude-sonnet-9-1', said)?.input).toBe(1)
+  })
+
   it('never shortens a name towards a cheaper neighbour', () => {
     // `gpt-5-mini` is its own model at its own rate: filed under `gpt-5` it
     // would be charged five times over.

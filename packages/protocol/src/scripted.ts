@@ -6,6 +6,7 @@ import {
   type Following,
   type LinkBackend,
   LinkServer,
+  type NodeSession,
 } from './serve.ts'
 
 // A `tade/1` backend held in memory, for tests: a journal that is a list, a
@@ -32,7 +33,9 @@ export const SCRIPTED_LANE = 'demo/echo/agent'
 
 export class ScriptedBackend implements LinkBackend {
   readonly name = 'scripted'
-  readonly capabilities = { says: true, acts: true, terminal: true, why: {} }
+  readonly capabilities = { says: true, acts: true, terminal: true, node: true, why: {} }
+  /** The nodes linked in now, by device: what a test asks of each. */
+  readonly nodes = new Map<string, NodeSession>()
   private epochId = randomBytes(6).toString('hex')
   private readonly lines: Item[] = []
   private readonly deviceLines: DeviceLine[] = []
@@ -206,6 +209,13 @@ export class ScriptedBackend implements LinkBackend {
     }
     this.acted.set(call.key, outcome)
     return { outcome, again: false, refused: null }
+  }
+
+  node(asker: Asker, session: NodeSession): () => void {
+    this.nodes.set(asker.device, session)
+    return () => {
+      if (this.nodes.get(asker.device) === session) this.nodes.delete(asker.device)
+    }
   }
 
   async terminal(

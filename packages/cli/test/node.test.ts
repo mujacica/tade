@@ -1,57 +1,117 @@
-import { readFileSync } from 'node:fs'
+import { type ChildProcess, spawn } from 'node:child_process'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { describe, expect, it } from 'vitest'
-import { nodeTooOld } from '../src/node.ts'
+import { makeDeviceKey } from '@tade/protocol/keys'
+import { keepLinked } from '@tade/protocol/linked'
+import { Server } from '@tade/server'
+import { afterEach, expect, it } from 'vitest'
+import { tmp } from '../../../test/fixtures/mkrepo.ts'
 
-// The door. `engines` is a warning npm prints once and installs over, so this
-// is the only thing between somebody on Node 20 and a TypeError out of a
-// dependency's module body.
+// `tade node` as a service manager runs it: the real binary, linked to a real
+// server in this process, answering what the server asks over tade/1.
 
-const WHERE = '/usr/local/bin/node'
+const bin = fileURLToPath(new URL('../src/bin.ts', import.meta.url))
 
-describe('a Node too old to run Tade', () => {
-  it('says which Node it needs, which this is, and where this one is', () => {
-    const said = nodeTooOld('20.20.2', '>=22.19', WHERE)
-    expect(said).toContain('Tade needs Node 22.19 or newer, and this is Node 20.20.2.')
-    expect(said).toContain(WHERE)
-  })
+interface Ran {
+  child: ChildProcess
+  out: () => string
+  err: () => string
+  exited: Promise<number | null>
+}
 
-  it('says why it is not a preference, and how to get a newer one', () => {
-    const said = nodeTooOld('18.20.4', '>=22.19', WHERE) ?? ''
-    expect(said).toContain('no build step')
-    expect(said).toContain('nvm install 22')
-    expect(said).toContain('https://nodejs.org/en/download')
-  })
-
-  it('compares numbers, because 22.9 is only above 22.19 in a dictionary', () => {
-    expect(nodeTooOld('22.9.0', '>=22.19', WHERE)).not.toBeNull()
-    expect(nodeTooOld('22.19.0', '>=22.19', WHERE)).toBeNull()
-    expect(nodeTooOld('22.20.1', '>=22.19', WHERE)).toBeNull()
-    expect(nodeTooOld('100.0.0', '>=22.19', WHERE)).toBeNull()
-  })
-
-  it('reads what Node calls itself, prerelease and all', () => {
-    expect(nodeTooOld('v20.0.0', '>=22.19', WHERE)).not.toBeNull()
-    expect(nodeTooOld('23.0.0-nightly20240101', '>=22.19', WHERE)).toBeNull()
-  })
-
-  it('refuses nothing on a range it cannot read, or none at all', () => {
-    // It may only ever stop somebody, so what it half-understands it leaves
-    // alone: the error they would otherwise get at least has a cause in it.
-    expect(nodeTooOld('20.20.2', '^22.19', WHERE)).toBeNull()
-    expect(nodeTooOld('20.20.2', null, WHERE)).toBeNull()
-    expect(nodeTooOld('20.20.2', '', WHERE)).toBeNull()
-  })
+const started: Ran[] = []
+const servers: Server[] = []
+afterEach(async () => {
+  for (const { child } of started.splice(0)) if (child.exitCode === null) child.kill('SIGKILL')
+  for (const one of servers.splice(0)) await one.close().catch(() => {})
 })
 
-describe('the floor it is checked against', () => {
-  it('is the one the manifest declares, and this Node is above it', () => {
-    // Two numbers would drift, and the one that drifted would be the one
-    // nobody runs. `needsNode` reads `engines.node`; this is the same file.
-    const root = fileURLToPath(new URL('../../../package.json', import.meta.url))
-    const engines = (JSON.parse(readFileSync(root, 'utf8')) as { engines: { node: string } })
-      .engines
-    expect(engines.node.startsWith('>=')).toBe(true)
-    expect(nodeTooOld(process.versions.node, engines.node, process.execPath)).toBeNull()
+function tade(args: string[], env: Record<string, string> = {}): Ran {
+  const child = spawn(process.execPath, [bin, ...args], {
+    env: { ...process.env, TADE_HOME: tmp('tade-local-'), NOTIFY_SOCKET: '', ...env },
+    stdio: ['ignore', 'pipe', 'pipe'],
   })
+  let out = ''
+  let err = ''
+  child.stdout?.setEncoding('utf8').on('data', (chunk: string) => {
+    out += chunk
+  })
+  child.stderr?.setEncoding('utf8').on('data', (chunk: string) => {
+    err += chunk
+  })
+  const exited = new Promise<number | null>((resolve) => child.on('close', (code) => resolve(code)))
+  const ran = { child, out: () => out, err: () => err, exited }
+  started.push(ran)
+  return ran
+}
+
+async function until(what: string, ok: () => boolean, ran: Ran): Promise<void> {
+  const deadline = Date.now() + 30_000
+  while (Date.now() < deadline) {
+    if (ok()) return
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+  throw new Error(`timed out waiting for ${what}; it printed:\n${ran.err()}`)
+}
+
+it('prints the unit it runs under, and writes nothing', async () => {
+  const ran = tade([
+    'node',
+    'unit',
+    '--home',
+    '/var/lib/tade-node',
+    '--exec',
+    '/usr/bin/tade node run',
+  ])
+  expect(await ran.exited).toBe(0)
+  expect(ran.out()).toContain('ExecStart=/usr/bin/tade node run')
+  expect(ran.out()).toContain('Delegate=yes')
+  expect(ran.out()).toContain('EnvironmentFile=-/var/lib/tade-node/keys.env')
 })
+
+it('refuses to run a node linked to no server, and says how to link it', async () => {
+  const home = tmp('tade-node-home-')
+  const ran = tade(['node', 'run', '--home', home, '--provider', 'none'])
+  expect(await ran.exited).toBe(1)
+  expect(ran.err()).toContain(`run tade node link <url> --home ${home} first`)
+})
+
+it('runs a linked node: welcomed by its server, asked what it holds, and stopped by a signal', async () => {
+  const server = await Server.open({
+    home: tmp('tade-node-server-'),
+    socket: false,
+    journal: { batch: { events: 64, ms: 1 } },
+    link: { port: 0 },
+  })
+  servers.push(server)
+  const url = `http://127.0.0.1:${server.port}`
+  // Linked as the person would approve it at the desk.
+  const key = makeDeviceKey()
+  const device = await server.linked!.enrol(server.owner, {
+    key: key.publicKey,
+    label: 'ipax',
+    kind: 'node',
+  })
+  const home = tmp('tade-node-home-')
+  await keepLinked(join(home, 'master'), {
+    name: 'ipax',
+    url,
+    device: device.id,
+    user: server.owner,
+    key,
+    linked: new Date().toISOString(),
+  })
+  const ran = tade(['node', 'run', '--home', home, '--provider', 'none'], {
+    TADE_NODE_KEY_ANTHROPIC: 'sk-ant-api03-FAKE-cli-node',
+  })
+  await until('the node linked', () => server.nodes.linked.includes(device.id), ran)
+  expect(ran.err()).toContain('boxes from none (none)')
+  expect(await server.nodes.of(device.id)?.ask('boxes', {})).toEqual({ boxes: [] })
+  // Nothing it was given is said back.
+  expect(ran.err()).not.toContain('FAKE-cli-node')
+  ran.child.kill('SIGTERM')
+  expect(await ran.exited).toBe(0)
+  expect(ran.out()).toBe('')
+  expect(ran.err()).toContain('its boxes are left as they are')
+  await until('the node gone from its server', () => server.nodes.linked.length === 0, ran)
+}, 60_000)

@@ -1,0 +1,189 @@
+import type { Command } from 'commander'
+import { Exit, type Io } from '../io.ts'
+import { notifier, takeNotifySocket } from '../notify.ts'
+import { endSoon, hangingUp, onSignals } from '../quitting.ts'
+
+// `tade node` — a machine that runs agents for a Tade Server (design §6.1):
+// its boxes, each box's one way out through its egress proxy, and its link to
+// the master over tade/1, dialled out as a device of kind `node`.
+//
+// `link` makes that device: a code approved at the desk with your passkey, and
+// the device key kept in the node's home. `run` holds the node until a signal,
+// as `tade server run` holds the server: it says on standard error what it
+// runs, writes nothing to standard output, tells systemd it is ready once the
+// master has welcomed it, and leaves its boxes running when it stops. `unit`
+// prints the systemd user unit it runs under, and writes nothing.
+
+function why(err: unknown): string {
+  return err instanceof Error ? err.message : String(err)
+}
+
+export function registerNode(program: Command, io: Io, setExit: (code: number) => void): void {
+  const node = program
+    .command('node')
+    .description(
+      'A machine that runs a Tade Server’s agents in sandboxes (TADE_NODE_HOME, or /var/lib/tade-node): `link` it to the server, `run` it, and `unit` prints the service it runs under',
+    )
+  const homeOption = [
+    '--home <dir>',
+    'the node’s home (default: TADE_NODE_HOME, or /var/lib/tade-node)',
+  ] as const
+
+  node
+    .command('link <url>')
+    .description(
+      'Link this node to its server: prints a code to approve at the desk with your passkey, then keeps the node’s device key in its home',
+    )
+    .option(...homeOption)
+    .option('--name <name>', 'what the node is called (default: this host’s first word)')
+    .option('--json', 'the outcome as JSON')
+    .action(async (url: string, opts: { home?: string; name?: string; json?: boolean }) => {
+      const { hostname } = await import('node:os')
+      const { askToLink, waitToBeLinked } = await import('@tade/protocol/linking')
+      const { keepLinked, readLinked } = await import('@tade/protocol/linked')
+      const { makeDeviceKey } = await import('@tade/protocol/keys')
+      const { masterDir, nodeHome, KEYS_FILE } = await import('@tade/node')
+      const home = opts.home ?? nodeHome()
+      const base = URL.canParse(url) ? new URL(url) : null
+      if (base === null || (base.protocol !== 'https:' && base.protocol !== 'http:')) {
+        io.err(`${url} is not a server's address: https://next.tade.example`)
+        setExit(Exit.invalidInput)
+        return
+      }
+      if (
+        base.protocol === 'http:' &&
+        !['127.0.0.1', 'localhost', '[::1]'].includes(base.hostname)
+      ) {
+        io.err('A node links over https, except to a server on this machine itself.')
+        setExit(Exit.invalidInput)
+        return
+      }
+      const name = (opts.name ?? hostname().split('.')[0] ?? 'node').toLowerCase()
+      if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(name)) {
+        io.err(`a node may be called lower case letters, digits and dashes, not "${name}" (--name)`)
+        setExit(Exit.invalidInput)
+        return
+      }
+      try {
+        const dir = masterDir(home)
+        if (await readLinked(dir)) {
+          io.err(`This node is linked to a server already (${dir}/device.json).`)
+          setExit(Exit.invalidInput)
+          return
+        }
+        const key = makeDeviceKey()
+        const given = await askToLink({
+          url: base.origin,
+          key: key.publicKey,
+          label: name,
+          kind: 'node',
+        })
+        io.err(`Approve node ${name} at ${given.approve} with your passkey.`)
+        io.err(`  code ${given.user_code}   key ${given.fingerprint}`)
+        io.err(`Waiting for up to ${Math.round(given.expires_in / 60)} minutes…`)
+        const linked = await waitToBeLinked(base.origin, given)
+        if (linked === null) {
+          io.err('The code lapsed or was refused; nothing was kept. Run it again to get a new one.')
+          setExit(Exit.error)
+          return
+        }
+        await keepLinked(dir, {
+          name,
+          url: base.origin,
+          device: linked.device,
+          user: linked.user,
+          key,
+          linked: new Date().toISOString(),
+        })
+        if (opts.json) io.out(JSON.stringify({ name, url: base.origin, device: linked.device }))
+        else io.out(`Node ${name} linked to ${base.origin}: device ${linked.device}.`)
+        io.err(
+          `Its keys go in ${home}/${KEYS_FILE}, one TADE_NODE_KEY_<NAME>=… line each (0600): the model routes it attaches outside its boxes, and an owner's claude setup-token token as TADE_NODE_KEY_SUBSCRIPTION.`,
+        )
+      } catch (err) {
+        io.err(why(err))
+        setExit(Exit.error)
+      }
+    })
+
+  node
+    .command('run')
+    .description(
+      'Run the node: boxes from its sandbox provider, their egress proxy, and its link to the server. Writes what it says to standard error, and stops on a signal, leaving its boxes running',
+    )
+    .option(...homeOption)
+    .option('--provider <name>', 'the sandbox provider its boxes come from', 'gvisor')
+    .action(async (opts: { home?: string; provider: string }) => {
+      const told = takeNotifySocket()
+      const { nodeHome, runNode } = await import('@tade/node')
+      const home = opts.home ?? nodeHome()
+      let running: Awaited<ReturnType<typeof runNode>>
+      let welcomed = (): void => {}
+      const open = new Promise<void>((resolve) => {
+        welcomed = resolve
+      })
+      try {
+        running = await runNode({
+          home,
+          provider: opts.provider,
+          onState: (state, said) => {
+            if (state === 'open') welcomed()
+            io.err(`link: ${state}${said ? ` (${said})` : ''}`)
+          },
+          trouble: (message) => io.err(message),
+        })
+      } catch (err) {
+        io.err(why(err))
+        setExit(Exit.error)
+        return
+      }
+      const notify = notifier(told, (message) => io.err(message))
+      let stop: () => void = () => {}
+      const stopped = new Promise<void>((resolve) => {
+        stop = resolve
+      })
+      const unlisten = onSignals(
+        process,
+        stop,
+        () => process.exit(130),
+        () => false,
+        hangingUp(process, stop),
+      )
+      try {
+        io.err(
+          `tade node ${running.master.name} on ${home}: boxes from ${opts.provider} (${running.agent.provider.capabilities.boundary}), linking to ${running.master.url} as device ${running.master.device}.`,
+        )
+        void open.then(() => notify.ready(`linked to ${running.master.url}`))
+        await stopped
+      } finally {
+        unlisten()
+        await notify.stopping()
+        await running.stop().catch((err: unknown) => {
+          io.err(`the node did not close cleanly: ${why(err)}`)
+          setExit(Exit.error)
+        })
+        io.err(`tade node on ${home} stopped; its boxes are left as they are.`)
+        endSoon()
+      }
+    })
+
+  node
+    .command('unit')
+    .description(
+      'Print the systemd user unit a node runs under (Delegate=yes, so each box gets a cgroup of its own). Writes nothing: put it in ~/.config/systemd/user/tade-node.service',
+    )
+    .option(...homeOption)
+    .option('--exec <line>', 'the command line that runs the node (default: this tade, `node run`)')
+    .action(async (opts: { home?: string; exec?: string }) => {
+      const { nodeHome, nodeUnit } = await import('@tade/node')
+      const home = opts.home ?? nodeHome()
+      const execStart =
+        opts.exec ?? `${process.execPath} ${process.argv[1] ?? 'tade'} node run --home ${home}`
+      try {
+        io.out(nodeUnit({ execStart, home }).trimEnd())
+      } catch (err) {
+        io.err(why(err))
+        setExit(Exit.invalidInput)
+      }
+    })
+}

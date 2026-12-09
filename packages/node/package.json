@@ -12,6 +12,7 @@
     "@tade/egress": "workspace:*",
     "@tade/journal": "workspace:*",
     "@tade/journal-index-core": "workspace:*",
+    "@tade/protocol": "workspace:*",
     "@tade/sandboxes-core": "workspace:*",
     "@tade/sandboxes-gvisor": "workspace:*",
     "@tade/sandboxes-none": "workspace:*",

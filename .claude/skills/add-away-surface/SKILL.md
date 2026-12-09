@@ -1142,3 +1142,11 @@ first.** What breaks quietly:
   be readable by agents (`DEVICE_KEY_HERE`) — and a copy of each stream read, which a `resync`
   throws away. A copy, never a second truth.
 
+- **A node is a device that is asked** (`node.ts`): linked as kind `node` (`tade node link`), it says
+  `node` in its hello and a server whose backend takes nodes (`capabilities.node`, `LinkBackend.node`)
+  sends it `ask` (`start`, `launch`, `stop`, `boxes`, each body and answer a strict schema both ends
+  read before believing) and `attach` for a lane's terminal, whose bytes run the other way. **One
+  channel space per socket, handed out by the server**, reserved while a terminal is still opening,
+  and what a lane shows before `opened` is held, not dropped: a second watcher sees the screen so far.
+  The server's `Nodes` (`packages/server/src/nodes.ts`) asks where a lane is rather than keeping a
+  table, and the terminals a device opens are the nodes' lanes; no node linked is said, not `NO_LANES`.

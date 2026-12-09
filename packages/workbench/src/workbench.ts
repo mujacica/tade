@@ -766,7 +766,12 @@ export class Workbench {
         .then(() => adapter?.spent(lane.task as TaskId, lane.spec.cwd) ?? noHarnessSpend())
         .catch(() => noHarnessSpend())
       if (session.messages === 0) continue
-      const told = await this.log.read({ types: ['usage'], task: lane.task }).catch(() => [])
+      const told = await this.log
+        .read({ types: ['usage', 'run_started'], task: lane.task })
+        .catch(() => [])
+      // Behind the egress proxy on a key route the proxy's lines are the
+      // record, and the session's own tally is the same calls again.
+      if (told.findLast((one) => one.type === 'run_started')?.detail.spentBy === 'egress') continue
       const known = spendFrom(told).byTask[lane.task] ?? noSpend()
       // What this harness's dollars are worth, so money it cannot price is
       // never reconciled in: the journal reads a plan's turns as no money, so

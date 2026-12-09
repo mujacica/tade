@@ -16,8 +16,12 @@ import {
 } from '@tade/egress'
 import { DEFAULT_INDEX, FeedServer, Journal, openIndex } from '@tade/journal'
 import type { JournalIndex } from '@tade/journal-index-core'
+import type { NodeTerminal } from '@tade/protocol/client'
+import type { BoxHeld } from '@tade/protocol/node'
 import type { Sandbox, SandboxLimits, SandboxProvider } from '@tade/sandboxes-core'
 import { ask } from '@tade/server/socket'
+import { type BoxedHarness, boxedHarness } from './harnesses.ts'
+import { BoxLane } from './lanes.ts'
 import { openProvider } from './providers.ts'
 
 // The node agent (design §6.2, §13.2): what runs on a machine that runs
@@ -34,9 +38,12 @@ import { openProvider } from './providers.ts'
 //   `take`), so the node is the one writer of its own lines and the master
 //   holds a copy, never a second truth.
 //
-// What a node is told to do — start this box, stop that one — comes from the
-// master over `tade/1`, which is the harnesses phase's; here it is a library
-// the node's process calls.
+// - **Its agents' lanes**: a harness on a terminal in its box (`launch`,
+//   `harnesses.ts`), kept with what it showed and carried to whoever opens it
+//   (`attach`).
+//
+// What a node is told to do — start this box, launch that agent, stop it —
+// comes from the master over `tade/1` (`link.ts`, `@tade/protocol/node`).
 
 export interface NodeOptions {
   /** The node's own folder: its journal, its boxes, its egress sockets. */
@@ -57,6 +64,8 @@ export interface NodeOptions {
   relayPort?: number
   /** Where the node says what went wrong that it could not write down. */
   trouble?: (message: string) => void
+  /** How each harness runs in a box, by name; `BOXED_HARNESSES` unless a test hands in its own. */
+  harnesses?: Readonly<Record<string, BoxedHarness>>
   /** For tests of the egress proxy: how a tunnel's name resolves and what counts as public. */
   tunnels?: Pick<ConstructorParameters<typeof EgressProxy>[0], 'lookup' | 'reachable' | 'connect'>
 }
@@ -100,7 +109,12 @@ export class NodeAgent {
   private readonly index: JournalIndex
   private readonly feed: FeedServer
   private readonly epoch: Epoch
-  private readonly boxes = new Map<string, { box: Sandbox; socket: string }>()
+  private readonly boxes = new Map<
+    string,
+    { box: Sandbox; socket: string; start: BoxStart; port: number }
+  >()
+  /** Every agent's lane, by its name: `<task>/agent`. */
+  private readonly lanes = new Map<string, BoxLane>()
   /** Where the master's copy of this journal ends, as it last said. */
   private cursor = { after: 0, h: CHAIN_START }
 
@@ -170,6 +184,8 @@ export class NodeAgent {
   /** A box made, its way out opened and its relay listening, or nothing at all. */
   async start(spec: BoxStart): Promise<Sandbox> {
     if (this.boxes.has(spec.id)) throw new Error(`there is already a box called ${spec.id}`)
+    // Before anything is made: a harness that cannot take this route never gets a box.
+    const harness = boxedHarness(spec.harness, spec.route.kind, this.opts.harnesses)
     // A folder of its own per box: a provider may bind the folder rather than
     // the socket (gVisor does), and a box must never see another's way out.
     const folder = join(this.opts.home, 'egress', spec.id)
@@ -189,12 +205,19 @@ export class NodeAgent {
       box = await this.provider.create({
         id: spec.id,
         task: spec.task,
-        env: { ...spec.env, ...boxEnv({ route: spec.route, git: spec.git, port }) },
+        env: {
+          ...spec.env,
+          ...harness.env(spec.route),
+          ...boxEnv({ route: spec.route, git: spec.git, port }),
+        },
         egress: { socket },
         limits: spec.limits,
       })
       await this.relay(box, port)
-      this.boxes.set(spec.id, { box, socket })
+      const base = `http://127.0.0.1:${port}`
+      for (const [path, text] of Object.entries(harness.files(spec.route, base)))
+        await box.write(`${box.info.user.home}/${path}`, text, 0o600)
+      this.boxes.set(spec.id, { box, socket, start: spec, port })
       return box
     } catch (cause) {
       // Whatever was begun is taken down; what failed is the error, and a
@@ -239,10 +262,82 @@ export class NodeAgent {
     }
   }
 
+  /**
+   * An agent's harness started on a terminal of its own in its box, as the
+   * lane `lane`: its opening instruction said once, at this launch.
+   */
+  async launch(opts: {
+    box: string
+    lane: string
+    prompt?: string
+    model?: string
+    cols: number
+    rows: number
+  }): Promise<BoxLane> {
+    const held = this.boxes.get(opts.box)
+    if (!held) throw new Error(`there is no box called ${opts.box} on this node`)
+    const was = this.lanes.get(opts.lane)
+    if (was?.alive) throw new Error(`${opts.lane} is already running`)
+    const harness = boxedHarness(held.start.harness, held.start.route.kind, this.opts.harnesses)
+    const argv = harness.argv({
+      ...(opts.prompt ? { prompt: opts.prompt } : {}),
+      ...(opts.model ? { model: opts.model } : {}),
+    })
+    const terminal = held.box.terminal(argv, {
+      cols: opts.cols,
+      rows: opts.rows,
+      cwd: held.box.info.workdir,
+    })
+    const lane = new BoxLane(opts.lane, opts.box, terminal)
+    this.lanes.set(opts.lane, lane)
+    return lane
+  }
+
+  /** A lane's terminal, for somebody at the far end; a string is why not. */
+  attach(
+    lane: string,
+    mode: 'watch' | 'take',
+    bytes: (data: Uint8Array) => void,
+    ended: (why: string) => void,
+  ): NodeTerminal | string {
+    const found = this.lanes.get(lane)
+    if (!found) return `there is no lane ${lane} on this node`
+    return found.open(mode, bytes, ended)
+  }
+
+  /** Every box this node holds, and its lanes. */
+  held(): BoxHeld[] {
+    return [...this.boxes.entries()].map(([id, one]) => ({
+      box: id,
+      task: one.start.task,
+      state: one.box.info.state,
+      lanes: [...this.lanes.values()]
+        .filter((lane) => lane.box === id)
+        .map((lane) => ({ lane: lane.name, alive: lane.alive })),
+    }))
+  }
+
   /** The box gone and its way out closed. Safe twice. */
   async stop(id: string): Promise<void> {
+    for (const [name, lane] of this.lanes) {
+      if (lane.box !== id) continue
+      lane.close(`its box ${id} was stopped`)
+      this.lanes.delete(name)
+    }
     const open = this.boxes.get(id)
     const box = open?.box ?? (await this.provider.reopen(id))
+    // The relay was started to outlive the command that started it, so a box
+    // that contains nothing (`none`) would leave it running after the box is
+    // gone. Ended by its own path, which is this box's and nobody else's.
+    if (box) {
+      await box
+        .exec(['pkill', '-f', `${box.info.user.home}/.tade-relay.mjs`], { timeoutMs: 5_000 })
+        .catch((cause: Error) =>
+          (this.opts.trouble ?? ((m) => process.stderr.write(`${m}\n`)))(
+            `the relay in ${id} could not be ended, and may outlive its box: ${cause.message}`,
+          ),
+        )
+    }
     await box?.destroy()
     await this.proxy.close(open?.socket ?? join(this.opts.home, 'egress', id, 'egress.sock'))
     await rm(join(this.opts.home, 'egress', id), { recursive: true, force: true })
@@ -282,7 +377,12 @@ export class NodeAgent {
     throw new Error(`the master refused this node's journal: ${taken.refused}`)
   }
 
-  /** Every box left as it is — they are the work — and the node's own things closed. */
+  /**
+   * Every box left as it is — they are the work — and the node's own things
+   * closed. A lane's program is this process's child through its box's
+   * terminal, so it does not outlive the node yet: tmux in the box (§6.2) is
+   * what will make a lane survive a node's restart.
+   */
   async close(): Promise<void> {
     await this.proxy.closeAll()
     await this.journal.close()

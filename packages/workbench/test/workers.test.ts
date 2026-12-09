@@ -1,4 +1,5 @@
 import { join } from 'node:path'
+import { spendFrom } from '@tade/core'
 import { PermissionNotPendingError, type WorkerSpec } from '@tade/harnesses-core'
 import type { Reporter, Span, Work } from '@tade/telemetry'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
@@ -673,6 +674,68 @@ describe('WorkerSupervisor', () => {
     expect(supervisor.turnOf('r1')).toBe('running')
     const [first] = await logged(log, 'turn_started')
     expect(first).toMatchObject({ run: 'r1', task: 'app/refunds' })
+  })
+
+  it('counts one call behind the egress proxy once: the proxy’s line, never the harness’s too', async () => {
+    // On a key route the proxy writes a line for every model call it carries
+    // (`@tade/egress`); the harness reports the same call as its turn ends.
+    const log = await EventLog.open({ path: join(tmp('tade-workers-'), 'events.jsonl') })
+    close = () => log.close()
+    const adapter = new FakeAdapter()
+    const supervisor = new WorkerSupervisor({
+      home: tmp('tade-workers-home-'),
+      adapter,
+      log,
+      approvals: { mode: 'bypass' },
+    })
+    await supervisor.start({
+      run: 'r1',
+      task: 'app/refunds',
+      cwd: WORKTREE,
+      prompt: 'fix the refund flow',
+      spentBy: 'egress',
+    })
+    // The proxy's line, as it writes one.
+    await log.append({
+      type: 'usage',
+      task: 'app/refunds',
+      detail: {
+        model: 'claude-sonnet-5-5',
+        provider: 'anthropic',
+        harness: 'claude-code',
+        route: 'anthropic',
+        status: 200,
+        input: 20,
+        output: 10,
+        cacheRead: 1000,
+        cacheWrite: 0,
+        tokens: 1030,
+        priced: 'none',
+        plan: false,
+      },
+    })
+    adapter.emit('r1', { type: 'started', sessionId: null, model: 'claude-sonnet-5-5' })
+    adapter.emit('r1', { type: 'turn_started' })
+    adapter.emit('r1', {
+      type: 'usage',
+      model: 'claude-sonnet-5-5',
+      input: 20,
+      output: 10,
+      cacheRead: 1000,
+      cacheWrite: 0,
+      tokens: 1030,
+      usd: 0.0003,
+    })
+    adapter.emit('r1', { type: 'turn_done', status: 'ok' })
+    await until(async () => (await logged(log, 'turn_done')).length === 1)
+    const started = (await logged(log, 'run_started'))[0]
+    expect(started?.detail.spentBy).toBe('egress')
+    const usage = await logged(log, 'usage')
+    expect(usage).toHaveLength(1)
+    const spent = spendFrom(usage)
+    expect(spent.total.tokens).toBe(1030)
+    // Priced once, at list, from the proxy's tokens: 20×$2 + 10×$10 + 1000×$0.10 a million.
+    expect(spent.total.usd).toBeCloseTo((20 * 2 + 10 * 10 + 1000 * 0.1) / 1e6, 10)
   })
 
   it("writes a turn's usage once, when it ends, with the counts of every message added", async () => {

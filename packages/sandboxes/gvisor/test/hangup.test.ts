@@ -19,7 +19,8 @@ import { GvisorProvider } from '../src/index.ts'
 // "closed", and three conformance cases and the kitty keyboard test timed out
 // (server p0 gVisor spike). The tests now close a terminal the way a window does
 // (`conformance-attaching.ts`, `terminal().close`), which is the more faithful
-// model anyway, and they pass inside gVisor — all but one, skipped there by name.
+// model anyway, and they pass inside gVisor. The one that went on failing there
+// met the same gap through a master held open elsewhere (`held.test.ts`).
 //
 // `REPRODUCER` is the whole report for gVisor's tracker: Python's standard
 // library and `sleep`, nothing of Tade's. If the case below starts failing

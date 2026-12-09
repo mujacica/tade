@@ -28,6 +28,7 @@ import {
   streamOf,
 } from './frames.ts'
 import { fingerprintOf, publicKeyOf, signedBy } from './keys.ts'
+import { NODE_ANSWERS, NODE_ASK_MS, type NodeAnswer, type NodeVerb } from './node.ts'
 
 // The server end of `tade/1`: the HTTP before a session, the one WebSocket per
 // device after it, and the bookkeeping both need — link codes, devices,
@@ -86,6 +87,23 @@ export interface TerminalSide {
   close(): void
 }
 
+/**
+ * A node, as the server holds it while its socket is open (`node.ts`): its
+ * verbs asked and answered, and its lanes' terminals carried both ways.
+ */
+export interface NodeSession {
+  readonly device: string
+  /** One verb, answered as that verb's answer, or thrown with the node's own words. */
+  ask<V extends NodeVerb>(verb: V, body: unknown, ms?: number): Promise<NodeAnswer<V>>
+  /** A lane's terminal at the node; `bytes` is handed what it shows. A string is why not. */
+  attach(
+    lane: string,
+    mode: 'watch' | 'take',
+    bytes: (data: Uint8Array) => void,
+    ended: (why: string) => void,
+  ): Promise<TerminalSide | string>
+}
+
 /** Who is asking: the device, what kind it is, and its user. */
 export interface Asker {
   user: string
@@ -97,6 +115,8 @@ export interface BackendCapabilities {
   says: boolean
   acts: boolean
   terminal: boolean
+  /** Whether it takes nodes: a device of kind `node` that says `node` in its hello is handed over (`LinkBackend.node`). */
+  node?: boolean
   /** A sentence for each it lacks (R3). */
   why: Partial<Record<Capability, string>>
 }
@@ -143,6 +163,12 @@ export interface LinkBackend {
     bytes: (data: Uint8Array) => void,
     ended: (why: string) => void,
   ): Promise<TerminalSide | string>
+  /**
+   * A node dialled in and was welcomed as one: what the backend asks of it
+   * from now on, until the function it hands back is called — the socket
+   * ended. Only where `capabilities.node`.
+   */
+  node?(asker: Asker, session: NodeSession): () => void
   /** Something about a device the journal should say: linked, revoked, refused. */
   noted?(what: {
     type: 'linked' | 'revoked' | 'refused'
@@ -526,6 +552,20 @@ class Peer {
   private readonly clock: () => number
   private readonly following = new Map<string, Following>()
   private readonly lanes = new Map<number, { side: TerminalSide; mode: 'watch' | 'take' }>()
+  /** Lanes this socket's node carries for the server, by the channel the server gave each. */
+  private readonly nodeLanes = new Map<
+    number,
+    { bytes: (data: Uint8Array) => void; ended: (why: string) => void }
+  >()
+  private readonly attaching = new Map<number, (refused: string | null) => void>()
+  /** Channels handed out to a terminal still being opened. */
+  private readonly reserved = new Set<number>()
+  private readonly asking = new Map<
+    string,
+    { verb: NodeVerb; resolve: (body: unknown) => void; reject: (error: Error) => void }
+  >()
+  private asked = 0
+  private left: (() => void) | null = null
   private expiry: ReturnType<typeof setTimeout> | null = null
   private ended = false
   /** Trace lines this socket was too far behind to be sent. */
@@ -561,6 +601,15 @@ class Peer {
     this.following.clear()
     for (const lane of this.lanes.values()) lane.side.close()
     this.lanes.clear()
+    // A node gone: every question it had not answered fails, and every lane it carried ends.
+    for (const one of this.asking.values()) one.reject(new Error('the node’s link dropped'))
+    this.asking.clear()
+    for (const done of this.attaching.values()) done('the node’s link dropped')
+    this.attaching.clear()
+    for (const lane of this.nodeLanes.values()) lane.ended('the node’s link dropped')
+    this.nodeLanes.clear()
+    this.left?.()
+    this.left = null
   }
 
   welcome(device: Device, until: number): void {
@@ -579,10 +628,108 @@ class Peer {
         says: caps.says,
         acts: caps.acts,
         terminal: caps.terminal,
-        node: false,
+        node: this.isNode,
       },
-      why: { node: 'this server takes no node on this socket yet', ...caps.why },
+      why: {
+        ...(this.isNode
+          ? {}
+          : {
+              node:
+                device.kind !== 'node'
+                  ? 'only a device linked as a node is asked to run boxes'
+                  : 'this server takes no nodes',
+            }),
+        ...caps.why,
+      },
     })
+    if (this.isNode && this.backend.node) this.left = this.backend.node(this.asker, this.session())
+  }
+
+  /** A node linked as one, at a server that takes nodes. */
+  private get isNode(): boolean {
+    return this.device?.kind === 'node' && this.backend.capabilities.node === true
+  }
+
+  /** What the backend holds of this node while its socket is open. */
+  private session(): NodeSession {
+    const device = (this.device as Device).id
+    return {
+      device,
+      ask: <V extends NodeVerb>(verb: V, body: unknown, ms = NODE_ASK_MS) =>
+        new Promise<NodeAnswer<V>>((resolve, reject) => {
+          if (this.ended) return reject(new Error('the node’s link dropped'))
+          const id = `n${++this.asked}`
+          const timer = setTimeout(() => {
+            this.asking.delete(id)
+            reject(new Error(`the node did not answer ${verb} within ${Math.round(ms / 1000)}s`))
+          }, ms)
+          this.asking.set(id, {
+            verb,
+            resolve: (answer) => {
+              clearTimeout(timer)
+              resolve(answer as NodeAnswer<V>)
+            },
+            reject: (error) => {
+              clearTimeout(timer)
+              reject(error)
+            },
+          })
+          this.out({ t: 'ask', id, verb, body })
+        }),
+      attach: async (lane, mode, bytes, ended) => {
+        if (this.ended) return 'the node’s link dropped'
+        const channel = this.freeChannel()
+        if (channel === null) return 'too many terminals open'
+        const refused = await new Promise<string | null>((resolve) => {
+          this.attaching.set(channel, resolve)
+          this.nodeLanes.set(channel, { bytes, ended })
+          this.out({ t: 'attach', channel, lane, mode })
+        })
+        this.attaching.delete(channel)
+        if (refused !== null) {
+          this.nodeLanes.delete(channel)
+          return refused
+        }
+        return {
+          write: (data) => {
+            if (!this.nodeLanes.has(channel) || this.ws.readyState !== this.ws.OPEN) return
+            this.ws.send(withChannel(channel, data))
+          },
+          resize: (cols, rows) => {
+            if (this.nodeLanes.has(channel)) this.out({ t: 'resize', channel, cols, rows })
+          },
+          close: () => {
+            if (!this.nodeLanes.delete(channel)) return
+            this.out({ t: 'detach', channel })
+          },
+        }
+      },
+    }
+  }
+
+  /** A channel no terminal on this socket holds, whichever way its bytes go. */
+  private freeChannel(): number | null {
+    for (let channel = 1; channel <= 255; channel++)
+      if (!this.lanes.has(channel) && !this.nodeLanes.has(channel) && !this.reserved.has(channel))
+        return channel
+    return null
+  }
+
+  /** A node's answer, read as its verb's before the backend believes it. */
+  private answer(frame: Extract<ClientFrame, { t: 'answer' }>): void {
+    const one = this.asking.get(frame.id)
+    if (!one) return
+    this.asking.delete(frame.id)
+    if (!frame.ok) {
+      one.reject(new Error(frame.why ?? `the node would not ${one.verb}`))
+      return
+    }
+    const read = NODE_ANSWERS[one.verb].safeParse(frame.body)
+    if (!read.success) {
+      one.reject(new Error(`the node answered ${one.verb} with something that is not its answer`))
+      return
+    }
+    one.resolve(read.data)
   }
 
   async frame(frame: ClientFrame): Promise<void> {
@@ -632,6 +779,19 @@ class Peer {
       }
       case 'resize':
         return this.lanes.get(frame.channel)?.side.resize(frame.cols, frame.rows)
+      case 'answer':
+        if (this.isNode) this.answer(frame)
+        return
+      case 'attached':
+        if (this.isNode) this.attaching.get(frame.channel)?.(frame.refused)
+        return
+      case 'detached': {
+        const lane = this.isNode ? this.nodeLanes.get(frame.channel) : undefined
+        if (!lane) return
+        this.nodeLanes.delete(frame.channel)
+        lane.ended(frame.why)
+        return
+      }
       case 'hello':
         return
     }
@@ -679,37 +839,68 @@ class Peer {
         id,
         why: this.backend.capabilities.why.terminal ?? 'no terminals here',
       })
-    let channel = 1
-    while (this.lanes.has(channel) && channel < 255) channel++
-    if (this.lanes.has(channel))
-      return this.out({ t: 'refused', id, why: 'too many terminals open' })
-    const side = await this.backend.terminal(
-      this.asker,
-      lane,
-      mode,
-      (data) => {
-        if (!this.lanes.has(channel) || this.ws.readyState !== this.ws.OPEN) return
-        const frame = Buffer.allocUnsafe(data.length + 1)
-        frame[0] = channel
-        frame.set(data, 1)
-        this.ws.send(frame)
-      },
-      (why) => {
-        if (!this.lanes.delete(channel)) return
-        this.out({ t: 'closed', channel, why })
-      },
-    )
+    const channel = this.freeChannel()
+    if (channel === null) return this.out({ t: 'refused', id, why: 'too many terminals open' })
+    // What the lane shows before it is handed over — its screen so far — is
+    // held until the device has been told the channel, then sent in order.
+    let early: Uint8Array[] | null = []
+    let endedEarly: string | null = null
+    const send = (data: Uint8Array) => {
+      if (this.ws.readyState === this.ws.OPEN) this.ws.send(withChannel(channel, data))
+    }
+    this.reserved.add(channel)
+    const side = await this.backend
+      .terminal(
+        this.asker,
+        lane,
+        mode,
+        (data) => {
+          if (early) return void early.push(Uint8Array.from(data))
+          if (this.lanes.has(channel)) send(data)
+        },
+        (why) => {
+          if (early) {
+            endedEarly ??= why
+            return
+          }
+          if (!this.lanes.delete(channel)) return
+          this.out({ t: 'closed', channel, why })
+        },
+      )
+      .finally(() => this.reserved.delete(channel))
+    if (this.ended) {
+      if (typeof side !== 'string') side.close()
+      return
+    }
     if (typeof side === 'string') return this.out({ t: 'refused', id, why: side })
     this.lanes.set(channel, { side, mode })
     this.out({ t: 'opened', id, channel, lane, mode })
+    const held = early
+    early = null
+    for (const data of held) send(data)
+    if (endedEarly !== null && this.lanes.delete(channel))
+      this.out({ t: 'closed', channel, why: endedEarly })
   }
 
-  /** Bytes typed into a lane: only one this socket took. */
+  /** Bytes typed into a lane — only one this socket took — or a lane a node carries, showing. */
   typed(data: Buffer): void {
+    const carried = this.nodeLanes.get(data[0] ?? 0)
+    if (carried) {
+      carried.bytes(data.subarray(1))
+      return
+    }
     const lane = this.lanes.get(data[0] ?? 0)
     if (lane?.mode !== 'take') return
     lane.side.write(data.subarray(1))
   }
+}
+
+/** A terminal's bytes as a binary frame: the channel first. */
+function withChannel(channel: number, data: Uint8Array): Buffer {
+  const frame = Buffer.allocUnsafe(data.length + 1)
+  frame[0] = channel
+  frame.set(data, 1)
+  return frame
 }
 
 async function bodyOf(req: IncomingMessage): Promise<Record<string, unknown> | null> {

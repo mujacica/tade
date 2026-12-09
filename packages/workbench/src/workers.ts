@@ -75,7 +75,20 @@ export interface StartRunRequest {
   pastLimit?: boolean
   /** Written by the workbench when it did: the limit, and how many now run. */
   over?: PastLimit
+  /**
+   * Who writes down what its model calls cost. `egress` for a run behind the
+   * egress proxy on a key route: the proxy sees every call — subagents and a
+   * harness's background calls too — and writes a `usage` line for each, so
+   * the harness's own figure is not written, or `spendFrom` would count every
+   * call twice (egress spike, correction 3). The harness's own unless said,
+   * which is also a subscription's, where the proxy only tunnels and sees
+   * nothing.
+   */
+  spentBy?: SpentBy
 }
+
+/** Who writes down what a run's model calls cost (`StartRunRequest.spentBy`). */
+export type SpentBy = 'harness' | 'egress'
 
 /** An agent running one of Tade's extension tools. */
 export interface ExtensionCall {
@@ -167,6 +180,8 @@ interface RunState {
    * that can only ever say *not recorded* about the work already done.
    */
   facts: { harness: string; account: string | null; provider: string | null }
+  /** Who writes its spend down: where it is the egress proxy, its harness's `usage` is not written. */
+  spentBy: SpentBy
   /**
    * The model it last said it was on, by its own name — so `run_model` is
    * written when that changes and not once a turn. Null until anybody has
@@ -365,6 +380,7 @@ export class WorkerSupervisor {
         task: request.task,
         worktree: request.cwd,
         facts: factsOf(request, adapter),
+        spentBy: request.spentBy ?? 'harness',
         model: modelAsked(request),
         stop,
         start: ++starts,
@@ -411,6 +427,7 @@ export class WorkerSupervisor {
       task: request.task,
       worktree,
       facts,
+      spentBy: request.spentBy ?? 'harness',
       model: modelAsked(request),
       stop,
       start: ++starts,
@@ -439,6 +456,8 @@ export class WorkerSupervisor {
         ...(request.over ? { over: request.over } : {}),
         // Told something, so its conversation is one to come back to (`wasTold`).
         ...(request.prompt ? { told: true } : {}),
+        // Whose record its spend is, where it is not its harness's (`reconcileSpend` reads it).
+        ...(request.spentBy === 'egress' ? { spentBy: 'egress' } : {}),
       },
     })
     return handle
@@ -868,6 +887,13 @@ export class WorkerSupervisor {
         // Before anything is awaited: the turn this belongs to ends in the
         // signal after it, and a span that has already closed takes no tokens.
         this.timing.usage(run, signal)
+        // Behind the egress proxy on a key route, the proxy's line for each
+        // call is the record: this one would be the same calls again. Which
+        // model it is on is still the harness's to say.
+        if (state?.spentBy === 'egress') {
+          await this.noteModel(run, state, signal.model)
+          return
+        }
         // What the turn cost, as the harness priced it. The journal is where
         // spend is read back from, so it goes in whether or not anyone asked —
         // held until the turn ends (`heldUsage`), and decided before anything

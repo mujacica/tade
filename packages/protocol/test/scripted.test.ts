@@ -34,6 +34,7 @@ serverConformance('scripted', async () => {
       server.backend.loseHistory()
       await server.restart()
     },
+    node: (device) => server.backend.nodes.get(device) ?? null,
     close: () => server.stop(),
   }
 })

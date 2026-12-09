@@ -88,7 +88,7 @@ describe('a node, on boxes that contain nothing', () => {
           id: 'box-1',
           task: 'tade/x',
           person: null,
-          harness: 'pi',
+          harness: 'claude-code',
           route: { kind: 'anthropic' },
         }),
       ).rejects.toThrow(/already a box/)
@@ -116,7 +116,7 @@ describe('a node, on boxes that contain nothing', () => {
           id: 'box-2',
           task: 'tade/x',
           person: null,
-          harness: 'pi',
+          harness: 'claude-code',
           route: { kind: 'anthropic' },
           env: { LEAK: 'sk-ant-api03-nope' },
         }),
@@ -126,7 +126,7 @@ describe('a node, on boxes that contain nothing', () => {
           id: 'box-2',
           task: 'tade/x',
           person: null,
-          harness: 'pi',
+          harness: 'claude-code',
           route: { kind: 'anthropic' },
         }),
       ).resolves.toBeTruthy()
@@ -159,7 +159,7 @@ describe('a node, on boxes that contain nothing', () => {
         id: 'box-3',
         task: 'tade/push',
         person: null,
-        harness: 'pi',
+        harness: 'claude-code',
         route: { kind: 'anthropic' },
       })
       // A refusal is a line in the node's journal: an unknown route, asked for from inside the box.

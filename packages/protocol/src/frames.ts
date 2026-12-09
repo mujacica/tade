@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { NODE_VERBS } from './node.ts'
 
 // `tade/1`, defined once (design §8.4): the frames a server and every client —
 // local Tade, the desk, a phone, a node — exchange, as strict zod schemas that
@@ -179,6 +180,27 @@ export const ClientFrame = z.discriminatedUnion('t', [
     cols: z.int().min(1).max(1000),
     rows: z.int().min(1).max(1000),
   }),
+  // --- a node's side (`node.ts`): only a device that said `node` sends these ---
+  /** What a node did about the server's `ask` of the same id: its verb's answer, or why not. */
+  z.strictObject({
+    t: z.literal('answer'),
+    id: Id,
+    ok: z.boolean(),
+    body: z.unknown(),
+    why: z.string().min(1).max(300).nullable(),
+  }),
+  /** A lane's terminal the server asked to `attach` is open on its channel, or why not. */
+  z.strictObject({
+    t: z.literal('attached'),
+    channel: z.int().min(1).max(255),
+    refused: z.string().min(1).max(300).nullable(),
+  }),
+  /** A lane's terminal at the node ended: its program exited, or its box went. */
+  z.strictObject({
+    t: z.literal('detached'),
+    channel: z.int().min(1).max(255),
+    why: z.string().max(300),
+  }),
 ])
 export type ClientFrame = z.infer<typeof ClientFrame>
 
@@ -267,6 +289,26 @@ export const ServerFrame = z.discriminatedUnion('t', [
   }),
   /** The socket is ending, and why. */
   z.strictObject({ t: z.literal('bye'), why: z.enum(BYES) }),
+  // --- to a node (`node.ts`): only to a device that said `node` and was welcomed as one ---
+  /** Do one of the node's verbs; answered by an `answer` of the same id. */
+  z.strictObject({ t: z.literal('ask'), id: Id, verb: z.enum(NODE_VERBS), body: z.unknown() }),
+  /**
+   * Open a lane's terminal at the node on this channel: its bytes come back as
+   * binary frames on it, and — for `take` — the keys typed go to it the same way.
+   */
+  z.strictObject({
+    t: z.literal('attach'),
+    channel: z.int().min(1).max(255),
+    lane: Lane,
+    mode: z.enum(['watch', 'take']),
+  }),
+  z.strictObject({ t: z.literal('detach'), channel: z.int().min(1).max(255) }),
+  z.strictObject({
+    t: z.literal('resize'),
+    channel: z.int().min(1).max(255),
+    cols: z.int().min(1).max(1000),
+    rows: z.int().min(1).max(1000),
+  }),
 ])
 export type ServerFrame = z.infer<typeof ServerFrame>
 

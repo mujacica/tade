@@ -8,6 +8,7 @@ import type {
   ServerFrame,
   Session,
 } from './frames.ts'
+import type { NodeVerb } from './node.ts'
 
 // A `tade/1` client: what local Tade, the desk and a node hold to talk to a
 // server. It imports nothing but types, and needs only the platform's own
@@ -58,6 +59,33 @@ export interface ClientOptions {
   /** How long before a session lapses it is renewed. */
   renewBeforeMs?: number
   clock?: () => number
+  /**
+   * For a node: what it does when its server asks (`node.ts`). With one, the
+   * hello says `node`, and a server that takes nodes asks this device to run
+   * boxes and carry their lanes' terminals.
+   */
+  node?: NodeHandler
+}
+
+/** A lane's terminal at a node, as it hands one over to be carried. */
+export interface NodeTerminal {
+  /** Keys typed at the far end; only for `take`. */
+  write(bytes: Uint8Array): void
+  resize(cols: number, rows: number): void
+  close(): void
+}
+
+/** What a node does when its server asks. */
+export interface NodeHandler {
+  /** One verb: its answer, or a throw whose message is the node's own words. */
+  ask(verb: NodeVerb, body: unknown): Promise<unknown>
+  /** A lane's terminal: `bytes` is handed what it shows; a string is why not. */
+  attach(
+    lane: string,
+    mode: 'watch' | 'take',
+    bytes: (data: Uint8Array) => void,
+    ended: (why: string) => void,
+  ): Promise<NodeTerminal | string>
 }
 
 /** What a stream hands its reader. */
@@ -153,6 +181,8 @@ export class LinkClient {
   private readonly pending = new Map<string, Pending>()
   private readonly terminals = new Map<number, TerminalReader>()
   private readonly opening = new Map<string, Pending & { reader: TerminalReader }>()
+  /** Lanes this node carries for its server, by the channel the server gave each. */
+  private readonly carried = new Map<number, NodeTerminal>()
   private welcomed: Extract<ServerFrame, { t: 'welcome' }> | null = null
   private waiters: Array<() => void> = []
 
@@ -336,7 +366,10 @@ export class LinkClient {
         t: 'hello',
         v: 'tade/1',
         session: session.token,
-        caps: this.opts.caps ?? { streams: true, says: true, acts: true, terminal: true },
+        caps: {
+          ...(this.opts.caps ?? { streams: true, says: true, acts: true, terminal: true }),
+          ...(this.opts.node ? { node: true } : {}),
+        },
         why: this.opts.why ?? {},
       })
     socket.onmessage = (message) => this.heard(message.data)
@@ -358,6 +391,11 @@ export class LinkClient {
     for (const [id, one] of this.opening) {
       this.opening.delete(id)
       one.reject(new Error('the link dropped'))
+    }
+    // Nobody is watching what this node carried any more: let each go, and the lane runs on.
+    for (const [channel, side] of this.carried) {
+      this.carried.delete(channel)
+      side.close()
     }
     if (this.state === 'revoked' || this.stopped) return
     this.later('the link dropped')
@@ -418,6 +456,11 @@ export class LinkClient {
   private heard(data: unknown): void {
     if (typeof data !== 'string') {
       const bytes = new Uint8Array(data as ArrayBuffer)
+      const carried = this.carried.get(bytes[0] ?? 0)
+      if (carried) {
+        carried.write(bytes.subarray(1))
+        return
+      }
       const reader = this.terminals.get(bytes[0] ?? 0)
       reader?.bytes(bytes.subarray(1))
       return
@@ -480,7 +523,96 @@ export class LinkClient {
       case 'bye':
         this.bye(frame.why)
         return
+      case 'ask':
+        void this.asked(frame)
+        return
+      case 'attach':
+        void this.attach(frame)
+        return
+      case 'detach': {
+        const side = this.carried.get(frame.channel)
+        this.carried.delete(frame.channel)
+        side?.close()
+        return
+      }
+      case 'resize':
+        this.carried.get(frame.channel)?.resize(frame.cols, frame.rows)
+        return
     }
+  }
+
+  /** The server asked this node to do something: its answer, or why not, in the node's words. */
+  private async asked(frame: Extract<ServerFrame, { t: 'ask' }>): Promise<void> {
+    const node = this.opts.node
+    if (!node)
+      return this.raw({
+        t: 'answer',
+        id: frame.id,
+        ok: false,
+        body: null,
+        why: 'this device is not a node',
+      })
+    try {
+      const body = await node.ask(frame.verb, frame.body)
+      this.raw({ t: 'answer', id: frame.id, ok: true, body: body ?? null, why: null })
+    } catch (cause) {
+      const why = words(cause).trim().slice(0, 300) || `could not ${frame.verb}`
+      this.raw({ t: 'answer', id: frame.id, ok: false, body: null, why })
+    }
+  }
+
+  /** The server opened one of this node's lanes on a channel: carried until either end lets go. */
+  private async attach(frame: Extract<ServerFrame, { t: 'attach' }>): Promise<void> {
+    const node = this.opts.node
+    const channel = frame.channel
+    const socket = this.socket
+    // Open from the moment it is asked for: what the lane shows at once (its
+    // screen so far) goes before `attached`, and the server takes it.
+    let open = true
+    const side = node
+      ? await node
+          .attach(
+            frame.lane,
+            frame.mode,
+            (data) => {
+              if (!open || this.socket !== socket || socket === null) return
+              const out = new Uint8Array(data.length + 1)
+              out[0] = channel
+              out.set(data, 1)
+              socket.send(out)
+            },
+            (why) => {
+              if (!open) return
+              open = false
+              this.carried.delete(channel)
+              if (this.socket === socket)
+                this.raw({ t: 'detached', channel, why: why.slice(0, 300) })
+            },
+          )
+          .catch((cause: unknown) => words(cause).slice(0, 300) || 'it would not open')
+      : 'this device is not a node'
+    if (typeof side === 'string') {
+      open = false
+      if (this.socket === socket) this.raw({ t: 'attached', channel, refused: side })
+      return
+    }
+    if (this.socket !== socket || !open) {
+      open = false
+      side.close()
+      return
+    }
+    this.carried.set(channel, {
+      // Keys reach a lane only where the server asked to take it.
+      write: (bytes) => {
+        if (frame.mode === 'take') side.write(bytes)
+      },
+      resize: (cols, rows) => side.resize(cols, rows),
+      close: () => {
+        open = false
+        side.close()
+      },
+    })
+    this.raw({ t: 'attached', channel, refused: null })
   }
 
   private answered(id: string, frame: ServerFrame): void {

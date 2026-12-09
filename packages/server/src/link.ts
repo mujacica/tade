@@ -9,10 +9,12 @@ import type {
   DeviceLine,
   Following,
   LinkBackend,
+  NodeSession,
   TerminalSide,
 } from '@tade/protocol/serve'
 import type { ServerActs } from './acting.ts'
 import { CONVERSATION_TYPES, type Conversations, conversationOf, partsOf } from './conversations.ts'
+import { NO_NODE, type Nodes } from './nodes.ts'
 
 // Tade Server's end of `tade/1` (design §8.4, §8.5): the protocol's
 // `LinkBackend` over the server's journal, its conversations, its acts and its
@@ -51,9 +53,8 @@ export const SURFACE_OF: Record<Asker['kind'], string> = {
   node: 'node',
 }
 
-/** Why there are no terminals yet, where nothing runs lanes. */
-export const NO_LANES =
-  'the server runs no lanes yet: agents run in sandboxes, which arrive with the node agent'
+/** Why there are no terminals, where the server takes no nodes and nothing else runs lanes. */
+export const NO_LANES = 'this server takes no nodes, and nothing else here runs lanes'
 
 /** What a stream is, as a read of the journal: an index range, and what the index cannot ask. */
 export function readingOf(
@@ -125,24 +126,41 @@ export interface ServerBackendOptions {
   }) => { close(): void }
   conversations: Conversations
   acts: ServerActs
+  /** What runs lanes, where it is not the server's nodes: a test's. */
   lanes?: Lanes
+  /** The nodes that dial in, which run agents in boxes and keep their lanes (`nodes.ts`). */
+  nodes?: Nodes
   noted?: LinkBackend['noted']
 }
 
 export class ServerBackend implements LinkBackend {
   readonly name = 'server'
-  readonly capabilities: BackendCapabilities
   private readonly opts: ServerBackendOptions
 
   constructor(opts: ServerBackendOptions) {
     this.opts = opts
-    this.capabilities = {
+    if (opts.noted) this.noted = opts.noted
+  }
+
+  /**
+   * Declared as things are when a device is welcomed: terminals are offered
+   * while something runs lanes — a node linked now — and why not otherwise.
+   */
+  get capabilities(): BackendCapabilities {
+    const nodes = this.opts.nodes
+    const terminal = this.opts.lanes !== undefined || (nodes?.linked.length ?? 0) > 0
+    return {
       says: true,
       acts: true,
-      terminal: opts.lanes !== undefined,
-      why: opts.lanes === undefined ? { terminal: NO_LANES } : {},
+      terminal,
+      node: nodes !== undefined,
+      why: terminal ? {} : { terminal: nodes ? NO_NODE : NO_LANES },
     }
-    if (opts.noted) this.noted = opts.noted
+  }
+
+  node(asker: Asker, session: NodeSession): () => void {
+    if (!this.opts.nodes) return () => {}
+    return this.opts.nodes.join(asker, session)
   }
 
   noted?: LinkBackend['noted']
@@ -227,7 +245,8 @@ export class ServerBackend implements LinkBackend {
     bytes: (data: Uint8Array) => void,
     ended: (why: string) => void,
   ): Promise<TerminalSide | string> {
-    if (!this.opts.lanes) return NO_LANES
-    return this.opts.lanes.open(lane, mode, bytes, ended)
+    const lanes = this.opts.lanes ?? this.opts.nodes
+    if (!lanes) return NO_LANES
+    return lanes.open(lane, mode, bytes, ended)
   }
 }

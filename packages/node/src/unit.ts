@@ -29,6 +29,9 @@ export function nodeUnit(opts: UnitOptions): string {
     'Type=simple',
     `ExecStart=${opts.execStart}`,
     `Environment=TADE_NODE_HOME=${opts.home}`,
+    // Its keys, one TADE_NODE_KEY_<NAME> each (`run.ts`), in a file of its
+    // own that only this user reads; a node with none yet starts all the same.
+    `EnvironmentFile=-${opts.home}/keys.env`,
     'Delegate=yes',
     'KillMode=mixed',
     'TimeoutStopSec=60',

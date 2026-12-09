@@ -22,6 +22,7 @@
     "@tade/harnesses-pi": "workspace:*",
     "@tade/mcp-broker": "workspace:*",
     "@tade/mcp-core": "workspace:*",
+    "@tade/node": "workspace:*",
     "@tade/orchestrator": "workspace:*",
     "@tade/protocol": "workspace:*",
     "@tade/remotes-core": "workspace:*",

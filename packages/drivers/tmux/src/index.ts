@@ -35,6 +35,7 @@ import {
 import { attachLine, availableAs, OLDEST, windowName } from './attach.ts'
 import { Control } from './control.ts'
 import { exitStatus, lookAgain, serverPid, signalNumber } from './ended.ts'
+import { HANGUP_LOOK_MS, hangUp, leaderGone } from './hangup.ts'
 import { drawn, PANE_FORMAT, type Pane, pointingOf, readPane, scrollingOf } from './pane.ts'
 import { literal, OutputFolder, piping, quote, shellArg, written } from './pipe.ts'
 import { Screens, type Size, sameSize, VIEWER_FORMAT, type Viewer, viewerFrom } from './screens.ts'
@@ -184,6 +185,10 @@ export class TmuxDriver implements WorkspaceDriver {
   /** And each read's, as the pastes' (`askKept`). */
   private reads = 0
   private polling = false
+  /** When the terminals were last looked at for one that went without tmux being told (`hangup.ts`). */
+  private hangupsLookedAt = 0
+  /** Clients hung up and not yet gone from tmux's list: none of them sets a size meanwhile. */
+  private readonly hungUp = new Set<string>()
 
   constructor(opts: TmuxDriverOptions = {}) {
     this.opts = {
@@ -860,6 +865,30 @@ export class TmuxDriver implements WorkspaceDriver {
     }
   }
 
+  /**
+   * The terminals looking at the lanes, less any whose terminal went without
+   * tmux being told, which are hung up as the kernel would have (`hangup.ts`).
+   * Looked for once a second rather than on every poll; one hung up stays out
+   * until tmux stops listing it, so the lane is not made its size again
+   * while it goes.
+   */
+  private async withoutHungUp(viewers: Viewer[], live: readonly Lane[]): Promise<Viewer[]> {
+    const listed = new Set(viewers.map((one) => one.id))
+    for (const id of this.hungUp) if (!listed.has(id)) this.hungUp.delete(id)
+    const now = Date.now()
+    if (now - this.hangupsLookedAt >= HANGUP_LOOK_MS) {
+      this.hangupsLookedAt = now
+      const windows = new Set(live.map((lane) => lane.window))
+      for (const one of viewers) {
+        if (!windows.has(one.window) || this.hungUp.has(one.id)) continue
+        if (!(await leaderGone(Number(one.id)))) continue
+        hangUp(Number(one.id))
+        this.hungUp.add(one.id)
+      }
+    }
+    return this.hungUp.size === 0 ? viewers : viewers.filter((one) => !this.hungUp.has(one.id))
+  }
+
   private drain(lane: Lane): void {
     const chunk = this.read(lane, lane.offset)
     if (!chunk || chunk.length === 0) return
@@ -927,7 +956,7 @@ export class TmuxDriver implements WorkspaceDriver {
       return ''
     })
     const listed = rows.split('\n')
-    const viewers = viewersIn(listed)
+    const viewers = await this.withoutHungUp(viewersIn(listed), live)
     const sizes = new Map<string, Size>()
 
     const dead = new Map<

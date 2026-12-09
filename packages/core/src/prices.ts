@@ -212,13 +212,20 @@ export function pricesFrom(said: Readonly<Record<string, SaidPrice>>): PriceTabl
  * at a price. Nothing else is stripped: `gpt-5-mini` is its own model and its
  * own rate, and shortening towards a prefix would file it under `gpt-5` and
  * charge five times too much.
+ *
+ * A router's spelling of a Claude version is read as Anthropic's: OpenRouter
+ * says `claude-sonnet-5.5` for what Anthropic calls `claude-sonnet-5-5`, and
+ * left as it was every Claude call on that route was unpriced. Only `claude-`
+ * names, because Anthropic never spells a version with a dot, so nothing it
+ * names moves, while `gpt-5.3-codex` and `grok-4.7` are keyed with their dots.
  */
 export function priceKey(model: string): string {
-  return model
+  const key = model
     .trim()
     .toLowerCase()
     .replace(/[@-]\d{8}$/, '')
     .replace(/[@-]\d{4}-\d{2}-\d{2}$/, '')
+  return key.startsWith('claude-') ? key.replace(/(\d)\.(\d)/g, '$1-$2') : key
 }
 
 /**

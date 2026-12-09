@@ -1,0 +1,74 @@
+import type { BoxRoute } from '@tade/egress'
+import type { NodeHandler } from '@tade/protocol/client'
+import { NODE_BODIES, type NodeVerb } from '@tade/protocol/node'
+import type { NodeAgent } from './node.ts'
+
+// A node's end of `tade/1` (design §6.1): what it does when its master asks —
+// start a box, launch an agent's harness in it, stop it, say what it holds —
+// and its lanes carried to whoever opens one. The node dials out to the master
+// as a device of kind `node` and says `node` in its hello (`LinkClient`'s
+// `node` option); it never listens for anybody.
+//
+// Every body is read as its verb's (`NODE_BODIES`) before anything is done: a
+// master is trusted to ask, not to be well formed.
+
+/** The credential a subscription box gets: its owner's own `claude setup-token` token, held by the node. */
+export function subscriptionSecret(person: string | null): string {
+  return person ? `subscription:${person}` : 'subscription'
+}
+
+export function nodeHandler(
+  node: NodeAgent,
+  secret: (name: string) => string | undefined,
+): NodeHandler {
+  return {
+    ask: async (verb: NodeVerb, body: unknown) => {
+      const read = NODE_BODIES[verb].safeParse(body)
+      if (!read.success)
+        throw new Error(
+          `that is not a ${verb}: ${read.error.issues[0]?.message ?? 'its body is wrong'}`,
+        )
+      switch (verb) {
+        case 'start': {
+          const start = NODE_BODIES.start.parse(body)
+          let route: BoxRoute
+          if (start.route === 'subscription') {
+            const token = secret(subscriptionSecret(start.person))
+            if (!token)
+              throw new Error(
+                `this node holds no subscription token for ${start.person ?? 'its owner'}: run claude setup-token and give it to the node as ${subscriptionSecret(start.person)}`,
+              )
+            route = { kind: 'subscription', token }
+          } else route = { kind: start.route }
+          await node.start({
+            id: start.box,
+            task: start.task,
+            person: start.person,
+            harness: start.harness,
+            route,
+            ...(start.git ? { git: start.git } : {}),
+            ...(start.limits ? { limits: start.limits } : {}),
+          })
+          return {
+            box: start.box,
+            provider: node.provider.name,
+            boundary: node.provider.capabilities.boundary,
+          }
+        }
+        case 'launch': {
+          const launch = NODE_BODIES.launch.parse(body)
+          const lane = await node.launch(launch)
+          return { lane: lane.name }
+        }
+        case 'stop': {
+          const { box } = NODE_BODIES.stop.parse(body)
+          await node.stop(box)
+          return { box }
+        }
+        case 'boxes':
+          return { boxes: node.held() }
+      }
+    },
+    attach: async (lane, mode, bytes, ended) => node.attach(lane, mode, bytes, ended),
+  }
+}

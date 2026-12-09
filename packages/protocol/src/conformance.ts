@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { LinkClient, type LinkState } from './client.ts'
+import { LinkClient, type LinkState, type NodeHandler } from './client.ts'
 import {
   BYE_CODE,
   type ClientFrame,
   type Cursor,
+  type DeviceKind,
   type Item,
   LINK_PATH,
   PROTOCOL,
@@ -13,6 +14,7 @@ import {
 import { makeDeviceKey, signWith } from './keys.ts'
 import { askToLink, pollOnce } from './linking.ts'
 import { SCRIPTED_LANE, ScriptedServer } from './scripted.ts'
+import type { NodeSession } from './serve.ts'
 
 // `tade/1`'s two conformance suites (design §8.4): **every server against a
 // scripted client, and every client against a scripted server**, so the two
@@ -46,6 +48,11 @@ export interface ServerUnderTest {
   loseHistory(): Promise<void>
   /** A lane a device may open, where the server offers terminals. */
   lane: string | null
+  /**
+   * The node the server holds for a device linked as one, while its socket is
+   * open; null where it holds none. Absent on a server that takes no nodes.
+   */
+  node?(device: string): NodeSession | null
   close(): Promise<void>
 }
 
@@ -158,13 +165,13 @@ async function post(
 }
 
 /** Link a new device through the server's own flow, approved as the person would. */
-async function linkDevice(server: ServerUnderTest): Promise<Held> {
+async function linkDevice(server: ServerUnderTest, kind: DeviceKind = 'local'): Promise<Held> {
   const key = makeDeviceKey()
   const given = await askToLink({
     url: server.url,
     key: key.publicKey,
     label: 'conformance',
-    kind: 'local',
+    kind,
   })
   await server.approve(given.user_code)
   const polled = await pollOnce(server.url, given.device_code)
@@ -212,6 +219,17 @@ async function backlog(raw: Raw, sub: string): Promise<{ items: Item[]; caught: 
 }
 
 const key = () => Math.random().toString(36).slice(2).padEnd(12, 'x')
+
+const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes)
+
+/** Wait until something is so, or say what never was. */
+async function until(what: () => boolean, label: string): Promise<void> {
+  const end = Date.now() + TIMEOUT
+  while (!what()) {
+    if (Date.now() > end) throw new Error(`timed out waiting for ${label}`)
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+}
 
 /** The server suite: any `tade/1` server, driven by raw frames. */
 export function serverConformance(name: string, open: () => Promise<ServerUnderTest>): void {
@@ -488,6 +506,88 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       await raw.next('refused', (frame) => frame.id === 't2')
     })
 
+    it('asks only a device linked as a node, and carries a lane’s terminal at it both ways', async () => {
+      const plain = await linkDevice(server)
+      const { welcome: notNode } = await socket(await sessionOf(server, plain))
+      expect(notNode.caps.node).toBe(false)
+      expect(notNode.why.node).toBeTruthy()
+      const device = await linkDevice(server, 'node')
+      const raw = new Raw(server.url)
+      sockets.push(raw)
+      await raw.opened()
+      raw.send({
+        t: 'hello',
+        v: PROTOCOL,
+        session: await sessionOf(server, device),
+        caps: { streams: true, node: true },
+        why: {},
+      })
+      const welcome = await raw.next('welcome')
+      if (!server.node) {
+        expect(welcome.caps.node).toBe(false)
+        expect(welcome.why.node).toBeTruthy()
+        return
+      }
+      expect(welcome.caps.node).toBe(true)
+      await until(() => server.node?.(welcome.device) != null, 'the node held')
+      const node = server.node(welcome.device) as NodeSession
+      // A verb, and its answer read as that verb's.
+      const listed = node.ask('boxes', {})
+      const ask = await raw.next('ask')
+      expect(ask.verb).toBe('boxes')
+      raw.send({ t: 'answer', id: ask.id, ok: true, body: { boxes: [] }, why: null })
+      expect(await listed).toEqual({ boxes: [] })
+      // Refused in the node's own words.
+      const stopped = node.ask('stop', { box: 'gone' })
+      const stop = await raw.next('ask', (frame) => frame.verb === 'stop')
+      raw.send({ t: 'answer', id: stop.id, ok: false, body: null, why: 'there is no box gone' })
+      await expect(stopped).rejects.toThrow('there is no box gone')
+      // An answer that is not the verb's is not believed.
+      const odd = node.ask('launch', {})
+      const launch = await raw.next('ask', (frame) => frame.verb === 'launch')
+      raw.send({ t: 'answer', id: launch.id, ok: true, body: { nonsense: 1 }, why: null })
+      await expect(odd).rejects.toThrow(/not its answer/)
+      // A lane: what it shows comes back, before `attached` too, and keys go to it.
+      let shown = ''
+      let ended: string | null = null
+      const attaching = node.attach(
+        'demo/x/agent',
+        'take',
+        (data) => (shown += text(data)),
+        (why) => (ended = why),
+      )
+      const attach = await raw.next('attach')
+      expect(attach).toMatchObject({ lane: 'demo/x/agent', mode: 'take' })
+      raw.sendBytes(new Uint8Array([attach.channel, ...new TextEncoder().encode('ready> ')]))
+      raw.send({ t: 'attached', channel: attach.channel, refused: null })
+      const side = await attaching
+      if (typeof side === 'string') throw new Error(side)
+      side.write(new TextEncoder().encode('ls\r'))
+      await until(
+        () =>
+          raw.bytes.some((one) => one[0] === attach.channel && text(one.subarray(1)) === 'ls\r'),
+        'the keys at the node',
+      )
+      await until(() => shown.includes('ready> '), 'what the lane showed')
+      raw.send({ t: 'detached', channel: attach.channel, why: 'the agent exited' })
+      await until(() => ended === 'the agent exited', 'the lane ending')
+      // One the node will not open is refused in its words.
+      const missing = node.attach(
+        'no/such/agent',
+        'watch',
+        () => {},
+        () => {},
+      )
+      const again = await raw.next('attach')
+      raw.send({ t: 'attached', channel: again.channel, refused: 'there is no lane no/such/agent' })
+      expect(await missing).toBe('there is no lane no/such/agent')
+      // And a node gone fails what it was asked and had not answered.
+      const pending = node.ask('boxes', {})
+      await raw.next('ask')
+      raw.close()
+      await expect(pending).rejects.toThrow(/dropped/)
+    })
+
     it('ends every socket of a revoked device, and mints it no session again', async () => {
       const device = await linkDevice(server)
       const { raw, welcome } = await socket(await sessionOf(server, device))
@@ -511,6 +611,8 @@ export type ClientMaker = (opts: {
   device: string
   sign: (text: string) => string
   onState: (state: LinkState) => void
+  /** For a node: what it does when the server asks. */
+  node?: NodeHandler
 }) => ClientUnderTest
 
 /** The client suite: any `tade/1` client, against the scripted server. */
@@ -520,13 +622,13 @@ export function clientConformance(name: string, make: ClientMaker): void {
     let client: ClientUnderTest
     const states: LinkState[] = []
 
-    const linked = async () => {
+    const linked = async (node?: NodeHandler) => {
       const keys = makeDeviceKey()
       const given = await askToLink({
         url: server.url,
         key: keys.publicKey,
         label: 'client',
-        kind: 'local',
+        kind: node ? 'node' : 'local',
       })
       const claimed = server.link.claim(given.user_code)
       await claimed!.finish(true)
@@ -537,18 +639,11 @@ export function clientConformance(name: string, make: ClientMaker): void {
         device: polled.linked.device,
         sign: (text) => signWith(keys.privateKey, text),
         onState: (state) => states.push(state),
+        ...(node ? { node } : {}),
       })
       client.connect()
       await client.ready()
       return polled.linked
-    }
-
-    const until = async (what: () => boolean, label: string) => {
-      const end = Date.now() + TIMEOUT
-      while (!what()) {
-        if (Date.now() > end) throw new Error(`timed out waiting for ${label}`)
-        await new Promise((resolve) => setTimeout(resolve, 10))
-      }
     }
 
     beforeEach(async () => {
@@ -651,6 +746,58 @@ export function clientConformance(name: string, make: ClientMaker): void {
       await until(() => shown.includes('echo hi'), 'the echo')
       expect(server.backend.typed).toContain('echo hi')
       terminal.close()
+    })
+
+    it('as a node, answers what the server asks and carries a lane both ways', async () => {
+      const typed: string[] = []
+      let finish: ((why: string) => void) | null = null
+      const { device } = await linked({
+        ask: async (verb) => {
+          if (verb === 'boxes') return { boxes: [] }
+          throw new Error(`no ${verb} here`)
+        },
+        attach: async (lane, _mode, bytes, ended) => {
+          if (lane !== 'demo/x/agent') return `there is no lane ${lane}`
+          bytes(new TextEncoder().encode('ready> '))
+          finish = ended
+          return {
+            write: (data) => typed.push(new TextDecoder().decode(data)),
+            resize: () => {},
+            close: () => {},
+          }
+        },
+      })
+      const session = server.backend.nodes.get(device)
+      if (!session) throw new Error('the server holds no node for the device')
+      expect(await session.ask('boxes', {})).toEqual({ boxes: [] })
+      await expect(session.ask('stop', { box: 'gone' })).rejects.toThrow('no stop here')
+      let shown = ''
+      let ended: string | null = null
+      const side = await session.attach(
+        'demo/x/agent',
+        'take',
+        (data) => (shown += new TextDecoder().decode(data)),
+        (why) => (ended = why),
+      )
+      if (typeof side === 'string') throw new Error(side)
+      await until(() => shown.includes('ready> '), 'what the lane showed first')
+      side.write(new TextEncoder().encode('ls\r'))
+      await until(() => typed.includes('ls\r'), 'the keys at the node')
+      ;(finish as unknown as (why: string) => void)('the agent exited')
+      await until(() => ended === 'the agent exited', 'the lane ending')
+      expect(
+        await session.attach(
+          'no/such/agent',
+          'watch',
+          () => {},
+          () => {},
+        ),
+      ).toBe('there is no lane no/such/agent')
+    })
+
+    it('a device that is not a node is never asked to be one', async () => {
+      const { device } = await linked()
+      expect(server.backend.nodes.has(device)).toBe(false)
     })
 
     it('stops for good when its device is revoked, rather than trying again', async () => {

@@ -32,6 +32,7 @@ import {
   USER_ID,
 } from './home.ts'
 import { type Lanes, ServerBackend } from './link.ts'
+import { Nodes } from './nodes.ts'
 import { ServerNotes } from './notes.ts'
 import { listen } from './socket.ts'
 
@@ -47,11 +48,10 @@ import { listen } from './socket.ts'
 
 /** What `tade server run` serves today, said first in its log. */
 export const SERVES =
-  'the journal in sealed segments with one writer, its index, the nodes’ journals held as feeds, notes per user, every conversation, and tade/1 with the desk'
+  'the journal in sealed segments with one writer, its index, the nodes’ journals held as feeds, notes per user, every conversation, tade/1 with the desk, and nodes that link in to run agents in boxes'
 
 /** What it does not serve yet, said beside it, because a person reading the log is deciding whether it is enough. */
-export const NOT_YET =
-  'Not served yet: the orchestrators, sandboxes and the node agent, which are phase 1’s other parts.'
+export const NOT_YET = 'Not served yet: the orchestrators, which are phase 1’s other part.'
 
 /** Where the server listens for devices unless said: loopback, behind the tunnel (§10.6). */
 export const LINK_PORT = 7480
@@ -64,7 +64,7 @@ export interface LinkOptions {
   origin?: string
   /** Other origins the desk may be served from. */
   origins?: readonly string[]
-  /** What runs lanes, for terminals; none yet on a server without sandboxes. */
+  /** What runs lanes, for a test; the nodes that link in otherwise. */
   lanes?: Lanes
 }
 
@@ -101,6 +101,8 @@ export class Server {
   readonly index: JournalIndex
   /** Every conversation: the orchestrators', the agents', the tasks' threads (§8.5). */
   readonly conversations: Conversations
+  /** The nodes linked in over tade/1, which run agents in boxes and keep their lanes. */
+  readonly nodes = new Nodes()
   private people: People
   private link: LinkServer | null = null
   private desk: Desk | null = null
@@ -306,6 +308,7 @@ export class Server {
       conversations: this.conversations,
       acts,
       ...(opts.lanes ? { lanes: opts.lanes } : {}),
+      nodes: this.nodes,
       noted: (what) =>
         note(
           what.type === 'linked'

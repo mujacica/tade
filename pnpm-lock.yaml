@@ -329,6 +329,9 @@ importers:
       '@tade/mcp-core':
         specifier: workspace:*
         version: link:../mcp/core
+      '@tade/node':
+        specifier: workspace:*
+        version: link:../node
       '@tade/orchestrator':
         specifier: workspace:*
         version: link:../orchestrator
@@ -839,6 +842,9 @@ importers:
       '@tade/journal-index-core':
         specifier: workspace:*
         version: link:../journal-index/core
+      '@tade/protocol':
+        specifier: workspace:*
+        version: link:../protocol
       '@tade/sandboxes-core':
         specifier: workspace:*
         version: link:../sandboxes/core

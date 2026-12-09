@@ -172,6 +172,7 @@ serverConformance('Tade Server', async () => {
       was: (await serverTaskRev(home, 'pay/fix-refund'))!,
     }),
     revoke: (device) => person.revoke(device),
+    node: (device) => server.nodes.of(device),
     restart: reopen,
     loseHistory: async () => {
       await server.close()

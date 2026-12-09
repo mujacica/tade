@@ -233,47 +233,40 @@ export function testAttaching(at: Attaching): void {
     await becomes(id, '90x20')
   })
 
-  // **A known gVisor gap, skipped only inside a gVisor sandbox and by name.**
-  // There, once a Tade is started again behind it, a terminal that closes is
-  // still listed by tmux as attached after its client process has gone, so
-  // the lane keeps that terminal's size. Every other case here passes in
-  // gVisor; this one fails three runs in three. Not yet cut down to a
-  // reproducer without the driver (the obvious one, a control client
-  // replaced and then the terminal closed, passes), so it is a leftover of
-  // task server-p1-sandbox-and-proxy, not a report upstream yet. The sandbox
-  // provider says where it is in `TADE_SANDBOX`.
-  const inGvisor = process.env.TADE_SANDBOX === 'gvisor'
-  it.skipIf(inGvisor)(
-    'a Tade started again leaves a lane the size of the terminal showing it',
-    async () => {
-      if (!at.driver().capabilities.remoteAttach || !at.driver().capabilities.adopt) return
-      const id = await opened()
-      const far = pane(id, 110, 31)
-      const next = await at.reopen()
-      try {
-        await becomes(id, '110x31')
-        await at.driver().detach()
-        expect((await next.adopt({})).map((one) => one.id)).toContain(id)
-        // Every lane is sized as the window is laid out, and again as it changes.
-        await next.resize(id, 90, 20)
-        await next.resize(id, 91, 21)
-        const size = async () =>
-          [...(await next.capture(id, { lines: 200 })).matchAll(/(?:size|ready) (\d+x\d+)/g)].at(
-            -1,
-          )?.[1]
-        for (let n = 0; n < 10; n++) {
-          await next.write(id, line(`again${n}`))
-          await until(async () => (await next.capture(id, { lines: 50 })).includes(`got:again${n}`))
-          expect(await size()).toBe('110x31')
-        }
-        far.close()
-        await until(async () => (await size()) === '91x21', apart)
-      } finally {
-        far.close()
-        await next.shutdown()
+  // Held inside gVisor too, where it failed three runs in three: the client a
+  // Tade started again keeps for its looks inherits the master of the terminal
+  // already open, so closing that terminal hangs nothing up, and gVisor does not
+  // hang up the foreground job when the shell ends either. The driver hangs up
+  // a client whose session has lost its leader (`tmux/src/hangup.ts`; the
+  // reproducer is `sandboxes/gvisor/test/held.test.ts`).
+  it('a Tade started again leaves a lane the size of the terminal showing it', async () => {
+    if (!at.driver().capabilities.remoteAttach || !at.driver().capabilities.adopt) return
+    const id = await opened()
+    const far = pane(id, 110, 31)
+    const next = await at.reopen()
+    try {
+      await becomes(id, '110x31')
+      await at.driver().detach()
+      expect((await next.adopt({})).map((one) => one.id)).toContain(id)
+      // Every lane is sized as the window is laid out, and again as it changes.
+      await next.resize(id, 90, 20)
+      await next.resize(id, 91, 21)
+      const size = async () =>
+        [...(await next.capture(id, { lines: 200 })).matchAll(/(?:size|ready) (\d+x\d+)/g)].at(
+          -1,
+        )?.[1]
+      for (let n = 0; n < 10; n++) {
+        await next.write(id, line(`again${n}`))
+        await until(async () => (await next.capture(id, { lines: 50 })).includes(`got:again${n}`))
+        expect(await size()).toBe('110x31')
       }
-    },
-  )
+      far.close()
+      await until(async () => (await size()) === '91x21', apart)
+    } finally {
+      far.close()
+      await next.shutdown()
+    }
+  })
 
   it('a lane follows the terminal showing it as that grows and shrinks', async () => {
     if (!at.driver().capabilities.remoteAttach) return
