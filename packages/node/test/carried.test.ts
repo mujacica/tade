@@ -32,7 +32,11 @@ it('writes each piece by its name in a place of its own, every file read-only', 
   expect([...readFileSync(join(paths[0]!, 'img', 'dot.bin'))]).toEqual([0, 1, 2])
   expect(statSync(paths[1]!).isDirectory()).toBe(true)
   expect(readFileSync(paths[2]!, 'utf8')).toBe('export {}\n')
+  // Whatever the node's umask: a box is shown them as they are.
   expect(statSync(join(paths[0]!, 'SKILL.md')).mode & 0o777).toBe(0o444)
+  expect(statSync(paths[2]!).mode & 0o777).toBe(0o444)
+  expect(statSync(join(paths[0]!, 'img')).mode & 0o777).toBe(0o755)
+  expect(statSync(paths[1]!).mode & 0o777).toBe(0o755)
 })
 
 it('refuses a file that was carried as one and is not', async () => {

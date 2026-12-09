@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdir, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { EventInput, InLane, InLanePicks, TadeEvent, TaskId } from '@tade/core'
 import type { BoxRoute } from '@tade/egress'
@@ -278,8 +278,7 @@ export class Supervision {
     const mcp: string[] = []
     for (const [at, text] of (extras.mcp ?? []).entries()) {
       const file = join(mine, 'mcp', `${at}.json`)
-      await mkdir(dirname(file), { recursive: true, mode: 0o755 })
-      await writeFile(file, text, { mode: 0o444 })
+      await writeReadOnly(file, Buffer.from(text, 'utf8'))
       mcp.push(file)
     }
     return {
@@ -377,16 +376,36 @@ export async function writeCarried(root: string, pieces: readonly Carried[]): Pr
       throw new Error(`${piece.name} was carried as a file, and is not one`)
     for (const file of piece.files) {
       const path = piece.kind === 'file' ? top : join(top, file.path)
-      await mkdir(dirname(path), { recursive: true, mode: 0o755 })
       const bytes =
         file.base64 !== undefined
           ? Buffer.from(file.base64, 'base64')
           : Buffer.from(file.text ?? '', 'utf8')
-      await writeFile(path, bytes, { mode: 0o444 })
+      await writeReadOnly(path, bytes)
     }
     // A folder carried empty is still the folder its harness was given.
-    if (piece.kind === 'folder') await mkdir(top, { recursive: true, mode: 0o755 })
+    if (piece.kind === 'folder') await openFolder(top)
     paths.push(top)
   }
   return paths
+}
+
+/**
+ * A folder made, and every folder this made on the way to it set to 0o755 —
+ * by `chmod`, because the mode `mkdir` is given goes through the node's umask
+ * (0077 on a hardened service would make it 0o700).
+ */
+async function openFolder(dir: string): Promise<void> {
+  const first = await mkdir(dir, { recursive: true })
+  if (first === undefined) return
+  for (let at = dir; ; at = dirname(at)) {
+    await chmod(at, 0o755)
+    if (at === first || dirname(at) === at) return
+  }
+}
+
+/** A carried file written, and set to 0o444 by `chmod`, whatever the node's umask makes of a mode. */
+async function writeReadOnly(path: string, bytes: Uint8Array): Promise<void> {
+  await openFolder(dirname(path))
+  await writeFile(path, bytes, { mode: 0o444 })
+  await chmod(path, 0o444)
 }
