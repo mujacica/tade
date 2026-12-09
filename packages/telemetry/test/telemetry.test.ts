@@ -456,6 +456,31 @@ describe('sending', () => {
     expect(JSON.stringify(sent)).not.toContain('a status poll')
   })
 
+  it('goes on with a trace another process began, and carries its own on', async () => {
+    // A webhook into the server, a node's start, a box: the same trace from
+    // where it came in to where it ended, which is what makes one request one
+    // thing to read in Sentry.
+    const sent: unknown[] = []
+    const report = await open({}, (envelope) => sent.push(envelope))
+    const begun = '0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-1'
+    const span = report.doing({
+      name: 'POST /hooks/sentry',
+      op: 'http.server',
+      from: { trace: begun },
+    })
+    const carried = span.carry()
+    expect(carried?.trace).toMatch(/^0af7651916cd43dd8448eb211c80319c-[0-9a-f]{16}-1$/)
+    // Its own span id, not the one it was handed: it is the next step.
+    expect(carried?.trace).not.toBe(begun)
+    span.end()
+    await report.flush(1_000)
+    const transaction = items(sent).find((item) => item.type === 'transaction')?.payload as {
+      contexts: { trace: { trace_id: string; parent_span_id?: string } }
+    }
+    expect(transaction.contexts.trace.trace_id).toBe('0af7651916cd43dd8448eb211c80319c')
+    expect(transaction.contexts.trace.parent_span_id).toBe('b7ad6b7169203331')
+  })
+
   it('sends no line at all when it was not asked for logs', async () => {
     // `beforeSendLog` is the whole of this gate since Sentry 11 took away the
     // option that used to stop a log being built in the first place, so the

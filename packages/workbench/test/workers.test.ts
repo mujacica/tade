@@ -1244,6 +1244,7 @@ describe('what an agent does, as the work of a model', () => {
         end: (at) => {
           kept.endedAt = at ?? Date.now()
         },
+        carry: () => null,
       }
     }
     const report = {

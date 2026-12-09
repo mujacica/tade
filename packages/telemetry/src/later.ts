@@ -1,5 +1,5 @@
 import { noReporter } from './none.ts'
-import type { Attributes, Reporter, Span, Work } from './port.ts'
+import type { Attributes, Carried, Reporter, Span, Work } from './port.ts'
 
 // A reporter that can be handed out now, and opens the one it stands for
 // later — after the window has drawn.
@@ -49,6 +49,11 @@ class LateSpan implements Span {
   end(at?: number): void {
     const ended = at ?? this.now()
     this.play((span) => span.end(ended))
+  }
+
+  /** Nothing to carry until there is a real span: what is carried before that starts nothing. */
+  carry(): Carried | null {
+    return this.real ? this.real.carry() : null
   }
 
   /** The real span, at last: everything said to this one, said again to it in order. */

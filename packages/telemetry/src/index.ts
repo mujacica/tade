@@ -1,4 +1,5 @@
 export { type AgentTurns, agentTurns, type TurnStart, type TurnUsage } from './agents.ts'
+export { carriedHeaders, carriedOf } from './carry.ts'
 export { type Later, later } from './later.ts'
 export { noReporter, noSpan } from './none.ts'
 export {
@@ -11,6 +12,7 @@ export {
 } from './open.ts'
 export {
   type Attributes,
+  type Carried,
   type FromEvent,
   type Level,
   type MakeReporter,

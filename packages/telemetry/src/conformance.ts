@@ -77,6 +77,30 @@ export function reporterConformance(
       await reporter.close()
     })
 
+    it('carries a trace on, and goes on with one somebody else began', async () => {
+      // A node, a box and a request leaving Tade are other processes: what one
+      // is handed is either nothing — no trace, its own — or a trace of the
+      // one shape there is, and work begun from it is in the same trace.
+      const reporter = await open()
+      const begun = '0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-1'
+      const span = reporter.doing({ name: 'went on', op: 'tade.test', from: { trace: begun } })
+      const carried = span.carry()
+      if (carried) {
+        expect(carried.trace).toMatch(/^[0-9a-f]{32}-[0-9a-f]{16}(-[01])?$/)
+        expect(carried.trace.slice(0, 32)).toBe(begun.slice(0, 32))
+      }
+      span.end()
+      // What arrived in any other shape starts nothing and throws nothing.
+      const odd = reporter.doing({
+        name: 'odd',
+        op: 'tade.test',
+        from: { trace: '../../etc; drop' },
+      })
+      expect(odd.carry()?.trace.slice(0, 32) ?? null).not.toBe('../../etc; drop')
+      odd.end()
+      await reporter.close()
+    })
+
     it('queues rather than sends, so nothing Tade does waits on the network', async () => {
       // The window draws four times a second on one thread, so a reporter
       // that sent where it was called would stop the drawing for as long as

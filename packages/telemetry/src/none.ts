@@ -8,6 +8,9 @@ export const noSpan: Span = {
   },
   wrong() {},
   end() {},
+  carry() {
+    return null
+  },
 }
 
 /**

@@ -1,4 +1,5 @@
 import type { Event, Span as SentrySpan, StackFrame } from '@sentry/node'
+import { carriedOf } from './carry.ts'
 import { noSpan } from './none.ts'
 import type { Attributes, Reporter, ReporterOptions, Span, Work } from './port.ts'
 import { readDsn, scrub, shapeOf } from './shape.ts'
@@ -183,7 +184,27 @@ function wrap(Sentry: typeof import('@sentry/node'), span: SentrySpan): Span {
     end(at?: number) {
       span.end(at)
     },
+    carry() {
+      return carriedOf(Sentry.getTraceData({ span }))
+    },
   }
+}
+
+/** Work started as the SDK starts it: gone on with from a carried trace, where one came. */
+function begin(Sentry: typeof import('@sentry/node'), work: Work): SentrySpan {
+  const from = work.from ? carriedOf(work.from) : null
+  const starting = {
+    name: work.name,
+    op: work.op,
+    ...(work.attributes ? { attributes: { ...work.attributes } } : {}),
+    ...(work.startedAt ? { startTime: work.startedAt } : {}),
+  }
+  if (!from) return Sentry.startInactiveSpan(starting)
+  // Its own segment of the trace somebody else began: a root here, whatever
+  // this process happened to be in the middle of.
+  return Sentry.continueTrace({ sentryTrace: from.trace, baggage: from.baggage }, () =>
+    Sentry.startInactiveSpan({ ...starting, forceTransaction: true }),
+  )
 }
 
 export async function sentryReporter(options: ReporterOptions): Promise<Reporter> {
@@ -243,15 +264,7 @@ export async function sentryReporter(options: ReporterOptions): Promise<Reporter
     doing(work) {
       // Whether it is worth keeping is the sampler's to say, in one place.
       if (closed) return noSpan
-      return wrap(
-        Sentry,
-        Sentry.startInactiveSpan({
-          name: work.name,
-          op: work.op,
-          ...(work.attributes ? { attributes: { ...work.attributes } } : {}),
-          ...(work.startedAt ? { startTime: work.startedAt } : {}),
-        }),
-      )
+      return wrap(Sentry, begin(Sentry, work))
     },
     async flush(ms = 2_000) {
       await Sentry.flush(ms).catch(() => false)

@@ -19,6 +19,7 @@ function scripted(): { reporter: Reporter; said: string[] } {
     },
     wrong: () => said.push(`${name} wrong`),
     end: (at) => said.push(`${name} end at ${at}`),
+    carry: () => ({ trace: `${'a'.repeat(32)}-${'b'.repeat(16)}-1` }),
   })
   return {
     said,
@@ -190,5 +191,16 @@ describe('the window’s reporter, opened late', () => {
     await open()
     expect(reporter.id).toBe('sentry')
     await reporter.close()
+  })
+})
+
+describe('a trace carried from a span begun before the reporter', () => {
+  it('carries nothing until there is a real span, then what the real one carries', async () => {
+    const real = scripted()
+    const { reporter, open } = later(async () => real.reporter, { on: true })
+    const span = reporter.doing({ name: 'early', op: 'tade.test' })
+    expect(span.carry()).toBeNull()
+    await open()
+    expect(span.carry()?.trace).toBe(`${'a'.repeat(32)}-${'b'.repeat(16)}-1`)
   })
 })

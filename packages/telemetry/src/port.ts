@@ -66,6 +66,22 @@ export interface Span {
   /** It went wrong, with what went wrong. Ending is still yours to do. */
   wrong(error: unknown): void
   end(at?: number): void
+  /**
+   * What another process needs to go on with this work as part of the same
+   * trace (`carry.ts`): handed to a node, a box or a request leaving Tade.
+   * Null where nothing is timed, so a call site carries whatever it gets.
+   */
+  carry(): Carried | null
+}
+
+/**
+ * A trace as it crosses from one process to another: the values of the
+ * `sentry-trace` and `baggage` headers. Read with `carriedOf`, never trusted
+ * as it arrived — a webhook's headers are anybody's.
+ */
+export interface Carried {
+  trace: string
+  baggage?: string
 }
 
 /** Something to time. */
@@ -77,6 +93,8 @@ export interface Work {
   attributes?: Attributes
   /** When it started, for work that is timed after the fact. Now, unless said. */
   startedAt?: number
+  /** A trace another process began, gone on with rather than started anew. */
+  from?: Carried
 }
 
 /** What a reporter is given when it is opened. */
