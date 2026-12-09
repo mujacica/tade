@@ -103,12 +103,16 @@ describe('writing', () => {
     await expect(j.append({ type: 'usage' })).rejects.toBeInstanceOf(JournalClosedError)
   })
 
-  it('goes on writing when the index refuses a batch, and catches the index up with the next', async () => {
+  it('goes on writing when the index refuses a batch, says so once in words, and catches the index up with the next', async () => {
     const index = makeScriptedIndex()
-    const j = await journal({ index })
+    const said: string[] = []
+    const j = await journal({ index, trouble: (message) => said.push(message) })
     index.failNextAppend(new Error('the index is full'))
     await j.append({ type: 'usage', task: 'p/a' })
     expect(j.indexBehind).toBe('the index is full')
+    expect(said).toEqual([
+      expect.stringMatching(/index would not take its rows \(the index is full\)/),
+    ])
     expect(await index.last()).toBe(0)
     await j.append({ type: 'usage', task: 'p/a' })
     expect(j.indexBehind).toBeNull()

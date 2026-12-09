@@ -149,8 +149,10 @@ export class Server {
       const feeds = new HeldFeeds({ root: machinesDir(opts.home), index, clock })
       opened.unshift(() => feeds.close())
       await feeds.openAll()
+      const trouble = opts.trouble ?? ((message: string) => process.stderr.write(`${message}\n`))
       const journal = await Journal.open({
         dir: journalDir(opts.home),
+        trouble,
         index,
         held: (origin) => feeds.filesOf(origin),
         clock,
@@ -158,7 +160,6 @@ export class Server {
       })
       opened.unshift(() => journal.close())
       feeds.heardBy(journal)
-      const trouble = opts.trouble ?? ((message: string) => process.stderr.write(`${message}\n`))
       const server = new Server({
         home: opts.home,
         identity,

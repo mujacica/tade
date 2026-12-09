@@ -268,11 +268,16 @@ export async function benchJournal(opts: BenchOptions): Promise<BenchResult> {
   if (sealed) {
     const at = performance.now()
     const done = await journal.compact(sealed.n)
+    // A compaction that did not happen is never reported as one that dropped nothing.
+    if (done === null)
+      throw new Error(
+        `segment ${sealed.n} is sealed and uncompacted, yet compacting it did nothing`,
+      )
     compact = {
       segment: sealed.n,
-      before: done?.before.bytes ?? sealed.bytes,
-      after: done?.after.bytes ?? sealed.bytes,
-      dropped: Object.values(done?.dropped ?? {}).reduce((sum, k) => sum + k, 0),
+      before: done.before.bytes,
+      after: done.after.bytes,
+      dropped: Object.values(done.dropped).reduce((sum, k) => sum + k, 0),
       seconds: ms(at) / 1_000,
     }
   }

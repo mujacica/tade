@@ -78,6 +78,12 @@ export interface JournalOptions {
   batch?: { events?: number; ms?: number }
   ring?: number
   clock?: () => number
+  /**
+   * Where the journal says, in words, what went wrong beside the writing that
+   * it could not write down itself: the index refusing rows. Standard error
+   * unless said.
+   */
+  trouble?: (message: string) => void
 }
 
 /** What compacting one sealed segment did, as its record says. */
@@ -121,6 +127,7 @@ export class Journal {
   private readonly batchEvents: number
   private readonly batchMs: number
   private readonly clock: () => number
+  private readonly trouble: (message: string) => void
   private readonly ring: Ring
   private readonly followers = new Set<Follower>()
   private handed: number
@@ -144,6 +151,7 @@ export class Journal {
     this.batchEvents = Math.max(1, opts.batch?.events ?? BATCH.events)
     this.batchMs = Math.max(0, opts.batch?.ms ?? BATCH.ms)
     this.clock = opts.clock ?? Date.now
+    this.trouble = opts.trouble ?? ((message) => process.stderr.write(`${message}\n`))
     this.handed = files.seq
     this.published = files.seq
     this.ring = new Ring(opts.ring ?? RING, files.seq)
@@ -362,9 +370,18 @@ export class Journal {
       this.unindexed = []
       this.indexTrouble = null
     } catch (cause) {
-      this.unindexed = all.length > UNINDEXED_MOST ? [] : all
+      const dropping = all.length > UNINDEXED_MOST
+      this.unindexed = dropping ? [] : all
       if (this.indexTrouble === null) {
         this.indexTrouble = cause instanceof Error ? cause.message : String(cause)
+        this.trouble(
+          `the journal's index would not take its rows (${this.indexTrouble}): the lines are written, and reads through the index miss them until it does`,
+        )
+      }
+      if (dropping) {
+        this.trouble(
+          `the journal's index has refused ${all.length} rows; they are no longer held for it, and are found again from the files when the journal next opens`,
+        )
       }
     }
   }
