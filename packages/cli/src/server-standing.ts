@@ -1,0 +1,95 @@
+import type { StandingDoors } from '@tade/app/wire/web'
+import { queuedRev, timerRev } from '@tade/app/wire/web-plain-work'
+import { MAX_FRAME } from '@tade/protocol/frames'
+import { fitStanding, type ProjectStanding, TOLD_MOST } from '@tade/protocol/standing'
+import { clockRev } from '@tade/web/desk'
+import { type ChecksPage, TREE_WHYS } from '@tade/web/trees'
+
+// Where one project stands past its tasks, as a Tade Server's own Tade says it
+// over `tade/1` (`look`, `@tade/protocol`'s `standing.ts`): its queued work,
+// its schedules and its own checkout's checks, each with the very revision the
+// away view's verbs compare `was` against — `queuedRev` for `retell`,
+// `clockRev` for `clock`, `timerRev` for `timer`, the checks page's `rev` for
+// `check` — so a press from another machine's window is refused where the
+// screen it was drawn from has moved, exactly as one from a phone is. Read
+// out of the window's own doors (`Away.standingDoors`), never a second copy.
+
+/** What a frame may carry of one standing: room left for the frame's own words. */
+const ROOM = MAX_FRAME - 1024
+
+/** Why a look about a project this Tade does not have is not answered. */
+export const noProject = (project: string): string =>
+  `there is no project called ${project} in your Tade on the server`
+
+export async function standingOf(
+  doors: StandingDoors,
+  project: string,
+): Promise<ProjectStanding | string> {
+  if (!doors.projects().includes(project)) return noProject(project)
+  const views = new Map(doors.views().map((one) => [one.id, one]))
+  const page = await doors.checks(project).catch((err: unknown) => err)
+  const checks = page instanceof Error || typeof page !== 'object' ? null : (page as ChecksPage)
+  const standing: ProjectStanding = {
+    project,
+    queued: doors
+      .queued()
+      .filter((one) => one.project === project)
+      .map((one) => {
+        const told = one.start.prompt.slice(0, TOLD_MOST)
+        return {
+          task: one.task,
+          told,
+          cut: one.start.prompt.length - told.length,
+          after: one.start.after
+            .slice(0, 16)
+            .map((wait) => ({ task: wait.task, why: wait.why.slice(0, 300) })),
+          parked: one.parked,
+          rev: queuedRev(one.start),
+        }
+      }),
+    queuedMore: 0,
+    schedules: doors
+      .schedules()
+      .filter((one) => one.project === project)
+      .map((one) => {
+        const view = views.get(one.id)
+        const next = view?.next[0]
+        return {
+          id: one.id,
+          name: one.name.slice(0, 120),
+          kind: view?.kind ?? 'agent',
+          when: (view?.when ?? '').slice(0, 200),
+          paused: one.paused,
+          next: next === undefined ? null : new Date(next).toISOString(),
+          clock: clockRev({ paused: one.paused, times: one.turned?.times ?? 0 }),
+          timer: timerRev(one),
+        }
+      }),
+    schedulesMore: 0,
+    checks:
+      checks === null || checks.why !== null
+        ? null
+        : {
+            state: checks.state,
+            running: checks.running !== null,
+            checks: checks.checks.slice(0, 32).map((one) => ({
+              id: one.id.slice(0, 120),
+              required: one.required,
+              state: one.state.slice(0, 20),
+              at: one.at === '' ? null : one.at,
+            })),
+            rev: checks.rev,
+          },
+    checksSaid: checksSaid(page),
+  }
+  return fitStanding(standing, ROOM)
+}
+
+/** Why there are no checks to draw, in words; null where there are. */
+function checksSaid(page: unknown): string | null {
+  if (page instanceof Error) return page.message.slice(0, 300) || 'its checks could not be read'
+  const why = (page as ChecksPage).why
+  if (why === null) return null
+  const words = (TREE_WHYS as Readonly<Record<string, string>>)[why] ?? why
+  return words.slice(0, 300) || 'its checks could not be read'
+}

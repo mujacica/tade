@@ -19,6 +19,7 @@ import { Workbench } from '@tade/workbench'
 import type { BoxedAgents, BoxedDoing } from '@tade/workbench/boxed'
 import { type Orchestrating, orchestrating } from './orchestrating.ts'
 import { closeAll } from './quitting.ts'
+import { standingOf } from './server-standing.ts'
 
 // Your Tade, on a server (design §4): today's whole Tade with no screen — the
 // heart (`@tade/app/heart`) over a workbench, the orchestrator and its tools —
@@ -60,6 +61,10 @@ import { closeAll } from './quitting.ts'
 // (`Workbench.bringBack`). What a
 // person says into an agent's conversation (`agent:<task>`) is a steer of
 // that agent, host or boxed alike; one that cannot reach it is said back there.
+//
+// **Its turns are said, and stopped from a device** (`server.turns`): a line on
+// the person's conversation as its orchestrator's turn begins and ends, and a
+// device's `interrupt` for the turn a line began stopped as Escape stops one.
 //
 // **Verbs never reach it** (§4.5): a device's act is the heart's own acting
 // half (`Away.serverActing`), handed to the server's acts (`holdActs`).
@@ -281,6 +286,11 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
       up()
     }
     tools.hold(heart)
+    // Its orchestrator's turns, said on the person's conversation as they begin
+    // and end — whoever began one — and stopped from a device as Escape stops
+    // one at a keyboard: the turn, never the conversation.
+    const turns = server.turns.hold(user, () => heart.orchestrator.stopTurn())
+    const unturned = heart.onTurn((busy) => turns.moved(busy))
     tools.start()
     const unheard = server.conversations.onSaid((event, text) => {
       if (event.type !== 'said') return
@@ -338,6 +348,10 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
       task: (task) => heart.away.taskRevOf(task),
       project: (project) => heart.away.projectRevOf(project),
     })
+    // And where each project stands past its tasks — its queued work, schedules
+    // and checks, each with the `was` those verbs compare — asked by `look`.
+    const standing = heart.away.standingDoors()
+    const unlooked = server.looks.hold(user, (project) => standingOf(standing, project))
     // The doorbells (§8.6): a Sentry issue or Seer's finding — or an intake
     // source's delivery — wakes this Tade's matching watches, whose looks read
     // the source themselves and park what they find for its orchestrator.
@@ -363,7 +377,10 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
       name: 'what the server hands it',
       close: async () => {
         unheard()
+        unturned()
+        await turns.release()
         unheld()
+        unlooked()
         unrung()
         unanswered()
       },
