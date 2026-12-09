@@ -56,8 +56,12 @@ export const FLOOR: Record<string, number> = {
   // `tade host caddy`, whose steps and look (`host-caddy.ts`) are tested whole.
   // 80 -> 83 with `tade remote add`'s guided half (`remote-guide.ts`), driven
   // in-process against a scripted link and a real far end; what is left of it
-  // is the prompt at a real terminal.
-  'packages/cli': 83,
+  // is the prompt at a real terminal. 83 -> 79 with `orchestrating.ts`, which
+  // was in UNSEEN until `server-tade.ts` started the orchestrator in process
+  // for `tade server` (`server-plan.test.ts`, `server-boxes.test.ts`): not
+  // coverage lost but 211 lines counted for the first time, 87 of them run.
+  // What is left of it is `tade app`'s and `tade serve`'s half, in the binary.
+  'packages/cli': 79,
   // 77 -> 85 with reviewing a pull request, whose policy half (`reviewing.ts`)
   // is pure and fully covered. What is left uncovered is what it always was:
   // the fixing, which starts an agent.
@@ -272,7 +276,6 @@ export const UNSEEN: Record<string, string> = {
   'packages/cli/src/attach.ts': 'puts a real terminal in raw mode',
   'packages/cli/src/format.ts': 'prints for `tade status`, which its test runs as a process',
   'packages/cli/src/with-workbench.ts': 'wraps a command in an open workbench',
-  'packages/cli/src/orchestrating.ts': 'starts the orchestrator for `tade app` and `tade serve`',
   'packages/cli/src/commands/app.ts': 'a command of the binary',
   'packages/cli/src/commands/brief.ts': 'a command of the binary',
   'packages/cli/src/commands/chat.ts': 'a command of the binary',
@@ -365,8 +368,6 @@ export const UNSEEN: Record<string, string> = {
 export const LOADED: Record<string, number> = {
   // Imported by `commands/lanes.ts` and `commands/setup.ts`: their top level.
   'packages/cli/src/attach.ts': 0,
-  // Imported by `commands/app.ts` and `commands/serve.ts`: its top level.
-  'packages/cli/src/orchestrating.ts': 0,
   // Its handler too, as far as its first statement: `program.test.ts` runs
   // `tade app` with the window's module made to fail as it loads, to hold that
   // failure to `bin.ts`'s sentence, and nothing past that import runs.
