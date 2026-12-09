@@ -69,6 +69,12 @@ export interface WorkerSpec {
    * unsaid is not about it.
    */
   alreadyRunning?: boolean
+  /**
+   * `false`: none of the harness's own tools, only Tade's
+   * (`capabilities.withoutOwnTools`). A harness that cannot refuses to start
+   * rather than starting with a shell nobody asked it to have.
+   */
+  ownTools?: false
 }
 
 /**
@@ -492,6 +498,13 @@ export interface WorkerCapabilities {
    * draws that conversation itself.
    */
   headless: boolean
+  /**
+   * Can be run with none of its own tools — no shell, no files, nothing of the
+   * harness's own — and only the ones Tade hands it (`WorkerSpec.ownTools`):
+   * what a server's orchestrator runs as, which reads code only by starting an
+   * agent (design §4.2).
+   */
+  withoutOwnTools: boolean
   /**
    * What its spend is worth: dollars the harness priced exactly, its own
    * estimate, or none — and how much it can say about a plan's windows, which

@@ -92,6 +92,8 @@ export type HarnessFeature =
   | 'tools'
   | 'mcp'
   | 'headless'
+  /** Running with none of its own tools, only Tade's: a server's orchestrator. */
+  | 'withoutOwnTools'
   | 'spend'
   | 'limits'
   | 'accounts'

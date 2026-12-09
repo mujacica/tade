@@ -32,6 +32,7 @@ export function capabilities(steer: 'live' | 'idle' | 'none' = 'live') {
     tools: true,
     mcp: true,
     headless: true,
+    withoutOwnTools: true,
     spend: { usd: 'exact' as const, tokens: true, limits: 'none' as const },
     accounts: false,
     why: steer === 'none' ? { steer: 'pi has no way to take a message mid-turn' } : {},

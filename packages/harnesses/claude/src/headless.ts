@@ -84,7 +84,15 @@ export interface HeadlessLaunch {
   notBare: readonly string[]
   /** Whatever the adapter was configured to pass every launch. */
   extra: readonly string[]
+  /**
+   * None of Claude Code's own tools — no shell, no files — and only the MCP
+   * servers it is handed (`WorkerSpec.ownTools`): `--tools ""`.
+   */
+  ownTools?: false
 }
+
+/** The option that says which of Claude Code's own tools a run has; `""` is none. */
+export const TOOLS_OPTION = '--tools'
 
 /**
  * The orchestrator's line.
@@ -128,6 +136,7 @@ export function headlessArgs(launch: HeadlessLaunch): string[] {
     NO_CHART_PLUGIN,
     // Only where it is offered too. Never over one somebody asked for.
     ...launch.notBare,
+    ...(launch.ownTools === false ? [TOOLS_OPTION, ''] : []),
     '--permission-mode',
     'bypassPermissions',
     ...(launch.model ? ['--model', launch.model] : []),

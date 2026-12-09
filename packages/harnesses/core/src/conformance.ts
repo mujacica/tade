@@ -115,6 +115,7 @@ const PARTIAL: Array<[HarnessFeature, (adapter: WorkerAdapter) => boolean]> = [
   ['tools', (a) => !a.capabilities.tools],
   ['mcp', (a) => !a.capabilities.mcp],
   ['headless', (a) => !a.capabilities.headless],
+  ['withoutOwnTools', (a) => !a.capabilities.withoutOwnTools],
   ['accounts', (a) => !a.capabilities.accounts],
   ['spend', (a) => a.capabilities.spend.usd !== 'exact' || !a.capabilities.spend.tokens],
   // Anything less than being askable whenever has to say so in words, because

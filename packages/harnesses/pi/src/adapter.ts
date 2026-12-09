@@ -297,6 +297,7 @@ export class PiAdapter implements WorkerAdapter {
     mcp: false,
     // `--mode rpc`: what the orchestrator runs under, drawn by Tade itself.
     headless: true,
+    withoutOwnTools: true,
     // pi prices every message against its own catalog; a plan's limits are
     // the provider's to know.
     spend: { usd: 'exact', tokens: true, limits: 'none' },
@@ -662,6 +663,9 @@ export class PiAdapter implements WorkerAdapter {
         '-e',
         COMPAT_PATH,
         ...extrasArgs(spec),
+        // None of pi's own tools — read, bash, edit, write — and Tade's kept:
+        // a server's orchestrator, which reads code only by starting an agent.
+        ...(spec.ownTools === false ? ['--no-builtin-tools'] : []),
         ...this.opts.args,
       ],
     }
@@ -744,6 +748,7 @@ export class PiAdapter implements WorkerAdapter {
         '-e',
         COMPAT_PATH,
         ...extrasArgs(spec),
+        ...(spec.ownTools === false ? ['--no-builtin-tools'] : []),
         ...this.opts.args,
       ],
     }

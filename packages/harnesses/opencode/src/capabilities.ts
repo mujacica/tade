@@ -45,6 +45,7 @@ export const OPENCODE_CAPABILITIES: WorkerCapabilities = {
   // A process per turn (`opencode run`) on the task's one session, with the
   // same plugin in each: the thing you talk to.
   headless: true,
+  withoutOwnTools: false,
   spend: { usd: 'estimate', tokens: true, limits: 'anytime' },
   accounts: true,
   // Headless, between turns: `session.compact` asked of a server of its own
@@ -67,6 +68,8 @@ export const OPENCODE_CAPABILITIES: WorkerCapabilities = {
     everyMs: 5_000,
   },
   why: {
+    withoutOwnTools:
+      'OpenCode is not yet told to leave out its own shell and files, so it does not run as a server’s orchestrator',
     answerInLane:
       "holds each permission for Tade's own gate, so nothing is left up in its terminal to answer from elsewhere",
     'work.helpers': 'exports a helper’s work as a session of its own, which Tade does not read yet',

@@ -96,6 +96,32 @@ describe('extension tools in an agent', () => {
     expect(JSON.stringify(model.requests[0])).toContain('Errors from shop go to Sentry.')
   }, 90_000)
 
+  it('runs with none of its own tools and Tade’s kept, where it is asked to (a server’s orchestrator)', async () => {
+    const runDir = tmp('tade-own-tools-')
+    model = await startFakeModel({ finalText: 'Here.' })
+    adapter = new PiAdapter({
+      runDir,
+      socketDir: tmp('wx-'),
+      args: ['-e', writeProviderExtension(runDir)],
+      env: { ...process.env, TADE_TEST_BASE_URL: model.url },
+    })
+    expect(adapter.capabilities.withoutOwnTools).toBe(true)
+    await adapter.start({
+      run: 'bare',
+      task: 'shop/bare',
+      cwd: tmp('tade-own-tools-work-'),
+      prompt: 'what is running?',
+      model: { provider: 'tade-test', id: 'fake' },
+      ownTools: false,
+    })
+    await until(() => (model?.requests.length ?? 0) >= 1)
+    const offered = JSON.stringify(model.requests[0])
+    // pi's own: no shell and no files.
+    for (const own of ['"bash"', '"read"', '"edit"', '"write"']) expect(offered).not.toContain(own)
+    // Tade's: the way it says it is finished is still there.
+    expect(offered).toContain('tade_done')
+  }, 90_000)
+
   it('says when its task is finished, in the words the agent used', async () => {
     const runDir = tmp('tade-done-')
     model = await startFakeModel({

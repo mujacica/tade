@@ -270,6 +270,7 @@ export class CodexAdapter implements WorkerAdapter {
     // `codex exec --json`: a turn run to completion under Codex's own event
     // stream, which is how Tade draws the thing you talk to.
     headless: true,
+    withoutOwnTools: false,
     // Told as each turn ends, and askable outright between them (`askLimits`).
     spend: { usd: 'none', tokens: true, limits: 'anytime' },
     accounts: true,
@@ -293,6 +294,8 @@ export class CodexAdapter implements WorkerAdapter {
       everyMs: 500,
     },
     why: {
+      withoutOwnTools:
+        'Codex is not yet told to leave out its own shell and files, so it does not run as a server’s orchestrator',
       answerInLane:
         'puts nothing up that Tade reads as a question with options, so what it asks in its own terminal is answered there',
       'work.helpers':

@@ -102,6 +102,11 @@ export interface OrchestratingOptions {
    * have, after the part's name: `updating Tade` and this.
    */
   without: string
+  /**
+   * `false`: it runs with none of its harness's own tools — no shell, no
+   * files — and only Tade's: a server's orchestrator (design §4.2).
+   */
+  ownTools?: false
 }
 
 export interface Orchestrating {
@@ -422,6 +427,7 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
         new Set(finishedFrom(journal).keys()),
       ),
       safe: o.safe,
+      ...(o.ownTools === false ? { ownTools: false as const } : {}),
       signal: quitting.signal,
       // What starting it had to say — its conversation not carried to the
       // account it runs as, a model it could not place — written down where

@@ -89,6 +89,7 @@ import {
   SNAPSHOT_OPTION,
   serverDown,
   serversIn,
+  TOOLS_OPTION,
 } from './headless.ts'
 import { formInLane, permissionInLane, pressesFor, refuses } from './in-lane.ts'
 import { optionsOf } from './installed.ts'
@@ -1016,6 +1017,13 @@ export class ClaudeAdapter implements WorkerAdapter {
     const env = headlessEnv(this.accountEnv(), spec)
     const asked = askedBare(this.opts.args, env)
     const off = asked ? [] : notBare(offered)
+    // Asked to run with none of its own tools, a Claude Code that does not list
+    // the option is refused rather than started with a shell nobody wanted it
+    // to have. Not knowing what it offers (`offered` null) is the same answer.
+    if (spec.ownTools === false && !offered?.has(TOOLS_OPTION))
+      throw new Error(
+        `this Claude Code does not offer ${TOOLS_OPTION}, so it cannot run without its own shell and files: update it, or run the server's orchestrator on pi`,
+      )
     const launch = {
       command: this.opts.bin,
       args: headlessArgs({
@@ -1033,6 +1041,7 @@ export class ClaudeAdapter implements WorkerAdapter {
         plugin: files.plugin,
         snapshot: offered?.has(SNAPSHOT_OPTION) ?? false,
         notBare: off,
+        ...(spec.ownTools === false ? { ownTools: false as const } : {}),
         extra: this.opts.args,
       }),
     }

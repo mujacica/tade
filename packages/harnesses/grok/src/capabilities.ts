@@ -64,6 +64,7 @@ export function grokCapabilities(account: HarnessAccount | undefined): WorkerCap
     // `grok -p … --output-format streaming-json`, a process per turn on the
     // same session, which is how Tade draws the thing you talk to.
     headless: true,
+    withoutOwnTools: false,
     spend: {
       usd: keyed ? 'exact' : 'none',
       tokens: true,
@@ -86,6 +87,8 @@ export function grokCapabilities(account: HarnessAccount | undefined): WorkerCap
       everyMs: 500,
     },
     why: {
+      withoutOwnTools:
+        'Grok is not yet told to leave out its own shell and files, so it does not run as a server’s orchestrator',
       answerInLane:
         'asks for permission in its own terminal in a way Tade does not read, so that is answered at its screen',
       'work.helpers': 'has not been seen to write down the helpers an agent starts',

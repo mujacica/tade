@@ -13,6 +13,7 @@ import {
   SNAPSHOT_OPTION,
   serverDown,
   serversIn,
+  TOOLS_OPTION,
 } from '../src/headless.ts'
 import { optionsOf } from '../src/installed.ts'
 
@@ -62,6 +63,12 @@ describe('the line', () => {
       '--x',
     ])
     expect(headlessArgs(launch()).join(' ')).not.toContain('bare')
+  })
+
+  it('runs with none of its own tools where it is asked to, and with them otherwise', () => {
+    const bare = headlessArgs(launch({ ownTools: false }))
+    expect(bare[bare.indexOf(TOOLS_OPTION) + 1]).toBe('')
+    expect(headlessArgs(launch())).not.toContain(TOOLS_OPTION)
   })
 
   it('puts the MCP configs first, where they cannot swallow what follows', () => {

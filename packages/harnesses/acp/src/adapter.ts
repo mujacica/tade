@@ -132,6 +132,7 @@ export class AcpAdapter implements WorkerAdapter {
     tools: true,
     mcp: true,
     headless: false,
+    withoutOwnTools: false,
     spend: { usd: 'estimate', tokens: false, limits: 'none' },
     accounts: false,
     compact: 'none',
@@ -181,6 +182,8 @@ export class AcpAdapter implements WorkerAdapter {
         'cannot pick a turn back up over ACP: a turn that was cut off is over, and the next thing said starts a new one',
       nativeExtensions:
         'has no place for pi extensions: their tools and skills still reach the agent, their own code does not',
+      withoutOwnTools:
+        'an ACP agent’s own tools are its own, and nothing in the protocol leaves them out',
       headless:
         'runs only in a lane, where Tade draws its conversation: the thing you talk to needs a harness Tade can run as its own child',
       spend:

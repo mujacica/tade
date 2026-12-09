@@ -57,6 +57,7 @@ export class FakeAdapter implements WorkerAdapter {
     accounts: false,
     mcp: false,
     headless: true,
+    withoutOwnTools: true,
     compact: 'idle',
     pins: false,
     conversation: { replicate: false },

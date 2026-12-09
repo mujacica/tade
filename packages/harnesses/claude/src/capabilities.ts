@@ -57,6 +57,7 @@ export function claudeCapabilities(
     // `-p --input-format stream-json`: a conversation over its own protocol,
     // which is how Tade draws the thing you talk to.
     headless: true,
+    withoutOwnTools: true,
     // A plan has no price per turn, so on a subscription there is no money
     // to report at all and the plan's windows are what is used up. Against an
     // API key the same estimate is a bill somebody gets, and is worth saying.

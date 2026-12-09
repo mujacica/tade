@@ -38,6 +38,7 @@ import {
   type HistoryPage,
   modelsOffered,
   NO_HISTORY,
+  offer,
   type ToolAnswer,
   TurnHeld,
   type WorkerAdapter,
@@ -168,6 +169,13 @@ export interface OrchestratorOptions {
   /** Extra pi arguments. Tests use this to inject a scripted model. */
   args?: string[]
   env?: NodeJS.ProcessEnv
+  /**
+   * `false`: none of its harness's own tools — no shell, no files — and only
+   * Tade's (`WorkerSpec.ownTools`). A server's orchestrator runs so (design
+   * §4.2): it reads code only by starting an agent. Refused, with the
+   * harness's own reason, on a harness that cannot.
+   */
+  ownTools?: false
   /**
    * Start with none of the self-written extensions loaded. This is the way
    * back when one of them is what broke, so it must not depend on any of them.
@@ -776,6 +784,10 @@ export class Orchestrator {
     // process goes, so the start settles at once rather than finishing first.
     const stopped = () => new Error('the window closed while the orchestrator was starting')
     if (closing?.aborted) throw stopped()
+    if (opts.ownTools === false && !adapter.capabilities.withoutOwnTools)
+      throw new Error(
+        `${adapter.id} ${offer(adapter.capabilities, 'withoutOwnTools', 'none').note ?? 'cannot run without its own tools'}`,
+      )
     const stopping = () => void adapter.shutdown().catch(() => {})
     closing?.addEventListener('abort', stopping, { once: true })
     await adapter
@@ -792,6 +804,7 @@ export class Orchestrator {
         // What its tools need to find their way back to Tade, whichever harness
         // they are loaded into.
         env: toolEnv(opts),
+        ...(opts.ownTools === false ? { ownTools: false as const } : {}),
       })
       .finally(() => closing?.removeEventListener('abort', stopping))
     // Closed just as it came up, before anything could shut it down.

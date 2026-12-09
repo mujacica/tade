@@ -92,6 +92,7 @@ export async function engine(args: readonly string[] = []): Promise<Engine | nul
     const path = process.env.TADE_BROWSER
     return await loaded.chromium.launch({
       headless: true,
+      withoutOwnTools: true,
       chromiumSandbox: false,
       ...(args.length === 0 ? {} : { args }),
       ...(path === undefined ? {} : { executablePath: path }),
