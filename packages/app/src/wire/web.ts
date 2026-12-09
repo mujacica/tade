@@ -47,7 +47,6 @@ import {
   type WebDocuments,
   type WebEarlier,
   type WebFinding,
-  type WebHooks,
   type WebReading,
   type WebSentPicture,
   type WebServer,
@@ -325,17 +324,6 @@ export class Away implements Subject {
     const away = { open: () => this.open(), stop: () => this.stop(), mint, failed }
     // One turn after another, never two listeners on a port.
     this.turning = this.turning.then(() => turnTo(was, want, away)).finally(() => this.wire.draw())
-  }
-
-  /**
-   * The doorbells for a Tade Server's own listener (design §8.6): this Tade's
-   * secrets, which of its watches a delivery is for, and waking them — the
-   * away view's own (`hooksFor`), so a delivery to the server wakes a watch
-   * exactly as one to a public away view does. Null where nothing here can
-   * wake a schedule.
-   */
-  serverHooks(): WebHooks | null {
-    return this.deps.doorbell ? hooksFor(this.wire, () => this.config(), this.deps.doorbell) : null
   }
 
   /**

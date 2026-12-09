@@ -11,7 +11,6 @@ import {
   type HookAddress,
   INTAKE_SOURCES,
   rungFrom,
-  sentryItem,
   slackItem,
   slackItemOf,
   type WatchDoorbell,
@@ -93,9 +92,7 @@ describe('which schedule a delivery rings', () => {
 describe('the secrets and the sources', () => {
   it('has a secret and a variable for every source a delivery may come from, each its own', () => {
     for (const source of HOOK_SOURCES) {
-      // An intake source's secret is the intake extension's; Sentry's is its own.
-      if (HOOK_SECRETS[source].extension === 'intake') expect(INTAKE_SOURCES).toContain(source)
-      else expect(HOOK_SECRETS[source].extension).toBe(source)
+      expect(INTAKE_SOURCES).toContain(source)
       expect(HOOK_SECRETS[source].key).toMatch(/^[a-z_]+$/)
       expect(HOOK_SECRETS[source].env).toMatch(/^[A-Z_]+$/)
       expect(HOOK_SECRETS[source].means).toContain(`/hooks/${source}`)
@@ -136,20 +133,6 @@ describe('a delivery’s line, read back', () => {
         detail: { source: 'github', verified: true, item: '1.2/3.4' },
       }),
     ).not.toHaveProperty('item')
-  })
-
-  it('reads the Sentry issue a Seer delivery named, only as an id', () => {
-    const line = (item: unknown) =>
-      rungFrom({
-        type: 'hook_rung',
-        detail: { source: 'sentry', verified: true, woke: ['s'], item },
-      })
-    expect(line('1170820242')?.item).toBe('1170820242')
-    for (const item of ['12; drop', '../1', '', 'PYTHON-Y']) {
-      expect(line(item)).not.toHaveProperty('item')
-    }
-    expect(sentryItem(1170820242)).toBe('1170820242')
-    expect(sentryItem(null)).toBeNull()
   })
 
   it('spells a message inside a thread one way, and reads only that spelling back', () => {

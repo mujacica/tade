@@ -51,16 +51,15 @@ export function hooksFor(wire: Wiring, config: () => Config, schedules: Waking):
 }
 
 /**
- * The secret one source signs with: `extensions.<extension>.<key>` — the intake
- * extension's, or Sentry's own — its variable winning (`findSecret`, the one
- * rule every key is read by). Null for none, which is that source's route
- * answering the `404` of a path nobody built.
+ * The secret one source signs with: `extensions.intake.<key>`, its variable
+ * winning (`findSecret`, the one rule every key is read by). Null for none,
+ * which is that source's route answering the `404` of a path nobody built.
  */
 export function secretOf(config: Config, source: HookSource): string | null {
-  const { extension, key, env } = HOOK_SECRETS[source]
+  const { key, env } = HOOK_SECRETS[source]
   return (
     findSecret({
-      settings: config.extensions[extension],
+      settings: config.extensions.intake,
       key,
       env: process.env,
       variables: [env],

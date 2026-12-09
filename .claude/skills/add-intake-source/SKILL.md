@@ -355,9 +355,8 @@ grant, because an allowlist of opaque ids nobody can find is an allowlist nobody
 
 ## A webhook is a doorbell, and the watch is still the door
 
-Where a machine has a public name — or a Tade Server, whose listener serves the same door at
-`/hooks/<source>` for the Tade that holds it (`Server.holdHooks`) — a delivery from GitHub, Slack,
-Linear or Sentry makes the matching watch **look now**. Nothing else about intake changes, and that is the design
+Where a machine has a public name, a delivery from GitHub, Slack or Linear makes the matching watch
+**look now**. Nothing else about intake changes, and that is the design
 rather than a caution:
 
 - **A delivery never becomes work.** It wakes a schedule (`Schedules.wake`), and the look is the
@@ -373,10 +372,8 @@ rather than a caution:
   a look that never leaves the machine, or an input a schedule need not have. A delivery that named
   nowhere rings every schedule of its kind, because one look too many finds nothing and one too few
   is the delivery lost.
-- **The secret is the switch.** Each source's is a key of the extension `HOOK_SECRETS` names — the
-  intake extension's for the intake sources, Sentry's own for `sentry` (an internal integration's
-  Client Secret; its deliveries name no project, so they ring every Sentry watch, and a `seer.*` one
-  hands the issue on as `item`) — its variable winning, read at every delivery; a source
+- **The secret is the switch.** Each source's is a key of the intake extension
+  (`extensions.intake.<HOOK_SECRETS key>`, its variable winning), read at every delivery; a source
   with none is the `404` of a path nobody built. There is no setting beside it, because a delivery
   nobody can verify is one nobody may act on however much a setting said yes.
 - **Checked before anything is read, in order** (`hooked.ts`): a rate per source, a body cap

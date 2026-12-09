@@ -40,21 +40,16 @@ import { type Due, dueNow, intervalOf, type When } from './schedule.ts'
 
 /**
  * The sources a delivery may come from: the intake sources that live off this
- * machine, and Sentry, whose issues and Seer's findings ring its watches (Tade
- * Server design §8.6). The local door has nothing to ring — a file in the spool
- * is found by the next look, which is five minutes away and costs nothing.
+ * machine. The local door has nothing to ring — a file in the spool is found by
+ * the next look, which is five minutes away and costs nothing.
  */
-export const HOOK_SOURCES = ['github', 'slack', 'linear', 'sentry'] as const satisfies readonly (
-  | IntakeSource
-  | 'sentry'
-)[]
+export const HOOK_SOURCES = ['github', 'slack', 'linear'] as const satisfies readonly IntakeSource[]
 export type HookSource = (typeof HOOK_SOURCES)[number]
 
 /**
- * The secret each source signs its deliveries with: a key of the extension
- * that reads that source (`extensions.<extension>.<key>` — the intake
- * extension's for the three intake sources, Sentry's own for Sentry), its
- * environment variable winning as every key's does (`findSecret`).
+ * The secret each source signs its deliveries with: a key of the intake
+ * extension's own (`extensions.intake.<key>`), its environment variable winning
+ * as every key's does (`findSecret`).
  *
  * **A source with no secret has no doorbell**, and that is the switch: its
  * route answers the `404` of a path nobody built. There is no setting that
@@ -66,35 +61,25 @@ export type HookSource = (typeof HOOK_SOURCES)[number]
  * reads them, so the two can never name a different variable.
  */
 export const HOOK_SECRETS: Readonly<
-  Record<HookSource, { extension: 'intake' | 'sentry'; key: string; env: string; means: string }>
+  Record<HookSource, { key: string; env: string; means: string }>
 > = {
   github: {
-    extension: 'intake',
     key: 'github_webhook_secret',
     env: 'GITHUB_WEBHOOK_SECRET',
     means:
       'the secret a GitHub webhook signs its deliveries with, where this machine has a public name: a delivery to /hooks/github only makes the GitHub watch look now',
   },
   slack: {
-    extension: 'intake',
     key: 'slack_signing_secret',
     env: 'SLACK_SIGNING_SECRET',
     means:
       'the Slack app’s signing secret (Basic Information), where this machine has a public name: an event at /hooks/slack only makes the Slack watch look now',
   },
   linear: {
-    extension: 'intake',
     key: 'linear_webhook_secret',
     env: 'LINEAR_WEBHOOK_SECRET',
     means:
       'the signing secret of a Linear webhook, where this machine has a public name: a delivery to /hooks/linear only makes the Linear watch look now',
-  },
-  sentry: {
-    extension: 'sentry',
-    key: 'client_secret',
-    env: 'SENTRY_CLIENT_SECRET',
-    means:
-      'the Client Secret of the Sentry internal integration whose webhooks go to /hooks/sentry, where this machine has a public name: an issue or a Seer finding only makes the Sentry watches look now',
   },
 }
 
@@ -115,8 +100,7 @@ export interface HookAddress {
   /**
    * The one thing there it names, where a look cannot see it by looking the
    * way its clock does: a Slack message inside a thread, as `slackItem`
-   * spells it, or a Sentry issue Seer finished with (`sentryItem`). Ids and
-   * nothing else; absent for everything a poll finds.
+   * spells it. Ids and nothing else; absent for everything a poll finds.
    */
   item?: string
 }
@@ -129,17 +113,6 @@ export interface HookAddress {
 export function slackItem(ts: string, thread: string): string | null {
   if (!slackTs(ts) || !slackTs(thread) || ts === thread) return null
   return `${ts}/${thread}`
-}
-
-/**
- * A Sentry issue a delivery names, as the look reads it: its numeric id
- * (`group_id` in a Seer delivery). A poll of issues cannot see that Seer has
- * finished with one, so a `seer.*` delivery hands the issue to the look, which
- * asks Sentry for Seer's state itself. Null for anything that is not an id.
- */
-export function sentryItem(id: unknown): string | null {
-  const said = typeof id === 'number' ? String(id) : id
-  return typeof said === 'string' && /^\d{1,20}$/.test(said) ? said : null
 }
 
 /** `slackItem` pulled apart again, or null for anything it would not have written. */
@@ -230,20 +203,13 @@ export function rungFrom(event: Pick<TadeEvent, 'type' | 'detail'>): HookRung | 
   }
   // Only a spelling the door writes: a line is a line somebody wrote, and an
   // item is handed to a look.
-  const named =
-    source === 'slack' && typeof item === 'string'
-      ? slackItemOf(item)
-      : source === 'sentry'
-        ? sentryItem(item)
-        : null
-  const spelt =
-    named === null ? null : typeof named === 'string' ? named : `${named.ts}/${named.thread}`
+  const named = source === 'slack' && typeof item === 'string' ? slackItemOf(item) : null
   return {
     source: source as HookSource,
     delivery: typeof event.detail.delivery === 'string' ? event.detail.delivery : '',
     verified,
     woke: Array.isArray(woke) ? woke.filter((one): one is string => typeof one === 'string') : [],
-    ...(verified && spelt !== null ? { item: spelt } : {}),
+    ...(verified && named !== null ? { item: `${named.ts}/${named.thread}` } : {}),
   }
 }
 

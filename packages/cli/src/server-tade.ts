@@ -352,11 +352,6 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     // and checks, each with the `was` those verbs compare — asked by `look`.
     const standing = heart.away.standingDoors()
     const unlooked = server.looks.hold(user, (project) => standingOf(standing, project))
-    // The doorbells (§8.6): a Sentry issue or Seer's finding — or an intake
-    // source's delivery — wakes this Tade's matching watches, whose looks read
-    // the source themselves and park what they find for its orchestrator.
-    const hooks = heart.away.serverHooks()
-    const unrung = hooks ? server.holdHooks(hooks) : () => {}
     // The tools its boxed agents call, run here as a host agent's are. A test
     // that scripts the boxes has no node to call them over.
     const unanswered = opts.agents
@@ -381,7 +376,6 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
         await turns.release()
         unheld()
         unlooked()
-        unrung()
         unanswered()
       },
     })

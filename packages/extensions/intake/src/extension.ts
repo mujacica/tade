@@ -112,18 +112,15 @@ export const intakeExtension: TadeExtension = {
       means:
         'a Linear personal API key for the team watch, which only ever reads: there is no reply path to Linear at all, so nothing Tade does needs a scope to write — read only where no app made by Connect Linear (/connect) is connected',
     },
-    // The doorbells' secrets, one per intake source, declared here
+    // The doorbells' secrets, one per source, declared here
     // so they are settings like any key; the away view's door reads them
     // (`wire/doorbell.ts`) and no watch does. A source with none has no route.
-    // Sentry's is the Sentry extension's own (`HOOK_SECRETS.sentry.extension`).
-    ...HOOK_SOURCES.filter((source) => HOOK_SECRETS[source].extension === 'intake').map(
-      (source) => ({
-        key: HOOK_SECRETS[source].key,
-        kind: 'secret' as const,
-        env: [HOOK_SECRETS[source].env],
-        means: HOOK_SECRETS[source].means,
-      }),
-    ),
+    ...HOOK_SOURCES.map((source) => ({
+      key: HOOK_SECRETS[source].key,
+      kind: 'secret' as const,
+      env: [HOOK_SECRETS[source].env],
+      means: HOOK_SECRETS[source].means,
+    })),
     // The GitHub App Connect GitHub makes (`@tade/core`'s `forge-apps.ts`),
     // which every forge here reads a repository it is installed on as — the
     // review watches' too, through `ctx.apps`. Here, beside the secret its

@@ -2,7 +2,6 @@ import { rm } from 'node:fs/promises'
 import type { Server as NetServer } from 'node:net'
 import type { EventInput } from '@tade/core/event-input'
 import type { TadeEvent } from '@tade/core/events'
-import { HOOK_SOURCES, type HookSource } from '@tade/core/hooks'
 import {
   DEFAULT_INDEX,
   type Given,
@@ -15,15 +14,8 @@ import {
 import type { JournalIndex } from '@tade/journal-index-core'
 import { TURN_TYPE } from '@tade/protocol/frames'
 import { LinkServer } from '@tade/protocol/serve'
-import { carriedOf, noReporter, type Reporter } from '@tade/telemetry'
-import {
-  HookDoor,
-  pairKeyOf,
-  bodyOf as refusalBody,
-  type WebActing,
-  type WebHooks,
-  Window,
-} from '@tade/web'
+import { noReporter, type Reporter } from '@tade/telemetry'
+import { pairKeyOf, type WebActing, Window } from '@tade/web'
 import { type HomeLock, lockHome } from '@tade/workbench/lock'
 import { ServerActs, type Standing } from './acting.ts'
 import { CONVERSATION_TYPES, Conversations } from './conversations.ts'
@@ -133,12 +125,6 @@ export class Server {
   private desk: Desk | null = null
   /** The acts devices ask for, once it listens for them. */
   private acts: ServerActs | null = null
-  /**
-   * The doorbells, as the user's own Tade answers them (`holdHooks`): which
-   * secret each source signs with, which of its watches a delivery is for,
-   * and waking them. None held is every source the `404` of a path nobody built.
-   */
-  private hooks: WebHooks | null = null
   /** The port devices reach it on, once it listens. */
   port: number | null = null
   private readonly lock: HomeLock
@@ -390,69 +376,13 @@ export class Server {
     })
     // Ten tries a minute from one address (its /64 for IPv6), as pairing at the away view is held.
     const tries = new Window(10, 60_000)
-    // The doorbells (design §8.6: Sentry's issues and Seer's findings; the
-    // intake sources' too): the away view's own door (`HookDoor`), so one
-    // delivery is checked, answered and rung exactly as it is there — and only
-    // ever wakes a watch of the Tade that holds them, which reads the source
-    // itself. A source nobody holds a secret for is a path nobody built.
-    const hookDoor = new HookDoor({
-      hooks: {
-        secret: (source) => this.hooks?.secret(source) ?? null,
-        match: (address) => this.hooks?.match(address) ?? Promise.resolve([]),
-        wake: (schedules, item) => this.hooks?.wake(schedules, item),
-      },
-      now: clock,
-      tell: (told) =>
-        void this.journal
-          .append({ ...told, actor: 'system', for: this.owner } as EventInput)
-          .catch((cause: unknown) =>
-            this.trouble(`the journal would not take a ${told.type} line: ${words(cause)}`),
-          ),
-      answer: (res, refusal) => {
-        res.writeHead(refusal.status, {
-          'content-type': 'application/json',
-          'cache-control': 'no-store',
-          ...(refusal.after === undefined ? {} : { 'retry-after': String(refusal.after) }),
-        })
-        res.end(JSON.stringify(refusalBody(refusal)))
-      },
-      json: (res, body) => {
-        res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' })
-        res.end(JSON.stringify(body))
-      },
-    })
     let desk: Desk | null = null
     const link = await LinkServer.open({
       backend,
       ...(opts.origin ? { origin: opts.origin } : {}),
       ...(opts.origins ? { origins: opts.origins } : {}),
       admit: (address) => tries.add(pairKeyOf(address), clock()) <= 10,
-      route: async (req, res, url) => {
-        const source = hookSourceOf(req.method, url.pathname)
-        if (source !== null) {
-          // The ingress of everything a doorbell wakes, timed — and, where the
-          // sender began a trace and said so, gone on with as part of it. The
-          // headers are anybody's, so `carriedOf` reads them or takes none.
-          const carried = carriedOf(req.headers)
-          const span = this.report.doing({
-            name: `POST /hooks/${source}`,
-            op: 'http.server',
-            attributes: { 'http.request.method': 'POST', 'app.hook.source': source },
-            ...(carried ? { from: carried } : {}),
-          })
-          try {
-            await hookDoor.ring(source, req, res)
-            span.about({ 'http.response.status_code': res.statusCode })
-          } catch (cause) {
-            span.wrong(cause)
-            throw cause
-          } finally {
-            span.end()
-          }
-          return true
-        }
-        return desk ? desk.route(req, res, url) : false
-      },
+      route: (req, res, url) => (desk ? desk.route(req, res, url) : Promise.resolve(false)),
       clock,
     })
     this.link = link
@@ -476,19 +406,6 @@ export class Server {
    */
   holdActs(user: string, acting: WebActing, standing?: Standing): () => void {
     return this.acts?.hold(user, acting, standing) ?? (() => {})
-  }
-
-  /**
-   * A user's own Tade answers the doorbells (`/hooks/<source>`): the secrets,
-   * which of its watches a delivery is for, and waking them. Returns the way to
-   * let go. One holder at a time — the owner's, in personal mode — so a
-   * delivery wakes one Tade's watches and never two.
-   */
-  holdHooks(hooks: WebHooks): () => void {
-    this.hooks = hooks
-    return () => {
-      if (this.hooks === hooks) this.hooks = null
-    }
   }
 
   /**
@@ -590,11 +507,4 @@ export class Server {
     })()
     return this.closing
   }
-}
-
-/** Which doorbell a request rings: a POST to `/hooks/<source>`, or none. */
-export function hookSourceOf(method: string | undefined, path: string): HookSource | null {
-  if (method !== 'POST' || !path.startsWith('/hooks/')) return null
-  const named = path.slice('/hooks/'.length)
-  return (HOOK_SOURCES as readonly string[]).includes(named) ? (named as HookSource) : null
 }

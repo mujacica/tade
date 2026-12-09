@@ -587,30 +587,21 @@ describe('issues that came back, and Seer first', () => {
     expect(agent.context).not.toContain('Seer')
   })
 
-  it('tells what Seer found about an issue a delivery named, once per run, and only its own project’s', async () => {
+  it('tells what Seer finished about the newest issues, by asking Sentry, once per run', async () => {
     const { fetcher, asked } = sentry({
-      'GET https://us.sentry.io/api/0/organizations/acme/issues/4411/': () => Response.json(issue),
-      'GET https://us.sentry.io/api/0/organizations/acme/issues/5500/': () =>
-        Response.json({ ...issue, id: '5500', project: { id: '8', slug: 'elsewhere' } }),
+      'GET https://us.sentry.io/api/0/organizations/acme/issues/': () =>
+        Response.json([issue, { ...issue, id: '5500', shortId: 'SHOP-2B' }]),
       'GET https://us.sentry.io/api/0/organizations/acme/issues/4411/autofix/': () =>
         Response.json({ autofix: seerState }),
+      // Still working: told when it is done, not now.
+      'GET https://us.sentry.io/api/0/organizations/acme/issues/5500/autofix/': () =>
+        Response.json({ autofix: { run_id: 78, status: 'PROCESSING' } }),
     })
-    const extensions = await host(fetcher)
-    const nothing = await extensions.look('sentry.seer', {
+    const looked = await (await host(fetcher)).look('sentry.seer', {
       project: 'shop',
       input: {},
       since: null,
       turnedOn: '2026-09-14T06:00:00.000Z',
-    })
-    // With nothing rung, it asks Sentry nothing.
-    expect(nothing.found).toEqual([])
-    expect(asked).toEqual([])
-    const looked = await extensions.look('sentry.seer', {
-      project: 'shop',
-      input: {},
-      since: null,
-      turnedOn: '2026-09-14T06:00:00.000Z',
-      rang: ['4411', '5500'],
     })
     expect(looked.found).toEqual([
       expect.objectContaining({
@@ -619,8 +610,24 @@ describe('issues that came back, and Seer first', () => {
       }),
     ])
     expect(looked.found[0]?.detail).toContain('the order lookup is not awaited')
-    expect(looked.read).toEqual(['4411', '5500'])
+    const listed = asked.find((one) => one.url.pathname.endsWith('/issues/'))
+    expect(listed?.url.searchParams.get('query')).toBe('is:unresolved firstSeen:-7d')
     expect(seerKey('4411', seerState)).toBe('4411:root-cause@77')
+  })
+
+  it('says nothing of Seer where the Sentry has none', async () => {
+    const { fetcher } = sentry({
+      'GET https://us.sentry.io/api/0/organizations/acme/issues/': () => Response.json([issue]),
+      'GET https://us.sentry.io/api/0/organizations/acme/issues/4411/autofix/': () =>
+        new Response('{"detail":"not found"}', { status: 404 }),
+    })
+    const looked = await (await host(fetcher)).look('sentry.seer', {
+      project: 'shop',
+      input: {},
+      since: null,
+      turnedOn: '2026-09-14T06:00:00.000Z',
+    })
+    expect(looked.found).toEqual([])
   })
 })
 
@@ -646,7 +653,6 @@ describe('setting Sentry up', () => {
       'org',
       'projects',
       'url',
-      'client_secret',
       'seer',
       'brief',
     ])
