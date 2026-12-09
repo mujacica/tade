@@ -600,6 +600,28 @@ describe('loadConfig', () => {
       'workers:\n  default_names:\n    claude-code: sentry\n',
     )
   })
+
+  it('writes no file for taking away a setting where there is none, and a later one sets into it', async () => {
+    // An empty document prints as `null`, and a file of `null` is one `setIn`
+    // refuses to set into: "Expected a YAML collection as document contents".
+    const dir = await mkdtemp(join(tmpdir(), 'tade-cfg-'))
+    const path = join(dir, 'config.yaml')
+    writeSetting(path, 'telemetry.dsn', undefined)
+    await expect(stat(path)).rejects.toMatchObject({ code: 'ENOENT' })
+    writeSetting(path, 'surfaces.web.enabled', true)
+    expect(await readFile(path, 'utf8')).toBe('surfaces:\n  web:\n    enabled: true\n')
+  })
+
+  it('sets into a file that holds only `null`, as an unset on a missing one used to leave', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'tade-cfg-'))
+    const path = join(dir, 'config.yaml')
+    await writeFile(path, '# mine\nnull\n')
+    writeSetting(path, 'surfaces.web.enabled', true)
+    const text = await readFile(path, 'utf8')
+    expect(text).toContain('# mine')
+    expect(text).toContain('enabled: true')
+    expect(text).not.toContain('null')
+  })
 })
 
 // The config can hold a DSN, and a DSN is a credential: a file anybody on the

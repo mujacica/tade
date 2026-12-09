@@ -3,7 +3,7 @@ import type { Server as HttpServer, IncomingMessage, ServerResponse } from 'node
 import { createServer } from 'node:http'
 import type { Duplex } from 'node:stream'
 import { type WebSocket, WebSocketServer } from 'ws'
-import { NO_LOOKS, NO_TURNS } from './client.ts'
+import { NO_LOOKS, NO_TURNS, SESSION_REFUSED } from './client.ts'
 import {
   BYE_CODE,
   type Bye,
@@ -565,7 +565,7 @@ export class LinkServer {
   private async challenge(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const id = (await bodyOf(req))?.device
     const device = typeof id === 'string' ? this.byId.get(id) : undefined
-    if (!device || device.revoked) return send(res, 404, { why: 'no such device' })
+    if (!device || device.revoked) return send(res, 404, { why: SESSION_REFUSED.device })
     const nonce = randomBytes(32).toString('base64url')
     const now = this.clock()
     const held = this.nonces.get(device.id) ?? new Map<string, number>()
@@ -586,10 +586,13 @@ export class LinkServer {
     const until = held?.get(nonce)
     held?.delete(nonce) // taken, whatever comes of it
     if (held?.size === 0) this.nonces.delete(id)
-    if (!device || device.revoked) return send(res, 404, { why: 'no such device' })
-    if (until === undefined || this.clock() >= until) return send(res, 401, { why: 'no_session' })
+    // Said apart, because only a device that is gone is the end of its client: a nonce lost to a
+    // restart, or lapsed, is asked for again.
+    if (!device || device.revoked) return send(res, 404, { why: SESSION_REFUSED.device })
+    if (until === undefined || this.clock() >= until)
+      return send(res, 401, { why: SESSION_REFUSED.nonce })
     if (!signedBy(device.key, sessionProof(this.origin, id, nonce), signature))
-      return send(res, 401, { why: 'no_session' })
+      return send(res, 401, { why: SESSION_REFUSED.signature })
     send(res, 201, this.mintSession(device))
   }
 

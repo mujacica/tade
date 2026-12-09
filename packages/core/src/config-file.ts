@@ -10,7 +10,7 @@ import {
 } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { parseDocument, parse as parseYaml, YAMLParseError } from 'yaml'
+import { type Document, isScalar, parseDocument, parse as parseYaml, YAMLParseError } from 'yaml'
 import type { z } from 'zod'
 import { awayProblems } from './away.ts'
 import { type Config, ConfigSchema } from './config.ts'
@@ -124,14 +124,29 @@ export function writeSetting(
   } catch {
     // No file yet: this starts it.
   }
-  const doc = parseDocument(text)
+  // A plain `Document`, not a parsed one, so a `null` file's contents can be replaced by a mapping.
+  const doc: Document = parseDocument(text)
   const at = key.split('.')
   // Taking away what is not there is nothing to do: `deleteIn` throws on a
   // path whose parents are missing, which made `tade accounts use claude-code`
   // fail on a machine that never chose another account for it.
+  //
+  // Nor is anything written for it: an empty document prints as `null`, and a
+  // file holding `null` is one no later `setIn` can set into ("Expected a YAML
+  // collection") — what unsetting a key on a home with no config left behind.
   if (value === undefined || value === '') {
-    if (doc.hasIn(at)) doc.deleteIn(at)
-  } else doc.setIn(at, typeof value === 'object' ? doc.createNode(value) : value)
+    if (!doc.hasIn(at)) return
+    doc.deleteIn(at)
+  } else {
+    // A file that is only `null` (or a comment and `null`), as that wrote,
+    // is an empty mapping to set into.
+    if (isScalar(doc.contents) && doc.contents.value === null) {
+      const empty = doc.createNode({})
+      empty.commentBefore = doc.contents.commentBefore
+      doc.contents = empty
+    }
+    doc.setIn(at, typeof value === 'object' ? doc.createNode(value) : value)
+  }
   // A home nothing has written yet — `tade web on` on a new box before setup —
   // is made here rather than an ENOENT out of a stack trace.
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 })

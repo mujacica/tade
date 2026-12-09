@@ -1,6 +1,13 @@
 import { createHash } from 'node:crypto'
+import { request } from 'node:http'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { LinkClient, type LinkState, type NodeHandler, type NodeUplink } from './client.ts'
+import {
+  LinkClient,
+  type LinkState,
+  type NodeHandler,
+  type NodeUplink,
+  SESSION_REFUSED,
+} from './client.ts'
 import {
   BYE_CODE,
   type ClientFrame,
@@ -197,12 +204,36 @@ async function post(
   body: unknown,
   // biome-ignore lint/suspicious/noExplicitAny: a JSON answer, read field by field as the test reads it
 ): Promise<{ status: number; json: any }> {
-  const response = await fetch(new URL(path, url), {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(body),
+  // A connection of its own each time, never fetch's pool: one pooled from before a restart is
+  // handed out before its close is noticed, and answers "other side closed".
+  const text = JSON.stringify(body)
+  return new Promise((resolve, reject) => {
+    const asked = request(
+      new URL(path, url),
+      {
+        method: 'POST',
+        agent: false,
+        headers: { 'content-type': 'application/json', 'content-length': Buffer.byteLength(text) },
+      },
+      (answer) => {
+        let said = ''
+        answer.setEncoding('utf8')
+        answer.on('data', (chunk: string) => {
+          said += chunk
+        })
+        answer.on('end', () => {
+          let json: unknown = null
+          try {
+            json = JSON.parse(said)
+          } catch {}
+          resolve({ status: answer.statusCode ?? 0, json })
+        })
+        answer.on('error', reject)
+      },
+    )
+    asked.on('error', reject)
+    asked.end(text)
   })
-  return { status: response.status, json: await response.json().catch(() => null) }
 }
 
 /** Link a new device through the server's own flow, approved as the person would. */
@@ -371,6 +402,7 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
         signature: signWith(other.privateKey, sessionProof(origin, device.id, asked.json.nonce)),
       })
       expect(forged.status).toBe(401)
+      expect(forged.json.why).toBe(SESSION_REFUSED.signature)
       // The nonce went with the failed try.
       const again = await post(server.url, '/v1/sessions', {
         device: device.id,
@@ -378,6 +410,23 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
         signature: signWith(device.privateKey, sessionProof(origin, device.id, asked.json.nonce)),
       })
       expect(again.status).toBe(401)
+      expect(again.json.why).toBe(SESSION_REFUSED.nonce)
+      expect(await sessionOf(server, device)).toMatch(/^[A-Za-z0-9_-]{32,}$/)
+    })
+
+    it('says a nonce lost to a restart apart from a device that is gone, so its client asks again', async () => {
+      const device = await linkDevice(server)
+      const origin = new URL(server.url).origin
+      const asked = await post(server.url, '/v1/sessions/challenge', { device: device.id })
+      const nonce = asked.json.nonce as string
+      await server.restart()
+      const lost = await post(server.url, '/v1/sessions', {
+        device: device.id,
+        nonce,
+        signature: signWith(device.privateKey, sessionProof(origin, device.id, nonce)),
+      })
+      expect(lost.status).toBe(401)
+      expect(lost.json.why).toBe(SESSION_REFUSED.nonce)
       expect(await sessionOf(server, device)).toMatch(/^[A-Za-z0-9_-]{32,}$/)
     })
 
@@ -985,9 +1034,9 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       const { raw, welcome } = await socket(await sessionOf(server, device))
       await server.revoke(welcome.device)
       expect((await raw.next('bye')).why).toBe('revoked')
-      expect((await post(server.url, '/v1/sessions/challenge', { device: device.id })).status).toBe(
-        404,
-      )
+      const asked = await post(server.url, '/v1/sessions/challenge', { device: device.id })
+      expect(asked.status).toBe(404)
+      expect(asked.json.why).toBe(SESSION_REFUSED.device)
     })
   })
 }
@@ -1014,7 +1063,7 @@ export type ClientUnderTest = Pick<
 export type ClientMaker = (opts: {
   url: string
   device: string
-  sign: (text: string) => string
+  sign: (text: string) => string | Promise<string>
   onState: (state: LinkState) => void
   /** For a node: what it does when the server asks. */
   node?: NodeHandler
@@ -1026,6 +1075,8 @@ export function clientConformance(name: string, make: ClientMaker): void {
     let server: ScriptedServer
     let client: ClientUnderTest
     const states: LinkState[] = []
+    /** Run once, the next time the client signs: between its challenge and its session. */
+    let beforeSigning: (() => Promise<void>) | null = null
 
     const linked = async (node?: NodeHandler) => {
       const keys = makeDeviceKey()
@@ -1042,7 +1093,12 @@ export function clientConformance(name: string, make: ClientMaker): void {
       client = make({
         url: server.url,
         device: polled.linked.device,
-        sign: (text) => signWith(keys.privateKey, text),
+        sign: async (text) => {
+          const once = beforeSigning
+          beforeSigning = null
+          await once?.()
+          return signWith(keys.privateKey, text)
+        },
         onState: (state) => states.push(state),
         ...(node ? { node } : {}),
       })
@@ -1053,6 +1109,7 @@ export function clientConformance(name: string, make: ClientMaker): void {
 
     beforeEach(async () => {
       states.length = 0
+      beforeSigning = null
       server = new ScriptedServer()
       await server.start()
     })
@@ -1095,6 +1152,20 @@ export function clientConformance(name: string, make: ClientMaker): void {
       expect(new Set(seen).size).toBe(seen.length)
       expect(resynced).toBe(0)
       expect(states).toContain('offline')
+    })
+
+    it('gets back in when the server restarts between its challenge and its session', async () => {
+      await linked()
+      let restarted = false
+      beforeSigning = async () => {
+        await server.restart()
+        restarted = true
+      }
+      // The first restart drops the socket; the second comes while the client holds a nonce.
+      await server.restart()
+      await until(() => restarted, 'a restart between challenge and session')
+      await until(() => client.status === 'open', 'open again')
+      expect(states).not.toContain('revoked')
     })
 
     it('hands over a resync when the server lost its history, and reads again from the start', async () => {

@@ -420,8 +420,7 @@ export class Setup {
     }
     const before = heldIn(path)
     const change = changeOf(before, key, value, 'desk', secret)
-    // Nothing to change is nothing written: taking away a key from a file
-    // that is not there yet would leave one nothing can be set into.
+    // Nothing to change is nothing written down: no `config_changed` for it.
     if (change === null) return
     writeSetting(path, key, value)
     const loaded = await loadConfig(path)

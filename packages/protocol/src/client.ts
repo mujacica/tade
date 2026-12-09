@@ -38,6 +38,18 @@ import type { ProjectStanding } from './standing.ts'
 // - **Revoked is the end.** A revoked device stops, and says so, rather than
 //   trying again for ever.
 
+/**
+ * Why `/v1/sessions` (or its challenge) refused, as the server says it in `why`. Only `device` —
+ * the server no longer knows this device, or it was revoked — is the end. A nonce that lapsed or
+ * was lost (a server restart between challenge and session) and a signature it would not take
+ * are asked again with a fresh challenge, because a 401 is not a revocation.
+ */
+export const SESSION_REFUSED = {
+  device: 'no such device',
+  nonce: 'stale_nonce',
+  signature: 'bad_signature',
+} as const
+
 /** Why a turn is not stopped where a server says no turns (its welcome lacks `turns`). */
 export const NO_TURNS = 'this server says no turns of its orchestrator, so it stops none'
 
@@ -516,17 +528,22 @@ export class LinkClient {
     return { status: response.status, json }
   }
 
-  /** A new session, signed by the device. Null where the server no longer knows the device. */
+  /**
+   * A new session, signed by the device. Null only where the server says it no longer knows the
+   * device (`SESSION_REFUSED.device`); any other refusal throws, and the dial is tried again.
+   */
   private async mint(): Promise<Session | null> {
     const device = this.opts.device
     const asked = await this.post('/v1/sessions/challenge', { device })
-    if (asked.status === 404) return null
+    if (gone(asked)) return null
     const nonce = (asked.json as { nonce?: unknown } | null)?.nonce
     if (asked.status !== 200 || typeof nonce !== 'string')
       throw new Error(`the server would not hand out a session challenge (${asked.status})`)
     const signature = await this.opts.sign(proofOf(this.origin(), device, nonce))
     const minted = await this.post('/v1/sessions', { device, nonce, signature })
-    if (minted.status === 401 || minted.status === 404) return null
+    if (gone(minted)) return null
+    if (minted.status === 401 && whyOf(minted) === SESSION_REFUSED.nonce)
+      throw new Error('the server’s session nonce lapsed or was lost; asking for a fresh one')
     const session = minted.json as Session | null
     if (minted.status !== 201 || typeof session?.token !== 'string')
       throw new Error(`the server would not mint a session (${minted.status})`)
@@ -960,6 +977,16 @@ export class LinkClient {
     }
     // expired, no_session, closing: the close that follows redials, with a new session.
   }
+}
+
+/** What the server said in `why`, where it said anything. */
+function whyOf(answer: { json: unknown }): unknown {
+  return (answer.json as { why?: unknown } | null)?.why
+}
+
+/** The server says it no longer knows this device: revoked, or never linked here. */
+function gone(answer: { status: number; json: unknown }): boolean {
+  return answer.status === 404 && whyOf(answer) === SESSION_REFUSED.device
 }
 
 /**
