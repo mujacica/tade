@@ -93,6 +93,7 @@ export interface PromptPanel {
      * A sentence for an agent on another machine, sent as its `steer`:
      * `target` is the machine and its task there, joined by a NUL.
      */
+    | 'steer-there'
     /**
      * What a new agent on another machine is for: its task's words and what it
      * is told first. `target` is the machine and its project there, joined by a NUL.

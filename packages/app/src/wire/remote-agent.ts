@@ -126,6 +126,10 @@ export interface RemoteAgentDeps {
    * null where that machine is no server, whose screen is asked over its link.
    */
   serverScreen?(machine: string, task: string): RemoteScreen | null
+  /** Whether a machine is a linked server, whose verbs go over `tade/1` rather than a link here. */
+  server?(machine: string): boolean
+  /** One verb asked of a linked server (`server-acts.ts`): what it answered, or thrown with why. */
+  serverAct?(machine: string, verb: string, body: Record<string, unknown>): Promise<string>
 }
 
 /**
@@ -380,6 +384,15 @@ export class RemoteAgents implements Subject, ThereDoor {
         })
         this.wire.put({ ...this.wire.state, panel: null })
         this.side.soon()
+        flash(this.wire, said)
+        this.wire.draw()
+      },
+      // A sentence for an agent on a linked server: its `steer`, asked there.
+      'steer-there': async (panel, text) => {
+        const [machine = '', task = ''] = (panel.target ?? '').split('\0')
+        if (text.trim() === '') throw new Error(`say something to ${task}`)
+        const said = await this.carryTo(there(machine, task), 'steer', { said: text })
+        this.wire.put({ ...this.wire.state, panel: null })
         flash(this.wire, said)
         this.wire.draw()
       },
@@ -909,6 +922,8 @@ export class RemoteAgents implements Subject, ThereDoor {
     if (looked === null) return
     const machine = looked.machine.name
     const task = looked.place.agent
+    // A server's agent has no terminal here: what you would type is its `steer`.
+    if (this.deps.server?.(machine)) return this.steerPrompt(machine, task, typed)
     const put = (id: string) => {
       this.inPane(id)
       if (typed !== undefined) void this.typeInto(id, typed)
@@ -941,11 +956,24 @@ export class RemoteAgents implements Subject, ThereDoor {
     if (looked === null || keyOf(looked.place) !== keyOf(place)) {
       return this.say(`${place.agent} on ${place.machine} is not in front any more`)
     }
+    if (this.deps.server?.(place.machine)) return this.steerPrompt(place.machine, place.agent, text)
     const open = attachedTo(this.wire.opts.client.lanes(), place.machine, place.agent)
     if (open === null && looked.agent?.lane !== 'running') {
       return this.say(`${place.agent} is not running on ${place.machine}: start it, then ask`)
     }
     await this.attach(text)
+  }
+
+  /** The line that steers an agent on a linked server, open with what was to be typed. */
+  private steerPrompt(machine: string, task: string, typed = ''): void {
+    this.wire.put({
+      ...this.wire.state,
+      panel: {
+        ...promptPanel('steer-there', `Tell ${task} on ${machine}`, 'Say', typed),
+        target: `${machine}\0${task}`,
+      },
+    })
+    this.wire.draw()
   }
 
   /** Typed into a terminal here, while it is the one in the pane; why not, said. */
@@ -1036,6 +1064,21 @@ export class RemoteAgents implements Subject, ThereDoor {
     const machine = found.machine.name
     const agent = found.agent
     if (agent === null) throw new Error(`${task} is not on ${machine} any more`)
+    // A linked server: the verb over `tade/1`, with the `was` it last sent.
+    if (this.deps.server?.(machine) && this.deps.serverAct) {
+      const off = agent.cannot.find((one) => one.verb === verb)?.why
+      if (off !== undefined) throw new Error(off)
+      if (agent.rev === null || found.machine.rev === null) {
+        throw new Error(`${machine} has not said enough about ${agent.name} to act on it yet`)
+      }
+      return this.deps.serverAct(machine, verb, {
+        task: agent.id,
+        was: agent.rev,
+        key: randomBytes(12).toString('base64url'),
+        rev: found.machine.rev,
+        ...extra,
+      })
+    }
     const looked = { machine: found.machine }
     const reach = this.deps.reach(machine)
     if (reach === null || !reach.live) throw new Error(`${machine} is not linked right now`)

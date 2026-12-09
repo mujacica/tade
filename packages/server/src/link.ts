@@ -103,7 +103,7 @@ export function readingOf(
 }
 
 /** A journal line as a stream carries it: the words a person said are the message's, not the detail's. */
-export function itemOf(event: TadeEvent, message: Item['message']): Item {
+export function itemOf(event: TadeEvent, message: Item['message'], now?: Item['now']): Item {
   const { text: _text, digest: _digest, ...detail } = event.detail
   return {
     seq: event.seq,
@@ -115,6 +115,7 @@ export function itemOf(event: TadeEvent, message: Item['message']): Item {
     task: event.task,
     detail: event.type === 'said' ? detail : event.detail,
     ...(message === undefined ? {} : { message }),
+    ...(now === undefined ? {} : { now }),
   }
 }
 
@@ -239,7 +240,9 @@ export class ServerBackend implements LinkBackend {
       where: reading.where,
       deliver: async (event) => {
         if (!reading.keep(event)) return
-        deliver(itemOf(event, await this.opts.conversations.messageOf(event)))
+        const message = await this.opts.conversations.messageOf(event)
+        // Where its task stands as it is sent, so the device has a `was` to act with.
+        deliver(itemOf(event, message, this.opts.acts.nowOf(asker.user, event.task)))
       },
       caught,
     })

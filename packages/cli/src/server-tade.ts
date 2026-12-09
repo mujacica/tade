@@ -203,7 +203,12 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
         ? {}
         : null,
     )
-    const unheld = server.holdActs(user, heart.away.serverActing())
+    // Where each task and project stands, on every line a device is sent, so
+    // local Tade and the desk have the `was` its acting half compares with.
+    const unheld = server.holdActs(user, heart.away.serverActing(), {
+      task: (task) => heart.away.taskRevOf(task),
+      project: (project) => heart.away.projectRevOf(project),
+    })
     closings.unshift({
       name: 'what the server hands it',
       close: async () => {

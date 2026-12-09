@@ -282,6 +282,20 @@ export const Item = z.strictObject({
   task: z.string().nullable(),
   detail: z.record(z.string(), z.unknown()),
   message: Message.optional(),
+  /**
+   * Where its task and its task's project stand **as the line was sent** — the
+   * revisions a verb's `was` echoes (`@tade/web`'s `taskRev`, `projectRev`) —
+   * so a device can act on what it read. Now, not then: a line read from the
+   * backlog says where things stand today, and a device takes the newest. Null
+   * where the server cannot say; absent on a line about no task, or from a
+   * server that says none.
+   */
+  now: z
+    .strictObject({
+      task: z.string().min(1).max(64).nullable(),
+      project: z.string().min(1).max(64).nullable(),
+    })
+    .optional(),
 })
 export type Item = z.infer<typeof Item>
 

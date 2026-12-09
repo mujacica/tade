@@ -26,10 +26,13 @@ import {
 // (`printable`) and bounded before it is drawn, as `machines.ts` does for a
 // projection.
 //
-// **Nothing is acted on from here yet.** A server's verbs are `act`s, and the
-// window offers none of them: every agent there is drawn with no `can`, so its
-// menu is off with why, the `+` starts nothing there, and its orchestrator has
-// no tab of its own (`readOnly`).
+// **Its verbs are acted on from here** (`ServerSource.act`, `wire/server-acts.ts`):
+// an agent's menu, a sentence steered to it and the `+` — which puts work in a
+// project's queue there (`add`) — each carry the `was` the server last sent
+// for that task or project (`ServerLine.now`), or what an act's answer said
+// since (`ServerHeld.told`). Where the server has said none — no Tade of the
+// person's holds it — every verb is off with why. Its orchestrator has no tab
+// of its own here yet (`noTalkTab`).
 
 /** One line of a server's stream, as the window reads it: `tade/1`'s `Item`, in the fields it uses. */
 export interface ServerLine {
@@ -45,6 +48,8 @@ export interface ServerLine {
     surface: string
     text: string | null
   }
+  /** Where its task and that task's project stood as the server sent it: what a verb's `was` echoes. */
+  now?: { task: string | null; project: string | null }
 }
 
 /** What is held of one linked server: how its link stands, and what it has read of its tasks. */
@@ -58,6 +63,18 @@ export interface ServerHeld {
   asOf: number | null
   /** The `tasks` stream, oldest first: the copy kept on this machine, then what was read live. */
   lines: readonly ServerLine[]
+  /**
+   * Where an act's answer from the server said a task (by its id) or a project
+   * (by its name, which has no `/`) stands, newer than any line about it: the
+   * `was` the next press carries. A newer line about it takes its place.
+   */
+  told?: ReadonlyMap<string, string>
+}
+
+/** What the server answered an act: what came of it, or why it would not take it. */
+export interface ServerActed {
+  outcome: { did: boolean; rev: string; said: string } | null
+  refused: string | null
 }
 
 /**
@@ -68,12 +85,35 @@ export interface ServerHeld {
 export interface ServerSource {
   open(changed: () => void): void
   held(): readonly ServerHeld[]
+  /**
+   * One of the away view's verbs, asked of the server named: `body` carries
+   * its target, `was`, projection `rev` and key. `press` is given for a verb
+   * that asks for the person's passkey on the very press (`actPressedAt`): it
+   * is handed the page where they press it. Rejects only where nothing can
+   * have been asked.
+   */
+  act(
+    server: string,
+    verb: string,
+    body: Record<string, unknown>,
+    press?: (at: string) => void,
+  ): Promise<ServerActed>
   close(): Promise<void>
 }
 
-/** Why a server is only read from this window: no work started there, and no tab for its orchestrator. */
-export const READ_ONLY_THERE =
-  'a server is only read from this window yet: its work is started, and its orchestrator talked to, at its desk'
+/** Why a server's orchestrator has no tab in this window. */
+export const NO_TALK_THERE =
+  'a server’s orchestrator is talked to at its desk: this window has no tab for its conversation yet'
+
+/** Why nothing is done to a task or project there: the server has not said where it stands. */
+export const NOT_SAID_THERE =
+  'the server has not said where this stands: your Tade there is not running, or has said nothing of it yet'
+
+/** Why its model and account are not changed from here: the server lists neither over `tade/1`. */
+export const NOT_LISTED_THERE = 'a server does not list its models or accounts to this window'
+
+/** The verbs on a server's agent this window offers, as its menu names them (`there.ts`'s `VERB_OF`). */
+const TASK_VERBS = ['start', 'stop', 'done', 'rename', 'park', 'remove', 'queue', 'steer', 'answer']
 
 /** How long a name may be; a reason or a title, a little longer. */
 const NAME_MOST = 80
@@ -111,6 +151,7 @@ interface TaskSeen {
   mark: AgentMark
   title: string | null
   movedAt: number | null
+  rev: string | null
 }
 
 const FOLDED = new WeakMap<ServerHeld, Machine>()
@@ -120,6 +161,7 @@ export function serverMachine(held: ServerHeld): Machine {
   const was = FOLDED.get(held)
   if (was !== undefined) return was
   const tasks = new Map<string, TaskSeen>()
+  const projectRevs = new Map<string, string | null>()
   for (const line of held.lines) {
     if (line.task === null || !line.task.includes('/')) continue
     if (line.type === 'task_removed') {
@@ -132,6 +174,7 @@ export function serverMachine(held: ServerHeld): Machine {
       mark: 'stopped' as AgentMark,
       title: null,
       movedAt: null,
+      rev: null,
     }
     const mark = MARK_OF[line.type]
     const title = typeof line.detail.title === 'string' ? text(line.detail.title, SAID_MOST) : ''
@@ -140,12 +183,16 @@ export function serverMachine(held: ServerHeld): Machine {
       mark: mark ?? seen.mark,
       title: title === '' ? seen.title : title,
       movedAt: Number.isFinite(at) ? at : seen.movedAt,
+      rev: line.now === undefined ? seen.rev : revOf(line.now.task),
     })
+    if (line.now !== undefined) projectRevs.set(projectOf(line.task), revOf(line.now.project))
   }
+  const told = held.told ?? new Map<string, string>()
   const byProject = new Map<string, RemoteAgent[]>()
   for (const task of tasks.values()) {
     const [project = '', name = ''] = task.id.split('/')
     const agents = byProject.get(project) ?? []
+    const rev = told.get(task.id) ?? task.rev
     agents.push({
       id: task.id,
       name: text(name, NAME_MOST),
@@ -155,27 +202,34 @@ export function serverMachine(held: ServerHeld): Machine {
       queued: false,
       reason: REASON_OF[task.mark],
       movedAt: task.movedAt,
-      rev: null,
+      rev,
       approval: null,
       parked: false,
       lane: 'none',
-      can: [],
-      cannot: [],
+      can: rev === null ? [] : TASK_VERBS,
+      cannot: [
+        ...(rev === null ? TASK_VERBS.map((verb) => ({ verb, why: NOT_SAID_THERE })) : []),
+        { verb: 'model', why: NOT_LISTED_THERE },
+        { verb: 'account', why: NOT_LISTED_THERE },
+      ],
     })
     byProject.set(project, agents)
   }
   const projects: RemoteProject[] = [...byProject.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([name, agents]) => ({
-      name: text(name, NAME_MOST),
-      title: null,
-      agents,
-      more: 0,
-      watching: null,
-      rev: null,
-      can: [],
-      cannot: [],
-    }))
+    .map(([name, agents]) => {
+      const rev = told.get(name) ?? projectRevs.get(name) ?? null
+      return {
+        name: text(name, NAME_MOST),
+        title: null,
+        agents,
+        more: 0,
+        watching: null,
+        rev,
+        can: rev === null ? [] : ['add'],
+        cannot: rev === null ? [{ verb: 'add', why: NOT_SAID_THERE }] : [],
+      }
+    })
   const machine: Machine = {
     name: held.name,
     link: held.link,
@@ -189,7 +243,7 @@ export function serverMachine(held: ServerHeld): Machine {
     closed: false,
     seen: [],
     detail: NO_DETAIL,
-    readOnly: READ_ONLY_THERE,
+    noTalkTab: NO_TALK_THERE,
   }
   FOLDED.set(held, machine)
   return machine
@@ -247,6 +301,16 @@ function screenOf(held: ServerHeld, task: string): RemoteScreen {
   }
   const shown = rows.slice(-SCREEN_MOST.lines)
   return { task, lines: shown, at, above: rows.length - shown.length, why: null }
+}
+
+/** A revision a server sent, as one a verb may echo: none where it is not one. */
+function revOf(rev: unknown): string | null {
+  return typeof rev === 'string' && rev !== '' && rev.length <= 64 ? rev : null
+}
+
+/** The project half of a task id. */
+function projectOf(task: string): string {
+  return task.slice(0, Math.max(0, task.indexOf('/')))
 }
 
 /** Text to draw: printable, trimmed and bounded. */

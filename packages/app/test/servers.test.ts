@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
-  READ_ONLY_THERE,
+  NO_TALK_THERE,
+  NOT_LISTED_THERE,
+  NOT_SAID_THERE,
   type ServerHeld,
   type ServerLine,
   serverMachine,
@@ -61,19 +63,53 @@ describe('a linked server, as a machine', () => {
     ])
   })
 
-  it('offers nothing to do there, and says why the + starts nothing on it', () => {
-    const machine = serverMachine(held([line('task_created', 'shop/refund')]))
-    const agent = machine.projects[0]?.agents[0]
-    expect(agent?.can).toEqual([])
-    expect(agent?.rev).toBeNull()
-    expect(machine.projects[0]?.can).toEqual([])
+  it('acts with where the newest line said each task and project stands, and an answer newer than it', () => {
+    const now = (task: string | null, project: string | null) => ({ now: { task, project } })
+    const machine = serverMachine(
+      held(
+        [
+          line('task_created', 'shop/refund', now('t1', 'p1')),
+          line('turn_started', 'shop/refund', now('t2', 'p2')),
+          line('task_created', 'shop/cart', now('c1', 'p3')),
+          line('task_created', 'blog/post', now('b1', 'q1')),
+        ],
+        { told: new Map([['blog/post', 'b9']]) },
+      ),
+    )
+    const [blog, shop] = machine.projects
+    expect(shop?.rev).toBe('p3')
+    expect(shop?.can).toEqual(['add'])
+    expect(shop?.agents.map((one) => [one.id, one.rev])).toEqual([
+      ['shop/refund', 't2'],
+      ['shop/cart', 'c1'],
+    ])
+    // What an act there answered is newer than the line before it.
+    expect(blog?.agents[0]?.rev).toBe('b9')
+    expect(shop?.agents[0]?.cannot.map((one) => one.verb)).toEqual(['model', 'account'])
+    expect(shop?.agents[0]?.cannot[0]?.why).toBe(NOT_LISTED_THERE)
+    expect(machine.rev).toBe(seq)
+    // Its orchestrator has no tab here, and the + offers each of its projects.
+    expect(machine.noTalkTab).toBe(NO_TALK_THERE)
     const offered = placesOffered(
       { here: 'this Mac', remotes: [machine] },
       { label: 'here' },
       'An agent',
       'p:',
     )
-    expect(offered.at(-1)).toMatchObject({ off: READ_ONLY_THERE })
+    expect(offered.slice(1).map((one) => [one.id, one.off])).toEqual([
+      ['p:next blog', undefined],
+      ['p:next shop', undefined],
+    ])
+  })
+
+  it('offers nothing to do to a task or project whose standing the server has not said, and says why', () => {
+    const machine = serverMachine(held([line('task_created', 'shop/refund')]))
+    const agent = machine.projects[0]?.agents[0]
+    expect(agent?.rev).toBeNull()
+    expect(agent?.can).toEqual([])
+    expect(agent?.cannot.find((one) => one.verb === 'park')?.why).toBe(NOT_SAID_THERE)
+    expect(machine.projects[0]?.rev).toBeNull()
+    expect(machine.projects[0]?.cannot).toEqual([{ verb: 'add', why: NOT_SAID_THERE }])
   })
 
   it('draws what a server wrote as text, never as escapes', () => {

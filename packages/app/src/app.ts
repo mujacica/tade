@@ -566,6 +566,8 @@ export class App {
         acts: () => this.heart.acts,
         shellThere: (machine, project) => this.remotes.shellThere(machine, project),
         go: (place) => this.remotes.go(place),
+        server: (machine) => this.remotes.isServer(machine),
+        addThere: (machine, project, words) => this.remotes.addOnServer(machine, project, words),
       }),
       this.heart.inventory,
       this.projects,

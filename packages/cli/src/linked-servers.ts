@@ -1,7 +1,8 @@
 import { join } from 'node:path'
 import type { MachineLink } from '@tade/app/machines'
-import type { ServerHeld, ServerLine, ServerSource } from '@tade/app/servers'
+import type { ServerActed, ServerHeld, ServerLine, ServerSource } from '@tade/app/servers'
 import { serverDir } from '@tade/core/home'
+import type { LinkClient } from '@tade/protocol/client'
 import type { Item } from '@tade/protocol/frames'
 import { clientOf, type LinkedServer, listLinked, StreamCopy } from '@tade/protocol/linked'
 
@@ -13,6 +14,11 @@ import { clientOf, type LinkedServer, listLinked, StreamCopy } from '@tade/proto
 // while it is offline, then live from that copy's cursor, each line added to
 // the copy as it comes. A copy, never a second truth: a `resync` throws it
 // away and the stream is read again from its start.
+//
+// **And its verbs are asked here** (`act`), over the same client: a verb that
+// wants the person's passkey on the press through `actPressedAt`, whose page
+// the window opens. What an act's answer says a task or project stands at is
+// held (`told`) until a newer line about it says where it stands now.
 
 /** The stream the window reads of each server. */
 const STREAM = 'tasks'
@@ -34,8 +40,14 @@ interface One {
   said: string | null
   asOf: number | null
   lines: ServerLine[]
+  /** Where an act's answer said a task or project stands, newer than any line about it. */
+  told: Map<string, string>
+  client: LinkClient | null
   close: () => Promise<void>
 }
+
+/** The project half of a task id. */
+const projectOf = (task: string): string => task.slice(0, Math.max(0, task.indexOf('/')))
 
 /** The servers linked under `<home>/servers`, read for the window. */
 export function linkedServers(
@@ -62,6 +74,8 @@ export function linkedServers(
       said: null,
       asOf: null,
       lines: [],
+      told: new Map(),
+      client: null,
       close: async () => {},
     }
     all.push(one)
@@ -69,6 +83,11 @@ export function linkedServers(
     const keep = (item: Item) => {
       one.lines.push(item)
       if (one.lines.length > MOST_LINES) one.lines.splice(0, one.lines.length - MOST_LINES)
+      // A line that says where its task stands is newer than any answer before it.
+      if (item.task !== null && item.now !== undefined) {
+        one.told.delete(item.task)
+        one.told.delete(projectOf(item.task))
+      }
     }
     let before: Awaited<ReturnType<StreamCopy['read']>>
     try {
@@ -89,6 +108,7 @@ export function linkedServers(
         moved()
       },
     })
+    one.client = client
     let writes = Promise.resolve()
     const write = (step: () => Promise<void>) => {
       writes = writes.then(step).catch((err: Error) => {
@@ -139,6 +159,8 @@ export function linkedServers(
             said: `the linked servers could not be read: ${err.message}`,
             asOf: null,
             lines: [],
+            told: new Map(),
+            client: null,
             close: async () => {},
           })
           moved()
@@ -153,9 +175,30 @@ export function linkedServers(
           said: one.said,
           asOf: one.asOf,
           lines: [...one.lines],
+          told: new Map(one.told),
         }))
       }
       return shown
+    },
+    async act(name, verb, body, press): Promise<ServerActed> {
+      const one = all.find((server) => server.name === name)
+      if (!one?.client) throw new Error(`${name} is not a linked server here`)
+      const acted = press
+        ? await one.client.actPressedAt(verb, body, press)
+        : await one.client.act(verb, body)
+      // Where it stands now, as the server answered: the `was` of the next press.
+      const rev = acted.outcome?.rev ?? ''
+      const about =
+        typeof body.project === 'string'
+          ? body.project
+          : typeof body.task === 'string'
+            ? body.task
+            : null
+      if (about !== null && rev !== '' && rev !== 'gone' && rev.length <= 64) {
+        one.told.set(about, rev)
+        moved()
+      }
+      return { outcome: acted.outcome, refused: acted.refused }
     },
     async close() {
       closed = true

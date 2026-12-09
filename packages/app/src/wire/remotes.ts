@@ -102,6 +102,7 @@ import { RemoteMachines } from './remote-machine.ts'
 import { closeThere, remoteProjectItems } from './remote-project.ts'
 import { onlyActedOn, type RemoteReads, remoteReads, type ToldCopy } from './remote-reads.ts'
 import { RemoteTalks, type RemoteTalkTools } from './remote-talk.ts'
+import { actOnServer, addOnServer, type ServerActsDeps } from './server-acts.ts'
 import type { Settings } from './settings.ts'
 import { type Asking, StartingThere } from './starting-there.ts'
 import type { WatchTwinsHere } from './watch-where.ts'
@@ -343,6 +344,32 @@ export class Remotes implements Subject {
     if (machine in (this.fromFile ?? this.deps.remotes())) return null
     const held = this.deps.linkedServers?.held().find((one) => one.name === machine)
     return held === undefined ? null : serverScreen(held, task)
+  }
+
+  /** Whether a machine is a linked server, whose verbs are asked over `tade/1` (`server-acts.ts`). */
+  isServer(machine: string): boolean {
+    if (machine in (this.fromFile ?? this.deps.remotes())) return false
+    return this.deps.linkedServers?.held().some((one) => one.name === machine) ?? false
+  }
+
+  /** One verb asked of a linked server: what it answered, as the sentence to say, or thrown with why. */
+  serverAct(machine: string, verb: string, body: Record<string, unknown>): Promise<string> {
+    return actOnServer(this.serverActsDeps(), machine, verb, body)
+  }
+
+  /** Words put in a project's queue on a linked server: its `+`. */
+  addOnServer(machine: string, project: string, words: string): Promise<string> {
+    return addOnServer(this.serverActsDeps(), this.machines(), machine, project, words)
+  }
+
+  private serverActsDeps(): ServerActsDeps {
+    const source = this.deps.linkedServers
+    if (!source) throw new Error('this window reads no linked servers')
+    return {
+      source,
+      say: (said) => this.deps.say(said),
+      ...(this.deps.openLink ? { openLink: this.deps.openLink } : {}),
+    }
   }
 
   /** What was typed, sent to the machine whose orchestrator's tab is in front: false where none is. */
@@ -1382,6 +1409,8 @@ export function remotesFor(
         ...reachingOf(remotes),
         starting: (machine, task, word) => remotes.startAsked(machine, task, word),
         serverScreen: (machine, task) => remotes.serverScreen(machine, task),
+        server: (machine) => remotes.isServer(machine),
+        serverAct: (machine, verb, body) => remotes.serverAct(machine, verb, body),
         ...(acts && { pressed: (req) => acts().pressed(req) }),
         // A file, a change or the branches there, read and opened in this window's own panels.
         ...(subjects.files && { files: subjects.files }),

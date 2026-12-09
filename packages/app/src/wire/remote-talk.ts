@@ -191,7 +191,7 @@ export class RemoteTalks {
     const all = this.deps.machines()
     const shared = this.deps.sharesWith?.() ?? null
     // A machine this window only reads (a linked server) has no tab to talk to it on.
-    const talked = all.remotes.filter((one) => one.name !== shared && one.readOnly === undefined)
+    const talked = all.remotes.filter((one) => one.name !== shared && one.noTalkTab === undefined)
     const machines = talked.length === all.remotes.length ? all : { ...all, remotes: talked }
     const front = talkingTo(this.wire.state)
     const machine = machines.remotes.find((one) => one.name === front)

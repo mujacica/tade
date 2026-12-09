@@ -54,6 +54,10 @@ export interface NewWhereDeps {
   shellThere(machine: string, project: string): Promise<void>
   /** Stand in a project there, looking at one of its agents. */
   go(place: Place): void
+  /** Whether a machine is a linked server, which takes words into its queue rather than tool calls. */
+  server?(machine: string): boolean
+  /** Words put in a project's queue on a linked server (`add`): what it answered, or thrown with why. */
+  addThere?(machine: string, project: string, words: string): Promise<string>
 }
 
 /** Where a dropdown opens: at the control pressed, or the middle where it was typed (`routes.ts`). */
@@ -63,7 +67,6 @@ function atControl(from: Pressed | undefined): { row: number; col: number; contr
 
 /** Why a machine takes nothing new now, or null where it does. */
 function notNow(machine: Machine): string | null {
-  if (machine.readOnly !== undefined) return machine.readOnly
   if (machine.link !== 'live') return machine.said ?? `${machine.name} is not linked right now`
   if (machine.projects.length === 0) {
     return machine.heard ? 'no project is open there' : 'nothing heard from it yet'
@@ -204,6 +207,15 @@ export class NewWhere implements Subject {
         if (text === '') {
           throw new Error(`say what it is for: ${machine} starts an agent on your words`)
         }
+        // A linked server takes the words into that project's queue, whose own
+        // rule starts an agent on them: there is no task to stand in yet.
+        if (this.deps.server?.(machine) && this.deps.addThere) {
+          const said = await this.deps.addThere(machine, project, text)
+          this.wire.put({ ...this.wire.state, panel: null })
+          flash(this.wire, said)
+          this.wire.draw()
+          return
+        }
         const task = await startThere(this.deps.actThere, machine, project, text)
         this.wire.put({ ...this.wire.state, panel: null })
         this.deps.go({ machine, project, agent: task })
@@ -264,6 +276,8 @@ export function newWhereFor(
     acts: () => PressesThere
     shellThere: (machine: string, project: string) => Promise<void>
     go: (place: Place) => void
+    server?: (machine: string) => boolean
+    addThere?: (machine: string, project: string, words: string) => Promise<string>
   },
 ): NewWhere {
   const below = () => doors.lanes().menus()['bottom-new']
@@ -278,5 +292,7 @@ export function newWhereFor(
       doors.acts().pressed({ machine, key: randomBytes(12).toString('base64url'), method, params }),
     shellThere: doors.shellThere,
     go: doors.go,
+    ...(doors.server && { server: doors.server }),
+    ...(doors.addThere && { addThere: doors.addThere }),
   })
 }

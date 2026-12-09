@@ -167,11 +167,10 @@ export interface Machine {
    */
   detail: MachineDetail
   /**
-   * Why this window only reads it — starts no work there and has no tab for
-   * its orchestrator — declared by whoever folded it (a linked server,
-   * `servers.ts`); absent where it does both.
+   * Why this window has no tab for its orchestrator, declared by whoever folded
+   * it (a linked server, `servers.ts`); absent where it has one.
    */
-  readOnly?: string
+  noTalkTab?: string
 }
 
 /** One of the person's machines as another machine has seen it, as text. */

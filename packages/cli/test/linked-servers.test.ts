@@ -1,15 +1,20 @@
 import { join } from 'node:path'
 import { serverMachine } from '@tade/app/servers'
+import { actOnServer, addOnServer } from '@tade/app/wire/server-acts'
 import { makeDeviceKey } from '@tade/protocol/keys'
 import { keepLinked } from '@tade/protocol/linked'
 import { askToLink, pollOnce } from '@tade/protocol/linking'
-import { ScriptedServer } from '@tade/protocol/scripted'
+import { SCRIPTED_PAGE, ScriptedServer } from '@tade/protocol/scripted'
+import { Server } from '@tade/server'
+import type { WebActing } from '@tade/web'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { linkedServers } from '../src/linked-servers.ts'
 
 // The window's linked servers, read over `tade/1` from the protocol's scripted
-// server: live, then from the copy kept here once the server has gone.
+// server — live, then from the copy kept here once the server has gone — and
+// acted on, there and on a real Tade Server whose Tade says on every line it
+// sends where each task and project stands.
 
 const stops: (() => Promise<void>)[] = []
 afterEach(async () => {
@@ -77,6 +82,163 @@ describe('the linked servers the window reads', () => {
     again.open(() => {})
     await vi.waitFor(() => expect(again.held()[0]?.lines).toHaveLength(3))
     await vi.waitFor(() => expect(again.held()[0]?.link).not.toBe('live'))
+  })
+
+  it('acts on a task there with the `was` its lines sent, and a passkey verb through the press', async () => {
+    const server = new ScriptedServer()
+    await server.start()
+    stops.push(() => server.stop())
+    const home = tmp('tade-linked-servers-')
+    await linkedTo(server, home, 'next')
+    const source = linkedServers(home)
+    stops.push(() => source.close())
+    source.open(() => {})
+    await vi.waitFor(() => expect(source.held()[0]?.link).toBe('live'))
+    await vi.waitFor(() => expect(source.held()[0]?.lines).toHaveLength(2))
+    const said: string[] = []
+    const opened: string[] = []
+    const deps = {
+      source,
+      say: (one: string) => said.push(one),
+      // The person, at the page it opened, pressing their passkey there.
+      openLink: async (url: string) => {
+        opened.push(url)
+        server.backend.press(url)
+      },
+    }
+    const agent = () => {
+      const machine = serverMachine(source.held()[0]!)
+      const one = machine.projects[0]!.agents.find((a) => a.id === 'demo/one')!
+      return { machine, one }
+    }
+
+    // Where it stands is what the server sent with its line: the scripted world's `r1`.
+    const first = agent()
+    expect(first.one.rev).toBe('r1')
+    expect(first.one.cannot.map((one) => one.verb)).not.toContain('park')
+    const parked = await actOnServer(deps, 'next', 'park', {
+      task: 'demo/one',
+      was: first.one.rev,
+      key: 'press-one-park',
+      rev: first.machine.rev,
+      parked: true,
+    })
+    expect(parked).toBe('next: parked')
+    expect(server.backend.tasks.get('demo/one')?.parked).toBe(true)
+    // What it answered is the next press's `was`, until a newer line says where it stands.
+    await vi.waitFor(() => expect(agent().one.rev).toBe('r2'))
+
+    // A press against an old picture is the server's to refuse, in its words.
+    await expect(
+      actOnServer(deps, 'next', 'park', {
+        task: 'demo/one',
+        was: 'r1',
+        key: 'press-two-park',
+        rev: first.machine.rev,
+        parked: false,
+      }),
+    ).rejects.toThrow('next: the task moved on since your screen showed it')
+
+    // The verb that asks for the passkey on the very press: the page is said and
+    // opened here, and the act is answered once the person pressed it there.
+    const commented = await actOnServer(deps, 'next', 'comment', {
+      task: 'demo/one',
+      was: agent().one.rev,
+      key: 'press-three-comment',
+      words: 'looks right to me',
+    })
+    expect(commented).toBe('next: commented')
+    expect(opened).toHaveLength(1)
+    expect(opened[0]?.startsWith(SCRIPTED_PAGE)).toBe(true)
+    expect(said.some((one) => one.includes('asks for your passkey for this comment'))).toBe(true)
+  })
+
+  it('acts on a real Tade Server with what its Tade says on every line: a park, and words put in a queue', async () => {
+    const server = await Server.open({
+      home: tmp('tade-linked-real-'),
+      socket: false,
+      journal: { batch: { events: 64, ms: 1 } },
+      link: { port: 0 },
+    })
+    stops.push(() => server.close())
+    // The user's own Tade, as the heart's acting half answers: every verb a
+    // call, recorded, checked against where it says the task stands.
+    const ran: Array<[string, Record<string, unknown>]> = []
+    const standing = new Map([['pay/fix', 't1']])
+    const yours = new Proxy({} as WebActing, {
+      get: (_, verb: string) =>
+        verb === 'unlocked'
+          ? () => true
+          : async (call: Record<string, unknown>) => {
+              ran.push([verb, call])
+              return { did: true, rev: 't2', said: `${verb} done by your Tade` }
+            },
+    })
+    server.holdActs(server.owner, yours, {
+      task: (task) => standing.get(task) ?? null,
+      project: (project) => (project === 'pay' ? 'p1' : null),
+    })
+    // This machine, linked to it as the person would approve it at the desk.
+    const key = makeDeviceKey()
+    const device = await server.linked!.enrol(server.owner, {
+      key: key.publicKey,
+      label: 'the laptop',
+      kind: 'local',
+    })
+    const here = tmp('tade-linked-servers-')
+    await keepLinked(join(here, 'servers', 'ipax'), {
+      name: 'ipax',
+      url: `http://127.0.0.1:${server.port}`,
+      device: device.id,
+      user: server.owner,
+      key,
+      linked: '2026-12-09T12:00:00.000Z',
+    })
+    await server.append({
+      type: 'task_named',
+      actor: 'agent:pay/fix',
+      for: server.owner,
+      task: 'pay/fix',
+    })
+
+    const source = linkedServers(here)
+    stops.push(() => source.close())
+    source.open(() => {})
+    await vi.waitFor(() => expect(source.held()[0]?.link).toBe('live'))
+    await vi.waitFor(() => expect(source.held()[0]?.lines).toHaveLength(1))
+    const machine = serverMachine(source.held()[0]!)
+    const [pay] = machine.projects
+    const fix = pay?.agents[0]
+    expect(fix?.rev).toBe('t1')
+    expect(pay?.rev).toBe('p1')
+    expect(pay?.cannot).toEqual([])
+
+    const deps = { source, say: () => {} }
+    const parked = await actOnServer(deps, 'ipax', 'park', {
+      task: 'pay/fix',
+      was: fix!.rev,
+      key: 'press-one-park',
+      rev: machine.rev,
+      parked: true,
+    })
+    expect(parked).toBe('ipax: park done by your Tade')
+    expect(ran[0]).toEqual(['park', { task: 'pay/fix', was: 't1', parked: true }])
+
+    // The `+` there: the words into that project's queue, with the `was` it sent.
+    const added = await addOnServer(
+      deps,
+      { here: 'this machine', remotes: [machine] },
+      'ipax',
+      'pay',
+      'refund the double charge',
+    )
+    expect(added).toBe('ipax: add done by your Tade')
+    expect(ran[1]?.[0]).toBe('add')
+    expect(ran[1]?.[1]).toMatchObject({
+      project: 'pay',
+      was: 'p1',
+      words: 'refund the double charge',
+    })
   })
 
   it('says it where the servers it is linked to cannot be read, rather than drawing none', async () => {

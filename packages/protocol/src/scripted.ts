@@ -150,7 +150,18 @@ export class ScriptedBackend implements LinkBackend {
     if (!follower.live || item.seq <= follower.cursor) return
     if (!matches(follower.stream, follower.asker, item)) return
     follower.cursor = item.seq
-    follower.deliver(item)
+    follower.deliver(this.now(item))
+  }
+
+  /**
+   * A line as it is sent: with where its task stands now (`Item.now`), as a
+   * real server's Tade says it, so a client can echo it as `was`. The scripted
+   * world has no project revisions.
+   */
+  private now(item: Item): Item {
+    if (item.task === null) return item
+    const task = this.tasks.get(item.task)
+    return { ...item, now: { task: task === undefined ? null : `r${task.rev}`, project: null } }
   }
 
   follow(
@@ -165,7 +176,7 @@ export class ScriptedBackend implements LinkBackend {
     for (const item of this.lines) {
       if (item.seq <= follower.cursor || !matches(stream, asker, item)) continue
       follower.cursor = item.seq
-      deliver(item)
+      deliver(this.now(item))
     }
     caught(Math.max(after, follower.cursor))
     follower.live = true

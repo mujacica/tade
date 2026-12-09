@@ -15,7 +15,7 @@ import type { JournalIndex } from '@tade/journal-index-core'
 import { LinkServer } from '@tade/protocol/serve'
 import { pairKeyOf, type WebActing, Window } from '@tade/web'
 import { type HomeLock, lockHome } from '@tade/workbench/lock'
-import { ServerActs } from './acting.ts'
+import { ServerActs, type Standing } from './acting.ts'
 import { CONVERSATION_TYPES, Conversations } from './conversations.ts'
 import { Desk } from './desk.ts'
 import {
@@ -372,11 +372,12 @@ export class Server {
 
   /**
    * A user's own Tade holds the server (`@tade/cli`'s `server-tade.ts`): their
-   * devices' acts are its verbs from now on. Returns the way to let go, for
-   * when it closes. Nothing to hold where the server takes no devices.
+   * devices' acts are its verbs from now on, and `standing` is where its tasks
+   * stand on every line their devices are sent (`Item.now`). Returns the way to
+   * let go, for when it closes. Nothing to hold where the server takes no devices.
    */
-  holdActs(user: string, acting: WebActing): () => void {
-    return this.acts?.hold(user, acting) ?? (() => {})
+  holdActs(user: string, acting: WebActing, standing?: Standing): () => void {
+    return this.acts?.hold(user, acting, standing) ?? (() => {})
   }
 
   /**

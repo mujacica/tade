@@ -1,6 +1,6 @@
 import type { EventInput } from '@tade/core/event-input'
 import type { TadeEvent } from '@tade/core/events'
-import type { Proof, Outcome as WireOutcome } from '@tade/protocol/frames'
+import type { Item, Proof, Outcome as WireOutcome } from '@tade/protocol/frames'
 import { NO_PROOFS } from '@tade/protocol/serve'
 import {
   boundTo,
@@ -114,6 +114,16 @@ export type Prove = (
   proof: Proof | undefined,
 ) => Promise<string | null>
 
+/**
+ * Where a task and its project stand as the user's own Tade sees them now —
+ * `taskRev` and `projectRev` over the rows its acting half compares a `was`
+ * with — or null where it has no row for one.
+ */
+export interface Standing {
+  task(task: string): string | null
+  project(project: string): string | null
+}
+
 export interface Acted {
   outcome: WireOutcome | null
   again: boolean
@@ -156,18 +166,37 @@ export class ServerActs {
 
   private prove: Prove | null = null
 
-  /** Each user's own Tade's verbs, while it holds the server (`hold`). */
-  private readonly held = new Map<string, WebActing>()
+  /** Each user's own Tade's verbs, and where its tasks stand, while it holds the server (`hold`). */
+  private readonly held = new Map<string, { acting: WebActing; standing: Standing | null }>()
 
   /**
    * A user's Tade is up: their acts are its verbs from now on, until the way
    * back is called (it closed). Design §4.5: buttons and keys are verbs, not
-   * messages, and never reach the orchestrator.
+   * messages, and never reach the orchestrator. `standing` is what the lines
+   * sent to their devices say a task stands at (`nowOf`), so a device has a
+   * `was` to act with.
    */
-  hold(user: string, acting: WebActing): () => void {
-    this.held.set(user, acting)
+  hold(user: string, acting: WebActing, standing?: Standing): () => void {
+    const one = { acting, standing: standing ?? null }
+    this.held.set(user, one)
     return () => {
-      if (this.held.get(user) === acting) this.held.delete(user)
+      if (this.held.get(user) === one) this.held.delete(user)
+    }
+  }
+
+  /**
+   * Where a line's task stands for this user now (`Item.now`): the revisions
+   * their own Tade compares a `was` with, as the line is sent. Absent on a
+   * line about no task, and while no Tade of theirs holds the server — whose
+   * own `park` a device then acts on with what an act's answer says.
+   */
+  nowOf(user: string, task: string | null): Item['now'] {
+    const standing = this.held.get(user)?.standing
+    if (task === null || !standing) return undefined
+    const project = task.slice(0, Math.max(0, task.indexOf('/')))
+    return {
+      task: bounded(standing.task(task)),
+      project: project === '' ? null : bounded(standing.project(project)),
     }
   }
 
@@ -214,11 +243,17 @@ export class ServerActs {
     // window's own acting half over its agents, queue and checks. Until one
     // does, what the server itself holds (`park`), and the rest said in words.
     const acting =
-      this.held.get(asker.user) ?? actingFor(new ServerActing(this.home, this.append, asker.user))
+      this.held.get(asker.user)?.acting ??
+      actingFor(new ServerActing(this.home, this.append, asker.user))
     const outcome = await this.receipts.while(asked.key, () =>
       asked.run(acting, { how: 'remote', device: asker.device }),
     )
     await this.receipts.came(asked.key, bound, outcome, this.clock())
     return { outcome, again: false, refused: null }
   }
+}
+
+/** A revision as a line may carry one (`Item.now`): one the protocol would refuse is none. */
+function bounded(rev: string | null): string | null {
+  return rev === null || rev === '' || rev.length > 64 ? null : rev
 }
