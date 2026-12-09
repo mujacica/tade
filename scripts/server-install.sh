@@ -287,7 +287,10 @@ write_units() {
 # Started without waiting on systemd, then watched for two minutes at most: a
 # unit that never comes up is said, with where its log is, never a hang.
 start_unit() {
-  run systemctl --user -M "$USER_NAME@" enable --now --no-block "$1"
+  # Restarted, not started: installing again moves a running server to what
+  # was just installed, and one stuck starting is started over.
+  run systemctl --user -M "$USER_NAME@" enable "$1"
+  run systemctl --user -M "$USER_NAME@" restart --no-block "$1"
   [ -n "$dry" ] && return 0
   tries=0
   until [ "$(systemctl --user -M "$USER_NAME@" is-active "$1" 2>/dev/null)" = active ]; do

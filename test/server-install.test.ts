@@ -84,9 +84,9 @@ describe('the server install', () => {
     expect(ran.out).toContain('Tade Server, personal, for https://next.tade.example')
     for (const step of [
       '+ loginctl enable-linger tade-server',
-      '+ systemctl --user -M tade-server@ enable --now --no-block tade-server.service',
+      '+ systemctl --user -M tade-server@ restart --no-block tade-server.service',
       'node link --local /var/lib/tade-server --home /var/lib/tade-node',
-      '+ systemctl --user -M tade-server@ enable --now --no-block tade-node.service',
+      '+ systemctl --user -M tade-server@ restart --no-block tade-node.service',
       '+ write /etc/tade-server/install.env',
     ])
       expect(ran.out).toContain(step)
