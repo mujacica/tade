@@ -1,0 +1,23 @@
+{
+  "name": "@tade/node",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@tade/core": "workspace:*",
+    "@tade/egress": "workspace:*",
+    "@tade/journal": "workspace:*",
+    "@tade/journal-index-core": "workspace:*",
+    "@tade/sandboxes-core": "workspace:*",
+    "@tade/sandboxes-gvisor": "workspace:*",
+    "@tade/sandboxes-none": "workspace:*",
+    "@tade/server": "workspace:*"
+  },
+  "devDependencies": {
+    "@tade/journal-index-scripted": "workspace:*"
+  }
+}
