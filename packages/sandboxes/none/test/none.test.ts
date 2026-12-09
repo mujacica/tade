@@ -1,9 +1,9 @@
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Unsupported } from '@tade/sandboxes-core'
 import { afterAll, describe, expect, it } from 'vitest'
-import { NoneProvider } from '../src/index.ts'
+import { endStartedIn, NoneProvider } from '../src/index.ts'
 
 // What the shared suite does not ask of a provider with no boundary: where its
 // folder is not there yet, cannot be read, or is asked about a box it never made.
@@ -63,5 +63,41 @@ describe('boxes that contain nothing', () => {
     await expect(box.pause()).rejects.toThrow(Unsupported)
     await expect(box.resume()).rejects.toThrow(/none cannot resume a box: /)
     await box.destroy()
+  })
+})
+
+describe('ending what a box left running', () => {
+  const proc = join(base, 'proc')
+  const home = '/boxes/one/home'
+  const started = (pid: string, environ: string) => {
+    mkdirSync(join(proc, pid), { recursive: true })
+    writeFileSync(join(proc, pid, 'environ'), environ)
+  }
+
+  it('says it cannot look where there is no /proc, rather than ending nothing quietly', async () => {
+    await expect(endStartedIn(home, join(base, 'no-proc'))).rejects.toThrow(
+      /there is no .*no-proc here to find what the box at \/boxes\/one\/home left running/,
+    )
+  })
+
+  it('passes over a process that ended or started with another home', async () => {
+    // 4194305 is past the largest pid Linux hands out, so nothing has it.
+    started('4194305', `PATH=/usr/bin\0HOME=${home}\0`)
+    started('4194306', `HOME=${home}-not\0`)
+    await expect(endStartedIn(home, proc)).resolves.toBeUndefined()
+  })
+
+  it('says a process of the box’s it could not end', async (ctx) => {
+    if (process.getuid?.() === 0) ctx.skip('root may signal pid 1, so nothing refuses')
+    const own = join(base, 'proc-init')
+    mkdirSync(join(own, '1'), { recursive: true })
+    writeFileSync(join(own, '1', 'environ'), `HOME=${home}\0`)
+    await expect(endStartedIn(home, own)).rejects.toThrow(/EPERM/)
+  })
+
+  it('says an environment it could not read for a reason other than the process being gone', async () => {
+    const own = join(base, 'proc-odd')
+    mkdirSync(join(own, '7', 'environ'), { recursive: true })
+    await expect(endStartedIn(home, own)).rejects.toThrow(/EISDIR/)
   })
 })

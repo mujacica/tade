@@ -124,7 +124,9 @@ export const FLOOR: Record<string, number> = {
   // lower: CI's runners have no runsc, and macOS never will.
   'packages/sandboxes/core': 91,
   'packages/sandboxes/gvisor': 31,
-  'packages/sandboxes/none': 91,
+  // none: 89.7 when it came in (91 was mismeasured), 97.6 with its own tests,
+  // where ending what a box left running is read from a /proc it is handed.
+  'packages/sandboxes/none': 95,
   // tade/1 (design §8.4), at 90.3 when it came in: its own conformance suite
   // run against the scripted server and the client both. The gap is the
   // client's reconnecting under a socket that errors rather than closes.

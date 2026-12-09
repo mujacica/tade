@@ -29,6 +29,9 @@ const NODE_ASK_SOCKET =
 const NODE_DIAL_OUT =
   "const n=require('net');const c=n.connect(443,'1.1.1.1');c.setTimeout(3000,()=>{console.log('TIMEOUT');process.exit(0)});c.on('connect',()=>{console.log('CONNECTED');process.exit(0)});c.on('error',e=>{console.log('ERR '+e.code);process.exit(0)});require('dns').lookup('example.com',(e)=>{if(!e)console.log('RESOLVED')})"
 
+const NODE_HOLD_SOCKET =
+  "require('net').connect(process.argv[1]).on('error',()=>process.exit(3));setInterval(()=>{},1e6)"
+
 let made = 0
 
 export function testSandboxProvider(
@@ -251,6 +254,48 @@ export function testSandboxProvider(
       await b.destroy()
       expect((await provider.list()).map((one) => one.id)).not.toContain(b.info.id)
       expect(await make().reopen(b.info.id)).toBeNull()
+    })
+
+    it('ends what it started, left running in the background, when it is destroyed', async (ctx) => {
+      skipUnlessReady(ctx)
+      // A program that outlives the command that started it, as a node's relay
+      // does, holding a connection to a socket outside the box: the
+      // connection closing is how the suite sees it end, in any provider.
+      mkdirSync(join(host, 'held'))
+      const held = join(host, 'held', 'held.sock')
+      let connected!: () => void
+      let closed!: () => void
+      const came = new Promise<void>((resolve) => {
+        connected = resolve
+      })
+      const went = new Promise<void>((resolve) => {
+        closed = resolve
+      })
+      const server = createServer((c) => {
+        connected()
+        c.on('close', closed)
+        c.on('error', () => {})
+      })
+      await new Promise<void>((resolve) => server.listen(held, resolve))
+      try {
+        const b = await box({ egress: { socket: held } })
+        const started = await b.exec([
+          'sh',
+          '-c',
+          `nohup "$0" -e "$1" "$2" >/dev/null 2>&1 &`,
+          node,
+          NODE_HOLD_SOCKET,
+          b.info.egress as string,
+        ])
+        expect(started.code).toBe(0)
+        await came
+        // Found again by a provider made afresh, as a node that restarted would.
+        const again = await make().reopen(b.info.id)
+        await (again as Sandbox).destroy()
+        await went
+      } finally {
+        await new Promise<void>((resolve) => server.close(() => resolve()))
+      }
     })
 
     it('refuses a second box by the same id', async (ctx) => {

@@ -218,6 +218,49 @@ class NoneBox implements Sandbox {
 
   async destroy(): Promise<void> {
     for (const term of [...this.terminals]) term.close()
+    await endStartedIn(this.info.user.home)
     await rm(this.dir, { recursive: true, force: true })
+  }
+}
+
+/**
+ * Every process still running that a box started, ended: "gone, with
+ * everything in it" (`Sandbox.destroy`). A box with no boundary has no
+ * namespace to tear down, and a program started to outlive its command (a
+ * node's relay, `nohup … &`) is in no group anybody is holding, so they are
+ * found by what each started with: this box's own `HOME`, which is a folder
+ * no other box or program has. Found again after a restart too, which a list
+ * of process groups kept in memory would not be. Linux's `/proc`; where there
+ * is none, nothing here can find them, and that is said rather than passed.
+ */
+export async function endStartedIn(home: string, proc = '/proc'): Promise<void> {
+  let pids: string[]
+  try {
+    pids = (await readdir(proc)).filter((name) => /^\d+$/.test(name))
+  } catch (cause) {
+    if (isMissing(cause)) {
+      throw new Error(
+        `there is no ${proc} here to find what the box at ${home} left running, so it may still be running`,
+      )
+    }
+    throw cause
+  }
+  const mark = Buffer.from(`\0HOME=${home}\0`)
+  for (const pid of pids) {
+    if (Number(pid) === process.pid) continue
+    let environ: Buffer
+    try {
+      environ = await readFile(join(proc, pid, 'environ'))
+    } catch (cause) {
+      // Gone since the folder was read, or somebody else's process: neither is this box's.
+      if (isMissing(cause, true) || (cause as NodeJS.ErrnoException).code === 'ESRCH') continue
+      throw cause
+    }
+    if (!Buffer.concat([Buffer.from('\0'), environ]).includes(mark)) continue
+    try {
+      process.kill(Number(pid), 'SIGKILL')
+    } catch (cause) {
+      if ((cause as NodeJS.ErrnoException).code !== 'ESRCH') throw cause
+    }
   }
 }
