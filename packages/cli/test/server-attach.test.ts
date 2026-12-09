@@ -100,7 +100,7 @@ describe('a lane on a linked server, in this terminal', () => {
     io.press('echo hi\r')
     await vi.waitFor(() => expect(server.backend.typed).toContain('echo hi'))
     io.press('\u0004')
-    expect(await ended).toBe('the lane exited')
+    expect(await ended).toEqual({ why: 'the lane exited', lost: false })
     expect(io.rawness).toEqual([true, false])
   })
 
@@ -110,7 +110,7 @@ describe('a lane on a linked server, in this terminal', () => {
     const ended = attachLane(client, SCRIPTED_LANE, 'take', io)
     await vi.waitFor(() => expect(io.shown).toContain('takeing'))
     io.press(`ls${String.fromCharCode(LET_GO)}rm`)
-    expect(await ended).toBe('let go')
+    expect(await ended).toEqual({ why: 'let go', lost: false })
     await vi.waitFor(() => expect(server.backend.typed).toContain('ls'))
     expect(server.backend.typed).not.toContain('rm')
     expect(io.rawness).toEqual([true, false])
@@ -128,8 +128,19 @@ describe('a lane on a linked server, in this terminal', () => {
     await vi.waitFor(() => expect(io.shown).toContain(`$ watching ${SCRIPTED_LANE}`))
     io.press('echo nope\r')
     stop('ended by SIGTERM')
-    expect(await ended).toBe('ended by SIGTERM')
+    expect(await ended).toEqual({ why: 'ended by SIGTERM', lost: false })
     expect(server.backend.typed).not.toContain('nope')
+    expect(io.rawness).toEqual([true, false])
+  })
+
+  it('says the link dropped, rather than the lane ending, where it went under it', async () => {
+    const { client, stopServer } = await linked()
+    const io = fakeIo()
+    const ended = attachLane(client, SCRIPTED_LANE, 'take', io)
+    await vi.waitFor(() => expect(io.shown).toContain('takeing'))
+    await stopServer()
+    // The lane there is untouched: only the link went, so it is to be opened again.
+    expect(await ended).toEqual({ why: 'the link dropped', lost: true })
     expect(io.rawness).toEqual([true, false])
   })
 

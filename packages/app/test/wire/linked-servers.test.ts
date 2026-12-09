@@ -1,3 +1,6 @@
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { ServerActed, ServerHeld, ServerSource, ServerTerminal } from '../../src/servers.ts'
 import { type FakeTerminal, screenOf, until, windowUnderTest } from './harness.ts'
@@ -276,12 +279,8 @@ describe('a linked server in the project list', () => {
     expect(rows().some((row) => row.includes('not linked right now'))).toBe(false)
   })
 
-  it('opens a terminal here on an agent there from enter, where the server has terminals', async () => {
-    const servers = source([STANDING], {
-      command: '/bin/sh',
-      args: ['-c', 'echo the lane on next; sleep 30'],
-    })
-    await wired.start({ linkedServers: servers })
+  /** Its agent there, opened from its row and enter: a terminal here, once the server has them. */
+  async function toItsTerminal(printed: string): Promise<void> {
     await until(said('the server along the top'), () => top().includes('next'), 20_000)
     wired.click(top().indexOf('next') + 1, 0)
     await until(said('its projects in the menu'), () =>
@@ -299,10 +298,66 @@ describe('a linked server in the project list', () => {
     terminal.press('\r')
     await until(
       said('its lane, run here'),
-      () => rows().some((row) => row.includes('the lane on next')),
+      () => rows().some((row) => row.includes(printed)),
       20_000,
     )
+  }
+
+  it('opens a terminal here on an agent there from enter, where the server has terminals', async () => {
+    const servers = source([STANDING], {
+      command: '/bin/sh',
+      args: ['-c', 'echo the lane on next; sleep 30'],
+    })
+    await wired.start({ linkedServers: servers })
+    await toItsTerminal('the lane on next')
     expect(servers.lanes).toContain('shop/refund/agent')
     expect(servers.asked.some((one) => one.verb === 'steer')).toBe(false)
+  })
+
+  it('runs a terminal whose link dropped again once the server is linked again, in its own tab', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'tade-server-drop-'))
+    const runs = join(dir, 'runs')
+    const drop = join(dir, 'drop')
+    // `tade server attach`, as far as the window can tell: it counts its runs,
+    // and ends by its status for a dropped link once `drop` is there.
+    const servers = source([STANDING], {
+      command: '/bin/sh',
+      args: [
+        '-c',
+        `echo run >> ${runs}; echo next-run-$(wc -l < ${runs} | tr -d ' '); while [ ! -e ${drop} ]; do sleep 0.1; done; exit 75`,
+      ],
+      lost: 75,
+    })
+    let now: readonly ServerHeld[] = [STANDING]
+    servers.held = () => now
+    try {
+      await wired.start({ linkedServers: servers })
+      await toItsTerminal('next-run-1')
+
+      // The server goes, and the terminal's link with it.
+      now = [{ ...STANDING, link: 'down', said: 'the link dropped' }]
+      await wired.beats(2)
+      await writeFile(drop, '')
+      await until(said('it said its link dropped'), () =>
+        rows().some((row) => row.includes('[the connection to next dropped')),
+      )
+
+      // The server is linked again: the terminal runs again where it was.
+      await rm(drop)
+      now = [STANDING]
+      await until(
+        said('the terminal, run again'),
+        () => rows().some((row) => row.includes('next-run-2')),
+        20_000,
+      )
+      expect(rows().some((row) => row.includes('[connected to next again, over tade/1]'))).toBe(
+        true,
+      )
+      const lanes = wired.client.lanes().filter((lane) => lane.id.startsWith('remotes/'))
+      expect(lanes.map((lane) => [lane.id, lane.alive])).toEqual([['remotes/next/1', true]])
+      expect((await readFile(runs, 'utf8')).trim().split('\n')).toHaveLength(2)
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
   })
 })

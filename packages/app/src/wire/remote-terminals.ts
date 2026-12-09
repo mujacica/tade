@@ -13,6 +13,7 @@ import {
 import { RepositoriesAnswerSchema } from '@tade/web'
 import { ATTACHED, type AttachedInfo, attachedFrom, nextAttached } from '@tade/workbench/attached'
 import type { LaneRecord } from '@tade/workbench/registry'
+import type { MachineLink } from '../machines.ts'
 import { ORCHESTRATOR_TAB, showTerminal } from '../model.ts'
 import type { ServerTerminal } from '../servers.ts'
 import { flash, notify, type Wiring, why } from './context.ts'
@@ -38,7 +39,10 @@ import { flash, notify, type Wiring, why } from './context.ts'
 // no lane any more, one that ended there (its agent stopped, tmux there let
 // go) ended with its own status, and one whose agent that machine no longer
 // has a line for is said and left. The file and not the lane's screen,
-// because a screen is anything the far end drew.
+// because a screen is anything the far end drew. A linked Tade Server's
+// terminal is `tade server attach`, whose exit for its link dropping is its
+// own (`LOST`), and its server being linked again is the same coming back
+// (`serverMoved`).
 //
 // **Moved off a way that does not get through.** A link may hand a terminal
 // back with `proving` — mosh, which with its UDP closed sits on its own
@@ -78,6 +82,8 @@ export class RemoteTerminals {
   private readonly deps: RemoteTerminalDeps
   /** Each link's live stretch as last seen, so its coming back is told from a frame that moved. */
   private readonly live = new Map<string, number>()
+  /** Whether each linked server was last seen linked, so its coming back is told from any other change. */
+  private readonly serverLive = new Map<string, boolean>()
   /** Terminals given a while to get through, by lane. */
   private readonly proving = new Map<string, Proving>()
   /** Machines whose lost terminals are being run again now. */
@@ -167,6 +173,18 @@ export class RemoteTerminals {
     if (since === null || since === this.live.get(name)) return
     this.live.set(name, since)
     void this.reopen(name)
+  }
+
+  /**
+   * How a linked server's link stands moved: linked again after it was not —
+   * or for the first time in this window — runs again every terminal to it
+   * that lost its link, as `moved` does an ssh link's.
+   */
+  serverMoved(name: string, link: MachineLink): void {
+    const live = link === 'live'
+    if (this.serverLive.get(name) === live) return
+    this.serverLive.set(name, live)
+    if (live) void this.reopen(name)
   }
 
   /** The window's beat: a terminal past its while to get through is looked at. */

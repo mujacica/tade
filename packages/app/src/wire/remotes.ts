@@ -1041,6 +1041,19 @@ export class Remotes implements Subject {
     }
   }
 
+  /**
+   * How each linked server's link stands, told the terminals to it: one that
+   * lost its link is run again once its server is linked again. A remote of
+   * the same name is that machine, not the server (`isServer`).
+   */
+  private serversMoved(): void {
+    if (this.agents === null || !this.deps.linkedServers) return
+    const remotes = this.fromFile ?? this.deps.remotes()
+    for (const one of this.deps.linkedServers.held()) {
+      if (!(one.name in remotes)) this.agents.serverMoved(one.name, one.link)
+    }
+  }
+
   /** The window's beat. Returns at once. */
   beat(): void {
     if (this.stopped) return
@@ -1070,6 +1083,7 @@ export class Remotes implements Subject {
     if (shown?.kind === 'away' && shown.there !== undefined) this.aways?.looking(shown.there)
     this.lookAtCommits(now)
     this.sayBehind()
+    this.serversMoved()
     this.agents?.beat()
     this.moves?.beat(this.waking.slept)
     void this.reread()

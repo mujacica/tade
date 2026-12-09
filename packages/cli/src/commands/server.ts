@@ -525,7 +525,7 @@ function registerLinked(server: Command, io: Io, setExit: (code: number) => void
       const linked = await oneLinked(opts.server, io, setExit)
       if (!linked) return
       const { clientOf } = await import('@tade/protocol/linked')
-      const { attachLane } = await import('../server-attach.ts')
+      const { attachLane, LOST } = await import('../server-attach.ts')
       const client = clientOf(linked, {
         onState: (state, said) => {
           if (state === 'revoked') io.err(`${linked.name} revoked this machine: ${said ?? ''}`)
@@ -569,7 +569,9 @@ function registerLinked(server: Command, io: Io, setExit: (code: number) => void
           },
           { server: linked.name, stop },
         )
-        io.err(`\r\n${lane} on ${linked.name}: ${ended}`)
+        io.err(`\r\n${lane} on ${linked.name}: ${ended.why}`)
+        // The link going is not the lane ending: the window runs it again once it is back.
+        if (ended.lost) setExit(LOST)
       } catch (err) {
         io.err(`${lane} on ${linked.name}: ${why(err)}`)
         setExit(Exit.error)

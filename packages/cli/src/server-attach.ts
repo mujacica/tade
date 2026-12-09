@@ -14,6 +14,20 @@ import type { LinkClient, Terminal } from '@tade/protocol/client'
 /** The key that lets go of the lane, as telnet's: ctrl+]. */
 export const LET_GO = 0x1d
 
+/**
+ * The exit status of `tade server attach` whose link dropped under it — the
+ * lane there very likely still running — as ssh's 255 is its own: the window
+ * runs a terminal that ended by it again when the link is back
+ * (`TerminalThere.lost`). EX_TEMPFAIL, "try again later".
+ */
+export const LOST = 75
+
+/** How it ended: why, in words, and whether it was the link dropping rather than anything there. */
+export interface Ended {
+  why: string
+  lost: boolean
+}
+
 /** How long the server may take to answer before it is said it did not. */
 export const READY_MS = 20_000
 
@@ -33,7 +47,7 @@ export interface AttachIo {
 
 /**
  * A lane on the server, attached until it ends, the link drops or ctrl+] lets
- * go: why it ended, in words. Throws where it was never attached — the server
+ * go: how it ended. Throws where it was never attached — the server
  * not answering in time, or refusing the lane — with why.
  */
 export async function attachLane(
@@ -42,7 +56,7 @@ export async function attachLane(
   mode: 'watch' | 'take',
   io: AttachIo,
   opts: { within?: number; server?: string; stop?: Promise<string> } = {},
-): Promise<string> {
+): Promise<Ended> {
   const within = opts.within ?? READY_MS
   const named = opts.server ?? 'the server'
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -57,17 +71,17 @@ export async function attachLane(
   } finally {
     clearTimeout(timer)
   }
-  let end: (why: string) => void = () => {}
+  let end: (why: string, lost?: boolean) => void = () => {}
   /** It ended there, so there is nothing left to close. */
   let closedThere = false
-  const ended = new Promise<string>((resolve) => {
-    end = resolve
+  const ended = new Promise<Ended>((resolve) => {
+    end = (why, lost = false) => resolve({ why, lost })
   })
   const terminal: Terminal = await client.open(lane, mode, {
     bytes: (data) => io.show(data),
-    closed: (why) => {
+    closed: (why, dropped) => {
       closedThere = true
-      end(why)
+      end(why, dropped === true)
     },
   })
   const undo: Array<() => void> = []
@@ -98,10 +112,10 @@ export async function attachLane(
       }),
     )
     if (opts.stop) void opts.stop.then((why) => end(why))
-    const why = await ended
+    const how = await ended
     // Only a lane still open is closed: one that ended there has nothing to close.
     if (!closedThere) terminal.close()
-    return why
+    return how
   } finally {
     restore()
   }

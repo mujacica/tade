@@ -11,6 +11,7 @@ import type { WebActing } from '@tade/web'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { linkedServers } from '../src/linked-servers.ts'
+import { LOST } from '../src/server-attach.ts'
 
 // The window's linked servers, read over `tade/1` from the protocol's scripted
 // server — live, then from the copy kept here once the server has gone — and
@@ -301,6 +302,7 @@ describe('the linked servers the window reads', () => {
     expect(source.terminal('next', 'demo/echo/agent')).toEqual({
       command: '/usr/bin/node',
       args: ['/opt/tade/bin.ts', 'server', 'attach', 'demo/echo/agent', '--server', 'next'],
+      lost: LOST,
     })
     expect(source.terminal('elsewhere', 'demo/echo/agent')).toBe(
       'elsewhere is not a linked server here',

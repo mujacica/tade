@@ -161,7 +161,11 @@ export interface Terminal {
 
 export interface TerminalReader {
   bytes(data: Uint8Array): void
-  closed?(why: string): void
+  /**
+   * The lane is closed to this device: `dropped` where it was the link going
+   * rather than anything the server said, so the lane may well still be there.
+   */
+  closed?(why: string, dropped?: boolean): void
 }
 
 interface Sub {
@@ -530,7 +534,8 @@ export class LinkClient {
     this.welcomed = null
     for (const [channel, reader] of this.terminals) {
       this.terminals.delete(channel)
-      reader.closed?.('the link dropped')
+      // A link that is not ended — revoked, refused, closed here — dials again.
+      reader.closed?.('the link dropped', !this.stopped)
     }
     for (const [id, one] of this.opening) {
       this.opening.delete(id)

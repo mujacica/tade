@@ -11,6 +11,7 @@ import { serverDir } from '@tade/core/home'
 import type { LinkClient } from '@tade/protocol/client'
 import type { ConversationId, Item } from '@tade/protocol/frames'
 import { clientOf, type LinkedServer, listLinked, StreamCopy } from '@tade/protocol/linked'
+import { LOST } from './server-attach.ts'
 
 // The window's linked servers (design §8.4, §8.5), read over `tade/1`: the one
 // place that speaks the protocol for the window, which only folds what it is
@@ -288,6 +289,7 @@ export function linkedServers(
       return {
         command: self.command,
         args: [...self.args, 'server', 'attach', lane, '--server', name],
+        lost: LOST,
       }
     },
     async close() {

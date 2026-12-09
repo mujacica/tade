@@ -4,6 +4,7 @@ import type { Answer, Held, Remote, RemoteLink } from '@tade/remotes-core'
 import { type AgentMenuOut, NOT_WHOLE } from '@tade/web'
 import { attachedFrom, attachedTo } from '@tade/workbench/attached'
 import type { Frame } from '../frame.ts'
+import type { MachineLink } from '../machines.ts'
 import {
   elsewhereOf,
   type Machine,
@@ -262,6 +263,11 @@ export class RemoteAgents implements Subject, ThereDoor {
   moved(name: string, held: Held): void {
     this.terminals.moved(name, held)
     this.side.moved(name)
+  }
+
+  /** How a linked server's link stands moved: a terminal to it that lost its link may be run again. */
+  serverMoved(name: string, link: MachineLink): void {
+    this.terminals.serverMoved(name, link)
   }
 
   /** The window's beat: the screen asked for again, while somebody looks at one. */

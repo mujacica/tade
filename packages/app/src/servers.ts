@@ -132,6 +132,12 @@ export interface ServerSource {
 export interface ServerTerminal {
   command: string
   args: string[]
+  /**
+   * The exit status by which it says its link dropped rather than the lane
+   * ending (`TerminalThere.lost`): one that ended so is run again when the
+   * server is linked again.
+   */
+  lost?: number
 }
 
 /** Why nothing is done to a task or project there: the server has not said where it stands. */
