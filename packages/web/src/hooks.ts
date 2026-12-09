@@ -1,5 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
-import { type HookAddress, type HookSource, slackItem } from '@tade/core'
+import { type HookAddress, type HookSource, sentryItem, slackItem } from '@tade/core'
 
 // What one webhook delivery is, checked before anything in it is believed: the
 // signature over its raw bytes, the window its source allows, and the address
@@ -22,6 +22,15 @@ import { type HookAddress, type HookSource, slackItem } from '@tade/core'
 // - **Linear**: `Linear-Signature: <hex>`, an HMAC-SHA256 of the raw body,
 //   with the body's `webhookTimestamp` refused past a minute, as Linear's own
 //   guide says; `Linear-Delivery` names it.
+// - **Sentry** (an internal integration's webhooks): `Sentry-Hook-Signature:
+//   <hex>`, an HMAC-SHA256 of the raw body under the integration's Client
+//   Secret; `Sentry-Hook-Resource` says what it is about (`issue`, `seer`) and
+//   the body's `action` what happened; `Request-ID` names it. Its
+//   `Sentry-Hook-Timestamp` is not covered by the signature, so it is no
+//   window: a replay is met by the ring of signed bodies, as GitHub's is. It
+//   names no project a look could be picked by (`where: null`, so it rings
+//   every Sentry watch, each reading its own projects); a Seer delivery names
+//   the issue Seer finished with (`sentryItem`), which no poll can see.
 //
 // **Nothing is parsed until the signature has verified.** A body nobody signed
 // is bytes: parsing a stranger's megabytes is the one thing worth not doing for
@@ -188,6 +197,33 @@ const CHECKS: Readonly<Record<HookSource, (delivery: HookDelivery) => HookChecke
       kept: bodyKept(delivery.raw),
       event,
       address: { source: 'linear', event, where: teamOf(objectOf(body.data)) },
+      answer: {},
+    }
+  },
+
+  sentry(delivery) {
+    const sent = delivery.header('sentry-hook-signature')
+    if (sent === null) return no('unsigned')
+    if (!same(sent, signed(delivery.secret, delivery.raw))) return no('signature')
+    const body = objectOf(jsonOf(delivery.raw))
+    if (body === null) return no('unreadable', true)
+    const resource = wordOf(delivery.header('sentry-hook-resource'))
+    // Seer's actions are listed as `seer.root_cause_completed` and sent, in
+    // the examples, as `root_cause_completed`: one spelling either way.
+    const action = wordOf(body.action)
+    const event = action.startsWith(`${resource}.`) ? action : `${resource}.${action}`
+    const item = resource === 'seer' ? sentryItem(objectOf(body.data)?.group_id) : null
+    return {
+      ok: true,
+      delivery: delivery.header('request-id') ?? '',
+      kept: bodyKept(delivery.raw),
+      event: wordOf(event),
+      address: {
+        source: 'sentry',
+        event: wordOf(event),
+        where: null,
+        ...(item === null ? {} : { item }),
+      },
       answer: {},
     }
   },

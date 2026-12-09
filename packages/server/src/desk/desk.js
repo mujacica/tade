@@ -588,9 +588,42 @@ async function deskPage(start = 'talk') {
     return button
   }
 
+  /**
+   * Step 8: each webhook as the person makes it in that service — the URL, what
+   * to tick — and every secret it asks for kept in one write. A source whose
+   * secret is kept another way (GitHub's, with the App) is said, not asked.
+   */
+  function hooksForm(hooks) {
+    const asked = hooks.filter((one) => one.write)
+    const form = keysForm(
+      'hooks',
+      asked.map((one) => [
+        one.write,
+        `${one.title}’s secret${one.set ? ' (kept: leave empty to keep it)' : ''}`,
+        '',
+        true,
+      ]),
+    )
+    return h(
+      'div',
+      {},
+      ...hooks.map((one) =>
+        h(
+          'div',
+          { style: 'margin:8px 0' },
+          h('div', { class: 'what' }, `${one.set ? '✓' : '○'} ${one.title}`),
+          one.url ? h('div', {}, h('code', {}, one.url)) : '',
+          ...one.how.map((line) => h('div', { class: 'muted' }, line)),
+        ),
+      ),
+      form,
+    )
+  }
+
   const STEP_FORMS = {
     github: () => githubForm(),
-    models: (routes) => modelsForm(routes),
+    models: ({ routes }) => modelsForm(routes),
+    hooks: ({ hooks }) => hooksForm(hooks),
     sentry: () =>
       keysForm('sentry', [
         ['sentry.dsn', 'The server’s own DSN', 'https://…@….ingest.sentry.io/…', false],
@@ -609,7 +642,8 @@ async function deskPage(start = 'talk') {
       setupView.replaceChildren(h('p', { class: 'said' }, 'The setup steps could not be read.'))
       return
     }
-    const { steps, routes } = await got.json()
+    const said = await got.json()
+    const { steps } = said
     setupView.replaceChildren(
       h('h2', { style: 'margin-top:0;font-size:17px' }, 'Set up this server'),
       h('p', { class: 'muted' }, 'Every step can be left for later.'),
@@ -624,7 +658,7 @@ async function deskPage(start = 'talk') {
                 'details',
                 {},
                 h('summary', {}, step.done ? 'Change' : 'Do it now'),
-                STEP_FORMS[step.id](routes),
+                STEP_FORMS[step.id](said),
               )
             : '',
         ),

@@ -363,7 +363,7 @@ async function main(): Promise<void> {
       await stepDone('1. Owner')
       await stepDone('2. Mode')
       const drawn = (await page.textContent('main')) ?? ''
-      const titles = ['3. Address', '4. GitHub', '5. Models', '6. Sentry', '7. Jev']
+      const titles = ['3. Address', '4. GitHub', '5. Models', '6. Sentry', '7. Jev', '8. Webhooks']
       for (const title of titles)
         if (!drawn.includes(`○ ${title}`)) throw new Error(`${title} is not drawn as left to do`)
       return 'the steps read off the home: the owner’s passkey made, the rest left to do'
@@ -380,6 +380,22 @@ async function main(): Promise<void> {
       await stepDone('7. Jev')
       if (!(await config()).includes(key)) throw new Error('the key is not in config.yaml')
       return 'the Jev key kept with one press of the passkey, and the step done'
+    })
+
+    await step('webhooks', async () => {
+      const secret = 'f'.repeat(64)
+      await kept(
+        '8. Webhooks',
+        () => page.fill('input[name="hooks.sentry"]', secret),
+        'Keep, with your passkey',
+        'Kept. It applies the next time the server starts.',
+      )
+      const drawn = (await page.textContent('main')) ?? ''
+      // No public name here: the step says so rather than giving a URL nothing can reach.
+      if (!drawn.includes('https://<name>/hooks/sentry'))
+        throw new Error('the Sentry webhook’s instructions are not drawn')
+      if (!(await config()).includes(secret)) throw new Error('the secret is not in config.yaml')
+      return 'every webhook said, and Sentry’s secret kept with one press of the passkey'
     })
 
     await step('sentry', async () => {

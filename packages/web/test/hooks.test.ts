@@ -270,6 +270,83 @@ describe('a Linear delivery', () => {
   })
 })
 
+describe('a Sentry delivery', () => {
+  // As Sentry's integration-platform docs show them: `issue` with
+  // `data.issue`, `seer` with `data.group_id` and `data.root_cause`.
+  const issue = JSON.stringify({
+    action: 'unresolved',
+    installation: { uuid: '7a485448-a9e2-4c85-8a3c-4f44175783c9' },
+    data: {
+      issue: {
+        id: '1234567890',
+        shortId: 'PYTHON-Y',
+        title: 'TypeError in refund.handle: secret customer words',
+        substatus: 'regressed',
+        project: { id: '1', slug: 'payments' },
+      },
+    },
+    actor: { type: 'application', id: 'sentry', name: 'Sentry' },
+  })
+  const seer = (action: string, group: unknown = 1170820242) =>
+    JSON.stringify({
+      action,
+      installation: { uuid: '7a485448-a9e2-4c85-8a3c-4f44175783c9' },
+      data: {
+        run_id: 12345,
+        group_id: group,
+        root_cause: { one_line_description: 'the ledger write is not awaited', five_whys: [] },
+      },
+      actor: { type: 'application', id: 'sentry', name: 'Sentry' },
+    })
+  const signed = (body: string, resource: string, secret = SECRET) =>
+    delivery(body, {
+      'Sentry-Hook-Signature': hex(secret, body),
+      'Sentry-Hook-Resource': resource,
+      'Sentry-Hook-Timestamp': '1765281600',
+      'Request-ID': '3e4b5c6d-0000-4000-8000-000000000001',
+    })
+
+  it('verifies over the raw bytes, and names the kind and nowhere, never the words', () => {
+    const checked = ok(checkDelivery('sentry', signed(issue, 'issue')))
+    expect(checked.delivery).toBe('3e4b5c6d-0000-4000-8000-000000000001')
+    expect(checked.kept).not.toBe('')
+    expect(checked.address).toEqual({ source: 'sentry', event: 'issue.unresolved', where: null })
+    expect(JSON.stringify(checked)).not.toContain('secret customer words')
+  })
+
+  it('hands on the issue Seer finished with, however the action is spelt', () => {
+    for (const action of ['root_cause_completed', 'seer.root_cause_completed']) {
+      const checked = ok(checkDelivery('sentry', signed(seer(action), 'seer')))
+      expect(checked.address).toEqual({
+        source: 'sentry',
+        event: 'seer.root_cause_completed',
+        where: null,
+        item: '1170820242',
+      })
+      expect(JSON.stringify(checked)).not.toContain('ledger write')
+    }
+    const odd = ok(
+      checkDelivery('sentry', signed(seer('root_cause_completed', '12; drop'), 'seer')),
+    )
+    expect(odd.address?.item).toBeUndefined()
+  })
+
+  it('refuses one with no signature, or another secret’s', () => {
+    expect(checkDelivery('sentry', delivery(issue, {}))).toMatchObject({ why: 'unsigned' })
+    expect(checkDelivery('sentry', signed(issue, 'issue', 'guess'))).toMatchObject({
+      why: 'signature',
+    })
+  })
+
+  it('says a signed body that is not JSON verified, and reads nothing of it', () => {
+    expect(checkDelivery('sentry', signed('{not json', 'issue'))).toMatchObject({
+      ok: false,
+      why: 'unreadable',
+      verified: true,
+    })
+  })
+})
+
 describe('a delivery’s id, as it is written down', () => {
   it('is sixteen hex digits of a digest, the same for the same id, and nothing for none', () => {
     const one = deliveryDigest('72d3162e-cc78-11e3-81ab-4c9367dc0958')

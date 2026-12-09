@@ -2,15 +2,25 @@ import { randomBytes } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { join } from 'node:path'
-import { GITHUB_APP, GITHUB_APP_IN, HOOK_SECRETS, loadConfig, writeSetting } from '@tade/core'
+import {
+  findSecret,
+  GITHUB_APP,
+  GITHUB_APP_IN,
+  HOOK_SECRETS,
+  HOOK_SOURCES,
+  type HookSource,
+  loadConfig,
+  writeSetting,
+} from '@tade/core'
 import type { EventInput } from '@tade/core/event-input'
 import type { Forge } from '@tade/forges-core'
 import { bodyOf, send } from '@tade/protocol/serve'
 import { changeOf, heldIn } from '@tade/workbench/config-changes'
 import { keysPath, keyVariable, readNodeKeys, writeNodeKey } from './node-keys.ts'
 
-// The wizard (design §10.2, steps 1–7): what is left to set up on a server
-// once it is installed, said as steps on the desk, each done from there.
+// The wizard (design §10.2, steps 1–7, and the webhooks of §8.6 as step 8):
+// what is left to set up on a server once it is installed, said as steps on
+// the desk, each done from there.
 //
 // **A step is a fold over the home, never a flag kept**: the owner's passkey
 // is in `users/<owner>/passkeys.jsonl`, the mode in `server.json`, the
@@ -34,6 +44,13 @@ import { keysPath, keyVariable, readNodeKeys, writeNodeKey } from './node-keys.t
 // signing in to a subscription inside a box (`claude setup-token` is run on
 // the owner's own machine and its token pasted here, never tried from here:
 // a subscription is only ever used through its vendor's own program).
+//
+// **A webhook is the person's to make, in the service that sends it**, so the
+// step says exactly what to make there — the URL, what to tick — and keeps
+// every source's secret in one write. GitHub's is made with the App (step 4),
+// so it is said rather than asked. Where the server has no public name no
+// service can reach it, and the step says the watches look on their own
+// clocks instead: polling is the fallback, never switched off by a webhook.
 
 export const SETUP_STEPS = [
   'owner',
@@ -43,6 +60,7 @@ export const SETUP_STEPS = [
   'models',
   'sentry',
   'jev',
+  'hooks',
 ] as const
 export type SetupStepId = (typeof SETUP_STEPS)[number]
 
@@ -84,12 +102,87 @@ export interface SetupFacts {
   models: ModelRoute[] | null
   sentry: { dsn: boolean; token: boolean }
   jev: boolean
+  /** Which sources hold a secret their deliveries are checked against: written, or its variable. */
+  hooks: Readonly<Record<HookSource, boolean>>
+}
+
+/** One source's webhook, as the step tells the person to make it. */
+export interface HookGuide {
+  source: HookSource
+  title: string
+  /** Where its deliveries go; null where the server has no public name, and none can reach it. */
+  url: string | null
+  set: boolean
+  /** What to make in that service, in order; empty where nothing is the person's to do. */
+  how: string[]
+  /** The desk's write for its secret (`WRITES`), or null where it is kept another way. */
+  write: string | null
+}
+
+/** Each source's webhook, from where the server is and which secrets it holds. Pure. */
+export function hookGuides(
+  origin: string,
+  hooks: Readonly<Record<HookSource, boolean>>,
+): HookGuide[] {
+  const named = !isLoopback(origin)
+  const at = (source: HookSource) => (named ? `${origin}/hooks/${source}` : null)
+  const where = (source: HookSource) => at(source) ?? `https://<name>/hooks/${source}`
+  return [
+    {
+      source: 'sentry',
+      title: 'Sentry',
+      url: at('sentry'),
+      set: hooks.sentry,
+      how: [
+        'In Sentry: Settings › Developer Settings › Custom Integrations › Create New Integration › Internal Integration.',
+        `Webhook URL ${where('sentry')}; Alert Rule Action off; permissions Issue & Event: Read; under Webhooks tick issue and seer. Save.`,
+        `Copy its Client Secret into the field below (or set $${HOOK_SECRETS.sentry.env} on the server).`,
+      ],
+      write: 'hooks.sentry',
+    },
+    {
+      source: 'github',
+      title: 'GitHub',
+      url: at('github'),
+      set: hooks.github,
+      how: hooks.github
+        ? []
+        : [
+            named
+              ? 'Made with the GitHub App (step 4): its webhook and its secret come with it.'
+              : 'Made with the GitHub App (step 4) once the server has a name: an App made before then has no webhook, so make it again.',
+          ],
+      write: null,
+    },
+    {
+      source: 'slack',
+      title: 'Slack',
+      url: at('slack'),
+      set: hooks.slack,
+      how: [
+        `In your Slack app (api.slack.com/apps): Event Subscriptions on, Request URL ${where('slack')} — Slack checks it there and the server answers — and subscribe to the bot events app_mention and message.channels.`,
+        `Copy Basic Information › Signing Secret into the field below (or set $${HOOK_SECRETS.slack.env}).`,
+      ],
+      write: 'hooks.slack',
+    },
+    {
+      source: 'linear',
+      title: 'Linear',
+      url: at('linear'),
+      set: hooks.linear,
+      how: [
+        `In Linear: Settings › API › Webhooks › New webhook, URL ${where('linear')}, the teams Tade watches, and the data change events Issues and Comments.`,
+        `Copy its signing secret into the field below (or set $${HOOK_SECRETS.linear.env}).`,
+      ],
+      write: 'hooks.linear',
+    },
+  ]
 }
 
 const isLoopback = (origin: string) =>
   /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(origin)
 
-/** The seven steps, from what is there. Pure. */
+/** The eight steps, from what is there. Pure. */
 export function setupSteps(facts: SetupFacts): SetupStep[] {
   const models = facts.models
   return [
@@ -155,7 +248,27 @@ export function setupSteps(facts: SetupFacts): SetupStep[] {
         ? 'the TypeSafe key is set'
         : 'no TypeSafe key: every check takes the dearer step, and says so',
     },
+    hooksStep(facts),
   ]
+}
+
+/**
+ * Step 8: which sources ring at once and which only poll. Done once one rings:
+ * a source nobody uses is no step left undone, and the polling goes on anyway.
+ */
+function hooksStep(facts: SetupFacts): SetupStep {
+  const on = HOOK_SOURCES.filter((source) => facts.hooks[source])
+  const named = !isLoopback(facts.origin)
+  return {
+    id: 'hooks',
+    title: '8. Webhooks',
+    done: named && on.length > 0,
+    says: !named
+      ? 'no public name, so no service can reach it: every watch looks on its own clock instead'
+      : on.length === 0
+        ? 'none yet, so nothing is heard at once: every watch looks on its own clock'
+        : `${on.join(', ')} heard at once, and every watch still looks on its own clock for what a delivery missed`,
+  }
 }
 
 /** What a write from the desk may set, per step: a config path or a node key, and its shape. */
@@ -179,6 +292,24 @@ const WRITES = {
     secret: false,
   },
   'jev.key': { step: 'jev', config: 'extensions.jev.key', shape: /^\S{16,}$/, secret: true },
+  'hooks.sentry': {
+    step: 'hooks',
+    config: `extensions.sentry.${HOOK_SECRETS.sentry.key}`,
+    shape: /^[0-9a-f]{32,128}$/,
+    secret: true,
+  },
+  'hooks.slack': {
+    step: 'hooks',
+    config: `extensions.intake.${HOOK_SECRETS.slack.key}`,
+    shape: /^[0-9a-f]{16,128}$/,
+    secret: true,
+  },
+  'hooks.linear': {
+    step: 'hooks',
+    config: `extensions.intake.${HOOK_SECRETS.linear.key}`,
+    shape: /^\S{16,256}$/,
+    secret: true,
+  },
 } as const satisfies Record<
   string,
   { step: SetupStepId; config: string; shape: RegExp; secret: boolean }
@@ -234,6 +365,14 @@ export class Setup {
     const app = extensions[GITHUB_APP_IN] ?? {}
     const sentry = extensions.sentry ?? {}
     const jev = extensions.jev ?? {}
+    // Read as the door reads them (`secretOf`): the variable winning, then the config.
+    const held = (source: HookSource) =>
+      findSecret({
+        settings: extensions[HOOK_SECRETS[source].extension],
+        key: HOOK_SECRETS[source].key,
+        env: process.env,
+        variables: [HOOK_SECRETS[source].env],
+      }) !== null
     const set = (value: unknown) => typeof value === 'string' && value.trim() !== ''
     const nodeKeys = this.opts.nodeHome === null ? null : readNodeKeys(keysPath(this.opts.nodeHome))
     return {
@@ -258,6 +397,10 @@ export class Setup {
         token: set(sentry.token),
       },
       jev: set(jev.key),
+      hooks: Object.fromEntries(HOOK_SOURCES.map((source) => [source, held(source)])) as Record<
+        HookSource,
+        boolean
+      >,
     }
   }
 
@@ -269,13 +412,18 @@ export class Setup {
     if (user === null) return deny(res, 401, 'not signed in')
     const method = req.method ?? 'GET'
     if (method === 'GET' && path === '/v1/setup') {
-      send(res, 200, { steps: setupSteps(await this.facts()), routes: routesSaid() })
+      const facts = await this.facts()
+      send(res, 200, {
+        steps: setupSteps(facts),
+        routes: routesSaid(),
+        hooks: hookGuides(facts.origin, facts.hooks),
+      })
       return true
     }
     if (method !== 'POST') return false
     const body = await bodyOf(req)
 
-    const challenge = /^\/v1\/setup\/(github|models|sentry|jev)\/challenge$/.exec(path)
+    const challenge = /^\/v1\/setup\/(github|models|sentry|jev|hooks)\/challenge$/.exec(path)
     if (challenge) {
       const asked = this.opts.challengeFor(`setup ${challenge[1]}`)
       if (asked === null) return deny(res, 409, 'the owner has no passkey yet')
@@ -378,7 +526,11 @@ export class Setup {
       return true
     }
 
-    const step = /^\/v1\/setup\/(sentry|jev)$/.exec(path)?.[1] as 'sentry' | 'jev' | undefined
+    const step = /^\/v1\/setup\/(sentry|jev|hooks)$/.exec(path)?.[1] as
+      | 'sentry'
+      | 'jev'
+      | 'hooks'
+      | undefined
     if (step) {
       if (!(await proved(step))) return deny(res, 403, 'not approved')
       const values = body?.values

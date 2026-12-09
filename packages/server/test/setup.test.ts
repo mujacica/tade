@@ -8,9 +8,9 @@ import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { SoftAuthenticator } from '../../web/test/authenticator.ts'
 import { keysPath, readNodeKeys, secretsFrom, writeNodeKey } from '../src/node-keys.ts'
 import { Server } from '../src/server.ts'
-import { type SetupFacts, setupSteps } from '../src/setup.ts'
+import { hookGuides, type SetupFacts, setupSteps } from '../src/setup.ts'
 
-// The wizard's steps 1–7 (design §10.2), on a real server over HTTP: each a
+// The wizard's steps 1–7 (design §10.2) and the webhooks (§8.6) as step 8, on a real server over HTTP: each a
 // fold over the home, each write the owner's passkey for exactly that step,
 // written through the one write path and down in the journal without its
 // value. GitHub, and the providers a model key is tried against, are fakes
@@ -27,10 +27,11 @@ const FACTS: SetupFacts = {
   models: [],
   sentry: { dsn: false, token: false },
   jev: false,
+  hooks: { github: false, slack: false, linear: false, sentry: false },
 }
 
 describe('the steps', () => {
-  it('are seven, read off what is there, and only the passkey is needed before the rest', () => {
+  it('are eight, read off what is there, and only the passkey is needed before the rest', () => {
     const fresh = setupSteps(FACTS)
     expect(fresh.map((one) => one.id)).toEqual([
       'owner',
@@ -40,6 +41,7 @@ describe('the steps', () => {
       'models',
       'sentry',
       'jev',
+      'hooks',
     ])
     expect(fresh.filter((one) => one.done).map((one) => one.id)).toEqual(['mode'])
     expect(fresh.find((one) => one.id === 'address')?.says).toContain(
@@ -53,6 +55,7 @@ describe('the steps', () => {
       models: ['openrouter'],
       sentry: { dsn: true, token: true },
       jev: true,
+      hooks: { github: true, slack: false, linear: false, sentry: true },
     })
     expect(all.every((one) => one.done)).toBe(true)
     expect(all.find((one) => one.id === 'models')?.says).toBe('keys for openrouter')
@@ -60,6 +63,46 @@ describe('the steps', () => {
     expect(
       setupSteps({ ...FACTS, models: null }).find((one) => one.id === 'models')?.says,
     ).toContain('keys.env')
+  })
+})
+
+describe('the webhooks step', () => {
+  it('says each source’s URL and what to make there, and that the watches look on their own clocks without one', () => {
+    // No public name: nothing can ring it, and polling is all there is.
+    const here = setupSteps(FACTS).find((one) => one.id === 'hooks')
+    expect(here).toMatchObject({ done: false })
+    expect(here?.says).toContain('every watch looks on its own clock')
+    const unnamed = hookGuides(FACTS.origin, FACTS.hooks)
+    expect(unnamed.map((one) => one.url)).toEqual([null, null, null, null])
+    expect(unnamed.find((one) => one.source === 'sentry')?.how.join(' ')).toContain(
+      'https://<name>/hooks/sentry',
+    )
+
+    const origin = 'https://next.tade.example'
+    const named = hookGuides(origin, { ...FACTS.hooks, github: true, sentry: true })
+    expect(named.map((one) => [one.source, one.url, one.set, one.write])).toEqual([
+      ['sentry', `${origin}/hooks/sentry`, true, 'hooks.sentry'],
+      ['github', `${origin}/hooks/github`, true, null],
+      ['slack', `${origin}/hooks/slack`, false, 'hooks.slack'],
+      ['linear', `${origin}/hooks/linear`, false, 'hooks.linear'],
+    ])
+    const sentry = named[0]!.how.join(' ')
+    expect(sentry).toContain('Internal Integration')
+    expect(sentry).toContain('tick issue and seer')
+    expect(sentry).toContain('$SENTRY_CLIENT_SECRET')
+    // GitHub's is made with the App, so there is nothing of the person's to do once it is.
+    expect(named[1]!.how).toEqual([])
+    expect(hookGuides(origin, FACTS.hooks)[1]!.how.join(' ')).toContain('step 4')
+    expect(named[2]!.how.join(' ')).toContain('app_mention')
+    expect(named[3]!.how.join(' ')).toContain('Issues and Comments')
+
+    const step = setupSteps({ ...FACTS, origin, hooks: { ...FACTS.hooks, sentry: true } }).find(
+      (one) => one.id === 'hooks',
+    )
+    expect(step).toMatchObject({ done: true })
+    expect(step?.says).toBe(
+      'sentry heard at once, and every watch still looks on its own clock for what a delivery missed',
+    )
   })
 })
 
@@ -319,6 +362,57 @@ describe('the wizard on the desk', () => {
     expect(wrong.status).toBe(400)
     const shape = await person.prove('/v1/setup/sentry', '/v1/setup/sentry/challenge', {
       values: { 'sentry.dsn': 'not a dsn' },
+    })
+    expect(shape.status).toBe(400)
+  })
+
+  it('keeps every webhook’s secret in one write, where the door reads it, and says which are held', async () => {
+    const { home, server, person } = await open()
+    await person.makePasskey(home)
+    await person.signIn()
+    const SENTRY = 'f'.repeat(64)
+    const SLACK = '8f742231b10e8888abcd99eeeeee85a5'
+    const kept = await person.prove('/v1/setup/hooks', '/v1/setup/hooks/challenge', {
+      values: {
+        'hooks.sentry': SENTRY,
+        'hooks.slack': SLACK,
+        'hooks.linear': 'lin_wh_FAKEFAKEFAKEFAKEFAKE',
+      },
+    })
+    expect(kept.status).toBe(200)
+    const config = configOf(home)
+    expect(config.extensions.sentry.client_secret).toBe(SENTRY)
+    expect(config.extensions.intake).toEqual({
+      slack_signing_secret: SLACK,
+      linear_webhook_secret: 'lin_wh_FAKEFAKEFAKEFAKEFAKE',
+    })
+    const said = await changes(server)
+    expect(said.map((one) => one.path)).toEqual([
+      'extensions.sentry.client_secret',
+      'extensions.intake.slack_signing_secret',
+      'extensions.intake.linear_webhook_secret',
+    ])
+    expect(JSON.stringify(said)).not.toContain('FAKE')
+    expect(JSON.stringify(said)).not.toContain(SENTRY)
+    const answered = (await person.steps()).json
+    expect(
+      (answered.hooks as Array<{ source: string; set: boolean }>).map((one) => [
+        one.source,
+        one.set,
+      ]),
+    ).toEqual([
+      ['sentry', true],
+      ['github', false],
+      ['slack', true],
+      ['linear', true],
+    ])
+    // Not this step's, or not the shape of a secret, is refused whole.
+    const other = await person.prove('/v1/setup/hooks', '/v1/setup/hooks/challenge', {
+      values: { 'jev.key': 'FAKE-typesafe-key-123' },
+    })
+    expect(other.status).toBe(400)
+    const shape = await person.prove('/v1/setup/hooks', '/v1/setup/hooks/challenge', {
+      values: { 'hooks.sentry': 'not hex' },
     })
     expect(shape.status).toBe(400)
   })

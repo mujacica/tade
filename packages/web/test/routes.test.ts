@@ -281,6 +281,7 @@ describe('the doorbells', () => {
       'POST /hooks/github',
       'POST /hooks/slack',
       'POST /hooks/linear',
+      'POST /hooks/sentry',
     ])
     expect(routesFor({ ...OFF, enabled: true })).not.toContain(HOOKS[0])
     const named = routesFor({ ...OFF, enabled: true, publicName: 'tade.example.com' })

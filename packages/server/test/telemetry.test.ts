@@ -8,9 +8,10 @@ import {
   type Span,
   type Work,
 } from '@tade/telemetry'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { boxFor, Nodes } from '../src/nodes.ts'
-import type { Server } from '../src/server.ts'
+import { Server } from '../src/server.ts'
 
 // The server times its own work where it happens (`add-reporter`): a doorbell
 // rung is the ingress of whatever it wakes, gone on with as part of a trace the
@@ -47,9 +48,54 @@ function recording(): { reporter: Reporter; timed: Timed[] } {
   }
 }
 
+const running: Server[] = []
+afterEach(async () => {
+  for (const one of running.splice(0)) await one.close().catch(() => {})
+})
+
 const TRACE = `${'a'.repeat(32)}-${'b'.repeat(16)}-1`
 
 describe('the server’s own work, timed', () => {
+  it('times a doorbell rung, going on with the trace its sender carried', async () => {
+    const { reporter, timed } = recording()
+    const server = await Server.open({
+      home: tmp('tade-server-telemetry-'),
+      socket: false,
+      journal: { batch: { events: 64, ms: 1 } },
+      link: { port: 0 },
+      report: reporter,
+    })
+    running.push(server)
+    const url = `http://127.0.0.1:${server.port}/hooks/sentry`
+    const rung = await fetch(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'sentry-trace': TRACE, baggage: 'sentry-a=b' },
+      body: '{}',
+    })
+    // Nobody holds the doorbells, so it is a path nobody built — and still timed.
+    expect(rung.status).toBe(404)
+    // One the sender made up is no trace at all: the work starts its own.
+    await fetch(url, { method: 'POST', headers: { 'sentry-trace': '../../etc' }, body: '{}' })
+
+    expect(timed.map((one) => one.work)).toEqual([
+      {
+        name: 'POST /hooks/sentry',
+        op: 'http.server',
+        attributes: { 'http.request.method': 'POST', 'app.hook.source': 'sentry' },
+        from: { trace: TRACE, baggage: 'sentry-a=b' },
+      },
+      {
+        name: 'POST /hooks/sentry',
+        op: 'http.server',
+        attributes: { 'http.request.method': 'POST', 'app.hook.source': 'sentry' },
+      },
+    ])
+    expect(timed.map((one) => [one.about, one.ended])).toEqual([
+      [{ 'http.response.status_code': 404 }, true],
+      [{ 'http.response.status_code': 404 }, true],
+    ])
+  })
+
   it('times an agent started in a box, the launch inside it, and says when it went wrong', async () => {
     const { reporter, timed } = recording()
     const lines: unknown[] = []

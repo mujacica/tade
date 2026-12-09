@@ -587,7 +587,7 @@ describe('issues that came back, and Seer first', () => {
     expect(agent.context).not.toContain('Seer')
   })
 
-  it('tells what Seer finished about the newest issues, by asking Sentry, once per run', async () => {
+  it('tells what Seer finished about the newest issues on its own clock, once per run, with no delivery', async () => {
     const { fetcher, asked } = sentry({
       'GET https://us.sentry.io/api/0/organizations/acme/issues/': () =>
         Response.json([issue, { ...issue, id: '5500', shortId: 'SHOP-2B' }]),
@@ -597,6 +597,7 @@ describe('issues that came back, and Seer first', () => {
       'GET https://us.sentry.io/api/0/organizations/acme/issues/5500/autofix/': () =>
         Response.json({ autofix: { run_id: 78, status: 'PROCESSING' } }),
     })
+    // The fallback: no delivery rang, as on a machine with no public name.
     const looked = await (await host(fetcher)).look('sentry.seer', {
       project: 'shop',
       input: {},
@@ -610,9 +611,40 @@ describe('issues that came back, and Seer first', () => {
       }),
     ])
     expect(looked.found[0]?.detail).toContain('the order lookup is not awaited')
+    expect(looked.read).toEqual([])
     const listed = asked.find((one) => one.url.pathname.endsWith('/issues/'))
     expect(listed?.url.searchParams.get('query')).toBe('is:unresolved firstSeen:-7d')
     expect(seerKey('4411', seerState)).toBe('4411:root-cause@77')
+  })
+
+  it('reads at once the issue a delivery named, only its own project’s, and asks Seer once', async () => {
+    const { fetcher, asked } = sentry({
+      // Older than the newest issues a poll lists, so only the delivery finds it.
+      'GET https://us.sentry.io/api/0/organizations/acme/issues/9001/': () =>
+        Response.json({ ...issue, id: '9001', shortId: 'SHOP-OLD' }),
+      'GET https://us.sentry.io/api/0/organizations/acme/issues/4411/': () => Response.json(issue),
+      'GET https://us.sentry.io/api/0/organizations/acme/issues/5500/': () =>
+        Response.json({ ...issue, id: '5500', project: { id: '8', slug: 'elsewhere' } }),
+      // One Sentry no longer has: read, and nothing told.
+      'GET https://us.sentry.io/api/0/organizations/acme/issues/6600/': () =>
+        new Response('{"detail":"not found"}', { status: 404 }),
+      'GET https://us.sentry.io/api/0/organizations/acme/issues/9001/autofix/': () =>
+        Response.json({ autofix: { ...seerState, run_id: 91 } }),
+      'GET https://us.sentry.io/api/0/organizations/acme/issues/4411/autofix/': () =>
+        Response.json({ autofix: seerState }),
+    })
+    const looked = await (await host(fetcher)).look('sentry.seer', {
+      project: 'shop',
+      input: {},
+      since: null,
+      turnedOn: '2026-09-14T06:00:00.000Z',
+      rang: ['9001', '5500', '6600', '4411'],
+    })
+    expect(looked.found.map((one) => one.key)).toEqual(['9001:root-cause@91', '4411:root-cause@77'])
+    expect(looked.read).toEqual(['9001', '5500', '6600', '4411'])
+    // Another project's issue is never asked about, and one both rang and listed is asked once.
+    const seer = asked.filter((one) => one.url.pathname.endsWith('/autofix/'))
+    expect(seer.map((one) => one.url.pathname.split('/').at(-3))).toEqual(['9001', '4411'])
   })
 
   it('says nothing of Seer where the Sentry has none', async () => {
@@ -653,6 +685,7 @@ describe('setting Sentry up', () => {
       'org',
       'projects',
       'url',
+      'client_secret',
       'seer',
       'brief',
     ])

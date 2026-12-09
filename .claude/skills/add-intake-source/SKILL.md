@@ -355,8 +355,13 @@ grant, because an allowlist of opaque ids nobody can find is an allowlist nobody
 
 ## A webhook is a doorbell, and the watch is still the door
 
-Where a machine has a public name, a delivery from GitHub, Slack or Linear makes the matching watch
-**look now**. Nothing else about intake changes, and that is the design
+Where a machine has a public name — or a Tade Server, whose listener serves the same door at
+`/hooks/<source>` for the Tade that holds it (`Server.holdHooks`) — a delivery from GitHub, Slack,
+Linear or Sentry makes the matching watch **look now** — every source a service can push from is taken
+by webhook, as Sentry's Junior takes its events, and **by one door** (`HookDoor`, `checkDelivery`): the
+server's route is the away view's door handed the owner's Tade's secrets and watches, never a second
+copy of the checks. A new source is a `HOOK_SOURCES` entry, its `HOOK_SECRETS` row and a `CHECKS`
+case, and nothing on either listener. Nothing else about intake changes, and that is the design
 rather than a caution:
 
 - **A delivery never becomes work.** It wakes a schedule (`Schedules.wake`), and the look is the
@@ -372,8 +377,11 @@ rather than a caution:
   a look that never leaves the machine, or an input a schedule need not have. A delivery that named
   nowhere rings every schedule of its kind, because one look too many finds nothing and one too few
   is the delivery lost.
-- **The secret is the switch.** Each source's is a key of the intake extension
-  (`extensions.intake.<HOOK_SECRETS key>`, its variable winning), read at every delivery; a source
+- **The secret is the switch.** Each source's is a key of the extension `HOOK_SECRETS` names — the
+  intake extension's for the intake sources, Sentry's own for `sentry` (an internal integration's
+  Client Secret; its deliveries name no project, so they ring every Sentry watch, and a `seer.*` one
+  hands the issue on as `item`, read beside the newest issues the Seer watch lists every look anyway)
+  — its variable winning, read at every delivery; a source
   with none is the `404` of a path nobody built. There is no setting beside it, because a delivery
   nobody can verify is one nobody may act on however much a setting said yes.
 - **Checked before anything is read, in order** (`hooked.ts`): a rate per source, a body cap
@@ -381,6 +389,10 @@ rather than a caution:
   source's window (Slack's five minutes, Linear's minute; GitHub sends none and never retries), the
   delivery id against a ring of verified ones only — or guesses could make the real one a repeat —
   then `200` at once, because Slack gives three seconds; and only then which schedules, and the wake.
+- **Telling somebody how is the wizard's step 8** (`hookGuides`, `packages/server/src/setup.ts`):
+  each source's URL and exactly what to tick in that service, every secret kept in one write with
+  the owner's passkey. A source whose secret comes another way (GitHub's, with the App) is said, not
+  asked; where the server has no public name the step says the watches look on their own clocks.
 - **The poll stays, and slows**: a missed delivery is lost on GitHub and, after six
   hours, on Linear. While the newest of three moments for a schedule is a verified wake — not a
   delivery from its source that did not verify, not a look nothing rang for that found something new
