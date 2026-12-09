@@ -60,8 +60,11 @@ export const FLOOR: Record<string, number> = {
   // was in UNSEEN until `server-tade.ts` started the orchestrator in process
   // for `tade server` (`server-plan.test.ts`, `server-boxes.test.ts`): not
   // coverage lost but 211 lines counted for the first time, 87 of them run.
-  // What is left of it is `tade app`'s and `tade serve`'s half, in the binary.
-  'packages/cli': 79,
+  // 79 -> 83 with `orchestrating.test.ts`, which holds it in process with a
+  // scripted harness (every tool handed on, starting, starting again, going
+  // fresh, its tools again, another machine owning it): about 183 of the 211.
+  // What is left of it is following another machine fresh and the waits.
+  'packages/cli': 83,
   // 77 -> 85 with reviewing a pull request, whose policy half (`reviewing.ts`)
   // is pure and fully covered. What is left uncovered is what it always was:
   // the fixing, which starts an agent.

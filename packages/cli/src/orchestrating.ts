@@ -27,7 +27,7 @@ import {
   tadeHome,
 } from '@tade/core'
 import type { ExtensionHost, ExtensionWorkbench } from '@tade/extensions-core'
-import type { HarnessModels, MachineNamed } from '@tade/harnesses-core'
+import type { HarnessModels, MachineNamed, WorkerAdapter } from '@tade/harnesses-core'
 import {
   Orchestrator,
   type OrchestratorOptions,
@@ -107,6 +107,11 @@ export interface OrchestratingOptions {
    * files — and only Tade's: a server's orchestrator (design §4.2).
    */
   ownTools?: false
+  /**
+   * The harness it talks through, handed over rather than made from the
+   * config's (`orchestrator.harness`): what `orchestrating.test.ts` scripts.
+   */
+  adapter?: WorkerAdapter
 }
 
 export interface Orchestrating {
@@ -434,6 +439,7 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
       ),
       safe: o.safe,
       ...(o.ownTools === false ? { ownTools: false as const } : {}),
+      ...(o.adapter ? { adapter: o.adapter } : {}),
       signal: quitting.signal,
       // What starting it had to say — its conversation not carried to the
       // account it runs as, a model it could not place — written down where
