@@ -70,6 +70,30 @@ describe('resolveRoute', () => {
     expect(resolveRoute(config({}))).toMatchObject({ name: 'default', harness: 'pi' })
   })
 
+  it('runs a step on its role’s route, under the project’s own and over the default', () => {
+    const roled = config({
+      ...routed,
+      workers: { ...routed.workers, roles: { act: 'subscription', plan: 'local' } },
+    })
+    expect(resolveRoute(roled, { project: 'search', role: 'act' }).name).toBe('subscription')
+    expect(resolveRoute(roled, { project: 'search', role: 'plan' }).name).toBe('local')
+    // A project that names its route keeps it, whatever the step.
+    expect(resolveRoute(roled, { project: 'checkout', role: 'plan' }).name).toBe('subscription')
+    // No role asked is the default, as it always was.
+    expect(resolveRoute(roled, { project: 'search' }).name).toBe('cheap')
+  })
+
+  it('refuses a role that names a route there is not', () => {
+    const parsed = ConfigSchema.safeParse({
+      workers: { routes: { cheap: {} }, default: 'cheap', roles: { act: 'gone' } },
+    })
+    expect(parsed.success).toBe(false)
+    expect(parsed.error?.issues[0]?.path).toEqual(['workers', 'roles', 'act'])
+    expect(ConfigSchema.safeParse({ workers: { roles: { review: 'default' } } }).success).toBe(
+      false,
+    )
+  })
+
   it('throws a named error for an unknown override', () => {
     expect(() => resolveRoute(routed, { route: 'nope' })).toThrow(UnknownRouteError)
     expect(() => resolveRoute(routed, { route: 'nope' })).toThrow(/cheap, subscription, local/)

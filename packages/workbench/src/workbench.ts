@@ -42,6 +42,7 @@ import {
   producesProblem,
   providerInDoubt,
   pushFor,
+  type RouteRole,
   recordsDir,
   resolveRoute,
   routeIn,
@@ -56,6 +57,7 @@ import {
   startingModel,
   type TadeEvent,
   type TaskId,
+  type TaskKind,
   THINKING_LEVELS,
   type ThinkingLevel,
   type Unsubscribe,
@@ -323,6 +325,8 @@ export interface CreateTaskRequest {
    * task's documents folder: what an agent sent to plan, audit or research writes.
    */
   produces?: string
+  /** What kind of work it is (`TASK_KINDS`): an `operate` task never gets an agent. */
+  kind?: TaskKind
   /** When it starts: after other tasks, not before a time. Made now, started by the queue. */
   start?: StartCondition
   /** Made parked, for queued work on its way to another machine (`CreateTaskOptions.parked`). */
@@ -1300,6 +1304,7 @@ export class Workbench {
       ...(req.by ? { by: req.by } : {}),
       ...(req.done ? { done: req.done } : {}),
       ...(req.produces ? { produces: req.produces } : {}),
+      ...(req.kind ? { kind: req.kind } : {}),
       ...(req.start ? { start: req.start } : {}),
       ...(req.parked ? { parked: true } : {}),
       ...(req.effort ? { effort: req.effort } : {}),
@@ -1327,6 +1332,7 @@ export class Workbench {
         ...(req.asked ? { asked: req.asked } : {}),
         ...(req.done ? { done: req.done } : {}),
         ...(req.produces ? { produces: req.produces } : {}),
+        ...(req.kind && req.kind !== 'change' ? { kind: req.kind } : {}),
         ...(req.proposed ? { proposed: true, title: req.proposed.title } : {}),
         ...(req.start ? waitedDetail(req.start.after) : {}),
         ...(req.start?.at ? { at: req.start.at } : {}),
@@ -1836,6 +1842,12 @@ export class Workbench {
     over: PastLimit | null,
   ): Promise<LaneRecord & { over?: PastLimit }> {
     await guardBudget(this, req.task, Date.now())
+    // An operate task is done by the verbs, on the master, never by an agent
+    // (design §5.1): one asked to start is refused, whoever asks.
+    if ((await this.taskRoute(req.task)).operate)
+      throw new Error(
+        `${req.task} is operate work — status, steering, approving, scheduling, settings — which Tade does itself and no agent starts for; make a change task for code`,
+      )
     const lane = `${req.task}/agent` as LaneId
     if (this.registry.get(lane)?.alive) {
       // Two agents in one worktree is two agents editing the same files.
@@ -1868,7 +1880,7 @@ export class Workbench {
     // Coming back, a harness that keeps its model is left on it; one that does
     // not is told again what it last ran on, as the journal heard it.
     const keeps = resuming && adapter.capabilities.resumeKeeps
-    const thinking = req.thinking ?? (keeps ? undefined : this.thinkingFor(req.task, harness))
+    const thinking = req.thinking ?? (keeps ? undefined : await this.thinkingFor(req.task, harness))
     const model =
       req.model ??
       (keeps
@@ -2236,22 +2248,36 @@ export class Workbench {
     return support
   }
 
-  /** The harness a task's agent runs in: its own choice, else its project's route. */
+  /** The harness a task's agent runs in: its own choice, else the route for its project and role. */
   private async harnessOf(task: string): Promise<string> {
-    const own = await this.taskHarness(task)
-    if (own) return own
+    const { harness, role } = await this.taskRoute(task)
+    if (harness) return harness
     const project = task.split('/')[0] ?? ''
-    return resolveRoute(this.config, { project }).harness
+    return resolveRoute(this.config, { project, role }).harness
   }
 
-  private async taskHarness(task: string): Promise<string | null> {
+  /**
+   * What a task's file says about where its agent runs: a harness of its own,
+   * and its role (design §12.2) — `plan` for one whose work is a document
+   * (`produces`), `act` for one that changes code. Unreadable is `act`, which
+   * is every task before roles.
+   */
+  private async taskRoute(
+    task: string,
+  ): Promise<{ harness: string | null; role: RouteRole; operate: boolean }> {
     try {
       const file = parseYaml(await readFile(taskFilePath(this.home, task), 'utf8')) as {
         harness?: unknown
+        produces?: unknown
+        kind?: unknown
       } | null
-      return typeof file?.harness === 'string' ? file.harness : null
+      return {
+        harness: typeof file?.harness === 'string' ? file.harness : null,
+        role: typeof file?.produces === 'string' ? 'plan' : 'act',
+        operate: file?.kind === 'operate',
+      }
     } catch {
-      return null
+      return { harness: null, role: 'act', operate: false }
     }
   }
 
@@ -2870,9 +2896,11 @@ export class Workbench {
   }
 
   /** How hard new agents in a task's project think, when a level was chosen. */
-  private thinkingFor(task: string, harness: string): ThinkingLevel | undefined {
+  private async thinkingFor(task: string, harness: string): Promise<ThinkingLevel | undefined> {
     const project = task.split('/')[0]
-    return routeIn(resolveRoute(this.config, project ? { project } : {}), harness).thinking
+    const { role } = await this.taskRoute(task)
+    return routeIn(resolveRoute(this.config, { ...(project ? { project } : {}), role }), harness)
+      .thinking
   }
 
   /**
@@ -2891,7 +2919,8 @@ export class Workbench {
     adapter: WorkerAdapter,
   ): Promise<WorkerModel | undefined> {
     const project = task.split('/')[0]
-    const resolved = resolveRoute(this.config, project ? { project } : {})
+    const { role } = await this.taskRoute(task)
+    const resolved = resolveRoute(this.config, { ...(project ? { project } : {}), role })
     const route = routeIn(resolved, harness)
     const offered =
       adapter.provider === null && providerInDoubt(route)

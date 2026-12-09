@@ -31,6 +31,17 @@ const Harness = z.enum(HARNESS_IDS)
 const RouteName = z.string().regex(/^[a-z0-9][a-z0-9-]*$/)
 
 /**
+ * The steps that may each run on a route of their own (design §12.2): `act`,
+ * the agent that changes code, and `plan`, an agent whose work is a document
+ * rather than a change (`produces`). The orchestrator's own route is
+ * `orchestrator.*`, as it always was. The design's other roles — answer,
+ * knowledge, research, review — arrive with what they run (phase 3 and later),
+ * because a role nothing reads would be a setting Tade accepts and ignores.
+ */
+export const ROUTE_ROLES = ['act', 'plan'] as const
+export type RouteRole = (typeof ROUTE_ROLES)[number]
+
+/**
  * One way of running an agent. Model and provider are passed to the harness,
  * which owns credentials, so a subscription, an API key and a local endpoint
  * are all just different routes.
@@ -430,6 +441,12 @@ export const ConfigSchema = z
         // prefault, not default: the fallback is an input to parse, so the
         // built-in route picks up the harness default like any other route.
         routes: z.record(RouteName, WorkerRoute).prefault({ default: {} }),
+        /**
+         * Which route each step runs on, by role (design §12.2), between a
+         * project's own route and the default: `act: deep` puts every agent
+         * that changes code on `deep` unless its project names another.
+         */
+        roles: z.partialRecord(z.enum(ROUTE_ROLES), RouteName).default({}),
         /**
          * Which account new agents of each harness run as. Absent, the
          * harness's own sign-in — what you would get running it yourself.
@@ -940,6 +957,15 @@ export const ConfigSchema = z
     if (config.orchestrator.account !== undefined) {
       const message = accountIssue(config.orchestrator.harness, config.orchestrator.account)
       if (message) ctx.addIssue({ code: 'custom', path: ['orchestrator', 'account'], message })
+    }
+    for (const [role, route] of Object.entries(config.workers.roles)) {
+      if (route && !routes.includes(route)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['workers', 'roles', role],
+          message: `unknown route "${route}" (have: ${routes.join(', ') || 'none'})`,
+        })
+      }
     }
     for (const [name, project] of Object.entries(config.projects)) {
       if (project.worker && !routes.includes(project.worker)) {

@@ -13,6 +13,7 @@ import {
   type StartCondition,
   type TaskFile,
   TaskId,
+  type TaskKind,
   taskDir,
   taskDocumentsDir,
 } from '@tade/core'
@@ -99,6 +100,8 @@ export interface CreateTaskOptions {
    * task's documents folder. Refused where it would be a path out of that folder.
    */
   produces?: string
+  /** What kind of work it is (`TASK_KINDS`, design §5.1): kept only when it is not `change`. */
+  kind?: TaskKind
   /** When it starts, for queued work: kept in the task file until it does. */
   start?: StartCondition
   /**
@@ -220,6 +223,7 @@ async function writeOwnFiles(
       by: opts.by,
       done: opts.done,
       produces: opts.produces?.trim(),
+      kind: opts.kind,
       start: opts.start,
       parked: opts.parked,
       effort: opts.effort,
@@ -300,6 +304,7 @@ async function writeTaskFile(
     | 'by'
     | 'done'
     | 'produces'
+    | 'kind'
     | 'start'
     | 'effort'
     | 'race'
@@ -332,6 +337,7 @@ async function writeTaskFile(
       ...(kept.by ? { by: kept.by } : {}),
       ...(kept.done ? { done: kept.done } : {}),
       ...(kept.produces ? { produces: kept.produces } : {}),
+      ...(kept.kind && kept.kind !== 'change' ? { kind: kept.kind } : {}),
       ...(kept.start ? { start: kept.start } : {}),
       ...(kept.setup ? { setup: kept.setup } : {}),
     }),

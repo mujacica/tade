@@ -1,4 +1,4 @@
-import type { Config, ThinkingLevel, WorkerRoute } from './config.ts'
+import type { Config, RouteRole, ThinkingLevel, WorkerRoute } from './config.ts'
 
 // Which agent, on which model, for this piece of work. Pure and table-tested:
 // the answer must be predictable before anything is spawned.
@@ -13,6 +13,8 @@ export interface RouteQuery {
   route?: string | undefined
   /** Project the task belongs to. */
   project?: string | undefined
+  /** The step it is (`workers.roles`): what an agent that changes code or writes a plan runs on. */
+  role?: RouteRole | undefined
 }
 
 export class UnknownRouteError extends Error {
@@ -25,7 +27,7 @@ export class UnknownRouteError extends Error {
 
 /**
  * Narrowest wins: an explicit override, then the project's route, then the
- * configured default. With exactly one route defined, that one is the default
+ * route for the step's role (`workers.roles`), then the configured default. With exactly one route defined, that one is the default
  * whatever it is called.
  */
 export function resolveRoute(config: Config, query: RouteQuery = {}): ResolvedRoute {
@@ -34,6 +36,7 @@ export function resolveRoute(config: Config, query: RouteQuery = {}): ResolvedRo
   const wanted =
     query.route ??
     (query.project ? config.projects[query.project]?.worker : undefined) ??
+    (query.role ? config.workers.roles[query.role] : undefined) ??
     (names.includes(config.workers.default) ? config.workers.default : (names[0] ?? ''))
 
   const route = routes[wanted]

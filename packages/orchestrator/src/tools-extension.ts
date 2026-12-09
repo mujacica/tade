@@ -227,6 +227,12 @@ export function orchestratorTools(
         links,
         done,
         produces,
+        kind: {
+          type: 'string',
+          enum: ['change', 'operate'],
+          description:
+            'change (the default): work on code, which its agent does; operate: status, steering, stopping, approving, scheduling or settings, which you do with your own tools and never an agent — a record of it, with nothing started',
+        },
       },
       ['project', 'name', 'intent'],
     ),
@@ -239,6 +245,7 @@ export function orchestratorTools(
         ...(Array.isArray(p.links) ? { links: p.links } : {}),
         ...(p.done ? { done: String(p.done) } : {}),
         ...(p.produces ? { produces: String(p.produces) } : {}),
+        ...(p.kind ? { kind: String(p.kind) } : {}),
       }),
   )
 

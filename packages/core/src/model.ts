@@ -53,6 +53,17 @@ export type LaneId = z.infer<typeof LaneId>
  * Chosen when the task is made, by whoever knows the work; anyone can mark a
  * task finished by hand, whatever its rule.
  */
+/**
+ * What kind of work a task is (design §5.1): **change** changes code, in an
+ * agent, ending in a branch; **operate** is status, steering, stopping,
+ * approving, scheduling or settings, done on the master by its verbs and never
+ * by an agent. Absent is `change`, which is what every task before this was.
+ * *answer* and *research* arrive with the knowledge layer (phase 3), and are
+ * not offered before what runs them exists.
+ */
+export const TASK_KINDS = ['change', 'operate'] as const
+export type TaskKind = (typeof TASK_KINDS)[number]
+
 export const DONE_RULES = ['said', 'idle', 'committed', 'merged', 'manual'] as const
 export type DoneRule = (typeof DONE_RULES)[number]
 
@@ -156,6 +167,17 @@ export const TaskFile = z.object({
   account: z.string().optional(),
   /** Who asked for it (see `TaskOrigin`). Absent on tasks made before this was kept. */
   by: z.string().optional(),
+  /** What kind of work it is (`TASK_KINDS`); `change` unless said. */
+  kind: z.enum(TASK_KINDS).optional(),
+  /**
+   * Whose it is on a server (design §6.3): the user whose orchestrator made it,
+   * whose notes its agent is told and whose budget it spends. Absent is the
+   * owner, so a task file from local Tade reads as it always did.
+   */
+  for: z
+    .string()
+    .regex(/^u_[a-z0-9]{1,32}$/)
+    .optional(),
   /** How it counts as finished; `said` unless chosen. */
   done: z.enum(DONE_RULES).optional(),
   /**

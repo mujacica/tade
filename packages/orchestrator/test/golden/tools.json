@@ -1683,6 +1683,14 @@
         "produces": {
           "type": "string",
           "description": "for an agent that writes something up rather than changing code — a plan, an audit, an analysis: the name of the file it writes. Tade keeps it in the project’s documents folder in its home, never in the repository and never committed, and it outlives the task. Tade tells you when the task finishes, with the full path, so you read it and decide what follows. A file that belongs to the project itself — a README, a changelog — is an ordinary change and not this."
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "change",
+            "operate"
+          ],
+          "description": "change (the default): work on code, which its agent does; operate: status, steering, stopping, approving, scheduling or settings, which you do with your own tools and never an agent — a record of it, with nothing started"
         }
       },
       "required": [

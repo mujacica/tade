@@ -1,0 +1,110 @@
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { WorkerSpec } from '@tade/harnesses-core'
+import { afterEach, expect, it } from 'vitest'
+import { parse as parseYaml } from 'yaml'
+import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
+import { Workbench } from '../src/workbench.ts'
+import { FakeAdapter } from './workers-harness.ts'
+
+// A task's kind and its role (design §5.1, §12.2), as the workbench reads them
+// at the one place an agent starts: an `operate` task is refused an agent
+// whoever asks, and a task whose work is a document runs on the `plan` role's
+// route, under its project's own route and over the default.
+
+/** A fake whose lane has something alive in it, so a start is a start. */
+class Standing extends FakeAdapter {
+  readonly launched: string[] = []
+  override launchSpec(spec: WorkerSpec) {
+    this.launched.push(spec.task)
+    return {
+      command: process.execPath,
+      args: ['-e', 'setInterval(() => {}, 60_000)', spec.run],
+      env: {},
+    }
+  }
+}
+
+const opened: Workbench[] = []
+afterEach(async () => {
+  for (const one of opened.splice(0)) {
+    for (const task of ['app/design', 'app/build']) await one.stopAgent(task).catch(() => {})
+    await one.close()
+  }
+})
+
+async function open(config: string) {
+  const repo = mkrepo()
+  repo.commit('first')
+  const home = tmp('tade-kinds-')
+  writeFileSync(join(home, 'config.yaml'), config.replaceAll('ROOT', repo.root))
+  const adapters: Record<string, Standing> = {}
+  const client = await Workbench.open({
+    home,
+    harnessHome: tmp('tade-kinds-own-'),
+    harnesses: {
+      pi: () => (adapters.pi ??= new Standing()),
+      'claude-code': () => (adapters['claude-code'] ??= new Standing()),
+    },
+  })
+  opened.push(client)
+  return { client, home, adapters }
+}
+
+it('keeps an operate task’s kind and never starts an agent for it', async () => {
+  const { client, home, adapters } = await open('projects:\n  app:\n    root: ROOT\n')
+  const task = await client.createTask({
+    project: 'app',
+    slug: 'pause-the-queue',
+    intent: 'pause the queue for tonight',
+    kind: 'operate',
+  })
+  const file = parseYaml(
+    readFileSync(join(home, 'projects/app/tasks/pause-the-queue/task.yaml'), 'utf8'),
+  )
+  expect(file.kind).toBe('operate')
+  const created = (await client.log.read({ types: ['task_created'] })).at(-1)
+  expect(created?.detail.kind).toBe('operate')
+  await expect(
+    client.startAgent({ task: task.id, cwd: task.worktree, prompt: 'pause it' }),
+  ).rejects.toThrow(/operate work .* no agent starts for/)
+  expect(adapters.pi?.launched ?? []).toEqual([])
+
+  // A change task is written as every task before kinds was: no kind at all.
+  await client.createTask({ project: 'app', slug: 'fix', intent: 'fix it', kind: 'change' })
+  const change = parseYaml(readFileSync(join(home, 'projects/app/tasks/fix/task.yaml'), 'utf8'))
+  expect(change.kind).toBeUndefined()
+})
+
+it('starts a document’s agent on the plan role’s route, and a change’s on the act role’s', async () => {
+  const { client, adapters } = await open(
+    [
+      'workers:',
+      '  default: cheap',
+      '  roles:',
+      '    plan: deep',
+      '  routes:',
+      '    cheap:',
+      '      harness: pi',
+      '      model: small',
+      '    deep:',
+      '      harness: claude-code',
+      '      model: large',
+      'projects:',
+      '  app:',
+      '    root: ROOT',
+      '',
+    ].join('\n'),
+  )
+  const plan = await client.createTask({
+    project: 'app',
+    slug: 'design',
+    intent: 'write the design',
+    produces: 'design.md',
+  })
+  await client.startAgent({ task: plan.id, cwd: plan.worktree, prompt: 'write it' })
+  const change = await client.createTask({ project: 'app', slug: 'build', intent: 'build it' })
+  await client.startAgent({ task: change.id, cwd: change.worktree, prompt: 'build it' })
+  expect(adapters['claude-code']?.launched).toEqual([plan.id])
+  expect(adapters.pi?.launched).toEqual([change.id])
+})

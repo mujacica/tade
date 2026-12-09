@@ -248,6 +248,7 @@ export class ToolHost {
           ...(Array.isArray(p.links) ? { links: linksOf(p.links) } : {}),
           ...(p.done ? { done: doneRuleOf(p.done) } : {}),
           ...(p.produces ? { produces: String(p.produces) } : {}),
+          ...(p.kind === 'operate' || p.kind === 'change' ? { kind: p.kind } : {}),
           by: 'orchestrator',
         }),
       'task/done': async (p) => {
