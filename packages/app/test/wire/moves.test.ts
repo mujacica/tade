@@ -265,6 +265,44 @@ describe('queued work, started on another machine instead', () => {
     expect((await readTaskFile(home, 'app/build'))?.parked).toBe(false)
   }, 90_000)
 
+  it("keeps here a race's or a replay's entrant and operate work, and says why", async () => {
+    const { far, window } = await linked()
+    const made = (slug: string, own: { race?: string; replay?: string; kind?: 'operate' }) =>
+      client.createTask({
+        project: 'app',
+        slug,
+        intent: `the ${slug} work`,
+        by: 'you',
+        start: { after: [], prompt: `Do the ${slug} work.`, touches: [], at: TOMORROW },
+        ...own,
+      })
+    await made('sprint', { race: 'fastest' })
+    await made('again', { replay: 'yesterday' })
+    await made('nightly', { kind: 'operate' })
+    const asked = 'start the sprint, the again and the nightly on the vps'
+    await client.log.append({ type: 'said', task: null, detail: { text: asked } })
+    const refusals = {
+      'app/sprint': 'is one entrant in a measurement made on this machine, so it stays here',
+      'app/again': 'is one entrant in a measurement made on this machine, so it stays here',
+      'app/nightly': 'is operate work, which Tade does with its own verbs where it was asked',
+    }
+    for (const [task, why] of Object.entries(refusals)) {
+      let said = ''
+      await until(`${task} refused`, async () => {
+        try {
+          await window.remoteTools().move({ task, machine: 'vps', asked, start: true })
+        } catch (err) {
+          said = String(err)
+        }
+        return said.includes(`${task} ${why}`)
+      })
+      expect((await readTaskFile(home, task))?.parked, task).toBe(false)
+    }
+    // Nothing was asked of that machine, not even whether it would take one.
+    expect(far.taken).toEqual([])
+    expect(await client.events({ types: ['task_moved'] })).toEqual([])
+  }, 90_000)
+
   it('places a plan’s later work on the hub where nothing ties it here, and says where and why', async () => {
     const { far, window } = await linked()
     await until('vps has said which project is this repository', async () => {
