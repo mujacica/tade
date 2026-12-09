@@ -66,7 +66,8 @@ it('prints the unit it runs under, and writes nothing', async () => {
   expect(await ran.exited).toBe(0)
   expect(ran.out()).toContain('ExecStart=/usr/bin/tade node run')
   expect(ran.out()).toContain('KillMode=mixed')
-  expect(ran.out()).toContain('EnvironmentFile=-/var/lib/tade-node/keys.env')
+  // Its keys are read by the node itself, at every call, never once by the unit.
+  expect(ran.out()).not.toContain('EnvironmentFile')
 })
 
 it('refuses to run a node linked to no server, and says how to link it', async () => {

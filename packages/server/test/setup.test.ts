@@ -1,0 +1,404 @@
+import { existsSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import type { Forge } from '@tade/forges-core'
+import { makeDeviceKey } from '@tade/protocol/keys'
+import { afterEach, describe, expect, it } from 'vitest'
+import { parse } from 'yaml'
+import { tmp } from '../../../test/fixtures/mkrepo.ts'
+import { SoftAuthenticator } from '../../web/test/authenticator.ts'
+import { keysPath, readNodeKeys, secretsFrom, writeNodeKey } from '../src/node-keys.ts'
+import { Server } from '../src/server.ts'
+import { type SetupFacts, setupSteps } from '../src/setup.ts'
+
+// The wizard's steps 1–7 (design §10.2), on a real server over HTTP: each a
+// fold over the home, each write the owner's passkey for exactly that step,
+// written through the one write path and down in the journal without its
+// value. GitHub, and the providers a model key is tried against, are fakes
+// that answer as their documented shapes do — no real app, account or key.
+
+// biome-ignore lint/suspicious/noExplicitAny: JSON answers and the config as YAML, read field by field as the test reads them
+type Loose = any
+
+const FACTS: SetupFacts = {
+  passkey: false,
+  mode: 'personal',
+  origin: 'http://localhost:7480',
+  github: null,
+  models: [],
+  sentry: { dsn: false, token: false },
+  jev: false,
+}
+
+describe('the steps', () => {
+  it('are seven, read off what is there, and only the passkey is needed before the rest', () => {
+    const fresh = setupSteps(FACTS)
+    expect(fresh.map((one) => one.id)).toEqual([
+      'owner',
+      'mode',
+      'address',
+      'github',
+      'models',
+      'sentry',
+      'jev',
+    ])
+    expect(fresh.filter((one) => one.done).map((one) => one.id)).toEqual(['mode'])
+    expect(fresh.find((one) => one.id === 'address')?.says).toContain(
+      '--origin https://<name> --caddy',
+    )
+    const all = setupSteps({
+      passkey: true,
+      mode: 'personal',
+      origin: 'https://next.tade.example',
+      github: { id: '1', slug: 'tade-next' },
+      models: ['openrouter'],
+      sentry: { dsn: true, token: true },
+      jev: true,
+    })
+    expect(all.every((one) => one.done)).toBe(true)
+    expect(all.find((one) => one.id === 'models')?.says).toBe('keys for openrouter')
+    // Without a node the server knows of, the step says where keys go instead.
+    expect(
+      setupSteps({ ...FACTS, models: null }).find((one) => one.id === 'models')?.says,
+    ).toContain('keys.env')
+  })
+})
+
+describe('a node’s keys', () => {
+  it('are read again on every ask, its environment winning, and written 0600 a line each', () => {
+    const file = keysPath(tmp('tade-node-keys-'))
+    const secret = secretsFrom({}, file)
+    expect(secret('openrouter')).toBeUndefined()
+    writeNodeKey(file, 'openrouter', 'sk-or-v1-FAKE')
+    writeNodeKey(file, 'anthropic', 'sk-ant-api03-FAKE')
+    expect(secret('openrouter')).toBe('sk-or-v1-FAKE')
+    writeNodeKey(file, 'openrouter', 'sk-or-v1-FAKE-2')
+    expect(secret('openrouter')).toBe('sk-or-v1-FAKE-2')
+    expect(statSync(file).mode & 0o777).toBe(0o600)
+    expect(readFileSync(file, 'utf8')).toBe(
+      'TADE_NODE_KEY_ANTHROPIC=sk-ant-api03-FAKE\nTADE_NODE_KEY_OPENROUTER=sk-or-v1-FAKE-2\n',
+    )
+    expect(secretsFrom({ TADE_NODE_KEY_OPENROUTER: 'from-env' }, file)('openrouter')).toBe(
+      'from-env',
+    )
+    writeNodeKey(file, 'anthropic', undefined)
+    expect([...readNodeKeys(file).keys()]).toEqual(['TADE_NODE_KEY_OPENROUTER'])
+    expect(() => writeNodeKey(file, 'x', 'two\nlines')).toThrow('one line')
+  })
+})
+
+/** The person, with their passkey, at the desk. */
+class Person {
+  readonly passkey = new SoftAuthenticator(-7)
+  readonly url: string
+  token = ''
+  constructor(url: string) {
+    this.url = url
+  }
+  async post(
+    path: string,
+    body: unknown,
+    token = this.token,
+  ): Promise<{ status: number; json: Loose }> {
+    const response = await fetch(new URL(path, this.url), {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+      },
+      body: JSON.stringify(body),
+    })
+    return { status: response.status, json: await response.json().catch(() => null) }
+  }
+  async steps(): Promise<{ status: number; json: Loose }> {
+    const response = await fetch(new URL('/v1/setup', this.url), {
+      headers: this.token ? { authorization: `Bearer ${this.token}` } : {},
+    })
+    return { status: response.status, json: await response.json().catch(() => null) }
+  }
+  private ceremony(options: Loose) {
+    return {
+      challenge: options.challenge as string,
+      origin: new URL(this.url).origin,
+      rpId: (options.rp?.id ?? options.rpId) as string,
+    }
+  }
+
+  async makePasskey(home: string): Promise<void> {
+    const setup = /#k=(.+)$/.exec(readFileSync(join(home, 'setup-url'), 'utf8').trim())![1]
+    const asked = await this.post('/v1/owner/passkey/options', { setup }, '')
+    const made = await this.post(
+      '/v1/owner/passkey',
+      {
+        setup,
+        ceremony: asked.json.ceremony,
+        credential: this.passkey.make(this.ceremony(asked.json.options)),
+      },
+      '',
+    )
+    expect(made.json).toEqual({ ok: true })
+  }
+
+  /** The passkey for one act the server set a challenge for, then the press. */
+  async prove(path: string, challenge: string, extra: Record<string, unknown> = {}) {
+    const asked = await this.post(challenge, {})
+    if (asked.status !== 200) return asked
+    this.passkey.counter++
+    return this.post(path, {
+      ceremony: asked.json.ceremony,
+      assertion: this.passkey.prove({
+        ...this.ceremony(asked.json.options),
+        counter: this.passkey.counter,
+      }),
+      ...extra,
+    })
+  }
+
+  async signIn(): Promise<void> {
+    const key = makeDeviceKey()
+    this.token = ''
+    const done = await this.prove('/v1/desk/passkey', '/v1/desk/passkey/options', {
+      key: key.publicKey,
+      label: 'a browser',
+    })
+    expect(done.status).toBe(201)
+    this.token = done.json.token as string
+  }
+}
+
+/** GitHub as its manifest flow answers: a form to post, and a code exchanged once for the app. */
+function fakeGithub() {
+  const codes = new Set(['code-1'])
+  const forms: unknown[] = []
+  const forge = {
+    capabilities: { apps: true },
+    appForm(want: { state: string; made: string; hook: string | null; name: string }) {
+      forms.push(want)
+      return {
+        url: `https://github.example/settings/apps/new?state=${want.state}`,
+        fields: { manifest: JSON.stringify({ name: want.name, redirect_url: want.made }) },
+        asks: [{ what: 'Contents: read', why: 'to read your code' }],
+        events: [],
+      }
+    },
+    async appMade(code: string) {
+      if (!codes.delete(code))
+        throw Object.assign(new Error('github.example does not know that code'), {
+          trouble: 'missing',
+        })
+      return {
+        id: '4242',
+        slug: 'tade-next',
+        name: 'Tade (next)',
+        owner: 'someone',
+        url: 'https://github.example/apps/tade-next',
+        key: '-----BEGIN RSA PRIVATE KEY-----\nFAKE\n-----END RSA PRIVATE KEY-----\n',
+        hookSecret: 'FAKE-hook-secret',
+      }
+    },
+    appInstallUrl: (slug: string, state: string) =>
+      `https://github.example/apps/${slug}/installations/new?state=${state}`,
+  }
+  return { forge: forge as unknown as Forge, forms }
+}
+
+/** A model provider that takes one key and refuses every other, and counts what it was asked. */
+function fakeProviders() {
+  const asked: Array<{ url: string; key: string | null }> = []
+  const fetchFake = (async (input: string | URL, init?: RequestInit) => {
+    const headers = new Headers(init?.headers)
+    const key =
+      headers.get('x-api-key') ?? headers.get('authorization')?.replace(/^Bearer /, '') ?? null
+    asked.push({ url: String(input), key })
+    return new Response('{}', { status: key?.endsWith('GOOD') ? 200 : 401 })
+  }) as typeof fetch
+  return { fetch: fetchFake, asked }
+}
+
+const running: Server[] = []
+afterEach(async () => {
+  for (const one of running.splice(0)) await one.close().catch(() => {})
+})
+
+async function open() {
+  const home = tmp('tade-server-setup-')
+  const nodeHome = tmp('tade-server-setup-node-')
+  const github = fakeGithub()
+  const providers = fakeProviders()
+  const server = await Server.open({
+    home,
+    socket: false,
+    journal: { batch: { events: 64, ms: 1 } },
+    link: { port: 0, setup: { nodeHome, forge: () => github.forge, fetch: providers.fetch } },
+  })
+  running.push(server)
+  const person = new Person(`http://127.0.0.1:${server.port}`)
+  return { home, nodeHome, server, person, github, providers }
+}
+
+const configOf = (home: string) =>
+  (existsSync(join(home, 'config.yaml'))
+    ? (parse(readFileSync(join(home, 'config.yaml'), 'utf8')) ?? {})
+    : {}) as Loose
+
+async function changes(server: Server) {
+  return (
+    await server.journal.range({ where: { types: ['config_changed'] }, order: 'asc', limit: 100 })
+  ).map((one) => one.detail)
+}
+
+describe('the wizard on the desk', () => {
+  it('answers nobody who is not signed in, and nothing is written without the passkey', async () => {
+    const { home, person } = await open()
+    expect((await person.steps()).status).toBe(401)
+    await person.makePasskey(home)
+    await person.signIn()
+    const steps = (await person.steps()).json.steps as Array<{ id: string; done: boolean }>
+    expect(steps.filter((one) => one.done).map((one) => one.id)).toEqual(['owner', 'mode'])
+    // A session alone is not the passkey.
+    const bare = await person.post('/v1/setup/jev', {
+      values: { 'jev.key': 'FAKE-typesafe-key-123' },
+    })
+    expect(bare.status).toBe(403)
+    // Nor is a passkey proved for another step.
+    const asked = await person.post('/v1/setup/sentry/challenge', {})
+    person.passkey.counter++
+    const other = await person.post('/v1/setup/jev', {
+      ceremony: asked.json.ceremony,
+      assertion: person.passkey.prove({
+        challenge: asked.json.options.challenge,
+        origin: new URL(person.url).origin,
+        rpId: asked.json.options.rpId,
+        counter: person.passkey.counter,
+      }),
+      values: { 'jev.key': 'FAKE-typesafe-key-123' },
+    })
+    expect(other.status).toBe(403)
+    expect(configOf(home).extensions?.jev).toBeUndefined()
+  })
+
+  it('keeps Sentry’s and Jev’s keys through the one write path, and writes down only that they are set', async () => {
+    const { home, server, person } = await open()
+    await person.makePasskey(home)
+    await person.signIn()
+    const sentry = await person.prove('/v1/setup/sentry', '/v1/setup/sentry/challenge', {
+      values: {
+        'sentry.dsn': 'https://abc123@o1.ingest.sentry.example/42',
+        'sentry.token': 'sntrys_FAKE_token_that_is_long_enough',
+        'sentry.org': 'acme',
+      },
+    })
+    expect(sentry.status).toBe(200)
+    expect(sentry.json.applies).toBe('the next time the server starts')
+    const jev = await person.prove('/v1/setup/jev', '/v1/setup/jev/challenge', {
+      values: { 'jev.key': 'FAKE-typesafe-key-123' },
+    })
+    expect(jev.status).toBe(200)
+    const config = configOf(home)
+    expect(config.telemetry.dsn).toBe('https://abc123@o1.ingest.sentry.example/42')
+    expect(config.extensions.sentry).toEqual({
+      token: 'sntrys_FAKE_token_that_is_long_enough',
+      org: 'acme',
+    })
+    expect(config.extensions.jev.key).toBe('FAKE-typesafe-key-123')
+    expect(statSync(join(home, 'config.yaml')).mode & 0o777).toBe(0o600)
+    const said = await changes(server)
+    expect(said.map((one) => one.path)).toEqual([
+      'telemetry.dsn',
+      'extensions.sentry.token',
+      'extensions.sentry.org',
+      'extensions.jev.key',
+    ])
+    expect(JSON.stringify(said)).not.toContain('FAKE')
+    const steps = (await person.steps()).json.steps as Array<{ id: string; done: boolean }>
+    expect(steps.find((one) => one.id === 'sentry')?.done).toBe(true)
+    expect(steps.find((one) => one.id === 'jev')?.done).toBe(true)
+    // Something that is not that step's, or not the shape of its key, is refused whole.
+    const wrong = await person.prove('/v1/setup/jev', '/v1/setup/jev/challenge', {
+      values: { 'sentry.org': 'acme' },
+    })
+    expect(wrong.status).toBe(400)
+    const shape = await person.prove('/v1/setup/sentry', '/v1/setup/sentry/challenge', {
+      values: { 'sentry.dsn': 'not a dsn' },
+    })
+    expect(shape.status).toBe(400)
+  })
+
+  it('tries a model key once against its provider, and keeps it for the node only where it was taken', async () => {
+    const { home, nodeHome, server, person, providers } = await open()
+    await person.makePasskey(home)
+    await person.signIn()
+    const refused = await person.prove('/v1/setup/models', '/v1/setup/models/challenge', {
+      route: 'openrouter',
+      value: 'sk-or-v1-FAKEFAKEFAKEFAKEFAKEBAD',
+    })
+    expect(refused.status).toBe(422)
+    expect(refused.json.why).toBe('openrouter.ai did not take that key (401)')
+    expect(readNodeKeys(keysPath(nodeHome)).size).toBe(0)
+    const taken = await person.prove('/v1/setup/models', '/v1/setup/models/challenge', {
+      route: 'openrouter',
+      value: 'sk-or-v1-FAKEFAKEFAKEFAKEFAKEGOOD',
+    })
+    expect(taken.status).toBe(200)
+    expect(providers.asked.map((one) => one.url)).toEqual([
+      'https://openrouter.ai/api/v1/key',
+      'https://openrouter.ai/api/v1/key',
+    ])
+    expect(secretsFrom({}, keysPath(nodeHome))('openrouter')).toBe(
+      'sk-or-v1-FAKEFAKEFAKEFAKEFAKEGOOD',
+    )
+    // A subscription's token is never tried from here: only its vendor's own program uses it.
+    const subscription = await person.prove('/v1/setup/models', '/v1/setup/models/challenge', {
+      route: 'subscription',
+      value: 'sk-ant-oat01-FAKEFAKEFAKEFAKEFAKEFAKE',
+    })
+    expect(subscription.json).toEqual({ kept: true, tried: false })
+    expect(providers.asked).toHaveLength(2)
+    const steps = (await person.steps()).json.steps as Array<{ id: string; says: string }>
+    expect(steps.find((one) => one.id === 'models')?.says).toBe('keys for openrouter, subscription')
+    const said = await changes(server)
+    expect(said.map((one) => [one.path, one.now])).toEqual([
+      ['node.openrouter', 'set'],
+      ['node.subscription', 'set'],
+    ])
+    expect(JSON.stringify(said)).not.toContain('FAKE')
+  })
+
+  it('makes a GitHub App with the manifest flow, the word it sent good once', async () => {
+    const { home, server, person, github } = await open()
+    await person.makePasskey(home)
+    await person.signIn()
+    const form = await person.prove('/v1/setup/github/form', '/v1/setup/github/challenge')
+    expect(form.status).toBe(200)
+    expect(form.json.url).toMatch(/^https:\/\/github\.example\/settings\/apps\/new\?state=/)
+    const want = github.forms[0] as { state: string; made: string; hook: string | null }
+    expect(want.made).toBe(`${person.url}/setup/github/made`)
+    // On loopback there is no public name for GitHub to deliver to.
+    expect(want.hook).toBeNull()
+    expect(
+      (await person.post('/v1/setup/github/made', { state: 'not-it', code: 'code-1' })).status,
+    ).toBe(404)
+    const made = await person.post('/v1/setup/github/made', { state: want.state, code: 'code-1' })
+    expect(made.status).toBe(201)
+    expect(made.json.install).toMatch(
+      /^https:\/\/github\.example\/apps\/tade-next\/installations\/new/,
+    )
+    const intake = configOf(home).extensions.intake
+    expect(intake.github_app_id).toBe('4242')
+    expect(intake.github_app_slug).toBe('tade-next')
+    expect(intake.github_app_key).toContain('FAKE')
+    // The word is burned: the same return again finds nothing.
+    expect(
+      (await person.post('/v1/setup/github/made', { state: want.state, code: 'code-1' })).status,
+    ).toBe(404)
+    expect(JSON.stringify(await changes(server))).not.toContain('FAKE')
+    const steps = (await person.steps()).json.steps as Array<{
+      id: string
+      says: string
+      done: boolean
+    }>
+    expect(steps.find((one) => one.id === 'github')).toMatchObject({
+      done: true,
+      says: 'GitHub App tade-next',
+    })
+  })
+})

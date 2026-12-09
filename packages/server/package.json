@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@tade/core": "workspace:*",
+    "@tade/forges-core": "workspace:*",
     "@tade/journal": "workspace:*",
     "@tade/journal-index-core": "workspace:*",
     "@tade/protocol": "workspace:*",

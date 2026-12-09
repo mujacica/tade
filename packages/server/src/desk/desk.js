@@ -154,6 +154,11 @@ async function setupPage() {
           h('h2', {}, 'Your passkey is made'),
           h('p', {}, 'It is what signs you in here and approves every device you link.'),
           h('a', { href: '/' }, 'Open the desk'),
+          h(
+            'p',
+            { class: 'muted' },
+            'Sign in there, then Setup has the rest: GitHub, models, Sentry and Jev.',
+          ),
         ),
       )
     } catch (error) {
@@ -385,7 +390,7 @@ function streamOf(conversation) {
     : `conversation/${conversation}`
 }
 
-async function deskPage() {
+async function deskPage(start = 'talk') {
   const me = await held('get')
   if (!me) return signInPage()
   nav.hidden = false
@@ -462,6 +467,172 @@ async function deskPage() {
       taskTable,
     ),
   )
+  // --- the wizard: what is left to set up, each step done from here ---
+
+  const setupView = h('div', { class: 'card' })
+  const setupSaid = h('p', { class: 'said' })
+
+  /** A step's write, with the owner's passkey set for exactly that step. */
+  async function setupWrite(step, path, body) {
+    const token = await sessionOf(me)
+    if (!token) throw new Error('Not signed in.')
+    const proved = await proveFor(`/v1/setup/${step}/challenge`, {}, token)
+    const done = await post(
+      path,
+      { ceremony: proved.ceremony, assertion: proved.assertion, ...body },
+      token,
+    )
+    if (done.status >= 300) throw new Error(done.json?.why ?? 'Not kept.')
+    return done.json
+  }
+
+  function field(name, label, placeholder, secret) {
+    const input = h('input', {
+      name,
+      placeholder,
+      autocomplete: 'off',
+      type: secret ? 'password' : 'text',
+      style:
+        'width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit',
+    })
+    return {
+      input,
+      row: h(
+        'label',
+        { style: 'display:block;margin:6px 0' },
+        h('span', { class: 'muted' }, label),
+        input,
+      ),
+    }
+  }
+
+  function keysForm(step, fields) {
+    const made = fields.map(([name, label, placeholder, secret]) => ({
+      name,
+      ...field(name, label, placeholder, secret),
+    }))
+    const button = h('button', { class: 'primary', type: 'submit' }, 'Keep, with your passkey')
+    const form = h('form', {}, ...made.map((one) => one.row), button)
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault()
+      setupSaid.textContent = ''
+      button.disabled = true
+      try {
+        const values = Object.fromEntries(
+          made
+            .filter((one) => one.input.value.trim() !== '')
+            .map((one) => [one.name, one.input.value.trim()]),
+        )
+        const kept = await setupWrite(step, `/v1/setup/${step}`, { values })
+        setupSaid.textContent = `Kept. It applies ${kept.applies}.`
+        await drawSetup()
+      } catch (error) {
+        setupSaid.textContent = error.message
+      } finally {
+        button.disabled = false
+      }
+    })
+    return form
+  }
+
+  function modelsForm(routes) {
+    const choose = h(
+      'select',
+      { style: 'padding:8px;border-radius:8px' },
+      ...routes.map((one) => h('option', { value: one.route }, one.title)),
+    )
+    const key = field('value', 'Key or token', 'sk-…', true)
+    const button = h('button', { class: 'primary', type: 'submit' }, 'Try it and keep it')
+    const form = h('form', {}, choose, key.row, button)
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault()
+      setupSaid.textContent = ''
+      button.disabled = true
+      try {
+        const kept = await setupWrite('models', '/v1/setup/models', {
+          route: choose.value,
+          value: key.input.value.trim(),
+        })
+        key.input.value = ''
+        setupSaid.textContent = kept.tried
+          ? 'Tried and kept: the node uses it on its next call.'
+          : 'Kept: proved the first time a box runs on it.'
+        await drawSetup()
+      } catch (error) {
+        setupSaid.textContent = error.message
+      } finally {
+        button.disabled = false
+      }
+    })
+    return form
+  }
+
+  function githubForm() {
+    const button = h('button', { class: 'primary', type: 'button' }, 'Make a private GitHub App')
+    button.addEventListener('click', async () => {
+      setupSaid.textContent = ''
+      button.disabled = true
+      try {
+        const form = await setupWrite('github', '/v1/setup/github/form', {})
+        // A form the person posts on GitHub, signed in there: GitHub sends the browser back to /setup/github/made.
+        const out = h('form', { method: 'post', action: form.url })
+        for (const [name, value] of Object.entries(form.fields))
+          out.append(h('input', { type: 'hidden', name, value }))
+        document.body.append(out)
+        out.submit()
+      } catch (error) {
+        setupSaid.textContent = error.message
+        button.disabled = false
+      }
+    })
+    return button
+  }
+
+  const STEP_FORMS = {
+    github: () => githubForm(),
+    models: (routes) => modelsForm(routes),
+    sentry: () =>
+      keysForm('sentry', [
+        ['sentry.dsn', 'The server’s own DSN', 'https://…@….ingest.sentry.io/…', false],
+        ['sentry.token', 'An auth token, for the Sentry tools', 'sntrys_…', true],
+        ['sentry.org', 'Your organization’s slug', 'acme', false],
+      ]),
+    jev: () => keysForm('jev', [['jev.key', 'The TypeSafe API key', '', true]]),
+  }
+
+  async function drawSetup() {
+    const token = await sessionOf(me)
+    const got = token
+      ? await fetch('/v1/setup', { headers: { authorization: `Bearer ${token}` } })
+      : null
+    if (!got?.ok) {
+      setupView.replaceChildren(h('p', { class: 'said' }, 'The setup steps could not be read.'))
+      return
+    }
+    const { steps, routes } = await got.json()
+    setupView.replaceChildren(
+      h('h2', { style: 'margin-top:0;font-size:17px' }, 'Set up this server'),
+      h('p', { class: 'muted' }, 'Every step can be left for later.'),
+      ...steps.map((step) =>
+        h(
+          'section',
+          { style: 'border-top:1px solid var(--line);padding:10px 0' },
+          h('div', { class: 'what' }, `${step.done ? '✓' : '○'} ${step.title}`),
+          h('div', { class: 'muted' }, step.says),
+          STEP_FORMS[step.id]
+            ? h(
+                'details',
+                {},
+                h('summary', {}, step.done ? 'Change' : 'Do it now'),
+                STEP_FORMS[step.id](routes),
+              )
+            : '',
+        ),
+      ),
+      setupSaid,
+    )
+  }
+
   const deviceTable = h('tbody')
   const deviceSaid = h('p', { class: 'said' })
   const deviceView = h(
@@ -626,8 +797,17 @@ async function deskPage() {
     view = next
     for (const button of nav.querySelectorAll('button'))
       button.setAttribute('aria-current', button.dataset.view === view ? 'page' : 'false')
-    show(view === 'talk' ? talk : view === 'tasks' ? taskView : deviceView)
+    show(
+      view === 'talk'
+        ? talk
+        : view === 'tasks'
+          ? taskView
+          : view === 'setup'
+            ? setupView
+            : deviceView,
+    )
     if (view === 'devices') void drawDevices()
+    if (view === 'setup') void drawSetup()
   }
   nav.onclick = (event) => {
     const view = event.target?.dataset?.view
@@ -650,12 +830,53 @@ async function deskPage() {
     caught: () => drawTasks(),
     resync: () => tasks.clear(),
   })
-  go('talk')
+  go(start)
   choose(open)
 }
 
+/**
+ * Where GitHub sends the browser back: once the App is made, with its code and
+ * the word this server sent, which the signed-in desk hands on to be exchanged;
+ * once it is installed, to the setup steps.
+ */
+async function githubBack() {
+  const query = new URLSearchParams(location.search)
+  history.replaceState(null, '', '/')
+  if (location.pathname === '/setup/github/installed') return deskPage('setup')
+  const me = await held('get')
+  if (!me) return signInPage('Sign in to finish making the GitHub App.')
+  const token = await sessionOf(me)
+  const made = await post(
+    '/v1/setup/github/made',
+    { code: query.get('code'), state: query.get('state') },
+    token,
+  )
+  if (made.status !== 201) {
+    show(
+      h(
+        'div',
+        { class: 'card center' },
+        h('h2', {}, 'The GitHub App was not kept'),
+        h('p', { class: 'said' }, made.json?.why ?? 'GitHub did not say what it made.'),
+        h('a', { href: '/' }, 'Back to the desk'),
+      ),
+    )
+    return
+  }
+  show(
+    h(
+      'div',
+      { class: 'card center' },
+      h('h2', {}, `${made.json.name} is made`),
+      h('p', {}, 'Install it on the repositories this server may read.'),
+      h('a', { href: made.json.install }, 'Install it on GitHub'),
+    ),
+  )
+}
+
 const page = location.pathname
-if (page === '/setup') void setupPage()
+if (page === '/setup/github/made' || page === '/setup/github/installed') void githubBack()
+else if (page === '/setup') void setupPage()
 else if (page === '/link') void linkPage()
 else if (page === '/prove') void provePage()
 else void deskPage()

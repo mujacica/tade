@@ -16,6 +16,8 @@ export interface ServerUnitOptions {
   execStart: string
   /** The server's home, handed to it in its environment. */
   home: string
+  /** Its node's home on this machine, where the wizard keeps model keys (`setup.ts`). */
+  nodeHome?: string
   description?: string
 }
 
@@ -23,7 +25,7 @@ export interface ServerUnitOptions {
 export const SERVER_UNIT_NAME = 'tade-server.service'
 
 export function serverUnit(opts: ServerUnitOptions): string {
-  if (/[\n\r]/.test(opts.execStart) || /[\n\r]/.test(opts.home)) {
+  if ([opts.execStart, opts.home, opts.nodeHome ?? ''].some((one) => /[\n\r]/.test(one))) {
     throw new Error('a unit line cannot hold a line break')
   }
   return [
@@ -36,6 +38,7 @@ export function serverUnit(opts: ServerUnitOptions): string {
     'NotifyAccess=main',
     `ExecStart=${opts.execStart}`,
     `Environment=TADE_SERVER_HOME=${opts.home}`,
+    ...(opts.nodeHome === undefined ? [] : [`Environment=TADE_NODE_HOME=${opts.nodeHome}`]),
     'TimeoutStopSec=60',
     'Restart=on-failure',
     'RestartSec=5',

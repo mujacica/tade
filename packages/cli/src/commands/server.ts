@@ -62,6 +62,7 @@ export function registerServer(program: Command, io: Io, setExit: (code: number)
         const told = takeNotifySocket()
         const { HomeBusyError } = await import('@tade/workbench/lock')
         const { NOT_YET, SERVES, Server, serverHome } = await import('@tade/server')
+        const { forgeExec, forgeOnHost } = await import('@tade/status')
         const home = opts.home ?? serverHome()
         const listen = opts.listen === false ? null : /^(.+):(\d{1,5})$/.exec(opts.listen)
         if (opts.listen !== false && listen === null) {
@@ -96,6 +97,14 @@ export function registerServer(program: Command, io: Io, setExit: (code: number)
                     host: listen[1] as string,
                     port: Number(listen[2]),
                     ...(opts.origin ? { origin: opts.origin } : {}),
+                    // The desk's setup: this machine's node's home, where it
+                    // keeps model keys (the unit says it), and the forge that
+                    // makes a GitHub App.
+                    setup: {
+                      nodeHome: process.env.TADE_NODE_HOME || null,
+                      forge: () =>
+                        forgeOnHost('github.com', { exec: forgeExec, env: process.env, apps: [] }),
+                    },
                   },
                 }
               : {}),
@@ -196,7 +205,11 @@ export function registerServer(program: Command, io: Io, setExit: (code: number)
       'the command line that runs the server (default: this tade, `server run`, its home and --origin)',
     )
     .option('--origin <url>', 'the address devices and the desk use: https://next.tade.example')
-    .action(async (opts: { home?: string; exec?: string; origin?: string }) => {
+    .option(
+      '--node-home <dir>',
+      'its node’s home on this machine, where the desk’s setup keeps model keys',
+    )
+    .action(async (opts: { home?: string; exec?: string; origin?: string; nodeHome?: string }) => {
       const { serverHome, serverUnit } = await import('@tade/server')
       const home = opts.home ?? serverHome()
       if (opts.origin !== undefined && !/^https?:\/\/[^\s/]+$/.test(opts.origin)) {
@@ -210,7 +223,13 @@ export function registerServer(program: Command, io: Io, setExit: (code: number)
         opts.exec ??
         `${process.execPath} ${process.argv[1] ?? 'tade'} server run --home ${home}${opts.origin ? ` --origin ${opts.origin}` : ''}`
       try {
-        io.out(serverUnit({ execStart, home }).trimEnd())
+        io.out(
+          serverUnit({
+            execStart,
+            home,
+            ...(opts.nodeHome === undefined ? {} : { nodeHome: opts.nodeHome }),
+          }).trimEnd(),
+        )
       } catch (err) {
         io.err(why(err))
         setExit(Exit.invalidInput)

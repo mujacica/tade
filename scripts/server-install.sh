@@ -264,7 +264,7 @@ write_units() {
   say "+ $tade server unit --origin $origin > $units/tade-server.service"
   say "+ $tade node unit > $units/tade-node.service"
   if [ -z "$dry" ]; then
-    "$tade" server unit --home /var/lib/tade-server --origin "$origin" \
+    "$tade" server unit --home /var/lib/tade-server --origin "$origin" --node-home /var/lib/tade-node \
       --exec "$tade server run --home /var/lib/tade-server --listen 127.0.0.1:$port --origin $origin" \
       >"$units/tade-server.service"
     "$tade" node unit --home /var/lib/tade-node --exec "$tade node run --home /var/lib/tade-node" \

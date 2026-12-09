@@ -1,0 +1,492 @@
+import { randomBytes } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import { join } from 'node:path'
+import { GITHUB_APP, GITHUB_APP_IN, HOOK_SECRETS, loadConfig, writeSetting } from '@tade/core'
+import type { EventInput } from '@tade/core/event-input'
+import type { Forge } from '@tade/forges-core'
+import { bodyOf, send } from '@tade/protocol/serve'
+import { changeOf, heldIn } from '@tade/workbench/config-changes'
+import { keysPath, keyVariable, readNodeKeys, writeNodeKey } from './node-keys.ts'
+
+// The wizard (design §10.2, steps 1–7): what is left to set up on a server
+// once it is installed, said as steps on the desk, each done from there.
+//
+// **A step is a fold over the home, never a flag kept**: the owner's passkey
+// is in `users/<owner>/passkeys.jsonl`, the mode in `server.json`, the
+// address is the origin the server serves, the GitHub App, the Sentry and Jev
+// keys are in `config.yaml`, and the model keys in the local node's
+// `keys.env` — so `setupSteps` reads what is there, and a step done by hand
+// in a file is done here too. Every step but the first may be left for later,
+// and the desk shows what is unfinished.
+//
+// **Everything here is the owner's, and asks for their passkey**: a signed-in
+// desk session, and for every write a passkey assertion set for exactly that
+// act (`setup <step>`), as revoking a device is. A key is written through the
+// one write path (`writeSetting`), checked by loading the config again — put
+// back where it would not load — and written down as `config_changed` with
+// only whether it is set, never its value. A model key is tried once against
+// its provider before it is kept (§10.2 step 5: "one test call per route").
+//
+// **What is not built, and is said rather than offered**: team mode (phase 6);
+// the address chosen here — Cloudflare's tunnel or a Caddy site needs root,
+// so the install does it (`--origin --caddy`) and this step reads it; and
+// signing in to a subscription inside a box (`claude setup-token` is run on
+// the owner's own machine and its token pasted here, never tried from here:
+// a subscription is only ever used through its vendor's own program).
+
+export const SETUP_STEPS = [
+  'owner',
+  'mode',
+  'address',
+  'github',
+  'models',
+  'sentry',
+  'jev',
+] as const
+export type SetupStepId = (typeof SETUP_STEPS)[number]
+
+export interface SetupStep {
+  id: SetupStepId
+  title: string
+  done: boolean
+  /** What is there now, or what is missing, in words. */
+  says: string
+}
+
+/** The model routes a key may be kept for, and how one is tried. */
+export const MODEL_ROUTES = {
+  anthropic: {
+    title: 'Anthropic API key',
+    shape: /^sk-ant-api\d\d-[A-Za-z0-9_-]{20,}$/,
+    tried: { url: 'https://api.anthropic.com/v1/models', header: 'x-api-key' },
+  },
+  openrouter: {
+    title: 'OpenRouter key',
+    shape: /^sk-or-v1-[A-Za-z0-9]{20,}$/,
+    tried: { url: 'https://openrouter.ai/api/v1/key', header: 'authorization' },
+  },
+  subscription: {
+    title: 'Claude subscription token (claude setup-token, on your own machine)',
+    shape: /^sk-ant-oat\d\d-[A-Za-z0-9_-]{20,}$/,
+    tried: null,
+  },
+} as const
+export type ModelRoute = keyof typeof MODEL_ROUTES
+
+/** What the wizard reads off the home. */
+export interface SetupFacts {
+  passkey: boolean
+  mode: 'personal' | 'team'
+  origin: string
+  github: { id: string; slug: string | null } | null
+  /** The routes a key is kept for on this machine's node; null where the server knows of no node here. */
+  models: ModelRoute[] | null
+  sentry: { dsn: boolean; token: boolean }
+  jev: boolean
+}
+
+const isLoopback = (origin: string) =>
+  /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(origin)
+
+/** The seven steps, from what is there. Pure. */
+export function setupSteps(facts: SetupFacts): SetupStep[] {
+  const models = facts.models
+  return [
+    {
+      id: 'owner',
+      title: '1. Owner',
+      done: facts.passkey,
+      says: facts.passkey ? 'your passkey is made' : 'make your passkey with the setup link',
+    },
+    {
+      id: 'mode',
+      title: '2. Mode',
+      done: true,
+      says:
+        facts.mode === 'personal'
+          ? 'personal: one owner, your subscriptions allowed. Team mode is not built yet'
+          : 'team',
+    },
+    {
+      id: 'address',
+      title: '3. Address',
+      done: !isLoopback(facts.origin),
+      says: isLoopback(facts.origin)
+        ? `${facts.origin}, on this machine only: install again with --origin https://<name> --caddy to give it a name`
+        : `${facts.origin}, set by the install`,
+    },
+    {
+      id: 'github',
+      title: '4. GitHub',
+      done: facts.github !== null,
+      says:
+        facts.github === null
+          ? 'make a private GitHub App, then install it on your repositories'
+          : `GitHub App ${facts.github.slug ?? facts.github.id}`,
+    },
+    {
+      id: 'models',
+      title: '5. Models',
+      done: models !== null && models.length > 0,
+      says:
+        models === null
+          ? 'no node on this machine is known to the server (TADE_NODE_HOME): put keys in its keys.env'
+          : models.length === 0
+            ? 'no model key yet: an Anthropic or OpenRouter key, or your subscription’s token'
+            : `keys for ${models.join(', ')}`,
+    },
+    {
+      id: 'sentry',
+      title: '6. Sentry',
+      done: facts.sentry.dsn,
+      says: [
+        facts.sentry.dsn
+          ? 'its own trouble goes to your DSN'
+          : 'no DSN: its own trouble goes nowhere',
+        facts.sentry.token ? 'agents can read your issues' : 'no token for the Sentry tools',
+      ].join('; '),
+    },
+    {
+      id: 'jev',
+      title: '7. Jev',
+      done: facts.jev,
+      says: facts.jev
+        ? 'the TypeSafe key is set'
+        : 'no TypeSafe key: every check takes the dearer step, and says so',
+    },
+  ]
+}
+
+/** What a write from the desk may set, per step: a config path or a node key, and its shape. */
+const WRITES = {
+  'sentry.dsn': {
+    step: 'sentry',
+    config: 'telemetry.dsn',
+    shape: /^https:\/\/[^\s@]+@[^\s/]+\/\d+$/,
+    secret: false,
+  },
+  'sentry.token': {
+    step: 'sentry',
+    config: 'extensions.sentry.token',
+    shape: /^\S{20,}$/,
+    secret: true,
+  },
+  'sentry.org': {
+    step: 'sentry',
+    config: 'extensions.sentry.org',
+    shape: /^[a-z0-9][a-z0-9_-]{0,63}$/,
+    secret: false,
+  },
+  'jev.key': { step: 'jev', config: 'extensions.jev.key', shape: /^\S{16,}$/, secret: true },
+} as const satisfies Record<
+  string,
+  { step: SetupStepId; config: string; shape: RegExp; secret: boolean }
+>
+type ConfigWrite = keyof typeof WRITES
+
+/** How long a GitHub App's making may take, from the press to GitHub sending the browser back. */
+const MAKING_MS = 10 * 60_000
+
+export interface SetupOptions {
+  home: string
+  origin: () => string
+  /** This machine's node's home, where the server knows one: its keys go there. */
+  nodeHome: string | null
+  /** The GitHub forge that makes apps; none and the step says so. */
+  forge?: () => Forge | null
+  fetch?: typeof fetch
+  clock?: () => number
+  /** Written down, as the server's own lines. */
+  append: (input: EventInput) => Promise<unknown>
+  /** The owner's signed-in session, or null. */
+  signedIn: (req: IncomingMessage) => string | null
+  /** A challenge for the owner's passkey, set for exactly one act; null where there is no passkey. */
+  challengeFor: (act: string) => { ceremony: string; options: Record<string, unknown> } | null
+  /** The owner's passkey used for exactly this act: null where it holds, or why not. */
+  proveFor: (ceremony: string, assertion: unknown, act: string) => Promise<string | null>
+  /** Whether the owner has made a passkey. */
+  passkey: () => boolean
+  mode: () => 'personal' | 'team'
+}
+
+export class Setup {
+  private readonly opts: SetupOptions
+  private readonly clock: () => number
+  private readonly doFetch: typeof fetch
+  /** The words minted for a GitHub App being made, each good once and for ten minutes. */
+  private readonly making = new Map<string, number>()
+
+  constructor(opts: SetupOptions) {
+    this.opts = opts
+    this.clock = opts.clock ?? Date.now
+    this.doFetch = opts.fetch ?? globalThis.fetch.bind(globalThis)
+  }
+
+  private get configPath(): string {
+    return join(this.opts.home, 'config.yaml')
+  }
+
+  /** What is there now. */
+  async facts(): Promise<SetupFacts> {
+    const loaded = await loadConfig(this.configPath)
+    const extensions = loaded.ok ? loaded.config.extensions : {}
+    const app = extensions[GITHUB_APP_IN] ?? {}
+    const sentry = extensions.sentry ?? {}
+    const jev = extensions.jev ?? {}
+    const set = (value: unknown) => typeof value === 'string' && value.trim() !== ''
+    const nodeKeys = this.opts.nodeHome === null ? null : readNodeKeys(keysPath(this.opts.nodeHome))
+    return {
+      passkey: this.opts.passkey(),
+      mode: this.opts.mode(),
+      origin: this.opts.origin(),
+      github:
+        set(app[GITHUB_APP.id.key]) && set(app[GITHUB_APP.key.key])
+          ? {
+              id: String(app[GITHUB_APP.id.key]),
+              slug: set(app[GITHUB_APP.slug.key]) ? String(app[GITHUB_APP.slug.key]) : null,
+            }
+          : null,
+      models:
+        nodeKeys === null
+          ? null
+          : (Object.keys(MODEL_ROUTES) as ModelRoute[]).filter((route) =>
+              nodeKeys.has(keyVariable(route)),
+            ),
+      sentry: {
+        dsn: loaded.ok && loaded.config.telemetry.dsn.trim() !== '',
+        token: set(sentry.token),
+      },
+      jev: set(jev.key),
+    }
+  }
+
+  /** The wizard's routes. True where it answered. */
+  async route(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
+    const path = url.pathname
+    if (!path.startsWith('/v1/setup')) return false
+    const user = this.opts.signedIn(req)
+    if (user === null) return deny(res, 401, 'not signed in')
+    const method = req.method ?? 'GET'
+    if (method === 'GET' && path === '/v1/setup') {
+      send(res, 200, { steps: setupSteps(await this.facts()), routes: routesSaid() })
+      return true
+    }
+    if (method !== 'POST') return false
+    const body = await bodyOf(req)
+
+    const challenge = /^\/v1\/setup\/(github|models|sentry|jev)\/challenge$/.exec(path)
+    if (challenge) {
+      const asked = this.opts.challengeFor(`setup ${challenge[1]}`)
+      if (asked === null) return deny(res, 409, 'the owner has no passkey yet')
+      send(res, 200, asked)
+      return true
+    }
+    const proved = async (step: SetupStepId): Promise<boolean> => {
+      const ceremony = body?.ceremony
+      if (typeof ceremony !== 'string') return false
+      return (await this.opts.proveFor(ceremony, body?.assertion, `setup ${step}`)) === null
+    }
+
+    if (path === '/v1/setup/github/form') {
+      if (!(await proved('github'))) return deny(res, 403, 'not approved')
+      const forge = this.opts.forge?.() ?? null
+      if (forge === null || !forge.capabilities.apps)
+        return deny(res, 409, 'no forge here can make a GitHub App')
+      const state = randomBytes(18).toString('base64url')
+      this.forget()
+      this.making.set(state, this.clock() + MAKING_MS)
+      const home = this.opts.origin()
+      const publicName = !isLoopback(home)
+      const form = forge.appForm({
+        home,
+        hook: publicName ? `${home}/hooks/github` : null,
+        made: `${home}/setup/github/made`,
+        installed: `${home}/setup/github/installed`,
+        state,
+        name: `Tade (${new URL(home).hostname.split('.')[0] ?? 'server'})`,
+        ...(typeof body?.organisation === 'string' && /^[A-Za-z0-9-]{1,39}$/.test(body.organisation)
+          ? { organisation: body.organisation }
+          : {}),
+      })
+      send(res, 200, { url: form.url, fields: form.fields, asks: form.asks })
+      return true
+    }
+    if (path === '/v1/setup/github/made') {
+      // The word GitHub carried back, burned before the code is exchanged: a
+      // replay, a race and a failure all find nothing.
+      const state = body?.state
+      const until = typeof state === 'string' ? this.making.get(state) : undefined
+      if (typeof state === 'string') this.making.delete(state)
+      if (until === undefined || this.clock() >= until)
+        return deny(res, 404, 'nothing is being made with that: make the app again')
+      const code = body?.code
+      if (typeof code !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(code))
+        return deny(res, 400, 'malformed')
+      const forge = this.opts.forge?.() ?? null
+      if (forge === null) return deny(res, 409, 'no forge here can make a GitHub App')
+      let made: Awaited<ReturnType<Forge['appMade']>>
+      try {
+        made = await forge.appMade(code)
+      } catch (err) {
+        return deny(
+          res,
+          502,
+          err instanceof Error && 'trouble' in err
+            ? err.message
+            : 'GitHub did not say what it made',
+        )
+      }
+      // The id first out and last in: an id is what makes an App be seen at
+      // all, so a write that stops halfway leaves no old id beside a new key.
+      const at = (key: string) => `extensions.${GITHUB_APP_IN}.${key}`
+      await this.keep(at(GITHUB_APP.id.key), undefined, false, user)
+      await this.keep(at(GITHUB_APP.key.key), made.key, true, user)
+      await this.keep(at(GITHUB_APP.slug.key), made.slug, false, user)
+      await this.keep(at(HOOK_SECRETS.github.key), made.hookSecret ?? undefined, true, user)
+      await this.keep(at(GITHUB_APP.id.key), made.id, false, user)
+      const install = forge.appInstallUrl(made.slug, randomBytes(12).toString('base64url'))
+      send(res, 201, { name: made.name, install })
+      return true
+    }
+
+    if (path === '/v1/setup/models') {
+      if (!(await proved('models'))) return deny(res, 403, 'not approved')
+      const nodeHome = this.opts.nodeHome
+      if (nodeHome === null)
+        return deny(res, 409, 'the server knows of no node on this machine to keep a key for')
+      const route = body?.route
+      if (typeof route !== 'string' || !(route in MODEL_ROUTES))
+        return deny(res, 400, 'no such route')
+      const one = MODEL_ROUTES[route as ModelRoute]
+      const value = typeof body?.value === 'string' ? body.value.trim() : ''
+      if (value === '') {
+        writeNodeKey(keysPath(nodeHome), route, undefined)
+        await this.noted(`node.${route}`, 'set', '', user)
+        send(res, 200, { kept: false })
+        return true
+      }
+      if (!one.shape.test(value)) return deny(res, 400, `that is not the shape of an ${one.title}`)
+      if (one.tried !== null) {
+        const why = await this.tried(one.tried, value)
+        if (why !== null) return deny(res, 422, why)
+      }
+      const before = readNodeKeys(keysPath(nodeHome)).has(keyVariable(route)) ? 'set' : ''
+      writeNodeKey(keysPath(nodeHome), route, value)
+      await this.noted(`node.${route}`, before, 'set', user)
+      send(res, 200, { kept: true, tried: one.tried !== null })
+      return true
+    }
+
+    const step = /^\/v1\/setup\/(sentry|jev)$/.exec(path)?.[1] as 'sentry' | 'jev' | undefined
+    if (step) {
+      if (!(await proved(step))) return deny(res, 403, 'not approved')
+      const values = body?.values
+      if (values === null || typeof values !== 'object') return deny(res, 400, 'malformed')
+      const writes = Object.entries(values as Record<string, unknown>)
+      for (const [name, value] of writes) {
+        const write = WRITES[name as ConfigWrite]
+        if (!write || write.step !== step)
+          return deny(res, 400, `${name} is not set from this step`)
+        if (typeof value !== 'string') return deny(res, 400, 'malformed')
+        if (value.trim() !== '' && !write.shape.test(value.trim()))
+          return deny(res, 400, `that is not the shape of ${name}`)
+      }
+      for (const [name, value] of writes) {
+        const write = WRITES[name as ConfigWrite]
+        const trimmed = (value as string).trim()
+        await this.keep(write.config, trimmed === '' ? undefined : trimmed, write.secret, user)
+      }
+      // The extensions read their keys as the server's Tade opens, so a key
+      // kept here is used from the next start.
+      send(res, 200, {
+        kept: writes.map(([name]) => name),
+        applies: 'the next time the server starts',
+      })
+      return true
+    }
+    return false
+  }
+
+  /** One write through the one write path, checked, and written down without a credential's value. */
+  private async keep(key: string, value: string | undefined, secret: boolean, user: string) {
+    const path = this.configPath
+    let text: string | null = null
+    try {
+      text = readFileSync(path, 'utf8')
+    } catch (err) {
+      // No file yet: this write starts one. Anything else is said by throwing.
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err
+    }
+    const before = heldIn(path)
+    const change = changeOf(before, key, value, 'desk', secret)
+    // Nothing to change is nothing written: taking away a key from a file
+    // that is not there yet would leave one nothing can be set into.
+    if (change === null) return
+    writeSetting(path, key, value)
+    const loaded = await loadConfig(path)
+    if (!loaded.ok) {
+      const { writeFileSync } = await import('node:fs')
+      if (text !== null) writeFileSync(path, text)
+      throw new Error(loaded.issues[0]?.message ?? 'the config would not load with that')
+    }
+    await this.opts.append({ type: 'config_changed', actor: user, detail: { ...change } })
+  }
+
+  private async noted(path: string, was: string, now: string, user: string) {
+    await this.opts.append({
+      type: 'config_changed',
+      actor: user,
+      detail: { path, was, now, by: 'desk' },
+    })
+  }
+
+  /** One call to the provider with the key: null where it was taken, or why not. Never the key in the words. */
+  private async tried(tried: { url: string; header: string }, key: string): Promise<string | null> {
+    const headers: Record<string, string> =
+      tried.header === 'authorization'
+        ? { authorization: `Bearer ${key}` }
+        : { [tried.header]: key, 'anthropic-version': '2023-06-01' }
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 15_000)
+    try {
+      const answer = await this.doFetch(tried.url, { headers, signal: controller.signal })
+      // Read to the end, so the connection is let go of; what it says is not needed.
+      await answer.text()
+      if (answer.ok) return null
+      return answer.status === 401 || answer.status === 403
+        ? `${new URL(tried.url).host} did not take that key (${answer.status})`
+        : `${new URL(tried.url).host} answered ${answer.status}, so the key was not kept`
+    } catch (err) {
+      return `${new URL(tried.url).host} could not be reached to try the key: ${
+        controller.signal.aborted
+          ? 'no answer within 15 seconds'
+          : err instanceof Error
+            ? err.message
+            : String(err)
+      }`
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  private forget(): void {
+    const now = this.clock()
+    for (const [state, until] of this.making) if (now >= until) this.making.delete(state)
+    while (this.making.size >= 8) this.making.delete(this.making.keys().next().value as string)
+  }
+}
+
+/** The routes a key may be kept for, as the desk offers them. */
+function routesSaid(): Array<{ route: ModelRoute; title: string; tried: boolean }> {
+  return (Object.keys(MODEL_ROUTES) as ModelRoute[]).map((route) => ({
+    route,
+    title: MODEL_ROUTES[route].title,
+    tried: MODEL_ROUTES[route].tried !== null,
+  }))
+}
+
+function deny(res: ServerResponse, status: number, why: string): true {
+  send(res, status, { why })
+  return true
+}

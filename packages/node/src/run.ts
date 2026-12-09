@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { LinkClient, type LinkState } from '@tade/protocol/client'
 import { signWith } from '@tade/protocol/keys'
 import { type LinkedServer, readLinked } from '@tade/protocol/linked'
+import { KEYS_FILE, secretsFrom } from '@tade/server/node-keys'
 import type { Reporter } from '@tade/telemetry'
 import { nodeHandler } from './link.ts'
 import { NodeAgent, type NodeOptions } from './node.ts'
@@ -12,29 +13,19 @@ import { FeedPush } from './push.ts'
 // dialled out, kept and redialled by `LinkClient` — answering what the master
 // asks. It listens for nobody.
 //
-// **Its keys come from its environment**, one variable each, which the unit
-// reads from a file of its own (`KEYS_FILE`, `0600`, beside the node's home):
-// the credential the proxy attaches for a route, and an owner's subscription
-// token. A box never sees one; the node reads each at the moment a call needs it.
+// **Its keys are a file of its own** (`KEYS_FILE`, `0600`, in the node's
+// home), one `TADE_NODE_KEY_<NAME>` line each, a variable of that name in its
+// environment winning: the credential the proxy attaches for a route, and an
+// owner's subscription token. A box never sees one; the node reads each at the
+// moment a call needs it, **from the file as it is then**, so a key the
+// server's wizard keeps is used by the next call with no restart.
 
 /** Where a node keeps its link to its master: `<home>/master/device.json`. */
 export const masterDir = (home: string) => join(home, 'master')
 
-/** The node's keys, one `TADE_NODE_KEY_<NAME>=…` line each, read by its unit. */
-export const KEYS_FILE = 'keys.env'
-
-/** The variable a credential is read from: `anthropic` → `TADE_NODE_KEY_ANTHROPIC`. */
-export function keyVariable(name: string): string {
-  return `TADE_NODE_KEY_${name.toUpperCase().replace(/[^A-Z0-9]+/g, '_')}`
-}
-
-/** A credential by name, out of the environment the node was started with. */
-export function secretsFrom(env: NodeJS.ProcessEnv): (name: string) => string | undefined {
-  return (name) => {
-    const value = env[keyVariable(name)]
-    return value === undefined || value === '' ? undefined : value
-  }
-}
+// The node's keys (`KEYS_FILE` in its home), one reader and one writer for
+// the node and the server's wizard alike.
+export { KEYS_FILE, keyVariable, secretsFrom } from '@tade/server/node-keys'
 
 /** The node's home unless said: `TADE_NODE_HOME`, else beside the server's. */
 export function nodeHome(env: NodeJS.ProcessEnv = process.env): string {
@@ -67,7 +58,7 @@ export async function runNode(opts: {
     throw new Error(
       `this node is linked to no server: run tade node link <url> --home ${opts.home} first`,
     )
-  const secret = secretsFrom(opts.env ?? process.env)
+  const secret = secretsFrom(opts.env ?? process.env, join(opts.home, KEYS_FILE))
   const agent = await NodeAgent.open({
     home: opts.home,
     name: master.name,

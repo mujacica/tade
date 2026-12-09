@@ -231,6 +231,11 @@ it('prints the unit it runs under, with its home and its origin, and writes noth
     /^ExecStart=.* server run --home \/var\/lib\/tade-server --origin https:\/\/next\.tade\.example$/m,
   )
   expect(ran.out()).toContain('Environment=TADE_SERVER_HOME=/var/lib/tade-server')
+  // Its node's home where it is said, which is where the desk's setup keeps model keys.
+  expect(ran.out()).not.toContain('TADE_NODE_HOME')
+  const withNode = tade(['server', 'unit', '--node-home', '/var/lib/tade-node'], home)
+  expect(await withNode.exited).toBe(0)
+  expect(withNode.out()).toContain('Environment=TADE_NODE_HOME=/var/lib/tade-node')
   const wrong = tade(['server', 'unit', '--origin', 'https://next.tade.example/desk'], home)
   expect(await wrong.exited).not.toBe(0)
   expect(wrong.err()).toContain('nothing after its name')

@@ -10,6 +10,7 @@ import { Challenges } from '@tade/web/passkeys'
 import { ALGORITHMS, type Credential, userIdOf, verifyMade, verifyProved } from '@tade/web/webauthn'
 import { userDir } from './home.ts'
 import type { Proving } from './proving.ts'
+import { Setup, type SetupOptions } from './setup.ts'
 
 // The desk's side of `tade/1` (design §8.4): what is done with the person's
 // passkey, and the pages that do it.
@@ -56,6 +57,12 @@ export interface DeskOptions {
   clock?: () => number
   /** The ceremonies set for acts, whose page and press the desk serves. */
   proving?: Proving
+  /**
+   * The wizard's steps 2–7 (`setup.ts`): what it is handed beyond the desk's
+   * own — the forge that makes a GitHub App, this machine's node's home, the
+   * server's mode and its journal. No wizard where none is given.
+   */
+  setup?: Pick<SetupOptions, 'nodeHome' | 'forge' | 'fetch' | 'mode' | 'append'>
   /** Told of what happened, for the journal. */
   noted?: (what: {
     type: 'web_paired' | 'web_denied' | 'web_proved'
@@ -69,10 +76,24 @@ export class Desk {
   private readonly challenges = new Challenges()
   private credentials: Credential[] = []
   private setupSecret: string | null = null
+  private readonly setup: Setup | null
 
   private constructor(opts: DeskOptions) {
     this.opts = opts
     this.clock = opts.clock ?? Date.now
+    this.setup =
+      opts.setup === undefined
+        ? null
+        : new Setup({
+            ...opts.setup,
+            home: opts.home,
+            origin: () => this.opts.origin,
+            clock: this.clock,
+            signedIn: (req) => this.signedIn(req),
+            challengeFor: (act) => this.challengeFor(act),
+            proveFor: (ceremony, assertion, act) => this.proved(ceremony, assertion, act),
+            passkey: () => this.credentials.length > 0,
+          })
   }
 
   /** Read the owner's passkeys; where there are none, write the one-time setup link. */
@@ -178,6 +199,7 @@ export class Desk {
   async route(req: IncomingMessage, res: ServerResponse, url: URL): Promise<boolean> {
     const path = url.pathname
     const method = req.method ?? 'GET'
+    if (this.setup !== null && path.startsWith('/v1/setup')) return this.setup.route(req, res, url)
     if (method === 'GET')
       return path === '/v1/devices' ? this.devices(req, res) : this.page(path, res)
     if (method !== 'POST') return false
@@ -326,6 +348,9 @@ export class Desk {
       path === '/' ||
       path === '/link' ||
       path === '/setup' ||
+      // Where GitHub sends the browser back once the App is made, and once it is installed.
+      path === '/setup/github/made' ||
+      path === '/setup/github/installed' ||
       path === '/devices' ||
       path === '/prove'
     ) {

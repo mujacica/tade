@@ -1051,6 +1051,9 @@ importers:
       '@tade/core':
         specifier: workspace:*
         version: link:../core
+      '@tade/forges-core':
+        specifier: workspace:*
+        version: link:../forges/core
       '@tade/journal':
         specifier: workspace:*
         version: link:../journal

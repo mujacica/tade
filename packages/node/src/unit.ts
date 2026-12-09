@@ -31,9 +31,10 @@ export function nodeUnit(opts: UnitOptions): string {
     'Type=simple',
     `ExecStart=${opts.execStart}`,
     `Environment=TADE_NODE_HOME=${opts.home}`,
-    // Its keys, one TADE_NODE_KEY_<NAME> each (`run.ts`), in a file of its
-    // own that only this user reads; a node with none yet starts all the same.
-    `EnvironmentFile=-${opts.home}/keys.env`,
+    // Its keys are not loaded here: the node reads its `keys.env` itself at
+    // every call (`run.ts`), so a key kept since it started is used without
+    // a restart, which a unit's EnvironmentFile would hide behind its first
+    // read.
     'KillMode=mixed',
     'TimeoutStopSec=60',
     'Restart=on-failure',

@@ -2,6 +2,7 @@ import { rm } from 'node:fs/promises'
 import type { Server as NetServer } from 'node:net'
 import type { EventInput } from '@tade/core/event-input'
 import type { TadeEvent } from '@tade/core/events'
+import type { Forge } from '@tade/forges-core'
 import {
   DEFAULT_INDEX,
   type Given,
@@ -71,6 +72,13 @@ export interface LinkOptions {
   origins?: readonly string[]
   /** What runs lanes, for a test; the nodes that link in otherwise. */
   lanes?: Lanes
+  /**
+   * The wizard's steps on the desk (`setup.ts`): this machine's node's home,
+   * where its model keys go (null where the server knows of none), the forge
+   * that makes a GitHub App, and what tries a model key. A wizard with no
+   * node and no forge unless said.
+   */
+  setup?: { nodeHome?: string | null; forge?: () => Forge | null; fetch?: typeof fetch }
 }
 
 export interface ServerOptions {
@@ -402,6 +410,13 @@ export class Server {
       link: () => link,
       clock,
       proving,
+      setup: {
+        nodeHome: opts.setup?.nodeHome ?? null,
+        ...(opts.setup?.forge ? { forge: opts.setup.forge } : {}),
+        ...(opts.setup?.fetch ? { fetch: opts.setup.fetch } : {}),
+        mode: () => this.identity.mode,
+        append: (input) => this.append(input),
+      },
       noted: (what) => note(what.type, what.detail),
     })
     this.desk = desk
