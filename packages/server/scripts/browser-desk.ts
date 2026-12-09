@@ -1,7 +1,9 @@
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { createServer as createHttp } from 'node:http'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { Forge } from '@tade/forges-core'
 import { LinkClient } from '@tade/protocol/client'
 import { makeDeviceKey, signWith } from '@tade/protocol/keys'
 import { askToLink, pollOnce } from '@tade/protocol/linking'
@@ -13,8 +15,16 @@ import { Server } from '../src/server.ts'
 // owner's passkey made at `/setup`, this browser signed in with it — its own
 // device key made by WebCrypto and kept in IndexedDB — the desk again after a
 // reload with nothing asked, something said and read back over `tade/1`, a
-// device's code approved at `/link`, one act pressed at `/prove`, and that
-// device revoked under Devices.
+// device's code approved at `/link`, one act pressed at `/prove`, that
+// device revoked under Devices, and the Setup tab: its steps read, Jev,
+// Sentry and a model key each kept with the passkey pressed once for that
+// write, a key the provider refused said and not kept, and a GitHub App made
+// through GitHub's two return pages (`/setup/github/made`, then
+// `/setup/github/installed`), a return that comes twice refused.
+//
+// GitHub and the model provider are stand-ins answering as their documented
+// shapes do — a local server that sends the browser back as the manifest flow
+// does, and a fetch that takes one key — so no real app, account or key.
 //
 // `test/link.test.ts` holds the server's HTTP ceremonies with a soft
 // authenticator and checks the page is served; what only a browser answers —
@@ -36,6 +46,7 @@ interface Page {
   goto(url: string): Promise<unknown>
   reload(): Promise<unknown>
   click(selector: string): Promise<void>
+  selectOption(selector: string, value: string): Promise<unknown>
   fill(selector: string, value: string): Promise<void>
   waitForSelector(selector: string, opts?: object): Promise<unknown>
   textContent(selector: string): Promise<string | null>
@@ -92,6 +103,90 @@ async function engine(): Promise<Engine | null> {
   }
 }
 
+/**
+ * GitHub's App manifest flow as the browser meets it: the form is posted to
+ * it, and it sends the browser back to the manifest's `redirect_url` with a
+ * code and the word it was given; installing sends it to the `setup_url`. The
+ * forge on the server's side exchanges that one code, once, for a fake App.
+ */
+async function githubStandIn() {
+  const port = await freePort()
+  const at = `http://127.0.0.1:${port}`
+  let installed = ''
+  /** Where it last sent the browser back to, code and word included. */
+  let sentBack = ''
+  const codes = new Set(['code-1'])
+  const http = createHttp((req, res) => {
+    const url = new URL(req.url ?? '/', at)
+    let body = ''
+    req.on('data', (chunk: Buffer) => {
+      body += chunk.toString()
+    })
+    req.on('end', () => {
+      if (req.method === 'POST' && url.pathname === '/settings/apps/new') {
+        const manifest = JSON.parse(new URLSearchParams(body).get('manifest') ?? '{}') as {
+          redirect_url?: string
+        }
+        const back = new URL(manifest.redirect_url ?? '')
+        back.searchParams.set('code', 'code-1')
+        back.searchParams.set('state', url.searchParams.get('state') ?? '')
+        sentBack = String(back)
+        res.writeHead(302, { location: String(back) }).end()
+        return
+      }
+      if (url.pathname === '/apps/tade-next/installations/new' && installed !== '') {
+        res
+          .writeHead(302, { location: `${installed}?installation_id=1&setup_action=install` })
+          .end()
+        return
+      }
+      res.writeHead(404).end()
+    })
+  })
+  await new Promise<void>((resolve) => http.listen(port, '127.0.0.1', resolve))
+  const forge = {
+    capabilities: { apps: true },
+    appForm(want: { state: string; made: string; installed: string; name: string }) {
+      installed = want.installed
+      return {
+        url: `${at}/settings/apps/new?state=${want.state}`,
+        fields: { manifest: JSON.stringify({ name: want.name, redirect_url: want.made }) },
+        asks: [{ what: 'Contents: read', why: 'to read your code' }],
+        events: [],
+      }
+    },
+    async appMade(code: string) {
+      if (!codes.delete(code))
+        throw Object.assign(new Error('the stand-in GitHub does not know that code'), {
+          trouble: 'missing',
+        })
+      return {
+        id: '4242',
+        slug: 'tade-next',
+        name: 'Tade (next)',
+        owner: 'someone',
+        url: `${at}/apps/tade-next`,
+        key: '-----BEGIN RSA PRIVATE KEY-----\nFAKE\n-----END RSA PRIVATE KEY-----\n',
+        hookSecret: 'FAKE-hook-secret',
+      }
+    },
+    appInstallUrl: (slug: string, state: string) =>
+      `${at}/apps/${slug}/installations/new?state=${state}`,
+  }
+  return {
+    forge: forge as unknown as Forge,
+    sentBack: () => sentBack,
+    close: () => new Promise<void>((resolve) => http.close(() => resolve())),
+  }
+}
+
+/** A model provider that takes a key ending in GOOD and refuses every other. */
+const providerStandIn = (async (_input: string | URL, init?: RequestInit) => {
+  const headers = new Headers(init?.headers)
+  const key = headers.get('x-api-key') ?? headers.get('authorization')?.replace(/^Bearer /, '')
+  return new Response('{}', { status: key?.endsWith('GOOD') ? 200 : 401 })
+}) as typeof fetch
+
 /** A port nobody holds, so the server's origin can be said before it listens. */
 function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -109,6 +204,8 @@ async function main(): Promise<void> {
   const made = await engine()
   if (!made) return
   const home = await mkdtemp(join(tmpdir(), 'tade-server-desk-'))
+  const nodeHome = await mkdtemp(join(tmpdir(), 'tade-server-desk-node-'))
+  const github = await githubStandIn()
   const port = await freePort()
   // `localhost`, not `127.0.0.1`: a passkey's relying party is a domain, and a browser refuses an address.
   const origin = `http://localhost:${port}`
@@ -116,7 +213,12 @@ async function main(): Promise<void> {
     home,
     socket: false,
     journal: { batch: { events: 64, ms: 1 } },
-    link: { port, host: '127.0.0.1', origin },
+    link: {
+      port,
+      host: '127.0.0.1',
+      origin,
+      setup: { nodeHome, forge: () => github.forge, fetch: providerStandIn },
+    },
   })
   const errors: string[] = []
   try {
@@ -125,7 +227,7 @@ async function main(): Promise<void> {
     page.on('pageerror', (error) => errors.push(error.message))
     const devtools = await context.newCDPSession(page)
     await devtools.send('WebAuthn.enable')
-    await devtools.send('WebAuthn.addVirtualAuthenticator', {
+    const { authenticatorId } = (await devtools.send('WebAuthn.addVirtualAuthenticator', {
       options: {
         protocol: 'ctap2',
         transport: 'internal',
@@ -134,7 +236,14 @@ async function main(): Promise<void> {
         isUserVerified: true,
         automaticPresenceSimulation: true,
       },
-    })
+    })) as { authenticatorId: string }
+    /** How many times the passkey has signed: one more for every press. */
+    const presses = async () => {
+      const held = (await devtools.send('WebAuthn.getCredentials', { authenticatorId })) as {
+        credentials: Array<{ signCount: number }>
+      }
+      return held.credentials.reduce((sum, one) => sum + one.signCount, 0)
+    }
     const shows = (text: string) => page.waitForSelector(`text=${text}`, { timeout: WAIT })
     const linked = () =>
       page.waitForSelector('#state.is-open', { timeout: WAIT }).then(() => 'linked')
@@ -229,6 +338,122 @@ async function main(): Promise<void> {
       return 'the device revoked under Devices with the passkey'
     })
 
+    // --- the Setup tab ---
+
+    const config = () => readFile(join(home, 'config.yaml'), 'utf8').catch(() => '')
+    const stepDone = (title: string) =>
+      page.waitForSelector(`.what:has-text("✓ ${title}")`, { timeout: WAIT })
+    /** A step's form opened, filled and kept, and the passkey pressed exactly once for it. */
+    async function kept(title: string, fill: () => Promise<void>, press: string, says: string) {
+      const before = await presses()
+      const section = `section:has(.what:has-text("${title}"))`
+      await page.click(`${section} >> summary`)
+      await fill()
+      await page.click(`${section} >> button:has-text("${press}")`)
+      await shows(says)
+      const after = await presses()
+      if (after !== before + 1)
+        throw new Error(`the passkey was pressed ${after - before} times for one write`)
+    }
+
+    await step('setup steps', async () => {
+      await page.goto(`${origin}/`)
+      await linked()
+      await page.click('button[data-view="setup"]')
+      await stepDone('1. Owner')
+      await stepDone('2. Mode')
+      const drawn = (await page.textContent('main')) ?? ''
+      const titles = ['3. Address', '4. GitHub', '5. Models', '6. Sentry', '7. Jev']
+      for (const title of titles)
+        if (!drawn.includes(`○ ${title}`)) throw new Error(`${title} is not drawn as left to do`)
+      return 'the steps read off the home: the owner’s passkey made, the rest left to do'
+    })
+
+    await step('jev', async () => {
+      const key = 'FAKE-jev-key-0123456789'
+      await kept(
+        '7. Jev',
+        () => page.fill('input[name="jev.key"]', key),
+        'Keep, with your passkey',
+        'Kept. It applies the next time the server starts.',
+      )
+      await stepDone('7. Jev')
+      if (!(await config()).includes(key)) throw new Error('the key is not in config.yaml')
+      return 'the Jev key kept with one press of the passkey, and the step done'
+    })
+
+    await step('sentry', async () => {
+      const dsn = 'https://FAKE@sentry.example/1'
+      await kept(
+        '6. Sentry',
+        async () => {
+          await page.fill('input[name="sentry.dsn"]', dsn)
+          await page.fill('input[name="sentry.org"]', 'acme')
+        },
+        'Keep, with your passkey',
+        'Kept. It applies the next time the server starts.',
+      )
+      await stepDone('6. Sentry')
+      const written = await config()
+      if (!written.includes(dsn) || !written.includes('acme'))
+        throw new Error('the DSN and the org are not in config.yaml')
+      return 'the DSN and the org kept with one press of the passkey, and the step done'
+    })
+
+    await step('models', async () => {
+      const section = 'section:has(.what:has-text("5. Models"))'
+      await kept(
+        '5. Models',
+        async () => {
+          await page.selectOption(`${section} >> select`, 'openrouter')
+          await page.fill(`${section} >> input[name="value"]`, 'sk-or-v1-FAKEFAKEFAKEFAKEFAKEBAD0')
+        },
+        'Try it and keep it',
+        'openrouter.ai did not take that key (401)',
+      )
+      const keys = () => readFile(join(nodeHome, 'keys.env'), 'utf8').catch(() => '')
+      if ((await keys()) !== '') throw new Error('a key the provider refused was kept')
+      // The form is the one still open after a refusal: nothing was drawn again.
+      const before = await presses()
+      await page.fill(`${section} >> input[name="value"]`, 'sk-or-v1-FAKEFAKEFAKEFAKEFAKEGOOD')
+      await page.click(`${section} >> button:has-text("Try it and keep it")`)
+      await shows('Tried and kept: the node uses it on its next call.')
+      if ((await presses()) !== before + 1) throw new Error('the passkey was not pressed once')
+      await stepDone('5. Models')
+      if (!(await keys()).includes('FAKEGOOD')) throw new Error('the key is not in keys.env')
+      return 'a refused key said and not kept, then a good one tried and kept, each with its own press'
+    })
+
+    await step('github made', async () => {
+      const before = await presses()
+      const section = 'section:has(.what:has-text("4. GitHub"))'
+      await page.click(`${section} >> summary`)
+      await page.click(`${section} >> button:has-text("Make a private GitHub App")`)
+      await page.waitForSelector('h2:has-text("Tade (next) is made")', { timeout: WAIT })
+      if ((await presses()) !== before + 1) throw new Error('the passkey was not pressed once')
+      const written = await config()
+      if (!written.includes('4242') || !written.includes('tade-next'))
+        throw new Error('the App is not in config.yaml')
+      return 'GitHub sent the browser back to /setup/github/made, and the App was kept'
+    })
+
+    await step('github installed', async () => {
+      await page.click('a:has-text("Install it on GitHub")')
+      await stepDone('4. GitHub')
+      if (!(await page.textContent('main'))?.includes('GitHub App tade-next'))
+        throw new Error('the step does not name the App')
+      return 'installing sent the browser to /setup/github/installed, and the step is done'
+    })
+
+    await step('github again', async () => {
+      const back = github.sentBack()
+      if (back === '') throw new Error('GitHub never sent the browser back')
+      await page.goto(back)
+      await shows('The GitHub App was not kept')
+      await shows('nothing is being made with that')
+      return 'the same return a second time is refused, and says why'
+    })
+
     note(
       'no page errors',
       errors.length === 0,
@@ -237,7 +462,9 @@ async function main(): Promise<void> {
   } finally {
     await made.close().catch(() => {})
     await server.close().catch(() => {})
+    await github.close().catch(() => {})
     await rm(home, { recursive: true, force: true })
+    await rm(nodeHome, { recursive: true, force: true })
   }
 }
 
