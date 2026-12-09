@@ -65,7 +65,7 @@ it('prints the unit it runs under, and writes nothing', async () => {
   ])
   expect(await ran.exited).toBe(0)
   expect(ran.out()).toContain('ExecStart=/usr/bin/tade node run')
-  expect(ran.out()).toContain('Delegate=yes')
+  expect(ran.out()).toContain('KillMode=mixed')
   expect(ran.out()).toContain('EnvironmentFile=-/var/lib/tade-node/keys.env')
 })
 

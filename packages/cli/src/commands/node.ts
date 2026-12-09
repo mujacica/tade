@@ -170,7 +170,7 @@ export function registerNode(program: Command, io: Io, setExit: (code: number) =
   node
     .command('unit')
     .description(
-      'Print the systemd user unit a node runs under (Delegate=yes, so each box gets a cgroup of its own). Writes nothing: put it in ~/.config/systemd/user/tade-node.service',
+      'Print the systemd user unit a node runs under (its boxes run in scopes of their own, so a restart leaves them working). Writes nothing: put it in ~/.config/systemd/user/tade-node.service',
     )
     .option(...homeOption)
     .option('--exec <line>', 'the command line that runs the node (default: this tade, `node run`)')

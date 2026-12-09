@@ -1,4 +1,4 @@
-import { accessSync, constants, readFileSync } from 'node:fs'
+import { accessSync, constants, existsSync, readFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { isMissing } from '@tade/sandboxes-core'
 
@@ -34,113 +34,123 @@ export function kvmUsable(): boolean {
 }
 
 /**
- * Whether the node may put each box in a cgroup of its own, and where.
+ * Whether each box can have a scope of its own, and its limits on it.
  *
  * Rootless runsc configures no cgroup at all — it ignores the spec's
  * `cgroupsPath` and `resources` without a word (measured on ipax, release
- * 20261130.0) — so the node does it: it makes the box's cgroup under its own,
- * writes the limits, and starts runsc from inside it, so the sentry and gofer
- * runsc forks are charged there.
+ * 20261130.0) — so the node does it: each box is started in a scope of the
+ * user's own service manager (`systemd-run --user --scope`, `scopedRun`), its
+ * limits that scope's properties, so the sentry and gofer runsc forks are
+ * charged there.
  *
- * That needs the node's own cgroup delegated to it (`tade-node.service` with
- * `Delegate=yes`, design §10.6 as the gVisor spike corrected it), with cpu,
- * memory and pids, and holding no process but the node: cgroup v2 keeps
- * processes out of a cgroup whose controllers are handed down, so the node
- * moves itself into a leaf (`node`) first. A cgroup shared with anything else
- * — a shell, a terminal multiplexer — cannot be split under it, and the answer
- * is no limits, with that reason.
+ * **A scope of its own, never a cgroup under the node's.** A box is the work
+ * and outlives the node (`NodeAgent.close`), and a unit's processes, its
+ * delegated cgroups' included, are ended when it is restarted: with boxes
+ * under `tade-node.service`, `systemctl restart` ended every one of them
+ * (`KillMode=mixed`), and with `KillMode=process` the unit could not start
+ * again at all, because a cgroup whose controllers are handed down to boxes
+ * cannot take its new main process (EBUSY; both tried on systemd 259). The
+ * lanes' tmux is kept out of a service's way for the same reason
+ * (`drivers/tmux/src/scope.ts`).
+ *
+ * That needs a user manager to ask and cpu, memory and pids handed to it; where
+ * either is missing the answer is no limits, with that reason.
  */
-export type CgroupAnswer = { ok: true; base: string } | { ok: false; why: string }
+export type ScopeAnswer = { ok: true } | { ok: false; why: string }
 
 const NEEDED = ['cpu', 'memory', 'pids'] as const
 
-export function cgroupFor(read: {
-  /** `/proc/self/cgroup`. */
-  self: string
-  /** The controllers file of the node's cgroup, or null where it cannot be read. */
-  controllers: (dir: string) => string | null
-  /** Whether the node can write that cgroup's `cgroup.subtree_control`. */
-  writable: (dir: string) => boolean
-  /** The pids in that cgroup and in its `node` leaf, where there is one. */
-  procs: (dir: string) => number[]
-  pid: number
-}): CgroupAnswer {
-  const line = read.self.split('\n').find((l) => l.startsWith('0::'))
-  if (!line) return { ok: false, why: 'this machine has no cgroup v2 hierarchy' }
-  const path = line.slice(3).trim()
-  // Already in our own leaf, from an earlier provider in this process.
-  const own = path.endsWith('/node') ? path.slice(0, -'/node'.length) : path
-  const dir = join('/sys/fs/cgroup', own)
-  const controllers = read.controllers(dir)
-  if (controllers === null) return { ok: false, why: `${dir} cannot be read` }
-  const have = new Set(controllers.trim().split(/\s+/))
+export function scopesFor(read: {
+  /** Whether the user's service manager can be asked: its private socket is there. */
+  manager: boolean
+  /** The controllers of the user manager's own cgroup, or null where it cannot be read. */
+  controllers: string | null
+}): ScopeAnswer {
+  if (!read.manager) {
+    return {
+      ok: false,
+      why: 'there is no systemd user manager here to give each box a scope of its own; run the node as tade-node.service',
+    }
+  }
+  if (read.controllers === null)
+    return { ok: false, why: 'the user manager’s cgroup cannot be read' }
+  const have = new Set(read.controllers.trim().split(/\s+/))
   const missing = NEEDED.filter((one) => !have.has(one))
   if (missing.length > 0) {
     return {
       ok: false,
-      why: `the node’s cgroup is not handed ${missing.join(', ')}; run it as tade-node.service with Delegate=yes`,
+      why: `this machine’s user manager is not handed ${missing.join(', ')}, so a box’s scope could not hold its limits`,
     }
   }
-  if (!read.writable(dir)) {
-    return {
-      ok: false,
-      why: 'the node’s cgroup is not delegated to it; run it as tade-node.service with Delegate=yes',
-    }
-  }
-  const others = read.procs(dir).filter((pid) => pid !== read.pid)
-  if (others.length > 0) {
-    return {
-      ok: false,
-      why: `the node shares its cgroup with ${others.length} other process${others.length === 1 ? '' : 'es'}, so it cannot be split; run it as tade-node.service with Delegate=yes`,
-    }
-  }
-  return { ok: true, base: dir }
+  return { ok: true }
 }
 
-/** `cgroupFor` asked of this process and this machine. */
-export function cgroupHere(): CgroupAnswer {
-  const text = (path: string) => {
-    try {
-      return readFileSync(path, 'utf8')
-    } catch (cause) {
-      if (isMissing(cause)) return null
-      throw cause
-    }
-  }
-  return cgroupFor({
-    self: text('/proc/self/cgroup') ?? '',
-    controllers: (dir) => text(join(dir, 'cgroup.controllers')),
-    writable: (dir) => {
-      try {
-        accessSync(join(dir, 'cgroup.subtree_control'), constants.W_OK)
-        accessSync(join(dir, 'cgroup.procs'), constants.W_OK)
-        return true
-      } catch (cause) {
-        if (isMissing(cause, true)) return false
-        throw cause
-      }
-    },
-    procs: (dir) => (text(join(dir, 'cgroup.procs')) ?? '').split('\n').filter(Boolean).map(Number),
-    pid: process.pid,
-  })
+/** The user's runtime folder, where its manager listens. */
+export function runtimeDir(): string {
+  return process.env.XDG_RUNTIME_DIR || `/run/user/${process.getuid?.() ?? 0}`
 }
 
-/** A box's limits as cgroup v2 files. */
-export function cgroupFiles(limits: {
+/** `scopesFor` asked of this process and this machine. */
+export function scopesHere(): ScopeAnswer {
+  const uid = process.getuid?.()
+  if (uid === undefined) return { ok: false, why: 'this machine has no users to give scopes to' }
+  let controllers: string | null = null
+  try {
+    controllers = readFileSync(
+      `/sys/fs/cgroup/user.slice/user-${uid}.slice/user@${uid}.service/cgroup.controllers`,
+      'utf8',
+    )
+  } catch (cause) {
+    if (!isMissing(cause, true)) throw cause
+  }
+  return scopesFor({ manager: existsSync(join(runtimeDir(), 'systemd', 'private')), controllers })
+}
+
+/** A box's scope: named after it, so `systemctl --user status 'tade-box-*'` finds it. */
+export function scopeOf(id: string): string {
+  return `tade-box-${id.replace(/[^A-Za-z0-9:_.-]+/g, '-')}.scope`
+}
+
+/** A box's limits as its scope's properties. */
+export function scopeProperties(limits: {
   cpus?: number
   memoryBytes?: number
   pids?: number
-}): Record<string, string> {
-  const files: Record<string, string> = {}
-  const period = 100_000
-  if (limits.cpus !== undefined) files['cpu.max'] = `${Math.round(limits.cpus * period)} ${period}`
+}): string[] {
+  const props: string[] = []
+  if (limits.cpus !== undefined) props.push(`CPUQuota=${Math.round(limits.cpus * 100)}%`)
   if (limits.memoryBytes !== undefined) {
-    files['memory.max'] = String(Math.floor(limits.memoryBytes))
+    props.push(`MemoryMax=${Math.floor(limits.memoryBytes)}`)
     // Past its memory a box is ended, never pushed into the machine's swap.
-    files['memory.swap.max'] = '0'
+    props.push('MemorySwapMax=0')
   }
-  if (limits.pids !== undefined) files['pids.max'] = String(Math.floor(limits.pids))
-  return files
+  if (limits.pids !== undefined) props.push(`TasksMax=${Math.floor(limits.pids)}`)
+  return props
+}
+
+/**
+ * The line that starts a box in its own scope: `systemd-run`, then runsc's.
+ * In `tade-boxes.slice`, so every box is found under one name, and
+ * `--collect` lets the scope go once the box has, however it ended.
+ */
+export function scopedRun(
+  id: string,
+  limits: Parameters<typeof scopeProperties>[0],
+  argv: readonly string[],
+): string[] {
+  return [
+    'systemd-run',
+    '--user',
+    '--scope',
+    '--quiet',
+    '--collect',
+    '--slice=tade-boxes',
+    `--unit=${scopeOf(id)}`,
+    `--description=Tade's box ${id}`,
+    ...scopeProperties(limits).flatMap((one) => ['-p', one]),
+    '--',
+    ...argv,
+  ]
 }
 
 export interface Bind {

@@ -24,12 +24,9 @@ import {
   type SandboxTerminal,
   type TerminalOptions,
 } from '@tade/sandboxes-core'
-import { type HostImage, hostImage } from './image.ts'
+import { dropMountPoint, type HostImage, hostImage, makeMountPoint } from './image.ts'
 import {
   type Bind,
-  type CgroupAnswer,
-  cgroupFiles,
-  cgroupHere,
   egressInside,
   kvmUsable,
   ociSpec,
@@ -38,6 +35,11 @@ import {
   platformFor,
   runFlags,
   runscFlags,
+  runtimeDir,
+  type ScopeAnswer,
+  scopedRun,
+  scopeOf,
+  scopesHere,
   stateOf,
   WORKDIR,
 } from './runsc.ts'
@@ -55,7 +57,7 @@ export * from './runsc.ts'
 // profile that lets that one binary make user namespaces — Ubuntu 24.04 and
 // later refuse them to every program without one
 // (`kernel.apparmor_restrict_unprivileged_userns`). For per-box limits, the
-// node runs as `tade-node.service` with `Delegate=yes`.
+// node asks the user's own service manager for a scope per box (`scopesFor`).
 
 export interface GvisorOptions {
   /** The node's folder for boxes: runsc's state and each box's bundle and overlay. */
@@ -69,11 +71,11 @@ export interface GvisorOptions {
   /** A box's limits where its spec names none. */
   limits?: SandboxLimits
   /**
-   * Whether to give each box a cgroup of its own: where the node's own cgroup
-   * is delegated to it (`auto`), or never. Read from the machine unless a
-   * test hands the answer.
+   * Whether to give each box a cgroup of its own, a scope of the user's
+   * service manager: where there is one to ask (`auto`), or never. Read from
+   * the machine unless a test hands the answer.
    */
-  cgroup?: 'auto' | 'off' | CgroupAnswer
+  cgroup?: 'auto' | 'off' | ScopeAnswer
 }
 
 /** Two CPUs, 6 GiB and 4,096 processes: four boxes inside the server's 24 GiB slice (design §10.6). */
@@ -94,7 +96,10 @@ const WHY_NESTED =
 interface Saved {
   info: SandboxInfo
   env: Record<string, string>
+  /** Its cgroup, where its limits can be read. */
   cgroup: string | null
+  /** Its scope (`scopeOf`), ended with it. Absent from a box an older node made in its own cgroup. */
+  scope?: string | null
 }
 
 export class GvisorProvider implements SandboxProvider {
@@ -121,9 +126,10 @@ export class GvisorProvider implements SandboxProvider {
   private readonly state: string
   private readonly runsc: string
   private readonly limits: Required<SandboxLimits>
-  private readonly cgroup: CgroupAnswer
+  private readonly cgroup: ScopeAnswer
   private imageMade: HostImage | null
-  private leafMade = false
+  /** Mount points made and taken out one at a time (`exclusive`). */
+  private mounting: Promise<unknown> = Promise.resolve()
 
   constructor(options: GvisorOptions) {
     this.root = options.root
@@ -135,7 +141,7 @@ export class GvisorProvider implements SandboxProvider {
     const said = options.cgroup ?? 'auto'
     this.cgroup =
       said === 'auto'
-        ? cgroupHere()
+        ? scopesHere()
         : said === 'off'
           ? { ok: false, why: 'per-box limits are turned off for this node' }
           : said
@@ -245,6 +251,12 @@ export class GvisorProvider implements SandboxProvider {
         () => null,
         (err: Error) => err.message,
       )
+      const unmounted = await this.unmount(boxDir).then(
+        () => null,
+        (err: Error) => err.message,
+      )
+      if (unmounted)
+        (cause as Error).message += ` (and its mount points could not be taken out: ${unmounted})`
       const kept = await rm(boxDir, { recursive: true, force: true }).then(
         () => null,
         (err: Error) => err.message,
@@ -269,11 +281,16 @@ export class GvisorProvider implements SandboxProvider {
       }),
       ...spec.env,
     }
-    // Folders the node shares with this box, at the same path: their mount
-    // points made in the image as the image's own are (`hostImage`), since a
-    // box's root is never where a mount point is made. An empty folder stays
-    // in the image for each, which is a name and nothing of the node's.
-    for (const one of spec.shared ?? []) mkdirSync(join(image.root, one.path), { recursive: true })
+    // What the node shares with this box, at the same path: their mount
+    // points made in the image (`makeMountPoint`), and written down first, so
+    // a box going meanwhile never takes out one this box is about to use.
+    await this.exclusive(async () => {
+      await writeFile(
+        join(boxDir, 'mounts.json'),
+        JSON.stringify((spec.shared ?? []).map((one) => one.path)),
+      )
+      for (const one of spec.shared ?? []) makeMountPoint(image.root, one.path)
+    })
     const binds: Bind[] = [
       ...image.binds,
       ...(spec.shared ?? []).map((one) => ({
@@ -293,7 +310,6 @@ export class GvisorProvider implements SandboxProvider {
         }),
       ),
     )
-    const cgroup = this.cgroup.ok ? await this.cgroupFor(spec) : null
     const log = join(boxDir, 'log')
     const argv = [
       this.runsc,
@@ -305,10 +321,14 @@ export class GvisorProvider implements SandboxProvider {
       boxDir,
       spec.id,
     ]
-    // Started from inside its cgroup, so everything runsc forks is charged
-    // there. Its standard streams go to the box's log and never to a pipe of
-    // ours: a detached box holds them open as long as it lives.
-    const started = await startDetached(argv, log, cgroup)
+    // Started in its own scope, so everything runsc forks is charged there.
+    // Its standard streams go to the box's log and never to a pipe of ours: a
+    // detached box holds them open as long as it lives.
+    const scope = this.cgroup.ok ? scopeOf(spec.id) : null
+    const started = await startDetached(
+      scope ? scopedRun(spec.id, { ...this.limits, ...spec.limits }, argv) : argv,
+      log,
+    )
     if (started !== 0) {
       throw new Error(`gVisor could not start ${spec.id}: ${lastLine(await readFile(log, 'utf8'))}`)
     }
@@ -322,7 +342,8 @@ export class GvisorProvider implements SandboxProvider {
       egress: spec.egress ? egressInside(spec.egress.socket) : null,
       created: new Date().toISOString(),
     }
-    const saved: Saved = { info, env, cgroup }
+    const cgroup = scope ? await this.cgroupOf(scope) : null
+    const saved: Saved = { info, env, cgroup, scope }
     await writeFile(join(boxDir, 'box.json'), `${JSON.stringify(saved, null, 2)}\n`)
     const box = new GvisorBox(this, saved, boxDir)
     // The passwd entry and the folders the work needs, in the box's own
@@ -340,22 +361,59 @@ export class GvisorProvider implements SandboxProvider {
     return box
   }
 
-  /** The box's own cgroup under the node's, its limits written; the node moved into its own leaf first. */
-  private async cgroupFor(spec: SandboxSpec): Promise<string | null> {
-    if (!this.cgroup.ok) return null
-    const base = this.cgroup.base
-    if (!this.leafMade) {
-      mkdirSync(join(base, 'node'), { recursive: true })
-      writeFileSync(join(base, 'node', 'cgroup.procs'), String(process.pid))
-      writeFileSync(join(base, 'cgroup.subtree_control'), '+cpu +memory +pids')
-      this.leafMade = true
-    }
-    const dir = join(base, `box-${spec.id}`)
-    mkdirSync(dir, { recursive: true })
-    for (const [file, value] of Object.entries(cgroupFiles({ ...this.limits, ...spec.limits }))) {
-      writeFileSync(join(dir, file), value)
-    }
-    return dir
+  /** Where a scope's cgroup is, as its manager says; null where it does not. */
+  private async cgroupOf(scope: string): Promise<string | null> {
+    const ran = await this.systemctl(['show', '--property=ControlGroup', '--value', scope])
+    const path = ran.code === 0 ? ran.stdout.trim() : ''
+    return path ? join('/sys/fs/cgroup', path) : null
+  }
+
+  /** The user's service manager asked something. */
+  systemctl(args: readonly string[]): Promise<Executed> {
+    return collect(['systemctl', '--user', ...args], {
+      env: managerEnv(),
+      timeoutMs: RUNSC_MS,
+    })
+  }
+
+  /**
+   * One change to the image's mount points at a time. What failed is carried
+   * to whoever asked for it, and the next change waits only for it to settle.
+   */
+  private exclusive<T>(fn: () => Promise<T>): Promise<T> {
+    const settled = this.mounting.then(() =>
+      fn().then(
+        (value) => ({ value }),
+        (error: unknown) => ({ error }),
+      ),
+    )
+    this.mounting = settled
+    return settled.then((one) => {
+      if ('error' in one) throw one.error
+      return one.value
+    })
+  }
+
+  /**
+   * A box's mount points taken out of the image (`dropMountPoint`), keeping
+   * every one another box has. Where another box's are not written down — an
+   * older node's, or one being made — none are taken out, which only leaves
+   * an empty name behind.
+   */
+  async unmount(boxDir: string): Promise<void> {
+    await this.exclusive(async () => {
+      const mine = await mountsOf(boxDir)
+      if (!mine || mine.length === 0) return
+      const kept = new Set<string>()
+      const boxes = join(this.root, 'boxes')
+      for (const name of await readdir(boxes)) {
+        if (join(boxes, name) === boxDir) continue
+        const theirs = await mountsOf(join(boxes, name))
+        if (!theirs) return
+        for (const one of theirs) kept.add(one)
+      }
+      for (const one of mine) dropMountPoint(this.image(), one, kept)
+    })
   }
 
   async list(): Promise<SandboxInfo[]> {
@@ -588,9 +646,17 @@ class GvisorBox implements Sandbox {
     if (deleted.code !== 0 && !/does not exist|not found/i.test(deleted.stderr)) {
       throw new Error(`${this.info.id} could not be deleted: ${lastLine(deleted.stderr)}`)
     }
-    if (this.saved.cgroup) {
-      // Empty once runsc has gone. One still holding something is said, and the
-      // box's folder is kept so the next destroy finds it and tries again.
+    if (this.saved.scope) {
+      // Its scope ended with whatever runsc left in it. One that could not be
+      // is said, and the box's folder is kept so the next destroy tries again.
+      const ended = await this.provider.systemctl(['stop', this.saved.scope])
+      if (ended.code !== 0 && !/not loaded|not found/i.test(ended.stderr)) {
+        throw new Error(
+          `${this.info.id}'s scope could not be ended: ${lastLine(ended.stderr) || `systemctl exited ${ended.code}`}`,
+        )
+      }
+    } else if (this.saved.cgroup) {
+      // An older node's box, in a cgroup under the node's own: empty once runsc has gone.
       try {
         await rmdir(this.saved.cgroup)
       } catch (cause) {
@@ -600,7 +666,29 @@ class GvisorBox implements Sandbox {
           )
       }
     }
+    await this.provider.unmount(this.dir)
     await rm(this.dir, { recursive: true, force: true })
+  }
+}
+
+/** What a box was shown (`mounts.json`), or null where that was not written down. */
+async function mountsOf(boxDir: string): Promise<string[] | null> {
+  try {
+    return JSON.parse(await readFile(join(boxDir, 'mounts.json'), 'utf8')) as string[]
+  } catch (cause) {
+    if (isMissing(cause)) return null
+    throw cause
+  }
+}
+
+/** What `systemd-run` and `systemctl --user` need to find the user's manager, and nothing else. */
+function managerEnv(): Record<string, string> {
+  return {
+    PATH: process.env.PATH ?? '/usr/bin:/bin',
+    XDG_RUNTIME_DIR: runtimeDir(),
+    ...(process.env.DBUS_SESSION_BUS_ADDRESS
+      ? { DBUS_SESSION_BUS_ADDRESS: process.env.DBUS_SESSION_BUS_ADDRESS }
+      : {}),
   }
 }
 
@@ -624,21 +712,14 @@ function firstLine(text: string): string {
   return text.trim().split('\n')[0]?.trim() ?? ''
 }
 
-/** runsc's `run -detach` started with its streams on a file, from inside `cgroup` where there is one. */
-function startDetached(
-  argv: readonly string[],
-  log: string,
-  cgroup: string | null,
-): Promise<number | null> {
+/** runsc's `run -detach` started with its streams on a file, in its scope where `argv` says one. */
+function startDetached(argv: readonly string[], log: string): Promise<number | null> {
   mkdirSync(dirname(log), { recursive: true })
   const out = openSync(log, 'a')
-  const [file, args] = cgroup
-    ? ['/bin/sh', ['-c', 'echo $$ > "$0/cgroup.procs" && exec "$@"', cgroup, ...argv]]
-    : [argv[0] as string, argv.slice(1)]
   return new Promise((resolve, reject) => {
-    const child = spawn(file, args as string[], {
+    const child = spawn(argv[0] as string, argv.slice(1), {
       stdio: ['ignore', out, out],
-      env: { PATH: process.env.PATH ?? '/usr/bin:/bin' },
+      env: managerEnv(),
     })
     closeSync(out)
     child.on('error', reject)

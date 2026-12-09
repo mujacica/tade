@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { type AddressInfo, createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -9,8 +9,10 @@ import { GvisorProvider } from '@tade/sandboxes-gvisor'
 import { listen } from '@tade/server/socket'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { type AnthropicFake, fakeAnthropic } from '../../egress/test/fakes/anthropic.ts'
+import { TADE_ROOT } from '../src/code.ts'
 import { NodeAgent } from '../src/node.ts'
 import { openProvider, SANDBOX_PROVIDERS } from '../src/providers.ts'
+import { supervisionFolder } from '../src/supervised.ts'
 import { nodeUnit } from '../src/unit.ts'
 
 const KEY = 'sk-ant-api03-FAKE-node'
@@ -254,15 +256,62 @@ describe('a node on gVisor', () => {
       await node.close()
     }
   }, 120_000)
+
+  // Shown Tade's packages its hooks run and nothing else of the checkout, and
+  // the mount points those needed in the image gone with the box.
+  it('shows a box the code its hooks run, never the checkout’s .git, and takes its mount points out after', async (ctx) => {
+    const probe = await new GvisorProvider({ root: join(dir, 'probe') }).probe()
+    if (!probe.ok) ctx.skip(`runsc cannot make a box here: ${probe.reason}`)
+    const home = join(dir, 'node-code')
+    const node = await NodeAgent.open({
+      home,
+      name: 'ipax-code',
+      provider: 'gvisor',
+      secret: () => undefined,
+      routes: withUpstreams(ROUTES, { anthropic: anthropic.url }),
+      makeIndex: makeScriptedIndex,
+    })
+    const image = join(home, 'boxes', 'image')
+    const id = `code-${process.pid}`
+    try {
+      const box = await node.start({
+        id,
+        task: 'tade/code',
+        person: null,
+        harness: 'claude-code',
+        route: { kind: 'anthropic' },
+      })
+      const hook = join(TADE_ROOT, 'packages', 'harnesses', 'claude', 'src', 'hook.mjs')
+      expect((await box.exec(['test', '-r', hook])).code).toBe(0)
+      // A checkout's history, there on the host, and not in the box.
+      expect(existsSync(join(TADE_ROOT, '.git'))).toBe(true)
+      const git = await box.exec(['ls', '-A', join(TADE_ROOT, '.git')])
+      expect(git.code).not.toBe(0)
+      const top = await box.exec(['ls', '-A', TADE_ROOT])
+      expect(top.stdout.trim().split('\n').sort()).toEqual(['node_modules', 'packages'])
+      const made = join(image, supervisionFolder(home, id))
+      expect(existsSync(made)).toBe(true)
+      await node.stop(id)
+      expect(existsSync(made)).toBe(false)
+      expect(existsSync(join(image, home))).toBe(false)
+      // Shared by every box, and no box is left to need it.
+      expect(existsSync(join(image, TADE_ROOT))).toBe(false)
+      expect(existsSync(join(image, 'usr'))).toBe(true)
+    } finally {
+      for (const one of node.held()) await node.stop(one.box)
+      await node.close()
+    }
+  }, 120_000)
 })
 
 describe('the unit a node runs under', () => {
-  it('delegates its cgroup, so each box can have its own', () => {
+  // Its boxes are in scopes of their own (`scopesFor`), never under it.
+  it('stops the node alone and delegates nothing, so its boxes are never its to end', () => {
     const unit = nodeUnit({
       execStart: '/usr/bin/node /opt/tade/node.ts',
       home: '/var/lib/tade-node',
     })
-    expect(unit).toContain('Delegate=yes')
+    expect(unit).not.toContain('Delegate=')
     expect(unit).toContain('KillMode=mixed')
     expect(unit).toContain('Environment=TADE_NODE_HOME=/var/lib/tade-node')
     expect(() => nodeUnit({ execStart: 'x\nExecStartPre=rm -rf /', home: '/h' })).toThrow(

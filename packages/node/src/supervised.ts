@@ -41,7 +41,7 @@ export function supervisionFolder(home: string, box: string): string {
  * The longest a socket's path may be: a Unix socket's is held to 104 bytes on
  * macOS and 108 on Linux, and the channels refuse past 100.
  */
-const SOCKET_PATH_MAX = 100
+export const SOCKET_PATH_MAX = 100
 
 /** As long a name as any harness gives its channel's socket: pi's `run-<12 hex>.sock`. */
 const LONGEST_SOCKET = 'run-000000000000.sock'
@@ -153,6 +153,16 @@ export class Supervision {
   }
 
   /**
+   * A box's supervision taken back by a node started again: its folder as the
+   * one before left it — the harness's files, its record and its runs'
+   * channels are all in there, and the agents are using them — and an adapter
+   * ready to take each run back (`resume`).
+   */
+  static reopen(opts: SupervisionOptions): Supervision {
+    return new Supervision(opts, canSupervise(opts.home, opts.box))
+  }
+
+  /**
    * A run begun under supervision — its channel open before its harness
    * starts, so its first signal is heard — and the line that launches it,
    * which the node runs on a terminal in the box.
@@ -179,6 +189,23 @@ export class Supervision {
       })
       throw cause
     }
+  }
+
+  /**
+   * A run a node before this one began, taken back as it is working: its
+   * channel opened again where its harness dials for it, and nothing said of
+   * it starting. False where its channel could not be opened, which leaves it
+   * working and unsupervised.
+   */
+  async resume(run: RunId, cwd: string): Promise<boolean> {
+    const handle = await this.supervisor.resume({
+      run,
+      task: this.task,
+      cwd,
+      prompt: '',
+      spentBy: this.spentBy,
+    })
+    return handle !== null
   }
 
   /** Where a run's words go: the terminal the node placed it on. */

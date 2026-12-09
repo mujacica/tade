@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { type AddressInfo, createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -13,7 +13,7 @@ import { type AnthropicFake, fakeAnthropic } from '../../egress/test/fakes/anthr
 import { fakeOpenRouter, type OpenRouterFake } from '../../egress/test/fakes/openrouter.ts'
 import { BOXED_HARNESSES, type BoxedHarness, piAgentDir } from '../src/harnesses.ts'
 import { nodeHandler, subscriptionSecret } from '../src/link.ts'
-import { NodeAgent } from '../src/node.ts'
+import { egressSocket, NodeAgent } from '../src/node.ts'
 import { supervisionFolder } from '../src/supervised.ts'
 
 // A server and a node over `tade/1`, end to end: the master asks the node to
@@ -53,33 +53,45 @@ const hook = (name, more) => {
     for (const h of one.hooks)
       spawnSync('sh', ['-c', h.command], { input: JSON.stringify({ hook_event_name: name, session_id: session, transcript_path: transcript, cwd: process.cwd(), ...more }) })
 }
-hook('SessionStart', { source: 'startup', model: 'claude-sonnet-5-5' })
-hook('UserPromptSubmit', { prompt })
-// Told to run a command first: it asks its PreToolUse hook, as the binary does, and does what it was answered.
-if (prompt.startsWith('run: ')) {
-  const asked = spawnSync('sh', ['-c', settings.hooks.PreToolUse[0].hooks[0].command], {
-    input: JSON.stringify({ hook_event_name: 'PreToolUse', session_id: session, transcript_path: transcript, cwd: process.cwd(), tool_name: 'Bash', tool_use_id: 'toolu_1', tool_input: { command: prompt.slice(5) } }),
-    encoding: 'utf8',
-  })
-  console.log('decided: ' + asked.stdout)
+// A turn: told to run a command first, it asks its PreToolUse hook, as the
+// binary does, and does what it was answered; then one call to its model.
+let tools = 0
+const turn = async (prompt) => {
+  hook('UserPromptSubmit', { prompt })
+  if (prompt.startsWith('run: ')) {
+    const asked = spawnSync('sh', ['-c', settings.hooks.PreToolUse[0].hooks[0].command], {
+      input: JSON.stringify({ hook_event_name: 'PreToolUse', session_id: session, transcript_path: transcript, cwd: process.cwd(), tool_name: 'Bash', tool_use_id: 'toolu_' + ++tools, tool_input: { command: prompt.slice(5) } }),
+      encoding: 'utf8',
+    })
+    console.log('decided: ' + asked.stdout)
+  }
+  const auth = settings.apiKeyHelper
+    ? { 'x-api-key': execSync(settings.apiKeyHelper, { encoding: 'utf8' }) }
+    : { authorization: 'Bearer ' + process.env.CLAUDE_CODE_OAUTH_TOKEN }
+  const res = await fetch(process.env.ANTHROPIC_BASE_URL + '/v1/messages', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'anthropic-version': '2023-06-01', ...auth },
+    body: JSON.stringify({ model: 'claude-sonnet-5-5', max_tokens: 8, messages: [{ role: 'user', content: prompt }] }),
+  }).catch((e) => { console.log('failed: ' + e.message); process.exit(1) })
+  const text = await res.text()
+  const said = text.includes('ok from the fake') ? 'ok from the fake' : text.slice(0, 200)
+  const reply = JSON.parse(text)
+  if (reply.usage) appendFileSync(transcript, JSON.stringify({ type: 'assistant', message: { id: reply.id, model: reply.model, usage: reply.usage } }) + '\\n')
+  console.log('answer: ' + said)
+  hook('Stop', { last_assistant_message: said })
 }
-const auth = settings.apiKeyHelper
-  ? { 'x-api-key': execSync(settings.apiKeyHelper, { encoding: 'utf8' }) }
-  : { authorization: 'Bearer ' + process.env.CLAUDE_CODE_OAUTH_TOKEN }
-const res = await fetch(process.env.ANTHROPIC_BASE_URL + '/v1/messages', {
-  method: 'POST',
-  headers: { 'content-type': 'application/json', 'anthropic-version': '2023-06-01', ...auth },
-  body: JSON.stringify({ model: 'claude-sonnet-5-5', max_tokens: 8, messages: [{ role: 'user', content: prompt }] }),
-}).catch((e) => { console.log('failed: ' + e.message); process.exit(1) })
-const text = await res.text()
-const said = text.includes('ok from the fake') ? 'ok from the fake' : text.slice(0, 200)
-const reply = JSON.parse(text)
-if (reply.usage) appendFileSync(transcript, JSON.stringify({ type: 'assistant', message: { id: reply.id, model: reply.model, usage: reply.usage } }) + '\\n')
-console.log('answer: ' + said)
+hook('SessionStart', { source: 'startup', model: 'claude-sonnet-5-5' })
 console.log('sandbox: ' + process.env.IS_SANDBOX)
-hook('Stop', { last_assistant_message: said })
+await turn(prompt)
+// What is typed is echoed; a line that says \`turn: …\` is a turn of its own.
 process.stdin.setEncoding('utf8')
-process.stdin.on('data', (typed) => { for (const line of typed.split(/\\r|\\n/)) if (line) console.log('got:' + line) })
+process.stdin.on('data', async (typed) => {
+  for (const line of typed.split(/\\r|\\n/)) {
+    if (!line) continue
+    console.log('got:' + line)
+    if (line.startsWith('turn: ')) await turn(line.slice(6))
+  }
+})
 `
 
 /** pi's request on the wire: its OpenRouter provider read out of its own models.json, as pi reads it. */
@@ -519,6 +531,87 @@ describe('a node, asked', () => {
       }
       await (again ?? first).close()
     }
+  })
+
+  // What a node keeps of each box it started is taken back by the node started
+  // again: the box's way out and its agents' supervision, so the agent found
+  // again still reaches its model, and its gate is still answered.
+  it('takes back a box’s way out and its agent’s supervision when it starts again', async () => {
+    const first = await openNode('ipax-back')
+    let again: NodeAgent | null = null
+    try {
+      const ask = nodeHandler(first, secret).ask
+      await ask('start', {
+        box: 'back-1',
+        task: 'tade/back',
+        person: null,
+        harness: 'claude-code',
+        route: 'anthropic',
+        approvals: 'policy',
+      })
+      await ask('launch', {
+        box: 'back-1',
+        lane: 'tade/back/agent',
+        prompt: 'say ok',
+        cols: 100,
+        rows: 30,
+      })
+      await expect.poll(() => first.read(['usage']), { timeout: 15_000 }).toHaveLength(1)
+      await first.close()
+
+      const node = await openNode('ipax-back')
+      again = node
+      expect(await node.read(['warning'])).toEqual([])
+      let shown = ''
+      const lane = await node.attach(
+        'tade/back/agent',
+        'take',
+        (data) => (shown += new TextDecoder().decode(data)),
+        () => {},
+      )
+      if (typeof lane === 'string') throw new Error(lane)
+      lane.write(new TextEncoder().encode('turn: run: git push origin main\r'))
+      // Its gate, held for a person, and answered through the node started again.
+      await expect
+        .poll(() => node.read(['permission_request']), { timeout: 15_000 })
+        .toHaveLength(1)
+      const [held] = await node.read(['permission_request'])
+      const request = held?.detail.requestId as string
+      expect(
+        await nodeHandler(node, secret).ask('decide', {
+          lane: 'tade/back/agent',
+          request,
+          allow: true,
+        }),
+      ).toEqual({ lane: 'tade/back/agent', request })
+      await until(() => shown.includes('"permissionDecision":"allow"'), 'the agent told')
+      // And its model reached through its way out, opened again: a second call, counted.
+      await until(
+        () =>
+          shown.slice(shown.indexOf('"permissionDecision"')).includes('answer: ok from the fake'),
+        'its second answer',
+      )
+      expect(shown).not.toContain('failed:')
+      await expect.poll(() => node.read(['usage']), { timeout: 15_000 }).toHaveLength(2)
+      await node.stop('back-1')
+      expect(existsSync(join(dir, 'ipax-back', 'started'))).toBe(true)
+      expect(readdirSync(join(dir, 'ipax-back', 'started'))).toEqual([])
+    } finally {
+      for (const node of again ? [again] : [first]) {
+        for (const one of node.held()) await node.stop(one.box)
+      }
+      await (again ?? first).close()
+    }
+  })
+
+  it('refuses a box whose way out would not fit a socket’s path, saying where and how long', async () => {
+    // `/<80 h>/e/<10 hex>/egress.sock`: 106 bytes.
+    expect(() => egressSocket(`/${'h'.repeat(80)}`, 'any-box')).toThrow(
+      /too deep for its boxes' way out: .*egress\.sock would be \d+ bytes long, past 100\. Give the node a shorter home/,
+    )
+    // An ordinary home and a box named as the server names one: short enough, whatever its name.
+    const socket = egressSocket('/home/somebody/.tade-node', `${'a'.repeat(50)}-0123abcd`)
+    expect(Buffer.byteLength(socket)).toBeLessThanOrEqual(100)
   })
 
   it('holds a call its gate asks a person about, and the master’s answer reaches the agent', async () => {

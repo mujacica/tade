@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, rmdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { isMissing } from '@tade/sandboxes-core'
 import { type Bind, EGRESS_DIR_INSIDE } from './runsc.ts'
@@ -38,19 +38,11 @@ const MERGED = ['bin', 'sbin', 'lib', 'lib64', 'lib32', 'libx32'] as const
  * only adds what is missing, and never writes into what a box has changed,
  * which lives in that box's overlay, not here.
  */
+/** The image's own folders, made in every image. */
+const FOLDERS = ['etc', 'tmp', 'root', 'work', 'run/tade', 'proc', 'dev', 'sys', 'usr', 'home']
+
 export function hostImage(root: string, extra: { node?: string } = {}): HostImage {
-  for (const dir of [
-    'etc',
-    'tmp',
-    'root',
-    'work',
-    'run/tade',
-    'proc',
-    'dev',
-    'sys',
-    'usr',
-    'home',
-  ]) {
+  for (const dir of FOLDERS) {
     mkdirSync(join(root, dir), { recursive: true })
   }
   for (const name of MERGED) {
@@ -93,5 +85,40 @@ function isThere(path: string): boolean {
   } catch (cause) {
     if (isMissing(cause)) return false
     throw cause
+  }
+}
+
+/**
+ * Where a folder the node shares with a box (`SandboxSpec.shared`) is mounted
+ * in the image. Made as the image's own are, since a box's root is never
+ * where a mount point is made.
+ */
+export function makeMountPoint(root: string, path: string): void {
+  mkdirSync(join(root, path), { recursive: true })
+}
+
+/**
+ * A box's mount point taken out of the image when it is gone, and every
+ * folder above it left empty by that — never one of the image's own, nor one
+ * above them, nor a mount point another box still has (`kept`). A folder that
+ * is not empty holds something somebody else made, and stops it there.
+ */
+export function dropMountPoint(image: HostImage, path: string, kept: ReadonlySet<string>): void {
+  const own = [
+    ...FOLDERS.map((dir) => `/${dir}`),
+    EGRESS_DIR_INSIDE,
+    ...image.binds.map((bind) => bind.destination ?? bind.source),
+  ]
+  const imageNeeds = (at: string) => own.some((one) => one === at || one.startsWith(`${at}/`))
+  // Never a folder at the top of the root: those are the image's shape.
+  for (let at = path; dirname(at) !== '/' && at !== '/'; at = dirname(at)) {
+    if (kept.has(at) || imageNeeds(at)) return
+    try {
+      rmdirSync(join(image.root, at))
+    } catch (cause) {
+      if (isMissing(cause)) continue
+      if ((cause as NodeJS.ErrnoException).code === 'ENOTEMPTY') return
+      throw cause
+    }
   }
 }

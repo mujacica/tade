@@ -1,12 +1,14 @@
 // The systemd unit a node runs under, as the gVisor spike decided: a user
-// service (rootless runsc, never root and never group docker) with
-// `Delegate=yes`, so the node may make a cgroup per box and put each box's
-// limits on it — rootless runsc ignores the limits in a box's own spec.
+// service (rootless runsc, never root and never group docker).
 //
-// The node moves itself into a `node` leaf of the delegated cgroup on its
-// first box, because a cgroup holding processes cannot hand controllers down.
-// `KillMode=mixed` sends the stop to the node alone first, so it can destroy
-// its boxes, and then to whatever is left.
+// **Its boxes are not in it.** A box is the work and outlives the node, so
+// each is started in a scope of its own of the same user manager, which holds
+// its limits (`sandboxes-gvisor`'s `scopesFor`), and the unit delegates
+// nothing: a box in a cgroup under this one was ended by `systemctl restart`,
+// and with `KillMode=process` kept alive the unit could not start again.
+// `KillMode=mixed` sends the stop to the node alone first, so it closes its
+// journal and lets go of its agents (`NodeAgent.close`), and then ends
+// whatever of its own is left.
 
 export interface UnitOptions {
   /** The command line that runs the node, as the machine has it. */
@@ -32,7 +34,6 @@ export function nodeUnit(opts: UnitOptions): string {
     // Its keys, one TADE_NODE_KEY_<NAME> each (`run.ts`), in a file of its
     // own that only this user reads; a node with none yet starts all the same.
     `EnvironmentFile=-${opts.home}/keys.env`,
-    'Delegate=yes',
     'KillMode=mixed',
     'TimeoutStopSec=60',
     'Restart=on-failure',

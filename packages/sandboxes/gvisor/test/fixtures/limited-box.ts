@@ -1,11 +1,12 @@
-// Run inside a delegated cgroup scope, as tade-node.service runs the node:
-// one box with a 300 MiB ceiling, asked to hold 2 GiB. Prints what happened as
-// one JSON line for limits.test.ts to read.
+// One box with a 300 MiB ceiling, asked to hold 2 GiB. Prints what happened as
+// one JSON line for limits.test.ts to read. With `leave`, the box is made and
+// left running, as a node that stops leaves its boxes, and the root kept.
 import { readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { GvisorProvider } from '../../src/index.ts'
 
 const root = process.argv[2] as string
+const leave = process.argv[3] === 'leave'
 const provider = new GvisorProvider({
   root,
   limits: { memoryBytes: 300 * 1024 ** 2, cpus: 1, pids: 512 },
@@ -21,7 +22,12 @@ if (provider.capabilities.limits) {
     env: {},
     egress: null,
   })
+  if (leave) {
+    console.log(JSON.stringify({ left: box.info.id }))
+    process.exit(0)
+  }
   const saved = JSON.parse(readFileSync(join(root, 'boxes', box.info.id, 'box.json'), 'utf8'))
+  out.cgroup = saved.cgroup
   out.memoryMax = readFileSync(join(saved.cgroup, 'memory.max'), 'utf8').trim()
   out.cpuMax = readFileSync(join(saved.cgroup, 'cpu.max'), 'utf8').trim()
   out.inCgroup = readFileSync(join(saved.cgroup, 'cgroup.procs'), 'utf8').trim().split('\n').length

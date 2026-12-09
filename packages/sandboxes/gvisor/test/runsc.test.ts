@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import {
-  cgroupFiles,
-  cgroupFor,
   EGRESS_DIR_INSIDE,
   egressInside,
   ociSpec,
   parseList,
   platformFor,
   runFlags,
+  scopedRun,
+  scopeOf,
+  scopeProperties,
+  scopesFor,
   stateOf,
 } from '../src/runsc.ts'
 
@@ -21,69 +23,62 @@ describe('the platform', () => {
   })
 })
 
-describe('a box’s cgroup', () => {
-  const machine = (over: Partial<Parameters<typeof cgroupFor>[0]> = {}) => ({
-    self: '0::/system.slice/tade-node.service\n',
-    controllers: () => 'cpuset cpu io memory pids',
-    writable: () => true,
-    procs: () => [42],
-    pid: 42,
+describe('a box’s scope', () => {
+  const machine = (over: Partial<Parameters<typeof scopesFor>[0]> = {}) => ({
+    manager: true,
+    controllers: 'cpuset cpu io memory pids',
     ...over,
   })
 
-  it('is under the node’s own, where that is delegated and holds only the node', () => {
-    expect(cgroupFor(machine())).toEqual({
-      ok: true,
-      base: '/sys/fs/cgroup/system.slice/tade-node.service',
-    })
+  it('is the user manager’s to give, where it is there and handed cpu, memory and pids', () => {
+    expect(scopesFor(machine())).toEqual({ ok: true })
   })
 
-  it('is found again from the node’s own leaf, where an earlier provider moved it', () => {
-    expect(cgroupFor(machine({ self: '0::/system.slice/tade-node.service/node\n' }))).toEqual({
-      ok: true,
-      base: '/sys/fs/cgroup/system.slice/tade-node.service',
-    })
-  })
-
-  it('is refused, with the way out, where a controller is not handed down', () => {
-    const answer = cgroupFor(machine({ controllers: () => 'memory pids' }))
-    expect(answer).toEqual({
+  it('is refused, with the way out, where there is no user manager to ask', () => {
+    expect(scopesFor(machine({ manager: false }))).toEqual({
       ok: false,
-      why: expect.stringMatching(/not handed cpu.*Delegate=yes/),
+      why: expect.stringMatching(/no systemd user manager.*tade-node\.service/),
     })
   })
 
-  it('is refused where the node cannot write its cgroup', () => {
-    expect(cgroupFor(machine({ writable: () => false }))).toMatchObject({
+  it('is refused where a controller is not handed to the user manager, or cannot be read', () => {
+    expect(scopesFor(machine({ controllers: 'memory pids' }))).toMatchObject({
       ok: false,
-      why: /not delegated/,
+      why: /not handed cpu/,
     })
-  })
-
-  it('is refused where the node shares its cgroup, which cannot then be split', () => {
-    const answer = cgroupFor(machine({ procs: () => [42, 7, 9] }))
-    expect(answer).toMatchObject({ ok: false, why: /shares its cgroup with 2 other processes/ })
-  })
-
-  it('is refused on a machine with no cgroup v2', () => {
-    expect(cgroupFor(machine({ self: '12:memory:/x\n' }))).toMatchObject({
-      ok: false,
-      why: /no cgroup v2/,
-    })
-    expect(cgroupFor(machine({ controllers: () => null }))).toMatchObject({
+    expect(scopesFor(machine({ controllers: null }))).toMatchObject({
       ok: false,
       why: /cannot be read/,
     })
   })
 
-  it('writes the box’s limits as cgroup v2 files, with no swap past its memory', () => {
-    expect(cgroupFiles({ cpus: 2, memoryBytes: 1024, pids: 64 })).toEqual({
-      'cpu.max': '200000 100000',
-      'memory.max': '1024',
-      'memory.swap.max': '0',
-      'pids.max': '64',
-    })
-    expect(cgroupFiles({})).toEqual({})
+  // Outside the node's unit, so restarting the node ends none of them.
+  it('starts runsc in a scope of its own in the boxes’ slice, its limits its properties', () => {
+    expect(
+      scopedRun('tade-x-1', { cpus: 2, memoryBytes: 1024, pids: 64 }, ['runsc', 'run']),
+    ).toEqual([
+      'systemd-run',
+      '--user',
+      '--scope',
+      '--quiet',
+      '--collect',
+      '--slice=tade-boxes',
+      '--unit=tade-box-tade-x-1.scope',
+      "--description=Tade's box tade-x-1",
+      '-p',
+      'CPUQuota=200%',
+      '-p',
+      'MemoryMax=1024',
+      '-p',
+      'MemorySwapMax=0',
+      '-p',
+      'TasksMax=64',
+      '--',
+      'runsc',
+      'run',
+    ])
+    expect(scopeProperties({})).toEqual([])
+    expect(scopeOf('a box/with $odd')).toBe('tade-box-a-box-with-odd.scope')
   })
 })
 
