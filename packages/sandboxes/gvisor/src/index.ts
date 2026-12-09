@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 import { closeSync, mkdirSync, openSync, rmSync, writeFileSync } from 'node:fs'
 import { mkdir, readdir, readFile, rm, rmdir, writeFile } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { spawn as openPty } from '@lydell/node-pty'
 import type { RequiredProgram } from '@tade/core/programs'
 import {
@@ -27,7 +27,7 @@ import {
   type CgroupAnswer,
   cgroupFiles,
   cgroupHere,
-  EGRESS_INSIDE,
+  egressInside,
   kvmUsable,
   ociSpec,
   type Platform,
@@ -223,6 +223,7 @@ export class GvisorProvider implements SandboxProvider {
 
   async create(spec: SandboxSpec): Promise<Sandbox> {
     checkSpec(spec)
+    if (spec.egress) await aloneInFolder(spec.egress.socket)
     const boxDir = join(this.root, 'boxes', spec.id)
     await mkdir(join(this.root, 'boxes'), { recursive: true })
     await mkdir(this.state, { recursive: true })
@@ -304,7 +305,7 @@ export class GvisorProvider implements SandboxProvider {
       state: 'running',
       workdir: WORKDIR,
       user: { name: 'root', uid: 0, home: '/root' },
-      egress: spec.egress ? EGRESS_INSIDE : null,
+      egress: spec.egress ? egressInside(spec.egress.socket) : null,
       created: new Date().toISOString(),
     }
     const saved: Saved = { info, env, cgroup }
@@ -583,4 +584,20 @@ function startDetached(
     child.on('error', reject)
     child.on('exit', (code) => resolve(code))
   })
+}
+
+/**
+ * The box sees the folder its socket is in (`EGRESS_DIR_INSIDE`), so that
+ * folder may hold its socket and nothing else: another box's socket beside it
+ * would be another task's way out, and its budget.
+ */
+async function aloneInFolder(socket: string): Promise<void> {
+  const there = await readdir(dirname(socket))
+  const others = there.filter((name) => name !== basename(socket))
+  if (!there.includes(basename(socket))) throw new Error(`there is no egress socket at ${socket}`)
+  if (others.length > 0) {
+    throw new Error(
+      `the egress socket ${socket} shares its folder with ${others.length} other file(s), which the box would see: give each box a folder of its own`,
+    )
+  }
 }

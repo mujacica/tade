@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -53,7 +53,10 @@ export function testSandboxProvider(
       ready = said.ok
       if (!said.ok) why = `${said.why}: ${said.reason}`
       host = mkdtempSync(join(tmpdir(), 'tade-sandbox-suite-'))
-      socket = join(host, 'egress.sock')
+      // A folder of its own, as a node gives each box: a provider may bind
+      // the folder rather than the socket, and the box would see the rest.
+      mkdirSync(join(host, 'way'))
+      socket = join(host, 'way', 'egress.sock')
       egress = createServer((c) => {
         c.once('data', (d) => c.end(`egress heard ${d.toString().trim()}\n`))
       })

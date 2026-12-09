@@ -1,5 +1,5 @@
 import { accessSync, constants, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { isMissing } from '@tade/sandboxes-core'
 
 // What the gVisor provider decides before it runs anything: which platform,
@@ -151,8 +151,21 @@ export interface Bind {
   writable?: boolean
 }
 
-/** Where the box's way out is, inside it. */
-export const EGRESS_INSIDE = '/run/tade/egress.sock'
+/**
+ * Where the folder holding the box's way out is bound, inside it. The folder
+ * and not the socket: runsc makes a socket-typed mount point for a socket,
+ * which systemd's `RestrictSUIDSGID=yes` refuses ("function not implemented"),
+ * and tade.service runs with it — every box with a way out died before it
+ * started there. A folder's mount point is a folder, already in the image.
+ * The folder must hold the box's socket and nothing else (`create` refuses
+ * one that does not), or a box would reach another's way out.
+ */
+export const EGRESS_DIR_INSIDE = '/run/tade/egress'
+
+/** The box's socket, inside it: the same name in the bound folder. */
+export function egressInside(socket: string): string {
+  return `${EGRESS_DIR_INSIDE}/${basename(socket)}`
+}
 /** Where the work goes inside a box. */
 export const WORKDIR = '/work'
 
@@ -197,7 +210,7 @@ export function ociSpec(box: {
       { destination: '/sys', type: 'sysfs', source: 'sysfs', options: ['ro'] },
       ...box.binds.map(bind),
       ...(box.egress
-        ? [bind({ source: box.egress, destination: EGRESS_INSIDE, writable: true })]
+        ? [bind({ source: dirname(box.egress), destination: EGRESS_DIR_INSIDE, writable: true })]
         : []),
     ],
     linux: {

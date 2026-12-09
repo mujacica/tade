@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   cgroupFiles,
   cgroupFor,
-  EGRESS_INSIDE,
+  EGRESS_DIR_INSIDE,
+  egressInside,
   ociSpec,
   parseList,
   platformFor,
@@ -107,8 +108,11 @@ describe('the spec a box runs from', () => {
   })
 
   it('binds the egress socket alone, as the one way out, and the machine’s programs read-only', () => {
-    const egress = spec.mounts.find((m) => m.destination === EGRESS_INSIDE)
-    expect(egress?.source).toBe('/run/tade-node/egress/box-1.sock')
+    // The socket's folder, not the socket: runsc's socket mount point is
+    // refused under RestrictSUIDSGID, and the folder holds only this box's.
+    const egress = spec.mounts.find((m) => m.destination === EGRESS_DIR_INSIDE)
+    expect(egress?.source).toBe('/run/tade-node/egress')
+    expect(egressInside('/run/tade-node/egress/box-1.sock')).toBe('/run/tade/egress/box-1.sock')
     for (const m of spec.mounts.filter(
       (one) => one.source === '/usr' || one.source === '/opt/node',
     )) {

@@ -1,7 +1,7 @@
 import { existsSync, lstatSync, mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { isMissing } from '@tade/sandboxes-core'
-import type { Bind } from './runsc.ts'
+import { type Bind, EGRESS_DIR_INSIDE } from './runsc.ts'
 
 // The image a box starts from, on a machine with no image built yet: a root
 // folder of its own holding a few files, with the machine's programs bound in
@@ -68,6 +68,8 @@ export function hostImage(root: string, extra: { node?: string } = {}): HostImag
     const at = join(root, path)
     if (!existsSync(at)) writeFileSync(at, body)
   }
+  // The egress folder's mount point, here rather than made by runsc (`EGRESS_DIR_INSIDE`).
+  mkdirSync(join(root, EGRESS_DIR_INSIDE), { recursive: true })
   const binds: Bind[] = [{ source: '/usr' }]
   for (const etc of ['/etc/ssl', '/etc/alternatives', '/etc/ca-certificates']) {
     if (existsSync(etc)) {
