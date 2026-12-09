@@ -46,6 +46,25 @@ describe('a mount point in the image', () => {
   })
 })
 
+describe('a gVisor box shown what is not a folder', () => {
+  // Refused before runsc is asked anything, so this runs where runsc cannot.
+  const provider = new GvisorProvider({ root: join(dir, 'gv-refused'), cgroup: 'off' })
+  const spec = (path: string) => ({
+    id: `refused-${process.pid}`,
+    task: 'suite/mounts',
+    env: {},
+    egress: null,
+    shared: [{ path }],
+  })
+
+  it('is refused, and nothing is made for it', async () => {
+    const file = join(dir, 'one-file.txt')
+    writeFileSync(file, 'a file\n')
+    await expect(provider.create(spec(file))).rejects.toThrow(/not a file/)
+    expect(existsSync(join(dir, 'gv-refused', 'boxes'))).toBe(false)
+  })
+})
+
 describe('a gVisor box’s mount points', () => {
   it('go when it is destroyed, and another live box’s stay', async (ctx) => {
     const provider = new GvisorProvider({ root: join(dir, 'gv'), cgroup: 'off' })

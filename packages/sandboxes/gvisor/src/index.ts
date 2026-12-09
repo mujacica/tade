@@ -13,7 +13,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs'
-import { mkdir, readdir, readFile, rm, rmdir, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rm, rmdir, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { spawn as openPty } from '@lydell/node-pty'
 import type { RequiredProgram } from '@tade/core/programs'
@@ -256,6 +256,10 @@ export class GvisorProvider implements SandboxProvider {
 
   async create(spec: SandboxSpec): Promise<Sandbox> {
     checkSpec(spec)
+    // Only a folder: a file's mount point is one the gofer makes with
+    // openat2(O_CREAT|O_EXCL), which RestrictSUIDSGID (tade.service) answers
+    // with ENOSYS, so a box shown a file could never start there.
+    for (const one of spec.shared ?? []) await aFolder(one.path)
     if (spec.egress) await aloneInFolder(spec.egress.socket)
     const boxDir = join(this.root, 'boxes', spec.id)
     await mkdir(join(this.root, 'boxes'), { recursive: true })
@@ -821,5 +825,19 @@ async function aloneInFolder(socket: string): Promise<void> {
     throw new Error(
       `the egress socket ${socket} shares its folder with ${others.length} other file(s), which the box would see: give each box a folder of its own`,
     )
+  }
+}
+
+/**
+ * What a box is shown of the node's (`SandboxSpec.shared`) is a folder. One
+ * that is not there is left to runsc, which says so (`failed.test.ts`).
+ */
+async function aFolder(path: string): Promise<void> {
+  const found = await stat(path).catch((cause: NodeJS.ErrnoException) => {
+    if (isMissing(cause)) return null
+    throw cause
+  })
+  if (found && !found.isDirectory()) {
+    throw new Error(`a box can be shown a folder, not a file: share the folder ${path} is in`)
   }
 }
