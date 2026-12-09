@@ -237,6 +237,45 @@ describe('a linked server in the project list', () => {
     expect(servers.said[0]?.key).toMatch(/^[\w-]{8,64}$/)
   })
 
+  it('keeps a note about a project there with the + beside NOTES: the note verb over tade/1, never a link', async () => {
+    terminal.rows = 60
+    const servers = source([STANDING])
+    await wired.start({ linkedServers: servers })
+    await until(said('the server along the top'), () => top().includes('next'), 20_000)
+    wired.click(top().indexOf('next') + 1, 0)
+    await until(said('its projects in the menu'), () =>
+      rows()
+        .slice(1)
+        .some((row) => row.includes('shop')),
+    )
+    const project = wired.find('shop')
+    wired.click(project.col + 1, project.row)
+    await until(said('its agents down the side'), () => /refund(?!s)/.test(wired.sidebar()), 20_000)
+    await until(said('the notes heading'), () => rows().some((row) => row.includes('NOTES')))
+    const heading = wired.find('NOTES')
+    const plus = (rows()[heading.row] ?? '').indexOf('+', heading.col)
+    wired.click(plus, heading.row)
+    await until(said('the note panel'), () => rows().some((row) => row.includes('New note')))
+    terminal.press('refunds go to finance')
+    terminal.press('\r')
+    await until(said('the note asked there'), () =>
+      servers.asked.some((one) => one.verb === 'note'),
+    )
+    expect(servers.asked.find((one) => one.verb === 'note')?.body).toMatchObject({
+      machine: 'here',
+      was: 'new',
+      rev: 3,
+      change: 'add',
+      note: '',
+      words: 'refunds go to finance',
+      scope: 'shop',
+    })
+    await until(said('what came of it'), () =>
+      rows().some((row) => row.includes('next: note done there')),
+    )
+    expect(rows().some((row) => row.includes('not linked right now'))).toBe(false)
+  })
+
   it('opens a terminal here on an agent there from enter, where the server has terminals', async () => {
     const servers = source([STANDING], {
       command: '/bin/sh',

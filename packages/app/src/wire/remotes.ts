@@ -108,7 +108,7 @@ import { RemoteMachines } from './remote-machine.ts'
 import { closeThere, remoteProjectItems } from './remote-project.ts'
 import { onlyActedOn, type RemoteReads, remoteReads, type ToldCopy } from './remote-reads.ts'
 import { RemoteTalks, type RemoteTalkTools } from './remote-talk.ts'
-import { actOnServer, addOnServer, type ServerActsDeps } from './server-acts.ts'
+import { actOnServer, addOnServer, noteOnServer, type ServerActsDeps } from './server-acts.ts'
 import type { Settings } from './settings.ts'
 import { type Asking, StartingThere } from './starting-there.ts'
 import type { WatchTwinsHere } from './watch-where.ts'
@@ -380,6 +380,11 @@ export class Remotes implements Subject {
   /** Words put in a project's queue on a linked server: its `+`. */
   addOnServer(machine: string, project: string, words: string): Promise<string> {
     return addOnServer(this.serverActsDeps(), this.machines(), machine, project, words)
+  }
+
+  /** A note about a project on a linked server, kept by the person's Tade there. */
+  serverNote(machine: string, project: string, words: string): Promise<string> {
+    return noteOnServer(this.serverActsDeps(), this.machines(), machine, project, words)
   }
 
   private serverActsDeps(): ServerActsDeps {
@@ -1432,6 +1437,7 @@ export function remotesFor(
         server: (machine) => remotes.isServer(machine),
         serverTerminal: (machine, lane) => remotes.serverTerminal(machine, lane),
         serverAct: (machine, verb, body) => remotes.serverAct(machine, verb, body),
+        serverNote: (machine, project, words) => remotes.serverNote(machine, project, words),
         ...(acts && { pressed: (req) => acts().pressed(req) }),
         // A file, a change or the branches there, read and opened in this window's own panels.
         ...(subjects.files && { files: subjects.files }),

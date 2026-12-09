@@ -1,11 +1,12 @@
 import { join } from 'node:path'
 import { serverMachine } from '@tade/app/servers'
-import { actOnServer, addOnServer } from '@tade/app/wire/server-acts'
+import { actOnServer, addOnServer, noteOnServer } from '@tade/app/wire/server-acts'
 import { makeDeviceKey } from '@tade/protocol/keys'
 import { keepLinked } from '@tade/protocol/linked'
 import { askToLink, pollOnce } from '@tade/protocol/linking'
 import { SCRIPTED_PAGE, ScriptedServer } from '@tade/protocol/scripted'
 import { Server } from '@tade/server'
+import { NOT_ON_THE_SERVER_YET } from '@tade/server/acting'
 import type { WebActing } from '@tade/web'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
@@ -176,7 +177,7 @@ describe('the linked servers the window reads', () => {
               return { did: true, rev: 't2', said: `${verb} done by your Tade` }
             },
     })
-    server.holdActs(server.owner, yours, {
+    const unhold = server.holdActs(server.owner, yours, {
       task: (task) => standing.get(task) ?? null,
       project: (project) => (project === 'pay' ? 'p1' : null),
     })
@@ -242,8 +243,30 @@ describe('the linked servers the window reads', () => {
       words: 'refund the double charge',
     })
 
+    // New note on that project: the note verb, read by the server's own table and
+    // kept by your Tade there, never a tool call over a link.
+    const noted = await noteOnServer(
+      deps,
+      { here: 'this machine', remotes: [machine] },
+      'ipax',
+      'pay',
+      'refunds go to finance',
+    )
+    expect(noted).toBe('ipax: note done by your Tade')
+    expect(ran[2]).toEqual([
+      'note',
+      { was: 'new', change: 'add', note: '', words: 'refunds go to finance', scope: 'pay' },
+    ])
+
     // A server no node is linked to has no terminals, and says why rather than a command.
     expect(source.terminal('ipax', 'pay/fix/agent')).toContain('no node is linked to this server')
+
+    // With no Tade of yours holding it, a note is the server's to refuse, in words.
+    unhold()
+    await expect(
+      noteOnServer(deps, { here: 'this machine', remotes: [machine] }, 'ipax', 'pay', 'again'),
+    ).rejects.toThrow(`ipax: ${NOT_ON_THE_SERVER_YET}`)
+    expect(ran).toHaveLength(3)
   })
 
   it('reads your conversation there and says into it, and hands over the command that takes a lane', async () => {

@@ -1,6 +1,7 @@
+import { verbFor } from '@tade/web'
 import { describe, expect, it } from 'vitest'
 import type { ServerActed, ServerHeld, ServerSource } from '../../src/servers.ts'
-import { actOnServer, addOnServer } from '../../src/wire/server-acts.ts'
+import { actOnServer, addOnServer, noteOnServer } from '../../src/wire/server-acts.ts'
 
 // A press carried to a linked Tade Server: what it answered said as text, why
 // not thrown, a verb that wants the passkey on the very press asked through its
@@ -130,5 +131,48 @@ describe('a press carried to a linked server', () => {
       cannot: [{ verb: 'add', why: 'not said' }] as never,
     }
     await expect(addOnServer(deps, machines, 'next', 'shop', 'x')).rejects.toThrow('not said')
+  })
+})
+
+describe('a note carried to a linked server', () => {
+  const machines = (rev: number | null) =>
+    ({
+      here: 'this Mac',
+      remotes: [{ name: 'next', rev, projects: [{ name: 'shop', rev: 'p1', cannot: [] }] }],
+    }) as unknown as Parameters<typeof noteOnServer>[1]
+
+  it('is the away view’s note verb, about that project, in a body its own table reads', async () => {
+    const servers = source(() => did('Noted.'))
+    const deps = { source: servers, say: () => {} }
+    expect(await noteOnServer(deps, machines(7), 'next', 'shop', 'refunds go to finance')).toBe(
+      'next: Noted.',
+    )
+    const asked = servers.asked[0]
+    expect(asked).toMatchObject({
+      verb: 'note',
+      body: {
+        machine: 'here',
+        was: 'new',
+        rev: 7,
+        change: 'add',
+        note: '',
+        words: 'refunds go to finance',
+        scope: 'shop',
+      },
+    })
+    const read = verbFor('note')?.read(asked?.body)
+    expect(read?.ok).toBe(true)
+  })
+
+  it('says why where the project is gone or the server has said nothing yet, and asks nothing', async () => {
+    const servers = source(() => did('Noted.'))
+    const deps = { source: servers, say: () => {} }
+    await expect(noteOnServer(deps, machines(7), 'next', 'blog', 'x')).rejects.toThrow(
+      'blog is not on next any more',
+    )
+    await expect(noteOnServer(deps, machines(null), 'next', 'shop', 'x')).rejects.toThrow(
+      'next has not said enough about shop yet',
+    )
+    expect(servers.asked).toHaveLength(0)
   })
 })

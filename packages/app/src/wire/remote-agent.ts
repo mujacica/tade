@@ -27,7 +27,7 @@ import {
 import { type MenuItem, menuPanel } from '../panels/menu/state.ts'
 import { closeDonePanel, confirmRemovePanel, promptPanel } from '../panels/small/state.ts'
 import { QUEUE_SCOPES } from '../queue-view.ts'
-import type { ServerTerminal } from '../servers.ts'
+import { notSentThere, type ServerTerminal } from '../servers.ts'
 import type { SideThere } from '../side.ts'
 import {
   paneOf,
@@ -93,6 +93,10 @@ import type { Asking } from './starting-there.ts'
 // a lane here — the command is `tade server attach` over `tade/1`
 // (`serverTerminal`) rather than a line asked of a link. Where that server has
 // no terminals (no node holds its lanes), enter is the line that steers it.
+// A note about its project is the away view's `note` verb (`serverNote`); a
+// press that would be a tool call over a link — its checks, its queued work's
+// words, its schedules — is refused in words (`notSentThere`), since a server
+// takes no tool call and sends nothing of those a `was` could be made from.
 //
 // **Everything else is a verb** (`/api/act/<verb>`), with the target and
 // what this window last saw of it (`was`, `rev`), so a press against a screen
@@ -137,6 +141,8 @@ export interface RemoteAgentDeps {
   server?(machine: string): boolean
   /** One verb asked of a linked server (`server-acts.ts`): what it answered, or thrown with why. */
   serverAct?(machine: string, verb: string, body: Record<string, unknown>): Promise<string>
+  /** A note about a project on a linked server (`noteOnServer`): what it answered, or thrown with why. */
+  serverNote?(machine: string, project: string, words: string): Promise<string>
   /** How a lane on a linked server is a terminal here, or why not: null where it is no server. */
   serverTerminal?(machine: string, lane: string): ServerTerminal | string | null
 }
@@ -389,11 +395,15 @@ export class RemoteAgents implements Subject, ThereDoor {
       'note-there': async (panel, text) => {
         const [machine = '', project = ''] = (panel.target ?? '').split('\0')
         if (text === '') throw new Error('say what to note')
-        const said = await this.pressedOn(machine, 'memory/remember', {
-          text,
-          scope: project,
-          by: 'window',
-        })
+        // A linked server takes the away view's `note` verb over `tade/1`.
+        const server = this.deps.server?.(machine) === true ? this.deps.serverNote : undefined
+        const said = server
+          ? await server(machine, project, text)
+          : await this.pressedOn(machine, 'memory/remember', {
+              text,
+              scope: project,
+              by: 'window',
+            })
         this.wire.put({ ...this.wire.state, panel: null })
         this.side.soon()
         flash(this.wire, said)
@@ -865,6 +875,10 @@ export class RemoteAgents implements Subject, ThereDoor {
     method: string,
     params: Record<string, unknown>,
   ): Promise<string> {
+    // A linked server has no link to carry a tool call over, and sends this
+    // window nothing of what these presses change: said, not "not linked".
+    if (this.deps.server?.(machine))
+      throw new Error(`${machine}: ${notSentThere(sentOf(method, params))}`)
     const pressed = this.deps.pressed
     if (!pressed) throw new Error(`this window cannot act on ${machine}`)
     const reach = this.deps.reach(machine)
@@ -1135,6 +1149,16 @@ export class RemoteAgents implements Subject, ThereDoor {
     notify(this.wire, said)
     this.wire.draw()
   }
+}
+
+/** What a tool call pressed on another machine is about, as a server's refusal names it. */
+function sentOf(method: string, params: Record<string, unknown>): string {
+  if (method === 'extension/call' && params.tool === 'checks_run') return 'checks'
+  if (method === 'queue/change' && 'schedule' in params) return 'schedules'
+  if (method === 'queue/change') return 'queued work'
+  if (method === 'worker/thinking') return 'agents’ thinking levels'
+  if (method === 'worker/harness') return 'agents’ harnesses'
+  return 'own state for that press'
 }
 
 /** Machine and task, as one key, or empty for nothing looked at. */

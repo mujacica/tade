@@ -114,3 +114,36 @@ export function addOnServer(
     words,
   })
 }
+
+/**
+ * A note about a project on a linked server — the window's `New note` there:
+ * the away view's `note` verb (`add`), which the person's own Tade there
+ * keeps in its notes, as one typed at its window. An added note expects
+ * nothing (`was: 'new'`, the Desk's own). The sentence it answered, or thrown
+ * with why.
+ */
+export function noteOnServer(
+  deps: ServerActsDeps,
+  machines: Machines,
+  server: string,
+  project: string,
+  words: string,
+): Promise<string> {
+  const machine = machines.remotes.find((one) => one.name === server)
+  if (machine === undefined || !machine.projects.some((one) => one.name === project)) {
+    return Promise.reject(new Error(`${project} is not on ${server} any more`))
+  }
+  if (machine.rev === null) {
+    return Promise.reject(new Error(`${server} has not said enough about ${project} yet`))
+  }
+  return actOnServer(deps, server, 'note', {
+    machine: 'here',
+    was: 'new',
+    key: pressKey(),
+    rev: machine.rev,
+    change: 'add',
+    note: '',
+    words,
+    scope: project,
+  })
+}

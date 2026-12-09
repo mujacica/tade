@@ -141,6 +141,16 @@ export const NOT_SAID_THERE =
 /** Why its model and account are not changed from here: the server lists neither over `tade/1`. */
 export const NOT_LISTED_THERE = 'a server does not list its models or accounts to this window'
 
+/**
+ * Why a press about what a server sends this window nothing of — its checks,
+ * its queued work's words, its schedules, an agent's thinking or harness — is
+ * not carried: each verb's `was` is that thing's own revision, which
+ * `tade/1` does not carry, so nothing here could say what it would change.
+ */
+export function notSentThere(what: string): string {
+  return `a server does not send its ${what} to this window over tade/1, so nothing here can say what that would change: ask its orchestrator on its tab`
+}
+
 /** The verbs on a server's agent this window offers, as its menu names them (`there.ts`'s `VERB_OF`). */
 const TASK_VERBS = ['start', 'stop', 'done', 'rename', 'park', 'remove', 'queue', 'steer', 'answer']
 
