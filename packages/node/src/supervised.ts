@@ -1,11 +1,19 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import type { EventInput, TadeEvent } from '@tade/core'
+import type { EventInput, InLane, InLanePicks, TadeEvent, TaskId } from '@tade/core'
 import type { BoxRoute } from '@tade/egress'
-import type { LaunchSpec, PermissionDecision, RunId, WorkerAdapter } from '@tade/harnesses-core'
+import type {
+  LaunchSpec,
+  PermissionDecision,
+  RunId,
+  WorkerAdapter,
+  WorkerExtras,
+} from '@tade/harnesses-core'
+import type { BoxExtras } from '@tade/protocol/node'
+import type { Doing, TurnEnd } from '@tade/workbench/doing'
 import type { EventStore } from '@tade/workbench/events'
-import { type SpentBy, WorkerSupervisor } from '@tade/workbench/workers'
+import { type ExtensionCall, type SpentBy, WorkerSupervisor } from '@tade/workbench/workers'
 import type { BoxedHarness } from './harnesses.ts'
 
 // Tade's supervision of the agent in one box, carried into it (design §7):
@@ -88,6 +96,24 @@ export interface SupervisionOptions {
     ): () => void
   }
   onWarning(message: string): void
+  /**
+   * A tool its agent called — Tade's own or an extension's — run where the
+   * extensions are, on the server (`NodeAgent`'s link): its text, or a throw
+   * whose words the agent reads. None: the agent is told there are none here.
+   */
+  call?: (call: ExtensionCall) => Promise<string>
+  /** What a run is doing may read differently now (`reading`). */
+  changed?: (run: RunId) => void
+}
+
+/** What a run in a box is doing, as its supervision has it now: what its node tells its server. */
+export interface RunReading {
+  task: string
+  startedAt: number
+  turn: 'running' | 'idle' | 'unknown'
+  inLane: InLane | null
+  did: Doing[]
+  ends: TurnEnd[]
 }
 
 export class Supervision {
@@ -136,6 +162,8 @@ export class Supervision {
       adapter: this.adapter,
       log,
       approvals: { mode: opts.approvals },
+      ...(opts.call ? { onExtensionCall: opts.call } : {}),
+      ...(opts.changed ? { onChanged: opts.changed } : {}),
     })
   }
 
@@ -167,17 +195,24 @@ export class Supervision {
    * starts, so its first signal is heard — and the line that launches it,
    * which the node runs on a terminal in the box.
    */
-  async launch(opts: { cwd: string; prompt?: string; model?: string }): Promise<{
+  async launch(opts: {
+    cwd: string
+    prompt?: string
+    model?: string
+    extras?: BoxExtras
+  }): Promise<{
     run: RunId
     launch: LaunchSpec
   }> {
     const run = `r_${randomUUID().slice(0, 8)}`
+    const extras = await this.extrasFor(run, opts.extras)
     const spec = {
       run,
       task: this.task,
       cwd: opts.cwd,
       prompt: opts.prompt ?? '',
       ...(opts.model ? { model: { id: opts.model } } : {}),
+      ...(extras ? { extras } : {}),
     }
     await this.supervisor.start({ ...spec, spentBy: this.spentBy })
     try {
@@ -206,6 +241,50 @@ export class Supervision {
       spentBy: this.spentBy,
     })
     return handle !== null
+  }
+
+  /**
+   * What a run is told and lent, as its harness takes it: the words as they
+   * are, and the tool list written in the box's folder — which the box sees at
+   * the same path — for the tool server its harness starts there to register.
+   */
+  private async extrasFor(run: RunId, extras: BoxExtras | undefined): Promise<WorkerExtras | null> {
+    if (!extras) return null
+    let tools: string | null = null
+    if (extras.tools) {
+      tools = join(this.folder, 'tools', `${run}.json`)
+      await mkdir(dirname(tools), { recursive: true, mode: 0o700 })
+      await writeFile(tools, extras.tools, { mode: 0o600 })
+    }
+    return {
+      ...(extras.instructions ? { instructions: extras.instructions } : {}),
+      ...(tools ? { tools } : {}),
+    }
+  }
+
+  /** Words said to a run's agent, into its turn, by its harness's adapter. */
+  steer(run: RunId, message: string): Promise<void> {
+    return this.supervisor.steer(run, message)
+  }
+
+  /** What its agent has up in its lane, answered by the options picked, through its harness, as `by`'s. */
+  answerInLane(id: string, picks: InLanePicks, by: string): Promise<void> {
+    return this.supervisor.answerInLane(this.task as TaskId, id, picks, by)
+  }
+
+  /** What a run is doing now, or null where it is not supervised here. */
+  reading(run: RunId): RunReading | null {
+    const handle = this.supervisor.list().find((one) => one.run === run)
+    if (!handle) return null
+    const doing = this.supervisor.doingByTask().find((one) => one.run === run)
+    return {
+      task: this.task,
+      startedAt: handle.startedAt,
+      turn: this.supervisor.turnOf(run),
+      inLane: this.supervisor.inLaneOf(this.task as TaskId),
+      did: doing?.did ?? [],
+      ends: doing?.ends ?? [],
+    }
   }
 
   /** Where a run's words go: the terminal the node placed it on. */

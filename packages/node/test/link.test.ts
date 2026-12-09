@@ -399,6 +399,8 @@ describe('a node, asked', () => {
         box: 'sub-1',
         provider: 'none',
         boundary: 'none',
+        // Where its agent works: the box's own folder, with no repository asked for.
+        workdir: expect.any(String),
       })
       const box = await node.provider.reopen('sub-1')
       const env = (await box!.exec(['sh', '-c', 'env'])).stdout
@@ -503,6 +505,7 @@ describe('a node, asked', () => {
           task: 'tade/again',
           state: 'running',
           lanes: [{ lane: 'tade/again/agent', alive: true }],
+          workdir: expect.any(String),
         },
       ])
       // Opened on its screen as it is, and driven: the same agent, still listening.

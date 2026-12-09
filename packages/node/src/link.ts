@@ -1,11 +1,13 @@
 import type { BoxRoute } from '@tade/egress'
 import type { NodeHandler } from '@tade/protocol/client'
 import { NODE_BODIES, type NodeVerb } from '@tade/protocol/node'
+import { unpackExtras } from '@tade/protocol/packed'
 import type { NodeAgent } from './node.ts'
 
 // A node's end of `tade/1` (design §6.1): what it does when its master asks —
 // start a box, launch an agent's harness in it, stop it, say what it holds,
-// answer a tool call its agent's gate is holding —
+// answer a tool call its agent's gate is holding, say something to its agent,
+// answer what its agent has up in its lane —
 // and its lanes carried to whoever opens one. The node dials out to the master
 // as a device of kind `node` and says `node` in its hello (`LinkClient`'s
 // `node` option); it never listens for anybody.
@@ -50,16 +52,21 @@ export function nodeHandler(
             ...(start.git ? { git: start.git } : {}),
             ...(start.limits ? { limits: start.limits } : {}),
             ...(start.approvals ? { approvals: start.approvals } : {}),
+            ...(start.repo ? { repo: start.repo } : {}),
           })
           return {
             box: start.box,
             provider: node.provider.name,
             boundary: node.provider.capabilities.boundary,
+            ...(node.workdirOf(start.box) ? { workdir: node.workdirOf(start.box) as string } : {}),
           }
         }
         case 'launch': {
-          const launch = NODE_BODIES.launch.parse(body)
-          const lane = await node.launch(launch)
+          const { extras, ...launch } = NODE_BODIES.launch.parse(body)
+          const lane = await node.launch({
+            ...launch,
+            ...(extras ? { extras: unpackExtras(extras) } : {}),
+          })
           return { lane: lane.name }
         }
         case 'stop': {
@@ -78,8 +85,20 @@ export function nodeHandler(
           })
           return { lane, request }
         }
+        case 'steer': {
+          const { lane, message } = NODE_BODIES.steer.parse(body)
+          await node.steer(lane, message)
+          return { lane }
+        }
+        case 'answer': {
+          const { lane, id, picks, by } = NODE_BODIES.answer.parse(body)
+          await node.answer(lane, id, picks, by)
+          return { lane }
+        }
       }
     },
+    // Linked again: what it tells its server unasked — its lanes' agents, and their tool calls.
+    linked: (up) => node.linked(up),
     attach: async (lane, mode, bytes, ended) => node.attach(lane, mode, bytes, ended),
   }
 }

@@ -35,6 +35,12 @@ serverConformance('scripted', async () => {
       await server.restart()
     },
     node: (device) => server.backend.nodes.get(device) ?? null,
+    agentTools: {
+      answerWith: (answer) => {
+        server.backend.answerCalls = answer
+      },
+      told: (lane) => server.backend.doings.get(lane),
+    },
     proofs: {
       act: async () => ({
         verb: SCRIPTED_PROVED,

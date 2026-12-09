@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import type { Challenge, ConversationId, Item, Outcome, Proof, StreamOf } from './frames.ts'
-import type { FeedBatch, FeedTaken } from './node.ts'
+import type { Called, FeedBatch, FeedTaken, LaneDoing, ToolCall } from './node.ts'
 import {
   type Asker,
   type DeviceLine,
@@ -85,6 +85,11 @@ export class ScriptedBackend implements LinkBackend {
   readonly feeds = new Map<string, { seq: number; h: string; lines: string[] }>()
   /** What was typed into the lane, for a test to read. */
   typed = ''
+  /** What each node last told of each of its lanes' agents, by lane (`doing`). */
+  readonly doings = new Map<string, LaneDoing | null>()
+  /** How a tool a node's agent calls is answered: by its name and words, unless a test says. */
+  answerCalls: (call: ToolCall) => Promise<string> = async (call) =>
+    `${call.tool} said ${String(call.input.words)}`
 
   constructor() {
     for (const task of ['demo/one', 'demo/two']) {
@@ -382,6 +387,21 @@ export class ScriptedBackend implements LinkBackend {
       return { refused: 'the chain the batch says it ends at is not the one its lines make', want }
     this.feeds.set(node.name, { seq, h, lines: [...held.lines, ...batch.lines] })
     return { took: batch.lines.length, held: { seq, h } }
+  }
+
+  doing(_node: { device: string; name: string }, lane: string, now: LaneDoing | null): void {
+    this.doings.set(lane, now)
+  }
+
+  /** A node's agent's tool, run only for a run its node said is on that lane. */
+  async call(_node: { device: string; name: string }, call: ToolCall): Promise<Called> {
+    if (this.doings.get(call.lane)?.run !== call.run)
+      return { ok: false, text: `no node said ${call.run} runs on ${call.lane}` }
+    try {
+      return { ok: true, text: await this.answerCalls(call) }
+    } catch (cause) {
+      return { ok: false, text: (cause as Error).message }
+    }
   }
 
   async terminal(

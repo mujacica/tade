@@ -12,9 +12,15 @@ import { NODE_OPEN_MS } from './client.ts'
 // a subscription's token is the node's own to read for its owner, never sent.
 //
 // R2: the verbs are what a server wants done — start a box, launch a harness in
-// it, stop it, answer what its agent's gate is holding — never a runtime's word.
+// it, stop it, answer what its agent's gate is holding, say something to its
+// agent, answer what it has up in its lane — never a runtime's word.
+//
+// **Coming back to a box's conversation is `launch` with no opening**: the
+// harness's own adapter launches it on the conversation its box keeps (Claude
+// Code's `--resume`, pi's session), so there is one verb for a harness put on
+// a lane, and the opening is what says whether it is told anything.
 
-export const NODE_VERBS = ['start', 'stop', 'launch', 'boxes', 'decide'] as const
+export const NODE_VERBS = ['start', 'stop', 'launch', 'boxes', 'decide', 'steer', 'answer'] as const
 export type NodeVerb = (typeof NODE_VERBS)[number]
 
 /** How long a server waits for a node to answer, unless the verb says longer. */
@@ -65,6 +71,30 @@ export const BoxStart = z.strictObject({
    * box, and what it holds is answered with `decide`.
    */
   approvals: z.enum(['bypass', 'policy']).optional(),
+  /**
+   * The task's repository, checked out for its agent on its branch: cloned by
+   * the node, outside the box, into a folder of the box's own that it sees at
+   * the same path — the agent's working folder. Phase 1's: plain, every time;
+   * blueprints, snapshots and warm mirrors are phase 4's.
+   */
+  repo: z
+    .strictObject({
+      /** Where it is cloned from: a path on the node's machine, or an `https://` address. */
+      from: z
+        .string()
+        .min(2)
+        .max(4_096)
+        .regex(/^(\/|https:\/\/)/),
+      /** The branch it works on: the task's own, made at `base` where the repository has none. */
+      branch: z.string().regex(/^tade\/[a-z0-9][a-z0-9._-]{0,99}$/),
+      /** The commit the task's work stands on, where its branch is made. */
+      base: z.string().regex(/^[0-9a-f]{40}([0-9a-f]{24})?$/),
+      /** Who its commits are by: the person's own name and address, as their repository says. */
+      author: z
+        .strictObject({ name: z.string().min(1).max(200), email: z.string().min(1).max(200) })
+        .optional(),
+    })
+    .optional(),
 })
 export type BoxStart = z.infer<typeof BoxStart>
 
@@ -79,11 +109,48 @@ export const Launch = z.strictObject({
   prompt: z.string().max(100_000).optional(),
   /** The model, as the harness resolves it. Its default unless said. */
   model: z.string().min(1).max(200).optional(),
+  /**
+   * What Tade tells every agent and the tools it lends it (`BoxExtras`),
+   * packed (`packed.ts`): Tade's agent prompt with the extensions' words, and
+   * the tool list its harness registers, which a frame would not hold whole.
+   */
+  extras: z.string().max(56_000).optional(),
   cols: z.int().min(1).max(1000),
   rows: z.int().min(1).max(1000),
 })
 export type Launch = z.infer<typeof Launch>
 
+/**
+ * What a boxed agent is told and lent, unpacked: appended to its harness's own
+ * instructions, and the tools Tade runs for it — on the server, where the
+ * extensions and their keys are, never in the box (`call`).
+ */
+export const BoxExtras = z.strictObject({
+  instructions: z.string().max(400_000).optional(),
+  /** The list its harness registers: `[{ name, description, parameters }]`, as JSON. */
+  tools: z.string().max(1_000_000).optional(),
+})
+export type BoxExtras = z.infer<typeof BoxExtras>
+
+/** Words for a lane's agent, said into its turn by its harness's adapter (`WorkerAdapter.steer`). */
+export const Steer = z.strictObject({
+  lane: LaneName,
+  message: z.string().min(1).max(50_000),
+})
+export type Steer = z.infer<typeof Steer>
+
+/**
+ * What a lane's agent has up in its lane — a question, a form, its own yes/no —
+ * answered by the options picked, through its harness, as `by`'s (`answerInLane`).
+ */
+export const AnswerInLane = z.strictObject({
+  lane: LaneName,
+  /** What is up, as the node said it (`LaneDoing.inLane.id`). */
+  id: z.string().min(1).max(200),
+  picks: z.array(z.array(z.int().min(0).max(99)).max(99)).max(99),
+  by: z.string().min(1).max(200),
+})
+export type AnswerInLane = z.infer<typeof AnswerInLane>
 export const Boxes = z.strictObject({})
 
 /**
@@ -107,6 +174,8 @@ export const BoxHeld = z.strictObject({
   box: BoxId,
   task: z.string(),
   state: z.enum(['running', 'paused', 'stopped']),
+  /** Where its agents work: its checkout of the task's repository, the same path inside and out. */
+  workdir: z.string().max(4_096).optional(),
   /** Its lanes, and whether each still runs. */
   lanes: z.array(z.strictObject({ lane: LaneName, alive: z.boolean() })),
 })
@@ -119,19 +188,89 @@ export const NODE_BODIES = {
   launch: Launch,
   boxes: Boxes,
   decide: Decide,
+  steer: Steer,
+  answer: AnswerInLane,
 } as const satisfies Record<NodeVerb, z.ZodType>
 
 /** Each verb's answer, read by the server before it believes one. */
 export const NODE_ANSWERS = {
-  start: z.strictObject({ box: BoxId, provider: z.string(), boundary: z.string() }),
+  start: z.strictObject({
+    box: BoxId,
+    provider: z.string(),
+    boundary: z.string(),
+    /** Where its agents work (`BoxHeld.workdir`): what they are told they work in. */
+    workdir: z.string().max(4_096).optional(),
+  }),
   stop: z.strictObject({ box: BoxId }),
   launch: z.strictObject({ lane: LaneName }),
   boxes: z.strictObject({ boxes: z.array(BoxHeld) }),
   decide: z.strictObject({ lane: LaneName, request: z.string() }),
+  steer: z.strictObject({ lane: LaneName }),
+  answer: z.strictObject({ lane: LaneName }),
 } as const satisfies Record<NodeVerb, z.ZodType>
 
 export type NodeAnswer<V extends NodeVerb> = z.infer<(typeof NODE_ANSWERS)[V]>
 export type NodeBody<V extends NodeVerb> = z.infer<(typeof NODE_BODIES)[V]>
+
+// --- what a node tells its server of its agents, the other way round ---
+//
+// A boxed agent is supervised on its node (`@tade/node`'s `supervised.ts`), so
+// what the server's Tade reads of one that is on the host — what it is doing,
+// whether it is in a turn, what it has up in its lane for a person, that it
+// ended — is told by the node, a lane at a time (`doing`), as it changes and
+// again on every link. It is a reading, like a lane's screen: the server keeps
+// the last one it was told and nothing else, and a lane told with no run on it
+// is one whose agent has ended.
+//
+// And the tools an agent in a box calls — Tade's own and the extensions' —
+// run on the server, where the extension host and its keys are (`call`), so no
+// key is ever in a box.
+
+/** One lane's agent, as its node's supervision has it now. */
+export const LaneDoing = z.strictObject({
+  task: Task,
+  /** The run the node supervises on the lane. */
+  run: z.string().min(1).max(64),
+  startedAt: z.number(),
+  turn: z.enum(['running', 'idle', 'unknown']),
+  /** What it has up in its lane for a person (`@tade/core`'s `InLane`), or null for nothing. */
+  inLane: z.record(z.string(), z.unknown()).nullable(),
+  /** The last tools it ran, newest last, and how its last turns ended (`Doing`, `TurnEnd`). */
+  did: z
+    .array(
+      z.strictObject({
+        at: z.number(),
+        tool: z.string().max(200),
+        about: z.string().max(300),
+        ok: z.boolean().nullable(),
+      }),
+    )
+    .max(40),
+  ends: z
+    .array(z.strictObject({ at: z.number(), status: z.enum(['ok', 'error', 'aborted']) }))
+    .max(12),
+})
+export type LaneDoing = z.infer<typeof LaneDoing>
+
+/** A tool its agent called, for the server to run: the call as the agent's harness made it. */
+export const ToolCall = z.strictObject({
+  lane: LaneName,
+  task: Task,
+  run: z.string().min(1).max(64),
+  /** Where it works, the box's checkout, which is the same path outside the box. */
+  cwd: z.string().max(4_096),
+  tool: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/),
+  input: z.record(z.string(), z.unknown()),
+  callId: z.string().min(1).max(200),
+})
+export type ToolCall = z.infer<typeof ToolCall>
+
+/** The most of a tool's answer one frame carries; past it, it is cut and says so. */
+export const CALLED_MOST = 48_000
+
+/** What the server's Tade answered a tool call with: its text, or why it failed. */
+export const Called = z.strictObject({ ok: z.boolean(), text: z.string().max(CALLED_MOST + 200) })
+export type Called = z.infer<typeof Called>
 
 // --- a node's journal, given to the server (design §6.3: nodes are feeds) ---
 //

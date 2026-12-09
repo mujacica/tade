@@ -4,7 +4,7 @@ import type { TadeEvent } from '@tade/core/events'
 import type { Given, Taken } from '@tade/journal'
 import type { Where } from '@tade/journal-index-core'
 import type { Challenge, ConversationId, Item, Proof, StreamOf } from '@tade/protocol/frames'
-import type { FeedBatch, FeedTaken } from '@tade/protocol/node'
+import type { Called, FeedBatch, FeedTaken, LaneDoing, ToolCall } from '@tade/protocol/node'
 import type {
   Asker,
   BackendCapabilities,
@@ -189,6 +189,17 @@ export class ServerBackend implements LinkBackend {
       refused: taken.refused.slice(0, 300) || 'the batch was not taken',
       want: taken.want ? { seq: taken.want.seq, h: taken.want.h } : null,
     }
+  }
+
+  /** A tool a node's agent called, answered by whoever answers its agents' tools (`Nodes.call`). */
+  async call(node: { device: string; name: string }, call: ToolCall): Promise<Called> {
+    if (!this.opts.nodes) return { ok: false, text: 'this server runs no tools for nodes’ agents' }
+    return this.opts.nodes.call(node.device, call)
+  }
+
+  /** A node's word on one of its lanes' agents, kept as the last one (`Nodes.told`). */
+  doing(node: { device: string; name: string }, lane: string, now: LaneDoing | null): void {
+    this.opts.nodes?.told(node.device, lane, now)
   }
 
   epoch(): string {

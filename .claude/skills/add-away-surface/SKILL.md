@@ -1161,3 +1161,11 @@ first.** What breaks quietly:
   the proxy's `usage` counts in its budgets. The node (`packages/node/src/push.ts`) gives on every
   connect and every line, a frame's worth at a time (`BATCH_BYTES`), never queues a batch while
   offline — its cursor moves only on what the server took — and says a failure in its own journal.
+- **A node's agent calls its tools on the server, and says its lanes** (`call` → `called`, `doing`):
+  a boxed agent's tool server calls through its node, and `Peer` refuses a `call` from a device that
+  is not a node; the server runs it where the extensions and their keys are (`Nodes.answerCalls`)
+  only for a run that node said is on that task's lane (`doing`, re-said on every link; `now: null`
+  is the agent ended, which frees its room). No key is ever in a box. An answer too long for a frame
+  is cut and says so (`fitCalled`), and what a box is told rides `launch` deflated (`packExtras`).
+  `steer` and `answer` reach a boxed agent through its node; coming back to one is `launch` with no
+  opening, in the box that keeps its conversation.

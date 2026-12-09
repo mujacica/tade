@@ -368,8 +368,8 @@ export function extensionWorkbench(
         pid: lane.pid,
         alive: lane.alive,
       })),
-    agents: () =>
-      tade.workers.doingByTask().map((agent) => ({
+    agents: () => [
+      ...tade.workers.doingByTask().map((agent) => ({
         task: agent.task,
         project: agent.task.split('/')[0] ?? '',
         startedAt: tade.workers.list().find((one) => one.run === agent.run)?.startedAt ?? 0,
@@ -377,6 +377,16 @@ export function extensionWorkbench(
         did: agent.did,
         ends: agent.ends,
       })),
+      // And every agent in a box, as its node tells it: on a server, all of them.
+      ...tade.boxedDoings().map((agent) => ({
+        task: agent.task,
+        project: agent.task.split('/')[0] ?? '',
+        startedAt: agent.startedAt,
+        turn: agent.turn,
+        did: agent.did,
+        ends: agent.ends,
+      })),
+    ],
     async startAgent(request) {
       const base = branchSlug(request.title)
       let slug = base

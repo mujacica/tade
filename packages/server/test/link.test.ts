@@ -208,6 +208,12 @@ serverConformance('Tade Server', async () => {
     }),
     revoke: (device) => person.revoke(device),
     node: (device) => server.nodes.of(device),
+    agentTools: {
+      answerWith: (answer) => {
+        server.nodes.answerCalls(answer)
+      },
+      told: (lane) => server.nodes.doings().find((one) => `${one.task}/agent` === lane) ?? null,
+    },
     proofs: {
       act: async () => ({ verb: 'comment', body: comment() }),
       answer: async (options) => person.answer(options),

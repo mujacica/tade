@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import type { Heart, Said } from '@tade/app/heart'
-import { type Config, loadConfig, type Unclosed } from '@tade/core'
+import { type Config, InLane, loadConfig, type TaskId, type Unclosed } from '@tade/core'
 import type { ExtensionWorkbench } from '@tade/extensions-core'
 import {
   brokerFor,
@@ -9,12 +9,13 @@ import {
   workbenchExtensions,
 } from '@tade/orchestrator'
 import type { ConversationId } from '@tade/protocol/frames'
+import type { LaneDoing } from '@tade/protocol/node'
 import type { Server } from '@tade/server'
 import { routeFor } from '@tade/server/nodes'
 import { journalFor } from '@tade/server/user-journal'
 import { makeCollector } from '@tade/status'
 import { Workbench } from '@tade/workbench'
-import type { BoxedAgents } from '@tade/workbench/boxed'
+import type { BoxedAgents, BoxedDoing } from '@tade/workbench/boxed'
 import { type Orchestrating, orchestrating } from './orchestrating.ts'
 import { closeAll } from './quitting.ts'
 
@@ -44,6 +45,16 @@ import { closeAll } from './quitting.ts'
 // makes the box, launches the harness in it and journals `box_started`; their
 // lanes open over `tade/1` from the node holding them. With no node linked a
 // start is refused in words, and the queue holds the work with them.
+//
+// **Its boxed agents are full agents** (§6.2): each told Tade's agent prompt
+// and lent its tools, working in a checkout of its task's repository, steered
+// and answered through its node, brought back to its box's conversation, and
+// read as its node tells it (`Nodes.doings`) — which the extensions' watches
+// read too (`agents()`) — until its node says it ended, which ends its run and
+// frees the queue's room. The tools it calls run here (`Nodes.answerCalls`),
+// where the extensions and their keys are, so no key is ever in a box. What a
+// person says into an agent's conversation (`agent:<task>`) is a steer of
+// that agent, host or boxed alike; one that cannot reach it is said back there.
 //
 // **Verbs never reach it** (§4.5): a device's act is the heart's own acting
 // half (`Away.serverActing`), handed to the server's acts (`holdActs`).
@@ -82,6 +93,23 @@ export interface ServerTadeOptions {
   agents?: BoxedAgents
 }
 
+/** A boxed agent as its node told it, its question read as one before anything believes it. */
+function boxedDoing(now: LaneDoing): BoxedDoing {
+  const up = now.inLane ? InLane.safeParse(now.inLane) : null
+  return {
+    task: now.task,
+    startedAt: now.startedAt,
+    turn: now.turn,
+    inLane: up?.success ? up.data : null,
+    did: now.did,
+    ends: now.ends,
+  }
+}
+
+/** The task an agent's lane is, as every surface names one (`<task>/agent`); null for any other lane. */
+const taskOfLane = (lane: string): string | null =>
+  lane.endsWith('/agent') ? lane.slice(0, -'/agent'.length) : null
+
 /** The surface a conversation's reply goes to: where the person last said something. */
 function surfaceOf(detail: Record<string, unknown>): string {
   return typeof detail.surface === 'string' ? detail.surface : 'server'
@@ -118,8 +146,34 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
             route: routeFor(agent.provider),
             prompt: agent.prompt,
             ...(agent.model ? { model: agent.model } : {}),
+            ...(agent.told ? { told: agent.told } : {}),
+            ...(agent.repo ? { repo: agent.repo } : {}),
           }),
         stop: (task) => server.nodes.stop(task),
+        reopen: (agent) =>
+          server.nodes.reopen({
+            task: agent.task,
+            ...(agent.model ? { model: agent.model } : {}),
+            ...(agent.told ? { told: agent.told } : {}),
+          }),
+        steer: (task, message) => server.nodes.steer(task, message),
+        answer: (task, id, picks, by) =>
+          server.nodes.answer(
+            task,
+            id,
+            picks.map((one) => [...one]),
+            by,
+          ),
+        doingOf: (task) => {
+          const now = server.nodes.doingOf(task)
+          return now ? boxedDoing(now) : null
+        },
+        doings: () => server.nodes.doings().map(boxedDoing),
+        onEnded: (listener) =>
+          server.nodes.onTold((lane, now) => {
+            const task = taskOfLane(lane)
+            if (now === null && task) listener(task)
+          }),
       },
     },
     extensions: workbenchExtensions(extensions, home, () => forExtensions),
@@ -203,7 +257,29 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     tools.hold(heart)
     tools.start()
     const unheard = server.conversations.onSaid((event, text) => {
-      if (event.type !== 'said' || event.detail.conversation !== conversation) return
+      if (event.type !== 'said') return
+      // Said to an agent: a steer of it, by this Tade's person, wherever it runs.
+      const into = String(event.detail.conversation ?? '')
+      if (into.startsWith('agent:') && event.actor === user) {
+        const task = into.slice('agent:'.length)
+        void client
+          .steerAgent(task, text)
+          .catch((cause: unknown) =>
+            server.conversations
+              .reply(
+                into as ConversationId,
+                `That did not reach ${task}'s agent: ${cause instanceof Error ? cause.message : String(cause)}`,
+                { author: 'system', for: user, surface: surfaceOf(event.detail) },
+              )
+              .catch((err: unknown) =>
+                trouble(
+                  `a say to ${task}'s agent did not reach it, and that could not be said back: ${err instanceof Error ? err.message : String(err)}`,
+                ),
+              ),
+          )
+        return
+      }
+      if (event.detail.conversation !== conversation) return
       surface = surfaceOf(event.detail)
       // A device the person linked is theirs, so its words are a turn of the
       // owner's (`Arm` `owner`, `theirs`) — the paired phone's path, because
@@ -241,12 +317,27 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     // the source themselves and park what they find for its orchestrator.
     const hooks = heart.away.serverHooks()
     const unrung = hooks ? server.holdHooks(hooks) : () => {}
+    // The tools its boxed agents call, run here as a host agent's are. A test
+    // that scripts the boxes has no node to call them over.
+    const unanswered = opts.agents
+      ? () => {}
+      : server.nodes.answerCalls((call) =>
+          client.answerAgentTool({
+            run: call.run,
+            task: call.task as TaskId,
+            cwd: call.cwd,
+            tool: call.tool,
+            input: call.input,
+            callId: call.callId,
+          }),
+        )
     closings.unshift({
       name: 'what the server hands it',
       close: async () => {
         unheard()
         unheld()
         unrung()
+        unanswered()
       },
     })
     return {

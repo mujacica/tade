@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { LinkClient, type LinkState, type NodeHandler } from './client.ts'
+import { LinkClient, type LinkState, type NodeHandler, type NodeUplink } from './client.ts'
 import {
   BYE_CODE,
   type ClientFrame,
@@ -14,7 +14,7 @@ import {
 } from './frames.ts'
 import { makeDeviceKey, signWith } from './keys.ts'
 import { askToLink, pollOnce } from './linking.ts'
-import type { FeedBatch } from './node.ts'
+import type { FeedBatch, LaneDoing, ToolCall } from './node.ts'
 import { SCRIPTED_LANE, SCRIPTED_PROVED, ScriptedServer, scriptedAnswer } from './scripted.ts'
 import type { NodeSession } from './serve.ts'
 
@@ -55,6 +55,16 @@ export interface ServerUnderTest {
    * open; null where it holds none. Absent on a server that takes no nodes.
    */
   node?(device: string): NodeSession | null
+  /**
+   * The tools a node's agents call, answered as the test says, and what the
+   * server was last told of a lane's agent (`doing`): undefined for nothing
+   * told, null for a lane told it has no run. Absent on a server that runs no
+   * tools for its nodes' agents, which must then refuse a `call` in words.
+   */
+  agentTools?: {
+    answerWith(answer: (call: ToolCall) => Promise<string>): void
+    told(lane: string): LaneDoing | null | undefined
+  }
   /**
    * The acts this server asks the person's passkey for on the very press, and
    * the person pressing it. Absent on a server that sets no ceremonies, which
@@ -782,6 +792,80 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       })
     })
 
+    it('runs a tool a node’s agent called, for an agent it said it runs, and hears its lanes', async () => {
+      const call: ToolCall = {
+        lane: 'demo/one/agent',
+        task: 'demo/one',
+        run: 'r_00000001',
+        cwd: '/work',
+        tool: 'demo_echo',
+        input: { words: 'hello' },
+        callId: 'c1',
+      }
+      const plain = await linkDevice(server)
+      const { raw: notNode } = await socket(await sessionOf(server, plain))
+      notNode.send({ t: 'call', id: 'k1', call })
+      expect((await notNode.next('refused', (frame) => frame.id === 'k1')).why).toBeTruthy()
+      if (!server.node) return
+      const device = await linkDevice(server, 'node')
+      const raw = new Raw(server.url)
+      sockets.push(raw)
+      await raw.opened()
+      raw.send({
+        t: 'hello',
+        v: PROTOCOL,
+        session: await sessionOf(server, device),
+        caps: { streams: true, node: true },
+        why: {},
+      })
+      const welcome = await raw.next('welcome')
+      expect(welcome.caps.node).toBe(true)
+      const tools = server.agentTools
+      if (!tools) {
+        raw.send({ t: 'call', id: 'k2', call })
+        expect((await raw.next('refused', (frame) => frame.id === 'k2')).why).toBeTruthy()
+        return
+      }
+      tools.answerWith(async (one) => {
+        if (one.input.fail) throw new Error('that tool failed')
+        return `${one.tool} said ${String(one.input.words)}`
+      })
+      // Told of a lane's agent, and kept as the last word on it.
+      const now: LaneDoing = {
+        task: 'demo/one',
+        run: 'r_00000001',
+        startedAt: 1,
+        turn: 'running',
+        inLane: null,
+        did: [{ at: 2, tool: 'Bash', about: 'ls', ok: true }],
+        ends: [],
+      }
+      raw.send({ t: 'doing', lane: call.lane, now })
+      await until(() => tools.told(call.lane)?.run === 'r_00000001', 'the lane told')
+      expect(tools.told(call.lane)).toEqual(now)
+      // A call for it is run, and its answer comes back as the call's.
+      raw.send({ t: 'call', id: 'k3', call })
+      expect((await raw.next('called', (frame) => frame.id === 'k3')).called).toEqual({
+        ok: true,
+        text: 'demo_echo said hello',
+      })
+      // A tool that throws answers in its words, as a failed call.
+      raw.send({ t: 'call', id: 'k4', call: { ...call, input: { fail: true } } })
+      expect((await raw.next('called', (frame) => frame.id === 'k4')).called).toEqual({
+        ok: false,
+        text: 'that tool failed',
+      })
+      // A run it never said it runs is run for nobody.
+      raw.send({ t: 'call', id: 'k5', call: { ...call, run: 'r_99999999' } })
+      const stranger = (await raw.next('called', (frame) => frame.id === 'k5')).called
+      expect(stranger.ok).toBe(false)
+      // A lane whose agent ended is told so, and runs nothing more.
+      raw.send({ t: 'doing', lane: call.lane, now: null })
+      await until(() => tools.told(call.lane) === null, 'the lane told it ended')
+      raw.send({ t: 'call', id: 'k6', call })
+      expect((await raw.next('called', (frame) => frame.id === 'k6')).called.ok).toBe(false)
+    })
+
     it('ends every socket of a revoked device, and mints it no session again', async () => {
       const device = await linkDevice(server)
       const { raw, welcome } = await socket(await sessionOf(server, device))
@@ -808,6 +892,7 @@ export type ClientUnderTest = Pick<
   | 'close'
   | 'status'
   | 'give'
+  | 'call'
 >
 
 export type ClientMaker = (opts: {
@@ -1038,6 +1123,60 @@ export function clientConformance(name: string, make: ClientMaker): void {
       await until(() => client.status === 'offline', 'offline')
       await expect(client.give(batchOf('client', [3]))).rejects.toThrow(/only while linked/)
       await server.start()
+    })
+
+    it('as a node, is told it is linked, calls a tool and tells its lanes', async () => {
+      let up: NodeUplink | null = null
+      await linked({
+        ask: async () => ({ boxes: [] }),
+        attach: async () => 'no lanes here',
+        linked: (given) => {
+          up = given
+        },
+      })
+      await until(() => up !== null, 'told it is linked')
+      const uplink = up as unknown as NodeUplink
+      const call: ToolCall = {
+        lane: 'demo/one/agent',
+        task: 'demo/one',
+        run: 'r_00000001',
+        cwd: '/work',
+        tool: 'demo_echo',
+        input: { words: 'hi' },
+        callId: 'c1',
+      }
+      uplink.doing(call.lane, {
+        task: 'demo/one',
+        run: 'r_00000001',
+        startedAt: 1,
+        turn: 'idle',
+        inLane: null,
+        did: [],
+        ends: [],
+      })
+      await until(() => server.backend.doings.get(call.lane)?.run === 'r_00000001', 'the lane told')
+      expect(await uplink.call(call)).toEqual({ ok: true, text: 'demo_echo said hi' })
+      expect(await client.call({ ...call, run: 'r_99999999' })).toMatchObject({ ok: false })
+      // Never kept to send later: a tool is called only while linked.
+      await server.stop()
+      await until(() => client.status === 'offline', 'offline')
+      await expect(client.call(call)).rejects.toThrow(/only while linked/)
+      await server.start()
+    })
+
+    it('a device that is not a node calls no tool', async () => {
+      await linked()
+      await expect(
+        client.call({
+          lane: 'demo/one/agent',
+          task: 'demo/one',
+          run: 'r_1',
+          cwd: '/work',
+          tool: 'demo_echo',
+          input: {},
+          callId: 'c1',
+        }),
+      ).rejects.toThrow(/linked as a node/)
     })
 
     it('a device that is not a node gives no journal', async () => {

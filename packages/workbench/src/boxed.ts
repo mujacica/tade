@@ -1,5 +1,6 @@
-import type { LaneId, TaskId } from '@tade/core'
+import type { InLane, InLanePicks, LaneId, TaskId } from '@tade/core'
 import type { RunId, WorkerHandle } from '@tade/harnesses-core'
+import type { Doing, TurnEnd } from './doing.ts'
 import type { LaneRecord } from './registry.ts'
 
 // Agents a Tade Server holds (design §6.2, §7): in boxes on its nodes, never
@@ -15,6 +16,30 @@ import type { LaneRecord } from './registry.ts'
 // throw it away, and would be a second way to reach the same lanes. What the
 // workbench keeps is the start and the stop, and which of its tasks it started
 // in a box, so the queue's room and `runs()` count them as working.
+//
+// **A boxed agent is a full agent all the same**: told Tade's agent prompt and
+// lent its tools (`told`, whose calls come back to run here —
+// `Workbench.answerAgentTool`), working in a checkout of its task's repository
+// on its branch (`repo`), steered and answered through its node (`steer`,
+// `answer`), brought back to the conversation its box keeps (`reopen`), and
+// read as its node tells it (`doingOf`) — until its node says it ended
+// (`onEnded`), which ends its run here and frees its room.
+
+/** What a boxed agent is told and lent: its instructions, and the tool list its harness registers, as text. */
+export interface BoxedTold {
+  instructions?: string
+  tools?: string
+}
+
+/** The task's repository, as its box checks it out. */
+export interface BoxedRepo {
+  /** The project's own repository: a path on this machine, or an `https://` address. */
+  from: string
+  /** `tade/<name>`: the task's branch, made at `base` where the repository has none. */
+  branch: string
+  base: string
+  author?: { name: string; email: string }
+}
 
 export interface BoxedStart {
   task: string
@@ -24,13 +49,46 @@ export interface BoxedStart {
   /** The opening instruction, said once, at this launch. */
   prompt: string
   model?: string
+  /** What it is told and lent, composed once its box says where it works. */
+  told?: (workdir: string | null) => Promise<BoxedTold>
+  repo?: BoxedRepo
 }
+
+/** A boxed agent as its node last told it: what a host agent's supervisor would say of one. */
+export interface BoxedDoing {
+  task: string
+  startedAt: number
+  turn: 'running' | 'idle' | 'unknown'
+  inLane: InLane | null
+  did: Doing[]
+  ends: TurnEnd[]
+}
+
+/** Why a part of a boxed agent cannot be reached, where whatever holds the boxes offers no way to it. */
+export const NOT_FROM_HERE =
+  'is not reached from here: whatever holds these boxes offers no way to it'
 
 export interface BoxedAgents {
   /** A task's agent started in a box: where it runs. Throws, in words, where it could not. */
   start(agent: BoxedStart): Promise<{ node: string; box: string; lane: string }>
   /** A task's agent stopped and its box gone; false where nothing held it. */
   stop(task: string): Promise<boolean>
+  /** A task's agent brought back to the conversation its box keeps, told nothing. Throws where no box keeps it. */
+  reopen?(agent: {
+    task: string
+    model?: string
+    told?: BoxedStart['told']
+  }): Promise<{ node: string; box: string; lane: string }>
+  /** Words said to a task's agent, into its turn. */
+  steer?(task: string, message: string): Promise<void>
+  /** What a task's agent has up in its lane, answered by the options picked, as `by`'s. */
+  answer?(task: string, id: string, picks: InLanePicks, by: string): Promise<void>
+  /** A task's agent as its node last told it; null where none told. */
+  doingOf?(task: string): BoxedDoing | null
+  /** Every boxed agent as its node last told it. */
+  doings?(): BoxedDoing[]
+  /** Told of each task whose boxed agent ended by itself. Returns the way to stop. */
+  onEnded?(listener: (task: string) => void): () => void
 }
 
 /** What `runs()` lists for an agent in a box: its lane is the node's, and its session the box's. */

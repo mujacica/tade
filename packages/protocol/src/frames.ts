@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { FeedBatch, FeedTaken, NODE_VERBS } from './node.ts'
+import { Called, FeedBatch, FeedTaken, LaneDoing, LaneName, NODE_VERBS, ToolCall } from './node.ts'
 
 // `tade/1`, defined once (design §8.4): the frames a server and every client —
 // local Tade, the desk, a phone, a node — exchange, as strict zod schemas that
@@ -250,6 +250,18 @@ export const ClientFrame = z.discriminatedUnion('t', [
    * give one. The whole frame fits `MAX_FRAME`, so a node sends small batches.
    */
   z.strictObject({ t: z.literal('give'), id: Id, batch: FeedBatch }),
+  /**
+   * A tool one of its agents called, for the server's Tade to run where the
+   * extensions and their keys are; answered by `called` of the same id, or
+   * `refused` where this device may not, or the server runs no such tools.
+   */
+  z.strictObject({ t: z.literal('call'), id: Id, call: ToolCall }),
+  /**
+   * One lane's agent as the node supervises it now, told as it changes and
+   * again on every link; `now` null is a lane with no run on it — its agent
+   * ended. Nothing answers it.
+   */
+  z.strictObject({ t: z.literal('doing'), lane: LaneName, now: LaneDoing.nullable() }),
 ])
 export type ClientFrame = z.infer<typeof ClientFrame>
 
@@ -326,7 +338,7 @@ export const ServerFrame = z.discriminatedUnion('t', [
   z.strictObject({ t: z.literal('caught'), sub: Id, at: Cursor }),
   /** The cursor was of another epoch: forget what the stream held; it starts again from its start. */
   z.strictObject({ t: z.literal('resync'), sub: Id, epoch: z.string() }),
-  /** A `sub`, `say`, `open`, `prove` or `give` that was not done, and why, in words. */
+  /** A `sub`, `say`, `open`, `prove`, `give` or `call` that was not done, and why, in words. */
   z.strictObject({ t: z.literal('refused'), id: Id, why: z.string().min(1).max(300) }),
   /** A say was taken: the journal's line for it, or the first answer again. */
   z.strictObject({ t: z.literal('said'), id: Id, at: Cursor, again: z.boolean() }),
@@ -382,6 +394,8 @@ export const ServerFrame = z.discriminatedUnion('t', [
   z.strictObject({ t: z.literal('detach'), channel: z.int().min(1).max(255) }),
   /** What the server did with a node's `give` of the same id. */
   z.strictObject({ t: z.literal('taken'), id: Id, taken: FeedTaken }),
+  /** What the server's Tade answered a node's `call` of the same id with. */
+  z.strictObject({ t: z.literal('called'), id: Id, called: Called }),
   z.strictObject({
     t: z.literal('resize'),
     channel: z.int().min(1).max(255),

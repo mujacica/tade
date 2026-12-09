@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { createRequire, stripTypeScriptTypes } from 'node:module'
 import { join } from 'node:path'
-import type { EventInput, LaneId, TadeEvent } from '@tade/core'
+import type { EventInput, InLanePicks, LaneId, TadeEvent } from '@tade/core'
 import { CHAIN_START, type Epoch, isEpoch } from '@tade/core/feeds'
 import { SandboxDriver } from '@tade/drivers-sandbox'
 import {
@@ -18,10 +18,12 @@ import {
 import type { PermissionDecision, RunId } from '@tade/harnesses-core'
 import { DEFAULT_INDEX, FeedServer, type Given, Journal, openIndex } from '@tade/journal'
 import type { JournalIndex } from '@tade/journal-index-core'
-import type { NodeTerminal } from '@tade/protocol/client'
-import type { BoxHeld } from '@tade/protocol/node'
+import type { NodeTerminal, NodeUplink } from '@tade/protocol/client'
+import { type BoxExtras, type BoxHeld, type LaneDoing, ToolCall } from '@tade/protocol/node'
 import type { Sandbox, SandboxLimits, SandboxProvider } from '@tade/sandboxes-core'
 import { ask } from '@tade/server/socket'
+import type { ExtensionCall } from '@tade/workbench/workers'
+import { type Checkout, checkOut, checkoutFolder } from './checkout.ts'
 import { boxCode } from './code.ts'
 import { type BoxedHarness, boxedHarness } from './harnesses.ts'
 import { BoxLane } from './lanes.ts'
@@ -103,6 +105,8 @@ export interface BoxStart {
   env?: Readonly<Record<string, string>>
   /** Whether its agent's tool calls are held for a person (`policy`); `bypass` unless said. */
   approvals?: 'bypass' | 'policy'
+  /** The task's repository, checked out in the box on its branch as its agent's working folder (`checkout.ts`). */
+  repo?: Checkout
 }
 
 /** Who this node is, and which life of its journal: minted once, kept in `node.json`. */
@@ -128,6 +132,12 @@ const RELAY = createRequire(import.meta.url).resolve('@tade/egress/relay')
 export function tmuxFolder(home: string, box: string): string {
   return join(home, 't', createHash('sha256').update(box).digest('hex').slice(0, 10))
 }
+
+/** How long a lane's agent's changes wait to be told its server together. */
+const TELL_MS = 100
+
+/** The most of a tool call a frame carries, below `MAX_FRAME` with room for the frame around it. */
+const CALL_MOST = 60_000
 
 /** A box's name in the node's folders: short, because a socket's path is held to about a hundred bytes. */
 const shortFor = (box: string) => createHash('sha256').update(box).digest('hex').slice(0, 10)
@@ -205,6 +215,11 @@ export class NodeAgent {
   private readonly runs = new Map<string, RunId>()
   /** Where the master's copy of this journal ends, as it last said. */
   private cursor = { after: 0, h: CHAIN_START }
+  /** What this node may say to its server unasked, while it is linked (`linked`). */
+  private uplink: NodeUplink | null = null
+  /** Lanes whose agent changed, to be told the server together a moment later (`changed`). */
+  private readonly changing = new Set<string>()
+  private telling: ReturnType<typeof setTimeout> | null = null
 
   private constructor(
     opts: NodeOptions,
@@ -359,7 +374,7 @@ export class NodeAgent {
     }
     const held = { box, socket, start, port, supervision, lanes }
     this.boxes.set(start.id, held)
-    const cwd = box.info.workdir
+    const cwd = this.cwdOf(held)
     for (const [name, run] of Object.entries(kept.runs)) {
       const lane = this.lanes.get(name)
       if (!lane || lane.box !== start.id) continue
@@ -411,7 +426,20 @@ export class NodeAgent {
       base: `http://127.0.0.1:${port}`,
       journal: this.journal,
       onWarning: (message) => this.say(`${spec.task}: ${message}`),
+      call: (call) => this.callUp(call),
+      changed: (run) => this.changed(run),
     }
+  }
+
+  /** Where a box's agents work, or null where this node holds no such box (`cwdOf`). */
+  workdirOf(id: string): string | null {
+    const held = this.boxes.get(id)
+    return held ? this.cwdOf(held) : null
+  }
+
+  /** Where a box's agents work: its checkout of the task's repository, or the box's own folder where it has none. */
+  private cwdOf(held: Held): string {
+    return held.start.repo ? checkoutFolder(this.opts.home, held.start.id) : held.box.info.workdir
   }
 
   /**
@@ -423,6 +451,8 @@ export class NodeAgent {
     held.supervision.placedOn(run, lane)
     held.lanes.onExit(name as LaneId, ({ code }) => {
       if (this.runs.get(name) === run) this.runs.delete(name)
+      // Its server told at once that its agent ended, so its run ends there and the room frees.
+      this.tell(name)
       held.supervision
         .gone(run, code)
         .catch((cause: Error) =>
@@ -431,6 +461,8 @@ export class NodeAgent {
         .then(() => this.keep(held.start.id))
     })
     this.runs.set(name, run)
+    // Told before anything it does can reach the server: its tool calls are run only for a run told.
+    this.tell(name)
   }
 
   /**
@@ -513,9 +545,11 @@ export class NodeAgent {
     await this.proxy.open(this.egressFor(socket, spec))
     let box: Sandbox | null = null
     let supervision: Supervision | null = null
+    const checkout = spec.repo ? checkoutFolder(this.opts.home, spec.id) : null
     try {
       // Before the box, which is shown its folder as it is made.
       supervision = await Supervision.open(this.supervisionFor(spec, harness, port))
+      if (spec.repo && checkout) await checkOut(checkout, spec.repo)
       box = await this.provider.create({
         id: spec.id,
         task: spec.task,
@@ -530,6 +564,8 @@ export class NodeAgent {
         shared: [
           { path: supervision.folder, writable: true },
           { path: lanesFolder, writable: true },
+          // And the task's repository, where its agent works.
+          ...(checkout ? [{ path: checkout, writable: true }] : []),
           ...boxCode(),
         ],
       })
@@ -557,6 +593,10 @@ export class NodeAgent {
       await rm(lanesFolder, { recursive: true, force: true }).catch((err: Error) =>
         left.push(`its lanes' folder: ${err.message}`),
       )
+      if (checkout)
+        await rm(checkout, { recursive: true, force: true }).catch((err: Error) =>
+          left.push(`its checkout: ${err.message}`),
+        )
       if (left.length > 0)
         (cause as Error).message += ` (and could not take down ${left.join('; ')})`
       throw cause
@@ -602,6 +642,8 @@ export class NodeAgent {
     lane: string
     prompt?: string
     model?: string
+    /** What Tade tells it and lends it, beside its harness's own (`BoxExtras`). */
+    extras?: BoxExtras
     cols: number
     rows: number
   }): Promise<BoxLane> {
@@ -609,11 +651,12 @@ export class NodeAgent {
     if (!held) throw new Error(`there is no box called ${opts.box} on this node`)
     const was = this.lanes.get(opts.lane)
     if (was?.alive) throw new Error(`${opts.lane} is already running`)
-    const cwd = held.box.info.workdir
+    const cwd = this.cwdOf(held)
     const { run, launch } = await held.supervision.launch({
       cwd,
       ...(opts.prompt ? { prompt: opts.prompt } : {}),
       ...(opts.model ? { model: opts.model } : {}),
+      ...(opts.extras ? { extras: opts.extras } : {}),
     })
     const id = opts.lane as LaneId
     try {
@@ -658,6 +701,121 @@ export class NodeAgent {
     await held.supervision.decide(run, request, decision)
   }
 
+  /** A lane's run, and the box holding it; thrown where the lane has no run here. */
+  private runOn(lane: string): { run: RunId; held: Held } {
+    const found = this.lanes.get(lane)
+    const run = this.runs.get(lane)
+    const held = found ? this.boxes.get(found.box) : undefined
+    if (!found || !run || !held)
+      throw new Error(`there is no agent running on ${lane} on this node`)
+    return { run, held }
+  }
+
+  /** Words said to a lane's agent, into its turn, by its harness's own adapter — on Claude Code, typed into its lane. */
+  async steer(lane: string, message: string): Promise<void> {
+    const { run, held } = this.runOn(lane)
+    await held.supervision.steer(run, message)
+  }
+
+  /** What a lane's agent has up in its lane, answered by the options picked, as `by`'s, through its harness's keys. */
+  async answer(lane: string, id: string, picks: InLanePicks, by: string): Promise<void> {
+    const { held } = this.runOn(lane)
+    await held.supervision.answerInLane(id, picks, by)
+  }
+
+  /**
+   * Linked to its server again: what it may say unasked from now on, and
+   * every lane it holds told again — an agent that ended while it was not
+   * linked is told as ended now, so the server's run of it ends too.
+   */
+  linked(up: NodeUplink): void {
+    this.uplink = up
+    for (const name of this.lanes.keys()) this.tell(name)
+  }
+
+  /** A lane's agent as its supervision has it now; null where nothing runs on it. */
+  private doingOn(name: string): LaneDoing | null {
+    const run = this.runs.get(name)
+    const lane = this.lanes.get(name)
+    const held = lane ? this.boxes.get(lane.box) : undefined
+    if (!run || !lane?.alive || !held) return null
+    const reading = held.supervision.reading(run)
+    if (!reading) return null
+    return {
+      task: reading.task,
+      run,
+      startedAt: reading.startedAt,
+      turn: reading.turn,
+      inLane: reading.inLane as Record<string, unknown> | null,
+      did: reading.did.slice(-40).map((one) => ({
+        at: one.at,
+        tool: one.tool.slice(0, 200),
+        about: one.about.slice(0, 300),
+        ok: one.ok,
+      })),
+      ends: reading.ends.slice(-12),
+    }
+  }
+
+  /** A lane's agent told its server now, as it is; nothing while not linked. */
+  private tell(name: string): void {
+    this.changing.delete(name)
+    this.uplink?.doing(name, this.doingOn(name))
+  }
+
+  /**
+   * A run's agent changed — a tool, a turn, a question up in its lane — told
+   * its server a moment later with whatever else changed meanwhile: an agent
+   * at work changes many times a second, and the server reads the last.
+   */
+  private changed(run: RunId): void {
+    const name = [...this.runs].find(([, one]) => one === run)?.[0]
+    if (!name) return
+    this.changing.add(name)
+    this.telling ??= setTimeout(() => {
+      this.telling = null
+      for (const one of [...this.changing]) this.tell(one)
+    }, TELL_MS)
+    this.telling.unref?.()
+  }
+
+  /**
+   * A tool a run's agent called, run by the server's Tade — where the
+   * extensions and their keys are, so none is ever in a box — over the link.
+   * Its text, or a throw in words the agent reads: not linked, a call that
+   * cannot be carried, or the tool's own failure.
+   */
+  private async callUp(call: ExtensionCall): Promise<string> {
+    const up = this.uplink
+    if (!up)
+      throw new Error(
+        'this node is not linked to its server just now, so none of Tade’s tools can run for its agents: try again in a moment',
+      )
+    const lane = [...this.runs].find(([, run]) => run === call.run)?.[0]
+    if (!lane) throw new Error(`${call.run} runs on no lane of this node`)
+    const read = ToolCall.safeParse({
+      lane,
+      task: call.task,
+      run: call.run,
+      cwd: call.cwd,
+      tool: call.tool,
+      input: call.input,
+      callId: call.callId,
+    })
+    if (!read.success)
+      throw new Error(
+        `that call cannot be carried to the server: ${read.error.issues[0]?.message ?? 'its shape is wrong'}`,
+      )
+    // One frame carries it, or it is not sent: a frame too large ends the link.
+    if (JSON.stringify(read.data).length > CALL_MOST)
+      throw new Error(
+        `what was passed to ${call.tool} is too long to carry to the server: pass it less at a time`,
+      )
+    const called = await up.call(read.data)
+    if (!called.ok) throw new Error(called.text)
+    return called.text
+  }
+
   /** A lane's terminal, for somebody at the far end; a string is why not. */
   async attach(
     lane: string,
@@ -681,6 +839,7 @@ export class NodeAgent {
         box: id,
         task: one.start.task,
         state: one.box.info.state,
+        workdir: this.cwdOf(one),
         lanes: lanesIn(id),
       })),
       ...[...this.found.entries()].map(([id, one]) => ({
@@ -703,6 +862,7 @@ export class NodeAgent {
       lane.close(`its box ${id} was stopped`)
       this.lanes.delete(name)
       this.runs.delete(name)
+      this.tell(name)
     }
     const again = this.found.get(id)
     // Its lanes ended, and the tmux that held them with them.
@@ -728,6 +888,8 @@ export class NodeAgent {
     // A box found again after a restart has no supervision held, and its folder still goes.
     await rm(supervisionFolder(this.opts.home, id), { recursive: true, force: true })
     await rm(this.lanesFolder(id), { recursive: true, force: true })
+    // Its checkout, and whatever its agent did not push with it.
+    await rm(checkoutFolder(this.opts.home, id), { recursive: true, force: true })
     await rm(tmuxFolder(this.opts.home, id), { recursive: true, force: true })
     this.boxes.delete(id)
     this.found.delete(id)
@@ -815,6 +977,10 @@ export class NodeAgent {
    * on working, and the node opened again finds it (`findAgain`).
    */
   async close(): Promise<void> {
+    // Nothing more said to its server: what it would tell is told again by the node started next.
+    this.uplink = null
+    if (this.telling) clearTimeout(this.telling)
+    this.telling = null
     // Every agent let go of, none ended: their channels close before the journal they write to.
     for (const one of this.boxes.values()) {
       await one.supervision

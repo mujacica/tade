@@ -32,13 +32,17 @@ import {
 import { fingerprintOf, publicKeyOf, signedBy } from './keys.ts'
 import {
   ATTACH_MS,
+  type Called,
   type FeedBatch,
   type FeedTaken,
+  type LaneDoing,
   NODE_ANSWERS,
   NODE_ASK_MS,
   type NodeAnswer,
   type NodeVerb,
+  type ToolCall,
 } from './node.ts'
+import { fitCalled } from './packed.ts'
 
 // The server end of `tade/1`: the HTTP before a session, the one WebSocket per
 // device after it, and the bookkeeping both need — link codes, devices,
@@ -213,6 +217,18 @@ export interface LinkBackend {
    * `capabilities.node`.
    */
   take?(node: { device: string; name: string }, batch: FeedBatch): Promise<FeedTaken>
+  /**
+   * A tool one of a node's agents called, run where the server's Tade is: its
+   * answer, or a throw whose words the agent reads. Only a device linked as a
+   * node reaches it. Only where `capabilities.node`.
+   */
+  call?(node: { device: string; name: string }, call: ToolCall): Promise<Called>
+  /**
+   * A node's word on one of its lanes' agents, as its supervision has it now;
+   * null where no run is on the lane — its agent ended. Only a device linked
+   * as a node reaches it. Only where `capabilities.node`.
+   */
+  doing?(node: { device: string; name: string }, lane: string, now: LaneDoing | null): void
   /** Something about a device the journal should say: linked, revoked, refused. */
   noted?(what: {
     type: 'linked' | 'revoked' | 'refused'
@@ -861,6 +877,14 @@ class Peer {
       }
       case 'give':
         return this.give(frame)
+      case 'call':
+        return this.call(frame)
+      case 'doing': {
+        const device = this.device as Device
+        if (this.isNode)
+          this.backend.doing?.({ device: device.id, name: device.label }, frame.lane, frame.now)
+        return
+      }
       case 'hello':
         return
     }
@@ -903,6 +927,35 @@ class Peer {
       const why = (cause instanceof Error ? cause.message : String(cause)).trim().slice(0, 300)
       return this.out({ t: 'refused', id: frame.id, why: why || 'the batch was not taken' })
     }
+  }
+
+  /**
+   * A tool a node's agent called, run by the backend: only from a device
+   * linked as a node, and answered with whatever the backend's Tade said, or
+   * — where it threw — with its words as a failed call, which the agent reads.
+   */
+  private async call(frame: Extract<ClientFrame, { t: 'call' }>): Promise<void> {
+    const device = this.device as Device
+    const call = this.backend.call
+    if (!this.isNode || !call)
+      return this.out({
+        t: 'refused',
+        id: frame.id,
+        why: this.isNode
+          ? 'this server runs no tools for its nodes’ agents'
+          : 'only a device linked as a node calls a tool for its agents',
+      })
+    let called: Called
+    try {
+      called = await call.call(this.backend, { device: device.id, name: device.label }, frame.call)
+    } catch (cause) {
+      called = { ok: false, text: cause instanceof Error ? cause.message : String(cause) }
+    }
+    return this.out({
+      t: 'called',
+      id: frame.id,
+      called: { ok: called.ok, text: fitCalled(called.text) },
+    })
   }
 
   private sub(id: string, name: string, from: { epoch: string; seq: number } | null): void {

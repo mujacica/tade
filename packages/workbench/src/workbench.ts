@@ -117,7 +117,15 @@ import {
 import { answerAgentTool } from './agent-tools.ts'
 import { type WorkSource, workCan, workOptions } from './agent-work.ts'
 import { recordAuthored } from './authored.ts'
-import { type BoxedAgents, boxedHandle, boxedRecord } from './boxed.ts'
+import {
+  type BoxedAgents,
+  type BoxedDoing,
+  type BoxedRepo,
+  type BoxedTold,
+  boxedHandle,
+  boxedRecord,
+  NOT_FROM_HERE,
+} from './boxed.ts'
 import { guardBudget } from './budget.ts'
 import { checksGate, checksTold, sharesCheckout } from './checks.ts'
 import { type KeptWrite, keptIn, recordKept } from './config-kept.ts'
@@ -165,6 +173,7 @@ import {
   setTaskAccount,
   setTaskHarness,
   setTitle,
+  TASK_BRANCH_PREFIX,
   type TaskWorktree,
   taskContextPath,
   taskFilePath,
@@ -413,8 +422,10 @@ export class Workbench {
 
   /** Where a server holds this workbench's agents: in boxes on its nodes (`boxed.ts`). */
   private readonly boxed: BoxedAgents | null
-  /** The tasks whose agents this workbench started in a box, until it stops them. */
+  /** The tasks whose agents this workbench started in a box, until they end or it stops them. */
   private readonly inBoxes = new Map<string, WorkerHandle>()
+  /** How a tool an agent calls is run here: Tade's own, or an extension's (`answerAgentTool`). */
+  private readonly answerTool: ((call: ExtensionCall) => Promise<string>) | null
 
   private constructor(opts: {
     home: string
@@ -431,8 +442,15 @@ export class Workbench {
     extensions?: WorkbenchExtensions
     machine: MachineFile
     boxed?: BoxedAgents
+    answerTool?: (call: ExtensionCall) => Promise<string>
   }) {
     this.boxed = opts.boxed ?? null
+    this.answerTool = opts.answerTool ?? null
+    // A boxed agent that ended by itself ends its run here: the queue's room
+    // frees, and `runs()` stops counting it, as a host lane's exit does.
+    opts.boxed?.onEnded?.((task) => {
+      this.inBoxes.delete(task)
+    })
     this.home = opts.home
     this.machine = opts.machine
     this.adapters = opts.adapters
@@ -616,6 +634,8 @@ export class Workbench {
         ...(opts.extensions ? { extensions: opts.extensions } : {}),
         machine: machine.file,
         ...(opts.held?.agents ? { boxed: opts.held.agents } : {}),
+        // The same answer for an agent in a box, whose call comes over its node's link.
+        answerTool: (call) => answerAgentTool({ ...opts, log, tasks: () => workbench }, call),
       })
       await log.append({
         type: 'tade_opened',
@@ -1971,31 +1991,109 @@ export class Workbench {
   ): Promise<LaneRecord & { over?: PastLimit }> {
     if (this.inBoxes.has(req.task))
       throw new Error(`${req.task} already has an agent running: steer it or stop it first`)
-    // Its conversation is the box's, which nothing here can come back to yet:
-    // an agent started saying nothing would sit there looking as if it never
-    // got its prompt.
-    if (req.prompt === '')
-      throw new Error(
-        `${req.task}'s agent runs in a box on a node, and coming back to its conversation there is not built yet: start it with what it is to do`,
-      )
     const harness = req.harness ?? (await this.harnessOf(req.task))
+    const told = (workdir: string | null) => this.toldInBox(req, harness, workdir)
+    // Coming back: the conversation is the box's, so its harness is launched
+    // again in the box that keeps it, told nothing — never a new box, which
+    // would start the work over with nothing said.
+    if (req.prompt === '') {
+      if (!boxed.reopen)
+        throw new Error(`coming back to ${req.task}'s agent in its box ${NOT_FROM_HERE}`)
+      const where = await boxed.reopen({
+        task: req.task,
+        ...(req.model ? { model: req.model.id } : {}),
+        told,
+      })
+      const at = Date.now()
+      this.inBoxes.set(req.task, boxedHandle(req.task, where.lane, harness, at))
+      const record = boxedRecord({ task: req.task, cwd: req.cwd, harness }, where, at)
+      return over ? { ...record, over } : record
+    }
     const project = req.task.split('/')[0] ?? ''
     const { role } = await this.taskRoute(req.task)
     const route = resolveRoute(this.config, { ...(project ? { project } : {}), role })
     const model = req.model ?? (await this.modelFor(req.task, harness, this.adapterFor(harness)))
     // Its harness's own provider under the route, never another harness's.
     const provider = routeIn(route, harness).provider ?? model?.provider
+    const repo = await this.repoForBox(req.task, req.cwd)
     const where = await boxed.start({
       task: req.task,
       harness,
       ...(provider ? { provider } : {}),
       prompt: req.prompt,
       ...(model ? { model: model.id } : {}),
+      told,
+      ...(repo ? { repo } : {}),
     })
     const at = Date.now()
     this.inBoxes.set(req.task, boxedHandle(req.task, where.lane, harness, at))
     const record = boxedRecord({ task: req.task, cwd: req.cwd, harness }, where, at)
     return over ? { ...record, over } : record
+  }
+
+  /**
+   * What an agent in a box is told and lent, as one on the host is
+   * (`launchAgent`): Tade's agent prompt — where it works being its box's
+   * checkout on the task's branch, and nothing of this machine's — and the
+   * extensions' words and tools, the tool list carried as its text, because
+   * the file it is written in here is not in the box.
+   *
+   * **Skills, native extensions and MCP configs are not carried**: each is a
+   * file of this machine's the box cannot see, and a box shown them is phase
+   * 4's environments. Its tools — Tade's own and the extensions' — reach it all
+   * the same, by its node calling them here (`answerAgentTool`).
+   */
+  private async toldInBox(
+    req: StartRunRequest,
+    harness: string,
+    workdir: string | null,
+  ): Promise<BoxedTold> {
+    const name = req.task.slice(req.task.indexOf('/') + 1)
+    const extras = withTade(
+      req.extras ??
+        this.extensions?.extras({
+          project: req.task.split('/')[0] ?? '',
+          task: req.task,
+          cwd: req.cwd,
+          harness,
+        }),
+      await this.agentPrompt(req.task, req.cwd, this.adapterFor(harness).capabilities.done, {
+        worktree: workdir ?? 'the working folder of your box',
+        branch: `${TASK_BRANCH_PREFIX}${name}`,
+      }),
+    )
+    const tools = extras.tools ? await readFile(extras.tools, 'utf8') : null
+    return {
+      ...(extras.instructions ? { instructions: extras.instructions } : {}),
+      ...(tools ? { tools } : {}),
+    }
+  }
+
+  /**
+   * The task's repository, as its box checks it out: the project's own, its
+   * branch `tade/<name>` — the task's worktree's, where it has one, and made at
+   * what its folder stands on where it works in the shared checkout — and its
+   * commits by whoever this repository says commits here. Null for a task of a
+   * project with no repository configured, whose box gets none.
+   */
+  private async repoForBox(task: string, cwd: string): Promise<BoxedRepo | null> {
+    const root = this.config.projects[task.split('/')[0] ?? '']?.root
+    if (!root) return null
+    const head = await git(cwd, ['rev-parse', 'HEAD'])
+    if (!head.ok)
+      throw new Error(
+        `${task}'s folder ${cwd} has no commit to check out in its box: ${head.stderr.trim() || 'git could not say'}`,
+      )
+    const name = await git(cwd, ['config', 'user.name'])
+    const email = await git(cwd, ['config', 'user.email'])
+    return {
+      from: expandHome(root),
+      branch: `${TASK_BRANCH_PREFIX}${task.slice(task.indexOf('/') + 1)}`,
+      base: head.stdout.trim(),
+      ...(name.ok && email.ok && name.stdout.trim() && email.stdout.trim()
+        ? { author: { name: name.stdout.trim(), email: email.stdout.trim() } }
+        : {}),
+    }
   }
 
   /**
@@ -2108,19 +2206,28 @@ export class Workbench {
   }
 
   /** What an agent starting on a task is told about where it is. */
-  private async agentPrompt(task: string, cwd: string, canSayDone: boolean): Promise<string> {
+  private async agentPrompt(
+    task: string,
+    cwd: string,
+    canSayDone: boolean,
+    /** Where an agent in a box works: its own checkout, on its own branch, and nothing of this machine's. */
+    inBox?: { worktree: string; branch: string },
+  ): Promise<string> {
     const project = task.split('/')[0] ?? ''
     const configured = this.config.projects[project]
-    const { intent, produces, workspace, replay, merges } = await taskSaid(this.home, task)
+    const said = await taskSaid(this.home, task)
+    const { intent, produces, replay, merges } = said
+    // A box's checkout is its own, whatever the project's agents share here.
+    const workspace = inBox ? 'worktree' : said.workspace
     const head = await git(cwd, ['symbolic-ref', '--quiet', '--short', 'HEAD'])
     const context = taskContextPath(this.home, task)
     return composeAgentPrompt({
       task,
       project,
-      worktree: cwd,
-      root: configured ? expandHome(configured.root) : null,
+      worktree: inBox?.worktree ?? cwd,
+      root: inBox ? null : configured ? expandHome(configured.root) : null,
       intent,
-      branch: head.ok ? head.stdout.trim() : '',
+      branch: inBox?.branch ?? (head.ok ? head.stdout.trim() : ''),
       notes: this.memory.recall(task),
       context: existsSync(context) ? context : null,
       documents: documentsFolder(this.home, project),
@@ -2645,6 +2752,11 @@ export class Workbench {
    * terminal, which is what you would do yourself.
    */
   async steerAgent(task: string, message: string): Promise<void> {
+    if (this.boxed) {
+      // Through the node holding its box, whose supervision says it into its turn.
+      if (!this.boxed.steer) throw new Error(`steering ${task}'s agent in its box ${NOT_FROM_HERE}`)
+      return this.boxed.steer(task, message)
+    }
     const lane = `${task}/agent` as LaneId
     if (!this.registry.get(lane)?.alive) throw new Error(`no agent running on ${task}`)
     try {
@@ -2849,16 +2961,24 @@ export class Workbench {
 
   /** Whether an agent is in the middle of a turn, as it last said. */
   turnOf(run: string): 'running' | 'idle' | 'unknown' {
+    const boxed = this.boxedOn(run)
+    if (boxed) return boxed.turn
     return this.workers.turnOf(run)
   }
 
   /** What an agent has up in its own lane for a person, or null for nothing. */
   upInLaneOf(run: string): UpInLane | null {
+    const boxed = this.boxedOn(run)
+    if (boxed) {
+      const up = boxed.inLane
+      return up ? { asks: up.says, form: up.kind !== 'permission', kind: up.kind } : null
+    }
     return this.workers.upInLaneOf(run)
   }
 
   /** What a task's agent has up in its own lane, whole, or null for nothing (`InLane`). */
   inLaneOf(task: string): InLane | null {
+    if (this.boxed) return this.boxed.doingOf?.(task)?.inLane ?? null
     return this.workers.inLaneOf(task)
   }
 
@@ -2868,7 +2988,37 @@ export class Workbench {
    * refusal where it is not up any more or cannot be answered so.
    */
   answerInLane(task: string, id: string, picks: InLanePicks, by: string): Promise<void> {
+    if (this.boxed) {
+      if (!this.boxed.answer)
+        return Promise.reject(new Error(`answering ${task}'s agent in its box ${NOT_FROM_HERE}`))
+      return this.boxed.answer(task, id, picks, by)
+    }
     return this.workers.answerInLane(task, id, picks, by)
+  }
+
+  /** A boxed agent by the run `runs()` lists it as (its lane), as its node last told it. */
+  private boxedOn(run: string): BoxedDoing | null {
+    if (!this.boxed) return null
+    const task = [...this.inBoxes.values()].find((one) => one.run === run)?.task
+    return task ? (this.boxed.doingOf?.(task) ?? null) : null
+  }
+
+  /** Every agent in a box this workbench started, as its node last told it: what a host agent's doings are. */
+  boxedDoings(): BoxedDoing[] {
+    if (!this.boxed?.doings) return []
+    return this.boxed.doings().filter((one) => this.inBoxes.has(one.task))
+  }
+
+  /**
+   * A tool an agent in a box called, run here as a host agent's is — Tade's
+   * own or an extension's, where the extensions and their keys are. Whose
+   * call it is was settled where it arrived: the node holding the agent said
+   * that run is on that task's lane (`Nodes.call`), which holds past a restart
+   * of this Tade, as the agent does. Its text, or a throw the agent reads.
+   */
+  answerAgentTool(call: ExtensionCall): Promise<string> {
+    if (!this.answerTool) return Promise.reject(new Error('Tade runs no tools for agents here'))
+    return this.answerTool(call)
   }
 
   /** Approvals waiting on a human. Empty unless approvals are switched on. */

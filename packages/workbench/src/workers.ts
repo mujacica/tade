@@ -132,6 +132,12 @@ export interface WorkerSupervisorOptions {
    * it threw — goes back to the agent as the tool's result.
    */
   onExtensionCall?: (call: ExtensionCall) => Promise<string>
+  /**
+   * What a run is doing may read differently now — a signal was heard about
+   * it. For whoever tells somebody else what this supervisor holds (a node
+   * telling its server, `@tade/node`); nothing here waits on it.
+   */
+  onChanged?: (run: RunId) => void
   /** Where Tade's own trouble goes, and what times its agents' turns. */
   report?: Reporter
   /**
@@ -252,6 +258,7 @@ export class WorkerSupervisor {
   private readonly approvals: ApprovalSettings
   private readonly onTitle: WorkerSupervisorOptions['onTitle']
   private readonly onExtensionCall: WorkerSupervisorOptions['onExtensionCall']
+  private readonly onChanged: WorkerSupervisorOptions['onChanged']
   private readonly checks: WorkerSupervisorOptions['checks']
   private readonly askCaution: WorkerSupervisorOptions['caution']
   private readonly runs = new Map<string, RunState>()
@@ -338,6 +345,7 @@ export class WorkerSupervisor {
     this.approvals = opts.approvals
     this.onTitle = opts.onTitle
     this.onExtensionCall = opts.onExtensionCall
+    this.onChanged = opts.onChanged
     this.checks = opts.checks
     this.askCaution = opts.caution
     this.timing = agentTurns(opts.report ?? noReporter())
@@ -362,7 +370,7 @@ export class WorkerSupervisor {
     if (!run || this.runs.has(run)) return null
     const adapter = this.harness(request.harness)
     const stop = adapter.onSignal(run, (signal) => {
-      void this.onSignal(run, signal)
+      void this.onSignal(run, signal).finally(() => this.onChanged?.(run))
     })
     try {
       const handle = await adapter.supervise({
@@ -402,7 +410,7 @@ export class WorkerSupervisor {
     const adapter = this.harness(request.harness)
     // Subscribe before starting: the first signals arrive during start().
     const stop = adapter.onSignal(run, (signal) => {
-      void this.onSignal(run, signal)
+      void this.onSignal(run, signal).finally(() => this.onChanged?.(run))
     })
     let handle: WorkerHandle
     try {
@@ -787,6 +795,8 @@ export class WorkerSupervisor {
       lines.map(({ task, run, detail }) => this.log.append({ type: 'usage', task, run, detail })),
     )
   }
+
+  /** Whoever was told of a run's changes, told; what it throws is its own. */
 
   private async onSignal(run: RunId, signal: WorkerSignal): Promise<void> {
     const state = this.runs.get(run)

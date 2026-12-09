@@ -10,7 +10,7 @@ import type {
   ServerFrame,
   Session,
 } from './frames.ts'
-import type { FeedBatch, FeedTaken, NodeVerb } from './node.ts'
+import type { Called, FeedBatch, FeedTaken, LaneDoing, NodeVerb, ToolCall } from './node.ts'
 
 // A `tade/1` client: what local Tade, the desk and a node hold to talk to a
 // server. It imports nothing but types, and needs only the platform's own
@@ -91,8 +91,23 @@ export interface NodeTerminal {
   close(): void
 }
 
+/**
+ * What a node may say to its server unasked, while it is linked: a tool one of
+ * its agents called, for the server to run (`call`), and one lane's agent as
+ * its supervision has it now (`doing`, null where its agent ended).
+ */
+export interface NodeUplink {
+  call(call: ToolCall): Promise<Called>
+  doing(lane: string, now: LaneDoing | null): void
+}
+
 /** What a node does when its server asks. */
 export interface NodeHandler {
+  /**
+   * Linked, and welcomed as a node: told every time, so whatever it tells the
+   * server of its lanes it tells again from the start on a new socket.
+   */
+  linked?(up: NodeUplink): void
   /** One verb: its answer, or a throw whose message is the node's own words. */
   ask(verb: NodeVerb, body: unknown): Promise<unknown>
   /** A lane's terminal: `bytes` is handed what it shows; a string is why not. */
@@ -208,6 +223,11 @@ export class LinkClient {
     string,
     { resolve: (taken: FeedTaken) => void; reject: (error: Error) => void }
   >()
+  /** Tool calls this node's agents made, sent and not yet answered. */
+  private readonly calling = new Map<
+    string,
+    { resolve: (called: Called) => void; reject: (error: Error) => void }
+  >()
   private welcomed: Extract<ServerFrame, { t: 'welcome' }> | null = null
   private waiters: Array<() => void> = []
 
@@ -297,6 +317,27 @@ export class LinkClient {
       this.giving.set(id, { resolve, reject })
       this.raw({ t: 'give', id, batch })
     })
+  }
+
+  /**
+   * A tool one of this node's agents called, run by the server's Tade: its
+   * answer, or a throw with the server's words where it would not run it.
+   * Only while linked; a link that drops before the answer rejects it, and
+   * the agent is told so — a tool is never run twice by sending it again.
+   */
+  call(call: ToolCall): Promise<Called> {
+    if (this.state !== 'open')
+      return Promise.reject(new Error('a node calls a tool for its agents only while linked'))
+    const id = this.id('c')
+    return new Promise<Called>((resolve, reject) => {
+      this.calling.set(id, { resolve, reject })
+      this.raw({ t: 'call', id, call })
+    })
+  }
+
+  /** One lane's agent as this node supervises it now, told its server; nothing while not linked. */
+  doing(lane: string, now: LaneDoing | null): void {
+    if (this.state === 'open') this.raw({ t: 'doing', lane, now })
   }
 
   /**
@@ -499,6 +540,10 @@ export class LinkClient {
       this.giving.delete(id)
       one.reject(new Error('the link dropped before the server said what it took'))
     }
+    for (const [id, one] of this.calling) {
+      this.calling.delete(id)
+      one.reject(new Error('the link to the server dropped before the tool answered'))
+    }
     // Nobody is watching what this node carried any more: let each go, and the lane runs on.
     for (const [channel, side] of this.carried) {
       this.carried.delete(channel)
@@ -524,6 +569,10 @@ export class LinkClient {
   private fail(error: Error): void {
     for (const [id, one] of this.giving) {
       this.giving.delete(id)
+      one.reject(error)
+    }
+    for (const [id, one] of this.calling) {
+      this.calling.delete(id)
       one.reject(error)
     }
     for (const [id, one] of this.pending) {
@@ -614,6 +663,12 @@ export class LinkClient {
           giving.reject(new Error(frame.why))
           return
         }
+        const calling = this.calling.get(frame.id)
+        if (calling) {
+          this.calling.delete(frame.id)
+          calling.reject(new Error(frame.why))
+          return
+        }
         const sub = this.subs.get(frame.id)
         if (sub) {
           this.subs.delete(frame.id)
@@ -636,6 +691,12 @@ export class LinkClient {
         const giving = this.giving.get(frame.id)
         this.giving.delete(frame.id)
         giving?.resolve(frame.taken)
+        return
+      }
+      case 'called': {
+        const calling = this.calling.get(frame.id)
+        this.calling.delete(frame.id)
+        calling?.resolve(frame.called)
         return
       }
       case 'closed': {
@@ -798,6 +859,19 @@ export class LinkClient {
       this.raw({ t: 'sub', id: sub.id, stream: sub.stream, from: sub.cursor })
     for (const one of this.pending.values()) this.raw(one.frame)
     this.renewLater(Date.parse(frame.until))
+    // A node is told it is linked, and tells its server what it holds again.
+    if (frame.caps.node && this.opts.node?.linked) {
+      // Outside this frame's handling, so the link stays up whatever it does:
+      // a throw there is a promise nobody awaited, which is reported
+      // (`watchProcess`) rather than lost.
+      const { linked } = this.opts.node
+      void Promise.resolve().then(() =>
+        linked({
+          call: (call) => this.call(call),
+          doing: (lane, now) => this.doing(lane, now),
+        }),
+      )
+    }
     const waiters = this.waiters
     this.waiters = []
     for (const wake of waiters) wake()

@@ -1,6 +1,17 @@
 import { createHash } from 'node:crypto'
 import type { EventInput } from '@tade/core/event-input'
-import { type Launch, ROUTE_KINDS, type RouteKind } from '@tade/protocol/node'
+import {
+  type BoxExtras,
+  type BoxHeld,
+  type BoxStart,
+  type Called,
+  type LaneDoing,
+  type Launch,
+  ROUTE_KINDS,
+  type RouteKind,
+  type ToolCall,
+} from '@tade/protocol/node'
+import { packExtras } from '@tade/protocol/packed'
 import type { Asker, NodeSession, TerminalSide } from '@tade/protocol/serve'
 import type { Lanes } from './link.ts'
 
@@ -30,6 +41,9 @@ export const NO_NODE =
 /** How long a look at where a lane is may take, per node. */
 const WHERE_MS = 5_000
 
+/** How long a box's start may take where its repository is cloned into it. */
+const CLONE_MS = 10 * 60_000
+
 /** A task's agent lane, as every surface names it. */
 export const agentLane = (task: string) => `${task}/agent`
 
@@ -57,6 +71,23 @@ export interface AgentStart {
   rows?: number
   /** Whether its tool calls are held for a person; `bypass` unless said. */
   approvals?: 'bypass' | 'policy'
+  /**
+   * What Tade tells it and lends it — its agent prompt, and the tools it may
+   * call (`call`) — composed once its box says where it works, which is what
+   * the prompt tells it.
+   */
+  told?: (workdir: string | null) => Promise<BoxExtras>
+  /** The task's repository, checked out in its box on its branch. */
+  repo?: NonNullable<BoxStart['repo']>
+}
+
+/** How a server's Tade answers a tool one of its boxed agents called: the tool's text, or a throw. */
+export type AnswerTool = (call: ToolCall) => Promise<string>
+
+/** What the server was last told of a lane's agent, and by which node. */
+interface Told {
+  device: string
+  now: LaneDoing
 }
 
 /**
@@ -80,6 +111,14 @@ export interface NodesOptions {
 export class Nodes implements Lanes {
   private readonly held = new Map<string, NodeSession>()
   private readonly append: NodesOptions['append']
+  /**
+   * Each lane's agent as its node last told it (`doing`): a reading, kept past
+   * its node's socket — a node that cannot say is not one whose agents ended —
+   * and dropped only when a node says the lane has no run on it.
+   */
+  private readonly lanesTold = new Map<string, Told>()
+  private readonly hearing = new Set<(lane: string, now: LaneDoing | null) => void>()
+  private answering: AnswerTool | null = null
 
   constructor(opts: NodesOptions) {
     this.append = opts.append
@@ -90,6 +129,71 @@ export class Nodes implements Lanes {
     this.held.set(session.device, session)
     return () => {
       if (this.held.get(session.device) === session) this.held.delete(session.device)
+    }
+  }
+
+  /**
+   * A node's word on one of its lanes' agents: kept as the last one, and told
+   * to whoever listens (`onTold`) — null being a lane whose agent ended.
+   */
+  told(device: string, lane: string, now: LaneDoing | null): void {
+    if (now === null) {
+      // Another node's word on the lane is not this one's to take back.
+      const was = this.lanesTold.get(lane)
+      if (was && was.device !== device) return
+      this.lanesTold.delete(lane)
+    } else this.lanesTold.set(lane, { device, now })
+    // Each its own: one that throws is a promise nobody awaited, which is
+    // reported (`watchProcess`), and the others still hear.
+    for (const one of [...this.hearing]) void Promise.resolve().then(() => one(lane, now))
+  }
+
+  /** Told of every lane's agent as its node tells it. Returns the way to stop. */
+  onTold(listener: (lane: string, now: LaneDoing | null) => void): () => void {
+    this.hearing.add(listener)
+    return () => this.hearing.delete(listener)
+  }
+
+  /** A task's agent as its node last told it; null where none told one. */
+  doingOf(task: string): LaneDoing | null {
+    return this.lanesTold.get(agentLane(task))?.now ?? null
+  }
+
+  /** Every agent in a box, as its node last told it. */
+  doings(): LaneDoing[] {
+    return [...this.lanesTold.values()].map((one) => one.now)
+  }
+
+  /**
+   * Who answers the tools boxed agents call: the server's Tade, which holds
+   * the extensions and their keys. Returns the way to stop answering.
+   */
+  answerCalls(answer: AnswerTool): () => void {
+    this.answering = answer
+    return () => {
+      if (this.answering === answer) this.answering = null
+    }
+  }
+
+  /**
+   * A tool a node's agent called, run by the server's Tade — only for a run
+   * that node said is on that lane, for that task, so one node's word cannot
+   * run a tool as another's agent or as a task it holds nothing of. A tool
+   * that fails, or one nobody here answers, is a failed call in words.
+   */
+  async call(device: string, call: ToolCall): Promise<Called> {
+    const told = this.lanesTold.get(call.lane)
+    if (!told || told.device !== device || told.now.run !== call.run || told.now.task !== call.task)
+      return {
+        ok: false,
+        text: `this server was never told that ${call.run} runs on ${call.lane}, so it runs no tool for it`,
+      }
+    if (!this.answering)
+      return { ok: false, text: 'no Tade on this server answers its agents’ tools yet' }
+    try {
+      return { ok: true, text: await this.answering(call) }
+    } catch (cause) {
+      return { ok: false, text: cause instanceof Error ? cause.message : String(cause) }
     }
   }
 
@@ -118,24 +222,33 @@ export class Nodes implements Lanes {
   async start(agent: AgentStart): Promise<{ node: string; box: string; lane: string }> {
     const node = this.first()
     const box = boxFor(agent.task)
-    await node.ask('start', {
-      box,
-      task: agent.task,
-      person: agent.person,
-      harness: agent.harness,
-      route: agent.route,
-      ...(agent.git ? { git: agent.git } : {}),
-      ...(agent.approvals ? { approvals: agent.approvals } : {}),
-    })
-    const launch: Launch = {
-      box,
-      lane: agentLane(agent.task),
-      ...(agent.prompt ? { prompt: agent.prompt } : {}),
-      ...(agent.model ? { model: agent.model } : {}),
-      cols: agent.cols ?? 120,
-      rows: agent.rows ?? 40,
-    }
+    const made = await node.ask(
+      'start',
+      {
+        box,
+        task: agent.task,
+        person: agent.person,
+        harness: agent.harness,
+        route: agent.route,
+        ...(agent.git ? { git: agent.git } : {}),
+        ...(agent.approvals ? { approvals: agent.approvals } : {}),
+        ...(agent.repo ? { repo: agent.repo } : {}),
+      },
+      // A clone of a repository takes as long as its history.
+      agent.repo ? CLONE_MS : undefined,
+    )
     try {
+      // What would not fit a launch is said, and its box is stopped below.
+      const extras = agent.told ? packExtras(await agent.told(made.workdir ?? null)) : null
+      const launch: Launch = {
+        box,
+        lane: agentLane(agent.task),
+        ...(agent.prompt ? { prompt: agent.prompt } : {}),
+        ...(agent.model ? { model: agent.model } : {}),
+        ...(extras ? { extras } : {}),
+        cols: agent.cols ?? 120,
+        rows: agent.rows ?? 40,
+      }
       const { lane } = await node.ask('launch', launch)
       await this.append({
         type: 'box_started',
@@ -151,6 +264,53 @@ export class Nodes implements Lanes {
       })
       throw cause
     }
+  }
+
+  /**
+   * A task's agent brought back to its conversation in the box that keeps it:
+   * its harness launched again on its lane with nothing said to it, which its
+   * adapter on the node starts on the conversation the box holds. Throws,
+   * saying so, where no node holds its box — a box gone took its
+   * conversation with it — or its agent is running still.
+   */
+  async reopen(agent: {
+    task: string
+    model?: string
+    told?: AgentStart['told']
+    cols?: number
+    rows?: number
+  }): Promise<{ node: string; box: string; lane: string }> {
+    const found = await this.holdingBox(agent.task)
+    if (!found)
+      throw new Error(
+        `no node holds ${agent.task}'s box, and its conversation went with it: start it with what it is to do`,
+      )
+    const { node, held } = found
+    const extras = agent.told ? packExtras(await agent.told(held.workdir ?? null)) : null
+    const box = held.box
+    const { lane } = await node.ask('launch', {
+      box,
+      lane: agentLane(agent.task),
+      ...(agent.model ? { model: agent.model } : {}),
+      ...(extras ? { extras } : {}),
+      cols: agent.cols ?? 120,
+      rows: agent.rows ?? 40,
+    })
+    return { node: node.device, box, lane }
+  }
+
+  /** Words said to a task's agent in its box, into its turn by its harness (`steer`). */
+  async steer(task: string, message: string): Promise<void> {
+    const node = await this.holding(task)
+    if (!node) throw new Error(`no node holds ${task}'s agent`)
+    await node.ask('steer', { lane: agentLane(task), message })
+  }
+
+  /** What a task's agent has up in its lane, answered by the options picked, as `by`'s. */
+  async answer(task: string, id: string, picks: number[][], by: string): Promise<void> {
+    const node = await this.holding(task)
+    if (!node) throw new Error(`no node holds ${task}'s agent`)
+    await node.ask('answer', { lane: agentLane(task), id, picks, by })
   }
 
   /**
@@ -189,10 +349,16 @@ export class Nodes implements Lanes {
 
   /** The node holding a task's box, as the nodes say; null where none does. */
   private async holding(task: string): Promise<NodeSession | null> {
+    return (await this.holdingBox(task))?.node ?? null
+  }
+
+  /** The node holding a task's box and the box as it says, or null where none does. */
+  private async holdingBox(task: string): Promise<{ node: NodeSession; held: BoxHeld } | null> {
     const box = boxFor(task)
     for (const node of this.held.values()) {
       const { boxes } = await node.ask('boxes', {}, WHERE_MS)
-      if (boxes.some((one) => one.box === box)) return node
+      const held = boxes.find((one) => one.box === box)
+      if (held) return { node, held }
     }
     return null
   }
