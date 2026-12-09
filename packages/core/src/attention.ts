@@ -280,6 +280,8 @@ export function describeEvent(event: TadeEvent): string {
         : `was refused on its way out (${String(event.detail.why ?? 'a refusal')})`
     case 'box_started':
       return `started in a box on ${String(event.detail.node ?? 'a node')}`
+    case 'box_reopened':
+      return `was come back to in its box on ${String(event.detail.node ?? 'a node')}`
     case 'box_stopped':
       return 'had its box stopped'
     case 'proposal_decided':

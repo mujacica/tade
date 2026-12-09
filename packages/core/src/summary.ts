@@ -138,6 +138,11 @@ export function summariseWork(
           `It ran in a box (${String(event.detail.box ?? 'unnamed')}) on ${String(event.detail.node ?? 'a node')}.`,
         )
         break
+      case 'box_reopened':
+        summary.notable.push(
+          `It was come back to in its box (${String(event.detail.box ?? 'unnamed')}) on ${String(event.detail.node ?? 'a node')}.`,
+        )
+        break
       case 'box_stopped':
         summary.notable.push('Its box was stopped.')
         break

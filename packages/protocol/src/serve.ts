@@ -222,7 +222,12 @@ export interface LinkBackend {
    * answer, or a throw whose words the agent reads. Only a device linked as a
    * node reaches it. Only where `capabilities.node`.
    */
-  call?(node: { device: string; name: string }, call: ToolCall): Promise<Called>
+  call?(
+    node: { device: string; name: string },
+    call: ToolCall,
+    /** Aborted where the node says its agent gave the call up (`uncall`). */
+    signal?: AbortSignal,
+  ): Promise<Called>
   /**
    * A node's word on one of its lanes' agents, as its supervision has it now;
    * null where no run is on the lane — its agent ended. Only a device linked
@@ -625,6 +630,8 @@ class Peer {
     { verb: NodeVerb; resolve: (body: unknown) => void; reject: (error: Error) => void }
   >()
   private asked = 0
+  /** Tool calls this socket's node made that are still running, by the call's id: what `uncall` stops. */
+  private readonly calls = new Map<string, AbortController>()
   private left: (() => void) | null = null
   private expiry: ReturnType<typeof setTimeout> | null = null
   private ended = false
@@ -879,6 +886,10 @@ class Peer {
         return this.give(frame)
       case 'call':
         return this.call(frame)
+      case 'uncall':
+        // Only this socket's own calls: another's id is nothing here.
+        if (this.isNode) this.calls.get(frame.id)?.abort()
+        return
       case 'doing': {
         const device = this.device as Device
         if (this.isNode)
@@ -946,10 +957,19 @@ class Peer {
           : 'only a device linked as a node calls a tool for its agents',
       })
     let called: Called
+    const giving = new AbortController()
+    this.calls.set(frame.id, giving)
     try {
-      called = await call.call(this.backend, { device: device.id, name: device.label }, frame.call)
+      called = await call.call(
+        this.backend,
+        { device: device.id, name: device.label },
+        frame.call,
+        giving.signal,
+      )
     } catch (cause) {
       called = { ok: false, text: cause instanceof Error ? cause.message : String(cause) }
+    } finally {
+      if (this.calls.get(frame.id) === giving) this.calls.delete(frame.id)
     }
     return this.out({
       t: 'called',

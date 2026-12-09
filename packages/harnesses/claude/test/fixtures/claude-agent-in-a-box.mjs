@@ -14,12 +14,22 @@
 // words typed into it are its commands.
 //
 //   call <tool> <json>  — one of Tade's tools, through the tool server
+//   begin <tool> <json> — the same, not waited for, so it can be given up
+//   cancel              — the call begun given up, as Escape gives one up
+//   skill <name>        — a skill it was given (`--plugin-dir`), read, and written to
 //   ask                 — a question in its lane, answered by a key
 //   commit              — a file written and committed on its branch
 //   exit                — its turn ended, and it ends itself
 
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 
 const args = process.argv.slice(2)
@@ -106,12 +116,22 @@ child.stdout.on('data', (text) => {
   }
 })
 let ids = 0
-const rpc = (method, params) =>
-  new Promise((resolve) => {
-    const id = ++ids
-    waiting.set(id, resolve)
-    child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`)
-  })
+const request = (method, params) => {
+  const id = ++ids
+  const answer = new Promise((resolve) => waiting.set(id, resolve))
+  child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`)
+  return { id, answer }
+}
+const rpc = (method, params) => request(method, params).answer
+const callSaid = (tool, answer) => {
+  const result = answer.result ?? {}
+  const text = (result.content ?? []).map((one) => one.text).join('')
+  say(`called:${tool}:${result.isError ? 'failed' : 'ok'}:${text.replace(/\s+/g, ' ')}`)
+}
+// The skills it was given, as Claude Code reads a plugin's: `<plugin>/skills/<name>/SKILL.md`.
+const plugin = args.includes('--plugin-dir') ? after('--plugin-dir') : null
+const skills =
+  plugin && existsSync(join(plugin, 'skills')) ? readdirSync(join(plugin, 'skills')) : []
 await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {} })
 const listed = await rpc('tools/list', {})
 const tools = (listed.result?.tools ?? []).map((one) => one.name)
@@ -126,9 +146,11 @@ say(`resumed:${resumed ? 'yes' : 'no'}`)
 say(`told-task:${/Your task is [a-z0-9._-]+\/[a-z0-9._-]+/.test(told) ? 'yes' : 'no'}`)
 say(`told-here:${told.includes(`of your own, ${process.cwd()}`) ? 'yes' : 'no'}`)
 say(`tools:${tools.join(',')}`)
+say(`skills:${skills.join(',')}`)
 
 // --- what it is told, as keys ---
 let asking = null
+let begun = null
 let line = ''
 const turn = async (words) => {
   hook('UserPromptSubmit', { prompt: words })
@@ -140,9 +162,40 @@ const turn = async (words) => {
       name: tool,
       arguments: JSON.parse(input.join(' ') || '{}'),
     })
-    const result = answer.result ?? {}
-    const text = (result.content ?? []).map((one) => one.text).join('')
-    say(`called:${tool}:${result.isError ? 'failed' : 'ok'}:${text.replace(/\s+/g, ' ')}`)
+    callSaid(tool, answer)
+  } else if (verb === 'begin') {
+    const [tool, ...input] = rest
+    const sent = request('tools/call', {
+      name: tool,
+      arguments: JSON.parse(input.join(' ') || '{}'),
+    })
+    begun = { id: sent.id, tool }
+    void sent.answer.then((answer) => callSaid(tool, answer))
+    say(`began:${tool}`)
+  } else if (verb === 'cancel') {
+    // Claude Code's own way of giving a call up: MCP's cancellation, by the request's id.
+    child.stdin.write(
+      `${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: begun?.id, reason: 'Escape' } })}\n`,
+    )
+    say(`cancelled:${begun?.tool ?? 'nothing'}`)
+    begun = null
+  } else if (verb === 'skill') {
+    const [name] = rest
+    const file = join(plugin ?? '/nowhere', 'skills', name, 'SKILL.md')
+    const body = existsSync(file) ? readFileSync(file, 'utf8') : ''
+    const told = body
+      .split('\n')
+      .find(
+        (one) =>
+          one.trim() !== '' && !one.startsWith('#') && !one.startsWith('---') && !one.includes(':'),
+      )
+    say(`skill:${name}:${told ?? 'none'}`)
+    let writable = 'no'
+    try {
+      appendFileSync(file, 'changed in the box\n')
+      writable = 'yes'
+    } catch {}
+    say(`skill-writable:${writable}`)
   } else if (verb === 'ask') {
     const input = {
       questions: [

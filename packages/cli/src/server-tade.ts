@@ -52,7 +52,11 @@ import { closeAll } from './quitting.ts'
 // read as its node tells it (`Nodes.doings`) — which the extensions' watches
 // read too (`agents()`) — until its node says it ended, which ends its run and
 // frees the queue's room. The tools it calls run here (`Nodes.answerCalls`),
-// where the extensions and their keys are, so no key is ever in a box. What a
+// where the extensions and their keys are, so no key is ever in a box, and a
+// call it gives up stops here too. Its skills, native extensions and MCP
+// configs are carried in, read-only and without a key, and what it commits is
+// brought back to the project's repository after every turn it ends
+// (`Workbench.bringBack`). What a
 // person says into an agent's conversation (`agent:<task>`) is a steer of
 // that agent, host or boxed alike; one that cannot reach it is said back there.
 //
@@ -153,6 +157,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
         reopen: (agent) =>
           server.nodes.reopen({
             task: agent.task,
+            person,
             ...(agent.model ? { model: agent.model } : {}),
             ...(agent.told ? { told: agent.told } : {}),
           }),
@@ -174,6 +179,20 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
             const task = taskOfLane(lane)
             if (now === null && task) listener(task)
           }),
+        // A turn that ended since its node last told, or the agent gone: its work may have moved.
+        onSettled: (listener) => {
+          const lastEnd = new Map<string, number>()
+          return server.nodes.onTold((lane, now) => {
+            const task = taskOfLane(lane)
+            if (!task) return
+            const end = now?.ends.at(-1)?.at
+            if (now === null) lastEnd.delete(lane)
+            else if (end === undefined || lastEnd.get(lane) === end) return
+            else lastEnd.set(lane, end)
+            listener(task)
+          })
+        },
+        workdirOf: (task) => server.nodes.workdirOf(task),
       },
     },
     extensions: workbenchExtensions(extensions, home, () => forExtensions),
@@ -321,7 +340,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     // that scripts the boxes has no node to call them over.
     const unanswered = opts.agents
       ? () => {}
-      : server.nodes.answerCalls((call) =>
+      : server.nodes.answerCalls((call, signal) =>
           client.answerAgentTool({
             run: call.run,
             task: call.task as TaskId,
@@ -329,6 +348,8 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
             tool: call.tool,
             input: call.input,
             callId: call.callId,
+            // Its agent gave it up: what the tool started here stops.
+            ...(signal ? { signal } : {}),
           }),
         )
     closings.unshift({

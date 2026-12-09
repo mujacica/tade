@@ -62,7 +62,8 @@ export interface ServerUnderTest {
    * tools for its nodes' agents, which must then refuse a `call` in words.
    */
   agentTools?: {
-    answerWith(answer: (call: ToolCall) => Promise<string>): void
+    /** `signal` is aborted where the node says its agent gave the call up (`uncall`). */
+    answerWith(answer: (call: ToolCall, signal?: AbortSignal) => Promise<string>): void
     told(lane: string): LaneDoing | null | undefined
   }
   /**
@@ -826,8 +827,15 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
         expect((await raw.next('refused', (frame) => frame.id === 'k2')).why).toBeTruthy()
         return
       }
-      tools.answerWith(async (one) => {
+      let waiting: AbortSignal | null = null
+      tools.answerWith(async (one, signal) => {
         if (one.input.fail) throw new Error('that tool failed')
+        if (one.input.wait) {
+          if (!signal) throw new Error('no way to be told the call was given up')
+          waiting = signal
+          await new Promise((resolve) => signal.addEventListener('abort', resolve, { once: true }))
+          return `${one.tool} was given up`
+        }
         return `${one.tool} said ${String(one.input.words)}`
       })
       // Told of a lane's agent, and kept as the last word on it.
@@ -854,6 +862,14 @@ export function serverConformance(name: string, open: () => Promise<ServerUnderT
       expect((await raw.next('called', (frame) => frame.id === 'k4')).called).toEqual({
         ok: false,
         text: 'that tool failed',
+      })
+      // A call its agent gave up is stopped here, and still answered as the call it was.
+      raw.send({ t: 'call', id: 'k7', call: { ...call, input: { wait: true } } })
+      await until(() => waiting !== null, 'the call running')
+      raw.send({ t: 'uncall', id: 'k7' })
+      expect((await raw.next('called', (frame) => frame.id === 'k7')).called).toEqual({
+        ok: true,
+        text: 'demo_echo was given up',
       })
       // A run it never said it runs is run for nobody.
       raw.send({ t: 'call', id: 'k5', call: { ...call, run: 'r_99999999' } })
@@ -1157,6 +1173,23 @@ export function clientConformance(name: string, make: ClientMaker): void {
       await until(() => server.backend.doings.get(call.lane)?.run === 'r_00000001', 'the lane told')
       expect(await uplink.call(call)).toEqual({ ok: true, text: 'demo_echo said hi' })
       expect(await client.call({ ...call, run: 'r_99999999' })).toMatchObject({ ok: false })
+      // Given up by its agent: the server is told, and what it started there stops.
+      let given: AbortSignal | null = null
+      const answering = server.backend.answerCalls
+      server.backend.answerCalls = async (one, signal) => {
+        given = signal ?? null
+        if (!signal) return 'never told'
+        await new Promise((resolve) => signal.addEventListener('abort', resolve, { once: true }))
+        return `${one.tool} was given up`
+      }
+      const giveUp = new AbortController()
+      const answer = uplink.call(call, giveUp.signal)
+      await until(() => given !== null, 'the call running on the server')
+      giveUp.abort()
+      expect(await answer).toEqual({ ok: true, text: 'demo_echo was given up' })
+      // One given up before it went is never sent.
+      await expect(uplink.call(call, AbortSignal.abort())).rejects.toThrow(/given up/)
+      server.backend.answerCalls = answering
       // Never kept to send later: a tool is called only while linked.
       await server.stop()
       await until(() => client.status === 'offline', 'offline')

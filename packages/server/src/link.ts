@@ -192,9 +192,13 @@ export class ServerBackend implements LinkBackend {
   }
 
   /** A tool a node's agent called, answered by whoever answers its agents' tools (`Nodes.call`). */
-  async call(node: { device: string; name: string }, call: ToolCall): Promise<Called> {
+  async call(
+    node: { device: string; name: string },
+    call: ToolCall,
+    signal?: AbortSignal,
+  ): Promise<Called> {
     if (!this.opts.nodes) return { ok: false, text: 'this server runs no tools for nodes’ agents' }
-    return this.opts.nodes.call(node.device, call)
+    return this.opts.nodes.call(node.device, call, signal)
   }
 
   /** A node's word on one of its lanes' agents, kept as the last one (`Nodes.told`). */

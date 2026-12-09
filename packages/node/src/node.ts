@@ -29,7 +29,13 @@ import { type BoxedHarness, boxedHarness } from './harnesses.ts'
 import { BoxLane } from './lanes.ts'
 import { openProvider } from './providers.ts'
 import { BATCH_BYTES } from './push.ts'
-import { canSupervise, SOCKET_PATH_MAX, Supervision, supervisionFolder } from './supervised.ts'
+import {
+  canSupervise,
+  carriedFolder,
+  SOCKET_PATH_MAX,
+  Supervision,
+  supervisionFolder,
+} from './supervised.ts'
 
 // The node agent (design §6.2, §13.2): what runs on a machine that runs
 // agents, beside — never inside — the boxes it makes.
@@ -546,7 +552,12 @@ export class NodeAgent {
     let box: Sandbox | null = null
     let supervision: Supervision | null = null
     const checkout = spec.repo ? checkoutFolder(this.opts.home, spec.id) : null
+    // What its agents are carried of the host's — skills, native extensions,
+    // MCP configs — written by this node at each launch, and read-only in the box.
+    const carried = carriedFolder(this.opts.home, spec.id)
     try {
+      await rm(carried, { recursive: true, force: true })
+      await mkdir(carried, { recursive: true, mode: 0o700 })
       // Before the box, which is shown its folder as it is made.
       supervision = await Supervision.open(this.supervisionFor(spec, harness, port))
       if (spec.repo && checkout) await checkOut(checkout, spec.repo)
@@ -564,6 +575,7 @@ export class NodeAgent {
         shared: [
           { path: supervision.folder, writable: true },
           { path: lanesFolder, writable: true },
+          { path: carried },
           // And the task's repository, where its agent works.
           ...(checkout ? [{ path: checkout, writable: true }] : []),
           ...boxCode(),
@@ -597,6 +609,9 @@ export class NodeAgent {
         await rm(checkout, { recursive: true, force: true }).catch((err: Error) =>
           left.push(`its checkout: ${err.message}`),
         )
+      await rm(carried, { recursive: true, force: true }).catch((err: Error) =>
+        left.push(`what it was carried: ${err.message}`),
+      )
       if (left.length > 0)
         (cause as Error).message += ` (and could not take down ${left.join('; ')})`
       throw cause
@@ -811,7 +826,8 @@ export class NodeAgent {
       throw new Error(
         `what was passed to ${call.tool} is too long to carry to the server: pass it less at a time`,
       )
-    const called = await up.call(read.data)
+    // Given up by its agent (`extension_cancelled`): the server told, so what the tool started there stops.
+    const called = await up.call(read.data, call.signal)
     if (!called.ok) throw new Error(called.text)
     return called.text
   }
@@ -888,8 +904,10 @@ export class NodeAgent {
     // A box found again after a restart has no supervision held, and its folder still goes.
     await rm(supervisionFolder(this.opts.home, id), { recursive: true, force: true })
     await rm(this.lanesFolder(id), { recursive: true, force: true })
-    // Its checkout, and whatever its agent did not push with it.
+    // Its checkout: its branch was brought back to the project's repository by
+    // the master before it asked for this (`Workbench.bringBack`).
     await rm(checkoutFolder(this.opts.home, id), { recursive: true, force: true })
+    await rm(carriedFolder(this.opts.home, id), { recursive: true, force: true })
     await rm(tmuxFolder(this.opts.home, id), { recursive: true, force: true })
     this.boxes.delete(id)
     this.found.delete(id)

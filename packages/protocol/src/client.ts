@@ -97,7 +97,8 @@ export interface NodeTerminal {
  * its supervision has it now (`doing`, null where its agent ended).
  */
 export interface NodeUplink {
-  call(call: ToolCall): Promise<Called>
+  /** Aborting `signal` tells the server its agent gave the call up (`uncall`). */
+  call(call: ToolCall, signal?: AbortSignal): Promise<Called>
   doing(lane: string, now: LaneDoing | null): void
 }
 
@@ -328,15 +329,25 @@ export class LinkClient {
    * answer, or a throw with the server's words where it would not run it.
    * Only while linked; a link that drops before the answer rejects it, and
    * the agent is told so — a tool is never run twice by sending it again.
+   *
+   * A call its agent gives up (`signal`) is said to the server (`uncall`), so
+   * what the tool started there stops; its answer still comes, and is the
+   * call's. One given up before it was sent is never sent.
    */
-  call(call: ToolCall): Promise<Called> {
+  call(call: ToolCall, signal?: AbortSignal): Promise<Called> {
     if (this.state !== 'open')
       return Promise.reject(new Error('a node calls a tool for its agents only while linked'))
+    if (signal?.aborted)
+      return Promise.reject(new Error('the call was given up before it was sent'))
     const id = this.id('c')
+    const giveUp = () => {
+      if (this.calling.has(id) && this.state === 'open') this.raw({ t: 'uncall', id })
+    }
+    signal?.addEventListener('abort', giveUp, { once: true })
     return new Promise<Called>((resolve, reject) => {
       this.calling.set(id, { resolve, reject })
       this.raw({ t: 'call', id, call })
-    })
+    }).finally(() => signal?.removeEventListener('abort', giveUp))
   }
 
   /** One lane's agent as this node supervises it now, told its server; nothing while not linked. */
@@ -872,7 +883,7 @@ export class LinkClient {
       const { linked } = this.opts.node
       void Promise.resolve().then(() =>
         linked({
-          call: (call) => this.call(call),
+          call: (call, signal) => this.call(call, signal),
           doing: (lane, now) => this.doing(lane, now),
         }),
       )

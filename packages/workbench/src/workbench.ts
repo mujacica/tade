@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { chmod, mkdir, readFile, rm } from 'node:fs/promises'
+import { chmod, lstat, mkdir, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { readRunsWithoutTails } from '@tade/checks-core'
 import {
@@ -127,6 +127,7 @@ import {
   NOT_FROM_HERE,
 } from './boxed.ts'
 import { guardBudget } from './budget.ts'
+import { carryPiece, mcpForBox } from './carried.ts'
 import { checksGate, checksTold, sharesCheckout } from './checks.ts'
 import { type KeptWrite, keptIn, recordKept } from './config-kept.ts'
 import { copyLines } from './copy-lines.ts'
@@ -424,6 +425,8 @@ export class Workbench {
   private readonly boxed: BoxedAgents | null
   /** The tasks whose agents this workbench started in a box, until they end or it stops them. */
   private readonly inBoxes = new Map<string, WorkerHandle>()
+  /** Each boxed task's last bringing back, which the next waits for (`bringBack`): one a task. */
+  private readonly bringing = new Map<string, Promise<void>>()
   /** How a tool an agent calls is run here: Tade's own, or an extension's (`answerAgentTool`). */
   private readonly answerTool: ((call: ExtensionCall) => Promise<string>) | null
 
@@ -450,6 +453,10 @@ export class Workbench {
     // frees, and `runs()` stops counting it, as a host lane's exit does.
     opts.boxed?.onEnded?.((task) => {
       this.inBoxes.delete(task)
+    })
+    // And whatever it committed comes out of its box, after every turn and at its end.
+    opts.boxed?.onSettled?.((task) => {
+      void this.bringBack(task)
     })
     this.home = opts.home
     this.machine = opts.machine
@@ -2038,10 +2045,12 @@ export class Workbench {
    * extensions' words and tools, the tool list carried as its text, because
    * the file it is written in here is not in the box.
    *
-   * **Skills, native extensions and MCP configs are not carried**: each is a
-   * file of this machine's the box cannot see, and a box shown them is phase
-   * 4's environments. Its tools — Tade's own and the extensions' — reach it all
-   * the same, by its node calling them here (`answerAgentTool`).
+   * **And what a host agent is given by path** — skills, native extension
+   * modules, MCP configs — carried as their files (`carried.ts`), which its
+   * node writes where the box sees them read-only. Never a key: an MCP
+   * server's `env` and `headers` stay here, and that is said. Its tools —
+   * Tade's own and the extensions' — reach it by its node calling them here
+   * (`answerAgentTool`).
    */
   private async toldInBox(
     req: StartRunRequest,
@@ -2063,10 +2072,108 @@ export class Workbench {
       }),
     )
     const tools = extras.tools ? await readFile(extras.tools, 'utf8') : null
+    const skills = await Promise.all((extras.skills ?? []).map((path) => carryPiece(path)))
+    const extensions = await Promise.all((extras.extensions ?? []).map((path) => carryPiece(path)))
+    const mcp: string[] = []
+    for (const path of extras.mcp ?? []) {
+      const { text, stripped } = mcpForBox(await readFile(path, 'utf8'), path)
+      mcp.push(text)
+      if (stripped.length > 0)
+        await this.log.append({
+          type: 'warning',
+          task: req.task,
+          detail: {
+            message: `${req.task}'s agent is in a box, which is never given a key, so ${stripped.join(', ')} from ${path} reached it without the env and headers it is given here`,
+          },
+        })
+    }
     return {
       ...(extras.instructions ? { instructions: extras.instructions } : {}),
       ...(tools ? { tools } : {}),
+      ...(skills.length > 0 ? { skills } : {}),
+      ...(extensions.length > 0 ? { extensions } : {}),
+      ...(mcp.length > 0 ? { mcp } : {}),
     }
+  }
+
+  /**
+   * A boxed agent's work brought back to the project's repository: its
+   * task's branch fetched out of its box's checkout (design §6.2) — after
+   * every turn it ends and when it ends (`onSettled`), and before its box is
+   * stopped, because its checkout goes with its box. One at a time per task;
+   * what could not be done is a `warning` saying where the work still is, and
+   * it throws only where the journal will not take that.
+   *
+   * **A fetch by the master, not a push through the egress proxy.** The
+   * project's repository is a folder on this machine (`projects.<name>.root`),
+   * which smart HTTP through the proxy cannot reach; a push is the agent's to
+   * remember, and work it forgot would go with the box; and the proxy's rule
+   * is for the forge, where a review is, never for the project's own copy.
+   * The fetch needs no credential, and only ever **fast-forwards**: what the
+   * repository has on the branch that the box's does not is never lost to it.
+   */
+  bringBack(task: string): Promise<void> {
+    const next = (this.bringing.get(task) ?? Promise.resolve()).then(() => this.bringingBack(task))
+    // The next waits for this one however it ends: a failure is its own caller's to hear.
+    this.bringing.set(
+      task,
+      Promise.allSettled([next]).then(() => undefined),
+    )
+    return next
+  }
+
+  private async bringingBack(task: string): Promise<void> {
+    let why: string | null
+    try {
+      why = await this.fetchFromBox(task)
+    } catch (cause) {
+      why = `${task}'s work in its box was not brought back: ${cause instanceof Error ? cause.message : String(cause)}`
+    }
+    // A journal that will not take it is a rejection: reported where nobody awaits it (`watchProcess`).
+    if (why) await this.log.append({ type: 'warning', task, detail: { message: why } })
+  }
+
+  /** `bringBack`'s fetch: null where it was brought back or there is nothing to bring, and otherwise why not. */
+  private async fetchFromBox(task: string): Promise<string | null> {
+    const root = this.config.projects[task.split('/')[0] ?? '']?.root
+    if (!root || !this.boxed?.workdirOf) return null
+    const workdir = await this.boxed.workdirOf(task)
+    if (!workdir) return null
+    const repo = expandHome(root)
+    const branch = `${TASK_BRANCH_PREFIX}${task.slice(task.indexOf('/') + 1)}`
+    const left = (why: string) =>
+      `${task}'s work in its box was not brought back to ${repo}: ${why}. It is still in its box, at ${workdir}`
+    // Its checkout's own repository, and nothing it points at: a box may write
+    // a `.git` file naming another repository of this machine's.
+    const from = join(workdir, '.git')
+    // Nothing there is an answer; anything else that stopped the look is thrown, and said.
+    const found = await lstat(from).catch((cause: NodeJS.ErrnoException) => {
+      if (cause.code === 'ENOENT' || cause.code === 'ENOTDIR') return null
+      throw cause
+    })
+    if (!found)
+      return left('its box’s checkout is not on this machine, so it cannot be fetched from here')
+    if (!found.isDirectory()) return left(`${from} is not a repository's own folder`)
+    const fetch = ['fetch', '--quiet', '--no-tags', '--no-recurse-submodules']
+    const said = (ran: { stderr: string }) => ran.stderr.trim().split('\n').slice(-2).join(' ')
+    const at = await checkedOutAt(repo, branch)
+    if (at === 'main')
+      return left(
+        `${branch} is checked out in ${repo} itself, which Tade does not change under anybody: check out another branch there, and it is brought back after its next turn`,
+      )
+    if (at) {
+      // The task's own worktree holds the branch: moved forward there, so its files follow.
+      const fetched = await git(at, [...fetch, from, `refs/heads/${branch}`], BRING_MS)
+      if (!fetched.ok) return left(said(fetched) || 'git could not fetch it')
+      const moved = await git(at, ['merge', '--ff-only', '--quiet', 'FETCH_HEAD'], BRING_MS)
+      return moved.ok ? null : left(said(moved) || 'it is not a fast-forward of what is there')
+    }
+    const fetched = await git(
+      repo,
+      [...fetch, '--no-write-fetch-head', from, `refs/heads/${branch}:refs/heads/${branch}`],
+      BRING_MS,
+    )
+    return fetched.ok ? null : left(said(fetched) || 'git could not fetch it')
   }
 
   /**
@@ -2937,6 +3044,8 @@ export class Workbench {
   /** Stop an agent: the lane ends, the task and its worktree stay. */
   async stopAgent(task: string): Promise<void> {
     if (this.boxed) {
+      // Its work first: stopping its box takes its checkout with it.
+      await this.bringBack(task)
       // Asked of the nodes whether or not it was started here: a server that
       // restarted still stops what its nodes hold.
       await this.boxed.stop(task)
@@ -3240,6 +3349,28 @@ export type { LaneId, LaneRecord, SpawnRequest }
  * its instructions rather than its prompt, so it holds when the conversation
  * is reopened, and a prompt you typed yourself is never rewritten.
  */
+/** How long bringing a boxed agent's work back may take: a fetch on one machine. */
+const BRING_MS = 120_000
+
+/**
+ * Where a branch is checked out in a repository: `main` for its own working
+ * tree, a linked worktree's folder, or null where none has it.
+ */
+async function checkedOutAt(repo: string, branch: string): Promise<string | 'main' | null> {
+  const listed = await git(repo, ['worktree', 'list', '--porcelain', '-z'])
+  if (!listed.ok) return null
+  const want = `branch refs/heads/${branch}`
+  let first = true
+  for (const entry of listed.stdout.split('\0\0')) {
+    const lines = entry.split('\0').filter(Boolean)
+    const path = lines.find((line) => line.startsWith('worktree '))?.slice('worktree '.length)
+    if (!path) continue
+    if (lines.includes(want)) return first ? 'main' : path
+    first = false
+  }
+  return null
+}
+
 function withTade(extras: WorkerExtras | undefined, told: string): WorkerExtras {
   return {
     ...(extras ?? {}),

@@ -24,11 +24,34 @@ import type { LaneRecord } from './registry.ts'
 // `answer`), brought back to the conversation its box keeps (`reopen`), and
 // read as its node tells it (`doingOf`) — until its node says it ended
 // (`onEnded`), which ends its run here and frees its room.
+//
+// **Its work is brought back**: its box's checkout is gone with its box, so
+// its branch is fetched out of it into the project's repository after every
+// turn it ends, when it ends, and before its box is stopped
+// (`Workbench.bringBack`, `onSettled`, `workdirOf`).
 
-/** What a boxed agent is told and lent: its instructions, and the tool list its harness registers, as text. */
+/**
+ * One file or folder of this machine's carried into a box (`carried.ts`): its
+ * name, and its files, each as text or, where it is not text, as base64.
+ */
+export interface BoxedCarried {
+  name: string
+  kind: 'file' | 'folder'
+  files: { path: string; text?: string; base64?: string }[]
+}
+
+/**
+ * What a boxed agent is told and lent: its instructions, the tool list its
+ * harness registers, as text, and what an agent on the host is given by path
+ * — skills, native extension modules, MCP configs without their keys —
+ * carried in, which its box sees read-only.
+ */
 export interface BoxedTold {
   instructions?: string
   tools?: string
+  skills?: BoxedCarried[]
+  extensions?: BoxedCarried[]
+  mcp?: string[]
 }
 
 /** The task's repository, as its box checks it out. */
@@ -89,6 +112,16 @@ export interface BoxedAgents {
   doings?(): BoxedDoing[]
   /** Told of each task whose boxed agent ended by itself. Returns the way to stop. */
   onEnded?(listener: (task: string) => void): () => void
+  /**
+   * Told of each task whose boxed agent ended a turn, or ended: its work in
+   * its box may have moved (`Workbench.bringBack`). Returns the way to stop.
+   */
+  onSettled?(listener: (task: string) => void): () => void
+  /**
+   * Where a task's agent works in its box — its checkout, the same path
+   * inside and out — as whatever holds the box says; null where nothing does.
+   */
+  workdirOf?(task: string): Promise<string | null>
 }
 
 /** What `runs()` lists for an agent in a box: its lane is the node's, and its session the box's. */

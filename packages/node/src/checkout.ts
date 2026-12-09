@@ -19,8 +19,11 @@ import { runProgram } from '@tade/core'
 // them by default, and the box's user is the node's own outside it, who may
 // make a linked file writable and change the repository it came from.
 //
-// **Gone with the box**: the work in it reaches anybody by being pushed, which
-// is the proxy's to allow (`tade/*` only); stopping a box takes its checkout.
+// **Gone with the box**, so its work is brought back first: the master fetches
+// the task's branch out of this folder into the project's repository after
+// every turn its agent ends, when the agent ends, and before it asks for the
+// box to be stopped (`Workbench.bringBack`, design §6.2). Stopping a box takes
+// its checkout.
 
 /** How long a clone may take: as long as a repository's history. */
 const CLONE_MS = 10 * 60_000

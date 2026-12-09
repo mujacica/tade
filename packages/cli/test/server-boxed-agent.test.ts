@@ -28,13 +28,14 @@ import { openServerTade } from '../src/server-tade.ts'
 //
 // a change task queued on the server's own Tade starts in a box on a node with
 // its repository checked out on its branch; it is told Tade's agent prompt
-// and lent its tools; it is steered by the verb and by a person's say into
+// and lent its tools, and given an extension's skill, read-only; it is steered by the verb and by a person's say into
 // `agent:<task>`; it calls one of Tade's own tools and an extension's from
 // inside the box, each run on the master where the extensions and their keys
-// are; it puts up a question that is answered from the master; it commits on
-// its branch; and it ends by itself, which ends its run and frees the queue's
-// room for the next task; and it is come back to, in the box that keeps its
-// conversation, told again.
+// are, and gives one up, which stops it there; it puts up a question that is
+// answered from the master; it commits on its branch, which is brought back to
+// the project's repository; and it ends by itself, which ends its run and
+// frees the queue's room for the next task; and it is come back to, in the
+// box that keeps its conversation, told again, and that is journalled.
 //
 // In a `none` box everywhere, and in gVisor where runsc can make one. Stand-ins:
 // the model the orchestrator would use (never asked here), the agent (Claude
@@ -58,12 +59,28 @@ const HARNESSES: Record<string, BoxedHarness> = {
   },
 }
 
-// An extension's tool for agents, run on the master: what reached it is its answer.
-const PROBE = `export default {
+// An extension's tool for agents, run on the master: what reached it is its
+// answer. And one that runs until its agent gives it up, saying so in a file
+// of the test's; and a skill for Claude Code.
+const PROBE = `import { writeFileSync } from 'node:fs'
+export default {
   name: 'probe',
   title: 'Probe',
   description: 'A tool for agents that says back what reached it.',
+  harness: { 'claude-code': { skills: ['skills/greet'] } },
   tools: [
+    {
+      name: 'probe_wait',
+      description: 'Runs until it is given up.',
+      parameters: { type: 'object', properties: { mark: { type: 'string' } }, required: ['mark'] },
+      for: ['agent'],
+      run: async (input, ctx) => {
+        writeFileSync(input.mark, 'waiting')
+        await new Promise((resolve) => ctx.signal.addEventListener('abort', resolve, { once: true }))
+        writeFileSync(input.mark, 'given up')
+        return { text: 'given up' }
+      },
+    },
     {
       name: 'probe_echo',
       description: 'Says back the words it is given.',
@@ -130,6 +147,11 @@ describe.each(['none', 'gvisor'])('a boxed agent on the server, in a %s box', (p
     const extensions = join(home, 'extensions')
     mkdirSync(join(extensions, 'probe'), { recursive: true })
     writeFileSync(join(extensions, 'probe', 'extension.ts'), PROBE)
+    mkdirSync(join(extensions, 'probe', 'skills', 'greet'), { recursive: true })
+    writeFileSync(
+      join(extensions, 'probe', 'skills', 'greet', 'SKILL.md'),
+      '---\nname: greet\ndescription: How to greet from a box\n---\n\n# Greet\n\nSay hello from a box.\n',
+    )
     writeFileSync(
       join(home, 'config.yaml'),
       [
@@ -242,7 +264,12 @@ describe.each(['none', 'gvisor'])('a boxed agent on the server, in a %s box', (p
     // Lent Tade's own tools and the extension's, and its opening said.
     await until('its tools listed', () => /tools:[^\r\n]*tade_leftovers/.test(shown))
     expect(shown.match(/tools:[^\r\n]*/)?.[0]).toMatch(/probe_echo/)
+    // Given the extension's skill, as an agent on the host is, and only to read.
+    await shows('skills:greet')
     await shows('got:hello box')
+    await tade.client.steerAgent(task, 'skill greet')
+    await shows('skill:greet:Say hello from a box.')
+    await shows('skill-writable:no')
 
     // Steered by the verb: an extension's tool, called from the box, run here.
     await tade.client.steerAgent(task, 'call probe_echo {"words":"from the box"}')
@@ -267,6 +294,21 @@ describe.each(['none', 'gvisor'])('a boxed agent on the server, in a %s box', (p
       return called.includes('probe_echo') && called.includes('tade_leftovers')
     })
 
+    // A call it gives up, as Escape gives one up, stops on the master.
+    const mark = join(tmp('tade-boxed-agent-mark-'), 'mark')
+    const marked = () => {
+      try {
+        return readFileSync(mark, 'utf8')
+      } catch {
+        return ''
+      }
+    }
+    await tade.client.steerAgent(task, `begin probe_wait ${JSON.stringify({ mark })}`)
+    await until('the call running on the master', () => marked() === 'waiting')
+    await tade.client.steerAgent(task, 'cancel')
+    await shows('cancelled:probe_wait')
+    await until('the call given up on the master', () => marked() === 'given up')
+
     // A question in its lane, read and answered from the master.
     await tade.client.steerAgent(task, 'ask')
     await until('its question up', () => tade.client.inLaneOf(task) !== null)
@@ -284,6 +326,19 @@ describe.each(['none', 'gvisor'])('a boxed agent on the server, in a %s box', (p
       encoding: 'utf8',
     })
     expect(log.split('\n')[0]).toBe('From the box by Pat Person')
+    // And brought back to the project's repository, once its turn ended.
+    const committed = shown.match(/committed:([0-9a-f]{40})/)?.[1]
+    const branchHere = () => {
+      try {
+        return execFileSync('git', ['-C', repo.root, 'rev-parse', 'refs/heads/tade/boxed'], {
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'ignore'],
+        }).trim()
+      } catch {
+        return null
+      }
+    }
+    await until('its branch in the project’s repository', () => branchHere() === committed)
 
     // A second task waits for the room the first holds.
     await tade.client.createTask({
@@ -313,6 +368,10 @@ describe.each(['none', 'gvisor'])('a boxed agent on the server, in a %s box', (p
       pastLimit: true,
     })
     expect(tade.client.runs().map((run) => run.task)).toContain(task)
+    // Journalled, as its start was: where it was come back to.
+    const reopened = await tade.client.events({ types: ['box_reopened'], task })
+    expect(reopened).toHaveLength(1)
+    expect(reopened[0]?.detail).toMatchObject({ node: expect.any(String), box: box.box })
     shown = ''
     await laptop.open(`${task}/agent`, 'watch', {
       bytes: (data) => (shown += new TextDecoder().decode(data)),

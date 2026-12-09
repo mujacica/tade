@@ -401,6 +401,12 @@ export const EventType = z.enum([
    * and `box_stopped` are what "is it running, and where" is read out of.
    */
   'box_started',
+  /**
+   * A task's agent come back to in the box that keeps its conversation, on the
+   * node holding it (`node`, `box`, `lane`): its harness launched again there,
+   * told nothing new. Written once it launched, as `box_started` is.
+   */
+  'box_reopened',
   /** A task's box stopped and gone, on the node that held it (`node`, `box`). */
   'box_stopped',
   /**
@@ -901,6 +907,7 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   // Routine: an agent starting or stopping is said by its own lines (`run_started`,
   // `queue_started`); these say where, which is read back, not announced.
   box_started: 'routine',
+  box_reopened: 'routine',
   box_stopped: 'routine',
   // Routine, for the reason `usage` is: it is read back to answer how full a
   // plan ran, and a reading dropped under backpressure is one nobody has.

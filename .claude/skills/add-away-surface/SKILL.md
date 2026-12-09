@@ -1168,4 +1168,10 @@ first.** What breaks quietly:
   is the agent ended, which frees its room). No key is ever in a box. An answer too long for a frame
   is cut and says so (`fitCalled`), and what a box is told rides `launch` deflated (`packExtras`).
   `steer` and `answer` reach a boxed agent through its node; coming back to one is `launch` with no
-  opening, in the box that keeps its conversation.
+  opening, in the box that keeps its conversation, and is journalled (`box_reopened`). A call its
+  agent gives up is `uncall` of the call's id, which aborts the `signal` the server's Tade ran it
+  with — only that socket's own calls — and the `called` still comes. Skills, native extensions and
+  MCP configs ride `launch` as files (`BoxExtras`, `workbench/src/carried.ts`), each MCP server
+  without its `env` and `headers`, written by the node where the box sees them read-only. Its
+  branch is fetched back into the project's repository by the master after every turn it ends and
+  before its box stops (`Workbench.bringBack`), fast-forward only.

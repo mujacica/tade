@@ -30,7 +30,8 @@ import type { Lanes } from './link.ts'
 // load and lease is the router's, which is phase 5's (§11); until then an
 // agent starts on the node linked first, and that is said where it is decided.
 //
-// **What it started and stopped is journalled** (`box_started`, `box_stopped`):
+// **What it started, came back to and stopped is journalled** (`box_started`,
+// `box_reopened`, `box_stopped`):
 // the master holds no lane of its own for a boxed agent, so the journal is
 // where task state, the desk and "what happened here" read that it ran, where,
 // and that it was stopped. Each line is written after the thing happened.
@@ -82,8 +83,11 @@ export interface AgentStart {
   repo?: NonNullable<BoxStart['repo']>
 }
 
-/** How a server's Tade answers a tool one of its boxed agents called: the tool's text, or a throw. */
-export type AnswerTool = (call: ToolCall) => Promise<string>
+/**
+ * How a server's Tade answers a tool one of its boxed agents called: the
+ * tool's text, or a throw. `signal` is aborted where the agent gave it up.
+ */
+export type AnswerTool = (call: ToolCall, signal?: AbortSignal) => Promise<string>
 
 /** What the server was last told of a lane's agent, and by which node. */
 interface Told {
@@ -184,9 +188,10 @@ export class Nodes implements Lanes {
    * A tool a node's agent called, run by the server's Tade — only for a run
    * that node said is on that lane, for that task, so one node's word cannot
    * run a tool as another's agent or as a task it holds nothing of. A tool
-   * that fails, or one nobody here answers, is a failed call in words.
+   * that fails, or one nobody here answers, is a failed call in words. One its
+   * agent gave up (`signal`, the node's `uncall`) is told to stop.
    */
-  async call(device: string, call: ToolCall): Promise<Called> {
+  async call(device: string, call: ToolCall, signal?: AbortSignal): Promise<Called> {
     const told = this.lanesTold.get(call.lane)
     if (!told || told.device !== device || told.now.run !== call.run || told.now.task !== call.task)
       return {
@@ -196,7 +201,7 @@ export class Nodes implements Lanes {
     if (!this.answering)
       return { ok: false, text: 'no Tade on this server answers its agents’ tools yet' }
     try {
-      return { ok: true, text: await this.answering(call) }
+      return { ok: true, text: await this.answering(call, signal) }
     } catch (cause) {
       return { ok: false, text: cause instanceof Error ? cause.message : String(cause) }
     }
@@ -302,6 +307,8 @@ export class Nodes implements Lanes {
    */
   async reopen(agent: {
     task: string
+    /** Whose the task is; null for the owner. */
+    person?: string | null
     model?: string
     told?: AgentStart['told']
     cols?: number
@@ -323,7 +330,25 @@ export class Nodes implements Lanes {
       cols: agent.cols ?? 120,
       rows: agent.rows ?? 40,
     })
+    // After it launched, as `box_started` is: the master holds no lane for it,
+    // so this is where "it was come back to, and where" is read out of.
+    await this.append({
+      type: 'box_reopened',
+      task: agent.task,
+      actor: 'system',
+      ...(agent.person ? { for: agent.person } : {}),
+      detail: { node: node.device, box, lane },
+    })
     return { node: node.device, box, lane }
+  }
+
+  /**
+   * Where a task's agent works in its box — its checkout, the same path inside
+   * and out (`BoxHeld.workdir`) — as the node holding it says; null where no
+   * node holds its box, or the box has no checkout.
+   */
+  async workdirOf(task: string): Promise<string | null> {
+    return (await this.holdingBox(task))?.held.workdir ?? null
   }
 
   /** Words said to a task's agent in its box, into its turn by its harness (`steer`). */

@@ -88,7 +88,7 @@ export class ScriptedBackend implements LinkBackend {
   /** What each node last told of each of its lanes' agents, by lane (`doing`). */
   readonly doings = new Map<string, LaneDoing | null>()
   /** How a tool a node's agent calls is answered: by its name and words, unless a test says. */
-  answerCalls: (call: ToolCall) => Promise<string> = async (call) =>
+  answerCalls: (call: ToolCall, signal?: AbortSignal) => Promise<string> = async (call) =>
     `${call.tool} said ${String(call.input.words)}`
 
   constructor() {
@@ -394,11 +394,15 @@ export class ScriptedBackend implements LinkBackend {
   }
 
   /** A node's agent's tool, run only for a run its node said is on that lane. */
-  async call(_node: { device: string; name: string }, call: ToolCall): Promise<Called> {
+  async call(
+    _node: { device: string; name: string },
+    call: ToolCall,
+    signal?: AbortSignal,
+  ): Promise<Called> {
     if (this.doings.get(call.lane)?.run !== call.run)
       return { ok: false, text: `no node said ${call.run} runs on ${call.lane}` }
     try {
-      return { ok: true, text: await this.answerCalls(call) }
+      return { ok: true, text: await this.answerCalls(call, signal) }
     } catch (cause) {
       return { ok: false, text: (cause as Error).message }
     }

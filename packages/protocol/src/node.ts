@@ -120,6 +120,40 @@ export const Launch = z.strictObject({
 })
 export type Launch = z.infer<typeof Launch>
 
+/** A path inside a carried piece: relative, and never out of it. */
+const InsidePath = z
+  .string()
+  .min(1)
+  .max(500)
+  .refine(
+    (path) =>
+      !path.includes('\0') &&
+      path.split('/').every((part) => part !== '' && part !== '.' && part !== '..'),
+    'a path inside what is carried is relative and stays inside it',
+  )
+
+/**
+ * One file or folder of the host's carried into a box (`BoxExtras.skills`,
+ * `extensions`): its name, which is what its harness reads it by, and its
+ * files, each as text or, where it is not text, as base64. The node writes it
+ * into a folder its box sees read-only.
+ */
+export const Carried = z.strictObject({
+  name: z.string().regex(/^[A-Za-z0-9_][A-Za-z0-9._-]{0,99}$/),
+  /** A single file called `name`, or a folder of that name holding `files`. */
+  kind: z.enum(['file', 'folder']),
+  files: z
+    .array(
+      z.strictObject({
+        path: InsidePath,
+        text: z.string().optional(),
+        base64: z.string().optional(),
+      }),
+    )
+    .max(500),
+})
+export type Carried = z.infer<typeof Carried>
+
 /**
  * What a boxed agent is told and lent, unpacked: appended to its harness's own
  * instructions, and the tools Tade runs for it — on the server, where the
@@ -129,6 +163,16 @@ export const BoxExtras = z.strictObject({
   instructions: z.string().max(400_000).optional(),
   /** The list its harness registers: `[{ name, description, parameters }]`, as JSON. */
   tools: z.string().max(1_000_000).optional(),
+  /** Skills, in its harness's own format, as the extensions ship them (`WorkerExtras.skills`). */
+  skills: z.array(Carried).max(50).optional(),
+  /** Native extension modules for its harness (`WorkerExtras.extensions`). */
+  extensions: z.array(Carried).max(50).optional(),
+  /**
+   * MCP servers it may call, each a config in the standard's own format
+   * (`WorkerExtras.mcp`), with every server's `env` and `headers` taken out:
+   * that is where a key would be, and no key is ever in a box.
+   */
+  mcp: z.array(z.string().max(100_000)).max(20).optional(),
 })
 export type BoxExtras = z.infer<typeof BoxExtras>
 

@@ -10,7 +10,7 @@ import type {
   WorkerAdapter,
   WorkerExtras,
 } from '@tade/harnesses-core'
-import type { BoxExtras } from '@tade/protocol/node'
+import type { BoxExtras, Carried } from '@tade/protocol/node'
 import type { Doing, TurnEnd } from '@tade/workbench/doing'
 import type { EventStore } from '@tade/workbench/events'
 import { type ExtensionCall, type SpentBy, WorkerSupervisor } from '@tade/workbench/workers'
@@ -43,6 +43,16 @@ import type { BoxedHarness } from './harnesses.ts'
 /** The node's folder for a box's supervision: `<home>/s/<hash>`, short enough for a socket in it. */
 export function supervisionFolder(home: string, box: string): string {
   return join(home, 's', createHash('sha256').update(box).digest('hex').slice(0, 10))
+}
+
+/**
+ * The node's folder for what a box's agents are carried of the host's —
+ * skills, native extension modules, MCP configs (`BoxExtras`) —
+ * `<home>/k/<hash>`: written here at each launch, a run's in a folder of its
+ * own, and shown to the box read-only (`SandboxSpec.shared`).
+ */
+export function carriedFolder(home: string, box: string): string {
+  return join(home, 'k', createHash('sha256').update(box).digest('hex').slice(0, 10))
 }
 
 /**
@@ -118,6 +128,8 @@ export interface RunReading {
 
 export class Supervision {
   readonly folder: string
+  /** Where what its runs are carried of the host's is written (`carriedFolder`). */
+  private readonly carried: string
   readonly adapter: WorkerAdapter
   private readonly supervisor: WorkerSupervisor
   private readonly task: string
@@ -127,6 +139,7 @@ export class Supervision {
 
   private constructor(opts: SupervisionOptions, folder: string) {
     this.folder = folder
+    this.carried = carriedFolder(opts.home, opts.box)
     this.task = opts.task
     this.spentBy = opts.route.kind === 'subscription' ? 'harness' : 'egress'
     this.adapter = opts.harness.adapter({
@@ -247,6 +260,9 @@ export class Supervision {
    * What a run is told and lent, as its harness takes it: the words as they
    * are, and the tool list written in the box's folder — which the box sees at
    * the same path — for the tool server its harness starts there to register.
+   * Its skills, native extensions and MCP configs are written in the folder
+   * the box sees read-only (`carriedFolder`), a run's in a folder of its own,
+   * and handed to its harness by path, as a host agent's are.
    */
   private async extrasFor(run: RunId, extras: BoxExtras | undefined): Promise<WorkerExtras | null> {
     if (!extras) return null
@@ -256,9 +272,22 @@ export class Supervision {
       await mkdir(dirname(tools), { recursive: true, mode: 0o700 })
       await writeFile(tools, extras.tools, { mode: 0o600 })
     }
+    const mine = join(this.carried, run)
+    const skills = await writeCarried(join(mine, 'skills'), extras.skills ?? [])
+    const extensions = await writeCarried(join(mine, 'extensions'), extras.extensions ?? [])
+    const mcp: string[] = []
+    for (const [at, text] of (extras.mcp ?? []).entries()) {
+      const file = join(mine, 'mcp', `${at}.json`)
+      await mkdir(dirname(file), { recursive: true, mode: 0o755 })
+      await writeFile(file, text, { mode: 0o444 })
+      mcp.push(file)
+    }
     return {
       ...(extras.instructions ? { instructions: extras.instructions } : {}),
       ...(tools ? { tools } : {}),
+      ...(skills.length > 0 ? { skills } : {}),
+      ...(extensions.length > 0 ? { extensions } : {}),
+      ...(mcp.length > 0 ? { mcp } : {}),
     }
   }
 
@@ -331,4 +360,33 @@ export class Supervision {
     await this.supervisor.detach()
     await this.adapter.shutdown()
   }
+}
+
+/**
+ * Carried pieces written under `root`, each in a folder of its own numbered by
+ * its place — two may share a name — and kept by its name in there, which is
+ * what its harness reads it by: the paths to hand the harness. Every file is
+ * read-only; a folder stays the node's to take away with its box.
+ */
+export async function writeCarried(root: string, pieces: readonly Carried[]): Promise<string[]> {
+  const paths: string[] = []
+  for (const [at, piece] of pieces.entries()) {
+    const place = join(root, String(at))
+    const top = join(place, piece.name)
+    if (piece.kind === 'file' && (piece.files.length !== 1 || piece.files[0]?.path !== piece.name))
+      throw new Error(`${piece.name} was carried as a file, and is not one`)
+    for (const file of piece.files) {
+      const path = piece.kind === 'file' ? top : join(top, file.path)
+      await mkdir(dirname(path), { recursive: true, mode: 0o755 })
+      const bytes =
+        file.base64 !== undefined
+          ? Buffer.from(file.base64, 'base64')
+          : Buffer.from(file.text ?? '', 'utf8')
+      await writeFile(path, bytes, { mode: 0o444 })
+    }
+    // A folder carried empty is still the folder its harness was given.
+    if (piece.kind === 'folder') await mkdir(top, { recursive: true, mode: 0o755 })
+    paths.push(top)
+  }
+  return paths
 }

@@ -257,6 +257,13 @@ export const ClientFrame = z.discriminatedUnion('t', [
    */
   z.strictObject({ t: z.literal('call'), id: Id, call: ToolCall }),
   /**
+   * A `call` of the same id its agent gave up — the person pressed Escape, or
+   * its harness stopped waiting: what the tool started on the server is told
+   * to stop. Its `called` still comes, to a node that no longer wants it.
+   * Nothing answers it.
+   */
+  z.strictObject({ t: z.literal('uncall'), id: Id }),
+  /**
    * One lane's agent as the node supervises it now, told as it changes and
    * again on every link; `now` null is a lane with no run on it — its agent
    * ended. Nothing answers it.
