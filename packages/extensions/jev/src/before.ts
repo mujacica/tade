@@ -48,7 +48,8 @@ export function beforeReview(reviews: readonly Review[], task: string, act: numb
 // ── Before a start ──────────────────────────────────────────────────────────
 //
 // Before an agent is started on a change (design §12.3): is the request
-// specific enough to act on? On doubt, the requester is asked first, and
+// specific enough to act on, and does the plan — what the agent would be told —
+// ask for more than the request did? On doubt, the requester is asked first, and
 // nothing is spent on an agent or a sandbox meanwhile. Only the orchestrator's
 // own starts are asked about — a person who pressed start, or whose own words
 // said to start it, has already been asked.
@@ -56,10 +57,14 @@ export function beforeReview(reviews: readonly Review[], task: string, act: numb
 // What whoever asked is told is the sentence written here beside the question,
 // never a probability and never "Jev said so".
 
-/** The questions asked before a start, by their id in `REQUEST_QUESTIONS`, and what each means when it holds. */
+/**
+ * The questions asked before a start, by their id in `REQUEST_QUESTIONS` or
+ * `BEYOND_THE_REQUEST`, and what each means when it holds.
+ */
 export const BEFORE_START: Readonly<Record<string, string>> = {
   underspecified: 'something needed to start it may be missing from what was asked',
   needs_decision: 'it may need a choice only the person who asked can make',
+  beyond_request: 'what its agent would be told may change something the request did not mention',
 }
 
 /** Why a start should wait for its requester, or null. Pure: the answers in, a sentence out. */

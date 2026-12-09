@@ -24,10 +24,16 @@ export interface HoldRequest {
   /** The task the act is for, where there is one. */
   task: string | null
   /**
-   * What was asked for, in the words the task was made with, for a `start`:
-   * the request a judge may read before anything is spent on an agent.
+   * What the agent would be told first, for a `start`: the request a judge may
+   * read before anything is spent on an agent.
    */
   request?: string
+  /**
+   * The words the task was made with (`intent_spoken`), for a `start` whose
+   * instruction says something else: what was asked, which the instruction —
+   * the plan — is read against for what it adds (design §12.3).
+   */
+  asked?: string
   /** Dropped when the answer is no longer wanted: somebody is waiting on this. */
   signal: AbortSignal
 }

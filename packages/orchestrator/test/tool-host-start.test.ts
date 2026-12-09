@@ -153,8 +153,9 @@ describe('what should happen before the orchestrator starts an agent', () => {
     await expect(
       host.act('worker/start', { task: 'app/refunds', prompt: 'fix it' }, HERE),
     ).rejects.toThrow('not started: ask whoever asked before starting app/refunds')
+    // With the words the task was made with, which its plan is read against.
     expect(asked).toEqual([
-      { act: 'start', project: 'app', task: 'app/refunds', request: 'fix it' },
+      { act: 'start', project: 'app', task: 'app/refunds', request: 'fix it', asked: 'do refunds' },
     ])
     expect(started).toEqual([])
   })
@@ -175,6 +176,20 @@ describe('what should happen before the orchestrator starts an agent', () => {
       unasked: 'asked first and not answered: Jev: TypeSafe answered 503',
     })
     expect(started).toHaveLength(1)
+  })
+
+  it('leaves out what the task was made with when the agent would be told the same words', async () => {
+    const repo = mkrepo()
+    queued(repo, 'refunds')
+    const asked: unknown[] = []
+    const { host } = await listen(repo, async (request) => {
+      asked.push(request)
+      return { wait: null, problems: [] }
+    })
+    await host.act('worker/start', { task: 'app/refunds', prompt: 'do refunds' }, HERE)
+    expect(asked).toEqual([
+      { act: 'start', project: 'app', task: 'app/refunds', request: 'do refunds' },
+    ])
   })
 
   it('asks nothing when there is nothing to say to the agent', async () => {

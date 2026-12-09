@@ -211,6 +211,8 @@ export interface ToolHostOptions {
     project: string
     task: string
     request: string
+    /** The words the task was made with, where the instruction says something else. */
+    asked?: string
   }) => Promise<{ wait: string | null; problems: readonly string[] }>
   /** Runs the orchestrator's extension tools. Without it, it has none. */
   extensions?: (call: {
@@ -545,7 +547,13 @@ export class ToolHost {
         const project = String(p.task).split('/')[0] ?? ''
         const held =
           prompt.trim() && !pastLimit && opts.hold
-            ? await opts.hold({ act: 'start', project, task: String(p.task), request: prompt })
+            ? await opts.hold({
+                act: 'start',
+                project,
+                task: String(p.task),
+                request: prompt,
+                ...(await askedOf(tade, String(p.task), prompt)),
+              })
             : { wait: null, problems: [] }
         if (held.wait) throw new Error(`not started: ${held.wait}`)
         const lane = await tade.startAgent({
@@ -917,6 +925,18 @@ async function whereTaskWorks(tade: Workbench, task: string): Promise<string | n
     throw err
   })
   return seen?.isDirectory() ? where : null
+}
+
+/**
+ * What the task was made with, beside the instruction a start is about to give
+ * (design §12.3): the request a plan is read against for what it adds. Nothing
+ * where they are the same words, since then there is no plan to read, and
+ * nothing where there is no task file to say (`readTaskFile` never throws).
+ */
+async function askedOf(tade: Workbench, task: string, prompt: string): Promise<{ asked?: string }> {
+  const file = await readTaskFile(tade.home, task)
+  const asked = file?.intent_spoken.trim() ?? ''
+  return asked && asked !== prompt.trim() ? { asked } : {}
 }
 
 async function notStartedYet(tade: Workbench, task: string): Promise<Error | null> {

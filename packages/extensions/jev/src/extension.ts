@@ -46,6 +46,7 @@ import { JEV_TABS, jevPage, whoseFrom } from './page.ts'
 import {
   agentQuestions,
   BAD_TURNS,
+  BEYOND_THE_REQUEST,
   CIRCLING,
   COMMAND_ASKS,
   cautionFrom,
@@ -1033,10 +1034,17 @@ export const jevExtension: TadeExtension = {
     // Before a start: the request read once, and nothing to read is nothing held.
     const said = request.request?.trim() ?? ''
     if (!said) return null
+    // And the plan against the request, where the task was made with other
+    // words than its agent would be told: the same words are no plan to read.
+    const asked = request.asked?.trim() ?? ''
+    const plan = asked !== '' && asked !== said
     const asking = Asking.from(ctx)
     const judged = await asking.askAll(
-      { said, task: request.task, project: request.project },
-      REQUEST_QUESTIONS.filter((one) => one.id in BEFORE_START),
+      { said, task: request.task, project: request.project, ...(plan ? { asked } : {}) },
+      [
+        ...REQUEST_QUESTIONS.filter((one) => one.id in BEFORE_START),
+        ...(plan ? [BEYOND_THE_REQUEST] : []),
+      ],
       request.signal,
     )
     const wait = beforeStart(judged.answers, request.task, limits.act)

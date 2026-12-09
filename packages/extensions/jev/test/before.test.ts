@@ -151,6 +151,39 @@ describe('Jev asked before the orchestrator starts an agent', () => {
     expect(Object.keys(asked.questions).sort()).toEqual(['needs_decision', 'underspecified'])
   })
 
+  it('holds a plan that asks for more than the request, and reads it only beside one', async () => {
+    const repo = mkrepo()
+    const seen: unknown[] = []
+    const planned = {
+      ...starting('make refunds retry three times, and rename the payments module while there'),
+      asked: 'make refunds retry three times',
+    }
+    const held = await (await loaded(repo.home, { beyond_request: 0.9 }, seen)).hold(planned)
+    expect(held.hold?.wait).toBe(
+      'ask whoever asked before starting shop/refunds: what its agent would be told may change something the request did not mention. Nothing was started; start it with their answer in the prompt, or once they say to start it as it is.',
+    )
+    const asked = seen.find((one) => (one as { questions?: object }).questions) as {
+      state: string
+      questions: Record<string, unknown>
+    }
+    expect(JSON.parse(asked.state)).toMatchObject({ asked: 'make refunds retry three times' })
+    expect(Object.keys(asked.questions).sort()).toEqual([
+      'beyond_request',
+      'needs_decision',
+      'underspecified',
+    ])
+    // The same words are no plan: nothing to read the request against.
+    const same: unknown[] = []
+    const sameWords = { ...starting('make refunds retry'), asked: 'make refunds retry' }
+    expect(
+      (await (await loaded(repo.home, { beyond_request: 0.9 }, same)).hold(sameWords)).hold,
+    ).toBeNull()
+    const once = same.find((one) => (one as { questions?: object }).questions) as {
+      questions: Record<string, unknown>
+    }
+    expect(Object.keys(once.questions)).not.toContain('beyond_request')
+  })
+
   it('lets a clear request start, and holds nothing with no key', async () => {
     const repo = mkrepo()
     expect(
