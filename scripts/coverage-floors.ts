@@ -360,7 +360,7 @@ export const LOADED: Record<string, number> = {
   'packages/cli/src/commands/queue.ts': 3,
   'packages/cli/src/commands/schedules.ts': 1,
   'packages/cli/src/commands/serve.ts': 1,
-  'packages/cli/src/commands/server.ts': 1,
+  'packages/cli/src/commands/server.ts': 2,
   'packages/cli/src/commands/setup.ts': 1,
   'packages/cli/src/commands/spend.ts': 1,
   'packages/cli/src/commands/stats.ts': 2,
