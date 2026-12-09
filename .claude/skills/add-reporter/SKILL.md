@@ -22,6 +22,7 @@ extension can watch Tade and hand an agent its own bug. It is off until someone 
 | `packages/telemetry/test/leak.test.ts` | the proof that a leak cannot happen, rather than a sample of ones that do not |
 | `packages/cli/src/telemetry.ts` | the one place that opens one, feeds it the journal, and reports a crash |
 | `packages/cli/src/commands/app.ts` | where `watchProcess` is wired to the window |
+| `packages/cli/src/commands/server.ts`, `node.ts` | where a Tade Server and a node open theirs, each from its own home's `config.yaml` (`reporterIn`, which says in words when that file will not load) |
 | `packages/workbench/src/workers.ts` | where a turn is seen, and so where it is timed |
 | `packages/core/src/config.ts`, `settings.ts` | `telemetry.*`, and the Telemetry group in Settings — which also carries the Sentry extension's own keys, because where Tade sends its trouble and where it reads it back is one decision |
 
@@ -77,6 +78,11 @@ extension can watch Tade and hand an agent its own bug. It is off until someone 
   `inside(work)` is what happened within it. Nothing is instrumented automatically, so a span that
   is not worth a name is not worth having. Time work that is already over with `startedAt`, which is
   how a poll is timed only when it was slow.
+- **A trace crosses a process only as `Carried`, and only where the other side takes it.** The
+  server hands a node its start's trace in `BoxStart.trace`, which the node reads again with
+  `carriedOf`. A node from before a field refuses it (its schemas are strict), so a field added
+  to carry one is optional, and the sender asks again without it on exactly that refusal
+  (`NO_TRACE_TAKEN`) rather than failing the work: timing may never be why a box did not start.
 - **An agent's turn is the work of a model, and is timed as one.** The supervisor sees a turn start,
   the tools it calls and what it cost, so that is where it is timed (`agentTurns`, used by
   `workbench/src/workers.ts`): a `gen_ai.invoke_agent` span per turn with `gen_ai.execute_tool` spans

@@ -69,11 +69,20 @@ export function registerServer(program: Command, io: Io, setExit: (code: number)
           setExit(Exit.invalidInput)
           return
         }
-        // Its own work timed — a doorbell rung, a box started — where the
-        // home's config names a DSN, and nowhere otherwise.
-        const { reporterIn } = await import('../telemetry.ts')
+        // Its own trouble reported, as `tade app` and `tade serve` report
+        // theirs — a crash, a promise nobody awaited, the journal's warnings,
+        // the owner's agents' turns — and its own work timed — a doorbell rung,
+        // a box started — where the home's config names a DSN, and nowhere
+        // otherwise. A config that will not load is said here, in words.
+        const { reporterIn, reportJournal, reportLines } = await import('../telemetry.ts')
+        const { watchProcess } = await import('@tade/telemetry')
         const { join } = await import('node:path')
-        const report = await reporterIn(join(home, 'config.yaml'))
+        const report = await reporterIn(join(home, 'config.yaml'), {
+          said: (message) => io.err(message),
+        })
+        // Nothing to hand back first: a server holds no terminal, and its
+        // agents are in boxes on its nodes, which a crash here leaves working.
+        const stopWatching = report.on ? watchProcess(report, { where: 'tade server' }) : () => {}
         let running: Awaited<ReturnType<typeof Server.open>>
         try {
           running = await Server.open({
@@ -98,23 +107,34 @@ export function registerServer(program: Command, io: Io, setExit: (code: number)
               : why(err),
           )
           setExit(Exit.error)
+          stopWatching()
           await report.close()
           return
         }
         // The owner's Tade (`server-tade.ts`): its orchestrator, queue, plans and
         // schedules. A server that holds its home without one still serves
         // everything else, and says why it has none.
-        let yours: { close(): Promise<unknown> } | null = null
+        let yours: import('../server-tade.ts').ServerTade | null = null
         if (opts.orchestrator) {
           try {
             const { openServerTade } = await import('../server-tade.ts')
-            yours = await openServerTade({ server: running, trouble: (said) => io.err(said) })
+            yours = await openServerTade({
+              server: running,
+              trouble: (said) => io.err(said),
+              report,
+            })
           } catch (err) {
             io.err(
               `the owner’s Tade did not start: ${why(err)}. The server holds its home without it, and a verb only parks.`,
             )
           }
         }
+        // The journal is the server's one journal either way: read through the
+        // owner's workbench where there is one, which counts its agents and
+        // what they spent too, and straight off it where there is none.
+        const stopReporting = yours
+          ? reportJournal(report, yours.client)
+          : reportLines(report, running.journal)
         const notify = notifier(told, (message) => io.err(message))
         let stop: () => void = () => {}
         const stopped = new Promise<void>((resolve) => {
@@ -148,6 +168,7 @@ export function registerServer(program: Command, io: Io, setExit: (code: number)
           await stopped
         } finally {
           unlisten()
+          stopReporting()
           await notify.stopping()
           await yours?.close().catch((err: unknown) => {
             io.err(`the owner’s Tade did not close cleanly: ${why(err)}`)
@@ -156,6 +177,7 @@ export function registerServer(program: Command, io: Io, setExit: (code: number)
             io.err(`the server did not close cleanly: ${why(err)}`)
             setExit(Exit.error)
           })
+          stopWatching()
           await report.close()
           io.err(`tade server on ${home} stopped.`)
           endSoon()

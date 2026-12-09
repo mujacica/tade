@@ -11,6 +11,7 @@ import type { Socket } from 'node:net'
 import { brotliDecompressSync, gunzipSync, inflateSync, zstdDecompressSync } from 'node:zlib'
 import type { EventInput, TadeEvent } from '@tade/core'
 import { modelDetail } from '@tade/core/spend'
+import { noReporter, type Reporter } from '@tade/telemetry'
 import { type BudgetLimits, budgetFor, DEFAULT_LIMITS, refusalBody, refusedLine } from './budget.ts'
 import { happyEyeballs, interleave, isPublic } from './dial.ts'
 import { judgePush, type PushParse, readPush, refusedReport } from './git.ts'
@@ -72,6 +73,12 @@ export interface ProxyOptions {
   /** How an address is decided to be one a box may reach: `isPublic`, unless a test says. */
   reachable?: (address: string) => boolean
   connect?: NonNullable<Parameters<typeof happyEyeballs>[2]>['connect']
+  /**
+   * Where each call through it is timed: a route's call by the route and its
+   * method, a tunnel by whether it opened — never the task, the host, a path
+   * or anything a box sent. None unless said.
+   */
+  report?: Reporter
 }
 
 /** How often one box's refusals of one kind are written: once a minute, with the count. */
@@ -97,6 +104,7 @@ export class EgressProxy {
   private readonly routes: Readonly<Record<string, Route>>
   private readonly opts: ProxyOptions
   private readonly now: () => number
+  private readonly report: Reporter
   private readonly boxes = new Map<string, { server: http.Server; box: BoxEgress }>()
   /** Refusals said this minute, by box and kind: when, and how many since. */
   private readonly said = new Map<string, { at: number; more: number; line: EventInput }>()
@@ -105,6 +113,7 @@ export class EgressProxy {
     this.opts = opts
     this.routes = opts.routes ?? ROUTES
     this.now = opts.now ?? Date.now
+    this.report = opts.report ?? noReporter()
   }
 
   /** Listen on the box's socket. Resolves once it is there to be bound into the box. */
@@ -116,11 +125,22 @@ export class EgressProxy {
     rmSync(box.socket, { force: true })
     const server = http.createServer((req, res) => this.request(box, req, res))
     server.on('connect', (req: IncomingMessage, socket: Socket, head: Buffer) => {
-      this.tunnel(box, req, socket, head).catch((cause: Error) => {
-        // Whatever went wrong mid-tunnel is said, and the tunnel is closed.
-        this.refuse(box, 'failed', `CONNECT ${req.url ?? ''}: ${cause.message}`)
-        socket.destroy()
+      // Its opening timed, up to the moment the bytes are piped: a tunnel's
+      // life after that is the client's, as long as it likes.
+      const span = this.report.doing({
+        name: 'CONNECT through egress',
+        op: 'net.tunnel',
+        attributes: { 'app.harness': box.harness },
       })
+      this.tunnel(box, req, socket, head)
+        .then((opened) => span.about({ 'app.egress.opened': opened }))
+        .catch((cause: Error) => {
+          // Whatever went wrong mid-tunnel is said, and the tunnel is closed.
+          this.refuse(box, 'failed', `CONNECT ${req.url ?? ''}: ${cause.message}`)
+          span.about({ 'app.egress.opened': false })
+          socket.destroy()
+        })
+        .finally(() => span.end())
     })
     server.on('clientError', (_err, socket) => socket.destroy())
     await new Promise<void>((resolve, reject) => {
@@ -195,16 +215,35 @@ export class EgressProxy {
       plain(res, 404, `tade egress: this box has no route called "${name}"`)
       return
     }
+    // Named by its route and method, which are this node's and HTTP's, and
+    // answered by its status: an upstream that failed is a call that failed,
+    // not Tade's trouble, so it is said on the span rather than as an issue.
+    const span = this.report.doing({
+      name: `${req.method ?? 'GET'} /${name}`,
+      op: 'http.client',
+      attributes: {
+        'http.request.method': req.method ?? 'GET',
+        'app.egress.route': name,
+        'app.egress.kind': route.kind,
+        'app.harness': box.harness,
+      },
+    })
     const done =
       route.kind === 'model'
         ? this.model(box, name, route, rest, req, res)
         : this.git(box, route, rest, req, res)
-    done.catch((cause: Error) => {
-      // A request that failed after its answer began cannot be answered again;
-      // one that had not is answered with what went wrong, never silence.
-      if (!res.headersSent) plain(res, 502, `tade egress: ${cause.message}`)
-      else res.destroy(cause)
-    })
+    done
+      .catch((cause: Error) => {
+        span.about({ 'app.egress.failed': true })
+        // A request that failed after its answer began cannot be answered again;
+        // one that had not is answered with what went wrong, never silence.
+        if (!res.headersSent) plain(res, 502, `tade egress: ${cause.message}`)
+        else res.destroy(cause)
+      })
+      .finally(() => {
+        span.about({ 'http.response.status_code': res.statusCode })
+        span.end()
+      })
   }
 
   private async model(
@@ -416,7 +455,8 @@ export class EgressProxy {
     req: IncomingMessage,
     socket: Socket,
     head: Buffer,
-  ): Promise<void> {
+  ): Promise<boolean> {
+    // Whether it opened: true once its bytes are piped, false where it was refused.
     const target = req.url ?? ''
     const [host, port] = splitHostPort(target)
     socket.on('error', () => socket.destroy())
@@ -426,14 +466,14 @@ export class EgressProxy {
     }
     if (!host || !port || !box.allow.includes(`${host.toLowerCase()}:${port}`)) {
       no('not on the allow-list')
-      return
+      return false
     }
     let addresses: { address: string; family: number }[]
     try {
       addresses = await (this.opts.lookup ?? ((name) => dnsLookup(name, { all: true })))(host)
     } catch (cause) {
       no(`does not resolve (${(cause as NodeJS.ErrnoException).code ?? (cause as Error).message})`)
-      return
+      return false
     }
     // Every address must be public, and the one dialled is one checked — never
     // a second lookup, which is how a rebinding name gets in.
@@ -441,7 +481,7 @@ export class EgressProxy {
     const bad = addresses.find((a) => !reachable(a.address))
     if (bad) {
       no(`resolves to ${bad.address}, which is not public`)
-      return
+      return false
     }
     // Established first, so the client sends its hello; nothing is dialled
     // until the hello names the host the tunnel was opened for.
@@ -451,7 +491,7 @@ export class EgressProxy {
     if (!verdict.ok) {
       this.refuse(box, 'server name', `CONNECT ${target}: ${verdict.why}`)
       socket.destroy()
-      return
+      return false
     }
     let upstream: Socket
     try {
@@ -460,7 +500,7 @@ export class EgressProxy {
     } catch (cause) {
       this.refuse(box, 'unreachable', `CONNECT ${target}: ${(cause as Error).message}`)
       socket.destroy()
-      return
+      return false
     }
     upstream.write(hello)
     upstream.pipe(socket)
@@ -468,6 +508,7 @@ export class EgressProxy {
     socket.resume()
     upstream.on('error', () => socket.destroy())
     socket.on('close', () => upstream.destroy())
+    return true
   }
 }
 

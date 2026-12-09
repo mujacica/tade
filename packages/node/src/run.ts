@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import { LinkClient, type LinkState } from '@tade/protocol/client'
 import { signWith } from '@tade/protocol/keys'
 import { type LinkedServer, readLinked } from '@tade/protocol/linked'
+import type { Reporter } from '@tade/telemetry'
 import { nodeHandler } from './link.ts'
 import { NodeAgent, type NodeOptions } from './node.ts'
 import { FeedPush } from './push.ts'
@@ -56,6 +57,8 @@ export async function runNode(opts: {
   env?: NodeJS.ProcessEnv
   onState?: (state: LinkState, why: string | null) => void
   trouble?: (message: string) => void
+  /** Where the node's own trouble goes and its work is timed (`NodeOptions.report`). */
+  report?: Reporter
   /** What a test hands the node agent: its routes' upstreams, its relay's port, its harnesses. */
   node?: Pick<NodeOptions, 'routes' | 'relayPort' | 'harnesses' | 'makeIndex' | 'limits'>
 }): Promise<RunningNode> {
@@ -71,6 +74,7 @@ export async function runNode(opts: {
     provider: opts.provider,
     secret,
     ...(opts.trouble ? { trouble: opts.trouble } : {}),
+    ...(opts.report ? { report: opts.report } : {}),
     ...opts.node,
   })
   const probe = await agent.provider.probe()

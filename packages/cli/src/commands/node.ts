@@ -117,6 +117,17 @@ export function registerNode(program: Command, io: Io, setExit: (code: number) =
       const told = takeNotifySocket()
       const { nodeHome, runNode } = await import('@tade/node')
       const home = opts.home ?? nodeHome()
+      // Its own trouble goes where its own home's config says — the node's
+      // `<home>/config.yaml`, with $TADE_TELEMETRY_DSN under it — never the
+      // server's nor this machine's user's: a node is a home of its own, and
+      // its config is the one somebody wrote for it. Nowhere unless one is set.
+      const { reporterIn, reportLines } = await import('../telemetry.ts')
+      const { watchProcess } = await import('@tade/telemetry')
+      const { join } = await import('node:path')
+      const configPath = join(home, 'config.yaml')
+      const report = await reporterIn(configPath, { said: (message) => io.err(message) })
+      // Nothing to hand back first: its boxes run on in scopes of their own.
+      const stopWatching = report.on ? watchProcess(report, { where: 'tade node' }) : () => {}
       let running: Awaited<ReturnType<typeof runNode>>
       let welcomed = (): void => {}
       const open = new Promise<void>((resolve) => {
@@ -130,13 +141,22 @@ export function registerNode(program: Command, io: Io, setExit: (code: number) =
             if (state === 'open') welcomed()
             io.err(`link: ${state}${said ? ` (${said})` : ''}`)
           },
-          trouble: (message) => io.err(message),
+          trouble: (message) => {
+            io.err(message)
+            report.trouble({ error: message, where: 'tade node', level: 'warning' })
+          },
+          report,
         })
       } catch (err) {
         io.err(why(err))
         setExit(Exit.error)
+        stopWatching()
+        await report.close()
         return
       }
+      // What its journal says of its own trouble — a box it could not take
+      // back, a call its proxy could not read the usage of — and what was spent.
+      const stopReporting = reportLines(report, { subscribe: (fn) => running.agent.lines(fn) })
       const notify = notifier(told, (message) => io.err(message))
       let stop: () => void = () => {}
       const stopped = new Promise<void>((resolve) => {
@@ -153,15 +173,23 @@ export function registerNode(program: Command, io: Io, setExit: (code: number) =
         io.err(
           `tade node ${running.master.name} on ${home}: boxes from ${opts.provider} (${running.agent.provider.capabilities.boundary}), linking to ${running.master.url} as device ${running.master.device}.`,
         )
+        io.err(
+          report.on
+            ? `Its own trouble is reported where ${configPath} says, and its boxes and calls out are timed.`
+            : `Its own trouble is reported nowhere: neither ${configPath} nor TADE_TELEMETRY_DSN says where.`,
+        )
         void open.then(() => notify.ready(`linked to ${running.master.url}`))
         await stopped
       } finally {
         unlisten()
+        stopReporting()
         await notify.stopping()
         await running.stop().catch((err: unknown) => {
           io.err(`the node did not close cleanly: ${why(err)}`)
           setExit(Exit.error)
         })
+        stopWatching()
+        await report.close()
         io.err(`tade node on ${home} stopped; its boxes are left as they are.`)
         endSoon()
       }

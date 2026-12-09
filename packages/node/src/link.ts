@@ -53,6 +53,8 @@ export function nodeHandler(
             ...(start.limits ? { limits: start.limits } : {}),
             ...(start.approvals ? { approvals: start.approvals } : {}),
             ...(start.repo ? { repo: start.repo } : {}),
+            // The server's trace, gone on with where the box is made.
+            ...(start.trace ? { trace: start.trace } : {}),
           })
           return {
             box: start.box,

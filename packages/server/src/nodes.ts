@@ -7,6 +7,7 @@ import {
   type Called,
   type LaneDoing,
   type Launch,
+  NO_TRACE_TAKEN,
   ROUTE_KINDS,
   type RouteKind,
   type ToolCall,
@@ -127,6 +128,11 @@ export class Nodes implements Lanes {
   private readonly lanesTold = new Map<string, Told>()
   private readonly hearing = new Set<(lane: string, now: LaneDoing | null) => void>()
   private answering: AnswerTool | null = null
+  /**
+   * Nodes from before `BoxStart.trace`, by device, found by their refusing
+   * one: sent none from then on, so each costs one start asked twice.
+   */
+  private readonly untraced = new Set<string>()
 
   constructor(opts: NodesOptions) {
     this.append = opts.append
@@ -253,21 +259,29 @@ export class Nodes implements Lanes {
   ): Promise<{ node: string; box: string; lane: string }> {
     const node = this.first()
     const box = boxFor(agent.task)
-    const made = await node.ask(
-      'start',
-      {
-        box,
-        task: agent.task,
-        person: agent.person,
-        harness: agent.harness,
-        route: agent.route,
-        ...(agent.git ? { git: agent.git } : {}),
-        ...(agent.approvals ? { approvals: agent.approvals } : {}),
-        ...(agent.repo ? { repo: agent.repo } : {}),
-      },
-      // A clone of a repository takes as long as its history.
-      agent.repo ? CLONE_MS : undefined,
-    )
+    const start: BoxStart = {
+      box,
+      task: agent.task,
+      person: agent.person,
+      harness: agent.harness,
+      route: agent.route,
+      ...(agent.git ? { git: agent.git } : {}),
+      ...(agent.approvals ? { approvals: agent.approvals } : {}),
+      ...(agent.repo ? { repo: agent.repo } : {}),
+    }
+    // A clone of a repository takes as long as its history.
+    const ms = agent.repo ? CLONE_MS : undefined
+    // The node's making of the box goes on with this trace, where one is timed.
+    const trace = this.untraced.has(node.device) ? null : span.carry()
+    const made = trace
+      ? await node.ask('start', { ...start, trace }, ms).catch((refused: Error) => {
+          // A node from before the field refuses the key, and nothing else of
+          // the start: asked again without it, and never sent it again.
+          if (!NO_TRACE_TAKEN.test(refused.message)) throw refused
+          this.untraced.add(node.device)
+          return node.ask('start', start, ms)
+        })
+      : await node.ask('start', start, ms)
     try {
       // What would not fit a launch is said, and its box is stopped below.
       const extras = agent.told ? packExtras(await agent.told(made.workdir ?? null)) : null

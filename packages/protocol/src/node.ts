@@ -45,6 +45,20 @@ export const LaneName = z.string().min(1).max(240)
 export const ROUTE_KINDS = ['anthropic', 'openrouter', 'openai', 'subscription'] as const
 export type RouteKind = (typeof ROUTE_KINDS)[number]
 
+/**
+ * A trace as it crosses from the server to a node: the values of Sentry's
+ * `sentry-trace` and `baggage` headers, of exactly the shape they have
+ * (`@tade/telemetry`'s `carriedOf`, which the node still reads it through).
+ */
+export const BoxTrace = z.strictObject({
+  trace: z.string().regex(/^[0-9a-f]{32}-[0-9a-f]{16}(-[01])?$/),
+  baggage: z.string().min(1).max(8_192).optional(),
+})
+export type BoxTrace = z.infer<typeof BoxTrace>
+
+/** Said by a node from before `BoxStart.trace` of a start that carried one: it refuses the key. */
+export const NO_TRACE_TAKEN = /\bUnrecognized keys?: [^\n]*"trace"/
+
 export const BoxStart = z.strictObject({
   box: BoxId,
   task: Task,
@@ -95,6 +109,15 @@ export const BoxStart = z.strictObject({
         .optional(),
     })
     .optional(),
+  /**
+   * The server's trace this start is part of, so the node's making of the box
+   * goes on with it rather than starting its own. Optional both ways: a
+   * server that times nothing sends none, and a node from before this field
+   * refuses a start that carries one — its schema is strict — so the server
+   * sends the start again without it (`NO_TRACE_TAKEN`) and sends that node
+   * none from then on.
+   */
+  trace: BoxTrace.optional(),
 })
 export type BoxStart = z.infer<typeof BoxStart>
 

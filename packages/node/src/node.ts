@@ -22,6 +22,7 @@ import type { NodeTerminal, NodeUplink } from '@tade/protocol/client'
 import { type BoxExtras, type BoxHeld, type LaneDoing, ToolCall } from '@tade/protocol/node'
 import type { Sandbox, SandboxLimits, SandboxProvider } from '@tade/sandboxes-core'
 import { ask } from '@tade/server/socket'
+import { type Carried, carriedOf, noReporter, type Reporter, type Span } from '@tade/telemetry'
 import type { ExtensionCall } from '@tade/workbench/workers'
 import { type Checkout, checkOut, checkoutFolder } from './checkout.ts'
 import { boxCode } from './code.ts'
@@ -81,6 +82,12 @@ export interface NodeOptions {
   trouble?: (message: string) => void
   /** How each harness runs in a box, by name; `BOXED_HARNESSES` unless a test hands in its own. */
   harnesses?: Readonly<Record<string, BoxedHarness>>
+  /**
+   * Where the node's own trouble goes and its work is timed — a box made, a
+   * call through its proxy, its agents' turns — opened by `tade node run`
+   * from the node's home's config (`reporterIn`). None unless said.
+   */
+  report?: Reporter
   /** For tests of the egress proxy: how a tunnel's name resolves and what counts as public. */
   tunnels?: Pick<ConstructorParameters<typeof EgressProxy>[0], 'lookup' | 'reachable' | 'connect'>
 }
@@ -113,6 +120,12 @@ export interface BoxStart {
   approvals?: 'bypass' | 'policy'
   /** The task's repository, checked out in the box on its branch as its agent's working folder (`checkout.ts`). */
   repo?: Checkout
+  /**
+   * The server's trace this start is part of (`BoxStart.trace` on the wire),
+   * read again with `carriedOf` before anything goes on with it: a master is
+   * trusted to ask, not to be well formed. Never kept with the box.
+   */
+  trace?: Carried
 }
 
 /** Who this node is, and which life of its journal: minted once, kept in `node.json`. */
@@ -244,6 +257,7 @@ export class NodeAgent {
       record: (line) => this.write(line),
       events: () => this.journal.read({ types: ['usage'] }),
       limits: opts.limits,
+      ...(opts.report ? { report: opts.report } : {}),
       ...opts.tunnels,
     })
   }
@@ -434,6 +448,7 @@ export class NodeAgent {
       onWarning: (message) => this.say(`${spec.task}: ${message}`),
       call: (call) => this.callUp(call),
       changed: (run) => this.changed(run),
+      ...(this.opts.report ? { report: this.opts.report } : {}),
     }
   }
 
@@ -534,8 +549,36 @@ export class NodeAgent {
     })
   }
 
-  /** A box made, its way out opened and its relay listening, or nothing at all. */
+  /**
+   * A box made, its way out opened and its relay listening, or nothing at all
+   * — timed as the server's start of it goes on, where it carried its trace:
+   * named by harness, route and provider only, never the task, whose id is
+   * made from somebody's title.
+   */
   async start(spec: BoxStart): Promise<Sandbox> {
+    const { trace, ...start } = spec
+    const from = carriedOf(trace)
+    const span = (this.opts.report ?? noReporter()).doing({
+      name: 'make a box',
+      op: 'sandbox.make',
+      attributes: {
+        'app.harness': spec.harness,
+        'app.route.kind': spec.route.kind,
+        'app.provider': this.provider.name,
+      },
+      ...(from ? { from } : {}),
+    })
+    try {
+      return await this.making(start, span)
+    } catch (cause) {
+      span.wrong(cause)
+      throw cause
+    } finally {
+      span.end()
+    }
+  }
+
+  private async making(spec: BoxStart, span: Span): Promise<Sandbox> {
     if (this.boxes.has(spec.id) || this.found.has(spec.id))
       throw new Error(`there is already a box called ${spec.id}`)
     // Before anything is made: a harness that cannot take this route never gets a box.
@@ -560,27 +603,33 @@ export class NodeAgent {
       await mkdir(carried, { recursive: true, mode: 0o700 })
       // Before the box, which is shown its folder as it is made.
       supervision = await Supervision.open(this.supervisionFor(spec, harness, port))
-      if (spec.repo && checkout) await checkOut(checkout, spec.repo)
-      box = await this.provider.create({
-        id: spec.id,
-        task: spec.task,
-        env: {
-          ...spec.env,
-          ...harness.env(spec.route),
-          ...boxEnv({ route: spec.route, git: spec.git, port }),
-        },
-        egress: { socket },
-        limits: spec.limits,
-        // Its supervision, carried in (`supervised.ts`), and the code its hooks run (`code.ts`).
-        shared: [
-          { path: supervision.folder, writable: true },
-          { path: lanesFolder, writable: true },
-          { path: carried },
-          // And the task's repository, where its agent works.
-          ...(checkout ? [{ path: checkout, writable: true }] : []),
-          ...boxCode(),
-        ],
-      })
+      if (spec.repo && checkout) {
+        const cloning = span.inside({ name: 'check out the repository', op: 'git.clone' })
+        await checkOut(checkout, spec.repo).finally(() => cloning.end())
+      }
+      const creating = span.inside({ name: 'create the sandbox', op: 'sandbox.provider' })
+      box = await this.provider
+        .create({
+          id: spec.id,
+          task: spec.task,
+          env: {
+            ...spec.env,
+            ...harness.env(spec.route),
+            ...boxEnv({ route: spec.route, git: spec.git, port }),
+          },
+          egress: { socket },
+          limits: spec.limits,
+          // Its supervision, carried in (`supervised.ts`), and the code its hooks run (`code.ts`).
+          shared: [
+            { path: supervision.folder, writable: true },
+            { path: lanesFolder, writable: true },
+            { path: carried },
+            // And the task's repository, where its agent works.
+            ...(checkout ? [{ path: checkout, writable: true }] : []),
+            ...boxCode(),
+          ],
+        })
+        .finally(() => creating.end())
       await this.relay(box, port)
       this.boxes.set(spec.id, {
         box,
@@ -932,6 +981,15 @@ export class NodeAgent {
   /** Write a line in the node's journal, as the node itself: what it has to say about itself. */
   say(message: string): void {
     this.write({ type: 'warning', actor: `node:${this.name}`, detail: { message } })
+  }
+
+  /**
+   * Every line the node's journal takes from now on — the proxy's, its agents'
+   * supervisors', its own warnings — for whoever reports them (`reportLines`).
+   * Returns the way to stop.
+   */
+  lines(listener: (event: TadeEvent) => void): () => void {
+    return this.journal.subscribe(listener)
   }
 
   /** The node's journal, read: what the proxy wrote, for the node's own questions and tests. */

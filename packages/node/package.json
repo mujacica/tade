@@ -22,6 +22,7 @@
     "@tade/sandboxes-gvisor": "workspace:*",
     "@tade/sandboxes-none": "workspace:*",
     "@tade/server": "workspace:*",
+    "@tade/telemetry": "workspace:*",
     "@tade/workbench": "workspace:*"
   },
   "devDependencies": {

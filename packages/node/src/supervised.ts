@@ -11,6 +11,7 @@ import type {
   WorkerExtras,
 } from '@tade/harnesses-core'
 import type { BoxExtras, Carried } from '@tade/protocol/node'
+import type { Reporter } from '@tade/telemetry'
 import type { Doing, TurnEnd } from '@tade/workbench/doing'
 import type { EventStore } from '@tade/workbench/events'
 import { type ExtensionCall, type SpentBy, WorkerSupervisor } from '@tade/workbench/workers'
@@ -114,6 +115,8 @@ export interface SupervisionOptions {
   call?: (call: ExtensionCall) => Promise<string>
   /** What a run is doing may read differently now (`reading`). */
   changed?: (run: RunId) => void
+  /** What times its agents' turns, as a window's supervisor times them (`agentTurns`); none unless said. */
+  report?: Reporter
 }
 
 /** What a run in a box is doing, as its supervision has it now: what its node tells its server. */
@@ -177,6 +180,7 @@ export class Supervision {
       approvals: { mode: opts.approvals },
       ...(opts.call ? { onExtensionCall: opts.call } : {}),
       ...(opts.changed ? { onChanged: opts.changed } : {}),
+      ...(opts.report ? { report: opts.report } : {}),
     })
   }
 

@@ -1,5 +1,5 @@
 import { type ChildProcess, spawn } from 'node:child_process'
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ask, socketPath } from '@tade/server'
@@ -111,6 +111,18 @@ it('holds its own home, takes a line over its socket, is read beside, and stops 
   const after = tade(['server', 'status'], home)
   expect(await after.exited).toBe(0)
   expect(after.out()).toMatch(/not running/)
+})
+
+it('says in words that its own trouble goes nowhere when its home’s config will not load', async () => {
+  const home = tmp('tade-server-')
+  writeFileSync(join(home, 'config.yaml'), 'telemetry: [not, a, map]\n')
+  // No owner's Tade, so nothing else would ever say it.
+  const run = tade(['server', 'run', '--no-listen', '--no-orchestrator'], home)
+  await until('the server to say what it serves', () => /Not served yet/.test(run.err()), run)
+  expect(run.err()).toContain(`${join(home, 'config.yaml')} will not load (telemetry:`)
+  expect(run.err()).toContain("none of this home's own trouble is reported anywhere")
+  run.child.kill('SIGTERM')
+  expect(await run.exited).toBe(0)
 })
 
 it('refuses a page size that is not one, and says a home nobody opened has no journal', async () => {

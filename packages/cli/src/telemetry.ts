@@ -9,6 +9,7 @@ import {
   RUNTIME_EVENTS,
   runtimeFrom,
   startOfToday,
+  type TadeEvent,
   type Unsubscribe,
   workedOf,
 } from '@tade/core'
@@ -112,17 +113,46 @@ export function reporterFor(
 
 /**
  * The reporter of a home whose config is somewhere else than this machine's —
- * a Tade Server's, `<home>/config.yaml` — where its own work is timed: `none`
- * for a config that is missing a DSN or will not load, which the owner's Tade
- * says when it opens it.
+ * a Tade Server's or a node's, `<home>/config.yaml` — where its own work is
+ * timed, with `$TADE_TELEMETRY_DSN` under it as everywhere: `none` for a config
+ * that names no DSN, and for one that will not load, which is said in words
+ * (`said`) — a server held with no owner's Tade has nobody else to say it.
  */
 export async function reporterIn(
   configPath: string,
-  opts: { sink?: (envelope: unknown) => void } = {},
+  opts: { sink?: (envelope: unknown) => void; said?: (message: string) => void } = {},
 ): Promise<Reporter> {
+  const { said, ...rest } = opts
   const loaded = await loadConfig(configPath)
-  if (!loaded.ok) return noReporter()
-  return reporterFor(loaded.config, { ...opts, configPath })
+  if (!loaded.ok) {
+    said?.(unreportedBecause(loaded.path, loaded.issues))
+    return noReporter()
+  }
+  return reporterFor(loaded.config, { ...rest, configPath })
+}
+
+/** Why a home whose config will not load reports nothing of its own, in words somebody can act on. */
+export function unreportedBecause(
+  path: string,
+  issues: readonly { path: string; message: string }[],
+): string {
+  const first = issues[0]
+  const what = first ? `${first.path ? `${first.path}: ` : ''}${first.message}` : 'it will not load'
+  return `${path} will not load (${what}), so none of this home's own trouble is reported anywhere — no crash, no warning, no timing — until it is fixed and this is started again`
+}
+
+/**
+ * What a journal says that is worth reporting, read straight off a journal
+ * with no workbench over it — a Tade Server held without the owner's Tade —
+ * as `saw` reads it: Tade's own warnings as issues, the rest as lines.
+ */
+export function reportLines(
+  reporter: Reporter,
+  journal: { subscribe(listener: (event: TadeEvent) => void): () => void },
+): Unsubscribe {
+  if (!reporter.on) return () => {}
+  const home = homedir()
+  return journal.subscribe((event) => saw(reporter, event, home))
 }
 
 /**

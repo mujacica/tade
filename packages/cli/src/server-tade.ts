@@ -14,6 +14,7 @@ import type { Server } from '@tade/server'
 import { routeFor } from '@tade/server/nodes'
 import { journalFor } from '@tade/server/user-journal'
 import { makeCollector } from '@tade/status'
+import type { Reporter } from '@tade/telemetry'
 import { Workbench } from '@tade/workbench'
 import type { BoxedAgents, BoxedDoing } from '@tade/workbench/boxed'
 import { type Orchestrating, orchestrating } from './orchestrating.ts'
@@ -91,6 +92,11 @@ export interface ServerTadeOptions {
   safe?: boolean
   /** Where its own trouble is said beside the journal: the server's log. */
   trouble?: (message: string) => void
+  /**
+   * Where its own trouble goes — the server's reporter (`reporterIn`), so its
+   * agents' turns are timed as the window times them. None unless said.
+   */
+  report?: Reporter
   /** Overrides of the workbench's harness adapters, for a test. */
   harnesses?: Parameters<typeof Workbench.open>[0]['harnesses']
   /** Where its agents run, for a test that scripts the boxes; the server's nodes otherwise. */
@@ -196,6 +202,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
       },
     },
     extensions: workbenchExtensions(extensions, home, () => forExtensions),
+    ...(opts.report ? { report: opts.report } : {}),
     ...(opts.harnesses ? { harnesses: opts.harnesses } : {}),
   })
   forExtensions = extensionWorkbench(client)

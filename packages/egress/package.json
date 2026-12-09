@@ -9,7 +9,8 @@
     "./relay": "./src/relay.ts"
   },
   "dependencies": {
-    "@tade/core": "workspace:*"
+    "@tade/core": "workspace:*",
+    "@tade/telemetry": "workspace:*"
   },
   "devDependencies": {
     "@tade/sandboxes-core": "workspace:*"

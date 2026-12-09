@@ -5,7 +5,14 @@ import { ConfigSchema, loadConfig } from '@tade/core'
 import { Workbench } from '@tade/workbench'
 import { afterEach, expect, it } from 'vitest'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
-import { heldBy, reportCrash, reporterFor, reporterIn, reportJournal } from '../src/telemetry.ts'
+import {
+  heldBy,
+  reportCrash,
+  reporterFor,
+  reporterIn,
+  reportJournal,
+  reportLines,
+} from '../src/telemetry.ts'
 
 // Tade reporting its own trouble. Nothing reaches a network: every send is
 // answered here, and what would have gone on the wire is read back as text.
@@ -178,10 +185,17 @@ it('opens a home’s own reporter from its own config, and takes out the keys th
   delete process.env.TADE_TELEMETRY_DSN
   const dir = tmp()
   const path = join(dir, 'config.yaml')
-  // No file, and a file that will not load, are both a reporter that sends nothing.
-  expect((await reporterIn(path)).on).toBe(false)
+  // No file, and a file that will not load, are both a reporter that sends nothing —
+  // and the second is said, in words, because nothing else may ever say it.
+  const told: string[] = []
+  expect((await reporterIn(path, { said: (one) => told.push(one) })).on).toBe(false)
+  expect(told).toEqual([])
   writeFileSync(path, 'telemetry: [not, a, map]\n')
-  expect((await reporterIn(path)).on).toBe(false)
+  expect((await reporterIn(path, { said: (one) => told.push(one) })).on).toBe(false)
+  expect(told).toHaveLength(1)
+  expect(told[0]).toMatch(
+    /^\S+config\.yaml will not load \(telemetry: .+\), so none of this home's own trouble is reported anywhere/,
+  )
 
   const key = 'plainhexsecretinaserverhome0042'
   writeFileSync(
@@ -209,4 +223,47 @@ it('opens a home’s own reporter from its own config, and takes out the keys th
   expect(said).toContain('the doorbell would not ring')
   expect(said).not.toContain(key)
   expect(said).not.toContain(pasted)
+}, 30_000)
+
+it('reports what a journal with no workbench over it says of Tade itself, and stops when told', async () => {
+  const { sink, items } = sentry()
+  const report = await reporterFor(config({ dsn: DSN }), { sink })
+  let listener: ((event: import('@tade/core').TadeEvent) => void) | null = null
+  const stop = reportLines(report, {
+    subscribe: (fn) => {
+      listener = fn
+      return () => {
+        listener = null
+      }
+    },
+  })
+  const line = (seq: number, message: string) =>
+    ({
+      seq,
+      ts: new Date().toISOString(),
+      type: 'warning',
+      urgency: 'routine',
+      actor: 'system',
+      task: null,
+      lane: null,
+      run: null,
+      detail: { message },
+    }) as import('@tade/core').TadeEvent
+  ;(listener as unknown as (event: import('@tade/core').TadeEvent) => void)(
+    line(1, 'the doorbell for sentry could not be held'),
+  )
+  stop()
+  expect(listener).toBeNull()
+  await report.flush(2_000)
+  await report.close()
+  expect(JSON.stringify(items())).toContain('the doorbell for sentry could not be held')
+  // Off, it never even listens.
+  let listened = false
+  reportLines(await reporterFor(config({})), {
+    subscribe: () => {
+      listened = true
+      return () => {}
+    },
+  })
+  expect(listened).toBe(false)
 }, 30_000)

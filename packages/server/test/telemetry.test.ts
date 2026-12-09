@@ -1,3 +1,4 @@
+import { BoxStart } from '@tade/protocol/node'
 import type { NodeSession } from '@tade/protocol/serve'
 import { type Attributes, noReporter, type Reporter, type Span, type Work } from '@tade/telemetry'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -128,5 +129,94 @@ describe('the server’s own work, timed', () => {
     expect(timed[0]?.wrong).toEqual([])
     expect(String(timed[1]?.wrong[0])).toContain('the harness would not launch')
     expect(lines).toHaveLength(1)
+  })
+})
+
+describe('a box’s start, carrying the server’s trace to its node', () => {
+  const CARRIED = { trace: TRACE, baggage: 'sentry-trace_id=aaaa' }
+  const agent = { task: 'shop/fix', person: null, harness: 'pi', route: 'anthropic' as const }
+
+  /** A node that answers every verb, keeping the start bodies it was asked with, read by its own schema. */
+  function nodeReading(schema: {
+    safeParse(body: unknown): { success: boolean; error?: unknown }
+  }) {
+    const starts: Record<string, unknown>[] = []
+    const refused: string[] = []
+    const session: NodeSession = {
+      device: 'd_node',
+      ask: (async (verb: string, body: Record<string, unknown>) => {
+        if (verb === 'start') {
+          const read = schema.safeParse(body)
+          if (!read.success) {
+            // Said as a node's link says it (`@tade/node`'s `nodeHandler`).
+            const issues = (read.error as { issues: { message: string }[] }).issues
+            refused.push(issues[0]?.message ?? '')
+            throw new Error(`that is not a start: ${issues[0]?.message ?? 'its body is wrong'}`)
+          }
+          starts.push(body)
+          return { box: body.box, provider: 'none', boundary: 'none' }
+        }
+        return verb === 'launch' ? { lane: 'shop/fix/agent' } : {}
+      }) as NodeSession['ask'],
+      attach: async () => 'not here',
+    }
+    return { session, starts, refused }
+  }
+
+  it('hands the node the trace its start is timed in, so the node goes on with it', async () => {
+    const { reporter } = recording()
+    const traced: Reporter = {
+      ...reporter,
+      doing: (work) => ({ ...reporter.doing(work), carry: () => CARRIED }),
+    }
+    const nodes = new Nodes({ append: async () => {}, report: traced })
+    const node = nodeReading(BoxStart)
+    nodes.join({} as never, node.session)
+    await nodes.start(agent)
+    expect(node.starts).toHaveLength(1)
+    expect(node.starts[0]?.trace).toEqual(CARRIED)
+  })
+
+  it('sends none where nothing is timed', async () => {
+    const nodes = new Nodes({ append: async () => {} })
+    const node = nodeReading(BoxStart)
+    nodes.join({} as never, node.session)
+    await nodes.start(agent)
+    expect(node.starts[0]).not.toHaveProperty('trace')
+  })
+
+  it('starts the box on a node from before the field, which refuses it, and sends that node none again', async () => {
+    const { reporter } = recording()
+    const traced: Reporter = {
+      ...reporter,
+      doing: (work) => ({ ...reporter.doing(work), carry: () => CARRIED }),
+    }
+    const nodes = new Nodes({ append: async () => {}, report: traced })
+    // An older node's schema: the same start, strict, with no `trace` in it.
+    const older = nodeReading(BoxStart.omit({ trace: true }))
+    nodes.join({} as never, older.session)
+    await nodes.start(agent)
+    await nodes.start({ ...agent, task: 'shop/other' })
+    expect(older.starts).toHaveLength(2)
+    expect(older.starts.map((one) => 'trace' in one)).toEqual([false, false])
+    // Asked with it once, and refused for that key alone.
+    expect(older.refused).toEqual(['Unrecognized key: "trace"'])
+  })
+
+  it('still fails a start a node refuses for anything else', async () => {
+    const { reporter } = recording()
+    const traced: Reporter = {
+      ...reporter,
+      doing: (work) => ({ ...reporter.doing(work), carry: () => CARRIED }),
+    }
+    const nodes = new Nodes({ append: async () => {}, report: traced })
+    nodes.join({} as never, {
+      device: 'd_node',
+      ask: (async () => {
+        throw new Error('this node holds no key for the anthropic route')
+      }) as NodeSession['ask'],
+      attach: async () => 'not here',
+    })
+    await expect(nodes.start(agent)).rejects.toThrow('no key for the anthropic route')
   })
 })
