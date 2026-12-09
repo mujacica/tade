@@ -1,0 +1,233 @@
+import { join } from 'node:path'
+import type { Heart, Said } from '@tade/app/heart'
+import { type Config, loadConfig, type Unclosed } from '@tade/core'
+import type { ExtensionWorkbench } from '@tade/extensions-core'
+import {
+  brokerFor,
+  extensionWorkbench,
+  loadExtensions,
+  workbenchExtensions,
+} from '@tade/orchestrator'
+import type { ConversationId } from '@tade/protocol/frames'
+import type { Server } from '@tade/server'
+import { journalFor } from '@tade/server/user-journal'
+import { makeCollector } from '@tade/status'
+import { Workbench } from '@tade/workbench'
+import { type Orchestrating, orchestrating } from './orchestrating.ts'
+import { closeAll } from './quitting.ts'
+
+// Your Tade, on a server (design §4): today's whole Tade with no screen — the
+// heart (`@tade/app/heart`) over a workbench, the orchestrator and its tools —
+// held by a Tade Server for one of its users, over the server's own home and
+// its one journal (`journalFor`, `Workbench`'s `held`).
+//
+// So everything a person plans with today is there, unchanged, because it is
+// the same code: multi-agent plans with waits and reasons, efforts, work parked
+// until they say go, starting, pausing and retelling queued work, schedules and
+// watches, documents with their approval gates, the queue and the efforts —
+// reached from local Tade, the desk or a phone over `tade/1` (design §8.4).
+//
+// **One conversation, every surface** (§4.1, §8.5). What a person says to
+// `orchestrator:<user>` over `tade/1` is written down once, as theirs, by the
+// server's conversation (`Conversations.say`), and handed to the heart's
+// orchestrator as a paired phone's words are — a turn of the owner's
+// (`askRemote`), never `say`, which needs a voice and would write the line a
+// second time; what Tade says back is that conversation's reply, on the
+// surface the person last spoke from. The device is checked against the
+// server's own list at every tool call (`Away.linkedElsewhere`).
+//
+// **Verbs never reach it** (§4.5): a device's act is the heart's own acting
+// half (`Away.serverActing`), handed to the server's acts (`holdActs`).
+//
+// **It has no shell** (§4.2): its harness runs with none of its own tools —
+// no shell, no files — and only Tade's (`ownTools: false`), so it reads code
+// only by starting an agent. A harness that cannot is refused at the start, in
+// the harness's own words, and the conversation says so.
+//
+// Phase 1 is personal: one user, the owner, and one Tade. The design's one
+// orchestrator per user in team mode is this, once per user (phase 6).
+
+/** What is said of a part of the window a server's Tade does not have. */
+const WITHOUT = 'is not done by a Tade Server, which has no screen of its own: ask from the desk'
+
+export interface ServerTade {
+  readonly user: string
+  readonly heart: Heart
+  readonly client: Workbench
+  readonly tools: Orchestrating
+  /** Let go of everything it holds; its agents carry on, as closing a window leaves them. */
+  close(): Promise<Unclosed[]>
+}
+
+export interface ServerTadeOptions {
+  server: Server
+  /** Whose Tade it is: the owner, in personal mode. */
+  user?: string
+  /** Load none of the extensions somebody wrote. */
+  safe?: boolean
+  /** Where its own trouble is said beside the journal: the server's log. */
+  trouble?: (message: string) => void
+  /** Overrides of the workbench's harness adapters, for a test. */
+  harnesses?: Parameters<typeof Workbench.open>[0]['harnesses']
+}
+
+/** The surface a conversation's reply goes to: where the person last said something. */
+function surfaceOf(detail: Record<string, unknown>): string {
+  return typeof detail.surface === 'string' ? detail.surface : 'server'
+}
+
+export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTade> {
+  const { server } = opts
+  const user = opts.user ?? server.owner
+  const home = server.home
+  const configPath = join(home, 'config.yaml')
+  const loaded = await loadConfig(configPath)
+  const trouble = opts.trouble ?? ((message: string) => process.stderr.write(`${message}\n`))
+  if (!loaded.ok)
+    trouble(`${configPath} is invalid, so your Tade on the server runs on the defaults`)
+  const config: Config = loaded.ok
+    ? loaded.config
+    : (await import('@tade/core')).ConfigSchema.parse({})
+  const safe = opts.safe === true
+  const mcp = brokerFor({ config, home, safe, onWarning: trouble })
+  const extensions = await loadExtensions({ config, home, safe, configPath, mcp })
+  let forExtensions: ExtensionWorkbench | null = null
+  const client = await Workbench.open({
+    home,
+    held: { journal: journalFor(server, user) },
+    extensions: workbenchExtensions(extensions, home, () => forExtensions),
+    ...(opts.harnesses ? { harnesses: opts.harnesses } : {}),
+  })
+  forExtensions = extensionWorkbench(client)
+  const looking = makeCollector('child')
+  const conversation = `orchestrator:${user}` as ConversationId
+  let surface = 'server'
+  const closings: { name: string; close: () => Promise<unknown> }[] = []
+  const closeEverything = () =>
+    closeAll({
+      together: [
+        ...closings,
+        { name: 'the MCP servers', close: () => mcp.close() },
+        { name: 'the status child', close: () => looking.close() },
+      ],
+      last: { name: 'the workbench', close: () => client.close() },
+      meanwhile: [],
+    })
+  try {
+    const tools = await orchestrating({
+      client,
+      home,
+      configPath,
+      config,
+      safe,
+      looking,
+      extensions,
+      forExtensions: () => forExtensions,
+      without: WITHOUT,
+      ownTools: false,
+    })
+    closings.push(...tools.closes())
+    // What the orchestrator answers, and what Tade itself notices or could
+    // not do, said back into the conversation the person spoke in — each as
+    // whose it is, as local Tade's line draws them: the orchestrator's reply is
+    // its own, a notice or a problem is the server's.
+    const said = (line: Said) => {
+      if (line.kind === 'tool' || line.kind === 'you') return
+      if (line.kind === 'said' && line.by !== 'orchestrator') return
+      const author = line.kind === 'said' ? `orchestrator:${user}` : 'system'
+      void server.conversations
+        .reply(conversation, line.text, { author, for: user, surface })
+        .catch((cause: unknown) =>
+          trouble(
+            `your orchestrator's reply was not written down: ${cause instanceof Error ? cause.message : String(cause)}`,
+          ),
+        )
+    }
+    const { Heart } = await import('@tade/app/heart')
+    const heart = await Heart.alone(
+      {
+        client,
+        config,
+        home,
+        cwd: home,
+        status: looking,
+        extensions,
+        extensionWorkbench: forExtensions,
+        restartThinker: () => tools.restart(),
+        freshThinker: () => tools.fresh(),
+        freshLook: () => tools.freshLook(),
+        toldNow: () => tools.toldNow(),
+      },
+      said,
+    )
+    closings.unshift({ name: 'the heart', close: () => heart.stop() })
+    // Words that come while the orchestrator is still starting wait for it, in
+    // order, rather than being answered "still starting": on a server nobody is
+    // at a keyboard to say them again.
+    let up: () => void = () => {}
+    const ready = new Promise<void>((resolve) => {
+      up = resolve
+    })
+    const attach = heart.attachThinker.bind(heart)
+    heart.attachThinker = (thinker) => {
+      attach(thinker)
+      up()
+    }
+    tools.hold(heart)
+    tools.start()
+    const unheard = server.conversations.onSaid((event, text) => {
+      if (event.type !== 'said' || event.detail.conversation !== conversation) return
+      surface = surfaceOf(event.detail)
+      // A device the person linked is theirs, so its words are a turn of the
+      // owner's (`Arm` `owner`, `theirs`) — the paired phone's path, because
+      // a server has no keyboard and no voice for `say` to go through. The
+      // `said` line is already the conversation's, so it is not written twice.
+      const device = typeof event.detail.device === 'string' ? event.detail.device : surface
+      heart.orchestrator.remoteSaid(text, device)
+      void ready
+        .then(() => heart.orchestrator.askRemote(text, { how: 'owner', device, theirs: true }))
+        .catch((err: unknown) =>
+          said({
+            kind: 'problem',
+            text: err instanceof Error ? err.message : String(err),
+            at: Date.now(),
+          }),
+        )
+    })
+    // The person's devices are the server's to list: one linked there and not
+    // revoked is theirs, and a node never is (it says no words).
+    heart.away.linkedElsewhere((device) =>
+      server.linked
+        ?.devicesOf(user)
+        .some((one) => one.id === device && one.kind !== 'node' && one.revoked !== true)
+        ? {}
+        : null,
+    )
+    const unheld = server.holdActs(user, heart.away.serverActing())
+    closings.unshift({
+      name: 'what the server hands it',
+      close: async () => {
+        unheard()
+        unheld()
+      },
+    })
+    return {
+      user,
+      heart,
+      client,
+      tools,
+      close: closeEverything,
+    }
+  } catch (cause) {
+    // What opened before it failed is closed, and what would not close is
+    // said beside the reason it failed, which is what the caller is told.
+    const unclosed = await closeEverything().catch((err: unknown) => [
+      { name: 'what it had opened', error: err },
+    ])
+    for (const left of unclosed)
+      trouble(
+        `${left.name} did not close after your Tade failed to open${left.error === undefined ? '' : `: ${left.error instanceof Error ? left.error.message : String(left.error)}`}`,
+      )
+    throw cause
+  }
+}

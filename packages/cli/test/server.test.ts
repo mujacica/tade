@@ -60,7 +60,7 @@ async function until(what: string, ok: () => boolean, ran: Ran): Promise<void> {
 
 it('holds its own home, takes a line over its socket, is read beside, and stops on a signal', async () => {
   const home = tmp('tade-server-')
-  const run = tade(['server', 'run', '--no-listen'], home)
+  const run = tade(['server', 'run', '--no-listen', '--no-orchestrator'], home)
   await until('the server to say what it serves', () => /Not served yet/.test(run.err()), run)
   expect(run.out()).toBe('')
   expect(run.err()).toMatch(/tade server on .*: the journal in sealed segments/)
@@ -70,7 +70,7 @@ it('holds its own home, takes a line over its socket, is read beside, and stops 
     event: { type: 'task_created', task: 'pay/fix', actor: 'orchestrator:u_1', for: 'u_1' },
   })
 
-  const second = tade(['server', 'run', '--no-listen'], home)
+  const second = tade(['server', 'run', '--no-listen', '--no-orchestrator'], home)
   expect(await second.exited).not.toBe(0)
   expect(second.err()).toMatch(/One server holds a home/)
 
@@ -129,7 +129,7 @@ it('refuses a page size that is not one, and says a home nobody opened has no jo
 it('links a local Tade to it with a code the owner approves, and carries a conversation on from there', async () => {
   const home = tmp('tade-server-')
   const local = tmp('tade-local-')
-  const run = tade(['server', 'run', '--listen', '127.0.0.1:0'], home)
+  const run = tade(['server', 'run', '--listen', '127.0.0.1:0', '--no-orchestrator'], home)
   await until('the server to listen', () => /listening on port \d+/.test(run.err()), run)
   const port = Number(/listening on port (\d+)/.exec(run.err())![1])
   const url = `http://127.0.0.1:${port}`

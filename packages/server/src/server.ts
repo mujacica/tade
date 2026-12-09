@@ -13,7 +13,7 @@ import {
 } from '@tade/journal'
 import type { JournalIndex } from '@tade/journal-index-core'
 import { LinkServer } from '@tade/protocol/serve'
-import { pairKeyOf, Window } from '@tade/web'
+import { pairKeyOf, type WebActing, Window } from '@tade/web'
 import { type HomeLock, lockHome } from '@tade/workbench/lock'
 import { ServerActs } from './acting.ts'
 import { CONVERSATION_TYPES, Conversations } from './conversations.ts'
@@ -52,7 +52,8 @@ export const SERVES =
   'the journal in sealed segments with one writer, its index, the nodes’ journals held as feeds, notes per user, every conversation, tade/1 with the desk, and nodes that link in to run agents in boxes'
 
 /** What it does not serve yet, said beside it, because a person reading the log is deciding whether it is enough. */
-export const NOT_YET = 'Not served yet: the orchestrators, which are phase 1’s other part.'
+export const NOT_YET =
+  'Not served yet: an orchestrator for anybody but the owner, and agents started in boxes by the queue — they run on this machine.'
 
 /** Where the server listens for devices unless said: loopback, behind the tunnel (§10.6). */
 export const LINK_PORT = 7480
@@ -107,6 +108,8 @@ export class Server {
   private people: People
   private link: LinkServer | null = null
   private desk: Desk | null = null
+  /** The acts devices ask for, once it listens for them. */
+  private acts: ServerActs | null = null
   /** The port devices reach it on, once it listens. */
   port: number | null = null
   private readonly lock: HomeLock
@@ -300,6 +303,7 @@ export class Server {
       clock,
       prove: (asker, act, proof) => proving.prove(asker, act, proof),
     })
+    this.acts = acts
     const note = (
       type: 'web_paired' | 'web_revoked' | 'web_denied' | 'web_proved',
       detail: Record<string, unknown>,
@@ -364,6 +368,15 @@ export class Server {
       noted: (what) => note(what.type, what.detail),
     })
     this.desk = desk
+  }
+
+  /**
+   * A user's own Tade holds the server (`@tade/cli`'s `server-tade.ts`): their
+   * devices' acts are its verbs from now on. Returns the way to let go, for
+   * when it closes. Nothing to hold where the server takes no devices.
+   */
+  holdActs(user: string, acting: WebActing): () => void {
+    return this.acts?.hold(user, acting) ?? (() => {})
   }
 
   /**

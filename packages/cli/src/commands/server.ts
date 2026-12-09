@@ -47,8 +47,18 @@ export function registerServer(program: Command, io: Io, setExit: (code: number)
     )
     .option('--no-listen', 'take no devices: the journal and the local socket only')
     .option('--origin <url>', 'the address devices and the desk use: https://next.tade.example')
+    .option(
+      '--no-orchestrator',
+      'hold the home without the owner’s Tade: no orchestrator, and a verb only parks',
+    )
     .action(
-      async (opts: { home?: string; index: string; listen: string | false; origin?: string }) => {
+      async (opts: {
+        home?: string
+        index: string
+        listen: string | false
+        origin?: string
+        orchestrator: boolean
+      }) => {
         const told = takeNotifySocket()
         const { HomeBusyError } = await import('@tade/workbench/lock')
         const { NOT_YET, SERVES, Server, serverHome } = await import('@tade/server')
@@ -84,6 +94,20 @@ export function registerServer(program: Command, io: Io, setExit: (code: number)
           setExit(Exit.error)
           return
         }
+        // The owner's Tade (`server-tade.ts`): its orchestrator, queue, plans and
+        // schedules. A server that holds its home without one still serves
+        // everything else, and says why it has none.
+        let yours: { close(): Promise<unknown> } | null = null
+        if (opts.orchestrator) {
+          try {
+            const { openServerTade } = await import('../server-tade.ts')
+            yours = await openServerTade({ server: running, trouble: (said) => io.err(said) })
+          } catch (err) {
+            io.err(
+              `the owner’s Tade did not start: ${why(err)}. The server holds its home without it, and a verb only parks.`,
+            )
+          }
+        }
         const notify = notifier(told, (message) => io.err(message))
         let stop: () => void = () => {}
         const stopped = new Promise<void>((resolve) => {
@@ -100,7 +124,11 @@ export function registerServer(program: Command, io: Io, setExit: (code: number)
           io.err(
             `tade server on ${home} (${running.identity.id}, epoch ${running.identity.epoch.id}): ${SERVES}.`,
           )
-          io.err(NOT_YET)
+          io.err(
+            yours
+              ? `The owner’s Tade runs here: its orchestrator, queue, plans and schedules, reached over tade/1. ${NOT_YET}`
+              : NOT_YET,
+          )
           if (running.linked)
             io.err(
               `devices and the desk reach it at ${running.linked.originNow} (listening on port ${running.port}).`,
@@ -114,6 +142,9 @@ export function registerServer(program: Command, io: Io, setExit: (code: number)
         } finally {
           unlisten()
           await notify.stopping()
+          await yours?.close().catch((err: unknown) => {
+            io.err(`the owner’s Tade did not close cleanly: ${why(err)}`)
+          })
           await running.close().catch((err: unknown) => {
             io.err(`the server did not close cleanly: ${why(err)}`)
             setExit(Exit.error)

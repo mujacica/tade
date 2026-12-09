@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
@@ -14,7 +14,11 @@ import { fileURLToPath } from 'node:url'
 //   three sentences a person types on a machine's tab: `start <project>/<name>:
 //   <intent>` creates the task and starts its agent, `hand <project>/<name> to
 //   <machine>` hands it over, and `watch <extension>.<watch> on <project>`
-//   turns a watch on. Anything else is "Noted.".
+//   turns a watch on. And three a plan is made and let go of by, phase by phase
+//   (`packages/cli/test/server-plan.test.ts`): `hold <project>` pauses its
+//   queue, `plan from <file>` calls `tade_plan` with the plan that file holds,
+//   and `go <project>/<task> …` starts each, one call each. Anything else is
+//   "Noted.".
 // - **An agent** (its request offers `bash`) waits `workSeconds`, so it is seen
 //   working, commits a line to WORK.md with its task's own trailer, runs its
 //   checks where it is offered `checks_run`, then calls `tade_done`.
@@ -63,6 +67,27 @@ function orchestrate(messages: Message[]): Answer {
       return { tool: 'tade_run_start', args: { task: `${project}/${name}`, prompt: intent } }
     }
     return { text: lastAnswer(messages) }
+  }
+  const hold = /^hold ([a-z0-9][\w-]*)$/m.exec(said)
+  if (hold) {
+    const [asked = '', project = ''] = hold
+    if (step === 0)
+      return { tool: 'tade_queue_change', args: { change: 'pause', project, said: asked } }
+    return { text: lastAnswer(messages) }
+  }
+  const plan = /^plan from (\S+)$/m.exec(said)
+  if (plan) {
+    if (step === 0)
+      return { tool: 'tade_plan', args: JSON.parse(readFileSync(plan[1] ?? '', 'utf8')) }
+    return { text: lastAnswer(messages) }
+  }
+  const go = /^go ((?:[a-z0-9][\w-]*\/[a-z0-9][\w-]*\s*)+)$/m.exec(said)
+  if (go) {
+    const tasks = (go[1] ?? '').trim().split(/\s+/)
+    const task = tasks[step]
+    if (task !== undefined)
+      return { tool: 'tade_queue_change', args: { change: 'start', task, said: go[0] } }
+    return { text: `Started ${tasks.length}.` }
   }
   const hand = /(hand ([a-z0-9][\w-]*\/[a-z0-9][\w-]*) to ([a-z0-9][\w-]*)[^\n]*)/.exec(said)
   if (hand) {

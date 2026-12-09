@@ -22,19 +22,21 @@ import { NoTaskFile, ParkMovedOn, readTaskFile, setParked } from '@tade/workbenc
 // own receipts (`Receipts`, `web-acts.jsonl` in the server's home) — the
 // pairing spike ran exactly this path unchanged (§2.3 #2).
 //
-// **What the server can do yet is what it holds.** It keeps task files, so
-// `park` is real here, refused by `was` when the task moved on since the screen
-// showed it. Every other verb is about agents, checks and queues the server
-// does not run until its sandboxes, harnesses and runner arrive (phase 1's
-// other parts), and each answers that in a sentence rather than pretending.
+// **Every verb is the user's own Tade's, while it holds the server**
+// (`hold`, `@tade/cli`'s `server-tade.ts`): the away view's acting half over
+// its agents, queue and checks, behind the receipts and the passkey here. With
+// none holding it, what the server holds itself is what it does: it keeps task
+// files, so `park` is real, refused by `was` when the task moved on since the
+// screen showed it, and every other verb answers in a sentence rather than
+// pretending.
 // A verb that wants the passkey for the very press (`proof`) runs only with
 // the person's press for exactly that act (`proving.ts`), asked after
 // everything else that would refuse it and before the receipt, as the away
 // view asks it (`carryOut`).
 
-/** What a verb the server cannot do yet answers. */
+/** What a verb answers while no Tade of the asker's holds the server: only `park` is the server's own. */
 export const NOT_ON_THE_SERVER_YET =
-  'the server cannot do that yet: it runs no agents, checks or queues until its sandboxes and runner arrive'
+  'the server cannot do that yet: your Tade on it is not running, and until it is only park is done here'
 
 /** A task's revision on the server: the away view's own rule, over what the server holds of it. */
 export async function serverTaskRev(home: string, task: string): Promise<string | null> {
@@ -154,6 +156,21 @@ export class ServerActs {
 
   private prove: Prove | null = null
 
+  /** Each user's own Tade's verbs, while it holds the server (`hold`). */
+  private readonly held = new Map<string, WebActing>()
+
+  /**
+   * A user's Tade is up: their acts are its verbs from now on, until the way
+   * back is called (it closed). Design §4.5: buttons and keys are verbs, not
+   * messages, and never reach the orchestrator.
+   */
+  hold(user: string, acting: WebActing): () => void {
+    this.held.set(user, acting)
+    return () => {
+      if (this.held.get(user) === acting) this.held.delete(user)
+    }
+  }
+
   async act(
     asker: { user: string; device: string },
     name: string,
@@ -193,7 +210,11 @@ export class ServerActs {
         refused:
           'that act began before the server stopped, and nothing says how it ended; look before asking again',
       }
-    const acting = actingFor(new ServerActing(this.home, this.append, asker.user))
+    // The user's own Tade, where one holds the server: every verb, run by the
+    // window's own acting half over its agents, queue and checks. Until one
+    // does, what the server itself holds (`park`), and the rest said in words.
+    const acting =
+      this.held.get(asker.user) ?? actingFor(new ServerActing(this.home, this.append, asker.user))
     const outcome = await this.receipts.while(asked.key, () =>
       asked.run(acting, { how: 'remote', device: asker.device }),
     )

@@ -983,6 +983,11 @@ export class Moves {
         `${task} is one entrant in a measurement made on this machine, so it stays here.`,
       )
     }
+    if (file.kind === 'operate') {
+      throw new Error(
+        `${task} is operate work, which Tade does with its own verbs where it was asked and no agent starts for, so there is nothing to send.`,
+      )
+    }
     // A document is approved on the machine that keeps it, so that wait cannot go.
     const approval = file.start.after.filter((one) => one.approved).map((one) => one.task)
     if (approval.length > 0) {

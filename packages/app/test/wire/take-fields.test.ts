@@ -39,6 +39,8 @@ const STAYS: Readonly<Record<string, string>> = {
   harness: 'what runs it is each machine’s own choice',
   account: 'a sign-in belongs to the machine it was made on',
   by: 'it is the person’s there: they sent it',
+  kind: 'refused: operate work is done by the verbs where it was asked, and only a change is sent',
+  for: 'whose it is there is the person’s who sent it, as with by',
   setup: 'a worktree’s preparation is read again where it is made',
   'start.model': 'a model is resolved by the harness it runs in, there',
   'start.thinking': 'how hard it thinks goes with a model',

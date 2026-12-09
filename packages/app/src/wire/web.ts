@@ -40,7 +40,9 @@ import {
   type TaskFacts,
   Tickets,
   type Told,
+  taskRev,
   turnsAway,
+  type WebActing,
   type WebAnswers,
   type WebDocuments,
   type WebEarlier,
@@ -71,7 +73,7 @@ import { evaluationsAnswer } from './evaluations.ts'
 import { seenName } from './machines-seen.ts'
 import type { RecordDoor } from './record-door.ts'
 import { vocabulary } from './voice.ts'
-import { armingFor, seenFrom } from './web-asking.ts'
+import { armingFor, type Paired, seenFrom } from './web-asking.ts'
 import { awayThereFrom } from './web-away-there.ts'
 import { type AwayHeld, nothingYet, partsFrom, talkFor, upSinceOf } from './web-beat.ts'
 import { Calls } from './web-calls.ts'
@@ -308,6 +310,55 @@ export class Away implements Subject {
     const away = { open: () => this.open(), stop: () => this.stop(), mint, failed }
     // One turn after another, never two listeners on a port.
     this.turning = this.turning.then(() => turnTo(was, want, away)).finally(() => this.wire.draw())
+  }
+
+  /**
+   * The verbs for a Tade Server's own listener (`tade/1`, design §8.4): the
+   * acting half this away view would be handed, over the same doors and the
+   * same rows, whatever this window's own away view is set to. A server's
+   * devices are its user's, and the server has decided who may act before it
+   * asks (`ServerActs`), so this window's `surfaces.web` — off on a server,
+   * which listens through `tade/1` and not here — is not asked again.
+   */
+  serverActing(): WebActing {
+    const withActing = (config: Config): Config => ({
+      ...config,
+      surfaces: {
+        ...config.surfaces,
+        web: { ...config.surfaces.web, enabled: true, acting: true },
+      },
+    })
+    const surface = surfaceOf(withActing(this.config()).surfaces.web)
+    const trees = this.treesHalf()
+    const plain = this.plainHalf()
+    const { acting } = halvesFor(surface, {
+      notifications: () => ({ half: this.push.half(), key: () => this.push.key() }),
+      tade: this.wire.opts.client,
+      home: this.wire.opts.home,
+      config: () => withActing(this.config()),
+      seen: (task) => this.factsOn(task),
+      projects: () => this.collections().projects,
+      lifecycle: this.deps.lifecycle,
+      finish: trees.finish,
+      plain: plain.acting,
+      queue: () => ({
+        items: this.wire.live?.queued ?? [],
+        events: this.wire.live?.queueFacts().events ?? [],
+      }),
+      talking: () => this.talking(),
+      devices: () => this.mustKnow(),
+      conversation: () => this.conversation(),
+      talk: this.deps.talk,
+      now: () => this.wire.now(),
+    })
+    if (acting === undefined) throw new Error('the acting half was not handed over')
+    return acting
+  }
+
+  /** A task's revision as this window's rows have it: what a device's `was` is compared against. */
+  taskRevOf(task: string): string | null {
+    const facts = this.factsOn(task)
+    return facts === null ? null : taskRev(facts)
   }
 
   /**
@@ -1446,11 +1497,26 @@ export class Away implements Subject {
     const snapshot = (one: Device) => this.readingFor(reachOf(one)).snapshot()
     return armingFor({
       arm: () => this.deps.talk.arm(),
-      paired: (device) => this.paired(device) ?? null,
+      paired: (device) => this.paired(device) ?? this.linkedThere(device),
       seen: (arm) => seenFrom(arm, (id) => this.paired(id), snapshot),
       log: (event) => this.wire.opts.client.log.append(event),
       note: (said) => this.deps.news(said),
     })
+  }
+
+  /**
+   * Devices the person linked somewhere other than this view's own list — a
+   * Tade Server's (`tade/1`, `@tade/server`), which this Tade runs inside —
+   * asked **now** at every call, as the list here is: a device revoked there
+   * is narrowed to nothing on the next call of the turn it is in. Only ever
+   * the person's own (their user's, never a node), so only ever a phone's
+   * reach (`Paired` with no `owner`). Null until something says otherwise.
+   */
+  private linkedThere: (device: string) => Paired | null = () => null
+
+  /** Where else the person's own devices are listed, asked at every call. */
+  linkedElsewhere(lookup: (device: string) => Paired | null): void {
+    this.linkedThere = lookup
   }
 
   /** One device as the list has it **now**, or undefined for one that is gone. */
