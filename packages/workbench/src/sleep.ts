@@ -1,6 +1,6 @@
 import { CONTINUE, duration } from '@tade/core'
 import type { RunId, WorkerAdapter } from '@tade/harnesses-core'
-import type { EventLog } from './events.ts'
+import type { EventStore } from './events.ts'
 
 // Telling an agent the machine cut off to carry on, and writing down that it
 // was told.
@@ -17,7 +17,7 @@ export interface Continuing {
   adapter: Pick<WorkerAdapter, 'prompt'>
   /** The task whose agent this run is, for the record. */
   task: string
-  log: EventLog
+  log: EventStore
 }
 
 /**

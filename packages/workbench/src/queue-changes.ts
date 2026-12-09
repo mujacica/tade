@@ -14,7 +14,7 @@ import {
 } from '@tade/core'
 import { parse as parseYaml } from 'yaml'
 import { theirLine } from './documents.ts'
-import type { EventLog } from './events.ts'
+import type { EventStore } from './events.ts'
 import { FleetWaits } from './fleet-waits.ts'
 import { type MovedAsk, startsHere } from './moved-away.ts'
 import { pickUpToStart } from './parked.ts'
@@ -75,7 +75,7 @@ export type QueueDoor = 'window' | 'cli'
 /** What a queue change needs of the workbench. */
 export interface QueueChanger {
   home: string
-  log: Pick<EventLog, 'append' | 'read'>
+  log: Pick<EventStore, 'append' | 'read'>
   /** Asks the machine work was sent to with no answer whether it has it (`moved-away.ts`). */
   movedAsk?: MovedAsk | null
 }
@@ -461,7 +461,7 @@ export interface HeldHow {
 
 /** Queued work that could not start, held with why until someone chooses. */
 export async function holdQueued(
-  log: EventLog,
+  log: EventStore,
   task: string,
   because: string,
   how: HeldHow,

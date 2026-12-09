@@ -1,6 +1,6 @@
 import { type MoveUnsure, movesUnsure } from '@tade/core'
 import { theirLine } from './documents.ts'
-import type { EventLog } from './events.ts'
+import type { EventStore } from './events.ts'
 import { aloneOn, readTaskFile } from './tasks.ts'
 
 // Whether queued work that was sent to another machine, and never answered
@@ -45,7 +45,7 @@ export class MayBeElsewhere extends Error {
 /** What the rule needs of the workbench. */
 export interface MovedDoors {
   home: string
-  log: Pick<EventLog, 'append' | 'read'>
+  log: Pick<EventStore, 'append' | 'read'>
   movedAsk?: MovedAsk | null
 }
 

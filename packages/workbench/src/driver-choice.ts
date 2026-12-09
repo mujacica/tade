@@ -1,7 +1,7 @@
 import type { Config } from '@tade/core'
 import type { WorkspaceDriver } from '@tade/drivers-core'
 import type { Reporter } from '@tade/telemetry'
-import type { EventLog } from './events.ts'
+import type { EventStore } from './events.ts'
 import { drivers, type MakeDriver } from './registry.ts'
 
 /**
@@ -54,7 +54,7 @@ export async function chooseDriver(opts: {
  * less than it had — a pane drawn afresh from its replay looks like nothing
  * happened at all.
  */
-export function troubleSaid(log: EventLog, report?: Reporter): (problem: Error) => void {
+export function troubleSaid(log: EventStore, report?: Reporter): (problem: Error) => void {
   return (problem) => {
     log.append({ type: 'warning', detail: { message: problem.message } }).catch(() => {})
     report?.trouble({ error: problem, where: 'the workspace driver', level: 'error' })

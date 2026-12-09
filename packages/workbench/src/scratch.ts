@@ -1,7 +1,7 @@
 import { lstat } from 'node:fs/promises'
 import { type RunResult, runProgram, savedDir, stringEnv, type TaskId } from '@tade/core'
 import { ifMissing, type WorkerAdapter } from '@tade/harnesses-core'
-import type { EventLog } from './events.ts'
+import type { EventStore } from './events.ts'
 import type { LaneRecord } from './registry.ts'
 import { taskGone } from './run-files.ts'
 import { heldBy } from './scratch-holders.ts'
@@ -48,7 +48,7 @@ export interface Untold {
 
 export interface ScratchHome {
   home: string
-  log: Pick<EventLog, 'append'>
+  log: Pick<EventStore, 'append'>
   lanes: () => readonly LaneRecord[]
 }
 

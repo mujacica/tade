@@ -65,6 +65,27 @@ export interface EventLogOptions {
 
 export type EventListener = (e: TadeEvent) => void
 
+/**
+ * The journal as everything that holds a home reads and writes it: the seam
+ * between local Tade's `events.jsonl` (`EventLog`) and a server's segmented
+ * journal (`@tade/journal`'s `Journal`, design §6.3), which both satisfy.
+ *
+ * **Every fold reads through this, never the file**, so `runtimeFrom`,
+ * `spendFrom` and `statsFrom` answer the same over either — held by
+ * `packages/server/test/journal-seam.test.ts`, which replays one journal into
+ * both. Opening it, compacting it and what it is stored in are each one's own.
+ */
+export interface EventStore {
+  append(input: EventInput): Promise<TadeEvent>
+  /** What the filter matches, oldest first; with a `limit`, the newest that many, oldest first. */
+  read(filter?: EventFilter): Promise<TadeEvent[]>
+  /** What `read` answers, a page at a time, oldest first. */
+  pages(filter?: EventFilter, size?: number): AsyncGenerator<TadeEvent[]>
+  /** Every line written from now on that the filter matches; returns the way to stop. */
+  subscribe(fn: EventListener, filter?: EventFilter): () => void
+  close(): Promise<void>
+}
+
 interface Subscriber {
   fn: EventListener
   filter: EventFilter
@@ -73,7 +94,7 @@ interface Subscriber {
   dropped: number
 }
 
-export class EventLog {
+export class EventLog implements EventStore {
   private readonly fh: FileHandle
   private readonly subs = new Set<Subscriber>()
   private readonly queueLimit: number

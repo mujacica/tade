@@ -19,7 +19,7 @@ import {
 import { readTaskFileAt } from '@tade/core/task-file-read'
 import { git, parseStatusV2, resolveBase } from '@tade/status'
 import { parse as parseYaml, stringify } from 'yaml'
-import type { EventLog } from './events.ts'
+import type { EventStore } from './events.ts'
 import { type Prepared, prepareWorktree } from './prepare.ts'
 
 // Task lifecycle: where the work happens, and the sentence you said when you
@@ -618,7 +618,7 @@ export async function worktreeAgain(opts: WorktreeAgainOptions): Promise<Worktre
 export async function worktreesAgain(tade: {
   home: string
   config: Config
-  log: Pick<EventLog, 'read' | 'append'>
+  log: Pick<EventStore, 'read' | 'append'>
 }): Promise<string[]> {
   const named = new Map<string, string>()
   for (const line of await tade.log.read({ types: ['task_named'] })) {

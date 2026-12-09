@@ -29,7 +29,7 @@ import {
 } from '@tade/core'
 import { git } from '@tade/status'
 import { checksAt, runProjectChecks } from './checks.ts'
-import type { EventLog } from './events.ts'
+import type { EventStore } from './events.ts'
 import type { PlanMade } from './plans.ts'
 import { taskContextPath } from './tasks.ts'
 
@@ -206,7 +206,7 @@ async function testsOf(root: string, shas: readonly string[], head: string): Pro
 export interface ReplayStartDeps {
   home: string
   config: Config
-  log: Pick<EventLog, 'read' | 'append'>
+  log: Pick<EventStore, 'read' | 'append'>
   planTasks(plan: Plan, by?: string, busy?: readonly PlanBusy[]): Promise<PlanMade>
   merged?: ReadonlySet<string> | null
   now: number
@@ -294,7 +294,7 @@ export interface GradeRequest {
   /** $HOME, so a tail says `~`. */
   home: string
   tadeHome: string
-  log: Pick<EventLog, 'append'>
+  log: Pick<EventStore, 'append'>
   /** How long to wait for the machine's slot before this look gives up and the next tries. */
   waitMs?: number
 }

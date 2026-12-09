@@ -12,7 +12,7 @@ import {
   racePlan,
   wonFrom,
 } from '@tade/core'
-import type { EventLog } from './events.ts'
+import type { EventStore } from './events.ts'
 import type { PlanMade } from './plans.ts'
 import { readTaskFile } from './tasks.ts'
 
@@ -67,7 +67,7 @@ export interface RacePick {
 /** What deciding a race needs of the workbench, and nothing else. */
 export interface PickDeps {
   home: string
-  log: Pick<EventLog, 'read' | 'append'>
+  log: Pick<EventStore, 'read' | 'append'>
   stopAgent(task: string): Promise<void>
   markDone(task: string, how: { by: Asker; summary: string }): Promise<void>
 }

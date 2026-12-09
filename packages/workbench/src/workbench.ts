@@ -121,7 +121,7 @@ import { type KeptWrite, keptIn, recordKept } from './config-kept.ts'
 import { copyLines } from './copy-lines.ts'
 import { documentsFolder, removedDocument, settleDocuments, waitedDetail } from './documents.ts'
 import { chooseDriver, troubleSaid } from './driver-choice.ts'
-import { EventLog, readJournal } from './events.ts'
+import { EventLog, type EventStore } from './events.ts'
 import { type FoundWork, fireAgentSchedule, makeFoundWork } from './found.ts'
 import { accountKey, adapterKey, HARNESS_ADAPTERS, type HarnessOptions } from './harnesses.ts'
 import { takeBackOwnIgnore } from './ignore.ts'
@@ -223,6 +223,29 @@ export interface WorkbenchOptions {
    * one that sends; what it is for here is timing agents' turns.
    */
   report?: Reporter
+  /**
+   * The home is held, and its journal opened, by whoever opens this: a Tade
+   * Server, which holds its home (`tade.lock`) and writes one journal in
+   * sealed segments (design §6.3) that this workbench reads and writes through
+   * the seam (`EventStore`) as a window reads `events.jsonl`. Absent, the
+   * workbench locks the home and opens its `events.jsonl` itself, as it always
+   * has. Closing the workbench closes neither: they are the holder's.
+   */
+  held?: { journal: EventStore }
+}
+
+/** A lock somebody else holds: let go of by them. */
+const HELD_ELSEWHERE: HomeLock = { release: async () => {} }
+
+/** A journal somebody else opened: written and read here, closed by them. */
+function keptOpen(journal: EventStore): EventStore {
+  return {
+    append: (input) => journal.append(input),
+    read: (filter) => journal.read(filter),
+    pages: (filter, size) => journal.pages(filter, size),
+    subscribe: (fn, filter) => journal.subscribe(fn, filter),
+    close: async () => {},
+  }
 }
 
 export interface WorkbenchExtensions {
@@ -335,7 +358,7 @@ export interface RemoveTaskRequest {
 
 export class Workbench {
   readonly home: string
-  readonly log: EventLog
+  readonly log: EventStore
   readonly registry: LaneRegistry
   readonly driver: WorkspaceDriver
   readonly workers: WorkerSupervisor
@@ -384,7 +407,7 @@ export class Workbench {
     home: string
     version: string
     driver: WorkspaceDriver
-    log: EventLog
+    log: EventStore
     registry: LaneRegistry
     workers: WorkerSupervisor
     config: Config
@@ -434,12 +457,12 @@ export class Workbench {
       (cause: unknown) =>
         `could not make ${opts.home} readable by its owner alone: ${String(cause)}`,
     )
-    const lock = await lockHome(opts.home)
+    const lock = opts.held ? HELD_ELSEWHERE : await lockHome(opts.home)
     // Kept out here so the failure path can close it: an open that got as far
     // as the journal and then went wrong — no driver, a registry that would not
     // load — used to release the lock and leave the file behind, which is the
     // descriptor `doClose` says the garbage collector now throws about.
-    let journal: EventLog | null = null
+    let journal: EventStore | null = null
     try {
       // A broken config must not stop Tade opening; `tade config --check` is
       // where a typo gets reported, so here it degrades to defaults.
@@ -449,16 +472,19 @@ export class Workbench {
       // nothing begins a new epoch, so a copy of the old one elsewhere is set
       // aside rather than taken to go on (`machine-file.ts`).
       const machine = await ensureMachine(opts.home, Date.now())
-      const log = await EventLog.open({
-        path: join(opts.home, 'events.jsonl'),
-        journal: { maxBytes: config.journal.max_mb * 1_048_576 },
-      })
+      const log: EventStore = opts.held
+        ? keptOpen(opts.held.journal)
+        : await EventLog.open({
+            path: join(opts.home, 'events.jsonl'),
+            journal: { maxBytes: config.journal.max_mb * 1_048_576 },
+          })
       journal = log
       // A journal that folded is another history of the lines it had served,
       // so it is a new life of it: every other machine's copy of the old one
       // folds itself by the same rule and goes on where the chains agree, or
       // is set aside and fetched again where they do not (`feeds.ts`).
-      if (log.folded > 0) machine.file = await mintEpoch(opts.home, Date.now())
+      if (log instanceof EventLog && log.folded > 0)
+        machine.file = await mintEpoch(opts.home, Date.now())
       if (unnarrowed) await log.append({ type: 'warning', detail: { message: unnarrowed } })
       // A home met for the first time is not news; a known one whose journal
       // began again, or whose machine file would not read, is.
@@ -532,7 +558,7 @@ export class Workbench {
         checks: checksGate({
           config,
           tadeHome: opts.home,
-          events: () => readJournal(opts.home, { types: ['tool_call'] }).catch(() => []),
+          events: () => log.read({ types: ['tool_call'] }).catch(() => []),
           head: async (worktree) => {
             const head = await git(worktree, ['rev-parse', 'HEAD'])
             return head.ok ? head.stdout.trim() : null

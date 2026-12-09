@@ -2,7 +2,7 @@ import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 import { type TaskId, taskDir } from '@tade/core'
 import type { RunId, WorkerAdapter } from '@tade/harnesses-core'
-import type { EventLog } from './events.ts'
+import type { EventStore } from './events.ts'
 import type { LaneRecord } from './registry.ts'
 
 // What a harness writes for a run so that a line could launch it — Claude
@@ -15,7 +15,7 @@ import type { LaneRecord } from './registry.ts'
 /** What taking a run's files away needs: Tade's home, the journal, the lanes and the harnesses. */
 export interface RunsHome {
   home: string
-  log: Pick<EventLog, 'read' | 'append'>
+  log: Pick<EventStore, 'read' | 'append'>
   /** The lanes the registry holds now. */
   lanes: () => readonly LaneRecord[]
   /** Every harness's adapter: each knows only where its own runs' files are. */

@@ -36,7 +36,7 @@ import {
 } from '@tade/harnesses-core'
 import { type AgentTurns, agentTurns, noReporter, type Reporter } from '@tade/telemetry'
 import { type Doing, Doings, type TurnEnd } from './doing.ts'
-import type { EventLog } from './events.ts'
+import type { EventStore } from './events.ts'
 import { adapterParts } from './harnesses.ts'
 import { producedDetail } from './tasks.ts'
 
@@ -123,7 +123,7 @@ export interface WorkerSupervisorOptions {
   adapter: WorkerAdapter
   /** Every harness's adapter, by id, for agents on another one. */
   adapters?: Readonly<Record<string, WorkerAdapter>>
-  log: EventLog
+  log: EventStore
   approvals: ApprovalSettings
   /** An agent said what its work is called. */
   onTitle?: (task: TaskId, title: string, named: boolean) => void
@@ -248,7 +248,7 @@ export class WorkerSupervisor {
   private readonly adapter: WorkerAdapter
   /** By harness, and by `harness@account` for an account other than a harness's own. */
   private readonly adapters: Record<string, WorkerAdapter>
-  private readonly log: EventLog
+  private readonly log: EventStore
   private readonly approvals: ApprovalSettings
   private readonly onTitle: WorkerSupervisorOptions['onTitle']
   private readonly onExtensionCall: WorkerSupervisorOptions['onExtensionCall']

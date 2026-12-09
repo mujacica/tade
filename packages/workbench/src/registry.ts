@@ -29,7 +29,7 @@ import {
 import { PtyDriver } from '@tade/drivers-pty'
 import { TmuxDriver } from '@tade/drivers-tmux'
 import { z } from 'zod'
-import type { EventLog } from './events.ts'
+import type { EventStore } from './events.ts'
 
 // The lane registry: which lanes exist, which task each belongs to, and enough
 // detail to relaunch them. Persisted on every mutation and reconciled against
@@ -180,7 +180,7 @@ export interface SpawnRequest {
 
 export interface LaneRegistryOptions {
   driver: WorkspaceDriver
-  log: EventLog
+  log: EventStore
   /** Tade's home, where a task's own file says whether the task is still there. */
   home: string
   /** Where the registry is persisted; `<tadeHome>/lanes.json`. */
@@ -196,7 +196,7 @@ export class LaneRegistry {
   private readonly unsubscribes = new Map<string, Array<() => void>>()
   private readonly pending = new Map<string, { bytes: number; timer: NodeJS.Timeout }>()
   private readonly driver: WorkspaceDriver
-  private readonly log: EventLog
+  private readonly log: EventStore
   private readonly home: string
   private readonly path: string
   private readonly outputSampleMs: number
