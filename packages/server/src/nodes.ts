@@ -13,6 +13,7 @@ import {
 } from '@tade/protocol/node'
 import { packExtras } from '@tade/protocol/packed'
 import type { Asker, NodeSession, TerminalSide } from '@tade/protocol/serve'
+import { noReporter, type Reporter, type Span } from '@tade/telemetry'
 import type { Lanes } from './link.ts'
 
 // The nodes a server holds (design §6.1): each a device of the server's that
@@ -106,11 +107,14 @@ export function routeFor(provider: string | undefined): RouteKind {
 export interface NodesOptions {
   /** Write one line in the server's journal (`Server.append`). */
   append: (input: EventInput) => Promise<unknown>
+  /** Where a box's start is timed (`Server.report`); nowhere unless said. */
+  report?: Reporter
 }
 
 export class Nodes implements Lanes {
   private readonly held = new Map<string, NodeSession>()
   private readonly append: NodesOptions['append']
+  private readonly report: Reporter
   /**
    * Each lane's agent as its node last told it (`doing`): a reading, kept past
    * its node's socket — a node that cannot say is not one whose agents ended —
@@ -122,6 +126,7 @@ export class Nodes implements Lanes {
 
   constructor(opts: NodesOptions) {
     this.append = opts.append
+    this.report = opts.report ?? noReporter()
   }
 
   /** A node welcomed: held until its socket ends. */
@@ -220,6 +225,27 @@ export class Nodes implements Lanes {
    * again, so nothing is left running that nobody asked for or knows of.
    */
   async start(agent: AgentStart): Promise<{ node: string; box: string; lane: string }> {
+    // Timed as a box made and a harness launched in it: names from a closed
+    // set only — never the task, whose id is made from somebody's title.
+    const span = this.report.doing({
+      name: 'start an agent in a box',
+      op: 'sandbox.create',
+      attributes: { 'app.harness': agent.harness, 'app.route.kind': agent.route },
+    })
+    try {
+      return await this.starting(agent, span)
+    } catch (cause) {
+      span.wrong(cause)
+      throw cause
+    } finally {
+      span.end()
+    }
+  }
+
+  private async starting(
+    agent: AgentStart,
+    span: Span,
+  ): Promise<{ node: string; box: string; lane: string }> {
     const node = this.first()
     const box = boxFor(agent.task)
     const made = await node.ask(
@@ -249,7 +275,8 @@ export class Nodes implements Lanes {
         cols: agent.cols ?? 120,
         rows: agent.rows ?? 40,
       }
-      const { lane } = await node.ask('launch', launch)
+      const launching = span.inside({ name: 'launch the harness', op: 'sandbox.launch' })
+      const { lane } = await node.ask('launch', launch).finally(() => launching.end())
       await this.append({
         type: 'box_started',
         task: agent.task,

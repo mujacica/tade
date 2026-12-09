@@ -14,6 +14,7 @@ import {
 } from '@tade/journal'
 import type { JournalIndex } from '@tade/journal-index-core'
 import { LinkServer } from '@tade/protocol/serve'
+import { carriedOf, noReporter, type Reporter } from '@tade/telemetry'
 import {
   HookDoor,
   pairKeyOf,
@@ -97,6 +98,12 @@ export interface ServerOptions {
    * `tade server run` writes and systemd keeps.
    */
   trouble?: (message: string) => void
+  /**
+   * Where its own work is timed — a doorbell rung, a box started — and gone
+   * on with where a request carried a trace (`@tade/telemetry`). The one
+   * `tade server run` opens from the home's config; sends nothing unless said.
+   */
+  report?: Reporter
 }
 
 const words = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause))
@@ -111,7 +118,9 @@ export class Server {
   /** Every conversation: the orchestrators', the agents', the tasks' threads (§8.5). */
   readonly conversations: Conversations
   /** The nodes linked in over tade/1, which run agents in boxes and keep their lanes. */
-  readonly nodes = new Nodes({ append: (input) => this.append(input) })
+  readonly nodes: Nodes
+  /** Where its own work is timed; nowhere unless `tade server run` said. */
+  readonly report: Reporter
   private people: People
   private link: LinkServer | null = null
   private desk: Desk | null = null
@@ -140,6 +149,7 @@ export class Server {
     index: JournalIndex
     lock: HomeLock
     trouble: (message: string) => void
+    report: Reporter
   }) {
     this.home = parts.home
     this.identity = parts.identity
@@ -149,6 +159,8 @@ export class Server {
     this.index = parts.index
     this.lock = parts.lock
     this.trouble = parts.trouble
+    this.report = parts.report
+    this.nodes = new Nodes({ append: (input) => this.append(input), report: parts.report })
     this.notes = new ServerNotes(parts.home, () => this.people)
     this.conversations = new Conversations(parts.home, (input) => this.append(input))
   }
@@ -228,6 +240,7 @@ export class Server {
         index,
         lock,
         trouble,
+        report: opts.report ?? noReporter(),
       })
       for (const message of said)
         await journal.append({ type: 'warning', actor: 'system', detail: { message } })
@@ -401,7 +414,25 @@ export class Server {
       route: async (req, res, url) => {
         const source = hookSourceOf(req.method, url.pathname)
         if (source !== null) {
-          await hookDoor.ring(source, req, res)
+          // The ingress of everything a doorbell wakes, timed — and, where the
+          // sender began a trace and said so, gone on with as part of it. The
+          // headers are anybody's, so `carriedOf` reads them or takes none.
+          const carried = carriedOf(req.headers)
+          const span = this.report.doing({
+            name: `POST /hooks/${source}`,
+            op: 'http.server',
+            attributes: { 'http.request.method': 'POST', 'app.hook.source': source },
+            ...(carried ? { from: carried } : {}),
+          })
+          try {
+            await hookDoor.ring(source, req, res)
+            span.about({ 'http.response.status_code': res.statusCode })
+          } catch (cause) {
+            span.wrong(cause)
+            throw cause
+          } finally {
+            span.end()
+          }
           return true
         }
         return desk ? desk.route(req, res, url) : false

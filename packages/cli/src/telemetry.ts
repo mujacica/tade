@@ -15,6 +15,7 @@ import {
 import {
   heldIn,
   type Later,
+  noReporter,
   openReporter,
   openReporterLater,
   type Reporter,
@@ -77,25 +78,48 @@ export function heldBy(config: Config, path = defaultConfigPath()): () => readon
 }
 
 /** What a reporter needs that the config does not say. */
-function here(config: Config, opts: { sink?: (envelope: unknown) => void; now?: () => number }) {
+function here(
+  config: Config,
+  {
+    configPath,
+    ...opts
+  }: { sink?: (envelope: unknown) => void; now?: () => number; configPath?: string },
+) {
   return {
     release: `tade@${version()}`,
     // Paths are scrubbed against the person's own home, so nothing says who they are.
     home: homedir(),
     // And every key it holds, exactly: a pattern cannot find a VAPID key, a
     // hex webhook secret or a key whose issuer chose no prefix.
-    held: heldBy(config),
+    held: heldBy(config, configPath),
     root: ROOT,
     ...opts,
   }
 }
 
-/** The reporter for this run: `none` unless somewhere to send was set. */
+/**
+ * The reporter for this run: `none` unless somewhere to send was set.
+ * `configPath` is the file the config came from, where it is not this
+ * machine's own — a Tade Server's home has its own — so the keys a person
+ * pastes in later are read again from the file that holds them.
+ */
 export function reporterFor(
   config: Config,
-  opts: { sink?: (envelope: unknown) => void; now?: () => number } = {},
+  opts: { sink?: (envelope: unknown) => void; now?: () => number; configPath?: string } = {},
 ): Promise<Reporter> {
   return openReporter(telemetryOf(config), here(config, opts))
+}
+
+/**
+ * The reporter of a home whose config is somewhere else than this machine's —
+ * a Tade Server's, `<home>/config.yaml` — where its own work is timed: `none`
+ * for a config that is missing a DSN or will not load, which the owner's Tade
+ * says when it opens it.
+ */
+export async function reporterIn(configPath: string): Promise<Reporter> {
+  const loaded = await loadConfig(configPath)
+  if (!loaded.ok) return noReporter()
+  return reporterFor(loaded.config, { configPath })
 }
 
 /**
