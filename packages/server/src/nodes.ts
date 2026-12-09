@@ -49,6 +49,8 @@ export interface AgentStart {
   git?: Record<string, string>
   cols?: number
   rows?: number
+  /** Whether its tool calls are held for a person; `bypass` unless said. */
+  approvals?: 'bypass' | 'policy'
 }
 
 export class Nodes implements Lanes {
@@ -93,6 +95,7 @@ export class Nodes implements Lanes {
       harness: agent.harness,
       route: agent.route,
       ...(agent.git ? { git: agent.git } : {}),
+      ...(agent.approvals ? { approvals: agent.approvals } : {}),
     })
     const launch: Launch = {
       box,
@@ -115,14 +118,36 @@ export class Nodes implements Lanes {
 
   /** A task's agent stopped and its box gone, on whichever node holds it. */
   async stop(task: string): Promise<boolean> {
+    const node = await this.holding(task)
+    if (!node) return false
+    await node.ask('stop', { box: boxFor(task) })
+    return true
+  }
+
+  /**
+   * A tool call a task's agent is held at, answered on whichever node holds
+   * it: its gate runs there, beside the box, and its request is the one its
+   * `permission_request` line named. Throws where no node holds the task, or
+   * the call is not held there.
+   */
+  async decide(
+    task: string,
+    request: string,
+    decision: { allow: boolean; reason?: string; said?: string },
+  ): Promise<void> {
+    const node = await this.holding(task)
+    if (!node) throw new Error(`no node holds ${task}'s agent`)
+    await node.ask('decide', { lane: agentLane(task), request, ...decision })
+  }
+
+  /** The node holding a task's box, as the nodes say; null where none does. */
+  private async holding(task: string): Promise<NodeSession | null> {
     const box = boxFor(task)
     for (const node of this.held.values()) {
       const { boxes } = await node.ask('boxes', {}, WHERE_MS)
-      if (!boxes.some((one) => one.box === box)) continue
-      await node.ask('stop', { box })
-      return true
+      if (boxes.some((one) => one.box === box)) return node
     }
-    return false
+    return null
   }
 
   async open(

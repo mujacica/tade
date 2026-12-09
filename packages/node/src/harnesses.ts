@@ -1,8 +1,15 @@
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
 import { type BoxRoute, PLACEHOLDER } from '@tade/egress'
+import { ClaudeAdapter } from '@tade/harnesses-claude'
+import type { RunId, WorkerAdapter } from '@tade/harnesses-core'
+import { PiAdapter } from '@tade/harnesses-pi'
 
 // How each harness runs in a box (design §7.3, §12.2), by its name (R1): what
 // it needs in its environment beyond its route's (`boxEnv`), the files it reads
-// its configuration from, and the line that runs it on a lane of its own.
+// its configuration from, and **its own adapter** — the same `WorkerAdapter`
+// that runs it on the host, which says the line that launches it and supervises
+// it: its hooks, its gate, the signals the workbench reads, and what it spent.
 //
 // **Nothing here is a key.** A key route's harness is handed a base URL and a
 // placeholder, and the node's egress proxy attaches the key outside the box. A
@@ -10,11 +17,29 @@ import { type BoxRoute, PLACEHOLDER } from '@tade/egress'
 // the terms allow only into the unmodified vendor binary (§1.6): so only a
 // harness that *is* that binary declares the `subscription` route.
 //
-// What is not here yet, and is said where it matters: Tade's own supervision
-// of the agent inside the box — its hooks, its gate, the signals the workbench
-// reads (`WorkerAdapter.supervise`). A harness's channel is a socket on the
-// host today, and a box reaches only its egress socket. Until it is carried,
-// an agent in a box is watched through its lane, and its spend is the proxy's.
+// **Supervision is carried into the box by a folder** (`at.folder`), the node's,
+// which the box sees at the same path (`SandboxSpec.shared`): the adapter
+// writes the files its harness is launched with there and listens on its
+// channel's socket there, and the harness inside writes its own record there
+// — Claude Code its config folder and transcripts, pi its agent folder — so
+// the adapter on the node reads what it would read on the host, at the path
+// it would read it. Nothing the adapter writes is anywhere else, and nothing
+// of the node's environment reaches the harness (`env: {}`): a box's
+// environment is its spec's.
+
+/** Where a harness's adapter runs for a box, and what it may reach of it. */
+export interface BoxedAt {
+  /** The node's folder for this box's harness, which the box sees at the same path. */
+  folder: string
+  route: BoxRoute
+  /** Whether its tool calls are gated (`TADE_APPROVALS`). */
+  approvals: 'bypass' | 'policy'
+  /** Words typed into the agent's lane: how anything is said to a harness that listens nowhere else. */
+  type(run: RunId, text: string): Promise<void>
+  onWarning(message: string): void
+  /** For tests: the program the harness runs, in place of its own. */
+  bin?: string
+}
 
 export interface BoxedHarness {
   /** The routes it can take, and for each it cannot, why. */
@@ -22,11 +47,17 @@ export interface BoxedHarness {
   readonly why: string
   /** Its environment beyond its route's. */
   env(route: BoxRoute): Record<string, string>
-  /** Files it reads, by path under the box user's home; `base` is where the box's relay is. */
+  /** Files it reads, by path under its folder (`BoxedAt.folder`); `base` is where the box's relay is. */
   files(route: BoxRoute, base: string): Record<string, string>
-  /** The line that runs it: its opening instruction said once, at the end. */
-  argv(launch: { prompt?: string; model?: string }): string[]
+  /** Its own adapter, everything it writes under `at.folder`. */
+  adapter(at: BoxedAt): WorkerAdapter
 }
+
+/** Claude Code's config folder for a box: its sign-in state, settings, transcripts. */
+export const claudeConfig = (folder: string) => join(folder, 'claude')
+
+/** pi's agent folder for a box (`PI_CODING_AGENT_DIR`): its model catalog and sessions. */
+export const piAgentDir = (folder: string) => join(folder, 'pi')
 
 export const BOXED_HARNESSES: Readonly<Record<string, BoxedHarness>> = {
   'claude-code': {
@@ -40,14 +71,39 @@ export const BOXED_HARNESSES: Readonly<Record<string, BoxedHarness>> = {
       IS_SANDBOX: '1',
     }),
     files: () => ({}),
-    argv: ({ prompt, model }) => [
-      'claude',
-      // Nobody answers a prompt inside a box, and the box is what contains it.
-      '--permission-mode',
-      'bypassPermissions',
-      ...(model ? ['--model', model] : []),
-      ...(prompt ? [prompt] : []),
-    ],
+    adapter: (at) => {
+      // Its account folder, made: the adapter marks its first run done and
+      // the box's folder trusted in it before it starts (`trustFolder`), and
+      // where there is no folder to write that in, Claude Code stops at its
+      // first screen — the theme — with nobody there to choose one.
+      const configDir = claudeConfig(at.folder)
+      mkdirSync(configDir, { recursive: true, mode: 0o700 })
+      return new ClaudeAdapter({
+        runDir: join(at.folder, 'run'),
+        socketDir: at.folder,
+        configDir,
+        bin: at.bin ?? 'claude',
+        approvals: at.approvals,
+        env: {},
+        type: at.type,
+        onWarning: at.onWarning,
+        // On a key route its key is the proxy's placeholder, printed by a
+        // helper: the launch line drops a key handed in the environment, and
+        // Claude Code asks a person before using one given that way. On a
+        // subscription its token is in the box's environment, which is how
+        // the unmodified binary takes it.
+        ...(at.route.kind === 'subscription'
+          ? {}
+          : {
+              account: {
+                name: 'box',
+                dir: configDir,
+                kind: 'api-key' as const,
+                key: `printf %s ${PLACEHOLDER}`,
+              },
+            }),
+      })
+    },
   },
   pi: {
     routes: ['openrouter'],
@@ -56,11 +112,11 @@ export const BOXED_HARNESSES: Readonly<Record<string, BoxedHarness>> = {
       // pi counts a provider as signed in by its variable; the proxy replaces it.
       OPENROUTER_API_KEY: PLACEHOLDER,
     }),
-    // pi's own configuration of a provider's endpoint (`models.json`): its
-    // built-in OpenRouter provider, moved to the proxy's OpenRouter route,
-    // whose chat completions are at `/api/v1`.
+    // pi's own configuration of a provider's endpoint (`models.json`), in its
+    // agent folder: its built-in OpenRouter provider, moved to the proxy's
+    // OpenRouter route, whose chat completions are at `/api/v1`.
     files: (_route, base) => ({
-      '.pi/agent/models.json': `${JSON.stringify(
+      'pi/models.json': `${JSON.stringify(
         {
           providers: { openrouter: { baseUrl: `${base}/openrouter/api/v1`, apiKey: PLACEHOLDER } },
         },
@@ -68,13 +124,20 @@ export const BOXED_HARNESSES: Readonly<Record<string, BoxedHarness>> = {
         2,
       )}\n`,
     }),
-    argv: ({ prompt, model }) => [
-      'pi',
-      '--provider',
-      'openrouter',
-      ...(model ? ['--model', model] : []),
-      ...(prompt ? [prompt] : []),
-    ],
+    adapter: (at) =>
+      new PiAdapter({
+        runDir: join(at.folder, 'run'),
+        socketDir: at.folder,
+        approvals: at.approvals,
+        ...(at.bin ? { bin: at.bin } : {}),
+        // Its agent folder is the box's, under the shared folder, so its
+        // sessions are where the adapter reads them and nothing of the node's
+        // own pi is: the only variable it is given beyond the box's.
+        env: { PI_CODING_AGENT_DIR: piAgentDir(at.folder) },
+        sessionsRoot: join(piAgentDir(at.folder), 'sessions'),
+        args: ['--provider', 'openrouter'],
+        onWarning: at.onWarning,
+      }),
   },
 }
 

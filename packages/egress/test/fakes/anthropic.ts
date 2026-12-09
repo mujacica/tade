@@ -231,15 +231,30 @@ export function messages(opts: MessagesOptions) {
 
 export interface AnthropicFake extends Fake {}
 
-/** The Anthropic API at `/v1`, letting in `key` alone. */
-export function fakeAnthropic(options: { key: string; reply?: string }): Promise<AnthropicFake> {
+/**
+ * The Anthropic API at `/v1`, letting in `key` alone — and, given `oauth`, a
+ * subscription's token too, which Claude Code sends as a bearer
+ * (`Authorization: Bearer <token>`) rather than as `x-api-key`.
+ */
+export function fakeAnthropic(options: {
+  key: string
+  oauth?: string
+  reply?: string
+}): Promise<AnthropicFake> {
   return serve(
     messages({
       reply: options.reply,
       admit: (req) =>
         req.headers['x-api-key'] === options.key
           ? { ok: true, scope: options.key }
-          : { ok: false, status: 401, type: 'authentication_error', message: 'invalid x-api-key' },
+          : options.oauth && req.headers.authorization === `Bearer ${options.oauth}`
+            ? { ok: true, scope: options.oauth }
+            : {
+                ok: false,
+                status: 401,
+                type: 'authentication_error',
+                message: 'invalid x-api-key',
+              },
     }),
     errorBody,
   )

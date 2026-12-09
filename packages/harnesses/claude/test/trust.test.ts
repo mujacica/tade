@@ -46,6 +46,18 @@ describe('trusting a folder for Claude Code', () => {
     })
   })
 
+  it('names a folder that is not on this machine as it is given: a box’s, which the Claude Code inside names so', async () => {
+    const account = tmp('tade-claude-account-')
+    const inBox = join(tmp('tade-claude-elsewhere-'), 'not-here', 'work')
+    expect(await trustFolder(inBox, account, { firstRun: true })).toBe(true)
+    expect(read(join(account, '.claude.json'))).toMatchObject({
+      hasCompletedOnboarding: true,
+      projects: { [inBox]: { hasTrustDialogAccepted: true } },
+    })
+    // A path with nothing to be the same path as is not one to guess at.
+    await expect(trustFolder('work', account)).rejects.toThrow(/ENOENT/)
+  })
+
   it('waits for Claude Code’s own lock, and takes over one long abandoned', async () => {
     const account = tmp('tade-claude-account-')
     const folder = tmp('tade-claude-work-')

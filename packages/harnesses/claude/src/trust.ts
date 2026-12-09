@@ -1,6 +1,6 @@
 import { mkdir, readFile, realpath, rename, rmdir, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 import { defaultConfigDir } from './transcript.ts'
 
 // Saying yes, once, to the question Claude Code asks the first time it runs in
@@ -55,7 +55,10 @@ async function locked<T>(file: string, work: () => Promise<T>): Promise<T> {
 
 /**
  * Mark a folder as one this account trusts, and say whether anything changed.
- * The folder is named as Claude Code names it: its real path.
+ * The folder is named as Claude Code names it: its real path — or, where it is
+ * not on this machine, as it is given, because it is somewhere else's: a box's
+ * working folder, which the Claude Code inside it names by that path and the
+ * node supervising it never sees (`@tade/node`).
  */
 export async function trustFolder(
   folder: string,
@@ -63,7 +66,10 @@ export async function trustFolder(
   opts: { home?: string; firstRun?: boolean } = {},
 ): Promise<boolean> {
   const file = stateFileFor(configDir, opts.home)
-  const path = await realpath(folder)
+  const path = await realpath(folder).catch((err: NodeJS.ErrnoException) => {
+    if (err.code === 'ENOENT' && isAbsolute(folder)) return folder
+    throw err
+  })
   const read = async () => {
     const text = await readFile(file, 'utf8').catch((err: NodeJS.ErrnoException) => {
       if (err.code === 'ENOENT') return '{}'

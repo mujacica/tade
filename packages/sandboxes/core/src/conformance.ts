@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -206,6 +206,44 @@ export function testSandboxProvider(
       // Nor what it writes reach the machine.
       await b.exec(['sh', '-c', `mkdir -p ${host} && echo from-box > ${host}/written`])
       expect(() => writeFileSync(join(host, 'written'), '', { flag: 'wx' })).not.toThrow()
+    })
+
+    it('is shown the folders shared with it at the same path, and nothing beside them', async (ctx) => {
+      skipUnlessReady(ctx)
+      // As a node shares a box's supervision: a folder it writes into, with
+      // the channel's socket listening there after the box is made, and one
+      // it only reads.
+      const shared = join(host, 'shared')
+      const code = join(host, 'code')
+      const beside = join(host, 'beside')
+      for (const one of [shared, code, beside]) mkdirSync(one)
+      writeFileSync(join(code, 'hook.mjs'), 'read-only code\n')
+      writeFileSync(join(beside, 'kept.txt'), 'not shared\n')
+      const b = await box({ shared: [{ path: shared, writable: true }, { path: code }] })
+      const channel = join(shared, 'c.sock')
+      const heard = createServer((c) => {
+        c.once('data', (d) => c.end(`channel heard ${d.toString().trim()}\n`))
+      })
+      await new Promise<void>((resolve) => heard.listen(channel, resolve))
+      try {
+        const asked = await b.exec([node, '-e', NODE_ASK_SOCKET, channel])
+        expect(asked.stdout).toBe('channel heard ping\n')
+        expect((await b.exec(['cat', join(code, 'hook.mjs')])).stdout).toBe('read-only code\n')
+        await b.exec(['sh', '-c', `echo from-box > ${shared}/written`])
+        expect(readFileSync(join(shared, 'written'), 'utf8')).toBe('from-box\n')
+        if (!contained) return
+        expect((await b.exec(['sh', '-c', `echo no > ${code}/hook.mjs`])).code).not.toBe(0)
+        expect(readFileSync(join(code, 'hook.mjs'), 'utf8')).toBe('read-only code\n')
+        expect((await b.exec(['cat', join(beside, 'kept.txt')])).stdout).not.toContain('not shared')
+      } finally {
+        await new Promise<void>((resolve) => heard.close(() => resolve()))
+      }
+    })
+
+    it('refuses to show a box a folder that is not named by its whole path', async () => {
+      for (const path of ['work', '/', '/srv/../etc']) {
+        await expect(provider.create(spec({ shared: [{ path }] }))).rejects.toThrow(/whole path/)
+      }
     })
 
     it('runs a program on a terminal that follows its size', async (ctx) => {

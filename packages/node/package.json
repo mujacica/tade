@@ -10,13 +10,17 @@
   "dependencies": {
     "@tade/core": "workspace:*",
     "@tade/egress": "workspace:*",
+    "@tade/harnesses-claude": "workspace:*",
+    "@tade/harnesses-core": "workspace:*",
+    "@tade/harnesses-pi": "workspace:*",
     "@tade/journal": "workspace:*",
     "@tade/journal-index-core": "workspace:*",
     "@tade/protocol": "workspace:*",
     "@tade/sandboxes-core": "workspace:*",
     "@tade/sandboxes-gvisor": "workspace:*",
     "@tade/sandboxes-none": "workspace:*",
-    "@tade/server": "workspace:*"
+    "@tade/server": "workspace:*",
+    "@tade/workbench": "workspace:*"
   },
   "devDependencies": {
     "@tade/journal-index-scripted": "workspace:*"

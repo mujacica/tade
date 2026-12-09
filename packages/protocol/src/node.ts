@@ -11,9 +11,9 @@ import { z } from 'zod'
 // a subscription's token is the node's own to read for its owner, never sent.
 //
 // R2: the verbs are what a server wants done — start a box, launch a harness in
-// it, stop it — never a runtime's word.
+// it, stop it, answer what its agent's gate is holding — never a runtime's word.
 
-export const NODE_VERBS = ['start', 'stop', 'launch', 'boxes'] as const
+export const NODE_VERBS = ['start', 'stop', 'launch', 'boxes', 'decide'] as const
 export type NodeVerb = (typeof NODE_VERBS)[number]
 
 /** How long a server waits for a node to answer, unless the verb says longer. */
@@ -52,6 +52,12 @@ export const BoxStart = z.strictObject({
       pids: z.int().positive().optional(),
     })
     .optional(),
+  /**
+   * Whether its agent's tool calls are held for a person (`policy`) or only
+   * written down (`bypass`, unless said). Its gate runs on the node beside the
+   * box, and what it holds is answered with `decide`.
+   */
+  approvals: z.enum(['bypass', 'policy']).optional(),
 })
 export type BoxStart = z.infer<typeof BoxStart>
 
@@ -73,6 +79,22 @@ export type Launch = z.infer<typeof Launch>
 
 export const Boxes = z.strictObject({})
 
+/**
+ * A tool call a lane's agent is held at, answered: the request as its
+ * `permission_request` line in the node's journal named it, and what a person
+ * decided, with the words that decided it.
+ */
+export const Decide = z.strictObject({
+  lane: LaneName,
+  request: z.string().min(1).max(200),
+  allow: z.boolean(),
+  /** Shown to the agent when it is refused, so it can choose another way. */
+  reason: z.string().max(2_000).optional(),
+  /** What the person said, kept verbatim in the ledger. */
+  said: z.string().max(2_000).optional(),
+})
+export type Decide = z.infer<typeof Decide>
+
 /** One box a node holds, as it answers `boxes`. */
 export const BoxHeld = z.strictObject({
   box: BoxId,
@@ -89,6 +111,7 @@ export const NODE_BODIES = {
   stop: BoxStop,
   launch: Launch,
   boxes: Boxes,
+  decide: Decide,
 } as const satisfies Record<NodeVerb, z.ZodType>
 
 /** Each verb's answer, read by the server before it believes one. */
@@ -97,6 +120,7 @@ export const NODE_ANSWERS = {
   stop: z.strictObject({ box: BoxId }),
   launch: z.strictObject({ lane: LaneName }),
   boxes: z.strictObject({ boxes: z.array(BoxHeld) }),
+  decide: z.strictObject({ lane: LaneName, request: z.string() }),
 } as const satisfies Record<NodeVerb, z.ZodType>
 
 export type NodeAnswer<V extends NodeVerb> = z.infer<(typeof NODE_ANSWERS)[V]>

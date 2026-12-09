@@ -70,6 +70,24 @@ export interface SandboxSpec {
    */
   egress: { socket: string } | null
   limits?: SandboxLimits
+  /**
+   * Folders of the node's the box sees at the same path, and nothing beside
+   * them: what Tade's supervision of the work inside needs there — the
+   * harness's channel and the files it is launched with, written by the node
+   * and read back by it, and Tade's own code its hooks run, read-only. Never a
+   * home and never a key: a folder shared here is one the node made for this
+   * box. A provider with no boundary (`none`) sees them, and everything else,
+   * anyway.
+   */
+  shared?: readonly SharedFolder[]
+}
+
+/** A folder of the node's a box sees at the same path (`SandboxSpec.shared`). */
+export interface SharedFolder {
+  /** Absolute, and the same inside the box as outside. */
+  path: string
+  /** Whether the box may write into it; read-only unless said. */
+  writable?: boolean
 }
 
 export interface SandboxInfo {
@@ -177,6 +195,12 @@ export function checkSpec(spec: SandboxSpec): void {
       throw new Error(
         `${key} looks like a real credential; a box is given a placeholder and the egress proxy attaches the key outside it`,
       )
+    }
+  }
+  for (const one of spec.shared ?? []) {
+    // The same path inside as out, so it has to be one: whole, and going nowhere above itself.
+    if (!one.path.startsWith('/') || one.path.split('/').includes('..') || one.path === '/') {
+      throw new Error(`a box can be shown a folder by its whole path, not "${one.path}"`)
     }
   }
 }

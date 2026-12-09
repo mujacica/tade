@@ -1,7 +1,7 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { type AddressInfo, createServer } from 'node:net'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { spendFrom } from '@tade/core'
 import { ROUTES, withUpstreams } from '@tade/egress'
 import { makeScriptedIndex } from '@tade/journal-index-scripted'
@@ -11,41 +11,80 @@ import { Server } from '@tade/server'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { type AnthropicFake, fakeAnthropic } from '../../egress/test/fakes/anthropic.ts'
 import { fakeOpenRouter, type OpenRouterFake } from '../../egress/test/fakes/openrouter.ts'
-import { BOXED_HARNESSES, type BoxedHarness } from '../src/harnesses.ts'
+import { BOXED_HARNESSES, type BoxedHarness, piAgentDir } from '../src/harnesses.ts'
 import { nodeHandler, subscriptionSecret } from '../src/link.ts'
 import { NodeAgent } from '../src/node.ts'
+import { supervisionFolder } from '../src/supervised.ts'
 
 // A server and a node over `tade/1`, end to end: the master asks the node to
 // start a box and launch a task's agent in it, the agent's model calls leave
 // only through the node's proxy to a fake provider, and a device linked to the
-// server opens the agent's terminal — to watch, and to type into. Never a real
-// key, subscription or provider.
+// server opens the agent's terminal — to watch, and to type into — while its
+// supervision, carried into the box, writes what it did in the node's journal.
+// Never a real key, subscription or provider.
 
 const KEY = 'sk-ant-api03-FAKE-node-link'
 const OR_KEY = 'sk-or-v1-FAKE-node-link'
 const OAUTH = 'sk-ant-oat01-FAKE-subscription-token'
 
 /**
- * Claude Code's request on the wire, not Claude Code: one Messages call to its
- * base URL with the key it was given, then what is typed echoed back. What the
- * real binary does through the proxy is `egress/test/harness.test.ts`'s.
+ * Claude Code's shape, not Claude Code: the line its adapter writes runs this
+ * in its place, and it does what the binary does that supervision rests on —
+ * reads the settings it was launched with, takes its key from their
+ * `apiKeyHelper` (or its subscription's token from its environment), runs
+ * their hooks with each event on standard input, makes one Messages call to
+ * its base URL and writes what it spent to its transcript — then echoes back
+ * what is typed. What the real binary does in a box lane is
+ * `boxed-claude.test.ts`'s.
  */
 const AGENT = `
-fetch(process.env.ANTHROPIC_BASE_URL + '/v1/messages', {
+import { execSync, spawnSync } from 'node:child_process'
+import { appendFileSync, mkdirSync, readFileSync } from 'node:fs'
+const args = process.argv.slice(2)
+const after = (flag) => args[args.indexOf(flag) + 1]
+const settings = JSON.parse(readFileSync(after('--settings'), 'utf8'))
+const session = after('--session-id') ?? after('--resume')
+const prompt = args.at(-1)
+const dir = process.env.CLAUDE_CONFIG_DIR + '/projects/-box'
+mkdirSync(dir, { recursive: true })
+const transcript = dir + '/' + session + '.jsonl'
+const hook = (name, more) => {
+  for (const one of settings.hooks[name] ?? [])
+    for (const h of one.hooks)
+      spawnSync('sh', ['-c', h.command], { input: JSON.stringify({ hook_event_name: name, session_id: session, transcript_path: transcript, cwd: process.cwd(), ...more }) })
+}
+hook('SessionStart', { source: 'startup', model: 'claude-sonnet-5-5' })
+hook('UserPromptSubmit', { prompt })
+// Told to run a command first: it asks its PreToolUse hook, as the binary does, and does what it was answered.
+if (prompt.startsWith('run: ')) {
+  const asked = spawnSync('sh', ['-c', settings.hooks.PreToolUse[0].hooks[0].command], {
+    input: JSON.stringify({ hook_event_name: 'PreToolUse', session_id: session, transcript_path: transcript, cwd: process.cwd(), tool_name: 'Bash', tool_use_id: 'toolu_1', tool_input: { command: prompt.slice(5) } }),
+    encoding: 'utf8',
+  })
+  console.log('decided: ' + asked.stdout)
+}
+const auth = settings.apiKeyHelper
+  ? { 'x-api-key': execSync(settings.apiKeyHelper, { encoding: 'utf8' }) }
+  : { authorization: 'Bearer ' + process.env.CLAUDE_CODE_OAUTH_TOKEN }
+const res = await fetch(process.env.ANTHROPIC_BASE_URL + '/v1/messages', {
   method: 'POST',
-  headers: { 'content-type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
-  body: JSON.stringify({ model: 'claude-sonnet-5-5', max_tokens: 8, messages: [{ role: 'user', content: process.argv[1] }] }),
-}).then((r) => r.text()).then((text) => {
-  console.log('answer: ' + (text.includes('ok from the fake') ? 'ok from the fake' : text.slice(0, 200)))
-  console.log('sandbox: ' + process.env.IS_SANDBOX)
-  process.stdin.setEncoding('utf8')
-  process.stdin.on('data', (typed) => { for (const line of typed.split(/\\r|\\n/)) if (line) console.log('got:' + line) })
-}, (e) => { console.log('failed: ' + e.message); process.exit(1) })
+  headers: { 'content-type': 'application/json', 'anthropic-version': '2023-06-01', ...auth },
+  body: JSON.stringify({ model: 'claude-sonnet-5-5', max_tokens: 8, messages: [{ role: 'user', content: prompt }] }),
+}).catch((e) => { console.log('failed: ' + e.message); process.exit(1) })
+const text = await res.text()
+const said = text.includes('ok from the fake') ? 'ok from the fake' : text.slice(0, 200)
+const reply = JSON.parse(text)
+if (reply.usage) appendFileSync(transcript, JSON.stringify({ type: 'assistant', message: { id: reply.id, model: reply.model, usage: reply.usage } }) + '\\n')
+console.log('answer: ' + said)
+console.log('sandbox: ' + process.env.IS_SANDBOX)
+hook('Stop', { last_assistant_message: said })
+process.stdin.setEncoding('utf8')
+process.stdin.on('data', (typed) => { for (const line of typed.split(/\\r|\\n/)) if (line) console.log('got:' + line) })
 `
 
 /** pi's request on the wire: its OpenRouter provider read out of its own models.json, as pi reads it. */
 const PI = `
-const { baseUrl, apiKey } = JSON.parse(require('node:fs').readFileSync(process.env.HOME + '/.pi/agent/models.json', 'utf8')).providers.openrouter
+const { baseUrl, apiKey } = JSON.parse(require('node:fs').readFileSync(process.argv[1] + '/models.json', 'utf8')).providers.openrouter
 fetch(baseUrl + '/chat/completions', {
   method: 'POST',
   headers: { 'content-type': 'application/json', authorization: 'Bearer ' + apiKey },
@@ -53,20 +92,26 @@ fetch(baseUrl + '/chat/completions', {
 }).then((r) => r.text()).then((t) => console.log(t), (e) => { console.log('failed: ' + e.message); process.exit(1) })
 `
 
+const dir = mkdtempSync(join(tmpdir(), 'tade-node-link-'))
+// The stand-in, where the line its adapter writes finds it: the program it runs in Claude Code's place.
+const CLAUDE = join(dir, 'claude')
+writeFileSync(`${CLAUDE}.mjs`, AGENT)
+writeFileSync(CLAUDE, `#!/bin/sh\nexec node "$0.mjs" "$@"\n`)
+chmodSync(CLAUDE, 0o755)
+
 const HARNESSES: Record<string, BoxedHarness> = {
   ...BOXED_HARNESSES,
   'claude-code': {
     ...(BOXED_HARNESSES['claude-code'] as BoxedHarness),
-    argv: ({ prompt }) => ['node', '-e', AGENT, prompt ?? ''],
+    adapter: (at) =>
+      (BOXED_HARNESSES['claude-code'] as BoxedHarness).adapter({ ...at, bin: CLAUDE }),
   },
 }
-
-const dir = mkdtempSync(join(tmpdir(), 'tade-node-link-'))
 let anthropic: AnthropicFake
 let openrouter: OpenRouterFake
 
 beforeAll(async () => {
-  anthropic = await fakeAnthropic({ key: KEY, reply: 'ok from the fake' })
+  anthropic = await fakeAnthropic({ key: KEY, oauth: OAUTH, reply: 'ok from the fake' })
   openrouter = await fakeOpenRouter({ key: OR_KEY, reply: 'ok from the fake router' })
 })
 afterAll(async () => {
@@ -216,7 +261,21 @@ describe('agents in boxes, over tade/1', () => {
 
       // The key is the node's: what reached the provider carried it, the box never did.
       expect(anthropic.heard.at(-1)?.headers['x-api-key']).toBe(KEY)
-      // One call, one line, counted once — the proxy's, which is the record on a key route.
+      // Supervised from inside the box: its hooks reached the node through the
+      // folder it shares, and the node's journal says what a host agent's says.
+      await expect
+        .poll(async () => (await node.read(['turn_done'])).map((one) => one.task))
+        .toEqual(['tade/e2e'])
+      const said = await node.read(['run_started', 'turn_started', 'turn_done'])
+      expect(said.map((one) => [one.type, one.task, one.actor])).toEqual([
+        ['run_started', 'tade/e2e', 'agent:tade/e2e'],
+        ['turn_started', 'tade/e2e', 'agent:tade/e2e'],
+        ['turn_done', 'tade/e2e', 'agent:tade/e2e'],
+      ])
+      expect(said[0]?.detail).toMatchObject({ spentBy: 'egress' })
+      // One call, one line, counted once — the proxy's, which is the record on
+      // a key route: the harness said what the turn spent too, and it was not
+      // written a second time.
       await expect.poll(() => node.read(['usage'])).toHaveLength(1)
       const usage = await node.read(['usage'])
       expect(usage[0]).toMatchObject({
@@ -227,6 +286,13 @@ describe('agents in boxes, over tade/1', () => {
       const spent = spendFrom(usage)
       expect(spent.total.tokens).toBe(usage[0]?.detail.tokens)
       expect(spent.byTask['tade/e2e']?.tokens).toBe(usage[0]?.detail.tokens)
+
+      // An answer to its gate goes to the node holding it, which says when
+      // there is nothing held to answer; one for a task nobody holds is said.
+      await expect(server.nodes.decide('tade/e2e', 'not-held', { allow: true })).rejects.toThrow()
+      await expect(server.nodes.decide('tade/nobody', 'x', { allow: true })).rejects.toThrow(
+        /no node holds tade\/nobody's agent/,
+      )
 
       // Stopped: the box is gone, and whoever watched is told.
       let ended: string | null = null
@@ -258,6 +324,26 @@ describe('a node, asked', () => {
         ask('launch', { box: 'nothing-here', lane: 'a/b/agent', cols: 80, rows: 24 }),
       ).rejects.toThrow(/no box called nothing-here/)
       expect(await ask('boxes', {})).toEqual({ boxes: [] })
+    } finally {
+      for (const one of node.held()) await node.stop(one.box)
+      await node.close()
+    }
+  })
+
+  it('refuses a box whose agent’s channel could not be opened in the node’s home, before making it', async () => {
+    const node = await openNode('ipax-with-a-home-far-too-deep-for-a-socket')
+    try {
+      await expect(
+        nodeHandler(node, secret).ask('start', {
+          box: 'deep-1',
+          task: 'tade/deep',
+          person: null,
+          harness: 'claude-code',
+          route: 'anthropic',
+        }),
+      ).rejects.toThrow(/too deep for its agents' channels: .* Give the node a shorter home/)
+      expect(node.held()).toEqual([])
+      expect(await node.provider.list()).toEqual([])
     } finally {
       // A failed assertion above must not leave a box, or its relay, behind.
       for (const one of node.held()) await node.stop(one.box)
@@ -316,6 +402,118 @@ describe('a node, asked', () => {
     }
   })
 
+  it('writes down what its agent spent on a subscription, where the proxy sees nothing', async () => {
+    const node = await openNode('ipax-spend')
+    try {
+      // Started as the handler starts one, and reaching the fake itself: a
+      // box that contains nothing can, and what the proxy does with a
+      // subscription's tunnel is egress's tests'.
+      await node.start({
+        id: 'sub-2',
+        task: 'tade/sub-spend',
+        person: null,
+        harness: 'claude-code',
+        route: { kind: 'subscription', token: OAUTH },
+        env: { ANTHROPIC_BASE_URL: anthropic.url },
+      })
+      const lane = await node.launch({
+        box: 'sub-2',
+        lane: 'tade/sub-spend/agent',
+        prompt: 'say ok',
+        cols: 100,
+        rows: 30,
+      })
+      let shown = ''
+      lane.open(
+        'watch',
+        (data) => (shown += new TextDecoder().decode(data)),
+        () => {},
+      )
+      await until(() => shown.includes('answer: ok from the fake'), 'the agent’s answer')
+      // Its owner's token reached the provider as the binary sends it; no key did.
+      expect(anthropic.heard.at(-1)?.headers.authorization).toBe(`Bearer ${OAUTH}`)
+      await expect.poll(() => node.read(['turn_done'])).toHaveLength(1)
+      // The harness's figure, which is the record on a subscription: one line, the call's tokens.
+      const usage = await node.read(['usage'])
+      expect(usage).toHaveLength(1)
+      expect(usage[0]).toMatchObject({ task: 'tade/sub-spend', actor: 'agent:tade/sub-spend' })
+      expect(usage[0]?.detail.tokens).toBeGreaterThan(0)
+      expect(spendFrom(usage).byTask['tade/sub-spend']?.tokens).toBe(usage[0]?.detail.tokens)
+      const [started] = await node.read(['run_started'])
+      expect(started?.detail.spentBy).toBeUndefined()
+      await node.stop('sub-2')
+      // Stopped: said as stopped, and its folder gone with its box.
+      expect((await node.read(['run_exited'])).at(-1)?.detail).toEqual({ stopped: true })
+      expect(existsSync(supervisionFolder(join(dir, 'ipax-spend'), 'sub-2'))).toBe(false)
+    } finally {
+      // A failed assertion above must not leave a box, or its relay, behind.
+      for (const one of node.held()) await node.stop(one.box)
+      await node.close()
+    }
+  })
+
+  it('holds a call its gate asks a person about, and the master’s answer reaches the agent', async () => {
+    const node = await openNode('ipax-gate')
+    try {
+      const ask = nodeHandler(node, secret).ask
+      await ask('start', {
+        box: 'gate-1',
+        task: 'tade/gate',
+        person: null,
+        harness: 'claude-code',
+        route: 'anthropic',
+        approvals: 'policy',
+      })
+      await ask('launch', {
+        box: 'gate-1',
+        lane: 'tade/gate/agent',
+        prompt: 'run: git push --force origin main',
+        cols: 100,
+        rows: 30,
+      })
+      let shown = ''
+      const lane = node.attach(
+        'tade/gate/agent',
+        'watch',
+        (data) => (shown += new TextDecoder().decode(data)),
+        () => {},
+      )
+      expect(typeof lane).not.toBe('string')
+      await expect
+        .poll(() => node.read(['permission_request']), { timeout: 15_000 })
+        .toHaveLength(1)
+      const [held] = await node.read(['permission_request'])
+      expect(held).toMatchObject({ task: 'tade/gate', detail: { tool: 'Bash' } })
+      expect(shown).not.toContain('decided:')
+      // Not a request it holds: said, and the agent still held.
+      await expect(
+        ask('decide', { lane: 'tade/gate/agent', request: 'nothing', allow: true }),
+      ).rejects.toThrow()
+      await expect(
+        ask('decide', { lane: 'tade/else/agent', request: 'nothing', allow: true }),
+      ).rejects.toThrow(/no lane tade\/else\/agent/)
+      const request = held?.detail.requestId as string
+      expect(
+        await ask('decide', {
+          lane: 'tade/gate/agent',
+          request,
+          allow: false,
+          reason: 'not on main',
+          said: 'no, not on main',
+        }),
+      ).toEqual({ lane: 'tade/gate/agent', request })
+      await until(() => shown.includes('decided:'), 'the agent told')
+      expect(shown).toContain('"permissionDecision":"deny"')
+      expect(shown).toContain('not on main')
+      const [denied] = await node.read(['permission_denied'])
+      expect(denied?.detail).toMatchObject({ requestId: request, said: 'no, not on main' })
+      await node.stop('gate-1')
+    } finally {
+      for (const one of node.held()) await node.stop(one.box)
+      await node.close()
+    }
+  })
+
   it('runs pi on OpenRouter with its own configuration pointed at the proxy', async () => {
     const node = await openNode('ipax-pi')
     try {
@@ -328,7 +526,9 @@ describe('a node, asked', () => {
         route: 'openrouter',
       })
       const box = await node.provider.reopen('pi-1')
-      const ran = await box!.exec(['node', '-e', PI], { timeoutMs: 20_000 })
+      // Its configuration is in its agent folder, which the box is shown and its line names.
+      const agentDir = piAgentDir(supervisionFolder(join(dir, 'ipax-pi'), 'pi-1'))
+      const ran = await box!.exec(['node', '-e', PI, agentDir], { timeoutMs: 20_000 })
       expect(ran.stdout, ran.stderr).toContain('ok from the fake router')
       expect(openrouter.heard.at(-1)?.headers.authorization).toBe(`Bearer ${OR_KEY}`)
       expect((await box!.exec(['sh', '-c', 'env'])).stdout).not.toContain(OR_KEY)
@@ -339,10 +539,29 @@ describe('a node, asked', () => {
         harness: 'pi',
         model: 'deepseek-v4',
       })
-      // Launched, pi is the line its lane runs.
-      expect(BOXED_HARNESSES.pi?.argv({ prompt: 'fix it', model: 'deepseek/deepseek-v4' })).toEqual(
-        ['pi', '--provider', 'openrouter', '--model', 'deepseek/deepseek-v4', 'fix it'],
+      // Launched, pi is the line its own adapter writes, on OpenRouter, in that folder.
+      const adapter = (BOXED_HARNESSES.pi as BoxedHarness).adapter({
+        folder: dirname(agentDir),
+        route: { kind: 'openrouter' },
+        approvals: 'bypass',
+        type: async () => {},
+        onWarning: () => {},
+      })
+      const line = adapter.launchSpec({
+        run: 'r_pi',
+        task: 'tade/pi',
+        cwd: box!.info.workdir,
+        prompt: 'fix it',
+        model: { id: 'deepseek/deepseek-v4' },
+      })
+      expect(line.args).toEqual(
+        expect.arrayContaining(['--model', 'deepseek/deepseek-v4', '--provider', 'openrouter']),
       )
+      expect(line.opening).toEqual(['fix it'])
+      expect(line.env).toMatchObject({ PI_CODING_AGENT_DIR: agentDir, TADE_RUN_ID: 'r_pi' })
+      expect(line.env.TADE_RUN_SOCKET?.startsWith(dirname(agentDir))).toBe(true)
+      // Nothing of the node's own environment goes into a box's line.
+      expect(Object.keys(line.env)).not.toContain('PATH')
       await node.stop('pi-1')
     } finally {
       // A failed assertion above must not leave a box, or its relay, behind.

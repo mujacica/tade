@@ -836,6 +836,15 @@ importers:
       '@tade/egress':
         specifier: workspace:*
         version: link:../egress
+      '@tade/harnesses-claude':
+        specifier: workspace:*
+        version: link:../harnesses/claude
+      '@tade/harnesses-core':
+        specifier: workspace:*
+        version: link:../harnesses/core
+      '@tade/harnesses-pi':
+        specifier: workspace:*
+        version: link:../harnesses/pi
       '@tade/journal':
         specifier: workspace:*
         version: link:../journal
@@ -857,6 +866,9 @@ importers:
       '@tade/server':
         specifier: workspace:*
         version: link:../server
+      '@tade/workbench':
+        specifier: workspace:*
+        version: link:../workbench
     devDependencies:
       '@tade/journal-index-scripted':
         specifier: workspace:*

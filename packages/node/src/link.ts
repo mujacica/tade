@@ -4,7 +4,8 @@ import { NODE_BODIES, type NodeVerb } from '@tade/protocol/node'
 import type { NodeAgent } from './node.ts'
 
 // A node's end of `tade/1` (design §6.1): what it does when its master asks —
-// start a box, launch an agent's harness in it, stop it, say what it holds —
+// start a box, launch an agent's harness in it, stop it, say what it holds,
+// answer a tool call its agent's gate is holding —
 // and its lanes carried to whoever opens one. The node dials out to the master
 // as a device of kind `node` and says `node` in its hello (`LinkClient`'s
 // `node` option); it never listens for anybody.
@@ -48,6 +49,7 @@ export function nodeHandler(
             route,
             ...(start.git ? { git: start.git } : {}),
             ...(start.limits ? { limits: start.limits } : {}),
+            ...(start.approvals ? { approvals: start.approvals } : {}),
           })
           return {
             box: start.box,
@@ -67,6 +69,15 @@ export function nodeHandler(
         }
         case 'boxes':
           return { boxes: node.held() }
+        case 'decide': {
+          const { lane, request, allow, reason, said } = NODE_BODIES.decide.parse(body)
+          await node.decide(lane, request, {
+            allow,
+            ...(reason === undefined ? {} : { reason }),
+            ...(said === undefined ? {} : { said }),
+          })
+          return { lane, request }
+        }
       }
     },
     attach: async (lane, mode, bytes, ended) => node.attach(lane, mode, bytes, ended),

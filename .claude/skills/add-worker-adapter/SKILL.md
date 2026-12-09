@@ -247,6 +247,25 @@ a lane unheard — unsupervised, or its socket gone — is found on two looks a 
   moving reads `lastOutputAt`, and why sampling more often to make one work buys nothing and costs
   the journal (the sizing argument is in `add-event-type`).
 
+## Running in a box (Tade Server)
+
+A node runs a harness in a sandbox with **its own adapter**, declared in
+`packages/node/src/harnesses.ts` (`BoxedHarness.adapter`), and the workbench's own
+`WorkerSupervisor` over it, writing to the node's journal (`packages/node/src/supervised.ts`). The
+master runs no agent code. What makes that work, and what an adapter must keep true for it:
+
+- **Everything it writes goes under one folder it is given** — run files, its channel's socket,
+  its harness's own record (Claude Code's config folder, pi's agent folder) — which the box is
+  shown at the same path (`SandboxSpec.shared`). Nothing under the node's own home or `$HOME`.
+- **Its environment is `{}`**, never `process.env`: what a box's processes get is the box's.
+- **A folder in the box is not a folder here.** `cwd` is the box's working folder; anything the
+  adapter does with it on the node must work where it is not there (`trustFolder` names it as
+  given), or say why.
+- **Its hooks run Tade's own code**, which is shared read-only (`TADE_CODE`).
+- Held by `packages/node/test/conformance.test.ts` (the suite, on the adapter as a box makes it),
+  `link.test.ts` (signals, gate and spend through the folder) and `boxed-claude.test.ts` (the real
+  binary, unattended, on `none` and gVisor).
+
 ## What Claude Code taught (`packages/harnesses/claude`)
 
 When the harness has nothing of ours inside it, everything comes through what it offers — hooks,

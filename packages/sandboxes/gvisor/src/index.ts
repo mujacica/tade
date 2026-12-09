@@ -266,7 +266,18 @@ export class GvisorProvider implements SandboxProvider {
       }),
       ...spec.env,
     }
-    const binds: Bind[] = [...image.binds]
+    // Folders the node shares with this box, at the same path: their mount
+    // points made in the image as the image's own are (`hostImage`), since a
+    // box's root is never where a mount point is made. An empty folder stays
+    // in the image for each, which is a name and nothing of the node's.
+    for (const one of spec.shared ?? []) mkdirSync(join(image.root, one.path), { recursive: true })
+    const binds: Bind[] = [
+      ...image.binds,
+      ...(spec.shared ?? []).map((one) => ({
+        source: one.path,
+        ...(one.writable ? { writable: true } : {}),
+      })),
+    ]
     await writeFile(
       join(boxDir, 'config.json'),
       JSON.stringify(

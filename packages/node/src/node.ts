@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { createRequire, stripTypeScriptTypes } from 'node:module'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import type { EventInput, TadeEvent } from '@tade/core'
 import { CHAIN_START, type Epoch, isEpoch } from '@tade/core/feeds'
 import {
@@ -14,6 +14,7 @@ import {
   type Route,
   routesFor,
 } from '@tade/egress'
+import type { PermissionDecision, RunId } from '@tade/harnesses-core'
 import { DEFAULT_INDEX, FeedServer, type Given, Journal, openIndex } from '@tade/journal'
 import type { JournalIndex } from '@tade/journal-index-core'
 import type { NodeTerminal } from '@tade/protocol/client'
@@ -23,6 +24,7 @@ import { ask } from '@tade/server/socket'
 import { type BoxedHarness, boxedHarness } from './harnesses.ts'
 import { BoxLane } from './lanes.ts'
 import { openProvider } from './providers.ts'
+import { canSupervise, Supervision, supervisionFolder } from './supervised.ts'
 
 // The node agent (design §6.2, §13.2): what runs on a machine that runs
 // agents, beside — never inside — the boxes it makes.
@@ -94,6 +96,8 @@ export interface BoxStart {
   limits?: SandboxLimits
   /** Anything else the harness needs, which may never be a key (`checkSpec`). */
   env?: Readonly<Record<string, string>>
+  /** Whether its agent's tool calls are held for a person (`policy`); `bypass` unless said. */
+  approvals?: 'bypass' | 'policy'
 }
 
 /** Who this node is, and which life of its journal: minted once, kept in `node.json`. */
@@ -109,6 +113,15 @@ interface NodeFile {
  */
 const RELAY = createRequire(import.meta.url).resolve('@tade/egress/relay')
 
+/**
+ * Tade's own code, which a boxed agent's hooks, status line and tool server
+ * run from (`harnesses-claude`'s `hook.mjs`, pi's extension): shared with every
+ * box read-only, at the same path, so the line its adapter writes runs there
+ * as it does here. It is the program — the checkout it runs from, or the
+ * package it was installed as — and holds nothing of anybody's but Tade's.
+ */
+export const TADE_CODE = resolve(import.meta.dirname, '../../..')
+
 export class NodeAgent {
   readonly name: string
   readonly provider: SandboxProvider
@@ -120,10 +133,12 @@ export class NodeAgent {
   private readonly epoch: Epoch
   private readonly boxes = new Map<
     string,
-    { box: Sandbox; socket: string; start: BoxStart; port: number }
+    { box: Sandbox; socket: string; start: BoxStart; port: number; supervision: Supervision }
   >()
   /** Every agent's lane, by its name: `<task>/agent`. */
   private readonly lanes = new Map<string, BoxLane>()
+  /** The run supervised on each lane, by the lane's name. */
+  private readonly runs = new Map<string, RunId>()
   /** Where the master's copy of this journal ends, as it last said. */
   private cursor = { after: 0, h: CHAIN_START }
 
@@ -195,6 +210,7 @@ export class NodeAgent {
     if (this.boxes.has(spec.id)) throw new Error(`there is already a box called ${spec.id}`)
     // Before anything is made: a harness that cannot take this route never gets a box.
     const harness = boxedHarness(spec.harness, spec.route.kind, this.opts.harnesses)
+    canSupervise(this.opts.home, spec.id)
     // A folder of its own per box: a provider may bind the folder rather than
     // the socket (gVisor does), and a box must never see another's way out.
     const folder = join(this.opts.home, 'egress', spec.id)
@@ -210,7 +226,20 @@ export class NodeAgent {
       allow: allowFor(spec.route),
     })
     let box: Sandbox | null = null
+    let supervision: Supervision | null = null
     try {
+      // Before the box, which is shown its folder as it is made.
+      supervision = await Supervision.open({
+        home: this.opts.home,
+        box: spec.id,
+        task: spec.task,
+        route: spec.route,
+        harness,
+        approvals: spec.approvals ?? 'bypass',
+        base: `http://127.0.0.1:${port}`,
+        journal: this.journal,
+        onWarning: (message) => this.say(`${spec.task}: ${message}`),
+      })
       box = await this.provider.create({
         id: spec.id,
         task: spec.task,
@@ -221,18 +250,18 @@ export class NodeAgent {
         },
         egress: { socket },
         limits: spec.limits,
+        // Its supervision, carried in (`supervised.ts`), and the code its hooks run.
+        shared: [{ path: supervision.folder, writable: true }, { path: TADE_CODE }],
       })
       await this.relay(box, port)
-      const base = `http://127.0.0.1:${port}`
-      for (const [path, text] of Object.entries(harness.files(spec.route, base)))
-        await box.write(`${box.info.user.home}/${path}`, text, 0o600)
-      this.boxes.set(spec.id, { box, socket, start: spec, port })
+      this.boxes.set(spec.id, { box, socket, start: spec, port, supervision })
       return box
     } catch (cause) {
       // Whatever was begun is taken down; what failed is the error, and a
       // cleanup that failed too is said in it.
       const left: string[] = []
       if (box) await box.destroy().catch((err: Error) => left.push(`the box: ${err.message}`))
+      await supervision?.close().catch((err: Error) => left.push(`its supervision: ${err.message}`))
       await this.proxy.close(socket).catch((err: Error) => left.push(`its way out: ${err.message}`))
       await rm(folder, { recursive: true, force: true }).catch((err: Error) =>
         left.push(`its egress folder: ${err.message}`),
@@ -273,7 +302,9 @@ export class NodeAgent {
 
   /**
    * An agent's harness started on a terminal of its own in its box, as the
-   * lane `lane`: its opening instruction said once, at this launch.
+   * lane `lane`: supervised from before its first word (`Supervision.launch`),
+   * on the line its own adapter writes, its opening instruction said once, at
+   * this launch.
    */
   async launch(opts: {
     box: string
@@ -287,19 +318,54 @@ export class NodeAgent {
     if (!held) throw new Error(`there is no box called ${opts.box} on this node`)
     const was = this.lanes.get(opts.lane)
     if (was?.alive) throw new Error(`${opts.lane} is already running`)
-    const harness = boxedHarness(held.start.harness, held.start.route.kind, this.opts.harnesses)
-    const argv = harness.argv({
+    const cwd = held.box.info.workdir
+    const { run, launch } = await held.supervision.launch({
+      cwd,
       ...(opts.prompt ? { prompt: opts.prompt } : {}),
       ...(opts.model ? { model: opts.model } : {}),
     })
-    const terminal = held.box.terminal(argv, {
-      cols: opts.cols,
-      rows: opts.rows,
-      cwd: held.box.info.workdir,
+    let terminal: ReturnType<Sandbox['terminal']>
+    try {
+      terminal = held.box.terminal([launch.command, ...launch.args, ...(launch.opening ?? [])], {
+        cols: opts.cols,
+        rows: opts.rows,
+        cwd,
+        env: launch.env,
+      })
+    } catch (cause) {
+      // Its run is let go of; one that would not be is said in the error, never in its place.
+      await held.supervision.gone(run, null).catch((left: Error) => {
+        ;(cause as Error).message += ` (and its run could not be let go of: ${left.message})`
+      })
+      throw cause
+    }
+    held.supervision.placedOn(run, terminal)
+    // An agent in a lane cannot say it ended — its channel ends with it — so
+    // the lane's end is said for it, as the workbench says a host lane's.
+    terminal.onExit((code) => {
+      held.supervision
+        .gone(run, code)
+        .catch((cause: Error) =>
+          this.say(`${opts.lane}: its end could not be written down: ${cause.message}`),
+        )
     })
     const lane = new BoxLane(opts.lane, opts.box, terminal)
     this.lanes.set(opts.lane, lane)
+    this.runs.set(opts.lane, run)
     return lane
+  }
+
+  /**
+   * A tool call its agent's gate is holding, answered — by a person, on the
+   * master, which asked over `tade/1`. Throws where the lane has no run, or
+   * the call is not held (answered already, or never asked).
+   */
+  async decide(lane: string, request: string, decision: PermissionDecision): Promise<void> {
+    const found = this.lanes.get(lane)
+    const run = this.runs.get(lane)
+    const held = found ? this.boxes.get(found.box) : undefined
+    if (!found || !run || !held) throw new Error(`there is no lane ${lane} on this node`)
+    await held.supervision.decide(run, request, decision)
   }
 
   /** A lane's terminal, for somebody at the far end; a string is why not. */
@@ -328,12 +394,16 @@ export class NodeAgent {
 
   /** The box gone and its way out closed. Safe twice. */
   async stop(id: string): Promise<void> {
+    const open = this.boxes.get(id)
+    // Its runs stopped first, so each is written down as stopped rather than
+    // as having ended when its lane is hung up below.
+    await open?.supervision.close().catch((cause: Error) => this.say(`${id}: ${cause.message}`))
     for (const [name, lane] of this.lanes) {
       if (lane.box !== id) continue
       lane.close(`its box ${id} was stopped`)
       this.lanes.delete(name)
+      this.runs.delete(name)
     }
-    const open = this.boxes.get(id)
     const box = open?.box ?? (await this.provider.reopen(id))
     // The relay was started to outlive the command that started it, so a box
     // that contains nothing (`none`) would leave it running after the box is
@@ -350,6 +420,8 @@ export class NodeAgent {
     await box?.destroy()
     await this.proxy.close(open?.socket ?? join(this.opts.home, 'egress', id, 'egress.sock'))
     await rm(join(this.opts.home, 'egress', id), { recursive: true, force: true })
+    // A box found again after a restart has no supervision held, and its folder still goes.
+    await rm(supervisionFolder(this.opts.home, id), { recursive: true, force: true })
     this.boxes.delete(id)
   }
 
@@ -435,6 +507,12 @@ export class NodeAgent {
    * what will make a lane survive a node's restart.
    */
   async close(): Promise<void> {
+    // Every agent let go of, none ended: their channels close before the journal they write to.
+    for (const one of this.boxes.values()) {
+      await one.supervision
+        .detach()
+        .catch((cause: Error) => this.say(`${one.start.id}: ${cause.message}`))
+    }
     await this.proxy.closeAll()
     await this.journal.close()
     this.index.close()
