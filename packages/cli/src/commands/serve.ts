@@ -49,14 +49,14 @@ import { ownUnit, restartAsService } from './serve-restart.ts'
 
 /** What runs here with no screen, said first. */
 export const SERVES =
-  'the beat, the queue, schedules and watches, intake, the batched full checks, the orchestrator, and the away view with its notifications'
+  'the beat, the queue, schedules and watches, intake, the batched full checks, the orchestrator, the links to other machines, and the away view with its notifications'
 
 /**
  * What does not run here yet, said beside it, because a person reading the
  * log is deciding whether this is enough for their machine.
  */
 export const NOT_SERVED =
-  'Not under `tade serve` yet: links to other machines, and running an update from the orchestrator — `tade app` does them.'
+  'Not under `tade serve` yet: running an update from the orchestrator — `tade update` on this machine, or `tade app`, does it.'
 
 /** What the orchestrator is told of a part of the window `tade serve` does not have. */
 const WITHOUT = 'is not done by `tade serve`, which has no screen: `tade app` does it'
