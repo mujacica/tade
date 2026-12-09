@@ -69,12 +69,18 @@ export function registerServer(program: Command, io: Io, setExit: (code: number)
           setExit(Exit.invalidInput)
           return
         }
+        // Its own work timed — a doorbell rung, a box started — where the
+        // home's config names a DSN, and nowhere otherwise.
+        const { reporterIn } = await import('../telemetry.ts')
+        const { join } = await import('node:path')
+        const report = await reporterIn(join(home, 'config.yaml'))
         let running: Awaited<ReturnType<typeof Server.open>>
         try {
           running = await Server.open({
             home,
             index: opts.index,
             version: version(),
+            report,
             ...(listen
               ? {
                   link: {
@@ -92,6 +98,7 @@ export function registerServer(program: Command, io: Io, setExit: (code: number)
               : why(err),
           )
           setExit(Exit.error)
+          await report.close()
           return
         }
         // The owner's Tade (`server-tade.ts`): its orchestrator, queue, plans and
@@ -149,6 +156,7 @@ export function registerServer(program: Command, io: Io, setExit: (code: number)
             io.err(`the server did not close cleanly: ${why(err)}`)
             setExit(Exit.error)
           })
+          await report.close()
           io.err(`tade server on ${home} stopped.`)
           endSoon()
         }
