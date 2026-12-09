@@ -316,6 +316,18 @@ const ALLOWED: Record<string, number> = {
   'packages/harnesses/pi/src/models.ts': 1,
   'packages/harnesses/pi/src/sessions.ts': 7,
   'packages/harnesses/pi/src/tade.ts': 6,
+  // A server's journal (`@tade/journal`). The queue that orders a node's
+  // batches, and the chain one compaction waits on: what one threw is its
+  // caller's, on the promise `take` or `compact` handed back. A follower's
+  // listener that throws is its own trouble and must never stall the one
+  // writer. And a line that is not JSON is null, never a throw, which is the
+  // rule for every parser of what is on disk (`eventOf`).
+  'packages/journal/src/held.ts': 1,
+  'packages/journal/src/journal.ts': 2,
+  'packages/journal/src/segments.ts': 1,
+  // The one queue every call to the index waits its turn on: what a call threw
+  // is its caller's, on the promise it was handed.
+  'packages/journal-index/sqlite/src/index.ts': 1,
   'packages/judges/jev/src/index.ts': 3,
   'packages/mcp/broker/src/broker.ts': 3,
   'packages/mcp/core/src/cache.ts': 3,

@@ -99,6 +99,15 @@ export const FLOOR: Record<string, number> = {
   // whose every refusal has a test: the slack it read was 4.2 points.
   // 89 -> 92 when the batch at f5a518fc read 93.1: 4.1 points of slack.
   'packages/workbench': 92,
+  // Tade Server's core (design §6.3), measured on their own when they came in:
+  // the index port's suite and its scripted index wholly, SQLite at 97.6, the
+  // segmented journal at 94.4 and the server at 92.4 — whose gap is reading a
+  // home whose files will not read.
+  'packages/journal-index/core': 99,
+  'packages/journal-index/scripted': 99,
+  'packages/journal-index/sqlite': 96,
+  'packages/journal': 93,
+  'packages/server': 91,
   'packages/harnesses/pi': 89,
   // 89 -> 91 when macOS runners read 93.0. Not 92: `askCwds` reads `/proc` on
   // Linux and `lsof` everywhere else, so ubuntu covers three lines fewer.
@@ -249,6 +258,7 @@ export const UNSEEN: Record<string, string> = {
   'packages/cli/src/commands/queue.ts': 'a command of the binary',
   'packages/cli/src/commands/schedules.ts': 'a command of the binary',
   'packages/cli/src/commands/serve.ts': 'a command of the binary',
+  'packages/cli/src/commands/server.ts': 'a command of the binary',
   'packages/cli/src/commands/setup.ts': 'a command of the binary',
   'packages/cli/src/commands/spend.ts': 'a command of the binary',
   'packages/cli/src/commands/stats.ts': 'a command of the binary',
@@ -344,6 +354,7 @@ export const LOADED: Record<string, number> = {
   'packages/cli/src/commands/queue.ts': 3,
   'packages/cli/src/commands/schedules.ts': 1,
   'packages/cli/src/commands/serve.ts': 1,
+  'packages/cli/src/commands/server.ts': 1,
   'packages/cli/src/commands/setup.ts': 1,
   'packages/cli/src/commands/spend.ts': 1,
   'packages/cli/src/commands/stats.ts': 2,

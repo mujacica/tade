@@ -1,0 +1,186 @@
+import { chmod, rm } from 'node:fs/promises'
+import { connect, createServer, type Server as NetServer, type Socket } from 'node:net'
+import type { EventInput } from '@tade/core/event-input'
+import { EventType, Urgency } from '@tade/core/events'
+import { Given } from '@tade/journal'
+import { z } from 'zod'
+import { ACTOR, USER_ID } from './home.ts'
+
+// Where other processes on the server's machine hand the one writer a line
+// (design §6.3: "other processes never append"). A Unix socket in the home's
+// `run/`, made `0600` in a `0700` folder, so only the server's own Unix user
+// reaches it; one JSON request a line and one JSON answer a line. A `tade
+// server` subcommand, and a node agent on the master's own machine, write
+// through here; a node on another machine reaches the master over `tade/1`.
+//
+// What arrives is checked before anything is written: an event of a kind Tade
+// has, an actor and a user that look like one, and a warning with words.
+
+/** The most one request may be: a node's batch of lines, with room. */
+const LINE_MOST = 16 * 1024 * 1024
+
+const Appended = z
+  .strictObject({
+    type: EventType,
+    urgency: Urgency.optional(),
+    task: z.string().max(400).nullable().optional(),
+    lane: z.string().max(400).nullable().optional(),
+    run: z.string().max(400).nullable().optional(),
+    actor: z.string().regex(ACTOR).nullable().optional(),
+    for: z.string().regex(USER_ID).nullable().optional(),
+    project: z.string().max(200).nullable().optional(),
+    detail: z.record(z.string(), z.unknown()).optional(),
+  })
+  .refine((one) => one.type !== 'warning' || typeof one.detail?.message === 'string', {
+    message: "a warning's words are its detail.message",
+  })
+
+export const SocketRequest = z.discriminatedUnion('op', [
+  z.strictObject({ id: z.int(), op: z.literal('hello') }),
+  z.strictObject({ id: z.int(), op: z.literal('append'), event: Appended }),
+  z.strictObject({ id: z.int(), op: z.literal('take'), given: Given }),
+])
+export type SocketRequest = z.infer<typeof SocketRequest>
+
+/** A request as somebody asks it: the socket numbers it. */
+export type Asked = SocketRequest extends infer R
+  ? R extends unknown
+    ? Omit<R, 'id'>
+    : never
+  : never
+
+/** What the socket asks of the server behind it. */
+export interface SocketAnswers {
+  hello(): Promise<Record<string, unknown>>
+  append(event: EventInput): Promise<Record<string, unknown>>
+  take(given: Given): Promise<Record<string, unknown>>
+}
+
+/** Listen at a path, a stale socket there taken away first: the caller holds the home, so nobody else is listening. */
+export async function listen(path: string, answers: SocketAnswers): Promise<NetServer> {
+  await rm(path, { force: true })
+  const server = createServer((socket) => serve(socket, answers))
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(path, () => {
+      server.off('error', reject)
+      resolve()
+    })
+  })
+  await chmod(path, 0o600)
+  return server
+}
+
+function serve(socket: Socket, answers: SocketAnswers): void {
+  let buf = ''
+  socket.setEncoding('utf8')
+  socket.on('error', () => {
+    // A client that went away mid-answer is not the server's trouble.
+  })
+  socket.on('data', (chunk: string) => {
+    buf += chunk
+    if (buf.length > LINE_MOST) {
+      socket.end(
+        `${JSON.stringify({ id: null, ok: false, error: 'a request may be 16 MB at most' })}\n`,
+      )
+      buf = ''
+      return
+    }
+    for (;;) {
+      const nl = buf.indexOf('\n')
+      if (nl < 0) break
+      const line = buf.slice(0, nl)
+      buf = buf.slice(nl + 1)
+      void answer(line, answers).then((reply) => {
+        if (!socket.destroyed) socket.write(`${JSON.stringify(reply)}\n`)
+      })
+    }
+  })
+}
+
+async function answer(line: string, answers: SocketAnswers): Promise<Record<string, unknown>> {
+  let raw: unknown
+  try {
+    raw = JSON.parse(line)
+  } catch (cause) {
+    return {
+      id: null,
+      ok: false,
+      error: `that is not JSON: ${cause instanceof Error ? cause.message : String(cause)}`,
+    }
+  }
+  const parsed = SocketRequest.safeParse(raw)
+  const id = (raw as { id?: unknown } | null)?.id ?? null
+  if (!parsed.success) {
+    return {
+      id,
+      ok: false,
+      error: parsed.error.issues[0]?.message ?? 'that is not a request this socket takes',
+    }
+  }
+  const request = parsed.data
+  try {
+    const out =
+      request.op === 'hello'
+        ? await answers.hello()
+        : request.op === 'append'
+          ? await answers.append(request.event as EventInput)
+          : await answers.take(request.given)
+    return { id: request.id, ok: true, ...out }
+  } catch (cause) {
+    return {
+      id: request.id,
+      ok: false,
+      error: cause instanceof Error ? cause.message : String(cause),
+    }
+  }
+}
+
+/** What asking a server that is not running answers with: named, so a command can say to start one. */
+export class NotRunning extends Error {
+  constructor(path: string, cause: string) {
+    super(`no server is listening at ${path} (${cause}): \`tade server run\` starts one`)
+    this.name = 'NotRunning'
+  }
+}
+
+/**
+ * Ask the server one thing over its socket, and wait at most `ms` for the
+ * answer: a request that is not answered in time is a failure, never a hang.
+ */
+export function ask(path: string, request: Asked, ms = 5_000): Promise<Record<string, unknown>> {
+  return new Promise((resolve, reject) => {
+    const socket = connect(path)
+    let buf = ''
+    const timer = setTimeout(() => {
+      socket.destroy()
+      reject(new Error(`the server at ${path} did not answer within ${ms} ms`))
+    }, ms)
+    const done = (fn: () => void) => {
+      clearTimeout(timer)
+      socket.destroy()
+      fn()
+    }
+    socket.setEncoding('utf8')
+    socket.on('error', (cause: NodeJS.ErrnoException) =>
+      done(() =>
+        reject(
+          cause.code === 'ENOENT' || cause.code === 'ECONNREFUSED'
+            ? new NotRunning(path, cause.code)
+            : cause,
+        ),
+      ),
+    )
+    socket.on('connect', () => socket.write(`${JSON.stringify({ id: 1, ...request })}\n`))
+    socket.on('data', (chunk: string) => {
+      buf += chunk
+      const nl = buf.indexOf('\n')
+      if (nl < 0) return
+      const reply = JSON.parse(buf.slice(0, nl)) as Record<string, unknown>
+      done(() => {
+        if (reply.ok === true) resolve(reply)
+        else reject(new Error(String(reply.error ?? 'the server refused that')))
+      })
+    })
+  })
+}

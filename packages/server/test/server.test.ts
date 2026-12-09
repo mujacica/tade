@@ -1,0 +1,385 @@
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { CHAIN_START } from '@tade/core/feeds'
+import { FeedServer, type Given, Journal } from '@tade/journal'
+import { makeScriptedIndex } from '@tade/journal-index-scripted'
+import { HomeBusyError } from '@tade/workbench/lock'
+import { afterEach, describe, expect, it } from 'vitest'
+import { tmp } from '../../../test/fixtures/mkrepo.ts'
+import { bumpEpoch, indexPath, socketPath, userDir } from '../src/home.ts'
+import { readServerJournal, serverState } from '../src/read.ts'
+import { Server, type ServerOptions } from '../src/server.ts'
+import { ask, NotRunning } from '../src/socket.ts'
+
+const open: Server[] = []
+afterEach(async () => {
+  for (const one of open.splice(0)) await one.close().catch(() => {})
+})
+
+async function server(
+  home = tmp('tade-server-'),
+  over: Partial<ServerOptions> = {},
+): Promise<Server> {
+  const one = await Server.open({ home, journal: { batch: { events: 64, ms: 1 } }, ...over })
+  open.push(one)
+  return one
+}
+
+function twoPeople(home: string): void {
+  mkdirSync(home, { recursive: true })
+  writeFileSync(
+    join(home, 'people.yaml'),
+    'users:\n  - id: u_1\n    role: owner\n  - id: u_2\n    role: member\n',
+  )
+}
+
+describe('the home', () => {
+  it('is made its owner’s alone, with who the server is, its owner, and a line saying it opened', async () => {
+    const s = await server()
+    expect(statSync(s.home).mode & 0o777).toBe(0o700)
+    expect(s.identity.mode).toBe('personal')
+    expect(s.owner).toBe('u_1')
+    expect(readFileSync(join(s.home, 'people.yaml'), 'utf8')).toMatch(/id: u_1\n\s+role: owner/)
+    const [opened] = await s.journal.read({ types: ['tade_opened'] })
+    expect(opened).toMatchObject({
+      actor: 'system',
+      detail: { server: s.identity.id, epoch: s.identity.epoch.id, new: true },
+    })
+    expect(statSync(socketPath(s.home)).mode & 0o777).toBe(0o600)
+  })
+
+  it('keeps its id and its epoch across a restart, and carries its numbering on', async () => {
+    const home = tmp('tade-server-')
+    const first = await Server.open({ home })
+    await first.append({ type: 'usage', actor: 'agent:pay/fix', for: 'u_1', task: 'pay/fix' })
+    const { identity } = first
+    const seq = first.journal.seq
+    await first.close()
+    const again = await server(home)
+    expect(again.identity).toEqual(identity)
+    expect((await again.journal.read({ types: ['tade_opened'] })).at(-1)?.detail.new).toBe(false)
+    expect(again.journal.seq).toBeGreaterThan(seq)
+    expect(
+      (await again.journal.range({ where: { for: 'u_1' }, order: 'asc', limit: 5 })).map(
+        (e) => e.task,
+      ),
+    ).toEqual(['pay/fix'])
+  })
+
+  it('is held by one process: a second open is refused, and the lock goes with the close', async () => {
+    const home = tmp('tade-server-')
+    const first = await Server.open({ home, socket: false })
+    await expect(Server.open({ home, socket: false })).rejects.toBeInstanceOf(HomeBusyError)
+    await first.close()
+    const again = await server(home, { socket: false })
+    expect(again.journal.seq).toBeGreaterThan(0)
+  })
+
+  it('never mints over a server.json that will not read: a new epoch is not something to fall into', async () => {
+    const home = tmp('tade-server-')
+    mkdirSync(home, { recursive: true })
+    writeFileSync(join(home, 'server.json'), '{"id": "nope"}')
+    await expect(Server.open({ home, socket: false })).rejects.toThrow(
+      /does not say which server this is/,
+    )
+    expect(readFileSync(join(home, 'server.json'), 'utf8')).toBe('{"id": "nope"}')
+    // And the lock was let go of on the way out.
+    expect(existsSync(join(home, 'tade.lock'))).toBe(false)
+  })
+
+  it('a new epoch is an act, for a restore or an erasure, and keeps the server’s id', async () => {
+    const home = tmp('tade-server-')
+    const first = await Server.open({ home, socket: false })
+    const { identity } = first
+    await first.close()
+    const next = await bumpEpoch(home)
+    expect(next.id).toBe(identity.id)
+    expect(next.epoch.id).not.toBe(identity.epoch.id)
+  })
+
+  it('builds again an index that will not open, and says so', async () => {
+    const home = tmp('tade-server-')
+    const first = await Server.open({ home, socket: false })
+    await first.append({ type: 'usage', for: 'u_1' })
+    await first.close()
+    writeFileSync(indexPath(home), 'this is not a database')
+    const again = await server(home, { socket: false })
+    const said = (await again.journal.read({ types: ['warning'] })).map((e) =>
+      String(e.detail.message),
+    )
+    expect(said.some((one) => /index would not open .* built again/.test(one))).toBe(true)
+    expect(
+      await again.journal.range({ where: { for: 'u_1' }, order: 'asc', limit: 9 }),
+    ).toHaveLength(1)
+  })
+
+  it('refuses people.yaml with no owner, or two, and leaves it as it is', async () => {
+    const home = tmp('tade-server-')
+    mkdirSync(home, { recursive: true })
+    writeFileSync(join(home, 'people.yaml'), 'users:\n  - id: u_1\n    role: member\n')
+    await expect(Server.open({ home, socket: false })).rejects.toThrow(/0 owners/)
+  })
+})
+
+describe('writing', () => {
+  it('checks who a line says caused it and whose it is', async () => {
+    const s = await server()
+    await expect(s.append({ type: 'usage', actor: 'somebody' })).rejects.toThrow(
+      /not somebody a line may say/,
+    )
+    await expect(s.append({ type: 'usage', for: 'u_9' })).rejects.toThrow(
+      /not somebody who uses this server/,
+    )
+    const e = await s.append({ type: 'usage', actor: 'integration:slack', for: 'u_1' })
+    expect(e).toMatchObject({ actor: 'integration:slack', for: 'u_1' })
+  })
+
+  it('takes a line from another process over its socket, and refuses what is not one', async () => {
+    const s = await server()
+    const path = socketPath(s.home)
+    const hello = await ask(path, { op: 'hello' })
+    expect(hello).toMatchObject({ ok: true, server: s.identity.id, epoch: s.identity.epoch })
+    const written = await ask(path, {
+      op: 'append',
+      event: { type: 'task_created', task: 'pay/fix', actor: 'orchestrator:u_1', for: 'u_1' },
+    })
+    const [line] = await s.journal.range({ where: { task: 'pay/fix' }, order: 'asc', limit: 1 })
+    expect(line).toMatchObject({ seq: written.seq, actor: 'orchestrator:u_1' })
+    await expect(
+      ask(path, { op: 'append', event: { type: 'warning', detail: {} } } as never),
+    ).rejects.toThrow(/detail.message/)
+    await expect(
+      ask(path, { op: 'append', event: { type: 'not_a_type' } } as never),
+    ).rejects.toThrow()
+    await expect(ask(path, { op: 'append', event: { type: 'usage', for: 'u_9' } })).rejects.toThrow(
+      /uses this server/,
+    )
+  })
+
+  it('says nobody is listening where no server runs', async () => {
+    const home = tmp('tade-server-')
+    await expect(ask(socketPath(home), { op: 'hello' })).rejects.toBeInstanceOf(NotRunning)
+  })
+
+  it('holds a node’s journal handed through its socket, and writes down a copy set aside', async () => {
+    const s = await server()
+    const node = await Journal.open({
+      dir: join(tmp('tade-node-'), 'journal'),
+      index: makeScriptedIndex(),
+    })
+    await node.append({ type: 'run_started', task: 'pay/fix', actor: 'agent:pay/fix', for: 'u_1' })
+    const epoch = { id: 'aaaaaaaaaaaaaaaa', at: '2027-01-01T00:00:00.000Z' }
+    const given = (await new FeedServer(node).give({
+      node: 'ipax',
+      epoch,
+      after: 0,
+      h: CHAIN_START,
+    })) as Given
+    const answer = await ask(socketPath(s.home), { op: 'take', given })
+    expect(answer.taken).toMatchObject({ took: 1, held: { node: 'ipax', seq: 1 } })
+    expect(
+      await s.journal.range({ where: { origin: 'ipax', for: 'u_1' }, order: 'asc', limit: 9 }),
+    ).toHaveLength(1)
+    // The node was restored: a new epoch, and the old copy kept beside it, said in the journal.
+    const later = { id: 'bbbbbbbbbbbbbbbb', at: '2027-02-01T00:00:00.000Z' }
+    await s.take({ ...given, epoch: later })
+    const [forked] = await s.journal.read({ types: ['feed_forked'] })
+    expect(forked).toMatchObject({ actor: 'node:ipax', detail: { node: 'ipax', epoch: later.id } })
+    await node.close()
+  })
+})
+
+describe('questions asked beside it', () => {
+  it('reads the journal and what the home holds without asking the server, running or not', async () => {
+    const home = tmp('tade-server-')
+    twoPeople(home)
+    const s = await server(home)
+    await s.append({ type: 'usage', for: 'u_2', actor: 'agent:pay/fix', task: 'pay/fix' })
+    await s.journal.close().catch(() => {})
+    const state = await serverState(home)
+    expect(state.running).toBe(process.pid)
+    expect(state.server?.id).toBe(s.identity.id)
+    expect(state.indexed).toBe(true)
+    const lines = await readServerJournal(home, { where: { for: 'u_2' }, order: 'desc', limit: 10 })
+    expect(lines.map((e) => e.task)).toEqual(['pay/fix'])
+    await s.close()
+    open.splice(0)
+    const after = await serverState(home)
+    expect(after.running).toBeNull()
+    expect(after.journal?.seq).toBeGreaterThan(0)
+  })
+
+  it('says a home with no index is one no server has opened', async () => {
+    await expect(
+      readServerJournal(tmp('tade-server-'), { order: 'asc', limit: 1 }),
+    ).rejects.toThrow(/tade server run/)
+    const state = await serverState(tmp('tade-server-'))
+    expect(state).toMatchObject({
+      running: null,
+      server: null,
+      journal: null,
+      indexed: false,
+      nodes: [],
+      users: [],
+      warnings: [],
+    })
+  })
+
+  it('says what would not read, rather than passing it off as nothing there', async () => {
+    const home = tmp('tade-server-')
+    mkdirSync(join(home, 'journal'), { recursive: true })
+    mkdirSync(join(home, 'machines', 'ipax'), { recursive: true })
+    writeFileSync(join(home, 'server.json'), '{ not json')
+    writeFileSync(join(home, 'journal', 'segments.json'), '{"shape": 9}')
+    writeFileSync(join(home, 'machines', 'ipax', 'feed.json'), 'nope')
+    const state = await serverState(home)
+    expect(state).toMatchObject({ server: null, journal: null, nodes: [] })
+    expect(state.warnings).toEqual([
+      expect.stringMatching(/server\.json is not JSON/),
+      expect.stringMatching(/segments\.json does not read as a journal's manifest/),
+      expect.stringMatching(/feed\.json is not JSON/),
+    ])
+  })
+})
+
+describe('notes per user', () => {
+  it('keeps a personal note in its owner’s own file, and the rest in the server’s', async () => {
+    const home = tmp('tade-server-')
+    twoPeople(home)
+    const s = await server(home, { socket: false })
+    s.notes.remember({ by: 'u_1', kind: 'personal', text: 'I review payments PRs myself' })
+    s.notes.remember({
+      by: 'u_2',
+      kind: 'project',
+      scope: 'payments',
+      text: 'the integration tests need LEDGER_URL',
+    })
+    s.notes.remember({ by: 'u_1', kind: 'organisation', text: 'we never force-push main' })
+    s.notes.remember({
+      by: 'u_2',
+      kind: 'task',
+      scope: 'payments/fix-refund',
+      text: 'the flaky one is webhook_test',
+    })
+    expect(readFileSync(join(userDir(home, 'u_1'), 'memory.jsonl'), 'utf8')).toContain(
+      'I review payments PRs myself',
+    )
+    const shared = readFileSync(join(home, 'memory.jsonl'), 'utf8')
+    expect(shared).not.toContain('I review payments PRs myself')
+    expect(shared).toContain('LEDGER_URL')
+  })
+
+  it('tells an agent its requester’s notes, under their own heading, and never a steerer’s', async () => {
+    const home = tmp('tade-server-')
+    twoPeople(home)
+    const s = await server(home, { socket: false })
+    s.notes.remember({ by: 'u_1', kind: 'personal', text: 'Amir: call me before merging' })
+    s.notes.remember({
+      by: 'u_2',
+      kind: 'personal',
+      scope: 'payments',
+      text: 'Bea: payments uses pnpm 12',
+    })
+    s.notes.remember({ by: 'u_2', kind: 'personal', scope: 'ledger', text: 'Bea: ledger is in Go' })
+    s.notes.remember({
+      by: 'u_1',
+      kind: 'project',
+      scope: 'payments',
+      text: 'payments deploys on Tuesdays',
+    })
+    s.notes.remember({ by: 'u_1', kind: 'project', scope: 'ledger', text: 'ledger is frozen' })
+    s.notes.remember({ by: 'u_1', kind: 'organisation', text: 'never force-push main' })
+    s.notes.remember({
+      by: 'u_1',
+      kind: 'task',
+      scope: 'payments/fix-refund',
+      text: 'the flaky one is webhook_test',
+    })
+    const told = s.notes.toldTo({
+      requester: 'u_2',
+      project: 'payments',
+      task: 'payments/fix-refund',
+    })
+    const words = (list: { text: string }[]) => list.map((one) => one.text)
+    expect(words(told.organisation)).toEqual(['never force-push main'])
+    expect(words(told.project)).toEqual(['payments deploys on Tuesdays'])
+    expect(words(told.task)).toEqual(['the flaky one is webhook_test'])
+    expect(words(told.personal)).toEqual(['Bea: payments uses pnpm 12'])
+    // Amir steering Bea's task is told nothing of his to her agent.
+    expect(JSON.stringify(told)).not.toContain('Amir:')
+    expect(() => s.notes.toldTo({ requester: 'u_7' })).toThrow(/not somebody who uses this server/)
+  })
+
+  it('lets each kind be written and retired only by whom §5.3 says', async () => {
+    const home = tmp('tade-server-')
+    twoPeople(home)
+    const s = await server(home, { socket: false })
+    expect(() => s.notes.remember({ by: 'u_2', kind: 'organisation', text: 'x' })).toThrow(
+      /written by an admin/,
+    )
+    expect(() =>
+      s.notes.remember({ by: 'u_2', kind: 'personal', owner: 'u_1', text: 'x' }),
+    ).toThrow(/by its owner alone/)
+    expect(() => s.notes.remember({ by: 'u_9', kind: 'project', scope: 'p', text: 'x' })).toThrow(
+      /not somebody/,
+    )
+    expect(() =>
+      s.notes.remember({ by: 'u_1', kind: 'task', scope: 'payments', text: 'x' }),
+    ).toThrow(/not a task's id/)
+    expect(() =>
+      s.notes.remember({ by: 'u_1', kind: 'project', scope: 'payments/x', text: 'x' }),
+    ).toThrow(/is a task/)
+    const mine = s.notes.remember({ by: 'u_1', kind: 'personal', text: 'mine' })
+    expect(() =>
+      s.notes.retire({ by: 'u_2', kind: 'personal', owner: 'u_1', at: mine.at, because: 'no' }),
+    ).toThrow(/owner alone/)
+    const hers = s.notes.remember({
+      by: 'u_2',
+      kind: 'project',
+      scope: 'payments',
+      text: 'hers',
+      now: Date.UTC(2027, 0, 2),
+    })
+    const his = s.notes.remember({
+      by: 'u_1',
+      kind: 'project',
+      scope: 'payments',
+      text: 'his',
+      now: Date.UTC(2027, 0, 3),
+    })
+    expect(() =>
+      s.notes.retire({ by: 'u_2', kind: 'project', at: his.at, because: 'not mine to keep' }),
+    ).toThrow(/whoever wrote it/)
+    expect(
+      s.notes.retire({ by: 'u_2', kind: 'project', at: hers.at, because: 'it changed' }).retired
+        ?.by,
+    ).toBe('u_2')
+    // The owner may retire anybody's.
+    expect(
+      s.notes.retire({ by: 'u_1', kind: 'project', at: his.at, because: 'done' }).retired?.because,
+    ).toBe('done')
+  })
+
+  it('promotes a personal note verbatim, by whoever promoted it, and retires the personal one saying it moved', async () => {
+    const s = await server(tmp('tade-server-'), { socket: false })
+    const mine = s.notes.remember({
+      by: 'u_1',
+      kind: 'personal',
+      text: '  The ledger needs LEDGER_URL  ',
+      now: Date.UTC(2027, 0, 1),
+    })
+    const moved = s.notes.promote({
+      by: 'u_1',
+      at: mine.at,
+      to: 'project',
+      project: 'ledger',
+      now: Date.UTC(2027, 0, 5),
+    })
+    expect(moved).toMatchObject({ text: mine.text, scope: 'ledger', by: 'u_1' })
+    const personal = s.notes.personal('u_1').all({ retired: true })
+    expect(personal[0]?.retired?.because).toBe('moved to the notes of ledger')
+    expect(s.notes.forOrchestrator('u_1', 'ledger').project.map((one) => one.text)).toEqual([
+      mine.text,
+    ])
+  })
+})

@@ -105,14 +105,15 @@ attached to the decision it governs. Load the matching one rather than working f
 
 ### The journal, and what is told rather than derived
 
-- **`events.jsonl` is the truth**; the SQLite index is derived, must be rebuildable from it, and is
-  always safe to delete. Raw lane output never goes in the journal — only sampled byte counts. Under
+- **`events.jsonl` is the truth** (a server's: `@tade/journal`); the index is derived, rebuildable,
+  deletable. Raw lane output never goes in the journal — only sampled byte counts. Under
   subscriber backpressure, `trace` events drop first and `blocking` events never.
 - **Compaction drops samples, and only samples** (`SAMPLED_TYPES`) — by type, never by urgency, which
   is about subscribers, and nothing droppable left is a `warning`, not a deleted record.
 - **Notes are the one thing Tade is told rather than derives**: verbatim in `<home>/memory.jsonl`,
   append-only, a bad line skipped. Never lowercase or reword one; a `summary` goes *beside* a note,
-  never out of it. One is retired, never deleted (`notesToRetire`). `intent_spoken` too.
+  never out of it. One is retired, never deleted (`notesToRetire`); a server's, per
+  user. `intent_spoken` too.
 - **The registry keeps a dead lane's spec so the work can be put back**, so it forgets only one whose
   task is gone (`forgettable`) — never a live one, never one marked `lost`.
 

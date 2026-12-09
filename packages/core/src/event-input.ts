@@ -9,6 +9,10 @@ interface EventBase {
   task?: string | null
   lane?: string | null
   run?: string | null
+  /** Who caused it and whose it is, on a server's journal (`TadeEvent.actor`, `.for`, `.project`). */
+  actor?: string | null
+  for?: string | null
+  project?: string | null
 }
 
 /**

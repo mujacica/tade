@@ -335,6 +335,9 @@ importers:
       '@tade/remotes-core':
         specifier: workspace:*
         version: link:../remotes/core
+      '@tade/server':
+        specifier: workspace:*
+        version: link:../server
       '@tade/status':
         specifier: workspace:*
         version: link:../status
@@ -688,6 +691,46 @@ importers:
         specifier: 1.2.0-beta.18
         version: 1.2.0-beta.18
 
+  packages/journal:
+    dependencies:
+      '@tade/core':
+        specifier: workspace:*
+        version: link:../core
+      '@tade/journal-index-core':
+        specifier: workspace:*
+        version: link:../journal-index/core
+      '@tade/journal-index-sqlite':
+        specifier: workspace:*
+        version: link:../journal-index/sqlite
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@tade/journal-index-scripted':
+        specifier: workspace:*
+        version: link:../journal-index/scripted
+
+  packages/journal-index/core:
+    dependencies:
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.2)(vite@8.3.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
+  packages/journal-index/scripted:
+    dependencies:
+      '@tade/journal-index-core':
+        specifier: workspace:*
+        version: link:../core
+
+  packages/journal-index/sqlite:
+    dependencies:
+      '@tade/journal-index-core':
+        specifier: workspace:*
+        version: link:../core
+      better-sqlite3:
+        specifier: ^13.1.1
+        version: 13.1.1
+
   packages/judges/core:
     dependencies:
       vitest:
@@ -857,6 +900,31 @@ importers:
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.2)(vite@8.3.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
+  packages/server:
+    dependencies:
+      '@tade/core':
+        specifier: workspace:*
+        version: link:../core
+      '@tade/journal':
+        specifier: workspace:*
+        version: link:../journal
+      '@tade/journal-index-core':
+        specifier: workspace:*
+        version: link:../journal-index/core
+      '@tade/workbench':
+        specifier: workspace:*
+        version: link:../workbench
+      yaml:
+        specifier: ^2.9.1
+        version: 2.9.1
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@tade/journal-index-scripted':
+        specifier: workspace:*
+        version: link:../journal-index/scripted
 
   packages/status:
     dependencies:

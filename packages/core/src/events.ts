@@ -977,6 +977,17 @@ export const TadeEvent = z.object({
   task: z.string().nullable().default(null),
   lane: z.string().nullable().default(null),
   run: z.string().nullable().default(null),
+  /**
+   * Who caused it, on a server's journal (`@tade/journal`): `u_…`,
+   * `orchestrator:u_…`, `agent:<task>`, `integration:<name>`, `node:<name>` or
+   * `system`. Absent — every line local Tade writes — is the owner, so a
+   * journal from before the server reads as it always did.
+   */
+  actor: z.string().nullable().optional(),
+  /** Whose it is: the user whose orchestrator or task it is. Absent is the owner. */
+  for: z.string().nullable().optional(),
+  /** The project it is about, where that is not the task's own. Absent is the task's, or none. */
+  project: z.string().nullable().optional(),
   detail: z.record(z.string(), z.unknown()).default({}),
 })
 export type TadeEvent = z.infer<typeof TadeEvent>
