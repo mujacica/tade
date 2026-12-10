@@ -101,6 +101,14 @@ export const MODEL_ROUTES = {
     shape: /^sk-or-v1-[A-Za-z0-9]{20,}$/,
     tried: { url: 'https://openrouter.ai/api/v1/key', header: 'authorization' },
   },
+  // Codex's key route (`@tade/egress`'s `openai`, credential `openai`). OpenAI's
+  // keys are `sk-proj-…`, `sk-svcacct-…` or an older bare `sk-…`, so the
+  // shape refuses the two other vendors' `sk-` prefixes rather than keep one here.
+  openai: {
+    title: 'OpenAI API key',
+    shape: /^sk-(?!ant-|or-)[A-Za-z0-9_-]{20,}$/,
+    tried: { url: 'https://api.openai.com/v1/models', header: 'authorization' },
+  },
   subscription: {
     title: 'Claude subscription token (claude setup-token, on your own machine)',
     shape: /^sk-ant-oat\d\d-[A-Za-z0-9_-]{20,}$/,
@@ -343,7 +351,7 @@ export function setupSteps(facts: SetupFacts): SetupStep[] {
         models === null
           ? 'no node on this machine is known to the server (TADE_NODE_HOME): put keys in its keys.env'
           : models.length + subscribed.length === 0
-            ? 'no model key or subscription yet: an Anthropic or OpenRouter key, or sign in to your Claude or ChatGPT subscription'
+            ? 'no model key or subscription yet: an Anthropic, OpenRouter or OpenAI key, or sign in to your Claude or ChatGPT subscription'
             : [
                 keyed.length > 0 ? `keys for ${keyed.join(', ')}` : null,
                 subscribed.length > 0

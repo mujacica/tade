@@ -565,6 +565,33 @@ describe('the wizard on the desk', () => {
     expect(JSON.stringify(said)).not.toContain('FAKE')
   })
 
+  it('keeps an OpenAI key for Codex on the key route, as the credential the egress route reads', async () => {
+    const { home, nodeHome, person, providers } = await open()
+    await person.makePasskey(home)
+    await person.signIn()
+    // The desk offers it, tried, from the one list it draws its choice from.
+    const routes = (await person.steps()).json.routes as Array<{ route: string; tried: boolean }>
+    expect(routes.find((one) => one.route === 'openai')?.tried).toBe(true)
+    // Another vendor's `sk-` key is not an OpenAI key, and nothing is asked.
+    const wrong = await person.prove('/v1/setup/models', '/v1/setup/models/challenge', {
+      route: 'openai',
+      value: 'sk-ant-api03-FAKEFAKEFAKEFAKEFAKEGOOD',
+    })
+    expect(wrong.status).toBe(400)
+    expect(providers.asked).toHaveLength(0)
+    const taken = await person.prove('/v1/setup/models', '/v1/setup/models/challenge', {
+      route: 'openai',
+      value: 'sk-proj-FAKE_FAKE-FAKEFAKEFAKEGOOD',
+    })
+    expect(taken.json).toEqual({ kept: true, tried: true })
+    expect(providers.asked).toEqual([
+      { url: 'https://api.openai.com/v1/models', key: 'sk-proj-FAKE_FAKE-FAKEFAKEFAKEGOOD' },
+    ])
+    expect(secretsFrom({}, keysPath(nodeHome))('openai')).toBe('sk-proj-FAKE_FAKE-FAKEFAKEFAKEGOOD')
+    const steps = (await person.steps()).json.steps as Array<{ id: string; says: string }>
+    expect(steps.find((one) => one.id === 'models')?.says).toBe('keys for openai')
+  })
+
   it('makes a GitHub App with the manifest flow, the word it sent good once', async () => {
     const { home, server, person, github } = await open()
     await person.makePasskey(home)
