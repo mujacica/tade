@@ -50,6 +50,8 @@ interface WrittenChange {
   botActor?: { id?: string; name?: string; type?: string }
   addedLabels?: string[]
   removedLabels?: string[]
+  /** The name of the state this change moved the issue into. */
+  toState?: string
 }
 
 /** One issue as the fixture writes it. */
@@ -61,6 +63,8 @@ interface Written {
   title: string
   description?: string
   state: string
+  /** The team's own name for its state, where a test is about one. */
+  stateName?: string
   trashed?: boolean
   creator?: { id: string; displayName?: string; app?: boolean }
   labels: string[]
@@ -87,7 +91,7 @@ function issueOf(written: Written, base: number): Record<string, unknown> {
     url: `https://linear.app/acme/issue/${written.identifier}`,
     updatedAt: atOf(base, written.at),
     trashed: written.trashed ?? null,
-    state: { type: written.state },
+    state: { type: written.state, ...(written.stateName ? { name: written.stateName } : {}) },
     team: { key: team },
     // Every label it has. The fake applies the connection's own filter, the
     // way Linear would, so the code under test never sees a label it did not
@@ -101,6 +105,7 @@ function issueOf(written: Written, base: number): Record<string, unknown> {
         actor: change.actor ?? null,
         botActor: change.botActor ?? null,
         addedLabels: (change.addedLabels ?? []).map((name) => ({ name })),
+        toState: change.toState ? { name: change.toState } : null,
       })),
     },
   }
@@ -184,6 +189,13 @@ export interface LinearScript {
   unlabel(identifier: string, label: string): void
   /** Somebody closing one, as a state type Linear counts as over. */
   close(identifier: string, state?: string): void
+  /** Somebody moving one into a state of the team's, by its name, and `updatedAt` moving with it. */
+  move(
+    identifier: string,
+    state: string,
+    at: number,
+    by?: { id: string; displayName?: string },
+  ): void
   /** Somebody deleting one, which is an issue that is simply not there any more. */
   remove(identifier: string): void
   /** The OAuth half, where `oauth` was given. */
@@ -206,8 +218,8 @@ export function linearScript(options: LinearOptions): LinearScript {
    * The filter Linear would apply, applied here.
    *
    * Only the clauses the connector actually sends — the team's key, a label by
-   * name, the state types that are over, `updatedAt` at or after a moment, and
-   * one issue by number. Anything else in a filter is ignored and the test that
+   * name, the state types that are over, a state by name, `updatedAt` at or
+   * after a moment, and one issue by number. Anything else in a filter is ignored and the test that
    * needed it would see its issue come back, which is the loud way round.
    *
    * **It never throws, whatever a test puts in the list.** A server answers; it
@@ -228,6 +240,10 @@ export function linearScript(options: LinearOptions): LinearScript {
     if (typeof label === 'string' && !labelsOf(issue).includes(label)) return false
     const over = pick(filter, ['state', 'type', 'nin'])
     if (Array.isArray(over) && over.includes((issue.state as { type?: string } | null)?.type)) {
+      return false
+    }
+    const state = pick(filter, ['state', 'name', 'eq'])
+    if (typeof state === 'string' && (issue.state as { name?: string } | null)?.name !== state) {
       return false
     }
     const since = pick(filter, ['updatedAt', 'gte'])
@@ -290,6 +306,26 @@ export function linearScript(options: LinearOptions): LinearScript {
     close(identifier, state = 'completed') {
       const found = find(identifier)
       if (found) found.state = { type: state }
+    },
+    move(identifier, state, at, by) {
+      const found = find(identifier)
+      if (!found) return
+      const type = (found.state as { type?: string } | null)?.type ?? 'unstarted'
+      found.state = { type, name: state }
+      found.updatedAt = atOf(options.base, at)
+      const history = (found.history as { nodes?: unknown[] } | null)?.nodes ?? []
+      found.history = {
+        nodes: [
+          ...history,
+          {
+            createdAt: atOf(options.base, at),
+            actor: by ?? null,
+            botActor: null,
+            addedLabels: [],
+            toState: { name: state },
+          },
+        ],
+      }
     },
     remove(identifier) {
       const at = script.issues.findIndex((one) => one.identifier === identifier)

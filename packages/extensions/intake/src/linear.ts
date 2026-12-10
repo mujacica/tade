@@ -8,9 +8,9 @@ import {
 } from '@tade/core'
 import type { ExtensionWatch, WatchContext } from '@tade/extensions-core'
 import { object, string } from '@tade/extensions-core'
-import { LinearApi, LinearError, type LinearIssue } from './linear-api.ts'
+import { LinearApi, type LinearAsk, LinearError, type LinearIssue } from './linear-api.ts'
 import {
-  appliedBy,
+  askedBy,
   candidateOf,
   linearRefOf,
   notSelected,
@@ -19,8 +19,8 @@ import {
   SUGGESTED_LABEL,
 } from './linear-issue.ts'
 
-// One Linear team's labelled issues, as work that arrives from outside this
-// machine.
+// One Linear team's labelled issues — or the issues somebody moved into one
+// workflow state — as work that arrives from outside this machine.
 //
 // **It is a look, and nothing anywhere may call it an agent.** Linear has a
 // genuinely nicer intake than this — an app user you @-mention or assign, which
@@ -111,7 +111,7 @@ export const LINEAR_MOST_PAGES = 3
 
 /**
  * How many of an issue's history entries are read to find who applied the
- * label.
+ * label, or who moved it into the state.
  *
  * The one bound with a visible cost: a label applied longer ago than this many
  * changes cannot be attributed, and an issue nobody can be named for selects
@@ -133,22 +133,33 @@ export const LINEAR_MOST_ISSUES = 3
 /** A Linear team key, as it prefixes an identifier. Not a team *name*, which is the usual mistake. */
 const TEAM = /^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/
 
-const INPUT = object(
-  {
-    team: string(
-      'the key of the one team to read — the ENG in ENG-412, from the team’s own settings in Linear, and not its name. Required: there is no "every team", and one that could be turned on without it would be a workspace nobody chose to read',
-    ),
-    label: string(
-      `the label an issue must carry to be taken in — "${SUGGESTED_LABEL}" is the suggestion. Required: there is no "any issue", and a watch that could be turned on without one would be a team nobody chose to read`,
-    ),
-  },
-  ['team', 'label'],
-)
+const INPUT = {
+  ...object(
+    {
+      team: string(
+        'the key of the one team to read — the ENG in ENG-412, from the team’s own settings in Linear, and not its name. Required: there is no "every team", and one that could be turned on without it would be a workspace nobody chose to read',
+      ),
+      label: string(
+        `the label an issue must carry to be taken in, applied by somebody on your list — "${SUGGESTED_LABEL}" is the suggestion. This or state, and not both: there is no "any issue", and a watch that could be turned on without one would be a team nobody chose to read`,
+      ),
+      state: string(
+        'the workflow state, by the team’s own name for it (Ready for Tade), an issue must be moved into by somebody on your list to be taken in. Moving it there is the ask, never its being there. This or label, and not both',
+      ),
+    },
+    ['team'],
+  ),
+  // Exactly one of the two, held where a watch is turned on (`inputProblem`).
+  oneOf: [{ required: ['label'] }, { required: ['state'] }],
+}
 
-/** What the watch reads, or why what it was turned on with is not a team and a label. */
-function selectorOf(ctx: WatchContext): { team: string; label: string } {
+/** The team and what asks for an issue in it. */
+type Select = { team: string } & LinearAsk
+
+/** What the watch reads, or why what it was turned on with is not a team and a label or a state. */
+function selectorOf(ctx: WatchContext): Select {
   const team = String(ctx.input.team ?? '').trim()
   const label = String(ctx.input.label ?? '').trim()
+  const state = String(ctx.input.state ?? '').trim()
   if (!team) {
     throw new Error(
       'intake.linear needs the key of the team to read: turn it on with team, and there is no "every team"',
@@ -159,12 +170,21 @@ function selectorOf(ctx: WatchContext): { team: string; label: string } {
       `"${team}" is not a Linear team key: it is the ENG in ENG-412, from the team’s settings, not its name`,
     )
   }
+  if (label && state) {
+    throw new Error('intake.linear reads a label or a state, not both: turn it on with one of them')
+  }
+  if (state) return { team, state }
   if (!label) {
     throw new Error(
-      'intake.linear needs the label an issue must carry: turn it on with label, and there is no "any issue"',
+      'intake.linear needs the label an issue must carry or the state it must be moved into: turn it on with label or state, and there is no "any issue"',
     )
   }
   return { team, label }
+}
+
+/** What the watch reads for, in a few words: `the tade label`, `the Ready for Tade state`. */
+function asked(select: LinearAsk): string {
+  return select.label !== undefined ? `the ${select.label} label` : `the ${select.state} state`
 }
 
 /** What a look reads with, and which of the two it is: the connected app's token, or a key. */
@@ -236,9 +256,9 @@ function stopped(ctx: WatchContext): void {
 
 export const linearIssues: ExtensionWatch = {
   id: 'linear',
-  title: 'Linear issues somebody labelled for Tade',
+  title: 'Linear issues somebody labelled or moved for Tade',
   means:
-    'reads one Linear team every ten minutes — or at once, where the app Connect Linear makes delivers to this machine’s public name — and takes in each open issue carrying the label you name, where somebody on the list in surfaces.intake applied that label — as far as that grant allows it. It notices a labelled issue rather than answering one: there is no @-mention, no assignment and no agent session, and nothing is ever posted back',
+    'reads one Linear team every ten minutes — or at once, where the app Connect Linear makes delivers to this machine’s public name — and takes in each open issue carrying the label you name, or moved into the workflow state you name, where somebody on the list in surfaces.intake applied that label or made that move — as far as that grant allows it. It notices a labelled or moved issue rather than answering one: there is no @-mention, no assignment and no agent session, and nothing is ever posted back',
   // Ten minutes, the same as the GitHub door, and for the same reason: this is
   // about how soon somebody wants an answer rather than about a budget. Two
   // requests a look is nothing against 2,500 an hour.
@@ -343,13 +363,13 @@ export const linearIssues: ExtensionWatch = {
         continue
       }
       const identifier = String(issue.identifier)
-      const applied = appliedBy(issue, select.label)
+      const applied = askedBy(issue, select)
       const requester = applied ? requesterOf(applied) : null
       if (!applied || !requester) {
-        // The label is on it and Linear can name nobody for having put it
-        // there — or put it there longer ago than the history this read. That
-        // selects nothing: a label alone is not authority, and the creator is
-        // not a stand-in for whoever labelled it.
+        // The label is on it (or it is in the state) and Linear can name
+        // nobody for having put it there — or put it there longer ago than the
+        // history this read. That selects nothing: a label or a state alone is
+        // not authority, and the creator is not a stand-in for whoever asked.
         //
         // **Settled rather than deferred**, so the cursor may pass it. The
         // other reading is tempting and is worse: a request this look could
@@ -364,6 +384,7 @@ export const linearIssues: ExtensionWatch = {
       const candidate = candidateOf(issue, applied, requester, {
         project: ctx.watching.name,
         seenAt,
+        ask: select,
       })
       found.push({ key: intakeKey(candidate), title: intakeTitle(candidate), intake: candidate })
     }
@@ -405,7 +426,8 @@ export const linearIssues: ExtensionWatch = {
    * asked at the moment the queue would start it. It may only ever hold.
    *
    * Every clause of the selector is asked again — the team, the bin, the state,
-   * the label, and somebody nameable for having applied it — in the same words
+   * the label or the state asked for, and somebody nameable for having applied
+   * it or made the move — in the same words
    * the look used, because `notSelected` is the one place they are written. The
    * sixth, reassignment, arrives as the revision moving, since anything
    * Linear counts as meaningfully updating an issue moves `updatedAt`.
@@ -418,15 +440,15 @@ export const linearIssues: ExtensionWatch = {
     const ref = linearRefOf(finding.key)
     if (!ref) return { still: false, because: `${finding.key} is not an issue this watch found` }
     const team = String(ctx.input.team ?? '').trim()
-    const label = String(ctx.input.label ?? '').trim()
-    if (!team || !label) {
+    const asking = String(ctx.input.label ?? '').trim() || String(ctx.input.state ?? '').trim()
+    if (!team || !asking) {
       // Asked without what it was selected on, this can verify less than the
       // selector did — so it holds rather than checking the rest and answering
       // yes. It may only ever hold, and "I was not told what to check" is the
       // plainest case of that there is.
       return {
         still: false,
-        because: `${ref.externalId} cannot be checked without the ${team ? 'label the watch selects on' : 'team the watch reads'}`,
+        because: `${ref.externalId} cannot be checked without the ${team ? 'label or state the watch selects on' : 'team the watch reads'}`,
       }
     }
     if (ref.team !== team) {
@@ -467,16 +489,16 @@ export const linearIssues: ExtensionWatch = {
       // apart and neither will this.
       return {
         still: false,
-        because: `${ref.externalId} is no longer an open issue in ${team} carrying ${label}, or this key can no longer see it`,
+        because: `${ref.externalId} is no longer an open issue in ${team} ${select.label !== undefined ? `carrying ${select.label}` : `in ${select.state}`}, or this key can no longer see it`,
       }
     }
     const why = notSelected(issue, select)
     if (why) return { still: false, because: why }
-    const applied = appliedBy(issue, label)
+    const applied = askedBy(issue, select)
     if (!applied || !requesterOf(applied)) {
       return {
         still: false,
-        because: `nobody can be named for the ${label} label on ${ref.externalId} any more`,
+        because: `nobody can be named for ${asked(select)} on ${ref.externalId} any more`,
       }
     }
     const now = revisionOf(issue)
@@ -520,7 +542,7 @@ function revisionIsAnInstant(since: string): boolean {
 
 /** Why a look that could look found nothing to hand over. */
 function whyNothing(
-  select: { team: string; label: string },
+  select: Select,
   what: {
     unnamed: readonly string[]
     over: readonly string[]
@@ -531,16 +553,22 @@ function whyNothing(
   },
 ): string {
   const bits = [
-    what.looked === 0
-      ? `nothing in ${select.team} carrying ${select.label} has moved since the last look`
-      : `nothing that moved in ${select.team} carries ${select.label} and was labelled by somebody Linear can name`,
+    select.label !== undefined
+      ? what.looked === 0
+        ? `nothing in ${select.team} carrying ${select.label} has moved since the last look`
+        : `nothing that moved in ${select.team} carries ${select.label} and was labelled by somebody Linear can name`
+      : what.looked === 0
+        ? `nothing in ${select.team} in ${select.state} has moved since the last look`
+        : `nothing that moved in ${select.team} is in ${select.state} and was moved there by somebody Linear can name`,
   ]
   if (what.unnamed.length > 0) {
     bits.push(
       // Named rather than passed over, because an unattributable label and a
       // team nobody has labelled in read identically as "found nothing", and
       // the first is somebody waiting for an answer.
-      `${what.unnamed.join(', ')} ${what.unnamed.length === 1 ? 'carries' : 'carry'} it and Linear cannot name who applied it, in the last ${LINEAR_MOST_HISTORY} changes to each`,
+      select.label !== undefined
+        ? `${what.unnamed.join(', ')} ${what.unnamed.length === 1 ? 'carries' : 'carry'} it and Linear cannot name who applied it, in the last ${LINEAR_MOST_HISTORY} changes to each`
+        : `${what.unnamed.join(', ')} ${what.unnamed.length === 1 ? 'is' : 'are'} in it and Linear cannot name who moved ${what.unnamed.length === 1 ? 'it' : 'them'} there, in the last ${LINEAR_MOST_HISTORY} changes to each`,
     )
   }
   if (what.over.length > 0) bits.push(what.over.join('; '))

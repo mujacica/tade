@@ -21,7 +21,12 @@ import type { ConversationRef, Envelope } from '@tade/integrations-core'
 // can write.
 //
 // Anything else that reaches `/hooks/linear` (an `Issue` or a `Comment` for
-// intake's watch) is not a conversation, and reads as nothing here.
+// intake's watch) is not a conversation, and reads as nothing here. **That is
+// how a label or a state transition starts work** (design §8.2): the delivery
+// rings intake's Linear watch (`extensions/intake/src/linear.ts`), which reads
+// who applied the label or made the move out of the issue's history, and the
+// owner's grant decides — a transition, never a state, deduplicated by
+// `intakeKey`.
 //
 // **Unproven, because only a real workspace can show it**: which field holds
 // the words of a mention made in a reply — `agentActivity` on `created` where

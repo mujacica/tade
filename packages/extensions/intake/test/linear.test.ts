@@ -30,7 +30,7 @@ import {
 } from '../../../../test/fixtures/linear/linear.ts'
 import { intakeExtension } from '../src/extension.ts'
 import { LINEAR_MOST_HISTORY, LINEAR_MOST_ISSUES, linearIssues } from '../src/linear.ts'
-import { appliedBy, requesterOf } from '../src/linear-issue.ts'
+import { appliedBy, movedBy, requesterOf } from '../src/linear-issue.ts'
 
 // The Linear door, against a Linear that answers from a file.
 //
@@ -60,6 +60,8 @@ afterAll(() => {
 const BASE = Math.floor(Date.parse('2026-09-19T00:00:00.000Z') / 1000)
 const TURNED_ON = new Date(BASE * 1000).toISOString()
 const LABEL = 'tade'
+/** A workflow state of the team's, by its own name: moving an issue into it is the ask. */
+const READY = 'Ready for Tade'
 const at = (seconds: number) => atOf(BASE, seconds)
 
 async function host(script: LinearScript, over: { key?: string | undefined } = {}) {
@@ -75,9 +77,14 @@ async function host(script: LinearScript, over: { key?: string | undefined } = {
   })
 }
 
-const looking = (over: { since?: string | null; team?: string; label?: string } = {}) => ({
+const looking = (
+  over: { since?: string | null; team?: string; label?: string; state?: string } = {},
+) => ({
   project: 'app',
-  input: { team: over.team ?? LINEAR_TEAM, label: over.label ?? LABEL },
+  input:
+    over.state === undefined
+      ? { team: over.team ?? LINEAR_TEAM, label: over.label ?? LABEL }
+      : { team: over.team ?? LINEAR_TEAM, state: over.state },
   since: over.since ?? null,
   turnedOn: TURNED_ON,
 })
@@ -249,9 +256,20 @@ describe('what the Linear door selects', () => {
     expect(script.calls[0]?.variables.label).toBe('a label with a } in it')
   })
 
-  it('cannot be turned on without a team and a label, which is the whole of the opt-in', async () => {
-    const offered = (await host(linear())).watches().find((one) => one.id === 'intake.linear')
-    expect([...(offered?.needs ?? [])].sort()).toEqual(['label', 'team'])
+  it('cannot be turned on without a team and a label or a state, which is the whole of the opt-in', async () => {
+    const loaded = await host(linear())
+    const offered = loaded.watches().find((one) => one.id === 'intake.linear')
+    expect([...(offered?.needs ?? [])]).toEqual(['team'])
+    // A team alone is a team nobody chose what to read in, and a label and a
+    // state together is a selector nobody can say the meaning of.
+    expect(loaded.watchProblem('intake.linear', { team: LINEAR_TEAM })).toBe(
+      'label or state is needed',
+    )
+    expect(
+      loaded.watchProblem('intake.linear', { team: LINEAR_TEAM, label: LABEL, state: READY }),
+    ).toBe('label or state is needed, and only one of them')
+    expect(loaded.watchProblem('intake.linear', { team: LINEAR_TEAM, label: LABEL })).toBeNull()
+    expect(loaded.watchProblem('intake.linear', { team: LINEAR_TEAM, state: READY })).toBeNull()
     // A watch that has to be told something is a watch nothing turns on by
     // itself — not by the first minute, not by a wizard, not by somebody
     // pressing enter. That is what "no live connector activation" is as a
@@ -263,12 +281,12 @@ describe('what the Linear door selects', () => {
     expect((await host(linear())).watchProblem('intake.linear', {})).toMatch(/is needed/)
   })
 
-  it('takes a team and a label and nothing else — no assignee, and no path of any kind', () => {
+  it('takes a team and a label or a state and nothing else — no assignee, and no path of any kind', () => {
     // Assignment is not a selector: assigning says who should do it, not who
     // asked, and assigning Tade in Linear *is* the realtime path this slice
     // defers. Supporting it would be the half-built version of that gesture.
     const input = linearIssues.input as { properties?: Record<string, unknown> }
-    expect(Object.keys(input.properties ?? {}).sort()).toEqual(['label', 'team'])
+    expect(Object.keys(input.properties ?? {}).sort()).toEqual(['label', 'state', 'team'])
     // And the rule every intake route is held to: nothing anywhere takes a
     // path, so there is nothing to contain.
     for (const key of Object.keys(input.properties ?? {})) {
@@ -299,6 +317,133 @@ describe('what the Linear door selects', () => {
     await expect(look(linear(), { team: 'Engineering Team' })).rejects.toThrow(/team key/)
     await expect(look(linear(), { team: '' })).rejects.toThrow(/every team/)
     await expect(look(linear(), { label: '' })).rejects.toThrow(/any issue/)
+  })
+})
+
+describe('a workflow state somebody moved an issue into', () => {
+  /** An issue kim moved into the state at 300, unlabelled. */
+  const moved = (over: Record<string, unknown> = {}) =>
+    issue({
+      labels: { nodes: [] },
+      state: { type: 'unstarted', name: READY },
+      history: {
+        nodes: [
+          {
+            createdAt: at(300),
+            actor: { id: 'u-kim', displayName: 'kim' },
+            botActor: null,
+            addedLabels: [],
+            toState: { name: READY },
+          },
+        ],
+      },
+      ...over,
+    })
+
+  it('asks Linear for the state by its name, what is not over, and no label at all', async () => {
+    const script = linear({ issues: [moved()] })
+    await look(script, { state: READY })
+    const filter = script.calls[0]?.variables.filter as Record<string, unknown>
+    expect(filter).toMatchObject({
+      team: { key: { eq: LINEAR_TEAM } },
+      state: { type: { nin: ['completed', 'canceled', 'duplicate'] }, name: { eq: READY } },
+      updatedAt: { gte: TURNED_ON },
+    })
+    expect(filter.labels).toBeUndefined()
+    // The same constant document whichever it selects on.
+    const labelled = linear()
+    await look(labelled)
+    expect(script.calls[0]?.query).toBe(labelled.calls[0]?.query)
+  })
+
+  it('takes in an issue somebody moved there, as their ask and not the creator’s', async () => {
+    const found = await look(linear({ issues: [moved()] }), { state: READY })
+    expect(found.found).toHaveLength(1)
+    const one = intakeOf(found.found[0] as { intake?: IntakeCandidate })
+    expect(one.externalId).toBe('ENG-500')
+    expect(one.requester.id).toBe('u-kim')
+    expect(one.requester.label).toContain(`moved it to ${READY}`)
+    expect(one.requester.label).toContain('sam filed it')
+    expect(found.found[0]?.key).toBe(`linear:ENG-500:${at(300)}`)
+  })
+
+  it('takes the newest move into it, so moving it back there again is the act that asked', () => {
+    const whole = moved({
+      history: {
+        nodes: [
+          { createdAt: at(200), actor: { id: 'u-a' }, toState: { name: READY } },
+          { createdAt: at(400), actor: { id: 'u-c' }, toState: { name: READY } },
+          { createdAt: at(300), actor: { id: 'u-b' }, toState: { name: 'Backlog' } },
+        ],
+      },
+    })
+    expect(requesterOf(movedBy(whole, READY))?.id).toBe('u-c')
+  })
+
+  it('reads a move made after it was turned on, through the fixture’s own Linear', async () => {
+    const script = linear({ issues: [issue({ labels: { nodes: [] }, updatedAt: at(100) })] })
+    const loaded = await host(script)
+    expect((await loaded.look('intake.linear', looking({ state: READY }))).found).toHaveLength(0)
+    script.move('ENG-500', READY, 800, { id: 'u-rob', displayName: 'rob' })
+    const found = await loaded.look('intake.linear', looking({ state: READY }))
+    expect(found.found).toHaveLength(1)
+    expect(intakeOf(found.found[0] as { intake?: IntakeCandidate }).requester.id).toBe('u-rob')
+  })
+
+  it('is a transition and never a state: sitting in it with nobody named for the move selects nothing', async () => {
+    const found = await look(linear({ issues: [moved({ history: { nodes: [] } })] }), {
+      state: READY,
+    })
+    expect(found.found).toHaveLength(0)
+    expect(found.said).toContain('ENG-500')
+    expect(found.said).toContain('cannot name who moved it there')
+  })
+
+  it('takes nothing in another state, and no label stands in for the state', async () => {
+    const found = await look(
+      linear({ issues: [issue({ state: { type: 'started', name: 'Doing' } })] }),
+      {
+        state: READY,
+      },
+    )
+    expect(found.found).toHaveLength(0)
+    expect(found.said).toContain(`in ${READY}`)
+  })
+
+  it('stands while it is still there, and holds once somebody moved it on', async () => {
+    const key = `linear:ENG-500:${at(300)}`
+    const still = await (await host(linear({ issues: [moved()] }))).recheck('intake.linear', {
+      ...looking({ state: READY }),
+      key,
+    })
+    expect(still).toEqual({ still: true })
+    const on = linear({ issues: [moved({ state: { type: 'started', name: 'Doing' } })] })
+    const held = await (await host(on)).recheck('intake.linear', {
+      ...looking({ state: READY }),
+      key,
+    })
+    expect(held).toMatchObject({ still: false })
+    expect((held as { because: string }).because).toContain(`in ${READY}`)
+    const nobody = linear({ issues: [moved({ history: { nodes: [] } })] })
+    const unnamed = await (await host(nobody)).recheck('intake.linear', {
+      ...looking({ state: READY }),
+      key,
+    })
+    expect((unnamed as { because: string }).because).toContain(
+      `nobody can be named for the ${READY} state`,
+    )
+  })
+
+  it('refuses a look told both a label and a state, rather than guessing which was meant', async () => {
+    const loaded = await host(linear({ issues: [moved()] }))
+    await expect(
+      loaded.look('intake.linear', {
+        project: 'app',
+        input: { team: LINEAR_TEAM, label: LABEL, state: READY },
+        since: null,
+        turnedOn: TURNED_ON,
+      }),
+    ).rejects.toThrow(/a label or a state, not both/)
   })
 })
 
@@ -614,7 +759,9 @@ describe('whether a Linear request still stands', () => {
       input: { team: LINEAR_TEAM },
       key: `linear:ENG-500:${at(300)}`,
     })
-    expect((noLabel as { because: string }).because).toContain('label the watch selects on')
+    expect((noLabel as { because: string }).because).toContain(
+      'label or state the watch selects on',
+    )
     // Nothing was asked of Linear in either case: it cannot verify what it was
     // not told, so it holds rather than checking the rest and answering yes.
     expect(script.calls).toHaveLength(0)

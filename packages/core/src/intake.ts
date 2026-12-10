@@ -447,11 +447,12 @@ export const IntakeSurface = z
          */
         slack: IntakeGrant,
         /**
-         * One Linear team's labelled issues, polled. The team and the
-         * label are the watch's own inputs — both required, said once,
-         * locally — and `from` is the Linear **user ids** whose
-         * *labelling* counts, because applying the label is the act
-         * that asks Tade for the work.
+         * One Linear team's labelled issues — or the ones moved into one
+         * workflow state — polled. The team, and the label or the state,
+         * are the watch's own inputs — required, said once, locally —
+         * and `from` is the Linear **user ids** whose *labelling or
+         * moving* counts, because applying the label or making the move
+         * is the act that asks Tade for the work.
          *
          * Ids and not display names, and the reason is sharper here
          * than on Slack: a Linear display name is documented as unique

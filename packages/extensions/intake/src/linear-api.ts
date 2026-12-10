@@ -153,7 +153,7 @@ export interface LinearBot {
   type?: string
 }
 
-/** One change to an issue, of which this door reads only who added which labels. */
+/** One change to an issue, of which this door reads only who added which labels and who moved it where. */
 export interface LinearChange {
   createdAt?: string
   /**
@@ -165,6 +165,8 @@ export interface LinearChange {
   botActor?: LinearBot | null
   /** Linear's own `addedLabels: [IssueLabel!]`, which is a list and not a connection. */
   addedLabels?: { name?: string }[] | null
+  /** Linear's own `toState: WorkflowState`: the state this change moved the issue into, where it moved it. */
+  toState?: { name?: string } | null
 }
 
 /** One issue, as much of Linear's own shape as this door reads. */
@@ -177,8 +179,11 @@ export interface LinearIssue {
   /** Linear's own *"last time at which the entity was meaningfully updated"*. */
   updatedAt?: string
   trashed?: boolean | null
-  /** One of triage, backlog, unstarted, started, completed, canceled, duplicate. */
-  state?: { type?: string } | null
+  /**
+   * Its workflow state: the type is one of triage, backlog, unstarted,
+   * started, completed, canceled, duplicate; the name is the team's own.
+   */
+  state?: { type?: string; name?: string } | null
   team?: { key?: string } | null
   /** Asked for with a filter, so it is the selected label or nothing. */
   labels?: { nodes?: { name?: string }[] } | null
@@ -196,12 +201,17 @@ export interface LinearPage {
   more: boolean
 }
 
+/**
+ * What asks Tade for an issue: a label somebody applied, or a workflow state
+ * somebody moved it into — exactly one, and one of them always. There is no
+ * "any issue".
+ */
+export type LinearAsk = { label: string; state?: undefined } | { state: string; label?: undefined }
+
 /** What the query selects on, built here and sent as a variable. */
-export interface LinearSelector {
+export type LinearSelector = LinearAsk & {
   /** The team's key, as it prefixes an identifier: `ENG`. */
   team: string
-  /** The label an issue must carry. Required everywhere: there is no "any issue". */
-  label: string
   /** An ISO instant. Only issues Linear says moved at or after it. */
   since?: string
   /** One issue by its number, for the re-check. */
@@ -230,7 +240,7 @@ const ISSUES = `query TadeIntake($filter: IssueFilter!, $first: Int!, $after: St
       url
       updatedAt
       trashed
-      state { type }
+      state { type name }
       team { key }
       labels(first: 1, filter: { name: { eq: $label } }) { nodes { name } }
       creator { id displayName app }
@@ -241,6 +251,7 @@ const ISSUES = `query TadeIntake($filter: IssueFilter!, $first: Int!, $after: St
           actor { id displayName app }
           botActor { id name type }
           addedLabels { name }
+          toState { name }
         }
       }
     }
@@ -319,7 +330,10 @@ export class LinearApi {
       filter: filterOf(req.select),
       first: req.first,
       after: req.cursor ?? null,
-      label: req.select.label,
+      // A state selector asks for no label, and `$label` is non-null: the
+      // empty name is a label no issue carries, so the connection costs a node
+      // and answers nothing, which nothing reads.
+      label: req.select.label ?? '',
       history: req.history,
     })
     const page = body.issues
@@ -531,7 +545,10 @@ export class LinearApi {
  *
  * - **the team**, by the key that prefixes its identifiers, so the issues this
  *   can ever read are the ones in the team somebody typed;
- * - **the label**, by name, which is the act that asks for the work;
+ * - **the label, or the workflow state**, by name — whichever the watch was
+ *   told — because applying the one or moving the issue into the other is the
+ *   act that asks for the work (a state by its name, the team's own, and never
+ *   by its type, which is every team's and coarser than anybody asks with);
  * - **what is still open**, as *not* one of the three state types that mean it
  *   is over — Linear documents the type as one of "triage", "backlog",
  *   "unstarted", "started", "completed", "canceled", "duplicate", so naming the
@@ -547,8 +564,11 @@ export class LinearApi {
 function filterOf(select: LinearSelector): Record<string, unknown> {
   return {
     team: { key: { eq: select.team } },
-    labels: { name: { eq: select.label } },
-    state: { type: { nin: ['completed', 'canceled', 'duplicate'] } },
+    ...(select.label === undefined ? {} : { labels: { name: { eq: select.label } } }),
+    state: {
+      type: { nin: ['completed', 'canceled', 'duplicate'] },
+      ...(select.state === undefined ? {} : { name: { eq: select.state } }),
+    },
     ...(select.since ? { updatedAt: { gte: select.since } } : {}),
     ...(select.number === undefined ? {} : { number: { eq: select.number } }),
   }

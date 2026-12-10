@@ -41,6 +41,21 @@ export function inputProblem(schema: JsonSchema, input: Record<string, unknown>)
       return `${key} is needed${about}`
     }
   }
+  // `oneOf` alternatives that each require something: exactly one of them must
+  // hold — a Linear watch reads a label or a state, never neither and never
+  // both. Only their `required` is read, which is all a watch has said with one.
+  const choices = Array.isArray(schema.oneOf) ? (schema.oneOf as JsonSchema[]) : []
+  const asks = choices
+    .map((choice) => (Array.isArray(choice?.required) ? (choice.required as string[]) : []))
+    .filter((keys) => keys.length > 0)
+  if (asks.length > 0) {
+    const present = (key: string) =>
+      input[key] !== undefined && input[key] !== null && input[key] !== ''
+    const held = asks.filter((keys) => keys.every(present)).length
+    const named = asks.map((keys) => keys.join(' and ')).join(' or ')
+    if (held === 0) return `${named} is needed`
+    if (held > 1) return `${named} is needed, and only one of them`
+  }
   for (const [key, value] of Object.entries(input)) {
     const property = properties[key]
     if (!property || value === undefined || value === null) continue

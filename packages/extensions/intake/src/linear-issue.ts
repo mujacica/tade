@@ -1,5 +1,5 @@
 import { type IntakeCandidate, type IntakeRequester, intakeHash, newerRevision } from '@tade/core'
-import type { LinearBot, LinearChange, LinearIssue, LinearUser } from './linear-api.ts'
+import type { LinearAsk, LinearBot, LinearChange, LinearIssue, LinearUser } from './linear-api.ts'
 
 // What a Linear issue is, read as an envelope — and nothing that asks Linear
 // anything.
@@ -16,15 +16,24 @@ import type { LinearBot, LinearChange, LinearIssue, LinearUser } from './linear-
 //    else by Linear's comparator cannot widen what this takes in. There is no
 //    "every team": a watch that could be turned on without one would be a
 //    workspace nobody chose to read.
-// 2. **The label, which must be said.** Required input, no default. "Any issue
-//    in the team" is not an option this offers, and a watch that has to be told
-//    something cannot be turned on by a wizard or by pressing enter.
+// 2. **The label, or the workflow state, which must be said** — exactly one.
+//    Required input, no default. "Any issue in the team" is not an option this
+//    offers, and a watch that has to be told something cannot be turned on by
+//    a wizard or by pressing enter. A state is the team's own name for one
+//    (`Ready for Tade`), never a state *type*, which every team shares.
 // 3. **It is not over and not in the bin.** The filter asks Linear for issues
 //    whose state type is not `completed`, `canceled` or `duplicate`; `trashed`
 //    is read here because Linear's `IssueFilter` has no clause for it.
-// 4. **Somebody can be named for having applied that label**, read from the
-//    issue's own history, where Linear documents `actor` as *"The actor that
-//    performed the actions"*. A label nobody can be named for selects nothing.
+// 4. **Somebody can be named for having applied that label, or for having
+//    moved the issue into that state**, read from the issue's own history,
+//    where Linear documents `actor` as *"The actor that performed the
+//    actions"*. A label or a state nobody can be named for selects nothing.
+//
+// **A transition starts work, never a state.** An issue sitting in the state
+// is not a request; somebody moving it there is, and that is the change the
+// history names. The look reads only what moved since the last one, and the
+// key carries the revision (`intakeKey`), so one move is one request — the
+// same edge a label is, read off the same history.
 //
 // ## Assignment is not a selector, and that is a decision rather than an omission
 //
@@ -46,11 +55,11 @@ import type { LinearBot, LinearChange, LinearIssue, LinearUser } from './linear-
 //   later. A deferral that quietly supports the gesture is worse than no
 //   support, so there is no `assignee` input and no route to one.
 //
-// **The person who applied the label is the requester**, and that is the whole
-// of why this is safe to have at all: applying the label is the act that asks
-// Tade for the work, and the *creator* of an issue is whoever could open a
-// browser. So `from` in the owner's grant is the list of ids whose *labelling*
-// counts, `intakeDecision` reads that list, and the creator is carried as
+// **The person who applied the label (or moved the issue into the state) is
+// the requester**, and that is the whole of why this is safe to have at all:
+// that is the act that asks Tade for the work, and the *creator* of an issue is
+// whoever could open a browser. So `from` in the owner's grant is the list of
+// ids whose *labelling or moving* counts, `intakeDecision` reads that list, and the creator is carried as
 // identification into the context file and is never anywhere a rule looks.
 //
 // **By user id and never by display name.** Linear documents a display name as
@@ -134,7 +143,7 @@ export function identifierOf(identifier: string): { team: string; number: number
  */
 export function notSelected(
   issue: LinearIssue,
-  select: { team: string; label: string },
+  select: { team: string } & LinearAsk,
 ): string | null {
   const identifier = issue.identifier ?? ''
   if (!identifier || !identifierOf(identifier)) {
@@ -146,8 +155,11 @@ export function notSelected(
   if (issue.trashed === true) return `${identifier} is in the bin`
   const state = issue.state?.type ?? ''
   if (OVER.has(state)) return `${identifier} is ${state}`
-  if (!labelled(issue, select.label)) {
+  if (select.label !== undefined && !labelled(issue, select.label)) {
     return `the ${select.label} label is not on ${identifier}`
+  }
+  if (select.state !== undefined && issue.state?.name !== select.state) {
+    return `${identifier} is not in ${select.state}`
   }
   if (!revisionOf(issue)) {
     return `Linear did not say when ${identifier} last moved, so there is no revision to take`
@@ -176,9 +188,29 @@ function labelled(issue: LinearIssue, label: string): boolean {
  * label as somebody's, authorises whoever is first on the owner's list.
  */
 export function appliedBy(issue: LinearIssue, label: string): LinearChange | null {
-  const changes = (issue.history?.nodes ?? []).filter((change) =>
-    (change?.addedLabels ?? []).some((one) => one?.name === label),
+  return newestOf(
+    (issue.history?.nodes ?? []).filter((change) =>
+      (change?.addedLabels ?? []).some((one) => one?.name === label),
+    ),
   )
+}
+
+/**
+ * Who moved the issue into that state, most recently, or null where Linear can
+ * name nobody — by the same rules as `appliedBy`: sorted here, and a move older
+ * than the slice of history read is a move nobody can be named for.
+ */
+export function movedBy(issue: LinearIssue, state: string): LinearChange | null {
+  return newestOf((issue.history?.nodes ?? []).filter((change) => change?.toState?.name === state))
+}
+
+/** The change that asked for the issue, as the watch was told to read one. */
+export function askedBy(issue: LinearIssue, ask: LinearAsk): LinearChange | null {
+  return ask.label !== undefined ? appliedBy(issue, ask.label) : movedBy(issue, ask.state)
+}
+
+/** The newest of some changes by Linear's `createdAt`; one with none is passed over. */
+function newestOf(changes: readonly LinearChange[]): LinearChange | null {
   let newest: LinearChange | null = null
   for (const change of changes) {
     const at = Date.parse(change.createdAt ?? '')
@@ -287,7 +319,7 @@ export function candidateOf(
   issue: LinearIssue,
   applied: LinearChange,
   requester: IntakeRequester,
-  where: { project: string; seenAt: string },
+  where: { project: string; seenAt: string; ask?: LinearAsk },
 ): IntakeCandidate {
   const externalId = issue.identifier ?? ''
   const revision = revisionOf(issue)
@@ -298,8 +330,8 @@ export function candidateOf(
     externalId,
     revision,
     url: issue.url ?? '',
-    // The person who applied the label, because applying it is the act that
-    // asked. The creator goes in `label`, which is shown and never parsed, so
+    // The person who applied the label or moved it into the state, because
+    // that is the act that asked. The creator goes in `label`, which is shown and never parsed, so
     // that the context file says whose words these are as well as whose ask it
     // is — and so the two are never confusable by a reader either.
     //
@@ -310,7 +342,7 @@ export function candidateOf(
       ...requester,
       label:
         creator && creator !== requester.id
-          ? `labelled it${applied.createdAt ? ` at ${applied.createdAt}` : ''}; ${shown(issue.creator?.displayName) || shown(creator)} filed it`
+          ? `${where.ask?.state === undefined ? 'labelled it' : `moved it to ${shown(where.ask.state)}`}${applied.createdAt ? ` at ${applied.createdAt}` : ''}; ${shown(issue.creator?.displayName) || shown(creator)} filed it`
           : requester.label,
     },
     // What this door called where it came from. The owner's own list is what
