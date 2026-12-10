@@ -282,19 +282,18 @@ export const PICTURES: readonly Picture[] = [
     scenario: 'settings-accounts',
     crop: 'panel',
     about:
-      "Accounts, a tab for each machine: each harness's own sign-in, a second Claude Code " +
-      'account beside it that one project runs as, how much of the plan is used, and what can ' +
-      'be done to each.',
+      "Accounts: each harness's own sign-in, a second Claude Code account beside it that one " +
+      'project runs as, how much of the plan is used, and what can be done to each.',
   },
   {
     file: 'machines.svg',
     scenario: 'a-project-on-another-machine',
     crop: { top: 0, height: 21 },
     about:
-      'Projects on two machines along the top: this Mac’s checkout and search first, then the VPS ' +
-      'with tade and web, and the lab box with firmware, each tab carrying the marks its own machine ' +
-      'gave its agents. Standing in tade on the VPS, the side lists its agents, its queued work and ' +
-      'its schedules as rows of this machine, and the pane says where it is and how it stands.',
+      'Projects along the top: this Mac’s checkout and search first, then those of two linked ' +
+      'Tade Servers — the VPS with tade and web, and the lab box with firmware — each tab carrying ' +
+      'the marks its server gave its agents. Standing in tade on the VPS, the side lists its ' +
+      'agents, its queued work and its schedules, and the pane says where it is and how it stands.',
   },
   {
     file: 'away-machines.svg',

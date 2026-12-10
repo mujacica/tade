@@ -93,11 +93,9 @@ function world(over: { refuse?: string } = {}) {
 const settle = () => new Promise((done) => setTimeout(done, 0))
 
 describe('this machine’s accounts, at its door', () => {
-  it('says every harness’s sign-ins with the plan used, on this machine’s one tab', async () => {
+  it('says every harness’s sign-ins with the plan used', async () => {
     const { subject } = world()
     const answer = await subject.carry({ do: 'look' }, 'phone1')
-    expect(answer.machine).toBeNull()
-    expect(answer.machines.map((one) => one.id)).toEqual([null])
     expect(answer.said).toBeNull()
     expect(answer.keys).toBe(KEYS_AND_AGENTS)
     expect(answer.accounts).toEqual([
@@ -163,20 +161,6 @@ describe('this machine’s accounts, at its door', () => {
     expect(journal).toEqual([
       { type: 'web_did', detail: { device: 'phone1', verb: 'account remove', state: 'failed' } },
     ])
-  })
-})
-
-describe('another machine’s accounts, asked at this one’s door', () => {
-  it('is refused in words: no machine is linked here to carry it to', async () => {
-    const { subject, did } = world()
-    const answer = await subject.carry({ machine: 'ipax', do: 'look' }, 'p')
-    expect(answer).toMatchObject({
-      machine: 'ipax',
-      accounts: null,
-      said: 'No machine called ipax is linked here.',
-      trouble: true,
-    })
-    expect(did).toEqual([])
   })
 })
 

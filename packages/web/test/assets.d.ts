@@ -551,7 +551,7 @@ declare module '*/assets/next/proof.js' {
 }
 
 declare module '*/assets/next/plain-own.js' {
-  export function accountsAsked(at: string): Record<string, string>
+  export const ACCOUNTS_ASKED: Record<string, string>
   // The same parts the machine sends for the others, with a door in each press.
   export function accountsPage(answer: unknown): any
   export function reloadPart(stops: number): any

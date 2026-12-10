@@ -551,11 +551,6 @@ export const PLAIN: Record<PlainName, (wanted: PlainWanted) => PlainPage> = {
 }
 
 export const ACCOUNTS: AccountsAnswer = {
-  machine: null,
-  machines: [
-    { id: null, label: 'This machine' },
-    { id: 'cellar', label: 'cellar' },
-  ],
   said: null,
   trouble: false,
   keys: 'An agent runs as you and can read every key Tade keeps.',

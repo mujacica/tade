@@ -1,12 +1,5 @@
-import {
-  HARNESS_CHOICES,
-  KEYS_AND_AGENTS,
-  machineLabel,
-  ownSignInName,
-  printable,
-  windowLabel,
-} from '@tade/core'
-import type { AccountAway, AccountsAnswer, AccountsCall, AccountsTab, WebAccounts } from '@tade/web'
+import { HARNESS_CHOICES, KEYS_AND_AGENTS, ownSignInName, windowLabel } from '@tade/core'
+import type { AccountAway, AccountsAnswer, AccountsCall, WebAccounts } from '@tade/web'
 import type { AccountView } from '@tade/workbench'
 import { takeAccountRequests } from '@tade/workbench/account-requests'
 import { withTranscript } from '../model.ts'
@@ -20,8 +13,7 @@ import { type Wiring, why } from './context.ts'
 //
 // Through the workbench's own acts — the ones the window's Accounts page
 // calls — each followed by the config the window holds being the one written,
-// and the page read again. A call naming another machine is refused in words:
-// no machine is linked here to carry it to.
+// and the page read again.
 //
 // **Written down as the device's**: a `web_did` line for every press, its verb
 // and how it went, never a name typed or a key.
@@ -47,23 +39,7 @@ export class AccountsHere implements WebAccounts {
     this.deps = deps
   }
 
-  /** The one tab: this machine's. */
-  tabs(): AccountsTab[] {
-    return [{ id: null, label: machineLabel() }]
-  }
-
   async carry(call: AccountsCall, device: string): Promise<AccountsAnswer> {
-    const machine = call.machine ?? null
-    if (machine !== null) {
-      return {
-        accounts: null,
-        said: `No machine called ${printable(machine)} is linked here.`,
-        trouble: true,
-        machine,
-        machines: this.tabs(),
-        keys: KEYS_AND_AGENTS,
-      }
-    }
     let said: string | null = null
     let trouble = false
     if (call.do !== 'look') {
@@ -82,8 +58,6 @@ export class AccountsHere implements WebAccounts {
       return null
     })
     return {
-      machine: null,
-      machines: this.tabs(),
       accounts: views?.map(awayOf) ?? null,
       said,
       trouble,

@@ -16,7 +16,7 @@ import { button, foldable, sureButton } from './make.js'
 import { HOME, pathOf, treePlace } from './place.js'
 import { bodyOf, filledIn, PLAIN_WORDS, plainPath, plainWhy } from './plain.js'
 import {
-  accountsAsked,
+  ACCOUNTS_ASKED,
   accountsPage,
   devicesPage,
   partInLocalTime,
@@ -126,7 +126,7 @@ export function plainScreen(ctx, shell) {
       return got.why === null ? { ...got, parts: [...got.parts, reloadPart(stops)] } : got
     },
     async accounts() {
-      const answer = await ctx.ask('POST', '/api/accounts', accountsAsked(place.at))
+      const answer = await ctx.ask('POST', '/api/accounts', ACCOUNTS_ASKED)
       return answer.status === 200 ? accountsPage(answer.body) : bad(answer)
     },
     async devices() {

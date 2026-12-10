@@ -55,25 +55,16 @@ const fact = (name, words, tone = '') => ({ name, words, tone })
 
 const ACCOUNTS = '/api/accounts'
 
-/** What asks for the accounts of one machine. */
-export const accountsAsked = (at) => ({ ...(at === '' ? {} : { machine: at }), do: 'look' })
+/** What asks for the machine's accounts. */
+export const ACCOUNTS_ASKED = { do: 'look' }
 
 export function accountsPage(answer) {
-  const to = answer.machine === null ? {} : { machine: answer.machine }
-  const call = (words, body, over) =>
-    press(words, { path: ACCOUNTS, body: { ...to, ...body } }, over)
-  const at = answer.machine ?? ''
+  const call = (words, body, over) => press(words, { path: ACCOUNTS, body }, over)
   const all = answer.accounts ?? []
   const harnesses = [...new Map(all.map((one) => [one.harness, one])).values()]
   return page('accounts', {
-    at,
-    tabs: answer.machines.map((one) => ({
-      at: one.id ?? '',
-      words: one.label,
-      on: (one.id ?? '') === at,
-    })),
     said:
-      answer.accounts === null ? (answer.said ?? 'That machine could not be asked.') : answer.keys,
+      answer.accounts === null ? (answer.said ?? 'Its harnesses could not be asked.') : answer.keys,
     parts: harnesses.map((harness) =>
       part(harness.harness, harness.title, {
         said: harness.canAdd ? '' : (harness.why ?? ''),

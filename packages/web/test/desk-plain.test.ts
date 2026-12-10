@@ -9,7 +9,7 @@ import {
   plainWhy,
 } from '../src/assets/next/plain.js'
 import {
-  accountsAsked,
+  ACCOUNTS_ASKED,
   accountsPage,
   devicesPage,
   reloadPart,
@@ -106,15 +106,14 @@ describe('accounts', () => {
       const call = { ...press.post?.body, ...filledBy(press) }
       expect(AccountsCall.safeParse(call).success, JSON.stringify(call)).toBe(true)
     }
-    expect(AccountsCall.safeParse(accountsAsked('')).success).toBe(true)
-    expect(AccountsCall.safeParse(accountsAsked('cellar')).success).toBe(true)
+    expect(AccountsCall.safeParse(ACCOUNTS_ASKED).success).toBe(true)
   })
 
   it('never draw what is not known as nothing used', () => {
     const rows = accountsPage(ACCOUNTS).parts[0].rows
     expect(rows[1].facts).toContainEqual({ name: 'Used', words: 'not known', tone: '' })
     const gone = accountsPage({ ...ACCOUNTS, accounts: null, said: null })
-    expect(gone).toMatchObject({ said: 'That machine could not be asked.', parts: [] })
+    expect(gone).toMatchObject({ said: 'Its harnesses could not be asked.', parts: [] })
   })
 
   it('send a key as a secret field, and hold none', () => {

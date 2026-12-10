@@ -313,8 +313,6 @@ export class App {
       refreshModels: () => this.routes.refreshModels(),
       writeSetting: (path, value) => this.settings.write(path, value),
       restartOrchestrator: () => this.orchestrator.moveAccount(false),
-      // Every machine's Accounts tab, through the heart's door, which the phone uses too.
-      accountsThere: () => this.heart.accounts,
     })
     this.updates = new Updates(this.wire, {
       reload: () => this.window.reload(),
