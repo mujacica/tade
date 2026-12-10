@@ -4,7 +4,7 @@ import type { EventInput } from '@tade/core/event-input'
 import { EventType, Urgency } from '@tade/core/events'
 import { Given } from '@tade/journal'
 import { z } from 'zod'
-import { ACTOR, USER_ID } from './home.ts'
+import { ACTOR, IDENTITY, USER_ID } from './home.ts'
 
 // Where other processes on the server's machine hand the one writer a line
 // (design §6.3: "other processes never append"). A Unix socket in the home's
@@ -48,11 +48,22 @@ const Enrol = z.strictObject({
   kind: z.literal('node'),
 })
 
+/**
+ * Somebody on a platform, linked to a user (`people.yaml`): reaching this
+ * socket is already being the server's Unix user, which is what may say who
+ * somebody on Slack is (design §7.2) — never a message on Slack itself.
+ */
+const Link = z.strictObject({
+  identity: z.string().regex(IDENTITY),
+  user: z.string().regex(USER_ID).optional(),
+})
+
 export const SocketRequest = z.discriminatedUnion('op', [
   z.strictObject({ id: z.int(), op: z.literal('hello') }),
   z.strictObject({ id: z.int(), op: z.literal('enrol'), ask: Enrol }),
   z.strictObject({ id: z.int(), op: z.literal('append'), event: Appended }),
   z.strictObject({ id: z.int(), op: z.literal('take'), given: Given }),
+  z.strictObject({ id: z.int(), op: z.literal('link'), ask: Link }),
 ])
 export type SocketRequest = z.infer<typeof SocketRequest>
 
@@ -70,6 +81,8 @@ export interface SocketAnswers {
   take(given: Given): Promise<Record<string, unknown>>
   /** A node of this machine's, enrolled as the owner's device: its id. */
   enrol(ask: z.infer<typeof Enrol>): Promise<Record<string, unknown>>
+  /** Somebody on a platform, linked to a user: whether they already were. None where nobody is linked here. */
+  link?(ask: z.infer<typeof Link>): Promise<Record<string, unknown>>
 }
 
 /** Listen at a path, a stale socket there taken away first: the caller holds the home, so nobody else is listening. */
@@ -143,7 +156,9 @@ async function answer(line: string, answers: SocketAnswers): Promise<Record<stri
           ? await answers.append(request.event as EventInput)
           : request.op === 'enrol'
             ? await answers.enrol(request.ask)
-            : await answers.take(request.given)
+            : request.op === 'link'
+              ? await linkOf(answers, request.ask)
+              : await answers.take(request.given)
     return { id: request.id, ok: true, ...out }
   } catch (cause) {
     return {
@@ -152,6 +167,11 @@ async function answer(line: string, answers: SocketAnswers): Promise<Record<stri
       error: cause instanceof Error ? cause.message : String(cause),
     }
   }
+}
+
+function linkOf(answers: SocketAnswers, ask: z.infer<typeof Link>) {
+  if (!answers.link) throw new Error('this socket links nobody')
+  return answers.link(ask)
 }
 
 /** What asking a server that is not running answers with: named, so a command can say to start one. */

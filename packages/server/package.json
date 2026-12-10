@@ -11,6 +11,8 @@
   "dependencies": {
     "@tade/core": "workspace:*",
     "@tade/forges-core": "workspace:*",
+    "@tade/integrations-core": "workspace:*",
+    "@tade/integrations-slack": "workspace:*",
     "@tade/journal": "workspace:*",
     "@tade/journal-index-core": "workspace:*",
     "@tade/protocol": "workspace:*",
@@ -21,6 +23,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@tade/integrations-scripted": "workspace:*",
     "@tade/journal-index-scripted": "workspace:*"
   }
 }

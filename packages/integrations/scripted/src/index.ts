@@ -1,0 +1,289 @@
+import {
+  type Button,
+  type Connection,
+  type ConversationRef,
+  type Envelope,
+  type ExternalPerson,
+  type Integration,
+  type IntegrationCapabilities,
+  IntegrationRefused,
+  type Progress,
+  type Question,
+  type Read,
+  type Receipt,
+  type Said,
+  sameConversation,
+} from '@tade/integrations-core'
+import type { FarEnd, Shown } from '@tade/integrations-core/conformance'
+
+// A platform in memory, and an integration with it: what the server's surface
+// layer is tested with when the test is about Tade rather than about Slack
+// (`@tade/integrations-slack` has its own fake, which follows Slack's shapes).
+// It passes the same suite (`testIntegration`), so what a test of the surface
+// layer learns from it holds for every integration that passes too.
+//
+// The test plays the people on it (`direct`, `reply`, `stop`, `press`) and
+// reads what Tade said there (`shown`, `progress`), as a person in the
+// platform would see it.
+
+/** One of Tade's messages in a conversation. */
+interface Kept {
+  external: string
+  text: string
+  edits: number
+  buttons: readonly Button[]
+}
+
+const CAPABILITIES: IntegrationCapabilities = {
+  ingress: 'socket',
+  conversation: true,
+  plan: true,
+  stop: true,
+  identity: 'none',
+  tickets: false,
+  documents: false,
+  install: 'token',
+  ackWithin: 1_000,
+  why: {
+    identity: 'a scripted platform has nobody to sign in as: a test says who its people are',
+    tickets: 'a scripted platform holds conversations, not tickets',
+    documents: 'a scripted platform holds conversations, not documents',
+  },
+}
+
+export class ScriptedIntegration implements Integration {
+  readonly name: string
+  readonly capabilities = CAPABILITIES
+  /** The people on the platform, by id, as the test made them. */
+  readonly people = new Map<string, string>([
+    ['P1', 'The person'],
+    ['P2', 'Somebody else'],
+  ])
+  /** Tade's own messages, by conversation. */
+  private readonly kept = new Map<string, Kept[]>()
+  private readonly drawn = new Map<string, Progress>()
+  private readonly keys = new Map<string, Receipt>()
+  private readonly seen = new Set<string>()
+  private readonly hearing = new Set<(envelope: Envelope) => void>()
+  private delivered: Envelope | null = null
+  private refusing: string | null = null
+  private made = 0
+  /** Every call made of it, in order: a test reads what Tade asked of the platform. */
+  readonly calls: string[] = []
+
+  constructor(name = 'scripted') {
+    this.name = name
+  }
+
+  private ref(at: ConversationRef): string {
+    return `${at.place}/${at.thread}`
+  }
+
+  private next(): string {
+    this.made += 1
+    return `m${this.made}`
+  }
+
+  // --- the people on it, played by a test ---
+
+  /** Deliver an envelope, as the platform does: to whoever is listening. */
+  deliver(envelope: Envelope): void {
+    this.delivered = envelope
+    for (const hear of this.hearing) this.hand(hear, envelope)
+  }
+
+  private hand(hear: (envelope: Envelope) => void, envelope: Envelope): void {
+    if (this.seen.has(envelope.id)) return
+    this.seen.add(envelope.id)
+    hear(envelope)
+  }
+
+  /** A person writes to Tade directly, beginning a conversation; answers where it is. */
+  direct(text: string, author = 'P1'): ConversationRef {
+    const external = this.next()
+    const at = { integration: this.name, place: `D-${author}`, thread: external }
+    this.deliver({
+      kind: 'message',
+      id: `ev-${external}`,
+      at,
+      author: { id: author },
+      text,
+      external,
+      direct: true,
+    })
+    return at
+  }
+
+  /** Somebody replies in a thread. */
+  reply(at: ConversationRef, text: string, author = 'P1', direct = false): void {
+    const external = this.next()
+    this.deliver({
+      kind: 'message',
+      id: `ev-${external}`,
+      at,
+      author: { id: author },
+      text,
+      external,
+      direct,
+    })
+  }
+
+  /** The person presses stop. */
+  stop(at: ConversationRef, author = 'P1'): void {
+    this.deliver({ kind: 'stop', id: `ev-stop-${this.next()}`, at, author: { id: author } })
+  }
+
+  /** The person presses a button by its value. */
+  press(on: Receipt, value: string, author = 'P1'): void {
+    const message = this.kept.get(this.ref(on.at))?.find((one) => one.external === on.external)
+    const button = message?.buttons.find((one) => one.value === value)
+    if (!button) throw new Error(`there is no button ${value} on ${on.external}`)
+    this.deliver({
+      kind: 'press',
+      id: `ev-press-${this.next()}`,
+      at: on.at,
+      author: { id: author },
+      action: button.action,
+      value,
+      on: on.external,
+    })
+  }
+
+  /** The newest delivery, again. */
+  again(): void {
+    if (this.delivered) this.deliver(this.delivered)
+  }
+
+  /** Tade's messages in a conversation, oldest first. */
+  shown(at: ConversationRef): Shown[] {
+    return (this.kept.get(this.ref(at)) ?? []).map((one) => ({
+      external: one.external,
+      text: one.text,
+      edits: one.edits,
+      buttons: one.buttons
+        .filter((button) => button.url === undefined)
+        .map((button) => button.value),
+    }))
+  }
+
+  /** Tade's messages in a conversation, as they are kept, buttons and all. */
+  messages(at: ConversationRef): readonly Kept[] {
+    return this.kept.get(this.ref(at)) ?? []
+  }
+
+  progress(at: ConversationRef): Progress | null {
+    return this.drawn.get(this.ref(at)) ?? null
+  }
+
+  /** The next thing Tade says is refused with this word. */
+  refuseNext(word: string): void {
+    this.refusing = word
+  }
+
+  // --- the integration ---
+
+  read(body: string): Read {
+    const envelope = JSON.parse(body) as Envelope
+    if (this.seen.has(envelope.id)) return { envelopes: [] }
+    this.seen.add(envelope.id)
+    return { envelopes: [envelope] }
+  }
+
+  async connect(hear: (envelope: Envelope) => void): Promise<Connection> {
+    this.calls.push('connect')
+    this.hearing.add(hear)
+    return {
+      close: async () => {
+        this.hearing.delete(hear)
+      },
+    }
+  }
+
+  async acknowledge(envelope: Envelope): Promise<void> {
+    this.calls.push('acknowledge')
+    this.drawn.set(this.ref(envelope.at), 'working')
+  }
+
+  private refused(doing: string): void {
+    const word = this.refusing
+    if (word === null) return
+    this.refusing = null
+    throw new IntegrationRefused(this.name, doing, word)
+  }
+
+  async say(at: ConversationRef, said: Said, key: string): Promise<Receipt> {
+    const before = this.keys.get(key)
+    if (before) return before
+    this.calls.push(said.replaces ? 'edit' : 'say')
+    this.refused(said.replaces ? 'edit' : 'say')
+    const list = this.kept.get(this.ref(at)) ?? []
+    this.kept.set(this.ref(at), list)
+    if (said.replaces) {
+      if (!sameConversation(said.replaces.at, at))
+        throw new IntegrationRefused(this.name, 'edit', 'not_in_this_conversation')
+      const message = list.find((one) => one.external === said.replaces?.external)
+      if (!message) throw new IntegrationRefused(this.name, 'edit', 'message_not_found')
+      message.text = said.text
+      message.edits += 1
+      message.buttons = said.buttons ?? []
+      const receipt = { at, external: message.external, key }
+      this.keys.set(key, receipt)
+      return receipt
+    }
+    const external = this.next()
+    list.push({ external, text: said.text, edits: 0, buttons: said.buttons ?? [] })
+    const receipt = { at, external, key }
+    this.keys.set(key, receipt)
+    return receipt
+  }
+
+  ask(at: ConversationRef, question: Question, key: string): Promise<Receipt> {
+    return this.say(
+      at,
+      {
+        text: question.text,
+        buttons: question.options.map((one) => ({
+          action: 'answer',
+          label: one.label,
+          value: one.value,
+        })),
+      },
+      key,
+    )
+  }
+
+  async status(at: ConversationRef, progress: Progress): Promise<void> {
+    this.calls.push(`status:${progress}`)
+    this.drawn.set(this.ref(at), progress)
+  }
+
+  async who(externalId: string): Promise<ExternalPerson | null> {
+    const name = this.people.get(externalId)
+    return name === undefined ? null : { id: externalId, name, outside: false }
+  }
+}
+
+/** The scripted platform as the conformance suite plays it. */
+export function scriptedFarEnd(): FarEnd {
+  const integration = new ScriptedIntegration()
+  return {
+    integration,
+    person: 'P1',
+    stranger: 'P2',
+    listen: async (hear) => {
+      const connection = await integration.connect(hear)
+      return () => connection.close()
+    },
+    direct: async (text) => {
+      integration.direct(text)
+    },
+    reply: async (at, text, as) => integration.reply(at, text, as === 'stranger' ? 'P2' : 'P1'),
+    stop: async (at) => integration.stop(at),
+    press: async (on, value) => integration.press(on, value),
+    again: async () => integration.again(),
+    shown: async (at) => integration.shown(at),
+    progress: async (at) => integration.progress(at),
+    refuseNext: (word) => integration.refuseNext(word),
+    close: async () => {},
+  }
+}

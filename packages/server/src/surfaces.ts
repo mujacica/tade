@@ -1,0 +1,783 @@
+import { createHash } from 'node:crypto'
+import type { EventInput } from '@tade/core/event-input'
+import type { TadeEvent } from '@tade/core/events'
+import { InLane } from '@tade/core/in-lane'
+import { spendFrom } from '@tade/core/spend'
+import {
+  type Connection,
+  type ConversationRef,
+  type Envelope,
+  type Integration,
+  type Receipt,
+  refOf,
+  surfaceOf,
+} from '@tade/integrations-core'
+import type { ConversationId } from '@tade/protocol/frames'
+import type { LaneDoing } from '@tade/protocol/node'
+import type { Acted } from './acting.ts'
+import type { Conversations } from './conversations.ts'
+import type { People } from './home.ts'
+import type { Turns } from './turns.ts'
+
+// Where a person talks to their Tade from somewhere that is not Tade's own —
+// Slack today, Linear next (design §4.4, §8.1): the server's surface layer,
+// over the integrations it was handed (`@tade/integrations-core`).
+//
+// **A message is the person's turn** — a DM, or a mention in a channel — once
+// the platform's author is linked to a user (`people.yaml`, `whoIs`): written
+// into their orchestrator's conversation as theirs, on the surface it came
+// from (`Conversations.say`, keyed by the platform's own id for it, so a
+// redelivery is said once), and acknowledged at once (Slack's session status).
+// **Somebody nobody linked** is told once how to be linked, and nothing runs.
+// **What the orchestrator says back** on that surface (`said_back`) is said in
+// the thread, once per journal line; when its turn ends the thread is drawn
+// idle again.
+//
+// **A task made in a turn a thread began is that thread's** (`conversation_attached`):
+// one message for it, edited in place as it goes (the plan message — what was
+// asked, how it stands, Stop and Open), its agent's question asked there with
+// a button per option, and its end said there with what it cost and took.
+// In that thread the person's reply answers what the agent asked (by an
+// option's label, or as words to it) and otherwise steers it; anybody else's
+// is kept on the task's thread as material, never instruction.
+//
+// **Buttons and Stop are verbs, never messages** (§4.5): the away view's own
+// `stop` and `reply`, through the server's acts (`ServerActs`), as the person.
+// Slack's own Stop on a thread with no task stops the orchestrator's turn.
+//
+// **Nothing goes wrong silently**: what a platform refused, or could not be
+// reached for, is a `warning` in the journal in words, and the next thing said
+// there goes on.
+//
+// What is said is written down (`surface_posted`, with the platform's id for
+// it and never the words), so a restart finds a task's plan message again,
+// and a person is told how to link once, ever.
+
+/** How often a task's plan message is edited for its agent's last step alone, at most. */
+export const PLAN_EDIT_MS = 30_000
+
+/** Turns an envelope into the user it is, or null for somebody no user is linked to. */
+export function whoIs(people: People, integration: string, author: string): string | null {
+  const identity = `${integration}:${author}`
+  return people.users.find((one) => one.linked?.includes(identity))?.id ?? null
+}
+
+/** A key a verb takes, from anything: the away view's keys are 8–64 of `[A-Za-z0-9_-]`. */
+export function keyOf(...parts: string[]): string {
+  return `s_${createHash('sha256').update(parts.join('\n')).digest('hex').slice(0, 40)}`
+}
+
+/** What a task's plan message says it is doing. */
+type Standing = 'queued' | 'working' | 'waiting' | 'stopped' | 'done'
+
+interface Attached {
+  task: string
+  user: string
+  at: ConversationRef
+  /** The plan message, once said. */
+  plan: Receipt | null
+  standing: Standing
+  /** The agent's last step, as the plan message last said it. */
+  step: string | null
+  edited: number
+  /** What is up in its lane now, and the message asking it. */
+  asking: { id: string; receipt: Receipt | null; inLane: InLane } | null
+  intent: string
+  created: number
+}
+
+export interface SurfacesOptions {
+  append(input: EventInput): Promise<TadeEvent>
+  /** Every line of these types written from now on. */
+  subscribe(listener: (event: TadeEvent) => void, types: readonly TadeEvent['type'][]): () => void
+  conversations: Conversations
+  turns: Turns
+  /** An act, as the person: the server's acts (`ServerActs.act`). */
+  act(asker: { user: string; device: string }, verb: string, body: unknown): Promise<Acted>
+  /** Where a task stands for its user now, to act with: its `was`, or null where nothing holds it. */
+  was(user: string, task: string): string | null
+  people(): People
+  /** Every agent's doing as its node tells it, and its end (null). */
+  doings(listener: (task: string, now: LaneDoing | null) => void): () => void
+  /** Lines of the journal, to read what happened to a task: its usage, its start. */
+  lines(types: readonly TadeEvent['type'][], task: string): Promise<TadeEvent[]>
+  /** Where the desk is, for Open in Tade; null where it has no address a person can open. */
+  origin(): string | null
+  trouble(message: string): void
+  clock?: () => number
+}
+
+const words = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause))
+
+/** The lines a surface layer reads back at a start. */
+export const SURFACE_TYPES = ['conversation_attached', 'surface_posted', 'task_done'] as const
+
+export class Surfaces {
+  private readonly opts: SurfacesOptions
+  private readonly clock: () => number
+  private readonly integrations = new Map<string, Integration>()
+  private readonly connections = new Map<string, Connection>()
+  /** What was said where, by key. */
+  private readonly posted = new Map<string, Receipt>()
+  /** Tasks attached to a conversation, by task and by the conversation's surface. */
+  private readonly tasks = new Map<string, Attached>()
+  private readonly threads = new Map<string, string>()
+  /** Conversations Tade is in with somebody, by surface: a reply there needs no mention. */
+  private readonly talking = new Set<string>()
+  /**
+   * Each user's surface of the words their next turn will answer, and of the
+   * turn in flight: a task made in that turn is that conversation's. A turn
+   * nobody's words began — Tade telling it what happened — has none.
+   */
+  private readonly saidFrom = new Map<string, string>()
+  private readonly turnFrom = new Map<string, string>()
+  /** The conversations drawn working, by user. */
+  private readonly working = new Map<string, Set<string>>()
+  private readonly done = new Set<string>()
+  private unsubscribe: (() => void) | null = null
+  private undo: (() => void) | null = null
+  /** One thing said at a time per conversation, in the order it was asked. */
+  private readonly tails = new Map<string, Promise<unknown>>()
+
+  constructor(opts: SurfacesOptions) {
+    this.opts = opts
+    this.clock = opts.clock ?? Date.now
+  }
+
+  /** Learn what was said and attached before, from the journal's own lines, oldest first. */
+  remember(events: Iterable<TadeEvent>): void {
+    for (const event of events) {
+      const d = event.detail
+      const at =
+        typeof d.integration === 'string' &&
+        typeof d.place === 'string' &&
+        typeof d.thread === 'string'
+          ? { integration: d.integration, place: d.place, thread: d.thread }
+          : null
+      if (event.type === 'task_done' && event.task) this.done.add(event.task)
+      if (at === null) continue
+      if (
+        event.type === 'surface_posted' &&
+        typeof d.key === 'string' &&
+        typeof d.external === 'string'
+      ) {
+        const receipt = { at, external: d.external, key: d.key }
+        this.posted.set(d.key, receipt)
+        this.talking.add(surfaceOf(at))
+        const task = typeof d.plan === 'string' ? this.tasks.get(d.plan) : undefined
+        if (task) task.plan = receipt
+      }
+      if (event.type === 'conversation_attached' && event.task && event.for) {
+        this.attach(
+          event.task,
+          event.for,
+          at,
+          typeof d.intent === 'string' ? d.intent : '',
+          Date.parse(event.ts),
+        )
+      }
+    }
+    for (const task of this.done) {
+      const one = this.tasks.get(task)
+      if (one) one.standing = 'done'
+    }
+  }
+
+  private attach(
+    task: string,
+    user: string,
+    at: ConversationRef,
+    intent: string,
+    created: number,
+  ): Attached {
+    const one: Attached = {
+      task,
+      user,
+      at,
+      plan: this.posted.get(`plan:${task}`) ?? null,
+      standing: 'queued',
+      step: null,
+      edited: 0,
+      asking: null,
+      intent,
+      created,
+    }
+    this.tasks.set(task, one)
+    this.threads.set(surfaceOf(at), task)
+    this.talking.add(surfaceOf(at))
+    return one
+  }
+
+  /** Start listening to the journal and to the agents. */
+  start(): void {
+    if (this.unsubscribe) return
+    this.unsubscribe = this.opts.subscribe(
+      (event) => this.heardLine(event),
+      [
+        'said',
+        'said_back',
+        'orchestrator_turn',
+        'task_created',
+        'task_done',
+        'box_started',
+        'box_stopped',
+      ],
+    )
+    this.undo = this.opts.doings((task, now) => this.heardDoing(task, now))
+  }
+
+  /** Hold an integration: listen to it where it delivers over a socket. Its connection is closed with the layer. */
+  async add(integration: Integration): Promise<void> {
+    if (this.integrations.has(integration.name))
+      throw new Error(`the server already holds an integration called ${integration.name}`)
+    this.integrations.set(integration.name, integration)
+    if (integration.capabilities.ingress !== 'socket') return
+    const connection = await integration.connect(
+      (envelope) => this.hear(envelope),
+      (news) => {
+        if (news.kind === 'down' || news.kind === 'gave_up' || news.kind === 'unreadable')
+          this.warn(`${integration.name}: ${news.said}`)
+      },
+    )
+    this.connections.set(integration.name, connection)
+  }
+
+  /** What an integration's webhook delivered, verified and read: heard as a socket's would be. */
+  heard(envelopes: readonly Envelope[]): void {
+    for (const envelope of envelopes) this.hear(envelope)
+  }
+
+  async close(): Promise<void> {
+    this.unsubscribe?.()
+    this.undo?.()
+    this.unsubscribe = null
+    this.undo = null
+    for (const [name, connection] of this.connections)
+      await connection
+        .close()
+        .catch((cause: unknown) => this.opts.trouble(`${name} would not close: ${words(cause)}`))
+    this.connections.clear()
+    await Promise.allSettled([...this.tails.values()])
+  }
+
+  /** Everything said or still being said, finished: for a test that reads what a platform shows. */
+  async settled(): Promise<void> {
+    for (;;) {
+      const before = [...this.tails.values()]
+      await Promise.allSettled(before)
+      if ([...this.tails.values()].every((one) => before.includes(one))) return
+    }
+  }
+
+  private warn(message: string): void {
+    void this.opts
+      .append({ type: 'warning', actor: 'system', detail: { message } })
+      .catch((cause: unknown) =>
+        this.opts.trouble(`${message} (and the journal would not take it: ${words(cause)})`),
+      )
+  }
+
+  /** Run one thing for a conversation after what was asked of it before. */
+  private queue(at: ConversationRef, what: string, run: () => Promise<unknown>): Promise<void> {
+    const surface = surfaceOf(at)
+    const next = (this.tails.get(surface) ?? Promise.resolve()).then(run).then(
+      () => undefined,
+      (cause: unknown) => this.warn(`${at.integration} did not take ${what}: ${words(cause)}`),
+    )
+    this.tails.set(surface, next)
+    void next.then(() => {
+      if (this.tails.get(surface) === next) this.tails.delete(surface)
+    })
+    return next
+  }
+
+  /** Say something once per key, and write down where it went. */
+  private async say(
+    at: ConversationRef,
+    key: string,
+    said: Parameters<Integration['say']>[1],
+    owner: { user: string; task?: string | null; plan?: string },
+  ): Promise<Receipt | null> {
+    const before = this.posted.get(key)
+    if (before) return before
+    const integration = this.integrations.get(at.integration)
+    if (!integration) return null
+    const receipt = await integration.say(at, said, key)
+    this.posted.set(key, receipt)
+    this.talking.add(surfaceOf(at))
+    await this.opts.append({
+      type: 'surface_posted',
+      actor: `integration:${at.integration}`,
+      for: owner.user,
+      task: owner.task ?? null,
+      detail: {
+        integration: at.integration,
+        place: at.place,
+        thread: at.thread,
+        external: receipt.external,
+        key,
+        ...(said.replaces ? { edit: said.replaces.external } : {}),
+        ...(owner.plan ? { plan: owner.plan } : {}),
+      },
+    })
+    return receipt
+  }
+
+  private status(at: ConversationRef, progress: 'working' | 'idle'): Promise<void> {
+    const integration = this.integrations.get(at.integration)
+    if (!integration) return Promise.resolve()
+    return this.queue(at, `its status (${progress})`, () => integration.status(at, progress))
+  }
+
+  // --- what arrives ---
+
+  private hear(envelope: Envelope): void {
+    const integration = this.integrations.get(envelope.at.integration)
+    if (!integration) return
+    const user = whoIs(this.opts.people(), integration.name, envelope.author.id)
+    const surface = surfaceOf(envelope.at)
+    const task = this.threads.get(surface)
+    if (envelope.kind === 'message') {
+      if (task !== undefined) {
+        void this.onTaskThread(this.tasks.get(task)!, envelope, user)
+        return
+      }
+      if (!envelope.direct && !this.talking.has(surface)) return
+      if (user === null) {
+        void this.queue(envelope.at, 'how to link an account', () =>
+          this.say(
+            envelope.at,
+            `link:${integration.name}:${envelope.author.id}`,
+            {
+              text: [
+                'I don’t know who you are on this Tade Server yet, so nothing was started.',
+                `If you are its owner, link this account by running this on the server, as its user: \`tade server people link ${integration.name} ${envelope.author.id}\`.`,
+              ].join('\n'),
+            },
+            { user: this.ownerOf() },
+          ),
+        )
+        return
+      }
+      this.talking.add(surface)
+      // Seen, at once: Slack's session drawn working, or 👀 where it keeps none.
+      void this.queue(envelope.at, 'that it was seen', () => integration.acknowledge(envelope))
+      void this.opts.conversations
+        .say(`orchestrator:${user}` as ConversationId, envelope.text, {
+          user,
+          surface,
+          key: `${integration.name}:${envelope.id}`,
+        })
+        .then((said) => {
+          if (typeof said === 'string') throw new Error(said)
+          if (!said.again) {
+            const now = this.working.get(user) ?? new Set<string>()
+            now.add(surface)
+            this.working.set(user, now)
+          }
+        })
+        .catch((cause: unknown) =>
+          this.warn(`a message on ${surface} did not reach your orchestrator: ${words(cause)}`),
+        )
+      return
+    }
+    if (user === null) return
+    if (envelope.kind === 'stop') {
+      if (task !== undefined) void this.stopTask(this.tasks.get(task)!, user, envelope.id)
+      else void this.stopTurn(user, envelope.at, envelope.id)
+      return
+    }
+    // A press on one of Tade's buttons.
+    const pressed = this.tasks.get(envelope.value.split('|')[0] ?? '')
+    if (envelope.action === 'stop' && pressed) void this.stopTask(pressed, user, envelope.id)
+    if (envelope.action === 'answer' && pressed) void this.answerPress(pressed, user, envelope)
+  }
+
+  private ownerOf(): string {
+    return this.opts.people().users.find((one) => one.role === 'owner')?.id ?? 'u_1'
+  }
+
+  /** A message in a task's thread: the person's answers or steers; anybody else's is material. */
+  private async onTaskThread(
+    task: Attached,
+    envelope: Extract<Envelope, { kind: 'message' }>,
+    user: string | null,
+  ) {
+    const theirs = user === task.user
+    try {
+      await this.opts.conversations.thread(task.task, {
+        author: theirs ? task.user : `${envelope.at.integration}:${envelope.author.id}`,
+        surface: surfaceOf(envelope.at),
+        text: envelope.text,
+        external: envelope.external,
+        for: task.user,
+        actor: theirs ? task.user : `integration:${envelope.at.integration}`,
+      })
+    } catch (cause) {
+      this.warn(`a message on ${task.task}'s thread was not kept: ${words(cause)}`)
+    }
+    if (!theirs || task.standing === 'done') return
+    const asking = task.asking
+    const question = asking?.inLane.questions[0]
+    const picked = question?.options.findIndex(
+      (one) => one.label.trim().toLowerCase() === envelope.text.trim().toLowerCase(),
+    )
+    if (
+      asking?.inLane.pressable &&
+      asking.inLane.questions.length === 1 &&
+      picked !== undefined &&
+      picked >= 0
+    ) {
+      await this.verb(task, user, 'reply', envelope.id, { asked: asking.id, picks: [[picked]] })
+      return
+    }
+    await this.verb(task, user, 'steer', envelope.id, { said: envelope.text })
+  }
+
+  private async answerPress(
+    task: Attached,
+    user: string,
+    envelope: Extract<Envelope, { kind: 'press' }>,
+  ) {
+    const [, asked, pick] = envelope.value.split('|')
+    const option = Number(pick)
+    if (!asked || !Number.isInteger(option)) return
+    await this.verb(task, user, 'reply', envelope.id, { asked, picks: [[option]] })
+  }
+
+  /** One of the away view's verbs on a task, as the person; what it refused is said in the thread. */
+  private async verb(
+    task: Attached,
+    user: string,
+    verb: string,
+    id: string,
+    body: Record<string, unknown>,
+  ) {
+    const was = this.opts.was(user, task.task)
+    const refused = (said: string) =>
+      this.queue(task.at, `why ${verb} was refused`, () =>
+        this.say(
+          task.at,
+          `refused:${id}`,
+          { text: `That did not reach ${task.task}: ${said}` },
+          {
+            user,
+            task: task.task,
+          },
+        ),
+      )
+    if (was === null) return refused('your Tade on the server is not running')
+    try {
+      const acted = await this.opts.act({ user, device: `${task.at.integration}` }, verb, {
+        task: task.task,
+        was,
+        key: keyOf(verb, id),
+        rev: 0,
+        ...body,
+        ...(verb === 'stop' ? { confirm: true } : {}),
+      })
+      const said =
+        acted.refused ?? (acted.outcome && !acted.outcome.did ? acted.outcome.said : null)
+      if (said) await refused(said)
+      return acted
+    } catch (cause) {
+      await refused(words(cause))
+      return null
+    }
+  }
+
+  private async stopTask(task: Attached, user: string, id: string) {
+    if (user !== task.user || task.standing === 'done' || task.standing === 'stopped') return
+    const acted = await this.verb(task, user, 'stop', id, {})
+    if (!acted?.outcome?.did) return
+    task.standing = 'stopped'
+    await this.editPlan(task)
+    await this.status(task.at, 'idle')
+  }
+
+  private async stopTurn(user: string, at: ConversationRef, id: string) {
+    const conversation = `orchestrator:${user}` as ConversationId
+    const turn = this.opts.turns.inFlight(conversation)
+    const said =
+      turn === null
+        ? 'nothing was in flight'
+        : await this.opts.turns.interrupt(user, conversation, turn)
+    // Slack leaves a stopped session processing: it is drawn idle again here.
+    await this.status(at, 'idle')
+    await this.queue(at, 'that it stopped', () =>
+      this.say(
+        at,
+        `stop:${id}`,
+        { text: said === null ? '⏹ Stopped.' : `⏹ Not stopped: ${said}.` },
+        { user },
+      ),
+    )
+  }
+
+  // --- what the journal says ---
+
+  private heardLine(event: TadeEvent): void {
+    const user = event.for ?? this.ownerOf()
+    if (
+      event.type === 'said' &&
+      String(event.detail.conversation ?? '') === `orchestrator:${user}`
+    ) {
+      this.saidFrom.set(user, String(event.detail.surface ?? 'server'))
+      return
+    }
+    if (event.type === 'said_back') {
+      const at = refOf(String(event.detail.surface ?? ''))
+      if (!at || !this.integrations.has(at.integration)) return
+      void this.queue(at, 'a reply', async () => {
+        const message = await this.opts.conversations.messageOf(event)
+        if (!message?.text) return
+        await this.say(
+          at,
+          `said_back:${event.seq}`,
+          { text: message.text },
+          { user, task: event.task },
+        )
+      })
+      return
+    }
+    if (event.type === 'orchestrator_turn' && event.detail.busy === true) {
+      const from = this.saidFrom.get(user)
+      this.saidFrom.delete(user)
+      if (from === undefined) this.turnFrom.delete(user)
+      else this.turnFrom.set(user, from)
+      return
+    }
+    if (event.type === 'orchestrator_turn' && event.detail.busy === false) {
+      this.turnFrom.delete(user)
+      const now = this.working.get(user)
+      this.working.delete(user)
+      // Idle again, but where a task the turn made is already working there.
+      for (const surface of now ?? []) {
+        const at = refOf(surface)
+        const task = this.tasks.get(this.threads.get(surface) ?? '')
+        if (at && task?.standing !== 'working') void this.status(at, 'idle')
+      }
+      return
+    }
+    const task = event.task ? this.tasks.get(event.task) : undefined
+    if (event.type === 'task_created' && event.task && !this.tasks.has(event.task)) {
+      this.created(event, user)
+      return
+    }
+    if (!task) return
+    if (event.type === 'box_started' && task.standing === 'queued') {
+      task.standing = 'working'
+      void this.editPlan(task)
+      void this.status(task.at, 'working')
+    }
+    if (event.type === 'task_done') void this.finished(task, event)
+  }
+
+  /** A task made while a turn a platform's conversation began was in flight: that conversation's. */
+  private created(event: TadeEvent, user: string): void {
+    const surface = this.turnFrom.get(user)
+    const at = surface ? refOf(surface) : null
+    if (!at || !this.integrations.has(at.integration)) return
+    const intent = typeof event.detail.intent_spoken === 'string' ? event.detail.intent_spoken : ''
+    const task = this.attach(event.task!, user, at, intent, Date.parse(event.ts))
+    void this.queue(at, `${task.task}'s plan`, async () => {
+      await this.opts.append({
+        type: 'conversation_attached',
+        actor: `integration:${at.integration}`,
+        for: user,
+        task: task.task,
+        detail: {
+          integration: at.integration,
+          place: at.place,
+          thread: at.thread,
+          intent: intent.slice(0, 500),
+        },
+      })
+      await this.planNow(task)
+    })
+  }
+
+  private heardDoing(name: string, now: LaneDoing | null): void {
+    const task = this.tasks.get(name)
+    if (!task || task.standing === 'done' || task.standing === 'stopped') return
+    if (now === null) return
+    const up = now.inLane ? InLane.safeParse(now.inLane) : null
+    const inLane = up?.success ? up.data : null
+    if (inLane && task.asking?.id !== inLane.id) {
+      task.asking = { id: inLane.id, receipt: null, inLane }
+      task.standing = 'waiting'
+      void this.ask(task, inLane)
+      return
+    }
+    if (!inLane && task.asking) {
+      const was = task.asking
+      task.asking = null
+      task.standing = 'working'
+      void this.queue(task.at, 'that the question was answered', async () => {
+        if (was.receipt)
+          await this.say(
+            task.at,
+            `asked:${task.task}:${was.id}:answered`,
+            { text: `${questionText(task.task, was.inLane)}\n_Answered._`, replaces: was.receipt },
+            { user: task.user, task: task.task },
+          )
+      })
+      void this.editPlan(task)
+      void this.status(task.at, 'working')
+      return
+    }
+    if (task.standing === 'queued') task.standing = 'working'
+    const step = now.did.at(-1)?.about ?? null
+    if (step !== null && step !== task.step && this.clock() - task.edited >= PLAN_EDIT_MS) {
+      task.step = step
+      void this.editPlan(task)
+    }
+  }
+
+  private ask(task: Attached, inLane: InLane): Promise<void> {
+    const question = inLane.questions[0]
+    // A button per option where one press is the whole answer; a reply in the thread otherwise.
+    const buttons =
+      inLane.pressable && inLane.questions.length === 1 && question && !question.many
+        ? question.options.slice(0, 9).map((one, place) => ({
+            label: one.label,
+            value: `${task.task}|${inLane.id}|${place}`,
+          }))
+        : []
+    void this.status(task.at, 'idle')
+    void this.editPlan(task)
+    return this.queue(task.at, `${task.task}'s question`, async () => {
+      const integration = this.integrations.get(task.at.integration)
+      if (!integration) return
+      const key = `asked:${task.task}:${inLane.id}`
+      const text = `${questionText(task.task, inLane)}${buttons.length > 0 ? '' : '\nReply in this thread to answer.'}`
+      const receipt =
+        this.posted.get(key) ??
+        (await this.say(
+          task.at,
+          key,
+          { text, buttons: buttons.map((one) => ({ action: 'answer', ...one })) },
+          { user: task.user, task: task.task },
+        ))
+      if (task.asking?.id === inLane.id) task.asking.receipt = receipt
+    })
+  }
+
+  private async finished(task: Attached, event: TadeEvent): Promise<void> {
+    if (task.standing === 'done') return
+    task.standing = 'done'
+    task.asking = null
+    await this.editPlan(task)
+    // What it cost, where the journal can say: one it cannot read is `cost —` and said, never $0.00.
+    const usage = await this.opts.lines(['usage'], task.task).catch((cause: unknown) => {
+      this.warn(`${task.task}'s cost could not be read for its thread: ${words(cause)}`)
+      return [] as TadeEvent[]
+    })
+    const summary = typeof event.detail.summary === 'string' ? event.detail.summary.trim() : ''
+    const took = Date.parse(event.ts) - task.created
+    const lines = [
+      `✅ ${task.task} is done.${summary ? ` ${summary}` : ''}`,
+      `${costOf(usage)} · ${Number.isFinite(took) && took >= 0 ? durationOf(took) : '—'}`,
+    ]
+    await this.queue(task.at, `that ${task.task} is done`, () =>
+      this.say(
+        task.at,
+        `done:${task.task}`,
+        { text: lines.join('\n') },
+        { user: task.user, task: task.task },
+      ),
+    )
+    await this.status(task.at, 'idle')
+  }
+
+  private planNow(task: Attached): Promise<unknown> {
+    return this.say(task.at, `plan:${task.task}`, planOf(task, this.opts.origin()), {
+      user: task.user,
+      task: task.task,
+      plan: task.task,
+    }).then((receipt) => {
+      task.plan = receipt
+      task.edited = this.clock()
+    })
+  }
+
+  /** Edit the plan message to how the task stands now. */
+  private editPlan(task: Attached): Promise<void> {
+    return this.queue(task.at, `${task.task}'s plan`, async () => {
+      if (!task.plan) return
+      const said = planOf(task, this.opts.origin())
+      const key = `plan:${task.task}:${createHash('sha256').update(said.text).digest('hex').slice(0, 16)}`
+      if (this.posted.has(key)) return
+      task.edited = this.clock()
+      await this.say(
+        task.at,
+        key,
+        { ...said, replaces: task.plan },
+        { user: task.user, task: task.task },
+      )
+    })
+  }
+}
+
+const STANDING: Record<Standing, string> = {
+  queued: 'waiting to start',
+  working: 'working',
+  waiting: 'waiting on you: its question is below',
+  stopped: '⏹ stopped',
+  done: '✅ done',
+}
+
+/** The plan message: what was asked, how it stands, and its buttons while it can still be stopped. */
+function planOf(
+  task: Attached,
+  origin: string | null,
+): {
+  text: string
+  buttons: { action: string; label: string; value: string; url?: string; style?: 'danger' }[]
+} {
+  const project = task.task.slice(0, Math.max(0, task.task.indexOf('/')))
+  const intent = task.intent.trim()
+  const text = [
+    `On it — \`${task.task}\`${project ? ` in ${project}` : ''}.`,
+    ...(intent
+      ? [`> ${intent.length > 280 ? `${intent.slice(0, 279)}…` : intent.replace(/\n+/g, ' ')}`]
+      : []),
+    `Status: ${STANDING[task.standing]}${task.step && task.standing === 'working' ? ` — ${task.step}` : ''}`,
+  ].join('\n')
+  const open = origin?.startsWith('https://')
+    ? [{ action: 'open', label: 'Open in Tade', value: task.task, url: origin }]
+    : []
+  const live = task.standing !== 'done' && task.standing !== 'stopped'
+  return {
+    text,
+    buttons: [
+      ...(live
+        ? [{ action: 'stop', label: 'Stop', value: task.task, style: 'danger' as const }]
+        : []),
+      ...open,
+    ],
+  }
+}
+
+function questionText(task: string, inLane: InLane): string {
+  const asked = inLane.questions[0]?.ask ?? inLane.says
+  return `❓ ${task} asks: ${asked}`
+}
+
+/** What a task cost, from its usage lines: `—` where nothing was recorded, never `$0.00`. */
+export function costOf(usage: readonly TadeEvent[]): string {
+  const spend = spendFrom(usage).total
+  if (spend.tokens === 0 && spend.usd === 0) return 'cost —'
+  const plan = spend.tokensOnPlan > 0 ? ' + on your plan' : ''
+  if (spend.usd === 0) return `on your plan`
+  const floor = spend.tokensUnpriced > spend.tokensOnPlan ? '≥' : ''
+  return `${floor}$${spend.usd.toFixed(2)}${plan}`
+}
+
+/** How long something took, in the largest unit that reads. */
+export function durationOf(ms: number): string {
+  const minutes = Math.round(ms / 60_000)
+  if (minutes < 1) return `${Math.max(1, Math.round(ms / 1000))} s`
+  if (minutes < 120) return `${minutes} min`
+  return `${Math.round(minutes / 60)} h`
+}

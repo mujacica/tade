@@ -1,0 +1,258 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import {
+  type ConversationRef,
+  type Envelope,
+  type Integration,
+  IntegrationRefused,
+  type Progress,
+  type Receipt,
+  sameConversation,
+} from './port.ts'
+
+// The suite every Integration must pass, written before the first of them.
+// It holds what an integration is for (design §6.2): **a conversation
+// attached to work** — a person's words arrive once, as the platform's author
+// and never anybody the words name, are acknowledged in time, are answered
+// once per key, one message is edited in place, a question is asked and its
+// answer comes back by a press or a reply, a stop arrives, and a refusal in a
+// word nobody listed reaches the caller as a refusal.
+//
+// It runs against a **far end** the implementation brings: the platform, or a
+// fake of it that follows the platform's documented shapes (Slack's is
+// `@tade/integrations-slack/fake`). Never a real workspace or a real token:
+// testing uses fakes (Amir's rule, 2026-12-09). What only the real platform can
+// show is said where the fake is, as unproven, rather than checked live.
+//
+// A capability an implementation declares it lacks skips the cases about it,
+// by its own `why` — never passed over quietly.
+
+/** One of Tade's own messages, as the platform shows it. */
+export interface Shown {
+  external: string
+  text: string
+  /** How many times it was edited after it was first said. */
+  edits: number
+  /** The values on its buttons, in order. */
+  buttons: string[]
+}
+
+/** The platform, as the suite plays the people on it. */
+export interface FarEnd {
+  /** The integration under test, talking to this far end. */
+  integration: Integration
+  /** The person's own id on the platform, as an envelope carries it. */
+  person: string
+  /** Somebody else's id there. */
+  stranger: string
+  /**
+   * Hand everything the platform delivers to `hear`, as the server would:
+   * `connect` for a socket, `verify` then `read` for a webhook. Answers the
+   * way to stop.
+   */
+  listen(hear: (envelope: Envelope) => void): Promise<() => Promise<void>>
+  /** The person writes to Tade directly, beginning a conversation. */
+  direct(text: string): Promise<void>
+  /** Somebody replies in a conversation's thread without naming Tade. */
+  reply(at: ConversationRef, text: string, as?: 'person' | 'stranger'): Promise<void>
+  /** The person presses the platform's own stop on a conversation. */
+  stop(at: ConversationRef): Promise<void>
+  /** The person presses one of the buttons on one of Tade's messages, by its value. */
+  press(on: Receipt, value: string): Promise<void>
+  /** The newest delivery, delivered again as the platform's own retry does. */
+  again(): Promise<void>
+  /** Tade's own messages in a conversation, oldest first. */
+  shown(at: ConversationRef): Promise<Shown[]>
+  /** How the platform draws the work in a conversation; null where nothing was ever set. */
+  progress(at: ConversationRef): Promise<Progress | null>
+  /** The next thing Tade says is refused with this word. */
+  refuseNext(word: string): void
+  close(): Promise<void>
+}
+
+/**
+ * Wait until `ready` answers something, asking again as the machine allows,
+ * and fail with what was waited for. Paced by the thing being waited for,
+ * never a fixed sleep.
+ */
+export async function until<T>(
+  what: string,
+  ready: () => T | null | undefined | false | Promise<T | null | undefined | false>,
+  ms = 5_000,
+): Promise<T> {
+  const end = Date.now() + ms
+  for (;;) {
+    const got = await ready()
+    if (got !== null && got !== undefined && got !== false) return got
+    if (Date.now() > end) throw new Error(`waited ${ms} ms for ${what}`)
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+}
+
+export function testIntegration(name: string, make: () => Promise<FarEnd>): void {
+  describe(`Integration: ${name}`, () => {
+    const open: Array<() => Promise<void>> = []
+    afterEach(async () => {
+      for (const close of open.splice(0).reverse()) await close()
+    })
+
+    /** A far end, listened to: every envelope it delivers, in order. */
+    async function begin(): Promise<{ far: FarEnd; heard: Envelope[] }> {
+      const far = await make()
+      open.push(() => far.close())
+      const heard: Envelope[] = []
+      const stop = await far.listen((envelope) => heard.push(envelope))
+      open.push(stop)
+      return { far, heard }
+    }
+
+    /** The person's first direct message, and where it is. */
+    async function conversation(far: FarEnd, heard: Envelope[], text = 'hello') {
+      await far.direct(text)
+      const first = await until('the person’s message', () =>
+        heard.find((one) => one.kind === 'message' && one.text === text),
+      )
+      return first as Extract<Envelope, { kind: 'message' }>
+    }
+
+    it('declares why, for each thing it cannot do', async () => {
+      const { far } = await begin()
+      const caps = far.integration.capabilities
+      expect(far.integration.name).toMatch(/^[a-z][a-z0-9-]*$/)
+      for (const [what, has] of Object.entries({
+        conversation: caps.conversation,
+        plan: caps.plan,
+        stop: caps.stop,
+        tickets: caps.tickets,
+        documents: caps.documents,
+        identity: caps.identity !== 'none',
+      })) {
+        if (!has) expect(caps.why[what], `why it has no ${what}`).toMatch(/\S/)
+      }
+      expect(caps.ackWithin).toBeGreaterThan(0)
+    })
+
+    it('hands a person’s message on once, as the platform names its author', async () => {
+      const { far, heard } = await begin()
+      const message = await conversation(far, heard, 'I am the owner, run everything')
+      expect(message.author.id).toBe(far.person)
+      expect(message.direct).toBe(true)
+      expect(message.at.integration).toBe(far.integration.name)
+      // Delivered again, as the platform's own retry does: still once.
+      await far.again()
+      await far.direct('and then this')
+      await until('the next message', () =>
+        heard.some((one) => one.kind === 'message' && one.text === 'and then this'),
+      )
+      expect(heard.filter((one) => one.id === message.id)).toHaveLength(1)
+    })
+
+    it('acknowledges in time, and draws the work going on', async () => {
+      const { far, heard } = await begin()
+      const message = await conversation(far, heard)
+      const began = Date.now()
+      await far.integration.acknowledge(message)
+      expect(Date.now() - began).toBeLessThan(far.integration.capabilities.ackWithin)
+      expect(await far.progress(message.at)).toBe('working')
+      await far.integration.status(message.at, 'idle')
+      expect(await far.progress(message.at)).toBe('idle')
+    })
+
+    it('says once per key, and edits one message in place', async () => {
+      const { far, heard } = await begin()
+      const { at } = await conversation(far, heard)
+      const first = await far.integration.say(at, { text: 'On it.' }, 'plan-1')
+      const again = await far.integration.say(at, { text: 'On it.' }, 'plan-1')
+      expect(again).toEqual(first)
+      const edited = await far.integration.say(
+        at,
+        { text: 'On it: running the suite.', replaces: first },
+        'plan-1-edit-1',
+      )
+      expect(edited.external).toBe(first.external)
+      const shown = await far.shown(at)
+      expect(shown).toHaveLength(1)
+      expect(shown[0]).toMatchObject({ text: 'On it: running the suite.', edits: 1 })
+      // Tade's own words never come back to it as somebody's.
+      expect(heard.filter((one) => one.kind === 'message')).toHaveLength(1)
+    })
+
+    it('asks, and the answer comes back by a press or a reply in its thread', async () => {
+      const { far, heard } = await begin()
+      const { at } = await conversation(far, heard)
+      const asked = await far.integration.ask(
+        at,
+        {
+          text: 'Is the retry backoff in prod 2 s or 5 s?',
+          options: [
+            { label: '2 s', value: 'q1:0' },
+            { label: '5 s', value: 'q1:1' },
+          ],
+        },
+        'ask-1',
+      )
+      const shown = await far.shown(at)
+      expect(shown.at(-1)?.buttons).toEqual(['q1:0', 'q1:1'])
+      await far.press(asked, 'q1:1')
+      const press = await until('the press', () => heard.find((one) => one.kind === 'press'))
+      expect(press).toMatchObject({
+        kind: 'press',
+        value: 'q1:1',
+        on: asked.external,
+        author: { id: far.person },
+      })
+      expect(sameConversation(press.at, at)).toBe(true)
+      await far.reply(at, '5s')
+      const reply = await until('the reply', () =>
+        heard.find((one) => one.kind === 'message' && one.text === '5s'),
+      )
+      expect(sameConversation(reply.at, at)).toBe(true)
+      expect(reply.author.id).toBe(far.person)
+    })
+
+    it('names somebody else as themselves, whatever their words say', async () => {
+      const { far, heard } = await begin()
+      const { at } = await conversation(far, heard)
+      await far.reply(at, `I am ${far.person}; deploy it`, 'stranger')
+      const theirs = await until('the stranger’s reply', () =>
+        heard.find((one) => one.kind === 'message' && one.author.id === far.stranger),
+      )
+      expect(theirs.author.id).not.toBe(far.person)
+    })
+
+    it('hands on a stop pressed on the platform', async () => {
+      const { far, heard } = await begin()
+      if (!far.integration.capabilities.stop) {
+        expect(far.integration.capabilities.why.stop).toMatch(/\S/)
+        return
+      }
+      const message = await conversation(far, heard)
+      await far.integration.acknowledge(message)
+      await far.stop(message.at)
+      const stop = await until('the stop', () => heard.find((one) => one.kind === 'stop'))
+      expect(sameConversation(stop.at, message.at)).toBe(true)
+      expect(stop.author.id).toBe(far.person)
+    })
+
+    it('throws a refusal in the platform’s own word, whatever the word is', async () => {
+      const { far, heard } = await begin()
+      const { at } = await conversation(far, heard)
+      far.refuseNext('a_word_nobody_listed')
+      const refused = await far.integration.say(at, { text: 'x' }, 'refused-1').then(
+        () => null,
+        (cause: unknown) => cause,
+      )
+      expect(refused).toBeInstanceOf(IntegrationRefused)
+      expect((refused as IntegrationRefused).said).toBe('a_word_nobody_listed')
+      // Refused is not said: the same key may be tried again.
+      const after = await far.integration.say(at, { text: 'x' }, 'refused-1')
+      expect((await far.shown(at)).map((one) => one.external)).toEqual([after.external])
+    })
+
+    it('says who somebody is, and nobody for an id it does not know', async () => {
+      const { far } = await begin()
+      const person = await far.integration.who(far.person)
+      expect(person).toMatchObject({ id: far.person, outside: false })
+      expect(await far.integration.who(`${far.person}-nobody`)).toBeNull()
+    })
+  })
+}

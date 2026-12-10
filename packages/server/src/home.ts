@@ -132,12 +132,21 @@ export async function bumpEpoch(home: string, now: number = Date.now()): Promise
   return next
 }
 
+/** Somebody on a platform, as `people.yaml` links them: `<integration>:<its id for them>`. */
+export const IDENTITY = /^[a-z][a-z0-9-]{0,39}:[A-Za-z0-9._:@-]{1,200}$/
+
 /** One person who uses the server. Their id is all the journal ever says of them. */
 const Person = z.strictObject({
   id: z.string().regex(USER_ID),
   role: z.enum(['owner', 'admin', 'member']),
   /** What they are called, where they said: personal data, kept here and nowhere else. */
   name: z.string().min(1).max(200).optional(),
+  /**
+   * Who they are on a platform: `<integration>:<its id for them>`, as
+   * `slack:T0123:U0456`. Linked by whoever holds the server's machine
+   * (`linkIdentity`), never by anything a message says (design §7.2).
+   */
+  linked: z.array(z.string().regex(IDENTITY)).max(50).optional(),
 })
 export type Person = z.infer<typeof Person>
 
@@ -197,4 +206,36 @@ export async function makeHome(home: string): Promise<string | null> {
     () => null,
     (cause: unknown) => `could not make ${home} readable by its owner alone: ${String(cause)}`,
   )
+}
+
+/**
+ * Link somebody on a platform to a user (`people.yaml`): written whole, beside
+ * itself and renamed over, so a crash leaves the old file or the new one. An
+ * identity linked to somebody else is refused rather than moved, because that
+ * would hand one person's requests to another.
+ */
+export async function linkIdentity(
+  home: string,
+  people: People,
+  user: string,
+  identity: string,
+): Promise<{ people: People; already: boolean }> {
+  if (!IDENTITY.test(identity))
+    throw new Error(`${JSON.stringify(identity)} is not <integration>:<its id for them>`)
+  const person = people.users.find((one) => one.id === user)
+  if (!person) throw new Error(`${JSON.stringify(user)} does not use this server`)
+  const other = people.users.find((one) => one.id !== user && one.linked?.includes(identity))
+  if (other) throw new Error(`${identity} is already ${other.id}'s; unlink it there first`)
+  if (person.linked?.includes(identity)) return { people, already: true }
+  const next: People = {
+    users: people.users.map((one) =>
+      one.id === user ? { ...one, linked: [...(one.linked ?? []), identity] } : one,
+    ),
+  }
+  People.parse(next)
+  await writeAtomically(
+    join(home, 'people.yaml'),
+    `# Who uses this server. The journal names them only by id.\n${stringify(next)}`,
+  )
+  return { people: next, already: false }
 }

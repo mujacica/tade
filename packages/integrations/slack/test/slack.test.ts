@@ -1,0 +1,385 @@
+import {
+  IntegrationRefused,
+  IntegrationUnreachable,
+  refOf,
+  surfaceOf,
+} from '@tade/integrations-core'
+import { until } from '@tade/integrations-core/conformance'
+import { checkDelivery } from '@tade/web'
+import { afterEach, describe, expect, it } from 'vitest'
+import { SlackApi } from '../src/api.ts'
+import { actionOf, eventEnvelope, pressEnvelope, withoutMention } from '../src/events.ts'
+import {
+  BOT_USER,
+  CHANNEL,
+  DM,
+  FakeSlack,
+  OUTSIDER,
+  PERSON,
+  slackFarEnd,
+  TEAM,
+} from '../src/fake.ts'
+import { SlackIntegration } from '../src/index.ts'
+import { BOT_EVENTS, manifestLink, slackManifest } from '../src/manifest.ts'
+import { blocksOf, SECTION_MOST, slackText } from '../src/text.ts'
+
+const fakes: FakeSlack[] = []
+const closes: Array<() => Promise<void>> = []
+afterEach(async () => {
+  for (const close of closes.splice(0)) await close()
+  for (const fake of fakes.splice(0)) await fake.stop()
+})
+
+async function fakeSlack(): Promise<FakeSlack> {
+  const fake = await new FakeSlack().start()
+  fakes.push(fake)
+  return fake
+}
+
+const self = { team: TEAM, user: BOT_USER }
+
+describe('Slack’s Web API', () => {
+  it('waits out a 429 by its Retry-After, and counts the wait', async () => {
+    const fake = await fakeSlack()
+    const slept: number[] = []
+    const api = new SlackApi({ url: fake.api, sleep: async (ms) => void slept.push(ms) })
+    fake.limit.set('auth.test', { times: 2, retryAfter: 1 })
+    const body = await api.call('auth.test', fake.bot)
+    expect(body.user_id).toBe(BOT_USER)
+    expect(slept).toEqual([1000, 1000])
+    expect(api.waited).toEqual([1000, 1000])
+  })
+
+  it('gives a 429 up as a refusal past its tries, or past the longest wait', async () => {
+    const fake = await fakeSlack()
+    const api = new SlackApi({ url: fake.api, sleep: async () => {} })
+    fake.limit.set('auth.test', { times: 9, retryAfter: 1 })
+    await expect(api.call('auth.test', fake.bot)).rejects.toMatchObject({ said: 'ratelimited' })
+    fake.limit.set('auth.test', { times: 1, retryAfter: 600 })
+    await expect(api.call('auth.test', fake.bot)).rejects.toMatchObject({ said: 'ratelimited' })
+  })
+
+  it('throws whatever Slack said no with, and a wrong token is a refusal too', async () => {
+    const fake = await fakeSlack()
+    const api = new SlackApi({ url: fake.api })
+    await expect(api.call('auth.test', 'xoxb-nobody')).rejects.toMatchObject({
+      said: 'invalid_auth',
+    })
+    await expect(api.call('apps.connections.open', fake.bot)).rejects.toMatchObject({
+      said: 'not_allowed_token_type',
+    })
+    await expect(api.call('chat.postMessage', fake.app)).rejects.toMatchObject({
+      said: 'not_allowed_token_type',
+    })
+    await expect(api.call('no.such.method', fake.bot)).rejects.toBeInstanceOf(IntegrationRefused)
+  })
+
+  it('says Slack could not be reached, rather than that it refused', async () => {
+    const api = new SlackApi({
+      url: 'http://127.0.0.1:1/api/',
+      fetch: async () => {
+        throw new Error('connect ECONNREFUSED')
+      },
+    })
+    await expect(api.call('auth.test', 'xoxb-x')).rejects.toBeInstanceOf(IntegrationUnreachable)
+    const html = new SlackApi({ fetch: async () => new Response('<html>', { status: 502 }) })
+    await expect(html.call('auth.test', 'xoxb-x')).rejects.toThrow('HTTP 502 with no JSON')
+    const bare = new SlackApi({ fetch: async () => Response.json({ ok: false }, { status: 500 }) })
+    await expect(bare.call('auth.test', 'xoxb-x')).rejects.toMatchObject({ said: 'http_500' })
+  })
+})
+
+describe('the Slack integration', () => {
+  it('refuses tokens of the wrong kind, and hears Slack through the door without a socket', () => {
+    expect(() => new SlackIntegration({ bot: 'xapp-1', app: 'xapp-2' })).toThrow('xoxb-')
+    expect(() => new SlackIntegration({ bot: 'xoxb-1', app: 'xoxb-2' })).toThrow('xapp-')
+    expect(new SlackIntegration({ bot: 'xoxb-1' }).capabilities.ingress).toBe('webhook')
+    expect(new SlackIntegration({ bot: 'xoxb-1', app: 'xapp-1' }).capabilities.ingress).toBe(
+      'socket',
+    )
+  })
+
+  it('hears a mention in a channel once, though Slack sends it as two events', async () => {
+    const fake = await fakeSlack()
+    const heard: string[] = []
+    const connection = await fake.integration().connect((one) => {
+      if (one.kind === 'message') heard.push(`${one.text}|${one.direct}`)
+    })
+    closes.push(() => connection.close())
+    const asked = fake.say(`<@${BOT_USER}> is main green?`)
+    // Somebody else's conversation in the channel is never heard; a reply in a thread is.
+    fake.say('lunch?')
+    fake.say('it was red at noon', { thread: asked.ts, user: PERSON })
+    await until('the reply', () => heard.length >= 2)
+    expect(heard).toEqual(['is main green?|true', 'it was red at noon|false'])
+  })
+
+  it('acknowledges with 👀 where Slack keeps no session for the thread', async () => {
+    const fake = await fakeSlack()
+    const slack = fake.integration()
+    const message = fake.dm('hi')
+    fake.refuseNext('a_session_cannot_be_here')
+    await slack.acknowledge({
+      kind: 'message',
+      id: 'x',
+      at: { integration: 'slack', place: DM, thread: message.ts },
+      author: { id: `${TEAM}:${PERSON}` },
+      text: 'hi',
+      external: message.ts,
+      direct: true,
+    })
+    expect(fake.messages.get(DM)?.[0]?.reactions).toEqual(['eyes'])
+    // A stop has no message to put 👀 on: the refusal is the answer.
+    fake.refuseNext('a_session_cannot_be_here')
+    await expect(
+      slack.acknowledge({
+        kind: 'stop',
+        id: 'y',
+        at: { integration: 'slack', place: DM, thread: message.ts },
+        author: { id: 'x' },
+      }),
+    ).rejects.toMatchObject({ said: 'a_session_cannot_be_here' })
+  })
+
+  it('says an outsider in a shared channel is from outside', async () => {
+    const fake = await fakeSlack()
+    const slack = fake.integration()
+    expect(await slack.who(`${TEAM}:${OUTSIDER}`)).toEqual({
+      id: `T0OTHERORG:${OUTSIDER}`,
+      name: 'Out Sider',
+      outside: true,
+    })
+    fake.refuseNext('unused')
+    expect(await slack.who(PERSON)).toMatchObject({ id: `${TEAM}:${PERSON}`, outside: false })
+  })
+
+  it('reads what the door verified: nothing of Slack’s URL check, and throws on a body that is not Slack’s', () => {
+    const slack = new SlackIntegration({ bot: 'xoxb-1' })
+    expect(slack.read(JSON.stringify({ type: 'url_verification', challenge: 'abc' }))).toEqual({
+      envelopes: [],
+    })
+    expect(() => slack.read('not json')).toThrow()
+    const press = new URLSearchParams({
+      payload: JSON.stringify({
+        type: 'block_actions',
+        user: { id: PERSON, team_id: TEAM },
+        channel: { id: CHANNEL },
+        message: { ts: '5.5' },
+        actions: [{ action_id: 'stop~0', value: 'pay/fix', action_ts: '6.6' }],
+      }),
+    }).toString()
+    expect(slack.read(press).envelopes).toMatchObject([
+      { kind: 'press', action: 'stop', value: 'pay/fix' },
+    ])
+    expect(slack.read(press).envelopes).toEqual([])
+  })
+})
+
+describe('Slack through the server’s one door', () => {
+  it('reads what the door verified, once, and the door refuses what Slack did not sign', async () => {
+    const far = await slackFarEnd({ webhook: (delivery) => checkDelivery('slack', delivery) })
+    closes.push(() => far.close())
+    const heard: string[] = []
+    await far.listen((one) => {
+      if (one.kind === 'message') heard.push(one.text)
+    })
+    await far.direct('over the Events API')
+    await until('the message', () => heard.length === 1)
+    await far.again()
+    await far.direct('and again')
+    await until('the next message', () => heard.length === 2)
+    expect(heard).toEqual(['over the Events API', 'and again'])
+    const forged = checkDelivery('slack', {
+      header: () => null,
+      raw: Buffer.from('{}'),
+      secret: 'x',
+      now: Date.now(),
+    })
+    expect(forged.ok).toBe(false)
+  })
+
+  it('cannot take a button press yet: the door reads JSON, and Slack sends interactivity as a form', async () => {
+    // The day the door reads `payload=` forms this fails, and the Events API
+    // run of the conformance suite (`conformance.test.ts`) goes back in.
+    const fake = await fakeSlack()
+    const at = { integration: 'slack', place: DM, thread: fake.dm('hi').ts }
+    const receipt = await fake
+      .integration()
+      .say(
+        at,
+        { text: 'Stop?', buttons: [{ action: 'stop', label: 'Stop', value: 'pay/fix' }] },
+        'k',
+      )
+    const body = new URLSearchParams({
+      payload: JSON.stringify({ type: 'block_actions' }),
+    }).toString()
+    const stamp = String(Math.floor(Date.now() / 1000))
+    const { slackSignature } = await import('../src/fake.ts')
+    const sig = slackSignature(fake.signing, stamp, body)
+    const checked = checkDelivery('slack', {
+      header: (name) =>
+        name === 'x-slack-signature' ? sig : name === 'x-slack-request-timestamp' ? stamp : null,
+      raw: Buffer.from(body),
+      secret: fake.signing,
+      now: Date.now(),
+    })
+    expect(checked).toEqual({ ok: false, why: 'unreadable', verified: true })
+    expect(receipt.external).toMatch(/\d/)
+  })
+})
+
+describe('reading what Slack delivers', () => {
+  const callback = (event: Record<string, unknown>) => ({ team_id: TEAM, event_id: 'Ev1', event })
+
+  it('drops Tade’s own messages, edits, and anything without an author or a channel', () => {
+    const base = {
+      type: 'message',
+      channel: DM,
+      channel_type: 'im',
+      user: PERSON,
+      text: 'x',
+      ts: '1.1',
+    }
+    expect(eventEnvelope(callback(base), self)).toMatchObject({ kind: 'message', direct: true })
+    expect(eventEnvelope(callback({ ...base, bot_id: 'B1' }), self)).toBeNull()
+    expect(eventEnvelope(callback({ ...base, user: BOT_USER }), self)).toBeNull()
+    expect(eventEnvelope(callback({ ...base, subtype: 'message_changed' }), self)).toBeNull()
+    expect(eventEnvelope(callback({ ...base, user: undefined }), self)).toBeNull()
+    expect(eventEnvelope(callback({ ...base, ts: undefined }), self)).toBeNull()
+    expect(eventEnvelope(callback({ ...base, type: 'reaction_added' }), self)).toBeNull()
+    expect(eventEnvelope({ team_id: TEAM }, self)).toBeNull()
+    expect(
+      eventEnvelope(callback({ type: 'agent_session_stopped', channel: DM, user: PERSON }), self),
+    ).toBeNull()
+  })
+
+  it('names an author by their own team, and a stop without its event id by where it is', () => {
+    const outside = eventEnvelope(
+      callback({
+        type: 'message',
+        channel: CHANNEL,
+        user: OUTSIDER,
+        user_team: 'T0OTHERORG',
+        text: `<@${BOT_USER}> hi`,
+        ts: '2.2',
+      }),
+      self,
+    )
+    expect(outside?.author.id).toBe(`T0OTHERORG:${OUTSIDER}`)
+    const stop = eventEnvelope(
+      {
+        team_id: TEAM,
+        event: {
+          type: 'agent_session_stopped',
+          channel: DM,
+          user: PERSON,
+          thread_ts: '3.3',
+          event_ts: '4.4',
+        },
+      },
+      self,
+    )
+    expect(stop?.id).toBe(`${DM}/3.3/stop/4.4`)
+  })
+
+  it('reads a press, and nothing that is not one', () => {
+    expect(pressEnvelope({ type: 'view_submission' }, self)).toBeNull()
+    expect(pressEnvelope({ type: 'block_actions', user: { id: PERSON } }, self)).toBeNull()
+    const press = pressEnvelope(
+      {
+        type: 'block_actions',
+        user: { id: PERSON },
+        team: { id: TEAM },
+        channel: { id: CHANNEL },
+        message: { ts: '5.5', thread_ts: '1.1' },
+        actions: [{ action_id: 'stop~0', value: 'task', action_ts: '6.6' }],
+      },
+      self,
+    )
+    expect(press).toMatchObject({ action: 'stop', value: 'task', on: '5.5', at: { thread: '1.1' } })
+    expect(
+      pressEnvelope(
+        {
+          type: 'block_actions',
+          user: { id: PERSON },
+          channel: { id: CHANNEL },
+          message: { ts: '5.5' },
+          actions: [{ action_id: 'x' }],
+        },
+        self,
+      ),
+    ).toBeNull()
+    expect(actionOf('plain')).toBe('plain')
+  })
+
+  it('takes the mention of Tade off the front of what was said', () => {
+    expect(withoutMention(`<@${BOT_USER}|tade>: fix it`, self)).toBe('fix it')
+    expect(withoutMention(`ask <@${BOT_USER}> later`, self)).toBe(`ask <@${BOT_USER}> later`)
+  })
+})
+
+describe('what Tade says, as Slack draws it', () => {
+  it('turns Markdown into mrkdwn, escaping what would be a mention', () => {
+    expect(slackText('**bold** and [the PR](https://x.test/1) <@U1> & #')).toBe(
+      '*bold* and <https://x.test/1|the PR> &lt;@U1&gt; &amp; #',
+    )
+    expect(slackText('# Heading')).toBe('*Heading*')
+  })
+
+  it('puts buttons under the words, and cuts words a section cannot hold', () => {
+    expect(blocksOf('x', undefined)).toBeUndefined()
+    const blocks = blocksOf('y'.repeat(SECTION_MOST + 10), [
+      { action: 'stop', label: 'Stop', value: 't', style: 'danger' },
+      { action: 'open', label: 'Open in Tade', value: 'o', url: 'https://x.test' },
+    ]) as Array<{ text?: { text: string }; elements?: unknown[] }>
+    expect(blocks[0]?.text?.text).toHaveLength(SECTION_MOST)
+    expect(blocks[1]?.elements).toMatchObject([
+      { action_id: 'stop~0', style: 'danger' },
+      { action_id: 'open~1', url: 'https://x.test' },
+    ])
+  })
+})
+
+describe('the manifest', () => {
+  it('makes an agent app over a socket, or one Slack sends requests to', () => {
+    const socket = slackManifest({
+      name: 'Tade (next)',
+      handle: 'tade-next',
+      command: '/tade-next',
+      ingress: 'socket',
+    })
+    expect(socket).toMatchObject({
+      features: { agent_view: {}, bot_user: { display_name: 'tade-next' } },
+      settings: { socket_mode_enabled: true, event_subscriptions: { bot_events: [...BOT_EVENTS] } },
+    })
+    expect(JSON.stringify(socket)).not.toContain('request_url')
+    const http = slackManifest({
+      name: 'Tade',
+      handle: 'tade',
+      command: '/tade',
+      ingress: 'webhook',
+      origin: 'https://tade.example',
+    })
+    expect(http).toMatchObject({
+      settings: {
+        socket_mode_enabled: false,
+        event_subscriptions: { request_url: 'https://tade.example/hooks/slack' },
+      },
+    })
+    expect(() =>
+      slackManifest({ name: 'x', handle: 'x', command: '/x', ingress: 'webhook' }),
+    ).toThrow('public address')
+    expect(manifestLink(socket)).toMatch(
+      /^https:\/\/api\.slack\.com\/apps\?new_app=1&manifest_json=%7B/,
+    )
+  })
+})
+
+describe('a conversation’s surface', () => {
+  it('names a conversation, and reads one back', () => {
+    const at = { integration: 'slack', place: DM, thread: '1.2' }
+    expect(refOf(surfaceOf(at))).toEqual(at)
+    for (const none of ['server', 'desk:', 'slack:D1', 'slack:/1', 'slack:D1/'])
+      expect(refOf(none)).toBeNull()
+  })
+})

@@ -135,6 +135,13 @@ export const FLOOR: Record<string, number> = {
   // none: 89.7 when it came in (91 was mismeasured), 97.6 with its own tests,
   // where ending what a box left running is read from a /proc it is handed.
   'packages/sandboxes/none': 95,
+  // The Integration port (server phase 2, design §6.2), measured when it came
+  // in: the port and its suite at 97.6, the scripted platform wholly, Slack at
+  // 95.8 against the fake Slack — whose gap is a socket that errors rather than
+  // closes, and branches of the fake no case needs.
+  'packages/integrations/core': 95,
+  'packages/integrations/scripted': 98,
+  'packages/integrations/slack': 93,
   // tade/1 (design §8.4), at 90.3 when it came in: its own conformance suite
   // run against the scripted server and the client both. The gap is the
   // client's reconnecting under a socket that errors rather than closes.

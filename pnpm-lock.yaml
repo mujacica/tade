@@ -735,6 +735,34 @@ importers:
         specifier: 1.2.0-beta.18
         version: 1.2.0-beta.18
 
+  packages/integrations/core:
+    dependencies:
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.11)(@vitest/coverage-v8@5.1.2)(vite@8.3.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
+  packages/integrations/scripted:
+    dependencies:
+      '@tade/integrations-core':
+        specifier: workspace:*
+        version: link:../core
+
+  packages/integrations/slack:
+    dependencies:
+      '@tade/integrations-core':
+        specifier: workspace:*
+        version: link:../core
+      ws:
+        specifier: ^8.21.3
+        version: 8.21.3
+    devDependencies:
+      '@tade/web':
+        specifier: workspace:*
+        version: link:../../web
+      '@types/ws':
+        specifier: ^8.18.1
+        version: 8.18.2
+
   packages/journal:
     dependencies:
       '@tade/core':
@@ -1054,6 +1082,12 @@ importers:
       '@tade/forges-core':
         specifier: workspace:*
         version: link:../forges/core
+      '@tade/integrations-core':
+        specifier: workspace:*
+        version: link:../integrations/core
+      '@tade/integrations-slack':
+        specifier: workspace:*
+        version: link:../integrations/slack
       '@tade/journal':
         specifier: workspace:*
         version: link:../journal
@@ -1079,6 +1113,9 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
+      '@tade/integrations-scripted':
+        specifier: workspace:*
+        version: link:../integrations/scripted
       '@tade/journal-index-scripted':
         specifier: workspace:*
         version: link:../journal-index/scripted

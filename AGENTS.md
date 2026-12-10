@@ -16,7 +16,7 @@ in its `.claude/skills/` recipe, or in a test. **Finishing work does not mean ap
   `scripts/coverage.ts`, `--table` for each package), which is the `tests` check. No network.
 - `pnpm test:related [paths]` — the tests a change touches, by the import graph; where the full
   checks are batched, what a commit needs (`checks_run related`).
-- `pnpm exec biome check --write .` formats and fixes; `pnpm tade <args>` runs the CLI from source.
+- `pnpm exec biome check --write .` formats; `pnpm tade <args>` runs the CLI from source.
 - `pnpm test:smoke` — the domain, and the tests that hold this repository to its own word. Seconds.
 - `TADE_LIVE=1 pnpm vitest run packages/orchestrator/test/live.test.ts` — the only test with a real
   model: the only evidence one picks the right tool from our descriptions. Costs money, skipped by
@@ -27,7 +27,7 @@ in its `.claude/skills/` recipe, or in a test. **Finishing work does not mean ap
 A green hook never stands in for a green `pnpm check`.
 
 **Run the suite on its own.** Its real git and PTY processes have short timeouts, so anything
-CPU-heavy beside it times them out in a way that reads exactly like a regression. Never conclude the
+CPU-heavy beside it times them out in a way that reads like a regression. Never conclude the
 suite is broken from a run that shared the machine.
 
 **A test never counts what the machine did in a fixed sleep**: pace by the thing being counted. The
@@ -69,7 +69,7 @@ attached to the decision it governs. Load the matching one rather than working f
 | an extension · an MCP server · a reporter or telemetry | `add-extension` · `add-mcp-server` · `add-reporter` |
 | an orchestrator tool · a workbench operation | `add-orchestrator-tool` · `add-workbench-operation` |
 | a driver · a harness · a status probe · a task's state · a journal index | `add-workspace-driver` · `add-worker-adapter` · `add-status-probe` · `change-task-state` · `add-journal-index` |
-| a judge · the checks · the reviews · an intake source | `add-judge` · `change-the-checks` · `change-the-reviews` · `add-intake-source` |
+| a judge · the checks · the reviews · an intake source · an integration | `add-judge` · `change-the-checks` · `change-the-reviews` · `add-intake-source` · `add-integration` |
 | the queue, schedules and watches · spend and plan limits | `change-the-queue` · `change-the-spend` |
 | a workflow template or a persona | `add-template-or-persona` |
 | the window · the README's pictures | `change-the-window` · `redraw-the-pictures` |

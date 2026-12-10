@@ -144,6 +144,25 @@ export function registerServer(program: Command, io: Io, setExit: (code: number)
         const stopReporting = yours
           ? reportJournal(report, yours.client)
           : reportLines(report, running.journal)
+        // Slack, and whatever else the environment holds credentials for
+        // (`INTEGRATION_ENV`): a DM or a mention is a turn of the owner's
+        // orchestrator, and a task made in it is that thread's (design §8.1).
+        // One that would not start is said, and the server serves the rest.
+        const { integrationsFrom, INTEGRATION_ENV } = await import('@tade/server/integrations')
+        const integrations = integrationsFrom(process.env)
+        for (const said of integrations.said) io.err(said)
+        for (const integration of integrations.made) {
+          try {
+            await running.surfaces.add(integration)
+            io.err(
+              integration.capabilities.ingress === 'socket'
+                ? `${integration.name}: connected, and heard over its socket.`
+                : `${integration.name}: what it sends is not served by the server yet, so nothing from it is heard; give it a socket instead (${INTEGRATION_ENV.slack.app}).`,
+            )
+          } catch (err) {
+            io.err(`${integration.name} was not started: ${why(err)}`)
+          }
+        }
         const notify = notifier(told, (message) => io.err(message))
         let stop: () => void = () => {}
         const stopped = new Promise<void>((resolve) => {
@@ -273,6 +292,35 @@ export function registerServer(program: Command, io: Io, setExit: (code: number)
       io.out(
         `users with a folder: ${state.users.length === 0 ? 'none yet' : state.users.join(', ')}`,
       )
+    })
+
+  server
+    .command('people')
+    .description('Who uses the server, and who they are on Slack and the rest')
+    .command('link <integration> <id>')
+    .description(
+      'Link somebody on a platform to a user of the server: `tade server people link slack T0123:U0456`. Their DMs and mentions are that user’s turns from then on. Asked of the running server over its socket, so only its own Unix user can',
+    )
+    .option(...homeOption)
+    .option('--user <id>', 'the user to link them to: the owner unless said')
+    .action(async (integration: string, id: string, opts: { home?: string; user?: string }) => {
+      const { serverHome } = await import('@tade/server')
+      const { ask } = await import('@tade/server/socket')
+      const { socketPath } = await import('@tade/server/home')
+      try {
+        const answered = await ask(socketPath(opts.home ?? serverHome()), {
+          op: 'link',
+          ask: { identity: `${integration}:${id}`, ...(opts.user ? { user: opts.user } : {}) },
+        })
+        io.out(
+          answered.already === true
+            ? `${integration} ${id} was linked already.`
+            : `${integration} ${id} is ${opts.user ?? 'the owner'} on this server now: their messages are their turns.`,
+        )
+      } catch (err) {
+        io.err(why(err))
+        setExit(Exit.error)
+      }
     })
 
   server

@@ -1,0 +1,826 @@
+import { createHmac, randomBytes } from 'node:crypto'
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
+import type { ConversationRef, Progress, Receipt } from '@tade/integrations-core'
+import type { FarEnd, Shown } from '@tade/integrations-core/conformance'
+import { type WebSocket, WebSocketServer } from 'ws'
+import { SlackIntegration, type SlackOptions } from './index.ts'
+
+// A fake Slack, for testing Tade's Slack end without a real workspace, app or
+// token (Amir's rule, 2026-12-09: no real subscriptions or keys in testing).
+// Grown from the phase-0 spike's `fake-slack.ts`.
+//
+// It follows Slack's documented shapes, read 2026-12-09:
+//   - **Web API**: `POST /api/<method>`, `Authorization: Bearer`, a form or JSON
+//     body; HTTP 200 `{ok: true, …}` or `{ok: false, error}`; rate limiting is
+//     HTTP 429 with `Retry-After` (seconds) and `{ok: false, error: "ratelimited"}`.
+//   - **Tokens**: a bot token (`xoxb-`) for the Web API, an app-level token
+//     (`xapp-`) for `apps.connections.open` alone (`not_allowed_token_type`).
+//   - **Socket Mode**: `apps.connections.open` → a URL; the socket says
+//     `hello`, then sends envelopes `{envelope_id, type, payload, retry_attempt,
+//     retry_reason}`, **each to one connection**. One not acknowledged within
+//     3 s (`ackMs`) is sent again with `retry_reason: "timeout"`, and one whose
+//     socket closed before it was acknowledged is sent on the next. A refresh is
+//     a `disconnect` envelope (`refresh_requested`) on the old socket, which
+//     Slack keeps open a while and then closes (`refresh`).
+//   - **Events API over HTTP** (`webhook`): the same payloads, signed with the
+//     signing secret (`X-Slack-Signature`), sent again on a non-2xx answer with
+//     `X-Slack-Retry-Num` and `X-Slack-Retry-Reason`.
+//   - **Events**: `message` with `channel_type` (`im`, `channel`), `app_mention`
+//     — both for a mention in a channel, as Slack sends both where the app
+//     subscribes to both — and `agent_session_stopped` for the native Stop.
+//     A button press is an `interactive` envelope with a `block_actions` payload.
+//   - **Methods**: `auth.test`, `apps.connections.open`, `chat.postMessage`
+//     (`channel_not_found`, `no_text`; about one message a second per channel,
+//     with a short burst allowed), `chat.update` (`message_not_found`,
+//     `cant_update_message`), `agents.sessions.setStatus` (`status` ∈
+//     active|processing|suspended|closed; a session is `channel_id` +
+//     `thread_ts`), `reactions.add` (`already_reacted`), `users.info`
+//     (`user_not_found`).
+//
+// **What it cannot prove** is anything only Slack decides: that a real
+// manifest is accepted, how the agent view, the status and the Stop button are
+// drawn, Slack's exact error words where its docs do not name them (marked
+// `ASSUMED` below), its real limits, latency and redelivery timing, and how
+// often it really refreshes a socket.
+
+export const TEAM = 'T0FAKE0001'
+export const OTHER_TEAM = 'T0OTHERORG'
+const APP_ID = 'A0FAKE0001'
+export const BOT_USER = 'U0FAKEBOT1'
+export const PERSON = 'U0FAKEAMIR'
+export const STRANGER = 'U0FAKEBEA2'
+export const OUTSIDER = 'U0OUTSIDE3'
+export const DM = 'D0FAKEDM01'
+export const CHANNEL = 'C0FAKECHAN'
+const STATUSES = new Set(['active', 'processing', 'suspended', 'closed'])
+/** The methods that write, which `refuseNext` refuses the next of. */
+const WRITES = new Set([
+  'chat.postMessage',
+  'chat.update',
+  'agents.sessions.setStatus',
+  'reactions.add',
+])
+
+/**
+ * The signature Slack puts on what it sends (`X-Slack-Signature`): an
+ * HMAC-SHA256 with the app's signing secret of `v0:<timestamp>:<body>`. The
+ * fake signs as Slack does; checking it is the server's one door's
+ * (`@tade/web`'s `checkDelivery`), never the integration's.
+ */
+export function slackSignature(secret: string, stamp: string, body: string): string {
+  return `v0=${createHmac('sha256', secret).update(`v0:${stamp}:${body}`).digest('hex')}`
+}
+
+export interface FakeMessage {
+  ts: string
+  user: string
+  text: string
+  thread_ts?: string
+  edits: string[]
+  /** Its buttons: `action_id` and `value`, as its blocks gave them. */
+  buttons: { action_id: string; value: string; url?: string }[]
+  reactions: string[]
+}
+
+export interface Seen {
+  method: string
+  status: number
+  ok: boolean
+  error?: string
+  at: number
+  args: Record<string, unknown>
+}
+
+interface Envelope {
+  id: string
+  type: string
+  payload: Record<string, unknown>
+  sentAt: number
+  ackedAt: number | null
+  /** How many times it was sent again. */
+  retries: number
+  /** The socket it was last sent on. */
+  on: WebSocket | null
+  timer: NodeJS.Timeout | null
+}
+
+export interface FakeSlackOptions {
+  /** How long an envelope may go unacknowledged before it is sent again; 3 s, as Slack's. */
+  ackMs?: number
+  /** How long a refreshed socket is kept open after its successor said hello. */
+  drainMs?: number
+  /** How many times an unacknowledged envelope is sent again. Slack: 3. */
+  retries?: number
+}
+
+export class FakeSlack {
+  readonly bot = `xoxb-fake-${randomBytes(6).toString('hex')}`
+  readonly app = `xapp-fake-${randomBytes(6).toString('hex')}`
+  readonly signing = randomBytes(16).toString('hex')
+  /** Messages by channel. */
+  readonly messages = new Map<string, FakeMessage[]>([
+    [DM, []],
+    [CHANNEL, []],
+  ])
+  /** Agent sessions by `channel/thread_ts`. */
+  readonly sessions = new Map<string, { status: string; history: string[] }>()
+  readonly seen: Seen[] = []
+  readonly envelopes: Envelope[] = []
+  /** The people in the workspace, and the outsider in a shared channel. */
+  readonly users = new Map<string, { name: string; team: string }>([
+    [PERSON, { name: 'Amir', team: TEAM }],
+    [STRANGER, { name: 'Bea', team: TEAM }],
+    [OUTSIDER, { name: 'Out Sider', team: OTHER_TEAM }],
+  ])
+  /** Methods to answer 429 the next n times, with this `Retry-After`. */
+  readonly limit = new Map<string, { times: number; retryAfter: number }>()
+  /** Acknowledgements to lose, as a socket that dropped them would. */
+  loseAcks = 0
+  /** Where envelopes go over HTTP instead of a socket, signed. */
+  webhook: string | null = null
+  /** The bodies the webhook answered with, newest last. */
+  readonly answered: string[] = []
+  /** What a webhook delivery failed with, before Slack sent it again. */
+  readonly undelivered: string[] = []
+  private refusing: string | null = null
+  private readonly opts: Required<FakeSlackOptions>
+  private readonly lastPosts = new Map<string, number[]>()
+  private readonly sockets = new Set<WebSocket>()
+  /** Sockets told to go, kept open until a successor says hello. */
+  private readonly draining = new Set<WebSocket>()
+  private clock = 1_733_700_000
+  private readonly http: Server
+  private readonly wss = new WebSocketServer({ noServer: true })
+  port = 0
+
+  constructor(opts: FakeSlackOptions = {}) {
+    this.opts = {
+      ackMs: opts.ackMs ?? 3_000,
+      drainMs: opts.drainMs ?? 20,
+      retries: opts.retries ?? 3,
+    }
+    this.http = createServer((req, res) => {
+      this.route(req, res).catch((cause: unknown) =>
+        this.send(res, 500, { ok: false, error: 'fatal_error', detail: String(cause) }),
+      )
+    })
+  }
+
+  async start(): Promise<this> {
+    this.http.on('upgrade', (req, socket, head) => {
+      if (!(req.url ?? '').startsWith('/link/')) return socket.destroy()
+      this.wss.handleUpgrade(req, socket, head, (sock) => this.connected(sock))
+    })
+    await new Promise<void>((resolve) => this.http.listen(0, '127.0.0.1', () => resolve()))
+    const address = this.http.address()
+    this.port = typeof address === 'object' && address !== null ? address.port : 0
+    return this
+  }
+
+  /** Where its Web API is. */
+  get api(): string {
+    return `http://127.0.0.1:${this.port}/api/`
+  }
+
+  async stop(): Promise<void> {
+    for (const one of this.envelopes) if (one.timer) clearTimeout(one.timer)
+    for (const socket of this.sockets) socket.terminate()
+    this.wss.close()
+    this.http.closeAllConnections()
+    await new Promise((resolve) => this.http.close(resolve))
+  }
+
+  /** An integration talking to this fake: over a socket, or over signed requests where `webhook` is set. */
+  integration(over: Partial<SlackOptions> = {}): SlackIntegration {
+    return new SlackIntegration({
+      bot: this.bot,
+      ...(this.webhook === null ? { app: this.app } : {}),
+      api: { url: this.api },
+      backoff: [10, 50, 100],
+      ...over,
+    })
+  }
+
+  private ts(): string {
+    this.clock += 1
+    return `${this.clock}.${String(randomBytes(3).readUIntBE(0, 3) % 1_000_000).padStart(6, '0')}`
+  }
+
+  private list(channel: string): FakeMessage[] {
+    const list = this.messages.get(channel)
+    if (!list) throw new Error(`the fake has no channel ${channel}`)
+    return list
+  }
+
+  // --- the people, in the fake workspace ---
+
+  /** Somebody writes in a DM, or in a thread there: a `message.im` event. */
+  dm(text: string, opts: { thread?: string; user?: string } = {}): FakeMessage {
+    const user = opts.user ?? PERSON
+    const m: FakeMessage = {
+      ts: this.ts(),
+      user,
+      text,
+      edits: [],
+      buttons: [],
+      reactions: [],
+      ...(opts.thread ? { thread_ts: opts.thread } : {}),
+    }
+    this.list(DM).push(m)
+    this.emit({
+      type: 'message',
+      channel: DM,
+      channel_type: 'im',
+      user,
+      text,
+      ts: m.ts,
+      event_ts: m.ts,
+      ...(opts.thread ? { thread_ts: opts.thread } : {}),
+    })
+    return m
+  }
+
+  /**
+   * Somebody writes in the channel: a mention of the bot is sent twice, as
+   * `app_mention` and as the channel's `message`, as Slack does for an app
+   * subscribed to both.
+   */
+  say(text: string, opts: { thread?: string; user?: string } = {}): FakeMessage {
+    const user = opts.user ?? PERSON
+    const team = this.users.get(user)?.team ?? TEAM
+    const m: FakeMessage = {
+      ts: this.ts(),
+      user,
+      text,
+      edits: [],
+      buttons: [],
+      reactions: [],
+      ...(opts.thread ? { thread_ts: opts.thread } : {}),
+    }
+    this.list(CHANNEL).push(m)
+    const event = {
+      channel: CHANNEL,
+      user,
+      text,
+      ts: m.ts,
+      event_ts: m.ts,
+      ...(team === TEAM ? {} : { user_team: team }),
+      ...(opts.thread ? { thread_ts: opts.thread } : {}),
+    }
+    if (text.includes(`<@${BOT_USER}>`)) this.emit({ type: 'app_mention', ...event })
+    this.emit({ type: 'message', channel_type: 'channel', ...event })
+    return m
+  }
+
+  /** Somebody presses Stop on a session: `agent_session_stopped`. */
+  pressStop(channel: string, thread: string, user = PERSON): void {
+    this.emit({
+      type: 'agent_session_stopped',
+      user,
+      channel,
+      thread_ts: thread,
+      streaming_message_ts: [],
+      event_ts: this.ts(),
+    })
+  }
+
+  /** Somebody presses a button on one of the app's messages, by its value: `block_actions`. */
+  press(channel: string, ts: string, value: string, user = PERSON): void {
+    const message = this.list(channel).find((one) => one.ts === ts)
+    const button = message?.buttons.find((one) => one.value === value)
+    if (!message || !button) throw new Error(`there is no button ${value} on ${channel}/${ts}`)
+    const payload = {
+      type: 'block_actions',
+      user: { id: user, team_id: this.users.get(user)?.team ?? TEAM },
+      team: { id: TEAM },
+      api_app_id: APP_ID,
+      container: {
+        type: 'message',
+        message_ts: ts,
+        channel_id: channel,
+        ...(message.thread_ts ? { thread_ts: message.thread_ts } : {}),
+      },
+      channel: { id: channel },
+      message: {
+        ts,
+        text: message.text,
+        ...(message.thread_ts ? { thread_ts: message.thread_ts } : {}),
+      },
+      actions: [
+        { type: 'button', action_id: button.action_id, value: button.value, action_ts: this.ts() },
+      ],
+    }
+    this.deliver('interactive', payload)
+  }
+
+  /** The newest envelope, sent again as Slack's own retry does (`retry_reason: timeout`). */
+  again(): void {
+    const last = this.envelopes.at(-1)
+    if (!last) return
+    last.retries += 1
+    this.send1(last, 'timeout')
+  }
+
+  /** The next write is refused with this word. */
+  refuseNext(word: string): void {
+    this.refusing = word
+  }
+
+  // --- Socket Mode ---
+
+  /** The sockets open now, the ones being refreshed included. */
+  get open(): number {
+    return this.sockets.size
+  }
+
+  /** Every socket open now is told to go, as Slack's refresh does, and closed once a successor is up. */
+  refresh(): void {
+    for (const socket of this.sockets) {
+      if (this.draining.has(socket)) continue
+      this.draining.add(socket)
+      socket.send(
+        JSON.stringify({
+          type: 'disconnect',
+          reason: 'refresh_requested',
+          debug_info: { host: 'fake-slack' },
+        }),
+      )
+    }
+  }
+
+  /** Slack turns Socket Mode off for the app: `link_disabled` on every socket. */
+  disable(): void {
+    for (const socket of this.sockets)
+      socket.send(JSON.stringify({ type: 'disconnect', reason: 'link_disabled' }))
+  }
+
+  /** The socket an envelope goes to: the newest one not being refreshed, or one being refreshed while none is. */
+  private live(): WebSocket | null {
+    const all = [...this.sockets]
+    return (
+      all.reverse().find((one) => !this.draining.has(one)) ??
+      all.find((one) => this.draining.has(one)) ??
+      null
+    )
+  }
+
+  private connected(socket: WebSocket): void {
+    this.sockets.add(socket)
+    socket.on('close', () => {
+      this.sockets.delete(socket)
+      this.draining.delete(socket)
+      // What it took and never acknowledged goes on the next socket.
+      for (const one of this.envelopes)
+        if (one.on === socket && one.ackedAt === null) this.retryOn(one)
+    })
+    socket.on('message', (data) => {
+      const ack = JSON.parse(String(data)) as { envelope_id?: string }
+      if (this.loseAcks > 0) {
+        this.loseAcks -= 1
+        return
+      }
+      const one = this.envelopes.find((x) => x.id === ack.envelope_id)
+      if (one && one.ackedAt === null) {
+        one.ackedAt = Date.now()
+        if (one.timer) clearTimeout(one.timer)
+      }
+    })
+    socket.send(
+      JSON.stringify({
+        type: 'hello',
+        num_connections: this.sockets.size,
+        debug_info: { host: 'fake-slack', approximate_connection_time: 18060 },
+        connection_info: { app_id: APP_ID },
+      }),
+    )
+    // A successor is up: the sockets being refreshed close a little later, as Slack's do.
+    if (this.draining.size > 0) {
+      const going = [...this.draining]
+      setTimeout(() => {
+        for (const old of going) old.close(1000, 'refreshed')
+      }, this.opts.drainMs).unref()
+    }
+    // Anything nobody had a socket for goes now.
+    for (const one of this.envelopes)
+      if (one.ackedAt === null && one.on === null) this.send1(one, one.retries > 0 ? 'timeout' : '')
+  }
+
+  private retryOn(one: Envelope): void {
+    one.on = null
+    if (one.retries >= this.opts.retries) return
+    one.retries += 1
+    if (this.live() !== null) this.send1(one, 'timeout')
+  }
+
+  private emit(event: Record<string, unknown>): void {
+    const id = randomBytes(8).toString('hex')
+    const payload = {
+      token: 'verification-token-unused',
+      team_id: TEAM,
+      api_app_id: APP_ID,
+      event,
+      type: 'event_callback',
+      event_id: `Ev${id}`,
+      event_time: Math.floor(Date.now() / 1000),
+      authorizations: [{ team_id: TEAM, user_id: BOT_USER, is_bot: true }],
+    }
+    this.deliver('events_api', payload, id)
+  }
+
+  private deliver(
+    type: string,
+    payload: Record<string, unknown>,
+    id = randomBytes(8).toString('hex'),
+  ): void {
+    const one: Envelope = {
+      id,
+      type,
+      payload,
+      sentAt: Date.now(),
+      ackedAt: null,
+      retries: 0,
+      on: null,
+      timer: null,
+    }
+    this.envelopes.push(one)
+    this.send1(one, '')
+  }
+
+  private send1(one: Envelope, reason: string): void {
+    if (this.webhook !== null) {
+      void this.post(one, reason)
+      return
+    }
+    const socket = this.live()
+    one.on = socket
+    if (socket === null) return
+    socket.send(
+      JSON.stringify({
+        envelope_id: one.id,
+        payload: one.payload,
+        type: one.type,
+        accepts_response_payload: false,
+        retry_attempt: one.retries,
+        retry_reason: reason,
+      }),
+    )
+    if (one.timer) clearTimeout(one.timer)
+    one.timer = setTimeout(() => {
+      if (one.ackedAt === null && one.retries < this.opts.retries) {
+        one.retries += 1
+        this.send1(one, 'timeout')
+      }
+    }, this.opts.ackMs)
+    one.timer.unref()
+  }
+
+  /** An envelope over HTTP, signed as Slack signs it, and sent again on a refusal. */
+  private async post(one: Envelope, reason: string): Promise<void> {
+    const url = this.webhook
+    if (url === null) return
+    const body =
+      one.type === 'interactive'
+        ? new URLSearchParams({ payload: JSON.stringify(one.payload) }).toString()
+        : JSON.stringify(one.payload)
+    const stamp = String(Math.floor(Date.now() / 1000))
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'content-type':
+          one.type === 'interactive' ? 'application/x-www-form-urlencoded' : 'application/json',
+        'x-slack-signature': slackSignature(this.signing, stamp, body),
+        'x-slack-request-timestamp': stamp,
+        ...(one.retries > 0
+          ? { 'x-slack-retry-num': String(one.retries), 'x-slack-retry-reason': reason }
+          : {}),
+      },
+      body,
+    }).catch((cause: unknown) => {
+      // Slack sends it again, as it would; what failed is kept for a test to read.
+      this.undelivered.push(String(cause))
+      return null
+    })
+    if (res?.ok) {
+      this.answered.push(await res.text())
+      one.ackedAt = Date.now()
+      return
+    }
+    if (one.retries >= this.opts.retries) return
+    one.retries += 1
+    await this.post(one, 'http_error')
+  }
+
+  /** Slack's check of a request URL, as it makes one when the app is set up. */
+  async challenge(value: string): Promise<string> {
+    const one: Envelope = {
+      id: 'challenge',
+      type: 'url_verification',
+      payload: { token: 'verification-token-unused', challenge: value, type: 'url_verification' },
+      sentAt: Date.now(),
+      ackedAt: null,
+      retries: this.opts.retries,
+      on: null,
+      timer: null,
+    }
+    await this.post(one, '')
+    return this.answered.at(-1) ?? ''
+  }
+
+  // --- the Web API ---
+
+  private send(
+    res: ServerResponse,
+    status: number,
+    body: Record<string, unknown>,
+    headers: Record<string, string> = {},
+  ) {
+    res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', ...headers })
+    res.end(JSON.stringify(body))
+  }
+
+  private async route(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const method = (req.url ?? '').replace(/^\/api\//, '').split('?')[0] ?? ''
+    let text = ''
+    for await (const chunk of req) text += chunk
+    const type = req.headers['content-type'] ?? ''
+    const args: Record<string, unknown> = type.includes('json')
+      ? text
+        ? (JSON.parse(text) as Record<string, unknown>)
+        : {}
+      : Object.fromEntries(new URLSearchParams(text))
+    const str = (key: string) => (typeof args[key] === 'string' ? (args[key] as string) : '')
+    const token = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1] ?? str('token')
+    const answer = (
+      status: number,
+      body: Record<string, unknown>,
+      headers?: Record<string, string>,
+    ) => {
+      const one: Seen = { method, status, ok: body.ok === true, at: Date.now(), args }
+      if (typeof body.error === 'string') one.error = body.error
+      this.seen.push(one)
+      this.send(res, status, body, headers)
+    }
+    const fail = (error: string) => answer(200, { ok: false, error })
+
+    const limited = this.limit.get(method)
+    if (limited && limited.times > 0) {
+      limited.times -= 1
+      return answer(
+        429,
+        { ok: false, error: 'ratelimited' },
+        { 'retry-after': String(limited.retryAfter) },
+      )
+    }
+    if (token === '') return fail('not_authed')
+    const isApp = token === this.app
+    if (!isApp && token !== this.bot) return fail('invalid_auth')
+
+    if (method === 'apps.connections.open') {
+      if (!isApp) return fail('not_allowed_token_type')
+      return answer(200, {
+        ok: true,
+        url: `ws://127.0.0.1:${this.port}/link/?ticket=${randomBytes(8).toString('hex')}&app_id=${APP_ID}`,
+      })
+    }
+    if (isApp) return fail('not_allowed_token_type')
+    if (WRITES.has(method) && this.refusing !== null) {
+      const word = this.refusing
+      this.refusing = null
+      return fail(word)
+    }
+    // Blocks arrive as JSON inside a form, or as JSON in a JSON body.
+    const blocks: unknown[] =
+      typeof args.blocks === 'string'
+        ? (JSON.parse(args.blocks) as unknown[])
+        : Array.isArray(args.blocks)
+          ? args.blocks
+          : []
+    const buttonsOf = () =>
+      blocks.flatMap((block) => {
+        const elements = (block as { elements?: unknown[] }).elements ?? []
+        return elements
+          .filter((one) => (one as { type?: string }).type === 'button')
+          .map((one) => {
+            const b = one as { action_id: string; value: string; url?: string }
+            return { action_id: b.action_id, value: b.value, ...(b.url ? { url: b.url } : {}) }
+          })
+      })
+
+    switch (method) {
+      case 'auth.test':
+        return answer(200, {
+          ok: true,
+          url: 'https://fake.slack.com/',
+          team: 'Fake workspace',
+          user: 'tade-next',
+          team_id: TEAM,
+          user_id: BOT_USER,
+          bot_id: 'B0FAKEBOT1',
+          is_enterprise_install: false,
+        })
+      case 'agents.sessions.setStatus': {
+        const channel = str('channel_id')
+        if (!this.messages.has(channel)) return fail('channel_not_found')
+        if (channel.startsWith('D') && !str('thread_ts')) return fail('invalid_arguments') // ASSUMED: the docs say thread_ts is required in a DM, not the error's name
+        const status = str('status')
+        if (!STATUSES.has(status)) return fail('invalid_arguments') // ASSUMED, as above
+        const key = `${channel}/${str('thread_ts')}`
+        const session = this.sessions.get(key) ?? { status: 'active', history: [] }
+        session.status = status
+        session.history.push(status)
+        this.sessions.set(key, session)
+        return answer(200, { ok: true, status, agent_status: status, title: str('title') })
+      }
+      case 'chat.postMessage': {
+        const channel = str('channel')
+        const list = this.messages.get(channel)
+        if (list === undefined) return fail('channel_not_found')
+        if (!str('text') && blocks.length === 0) return fail('no_text')
+        // About one message a second per channel, with a burst of five allowed.
+        const now = Date.now()
+        const recent = (this.lastPosts.get(channel) ?? []).filter((at) => now - at < 5_000)
+        if (recent.length >= 5 && now - (recent.at(-1) ?? 0) < 1_000)
+          return answer(429, { ok: false, error: 'ratelimited' }, { 'retry-after': '1' })
+        recent.push(now)
+        this.lastPosts.set(channel, recent)
+        const thread = str('thread_ts')
+        const m: FakeMessage = {
+          ts: this.ts(),
+          user: BOT_USER,
+          text: str('text'),
+          edits: [],
+          buttons: buttonsOf(),
+          reactions: [],
+          ...(thread ? { thread_ts: thread } : {}),
+        }
+        list.push(m)
+        return answer(200, {
+          ok: true,
+          channel,
+          ts: m.ts,
+          message: {
+            type: 'message',
+            user: BOT_USER,
+            text: m.text,
+            ts: m.ts,
+            ...(m.thread_ts ? { thread_ts: m.thread_ts } : {}),
+          },
+        })
+      }
+      case 'chat.update': {
+        const list = this.messages.get(str('channel'))
+        if (list === undefined) return fail('channel_not_found')
+        const m = list.find((one) => one.ts === str('ts'))
+        if (m === undefined) return fail('message_not_found')
+        if (m.user !== BOT_USER) return fail('cant_update_message')
+        if (!str('text') && blocks.length === 0) return fail('no_text')
+        m.edits.push(m.text)
+        m.text = str('text')
+        m.buttons = buttonsOf()
+        return answer(200, {
+          ok: true,
+          channel: str('channel'),
+          ts: m.ts,
+          text: m.text,
+          message: { text: m.text, user: BOT_USER },
+        })
+      }
+      case 'reactions.add': {
+        const m = this.messages.get(str('channel'))?.find((one) => one.ts === str('timestamp'))
+        if (m === undefined) return fail('message_not_found')
+        if (m.reactions.includes(str('name'))) return fail('already_reacted')
+        m.reactions.push(str('name'))
+        return answer(200, { ok: true })
+      }
+      case 'users.info': {
+        const user = this.users.get(str('user'))
+        if (!user) return fail('user_not_found')
+        return answer(200, {
+          ok: true,
+          user: {
+            id: str('user'),
+            team_id: user.team,
+            name: user.name.toLowerCase(),
+            real_name: user.name,
+            profile: { display_name: user.name, real_name: user.name },
+            ...(user.team === TEAM ? {} : { is_stranger: true }),
+          },
+        })
+      }
+      default:
+        return fail('unknown_method')
+    }
+  }
+
+  // --- as the conformance suite reads it ---
+
+  /** The app's own messages in a conversation, oldest first. */
+  shownIn(at: ConversationRef): Shown[] {
+    return (this.messages.get(at.place) ?? [])
+      .filter((one) => one.user === BOT_USER && (one.thread_ts ?? one.ts) === at.thread)
+      .map((one) => ({
+        external: one.ts,
+        text: one.text,
+        edits: one.edits.length,
+        buttons: one.buttons.filter((b) => b.url === undefined).map((b) => b.value),
+      }))
+  }
+
+  /** How the session in a conversation is drawn, as the integration names it. */
+  progressIn(at: ConversationRef): Progress | null {
+    const status = this.sessions.get(`${at.place}/${at.thread}`)?.status
+    if (status === undefined) return null
+    return status === 'processing' ? 'working' : status === 'closed' ? 'closed' : 'idle'
+  }
+}
+
+/**
+ * The fake as the conformance suite plays it: over Socket Mode, or over
+ * signed requests to a local listener that runs `verify` then `read`, as the
+ * server would.
+ */
+/**
+ * The server's one door for a webhook delivery, as the far end hands it one:
+ * `@tade/web`'s `checkDelivery('slack', …)`, which a test passes in, so the
+ * fake never carries a second copy of the check.
+ */
+export type Door = (delivery: {
+  header: (name: string) => string | null
+  raw: Buffer
+  secret: string
+  now: number
+}) => { ok: true; answer: Record<string, unknown> } | { ok: false }
+
+export async function slackFarEnd(
+  over: { webhook?: Door } & FakeSlackOptions = {},
+): Promise<FarEnd> {
+  const fake = await new FakeSlack(over).start()
+  let listener: Server | null = null
+  if (over.webhook) {
+    listener = createServer()
+    await new Promise<void>((resolve) => listener?.listen(0, '127.0.0.1', () => resolve()))
+    const address = listener.address()
+    fake.webhook = `http://127.0.0.1:${typeof address === 'object' && address !== null ? address.port : 0}/hooks/slack`
+  }
+  const integration = fake.integration()
+  const door = over.webhook
+  return {
+    integration,
+    person: `${TEAM}:${PERSON}`,
+    stranger: `${TEAM}:${STRANGER}`,
+    listen: async (hear) => {
+      if (listener === null || door === undefined) {
+        const connection = await integration.connect(hear)
+        return () => connection.close()
+      }
+      const http = listener
+      http.on('request', (req, res) => {
+        let body = ''
+        req.on('data', (chunk) => {
+          body += chunk
+        })
+        req.on('end', () => {
+          const headers: Record<string, string> = {}
+          for (const [key, value] of Object.entries(req.headers))
+            if (typeof value === 'string') headers[key] = value
+          const checked = door({
+            header: (name) => headers[name] ?? null,
+            raw: Buffer.from(body),
+            secret: fake.signing,
+            now: Date.now(),
+          })
+          if (!checked.ok) {
+            res.writeHead(401).end()
+            return
+          }
+          res
+            .writeHead(200, { 'content-type': 'application/json' })
+            .end(JSON.stringify(checked.answer))
+          for (const envelope of integration.read(body).envelopes) hear(envelope)
+        })
+      })
+      return async () => {}
+    },
+    direct: async (text) => {
+      fake.dm(text)
+    },
+    reply: async (at, text, as) => {
+      const user = as === 'stranger' ? STRANGER : PERSON
+      if (at.place === DM) fake.dm(text, { thread: at.thread, user })
+      else fake.say(text, { thread: at.thread, user })
+    },
+    stop: async (at) => fake.pressStop(at.place, at.thread),
+    press: async (on: Receipt, value) => fake.press(on.at.place, on.external, value),
+    again: async () => fake.again(),
+    shown: async (at) => fake.shownIn(at),
+    progress: async (at) => fake.progressIn(at),
+    refuseNext: (word) => fake.refuseNext(word),
+    close: async () => {
+      await fake.stop()
+      if (listener) {
+        listener.closeAllConnections()
+        await new Promise((resolve) => listener?.close(resolve))
+      }
+    },
+  }
+}

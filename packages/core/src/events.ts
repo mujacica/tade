@@ -794,6 +794,27 @@ export const EventType = z.enum([
    * thinking and can stop the turn the line began. **No words.**
    */
   'orchestrator_turn',
+  /**
+   * Tade Server: a conversation on a platform (`integration`, `place`,
+   * `thread`: a Slack thread) is a task's from now on, because the task was
+   * made in a turn that conversation began. What is said there after reaches
+   * the task: the plan message, its agent's questions, a stop, its end.
+   */
+  'conversation_attached',
+  /**
+   * Tade Server: something Tade said on a platform — `integration`, `place`,
+   * `thread`, the platform's own id for it (`external`) and the `key` it was
+   * said under — so it is never said twice and a message edited in place (a
+   * task's plan) is found again after a restart. **No words.**
+   */
+  'surface_posted',
+  /**
+   * Tade Server: somebody on a platform (`integration`, `external`: their
+   * platform id) is a user of the server from now on (`for`), linked by
+   * whoever holds the server's machine. What their messages say never links
+   * them.
+   */
+  'identity_linked',
   // the workbench itself
   'tade_opened',
   'tade_closing',
@@ -1016,6 +1037,12 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   thread_message: 'routine',
   // Routine: a device draws it as a spinner, and two a turn are no news.
   orchestrator_turn: 'routine',
+  // Notable: a thread became a task's, which is what "where did this come from" asks.
+  conversation_attached: 'notable',
+  // Routine: a receipt, read back to find a message again.
+  surface_posted: 'routine',
+  // Notable: who may start work from a platform changed.
+  identity_linked: 'notable',
   tade_opened: 'notable',
   tade_closing: 'notable',
   warning: 'notable',

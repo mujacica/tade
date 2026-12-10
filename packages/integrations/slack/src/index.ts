@@ -1,0 +1,309 @@
+import {
+  type Connection,
+  type ConnectionNews,
+  type ConversationRef,
+  type Envelope,
+  type ExternalPerson,
+  type Integration,
+  type IntegrationCapabilities,
+  IntegrationRefused,
+  type Progress,
+  type Question,
+  type Read,
+  type Receipt,
+  type Said,
+} from '@tade/integrations-core'
+import { SlackApi, type SlackApiOptions } from './api.ts'
+import { eventEnvelope, pressEnvelope, type Self } from './events.ts'
+import { SocketMode } from './socket.ts'
+import { blocksOf, slackText } from './text.ts'
+
+export { SlackApi } from './api.ts'
+export { manifestLink, slackManifest } from './manifest.ts'
+
+// Slack, as an Integration (design §8.1): a person's DM to the app, or a
+// mention of it in a channel, is a conversation; Tade answers in its thread,
+// shows the work going on with Slack's agent session (`agents.sessions.setStatus`,
+// which replaced `assistant.threads.setStatus` on 2026-08-20), edits one
+// message in place for a task's plan, asks with buttons, and hears Slack's own
+// Stop (`agent_session_stopped`).
+//
+// **Socket Mode or the Events API**, by what it is given: an app-level token
+// (`xapp-`) holds a socket (`socket.ts`), for a server with no public address;
+// without one, Slack's requests reach the server's one door (`/hooks/slack`,
+// `@tade/web`'s `checkDelivery`, by `HOOK_SECRETS.slack`), which verifies them,
+// and only what it verified is handed to `read`: **this never checks a
+// signature itself**, so there is one copy of the checks. Either way the
+// payloads are the same and are read the same (`events.ts`), and a delivery is
+// heard once however often Slack sends it.
+//
+// **Unproven, because only a real workspace can show it** (the phase-0 spike's
+// §1.4, still true): that `agents.sessions.setStatus` makes a session in a DM
+// thread the app answers in, and its real answers; how the status and the
+// native Stop are drawn; the error words its documentation does not name (which
+// is why every `ok: false` is handled alike, `api.ts`); Slack's real limits,
+// latency and redelivery timing; and how often a socket is really refreshed.
+// The fake (`fake.ts`) follows the documented shapes and marks its guesses.
+
+export interface SlackOptions {
+  /** The bot token (`xoxb-`), for the Web API. */
+  bot: string
+  /**
+   * The app-level token (`xapp-`, `connections:write`), for Socket Mode.
+   * Without one, what Slack sends comes through the server's door.
+   */
+  app?: string
+  /** Where Slack's Web API is, for a test that points it at a fake. */
+  api?: SlackApiOptions
+  /** The waits between tries to open a socket again, for a test. */
+  backoff?: readonly number[]
+}
+
+/** How many deliveries are remembered to drop a repeat by. */
+const SEEN_MOST = 5_000
+
+/** How many keys' receipts are remembered; older ones are the caller's to have kept. */
+const KEYS_MOST = 5_000
+
+/** Slack's own word for how work stands in an agent session. */
+const SESSION: Record<Progress, string> = {
+  working: 'processing',
+  idle: 'active',
+  closed: 'closed',
+}
+
+/** A set that forgets the oldest once it holds `most`. */
+class Remembered<V> {
+  private readonly most: number
+  readonly map = new Map<string, V>()
+
+  constructor(most: number) {
+    this.most = most
+  }
+
+  get(key: string): V | undefined {
+    return this.map.get(key)
+  }
+
+  set(key: string, value: V): void {
+    this.map.delete(key)
+    this.map.set(key, value)
+    if (this.map.size > this.most) this.map.delete(this.map.keys().next().value as string)
+  }
+
+  delete(key: string): void {
+    this.map.delete(key)
+  }
+}
+
+export class SlackIntegration implements Integration {
+  readonly name = 'slack'
+  readonly capabilities: IntegrationCapabilities
+  readonly api: SlackApi
+  private readonly opts: SlackOptions
+  private me: Promise<Self> | null = null
+  private known: Self | null = null
+  private readonly seen = new Remembered<true>(SEEN_MOST)
+  private readonly keys = new Remembered<Promise<Receipt>>(KEYS_MOST)
+
+  constructor(opts: SlackOptions) {
+    if (!opts.bot.startsWith('xoxb-'))
+      throw new Error('Slack’s bot token begins xoxb- (OAuth & Permissions › Bot User OAuth Token)')
+    if (opts.app !== undefined && !opts.app.startsWith('xapp-'))
+      throw new Error('Slack’s app-level token begins xapp- (Basic Information › App-Level Tokens)')
+    this.opts = opts
+    this.api = new SlackApi(opts.api)
+    this.capabilities = {
+      ingress: opts.app !== undefined ? 'socket' : 'webhook',
+      conversation: true,
+      plan: true,
+      stop: true,
+      identity: 'none',
+      tickets: false,
+      documents: false,
+      install: 'manifest',
+      ackWithin: 3_000,
+      why: {
+        identity:
+          'a Slack account is linked to a user on the server by its owner (`tade server people link`), never by what a message says; signing in with Slack is team mode (phase 6)',
+        tickets: 'Slack holds conversations, not tickets',
+        documents: 'Slack’s messages are not read into the knowledge layer',
+      },
+    }
+  }
+
+  /** Who Tade is in the workspace, asked once (`auth.test`). */
+  self(): Promise<Self> {
+    this.me ??= this.api.call('auth.test', this.opts.bot).then(
+      (body) => {
+        const self = { team: String(body.team_id ?? ''), user: String(body.user_id ?? '') }
+        this.known = self
+        return self
+      },
+      (cause: unknown) => {
+        this.me = null
+        throw cause
+      },
+    )
+    return this.me
+  }
+
+  /** An envelope once: a repeat of one already heard is null. */
+  private once(envelope: Envelope | null): Envelope | null {
+    if (envelope === null || this.seen.get(envelope.id)) return null
+    this.seen.set(envelope.id, true)
+    return envelope
+  }
+
+  /** A payload Slack delivered, by its envelope type, read once. */
+  private envelopeOf(type: string, payload: Record<string, unknown>, self: Self): Envelope | null {
+    if (type === 'events_api' || payload.type === 'event_callback')
+      return this.once(eventEnvelope(payload, self))
+    if (type === 'interactive' || payload.type === 'block_actions')
+      return this.once(pressEnvelope(payload, self))
+    return null
+  }
+
+  read(body: string): Read {
+    // Verified as Slack's by the door, so a body that is not JSON is thrown, never heard as nothing.
+    const payload = (
+      body.startsWith('payload=')
+        ? JSON.parse(new URLSearchParams(body).get('payload') ?? '')
+        : JSON.parse(body)
+    ) as Record<string, unknown>
+    // Slack's check of its request URL is the door's to answer, and holds nothing.
+    if (payload.type === 'url_verification') return { envelopes: [] }
+    // Who Tade is, from what Slack put on the request where `auth.test` was not asked yet.
+    const authorised = Array.isArray(payload.authorizations)
+      ? (payload.authorizations[0] as Record<string, unknown> | undefined)
+      : undefined
+    const self = this.known ?? {
+      team: String(payload.team_id ?? authorised?.team_id ?? ''),
+      user: String(authorised?.user_id ?? ''),
+    }
+    const envelope = this.envelopeOf('', payload, self)
+    return { envelopes: envelope ? [envelope] : [] }
+  }
+
+  async connect(
+    hear: (envelope: Envelope) => void,
+    news?: (news: ConnectionNews) => void,
+  ): Promise<Connection> {
+    const app = this.opts.app
+    if (app === undefined)
+      throw new Error(
+        'Slack’s socket needs an app-level token (xapp-); this one checks what Slack sends instead',
+      )
+    const self = await this.self()
+    const socket = new SocketMode({
+      open: async () => String((await this.api.call('apps.connections.open', app)).url),
+      envelope: (type, payload) => {
+        const envelope = this.envelopeOf(type, payload, self)
+        if (envelope !== null) hear(envelope)
+      },
+      ...(news ? { news } : {}),
+      ...(this.opts.backoff ? { backoff: this.opts.backoff } : {}),
+    })
+    await socket.start()
+    return { close: () => socket.close() }
+  }
+
+  async acknowledge(envelope: Envelope): Promise<void> {
+    try {
+      await this.status(envelope.at, 'working')
+    } catch (cause) {
+      // Where Slack keeps no session for the thread, 👀 on the message says it was seen.
+      if (!(cause instanceof IntegrationRefused) || envelope.kind !== 'message') throw cause
+      await this.api
+        .call('reactions.add', this.opts.bot, {
+          channel: envelope.at.place,
+          timestamp: envelope.external,
+          name: 'eyes',
+        })
+        .catch((also: unknown) => {
+          if (also instanceof IntegrationRefused && also.said === 'already_reacted') return
+          throw cause
+        })
+    }
+  }
+
+  say(at: ConversationRef, said: Said, key: string): Promise<Receipt> {
+    const before = this.keys.get(key)
+    if (before) return before
+    const text = slackText(said.text)
+    const blocks = blocksOf(text, said.buttons)
+    const made = (
+      said.replaces
+        ? this.api.call('chat.update', this.opts.bot, {
+            channel: at.place,
+            ts: said.replaces.external,
+            text,
+            blocks: blocks ?? [],
+          })
+        : this.api.call('chat.postMessage', this.opts.bot, {
+            channel: at.place,
+            thread_ts: at.thread,
+            text,
+            blocks,
+            unfurl_links: false,
+          })
+    ).then(
+      (body) => ({ at, external: String(body.ts ?? said.replaces?.external ?? ''), key }),
+      (cause: unknown) => {
+        // Refused is not said: the same key may be tried again, and the caller hears why.
+        if (this.keys.get(key) === made) this.keys.delete(key)
+        throw cause
+      },
+    )
+    this.keys.set(key, made)
+    return made
+  }
+
+  ask(at: ConversationRef, question: Question, key: string): Promise<Receipt> {
+    return this.say(
+      at,
+      {
+        text: question.text,
+        buttons: question.options.map((one) => ({
+          action: 'answer',
+          label: one.label,
+          value: one.value,
+        })),
+      },
+      key,
+    )
+  }
+
+  async status(at: ConversationRef, progress: Progress): Promise<void> {
+    await this.api.call('agents.sessions.setStatus', this.opts.bot, {
+      channel_id: at.place,
+      thread_ts: at.thread,
+      status: SESSION[progress],
+    })
+  }
+
+  async who(externalId: string): Promise<ExternalPerson | null> {
+    const colon = externalId.indexOf(':')
+    const user = colon < 0 ? externalId : externalId.slice(colon + 1)
+    const self = await this.self()
+    let body: Record<string, unknown>
+    try {
+      body = await this.api.call('users.info', this.opts.bot, { user })
+    } catch (cause) {
+      if (cause instanceof IntegrationRefused && cause.said === 'user_not_found') return null
+      throw cause
+    }
+    const one = (body.user ?? {}) as Record<string, unknown>
+    const profile = (one.profile ?? {}) as Record<string, unknown>
+    const name =
+      [profile.display_name, profile.real_name, one.real_name, one.name].find(
+        (said): said is string => typeof said === 'string' && said.trim() !== '',
+      ) ?? null
+    const team = typeof one.team_id === 'string' ? one.team_id : self.team
+    return {
+      id: `${team}:${user}`,
+      name,
+      outside: team !== self.team || one.is_stranger === true,
+    }
+  }
+}

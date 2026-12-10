@@ -35,6 +35,7 @@ import {
   indexPath,
   isActor,
   journalDir,
+  linkIdentity,
   machinesDir,
   makeHome,
   type People,
@@ -47,7 +48,9 @@ import { Looks } from './looks.ts'
 import { Nodes } from './nodes.ts'
 import { ServerNotes } from './notes.ts'
 import { Proving } from './proving.ts'
+import { localNode, SignIns } from './sign-in.ts'
 import { listen } from './socket.ts'
+import { SURFACE_TYPES, Surfaces } from './surfaces.ts'
 import { Turns } from './turns.ts'
 
 // `tade server`'s core: a Tade home with people in it, held by one process.
@@ -83,10 +86,16 @@ export interface LinkOptions {
   /**
    * The wizard's steps on the desk (`setup.ts`): this machine's node's home,
    * where its model keys go (null where the server knows of none), the forge
-   * that makes a GitHub App, and what tries a model key. A wizard with no
-   * node and no forge unless said.
+   * that makes a GitHub App, and what tries a model key and makes a tunnel.
+   * A wizard with no node and no forge unless said; its sign-ins go to this
+   * machine's node while it is linked, unless a test hands in its own.
    */
-  setup?: { nodeHome?: string | null; forge?: () => Forge | null; fetch?: typeof fetch }
+  setup?: {
+    nodeHome?: string | null
+    forge?: () => Forge | null
+    fetch?: typeof fetch
+    signIns?: SignIns
+  }
 }
 
 export interface ServerOptions {
@@ -132,6 +141,11 @@ export class Server {
   readonly nodes: Nodes
   /** Each user's orchestrator's turns, said on their conversation and stopped from a device. */
   readonly turns: Turns
+  /**
+   * Where people talk to their Tade from outside it — Slack, and Linear next —
+   * over the integrations handed to it (`surfaces.add`, design §8.1).
+   */
+  readonly surfaces: Surfaces
   /** Each user's projects' queued work, schedules and checks, as their Tade reads them. */
   readonly looks = new Looks()
   /** Where its own work is timed; nowhere unless `tade server run` said. */
@@ -179,6 +193,30 @@ export class Server {
     this.notes = new ServerNotes(parts.home, () => this.people)
     this.conversations = new Conversations(parts.home, (input) => this.append(input))
     this.turns = new Turns((input) => this.append(input), parts.trouble)
+    this.surfaces = new Surfaces({
+      append: (input) => this.append(input),
+      subscribe: (listener, types) => this.journal.subscribe(listener, { types: [...types] }),
+      conversations: this.conversations,
+      turns: this.turns,
+      act: (asker, verb, body) =>
+        this.acts
+          ? this.acts.act(asker, verb, body)
+          : Promise.resolve({
+              outcome: null,
+              again: false,
+              refused: 'this server takes no devices (--no-listen), so nothing acts for one',
+            }),
+      was: (user, task) => this.acts?.nowOf(user, task)?.task ?? null,
+      people: () => this.people,
+      doings: (listener) =>
+        this.nodes.onTold((lane, now) => {
+          if (lane.endsWith('/agent')) listener(lane.slice(0, -'/agent'.length), now)
+        }),
+      lines: (types, task) =>
+        this.journal.range({ where: { types, task }, order: 'asc', limit: 10_000 }),
+      origin: () => this.link?.originNow ?? null,
+      trouble: parts.trouble,
+    })
   }
 
   /** The protocol's server end, once it listens. */
@@ -285,6 +323,14 @@ export class Server {
           await journal.range({ where: { types: [TURN_TYPE] }, order: 'desc', limit: 1_000 })
         ).reverse(),
       )
+      // What was said on Slack and the rest, and which threads are tasks', oldest first.
+      server.surfaces.remember(
+        (
+          await journal.range({ where: { types: SURFACE_TYPES }, order: 'desc', limit: 5_000 })
+        ).reverse(),
+      )
+      server.surfaces.start()
+      opened.unshift(() => server.surfaces.close())
       if (opts.link) await server.listenForDevices(opts.link, clock)
       if (opts.socket !== false) {
         server.listener = await listen(socketPath(opts.home), {
@@ -299,6 +345,7 @@ export class Server {
             return { seq: written.seq }
           },
           take: async (given) => ({ taken: await server.take(given) }),
+          link: async (ask) => server.linkIdentity(ask.user ?? server.owner, ask.identity),
           enrol: async (ask) => {
             const link = server.link
             if (link === null)
@@ -483,6 +530,15 @@ export class Server {
       proving,
       setup: {
         nodeHome: opts.setup?.nodeHome ?? null,
+        // Signing in to a subscription, in a box on this machine's node while it is linked.
+        signIns:
+          opts.setup?.signIns ??
+          new SignIns({
+            node: () => localNode(opts.setup?.nodeHome ?? null, (device) => this.nodes.of(device)),
+            clock,
+          }),
+        // Where a Cloudflare tunnel delivers to: this listener, on loopback.
+        serves: `http://${host === '0.0.0.0' || host === '::' ? '127.0.0.1' : host}:${this.port}`,
         ...(opts.setup?.forge ? { forge: opts.setup.forge } : {}),
         ...(opts.setup?.fetch ? { fetch: opts.setup.fetch } : {}),
         mode: () => this.identity.mode,
@@ -504,6 +560,26 @@ export class Server {
     return () => {
       if (this.hooks === hooks) this.hooks = null
     }
+  }
+
+  /**
+   * Somebody on a platform is a user from now on (`people.yaml`): asked over
+   * the local socket, so only whoever is already the server's Unix user — who
+   * can read its whole home — links anybody (`tade server people link`).
+   */
+  async linkIdentity(user: string, identity: string): Promise<{ already: boolean }> {
+    const linked = await linkIdentity(this.home, this.people, user, identity)
+    this.people = linked.people
+    if (!linked.already) {
+      const colon = identity.indexOf(':')
+      await this.journal.append({
+        type: 'identity_linked',
+        actor: 'system',
+        for: user,
+        detail: { integration: identity.slice(0, colon), external: identity.slice(colon + 1) },
+      })
+    }
+    return { already: linked.already }
   }
 
   /**
@@ -592,6 +668,7 @@ export class Server {
   /** Let go of everything, in the reverse of how it was opened, and the home last. */
   close(): Promise<void> {
     this.closing ??= (async () => {
+      await this.surfaces.close()
       if (this.compaction) clearInterval(this.compaction)
       if (this.compactionFirst) clearTimeout(this.compactionFirst)
       await this.link?.close()
