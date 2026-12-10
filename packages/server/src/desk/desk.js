@@ -211,6 +211,11 @@ async function linkPage() {
         ceremony: proved.ceremony,
         assertion: proved.assertion,
       })
+      // A 429 is the door's, answered before the code is claimed, so the code is still waiting.
+      if (done.status === 429)
+        throw new Error(
+          'Not approved yet: too many tries from here. The code is still waiting — press again in a minute.',
+        )
       if (done.status !== 201)
         throw new Error('Not approved: the code is gone now, so ask the device for a new one.')
       show(
@@ -248,7 +253,12 @@ async function linkPage() {
   const fingerprint = document.getElementById('fingerprint')
   if (peek.status === 200)
     fingerprint.textContent = `${peek.json.label} (${peek.json.kind}) · key ${peek.json.fingerprint}`
-  else {
+  else if (peek.status === 429) {
+    // Held at the door, not gone: with no key to compare there is nothing to approve yet.
+    fingerprint.textContent =
+      'Too many tries from here: the code may still be waiting, so reload this page in a minute.'
+    button.disabled = true
+  } else {
     fingerprint.textContent = 'No such code is waiting: it was approved, refused or ran out.'
     button.disabled = true
   }
