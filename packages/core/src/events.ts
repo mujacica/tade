@@ -90,7 +90,7 @@ export const EventType = z.enum([
    */
   'task_taken',
   /**
-   * A running task is being handed to another machine (`app/src/wire/moves.ts`),
+   * A running task was being handed to another machine — written by nothing now,
    * written on the task here, because nothing else remembers a hand-over in
    * flight once the window that asked is gone: asked — `to` (the machine),
    * `there` (its project there), `branch`, `head` (the commit its agent was

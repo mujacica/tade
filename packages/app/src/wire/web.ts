@@ -451,7 +451,6 @@ export class Away implements Subject {
       ...ownedFor(
         this.wire,
         () => this.panelFacts(),
-        this.deps.lifecycle,
         this.deps.inventory,
         this.deps.waiting,
         this.deps.standing,

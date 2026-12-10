@@ -312,26 +312,6 @@ describe('a passkey used for one press', () => {
     }
   })
 
-  it('is good for one move: that task, that machine, and what was shown', async () => {
-    const move = {
-      project: 'app',
-      task: 'app/landing',
-      to: 'vps',
-      was: 'w1',
-      key: 'abcdefgh12345678',
-      rev: 4,
-    }
-    for (const over of [{ task: 'app/other' }, { to: 'studio' }, { was: 'w2' }]) {
-      const { p, box } = await enrolled()
-      const { options } = await set(p, 'move', move)
-      const other = actFor('move', { ...move, ...over })
-      expect(await proved(p, other, box.prove(about(options)))).not.toBe('proved')
-    }
-    const { p, box } = await enrolled()
-    const { options } = await set(p, 'move', move)
-    expect(await proved(p, actFor('move', move), box.prove(about(options)))).toBe('proved')
-  })
-
   it('is good for one comment’s very words, where they go and who they go out as', async () => {
     const said = {
       project: 'app',

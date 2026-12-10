@@ -10,7 +10,6 @@ export const PLAIN_WORDS = {
   },
   start: { name: 'New agent', said: 'Start one in a project, in your own words' },
   queued: { name: 'Queued work', said: 'What each piece is told and waits for, to change' },
-  move: { name: 'Move work', said: 'To another machine this one is linked to' },
   schedules: { name: 'Schedules and watches', said: 'Run one now, rename or remove it' },
   branches: { name: 'Branches', said: 'What a project’s folder is on: switch, make, pull' },
   search: { name: 'Search in files', said: 'Words in a project’s files' },

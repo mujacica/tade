@@ -306,9 +306,7 @@ describe('the owner’s table', () => {
     // another machine of the person's has, kept here as a copy
     // (`inventory-told.ts`); its
     // public name's records, looked at now, which asks the world (`records.ts`);
-    // and work another machine hands this one, the one route that makes work
-    // (`taken.ts`); and a project it moves here, cloned and opened
-    // (`opened.ts`); and a source's guided page and a press on it, for a
+    // and a source's guided page and a press on it, for a
     // browser that cannot reach this machine's own door (`connected.ts`); and
     // its away view for another machine's tab, a code written as `tade web
     // pair` writes one and a device signed out (`away-there.ts`) — named
@@ -336,8 +334,6 @@ describe('the owner’s table', () => {
       'POST /api/document',
       'POST /api/tool',
       'POST /api/records',
-      'POST /api/take',
-      'POST /api/open',
       'POST /api/connect',
       'POST /api/away',
     ])

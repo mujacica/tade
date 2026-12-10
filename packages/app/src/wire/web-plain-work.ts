@@ -75,7 +75,6 @@ export function queuedPage(
                     })),
               long: one.start.prompt,
               presses: [
-                pressOf('move', 'Move it…', '', { to: { page: 'move', at: '' } }),
                 pressOf('retell', 'Change what it is told', was, {
                   about: one.project,
                   typed: { task: one.task, change: 'told' },

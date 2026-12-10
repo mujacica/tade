@@ -82,11 +82,9 @@ export function lifecycleFor(
   const projects = new Projects(wire, {
     useConfig: (config) => held.set({ ...config, surfaces: held.get().surfaces }),
   } as ProjectsDeps)
-  // The rest of an agent's menu through the window's own doors, over the same
-  // `Agents`: no machine is linked here, so nothing can be handed over.
+  // The rest of an agent's menu through the window's own doors, over the same `Agents`.
   const menus = agentMenuDoors(wire, {
     removeExactly: (task, by) => agents.removeExactly(task, by),
-    handsOver: () => null,
   })
   return { agents: () => agents, projects: () => projects, menus: () => menus }
 }

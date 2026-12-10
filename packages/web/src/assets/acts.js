@@ -77,7 +77,6 @@ export const NEEDS = {
   timer: 'agents',
   retell: 'agents',
   branch: 'agents',
-  move: 'projects',
 }
 
 /**

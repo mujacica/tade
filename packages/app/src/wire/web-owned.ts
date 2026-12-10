@@ -5,13 +5,10 @@ import type { Inventories } from './inventory.ts'
 import { notesFor, WaitingThere } from './notes-shared.ts'
 import { watchSeenFrom } from './watch-seen.ts'
 import { attachingFor } from './web-attach.ts'
-import type { Lifecycle } from './web-lifecycle.ts'
 import { documentFrom, machineFrom, toolFrom } from './web-machine.ts'
-import { openingFrom } from './web-open.ts'
 import { type PanelFacts, publicOf } from './web-panel.ts'
 import { recordsFrom } from './web-records.ts'
 import { repositoriesFrom } from './web-repositories.ts'
-import { takingFrom } from './web-take.ts'
 
 // What only an owner on another machine of the person's asks of this one, as
 // this window answers it (`@tade/web`'s `owned.ts`): the line that shows one of
@@ -20,15 +17,13 @@ import { takingFrom } from './web-take.ts'
 // and one of its tools that only reads (`web-machine.ts`) — the first out of
 // the away view's own facts, which only it holds — its public name's records
 // looked at now (`web-records.ts`), what one of its watches has already
-// found, for a machine taking it back (`watch-seen.ts`), and work it hands this
-// machine to start (`web-take.ts`) and a project it moves here, opened
-// (`web-open.ts`), and what another machine of theirs has, kept here
+// found, for a machine taking it back (`watch-seen.ts`), and what another
+// machine of theirs has, kept here
 // (`inventory.ts`). One place, so the away view's wiring names them once.
 
 export function ownedFor(
   wire: Wiring,
   away: () => PanelFacts,
-  lifecycle?: Lifecycle,
   inventory?: Pick<Inventories, 'latest' | 'heard'>,
   // What another machine holds of this one's changes to its notes, told by
   // its share either way.
@@ -68,12 +63,10 @@ export function ownedFor(
     document: documentFrom(wire),
     tool: toolFrom(wire),
     records: recordsFrom(wire),
-    taking: takingFrom(wire),
     watchSeen: watchSeenFrom(wire),
     // What another machine of the person's has, kept here (`inventory.ts`).
     ...(inventory && {
       inventoryTold: (told: Inventory, device: string) => inventory.heard(told, device),
     }),
-    ...(lifecycle === undefined ? {} : { opening: openingFrom(wire, lifecycle) }),
   }
 }

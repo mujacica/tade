@@ -205,12 +205,6 @@ describe('a paired phone at the public name', () => {
       {
         publicSocket: socket,
         present: (device) => heard.push(device),
-        owned: {
-          taking: async (take, device) => {
-            heard.push(`take ${take.name} ${device}`)
-            return { took: false, said: 'not here' }
-          },
-        },
         connecting: connectingHalf(heard),
       },
     )
@@ -250,25 +244,6 @@ describe('a paired phone at the public name', () => {
     expect(heard).toEqual([mine.device])
     expect((await post(socket, nobody, '/api/presence', { ago: 0 })).status).toBe(404)
     expect(heard).toEqual([mine.device])
-  })
-
-  itSetgid('hands this machine work to start, where nobody is a 404', async () => {
-    const heard: string[] = []
-    const { one, socket } = await upWith(heard)
-    const mine = await phone(one, socket, '203.0.113.7')
-    const nobody = { cookie: '', csrf: '' }
-    const take = {
-      from: 'phone',
-      was: 'app/fix-it',
-      project: 'app',
-      name: 'fix-it',
-      intent: 'fix it',
-    }
-    const took = await post(socket, mine, '/api/take', take)
-    expect(took.status, took.text).toBe(200)
-    expect(heard).toEqual([`take fix-it ${mine.device}`])
-    expect((await post(socket, nobody, '/api/take', take)).status).toBe(404)
-    expect(heard).toHaveLength(1)
   })
 
   itSetgid(

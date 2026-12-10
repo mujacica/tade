@@ -13,7 +13,6 @@ import {
 import { parse as parseYaml } from 'yaml'
 import { theirLine } from './documents.ts'
 import type { EventStore } from './events.ts'
-import { type MovedAsk, startsHere } from './moved-away.ts'
 import { pickUpToStart } from './parked.ts'
 import { aloneOn, readTaskFile, rewriteTaskFile, taskFilePath } from './tasks.ts'
 
@@ -73,8 +72,6 @@ export type QueueDoor = 'window' | 'cli'
 export interface QueueChanger {
   home: string
   log: Pick<EventStore, 'append' | 'read'>
-  /** Asks the machine work was sent to with no answer whether it has it (`moved-away.ts`). */
-  movedAsk?: MovedAsk | null
 }
 
 /** What is done to one piece of queued work and never to a whole project's queue. */
@@ -103,9 +100,7 @@ export async function changeQueued(
   const past = req.change === 'start' && req.task ? await pastLimit(tade, req) : false
   if (req.change === 'start' && req.task) {
     const { task, by, said } = req
-    const pickedUp = await pickUpToStart(tade, task, by, said)
-    // Not parked, and still nobody knows whether it is here or there.
-    if (!pickedUp) await startsHere(tade, task, { by, ...(said ? { said } : {}) })
+    await pickUpToStart(tade, task, by, said)
   }
   const order = (req.order ?? []).map((task) => task.trim()).filter((task) => task !== '')
   if (req.change === 'order' && order.length === 0) {

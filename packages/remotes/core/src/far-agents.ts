@@ -234,7 +234,6 @@ export function farActing(acted: FarAct[]): WebActing {
     pick: did('pick'),
     timer: did('timer'),
     retell: did('retell'),
-    move: did('move'),
     branch: did('branch'),
   }
 }

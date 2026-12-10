@@ -61,7 +61,6 @@ export type MenuAct =
   | { kind: 'type'; verb: string; value: string }
   | { kind: 'choose'; verb: string; choices: MenuChoiceIn[]; why: string | null }
   | { kind: 'page'; does: 'open' | 'copy-branch' | 'changes' }
-  | { kind: 'page'; does: 'move'; to: string }
   | { kind: 'here'; asks?: boolean }
 
 /** One item, as the window's menu has it, and what it does from away. */

@@ -12,8 +12,6 @@ import {
   type IntakeIn,
   type MachineAnswer,
   mintOwner,
-  type Open,
-  type OpenAnswer,
   type ProjectIn,
   type Projector,
   projector,
@@ -27,8 +25,6 @@ import {
   type SnapshotInput,
   Streams,
   type Surface,
-  type Take,
-  type TakeAnswer,
   Tickets,
   type ToolReadAnswer,
   type WatchSeenAnswer,
@@ -178,21 +174,6 @@ export interface FarEnd {
   readonly documents: Map<string, { at: string; text: string }>
   /** Its extension tools that only read, by name, as its window runs them for an owner (`/api/tool`). */
   readonly tools: Map<string, (input: Record<string, unknown>) => ToolReadAnswer>
-  /** Work an owner handed it (`/api/take`), oldest first, as its window was handed each, with the device. */
-  readonly taken: { take: Take; device: string }[]
-  /**
-   * What its window answers work handed to it. A test sets it; unset, it takes
-   * anything into a project it has, as `<project>/<name>`, and refuses a
-   * project it has not got — in the real window's own words for that.
-   */
-  taking: ((take: Take) => TakeAnswer) | null
-  /** Projects an owner moved here (`/api/open`), oldest first, as its window was handed each. */
-  readonly opened: { open: Open; device: string }[]
-  /**
-   * What its window answers a project moved to it. A test sets it; unset, it
-   * opens it under the name asked for and shows it among its projects.
-   */
-  opening: ((open: Open) => OpenAnswer) | null
   /**
    * What its watches have already found, as its window answers an owner taking
    * one back (`/api/watch/seen`), by `<project> <extension>.<watch>`. A test
@@ -284,10 +265,6 @@ class Far implements FarEnd {
   intake: IntakeIn[] = []
   readonly documents = new Map<string, { at: string; text: string }>()
   readonly tools = new Map<string, (input: Record<string, unknown>) => ToolReadAnswer>()
-  readonly taken: { take: Take; device: string }[] = []
-  taking: ((take: Take) => TakeAnswer) | null = null
-  readonly opened: { open: Open; device: string }[] = []
-  opening: ((open: Open) => OpenAnswer) | null = null
   readonly acted: FarAct[] = []
   readonly found = new Map<string, WatchSeenAnswer>()
   readonly seen: { label: string; word: SeenWord }[] = []
@@ -463,29 +440,6 @@ class Far implements FarEnd {
       awayThere: async (asked, device) => {
         if (this.away === null) throw new Error('the far end was given no away view to answer')
         return this.away(asked, device)
-      },
-      opening: async (open, device) => {
-        this.opened.push({ open, device })
-        if (this.opening !== null) return this.opening(open)
-        if (!this.projects.includes(open.name)) this.projects = [...this.projects, open.name]
-        const root = join(this.home, 'checkouts', open.name)
-        return { opened: true, project: open.name, root, said: `Opened ${open.name}.` }
-      },
-      taking: async (take, device) => {
-        this.taken.push({ take, device })
-        if (this.taking !== null) return this.taking(take)
-        if (!this.projects.includes(take.project)) {
-          return { took: false, said: `There is no project called ${take.project} here.` }
-        }
-        const task = `${take.project}/${take.name}`
-        return take.check
-          ? { took: true, task, said: `${task} can be taken here.`, pushes: null }
-          : {
-              took: true,
-              task,
-              said: `${task} is queued and starts here as soon as there is room.`,
-              pushes: take.begins ? true : null,
-            }
       },
     })
     this.server = server

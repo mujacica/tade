@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { type Acted, carryOut, FRESH_MS } from '../src/acted.ts'
-import { AtMachine, type Outcome, Unsure } from '../src/acting.ts'
+import { AtMachine, type Outcome } from '../src/acting.ts'
 import { refuse } from '../src/errors.ts'
 import {
   askOf,
@@ -225,26 +225,6 @@ describe('a press on this machine', () => {
     expect(verbFor('tool')?.proof).toBe('public')
   })
 
-  it('moves work by its task and the machine’s name, and carries none of the work', () => {
-    const { machine: _, ...project } = rest
-    const body = { ...project, project: 'app', task: 'app/landing', to: 'vps' }
-    expect(reads('move', body)).toBe(true)
-    for (const more of [
-      { prompt: 'x' },
-      { start: true },
-      { context: 'x' },
-      { machine: 'here' },
-      { task: 'other/landing' },
-      { task: '' },
-      { to: '' },
-      { to: '../vps' },
-      { to: 'ssh://vps' },
-    ]) {
-      expect(reads('move', { ...body, ...more }), JSON.stringify(more)).toBe(false)
-    }
-    expect(verbFor('move')).toMatchObject({ proof: 'always', person: true, needs: 'projects' })
-  })
-
   it('publishes a template by its name alone, and carries none of it', () => {
     const body = { ...rest, name: 'one-change' }
     expect(reads('publish', body)).toBe(true)
@@ -395,7 +375,6 @@ describe('a press that uses the passkey', () => {
     for (const [verb, sent] of [
       ['enable', on],
       ['publish', { ...body, name: 'fix' }],
-      ['move', { project: 'app', task: 'app/one', to: 'vps', was: 'r1', key: body.key, rev: 4 }],
     ] as const) {
       const { ctx, asked } = await context(`proof-here-${verb}`)
       const { prove: _, ...without } = ctx
@@ -436,35 +415,6 @@ describe('a press that uses the passkey', () => {
       expect((await carryOut(routeOf('enable'), press, ctx)).refusal, what).not.toBeNull()
       expect([asked, proofs], what).toEqual([[], []])
     }
-  })
-
-  it('moves once, however often it arrives, and not at all for a machine that links here', async () => {
-    const press = {
-      project: 'app',
-      task: 'app/one',
-      to: 'vps',
-      was: 'r1',
-      key: body.key,
-      rev: 4,
-      proof: 'good',
-    }
-    let moved = 0
-    const acting = actingStub({
-      move: () => {
-        moved += 1
-        return Promise.reject(new Unsure('no answer came'))
-      },
-    })
-    const { ctx } = await context('proof-move', { acting })
-    const send = (over: Partial<Acted> = {}) =>
-      carryOut(routeOf('move'), press, { ...ctx, ...over })
-    expect((await send({ owner: true })).refusal?.error).toBe('out_of_scope')
-    expect((await send({ origin: { ...ctx.origin, scheme: 'http' } })).refusal).not.toBeNull()
-    expect(moved).toBe(0)
-    // Nobody knows whether it went, and the same press never asks again.
-    expect((await send()).refusal?.error).toBe('unsure')
-    expect((await send()).refusal?.error).toBe('unsure')
-    expect(moved).toBe(1)
   })
 
   it('says do it at the machine where the machine says so', async () => {

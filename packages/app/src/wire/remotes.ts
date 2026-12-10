@@ -86,7 +86,6 @@ import { checkoutAt } from './fleet-checkout.ts'
 import type { CheckoutHere } from './fleet-reload.ts'
 import type { InventoryThere } from './inventory.ts'
 import { type Mirrors, mirrorsFor } from './mirrors.ts'
-import { Moves } from './moves.ts'
 import {
   HELD_DOES,
   heldSaid,
@@ -95,7 +94,6 @@ import {
   type WaitingThere,
   waitingSaid,
 } from './notes-shared.ts'
-import type { ProjectDoor } from './project-moves.ts'
 import { type RemoteAgentDeps, RemoteAgents, type ThereDoor } from './remote-agent.ts'
 import { RemoteAways } from './remote-away.ts'
 import { RemoteMachines } from './remote-machine.ts'
@@ -148,10 +146,6 @@ export type LinkReach = (name: string) => LinkReached | null
 // orchestrators and every agent hear what they said to either. **And each
 // one's branches fetched into a mirror** of every project here that is the
 // same repository (`mirrors.ts`), for the forecast.
-// **And work moved there** (`moves.ts`): queued work started on that machine
-// instead, over the owner channel, and gone from this queue; and a running
-// task handed over from the machine's menu — its agent told to commit and
-// push, the work begun there on its branch, and the agent here stopped.
 //
 // **What each remote holds is drawn as its projects** (`facts`, folded by
 // `machines.ts`, which is where everything another machine wrote is reduced
@@ -306,8 +300,6 @@ export class Remotes implements Subject {
   private mirrors: Mirrors | null = null
   /** What each machine says it is, asked as its owner (`remote-machine.ts`), where the window asks. */
   private about: RemoteMachines | null = null
-  /** Work moved to another machine (`moves.ts`), where the window moves any. */
-  private moves: Moves | null = null
   /** Each machine's away view, on its tab of the AWAY VIEW panel (`remote-away.ts`). */
   private aways: RemoteAways | null = null
 
@@ -331,7 +323,7 @@ export class Remotes implements Subject {
     // Asked with none too: the tab of a remote just taken out hands its line back.
     const talks = this.talks?.facts() ?? {}
     if (machines.remotes.length === 0) return {}
-    return { machines, ...this.agents?.facts(), ...talks, ...this.moves?.facts() }
+    return { machines, ...this.agents?.facts(), ...talks }
   }
 
   /**
@@ -433,7 +425,6 @@ export class Remotes implements Subject {
   actions(): Actions {
     return {
       ...this.agents?.actions(),
-      ...this.moves?.actions(),
       // A name ending in `:` is handed the rest of a press's name; without it no press reaches it.
       'remote-document:': (rest) => this.readDocument(rest),
       // `<machine> <project>`: a project's tab there, its `×` — that machine's own close.
@@ -560,12 +551,6 @@ export class Remotes implements Subject {
     return this
   }
 
-  /** Hand it what moves work to another machine, which reaches the links through it. */
-  withMoves(make: (remotes: Remotes) => Moves): this {
-    this.moves = make(this)
-    return this
-  }
-
   /** What asks each machine what it is, reads its documents and runs its tools that read; or null. */
   asked(): RemoteMachines | null {
     return this.about
@@ -603,11 +588,6 @@ export class Remotes implements Subject {
     })
   }
 
-  /** What moves work to another machine, for an agent's own menu; or null. */
-  moved(): Moves | null {
-    return this.moves
-  }
-
   /** Each machine's branches as mirrored here, or null where the window keeps no mirrors. */
   mirrored(): Mirrors | null {
     return this.mirrors
@@ -634,11 +614,9 @@ export class Remotes implements Subject {
         items: (subject) => {
           const machine = this.machines().remotes.find((one) => one.name === subject.machine)
           if (machine === undefined) return []
-          // What can go there from here: agents running here, handed over.
-          const moves = this.moves?.menuItems(machine.name) ?? []
           if (machine.projects.length === 0) {
             const why = machine.heard ? 'no project is open there' : 'nothing heard from it yet'
-            return [{ id: '', label: machine.said ?? why, off: why }, ...moves]
+            return [{ id: '', label: machine.said ?? why, off: why }]
           }
           const now = this.deps.now()
           return [
@@ -649,11 +627,9 @@ export class Remotes implements Subject {
                 says: projectSays(remoteStanding(project), now),
               })),
             ),
-            ...moves,
           ]
         },
         choose: (subject, project) => {
-          if (this.moves?.chose(subject.machine, project) === true) return
           if (project !== '') this.deps.go({ machine: subject.machine, project })
         },
       },
@@ -794,19 +770,13 @@ export class Remotes implements Subject {
     return this.deps.settingsOpen() ? { remoteActions: remoteActions(this.shown()) } : {}
   }
 
-  /**
-   * A press on the Remotes page — with the window's door that closes a project
-   * here, for the last step of moving one there (`moves.ts`).
-   */
-  action(choice: string, projects?: ProjectDoor): Promise<void> {
+  /** A press on the Remotes page. */
+  action(choice: string): Promise<void> {
     // A change that machine gave to a note taken here, taken or left on the person's press here.
     const note = /^remote:note-(take|leave):[^:]+:([0-9a-f]{16})$/.exec(choice)
     if (note?.[1] && note[2]) {
       this.settleNote(note[2], note[1] === 'take' ? 'take' : 'leave')
       return Promise.resolve()
-    }
-    if (this.moves !== null && choice.startsWith('remote:move-')) {
-      return this.moves.projects.step(choice, projects)
     }
     // Look again at its records, there: the look's own rule, a press somebody made.
     if (choice.startsWith('remote:records:')) {
@@ -875,7 +845,6 @@ export class Remotes implements Subject {
           live: held?.live === true,
           machine: machines.find((machine) => machine.name === name) ?? null,
           versus: this.versusOf(machines.find((machine) => machine.name === name) ?? null),
-          ...(this.moves === null ? {} : { moves: this.moves.projects.projectMoves(name) }),
           held: heldShown(this.notes?.held() ?? [], name),
           waiting: waitingShown(this.notes?.waitingOn(name) ?? [], name),
         }
@@ -1023,7 +992,6 @@ export class Remotes implements Subject {
     this.sayBehind()
     this.serversMoved()
     this.agents?.beat()
-    this.moves?.beat(this.waking.slept)
     void this.reread()
   }
 
@@ -1273,15 +1241,6 @@ export function remotesFor(
     wire.put(notice(wire.state, said, wire.now()))
     wire.draw()
   }
-  /** Said on the Settings page where it is open, and in the strip where it is not. */
-  const told = (saved: string | null, error: string | null) => {
-    const panel = wire.state.panel
-    if (panel?.kind === 'settings') wire.put({ ...wire.state, panel: { ...panel, saved, error } })
-    else if (error !== null || saved !== null) {
-      wire.put(notice(wire.state, error ?? saved ?? '', wire.now()))
-    }
-    wire.draw()
-  }
   return new Remotes({
     carrying: {
       config: (): Config => wire.opts.config,
@@ -1386,17 +1345,6 @@ export function remotesFor(
     .withMirrors((remotes) =>
       mirrorsFor(wire, (name) => remotes.reachFor(name), say, subjects.synced),
     )
-    .withMoves((remotes) => {
-      const moves = new Moves(wire, {
-        ...reachingOf(remotes),
-        sameAs: (project) => remotes.mirrored()?.sameAs(project) ?? [],
-        say,
-        told,
-      })
-      // Asked by the workbench before work nobody answered for starts here.
-      wire.opts.client.movedAsk = (task, last, by) => moves.became(task, last, by)
-      return moves
-    })
     .withAways(
       (remotes) =>
         new RemoteAways(wire, {

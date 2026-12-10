@@ -36,9 +36,8 @@ import { VERBS } from './verbs.ts'
 // is still how it is enforced.
 //
 // What is **not** here, in any table, matters as much as what is: no route
-// grants anything, no route publishes anything, no route starts an agent —
-// but the owner's `take`, which makes queued work the window starts by its own
-// rule (`taken.ts`) — no route takes a path, and no route reaches
+// grants anything, no route publishes anything, no route starts an agent, no
+// route takes a path, and no route reaches
 // the `ToolHost`, and no route reads or writes a setting — a phone changes one
 // in the window's own Settings. A path that is not in
 // the table is a `404` and not a `403` — an off capability is not a thing to
@@ -536,14 +535,13 @@ export const PUSHES: readonly Route[] = Object.keys(PUSHINGS).map((name) => ({
  * machine's Tade carrying its setup here (`carried.ts`), asking what to run
  * here to be shown one of its agents (`attached.ts`), asking what the person
  * missed while away (`since.ts`), sharing the person's notes
- * (`shared-notes.ts`), what this machine is (`machine.ts`), work handed
- * here to start (`taken.ts`), and a project moved here (`opened.ts`).
+ * (`shared-notes.ts`), and what this machine is (`machine.ts`).
  *
  * A table of its own because each is the SSH key's: the
  * carry writes the config beyond `settingReach`'s `open` tier — preferences,
  * files and, on a press, keys — and so is the one exception to "no route
  * reaches a credential", and the attach line is the one answer that is a way
- * into a lane, and the take the one route that makes work; `test/routes.test.ts`
+ * into a lane; `test/routes.test.ts`
  * names each rather than lets one slip. What
  * makes them no wider than what already was is who may use them: an owner
  * session, which is the SSH key's (`owner.ts`), on the loopback listener for a
@@ -556,7 +554,7 @@ export const PUSHES: readonly Route[] = Object.keys(PUSHINGS).map((name) => ({
  * **And a paired device**, on every one of them, on any door: presence, the
  * carry, the attach line, the catch-up, sharing notes, where each project is,
  * what this machine is, a document, a tool that reads, its public name's
- * records, taking work, opening a project and connecting a source. Every
+ * records and connecting a source. Every
  * paired device is the person's own — their phone is the screen they can pull
  * the plug on, so it may do what their SSH key may — and off this machine's
  * door it is asked what acting asks, a trusted origin and the passkey.
@@ -755,30 +753,6 @@ export const OWNED: readonly Route[] = [
     method: 'POST',
     path: '/api/records',
     name: 'records',
-    needs: 'read',
-    mutates: true,
-    here: true,
-  },
-  // Work another machine of the person's hands this one (`taken.ts`): made
-  // queued work in one of its projects, which the window here starts by its
-  // own rule. The one route that makes work — what `ssh` here and `tade run
-  // start` in that shell already allow the same key.
-  {
-    method: 'POST',
-    path: '/api/take',
-    name: 'take',
-    needs: 'read',
-    mutates: true,
-    here: true,
-  },
-  // A project another machine of the person's is moving here (`opened.ts`):
-  // cloned with this machine's own credentials where it is not checked out
-  // yet, and opened through the window's own door — what `ssh` here and
-  // `git clone` already allow the same key.
-  {
-    method: 'POST',
-    path: '/api/open',
-    name: 'open',
     needs: 'read',
     mutates: true,
     here: true,

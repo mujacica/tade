@@ -138,11 +138,6 @@ function itemOf(item: MenuItem, extras: MenuExtras): MenuItemIn {
         },
       }
     default:
-      // All of it is shown on a screen of its own, and pressed there.
-      if (item.id.startsWith('hand:')) {
-        const to = item.id.slice('hand:'.length)
-        return { ...base, act: { kind: 'page', does: 'move', to } }
-      }
       return {
         ...base,
         // Already off with the window's word, or off with why it stays here.

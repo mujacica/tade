@@ -1,5 +1,4 @@
 import {
-  type Asker,
   atOnceIn,
   type Config,
   chatTaskOf,
@@ -23,7 +22,7 @@ import {
   shownName,
   whichProject,
 } from '../model.ts'
-import { type AgentOffers, type MenuItem, menuItems, queueMenuItems } from '../panels/menu/state.ts'
+import { type AgentOffers, menuItems, queueMenuItems } from '../panels/menu/state.ts'
 import {
   type CloseDonePanel,
   type ConfirmRemovePanel,
@@ -92,8 +91,6 @@ export interface AgentsDeps {
   copyToClipboard(text: string): Promise<boolean>
   /** What an agent runs on is its own subject (`wire/routes.ts`), and its menu offers three of those. */
   routes(): AgentRoutes
-  /** Handing it to another machine, which the remotes do (`moves.ts`); null where the window moves nothing. */
-  handsOver(): HandsOver | null
   /** Where a row of another machine's goes (`there.ts`); null where the window links nothing. */
   there(): ThereDoor | null
 }
@@ -103,18 +100,6 @@ export interface AgentRoutes {
   offersFor(task: string): AgentOffers | null
   openModels(task: string): Promise<void>
   openAccount(task: string): Promise<void>
-}
-
-/**
- * An agent handed to another machine from its own menu, which is where a
- * person looks before closing the lid: an item per machine that holds its
- * project's repository, and the press.
- */
-export interface HandsOver {
-  handItems(task: string): MenuItem[]
-  hand(task: string, machine: string): void
-  /** The same hand-over for whoever asked from away: what was set going, or a throw saying why not. */
-  handOver(task: string, machine: string, by: Asker): Promise<string>
 }
 
 /** An agent opened again past its project's limit, and by how much. */
@@ -304,7 +289,6 @@ export class Agents implements Subject {
                 pane,
                 this.wire.live?.changes(subject.task).length ?? 0,
                 this.deps.routes().offersFor(subject.task) ?? undefined,
-                this.deps.handsOver()?.handItems(subject.task),
               )
             : []
         },
@@ -356,10 +340,6 @@ export class Agents implements Subject {
     const worktree = this.wire.live?.worktreeOf(task)
     if (item.startsWith('queue-')) {
       await this.deps.changeQueue(task, item.slice('queue-'.length))
-      return
-    }
-    if (item.startsWith('hand:')) {
-      this.deps.handsOver()?.hand(task, item.slice('hand:'.length))
       return
     }
     switch (item) {
@@ -528,11 +508,6 @@ export class Agents implements Subject {
     const door = this.deps.there()
     if (door) return door
     throw new Error(`this window does not link to ${refOf(task).machine}`)
-  }
-
-  /** Who hands work to another machine here, where this window links machines. */
-  handsOver(): HandsOver | null {
-    return this.deps.handsOver()
   }
 
   /**

@@ -347,7 +347,6 @@ export const PLAIN: Record<PlainName, (wanted: PlainWanted) => PlainPage> = {
             ],
             long: 'Fix the export button, and test it on a phone.',
             presses: [
-              pressOf('move', 'Move it…', '', { to: { page: 'move', at: '' } }),
               pressOf('retell', 'Change what it is told', 'w1', {
                 about: 'harbor-web',
                 typed: { task: 'harbor-web/export', change: 'told' },
@@ -375,7 +374,6 @@ export const PLAIN: Record<PlainName, (wanted: PlainWanted) => PlainPage> = {
       }),
     ],
   }),
-  move: ({ at }) => movePages(at),
   schedules: () => ({
     ...plainNone('schedules', null),
     parts: [
@@ -626,96 +624,3 @@ export const AWAY = (at: number): AwayAnswer => ({
   problem: null,
   cannot: null,
 })
-
-/** Work that may be moved, and all of one move: as queued work, handed over, and kept here. */
-function movePages(at: string): PlainPage {
-  const page = { ...plainNone('move', null), at }
-  if (at === 'to/studio/harbor-web/kept') {
-    const said = 'It is parked. Parked work stays here until somebody picks it up.'
-    return {
-      ...page,
-      parts: [
-        partOf('whole', 'harbor-web/kept to studio', {
-          said,
-        }),
-      ],
-    }
-  }
-  if (at === 'to/studio/harbor-web/export' || at === 'to/studio/harbor-web/the-table') {
-    const runs = at.endsWith('the-table')
-    const task = at.slice('to/studio/'.length)
-    const words: [string, string][] = [
-      ['Task', task],
-      ['What you said', 'The export button does nothing on a phone. Fix it, and say why.'],
-      ...(runs
-        ? ([
-            [
-              'What its agent here is told now',
-              'This task is being handed to the machine called studio, where the work carries on from your branch. Commit everything you have now, then push it with `git push origin HEAD:refs/heads/tade/the-table` and say when it is pushed.',
-            ],
-          ] as [string, string][])
-        : []),
-      [
-        'What its agent on studio is told',
-        'Fix the export button, and test it on a phone.\nSay what you changed in one sentence that somebody who was not there can read.',
-      ],
-      ['Its context file', '## What we know\n\nIt works on a desk. It stopped on 1 December.'],
-      ['What else goes with it', 'Finished when: committed\nWill change: src/export/**'],
-      ['Attached files', 'phone.png, 48211 bytes (9f86d081884c7d65)'],
-      ['Goes to', `studio, as ${task}`],
-      [
-        'Will it start there',
-        runs
-          ? 'Yes. Once its work is there. The queue on studio starts it by its own rule, with that machine’s own agent and account.'
-          : 'No. The queue on studio is paused, so it waits there.',
-      ],
-      [
-        'What happens here',
-        'It is set aside here first. Once studio has it, it is removed from this queue.',
-      ],
-    ]
-    return {
-      ...page,
-      parts: [
-        partOf('whole', `${task} to studio`, {
-          blocks: words.map(([name, said]) => ({ name, words: said, code: false })),
-          presses: [
-            pressOf('move', runs ? 'Hand over to studio' : 'Move to studio', 'w-move', {
-              about: 'harbor-web',
-              typed: { task, to: 'studio' },
-              sure: 'Press again, then use your passkey',
-              proof: 'always',
-            }),
-          ],
-        }),
-      ],
-    }
-  }
-  const row = (task: string, said: string, off = '') =>
-    rowOf(task, task, {
-      said,
-      tone: 'quiet',
-      presses: [
-        pressOf('move', 'Move to studio', '', {
-          to: { page: 'move', at: `to/studio/${task}` },
-        }),
-        pressOf('move', 'Move to a-much-longer-machine-name', '', { off }),
-      ],
-    })
-  return {
-    ...page,
-    parts: [
-      partOf('running', 'Agents running here', {
-        rows: [
-          row('harbor-web/the-table', 'Running', 'a-much-longer-machine-name is not linked now'),
-        ],
-      }),
-      partOf('queued', 'Queued here', {
-        rows: [
-          row('harbor-web/export', 'Queued', 'a-much-longer-machine-name is not linked now'),
-          row('harbor-web/kept', 'Parked', 'a-much-longer-machine-name is not linked now'),
-        ],
-      }),
-    ],
-  }
-}

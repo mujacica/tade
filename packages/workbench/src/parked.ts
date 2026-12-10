@@ -1,5 +1,5 @@
 import { type Asker, type TaskFile, taskOrigin } from '@tade/core'
-import { type MovedDoors, startsHere } from './moved-away.ts'
+import type { EventStore } from './events.ts'
 import { type ParkResult, readTaskFile, setParked } from './tasks.ts'
 
 // What a park does to starting queued work, said in one place because three
@@ -22,12 +22,14 @@ import { type ParkResult, readTaskFile, setParked } from './tasks.ts'
 // (`notStartable`), because it is the door the rule reaches, and the rule never
 // reaches it with a park standing.
 //
-// **Work whose move to another machine got no answer is asked after first**,
-// before its park is lifted (`startsHere`, `moved-away.ts`): that machine may
-// have it, and picked up here as well it would run on both.
-//
 // `resume` does not pick anything up — a queue pause and a park are two holds,
 // and lifting one while the other stands is a coherent thing to want.
+
+/** What picking work up needs of the workbench. */
+export interface ParkDoors {
+  home: string
+  log: Pick<EventStore, 'append' | 'read'>
+}
 
 /** What to say, so one sentence covers every door that still refuses. */
 const SAID = 'is parked: pick it up again before it can start'
@@ -52,7 +54,7 @@ export function notStartable(task: string, file: TaskFile | null): Error {
  * request (`NotYours`), and `park` refuses it before anything is written.
  */
 export async function pickUpToStart(
-  tade: MovedDoors,
+  tade: ParkDoors,
   task: string,
   by: Asker,
   said?: string,
@@ -127,7 +129,7 @@ export class NotYours extends Error {
  * happen, so the file moves first and a throw leaves no line claiming it did.
  */
 export async function park(
-  tade: MovedDoors,
+  tade: ParkDoors,
   task: string,
   parked: boolean,
   how: ParkedBy = {},
@@ -140,12 +142,6 @@ export async function park(
   if (!parked && how.by !== undefined && how.by !== 'you') {
     const file = await readTaskFile(tade.home, task)
     if (file !== null && taskOrigin(file.by).kind === 'intake') throw new NotYours(task, how.by)
-  }
-  if (!parked) {
-    await startsHere(tade, task, {
-      by: how.by ?? 'you',
-      ...(how.said ? { said: how.said } : {}),
-    })
   }
   const result = await setParked(tade.home, task, parked, how.was)
   await tade.log.append({

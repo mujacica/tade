@@ -573,12 +573,10 @@ describe('the sentences', () => {
     expect(ACTING_IS_NOT_YOU).toContain('An agent starts on the words you put in a queue')
     expect(ACTING_IS_NOT_YOU).toContain('or at once as a new agent')
     expect(ACTING_IS_NOT_YOU).toContain(
-      'these six ask for your passkey again: publishing, on, off, updating, settings and moving',
+      'these five ask for your passkey again: publishing, on, off, updating and settings',
     )
-    // The three that start something: for that press, and never unseen.
-    expect(ACTING_IS_NOT_YOU).toContain(
-      'Publishing, moving and turning one on need it for that one press',
-    )
+    // The two that start something: for that press, and never unseen.
+    expect(ACTING_IS_NOT_YOU).toContain('Publishing and turning one on need it for that one press')
     expect(ACTING_IS_NOT_YOU).toContain('only after the page has shown all of it')
     // A terminal is a shell like any other, so it is the one way past the list.
     expect(ACTING_IS_NOT_YOU).toContain('open a terminal on this machine, type in it and close it')
@@ -631,7 +629,6 @@ describe('the sentences', () => {
       pick: 'pick one of a race',
       timer: 'run, rename or remove a schedule or a watch',
       retell: 'change what queued work is told or waits for',
-      move: 'move queued work to a linked machine, or hand a running task over',
       branch: 'switch, make, rename or pull a project’s branch',
     }
     expect(Object.keys(names).sort()).toEqual(VERBS.map((verb) => verb.name).sort())

@@ -38,8 +38,6 @@ const THEIRS = [
   'document',
   'tool',
   'records',
-  'take',
-  'open',
   'connect',
   'away',
 ] as const
@@ -173,7 +171,7 @@ describe('the door, for a route that is the SSH key’s', () => {
   })
 
   it('still needs the session’s own token, as every mutation does', () => {
-    for (const route of [routeNamed('carry'), routeNamed('take'), ...PRESSES]) {
+    for (const route of [routeNamed('carry'), routeNamed('records'), ...PRESSES]) {
       const verdict = allowed(through({ token: 'y'.repeat(43) }), route, guarding())
       expect(!verdict.ok && verdict.refusal.error, route.name).toBe('bad_origin')
       const none = allowed(through({ token: null }), route, guarding())
@@ -308,8 +306,6 @@ async function wired(): Promise<{ one: Running; asked: string[] }> {
         document: heard('document'),
         tool: heard('tool'),
         records: heard('records'),
-        taking: heard('take'),
-        opening: heard('open'),
         awayThere: heard('away'),
         // Never reached: its body is read before anything of it is.
         carrying: {} as never,

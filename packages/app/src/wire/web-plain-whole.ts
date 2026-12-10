@@ -224,7 +224,7 @@ export function wholePart(
   whole: Whole,
   known: readonly string[],
   press: {
-    verb: 'enable' | 'publish' | 'move'
+    verb: 'enable' | 'publish'
     words: string
     /** The project it is about; this machine, where it is left out. */
     about?: string
@@ -244,11 +244,6 @@ export function wholePart(
             about: press.about ?? '',
             typed: press.typed,
             off: 'off' in read ? AT_MACHINE : '',
-            // Tade moves work the Desk will not (`tade_task_move`); a tool or a template it never turns on.
-            tade:
-              'off' in read && press.verb === 'move'
-                ? `move ${press.typed.task} to ${press.typed.to}`
-                : '',
             sure: 'Press again, then use your passkey',
             proof: 'always',
           }),

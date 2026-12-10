@@ -276,16 +276,6 @@ function vpsShown(): RemoteShown {
       here: [{ what: 'projects', why: 'a project is a folder on this machine' }],
       holds: [],
     },
-    // Moving them there, folded: one of the two projects here is on it.
-    moves: [
-      {
-        project: 'checkout',
-        there: true,
-        said: 'on vps as checkout · nothing of it is working here',
-        next: 'close',
-      },
-      { project: 'search', there: false, said: 'not on vps yet', next: 'open' },
-    ],
     machine: {
       ...unheard('vps', null),
       link: 'live',

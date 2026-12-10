@@ -4,13 +4,7 @@ import type { Checklist } from '@tade/workbench/carry'
 import { describe, expect, it } from 'vitest'
 import { type Machine, NO_DETAIL, unheard } from '../src/machines.ts'
 import { sideWidth } from '../src/panels/cells.ts'
-import {
-  CLOSE_AFTER_MOVE,
-  type RemoteShown,
-  remoteActions,
-  remoteChoice,
-  remotePresses,
-} from '../src/panels/settings/remotes.ts'
+import { type RemoteShown, remoteActions, remoteChoice } from '../src/panels/settings/remotes.ts'
 import { type SettingsPanel, settingsKey } from '../src/panels/settings/state.ts'
 import { heldShown, waitingShown } from '../src/wire/remotes.ts'
 import { drawnAt, panelFor, plainRows, WIDTHS } from './settings-panel.ts'
@@ -119,26 +113,6 @@ const vpsMachine = (over: Partial<Machine> = {}): Machine => ({
   },
   ...over,
 })
-
-/** A machine holding two of four projects here, one of the other two being opened there now. */
-const MOVING: RemoteShown = {
-  ...VPS,
-  list: null,
-  moves: [
-    { project: 'docs', there: false, said: 'not on vps yet', next: 'open' },
-    { project: 'app', there: true, said: 'on vps as tade · 1 running here', next: 'hand' },
-    {
-      project: 'web',
-      there: true,
-      said: 'on vps as web · nothing of it is working here',
-      next: 'close',
-    },
-    { project: 'shop', there: false, said: 'moving to vps…', next: null },
-  ],
-}
-
-/** Both folds open. */
-const OPEN = ['remote:fold:vps:moves', 'remote:fold:vps:not-there']
 
 /**
  * The form's own columns at a width — past the list, its scrollbar and the
@@ -303,97 +277,6 @@ describe('Settings › Remotes', () => {
     expect(drawn).toContain('Retired here; vps still tells it to every agent there')
   })
 
-  it('walks moving a project there one press at a time, and asks twice before closing it here', () => {
-    const drawn = page([MOVING], { opened: OPEN }).replace(/ +/g, ' ')
-    expect(drawn).toContain('Move app on vps as tade · 1 running here')
-    expect(drawn).toContain('Open it on vps')
-    expect(drawn).toContain('Hand its work over')
-    expect(drawn).toContain('Close it here…')
-    expect(drawn).toContain('moving to vps…')
-    expect(
-      remotePresses(remoteActions([MOVING]), panelFor('remotes', { opened: OPEN })).map(
-        (one) => one.id,
-      ),
-    ).toEqual([
-      'remote:fold:vps:moves',
-      'remote:move-hand:vps:app',
-      'remote:move-close:vps:web',
-      'remote:fold:vps:not-there',
-      'remote:move-open:vps:docs',
-      'remote:again:vps',
-    ])
-    const first = remoteChoice(panelFor('remotes'), 'remote:move-close:vps:web')
-    expect('submit' in first && first.submit).toBeFalsy()
-    const asked = page([MOVING], { opened: OPEN, confirm: 'remote:move-close:vps:web' }).replace(
-      /\s+/g,
-      ' ',
-    )
-    expect(asked).toContain('Press again to close it here')
-    expect(asked).toContain(CLOSE_AFTER_MOVE.slice(0, 40))
-    expect(remoteChoice(panelFor('remotes'), 'remote:move-open:vps:docs')).toMatchObject({
-      submit: true,
-      choice: 'remote:move-open:vps:docs',
-    })
-  })
-
-  it('folds the Move rows under one line per machine, a row only for what that machine holds, opened on a press', () => {
-    // Shut: one line saying how many it holds, and the press that opens it.
-    const shut = page([MOVING]).replace(/ +/g, ' ')
-    expect(shut).toContain('Move projects 2 of 4 here are on vps')
-    expect(shut).toContain('Show')
-    expect(shut).not.toContain('Move app')
-    expect(shut).not.toContain('Not there yet')
-    const walked = (panel: ReturnType<typeof panelFor>) =>
-      remotePresses(remoteActions([MOVING]), panel).map((one) => one.id)
-    expect(walked(panelFor('remotes'))).toEqual(['remote:fold:vps:moves', 'remote:again:vps'])
-
-    // A press opens it, and the keyboard walks what it opened.
-    const pressed = settingsKey(panelFor('remotes', { focus: 'form', row: 0 }), 'enter', '\r', {
-      remoteActions: remoteActions([MOVING]),
-    })
-    expect('submit' in pressed && pressed.submit).toBeFalsy()
-    const opened = pressed.panel as ReturnType<typeof panelFor>
-    expect(opened.opened).toEqual(['remote:fold:vps:moves'])
-    const moves = page([MOVING], { opened: opened.opened }).replace(/ +/g, ' ')
-    expect(moves).toContain('Hide')
-    expect(moves).toContain('Move app on vps as tade · 1 running here')
-    expect(moves).toContain('Move web on vps as web · nothing of it is working here')
-    // The projects it does not hold are one line, not a row each.
-    expect(moves).toContain('Not there yet docs, shop')
-    expect(moves).toContain('Open one there…')
-    expect(moves).not.toContain('Move docs')
-    expect(moves).not.toContain('Open it on vps')
-    expect(walked(opened)).toEqual([
-      'remote:fold:vps:moves',
-      'remote:move-hand:vps:app',
-      'remote:move-close:vps:web',
-      'remote:fold:vps:not-there',
-      'remote:again:vps',
-    ])
-    const down = settingsKey({ ...opened, row: 4 }, 'down', '', {
-      remoteActions: remoteActions([MOVING]),
-    }).panel as ReturnType<typeof panelFor>
-    expect(down.row).toBe(4)
-
-    // And shut again by the same press, which nothing outside the page hears of.
-    const again = remoteChoice(opened, 'remote:fold:vps:moves')
-    expect('submit' in again && again.submit).toBeFalsy()
-    expect((again.panel as ReturnType<typeof panelFor>).opened).toEqual([])
-
-    // Shut outside, what is open inside it is neither drawn nor walked.
-    const inner = panelFor('remotes', { opened: ['remote:fold:vps:not-there'] })
-    expect(walked(inner)).toEqual(['remote:fold:vps:moves', 'remote:again:vps'])
-
-    // A machine holding none of them says so, and has nothing else to fold.
-    const none: RemoteShown = {
-      ...MOVING,
-      moves: [{ project: 'docs', there: false, said: 'not on vps yet', next: 'open' }],
-    }
-    expect(page([none]).replace(/ +/g, ' ')).toContain('Move projects none of 1 here is on vps')
-    // And one with no projects here has no line at all.
-    expect(page([{ ...MOVING, moves: [] }])).not.toContain('Move projects')
-  })
-
   it('asks twice before keys go, saying what that means between the two presses', () => {
     const first = remoteChoice(panelFor('remotes'), 'remote:keys:vps')
     expect('submit' in first && first.submit).toBeFalsy()
@@ -414,11 +297,10 @@ describe('Settings › Remotes', () => {
         remote: { ...VPS, list: { ...LIST, talk: 'off' as const } },
         confirm: 'remote:talk:vps',
       },
-      { sentence: CLOSE_AFTER_MOVE, remote: MOVING, confirm: 'remote:move-close:vps:web' },
     ]
     for (const { sentence, remote, confirm } of asked) {
       for (const width of WIDTHS) {
-        const said = form(remote, width, { confirm, opened: OPEN })
+        const said = form(remote, width, { confirm })
         // Every character of it, in order: at the narrowest a word longer than
         // the column is broken across two rows, which is where it wrapped and
         // not what it says.

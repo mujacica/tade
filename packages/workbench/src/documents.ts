@@ -155,7 +155,7 @@ async function triageAlone(deps: DocumentDeps, req: TriageRequest): Promise<Docu
  *
  * `what` is the act it is quoted for — retiring a note asks the same question
  * (`notes.ts`) — and `missing` the refusal when nothing was quoted at all. With
- * `since`, only a line said after that moment counts (`moved-away.ts`).
+ * `since`, only a line said after that moment counts.
  */
 export async function theirLine(
   deps: Pick<DocumentDeps, 'log'>,

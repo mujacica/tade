@@ -56,21 +56,8 @@ function windowOf() {
     now: () => 0,
     state: initialState(),
   } as unknown as Wiring
-  const handed: string[] = []
-  const doors = agentMenuDoors(wire, {
-    removeExactly: () => Promise.resolve(),
-    handsOver: () => ({
-      handItems: () => [
-        { id: 'hand:vps', label: 'Hand to vps' },
-        { id: 'hand:mini', label: 'Hand to mini', off: 'not linked now' },
-      ],
-      handOver: (_task, machine) => {
-        handed.push(machine)
-        return Promise.resolve(`handed to ${machine}`)
-      },
-    }),
-  })
-  return { doors, called, handed }
+  const doors = agentMenuDoors(wire, { removeExactly: () => Promise.resolve() })
+  return { doors, called }
 }
 
 describe('an agent’s menu doors, asked by name', () => {
@@ -133,7 +120,7 @@ describe('an agent’s menu, asked while its lists are slow', () => {
       note: () => {},
       state: initialState(),
     } as unknown as Wiring
-    return agentMenuDoors(wire, { removeExactly: () => Promise.resolve(), handsOver: () => null })
+    return agentMenuDoors(wire, { removeExactly: () => Promise.resolve() })
   }
 
   it('answers with every item by its own deadline, saying on the account item why it has no list', async () => {

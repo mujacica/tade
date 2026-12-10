@@ -18,7 +18,6 @@ import type { WebFinding } from './finding.ts'
 import type { WebSaidPicture } from './handed.ts'
 import type { WebInventoryTold } from './inventory-told.ts'
 import type { WebMachine } from './machine.ts'
-import type { WebOpening } from './opened.ts'
 import type { Streams } from './peers.ts'
 import type { WebPlain } from './plain.ts'
 import type { WebPushing } from './pushing.ts'
@@ -35,7 +34,6 @@ import type { WebSide } from './side.ts'
 import type { WebSigningIn } from './signing-in.ts'
 import type { WebSince } from './since.ts'
 import type { Listener, Surface } from './surface.ts'
-import type { WebTaking } from './taken.ts'
 import type { Tickets } from './tickets.ts'
 import type { WebToolRead } from './tool-read.ts'
 import type { WebTrees } from './trees.ts'
@@ -344,17 +342,6 @@ export interface ServerOptions {
    * (`away-there.ts`). Absent, the route is the `404` of a path nobody wired.
    */
   awayThere?: WebAway
-  /**
-   * Work an owner's window on another machine hands this one, made queued
-   * work here (`taken.ts`). Absent, the route is the `404` of a path nobody wired.
-   */
-  taking?: WebTaking
-  /**
-   * A project an owner's window on another machine is moving here, opened —
-   * cloned first with this machine's own credentials where it is not checked
-   * out here (`opened.ts`). Absent, the route is the `404` of a path nobody wired.
-   */
-  opening?: WebOpening
   /**
    * What connecting a source is (`connected.ts`): each source's page as it
    * stands, the forge's form, and keeping what the source hands back. Absent,

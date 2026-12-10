@@ -20,7 +20,7 @@ export const SECTIONS = [
     key: 'work',
     word: 'Work, queue and checks',
     groups: ['queue', 'checks', 'projects', 'intake'],
-    screens: ['schedules', 'branches', 'folders', 'move', 'intake'],
+    screens: ['schedules', 'branches', 'folders', 'intake'],
   },
   {
     key: 'reach',

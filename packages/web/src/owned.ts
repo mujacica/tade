@@ -12,7 +12,6 @@ import type { Refusal } from './errors.ts'
 import { type InventoryToldAnswer, inventoryToldHere } from './inventory-told.ts'
 import { carryLooking } from './looking.ts'
 import { type MachineAnswer, machineHere } from './machine.ts'
-import { type OpenAnswer, openHere } from './opened.ts'
 import { carryPresence } from './presence.ts'
 import { type RecordsAnswer, recordsHere } from './records.ts'
 import { type RepositoriesAnswer, repositoriesHere } from './repositories.ts'
@@ -28,7 +27,6 @@ import { type NotesShareAnswer, shareHere } from './shared-notes.ts'
 import { type SideAnswer, sideHere } from './side.ts'
 import { type SignInStanding, signInHere } from './signing-in.ts'
 import { type SinceAnswer, sinceHereFor } from './since.ts'
-import { type TakeAnswer, takeHere } from './taken.ts'
 import { type ToolReadAnswer, toolHere } from './tool-read.ts'
 import { type WatchSeenAnswer, watchSeenHere } from './watch-seen.ts'
 
@@ -44,9 +42,8 @@ import { type WatchSeenAnswer, watchSeenHere } from './watch-seen.ts'
 // `tool-read.ts`), Tade started again on the code on disk now
 // (`restarted.ts`) or its orchestrator alone, its orchestrator's sign-in driven
 // from the phone (`signing-in.ts`), Settings › Accounts for this machine and
-// every one it links to (`accounts.ts`), what another machine of theirs has (`inventory-told.ts`), what one of its watches has already found (`watch-seen.ts`), its public name's records looked at now (`records.ts`),
-// work it hands this machine to start here (`taken.ts`), and
-// a project it is moving here, opened (`opened.ts`). One door in `server.ts` for all of them (`OWNED_DOOR`),
+// every one it links to (`accounts.ts`), what another machine of theirs has (`inventory-told.ts`), what one of its watches has already found (`watch-seen.ts`), and its public name's records looked at now (`records.ts`).
+// One door in `server.ts` for all of them (`OWNED_DOOR`),
 // because each is the SSH key's word — and a paired phone's, on every one of
 // them, because every paired device is the person's own and may do what they
 // can.
@@ -79,8 +76,6 @@ export const OWNED_DOOR: ReadonlySet<string> = new Set([
   'document',
   'tool',
   'records',
-  'take',
-  'open',
   'away',
 ])
 
@@ -112,8 +107,6 @@ export async function carryOwned(
     | 'document'
     | 'tool'
     | 'records'
-    | 'taking'
-    | 'opening'
     | 'awayThere'
   >,
   res: Answering,
@@ -139,8 +132,6 @@ export async function carryOwned(
         | DocumentAnswer
         | ToolReadAnswer
         | RecordsAnswer
-        | TakeAnswer
-        | OpenAnswer
         | AwayAnswer
     }
   | { refusal: Refusal }
@@ -166,8 +157,6 @@ export async function carryOwned(
   if (route === 'document') return documentHere(req, opts.document)
   if (route === 'tool') return toolHere(req, device, opts.tool)
   if (route === 'records') return recordsHere(req, opts.records)
-  if (route === 'take') return takeHere(req, device, opts.taking)
-  if (route === 'open') return openHere(req, device, opts.opening)
   if (route === 'away') return awayThereHere(req, device.id, opts.awayThere)
   if (route === 'looking') return carryLooking(req, device, now, opts.looking)
   return carryPresence(req, device, now, opts.present)

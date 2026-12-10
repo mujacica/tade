@@ -26,7 +26,6 @@ import {
   type WebPlain,
 } from '@tade/web'
 import { type ChatSessions, chatCwd, chatSessions, chatsFrom } from '@tade/workbench'
-import { readTaskFile } from '@tade/workbench/tasks'
 import { projects } from '../model.ts'
 import { expand, listFolders, readRecents, recentProjects } from '../projects.ts'
 import { scheduleViews } from '../queue.ts'
@@ -36,7 +35,6 @@ import { pickPressed, racesHeld, usdByTask } from './races.ts'
 import type { Settings } from './settings.ts'
 import { type AgentFolder, agentBranches } from './web-agent-branch.ts'
 import { type PlainDoors, plainActing } from './web-plain-acts.ts'
-import { type MoveDoors, moveAt, movePage, movesPage } from './web-plain-move.ts'
 import { notesPage } from './web-plain-notes.ts'
 import {
   chatsPage,
@@ -65,8 +63,6 @@ import { branchesOf, searched, type WorkDoors } from './web-plain-work-acts.ts'
 
 /** How long a harness is given to say which chats it keeps. */
 const LOOK_MS = 10_000
-/** Who a page would move work as: never `you`, which starts it there past a paused queue. */
-const A_DEVICE: Asker = `device ${'0'.repeat(16)}`
 /** How many folders of one folder are read for a page. */
 const FOLDERS_MOST = 500
 
@@ -89,8 +85,6 @@ export interface PlainFace {
   showChat?(id: string): Promise<void>
   /** Run a schedule or a watch now. */
   runNow?(id: string): Promise<string>
-  /** What moves work to a machine this one links to, or null where nothing is linked. */
-  moves?(): ReturnType<MoveDoors['moves']>
 }
 
 export interface PlainOf {
@@ -168,18 +162,6 @@ export function plainWired(
       LOOK_MS,
       null,
     )
-
-  const move: MoveDoors = {
-    moves: () => of.face().moves?.() ?? null,
-    queued: () => work.queued(),
-    runs: () => client.runs().map((run) => String(run.task)),
-    projects: names,
-    file: (task) => readTaskFile(wire.opts.home, task),
-    events: (types) => client.log.read({ types }),
-    fleet: async () => undefined,
-    look: async () => await wire.live?.refresh(),
-    known: of.known,
-  }
 
   const pages: Record<PlainName, (wanted: PlainWanted) => Promise<PlainPage> | PlainPage> = {
     settings: (wanted) => settingsPage(of.settings.reachable(), wanted),
@@ -277,10 +259,6 @@ export function plainWired(
         wanted,
       ),
     intake: (wanted) => intakePage(intakeOf(of.factory()), wanted),
-    move: (wanted) => {
-      const asked = moveAt(wanted.at)
-      return asked === null ? movesPage(move, wanted) : movePage(move, asked, wanted, A_DEVICE)
-    },
   }
 
   return {
@@ -310,7 +288,6 @@ export function plainWired(
       openAt: of.openAt,
       projectRev: of.projectRev,
       work,
-      move,
       races: () => racesHeld(wire, {}),
       pick: (task, by) => pickPressed(wire, task, by as Asker),
     }),

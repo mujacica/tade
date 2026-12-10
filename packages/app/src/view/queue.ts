@@ -3,7 +3,6 @@ import type { ConflictOn, QueueState } from '@tade/core'
 import { DONE_RULE_MEANS, printable, printableLines, thereSays } from '@tade/core/pure'
 import type { Frame } from '../frame.ts'
 import { type Hit, pointingIn, type Target } from '../hits.ts'
-import { startsOnFor } from '../machines.ts'
 import {
   type AgentPane,
   type AppState,
@@ -719,18 +718,6 @@ export function renderQueued(
     if (queued.placed) {
       rows.push(blank(width))
       line((r) => r.text(said(`${queued.placed}.`), skin.hint))
-    }
-    // Started on another machine instead: there, in its
-    // project that is this repository, and gone from this queue.
-    const elsewhere = startsOnFor(state, frame.startsOn, pane.task, frame.startsAgain)
-    if (elsewhere.length > 0) {
-      rows.push(blank(width))
-      line((r) => {
-        for (const machine of elsewhere) {
-          const there: Target = { kind: 'action', name: `queue-there:${machine} ${pane.task}` }
-          r.button(`Start on ${machine}`, there).space()
-        }
-      })
     }
 
     // The whole path it is on, drawn: everything it waits on however far back,

@@ -28,11 +28,9 @@ const EXTRAS: MenuExtras = {
   ],
 }
 
-/** A running agent's window menu, with one machine it can be handed to. */
+/** A running agent's window menu. */
 function running() {
-  return menuItems({ lane: 'app/one/agent', state: 'working' }, 3, null, [
-    { id: 'hand:vps', label: 'Hand to vps' },
-  ])
+  return menuItems({ lane: 'app/one/agent', state: 'working' }, 3, null)
 }
 
 describe('an agent’s menu, from away', () => {
@@ -60,8 +58,6 @@ describe('an agent’s menu, from away', () => {
     expect(acts.model).toMatchObject({ kind: 'choose', verb: 'model' })
     expect(acts.thinking).toMatchObject({ kind: 'choose', verb: 'thinking' })
     expect(acts.account).toMatchObject({ kind: 'choose', verb: 'account' })
-    // Handed over from a screen that shows all of it first.
-    expect(acts['hand:vps']).toEqual({ kind: 'page', does: 'move', to: 'vps' })
   })
 
   it('marks the one each list is on as a field, and keeps the window’s word for one it cannot take', () => {
@@ -88,16 +84,16 @@ describe('an agent’s menu, from away', () => {
   it('opens an agent’s changes as its own screen, off with the window’s word while it has none', () => {
     const changes = awayMenuOf(running(), EXTRAS).find((one) => one.id === 'changes')
     expect(changes?.act).toEqual({ kind: 'page', does: 'changes' })
-    const some = menuItems({ lane: 'demo/fix/agent', state: 'working' }, 3, null, [])
+    const some = menuItems({ lane: 'demo/fix/agent', state: 'working' }, 3, null)
     const three = awayMenuOf(some, EXTRAS).find((one) => one.id === 'changes')
     expect(three?.off).toBeNull()
     expect(three?.note).toBe('3 files')
-    const none = menuItems({ lane: 'demo/fix/agent', state: 'working' }, 0, null, [])
+    const none = menuItems({ lane: 'demo/fix/agent', state: 'working' }, 0, null)
     expect(awayMenuOf(none, EXTRAS).find((one) => one.id === 'changes')?.off).toBe('none yet')
   })
 
   it('keeps the window’s own reasons on a stopped agent: no stop, no model', () => {
-    const stopped = menuItems({ lane: null, state: 'failed' }, 0, null, [])
+    const stopped = menuItems({ lane: null, state: 'failed' }, 0, null)
     const items = awayMenuOf(stopped, { ...EXTRAS, running: false, models: null })
     const off = Object.fromEntries(items.map((one) => [one.id, one.off]))
     expect(off.start).toBeNull()

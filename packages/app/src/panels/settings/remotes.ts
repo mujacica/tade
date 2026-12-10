@@ -33,15 +33,6 @@ import type { SettingsPanel } from './state.ts'
 // page was opened or Look again was pressed (`records`) — always as of when,
 // because a look at DNS is a moment.
 //
-// **And moving a project there** (`moves`): each project
-// here with the one press that is next — open it there, hand its work over,
-// close it here — which is the whole guided flow, because the steps are only
-// ever taken in that order and each is a press somebody can see the result of.
-// Folded under one line per machine, opened on a press: a row for each project
-// that machine already holds, and the ones it does not hold under one more
-// line of their own, because a row per project here under every machine is a
-// page as long as the projects list, most of it work nobody means to move.
-//
 // A category only while there is a remote: a page that says "none" to
 // everybody who never added one is a page in every picture of Settings.
 
@@ -64,8 +55,6 @@ export interface RemoteShown {
   busy: boolean
   /** The machine as this window folds it — its link, its detail — or null before anything was held. */
   machine: Machine | null
-  /** Each project here, as moving it to this machine stands (`wire/moves.ts`). */
-  moves?: readonly ProjectMove[]
   /** Its Tade against this machine's (`versusHere`), or null where they are the same. */
   versus?: Versus | null
   /** What it changed of notes taken here, waiting for a press here (`Memory.held`). */
@@ -89,28 +78,6 @@ export interface HeldNoteShown {
   said: string
 }
 
-/** One project here, as moving it to one machine stands: what it says, and the one press that is next. */
-export interface ProjectMove {
-  project: string
-  /** That machine holds a project that is this one's repository. */
-  there: boolean
-  /** Where it is there, and what of it is still here. */
-  said: string
-  /** Open it there, hand its work over, or close it here — or nothing while a press is under way. */
-  next: 'open' | 'hand' | 'close' | null
-}
-
-/** What each step's press says, and what closing says between its two presses. */
-const MOVE_LABELS = {
-  open: (machine: string) => `Open it on ${machine}`,
-  hand: () => 'Hand its work over',
-  close: () => 'Close it here…',
-} as const
-
-/** Said between the two presses that close a project here, because that is the one that takes it away. */
-export const CLOSE_AFTER_MOVE =
-  'Closing keeps everything here — the folder, its branches, its tasks and their conversations — and opening the same path again brings it all back.'
-
 /**
  * One thing that can be pressed on the page: `remote:<verb>:<remote>:<rest>`.
  * `keys` is asked twice, because it sends credentials to another machine, and
@@ -129,10 +96,7 @@ export interface RemoteAction {
 }
 
 /** The presses asked twice: what each means is said between the two. */
-const TWICE: readonly string[] = ['keys', 'talk', 'move-close']
-
-/** A fold on the page: a machine's Move rows, and the projects not on it yet under them. */
-const foldOf = (remote: string, what: 'moves' | 'not-there') => `remote:fold:${remote}:${what}`
+const TWICE: readonly string[] = ['keys', 'talk']
 
 /** The presses drawn, which are the ones the keyboard walks: none inside a fold that is shut. */
 export function remotePresses(
@@ -222,33 +186,6 @@ export function remoteActions(remotes: readonly RemoteShown[]): RemoteAction[] {
     for (const one of list?.signIns ?? []) {
       if (one.told && !one.signedIn) {
         actions.push({ id: signInId(at, one), label: 'Sign in…', remote: at })
-      }
-    }
-    const moves = remote.moves ?? []
-    if (moves.length > 0) {
-      const folded = foldOf(at, 'moves')
-      actions.push({ id: folded, label: 'Show', shut: 'Hide', remote: at })
-      const move = (one: ProjectMove, under: readonly string[]) => {
-        if (one.next === null) return
-        actions.push({
-          id: `remote:move-${one.next}:${at}:${one.project}`,
-          label: MOVE_LABELS[one.next](at),
-          remote: at,
-          under,
-          ...(one.next === 'close' ? { again: 'Press again to close it here' } : {}),
-        })
-      }
-      for (const one of moves.filter((one) => one.there)) move(one, [folded])
-      if (moves.some((one) => !one.there)) {
-        const notThere = foldOf(at, 'not-there')
-        actions.push({
-          id: notThere,
-          label: 'Open one there…',
-          shut: 'Hide',
-          remote: at,
-          under: [folded],
-        })
-        for (const one of moves.filter((one) => !one.there)) move(one, [folded, notThere])
       }
     }
     actions.push({ id: `remote:again:${at}`, label: 'Carry again', remote: at })
@@ -352,65 +289,11 @@ export function drawRemotes(
     for (const action of mine) press(row, action, look)
     pushed(row, ids)
   }
-  /** A name with its one press beside it, or under it where there is no room beside. */
-  const pressNamed = (label: string, id: string) => {
-    const action = actions.find((one) => one.id === id)
-    if (action === undefined) return
-    if (stacked) {
-      body.push(
-        new Row(form, skin)
-          .space(3)
-          .text(cap(label, form - 4), skin.label)
-          .build(),
-      )
-      buttons([id])
-      return
-    }
-    const row = new Row(form, skin, keys)
-      .space(3)
-      .text(padTo(cap(label, named - 1), named), skin.label)
-    press(row, action, 'rest')
-    pushed(row, [id])
-  }
 
   // Said where somebody is deciding: once they have pressed, before the press
   // that does it. Whole, however many lines that takes — the way out is each
   // one's last clause, so any cap drops it, and the page scrolls.
   const between = (sentence: string) => say(sentence, skin.hint, deep, Number.POSITIVE_INFINITY)
-
-  /**
-   * Moving its projects there, folded under one line: a row for each project
-   * it holds, then the ones it does not under a line of their own, each with
-   * the one press that opens it there.
-   */
-  const moving = (remote: RemoteShown) => {
-    const at = remote.name
-    const moves = remote.moves ?? []
-    if (moves.length === 0) return
-    const held = moves.filter((one) => one.there)
-    const notThere = moves.filter((one) => !one.there)
-    const count = held.length === 0 ? 'none' : `${held.length}`
-    const are = held.length > 1 ? 'are' : 'is'
-    line('Move projects', `${count} of ${moves.length} here ${are} on ${at}`, skin.hint)
-    buttons([foldOf(at, 'moves')])
-    if (!panel.opened.includes(foldOf(at, 'moves'))) return
-    for (const one of held) {
-      const tone = one.next === 'close' ? skin.done : one.next === null ? skin.waiting : skin.hint
-      line(`Move ${one.project}`, one.said, tone)
-      if (one.next === null) continue
-      const id = `remote:move-${one.next}:${at}:${one.project}`
-      buttons([id])
-      if (panel.confirm === id) between(CLOSE_AFTER_MOVE)
-    }
-    if (notThere.length === 0) return
-    line('Not there yet', notThere.map((one) => one.project).join(', '), skin.hint)
-    buttons([foldOf(at, 'not-there')])
-    if (!panel.opened.includes(foldOf(at, 'not-there'))) return
-    for (const one of notThere) {
-      if (one.next === null) line(one.project, one.said, skin.waiting)
-      else pressNamed(one.project, `remote:move-${one.next}:${at}:${one.project}`)
-    }
-  }
 
   for (const remote of remotes) {
     const from = body.length
@@ -524,7 +407,6 @@ export function drawRemotes(
     if (list !== null && list.here.length > 0) {
       line('This machine’s', list.here.map((one) => one.what).join(', '), skin.hint)
     }
-    moving(remote)
     buttons([`remote:again:${at}`])
     body.push(blank(form))
     if (focused !== null && focused.split(':')[2] === at) keepInView(from, body.length - 1)

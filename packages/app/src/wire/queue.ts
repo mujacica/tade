@@ -22,7 +22,7 @@ import {
   type Wait,
   waitsElsewhere,
 } from '@tade/core'
-import { type HandedOn, handOnWaits, MayBeElsewhere, readTaskFile } from '@tade/workbench'
+import { type HandedOn, handOnWaits, readTaskFile } from '@tade/workbench'
 import { acknowledge } from '../flash.ts'
 import type { Frame } from '../frame.ts'
 import { type ScheduleView, showPlan, showQueue, withTranscript } from '../model.ts'
@@ -404,12 +404,6 @@ export class Queue implements Subject {
         this.said(`started ${task}: ${because}${past ? `; ${past}` : ''}`)
       } catch (err) {
         this.starting.delete(task)
-        // Found on the machine it was sent to: moved, and no failed start.
-        if (err instanceof MayBeElsewhere && err.there) {
-          this.said(why(err))
-          this.deps.orchestrator().note(why(err))
-          continue
-        }
         // Parked since this pass looked — a watch, a template or intake parks
         // what it makes straight after making it — is refused by the start
         // door and is not a failed start: the park already holds it, and a

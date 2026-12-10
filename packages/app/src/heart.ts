@@ -342,7 +342,6 @@ export function screenless(heart: () => Beating): Face {
       openPlace: nothing,
       copyToClipboard: async () => false,
       routes: () => ({ offersFor: () => null, openModels: nothing, openAccount: nothing }),
-      handsOver: () => null,
       there: () => null,
     },
     projects: { rememberWindow: () => {} },
@@ -645,8 +644,6 @@ export class Heart {
       plain: {
         ...face.away.plain,
         runNow: (id) => this.schedules.runNow(id, true),
-        // Work moved to a machine this one links to, with a screen here or without.
-        moves: () => this.remotes.moved(),
       },
       decided: (allow) => this.agents.decide(allow),
       news: (words) => this.told.note(words),

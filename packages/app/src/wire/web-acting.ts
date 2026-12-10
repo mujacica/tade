@@ -28,13 +28,7 @@ import {
   taskRev,
   type WebActing,
 } from '@tade/web'
-import {
-  type IntakeDoors,
-  MayBeElsewhere,
-  NoTaskFile,
-  NotYours,
-  ParkMovedOn,
-} from '@tade/workbench'
+import { type IntakeDoors, NoTaskFile, NotYours, ParkMovedOn } from '@tade/workbench'
 import type { Steering } from '../away.ts'
 import type { AgentActing } from './web-agent.ts'
 import type { FinishActing } from './web-finish.ts'
@@ -281,8 +275,6 @@ export function park(deps: ActingDeps, call: ParkCall, from: From): Promise<Outc
         throw new Moved(err.message, after(facts, { parked: err.parked }))
       }
       if (err instanceof NoTaskFile) throw new NotThere(err.message)
-      // It may be on another machine: nothing was done, and why is the answer.
-      if (err instanceof MayBeElsewhere) return { did: false, rev: call.was, said: err.message }
       // Work that came from outside this machine: picking it up again is
       // approving somebody else's request, which only a person at the machine
       // does (`parked.ts`'s `NotYours`), never a device.
@@ -509,8 +501,6 @@ export function queued(deps: ActingDeps, call: QueueCall, from: From): Promise<O
       // somebody else's request, which only a person at the machine does, as
       // with `park`.
       if (err instanceof NotYours) throw new OutOfScope(err.message)
-      // Told first that another machine may have it; pressed again, it starts.
-      if (err instanceof MayBeElsewhere) return { did: false, rev: call.was, said: err.message }
       throw err
     }
     const pickedUp = facts.parked && call.change === 'start'

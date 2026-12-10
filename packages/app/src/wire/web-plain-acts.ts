@@ -40,7 +40,6 @@ import {
 import { why } from './context.ts'
 import type { Settings } from './settings.ts'
 import type { PlainFace } from './web-plain.ts'
-import { type MoveDoors, move } from './web-plain-move.ts'
 import {
   chatsRev,
   closedChatKey,
@@ -87,7 +86,6 @@ export interface PlainDoors {
   /** What a project is now, as the row a page pressed had it. */
   projectRev(name: string): string | null
   work: WorkDoors
-  move: MoveDoors
 }
 
 export type PlainActing = Pick<
@@ -106,7 +104,6 @@ export type PlainActing = Pick<
   | 'timer'
   | 'retell'
   | 'branch'
-  | 'move'
 >
 
 export function plainActing(doors: PlainDoors): PlainActing {
@@ -137,8 +134,6 @@ export function plainActing(doors: PlainDoors): PlainActing {
     timer: (call, from) => alone(() => timer(doors.work, call, from, said)),
     retell: (call, from) => alone(() => retell(doors.work, call, from, said)),
     branch: (call, from) => alone(() => branch(doors.work, call, from, said)),
-    // Not one at a time with the others: it may take a minute, and the move keeps its own turn.
-    move: (call, from) => move(doors.move, call, from, said),
   }
 }
 

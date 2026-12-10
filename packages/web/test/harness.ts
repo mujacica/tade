@@ -87,7 +87,6 @@ export function actingStub(over: Partial<WebActing> = {}): WebActing {
     pick: no('pick'),
     timer: no('timer'),
     retell: no('retell'),
-    move: no('move'),
     branch: no('branch'),
     ...over,
   }
@@ -249,8 +248,6 @@ export async function start(
       | 'document'
       | 'tool'
       | 'records'
-      | 'taking'
-      | 'opening'
       | 'awayThere'
       | 'carrying'
       | 'answers'

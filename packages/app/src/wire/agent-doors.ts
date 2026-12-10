@@ -39,15 +39,10 @@ export interface AgentMenuDoors {
   menu(task: string): Promise<AgentMenuIn | null>
 }
 
-/** What the doors need beyond the wiring: the subject that holds a removal, and what a hand-over offers. */
+/** What the doors need beyond the wiring: the subject that holds a removal. */
 export interface AgentMenuParts {
   /** The `Agents` subject's own removal, which marks the agent stopped on purpose first. */
   removeExactly(task: string, by: Asker): Promise<void>
-  /** What handing over offers and does, where this window links machines; null where it does not. */
-  handsOver(): {
-    handItems(task: string): ReturnType<typeof menuItems>
-    handOver(task: string, machine: string, by: Asker): Promise<string>
-  } | null
 }
 
 /** The doors over one window. */
@@ -113,7 +108,7 @@ export function agentMenuDoors(wire: Wiring, parts: AgentMenuParts): AgentMenuDo
       said(`${by}: ${task} ${words}`)
       return words
     },
-    menu: (task) => menuFor(wire, parts, task),
+    menu: (task) => menuFor(wire, task),
   }
 }
 
@@ -123,11 +118,7 @@ export function agentMenuDoors(wire: Wiring, parts: AgentMenuParts): AgentMenuDo
  * paired device is the person's own, so every one is offered the accounts and
  * the machines too.
  */
-async function menuFor(
-  wire: Wiring,
-  parts: AgentMenuParts,
-  task: string,
-): Promise<AgentMenuIn | null> {
+async function menuFor(wire: Wiring, task: string): Promise<AgentMenuIn | null> {
   const client = wire.opts.client
   const facts = wire.live?.factsOf(task) ?? null
   const pane = wire.state.panes.find((one) => one.task === task)
@@ -155,7 +146,6 @@ async function menuFor(
     },
     wire.live?.changes(task).length ?? 0,
     offers,
-    parts.handsOver()?.handItems(task) ?? [],
   )
   const vitals = wire.live?.vitals(task) ?? null
   const harness = offers?.harness ?? known?.harness ?? ''
