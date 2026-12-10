@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { parse } from 'yaml'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { SoftAuthenticator } from '../../web/test/authenticator.ts'
+import { GithubMakings, MAKING_MS } from '../src/github-making.ts'
 import { keysPath, readNodeKeys, secretsFrom, writeNodeKey } from '../src/node-keys.ts'
 import { Server } from '../src/server.ts'
 import { hookGuides, type SetupFacts, setupSteps } from '../src/setup.ts'
@@ -148,11 +149,13 @@ describe('a node’s keys', () => {
 
 /** The person, with their passkey, at the desk. */
 class Person {
-  readonly passkey = new SoftAuthenticator(-7)
+  readonly passkey: SoftAuthenticator
   readonly url: string
   token = ''
-  constructor(url: string) {
+  /** At `url`, with the passkey they made before a restart, or a new one. */
+  constructor(url: string, passkey = new SoftAuthenticator(-7)) {
     this.url = url
+    this.passkey = passkey
   }
   async post(
     path: string,
@@ -225,10 +228,19 @@ class Person {
   }
 }
 
-/** GitHub as its manifest flow answers: a form to post, and a code exchanged once for the app. */
+/**
+ * GitHub as its manifest flow answers: a form to post, and a code exchanged
+ * once for the app. `exchanged` counts the asks; `hold` keeps the next answer
+ * back until it is let go, and `down` makes GitHub unreachable.
+ */
 function fakeGithub() {
   const codes = new Set(['code-1'])
   const forms: unknown[] = []
+  const github = {
+    exchanged: 0,
+    down: false,
+    hold: null as Promise<void> | null,
+  }
   const forge = {
     capabilities: { apps: true },
     appForm(want: { state: string; made: string; hook: string | null; name: string }) {
@@ -241,6 +253,10 @@ function fakeGithub() {
       }
     },
     async appMade(code: string) {
+      github.exchanged++
+      if (github.hold) await github.hold
+      if (github.down)
+        throw Object.assign(new Error('could not reach github.example'), { trouble: 'network' })
       if (!codes.delete(code))
         throw Object.assign(new Error('github.example does not know that code'), {
           trouble: 'missing',
@@ -258,7 +274,7 @@ function fakeGithub() {
     appInstallUrl: (slug: string, state: string) =>
       `https://github.example/apps/${slug}/installations/new?state=${state}`,
   }
-  return { forge: forge as unknown as Forge, forms }
+  return Object.assign(github, { forge: forge as unknown as Forge, forms })
 }
 
 /** A model provider that takes one key and refuses every other, and counts what it was asked. */
@@ -279,10 +295,17 @@ afterEach(async () => {
   for (const one of running.splice(0)) await one.close().catch(() => {})
 })
 
-async function open() {
-  const home = tmp('tade-server-setup-')
-  const nodeHome = tmp('tade-server-setup-node-')
-  const github = fakeGithub()
+async function open(
+  again: {
+    home: string
+    nodeHome: string
+    github: ReturnType<typeof fakeGithub>
+    passkey: SoftAuthenticator
+  } | null = null,
+) {
+  const home = again?.home ?? tmp('tade-server-setup-')
+  const nodeHome = again?.nodeHome ?? tmp('tade-server-setup-node-')
+  const github = again?.github ?? fakeGithub()
   const providers = fakeProviders()
   const server = await Server.open({
     home,
@@ -291,7 +314,7 @@ async function open() {
     link: { port: 0, setup: { nodeHome, forge: () => github.forge, fetch: providers.fetch } },
   })
   running.push(server)
-  const person = new Person(`http://127.0.0.1:${server.port}`)
+  const person = new Person(`http://127.0.0.1:${server.port}`, again?.passkey)
   return { home, nodeHome, server, person, github, providers }
 }
 
@@ -592,7 +615,7 @@ describe('the wizard on the desk', () => {
     expect(steps.find((one) => one.id === 'models')?.says).toBe('keys for openai')
   })
 
-  it('makes a GitHub App with the manifest flow, the word it sent good once', async () => {
+  it('makes a GitHub App with the manifest flow, the code exchanged once', async () => {
     const { home, server, person, github } = await open()
     await person.makePasskey(home)
     await person.signIn()
@@ -610,9 +633,11 @@ describe('the wizard on the desk', () => {
     expect(want.writes).toBe(true)
     // On loopback there is no public name for GitHub to deliver to.
     expect(want.hook).toBeNull()
-    expect(
-      (await person.post('/v1/setup/github/made', { state: 'not-it', code: 'code-1' })).status,
-    ).toBe(404)
+    const stray = await person.post('/v1/setup/github/made', { state: 'not-it', code: 'code-1' })
+    expect(stray.status).toBe(404)
+    expect(stray.json.why).toBe(
+      'this server sent GitHub no such word, or it was more than ten minutes ago: make the app again',
+    )
     const made = await person.post('/v1/setup/github/made', { state: want.state, code: 'code-1' })
     expect(made.status).toBe(201)
     expect(made.json.install).toMatch(
@@ -622,10 +647,26 @@ describe('the wizard on the desk', () => {
     expect(intake.github_app_id).toBe('4242')
     expect(intake.github_app_slug).toBe('tade-next')
     expect(intake.github_app_key).toContain('FAKE')
-    // The word is burned: the same return again finds nothing.
+    // The same return again — a reload — is answered as made, and GitHub is not asked twice.
+    const again = await person.post('/v1/setup/github/made', { state: want.state, code: 'code-1' })
+    expect(again).toEqual(made)
+    expect(github.exchanged).toBe(1)
+    // Another code under the same word is not exchanged.
     expect(
-      (await person.post('/v1/setup/github/made', { state: want.state, code: 'code-1' })).status,
-    ).toBe(404)
+      (await person.post('/v1/setup/github/made', { state: want.state, code: 'code-2' })).json,
+    ).toEqual({ why: 'Tade (next) was made with this already' })
+    // GitHub's install return carries no code: said as that, and a stray word
+    // once the App is kept says it is kept, never that it was lost.
+    expect(
+      (await person.post('/v1/setup/github/made', { state: 'install-word', code: null })).json,
+    ).toEqual({ why: 'GitHub sent no code back, so there is nothing to exchange' })
+    expect(
+      (await person.post('/v1/setup/github/made', { state: 'install-word', code: 'code-9' })).json
+        .why,
+    ).toContain('GitHub App tade-next is kept already')
+    expect(github.exchanged).toBe(1)
+    expect(statSync(join(home, 'github-making.json')).mode & 0o777).toBe(0o600)
+    expect(readFileSync(join(home, 'github-making.json'), 'utf8')).not.toContain('FAKE')
     expect(JSON.stringify(await changes(server))).not.toContain('FAKE')
     const steps = (await person.steps()).json.steps as Array<{
       id: string
@@ -636,5 +677,98 @@ describe('the wizard on the desk', () => {
       done: true,
       says: 'GitHub App tade-next',
     })
+  })
+
+  it('waits a second return on the first exchange, so GitHub is asked once', async () => {
+    const { home, person, github } = await open()
+    await person.makePasskey(home)
+    await person.signIn()
+    await person.prove('/v1/setup/github/form', '/v1/setup/github/challenge')
+    const { state } = github.forms[0] as { state: string }
+    let letGo = () => {}
+    github.hold = new Promise<void>((resolve) => {
+      letGo = resolve
+    })
+    const first = person.post('/v1/setup/github/made', { state, code: 'code-1' })
+    // The first is with GitHub before the second is sent.
+    await expect.poll(() => github.exchanged).toBe(1)
+    const second = person.post('/v1/setup/github/made', { state, code: 'code-1' })
+    letGo()
+    const answers = await Promise.all([first, second])
+    expect(answers.map((one) => one.status)).toEqual([201, 201])
+    expect(answers[1]).toEqual(answers[0])
+    expect(github.exchanged).toBe(1)
+  })
+
+  it('keeps the word when GitHub cannot be reached, says so, and makes it on a retry', async () => {
+    const { home, person, github } = await open()
+    await person.makePasskey(home)
+    await person.signIn()
+    await person.prove('/v1/setup/github/form', '/v1/setup/github/challenge')
+    const { state } = github.forms[0] as { state: string }
+    github.down = true
+    const failed = await person.post('/v1/setup/github/made', { state, code: 'code-1' })
+    expect(failed).toEqual({
+      status: 502,
+      json: { why: 'GitHub did not make it: could not reach github.example' },
+    })
+    expect(configOf(home).extensions?.intake?.github_app_id).toBeUndefined()
+    github.down = false
+    const made = await person.post('/v1/setup/github/made', { state, code: 'code-1' })
+    expect(made.status).toBe(201)
+    expect(configOf(home).extensions.intake.github_app_id).toBe('4242')
+  })
+
+  it('finishes a making across a restart, and answers its reload after another', async () => {
+    const first = await open()
+    await first.person.makePasskey(first.home)
+    await first.person.signIn()
+    await first.person.prove('/v1/setup/github/form', '/v1/setup/github/challenge')
+    const { state } = first.github.forms[0] as { state: string }
+    await first.server.close()
+    // GitHub sends the browser back to a server that started again meanwhile.
+    const second = await open({ ...first, passkey: first.person.passkey })
+    await second.person.signIn()
+    const made = await second.person.post('/v1/setup/github/made', { state, code: 'code-1' })
+    expect(made.status).toBe(201)
+    expect(made.json.name).toBe('Tade (next)')
+    expect(configOf(first.home).extensions.intake.github_app_id).toBe('4242')
+    await second.server.close()
+    // And a reload of the return page after yet another restart says it was made.
+    const third = await open({ ...first, passkey: first.person.passkey })
+    await third.person.signIn()
+    expect(await third.person.post('/v1/setup/github/made', { state, code: 'code-1' })).toEqual(
+      made,
+    )
+    expect(first.github.exchanged).toBe(1)
+  })
+
+  it('lets a word GitHub never carried back go after ten minutes, and one that made an App ten after that', () => {
+    const home = tmp('tade-github-making-')
+    let now = 1_000_000
+    const makings = new GithubMakings(home, () => now)
+    const made = { name: 'Tade (next)', install: 'https://github.example/install' }
+    makings.mint('never-back')
+    makings.mint('back')
+    now += MAKING_MS - 1
+    return makings
+      .finish('back', 'code-1', async () => made)
+      .then(async (answer) => {
+        expect(answer).toEqual({ ok: true, made })
+        now += 2
+        expect(await makings.finish('never-back', 'code-2', async () => made)).toMatchObject({
+          status: 404,
+        })
+        // Made the moment before its word ran out, it answers for ten minutes from then.
+        now += MAKING_MS - 3
+        expect(await makings.finish('back', 'code-1', async () => made)).toEqual({
+          ok: true,
+          made,
+        })
+        now += 2
+        expect(await makings.finish('back', 'code-1', async () => made)).toMatchObject({
+          status: 404,
+        })
+      })
   })
 })

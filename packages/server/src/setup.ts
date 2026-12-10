@@ -19,6 +19,7 @@ import type { Forge } from '@tade/forges-core'
 import { linearAgentInstallUrl, linearAgentMakeUrl } from '@tade/integrations-linear'
 import { bodyOf, send } from '@tade/protocol/serve'
 import { changeOf, heldIn } from '@tade/workbench/config-changes'
+import { type AppMade, GithubMakings } from './github-making.ts'
 import { keysPath, keyVariable, readNodeKeys, writeNodeKey } from './node-keys.ts'
 import type { SignIns } from './sign-in.ts'
 import { isQuickTunnel, keepTunnel, makeTunnel, readTunnel, TunnelRefused } from './tunnel.ts'
@@ -483,9 +484,6 @@ const WRITES = {
 >
 type ConfigWrite = keyof typeof WRITES
 
-/** How long a GitHub App's making may take, from the press to GitHub sending the browser back. */
-const MAKING_MS = 10 * 60_000
-
 export interface SetupOptions {
   home: string
   origin: () => string
@@ -518,13 +516,14 @@ export class Setup {
   private readonly opts: SetupOptions
   private readonly clock: () => number
   private readonly doFetch: typeof fetch
-  /** The words minted for a GitHub App being made, each good once and for ten minutes. */
-  private readonly making = new Map<string, number>()
+  /** The GitHub Apps being made, kept in the home so a reload, a repeat or a restart loses none. */
+  private readonly makings: GithubMakings
 
   constructor(opts: SetupOptions) {
     this.opts = opts
     this.clock = opts.clock ?? Date.now
     this.doFetch = opts.fetch ?? globalThis.fetch.bind(globalThis)
+    this.makings = new GithubMakings(opts.home, this.clock)
   }
 
   private get configPath(): string {
@@ -649,8 +648,7 @@ export class Setup {
       if (forge === null || !forge.capabilities.apps)
         return deny(res, 409, 'no forge here can make a GitHub App')
       const state = randomBytes(18).toString('base64url')
-      this.forget()
-      this.making.set(state, this.clock() + MAKING_MS)
+      this.makings.mint(state)
       const home = this.opts.origin()
       const publicName = !isLoopback(home)
       const form = forge.appForm({
@@ -671,41 +669,36 @@ export class Setup {
       return true
     }
     if (path === '/v1/setup/github/made') {
-      // The word GitHub carried back, burned before the code is exchanged: a
-      // replay, a race and a failure all find nothing.
+      // GitHub's return: its code, exchanged once under the word this server
+      // sent, and that exchange's answer again for every repeat of the same
+      // return (`github-making.ts`). The word outlives a failure and a restart.
       const state = body?.state
-      const until = typeof state === 'string' ? this.making.get(state) : undefined
-      if (typeof state === 'string') this.making.delete(state)
-      if (until === undefined || this.clock() >= until)
-        return deny(res, 404, 'nothing is being made with that: make the app again')
       const code = body?.code
-      if (typeof code !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(code))
-        return deny(res, 400, 'malformed')
+      if (typeof code !== 'string' || code === '')
+        return deny(res, 400, 'GitHub sent no code back, so there is nothing to exchange')
+      if (!/^[A-Za-z0-9_-]{1,100}$/.test(code)) return deny(res, 400, 'malformed')
+      if (typeof state !== 'string' || state === '')
+        return deny(res, 404, 'GitHub sent no word back with its code: make the app again')
       const forge = this.opts.forge?.() ?? null
       if (forge === null) return deny(res, 409, 'no forge here can make a GitHub App')
-      let made: Awaited<ReturnType<Forge['appMade']>>
-      try {
-        made = await forge.appMade(code)
-      } catch (err) {
-        return deny(
-          res,
-          502,
-          err instanceof Error && 'trouble' in err
-            ? err.message
-            : 'GitHub did not say what it made',
-        )
+      const answer = await this.makings.finish(state, code, (once) =>
+        this.appMade(forge, once, user),
+      )
+      if (answer.ok) {
+        send(res, 201, answer.made)
+        return true
       }
-      // The id first out and last in: an id is what makes an App be seen at
-      // all, so a write that stops halfway leaves no old id beside a new key.
-      const at = (key: string) => `extensions.${GITHUB_APP_IN}.${key}`
-      await this.keep(at(GITHUB_APP.id.key), undefined, false, user)
-      await this.keep(at(GITHUB_APP.key.key), made.key, true, user)
-      await this.keep(at(GITHUB_APP.slug.key), made.slug, false, user)
-      await this.keep(at(HOOK_SECRETS.github.key), made.hookSecret ?? undefined, true, user)
-      await this.keep(at(GITHUB_APP.id.key), made.id, false, user)
-      const install = forge.appInstallUrl(made.slug, randomBytes(12).toString('base64url'))
-      send(res, 201, { name: made.name, install })
-      return true
+      if (answer.status !== 404) return deny(res, answer.status, answer.why)
+      // A word this server does not have: where an App is kept already, that
+      // is said, so a stray return is never read as the App being lost.
+      const kept = (await this.facts()).github
+      return deny(
+        res,
+        404,
+        kept === null
+          ? `${answer.why}: make the app again`
+          : `${answer.why} — GitHub App ${kept.slug ?? kept.id} is kept already, so nothing more is needed`,
+      )
     }
 
     if (path === '/v1/setup/address/tunnel') {
@@ -887,10 +880,42 @@ export class Setup {
     }
   }
 
-  private forget(): void {
-    const now = this.clock()
-    for (const [state, until] of this.making) if (now >= until) this.making.delete(state)
-    while (this.making.size >= 8) this.making.delete(this.making.keys().next().value as string)
+  /**
+   * Exchange GitHub's code for the App and keep it. Throws the sentence the
+   * page says: GitHub's own where it refused, and plainly where the App was
+   * made but could not be written down, since its code is then spent.
+   */
+  private async appMade(forge: Forge, code: string, user: string): Promise<AppMade> {
+    let made: Awaited<ReturnType<Forge['appMade']>>
+    try {
+      made = await forge.appMade(code)
+    } catch (err) {
+      throw new Error(
+        err instanceof Error && 'trouble' in err
+          ? `GitHub did not make it: ${err.message}`
+          : 'GitHub did not say what it made, so nothing was kept',
+      )
+    }
+    // The id first out and last in: an id is what makes an App be seen at
+    // all, so a write that stops halfway leaves no old id beside a new key.
+    const at = (key: string) => `extensions.${GITHUB_APP_IN}.${key}`
+    try {
+      await this.keep(at(GITHUB_APP.id.key), undefined, false, user)
+      await this.keep(at(GITHUB_APP.key.key), made.key, true, user)
+      await this.keep(at(GITHUB_APP.slug.key), made.slug, false, user)
+      await this.keep(at(HOOK_SECRETS.github.key), made.hookSecret ?? undefined, true, user)
+      await this.keep(at(GITHUB_APP.id.key), made.id, false, user)
+    } catch (err) {
+      throw new Error(
+        `GitHub made ${made.name}, but this server could not keep it (${
+          err instanceof Error ? err.message : String(err)
+        }): delete it on GitHub and make the app again`,
+      )
+    }
+    return {
+      name: made.name,
+      install: forge.appInstallUrl(made.slug, randomBytes(12).toString('base64url')),
+    }
   }
 }
 

@@ -211,11 +211,6 @@ async function linkPage() {
         ceremony: proved.ceremony,
         assertion: proved.assertion,
       })
-      // A 429 is the door's, answered before the code is claimed, so the code is still waiting.
-      if (done.status === 429)
-        throw new Error(
-          'Not approved yet: too many tries from here. The code is still waiting — press again in a minute.',
-        )
       if (done.status !== 201)
         throw new Error('Not approved: the code is gone now, so ask the device for a new one.')
       show(
@@ -253,12 +248,7 @@ async function linkPage() {
   const fingerprint = document.getElementById('fingerprint')
   if (peek.status === 200)
     fingerprint.textContent = `${peek.json.label} (${peek.json.kind}) · key ${peek.json.fingerprint}`
-  else if (peek.status === 429) {
-    // Held at the door, not gone: with no key to compare there is nothing to approve yet.
-    fingerprint.textContent =
-      'Too many tries from here: the code may still be waiting, so reload this page in a minute.'
-    button.disabled = true
-  } else {
+  else {
     fingerprint.textContent = 'No such code is waiting: it was approved, refused or ran out.'
     button.disabled = true
   }
@@ -315,7 +305,8 @@ async function provePage() {
   )
 }
 
-async function signInPage(why) {
+/** Sign this browser in, then carry on with `then` — the desk where nothing else was waiting. */
+async function signInPage(why, then = deskPage) {
   const said = h('p', { class: 'said' }, why ?? '')
   const button = h('button', { class: 'primary' }, 'Sign in with my passkey')
   button.addEventListener('click', async () => {
@@ -337,7 +328,7 @@ async function signInPage(why) {
         algorithm: key.algorithm,
         privateKey: key.privateKey,
       })
-      await deskPage()
+      await then()
     } catch (error) {
       said.textContent = error.message
       button.disabled = false
@@ -1076,33 +1067,52 @@ async function deskPage(start = 'talk', task = null) {
  * Where GitHub sends the browser back: once the App is made, with its code and
  * the word this server sent, which the signed-in desk hands on to be exchanged;
  * once it is installed, to the setup steps.
+ *
+ * The made return keeps its address until the server has answered, and is put
+ * back to the desk's only once the App is made: a reload, or signing in first,
+ * asks again with the same code, and the server answers a repeat as it
+ * answered the first (`github-making.ts`), so nothing between can lose it.
  */
 async function githubBack() {
   const query = new URLSearchParams(location.search)
-  // Which return this is, read before the address is put back to the desk's.
-  const installed = location.pathname === '/setup/github/installed'
-  history.replaceState(null, '', '/')
-  if (installed) return deskPage('setup')
+  if (location.pathname === '/setup/github/installed') {
+    history.replaceState(null, '', '/')
+    return deskPage('setup')
+  }
   const me = await held('get')
-  if (!me) return signInPage('Sign in to finish making the GitHub App.')
-  const token = await sessionOf(me)
-  const made = await post(
-    '/v1/setup/github/made',
-    { code: query.get('code'), state: query.get('state') },
-    token,
-  )
-  if (made.status !== 201) {
+  if (!me) return signInPage('Sign in to finish making the GitHub App.', githubBack)
+  const notKept = (why, again) =>
     show(
       h(
         'div',
         { class: 'card center' },
         h('h2', {}, 'The GitHub App was not kept'),
-        h('p', { class: 'said' }, made.json?.why ?? 'GitHub did not say what it made.'),
+        h('p', { class: 'said' }, why),
+        again ? h('a', { href: location.href }, 'Try again') : null,
         h('a', { href: '/' }, 'Back to the desk'),
       ),
     )
-    return
+  let made
+  try {
+    const token = await sessionOf(me)
+    // A device the server no longer knows signs in anew, and the return goes on.
+    if (token === null)
+      return signInPage('Sign in again to finish making the GitHub App.', githubBack)
+    made = await post(
+      '/v1/setup/github/made',
+      { code: query.get('code'), state: query.get('state') },
+      token,
+    )
+  } catch (error) {
+    return notKept(`The server could not be reached: ${error.message}`, true)
   }
+  if (made.status !== 201) {
+    return notKept(
+      made.json?.why ?? `The server answered ${made.status} and said nothing more.`,
+      made.status === 502,
+    )
+  }
+  history.replaceState(null, '', '/')
   show(
     h(
       'div',
