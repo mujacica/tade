@@ -433,12 +433,12 @@ export function workbenchExtensions(
   window: () => ExtensionWorkbench | null,
 ): WorkbenchExtensions {
   return {
-    extras: ({ project, cwd, harness }) => {
+    extras: ({ project, cwd, harness, boxed }) => {
       // Written for each agent as it starts, so an extension turned on or off
       // since the window opened is what the next agent gets.
       const tools = writeToolList(host, 'agent', home)
       const pieces = host.harness(harness)
-      const instructions = host.agentPrompt({ name: project, root: cwd })
+      const instructions = host.agentPrompt({ name: project, root: cwd }, { boxed: !!boxed })
       return {
         tools,
         ...(instructions ? { instructions } : {}),

@@ -279,6 +279,8 @@ export interface WorkbenchExtensions {
     task: string
     cwd: string
     harness: string
+    /** Its agent works in a box, so a tool that reads or writes its files here refuses it. */
+    boxed?: boolean
   }): WorkerExtras | undefined
   /** Run a tool an agent called. Throws with the reason it could not. */
   call(call: ExtensionCall & { project: string }): Promise<string>
@@ -2096,6 +2098,7 @@ export class Workbench {
           task: req.task,
           cwd: req.cwd,
           harness,
+          boxed: true,
         }),
       await this.agentPrompt(req.task, req.cwd, this.adapterFor(harness).capabilities.done, {
         worktree: workdir ?? 'the working folder of your box',

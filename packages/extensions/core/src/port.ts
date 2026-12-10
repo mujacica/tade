@@ -743,8 +743,12 @@ export interface TadeExtension {
   brief?(ctx: ExtensionContext): Promise<readonly BriefItem[]>
   /** Told to the orchestrator: when to reach for this, and how. */
   orchestrator?(ctx: ExtensionContext): string
-  /** Told to every agent working in a project: what it has, and how to use it there. */
-  agents?(ctx: ExtensionContext, project: ProjectRef): string | null
+  /**
+   * Told to every agent working in a project: what it has, and how to use it
+   * there. `agent.boxed` is an agent in a box, whose checkout is not one of
+   * the project's here, so a tool that reads or writes its files refuses it.
+   */
+  agents?(ctx: ExtensionContext, project: ProjectRef, agent: { boxed: boolean }): string | null
   /** Text on screen that should open somewhere. */
   linkers?(ctx: ExtensionContext): readonly Linker[]
   /** How to set it up, and what can be changed about it, in the window. */

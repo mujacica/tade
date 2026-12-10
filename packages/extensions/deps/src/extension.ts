@@ -379,8 +379,12 @@ export const depsExtension: TadeExtension = {
       'To update, call deps_update with the level the human asked for (minor unless they said everything or major): it starts an agent that installs, tests and fixes, in a worktree of its own whatever the project says, so tell them which agent is on it.',
       'To keep them current without being asked each time, turn on the watch deps.updates with tade_schedule: it looks once a day, bumps patch and minor releases in an agent’s own worktree whatever the project says — the patches in one commit, each minor on its own — and commits only what the project’s checks pass. It never bumps a major and never commits a red tree, so a major it reports is a decision for you and the person, not for it.',
     ].join(' '),
-  agents: () =>
-    'deps_check lists which dependencies of your worktree are out of date, vulnerable or deprecated; deps_update moves them forward in your worktree, after which you install, run the project’s own checks with checks_run, and commit only what is green — put the manifests back rather than committing a red tree.',
+  // A box's checkout is refused by both tools (`where`), so a boxed agent is
+  // told to do it with its own shell, and checks_run still runs in its box.
+  agents: (_ctx, _project, agent) =>
+    agent.boxed
+      ? 'deps_check and deps_update refuse your box’s checkout: to check or update dependencies, use the package manager in your own shell, in your box, then install, run the project’s own checks with checks_run, which runs them in your box, and commit only what is green — put the manifests back rather than committing a red tree.'
+      : 'deps_check lists which dependencies of your worktree are out of date, vulnerable or deprecated; deps_update moves them forward in your worktree, after which you install, run the project’s own checks with checks_run, and commit only what is green — put the manifests back rather than committing a red tree.',
   setup: () => ({
     guide: [
       'Nothing is needed: dependencies are checked against the public registries, and vulnerabilities against OSV.',

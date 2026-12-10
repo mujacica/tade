@@ -340,6 +340,18 @@ describe('checking and updating a project', () => {
     expect(existsSync(ran)).toBe(false)
   })
 
+  it('tells a boxed agent to update with its own shell, since both tools refuse its checkout', async () => {
+    const repo = project()
+    const extensions = await host(repo.root, registry(answers))
+    const here = extensions.agentPrompt({ name: 'shop', root: repo.root })
+    expect(here).toContain('deps_update moves them forward in your worktree')
+    const boxed = extensions.agentPrompt({ name: 'shop', root: repo.root }, { boxed: true })
+    expect(boxed).toContain('deps_check and deps_update refuse your box’s checkout')
+    expect(boxed).toContain('use the package manager in your own shell, in your box')
+    expect(boxed).toContain('checks_run, which runs them in your box')
+    expect(boxed).not.toContain('deps_update moves them forward')
+  })
+
   it("updates an agent's worktree of the project, as the project lists it", async () => {
     const repo = project()
     const work = join(tmp('tade-deps-work-'), 'a')

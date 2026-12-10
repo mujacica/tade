@@ -1400,9 +1400,9 @@ export class ExtensionHost {
   }
 
   /** What an agent working in a project is told about the extensions it can use there. */
-  agentPrompt(project: ProjectRef): string {
+  agentPrompt(project: ProjectRef, agent: { boxed: boolean } = { boxed: false }): string {
     const lines = this.ready()
-      .map((entry) => safely(() => entry.extension.agents?.(entry.ctx, project) ?? ''))
+      .map((entry) => safely(() => entry.extension.agents?.(entry.ctx, project, agent) ?? ''))
       .filter((text) => text.trim() !== '')
     return lines.join('\n\n')
   }

@@ -202,7 +202,8 @@ tools registered by Tade's own pi extensions, which call back to Tade. What only
 3. In `test/`, call `extensionConformance(() => yourExtension, { settings, env })` and test the tools
    through `ExtensionHost.load(...).call(...)` with a fake `fetch`.
 4. If agents should know how to work with it, add a pi skill under `skills/<skill>/SKILL.md` and list
-   it in `harness.pi.skills`; write `agents(ctx, project)` for the one paragraph every agent is told.
+   it in `harness.pi.skills`; write `agents(ctx, project, agent)` for the one paragraph every agent is
+   told — and where a tool of yours refuses a box's checkout, tell `agent.boxed` what it does instead.
 5. Add it to `BUILTIN_EXTENSIONS` and to `packages/orchestrator/package.json`; `pnpm install`.
 6. If the window should show something new about it, follow `change-the-window`.
 7. Mention it in the README's extensions section, and run `pnpm check`.

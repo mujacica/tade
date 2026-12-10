@@ -26,6 +26,8 @@ let settle: ((task: string) => void) | null
 let stops: { task: string; branch: string | null }[]
 let started: BoxedStart[]
 let ran: ({ task: string } & BoxedLine)[]
+/** Who the extensions were asked what to give, and whether it was in a box. */
+let asked: { task: string; boxed?: boolean }[]
 
 const branchIn = (dir: string, branch = BRANCH): string | null => {
   try {
@@ -58,6 +60,7 @@ beforeEach(async () => {
   stops = []
   started = []
   ran = []
+  asked = []
   const agents: BoxedAgents = {
     start: async (agent) => {
       started.push(agent)
@@ -92,7 +95,19 @@ beforeEach(async () => {
     },
   }
   const journal = await EventLog.open({ path: join(home, 'events.jsonl') })
-  client = await Workbench.open({ home, version: '9.9.9', held: { journal, agents } })
+  client = await Workbench.open({
+    home,
+    version: '9.9.9',
+    held: { journal, agents },
+    extensions: {
+      extras: ({ task, boxed }) => {
+        asked.push({ task, ...(boxed !== undefined ? { boxed } : {}) })
+        return undefined
+      },
+      call: async () => '',
+      caution: async () => ({ caution: null, problems: [] }),
+    },
+  })
 })
 
 afterEach(async () => {
@@ -195,6 +210,12 @@ describe('what a boxed agent is given', () => {
     expect(told.instructions).toContain("This project's checks are `pre-commit`.")
     expect(told.instructions).toContain('Run them with checks_run')
     expect(told.instructions).not.toContain('Run them yourself')
+  })
+
+  it('is asked of the extensions as an agent in a box, whose checkout their tools refuse', async () => {
+    await client.startAgent({ task: TASK as never, cwd: repo.root, prompt: 'go', pastLimit: true })
+    await started[0]?.told?.(box)
+    expect(asked).toEqual([{ task: TASK, boxed: true }])
   })
 
   it('carries its skills, native extensions and MCP configs, without a key', async () => {
