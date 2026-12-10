@@ -24,7 +24,6 @@ import {
 } from '@tade/core'
 import { checksExtension } from '@tade/extension-checks'
 import { depsExtension } from '@tade/extension-deps'
-import { intakeExtension } from '@tade/extension-intake'
 import { jevExtension } from '@tade/extension-jev'
 import { machineWatch, resourcesExtension } from '@tade/extension-resources'
 import { reviewExtension } from '@tade/extension-review'
@@ -226,11 +225,16 @@ async function recordMove(
   }
 }
 
-/** The extensions that ship with Tade, by name. */
+/**
+ * The extensions that ship with Tade, by name.
+ *
+ * Intake is not among them: it is a Tade Server's (design §16), whose held Tade
+ * hands it in through `also` (`cli/src/server-tade.ts`). A local Tade takes no
+ * work from outside the machine, so it never loads intake's watches.
+ */
 export const BUILTIN_EXTENSIONS: readonly TadeExtension[] = [
   checksExtension,
   depsExtension,
-  intakeExtension,
   jevExtension,
   reviewExtension,
   sentryExtension,
@@ -260,6 +264,12 @@ export async function loadExtensions(opts: {
    * that loads extensions gets the servers a person turned on.
    */
   mcp?: Brokered
+  /**
+   * Extensions that ship with Tade but only one surface runs, loaded as
+   * built-in ones after the rest: intake, which only a Tade Server's held Tade
+   * is handed.
+   */
+  also?: readonly TadeExtension[]
 }): Promise<ExtensionHost> {
   const root = extensionsRoot(opts.home, opts.config.orchestrator.extensions)
   // What the move turned on is read back before anything loads: an extension
@@ -280,7 +290,7 @@ export async function loadExtensions(opts: {
   // without a single adapter knowing MCP exists.
   const mcp = opts.mcp ?? brokerFor(opts)
   return ExtensionHost.load({
-    builtin: BUILTIN_EXTENSIONS,
+    builtin: opts.also?.length ? [...BUILTIN_EXTENSIONS, ...opts.also] : BUILTIN_EXTENSIONS,
     brokered: mcp.extensions,
     root,
     ...(opts.safe ? { safe: true } : {}),

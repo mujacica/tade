@@ -973,9 +973,6 @@ importers:
       '@tade/extension-deps':
         specifier: workspace:*
         version: link:../extensions/deps
-      '@tade/extension-intake':
-        specifier: workspace:*
-        version: link:../extensions/intake
       '@tade/extension-jev':
         specifier: workspace:*
         version: link:../extensions/jev

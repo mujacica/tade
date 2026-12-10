@@ -149,11 +149,11 @@ describe('an agent an extension starts', () => {
     expect(existsSync(join(repo.root, 'bumped.txt'))).toBe(false)
   }, 60_000)
 
-  it('ships the checks, dependencies, intake, Jev, reviews, Sentry and resources, and loads yours beside them', async () => {
+  it('ships the checks, dependencies, Jev, reviews, Sentry and resources, and loads yours beside them', async () => {
+    // Intake is a Tade Server's (design §16): no local Tade loads it.
     expect(BUILTIN_EXTENSIONS.map((one) => one.name)).toEqual([
       'checks',
       'deps',
-      'intake',
       'jev',
       'review',
       'sentry',
@@ -170,10 +170,6 @@ describe('an agent an extension starts', () => {
     expect(host.list().map((one) => [one.name, one.state])).toEqual([
       ['checks', 'ready'],
       ['deps', 'ready'],
-      // Ready with nothing set up: the local intake door needs no key, no
-      // endpoint and no account, and being ready is having a home to read.
-      // What it may do is the owner's grant, which is off.
-      ['intake', 'ready'],
       ['jev', 'needs setup'],
       // No `gh` and no token in this environment: it says what to do and
       // stops nothing else.
@@ -182,6 +178,22 @@ describe('an agent an extension starts', () => {
       ['resources', 'ready'],
     ])
     expect(host.specs('orchestrator').some((spec) => spec.name.startsWith('jev_'))).toBe(false)
+  })
+
+  it('loads what one surface is handed after the built-in ones, as a Tade Server hands in intake', async () => {
+    const home = tmp('wx-also-')
+    const host = await loadExtensions({
+      config: ConfigSchema.parse({ orchestrator: { extensions: join(home, 'extensions') } }),
+      home,
+      env: {},
+      also: [{ name: 'handed', title: 'Handed', description: 'Only one surface runs it.' }],
+    })
+    const names = host.list().map((one) => one.name)
+    expect(names.slice(0, BUILTIN_EXTENSIONS.length)).toEqual(
+      BUILTIN_EXTENSIONS.map((one) => one.name),
+    )
+    expect(names).toContain('handed')
+    expect(host.list().find((one) => one.name === 'handed')?.state).toBe('ready')
   })
 
   it('says of every watch it ships whether it looks at the repository or at this machine', () => {
@@ -194,9 +206,6 @@ describe('an agent an extension starts', () => {
     expect(Object.fromEntries(about)).toEqual({
       'deps.vulnerabilities': 'repository',
       'deps.updates': 'repository',
-      'intake.github': 'repository',
-      'intake.github-commands': 'repository',
-      'intake.linear': 'repository',
       // A judge reaches a model somewhere else, and reads this machine's agents.
       'jev.review': 'machine',
       'jev.circles': 'machine',
