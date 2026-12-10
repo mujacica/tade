@@ -920,6 +920,15 @@ share, as it is for `revoke`. Every new code revokes the unclaimed ones, as the 
 There is no `pair --owner`: machine links are gone (design §8.4), and the one way to another Tade
 is `tade server link` (below).
 
+**`tade server link` has two doors and they never share an allowance** (`LinkDoor`, `admit` in
+`server.ts`): asking for a code and the desk's challenge and approve are ten a minute per address,
+refused ones counted; a poll with its unguessable `device_code` is apart, sixty a minute, only an
+admitted one counted, and refused with `slow_down` and a `Retry-After`. Behind Caddy everybody is
+one address, so when polls counted beside asks, the device polling every second as it was told
+spent the window in ten seconds and locked its own person out. The device treats a 429 as RFC 8628's
+`slow_down` (`waitToBeLinked`): it waits what it was told, or a minute, and polls five seconds further
+apart, so a server with the old limit still links. Its tests run on a clock the test moves.
+
 ## The page, and what holds it
 
 `test/desk-design.test.ts` and `test/wraps.test.ts` ask the files; `scripts/browser-desk*.ts` are

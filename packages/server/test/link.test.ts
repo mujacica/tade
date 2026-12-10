@@ -4,7 +4,7 @@ import { taskDir } from '@tade/core/home'
 import { LinkClient } from '@tade/protocol/client'
 import { serverConformance } from '@tade/protocol/conformance'
 import { makeDeviceKey, signWith } from '@tade/protocol/keys'
-import { askToLink, pollOnce } from '@tade/protocol/linking'
+import { askToLink, pollOnce, waitToBeLinked } from '@tade/protocol/linking'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { SoftAuthenticator } from '../../web/test/authenticator.ts'
@@ -303,6 +303,78 @@ serverConformance('Tade Server', async () => {
 })
 
 describe('Tade Server’s link', () => {
+  /** A server on a clock the test moves, so minutes of its limits pass without a sleep. */
+  async function onClock(home: string) {
+    const clock = { now: Date.parse('2026-12-11T12:00:00Z') }
+    const server = await Server.open({
+      home,
+      socket: false,
+      journal: { batch: { events: 64, ms: 1 } },
+      link: { port: 0 },
+      clock: () => clock.now,
+    })
+    running.push(server)
+    return { url: `http://127.0.0.1:${server.port}`, clock }
+  }
+
+  it('lets a device poll as told for three minutes and still links it, its person’s approve let through', async () => {
+    const home = tmp('tade-server-link-')
+    const { url, clock } = await onClock(home)
+    const person = new Person(url)
+    await person.makePasskey(home)
+    const key = makeDeviceKey()
+    const given = await askToLink({ url, key: key.publicKey, label: 'laptop', kind: 'local' })
+    expect(given.interval).toBe(5)
+    const pressAt = clock.now + 180_000
+    let polls = 0
+    const slowed: number[] = []
+    const linked = await waitToBeLinked(url, given, {
+      now: () => clock.now,
+      wait: async (ms) => {
+        polls++
+        clock.now += ms
+        // The person presses at three minutes: thirty-six polls in, twelve to every minute.
+        if (clock.now === pressAt) await person.approve(given.user_code)
+      },
+      slowed: (every) => slowed.push(every),
+    })
+    expect(linked).toMatchObject({ user: 'u_1' })
+    expect(polls).toBe(36)
+    expect(slowed).toEqual([])
+  })
+
+  it('holds a poll loop to a poll a second, says when to come back, and keeps asking apart', async () => {
+    const home = tmp('tade-server-link-')
+    const { url, clock } = await onClock(home)
+    const key = makeDeviceKey()
+    const given = await askToLink({ url, key: key.publicKey, label: 'laptop', kind: 'local' })
+    for (let i = 0; i < 60; i++)
+      expect(await pollOnce(url, given.device_code)).toEqual({ waiting: true })
+    const held = await fetch(`${url}/v1/devices/link/poll`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ device_code: given.device_code }),
+    })
+    expect(held.status).toBe(429)
+    expect(held.headers.get('retry-after')).toBe('60')
+    expect(await held.json()).toEqual({ why: 'slow_down' })
+    // A refused poll is not counted, so waiting what it was told is enough.
+    expect(await pollOnce(url, given.device_code)).toEqual({ slowDown: 60_000 })
+    clock.now += 30_000
+    expect(await pollOnce(url, given.device_code)).toEqual({ slowDown: 30_000 })
+    clock.now += 30_000
+    expect(await pollOnce(url, given.device_code)).toEqual({ waiting: true })
+
+    // Polls never spent the asks' ten a minute (the first ask is a minute old now); ten more do.
+    for (let i = 0; i < 10; i++)
+      await askToLink({ url, key: makeDeviceKey().publicKey, label: 'laptop', kind: 'local' })
+    await expect(
+      askToLink({ url, key: key.publicKey, label: 'laptop', kind: 'local' }),
+    ).rejects.toThrow(/429: too many tries from here; wait a minute/)
+    clock.now += 60_000
+    await askToLink({ url, key: key.publicKey, label: 'laptop', kind: 'local' })
+  })
+
   it('refuses a second owner passkey, a setup link used once, and a code approved with somebody else’s passkey', async () => {
     const home = tmp('tade-server-link-')
     const server = await openServer(home)

@@ -278,6 +278,12 @@ export interface LinkBackend {
   }): void
 }
 
+/** Which of the link routes a request is at, for `admit`. */
+export type LinkDoor = 'ask' | 'poll'
+
+/** How often a device is told to poll for its code: RFC 8628's default. */
+export const POLL_INTERVAL_S = 5
+
 export interface LinkServerOptions {
   backend: LinkBackend
   /**
@@ -289,8 +295,15 @@ export interface LinkServerOptions {
   approveAt?: string
   /** Every origin a browser's socket may come from; the server's own always. */
   origins?: readonly string[]
-  /** Whether a request from this address may go on; the link routes ask. */
-  admit?: (address: string) => boolean
+  /**
+   * Whether a request from this address may go on, or how many seconds it
+   * should wait. The link routes ask: `ask` for asking for a code and for the
+   * desk's challenge and approve, which a guesser would hammer; `poll` for a
+   * device waiting with its unguessable code, which must never spend the
+   * allowance the person's approve needs — polls once counted beside asks, and
+   * a device polling as it was told locked its own person out in ten seconds.
+   */
+  admit?: (address: string, door: LinkDoor) => true | { after: number }
   /** Routes the backend serves beside these: the desk, approving, revoking. True where it answered. */
   route?: (req: IncomingMessage, res: ServerResponse, url: URL) => Promise<boolean>
   clock?: () => number
@@ -509,8 +522,17 @@ export class LinkServer {
     const path = url.pathname
     const post = req.method === 'POST'
     const address = req.socket.remoteAddress ?? ''
-    if (post && path.startsWith('/v1/devices/link') && this.opts.admit && !this.opts.admit(address))
-      return send(res, 429, { why: 'too many tries from here; wait a minute' })
+    if (post && path.startsWith('/v1/devices/link') && this.opts.admit) {
+      const door: LinkDoor = path === '/v1/devices/link/poll' ? 'poll' : 'ask'
+      const admitted = this.opts.admit(address, door)
+      if (admitted !== true)
+        return send(
+          res,
+          429,
+          { why: door === 'poll' ? 'slow_down' : 'too many tries from here; wait a minute' },
+          { 'retry-after': String(admitted.after) },
+        )
+    }
     if (post && path === '/v1/devices/link') return this.linkAsk(req, res)
     if (post && path === '/v1/devices/link/poll') return this.linkPoll(req, res)
     if (post && path === '/v1/sessions/challenge') return this.challenge(req, res)
@@ -545,7 +567,7 @@ export class LinkServer {
       user_code: code,
       approve: `${this.opts.approveAt ?? `${this.origin}/link`}#${code}`,
       fingerprint,
-      interval: 1,
+      interval: POLL_INTERVAL_S,
       expires_in: LINK_MS / 1000,
     }
     send(res, 201, given)
@@ -1190,8 +1212,17 @@ async function bodyOf(req: IncomingMessage): Promise<Record<string, unknown> | n
   }
 }
 
-export function send(res: ServerResponse, status: number, out: unknown): void {
-  res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' })
+export function send(
+  res: ServerResponse,
+  status: number,
+  out: unknown,
+  headers: Record<string, string> = {},
+): void {
+  res.writeHead(status, {
+    'content-type': 'application/json',
+    'cache-control': 'no-store',
+    ...headers,
+  })
   res.end(JSON.stringify(out))
 }
 

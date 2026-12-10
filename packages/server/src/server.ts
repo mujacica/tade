@@ -488,8 +488,14 @@ export class Server {
           },
         ),
     })
-    // Ten tries a minute from one address (its /64 for IPv6), as pairing at the away view is held.
+    // Ten tries a minute from one address (its /64 for IPv6), as pairing at the away view is held:
+    // asking for a code and the desk's challenge and approve — refused ones counted, so a guesser
+    // who keeps on stays shut out. Behind Caddy every request is from one address, the person's too.
     const tries = new Window(10, 60_000)
+    // Polls apart from those, with a device's unguessable code: a minute holds five seconds' polls
+    // from twelve devices at once (`POLL_INTERVAL_S`), and only an admitted poll counts, so one
+    // that waited what Retry-After said gets in, while a loop is held to a poll a second.
+    const polls = new Window(60, 60_000)
     // The doorbells (design §8.6) — Sentry's issues and Seer's findings, and
     // GitHub's, Slack's and Linear's deliveries: the away view's own door
     // (`HookDoor`), so one delivery is checked, answered and rung exactly as it
@@ -550,7 +556,16 @@ export class Server {
       backend,
       ...(opts.origin ? { origin: opts.origin } : {}),
       ...(opts.origins ? { origins: opts.origins } : {}),
-      admit: (address) => tries.add(pairKeyOf(address), clock()) <= 10,
+      admit: (address, door) => {
+        const key = pairKeyOf(address)
+        const now = clock()
+        if (door === 'poll') {
+          if (polls.over(key, now)) return { after: polls.after(key, now) }
+          polls.add(key, now)
+          return true
+        }
+        return tries.add(key, now) <= 10 ? true : { after: tries.after(key, now) }
+      },
       route: async (req, res, url) => {
         const source = hookSourceOf(req.method, url.pathname)
         if (source !== null) {
