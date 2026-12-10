@@ -598,12 +598,13 @@ part, held by `workbench/test/upgrade.test.ts` against a real workbench.
 ## What a machine has
 
 The inventory (`core/src/inventory.ts`, gathered by `workbench/src/inventory.ts` and the env-file
-scan `env-scan.ts`) is what each machine has **by name**: harness sign-ins and until when, declared
+scan `env-scan.ts`) is what this machine has **by name**: harness sign-ins and until when, declared
 keys, environment keys with every `file:line` that sets them, MCP servers, the git identity, `gh`,
-whether origin answers with this machine's credentials, per-machine apps and the public name. The
-window looks every ten minutes (origin hourly, `AGAIN_MS`, `ORIGINS_MS` in `wire/inventory.ts`) and
-draws Settings › Machines; `tade machine` reads the same from a shell, and `tade machine env --move`
-consolidates keys.
+whether origin answers with this machine's credentials, the GitHub App Connect GitHub wrote, and the
+public name. The heart looks every ten minutes (origin hourly, `AGAIN_MS`, `ORIGINS_MS` in
+`wire/inventory.ts`), says once what changed, and answers the orchestrator's `tade_machines` and
+`tade_env_move`; `tade machine` reads the same from a shell, and `tade machine env --move`
+consolidates keys. No machine's inventory is another's: there is no page comparing machines.
 
 - **A value never leaves the line it was parsed from.** The scan digests a literal and drops it;
   the inventory holds digests (`keyDigest`), the journal only

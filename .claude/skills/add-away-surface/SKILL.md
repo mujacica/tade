@@ -410,8 +410,9 @@ devices are phones and browsers, and the one way to another Tade is a Tade Serve
   (`origin.test.ts` asserts every `local` line is open to it, `tool-host-away.test.ts` over the
   socket). What it still cannot reach is what the keyboard cannot either, held in the window for
   every arm: a `never` setting, and an act needing a `said` line an agent's output never is.
-  Revoking it is read at every call. The narrowed `remote` arm (`narrowedArm`, `REMOTE_GRANTS`) is
-  no device's.
+  Revoking it is read at every call. The narrowed `remote` arm (`narrowedArm`) is no device's: it is
+  what a turn is narrowed to when its device is no longer paired, and it reaches nothing but a read
+  its own projection refuses.
 - **A body of `null` is a body.** `readBody` returns a discriminated answer, because `unknown | null`
   made a four-byte `null` indistinguishable from "already refused" and held the request open for ever.
 - **`(epoch, rev)` is the cursor, and nothing reads `seq` or a byte offset.** The epoch is minted by

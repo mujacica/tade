@@ -112,23 +112,25 @@ these: it is an extension (see `add-extension`), which agents can use too and th
 
 ## A tool is reachable from away only if somebody decided it is
 
-`packages/orchestrator/src/origin.ts` holds **two closed tables**: which of Tade's own tools a turn
-from a paired device may call, and what each `ToolHost` method may do with the parameters it
-carries. Both are **exhaustive and asserted against the real lists** (`test/origin.test.ts`), and
+`packages/orchestrator/src/origin.ts` holds **two closed tables**: which of Tade's own tools a
+narrowed turn may call, and which `ToolHost` methods it may reach. Both are **exhaustive and asserted against the real lists** (`test/origin.test.ts`), and
 both **default to no** — so a tool or a method added without a line fails that test, and at runtime
 an unnamed one is refused.
 
 - **A new tool needs a line in `REMOTE_TOOLS`, and the honest default is `local`.** The four clauses
   the `local` half is written with — it executes, it grants, it publishes, it reads wider — are
   grouped rather than written per entry, because the argument really is the same for each.
-- **A new `ToolHost` method needs a line in `REMOTE_METHODS`**, with how its project is found. A
-  method that reads a task id resolves to the **empty string** where there is no project half, never
-  `null`: `null` means *deliberately about no project* (a note about everything), and those two being
-  one value is a hole a bare name walks through.
+- **A new `ToolHost` method needs a line in `REMOTE_METHODS`**, and the honest default is `local`
+  too. A narrowed arm reaches only `read` lines — `status/read`, answered with that device's own
+  projection, and the gate itself (`origin/allow`) — so there is no grant, tier or project to work
+  out: whatever a device could once be granted is refused with why like the rest.
 - **A tool that shells out to the CLI reaches no method at all** (`tade_notes`, and `tade_updates`
   where no window answers `updates/read`), so the tool table is the only gate for it — which is
-  why reads whose answer is wider than a read grant are `local` even though they change nothing.
-- Only where a turn runs under a narrowed arm does any of this apply. A local turn is checked against
+  why reads whose answer is wider than a device's own view are `local` even though they change
+  nothing.
+- Only where a turn runs under a narrowed arm does any of this apply, and nothing asks for one: it
+  is what a turn is narrowed to when its device is no longer paired, or when the window cannot say
+  whose turn it is (`narrowed`, `ToolHost.armOf`). A local turn is checked against
   nothing, which is the type saying it rather than a comment promising it (`Arm`, `core/src/origin.ts`)
   — and so is a **paired device's** own turn (`{ how: 'owner', theirs: true }`): every paired device
   is the person's, so its reach is the keyboard's while `whoOf` still names the device. So a gate asks
