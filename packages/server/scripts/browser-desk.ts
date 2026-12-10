@@ -63,6 +63,12 @@ interface Page {
   fill(selector: string, value: string): Promise<void>
   waitForSelector(selector: string, opts?: object): Promise<unknown>
   textContent(selector: string): Promise<string | null>
+  isDisabled(selector: string): Promise<boolean>
+  route(
+    url: string,
+    answer: (route: { fulfill(opts: object): Promise<void> }) => unknown,
+  ): Promise<void>
+  unroute(url: string): Promise<void>
   keyboard: { press(key: string): Promise<void> }
   on(event: 'pageerror', hear: (error: Error) => void): void
 }
@@ -480,6 +486,49 @@ async function main(): Promise<void> {
         throw new Error(`the device was not linked: ${JSON.stringify(polled)}`)
       device = polled.linked.device
       return 'a device’s code approved with the passkey, and the device told so'
+    })
+
+    await step('held', async () => {
+      // A 429 is the door's, answered before the code is looked at: the page says
+      // the code may still be waiting, never that it is gone.
+      const given = await askToLink({
+        url: origin,
+        key: makeDeviceKey().publicKey,
+        label: 'tablet',
+        kind: 'local',
+      })
+      const challenge = `${origin}/v1/devices/link/${given.user_code}/challenge`
+      const approve = `${origin}/v1/devices/link/${given.user_code}/approve`
+      // From one code's page to another's is a new fragment only, so nothing loads without a reload.
+      await page.goto(`${origin}/link#${given.user_code}`)
+      await page.reload()
+      await page.waitForSelector('#fingerprint:has-text("tablet (local)")', { timeout: WAIT })
+      // The approve held as the door holds it (`serve.ts`): its status, body and Retry-After.
+      await page.route(approve, (route) =>
+        route.fulfill({
+          status: 429,
+          headers: { 'retry-after': '60' },
+          contentType: 'application/json',
+          body: JSON.stringify({ why: 'too many tries from here; wait a minute' }),
+        }),
+      )
+      await page.click('text=Approve with my passkey')
+      await shows('The code is still waiting')
+      await page.unroute(approve)
+      if (await page.isDisabled('text=Approve with my passkey'))
+        throw new Error('a press held at the door cannot be pressed again')
+      // The peek held by the real door, its ten tries a minute spent from here.
+      let status = 0
+      for (let tried = 0; status !== 429 && tried < 20; tried++)
+        status = (await fetch(challenge, { method: 'POST', body: '{}' })).status
+      if (status !== 429) throw new Error(`the door never held the desk’s tries: ${status}`)
+      await page.reload()
+      await page.waitForSelector('#fingerprint:has-text("Too many tries from here")', {
+        timeout: WAIT,
+      })
+      if (!(await page.isDisabled('text=Approve with my passkey')))
+        throw new Error('a code whose key was never shown can be approved')
+      return 'a 429 on the approve says the code still waits, and on the peek says to come back'
     })
 
     await step('proves', async () => {
