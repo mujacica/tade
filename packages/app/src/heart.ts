@@ -36,6 +36,7 @@ import {
   type AppOptions,
   clockOf,
   configPathOf,
+  notify,
   saidDetail,
   type Thinker,
   type Wiring,
@@ -45,9 +46,9 @@ import {
 import { Earlier } from './wire/earlier.ts'
 import { type Tellable, tellNow, tellOrKeep } from './wire/handed.ts'
 import { requireHighlighter } from './wire/highlighter.ts'
+import { type HereFigures, hereFiguresFor } from './wire/host-figures.ts'
 import { Intake } from './wire/intake.ts'
 import { Inventories, type InventoriesDeps, type InventoryTools } from './wire/inventory.ts'
-import { type MachinesSeen, machinesSeenFor } from './wire/machines-seen.ts'
 import { Orchestrator, type OrchestratorDeps } from './wire/orchestrator.ts'
 import { OwnCode } from './wire/own-code.ts'
 import { type ProjectSync, projectSyncFor } from './wire/project-sync.ts'
@@ -455,8 +456,8 @@ export class Heart {
   readonly away: Away
   /** Whether Tade's own checkout moved under it since it started, where it runs from one (`own-code.ts`). */
   readonly ownCode: OwnCode
-  /** The person's other machines as this one has seen them: up, asleep, closed, lost (`machines-seen.ts`). */
-  readonly machinesSeen: MachinesSeen
+  /** This machine's own figures, for the away view's projection (`host-figures.ts`). */
+  readonly hereFigures: HereFigures
   /**
    * The Tade Servers this machine is linked to (`tade server link`), on the
    * heart's own beat so a machine with no screen — a `tade serve` Mac — still
@@ -518,8 +519,6 @@ export class Heart {
     })
     this.orchestrator = new Orchestrator(this.wire, {
       ...face.orchestrator,
-      // Read at each turn, by when the record of machines is made below.
-      seen: () => this.machinesSeen?.all() ?? [],
       useConfig: (config) => this.settings.use(config),
       nobodyHere: () => this.away.nobodyHere(),
       moved: () => {
@@ -583,7 +582,10 @@ export class Heart {
       looking: (task) => said === null && this.current.focused === task,
     })
     this.earlier = new Earlier(this.wire)
-    this.machinesSeen = machinesSeenFor(this.wire)
+    this.hereFigures = hereFiguresFor(this.wire, (said) => {
+      notify(this.wire, said)
+      this.wire.draw()
+    })
     this.sync = projectSyncFor(this.wire, () => this.told)
     this.inventory = new Inventories(this.wire, {
       news: (words) => this.told.note(words),
@@ -591,7 +593,7 @@ export class Heart {
     })
     this.ownCode = new OwnCode(this.opts.checkout ?? null)
     this.away = new Away(this.wire, {
-      machines: this.machinesSeen,
+      host: () => this.hereFigures.now(),
       inventory: this.inventory,
       standing: () => this.standing(),
       earlier: () => this.earlier.more(),
@@ -789,8 +791,6 @@ export class Heart {
     // tab you can be standing in when you start work.
     const config = this.opts.config
     this.put(withProjects(this.current, Object.keys(config.projects), titlesOf(config)))
-    // Which machines were up when this one last looked, read back before anything links.
-    void this.machinesSeen.seed()
     // What Tade's own checkout is as it starts, before an agent can commit to it.
     void this.ownCode.begin()
     // Who each sign-in is, once, where the away view reads its plans: the
@@ -826,7 +826,6 @@ export class Heart {
         void this.schedules.runDue().then(() => this.advanceQueue())
         void this.orchestrator.reflect(tasks)
         void this.batches.beat()
-        this.machinesSeen.beat()
         void this.sync.beat()
         this.inventory.beat()
         this.away.beat()

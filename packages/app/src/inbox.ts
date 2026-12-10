@@ -1,10 +1,8 @@
 import {
   documentSize,
   documentsIn,
-  type MachineSeen,
   producedClause,
   scratchSaid,
-  seenSaid,
   type TadeEvent,
   THEIR_WORDS,
   unsentSaid,
@@ -444,10 +442,8 @@ const REASON_MOST = 100
 /**
  * Every other machine's projection, as each last said, for the orchestrator:
  * `machinesSaid`'s line, then under it each machine's projects with their
- * agents by name and what each is doing, the machines it says it has seen,
- * and the machines that link to this one with how each stands
- * (`machines-seen.ts`) — so a question about the VPS is answered from what the
- * VPS said, and a VPS whose Mac closed knows it closed.
+ * agents by name and what each is doing — so a question about the VPS is
+ * answered from what the VPS said.
  *
  * **A shape rather than a budget**, `composeBriefing`'s rule: a cap per
  * project and per machine, and what each left out counted and said — a flat
@@ -457,20 +453,17 @@ const REASON_MOST = 100
  */
 export function machinesTold(
   machines: Machines | undefined,
-  seen: readonly MachineSeen[],
   clock: (at: number) => string,
 ): string | null {
   const head = machinesSaid(machines, clock)
-  const linkingHere = seen.filter((one) => one.way === 'from')
-  if (head === null && linkingHere.length === 0) return null
-  const lines: string[] = head === null ? [] : [head]
+  if (head === null) return null
+  const lines: string[] = [head]
   for (const machine of machines?.remotes ?? []) {
     if (!machine.heard || machine.link === 'ended') continue
-    const states = seen.find((one) => one.way === 'to' && one.machine === machine.name)
     const how =
       machine.link === 'live'
         ? 'linked'
-        : `not linked${states ? `: ${seenSaid(states, clock)}` : ''}${machine.asOf === null ? '' : `; as of ${clock(machine.asOf)}`}`
+        : `not linked${machine.asOf === null ? '' : `; as of ${clock(machine.asOf)}`}`
     lines.push(`- ${machine.name} (${how}):`)
     let told = 0
     let left = 0
@@ -499,12 +492,6 @@ export function machinesTold(
     } else if (left > 0 && told >= TOLD_PER_MACHINE) {
       lines.push(`  (${left} agents there not named above)`)
     }
-  }
-  if (linkingHere.length > 0) {
-    const each = linkingHere.map((one) => `${one.machine} ${seenSaid(one, clock)}`)
-    // What reaches them, said here because "this one holds no link to it" was
-    // read on the hub as "nothing can be done there" (`ACT_THERE`).
-    lines.push(`Machines that link to this one: ${each.join('; ')}. This machine cannot call them.`)
   }
   return lines.join('\n')
 }

@@ -1,7 +1,6 @@
-import type { OrchestratorStanding, WebAccounts } from '@tade/web'
+import type { Host, OrchestratorStanding, WebAccounts } from '@tade/web'
 import type { Waking } from './doorbell.ts'
 import type { Inventories } from './inventory.ts'
-import type { MachinesSeen } from './machines-seen.ts'
 import type { Settings } from './settings.ts'
 import type { Talking } from './web-asking.ts'
 import type { FactoryHeld } from './web-beat.ts'
@@ -17,13 +16,10 @@ import type { SideDeps } from './web-side.ts'
 /** What the away subject needs of the rest of the window. */
 export interface AwayDeps {
   /**
-   * The person's other machines (`machines-seen.ts`): what one that links here
-   * said of itself (`/api/seen`), every one as the projection draws it, and
-   * this machine's own figures. Three methods, never the subject. Absent, the
-   * route is the `404` of a path nobody wired and the projection names no
-   * machine and no figures.
+   * This machine's own figures (`host-figures.ts`), never waited on; null
+   * before its first look. Absent, the projection names no figures.
    */
-  machines?: Pick<MachinesSeen, 'heard' | 'rows' | 'host'>
+  host?: () => Host | null
   /**
    * What this machine has, as its last look found it, for `/api/machine`; and
    * what another machine of the person's tells it it has, kept here

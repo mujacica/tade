@@ -25,12 +25,11 @@ describe('the shape of the table', () => {
   it('has exactly the lifecycle routes as its non-GET routes, by name', () => {
     const changing = ROUTES.filter((route) => route.method !== 'GET')
     expect(changing.map((route) => route.name).sort()).toEqual([...LIFECYCLE].sort())
-    // All seven are session lifecycle: this browser's own credential, created,
+    // All six are session lifecycle: this browser's own credential, created,
     // destroyed and proved with its passkey, an owner's word that the person
-    // is at another of their screens (`presence.ts`), a machine link's word
-    // that its machine is up or closing (`seen.ts`), and a device's word that
+    // is at another of their screens (`presence.ts`), and a device's word that
     // its own page is being looked at (`looking.ts`) — none of which touches a
-    // project or a task. An eighth fails this test until somebody
+    // project or a task. A seventh fails this test until somebody
     // puts it in `LIFECYCLE` deliberately, which is the conversation the claim
     // is for.
     expect(changing.map((route) => `${route.method} ${route.path}`).sort()).toEqual([
@@ -40,7 +39,6 @@ describe('the shape of the table', () => {
       'POST /api/passkey/answer',
       'POST /api/passkey/challenge',
       'POST /api/presence',
-      'POST /api/seen',
     ])
   })
 

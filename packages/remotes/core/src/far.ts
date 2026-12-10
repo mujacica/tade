@@ -1,7 +1,7 @@
 import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { type Evaluations, type SeenWord, TALK_THERE, writeCarried, writeSetting } from '@tade/core'
+import { type Evaluations, TALK_THERE, writeCarried, writeSetting } from '@tade/core'
 import {
   appendDevice,
   type CarryLine,
@@ -173,8 +173,6 @@ export interface FarEnd {
   readonly documents: Map<string, { at: string; text: string }>
   /** Its extension tools that only read, by name, as its window runs them for an owner (`/api/tool`). */
   readonly tools: Map<string, (input: Record<string, unknown>) => ToolReadAnswer>
-  /** What machines that link to it said of themselves (`/api/seen`), oldest first, by their label. */
-  readonly seen: { label: string; word: SeenWord }[]
   /**
    * How many lanes a restart asked of it (`/api/restart`) would stop, as its
    * window counts them — nought where its driver's lanes outlive it, as under
@@ -259,7 +257,6 @@ class Far implements FarEnd {
   readonly documents = new Map<string, { at: string; text: string }>()
   readonly tools = new Map<string, (input: Record<string, unknown>) => ToolReadAnswer>()
   readonly acted: FarAct[] = []
-  readonly seen: { label: string; word: SeenWord }[] = []
   restartStops: number | { cannot: string } = 0
   readonly restarted: string[] = []
   onRestart: (() => void) | null = null
@@ -378,9 +375,6 @@ class Far implements FarEnd {
       disk: async (ask) => {
         this.diskAsked.push(ask)
         return this.disk === null ? null : this.disk(ask)
-      },
-      seen: (device, word) => {
-        this.seen.push({ label: device.label, word })
       },
       // Started again as its window does on the press: the answer first, then
       // another server lifetime on the same port.

@@ -73,7 +73,7 @@ function linesOf(told: string | null, name: string): string[] {
 describe('the other machines, as the orchestrator is told them', () => {
   it('names no more than a project’s cap of its agents, and counts the rest with the ones it held back', () => {
     const many = agents('a', TOLD_PER_PROJECT + 2)
-    const told = machinesTold(of(machine('vps', [project('app', many, 3)])), [], clock)
+    const told = machinesTold(of(machine('vps', [project('app', many, 3)])), clock)
     const [line] = linesOf(told, 'vps')
     for (const one of many.slice(0, TOLD_PER_PROJECT)) expect(line).toContain(`${one.name} (`)
     for (const one of many.slice(TOLD_PER_PROJECT)) expect(line).not.toContain(`${one.name} (`)
@@ -89,7 +89,7 @@ describe('the other machines, as the orchestrator is told them', () => {
       ),
       project('late', agents('late-', 2)),
     ]
-    const told = machinesTold(of(machine('vps', projects)), [], clock)
+    const told = machinesTold(of(machine('vps', projects)), clock)
     const lines = linesOf(told, 'vps')
     const named = projects
       .flatMap((one) => one.agents)
@@ -110,7 +110,7 @@ describe('the other machines, as the orchestrator is told them', () => {
       // Nothing sent, two held back there: still work, still counted.
       project('eleventh', [], 2),
     ]
-    const told = machinesTold(of(machine('vps', projects)), [], clock)
+    const told = machinesTold(of(machine('vps', projects)), clock)
     const lines = linesOf(told, 'vps')
     expect(lines.filter((line) => /^ {2}p\d+: /.test(line))).toHaveLength(TOLD_PROJECTS)
     expect(told).not.toContain('ninth')
@@ -129,24 +129,10 @@ describe('the other machines, as the orchestrator is told them', () => {
         machine('lab', []),
         machine('mini', [project('site', [agent('deploy', 'pushing the site')])]),
       ),
-      [],
       clock,
     )
     expect(linesOf(told, 'mini')).toEqual(['  site: deploy (working — pushing the site)'])
     expect(told).toContain('- lab (linked):')
-  })
-
-  it('says what reaches a machine that links here, so the hub never says nothing can', () => {
-    // ipax, 7 Dec: the phone asked for an agewright build on the laptop, and
-    // the hub's orchestrator answered that it had no link back to it.
-    const told = machinesTold(
-      { here: 'ipax', remotes: [] },
-      [{ machine: 'laptop', way: 'from', state: 'up', at: NOW, since: null }],
-      clock,
-    )
-    expect(told).toBe(
-      `Machines that link to this one: laptop up since ${clock(NOW)}. This machine cannot call them.`,
-    )
   })
 })
 

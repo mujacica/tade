@@ -25,7 +25,6 @@ import type { WebReading } from './reading.ts'
 import type { WebRecords } from './records.ts'
 import type { WebRepositories } from './repositories.ts'
 import type { WebOrchestratorRestart, WebRestarting } from './restarted.ts'
-import type { WebSeen } from './seen.ts'
 import type { WebSentPicture } from './sent-picture.ts'
 import type { WebShellActing, WebShells } from './shells.ts'
 import type { WebSide } from './side.ts'
@@ -189,12 +188,6 @@ export interface ServerOptions {
    * (`presence.ts`). Absent, the route is the `404` of a path nobody wired.
    */
   present?: (device: string, at: number) => void
-  /**
-   * Another machine of the person's said it is up, or that it is closing
-   * (`seen.ts`): a machine link's word about itself, at a moment in this
-   * machine's clock. Absent, the route is the `404` of a path nobody wired.
-   */
-  seen?: WebSeen
   /**
    * What another machine of the person's has, told here to be kept
    * (`inventory-told.ts`). Absent, the route is the `404` of a path nobody wired.

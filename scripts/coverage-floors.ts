@@ -182,8 +182,11 @@ export const FLOOR: Record<string, number> = {
   'packages/drivers/sandbox': 96,
   // 94.9 when it came in, driven over both links by the conformance suite: what
   // is uncovered is the follower's rarer failures (a presence refused, a frame
-  // past every bound), which a far end that behaves never sends.
-  'packages/remotes/core': 92,
+  // past every bound), which a far end that behaves never sends. 92 -> 87 at
+  // 87.9, when the window stopped linking to machines: what went uncovered is
+  // the fake far end's agents and talk (`far-agents.ts`, `far-talk.ts`), which
+  // only the window's link tests drove, and the package is deleted next.
+  'packages/remotes/core': 87,
   // 86 with no `sshd` here and 100 with one (`MOVES`), so the floor is the
   // lower: a floor has to be true on every machine that runs it.
   'packages/remotes/ssh': 84,

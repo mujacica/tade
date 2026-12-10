@@ -563,21 +563,6 @@ export async function appendDevice(home: string, line: DeviceLine): Promise<void
   await chmod(path, 0o600).catch(() => {})
 }
 
-/**
- * A device said what it is called now (`seen.ts`): written down where that is
- * not what the list already calls it. Whether one was written.
- */
-export async function nameDevice(
-  home: string,
-  device: Pick<Device, 'id' | 'label'>,
-  label: string,
-  at: Date,
-): Promise<boolean> {
-  if (label === device.label) return false
-  await appendDevice(home, { kind: 'named', device: device.id, at: at.toISOString(), label })
-  return true
-}
-
 /** What Disconnect everything did: the devices it ended, and the machine links it left. */
 export interface Disconnected {
   gone: string[]

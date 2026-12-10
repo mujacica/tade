@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
-import type { Arming, Config, Queued, Schedule, SeenWord } from '@tade/core'
+import type { Arming, Config, Queued, Schedule } from '@tade/core'
 import type { ToolAnswer } from '@tade/harnesses-core'
 import {
   AGENT,
@@ -15,8 +15,6 @@ import {
   type Device,
   DevicesUnread,
   factsOf,
-  type Host,
-  nameDevice,
   PARTS_EVERY_MS,
   PARTS_OF,
   type PairingAsk,
@@ -438,9 +436,6 @@ export class Away implements Subject {
       saidPicture: (id) =>
         this.talking() ? pictureSaid(this.wire.state.transcript, id) : Promise.resolve(null),
       present: (device, at) => this.presences.seen(device, at),
-      ...(this.deps.machines && {
-        seen: (device, word, at, host, name) => this.seen(device, word, at, host, name),
-      }),
       looking: (device, at) => this.push.looking(device, at),
       since: this.presences.since(),
       ...(this.deps.side && { side: sideFrom(this.wire, this.deps.side) }),
@@ -769,41 +764,6 @@ export class Away implements Subject {
   deviceName(id: string): string | null {
     const label = this.devices.find((one) => one.id === id)?.label.trim() ?? ''
     return label === '' ? null : label.slice(0, 120)
-  }
-
-  /** The devices whose new name could not be written down, said once each. */
-  private readonly unnamed = new Set<string>()
-
-  /**
-   * A machine that links here said it is up or closing (`/api/seen`), and
-   * perhaps what it is called now: a name that is not the label it paired
-   * with is written on its device (`nameDevice`) and its record moves to it
-   * (`MachinesSeen.heard`'s `was`), so the host name it paired under before it
-   * had a name of its own stops being what it is called here.
-   */
-  private seen(
-    device: Pick<Device, 'id' | 'label'>,
-    word: SeenWord,
-    at: number,
-    host: Host | null,
-    name: string | null,
-  ): void {
-    const machines = this.deps.machines
-    if (machines === undefined) return
-    if (name === null || name === device.label) {
-      machines.heard(device.label, word, at, host)
-      return
-    }
-    machines.heard(name, word, at, host, device.label)
-    nameDevice(this.wire.opts.home, device, name, new Date(at))
-      .then(() => this.reread())
-      .catch((err: unknown) => {
-        if (this.unnamed.has(device.id)) return
-        this.unnamed.add(device.id)
-        this.deps.news(
-          `that ${device.label} is called ${name} now could not be written down: ${String(err)}`,
-        )
-      })
   }
 
   /**
@@ -1332,11 +1292,8 @@ export class Away implements Subject {
       // the conversation and unable to send one — a capability that stopped working rather than one
       // that was handed out.
       talk: parts.talk === null ? null : { ...parts.talk, mine: this.mayAsk(reach.device) },
-      // The person's other machines as this one has seen them: a phone looking at the VPS is told
-      // the Mac is closed.
-      machines: this.deps.machines?.rows() ?? [],
-      // And this machine's own figures: its processors, memory and disk, and Tade's share of them.
-      host: this.deps.machines?.host() ?? null,
+      // This machine's own figures: its processors, memory and disk, and Tade's share of them.
+      host: this.deps.host?.() ?? null,
       // Whether its agents outlive this window, for another machine's page once this one goes quiet.
       detach: this.wire.opts.client.driver.capabilities.detach,
       reach,

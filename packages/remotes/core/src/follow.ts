@@ -1,5 +1,5 @@
 import { type ClientRequest, request } from 'node:http'
-import { machineLabel, SEEN_EVERY_MS } from '@tade/core'
+import { machineLabel } from '@tade/core'
 import { COOKIE, idFor } from '@tade/web'
 import { FRAME_MOST, framesIn } from './frames.ts'
 import {
@@ -52,6 +52,13 @@ export interface Reaching {
 
 /** How long one presence may take to be carried before it is given up on. */
 const POST_MS = 10_000
+
+/**
+ * How often this machine says it is up to a remote (`/api/seen`). Ten seconds,
+ * as it was when the window kept a record of the machines that link to it;
+ * the window no longer answers this, and a `404` stops it being asked.
+ */
+const SEEN_EVERY_MS = 10_000
 
 /**
  * How long a goodbye may take. The window is closing, and a remote that does
@@ -229,7 +236,7 @@ export class Follower {
   /**
    * Say to the remote that this machine is up — and, the first time after a
    * sleep, how long ago it went, so its record says it slept rather than that
-   * it was lost (`machines-seen.ts`). A `404` is an older Tade there: asked
+   * it was lost. A `404` is a Tade there that no longer keeps such a record: asked
    * again only once its stream opens again.
    */
   private async carrySeen(now: number): Promise<void> {

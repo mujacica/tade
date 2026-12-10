@@ -748,8 +748,9 @@ export const EventType = z.enum([
   /** Counted present here through an owner's link (`device`): the cursor `since.ts` folds from. */
   'person_present',
   /**
-   * One of the person's machines changed state, as this one saw it
-   * (`machines-seen.ts`): which (`machine`), which way it is linked (`way`:
+   * One of the person's machines changed state, as this one saw it — written
+   * no more, since machines stopped linking to each other, and kept so old
+   * journals read: which (`machine`), which way it is linked (`way`:
    * `to`, a remote this one links to; `from`, a machine that links here), and
    * what it is now (`state`: `up`, `asleep`, `closed`, `lost`), with `since`
    * where it began before it was seen — a sleep said on waking, a silence

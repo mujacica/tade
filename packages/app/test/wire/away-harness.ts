@@ -249,8 +249,6 @@ export interface MachineOptions {
   agentWork?: (task: string) => Promise<WorkSource | null>
   /** An agent's record, a page at a time, where a test reads its conversation. */
   agentHistory?: (task: string, ask: HistoryAsk) => Promise<HistoryPage>
-  /** The person's other machines, where a test has one link here (`/api/seen`). */
-  machines?: AwayDeps['machines']
   /** What only a window has of the plain screens, where a test presses one. */
   plain?: AwayDeps['plain']
 }
@@ -480,7 +478,6 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
   if (over.earlierHeld === 'newest') await earlier.load()
   const away = new Away(wire, {
     ...(over.history === undefined ? {} : { earlier: () => earlier.more() }),
-    ...(over.machines === undefined ? {} : { machines: over.machines }),
     ...(over.plain === undefined ? {} : { plain: over.plain }),
     decided: () => {},
     news: (one) => news.push(one),
@@ -813,30 +810,6 @@ export async function paired(home: string, port: number): Promise<void> {
       from: '127.0.0.1',
     },
   ])
-}
-
-/** One owner's carry of another machine's setup, as its link sends it. */
-export function carried(
-  port: number,
-  body: Record<string, unknown>,
-): Promise<{ status: number; body: Record<string, unknown> }> {
-  return sendTo(port, '/api/carry', body)
-}
-
-/** One owner's word that its machine is up or closing, as its link sends it. */
-export function seen(
-  port: number,
-  body: Record<string, unknown>,
-): Promise<{ status: number; body: Record<string, unknown> }> {
-  return sendTo(port, '/api/seen', body)
-}
-
-/** One owner's share of the person's notes, as its link sends it. */
-export function shared(
-  port: number,
-  body: Record<string, unknown>,
-): Promise<{ status: number; body: Record<string, unknown> }> {
-  return sendTo(port, '/api/notes/share', body)
 }
 
 /**

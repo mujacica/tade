@@ -19,7 +19,6 @@ afterEach(closeAll)
 /** The routes a paired device is answered on any door that are asked with a body, by name. */
 const THEIRS = [
   'presence',
-  'seen',
   'carry',
   'attach',
   'since',
@@ -296,7 +295,6 @@ async function wired(): Promise<{ one: Running; asked: string[] }> {
         },
         accounts: { carry: heard('accounts') },
         inventoryTold: heard('inventory'),
-        seen: heard('seen'),
         document: heard('document'),
         tool: heard('tool'),
         records: heard('records'),

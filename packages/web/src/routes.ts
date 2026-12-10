@@ -413,21 +413,6 @@ export const ROUTES: readonly Route[] = [
     here: true,
   },
 
-  // **Another machine of the person's is up, or closing** (`seen.ts`): its
-  // link's beat while its window is open, and its goodbye as that window
-  // quits, so this machine knows the Mac closed rather than guessing from a
-  // silence. Lifecycle like `presence`, and for its reasons: a machine link's
-  // word about itself, under the label it paired with, touching no project —
-  // or a paired phone's, which may say it of itself.
-  {
-    method: 'POST',
-    path: '/api/seen',
-    name: 'seen',
-    needs: 'read',
-    mutates: true,
-    here: true,
-  },
-
   // **This device's own page is in front of somebody** (`looking.ts`): any
   // paired device, from any listener, and only ever about what *it* is sent —
   // the push sender reads it for that device and no other. Lifecycle for the
@@ -451,7 +436,6 @@ export const LIFECYCLE = [
   'passkey challenge',
   'passkey answer',
   'presence',
-  'seen',
   'looking',
 ] as const
 

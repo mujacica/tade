@@ -19,7 +19,6 @@ import {
   type RestartAnswer,
   restartHere,
 } from './restarted.ts'
-import { seenHere } from './seen.ts'
 import type { ServerOptions } from './serving.ts'
 import { type SideAnswer, sideHere } from './side.ts'
 import { type SignInStanding, signInHere } from './signing-in.ts'
@@ -28,7 +27,7 @@ import { type ToolReadAnswer, toolHere } from './tool-read.ts'
 
 // What only an owner device may ask of this machine, and only at its own door
 // (`here` in `routes.ts`): that the person is at another of their screens
-// (`presence.ts`), that another machine is up or closing (`seen.ts`), another machine's setup carried here (`carried.ts`), what
+// (`presence.ts`), another machine's setup carried here (`carried.ts`), what
 // to run here to be shown one of its agents (`attached.ts`), what they missed
 // while they were away (`since.ts`), where each project's work is, for a fetch
 // over the same SSH (`repositories.ts`), one project as its window draws it
@@ -51,7 +50,6 @@ import { type ToolReadAnswer, toolHere } from './tool-read.ts'
 /** Every route this door answers, by name: `server.ts` sends each of them here. */
 export const OWNED_DOOR: ReadonlySet<string> = new Set([
   'presence',
-  'seen',
   'looking',
   'attach',
   'since',
@@ -79,7 +77,6 @@ export async function carryOwned(
   opts: Pick<
     ServerOptions,
     | 'present'
-    | 'seen'
     | 'looking'
     | 'carrying'
     | 'attaching'
@@ -136,7 +133,6 @@ export async function carryOwned(
   if (route === 'orchestrator sign-in') return signInHere(req, device, opts.orchestratorSignIn)
   if (route === 'accounts') return accountsHere(req, device, opts.accounts)
   if (route === 'inventory') return inventoryToldHere(req, device, opts.inventoryTold, now)
-  if (route === 'seen') return seenHere(req, device, now, opts.seen)
   if (route === 'document') return documentHere(req, opts.document)
   if (route === 'tool') return toolHere(req, device, opts.tool)
   if (route === 'records') return recordsHere(req, opts.records)

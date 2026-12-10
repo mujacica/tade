@@ -7,7 +7,6 @@ import {
   couldMeanEither,
   type LaneId,
   type LastWords,
-  type MachineSeen,
   needsReflection,
   orchestratorAccount,
   ownSignInName,
@@ -118,8 +117,6 @@ export interface OrchestratorDeps {
   credentialProblem(provider: string | null): string | null
   /** Other machines this window links to, as each last said: said with every message (`machinesTold`). */
   machines?: () => Machines | undefined
-  /** The person's other machines as this one has seen them, both ways (`machines-seen.ts`). */
-  seen?: () => readonly MachineSeen[]
   /** The conversation just moved: what a page drawing it as it is written is told by. */
   moved?: () => void
   /** "Nobody is here", said above Tade's own words on a turn it starts (`nobodyHere`), or null. */
@@ -483,7 +480,7 @@ export class Orchestrator implements Subject {
    * is a block it would read again for nothing. Null where there is none.
    */
   private machinesNow(): string | null {
-    const told = machinesTold(this.deps.machines?.(), this.deps.seen?.() ?? [], clockOf)
+    const told = machinesTold(this.deps.machines?.(), clockOf)
     if (told === null || told !== this.machinesLast?.told) {
       this.machinesLast = told === null ? null : { told, at: this.wire.now() }
       return told

@@ -1,11 +1,4 @@
-import {
-  AGENT_MARKS,
-  DONE_RULES,
-  MACHINE_STATES,
-  MACHINE_WAYS,
-  ReviewState,
-  TaskState,
-} from '@tade/core'
+import { AGENT_MARKS, DONE_RULES, ReviewState, TaskState } from '@tade/core'
 import { z } from 'zod'
 import { AGENT_LANES, HOWS } from './acting.ts'
 import { DeskOutSchema } from './desk.ts'
@@ -777,8 +770,8 @@ export const YouSchema = z.strictObject({
 export type You = z.infer<typeof YouSchema>
 
 /**
- * One of the person's other machines, as this machine has seen it
- * (`machines-seen.ts`): one it links to (`to`) or one that links to it
+ * One of the person's other machines, as this machine has seen it: one it
+ * links to (`to`) or one that links to it
  * (`from`), up, asleep, closed or lost, and since when in this machine's
  * clock — so a phone looking at the VPS is told the Mac is closed.
  *
@@ -800,7 +793,7 @@ export const HOST_TRAIL = 36
  * an older Tade sends no figures at all.
  *
  * Another machine's figures are that machine's word, carried on its own
- * snapshot or with its word that it is up (`/api/seen`), so every number is
+ * snapshot, so every number is
  * bounded here and a row that does not read as this is no figures at all.
  */
 export const HostSchema = z.strictObject({
@@ -842,6 +835,14 @@ export function hostFigures(value: unknown): Host | null {
   const read = HostSchema.safeParse(value)
   return read.success ? read.data : null
 }
+
+/** How a machine stands: up, asleep, closed or lost. */
+export const MACHINE_STATES = ['up', 'asleep', 'closed', 'lost'] as const
+export type MachineState = (typeof MACHINE_STATES)[number]
+
+/** Whether this machine links to it (`to`) or it links to this one (`from`). */
+export const MACHINE_WAYS = ['to', 'from'] as const
+export type MachineWay = (typeof MACHINE_WAYS)[number]
 
 export const MachineRowSchema = z.strictObject({
   name: z.string(),

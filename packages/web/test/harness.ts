@@ -239,7 +239,6 @@ export async function start(
       | 'orchestratorSignIn'
       | 'accounts'
       | 'inventoryTold'
-      | 'seen'
       | 'document'
       | 'tool'
       | 'records'

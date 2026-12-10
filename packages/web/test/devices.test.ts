@@ -9,7 +9,6 @@ import {
   devicesIn,
   devicesPath,
   disconnectedSaid,
-  nameDevice,
   readDevices,
   revokeAll,
   writeDevices,
@@ -182,17 +181,22 @@ describe('the fold', () => {
     }
   })
 
-  it('writes a new name down only where it is not the one the list has', async () => {
+  it('reads a name a machine gave itself, from when machines linked to each other', async () => {
     const dir = await home()
     const one = pairedLine({ label: 'LAPTOP-A1B2C3' })
     await writeDevices(dir, [one as never])
     const [device] = (await readDevices(dir)).devices
     if (device === undefined) throw new Error('no device')
-    expect(await nameDevice(dir, device, 'laptop', new Date(NOW))).toBe(true)
+    // As a machine's word that it was up once wrote it.
+    const named = {
+      kind: 'named',
+      device: device.id,
+      at: new Date(NOW).toISOString(),
+      label: 'laptop',
+    }
+    await appendDevice(dir, named as never)
     const [renamed] = (await readDevices(dir)).devices
     expect(renamed?.label).toBe('laptop')
-    if (renamed === undefined) throw new Error('no device')
-    expect(await nameDevice(dir, renamed, 'laptop', new Date(NOW))).toBe(false)
     const lines = (await readFile(devicesPath(dir), 'utf8')).trim().split('\n')
     expect(lines).toHaveLength(2)
     // Pairing again is a new label, whatever the device called itself since.
