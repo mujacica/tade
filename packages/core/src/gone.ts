@@ -101,13 +101,13 @@ export const MACHINE_LINKS_GONE =
   'machine links are gone: link to a Tade Server with `tade server link`'
 
 /**
- * What became of keeping a project's branch in step by itself
- * (`projects.<name>.sync`): fast-forwarding the checkout to origin's branch
- * and the person's other machines', and proposing a merge where they parted.
- * Nothing moves a project's branch but a person or an agent now.
+ * What became of `ff` and `merge` as answers to `projects.<name>.sync`: both
+ * moved a checkout to origin's branch *or another machine's*, and `merge`
+ * also brought two machines' branches together. With machine links gone,
+ * origin is the one source left, so both mean what `origin` means.
  */
-export const BRANCH_MOVES_BY_HAND =
-  'Tade no longer moves a project’s branch by itself: pull it yourself, or ask an agent to'
+export const SYNC_IS_ORIGIN =
+  'a checkout is kept in step with origin only now that machine links are gone, so this reads as origin'
 
 /**
  * Keys Tade used to read and does not any more, and what to say about each.
@@ -138,7 +138,6 @@ const GONE: readonly (readonly [pattern: string, said: string])[] = [
   ['surfaces.intake.sources.cli', INTAKE_DOOR_IS_GONE],
   ['surfaces.intake.sources.slack', SLACK_IS_NOT_INTAKE],
   ['machine.orchestrator', MACHINE_LINKS_GONE],
-  ['projects.*.sync', BRANCH_MOVES_BY_HAND],
   ['machine.hub_may', MACHINE_LINKS_GONE],
   ['projects.*.watches', MACHINE_LINKS_GONE],
   ['projects.*.batches', MACHINE_LINKS_GONE],
@@ -149,6 +148,19 @@ const GONE: readonly (readonly [pattern: string, said: string])[] = [
     `${HERE_IS_NOT_A_REMOTE} — rename the block, its session and all, to link to that machine again`,
   ],
 ]
+
+/**
+ * Answers Tade used to take for a key it still reads, what each is read as
+ * now, and what to say. A value is not a key, so it is not dropped — that
+ * would quietly turn the person's choice into the default — but read as the
+ * answer that is true of it now, and said, for the same reasons as above.
+ */
+const GONE_ANSWERS: readonly (readonly [
+  pattern: string,
+  answers: readonly string[],
+  readAs: string,
+  said: string,
+])[] = [['projects.*.sync', ['ff', 'merge'], 'origin', SYNC_IS_ORIGIN]]
 
 /**
  * Whether the first `path.length` segments of `pattern` accept `path`, `*`
@@ -163,25 +175,46 @@ function shaped(path: readonly string[], pattern: readonly string[]): boolean {
 }
 
 /**
- * Take the settings Tade no longer has out of what was parsed, and say which.
+ * Take the settings Tade no longer has out of what was parsed, read the
+ * answers it no longer takes as what they mean now, and say which.
  *
  * Walks only the paths a rule could still reach, so nothing else in somebody's
  * whole setup is looked at, let alone changed.
  */
 export function dropGone(raw: unknown): string[] {
   const rules = GONE.map(([pattern, said]) => ({ at: pattern.split('.'), said }))
+  const answers = GONE_ANSWERS.map(([pattern, were, readAs, said]) => ({
+    at: pattern.split('.'),
+    were,
+    readAs,
+    said,
+  }))
   const warnings: string[] = []
   const walk = (node: unknown, at: readonly string[]): void => {
     if (typeof node !== 'object' || node === null || Array.isArray(node)) return
+    const fields = node as Record<string, unknown>
     for (const key of Object.keys(node)) {
       const here = [...at, key]
       const reached = rules.filter((rule) => shaped(here, rule.at))
       const whole = reached.find((rule) => rule.at.length === here.length)
+      const value = fields[key]
+      const answer = answers.find(
+        (rule) =>
+          rule.at.length === here.length &&
+          shaped(here, rule.at) &&
+          typeof value === 'string' &&
+          rule.were.includes(value),
+      )
       if (whole) {
-        delete (node as Record<string, unknown>)[key]
+        delete fields[key]
         warnings.push(`${here.join('.')} is ignored: ${whole.said}`)
-      } else if (reached.length > 0) {
-        walk((node as Record<string, unknown>)[key], here)
+      } else if (answer) {
+        fields[key] = answer.readAs
+        warnings.push(
+          `${here.join('.')}: ${String(value)} is read as ${answer.readAs}: ${answer.said}`,
+        )
+      } else if (reached.length > 0 || answers.some((rule) => shaped(here, rule.at))) {
+        walk(value, here)
       }
     }
   }

@@ -724,26 +724,25 @@ export const EventType = z.enum([
   'remote_synced',
   /**
    * A branch of a project here was fast-forwarded to keep it in step with
-   * origin or another machine — written by nothing now: which (`project`, `branch`), to
-   * whose (`from`, the sources that had it), the commits it moved between
-   * (`was`, `now`), the files that changed (`files`, the first `FILES_TOLD`,
-   * and `more` past them), the agents told to read again (`told`), and
-   * whether only the ref moved because nothing had it checked out (`byRef`);
-   * `merged`, where it moved to a merge Tade made of two machines' branches,
-   * is the checks that passed on it. The checkout's HEAD moved under its agents, so it is a record.
+   * origin (`sync.ts`): which (`project`, `branch`), from where (`from`,
+   * `origin`; an older Tade also named another machine), the commits it moved
+   * between (`was`, `now`), the files that changed (`files`, the first
+   * `FILES_TOLD`, and `more` past them), the agents told to read again
+   * (`told`), and whether only the ref moved because nothing had it checked
+   * out (`byRef`); `merged`, written only by an older Tade, where it moved to a
+   * merge it made of two machines' branches. The checkout's HEAD moved under
+   * its agents, so it is a record.
    */
   'project_synced',
   /**
    * A branch was not moved for a reason that stands until somebody acts
-   * — written by nothing now: uncommitted work in the way (`refused`, with every one of
-   * its `paths`), the branch here parted from the target (`diverged`, with
-   * the merge proposed as `proposal`, where the two parted as `fork` and whose
-   * repository it is, which every other machine read back — and
-   * where Tade tried to bring the two together itself, why not as `tried`, the
-   * `files` it was about and the agents `told`), or two sources parted from
-   * each other (`apart`); `why` in Tade's words. Written once per reason and target,
-   * never per look; a wait for somebody mid-commit or a checks run is never a
-   * line.
+   * (`sync.ts`): uncommitted work in the way (`refused`, with every one of
+   * its `paths`), or the branch here parted from origin's (`diverged`, with
+   * the merge proposed as `proposal`, what it was for as `source`, `head`,
+   * `target` and where the two parted as `fork`: `merges.ts` reads it back);
+   * `why` in Tade's words. An older Tade also wrote `apart`, `tried`, `told`
+   * and other machines' names. Written once per reason and target, never per
+   * look; a wait for somebody mid-commit or a checks run is never a line.
    */
   'project_sync_held',
   /** Counted present here through an owner's link (`device`): the cursor `since.ts` folds from. */

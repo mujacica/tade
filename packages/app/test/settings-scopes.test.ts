@@ -30,6 +30,7 @@ describe('the Projects page, which is one project at a time', () => {
       'projects.checkout.prepare.deadline_minutes',
       'projects.checkout.max_parallel',
       'projects.checkout.close_when_done',
+      'projects.checkout.sync',
       'projects.checkout.budget.usd_per_day',
       'projects.checkout.checks.before',
       'projects.checkout.checks.on_red',

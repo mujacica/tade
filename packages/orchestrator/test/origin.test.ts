@@ -155,25 +155,25 @@ describe('what a remote turn may reach', () => {
     // **The phone is their remote view, so it reaches what the Mac does.**
     // Every `local` line is held because the words might not be the person's;
     // a device with full access is them, so not one of those holds for it —
-    // `tade_terminal_open` and the rest of the executing, granting, publishing
+    // `tade_project_sync` and the rest of the executing, granting, publishing
     // and wide-reading tools included. The narrowed device beside it, granted
     // both tiers and every project, is still refused each one.
     const yours: Arm = { how: 'owner', device: 'a1b2c3d4e5f60718', theirs: true }
     const everything = arm({ may: ['answer', 'steer'] })
     const held = Object.entries(REMOTE_TOOLS).filter(([, reach]) => reach.kind === 'local')
-    expect(held.map(([tool]) => tool)).toContain('tade_terminal_open')
+    expect(held.map(([tool]) => tool)).toContain('tade_project_sync')
     for (const [tool] of held) {
       expect(allowTool(tool, yours), tool).toEqual({ ok: true })
       expect(allowTool(tool, everything).ok, tool).toBe(false)
     }
     const kept = Object.entries(REMOTE_METHODS).filter(([, m]) => m.reaching.kind === 'local')
-    expect(kept.map(([method]) => method)).toContain('terminal/open')
+    expect(kept.map(([method]) => method)).toContain('project/sync')
     for (const [method] of kept) {
       expect(allowMethod(method, { project: 'sentry' }, yours), method).toEqual({ ok: true })
       expect(allowMethod(method, { project: 'sentry' }, everything).ok, method).toBe(false)
     }
     // And what a narrowed one is told says where the person can do it.
-    const refused = allowTool('tade_terminal_open', everything)
+    const refused = allowTool('tade_project_sync', everything)
     expect(refused.ok).toBe(false)
     if (!refused.ok) expect(refused.said).toContain('on a device they paired')
   })

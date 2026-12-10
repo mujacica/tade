@@ -51,6 +51,7 @@ import { type MachinesSeen, machinesSeenFor } from './wire/machines-seen.ts'
 import { WaitingThere } from './wire/notes-shared.ts'
 import { Orchestrator, type OrchestratorDeps } from './wire/orchestrator.ts'
 import { OwnCode } from './wire/own-code.ts'
+import { type ProjectSync, projectSyncFor } from './wire/project-sync.ts'
 import { Projects, type ProjectsDeps, type ProjectTools } from './wire/projects.ts'
 import { Queue, type QueueTools } from './wire/queue.ts'
 import { type Remotes, remotesFor } from './wire/remotes.ts'
@@ -468,6 +469,8 @@ export class Heart {
    * follows them, tells each its projection and is one conversation with them.
    */
   readonly remotes: Remotes
+  /** Each project's branch kept in step with origin (`project-sync.ts`). */
+  readonly sync: ProjectSync
   /** What this machine has, and what each of the person's others said it has (`inventory.ts`). */
   readonly inventory: Inventories
   /**
@@ -593,6 +596,7 @@ export class Heart {
     })
     this.earlier = new Earlier(this.wire)
     this.machinesSeen = machinesSeenFor(this.wire)
+    this.sync = projectSyncFor(this.wire, () => this.told)
     this.inventory = new Inventories(this.wire, {
       news: (words) => this.told.note(words),
       ...(face.inventories ?? {}),
@@ -846,6 +850,7 @@ export class Heart {
         void this.orchestrator.reflect(tasks)
         void this.batches.beat()
         this.machinesSeen.beat()
+        void this.sync.beat()
         this.inventory.beat()
         this.away.beat()
         // Once a minute at most, and never again once owed: the strip, the
@@ -995,7 +1000,11 @@ export class Heart {
 
   /** What the orchestrator's settings and project tools do, answered here. */
   configTools(): SettingTools & ProjectTools {
-    return { ...this.settings.tools(), ...this.projects.tools() }
+    return {
+      ...this.settings.tools(),
+      ...this.projects.tools(),
+      syncProject: (req) => this.sync.now(req),
+    }
   }
 
   /** What the `ToolHost` asks at every call. `Away.arming` has the argument. */

@@ -10,6 +10,7 @@ import { PrepareConfigSchema } from './prepare.ts'
 import { ModelPriceSchema } from './prices.ts'
 import { PUSH_MODES } from './project.ts'
 import { MachineName, RemotesSchema } from './remotes.ts'
+import { PROJECT_SYNC } from './sync.ts'
 import { THINKING_LEVELS, type ThinkingLevel } from './thinking.ts'
 
 export { THINKING_LEVELS, type ThinkingLevel }
@@ -230,6 +231,13 @@ export const ProjectConfigSchema = z.strictObject({
   checks: ChecksConfigSchema.omit({ suites: true }).partial().optional(),
   /** What a new worktree is given before its agent starts, over what the project says (`prepare.ts`). */
   prepare: PrepareConfigSchema.optional(),
+  /**
+   * Whether this checkout is kept in step with origin (`sync.ts`):
+   * fast-forwarded by itself when every rule passes, asked first, or never.
+   * This checkout's own answer, so never carried. `ff` and `merge`, which an
+   * older Tade took, are read as `origin` and said (`gone.ts`).
+   */
+  sync: z.enum(PROJECT_SYNC).optional(),
   /**
    * Which account this project's new agents run as, by harness, over
    * `workers.accounts`: a personal repository on your own sign-in and a

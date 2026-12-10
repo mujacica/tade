@@ -19,6 +19,7 @@ import {
 } from './project.ts'
 import type { Setting, SettingGroup } from './settings.ts'
 import { accountsAbout, ownSignInSaid } from './settings-models.ts'
+import { PROJECT_SYNC, SYNC_BY_DEFAULT, SYNC_MEANS } from './sync.ts'
 
 // What one project answers for itself, as a person changes it.
 //
@@ -195,6 +196,20 @@ export function projectGroups(config: Config): SettingGroup[] {
           type: { kind: 'choice', options: ['', ...CLOSE_WHEN_DONE] } as const,
           live: true,
           keywords: [name, ...CLOSE_WHEN_DONE_WORDS],
+          scope: name,
+        },
+        {
+          // Read at every look the window takes at this checkout
+          // (`wire/project-sync.ts`), so it is live. This checkout's own.
+          path: `projects.${name}.sync`,
+          title: 'Keep in step',
+          means: `whether ${name}'s branch here is fast-forwarded to origin's — ${SYNC_MEANS}. Nobody's uncommitted work is ever touched: a move it would collide with is refused, naming the files`,
+          short: `origin, ask or off for ${name}'s branch; unset is ${SYNC_BY_DEFAULT}`,
+          value: project.sync ?? '',
+          fallback: SYNC_BY_DEFAULT,
+          type: { kind: 'choice', options: ['', ...PROJECT_SYNC] } as const,
+          live: true,
+          keywords: [name, 'sync', 'pull', 'fast-forward', 'in step', 'origin'],
           scope: name,
         },
         ...accountRows(config, name),

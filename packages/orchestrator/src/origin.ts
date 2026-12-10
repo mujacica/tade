@@ -198,7 +198,7 @@ function notGiven(name: string, grant: RemoteGrant): string {
  *
  * **It is a narrowed arm's table, and the person's own phone never reads
  * it.** Every paired phone is them (`Arm`'s owner variant with `theirs`), so `allowTool` and `allowMethod` answer its turn as the keyboard's
- * and every `local` line below is open to it — starting
+ * and every `local` line below is open to it — `tade_project_sync`, starting
  * work, a terminal, a setting — because the only reason each is held is that
  * the words might not be the person's. What stays out of reach from their phone
  * is what stays out of reach from the Mac too, and is enforced in the window
@@ -262,6 +262,8 @@ export const REMOTE_TOOLS: Readonly<Record<string, Reaching>> = {
   tade_project_rename: { kind: 'local', because: GRANTS },
   tade_project_configure: { kind: 'local', because: GRANTS },
   tade_project_reorder: { kind: 'local', because: GRANTS },
+  // Moves a checkout's branch on this machine: git run here, as you.
+  tade_project_sync: { kind: 'local', because: EXECUTES },
   tade_agent_model: { kind: 'local', because: GRANTS },
   tade_agent_thinking: { kind: 'local', because: GRANTS },
   tade_agent_harness: { kind: 'local', because: GRANTS },
@@ -555,6 +557,7 @@ export const REMOTE_METHODS: Readonly<Record<string, MethodReaching>> = {
   'project/rename': never(GRANTS),
   'project/reorder': never(GRANTS),
   'project/configure': never(GRANTS),
+  'project/sync': never(EXECUTES),
   'plan/limits': never(GRANTS),
   'trouble/report': never(NO_TURN),
   'extension/call': never(GRANTS),

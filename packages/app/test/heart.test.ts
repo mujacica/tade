@@ -14,7 +14,7 @@ import { recordConfigChanges } from '@tade/workbench/config-changes'
 import { awaitTask, requestTask } from '@tade/workbench/task-requests'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest'
 import { stringify } from 'yaml'
-import { mkrepo } from '../../../test/fixtures/mkrepo.ts'
+import { mkrepo, runGit, tmp } from '../../../test/fixtures/mkrepo.ts'
 import { CI_WORKFLOW, ciWorkflow } from '../../../test/fixtures/workflow.ts'
 import {
   Heart,
@@ -296,6 +296,36 @@ describe('the heart, with no screen', () => {
       () => one.remotes.held().some((held) => held.remote === 'ipax' && held.projection !== null),
       20_000,
     )
+  })
+
+  it('keeps a project in step with origin by itself, and writes it down', async () => {
+    // Origin is a clone a commit ahead, as a push from anywhere else leaves it.
+    const there = join(tmp('tade-there-'), 'repo')
+    runGit(repo.root, 'clone', '-q', repo.root, there)
+    writeFileSync(join(there, 'origin.ts'), 'from origin\n')
+    runGit(there, 'add', '-A')
+    runGit(there, 'commit', '-q', '-m', 'on origin')
+    const theirs = runGit(there, 'rev-parse', 'HEAD').trim()
+    repo.git('remote', 'add', 'origin', there)
+    const was = repo.head()
+    const one = await alone()
+    // Its own beat, with nobody asking: `origin` is the default.
+    await until(
+      'the move',
+      async () => (await client.events({ types: ['project_synced'] })).length > 0,
+    )
+    expect(repo.head()).toBe(theirs)
+    const synced = await client.events({ types: ['project_synced'] })
+    expect(synced).toHaveLength(1)
+    expect(synced[0]?.detail).toMatchObject({
+      project: 'app',
+      from: 'origin',
+      was,
+      now: theirs,
+      files: ['origin.ts'],
+    })
+    // And asked now, the same rules say there is nothing to do.
+    expect(await one.configTools().syncProject({ project: 'app' })).toContain('main is in step')
   })
 
   it('writes the person’s own words down as theirs, with no keyboard to do it', async () => {
