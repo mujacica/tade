@@ -89,10 +89,32 @@ export async function listenAll(
  * one that something still answers on is not, and anything that is not a
  * socket is never removed.
  */
-export async function listenPublic(
+export function listenPublic(
   handle: Handle,
   socket: string,
   warn: (said: string) => void,
+): Promise<Server | string> {
+  return listenProxied(serverFor('public', handle), socket, warn)
+}
+
+/** Whose listener it is, in what it says: the away view's unless said. */
+export interface Proxied {
+  /** Who could not listen, in its words: `the away view`, `the server`. */
+  who: string
+  /** What makes the directory, where it is not right (`publicDirProblem`). */
+  fix?: string
+}
+
+/**
+ * `server` on `socket`, reading a PROXY header off every connection, or why
+ * not — the away view's public listener (`listenPublic`), and a Tade Server's
+ * (`@tade/server`), which Caddy reaches the same way for the same reason.
+ */
+export async function listenProxied(
+  server: Server,
+  socket: string,
+  warn: (said: string) => void,
+  as: Proxied = { who: 'the away view' },
 ): Promise<Server | string> {
   const dir = dirname(socket)
   const uid = process.getuid?.() ?? -1
@@ -102,9 +124,8 @@ export async function listenPublic(
   } catch (error) {
     return `${dir} could not be looked at, so nothing listens for Caddy — ${codeOf(error)}`
   }
-  const problem = publicDirProblem(seen, uid, dir)
+  const problem = publicDirProblem(seen, uid, dir, as.fix)
   if (problem !== null) return problem
-  const server = serverFor('public', handle)
   readsProxyHeaders(server, warn)
   let failed = await listening(server, { path: socket })
   if (failed === 'EADDRINUSE') {
@@ -132,7 +153,7 @@ export async function listenPublic(
   }
   if (failed !== null) {
     server.close()
-    return `the away view could not listen at ${socket} — ${failed}`
+    return `${as.who} could not listen at ${socket} — ${failed}`
   }
   // Caddy has to be able to write to it to connect, and its group is the
   // directory's (setgid). The directory keeps everybody else out.

@@ -37,7 +37,12 @@
 #     nobody signed in, in `tade-server.slice`;
 #   - the node linked to the server through the server's own socket
 #     (`tade node link --local`), so there is no code to approve;
-#   - with `--caddy`, the site in Caddy's file for `--origin`'s name;
+#   - with `--caddy`, the site in Caddy's file for `--origin`'s name, which
+#     reaches the server at a socket in `/run/tade-server` — a directory only
+#     Caddy's group can open, made at every boot by a `tmpfiles.d` line — with
+#     a PROXY header carrying each client's address: on loopback Caddy is
+#     everybody, and the link routes' ten tries a minute were the internet's
+#     to share;
 #   - with `--tunnel`, cloudflared and the unit `tade-tunnel`, running the
 #     named Cloudflare tunnel the desk made for `--origin`'s name (Setup, step
 #     3: it holds the owner's Cloudflare token, which never belongs on a
@@ -78,6 +83,9 @@ PI='@earendil-works/pi-coding-agent@1.8.0'
 
 USER_NAME='tade-server'
 OPT='/opt/tade-server'
+# Where Caddy reaches the server with `--caddy`: the directory only it and the server can open.
+CADDY_DIR='/run/tade-server'
+CADDY_SOCKET="$CADDY_DIR/caddy.sock"
 # What the machine is read from: `/` here, a folder of its own in a test.
 R="${TADE_SERVER_ROOT:-}"
 
@@ -325,6 +333,17 @@ make_slice() {
   run systemctl start "user@$uid.service"
 }
 
+# The socket's directory, as the away view's is made (`publicDirCommand`): the
+# server's, Caddy's group's to walk into and nobody else's, setgid so the
+# socket is Caddy's group's too, and made again at every boot, `/run` being
+# emptied then. The server refuses one that is anything else.
+make_caddy_dir() {
+  [ -n "$caddy" ] || return 0
+  say "+ write /etc/tmpfiles.d/tade-server.conf: $CADDY_DIR, $USER_NAME's and caddy's, 2750"
+  [ -n "$dry" ] || printf 'd %s 2750 %s caddy -\n' "$CADDY_DIR" "$USER_NAME" >/etc/tmpfiles.d/tade-server.conf
+  run systemd-tmpfiles --create /etc/tmpfiles.d/tade-server.conf
+}
+
 # As the server's user, with its own home: never root's environment.
 as_server() {
   run runuser -u "$USER_NAME" -- env HOME=/var/lib/tade-server PATH="$OPT/node/bin:/usr/local/bin:/usr/bin:/bin" \
@@ -383,7 +402,7 @@ write_units() {
     # Run by the server's own Node, named: through `env node` the user
     # manager's PATH finds the machine's, and a box sees the Node it runs on.
     "$tade" server unit --home /var/lib/tade-server --origin "$origin" --node-home /var/lib/tade-node \
-      --exec "$node $tade server run --home /var/lib/tade-server --listen 127.0.0.1:$port --origin $origin" \
+      --exec "$node $tade server run --home /var/lib/tade-server --listen 127.0.0.1:$port --origin $origin${caddy:+ --public $CADDY_SOCKET}" \
       >"$units/tade-server.service"
     "$tade" node unit --home /var/lib/tade-node --exec "$node $tade node run --home /var/lib/tade-node" \
       >"$units/tade-node.service"
@@ -429,19 +448,26 @@ start() {
 
 # Appended, never rewritten: the sites already in Caddy's file are somebody's.
 # Checked by Caddy before it is reloaded, and put back as it was if refused.
+# `proxy_protocol` is Caddy 2.7's, so an older one refuses the site.
 add_caddy() {
   [ -n "$caddy" ] || return 0
   file=/etc/caddy/Caddyfile
   if grep -q "^$name {" "$R$file"; then
-    say "Caddy serves $name already."
+    if grep -q "unix/$CADDY_SOCKET" "$R$file"; then
+      say "Caddy serves $name already."
+    else
+      # An older install's site, to 127.0.0.1: it still works, as one address for everybody.
+      say "Caddy serves $name already, and not through $CADDY_SOCKET: every client is one address to the server until"
+      say "its reverse_proxy in $file is \`reverse_proxy unix/$CADDY_SOCKET { transport http { proxy_protocol v2 } }\`."
+    fi
     return 0
   fi
   run cp "$file" "$file.before-tade-server"
   say "+ append the site $name to $file"
-  [ -n "$dry" ] || printf '\n%s {\n\theader Strict-Transport-Security "max-age=31536000"\n\theader -Server\n\treverse_proxy 127.0.0.1:%s\n}\n' "$name" "$port" >>"$file"
+  [ -n "$dry" ] || printf '\n%s {\n\theader Strict-Transport-Security "max-age=31536000"\n\theader -Server\n\treverse_proxy unix/%s {\n\t\ttransport http {\n\t\t\tproxy_protocol v2\n\t\t}\n\t}\n}\n' "$name" "$CADDY_SOCKET" >>"$file"
   if [ -z "$dry" ] && ! caddy validate --adapter caddyfile --config "$file" >/dev/null 2>&1; then
     cp "$file.before-tade-server" "$file"
-    die "Caddy refused the site for $name, so its file is back as it was: \`caddy validate --config $file\` says why."
+    die "Caddy refused the site for $name, so its file is back as it was: \`caddy validate --config $file\` says why (proxy_protocol needs Caddy 2.7)."
   fi
   run systemctl reload caddy
   getent hosts "$name" >/dev/null 2>&1 ||
@@ -544,6 +570,7 @@ main() {
   install_cloudflared
   make_user
   make_slice
+  make_caddy_dir
   start_tunnel
   write_units
   start

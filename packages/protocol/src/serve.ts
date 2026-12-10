@@ -304,6 +304,13 @@ export interface LinkServerOptions {
    * a device polling as it was told locked its own person out in ten seconds.
    */
   admit?: (address: string, door: LinkDoor) => true | { after: number }
+  /**
+   * The client's address a proxy gave for this connection, where one did — the
+   * PROXY header on a socket only Caddy can open (`another`). Behind Caddy the
+   * socket's own address is loopback for everybody, so `admit` would count one
+   * allowance for the whole internet, and one guesser would spend the person's.
+   */
+  peerOf?: (socket: object) => string | undefined
   /** Routes the backend serves beside these: the desk, approving, revoking. True where it answered. */
   route?: (req: IncomingMessage, res: ServerResponse, url: URL) => Promise<boolean>
   clock?: () => number
@@ -342,6 +349,8 @@ const FAR_BEHIND = 16 << 20
 
 export class LinkServer {
   readonly http: HttpServer
+  /** Servers answering as `http` does, on sockets of their own (`another`). */
+  private readonly others: HttpServer[] = []
   private readonly opts: LinkServerOptions
   private readonly backend: LinkBackend
   private readonly clock: () => number
@@ -372,15 +381,32 @@ export class LinkServer {
         if (one) one.revoked = true
       }
     }
-    this.http = createServer((req, res) => {
+    this.wss = new WebSocketServer({ noServer: true, maxPayload: MAX_FRAME })
+    this.http = this.answering()
+  }
+
+  /** An HTTP server that answers every route and the socket, as this one does. */
+  private answering(): HttpServer {
+    const server = createServer((req, res) => {
       this.request(req, res).catch((cause: unknown) => {
         if (!res.headersSent) send(res, 500, { why: 'the server failed answering this' })
         else res.end()
         this.backend.noted?.({ type: 'refused', device: null, why: String(cause).slice(0, 200) })
       })
     })
-    this.wss = new WebSocketServer({ noServer: true, maxPayload: MAX_FRAME })
-    this.http.on('upgrade', (req, socket, head) => this.upgrade(req, socket, head))
+    server.on('upgrade', (req, socket, head) => this.upgrade(req, socket, head))
+    return server
+  }
+
+  /**
+   * Another server answering exactly as `http` does, for the caller to listen
+   * with — the socket Caddy reaches, which reads a PROXY header first — and
+   * closed with this one.
+   */
+  another(): HttpServer {
+    const server = this.answering()
+    this.others.push(server)
+    return server
   }
 
   /** Open over a backend, with every device it was told of. */
@@ -502,8 +528,11 @@ export class LinkServer {
   async close(): Promise<void> {
     for (const peer of this.peers) peer.bye('closing')
     await new Promise<void>((resolve) => this.wss.close(() => resolve()))
-    this.http.closeAllConnections()
-    await new Promise<void>((resolve) => this.http.close(() => resolve()))
+    for (const server of [this.http, ...this.others]) {
+      server.closeAllConnections()
+      // One that never listened answers with an error, and is closed all the same.
+      await new Promise<void>((resolve) => server.close(() => resolve()))
+    }
   }
 
   private mintSession(device: Device): { token: string; until: string } {
@@ -521,7 +550,7 @@ export class LinkServer {
     const url = new URL(req.url ?? '/', this.origin)
     const path = url.pathname
     const post = req.method === 'POST'
-    const address = req.socket.remoteAddress ?? ''
+    const address = this.opts.peerOf?.(req.socket) ?? req.socket.remoteAddress ?? ''
     if (post && path.startsWith('/v1/devices/link') && this.opts.admit) {
       const door: LinkDoor = path === '/v1/devices/link/poll' ? 'poll' : 'ask'
       const admitted = this.opts.admit(address, door)

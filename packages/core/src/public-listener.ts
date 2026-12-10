@@ -66,8 +66,8 @@ export function publicDirProblem(
   seen: DirSeen | null,
   uid: number,
   dir: string = PUBLIC_DIR,
+  fix = '`tade host caddy` prints the line that makes it',
 ): string | null {
-  const fix = '`tade host caddy` prints the line that makes it'
   if (seen === null) return `${dir} is not there, so nothing listens for Caddy: ${fix}`
   if (!seen.directory) return `${dir} is not a directory, so nothing listens for Caddy: ${fix}`
   if (seen.uid !== uid) return `${dir} is not this user’s, so Tade cannot listen in it: ${fix}`

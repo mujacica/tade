@@ -25,6 +25,8 @@ import {
   type WebHooks,
   Window,
 } from '@tade/web'
+import { listenProxied } from '@tade/web/listeners'
+import { peerOf } from '@tade/web/proxied'
 import { type HomeLock, lockHome } from '@tade/workbench/lock'
 import { readTaskFile } from '@tade/workbench/tasks'
 import { ServerActs, type Standing } from './acting.ts'
@@ -84,6 +86,14 @@ export interface LinkOptions {
   origin?: string
   /** Other origins the desk may be served from. */
   origins?: readonly string[]
+  /**
+   * The Unix socket Caddy reaches the server at, beside `host`:`port`, in a
+   * directory only Caddy's group can open (`publicDirProblem`). Each connection
+   * on it carries the client's address in a PROXY header, which is what the
+   * link routes' allowance counts by — on loopback Caddy is everybody, so one
+   * guesser would spend the person's. Not up is a server that does not start.
+   */
+  public?: string
   /** What runs lanes, for a test; the nodes that link in otherwise. */
   lanes?: Lanes
   /**
@@ -490,7 +500,8 @@ export class Server {
     })
     // Ten tries a minute from one address (its /64 for IPv6), as pairing at the away view is held:
     // asking for a code and the desk's challenge and approve — refused ones counted, so a guesser
-    // who keeps on stays shut out. Behind Caddy every request is from one address, the person's too.
+    // who keeps on stays shut out. Behind Caddy the address is the one the PROXY header on its own
+    // socket gives (`public`); through a tunnel to loopback, every request is from one address.
     const tries = new Window(10, 60_000)
     // Polls apart from those, with a device's unguessable code: a minute holds five seconds' polls
     // from twelve devices at once (`POLL_INTERVAL_S`), and only an admitted poll counts, so one
@@ -556,6 +567,7 @@ export class Server {
       backend,
       ...(opts.origin ? { origin: opts.origin } : {}),
       ...(opts.origins ? { origins: opts.origins } : {}),
+      peerOf,
       admit: (address, door) => {
         const key = pairKeyOf(address)
         const now = clock()
@@ -597,6 +609,16 @@ export class Server {
     })
     this.link = link
     this.port = await link.listen(port, host)
+    if (opts.public !== undefined) {
+      const up = await listenProxied(link.another(), opts.public, tell, {
+        who: 'the server',
+        fix: 'the install makes it with --caddy',
+      })
+      if (typeof up === 'string') {
+        await link.close()
+        throw new Error(up)
+      }
+    }
     desk = await Desk.open({
       home: this.home,
       origin: link.originNow,

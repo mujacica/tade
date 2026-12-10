@@ -48,6 +48,10 @@ export function registerServer(program: Command, io: Io, setExit: (code: number)
     .option('--no-listen', 'take no devices: the journal and the local socket only')
     .option('--origin <url>', 'the address devices and the desk use: https://next.tade.example')
     .option(
+      '--public <socket>',
+      'the Unix socket Caddy reaches it at too, in a directory only Caddy’s group can open, each connection with a PROXY header',
+    )
+    .option(
       '--no-orchestrator',
       'hold the home without the owner’s Tade: no orchestrator, and a verb only parks',
     )
@@ -57,6 +61,7 @@ export function registerServer(program: Command, io: Io, setExit: (code: number)
         index: string
         listen: string | false
         origin?: string
+        public?: string
         orchestrator: boolean
       }) => {
         const told = takeNotifySocket()
@@ -97,6 +102,7 @@ export function registerServer(program: Command, io: Io, setExit: (code: number)
                     host: listen[1] as string,
                     port: Number(listen[2]),
                     ...(opts.origin ? { origin: opts.origin } : {}),
+                    ...(opts.public ? { public: opts.public } : {}),
                     // The desk's setup: this machine's node's home, where it
                     // keeps model keys (the unit says it), and the forge that
                     // makes a GitHub App.

@@ -1,4 +1,6 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { request } from 'node:http'
+import { connect } from 'node:net'
 import { join } from 'node:path'
 import { taskDir } from '@tade/core/home'
 import { LinkClient } from '@tade/protocol/client'
@@ -8,6 +10,7 @@ import { askToLink, pollOnce, waitToBeLinked } from '@tade/protocol/linking'
 import { afterEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { SoftAuthenticator } from '../../web/test/authenticator.ts'
+import { itSetgid, publicDir } from '../../web/test/setgid.ts'
 import { serverTaskRev } from '../src/acting.ts'
 import { bumpEpoch } from '../src/home.ts'
 import type { Lanes } from '../src/link.ts'
@@ -373,6 +376,76 @@ describe('Tade Server’s link', () => {
     ).rejects.toThrow(/429: too many tries from here; wait a minute/)
     clock.now += 60_000
     await askToLink({ url, key: key.publicKey, label: 'laptop', kind: 'local' })
+  })
+
+  /** Caddy's version 2 PROXY header, for an IPv4 client. */
+  function proxyHeader(from: string): Buffer {
+    const head = Buffer.from('0d0a0d0a000d0a515549540a2111000c', 'hex')
+    const body = Buffer.alloc(12)
+    for (const [at, part] of from.split('.').entries()) body[at] = Number(part)
+    return Buffer.concat([head, body])
+  }
+
+  /** Ask for a code through the socket Caddy reaches, as Caddy does: the header, then the request. */
+  function askViaCaddy(socket: string, from: string): Promise<number> {
+    const body = JSON.stringify({ key: makeDeviceKey().publicKey, label: 'phone', kind: 'local' })
+    return new Promise((done, failed) => {
+      const req = request(
+        {
+          path: '/v1/devices/link',
+          method: 'POST',
+          headers: {
+            host: 'next.tade.example',
+            'content-type': 'application/json',
+            'content-length': String(Buffer.byteLength(body)),
+          },
+          createConnection: () => {
+            const made = connect(socket)
+            made.write(proxyHeader(from))
+            return made
+          },
+        },
+        (res) => {
+          res.resume()
+          res.on('end', () => done(res.statusCode ?? 0))
+        },
+      )
+      req.on('error', failed)
+      req.end(body)
+    })
+  }
+
+  itSetgid(
+    'counts the asks by each client behind Caddy, as the PROXY header on its socket says',
+    async () => {
+      const home = tmp('tade-server-link-')
+      const socket = join(await publicDir(), 'caddy.sock')
+      const server = await Server.open({
+        home,
+        socket: false,
+        journal: { batch: { events: 64, ms: 1 } },
+        link: { port: 0, public: socket },
+      })
+      running.push(server)
+      for (let i = 0; i < 10; i++) expect(await askViaCaddy(socket, '203.0.113.7')).toBe(201)
+      expect(await askViaCaddy(socket, '203.0.113.7')).toBe(429)
+      // On loopback all of these were one address, and this one was shut out with the guesser.
+      expect(await askViaCaddy(socket, '198.51.100.9')).toBe(201)
+      const url = `http://127.0.0.1:${server.port}`
+      await askToLink({ url, key: makeDeviceKey().publicKey, label: 'laptop', kind: 'local' })
+    },
+  )
+
+  it('does not start where the socket’s directory is open to more than Caddy', async () => {
+    const socket = join(await publicDir(0o755), 'caddy.sock')
+    await expect(
+      Server.open({
+        home: tmp('tade-server-link-'),
+        socket: false,
+        journal: { batch: { events: 64, ms: 1 } },
+        link: { port: 0, public: socket },
+      }),
+    ).rejects.toThrow(/is open to every user on this machine.*the install makes it with --caddy/)
   })
 
   it('refuses a second owner passkey, a setup link used once, and a code approved with somebody else’s passkey', async () => {

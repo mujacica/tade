@@ -254,9 +254,23 @@ describe('the server install', () => {
     expect(ran.out).toContain('+ cp /etc/caddy/Caddyfile /etc/caddy/Caddyfile.before-tade-server')
     expect(ran.out).toContain('+ append the site next.tade.example to /etc/caddy/Caddyfile')
     expect(ran.out).toContain('+ systemctl reload caddy')
+    // It reaches the server at a socket only Caddy can open, with each client's address in front.
+    expect(ran.out).toContain(
+      "+ write /etc/tmpfiles.d/tade-server.conf: /run/tade-server, tade-server's and caddy's, 2750",
+    )
+    expect(ran.out).toContain('+ systemd-tmpfiles --create /etc/tmpfiles.d/tade-server.conf')
+    expect(run([...ORIGIN, '--dry-run'], here).out).not.toContain('tmpfiles')
+    writeFileSync(
+      join(here.root, 'etc/caddy/Caddyfile'),
+      'next.tade.example {\n\treverse_proxy unix//run/tade-server/caddy.sock {\n\t}\n}\n',
+    )
+    const again = run([...ORIGIN, '--caddy', '--dry-run'], here).out
+    expect(again).toContain('Caddy serves next.tade.example already.\n')
+    expect(again).not.toContain('+ append the site')
+    // An older install's site, to loopback: kept, and said to count everybody as one.
     writeFileSync(join(here.root, 'etc/caddy/Caddyfile'), 'next.tade.example {\n}\n')
     expect(run([...ORIGIN, '--caddy', '--dry-run'], here).out).toContain(
-      'Caddy serves next.tade.example already.',
+      'Caddy serves next.tade.example already, and not through /run/tade-server/caddy.sock',
     )
   })
 
