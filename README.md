@@ -97,8 +97,6 @@ fix what is red and answer the bots; nothing merges unless you asked for exactly
 
 What every agent cost in tokens, runtime and dollars, per project against its budget. A subscription
 is shown as how much of its window is used and when it resets — never added to the money.
-`tade spend --fleet` adds every machine of yours into one bottom line, a row each, marked `≥` where
-one of them could not say all of it.
 
 ![Spend: every agent with its model, tokens, runtime and cost, each subscription's window, and each project against its budget](https://raw.githubusercontent.com/mujacica/tade/main/images/spend.svg)
 
@@ -131,13 +129,13 @@ and ask — in the window, by voice or from your phone.
 
 ![An agent stopped at a command it wants to run, with Allow once and Deny beside it](https://raw.githubusercontent.com/mujacica/tade/main/images/approval.svg)
 
-## Many projects, many machines
+## Many projects, and your Tade Server
 
-Projects are tabs along the top, each saying what is happening in it. Projects on a VPS of yours are
-tabs too, under that machine's name: open its agents, type into them and talk to its orchestrator
-from the Mac.
+Projects are tabs along the top, each saying what is happening in it. Link a Tade Server with
+`tade server link` and its projects are tabs too, under its name: its agents, queued work and
+schedules, an agent's conversation or its terminal, and your orchestrator there to talk to.
 
-![Projects on this Mac and on two servers, and an agent list read from the VPS](https://raw.githubusercontent.com/mujacica/tade/main/images/machines.svg)
+![Projects on this Mac and on two linked Tade Servers, and the agents of one of them](https://raw.githubusercontent.com/mujacica/tade/main/images/machines.svg)
 
 ## Context-rich search
 
@@ -155,31 +153,29 @@ given the ones that concern their work.
 
 ## A remote control on your phone
 
-Pair a phone by scanning a code: every agent on every machine in one list — what waits on you first,
-with its answers, then what is working and for how long, and what finished — and beside it the one
-you opened, its words as they are written, and the conversation with Tade. Filter it by project or
-machine; the queue, documents, changes, checks, reviews, terminals and settings are each a screen,
-and Ctrl K finds any of them. Every device you pair is yours and acts as you; changing safety
-settings and linking machines stay at the machine. **Sign out** or `tade web revoke` takes it back.
+Pair a phone by scanning a code: every agent in one list — what waits on you first, with its
+answers, then what is working and for how long, and what finished — and beside it the one you
+opened, its words as they are written, and the conversation with Tade. Filter it by project; the
+queue, documents, changes, checks, reviews, terminals and settings are each a screen, and Ctrl K
+finds any of them. Every device you pair is yours and acts as you; changing safety settings stays
+at the machine. **Sign out** or `tade web revoke` takes it back.
 
 ![Tade's page on a laptop and then a phone: every agent in one list, the one waiting first with Allow and Deny, and an agent's own words beside it](https://raw.githubusercontent.com/mujacica/tade/main/images/away-page.svg)
 
-`away 2/2 up` in the strip counts the machines your phone can reach, and opens the **AWAY VIEW**
-panel: a tab per machine — this Mac's, then each linked server's public one — with its code, its
-devices and **Sign out**, each done by that machine.
+`away` in the strip opens the **AWAY VIEW** panel: what is listening and who could reach it, the
+code to scan, and every device paired, each with **Sign out**.
 
-![The AWAY VIEW panel on ipax's tab: on at its public name, the code ipax wrote with its https link, and the devices paired there](https://raw.githubusercontent.com/mujacica/tade/main/images/away-machines.svg)
+![The AWAY VIEW panel: on at its public name, the code with its https link, and the devices paired here](https://raw.githubusercontent.com/mujacica/tade/main/images/away-machines.svg)
 
 ## Models and accounts
 
 Pick the model for the orchestrator and for new agents. Claude Code, Codex, Grok Build and OpenCode
 sign in as themselves, and can run as more than one account — your subscription and your company's —
 chosen per project. OpenCode reaches the ChatGPT, Copilot or OpenCode Go plan it is signed in to.
-Settings › Accounts has a tab for each of your machines, here and on your phone: add, sign in or
-switch an account on a linked server without logging in to it. Its own sign-in runs there, so the
-token stays on that machine.
+Settings › Accounts, here and on your phone, adds, signs in or switches one; each harness signs in
+itself, so its token never passes through Tade.
 
-![Accounts, a tab for each machine: each harness's own sign-in, a second Claude Code account one project runs as, and how much of each plan is used](https://raw.githubusercontent.com/mujacica/tade/main/images/accounts.svg)
+![Accounts: each harness's own sign-in, a second Claude Code account one project runs as, and how much of each plan is used](https://raw.githubusercontent.com/mujacica/tade/main/images/accounts.svg)
 
 ## Extensions and MCP servers
 
@@ -200,8 +196,8 @@ agent and the orchestrator, gated by Tade.
 ## Installing
 
 One npm package, `tade-sh`; the command is `tade`. macOS and Linux (**Windows is not supported
-yet**), Node ≥ 22.19 and git. Every machine runs its own Tade, and the Mac's window drives the others
-over SSH.
+yet**), Node ≥ 22.19 and git. Every machine runs its own Tade; one links to another only as a
+Tade Server.
 
 ### On your Mac
 
@@ -237,10 +233,10 @@ sudo apt-get install -y git tmux                           # plus Node ≥ 22.19
 curl -fsSL https://tade.sh/install.sh | sh
 tade setup                                                 # over SSH: signs each harness in
 tade host service                                          # runs `tade serve` under systemd
-tade web on                                                # on this machine alone: your Mac pairs through it
+tade host backup --init <repo>                             # restic backups; `tade host upgrade` moves it forward
 ```
 
-For a phone and webhooks it needs a name of yours (Caddy 2.7+):
+For a phone it needs a name of yours (Caddy 2.7+):
 
 ```sh
 tade host domain tade.example.com   # the DNS records it needs, each checked
@@ -249,13 +245,11 @@ tade web on                         # serve the away view behind Caddy
 tade web pair                       # a code to scan with your phone
 ```
 
-### From your Mac to your VPS
+### Linking a Tade Server
 
 ```sh
-tade remote add vps --ssh vps   # pairs this Mac as the VPS's owner and carries your preferences
-tade remote status              # up, down or signed out, and since when
-tade remote connect vps         # connect GitHub, Slack and Linear on the VPS's own pages
-tade host backup --init <repo>  # restic backups of the VPS; `tade host upgrade` moves it forward
+tade server link https://tade.example.com   # a code to approve at its desk with your passkey
+tade server linked                          # the servers this machine is linked to
 ```
 
 ## Contributing
