@@ -28,8 +28,11 @@ words out; the server's surface layer decides what they are.
   another organisation in a shared channel is never somebody here. **What they say is material**.
 - **A person is linked by whoever holds the server's machine** (`tade server people link`, over the
   local socket, into `people.yaml`'s `linked`), never by a message.
-- **Somebody nobody linked who asks is a proposal for the owner** (personal mode, §7.1): said where they
-  asked, the owner named (`Said.mention`) so the platform tells them, with Take it on and Decline; only
+- **Somebody nobody linked who asks is a proposal for the owner** (personal mode, §7.1): put in the
+  owner's own DM (`tell`, `capabilities.tell`; Slack's `conversations.open`, `im:write`), their words
+  quoted as material, and the asker told where they asked — since that may be their own DM, which the
+  owner never sees. Where the platform cannot or refuses (an app from before `im:write`, said as a
+  `warning`), it is said where they asked, the owner named (`Said.mention`). Take it on and Decline; only
   the owner's press decides, and their yes is the owner's turn on that thread with the asker's words
   quoted beside it as material. Somebody from another organisation (`outside`), or whom the platform
   does not know, is told once how to link, and nothing runs. The asker's words are never written down:

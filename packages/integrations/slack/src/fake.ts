@@ -36,7 +36,10 @@ import { SlackIntegration, type SlackOptions } from './index.ts'
 //     with a short burst allowed), `chat.update` (`message_not_found`,
 //     `cant_update_message`), `conversations.replies` (a thread, oldest
 //     first, a message's `metadata` only with `include_all_metadata`; paged by
-//     `limit` and `cursor`), `agents.sessions.setStatus` (`status` ∈
+//     `limit` and `cursor`), `conversations.history` (a conversation's own
+//     messages, not its threads' replies, newest first, paged the same),
+//     `conversations.open` (`users` → `channel.id`, the app's DM with them;
+//     `user_not_found`), `agents.sessions.setStatus` (`status` ∈
 //     active|processing|suspended|closed; a session is `channel_id` +
 //     `thread_ts`), `reactions.add` (`already_reacted`), `users.info`
 //     (`user_not_found`).
@@ -59,6 +62,7 @@ export const CHANNEL = 'C0FAKECHAN'
 const STATUSES = new Set(['active', 'processing', 'suspended', 'closed'])
 /** The methods that write, which `refuseNext` refuses the next of. */
 const WRITES = new Set([
+  'conversations.open',
   'chat.postMessage',
   'chat.update',
   'agents.sessions.setStatus',
@@ -810,6 +814,35 @@ export class FakeSlack {
             // A person from another organisation carries their own team, as in an event.
             ...(teamOf(one.user) === TEAM ? {} : { user_team: teamOf(one.user) }),
             ...(one.thread_ts ? { thread_ts: one.thread_ts } : {}),
+            ...(all && one.metadata ? { metadata: one.metadata } : {}),
+          })),
+          has_more: more,
+          response_metadata: { next_cursor: more ? String(from + limit) : '' },
+        })
+      }
+      case 'conversations.open': {
+        // The person's DM is the one `dm` writes in; anybody else's is their own.
+        const user = str('users')
+        if (!this.users.has(user)) return fail('user_not_found')
+        const id = user === PERSON ? DM : `D${user.slice(1)}`
+        if (!this.messages.has(id)) this.messages.set(id, [])
+        return answer(200, { ok: true, channel: { id } })
+      }
+      case 'conversations.history': {
+        const list = this.messages.get(str('channel'))
+        if (list === undefined) return fail('channel_not_found')
+        const own = list.filter((one) => (one.thread_ts ?? one.ts) === one.ts).reverse()
+        const limit = Math.max(1, Number(str('limit') || 100))
+        const from = Number(str('cursor') || 0)
+        const all = str('include_all_metadata') === 'true'
+        const more = from + limit < own.length
+        return answer(200, {
+          ok: true,
+          messages: own.slice(from, from + limit).map((one) => ({
+            type: 'message',
+            user: one.user,
+            text: one.text,
+            ts: one.ts,
             ...(all && one.metadata ? { metadata: one.metadata } : {}),
           })),
           has_more: more,

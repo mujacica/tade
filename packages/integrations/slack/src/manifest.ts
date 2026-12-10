@@ -6,6 +6,9 @@
 // `message.groups`, so a reply in a channel's thread — the answer to Tade's
 // question there — reaches it without naming it. Its scopes were already
 // there (`channels:history`, `groups:history`), so the install is the same.
+// `im:write` came after, for a proposal put to the owner in their own DM: an
+// app made before it is refused there (`missing_scope`), and the proposal is
+// said where it was asked instead, until the app is installed again with it.
 //
 // **An agent app** (`features.agent_view`, Slack's agent experience from
 // 2026-08-20; `assistant_view` goes in February 2027, and new apps may only use
@@ -45,6 +48,7 @@ export const BOT_SCOPES = [
   'chat:write', // say, edit, and the session's status
   'app_mentions:read', // a mention in a channel (§8.1)
   'im:history', // the DM and the Messages tab are your orchestrator
+  'im:write', // tell(): a proposal put to the owner in their DM, wherever it was asked
   'channels:history', // a thread in a channel the app is in
   'groups:history', // the same, in a private channel
   'reactions:write', // 👀 where a thread has no session

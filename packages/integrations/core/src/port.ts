@@ -228,6 +228,12 @@ export interface IntegrationCapabilities {
    * words of its own.
    */
   reread: boolean
+  /**
+   * It can say something to one person where nobody else is (`tell`: Slack's
+   * DM with the app): where a proposal is put to the owner, since the place
+   * somebody else asked in may be one the owner cannot see — their own DM.
+   */
+  tell: boolean
   /** How a platform person is matched to a user: a verified email, an OAuth sign-in, or not at all. */
   identity: 'email' | 'oauth' | 'none'
   /** It holds tickets work can come from. */
@@ -275,6 +281,13 @@ export interface Integration {
   acknowledge(envelope: Envelope): Promise<void>
   /** Say something once per key: the same key again is the first receipt, and nothing is said. */
   say(at: ConversationRef, said: Said, key: string): Promise<Receipt>
+  /**
+   * Say something to one person alone, by their platform id
+   * (`ExternalAuthor.id`), once per key, as a conversation of its own that
+   * it begins: the receipt's `at` is where, so what is said there next, an
+   * edit or a press, is in it. Throws where it cannot (`capabilities.tell`).
+   */
+  tell(person: string, said: Said, key: string): Promise<Receipt>
   /**
    * Answer a command where only whoever gave it sees the answer, within the
    * time the platform keeps the way back open. Throws where it has no

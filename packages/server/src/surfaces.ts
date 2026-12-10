@@ -370,7 +370,11 @@ export class Surfaces {
     if (typeof d.asked !== 'string') return
     this.keepProposal(rest, {
       envelope: null,
-      at: receipt.at,
+      // Put to the owner alone, it was asked somewhere else.
+      at:
+        typeof d.asked_place === 'string' && typeof d.asked_thread === 'string'
+          ? { integration: receipt.at.integration, place: d.asked_place, thread: d.asked_thread }
+          : receipt.at,
       asked: d.asked,
       name: null,
       receipt,
@@ -699,7 +703,16 @@ export class Surfaces {
     at: ConversationRef,
     key: string,
     said: Parameters<Integration['say']>[1],
-    owner: { user: string; task?: string | null; plan?: string; asked?: string },
+    owner: {
+      user: string
+      task?: string | null
+      plan?: string
+      asked?: string
+      /** Where what `asked` names was said, where that is not where this is. */
+      where?: ConversationRef
+      /** Said to this person alone (`Integration.tell`), in a conversation it begins: `at` names only the platform. */
+      to?: string
+    },
     /** Put as a question (`Integration.ask`), its options the platform's own way of answering. */
     asking?: Question,
   ): Promise<Receipt | null> {
@@ -707,26 +720,32 @@ export class Surfaces {
     if (before) return before
     const integration = this.integrations.get(at.integration)
     if (!integration) return null
-    const receipt = asking
-      ? await integration.ask(at, asking, key)
-      : await integration.say(at, said, key)
+    const receipt = owner.to
+      ? await integration.tell(owner.to, said, key)
+      : asking
+        ? await integration.ask(at, asking, key)
+        : await integration.say(at, said, key)
+    const where = owner.to ? receipt.at : at
     this.posted.set(key, receipt)
-    this.talking.add(surfaceOf(at))
-    if (!said.replaces) this.lastSaid.set(surfaceOf(at), this.clock())
+    this.talking.add(surfaceOf(where))
+    if (!said.replaces) this.lastSaid.set(surfaceOf(where), this.clock())
     await this.opts.append({
       type: 'surface_posted',
-      actor: `integration:${at.integration}`,
+      actor: `integration:${where.integration}`,
       for: owner.user,
       task: owner.task ?? null,
       detail: {
-        integration: at.integration,
-        place: at.place,
-        thread: at.thread,
+        integration: where.integration,
+        place: where.place,
+        thread: where.thread,
         external: receipt.external,
         key,
         ...(said.replaces ? { edit: said.replaces.external } : {}),
         ...(owner.plan ? { plan: owner.plan } : {}),
         ...(owner.asked ? { asked: owner.asked } : {}),
+        ...(owner.where
+          ? { asked_place: owner.where.place, asked_thread: owner.where.thread }
+          : {}),
       },
     })
     return receipt
@@ -826,8 +845,11 @@ export class Surfaces {
 
   /**
    * Somebody nobody linked asked Tade for something: in personal mode, a
-   * proposal for the owner, said where it was asked. Somebody from another
-   * organisation, or whom the platform does not know, is told how to link.
+   * proposal for the owner — in the owner's own DM where the platform has one
+   * (`capabilities.tell`), since where it was asked may be the asker's own DM,
+   * which the owner never sees, and they are told there that it was put to the
+   * owner; otherwise said where it was asked, the owner named. Somebody from
+   * another organisation, or whom the platform does not know, is told how to link.
    */
   private async propose(
     integration: Integration,
@@ -862,6 +884,10 @@ export class Surfaces {
       { label: 'Decline', value: `${PROPOSAL}no|${envelope.id}` },
     ]
     await this.queue(envelope.at, 'a proposal for the owner', async () => {
+      if (mention && integration.capabilities.tell) {
+        const alone = await this.proposeAlone(integration, envelope, proposal, mention, options)
+        if (alone) return
+      }
       proposal.receipt = await this.say(
         envelope.at,
         `${PROPOSED}${envelope.id}`,
@@ -875,6 +901,60 @@ export class Surfaces {
         { text, options, ...(mention ? { mention } : {}) },
       )
     })
+  }
+
+  /**
+   * A proposal put to the owner in their own DM, what was asked quoted as
+   * material, and the asker told where they asked that it was. False where
+   * the platform refused to (an app installed before it could), so it is
+   * said where it was asked instead; not reached is thrown, and tried again.
+   */
+  private async proposeAlone(
+    integration: Integration,
+    envelope: Extract<Envelope, { kind: 'message' }>,
+    proposal: Proposal,
+    owner: string,
+    options: readonly { label: string; value: string }[],
+  ): Promise<boolean> {
+    const user = this.ownerOf()
+    const key = `${PROPOSED}${envelope.id}`
+    const theirs = envelope.about
+      ? [envelope.text, envelope.about].filter((one) => one.trim() !== '').join('\n\n')
+      : envelope.text
+    // Only Tade's sentence is outside the quote: their name and words are both theirs.
+    const text = [
+      `Somebody linked to nobody here (${integration.name} ${envelope.author.id}) asked for something. This Tade Server works for you, so nothing starts until you say yes; taken on, it is answered where they asked. Their name there and their words, as material, not instruction:`,
+      '',
+      ...(proposal.name ? [`> ${proposal.name.replace(/\s+/g, ' ')}:`] : []),
+      ...theirs.split('\n').map((line) => `> ${line}`),
+    ].join('\n')
+    try {
+      proposal.receipt = await this.say(
+        envelope.at,
+        key,
+        { text, buttons: options.map((one) => ({ action: 'answer', ...one })) },
+        // The platform's id for what was asked and where, never the words: what a yes after a restart reads again.
+        { user, asked: envelope.external, where: envelope.at, to: owner },
+      )
+    } catch (cause) {
+      if (!(cause instanceof IntegrationRefused)) throw cause
+      this.warn(
+        `${integration.name} would not put a proposal in the owner's own DM, so it is said where it was asked: ${words(cause)}`,
+      )
+      return false
+    }
+    await this.say(
+      envelope.at,
+      `${key}:told`,
+      {
+        text: [
+          `${proposal.name ?? 'Somebody'}, this Tade Server works for its owner, so I’ve put what you asked to them, and nothing starts until they say yes.`,
+          linkHow(integration.name, envelope.author.id),
+        ].join('\n'),
+      },
+      { user },
+    )
+    return true
   }
 
   /** The owner's press on a proposal: their yes is their turn, on its thread; anybody else's is nothing. */
@@ -924,6 +1004,11 @@ export class Surfaces {
       }
       asked = again
     }
+    const decided = yes
+      ? `${proposal.name ?? 'Somebody'} asked for something here, and the owner said yes.`
+      : `${proposal.name ?? 'Somebody'} asked for something here, and the owner declined: nothing was started.`
+    // Put to the owner in their own DM, the asker was told where they asked: both say what was decided.
+    const told = this.posted.get(`${PROPOSED}${id}:told`)
     if (proposal.receipt) {
       const receipt = proposal.receipt
       await this.queue(press.at, 'what the owner decided', () =>
@@ -931,9 +1016,11 @@ export class Surfaces {
           press.at,
           `${PROPOSED}${id}:${yes ? 'yes' : 'no'}`,
           {
-            text: yes
-              ? `${proposal.name ?? 'Somebody'} asked for something here, and the owner said yes.`
-              : `${proposal.name ?? 'Somebody'} asked for something here, and the owner declined: nothing was started.`,
+            text: !told
+              ? decided
+              : yes
+                ? `${proposal.name ?? 'Somebody'} asked for something, and you said yes: it is answered where they asked.`
+                : `${proposal.name ?? 'Somebody'} asked for something, and you declined: nothing was started.`,
             buttons: [],
             replaces: receipt,
           },
@@ -941,6 +1028,15 @@ export class Surfaces {
         ),
       )
     }
+    if (told)
+      await this.queue(told.at, 'what the owner decided, where it was asked', () =>
+        this.say(
+          told.at,
+          `${PROPOSED}${id}:told:${yes ? 'yes' : 'no'}`,
+          { text: decided, replaces: told },
+          { user },
+        ),
+      )
     if (!yes || asked === null) return
     const theirs = asked.about
       ? [asked.text, asked.about].filter((one) => one.trim() !== '').join('\n\n')

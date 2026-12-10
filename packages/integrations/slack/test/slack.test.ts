@@ -16,6 +16,7 @@ import {
   FakeSlack,
   OUTSIDER,
   PERSON,
+  STRANGER,
   slackFarEnd,
   slackSignature,
   TEAM,
@@ -188,6 +189,40 @@ describe('the Slack integration', () => {
     await slack.say(at, { text: 'third' }, 'k3')
     expect(fake.shownIn(at)).toHaveLength(3)
     expect(reads()).toBe(2)
+  })
+
+  it('tells one person in their own DM, once though the answer was lost, and throws an install without im:write', async () => {
+    const fake = await fakeSlack()
+    const slack = fake.integration()
+    const said = {
+      text: 'Bea asked for something.',
+      buttons: [{ action: 'answer', label: 'Take it on', value: 'p|yes' }],
+    }
+    const told = await slack.tell(`${TEAM}:${STRANGER}`, said, 't1')
+    // Somebody else's DM is their own, never the person's.
+    expect(told.at.place).not.toBe(DM)
+    expect(told.at.thread).toBe(told.external)
+    expect(fake.shownIn(told.at)).toEqual([
+      { external: told.external, text: 'Bea asked for something.', edits: 0, buttons: ['p|yes'] },
+    ])
+    expect(fake.shownIn({ integration: 'slack', place: DM, thread: told.external })).toEqual([])
+
+    // Slack posted and the answer never came: tried again, the DM is read back, not posted twice.
+    fake.loseNextAnswer('chat.postMessage')
+    await expect(slack.tell(`${TEAM}:${PERSON}`, said, 't2')).rejects.toBeInstanceOf(
+      IntegrationUnreachable,
+    )
+    const again = await slack.tell(`${TEAM}:${PERSON}`, said, 't2')
+    expect(again.at.place).toBe(DM)
+    expect(fake.messages.get(DM)?.filter((one) => one.user === BOT_USER)).toHaveLength(1)
+    expect(fake.seen.filter((one) => one.method === 'conversations.history')).toHaveLength(1)
+
+    // An app made before im:write: Slack's own word, thrown, and the key free to try again.
+    fake.refuseNext('missing_scope')
+    await expect(slack.tell(`${TEAM}:${PERSON}`, said, 't3')).rejects.toMatchObject({
+      said: 'missing_scope',
+    })
+    expect((await slack.tell(`${TEAM}:${PERSON}`, said, 't3')).at.place).toBe(DM)
   })
 
   it('reads what the door verified: nothing of Slack’s URL check, and throws on a body that is not Slack’s', () => {

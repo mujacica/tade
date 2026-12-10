@@ -146,6 +146,7 @@ export class SlackIntegration implements Integration {
       stop: true,
       commands: true,
       reread: true,
+      tell: true,
       edit: true,
       idle: true,
       identity: 'none',
@@ -304,12 +305,41 @@ export class SlackIntegration implements Integration {
   }
 
   /**
+   * Say something to one person alone: in their DM with the app
+   * (`conversations.open`, which needs `im:write`), as a message of its own
+   * there, whose thread is itself. An install from before that scope is
+   * refused `missing_scope`, thrown like any refusal.
+   */
+  tell(person: string, said: Said, key: string): Promise<Receipt> {
+    const before = this.keys.get(key)
+    if (before) return before
+    const user = person.slice(person.indexOf(':') + 1)
+    const text = slackText(said.text)
+    const blocks = blocksOf(text, said.buttons)
+    const made = (async (): Promise<Receipt> => {
+      const opened = await this.api.call('conversations.open', this.opts.bot, { users: user })
+      const place = (opened.channel as { id?: unknown } | undefined)?.id
+      if (typeof place !== 'string' || place === '')
+        throw new IntegrationRefused('slack', 'conversations.open', 'no_channel')
+      const body = await this.post({ integration: 'slack', place, thread: '' }, key, text, blocks)
+      const external = String(body.ts ?? '')
+      return { at: { integration: 'slack', place, thread: external }, external, key }
+    })().catch((cause: unknown) => {
+      if (this.keys.get(key) === made) this.keys.delete(key)
+      throw cause
+    })
+    this.keys.set(key, made)
+    return made
+  }
+
+  /**
    * Post a message once per key, though `chat.postMessage` takes no
    * idempotency key. Each post carries its key in Slack's `metadata`
    * (`SAID_EVENT`); one that could not tell whether Slack took it — a timeout
    * or a dropped connection, which may come after Slack posted — leaves its
    * key `unsure`, and the next try reads the thread back first and answers
-   * with the post it finds rather than posting it again.
+   * with the post it finds rather than posting it again. A thread of `''` is
+   * a message of its own, read back from the conversation's newest.
    */
   private async post(
     at: ConversationRef,
@@ -327,7 +357,7 @@ export class SlackIntegration implements Integration {
     try {
       const body = await this.api.call('chat.postMessage', this.opts.bot, {
         channel: at.place,
-        thread_ts: at.thread,
+        ...(at.thread === '' ? {} : { thread_ts: at.thread }),
         text,
         blocks,
         unfurl_links: false,
@@ -373,13 +403,18 @@ export class SlackIntegration implements Integration {
   ): Promise<T | null> {
     let cursor: string | undefined
     for (let page = 0; page < READ_BACK_PAGES; page++) {
-      const body = await this.api.call('conversations.replies', this.opts.bot, {
-        channel: at.place,
-        ts: at.thread,
-        ...(metadata ? { include_all_metadata: true } : {}),
-        limit: 200,
-        cursor,
-      })
+      // No thread yet: the conversation's own messages, newest first.
+      const body = await this.api.call(
+        at.thread === '' ? 'conversations.history' : 'conversations.replies',
+        this.opts.bot,
+        {
+          channel: at.place,
+          ...(at.thread === '' ? {} : { ts: at.thread }),
+          ...(metadata ? { include_all_metadata: true } : {}),
+          limit: 200,
+          cursor,
+        },
+      )
       const messages = Array.isArray(body.messages) ? body.messages : []
       for (const one of messages as Record<string, unknown>[]) {
         const found = pick(one)

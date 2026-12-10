@@ -143,6 +143,7 @@ export function testIntegration(name: string, make: () => Promise<FarEnd>): void
         stop: caps.stop,
         commands: caps.commands,
         reread: caps.reread,
+        tell: caps.tell,
         edit: caps.edit,
         idle: caps.idle,
         tickets: caps.tickets,
@@ -336,6 +337,38 @@ export function testIntegration(name: string, make: () => Promise<FarEnd>): void
       expect(await far.answered()).toEqual([{ to: far.person, text: 'Nothing is running.' }])
       // An answer is not a message in any conversation.
       expect(await far.shown(command.at)).toEqual([])
+    })
+
+    it('says something to one person alone, once per key, and their press there comes back as theirs', async () => {
+      const { far, heard } = await begin()
+      if (!far.integration.capabilities.tell) {
+        expect(far.integration.capabilities.why.tell).toMatch(/\S/)
+        await expect(far.integration.tell(far.person, { text: 'x' }, 'tell-0')).rejects.toThrow()
+        return
+      }
+      const said = {
+        text: 'Somebody else asked for something.',
+        buttons: [{ action: 'answer', label: 'Take it on', value: 't1:yes' }],
+      }
+      const told = await far.integration.tell(far.person, said, 'tell-1')
+      expect(await far.integration.tell(far.person, said, 'tell-1')).toEqual(told)
+      expect(told.at.integration).toBe(far.integration.name)
+      expect((await far.shown(told.at)).map((one) => one.buttons)).toEqual([['t1:yes']])
+      await far.press(told, 't1:yes')
+      const press = await until('the press', () => heard.find((one) => one.kind === 'press'))
+      expect(press).toMatchObject({
+        value: 't1:yes',
+        on: told.external,
+        author: { id: far.person },
+      })
+      expect(sameConversation(press.at, told.at)).toBe(true)
+      // What was told is changed in place there, as anything said is.
+      await far.integration.say(
+        told.at,
+        { text: 'Taken on.', buttons: [], replaces: told },
+        'tell-1-edit',
+      )
+      expect(await far.shown(told.at)).toHaveLength(1)
     })
 
     it('throws a refusal in the platform’s own word, whatever the word is', async () => {

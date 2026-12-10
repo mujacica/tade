@@ -48,6 +48,7 @@ const CAPABILITIES: IntegrationCapabilities = {
   stop: true,
   commands: true,
   reread: true,
+  tell: true,
   edit: true,
   idle: true,
   identity: 'none',
@@ -86,6 +87,8 @@ export class ScriptedIntegration implements Integration {
   private delivered: Envelope | null = null
   private refusing: string | null = null
   private made = 0
+  /** What was told to one person alone (`tell`), oldest first: where each is. */
+  readonly told: Receipt[] = []
   /** Every call made of it, in order: a test reads what Tade asked of the platform. */
   readonly calls: string[] = []
 
@@ -288,6 +291,23 @@ export class ScriptedIntegration implements Integration {
     })
     const receipt = { at, external, key }
     this.keys.set(key, receipt)
+    return receipt
+  }
+
+  /** One person's own place (`D-<person>`, as `direct` writes from), a thread begun there. */
+  async tell(person: string, said: Said, key: string): Promise<Receipt> {
+    const before = this.keys.get(key)
+    if (before) return before
+    this.calls.push('tell')
+    this.refused('tell')
+    if (!this.people.has(person)) throw new IntegrationRefused(this.name, 'tell', 'user_not_found')
+    const thread = this.next()
+    const receipt = await this.say(
+      { integration: this.name, place: `D-${person}`, thread },
+      said,
+      key,
+    )
+    this.told.push(receipt)
     return receipt
   }
 

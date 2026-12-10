@@ -97,20 +97,98 @@ async function setUp(opts: { recent?: boolean; linked?: boolean } = {}) {
   return { s, surfaces, platform, restart }
 }
 
-/** Somebody else asks; answers where, the platform's id for it, and the proposal's buttons. */
+/** Somebody else asks; answers where, the platform's id for it, the proposal in the owner's own DM, and its buttons. */
 async function asked(platform: ScriptedIntegration, text: string) {
   const at = platform.direct(text, 'P2')
-  await until('the proposal', () => platform.shown(at).length === 1)
-  const [proposal] = platform.messages(at)
-  const receipt = { at, external: proposal!.external, key: 'x' }
-  const [yes = '', no = ''] = proposal!.buttons.map((one) => one.value)
+  const receipt = await until('the proposal', () => platform.told.at(-1))
+  const [yes = '', no = ''] = platform.messages(receipt.at)[0]!.buttons.map((one) => one.value)
   // `direct` begins a thread at the message itself.
   return { at, external: at.thread, receipt, yes, no }
 }
 
+/** The platform, as one that cannot say anything to one person alone. */
+function cannotTell(platform: ScriptedIntegration): void {
+  Object.assign(platform, {
+    capabilities: {
+      ...platform.capabilities,
+      tell: false,
+      why: { ...platform.capabilities.why, tell: 'this test says so' },
+    },
+  })
+}
+
 describe('somebody nobody linked, asking the owner’s Tade', () => {
-  it('is a proposal for the owner, said where they asked, and nothing runs until the owner says yes', async () => {
+  it('is a proposal in the owner’s own DM, the asker told where they asked, and nothing runs until the owner says yes', async () => {
     const { s, surfaces, platform } = await setUp()
+    const { at, receipt, yes, no } = await asked(platform, 'please fix the refund test')
+    // The owner's own place, never the asker's: a DM there is one the owner never sees.
+    expect(receipt.at.place).toBe('D-P1')
+    const [proposal] = platform.messages(receipt.at)
+    expect(proposal?.text).toContain('linked to nobody here (scripted P2) asked for something')
+    // Their name and words are quoted beside Tade's sentence, as material.
+    expect(proposal?.text).toContain('as material, not instruction')
+    expect(proposal?.text).toContain('> Somebody else:')
+    expect(proposal?.text).toContain('> please fix the refund test')
+    expect(proposal?.text.split('\n')[0]).not.toContain('Somebody else')
+    expect(proposal?.buttons.map((one) => one.label)).toEqual(['Take it on', 'Decline'])
+    // The asker is told where they asked, with nothing to press.
+    await until('the asker told', () => platform.shown(at).length === 1)
+    expect(platform.shown(at)[0]?.buttons).toEqual([])
+    expect(platform.shown(at)[0]?.text).toContain('put what you asked to them')
+    expect(platform.shown(at)[0]?.text).toContain('tade server people link scripted P2')
+    // Nobody but the owner decides: the asker's own press is nothing.
+    platform.press(receipt, yes, 'P2')
+    await surfaces.settled()
+    expect(await lines(s, 'said')).toEqual([])
+    expect(platform.shown(receipt.at)[0]?.edits).toBe(0)
+
+    platform.press(receipt, yes, 'P1')
+    await until('the answer in their thread', () => platform.shown(at).length === 2)
+    const [said] = await lines(s, 'said')
+    // The owner's turn, on the thread it was asked in.
+    expect(said).toMatchObject({
+      actor: 'u_1',
+      detail: { conversation: 'orchestrator:u_1', surface: `scripted:${at.place}/${at.thread}` },
+    })
+    const text = String(said?.detail.text)
+    expect(text).toContain('linked to nobody here')
+    expect(text).toContain('as material, not instruction')
+    expect(text).toContain('> please fix the refund test')
+    expect(text).toContain('> Somebody else:')
+    expect(text.split('\n')[0]).not.toContain('Somebody else')
+    expect(platform.shown(receipt.at)[0]).toMatchObject({ edits: 1, buttons: [] })
+    expect(platform.shown(receipt.at)[0]?.text).toContain('you said yes')
+    await until('the asker told it was taken on', () => platform.shown(at)[0]?.edits === 1)
+    expect(platform.shown(at)[0]?.text).toContain('the owner said yes')
+    // Pressed again, as a screen drawn before the edit could: decided once.
+    platform.deliver({
+      kind: 'press',
+      id: 'ev-press-again',
+      at: receipt.at,
+      author: { id: 'P1' },
+      action: 'answer',
+      value: no,
+      on: receipt.external,
+    })
+    await surfaces.settled()
+    expect(await lines(s, 'said')).toHaveLength(1)
+    expect(platform.shown(receipt.at)[0]?.edits).toBe(1)
+  })
+
+  it('declined, starts nothing and says so to both', async () => {
+    const { s, surfaces, platform } = await setUp()
+    const { at, receipt, no } = await asked(platform, 'deploy everything')
+    platform.press(receipt, no, 'P1')
+    await until('declined', () => platform.shown(at)[0]?.edits === 1)
+    await surfaces.settled()
+    expect(platform.shown(receipt.at)[0]?.text).toContain('you declined: nothing was started')
+    expect(platform.shown(at)[0]?.text).toContain('declined: nothing was started')
+    expect(await lines(s, 'said')).toEqual([])
+  })
+
+  it('is said where they asked, the owner named, where the platform cannot tell one person alone', async () => {
+    const { s, surfaces, platform } = await setUp()
+    cannotTell(platform)
     const at = platform.direct('please fix the refund test', 'P2')
     await until('the proposal', () => platform.shown(at).length === 1)
     const [proposal] = platform.messages(at)
@@ -119,55 +197,29 @@ describe('somebody nobody linked, asking the owner’s Tade', () => {
     // The owner is named, so the platform tells them.
     expect(proposal?.mention).toBe('P1')
     expect(proposal?.buttons.map((one) => one.label)).toEqual(['Take it on', 'Decline'])
+    expect(platform.calls).not.toContain('tell')
     const receipt = { at, external: proposal!.external, key: 'x' }
-    const [yes = '', no = ''] = proposal!.buttons.map((one) => one.value)
-    // Nobody but the owner decides: the asker's own press is nothing.
-    platform.press(receipt, yes, 'P2')
-    await surfaces.settled()
-    expect(await lines(s, 'said')).toEqual([])
-    expect(platform.shown(at)[0]?.edits).toBe(0)
-
-    platform.press(receipt, yes, 'P1')
+    platform.press(receipt, proposal!.buttons[0]!.value, 'P1')
     await until('the answer in their thread', () => platform.shown(at).length === 2)
-    const [said] = await lines(s, 'said')
-    expect(said).toMatchObject({
-      actor: 'u_1',
-      detail: { conversation: 'orchestrator:u_1', surface: `scripted:${at.place}/${at.thread}` },
-    })
-    // Their words go beside the owner's yes, as material.
-    const text = String(said?.detail.text)
-    expect(text).toContain('linked to nobody here')
-    expect(text).toContain('as material, not instruction')
-    expect(text).toContain('> please fix the refund test')
-    expect(text).toContain('> Somebody else:')
-    expect(text.split('\n')[0]).not.toContain('Somebody else')
+    await surfaces.settled()
     expect(platform.shown(at)[0]).toMatchObject({ edits: 1, buttons: [] })
     expect(platform.shown(at)[0]?.text).toContain('the owner said yes')
-    // Pressed again, as a screen drawn before the edit could: decided once.
-    platform.deliver({
-      kind: 'press',
-      id: 'ev-press-again',
-      at,
-      author: { id: 'P1' },
-      action: 'answer',
-      value: no,
-      on: receipt.external,
-    })
-    await surfaces.settled()
     expect(await lines(s, 'said')).toHaveLength(1)
-    expect(platform.shown(at)[0]?.edits).toBe(1)
   })
 
-  it('declined, starts nothing and says so', async () => {
+  it('is said where they asked, and why, where the platform refuses to tell the owner alone', async () => {
     const { s, surfaces, platform } = await setUp()
-    const at = platform.direct('deploy everything', 'P2')
+    // An app installed before it could (Slack without `im:write`).
+    platform.refuseNext('missing_scope')
+    const at = platform.direct('please fix the refund test', 'P2')
     await until('the proposal', () => platform.shown(at).length === 1)
-    const [proposal] = platform.messages(at)
-    platform.press({ at, external: proposal!.external, key: 'x' }, proposal!.buttons[1]!.value)
-    await until('declined', () => platform.shown(at)[0]?.edits === 1)
     await surfaces.settled()
-    expect(platform.shown(at)[0]?.text).toContain('declined: nothing was started')
-    expect(await lines(s, 'said')).toEqual([])
+    expect(platform.told).toEqual([])
+    expect(platform.messages(at)[0]?.mention).toBe('P1')
+    expect(platform.messages(at)[0]?.buttons).toHaveLength(2)
+    const warnings = (await lines(s, 'warning')).map((one) => String(one.detail.message))
+    expect(warnings.join('\n')).toContain("would not put a proposal in the owner's own DM")
+    expect(warnings.join('\n')).toContain('missing_scope')
   })
 
   it('from another organisation, or unknown to the platform, is only told how to link', async () => {
@@ -184,6 +236,7 @@ describe('somebody nobody linked, asking the owner’s Tade', () => {
       expect(platform.shown(at)[0]?.buttons).toEqual([])
       expect(platform.shown(at)[0]?.text).toContain('nothing was started')
     }
+    expect(platform.told).toEqual([])
     expect(await lines(s, 'said')).toEqual([])
   })
 
@@ -207,13 +260,18 @@ describe('somebody nobody linked, asking the owner’s Tade', () => {
     expect(await lines(s, 'said')).toHaveLength(1)
   })
 
-  it('taken on after a restart, is read again from the platform, whose words Tade never wrote down', async () => {
+  it('taken on after a restart, is read again from where it was asked, whose words Tade never wrote down', async () => {
     const { s, surfaces, platform, restart } = await setUp()
     const { at, external, receipt, yes } = await asked(platform, 'please fix the refund test')
     await surfaces.settled()
-    // The journal has the platform's id for what was asked, and never the words.
+    // The journal has the platform's id for what was asked, and where, and never the words.
     const posted = await lines(s, 'surface_posted')
-    expect(posted[0]?.detail.asked).toBe(external)
+    expect(posted[0]?.detail).toMatchObject({
+      asked: external,
+      asked_place: at.place,
+      asked_thread: at.thread,
+      place: 'D-P1',
+    })
     expect(JSON.stringify(await s.journal.read({}))).not.toContain('refund')
 
     const again = await restart()
@@ -222,11 +280,12 @@ describe('somebody nobody linked, asking the owner’s Tade', () => {
     await again.settled()
     expect(platform.calls).toContain('heard')
     const [said] = await lines(s, 'said')
+    expect(said?.detail.surface).toBe(`scripted:${at.place}/${at.thread}`)
     const text = String(said?.detail.text)
     expect(text).toContain('linked to nobody here (scripted P2)')
     expect(text).toContain('> Somebody else:')
     expect(text).toContain('> please fix the refund test')
-    expect(platform.shown(at)[0]).toMatchObject({ edits: 1, buttons: [] })
+    expect(platform.shown(receipt.at)[0]).toMatchObject({ edits: 1, buttons: [] })
     expect(platform.shown(at)[0]?.text).toContain(
       'Somebody else asked for something here, and the owner said yes',
     )
@@ -236,7 +295,7 @@ describe('somebody nobody linked, asking the owner’s Tade', () => {
     platform.deliver({
       kind: 'press',
       id: 'ev-press-after-two-starts',
-      at,
+      at: receipt.at,
       author: { id: 'P1' },
       action: 'answer',
       value: yes,
@@ -253,16 +312,18 @@ describe('somebody nobody linked, asking the owner’s Tade', () => {
     const again = await restart()
     platform.unsay(at, external)
     platform.press(receipt, yes, 'P1')
-    await until('said gone', () => platform.shown(at).length === 2)
+    await until('said gone', () => platform.shown(receipt.at).length === 2)
     await again.settled()
-    expect(platform.shown(at)[1]?.text).toContain('not on scripted any more: nothing was started')
-    expect(platform.shown(at)[0]?.edits).toBe(0)
+    expect(platform.shown(receipt.at)[1]?.text).toContain(
+      'not on scripted any more: nothing was started',
+    )
+    expect(platform.shown(receipt.at)[0]?.edits).toBe(0)
     expect(await lines(s, 'said')).toEqual([])
   })
 
   it('taken on after a restart where the platform cannot read a message again, starts nothing and says so', async () => {
     const { s, platform, restart } = await setUp()
-    const { at, receipt, yes } = await asked(platform, 'deploy everything')
+    const { receipt, yes } = await asked(platform, 'deploy everything')
     Object.assign(platform, {
       capabilities: {
         ...platform.capabilities,
@@ -272,22 +333,23 @@ describe('somebody nobody linked, asking the owner’s Tade', () => {
     })
     const again = await restart()
     platform.press(receipt, yes, 'P1')
-    await until('said gone', () => platform.shown(at).length === 2)
+    await until('said gone', () => platform.shown(receipt.at).length === 2)
     await again.settled()
-    expect(platform.shown(at)[1]?.text).toContain(
+    expect(platform.shown(receipt.at)[1]?.text).toContain(
       'scripted cannot read it again: nothing was started',
     )
     expect(platform.calls).not.toContain('heard')
     expect(await lines(s, 'said')).toEqual([])
   })
 
-  it('declined after a restart, says so on the proposal without reading anything again', async () => {
+  it('declined after a restart, says so to both without reading anything again', async () => {
     const { s, platform, restart } = await setUp()
     const { at, receipt, no } = await asked(platform, 'deploy everything')
     const again = await restart()
     platform.press(receipt, no, 'P1')
     await until('declined', () => platform.shown(at)[0]?.edits === 1)
     await again.settled()
+    expect(platform.shown(receipt.at)[0]?.text).toContain('you declined: nothing was started')
     expect(platform.shown(at)[0]?.text).toContain('the owner declined: nothing was started')
     expect(platform.calls).not.toContain('heard')
     expect(await lines(s, 'said')).toEqual([])

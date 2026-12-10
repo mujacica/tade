@@ -162,6 +162,7 @@ export class LinearIntegration implements Integration {
       stop: true,
       commands: false,
       reread: false,
+      tell: false,
       edit: false,
       idle: false,
       identity: 'none',
@@ -184,6 +185,7 @@ export class LinearIntegration implements Integration {
         documents: 'Linear’s documents are not read into the knowledge layer yet (phase 3)',
         commands:
           'Linear has no commands an app can take: everything said to Tade there is a mention or a delegation in an agent session',
+        tell: 'Linear has no place for one person alone: an agent session is on an issue, where whoever opened it sees what is said',
         reread:
           'a message’s id is an agent activity, a comment or the session itself by how it arrived, and reading each back — with the issue beside it — is not built against Linear’s shapes yet',
       },
@@ -328,6 +330,10 @@ export class LinearIntegration implements Integration {
 
   async heard(): Promise<null> {
     throw new Error(`linear cannot read a message again: ${this.capabilities.why.reread}`)
+  }
+
+  async tell(): Promise<Receipt> {
+    throw new Error(`linear cannot tell one person alone: ${this.capabilities.why.tell}`)
   }
 
   ask(at: ConversationRef, question: Question, key: string): Promise<Receipt> {
