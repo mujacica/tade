@@ -41,6 +41,13 @@ const DESK_DIR = join(dirname(fileURLToPath(import.meta.url)), 'desk')
 
 const require = createRequire(import.meta.url)
 
+/** The fonts `desk.html` names, and the only files under `/desk/fonts/`. */
+const DESK_FONTS = new Set([
+  'schibsted-grotesk-latin-wght-normal.woff2',
+  'schibsted-grotesk-latin-ext-wght-normal.woff2',
+  'ibm-plex-mono-latin-400-normal.woff2',
+])
+
 /** One line of what is kept of a user's passkeys. */
 type PasskeyLine =
   | { kind: 'made'; credential: Credential; at: string }
@@ -385,6 +392,18 @@ export class Desk {
     if (path === '/desk/client.js') {
       // The protocol's own client: the desk and local Tade run one client.
       script(res, await deskClient(require.resolve('@tade/protocol/client')))
+      return true
+    }
+    const font = path.startsWith('/desk/fonts/') ? path.slice('/desk/fonts/'.length) : null
+    if (font !== null && DESK_FONTS.has(font)) {
+      // The Desk's own type, from the away view's files: by name, never a path a browser chose.
+      const fonts = join(dirname(require.resolve('@tade/web')), 'assets', 'next', 'fonts')
+      res.writeHead(200, {
+        'content-type': 'font/woff2',
+        'cache-control': 'public, max-age=86400',
+        'x-content-type-options': 'nosniff',
+      })
+      res.end(await readFile(join(fonts, font)))
       return true
     }
     return false

@@ -546,4 +546,26 @@ describe('the desk', () => {
     expect(desk).toContain("from '/desk/client.js'")
     expect((await fetch(`${url}/v1/devices`)).status).toBe(401)
   })
+
+  it('serves every font its page names, and nothing else under its fonts', async () => {
+    const home = tmp('tade-server-link-')
+    const server = await openServer(home)
+    const url = `http://127.0.0.1:${server.port}`
+    const html = await (await fetch(`${url}/`)).text()
+    const named = [...html.matchAll(/url\((\/desk\/fonts\/[^)]+)\)/g)].map((one) => one[1])
+    expect(named).toHaveLength(3)
+    for (const path of named) {
+      const font = await fetch(`${url}${path}`)
+      expect(font.status).toBe(200)
+      expect(font.headers.get('content-type')).toBe('font/woff2')
+      // A woff2 file starts with its signature, `wOF2`.
+      expect(
+        Buffer.from(await font.arrayBuffer())
+          .subarray(0, 4)
+          .toString('latin1'),
+      ).toBe('wOF2')
+    }
+    expect((await fetch(`${url}/desk/fonts/..%2F..%2Fpasskey.js`)).status).toBe(404)
+    expect((await fetch(`${url}/desk/fonts/other.woff2`)).status).toBe(404)
+  })
 })
