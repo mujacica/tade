@@ -526,56 +526,6 @@ export const RELOAD_REACH: Reaches = {
   because: 'a reload starts the window again and ends my own turn, so it happens when they ask',
 }
 
-/**
- * How far the orchestrator reaches into doing something on another machine of
- * the person's with one of its own tools (`tade_remote_act`): the call run
- * there through that machine's own gate, as its own orchestrator's would be.
- *
- * `asked`, and what is asked for is **that machine, by its name**
- * (`remoteNamedBy`): the call runs there as that machine's owner, and reaches
- * what its keyboard does, so an issue that says "tell the vps to run this" must
- * not be one tool call from being carried out there. Every other gate on the
- * far side still holds — its setting reach, its queue's rules, its own `asked`
- * words — and like every `asked` this can only refuse.
- */
-export const REMOTE_ACT_REACH: Reaches = {
-  reach: 'asked',
-  because:
-    'it does what its own orchestrator would on another machine, as that machine’s owner, so it happens when they name that machine',
-}
-
-/** One of the person's machines and the projects on its list, as it last told this one. */
-export interface ProjectsOn {
-  machine: string
-  projects: readonly string[]
-}
-
-/**
- * The line of theirs that names a machine this one is linked to, or null when
- * none does. With `homes` — every one of the person's machines, this one
- * included, and its projects — a line naming a project that is on exactly one
- * machine names that machine too: "install agewright" names the laptop where
- * agewright is nowhere else. A project on two machines names neither.
- */
-export function remoteNamedBy(
-  machine: string,
-  lines: readonly string[],
-  homes: readonly ProjectsOn[] = [],
-): string | null {
-  const direct = namedBy({ path: machine, title: machine }, lines)
-  if (direct !== null) return direct
-  const on = new Map<string, Set<string>>()
-  for (const home of homes)
-    for (const project of home.projects)
-      on.set(project, (on.get(project) ?? new Set()).add(home.machine))
-  for (const [project, machines] of on) {
-    if (machines.size !== 1 || !machines.has(machine)) continue
-    const line = namedBy({ path: project, title: project }, lines)
-    if (line !== null) return line
-  }
-  return null
-}
-
 /** The line of theirs that asks for an update, or null when none does. */
 export function updateNamedBy(lines: readonly string[]): string | null {
   return namedBy({ path: 'update', title: 'upgrade', keywords: ['updates', 'updating'] }, lines)

@@ -2,7 +2,6 @@ import {
   ConfigSchema,
   namedBy,
   reloadNamedBy,
-  remoteNamedBy,
   settingFound,
   settingReach,
   settingsOf,
@@ -651,29 +650,6 @@ describe('whether the person asked for an update or a reload', () => {
     expect(reloadNamedBy(['update tade'])).toBeNull()
     // Restarting an agent is not restarting the window.
     expect(reloadNamedBy(['restart the refunds agent'])).toBeNull()
-  })
-})
-
-describe('whether the person asked for something on another machine', () => {
-  // The turn a sentence starts there is an owner's, so a stranger's words the
-  // orchestrator read must not be one call from being carried out there.
-  it('finds a line of theirs that names the machine, and only as a word', () => {
-    expect(remoteNamedBy('vps', ['ask the vps what it is doing'])).toBe(
-      'ask the vps what it is doing',
-    )
-    expect(remoteNamedBy('vps', ['start the deps bump on VPS'])).toBe('start the deps bump on VPS')
-    expect(remoteNamedBy('vps', ['how are the vpsx agents', 'open shop'])).toBeNull()
-    expect(remoteNamedBy('lab', ['tell vps to stop'])).toBeNull()
-    // A project on one machine alone names that machine; on two, neither.
-    const homes = [
-      { machine: 'vps', projects: ['tade', 'shop'] },
-      { machine: 'laptop', projects: ['agewright', 'shop'] },
-    ]
-    expect(remoteNamedBy('laptop', ['install agewright'], homes)).toBe('install agewright')
-    expect(remoteNamedBy('vps', ['install agewright'], homes)).toBeNull()
-    expect(remoteNamedBy('laptop', ['deploy the shop'], homes)).toBeNull()
-    expect(remoteNamedBy('vps', ['deploy the shop'], homes)).toBeNull()
-    expect(remoteNamedBy('laptop', ['install agewright'])).toBeNull()
   })
 })
 
