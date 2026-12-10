@@ -71,6 +71,37 @@ describe('a sign-in from the desk', () => {
     const signIns = new SignIns({ node: async () => null })
     await expect(signIns.begin('u_owner', 'claude-code')).rejects.toThrow('start tade-node')
   })
+
+  it('says so where the node went between the link and the code, and its handle is spent', async () => {
+    const node = fakeNode()
+    let linked = true
+    const signIns = new SignIns({ node: async () => (linked ? node.ask : null) })
+    const begun = await signIns.begin('u_owner', 'claude-code')
+    linked = false
+    await expect(signIns.code('u_owner', begun.handle, 'good#s')).rejects.toThrow(
+      'its sign-in went with it',
+    )
+    linked = true
+    await expect(signIns.code('u_owner', begun.handle, 'good#s')).rejects.toThrow('begin again')
+    expect(node.asked.filter((one) => one.verb === 'sign-in-code')).toEqual([])
+  })
+
+  it('holds at most four sign-ins, letting go of the late ones and then the oldest', async () => {
+    const node = fakeNode()
+    let now = 1_000
+    const signIns = new SignIns({ node: async () => node.ask, clock: () => now })
+    const late = await signIns.begin('u_owner', 'claude-code')
+    now += 10 * 60_000
+    const held = []
+    for (let i = 0; i < 5; i++) held.push(await signIns.begin('u_owner', 'claude-code'))
+    // The fifth let go of the oldest one still in time; the late one went first.
+    await expect(signIns.code('u_owner', late.handle, 'good#s')).rejects.toThrow('begin again')
+    await expect(signIns.code('u_owner', held[0]?.handle ?? '', 'good#s')).rejects.toThrow(
+      'begin again',
+    )
+    for (const one of held.slice(1))
+      expect(await signIns.code('u_owner', one.handle, 'good#s')).toEqual({ kept: 'subscription' })
+  })
 })
 
 describe('this machine’s node', () => {

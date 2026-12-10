@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { declarationProblems } from '@tade/core/programs'
@@ -37,6 +37,8 @@ function fakeCloudflare(
   opts: {
     records?: Array<{ type: string; name: string; content: string }>
     tunnels?: string[]
+    /** What the token route answers with, where not a token cloudflared takes. */
+    runWith?: unknown
   } = {},
 ) {
   const heard: Heard[] = []
@@ -85,7 +87,7 @@ function fakeCloudflare(
     const configured = /^\/accounts\/acct-1\/cfd_tunnel\/([\w-]+)\/configurations$/.exec(path)
     if (method === 'PUT' && configured) return ok({ tunnel_id: configured[1], version: 1 })
     if (method === 'GET' && /^\/accounts\/acct-1\/cfd_tunnel\/[\w-]+\/token$/.test(path))
-      return ok(RUN_WITH)
+      return ok('runWith' in opts ? opts.runWith : RUN_WITH)
     return no(404, 7003, 'Could not route to that path')
   }
   return { fetch, heard, records }
@@ -221,6 +223,33 @@ describe('making a named tunnel', () => {
     for (const call of cf.heard) expect(JSON.stringify(call)).not.toContain(TOKEN)
   })
 
+  it('asks Cloudflare nothing for a name that does not stay', async () => {
+    const cf = fakeCloudflare()
+    const quick = makeTunnel({
+      token: TOKEN,
+      name: 'abc.trycloudflare.com',
+      service: 'x',
+      fetch: cf.fetch,
+    })
+    await expect(quick).rejects.toThrow(TunnelRefused)
+    await expect(quick).rejects.toThrow('quick tunnel')
+    expect(cf.heard).toEqual([])
+  })
+
+  it('keeps nothing when Cloudflare hands back a token cloudflared would not run with', async () => {
+    for (const runWith of ['short', null, { token: RUN_WITH }]) {
+      const cf = fakeCloudflare({ runWith })
+      await expect(
+        makeTunnel({
+          token: TOKEN,
+          name: 'tade.example.com',
+          service: 'http://127.0.0.1:7480',
+          fetch: cf.fetch,
+        }),
+      ).rejects.toThrow('Cloudflare gave a tunnel token of a shape cloudflared would not take')
+    }
+  })
+
   it('takes a name that stays, and nothing else', () => {
     expect(tunnelNameProblem('tade.example.com')).toBeNull()
     expect(tunnelNameProblem('Tade.Example.com')).toContain('is not a name like')
@@ -252,6 +281,10 @@ describe('what is kept', () => {
     expect(readTunnel(empty)).toBeNull()
     writeFileSync(join(empty, 'tunnel.json'), 'not json')
     expect(() => readTunnel(empty)).toThrow('is not what the desk wrote')
+    // A file that is there and cannot be read is not one that was never made.
+    const unreadable = mkdtempSync(join(dir, 'unreadable-'))
+    mkdirSync(join(unreadable, 'tunnel.json'))
+    expect(() => readTunnel(unreadable)).toThrow(/EISDIR/)
   })
 
   it('declares cloudflared as Tade declares every program it runs', () => {
