@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import type { EventInput } from '@tade/core/event-input'
 import {
   type BoxExtras,
@@ -440,13 +440,40 @@ export class Nodes implements Lanes {
    * holds it (`tade/1`'s `run`): a project's own checks run where its agent's
    * work is. Waited for as long as the line may take, and a moment over for
    * the node to say so. Throws where no node holds the task's box.
+   *
+   * Aborting `signal` stops the line in the box (`run-stop`): it is answered
+   * once what it started there is killed, and fails where the stop could not
+   * be asked — never left to run on there while it is said to have stopped.
    */
-  async run(task: string, line: Omit<BoxRun, 'box'>): Promise<NodeAnswer<'run'>> {
+  async run(
+    task: string,
+    line: Omit<BoxRun, 'box' | 'id'>,
+    signal?: AbortSignal,
+  ): Promise<NodeAnswer<'run'>> {
     const node = await this.holding(task)
     if (!node) throw new Error(`no node holds ${task}'s box, so nothing can be run in it`)
     // Within what a node takes: a second at least, and never past the longest a line may run.
     const ms = Math.min(RUN_MOST_MS, Math.max(1_000, Math.round(line.ms)))
-    return node.ask('run', { box: boxFor(task), ...line, ms }, ms + RUN_SLACK_MS)
+    const box = boxFor(task)
+    const id = randomBytes(8).toString('hex')
+    const asked = node.ask('run', { box, ...line, ms, id }, ms + RUN_SLACK_MS)
+    if (!signal) return asked
+    return new Promise((resolve, reject) => {
+      const stop = () => {
+        node
+          .ask('run-stop', { box, id })
+          .catch((cause: Error) =>
+            reject(
+              new Error(
+                `the line in ${task}'s box could not be stopped, and runs on there until its own limit: ${cause.message}`,
+              ),
+            ),
+          )
+      }
+      signal.addEventListener('abort', stop, { once: true })
+      asked.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop))
+      if (signal.aborted) stop()
+    })
   }
 
   /** The node holding a task's box, as the nodes say; null where none does. */

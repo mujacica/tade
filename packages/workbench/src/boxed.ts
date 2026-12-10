@@ -131,7 +131,8 @@ export interface BoxedAgents {
    * A line run to its end in a task's box, in its checkout, by whatever holds
    * the box — inside it, as its user — and how it ended: how a project's own
    * checks are run for an agent in a box, rather than its code run here.
-   * Throws where nothing holds the task's box.
+   * Throws where nothing holds the task's box. Must honour `line.signal`:
+   * aborted, the line is stopped in the box, and it answers once it has.
    */
   run?(task: string, line: BoxedLine): Promise<BoxedRan>
 }
@@ -145,6 +146,8 @@ export interface BoxedLine {
   /** Stopped past this, and answered as timed out. */
   ms: number
   env?: Readonly<Record<string, string>>
+  /** Aborted, the line is stopped in the box, with everything it started there. */
+  signal?: AbortSignal
 }
 
 /** How a line run in a box ended, and the end of what it printed. */

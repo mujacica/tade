@@ -3,3 +3,4 @@
 // test runner into production code.
 export * from './collect.ts'
 export * from './port.ts'
+export * from './stoppable.ts'

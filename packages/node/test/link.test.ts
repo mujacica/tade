@@ -319,6 +319,22 @@ describe('agents in boxes, over tade/1', () => {
         /no node holds tade\/nobody's box/,
       )
 
+      // A line stopped here is stopped there, over the link (`run-stop`), with
+      // what it left running behind it: its answer comes once it has ended.
+      const stopping = new AbortController()
+      const long = server.nodes.run(
+        'tade/e2e',
+        { line: 'sleep 30 & echo up > up; sleep 30', ms: 60_000 },
+        stopping.signal,
+      )
+      await until(
+        async () =>
+          (await server.nodes.run('tade/e2e', { line: 'test -e up', ms: 5_000 })).code === 0,
+        'the line up in its box',
+      )
+      stopping.abort()
+      expect(await long).toMatchObject({ code: null, timedOut: false })
+
       // Stopped: the box is gone, and whoever watched is told.
       let ended: string | null = null
       await laptop.open('tade/e2e/agent', 'watch', {

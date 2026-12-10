@@ -24,13 +24,19 @@ import {
   type BoxExtras,
   type BoxHeld,
   type BoxRun,
+  type BoxRunStop,
   type LaneDoing,
   type NodeAnswer,
   RUN_OUTPUT_BYTES,
   RUN_OUTPUT_MOST,
   ToolCall,
 } from '@tade/protocol/node'
-import type { Sandbox, SandboxLimits, SandboxProvider } from '@tade/sandboxes-core'
+import {
+  execStoppable,
+  type Sandbox,
+  type SandboxLimits,
+  type SandboxProvider,
+} from '@tade/sandboxes-core'
 import { ask } from '@tade/server/socket'
 import { type Carried, carriedOf, noReporter, type Reporter, type Span } from '@tade/telemetry'
 import type { ExtensionCall } from '@tade/workbench/workers'
@@ -276,6 +282,8 @@ export class NodeAgent {
   private readonly feed: FeedServer
   private readonly epoch: Epoch
   private readonly boxes = new Map<string, Held>()
+  /** The lines running in boxes that the server named (`run`'s `id`), by box and name: how `runStop` stops one. */
+  private readonly running = new Map<string, AbortController>()
   /** What is kept of each box, written one at a time (`keep`). */
   private keeping: Promise<void> = Promise.resolve()
   /**
@@ -877,23 +885,51 @@ export class NodeAgent {
    * (`tade/1`'s `run`): how its server runs a project's own checks where its
    * agent's work is, rather than running the box's code outside it. Only a box
    * started here — one found again after a restart has no checkout this node
-   * knows — and a line that fails is its exit, never a throw.
+   * knows — and a line that fails is its exit, never a throw. A line the
+   * server named can be stopped before it ends (`runStop`); stopped, it is
+   * answered as a line that was killed is.
    */
   async run(request: BoxRun): Promise<NodeAnswer<'run'>> {
     const held = this.boxes.get(request.box)
     if (!held) throw new Error(`this node holds no box ${request.box} to run anything in`)
-    const at = this.cwdOf(held)
-    const ran = await held.box.exec(['sh', '-c', request.line], {
-      cwd: request.cwd ? join(at, request.cwd) : at,
-      timeoutMs: request.ms,
-      ...(request.env ? { env: request.env } : {}),
-    })
-    return {
-      box: request.box,
-      code: ran.code,
-      timedOut: ran.timedOut,
-      ...ranOutput(ran.stdout, ran.stderr),
+    const key = request.id ? `${request.box}/${request.id}` : null
+    if (key && this.running.has(key)) {
+      throw new Error(`a line called ${request.id} is already running in ${request.box}`)
     }
+    const stopping = new AbortController()
+    if (key) this.running.set(key, stopping)
+    const at = this.cwdOf(held)
+    try {
+      const ran = await execStoppable(held.box, ['sh', '-c', request.line], {
+        cwd: request.cwd ? join(at, request.cwd) : at,
+        timeoutMs: request.ms,
+        ...(request.env ? { env: request.env } : {}),
+        // Unique in the box: a line not named still carries a mark, which nothing asks for.
+        mark: `${request.box}-${request.id ?? randomBytes(8).toString('hex')}`,
+        signal: stopping.signal,
+      })
+      return {
+        box: request.box,
+        code: ran.code,
+        timedOut: ran.timedOut,
+        ...ranOutput(ran.stdout, ran.stderr),
+      }
+    } finally {
+      if (key) this.running.delete(key)
+    }
+  }
+
+  /**
+   * A line the server named stopped before it ends (`tade/1`'s `run-stop`):
+   * everything it started in its box is killed, and its `run` answers once it
+   * has. Answered with whether it was running; one that already ended is not
+   * a failure, and a stop that could not be made reaches the server as its
+   * `run` failing.
+   */
+  runStop(request: BoxRunStop): NodeAnswer<'run-stop'> {
+    const line = this.running.get(`${request.box}/${request.id}`)
+    line?.abort()
+    return { box: request.box, id: request.id, running: line !== undefined }
   }
 
   /** What a lane's agent has up in its lane, answered by the options picked, as `by`'s, through its harness's keys. */

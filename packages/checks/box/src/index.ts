@@ -29,11 +29,15 @@ import {
 // printed — and everything else is the same as any run: `runChecks` takes the
 // locks, writes the record against the commit and draws the row.
 //
+// Stopping a run stops its checks in the box, where the shell says it can
+// (`Shell.stops`, `tade/1`'s `run-stop`): each line and everything it started
+// there is killed, and the check is written down `cancelled` once it has been.
+//
 // What it cannot do is said rather than pretended:
-// - **No stopping a check once it is asked for** (`cancel: false`): the line
-//   runs in the box until it ends or reaches its own limit, which is all the
-//   node is told. A run aborted here is refused as unsupported, never written
-//   down as cancelled while the box is still running it.
+// - **A shell that cannot stop a line** (`cancel: false`) leaves it running in
+//   the box until it ends or reaches its own limit, so a run aborted there is
+//   refused as unsupported, never written down as cancelled while the box is
+//   still running it.
 // - **Its output arrives when the check ends**, as one piece, and only its end
 //   (`RUN_OUTPUT_MOST`): what was left off the front is said at the top.
 // - **What the check read is not looked at** (`readTree: false` on its run):
@@ -60,7 +64,9 @@ export function makeBoxRunner(options: RunnerOptions = {}): Runner {
       // A box is handed placeholders and never a key: a check that needs a
       // secret is the project's to arrange, as on any machine.
       secrets: false,
-      cancel: false,
+      // Declared by the shell, never assumed: one that cannot stop a line would
+      // leave it running in the box under a record saying it was cancelled.
+      cancel: shell?.stops === true,
       fidelity: 'the commands',
     },
     words: { one: 'check', many: 'checks' },
@@ -94,6 +100,7 @@ export function makeBoxRunner(options: RunnerOptions = {}): Runner {
           by: ctx.by,
         })
       }
+      const stops = shell.stops === true
       const stopped = onAbort(ctx.signal)
       try {
         const done = new Map<string, CheckLog>()
@@ -134,16 +141,16 @@ export function makeBoxRunner(options: RunnerOptions = {}): Runner {
             if (next.alone) break
           }
           if (batch.length === 0) continue
-          const ran = await Promise.race([
-            Promise.all(
-              batch.map((check) =>
-                one(check, shell, ctx, { now, where, tailKept, id: id(check, ctx.commit) }),
-              ),
+          const asked = Promise.all(
+            batch.map((check) =>
+              one(check, shell, ctx, { now, where, tailKept, id: id(check, ctx.commit), stops }),
             ),
-            stopped.promise,
-          ])
-          // What it asked for goes on in the box; a box that then cannot be
-          // asked is a rejection nobody awaits, which is reported (`watchProcess`).
+          )
+          // A shell that stops its lines is waited for: each check answers once
+          // it has been ended in the box. One that cannot leaves what it asked
+          // for going on there, and a box that then cannot be asked is a
+          // rejection nobody awaits, which is reported (`watchProcess`).
+          const ran = stops ? await asked : await Promise.race([asked, stopped.promise])
           if (ran === 'aborted') throw new RunnerError('unsupported', NOT_STOPPED)
           for (const run of ran) done.set(run.check, run)
         }
@@ -165,6 +172,8 @@ async function one(
     where: { kind: 'here'; runner: string; host: string }
     tailKept: number
     id: string
+    /** The shell stops a line when the run is stopped (`Shell.stops`). */
+    stops: boolean
   },
 ): Promise<CheckLog> {
   const base = {
@@ -176,6 +185,19 @@ async function one(
     startedAt: new Date(opts.now()).toISOString(),
     by: ctx.by,
   }
+  // Stopped before its turn came: nothing is asked of the box.
+  if (opts.stops && ctx.signal.aborted) {
+    const run: CheckLog = {
+      ...base,
+      state: 'cancelled',
+      finishedAt: base.startedAt,
+      code: null,
+      summary: NOT_STARTED,
+      tail: '',
+    }
+    ctx.onRun(run)
+    return run
+  }
   ctx.onRun({ ...base, state: 'running', finishedAt: null, code: null, summary: null })
   // Only what says which check this is: the machine slot a run holds here
   // (`RunContext.env`) is a path on this machine, which means nothing in a box.
@@ -183,7 +205,11 @@ async function one(
     ...(check.cwd ? { cwd: check.cwd } : {}),
     ms: Math.max(1, Math.round(check.minutes * 60_000)),
     env: { TADE_CHECK: check.id },
+    ...(opts.stops ? { signal: ctx.signal } : {}),
   })
+  // Ended because the run was stopped, never on its own account: its exit is
+  // the kill's, so it is neither red nor green.
+  const cancelled = opts.stops && ctx.signal.aborted
   const output =
     ran.cut > 0
       ? `[${ran.cut} characters it printed before this were not brought back from its box]\n${ran.output}`
@@ -192,20 +218,29 @@ async function one(
   const kept = keepTail(opts.tailKept)
   kept.add(output)
   const text = kept.text()
-  const state: CheckState = ran.timedOut
-    ? 'timed out'
-    : ran.code === 0
-      ? 'passed'
-      : check.related && ran.code === STANDS_ASIDE
-        ? 'skipped'
-        : 'failed'
+  const state: CheckState = cancelled
+    ? 'cancelled'
+    : ran.timedOut
+      ? 'timed out'
+      : ran.code === 0
+        ? 'passed'
+        : check.related && ran.code === STANDS_ASIDE
+          ? 'skipped'
+          : 'failed'
   const failing = kept.failing()
   const run: CheckLog = {
     ...base,
     state,
     finishedAt: new Date(opts.now()).toISOString(),
-    code: ran.timedOut ? null : ran.code,
-    summary: state === 'passed' ? null : state === 'skipped' ? asideSaid(text) : summaryOf(text),
+    code: ran.timedOut || cancelled ? null : ran.code,
+    summary:
+      state === 'cancelled'
+        ? STOPPED
+        : state === 'passed'
+          ? null
+          : state === 'skipped'
+            ? asideSaid(text)
+            : summaryOf(text),
     tail: text,
     ...namedFailing(failing),
   }
@@ -217,6 +252,12 @@ async function one(
 function namedFailing(failing: Failing): { failing?: Failing } {
   return failing.files.length > 0 || failing.more > 0 ? { failing } : {}
 }
+
+/** A check whose run was stopped while it ran in the box, and was ended there. */
+const STOPPED = 'the run was stopped, and this was ended in its box before it finished'
+
+/** A check whose run was stopped before it was asked of the box. */
+const NOT_STARTED = 'the run was stopped before this was started'
 
 /** Why a run in a box is refused when it is aborted (`cancel: false`). */
 const NOT_STOPPED =

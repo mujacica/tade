@@ -419,10 +419,17 @@ export interface BoxShell {
   readonly host: string
   /** Its checkout, as a path in the box: what a line's `cwd` is under. */
   readonly root: string
+  /** Whether a line's `signal` stops it in the box, with what it started there. Unsaid is no. */
+  readonly stops?: boolean
   /** A line run to its end by a shell in the box, and how it ended. Throws only where the box cannot be asked. */
   run(
     line: string,
-    options: { cwd?: string; ms: number; env?: Readonly<Record<string, string>> },
+    options: {
+      cwd?: string
+      ms: number
+      env?: Readonly<Record<string, string>>
+      signal?: AbortSignal
+    },
   ): Promise<{ code: number | null; timedOut: boolean; output: string; cut: number }>
 }
 

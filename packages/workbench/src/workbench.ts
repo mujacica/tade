@@ -3191,12 +3191,15 @@ export class Workbench {
     return {
       host: `${task}'s box`,
       root,
+      // Whatever holds the box honours a line's signal (`BoxedAgents.run`).
+      stops: true,
       run: (line, options) =>
         run(task, {
           line,
           ms: options.ms,
           ...(options.cwd ? { cwd: options.cwd } : {}),
           ...(options.env ? { env: options.env } : {}),
+          ...(options.signal ? { signal: options.signal } : {}),
         }),
     }
   }

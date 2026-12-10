@@ -1,7 +1,7 @@
 import { join } from 'node:path'
-import type { Check, Shell } from '@tade/checks-core'
+import type { Check, CheckLog, Shell } from '@tade/checks-core'
 import { testRunner } from '@tade/checks-core/conformance'
-import type { Sandbox } from '@tade/sandboxes-core'
+import { execStoppable, type Sandbox } from '@tade/sandboxes-core'
 import { NoneProvider } from '@tade/sandboxes-none'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
@@ -24,19 +24,27 @@ const check = (id: string, run: string, over: Partial<Check> = {}): Check => ({
 
 let boxes = 0
 
-/** A shell into a fresh box, as the workbench hands one over (`Workbench.inBox`). */
-async function shellInBox(cut = 0): Promise<{ shell: Shell; box: Sandbox }> {
+/**
+ * A shell into a fresh box, as the workbench hands one over (`Workbench.inBox`):
+ * stopping a line the way a node does (`execStoppable`), or — `stops: false` —
+ * a shell that cannot, as a node that does not know `run-stop` is.
+ */
+async function shellInBox(cut = 0, stops = true): Promise<{ shell: Shell; box: Sandbox }> {
   const provider = new NoneProvider({ root: join(tmp('tade-box-'), 'boxes') })
   const box = await provider.create({ id: `b-${++boxes}`, task: 'shop/fix', env: {}, egress: null })
   const root = box.info.workdir
+  let lines = 0
   const shell: Shell = {
     host: `${box.info.id} on this machine`,
     root,
+    stops,
     async run(line, options) {
-      const ran = await box.exec(['sh', '-c', line], {
+      const ran = await execStoppable(box, ['sh', '-c', line], {
         cwd: options.cwd ? join(root, options.cwd) : root,
         timeoutMs: options.ms,
         ...(options.env ? { env: options.env } : {}),
+        mark: `${box.info.id}-${++lines}`,
+        ...(stops && options.signal ? { signal: options.signal } : {}),
       })
       const output = `${ran.stdout}${ran.stderr}`
       return { code: ran.code, timedOut: ran.timedOut, output: output.slice(cut), cut }
@@ -65,7 +73,13 @@ testRunner('box', async () => makeBoxRunner({ shell: (await shellInBox()).shell 
 })
 
 describe('the box runner', () => {
-  const runIn = async (shell: Shell, checks: readonly Check[], parallel = 2) => {
+  const runIn = async (
+    shell: Shell,
+    checks: readonly Check[],
+    parallel = 2,
+    signal = new AbortController().signal,
+    onRun: (run: CheckLog) => void = () => {},
+  ) => {
     const said: string[] = []
     const runs = await makeBoxRunner({ shell, parallel }).run(
       { name: 'demo', root: '/nowhere' },
@@ -73,8 +87,8 @@ describe('the box runner', () => {
       {
         commit: 'a1b2c3d4',
         by: 'shop/fix',
-        signal: new AbortController().signal,
-        onRun: () => {},
+        signal,
+        onRun,
         onOutput: (_, chunk) => said.push(chunk),
       },
     )
@@ -118,6 +132,46 @@ describe('the box runner', () => {
       ['tests', 'skipped'],
     ])
     expect((await shell.run('test -e ran', { ms: 5_000 })).code).toBe(1)
+  })
+
+  it('stops a check in its box when the run is stopped, with what it left running, and starts nothing after', async () => {
+    const { shell } = await shellInBox()
+    const stopping = new AbortController()
+    const { runs } = await runIn(
+      shell,
+      [check('lingers', 'sleep 30 & sleep 30'), check('after', 'touch ran')],
+      1,
+      stopping.signal,
+      // Stopped the moment the box has it running, never after a sleep here.
+      (run) => {
+        if (run.check === 'lingers' && run.state === 'running') stopping.abort()
+      },
+    )
+    expect(runs.map((run) => [run.check, run.state, run.code])).toEqual([
+      ['lingers', 'cancelled', null],
+      ['after', 'cancelled', null],
+    ])
+    expect(runs[0]?.summary).toMatch(/ended in its box/)
+    expect(runs[1]?.summary).toMatch(/before this was started/)
+    expect((await shell.run('test -e ran', { ms: 5_000 })).code).toBe(1)
+  })
+
+  it('refuses to be stopped through a shell that cannot stop a line, rather than calling it cancelled', async () => {
+    const { shell } = await shellInBox(0, false)
+    const runner = makeBoxRunner({ shell })
+    expect(runner.capabilities.cancel).toBe(false)
+    const stopping = new AbortController()
+    const asked = runner.run({ name: 'demo', root: '/nowhere' }, [check('short', 'sleep 1')], {
+      commit: 'a1b2c3d4',
+      by: 'shop/fix',
+      signal: stopping.signal,
+      onRun: (run) => {
+        if (run.state === 'running') stopping.abort()
+      },
+      onOutput: () => {},
+    })
+    await expect(asked).rejects.toMatchObject({ trouble: 'unsupported' })
+    expect(makeBoxRunner({ shell: (await shellInBox()).shell }).capabilities.cancel).toBe(true)
   })
 
   it('has nowhere to run without a box, and says so before anything is asked', async () => {

@@ -108,6 +108,8 @@ export function nodeHandler(
         }
         case 'run':
           return node.run(NODE_BODIES.run.parse(body))
+        case 'run-stop':
+          return node.runStop(NODE_BODIES['run-stop'].parse(body))
       }
     },
     // Linked again: what it tells its server unasked — its lanes' agents, and their tool calls.

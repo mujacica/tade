@@ -31,6 +31,7 @@ export const NODE_VERBS = [
   'sign-in',
   'sign-in-code',
   'run',
+  'run-stop',
 ] as const
 export type NodeVerb = (typeof NODE_VERBS)[number]
 
@@ -258,6 +259,9 @@ export const RUN_OUTPUT_MOST = 24_000
 /** The bytes of a line's output its answer may carry once written as JSON: room in a frame for the rest. */
 export const RUN_OUTPUT_BYTES = 40_000
 
+/** What a server names a line it asks to be run, to stop it by (`run-stop`). */
+export const LineId = z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/)
+
 /**
  * A command line run to its end in a box's checkout, the way a person types
  * one there: what a server asks for to run a project's own checks where its
@@ -278,8 +282,19 @@ export const BoxRun = z.strictObject({
     .record(z.string().regex(/^[A-Z_][A-Z0-9_]{0,63}$/), z.string().max(1_000))
     .refine((env) => Object.keys(env).length <= 16, 'at most 16 variables')
     .optional(),
+  /** What the server calls this line, so `run-stop` can stop it; a line not named cannot be. */
+  id: LineId.optional(),
 })
 export type BoxRun = z.infer<typeof BoxRun>
+
+/**
+ * A line the server asked to be run (`run`, by its `id`) stopped before it
+ * ends: everything it started in the box is killed, and its `run` is then
+ * answered as a line that was killed is. Answered with whether such a line
+ * was running; one that had already ended is not an error.
+ */
+export const BoxRunStop = z.strictObject({ box: BoxId, id: LineId })
+export type BoxRunStop = z.infer<typeof BoxRunStop>
 
 export const Boxes = z.strictObject({})
 
@@ -354,6 +369,7 @@ export const NODE_BODIES = {
   'sign-in': SignIn,
   'sign-in-code': SignInCode,
   run: BoxRun,
+  'run-stop': BoxRunStop,
 } as const satisfies Record<NodeVerb, z.ZodType>
 
 /** Each verb's answer, read by the server before it believes one. */
@@ -390,6 +406,12 @@ export const NODE_ANSWERS = {
     output: z.string().max(RUN_OUTPUT_MOST),
     /** How many characters of it were left off the front to fit. */
     cut: z.int().min(0),
+  }),
+  'run-stop': z.strictObject({
+    box: BoxId,
+    id: LineId,
+    /** Whether a line by that name was running here to stop. */
+    running: z.boolean(),
   }),
 } as const satisfies Record<NodeVerb, z.ZodType>
 

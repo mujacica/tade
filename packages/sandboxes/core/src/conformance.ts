@@ -7,6 +7,7 @@ import { spawn as openPty } from '@lydell/node-pty'
 import { declarationProblems } from '@tade/core/programs'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import type { Sandbox, SandboxProvider, SandboxSpec } from './port.ts'
+import { execStoppable, LINE_MARK } from './stoppable.ts'
 
 // The suite every SandboxProvider must pass, written before either
 // implementation. It holds what a box is for: the work runs as a user with a
@@ -416,6 +417,36 @@ export function testSandboxProvider(
       const b = await box()
       const ran = await b.exec(['sleep', '30'], { timeoutMs: 500 })
       expect(ran).toMatchObject({ code: null, timedOut: true })
+    })
+
+    it('stops a program when asked, with what it left running in the background (execStoppable)', async (ctx) => {
+      skipUnlessReady(ctx)
+      const b = await box()
+      const mark = `conformance-${b.info.id}`
+      const stopping = new AbortController()
+      const ran = execStoppable(b, ['sh', '-c', 'sleep 30 & echo up > started; sleep 30'], {
+        mark,
+        signal: stopping.signal,
+        timeoutMs: 60_000,
+      })
+      // Paced by the program saying it is up, never by a sleep here.
+      const until = Date.now() + 20_000
+      while ((await b.exec(['test', '-e', 'started'])).code !== 0) {
+        if (Date.now() > until) throw new Error('the program never said it was up')
+      }
+      stopping.abort()
+      // It answers only once the background sleep, which holds its output, is gone too.
+      const stopped = await ran
+      expect(stopped.stopped).toBe(true)
+      expect(stopped.timedOut).toBe(false)
+      const left = await b.exec([
+        'sh',
+        '-c',
+        'grep -lzxF -e "$1" /proc/[0-9]*/environ 2>/dev/null; true',
+        'left',
+        `${LINE_MARK}=${mark}`,
+      ])
+      expect(left.stdout).toBe('')
     })
   })
 }

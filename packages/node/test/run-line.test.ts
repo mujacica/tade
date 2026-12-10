@@ -64,6 +64,32 @@ describe('a line run in a box', () => {
       await expect(node.run({ box: 'nobody', line: 'true', ms: 1_000 })).rejects.toThrow(
         /holds no box nobody/,
       )
+
+      // A line the server named is stopped by that name, with what it left
+      // running behind it, and answered as a line that was killed.
+      const named = node.run({
+        box: 'box-run',
+        id: 'tests-1',
+        line: 'sleep 30 & echo up > up; sleep 30',
+        ms: 60_000,
+      })
+      // Paced by the line saying it is up, never by a sleep here.
+      const until = Date.now() + 20_000
+      while ((await node.run({ box: 'box-run', line: 'test -e up', ms: 5_000 })).code !== 0) {
+        if (Date.now() > until) throw new Error('the line never said it was up')
+      }
+      await expect(
+        node.run({ box: 'box-run', id: 'tests-1', line: 'true', ms: 1_000 }),
+      ).rejects.toThrow(/already running/)
+      const stop = node.runStop({ box: 'box-run', id: 'tests-1' })
+      expect(NODE_ANSWERS['run-stop'].parse(stop)).toEqual({
+        box: 'box-run',
+        id: 'tests-1',
+        running: true,
+      })
+      expect(await named).toMatchObject({ box: 'box-run', code: null, timedOut: false })
+      // Once it has ended there is nothing by that name to stop, and that is not a failure.
+      expect(node.runStop({ box: 'box-run', id: 'tests-1' }).running).toBe(false)
     } finally {
       for (const one of node.held()) await node.stop(one.box)
       await node.close()
@@ -113,5 +139,7 @@ describe('what a server may ask to be run', () => {
     expect(BoxRun.safeParse({ ...body, env: { 'A=B': 'x' } }).success).toBe(false)
     expect(BoxRun.safeParse({ ...body, line: '' }).success).toBe(false)
     expect(BoxRun.safeParse({ ...body, extra: true }).success).toBe(false)
+    expect(BoxRun.safeParse({ ...body, id: 'a1b2c3' }).success).toBe(true)
+    expect(BoxRun.safeParse({ ...body, id: 'Not A Name' }).success).toBe(false)
   })
 })

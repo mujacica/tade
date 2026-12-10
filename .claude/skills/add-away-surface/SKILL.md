@@ -1203,7 +1203,10 @@ first.** What breaks quietly:
   `run` is a line run to its end by `sh -c` in its checkout, inside the box (`BoxRun`, a folder
   inside the checkout, a limit, a few variables), answered with its exit and the end of what it
   printed cut to fit a frame (`ranOutput`); `Nodes.run` → `Workbench.inBox` → the checks' `box`
-  runner. Nothing of the box's tree is run or read on the master, not even git.
+  runner. Nothing of the box's tree is run or read on the master, not even git. A run stopped on the
+  master is stopped in the box: `Nodes.run` names each line (`id`) and `run-stop` kills, inside the
+  box, every process carrying its mark (`execStoppable`, sandboxes-core) — a process group would
+  lose what it left in the background, and ending `runsc exec` out here ends nothing in there.
 - **The server's API and MCP server are the same verbs over HTTPS** (`packages/server/src/api.ts`,
   design §6.1, §14.2): `POST /api/v1/tasks` is the `add` verb through `ServerActs.act`, its
   `Idempotency-Key` the act's own key (so its receipts make the work once, and the task it made is

@@ -335,9 +335,19 @@ export interface Shell {
   readonly host: string
   /** The folder its lines run in, as a path there: what a check's `cwd` is under. */
   readonly root: string
+  /**
+   * Whether it honours a line's `signal` — aborted, the line and everything it
+   * started there are ended, and `run` answers once they are. Unsaid is no.
+   */
+  readonly stops?: boolean
   run(
     line: string,
-    options: { cwd?: string; ms: number; env?: Readonly<Record<string, string>> },
+    options: {
+      cwd?: string
+      ms: number
+      env?: Readonly<Record<string, string>>
+      signal?: AbortSignal
+    },
   ): Promise<ShellRan>
 }
 
