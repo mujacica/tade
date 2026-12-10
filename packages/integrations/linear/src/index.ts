@@ -169,6 +169,10 @@ export class LinearIntegration implements Integration {
       install: 'oauth',
       // The first activity within ten seconds of `created`, or Linear shows the agent as unresponsive.
       ackWithin: 10_000,
+      // "Follow-up activities … can still be sent for up to 30 minutes before the session is
+      // considered stale … recoverable by sending another agent activity" (agent-best-practices).
+      // A plan or a link (`agentSessionUpdate`) is not an activity, so it does not count.
+      staleAfter: 30 * 60_000,
       why: {
         edit: 'Linear’s agent activities cannot be changed once said: a task’s plan is the session’s own plan, and its links the session’s links',
         idle: 'Linear works out how a session stands from what was last said in it — a question is waiting, an answer is done — and has no state of its own to set',
@@ -293,8 +297,10 @@ export class LinearIntegration implements Integration {
         return { at, external: said.replaces.external, key }
       }
       const kind = said.kind ?? (said.plan ? 'progress' : 'reply')
+      const thought = kind === 'progress' || said.passing === true
       const external = await this.activity(at.thread, {
-        content: { type: kind === 'progress' ? 'thought' : 'response', body: said.text },
+        content: { type: thought ? 'thought' : 'response', body: said.text },
+        ...(said.passing ? { ephemeral: true } : {}),
       })
       await this.drawn(at.thread, said)
       return { at, external, key }

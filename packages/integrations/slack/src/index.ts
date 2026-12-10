@@ -149,6 +149,7 @@ export class SlackIntegration implements Integration {
       documents: false,
       install: 'manifest',
       ackWithin: 3_000,
+      staleAfter: null,
       why: {
         identity:
           'a Slack account is linked to a user on the server by its owner (`tade server people link`), never by what a message says; signing in with Slack is team mode (phase 6)',

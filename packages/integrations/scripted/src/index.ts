@@ -54,6 +54,7 @@ const CAPABILITIES: IntegrationCapabilities = {
   documents: false,
   install: 'token',
   ackWithin: 1_000,
+  staleAfter: null,
   why: {
     identity: 'a scripted platform has nobody to sign in as: a test says who its people are',
     tickets: 'a scripted platform holds conversations, not tickets',

@@ -66,7 +66,8 @@ import type { Turns } from './turns.ts'
 // the desk — is a button with a `url`, which such a platform keeps as the
 // conversation's links. Where it cannot edit what it said, a task stopped is
 // said as well as drawn, since the plan's edit shows nowhere in the
-// conversation.
+// conversation. Where it draws quiet work as dead (`staleAfter`), a task whose
+// agent is still at it is said to be, in passing, before then (`stillGoing`).
 //
 // **Buttons and Stop are verbs, never messages** (§4.5): the away view's own
 // `stop` and `reply`, through the server's acts (`ServerActs`), as the person.
@@ -97,6 +98,14 @@ export const RETRY_MS: readonly number[] = [5_000, 30_000, 120_000]
 
 /** How often a task's plan message is edited for its agent's last step alone, at most. */
 export const PLAN_EDIT_MS = 30_000
+
+/**
+ * How often the conversations of working tasks are looked at for having gone
+ * quiet, and how long before a platform's `staleAfter` one is told the work
+ * goes on: more than a look apart, so no look misses it.
+ */
+export const QUIET_LOOK_MS = 60_000
+export const QUIET_MARGIN_MS = 5 * 60_000
 
 /** Turns an envelope into the user it is, or null for somebody no user is linked to. */
 export function whoIs(people: People, integration: string, author: string): string | null {
@@ -140,6 +149,8 @@ interface Attached {
   /** How many of its agent's turns had ended when its review was last looked for. */
   turns: number
   looking: Promise<void> | null
+  /** Whether its node last said its agent's turn is running. */
+  running: boolean
 }
 
 /** A reply waiting to be tried again, as its `surface_held` line has it. */
@@ -258,6 +269,9 @@ export class Surfaces {
   /** Ended at close, so nothing waiting to try again holds it open. */
   private readonly closing = new AbortController()
   private readonly wait: (ms: number, signal: AbortSignal) => Promise<void>
+  /** When something was last said in each conversation (an edit is not), by surface. */
+  private readonly lastSaid = new Map<string, number>()
+  private quiet: ReturnType<typeof setInterval> | null = null
 
   constructor(opts: SurfacesOptions) {
     this.opts = opts
@@ -354,6 +368,7 @@ export class Surfaces {
       review: null,
       turns: 0,
       looking: null,
+      running: false,
     }
     this.tasks.set(task, one)
     this.threads.set(surfaceOf(at), task)
@@ -377,6 +392,43 @@ export class Surfaces {
       ],
     )
     this.undo = this.opts.doings((task, now) => this.heardDoing(task, now))
+    this.quiet = setInterval(() => void this.stillGoing(), QUIET_LOOK_MS)
+    this.quiet.unref?.()
+  }
+
+  /**
+   * Tell a platform that draws quiet work as dead (`staleAfter`: Linear's
+   * stale session) that a task's agent is still at it: once nothing has been
+   * said in the task's conversation for all but `QUIET_MARGIN_MS` of that,
+   * a passing word of how it stands (`Said.passing`). Only while its agent's
+   * turn runs — a task waiting on an answer is left as its question drew it,
+   * and one whose agent stopped is not said to be working.
+   */
+  stillGoing(): Promise<void> {
+    const now = this.clock()
+    const saying: Promise<void>[] = []
+    for (const task of this.tasks.values()) {
+      if (task.standing !== 'working' || !task.running || task.plan === null) continue
+      const staleAfter = this.integrations.get(task.at.integration)?.capabilities.staleAfter
+      if (staleAfter === null || staleAfter === undefined) continue
+      const surface = surfaceOf(task.at)
+      const quietFor = now - (this.lastSaid.get(surface) ?? task.created)
+      if (quietFor < Math.max(staleAfter - QUIET_MARGIN_MS, staleAfter / 2)) continue
+      // Marked now, so a look while this waits behind something does not say it twice.
+      this.lastSaid.set(surface, now)
+      const text = `Still working on \`${task.task}\`${task.step ? ` — ${task.step}` : ''}.`
+      saying.push(
+        this.queue(task.at, `that ${task.task} is still going`, () =>
+          this.say(
+            task.at,
+            `going:${task.task}:${now}`,
+            { text, kind: 'progress', passing: true },
+            { user: task.user, task: task.task },
+          ),
+        ),
+      )
+    }
+    return Promise.all(saying).then(() => {})
   }
 
   /** Hold an integration: listen to it where it delivers over a socket. Its connection is closed with the layer. */
@@ -454,6 +506,8 @@ export class Surfaces {
 
   async close(): Promise<void> {
     this.closing.abort()
+    if (this.quiet) clearInterval(this.quiet)
+    this.quiet = null
     this.unsubscribe?.()
     this.undo?.()
     this.unsubscribe = null
@@ -618,6 +672,7 @@ export class Surfaces {
       : await integration.say(at, said, key)
     this.posted.set(key, receipt)
     this.talking.add(surfaceOf(at))
+    if (!said.replaces) this.lastSaid.set(surfaceOf(at), this.clock())
     await this.opts.append({
       type: 'surface_posted',
       actor: `integration:${at.integration}`,
@@ -1168,6 +1223,7 @@ export class Surfaces {
 
   private heardDoing(name: string, now: LaneDoing | null): void {
     const task = this.tasks.get(name)
+    if (task) task.running = now?.turn === 'running'
     if (!task || task.standing === 'done' || task.standing === 'stopped') return
     if (now === null) return
     const up = now.inLane ? InLane.safeParse(now.inLane) : null

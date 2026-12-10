@@ -9,7 +9,7 @@ import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import type { Acted } from '../src/acting.ts'
 import { INTEGRATION_ENV, integrationsFrom } from '../src/integrations.ts'
 import { Server } from '../src/server.ts'
-import { type Review, Surfaces } from '../src/surfaces.ts'
+import { QUIET_MARGIN_MS, type Review, Surfaces } from '../src/surfaces.ts'
 
 // Linear agent sessions, two-way (design §8.2), through the server: a
 // delegation or a mention verified at the server's one door and heard as the
@@ -134,7 +134,9 @@ async function session() {
   const acted: Array<{ verb: string; body: Record<string, unknown> }> = []
   const doings = new Set<(task: string, now: LaneDoing | null) => void>()
   let review: Review | null = null
+  let ahead = 0
   const surfaces = new Surfaces({
+    clock: () => Date.now() + ahead,
     append: (input) => s.append(input),
     subscribe: (listener, types) => s.journal.subscribe(listener, { types: [...types] }),
     conversations: s.conversations,
@@ -206,6 +208,10 @@ async function session() {
     hear,
     found: (one: Review) => {
       review = one
+    },
+    /** Move the surfaces' clock on, as if this long went by with nothing said. */
+    later: (ms: number) => {
+      ahead += ms
     },
   }
 }
@@ -305,6 +311,56 @@ describe('a task in a Linear session', () => {
     expect(acted.map((one) => one.verb)).toEqual(['stop'])
     expect(fake.activitiesIn(at).at(-1)?.type).toBe('response')
     expect(fake.planIn(at)?.map((one) => one.state)).toEqual(['done', 'dropped', 'dropped'])
+  })
+})
+
+describe('a long quiet turn in a Linear session', () => {
+  it('is said to be going before Linear would draw it stale, in passing, and only while its agent runs', async () => {
+    const { s, fake, surfaces, at, tell, later } = await session()
+    await s.append({ type: 'box_started', actor: 'system', for: 'u_1', task: 'pay/fix' })
+    await until('the plan working', () => fake.planIn(at)?.[1]?.state === 'doing')
+    await surfaces.settled()
+    const thoughts = () => fake.activitiesIn(at).filter((one) => one.ephemeral)
+    const before = thoughts().length
+    const staleAfter = fake.integration().capabilities.staleAfter!
+    expect(staleAfter).toBe(30 * 60_000)
+
+    // Its agent's turn is not running: nothing is said to be going.
+    tell({ turn: 'idle' })
+    later(staleAfter - QUIET_MARGIN_MS)
+    await surfaces.stillGoing()
+    expect(thoughts()).toHaveLength(before)
+
+    // Running, and quiet for all but the margin: one passing thought, once.
+    tell({ turn: 'running' })
+    await surfaces.stillGoing()
+    await surfaces.stillGoing()
+    expect(thoughts()).toHaveLength(before + 1)
+    const going = thoughts().at(-1)!
+    expect(going).toMatchObject({ type: 'thought', body: 'Still working on `pay/fix`.' })
+    expect(fake.statusOf(fake.sessions.get(at.thread)!)).toBe('active')
+
+    // Said again only once it has been quiet that long again.
+    later(staleAfter - QUIET_MARGIN_MS - 60_000)
+    await surfaces.stillGoing()
+    expect(thoughts()).toHaveLength(before + 1)
+    later(60_000)
+    await surfaces.stillGoing()
+    expect(thoughts()).toHaveLength(before + 2)
+
+    // What is said next replaces it, so the session keeps none of them.
+    await s.append({
+      type: 'task_done',
+      actor: 'agent:pay/fix',
+      for: 'u_1',
+      task: 'pay/fix',
+      detail: { by: 'agent', summary: 'Done.' },
+    })
+    await until('its end', () => fake.shownIn(at).some((one) => one.text.startsWith('✅')))
+    expect(fake.shownIn(at).some((one) => one.text.startsWith('Still working'))).toBe(false)
+    later(staleAfter)
+    await surfaces.stillGoing()
+    expect(thoughts()).toHaveLength(before + 2)
   })
 })
 

@@ -151,6 +151,7 @@ export function testIntegration(name: string, make: () => Promise<FarEnd>): void
         if (!has) expect(caps.why[what], `why it has no ${what}`).toMatch(/\S/)
       }
       expect(caps.ackWithin).toBeGreaterThan(0)
+      if (caps.staleAfter !== null) expect(caps.staleAfter).toBeGreaterThan(caps.ackWithin)
     })
 
     it('hands a person’s message on once, as the platform names its author', async () => {

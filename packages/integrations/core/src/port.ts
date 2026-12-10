@@ -129,6 +129,12 @@ export interface Said {
    */
   plan?: readonly PlanStep[]
   /**
+   * Here only until the next thing said: a word that the work goes on, kept
+   * out of the conversation where the platform can (Linear's ephemeral
+   * thought); the rest show the text.
+   */
+  passing?: boolean
+  /**
    * Somebody the platform should let know of this message, by their platform
    * id (`ExternalAuthor.id`) — the owner a proposal waits on. A platform that
    * names people in a message (Slack's mention) names them at its start; the
@@ -226,6 +232,12 @@ export interface IntegrationCapabilities {
   install: 'manifest' | 'oauth' | 'token'
   /** How long the platform waits for an acknowledgement, in ms, before it gives up or sends again. */
   ackWithin: number
+  /**
+   * How long, in ms, the platform lets work go with nothing said before it
+   * draws it as dead (Linear's stale session), or null where it never does.
+   * While a task there is working, Tade says it still is before then (`Said.passing`).
+   */
+  staleAfter: number | null
   /** Why, for each thing it cannot do, in a sentence: R3. */
   why: Readonly<Record<string, string>>
 }
