@@ -456,7 +456,7 @@ describe('a node, asked', () => {
         task: 'tade/sub-spend',
         person: null,
         harness: 'claude-code',
-        route: { kind: 'subscription', token: OAUTH },
+        route: { kind: 'subscription', vendor: 'anthropic', token: OAUTH },
         env: { ANTHROPIC_BASE_URL: anthropic.url },
       })
       const lane = await node.launch({

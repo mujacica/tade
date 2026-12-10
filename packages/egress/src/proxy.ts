@@ -69,6 +69,14 @@ export interface ProxyOptions {
   routes?: Readonly<Record<string, Route>>
   /** A route's credential by name, read at the moment of the call; undefined where there is none. */
   secret: (name: string) => string | undefined
+  /**
+   * A person's subscription to a vendor, as a route whose credential is one
+   * attaches it: a current access token, and any headers saying whose it is.
+   * Asked at the moment of the call, and the only thing that refreshes it is
+   * whatever answers — the node. Undefined where the person has none; none of
+   * it, and no subscription route carries anything.
+   */
+  subscription?: (vendor: string, person: string | null) => Promise<Attached | undefined>
   /** Write a line to the journal. Never awaited by a box's request. */
   record: (line: EventInput) => void
   /** Every `usage` row there is, which the budget folds: the node's journal, read when a call is asked for. */
@@ -86,6 +94,12 @@ export interface ProxyOptions {
    * or anything a box sent. None unless said.
    */
   report?: Reporter
+}
+
+/** What a subscription's route attaches to a call: its access token, and the headers that go with it. */
+export interface Attached {
+  token: string
+  headers?: Readonly<Record<string, string>>
 }
 
 /** How often one box's refusals of one kind are written: once a minute, with the count. */
@@ -294,14 +308,43 @@ export class EgressProxy {
       res.end(refusalBody(route.errors, budget.message))
       return
     }
-    const key = this.opts.secret(route.credential)
-    if (!key) {
+    const plan = typeof route.credential !== 'string'
+    let attached: Attached | undefined
+    if (typeof route.credential === 'string') {
+      const key = this.opts.secret(route.credential)
+      attached = key ? { token: key } : undefined
+    } else {
+      try {
+        attached = await this.opts.subscription?.(route.credential.subscription, box.person)
+      } catch (cause) {
+        // A credential that could not be made current — a refresh refused, a
+        // file that is not one — is said to the harness, never forwarded stale.
+        this.refuse(box, 'subscription unusable', `/${name}`)
+        shaped(
+          res,
+          route.errors,
+          503,
+          `tade egress: the ${name} route's subscription could not be used: ${(cause as Error).message}`,
+        )
+        return
+      }
+    }
+    if (!attached) {
       this.refuse(box, 'no credential', `/${name}`)
-      shaped(res, route.errors, 503, `tade egress: the ${name} route has no key on this node`)
+      shaped(
+        res,
+        route.errors,
+        503,
+        plan
+          ? `tade egress: the ${name} route has no subscription for ${box.person ?? 'its owner'} on this node`
+          : `tade egress: the ${name} route has no key on this node`,
+      )
       return
     }
     const headers = forwarded(req.headers, route.strip)
-    headers[route.attach.header] = route.attach.format.replace('%s', key)
+    headers[route.attach.header] = route.attach.format.replace('%s', attached.token)
+    for (const [header, value] of Object.entries(attached.headers ?? {}))
+      headers[header.toLowerCase()] = value
     headers['content-length'] = String(body.length)
     if (route.session) headers[route.session.header] = box.task.slice(0, route.session.most)
     const asked = modelAsked(body)
@@ -368,9 +411,10 @@ export class EgressProxy {
                   cacheWrite: used.cacheWrite,
                   tokens: used.input + used.output + used.cacheRead + used.cacheWrite,
                   // Priced here from tokens, by `spendFrom`, at list: the proxy
-                  // writes no money of its own and the key's call is not a plan.
+                  // writes no money of its own, and a key's call is not a plan
+                  // while a subscription's is.
                   priced: 'none',
-                  plan: false,
+                  plan,
                   ...(used.providerUsd === null ? {} : { providerUsd: used.providerUsd }),
                   ...(cached && usedNothing(used) ? { responseCached: true } : {}),
                   ms: this.now() - started,

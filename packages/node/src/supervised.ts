@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { chmod, mkdir, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { EventInput, InLane, InLanePicks, TadeEvent, TaskId } from '@tade/core'
-import type { BoxRoute } from '@tade/egress'
+import { type BoxRoute, spentByOf } from '@tade/egress'
 import type {
   LaunchSpec,
   PermissionDecision,
@@ -144,7 +144,7 @@ export class Supervision {
     this.folder = folder
     this.carried = carriedFolder(opts.home, opts.box)
     this.task = opts.task
-    this.spentBy = opts.route.kind === 'subscription' ? 'harness' : 'egress'
+    this.spentBy = spentByOf(opts.route)
     this.adapter = opts.harness.adapter({
       folder,
       route: opts.route,

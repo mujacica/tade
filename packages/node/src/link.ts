@@ -1,4 +1,4 @@
-import type { BoxRoute } from '@tade/egress'
+import { type BoxRoute, subscriptionOf, subscriptionSecret } from '@tade/egress'
 import type { NodeHandler } from '@tade/protocol/client'
 import { NODE_BODIES, type NodeVerb } from '@tade/protocol/node'
 import { unpackExtras } from '@tade/protocol/packed'
@@ -16,9 +16,32 @@ import type { NodeAgent } from './node.ts'
 // Every body is read as its verb's (`NODE_BODIES`) before anything is done: a
 // master is trusted to ask, not to be well formed.
 
-/** The credential a subscription box gets: its owner's own `claude setup-token` token, held by the node. */
-export function subscriptionSecret(person: string | null): string {
-  return person ? `subscription:${person}` : 'subscription'
+/** The name a person's subscription to a vendor is kept under on the node (`@tade/egress`). */
+export { subscriptionSecret }
+
+/**
+ * The route a box on `person`'s subscription to `vendor` leaves by, refused
+ * in words where the node holds none of theirs: a vendor whose binary takes a
+ * long-lived token is handed it, and one whose credential is refreshable stays
+ * on the node, which attaches a current access token outside the box.
+ */
+export function subscriptionRoute(
+  vendor: string,
+  person: string | null,
+  secret: (name: string) => string | undefined,
+): BoxRoute {
+  const held = subscriptionOf(vendor)
+  const name = subscriptionSecret(person, vendor)
+  const kept = secret(name)
+  if (!kept)
+    throw new Error(
+      held.held === 'token'
+        ? `this node holds no subscription token for ${person ?? 'its owner'}: ${held.given.replace('%s', name)}`
+        : `this node holds no subscription to ${vendor} for ${person ?? 'its owner'}: sign in to it from the server's setup, which keeps it on the node as ${name}`,
+    )
+  return held.held === 'token'
+    ? { kind: 'subscription', vendor, token: kept }
+    : { kind: 'subscription', vendor }
 }
 
 export function nodeHandler(
@@ -35,15 +58,11 @@ export function nodeHandler(
       switch (verb) {
         case 'start': {
           const start = NODE_BODIES.start.parse(body)
-          let route: BoxRoute
-          if (start.route === 'subscription') {
-            const token = secret(subscriptionSecret(start.person))
-            if (!token)
-              throw new Error(
-                `this node holds no subscription token for ${start.person ?? 'its owner'}: run claude setup-token and give it to the node as ${subscriptionSecret(start.person)}`,
-              )
-            route = { kind: 'subscription', token }
-          } else route = { kind: start.route }
+          // A subscription is the harness's vendor's: its binary is the only thing that uses one.
+          const route: BoxRoute =
+            start.route === 'subscription'
+              ? subscriptionRoute(node.subscriptionOf(start.harness), start.person, secret)
+              : { kind: start.route }
           await node.start({
             id: start.box,
             task: start.task,

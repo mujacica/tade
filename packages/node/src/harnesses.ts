@@ -14,9 +14,11 @@ import { PiAdapter } from '@tade/harnesses-pi'
 //
 // **Nothing here is a key.** A key route's harness is handed a base URL and a
 // placeholder, and the node's egress proxy attaches the key outside the box. A
-// subscription box is handed its owner's own `claude setup-token` token, which
-// the terms allow only into the unmodified vendor binary (§1.6): so only a
-// harness that *is* that binary declares the `subscription` route.
+// subscription is used only through the unmodified vendor binary (§1.6), so
+// only a harness that *is* that binary declares the `subscription` route, and
+// names its vendor (`subscription`): the box is handed its owner's long-lived
+// token where the vendor has one (`claude setup-token`), and otherwise the
+// vendor's route, whose current access token the node attaches outside it.
 //
 // **Supervision is carried into the box by a folder** (`at.folder`), the node's,
 // which the box sees at the same path (`SandboxSpec.shared`): the adapter
@@ -59,6 +61,13 @@ export interface BoxedHarness {
    * for a harness that runs on keys only.
    */
   readonly signIn?: SignInWay
+  /**
+   * The vendor whose subscription this harness *is* the binary of
+   * (`SUBSCRIPTIONS`): what a box on the `subscription` route is signed in
+   * to, and whose credential the node keeps for its person. None for a
+   * harness that runs on keys only.
+   */
+  readonly subscription?: string
 }
 
 /**
@@ -68,6 +77,8 @@ export interface BoxedHarness {
  * the node keeps — never the server, the desk or the box after it ends.
  */
 export interface SignInWay {
+  /** The vendor it signs in to: whose subscription what it prints is kept as (`subscriptionSecret`). */
+  vendor: string
   /** The program, as run in the box. */
   argv: readonly string[]
   /** Its environment beyond the box's way out. */
@@ -96,6 +107,7 @@ export const BOXED_HARNESSES: Readonly<Record<string, BoxedHarness>> = {
   'claude-code': {
     routes: ['anthropic', 'openrouter', 'subscription'],
     why: 'Claude Code reaches Claude models only: Anthropic, OpenRouter’s Anthropic API, or its owner’s subscription',
+    subscription: 'anthropic',
     env: () => ({
       // A box's user is root inside, which is the node's own unprivileged
       // user outside (rootless runsc cannot map another uid), and Claude Code
@@ -143,6 +155,7 @@ export const BOXED_HARNESSES: Readonly<Record<string, BoxedHarness>> = {
     // Anthropic's console; the hosts are every name Anthropic has served
     // those from, and a link anywhere else is never handed to a person.
     signIn: {
+      vendor: 'anthropic',
       argv: ['claude', 'setup-token'],
       env: { IS_SANDBOX: '1' },
       hosts: [
@@ -251,7 +264,7 @@ export function boxedHarness(
       `there is no harness called ${name} to run in a box: there is ${Object.keys(registry).join(', ')}`,
     )
   }
-  if (!harness.routes.includes(route)) {
+  if (!harness.routes.includes(route) || (route === 'subscription' && !harness.subscription)) {
     throw new Error(`${name} cannot run on the ${route} route: ${harness.why}`)
   }
   return harness

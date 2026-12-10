@@ -262,6 +262,13 @@ master runs no agent code. What makes that work, and what an adapter must keep t
   adapter does with it on the node must work where it is not there (`trustFolder` names it as
   given), or say why.
 - **Its hooks run Tade's own code**, which is shared read-only (`TADE_CODE`).
+- **A subscription is its vendor's, per person** (`BoxedHarness.subscription`, `SUBSCRIPTIONS` in
+  `@tade/egress`, kept as `subscriptionSecret(person, vendor)`). A vendor whose binary takes a
+  long-lived token (`claude setup-token`) hands the box that token. A vendor whose credential is
+  refreshable (Codex's `auth.json`) leaves it on the node. Only the node refreshes it
+  (`packages/node/src/subscriptions.ts`, `REFRESHABLE`), and the proxy's route attaches a current
+  access token. A box never holds a refresh token, because a box refreshing one signs every other
+  box out.
 - Held by `packages/node/test/conformance.test.ts` (the suite, on the adapter as a box makes it),
   `link.test.ts` (signals, gate and spend through the folder) and `boxed-claude.test.ts` (the real
   binary, unattended, on `none` and gVisor).

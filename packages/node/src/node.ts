@@ -15,6 +15,7 @@ import {
   RELAY_PORT,
   type Route,
   routesFor,
+  subscriptionSecret,
 } from '@tade/egress'
 import type { PermissionDecision, RunId } from '@tade/harnesses-core'
 import { DEFAULT_INDEX, FeedServer, type Given, Journal, openIndex } from '@tade/journal'
@@ -44,7 +45,6 @@ import { type Checkout, checkOut, checkoutFolder } from './checkout.ts'
 import { boxCode } from './code.ts'
 import { BOXED_HARNESSES, type BoxedHarness, boxedHarness } from './harnesses.ts'
 import { BoxLane } from './lanes.ts'
-import { subscriptionSecret } from './link.ts'
 import { openProvider } from './providers.ts'
 import { BATCH_BYTES } from './push.ts'
 import {
@@ -56,6 +56,7 @@ import {
   SIGN_IN_TOKEN_MS,
   SigningIn,
 } from './sign-in.ts'
+import { Subscriptions, type SubscriptionsOptions } from './subscriptions.ts'
 import {
   canSupervise,
   carriedFolder,
@@ -102,6 +103,12 @@ export interface NodeOptions {
    * nobody in.
    */
   keep?: (name: string, value: string) => void
+  /**
+   * For tests: how a refreshable subscription is read and refreshed — its
+   * vendors' credentials, the fetch that reaches their token endpoints, the
+   * clock. The vendors' own (`REFRESHABLE`) unless said.
+   */
+  subscriptions?: Pick<SubscriptionsOptions, 'credentials' | 'fetch' | 'now'>
   /** The master's socket, where this node's journal goes. None: it is kept here only. */
   master?: string
   limits?: BudgetLimits
@@ -328,9 +335,17 @@ export class NodeAgent {
     this.index = parts.index
     this.epoch = parts.epoch
     this.feed = new FeedServer(parts.journal)
+    // The node's subscriptions, the only thing that refreshes one: each call
+    // through a subscription's route is handed a current access token.
+    const subscriptions = new Subscriptions({
+      secret: opts.secret,
+      ...(opts.keep ? { keep: opts.keep } : {}),
+      ...opts.subscriptions,
+    })
     this.proxy = new EgressProxy({
       routes: opts.routes,
       secret: opts.secret,
+      subscription: (vendor, person) => subscriptions.attach(vendor, person),
       record: (line) => this.write(line),
       events: () => this.journal.read({ types: ['usage'] }),
       limits: opts.limits,
@@ -433,6 +448,9 @@ export class NodeAgent {
     try {
       const kept = JSON.parse(text) as Started
       if (kept.start?.id !== id) throw new Error(`it is ${kept.start?.id ?? 'nobody'}'s`)
+      // Kept before a subscription said its vendor, when every one was Anthropic's.
+      const route = kept.start.route as BoxRoute & { vendor?: string }
+      if (route?.kind === 'subscription' && route.vendor === undefined) route.vendor = 'anthropic'
       return kept
     } catch (cause) {
       this.say(`${id}: what was kept of it is not one: ${(cause as Error).message}`)
@@ -1121,6 +1139,11 @@ export class NodeAgent {
    * terminal there, and the link it printed for a person to open. The box is
    * let go of if nobody comes back with the code (`SIGN_IN_HELD_MS`).
    */
+  /** The vendor whose subscription `harness` runs on, refused in its own words where it runs on none. */
+  subscriptionOf(harness: string): string {
+    return boxedHarness(harness, 'subscription', this.opts.harnesses).subscription as string
+  }
+
   async signIn(harness: string, person: string | null): Promise<{ id: string; link: string }> {
     const way = (this.opts.harnesses ?? BOXED_HARNESSES)[harness]?.signIn
     if (!way)
@@ -1184,7 +1207,7 @@ export class NodeAgent {
 
   /**
    * The code a person was given, typed into their sign-in's program, and the
-   * token it prints kept as their subscription (`subscriptionSecret`): the
+   * token it prints kept as their subscription to its vendor (`subscriptionSecret`): the
    * name it is kept under is the answer, never the token. The box is gone
    * afterwards whichever way it went; a code that was not taken is begun again.
    */
@@ -1201,7 +1224,7 @@ export class NodeAgent {
         SIGN_IN_TOKEN_MS,
         'a token',
       )
-      const name = subscriptionSecret(one.person)
+      const name = subscriptionSecret(one.person, one.way.vendor)
       keep(name, token)
       return { kept: name }
     } finally {

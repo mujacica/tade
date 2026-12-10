@@ -395,8 +395,14 @@ export const NODE_ANSWERS = {
       .max(4_096)
       .regex(/^https:\/\/\S+$/),
   }),
-  /** The name the token is kept under on the node: never the token. */
-  'sign-in-code': z.strictObject({ kept: z.string().regex(/^subscription(:u_[a-z0-9]{1,32})?$/) }),
+  /**
+   * The name the credential is kept under on the node, never the credential:
+   * `subscription` for Anthropic's, `subscription.<vendor>` for another's,
+   * and `:<person>` after it for anybody but the owner.
+   */
+  'sign-in-code': z.strictObject({
+    kept: z.string().regex(/^subscription(\.[a-z][a-z0-9-]{0,31})?(:u_[a-z0-9]{1,32})?$/),
+  }),
   run: z.strictObject({
     box: BoxId,
     /** Its exit code; null where it was killed, or ran out of time. */

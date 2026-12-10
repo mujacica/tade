@@ -3,6 +3,7 @@ import { type AddressInfo, createConnection, createServer, type Server } from 'n
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { makeScriptedIndex } from '@tade/journal-index-scripted'
+import { NODE_ANSWERS } from '@tade/protocol/node'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { BOXED_HARNESSES, type BoxedHarness } from '../src/harnesses.ts'
 import { NodeAgent } from '../src/node.ts'
@@ -62,11 +63,15 @@ chmodSync(fake, 0o755)
 
 function harnesses(argv: readonly string[]): Record<string, BoxedHarness> {
   const claude = BOXED_HARNESSES['claude-code'] as BoxedHarness
+  const way = { ...(claude.signIn as NonNullable<BoxedHarness['signIn']>), argv }
   return {
     ...BOXED_HARNESSES,
-    'claude-code': {
+    'claude-code': { ...claude, signIn: way },
+    // Another vendor's binary, signing in the same way: what it prints is kept as that vendor's.
+    'other-vendor': {
       ...claude,
-      signIn: { ...(claude.signIn as NonNullable<BoxedHarness['signIn']>), argv },
+      subscription: 'othervendor',
+      signIn: { ...way, vendor: 'othervendor' },
     },
   }
 }
@@ -140,6 +145,24 @@ describe('signing in to a subscription in a box', () => {
       expect(await node.provider.list()).toEqual([])
       expect(readdirSync(join(home, 'e'))).toEqual([])
       await expect(node.signInCode(begun.id, CODE)).rejects.toThrow('begin again')
+    } finally {
+      await node.close()
+    }
+  })
+
+  it('keeps a sign-in as its person’s subscription to its own vendor, never another’s', async () => {
+    const { node, kept } = await opened('vendor')
+    try {
+      const begun = await node.signIn('other-vendor', 'u_amir')
+      expect(await node.signInCode(begun.id, CODE)).toEqual({
+        kept: 'subscription.othervendor:u_amir',
+      })
+      expect([...kept.keys()]).toEqual(['subscription.othervendor:u_amir'])
+      // An answer the server believes: the name, never the credential.
+      const answer = NODE_ANSWERS['sign-in-code']
+      expect(answer.safeParse({ kept: 'subscription.othervendor:u_amir' }).success).toBe(true)
+      expect(answer.safeParse({ kept: 'subscription' }).success).toBe(true)
+      expect(answer.safeParse({ kept: TOKEN }).success).toBe(false)
     } finally {
       await node.close()
     }

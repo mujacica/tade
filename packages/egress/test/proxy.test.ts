@@ -37,7 +37,10 @@ let sockets = 0
 /** A proxy over the fakes, writing what it records where the test can read it, on a clock the test moves. */
 function rig(
   upstreams: Record<string, string>,
-  opts: { limits?: { taskUsd: number; personDayUsd: number; orgMonthUsd: number } } = {},
+  opts: {
+    limits?: { taskUsd: number; personDayUsd: number; orgMonthUsd: number }
+    subscription?: ConstructorParameters<typeof EgressProxy>[0]['subscription']
+  } = {},
 ) {
   const lines: EventInput[] = []
   let now = Date.parse('2026-12-09T12:00:00Z')
@@ -48,6 +51,7 @@ function rig(
     events: () => lines.map(asEvent),
     limits: opts.limits,
     now: () => now,
+    ...(opts.subscription ? { subscription: opts.subscription } : {}),
   })
   return {
     proxy,
@@ -454,6 +458,94 @@ describe('a model route to OpenAI', () => {
       fake.failNext(400, 'invalid_request_error')
       const failed = await ask(box.socket, 'POST', '/openai/v1/responses', body)
       expect(JSON.parse(failed.body).error.type).toBe('invalid_request_error')
+    } finally {
+      await r.proxy.close(box.socket)
+      await fake.close()
+    }
+  })
+})
+
+describe('a subscription’s route', () => {
+  const ACCESS = 'chatgpt-access-FAKE'
+
+  it('attaches the person’s current access token and account, strips the box’s, and files the call as a plan’s', async () => {
+    // The fake behind the route is the Responses API at the path the ChatGPT backend serves it under.
+    const fake = await fakeOpenAi({ key: ACCESS })
+    const asked: [string, string | null][] = []
+    const r = rig(
+      { chatgpt: `${fake.url}/v1` },
+      {
+        subscription: async (vendor, person) => {
+          asked.push([vendor, person])
+          return person === 'u_amir'
+            ? { token: ACCESS, headers: { 'ChatGPT-Account-Id': 'acct-FAKE' } }
+            : undefined
+        },
+      },
+    )
+    const box = r.box({ harness: 'codex', routes: ['chatgpt'] })
+    const stranger = r.box({ harness: 'codex', routes: ['chatgpt'], person: 'u_other' })
+    await r.proxy.open(box)
+    await r.proxy.open(stranger)
+    try {
+      const body = { model: 'gpt-5.3-codex', input: [{ role: 'user', content: 'say ok' }] }
+      const answered = await ask(box.socket, 'POST', '/chatgpt/responses', body, {
+        authorization: 'Bearer tade-egress-placeholder',
+        'chatgpt-account-id': 'acct-the-box-said',
+      })
+      expect(answered.status).toBe(200)
+      const heard = fake.heard.at(-1)
+      expect(heard?.headers.authorization).toBe(`Bearer ${ACCESS}`)
+      expect(heard?.headers['chatgpt-account-id']).toBe('acct-FAKE')
+      expect(JSON.stringify(heard?.headers)).not.toContain('placeholder')
+      expect(asked).toEqual([['openai', 'u_amir']])
+      const [used] = usageLines(r.lines)
+      expect(used?.detail).toMatchObject({
+        provider: 'openai',
+        harness: 'codex',
+        route: 'chatgpt',
+        plan: true,
+      })
+      // A plan's tokens are never money.
+      const spend = spendFrom(usageLines(r.lines).map(asEvent))
+      expect(spend.total.usdListed).toBe(0)
+      expect(spend.total.tokensOnPlan).toBeGreaterThan(0)
+
+      // Somebody with no subscription here is refused in OpenAI's shape, and nothing goes up.
+      const before = fake.heard.length
+      const refused = await ask(stranger.socket, 'POST', '/chatgpt/responses', body)
+      expect(refused.status).toBe(503)
+      expect(JSON.parse(refused.body).error.message).toMatch(/no subscription for u_other/)
+      expect(fake.heard.length).toBe(before)
+    } finally {
+      await r.proxy.close(box.socket)
+      await r.proxy.close(stranger.socket)
+      await fake.close()
+    }
+  })
+
+  it('says a subscription that could not be made current, and forwards nothing stale', async () => {
+    const fake = await fakeOpenAi({ key: ACCESS })
+    const r = rig(
+      { chatgpt: `${fake.url}/v1` },
+      {
+        subscription: async () => {
+          throw new Error('OpenAI refused to refresh the Codex sign-in (401)')
+        },
+      },
+    )
+    const box = r.box({ harness: 'codex', routes: ['chatgpt'] })
+    await r.proxy.open(box)
+    try {
+      const said = await ask(box.socket, 'POST', '/chatgpt/responses', { model: 'm', input: 'x' })
+      expect(said.status).toBe(503)
+      expect(JSON.parse(said.body).error.message).toMatch(/could not be used: OpenAI refused/)
+      expect(fake.heard).toHaveLength(0)
+      expect(r.lines.filter((l) => l.type === 'egress_refused')).toEqual([
+        expect.objectContaining({
+          detail: expect.objectContaining({ why: 'subscription unusable' }),
+        }),
+      ])
     } finally {
       await r.proxy.close(box.socket)
       await fake.close()

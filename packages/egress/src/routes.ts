@@ -15,8 +15,13 @@ export interface ModelRoute {
   provider: string
   /** Where requests go: the route's path after `/<route>` is appended. */
   upstream: string
-  /** The name the node's secrets know the key by; the value never reaches a box. */
-  credential: string
+  /**
+   * The name the node's secrets know the key by; or a person's subscription
+   * to a vendor (`SUBSCRIPTIONS`), whose current access token the node hands
+   * the proxy for the box's person (`ProxyOptions.subscription`) and whose
+   * calls are a plan's, not money. Neither ever reaches a box.
+   */
+  credential: string | { subscription: string }
   /** Headers the box sends that are its placeholder, never forwarded. */
   strip: readonly string[]
   /** How the key is attached: `%s` is the key. */
@@ -77,6 +82,19 @@ export const ROUTES: Readonly<Record<string, Route>> = {
     upstream: 'https://api.openai.com',
     credential: 'openai',
     strip: ['authorization'],
+    attach: { header: 'authorization', format: 'Bearer %s' },
+    usage: 'openai-responses',
+    errors: 'openai',
+  },
+  // Codex on its person's ChatGPT subscription: the access token and the
+  // account it is for, attached here from the credential the node holds and
+  // refreshes, never the box's.
+  chatgpt: {
+    kind: 'model',
+    provider: 'openai',
+    upstream: 'https://chatgpt.com/backend-api/codex',
+    credential: { subscription: 'openai' },
+    strip: ['authorization', 'chatgpt-account-id'],
     attach: { header: 'authorization', format: 'Bearer %s' },
     usage: 'openai-responses',
     errors: 'openai',

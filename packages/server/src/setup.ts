@@ -676,14 +676,20 @@ export class Setup {
         if (path === '/v1/setup/models/sign-in') {
           // The owner's act, approved as it begins; the code finishes it, by the handle minted here.
           if (!(await proved('models'))) return deny(res, 403, 'not approved')
-          send(res, 200, await signIns.begin(user, 'claude-code'))
+          // Which vendor's binary signs in, by its harness: Claude Code's unless
+          // said. The node refuses one with no sign-in of its own, in its words.
+          const harness = body?.harness ?? 'claude-code'
+          if (typeof harness !== 'string' || !/^[a-z0-9][a-z0-9-]{0,39}$/.test(harness))
+            return deny(res, 400, 'malformed')
+          send(res, 200, await signIns.begin(user, harness))
           return true
         }
         const handle = typeof body?.handle === 'string' ? body.handle : ''
         const code = typeof body?.code === 'string' ? body.code.trim() : ''
-        const before = readNodeKeys(keysPath(nodeHome)).has(keyVariable('subscription'))
-        await signIns.code(user, handle, code)
-        await this.noted('node.subscription', before ? 'set' : '', 'set', user)
+        const before = readNodeKeys(keysPath(nodeHome))
+        // The name the node kept it under says whose and which vendor's it is.
+        const { kept } = await signIns.code(user, handle, code)
+        await this.noted(`node.${kept}`, before.has(keyVariable(kept)) ? 'set' : '', 'set', user)
         send(res, 200, { kept: true })
         return true
       } catch (err) {

@@ -57,13 +57,21 @@ const cloudflare: typeof fetch = async (input, init) => {
 /** This machine's node, answering `sign-in` and `sign-in-code`. */
 function fakeNode() {
   const asked: string[] = []
+  const bodies: unknown[] = []
+  let harness = 'claude-code'
   const ask = (async (verb: string, body: unknown) => {
     asked.push(verb)
-    if (verb === 'sign-in') return { id: 'signin-0123456789ab', link: 'https://claude.ai/oauth/x' }
-    if ((body as { code: string }).code === 'good#s') return { kept: 'subscription' }
+    bodies.push(body)
+    if (verb === 'sign-in') {
+      harness = (body as { harness: string }).harness
+      return { id: 'signin-0123456789ab', link: 'https://claude.ai/oauth/x' }
+    }
+    // The name the node keeps it under is its harness's vendor's.
+    if ((body as { code: string }).code === 'good#s')
+      return { kept: harness === 'claude-code' ? 'subscription' : 'subscription.openai' }
     throw new Error('claude setup-token ended (1) before a token: OAuth error')
   }) as SignInAsk
-  return { ask, asked }
+  return { ask, asked, bodies }
 }
 
 const open: HttpServer[] = []
@@ -257,5 +265,29 @@ describe('step 5, a subscription signed in to in a box', () => {
       json: { why: 'claude setup-token ended (1) before a token: OAuth error' },
     })
     expect(here.lines).toHaveLength(1)
+    // Claude Code's sign-in unless another harness is named.
+    expect(node.bodies[0]).toEqual({ harness: 'claude-code', person: null })
+  })
+
+  it('signs in through the harness asked for, and writes down the vendor’s name it was kept under', async () => {
+    const node = fakeNode()
+    const here = await desk({ signIns: new SignIns({ node: async () => node.ask }) })
+    expect(await here.post('/v1/setup/models/sign-in', { ...PROVED, harness: 'No Such!' })).toEqual(
+      { status: 400, json: { why: 'malformed' } },
+    )
+    const begun = await here.post('/v1/setup/models/sign-in', { ...PROVED, harness: 'codex' })
+    expect(node.bodies.at(-1)).toEqual({ harness: 'codex', person: null })
+    const handle = begun.json.handle as string
+    expect(await here.post('/v1/setup/models/sign-in/code', { handle, code: 'good#s' })).toEqual({
+      status: 200,
+      json: { kept: true },
+    })
+    expect(here.lines).toEqual([
+      {
+        type: 'config_changed',
+        actor: 'u_owner',
+        detail: { path: 'node.subscription.openai', was: '', now: 'set', by: 'desk' },
+      },
+    ])
   })
 })

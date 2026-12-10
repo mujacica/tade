@@ -1,6 +1,7 @@
 import { checkSpec } from '@tade/sandboxes-core'
 import { describe, expect, it } from 'vitest'
-import { allowFor, boxEnv, PLACEHOLDER, routesFor } from '../src/env.ts'
+import { allowFor, boxEnv, PLACEHOLDER, routesFor, spentByOf } from '../src/env.ts'
+import { subscriptionOf, subscriptionSecret } from '../src/subscriptions.ts'
 
 describe('a box’s environment', () => {
   it('points Claude Code at the proxy with a placeholder for a key', () => {
@@ -31,11 +32,45 @@ describe('a box’s environment', () => {
   })
 
   it('gives a subscription box its own token, a tunnel to Anthropic alone and no route', () => {
-    const env = boxEnv({ route: { kind: 'subscription', token: 'sk-ant-oat01-fake' } })
+    const claude = { kind: 'subscription', vendor: 'anthropic', token: 'x' } as const
+    const env = boxEnv({ route: { ...claude, token: 'sk-ant-oat01-fake' } })
     expect(env.CLAUDE_CODE_OAUTH_TOKEN).toBe('sk-ant-oat01-fake')
     expect(env.ANTHROPIC_BASE_URL).toBeUndefined()
-    expect(allowFor({ kind: 'subscription', token: 'x' })).toEqual(['api.anthropic.com:443'])
-    expect(routesFor({ kind: 'subscription', token: 'x' })).toEqual([])
+    expect(allowFor(claude)).toEqual(['api.anthropic.com:443'])
+    expect(routesFor(claude)).toEqual([])
+    // Nothing the proxy sees: the harness's own record is what it spent.
+    expect(spentByOf(claude)).toBe('harness')
+    // A token vendor's box is never made without its token.
+    expect(() => boxEnv({ route: { kind: 'subscription', vendor: 'anthropic' } })).toThrow(
+      /used with its token/,
+    )
+  })
+
+  it('gives a refreshable subscription’s box its vendor’s route and a placeholder, never a token', () => {
+    const codex = { kind: 'subscription', vendor: 'openai' } as const
+    const env = boxEnv({ route: codex, git: { 'https://github.com/': 'github' } })
+    expect(env).toMatchObject({
+      OPENAI_BASE_URL: 'http://127.0.0.1:8080/chatgpt',
+      OPENAI_API_KEY: PLACEHOLDER,
+    })
+    expect(Object.keys(env).some((name) => /TOKEN|AUTH/.test(name))).toBe(false)
+    // No tunnel: every call goes by the route, where the proxy attaches the token and reads usage.
+    expect(allowFor(codex)).toEqual([])
+    expect(routesFor(codex, ['github'])).toEqual(['chatgpt', 'github'])
+    expect(spentByOf(codex)).toBe('egress')
+    expect(spentByOf({ kind: 'openai' })).toBe('egress')
+  })
+
+  it('keeps each person’s subscription per vendor, Anthropic’s under the name it always had', () => {
+    expect(subscriptionSecret(null)).toBe('subscription')
+    expect(subscriptionSecret('u_ada')).toBe('subscription:u_ada')
+    expect(subscriptionSecret(null, 'anthropic')).toBe('subscription')
+    expect(subscriptionSecret(null, 'openai')).toBe('subscription.openai')
+    expect(subscriptionSecret('u_ada', 'openai')).toBe('subscription.openai:u_ada')
+    expect(() => subscriptionOf('nobody')).toThrow(/no subscription to nobody/)
+    expect(() => boxEnv({ route: { kind: 'subscription', vendor: 'nobody' } })).toThrow(
+      /no subscription to nobody/,
+    )
   })
 
   it('is something a sandbox spec accepts: nothing in it looks like a key', () => {
@@ -43,7 +78,8 @@ describe('a box’s environment', () => {
       { kind: 'anthropic' },
       { kind: 'openrouter' },
       { kind: 'openai' },
-      { kind: 'subscription', token: 'sk-ant-oat01-x' },
+      { kind: 'subscription', vendor: 'anthropic', token: 'sk-ant-oat01-x' },
+      { kind: 'subscription', vendor: 'openai' },
     ] as const) {
       expect(() =>
         checkSpec({ id: 'box', task: 'tade/x', env: boxEnv({ route }), egress: null }),
