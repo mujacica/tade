@@ -179,8 +179,6 @@ function holding(asked: Asked, whole = true) {
   const optional = {
     updateTools: () => recorder(asked, 'updates', ['read', 'run', 'reload']),
     inventoryTools: () => recorder(asked, 'inventory', ['read', 'move']),
-    remoteTools: () =>
-      recorder(asked, 'remotes', ['tell', 'move', 'status', 'documents', 'intake', 'tool']),
     machineActs: () => ({
       ...recorder(asked, 'acts', ['act']),
       useRunner: (given: typeof runner) => {
@@ -262,16 +260,10 @@ describe('the orchestrator for whatever holds the home', () => {
     expect(await tools.freshLook()).toBeNull()
     expect((await tools.models()).why).toBe('is still starting: ask again in a moment')
 
-    // Held by the heart alone: no updating, no links, no acting, no inventory.
+    // Held by the heart alone: no updating, no inventory.
     tools.hold(holding([], false).held)
     await expect(over(tools, 'updates/read', {})).rejects.toThrow(
       `updating and reloading Tade ${WITHOUT}`,
-    )
-    await expect(over(tools, 'remote/tell', { machine: 'ipax' })).rejects.toThrow(
-      `linking to other machines ${WITHOUT}`,
-    )
-    await expect(over(tools, 'remote/act', { machine: 'ipax' })).rejects.toThrow(
-      `acting on another machine ${WITHOUT}`,
     )
     await expect(over(tools, 'machines/read', {})).rejects.toThrow(
       `what each machine has ${WITHOUT}`,
@@ -309,13 +301,6 @@ describe('the orchestrator for whatever holds the home', () => {
       ['race/pick', { race: 'r', task: 'app/r-1' }, 'race.pick'],
       ['replay/start', { project: 'app', name: 'p', ceiling_usd: 5 }, 'replay.start'],
       ['replay/standing', {}, 'replay.standing'],
-      ['remote/tell', { machine: 'ipax', said: 'hi' }, 'remotes.tell'],
-      ['remote/move', { task: 'app/one', machine: 'ipax' }, 'remotes.move'],
-      ['remote/status', { machine: 'ipax' }, 'remotes.status'],
-      ['remote/documents', { machine: 'ipax' }, 'remotes.documents'],
-      ['remote/intake', { machine: 'ipax' }, 'remotes.intake'],
-      ['remote/tool', { machine: 'ipax', tool: 't' }, 'remotes.tool'],
-      ['remote/act', { machine: 'ipax', method: 'queue/list' }, 'acts.act'],
       ['updates/read', {}, 'updates.read'],
       ['updates/run', { which: ['tade'] }, 'updates.run'],
       ['window/reload', {}, 'updates.reload'],

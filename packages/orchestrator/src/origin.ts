@@ -157,15 +157,6 @@ const DECIDES_FOR_SOMEBODY =
 // which no turn asks for, so nothing a phone says can write it.
 const NO_TURN =
   'no tool reaches it: it is the tools process saying it broke, not anything a turn asks for'
-// The sixth, and the only one about another machine: what it carries is this
-// machine's owner session there, whose turns reach what that machine's keyboard
-// does (`@tade/web`'s `owner.ts`). The arm of the turn that calls it is not
-// carried with it — that machine sees its owner, not a phone — so a narrowed
-// turn passing its words on would leave the narrowing behind on this side.
-const OWNS_ELSEWHERE =
-  'it hands words to another machine’s Tade as its owner, where they reach what its keyboard does and no narrowing goes with them'
-const READS_ELSEWHERE =
-  'it reads another machine’s Tade as its owner, which is wider than anything a paired device was granted there'
 
 /**
  * Why a grant is not something to hand a narrowed arm lightly, said after the
@@ -260,14 +251,6 @@ export const REMOTE_TOOLS: Readonly<Record<string, Reaching>> = {
   tade_reload: { kind: 'local', because: EXECUTES },
   // Edits the person's own shell files, on their word (`ENV_MOVE_REACH`).
   tade_env_move: { kind: 'local', because: EXECUTES },
-  // A phone's words, passed on through an owner session, would arrive on the
-  // other machine with the keyboard's reach.
-  tade_remote_tell: { kind: 'local', because: OWNS_ELSEWHERE },
-  // Makes work there as its owner, and takes it away from here.
-  tade_task_move: { kind: 'local', because: OWNS_ELSEWHERE },
-  // Any of these tools, run on another machine through its gate as its owner:
-  // the narrowing of a phone's turn would be left behind on this side.
-  tade_remote_act: { kind: 'local', because: OWNS_ELSEWHERE },
 
   // Grants, credentials, and who is asked.
   tade_setting_change: { kind: 'local', because: GRANTS },
@@ -598,13 +581,6 @@ export const REMOTE_METHODS: Readonly<Record<string, MethodReaching>> = {
   'window/reload': never(EXECUTES),
   'machines/read': never(READS_WIDE),
   'machines/env-move': never(EXECUTES),
-  'remote/tell': never(OWNS_ELSEWHERE),
-  'remote/move': never(OWNS_ELSEWHERE),
-  'remote/status': never(READS_ELSEWHERE),
-  'remote/documents': never(READS_ELSEWHERE),
-  'remote/intake': never(READS_ELSEWHERE),
-  'remote/tool': never(READS_ELSEWHERE),
-  'remote/act': never(OWNS_ELSEWHERE),
   'worker/list': never(READS_WIDE),
   'events/read': never(READS_WIDE),
   'chat/list': never(READS_WIDE),

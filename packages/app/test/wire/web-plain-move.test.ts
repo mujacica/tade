@@ -548,16 +548,13 @@ describe('work moved to another machine from a page', () => {
       expect(await taken(pair)).toEqual([])
     }, 90_000)
 
-    it('goes to no other machine meanwhile, and the orchestrator’s move is the same one', async () => {
+    it('goes to no other machine meanwhile, and asking vps again is the same move', async () => {
       const { pair, link, call, moves, go } = await lost(true)
       link.call = call
       const named = moves as unknown as { machineNamed(name: string): string }
       named.machineNamed = (name) => name
       await expect(go('other')).rejects.toThrow('Start on vps again asks it first')
-      const asked = 'start the landing page on the vps'
-      await mac.client.log.append({ type: 'said', task: null, detail: { text: asked } })
-      const said = await moves.tools().move({ task: 'app/landing', machine: 'vps', asked })
-      expect(said).toContain('had gone to vps already')
+      expect(await go()).toContain('had gone to vps already')
       expect(await taken(pair)).toHaveLength(1)
     }, 90_000)
   })

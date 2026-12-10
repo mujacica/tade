@@ -382,8 +382,6 @@ export class Pair {
       path: socket,
       queue: app.queueTools() as never,
       config: app.configTools() as never,
-      remotes: app.remoteTools(),
-      acts: { act: (req) => app.machineActs().act(req) },
       status: async () => ({ looked: 'here' }) as never,
     })
     this.closing.push(() => tools.close())

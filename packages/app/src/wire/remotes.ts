@@ -11,12 +11,19 @@ import {
   type Inventory,
   loadConfig,
   machineLabel,
+  type ProjectsOn,
   printable,
   type RemoteConfig,
   type Waking,
   writtenAt,
 } from '@tade/core'
-import type { Held, MakeRemoteLink, Remote, RemoteLink } from '@tade/remotes-core'
+import {
+  type Held,
+  heldFor,
+  type MakeRemoteLink,
+  type Remote,
+  type RemoteLink,
+} from '@tade/remotes-core'
 import type { Snapshot, StartSaid } from '@tade/web'
 import type { TakenWrite } from '@tade/workbench/carry'
 import { heldIn } from '@tade/workbench/config-changes'
@@ -87,10 +94,9 @@ import {
 import type { FleetFeeds, FleetSync } from './feeds.ts'
 import { checkoutAt } from './fleet-checkout.ts'
 import type { CheckoutHere } from './fleet-reload.ts'
-import type { Tellable } from './handed.ts'
 import type { InventoryThere } from './inventory.ts'
 import { type Mirrors, mirrorsFor } from './mirrors.ts'
-import { Moves, type MoveTools } from './moves.ts'
+import { Moves } from './moves.ts'
 import {
   HELD_DOES,
   heldSaid,
@@ -106,8 +112,7 @@ import { type RemoteAgentDeps, RemoteAgents, type ThereDoor } from './remote-age
 import { RemoteAways } from './remote-away.ts'
 import { RemoteMachines } from './remote-machine.ts'
 import { closeThere, remoteProjectItems } from './remote-project.ts'
-import { onlyActedOn, type RemoteReads, remoteReads, type ToldCopy } from './remote-reads.ts'
-import { RemoteTalks, type RemoteTalkTools } from './remote-talk.ts'
+import { RemoteTalks } from './remote-talk.ts'
 import {
   actOnServer,
   addOnServer,
@@ -121,8 +126,36 @@ import { type Asking, StartingThere } from './starting-there.ts'
 import type { WatchTwinsHere } from './watch-where.ts'
 import { MACHINE } from './web-panel.ts'
 
-/** What the orchestrator's tools ask of other machines: a sentence passed on, work moved, and what each says. */
-export type RemoteTools = RemoteTalkTools & RemoteReads & MoveTools
+/** What a machine that links here last told this one of itself (`ProjectionsHeld`). */
+export interface ToldCopy {
+  name: string
+  projection: Held['projection']
+  /** When it was told, in this machine's clock; null where it cannot be said. */
+  heardAt: number | null
+}
+
+/**
+ * Every other machine of the person's and the projects open on it, as each
+ * last told this one — linked to, or linking here — once per name: what
+ * `remoteNamedBy` reads a project naming its one machine from.
+ */
+export function projectHomes(remotes: {
+  machines(): Machines
+  told?(): readonly ToldCopy[]
+}): ProjectsOn[] {
+  const homes = new Map<string, Set<string>>()
+  const add = (machine: Machine) => {
+    const projects = homes.get(machine.name) ?? new Set<string>()
+    for (const project of machine.projects) projects.add(project.name)
+    homes.set(machine.name, projects)
+  }
+  for (const machine of remotes.machines().remotes) add(machine)
+  for (const copy of remotes.told?.() ?? []) {
+    const held: Held = { ...heldFor(copy.name), projection: copy.projection, heardAt: copy.heardAt }
+    add(machineThere(held, skewOf(held) ?? 0, null))
+  }
+  return [...homes].map(([machine, projects]) => ({ machine, projects: [...projects] }))
+}
 
 // The window's links to other machines' Tades it is an owner of: one link per
 // `remotes.<name>`, held while the window is open.
@@ -249,7 +282,7 @@ export interface RemotesDeps {
   figures?: () => unknown
   /** The hub that owns this machine's conversation, none of which is written down here. */
   ownedBy?: () => string | null
-  /** What each machine that links here told this one of itself, for the reading tools. */
+  /** What each machine that links here told this one of itself, for the projects on it. */
   told?: () => readonly ToldCopy[]
 }
 
@@ -434,28 +467,6 @@ export class Remotes implements Subject {
   /** `/login` on a machine's orchestrator's tab: its orchestrator's own sign-in, there. */
   signInOrchestrator(name: string): Promise<void> {
     return this.carries.signInOrchestrator(name)
-  }
-
-  /**
-   * What the orchestrator's `tade_remote_tell` does, and what its reading tools
-   * answer when they name a machine (`remote-reads.ts`), answered from this window.
-   */
-  tools(): RemoteTools {
-    return {
-      tell: async (req) => {
-        const there = onlyActedOn(this, req.machine, 'nothing is passed to its orchestrator')
-        if (there !== null) throw new Error(there)
-        if (this.talks === null) throw new Error('this window talks to no other machine')
-        return this.talks.tell(req)
-      },
-      move: async (req) => {
-        const there = onlyActedOn(this, req.machine, 'no work is moved to it')
-        if (there !== null) throw new Error(there)
-        if (this.moves === null) throw new Error('this window moves no work to another machine')
-        return this.moves.tools().move(req)
-      },
-      ...remoteReads(this, (at) => clockOf(at)),
-    }
   }
 
   /**
@@ -1131,7 +1142,6 @@ export class Remotes implements Subject {
    * twice.
    */
   async stop(): Promise<void> {
-    this.talks?.closing()
     this.feeds?.stop()
     this.projection?.stop()
     if (!this.stopped) await Promise.all([...this.links.values()].map((link) => link.goodbye()))
@@ -1350,7 +1360,7 @@ export function remotesFor(
     figures?: () => unknown
     /** The hub that owns this machine's conversation, none of which is written down here. */
     ownedBy?: () => string | null
-    /** What each machine that links here told this one of itself, for the reading tools. */
+    /** What each machine that links here told this one of itself, for the projects on it. */
     told?: () => readonly ToldCopy[]
     /** What this machine has, as its last look found it: told each remote that asks (`inventory.ts`). */
     inventory?: () => Inventory | null
@@ -1368,8 +1378,6 @@ export function remotesFor(
     oneWith?: () => string | null
     /** The hub whose turns are this conversation's, link up or not: its tab folds into the strip (`sharesWith`). */
     sharesWith?: () => string | null
-    /** This machine's orchestrator, told what another's answered to something passed on. */
-    orchestrator?: () => Tellable
     /** Another machine's own tool calls, through its gate (`acts.ts`): what a press on a schedule there is. */
     acts?: () => Pick<MachineActs, 'pressed'>
     /** This machine's own projection, told every machine it links to so a page there draws it. */
@@ -1490,7 +1498,6 @@ export function remotesFor(
           sharesWith: subjects.sharesWith,
           server: (machine) => remotes.serverSay(machine),
           serverStop: (machine) => remotes.serverStop(machine),
-          ...(subjects.orchestrator && { orchestrator: subjects.orchestrator }),
         }),
     )
     .withNotes((remotes) =>

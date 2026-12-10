@@ -75,8 +75,7 @@ import { type ProjectSync, projectSyncFor } from './wire/project-sync.ts'
 import { copiesFolded, copiesJoined, ProjectionsHeld } from './wire/projection-shared.ts'
 import { Projects, type ProjectsDeps, type ProjectTools } from './wire/projects.ts'
 import { Queue, type QueueTools } from './wire/queue.ts'
-import { projectHomes } from './wire/remote-reads.ts'
-import { type Remotes, remotesFor } from './wire/remotes.ts'
+import { projectHomes, type Remotes, remotesFor } from './wire/remotes.ts'
 import { Schedules, type WatchTools } from './wire/schedules.ts'
 import { Settings, type SettingsDeps, type SettingTools } from './wire/settings.ts'
 import { TaskRequests } from './wire/task-requests.ts'
@@ -826,7 +825,7 @@ export class Heart {
       },
       figures: () => this.machinesSeen.host(),
       ownedBy: () => this.conversation.owned(),
-      // What each machine that links here told this one, for `tade_status` and its kin there.
+      // What each machine that links here told this one, for the projects on it.
       told: () =>
         this.projections.copies().map((copy) => ({
           name: copy.name,
@@ -842,7 +841,6 @@ export class Heart {
       oneWith: () => this.conversation.oneWith(),
       sharesWith: () => this.conversation.sharesWith(),
       acts: () => this.acts,
-      orchestrator: () => this.told,
       // This machine's own work, told every machine it links to for their pages.
       own: () => this.away.own(),
     })
@@ -850,7 +848,7 @@ export class Heart {
     this.conversation.withReach((name) => this.remotes.reachFor(name))
     // And whose each duty is, asked of the hub over them too (`duties.ts`).
     this.duties.withReach((name) => this.remotes.reachFor(name))
-    // And so do acts on another machine (`tade_remote_act`).
+    // And so do acts on another machine (`acts.ts`).
     this.acts.withReach((name) => this.remotes.reachFor(name))
     this.acts.withStarting((machine, task, word) => this.remotes.startAsked(machine, task, word))
     // And every machine's accounts, for Settings › Accounts here and on the phone.

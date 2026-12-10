@@ -1,7 +1,6 @@
 import {
   ConfigSchema,
   namedBy,
-  REMOTE_TELL_REACH,
   reloadNamedBy,
   remoteNamedBy,
   settingFound,
@@ -690,7 +689,6 @@ describe('whether the person asked for something on another machine', () => {
   // The turn a sentence starts there is an owner's, so a stranger's words the
   // orchestrator read must not be one call from being carried out there.
   it('finds a line of theirs that names the machine, and only as a word', () => {
-    expect(REMOTE_TELL_REACH.reach).toBe('asked')
     expect(remoteNamedBy('vps', ['ask the vps what it is doing'])).toBe(
       'ask the vps what it is doing',
     )

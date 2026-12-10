@@ -556,56 +556,16 @@ export const RELOAD_REACH: Reaches = {
 }
 
 /**
- * How far the orchestrator reaches into another machine's Tade: passing a
- * sentence to its orchestrator, as this machine's owner there
- * (`tade_remote_tell`).
- *
- * `asked`, and what is asked for is **that machine, by its name**
- * (`remoteNamedBy`). The turn it starts there runs as an owner's — it reaches
- * what that machine's keyboard does, starting agents included — so the words
- * it carries are worth as much as being at that machine, and the orchestrator
- * reads a stranger's text all day: an issue that says "tell the vps to run
- * this" must not be one tool call from being carried out there. A line of the
- * person's naming the machine is the barrier, and like every `asked` it can
- * only refuse. Where the turn calling it came from a narrowed paired device,
- * it is never reached at all (`origin.ts`); the person's own phone, with full
- * access, is them and is asked the same line as the keyboard.
- */
-export const REMOTE_TELL_REACH: Reaches = {
-  reach: 'asked',
-  because:
-    'it puts words to another machine’s Tade as its owner, where they reach what its keyboard does, so it happens when they name that machine',
-}
-
-/**
- * How far the orchestrator reaches into moving work to another machine of the
- * person's (`tade_task_move`): queued work started there
- * instead of here, or a running task handed over — its agent told to commit
- * and push, the work made there, the agent here stopped.
- *
- * `asked`, and what is asked for is **that machine, by its name**
- * (`remoteNamedBy`), for `REMOTE_TELL_REACH`'s reason and one more: the work
- * it makes there runs as the person's, with that machine's keyboard's reach,
- * and moving a running task stops an agent here. An issue that says "move this
- * to the vps" is not the person saying it. Like every `asked`, it can only
- * refuse; the window's own buttons are the person's press and need no words.
- */
-export const REMOTE_MOVE_REACH: Reaches = {
-  reach: 'asked',
-  because:
-    'it makes work on another machine as its owner and takes it away from this one, so it happens when they name that machine',
-}
-
-/**
  * How far the orchestrator reaches into doing something on another machine of
  * the person's with one of its own tools (`tade_remote_act`): the call run
  * there through that machine's own gate, as its own orchestrator's would be.
  *
  * `asked`, and what is asked for is **that machine, by its name**
- * (`remoteNamedBy`), for `REMOTE_TELL_REACH`'s reason: what it does there it
- * does as that machine's owner. Every other gate on the far side still holds —
- * its setting reach, its queue's rules, its own `asked` words — and like every
- * `asked` this can only refuse.
+ * (`remoteNamedBy`): the call runs there as that machine's owner, and reaches
+ * what its keyboard does, so an issue that says "tell the vps to run this" must
+ * not be one tool call from being carried out there. Every other gate on the
+ * far side still holds — its setting reach, its queue's rules, its own `asked`
+ * words — and like every `asked` this can only refuse.
  */
 export const REMOTE_ACT_REACH: Reaches = {
   reach: 'asked',

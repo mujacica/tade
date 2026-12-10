@@ -57,7 +57,7 @@ import { againForToolsAt, TOOLS_AGAIN } from './tools-again.ts'
 /**
  * What holds the home and answers the orchestrator's tools: the window, or the
  * heart alone (`@tade/app/heart`). The window's own parts — putting a terminal
- * in front, the files you attached, updating it, the links to other machines —
+ * in front, the files you attached, updating it, acting for other machines —
  * are optional, and a tool that needs one where there is none says so.
  */
 export type Holding = Pick<
@@ -76,7 +76,6 @@ export type Holding = Pick<
       App,
       | 'updateTools'
       | 'inventoryTools'
-      | 'remoteTools'
       | 'handOff'
       | 'showTerminal'
       | 'conversationPlace'
@@ -150,7 +149,6 @@ interface Held {
   watches: ReturnType<Holding['watchTools']>
   updates: ReturnType<NonNullable<Holding['updateTools']>> | undefined
   inventory: ReturnType<NonNullable<Holding['inventoryTools']>> | undefined
-  remotes: ReturnType<NonNullable<Holding['remoteTools']>> | undefined
   acts: ReturnType<NonNullable<Holding['machineActs']>> | undefined
   away: ReturnType<Holding['awayTools']>
 }
@@ -176,10 +174,6 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
   // are checked there: a run is in a terminal a window puts in front, so with
   // no screen only reading and reloading are answered.
   const updates = () => part((one) => one.updates, 'updating and reloading Tade')
-  const remotes = () => part((one) => one.remotes, 'linking to other machines')
-  // Acting on another machine is the heart's, so a hub with no screen acts on
-  // the machines that link to it too, through its outbox.
-  const acts = () => part((one) => one.acts, 'acting on another machine')
   // What each machine has is the heart's, so a box with no screen answers it too.
   const inventory = () => part((one) => one.inventory, 'what each machine has')
   const status = async () => {
@@ -270,20 +264,6 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
       start: async (req) => queue().replay.start(req),
       standing: async (req) => queue().replay.standing(req),
     },
-    // Another machine's orchestrator, over the window's link to it, and
-    // checked there against the person's own lines.
-    remotes: {
-      tell: async (req) => remotes().tell(req),
-      // Work moved there, held to the same line of theirs.
-      move: async (req) => remotes().move(req),
-      // What another machine says of itself and its work, read the same way.
-      status: async (machine) => remotes().status(machine),
-      documents: async (req) => remotes().documents(req),
-      intake: async (req) => remotes().intake(req),
-      tool: async (req) => remotes().tool(req),
-    },
-    // One of these tool calls run on another machine through its own gate.
-    acts: { act: async (req) => acts().act(req) },
     updates: {
       read: async (check) => updates().read(check),
       run: async (req) => updates().run(req),
@@ -713,7 +693,6 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
         watches: holding.watchTools(),
         updates: holding.updateTools?.(),
         inventory: holding.inventoryTools?.(),
-        remotes: holding.remoteTools?.(),
         acts: holding.machineActs?.(),
         away: holding.awayTools(),
       }

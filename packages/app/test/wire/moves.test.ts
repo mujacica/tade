@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { ConfigSchema, machineLabel, taskDir } from '@tade/core'
@@ -14,9 +14,7 @@ import { type FakeTerminal, type Repo, screenOf, until, windowUnderTest } from '
 // Queued work started on another machine instead,
 // through the whole window: "Start on vps" on its card where vps holds the
 // same repository as a project, the work handed there over the owner channel
-// with the person's words and its context, and gone from this queue — and
-// the orchestrator's `tade_task_move`, held to a line of theirs naming the
-// machine. The far end is a real away view (`far.ts`) answering where its work
+// with the person's words and its context, and gone from this queue. The far end is a real away view (`far.ts`) answering where its work
 // is with a real clone of this repository, over the scripted link.
 
 const REPOSITORY = 'git@github.com:acme/app.git'
@@ -172,101 +170,20 @@ describe('queued work, started on another machine instead', () => {
     await until('said where it went', () => shown('went to vps as tade/landing'), 10_000)
   }, 90_000)
 
-  /** The orchestrator's move, tried until vps has said which of its projects is this repository. */
-  async function moveWhenKnown(window: App, task: string, asked: string): Promise<string> {
-    let said = ''
-    await until(`${task} moved`, async () => {
-      try {
-        said = await window.remoteTools().move({ task, machine: 'vps', asked })
-        return true
-      } catch (err) {
-        if (String(err).includes('has no project')) return false
-        throw err
-      }
-    })
-    return said
+  /** Its card's "Start on vps", pressed once vps has said which of its projects is this repository. */
+  async function startOnVps(slug: string): Promise<void> {
+    await until(`${slug} in the side`, () => shown(slug), 20_000)
+    const row = wired.find(slug)
+    wired.click(row.col, row.row)
+    // Its own card, and not the one open before it, whose button is in the same place.
+    await until(`${slug}'s card`, () => shown(`app › ${slug}`), 20_000)
+    await until('Start on vps on its card', () => shown('Start on vps'), 30_000)
+    const button = wired.find('Start on vps')
+    wired.click(button.col + 1, button.row)
   }
 
-  it('takes what it waits on with it, written as a wait on this machine, and what waits on it here holds until vps shows it taken', async () => {
-    const { far, window } = await linked()
-    await queued('landing', [{ task: 'app/refunds', why: 'the page shows refunds' }])
-    await queued('banner', [{ task: 'app/landing', why: 'it links to the landing page' }])
-    await client.log.append({
-      type: 'said',
-      task: null,
-      detail: { text: 'start the landing page on the vps' },
-    })
-    const said = await moveWhenKnown(window, 'app/landing', 'start the landing page on the vps')
-    expect(said).toContain('went to vps as tade/landing')
-    const [handed] = far.taken
-    // A task here, as vps reads it: this machine's own name in front.
-    expect(handed?.take.after).toEqual([
-      { task: `${machineLabel()}:app/refunds`, why: 'the page shows refunds' },
-    ])
-    const [moved] = await client.events({ types: ['task_moved'] })
-    expect(moved?.detail).toMatchObject({
-      to: 'vps',
-      as: 'tade/landing',
-      after: [`${machineLabel()}:app/refunds`],
-    })
-    // What waited on it here follows it, and holds — nothing of vps's journal
-    // is kept here to show it taken, so it never starts on a guess.
-    await until('the banner holds on where the landing page went', () =>
-      (window.queueTools().describe() as Promise<string>).then((said) =>
-        said.includes(
-          "app/banner — after app/landing (app/landing, now vps:tade/landing: app/landing moved to vps as tade/landing, and vps's journal here does not show it taken yet",
-        ),
-      ),
-    )
-  }, 90_000)
-
-  it('names the task there where what it waits on went to the same machine first', async () => {
-    const { far, window } = await linked()
-    await client.log.append({ type: 'said', detail: { text: 'start it all on the vps' } })
-    await queued('desk-one')
-    await queued('desk-two', [{ task: 'app/desk-one', why: 'it builds on it' }])
-    await queued('desk-three', [
-      { task: 'app/desk-two', why: 'the same' },
-      { task: 'app/refunds', why: 'still here' },
-    ])
-    for (const task of ['app/desk-one', 'app/desk-two', 'app/desk-three']) {
-      await moveWhenKnown(window, task, 'start it all on the vps')
-    }
-    // A wait on a task that is there already is that task, not one on a machine it left.
-    expect(far.taken.map((one) => one.take.after)).toEqual([
-      [],
-      [{ task: 'tade/desk-one', why: 'it builds on it' }],
-      [
-        { task: 'tade/desk-two', why: 'the same' },
-        { task: `${machineLabel()}:app/refunds`, why: 'still here' },
-      ],
-    ])
-  }, 90_000)
-
-  it('keeps here work that waits for the person to approve a document, and says why', async () => {
-    const { far, window } = await linked()
-    await queued('build', [{ task: 'app/plan', why: 'the plan says how', approved: true }])
-    await client.log.append({
-      type: 'said',
-      task: null,
-      detail: { text: 'start the build on the vps' },
-    })
-    await until('refused for the approval', async () => {
-      try {
-        await window
-          .remoteTools()
-          .move({ task: 'app/build', machine: 'vps', asked: 'start the build on the vps' })
-      } catch (err) {
-        return String(err).includes('which is approved on the machine that keeps it')
-      }
-      return false
-    })
-    expect(far.taken).toEqual([])
-    expect((await readTaskFile(home, 'app/build'))?.parked).toBe(false)
-  }, 90_000)
-
   it("keeps here a race's or a replay's entrant and operate work, and says why", async () => {
-    const { far, window } = await linked()
+    const { far } = await linked()
     const made = (slug: string, own: { race?: string; replay?: string; kind?: 'operate' }) =>
       client.createTask({
         project: 'app',
@@ -279,24 +196,15 @@ describe('queued work, started on another machine instead', () => {
     await made('sprint', { race: 'fastest' })
     await made('again', { replay: 'yesterday' })
     await made('nightly', { kind: 'operate' })
-    const asked = 'start the sprint, the again and the nightly on the vps'
-    await client.log.append({ type: 'said', task: null, detail: { text: asked } })
     const refusals = {
-      'app/sprint': 'is one entrant in a measurement made on this machine, so it stays here',
-      'app/again': 'is one entrant in a measurement made on this machine, so it stays here',
-      'app/nightly': 'is operate work, which Tade does with its own verbs where it was asked',
+      sprint: 'is one entrant in a measurement made on this machine, so it stays here',
+      again: 'is one entrant in a measurement made on this machine, so it stays here',
+      nightly: 'is operate work, which Tade does with its own verbs where it was asked',
     }
-    for (const [task, why] of Object.entries(refusals)) {
-      let said = ''
-      await until(`${task} refused`, async () => {
-        try {
-          await window.remoteTools().move({ task, machine: 'vps', asked, start: true })
-        } catch (err) {
-          said = String(err)
-        }
-        return said.includes(`${task} ${why}`)
-      })
-      expect((await readTaskFile(home, task))?.parked, task).toBe(false)
+    for (const [slug, why] of Object.entries(refusals)) {
+      await startOnVps(slug)
+      await until(`app/${slug} refused`, () => shown(`app/${slug} ${why}`))
+      expect((await readTaskFile(home, `app/${slug}`))?.parked, slug).toBe(false)
     }
     // Nothing was asked of that machine, not even whether it would take one.
     expect(far.taken).toEqual([])
@@ -355,8 +263,8 @@ describe('queued work, started on another machine instead', () => {
     expect((await readTaskFile(home, 'app/menu'))?.parked).toBe(false)
   }, 90_000)
 
-  it('keeps here what was asked for from outside, from its card and for the orchestrator', async () => {
-    const { far, window } = await linked()
+  it('keeps here what was asked for from outside, from its card', async () => {
+    const { far } = await linked()
     // What its own file says, and what only the journal says: either is enough.
     await queued('request', [], 'intake:linear')
     await queued('ticket')
@@ -367,63 +275,15 @@ describe('queued work, started on another machine instead', () => {
       task: 'app/ticket',
       detail: { ...item, mode: 'start', tasks: ['app/ticket'] },
     })
-    const asked = 'start the request and the ticket on the vps'
-    await client.log.append({ type: 'said', task: null, detail: { text: asked } })
     const stays = 'was asked for from outside this machine, so it stays here'
-    for (const task of ['app/request', 'app/ticket']) {
-      const refused = window.remoteTools().move({ task, machine: 'vps', asked, start: true })
-      await expect(refused, task).rejects.toThrow(`${task} ${stays}`)
-      expect((await readTaskFile(home, task))?.parked, task).toBe(false)
+    for (const slug of ['request', 'ticket']) {
+      await startOnVps(slug)
+      await until(`why app/${slug} stays`, () => shown(`app/${slug} ${stays}`), 20_000)
+      expect((await readTaskFile(home, `app/${slug}`))?.parked, slug).toBe(false)
     }
-    await until('the queued work in the side', () => shown('ticket'), 20_000)
-    const row = wired.find('ticket')
-    wired.click(row.col, row.row)
-    await until('Start on vps on its card', () => shown('Start on vps'), 30_000)
-    const button = wired.find('Start on vps')
-    wired.click(button.col + 1, button.row)
-    await until('why it stays', () => shown('was asked for from outside'), 20_000)
     // Nothing was asked of that machine, not even whether it would take it.
     expect(far.taken).toEqual([])
     expect(await client.events({ types: ['task_moved'] })).toEqual([])
-  }, 90_000)
-
-  it('moves for the orchestrator only where a line of theirs names the machine', async () => {
-    const { far, window } = await linked()
-    await queued('landing')
-    await until('vps has said which project is this repository', async () => {
-      try {
-        await window
-          .remoteTools()
-          .move({ task: 'app/landing', machine: 'vps', asked: 'move it over there' })
-      } catch (err) {
-        return String(err).includes('Nothing they have said names vps')
-      }
-      return false
-    })
-    expect(far.taken).toEqual([])
-    await client.log.append({
-      type: 'said',
-      task: null,
-      detail: { text: 'put the landing page on the vps instead' },
-    })
-    await until('the move went through', async () => {
-      try {
-        const said = await window.remoteTools().move({
-          task: 'app/landing',
-          machine: 'vps',
-          asked: 'put the landing page on the vps instead',
-        })
-        return said.includes('went to vps as tade/landing')
-      } catch (err) {
-        // Until vps has said which of its projects is this repository.
-        if (String(err).includes('has no project')) return false
-        throw err
-      }
-    })
-    expect(far.taken.map((one) => one.take.name)).toEqual(['landing'])
-    expect(existsSync(join(home, 'projects', 'app', 'tasks', 'landing', 'task.yaml'))).toBe(false)
-    const [moved] = await client.events({ types: ['task_moved'] })
-    expect(moved?.detail).toMatchObject({ to: 'vps', by: 'orchestrator' })
   }, 90_000)
 
   it("offers Hand to vps on a running agent's own menu, and a press tells it to commit and push", async () => {
@@ -479,28 +339,13 @@ describe('queued work, started on another machine instead', () => {
   }, 90_000)
 
   it('picks it up here again as it was when the other machine will not take it', async () => {
-    const { far, window } = await linked()
+    const { far } = await linked()
     far.taking = () => ({ took: false, said: 'app/landing was used before here' })
     await queued('landing')
-    await client.log.append({
-      type: 'said',
-      task: null,
-      detail: { text: 'start the landing page on the vps' },
-    })
-    await until('vps refused it', async () => {
-      try {
-        await window.remoteTools().move({
-          task: 'app/landing',
-          machine: 'vps',
-          asked: 'start the landing page on the vps',
-        })
-      } catch (err) {
-        return String(err).includes(
-          'vps did not take app/landing: app/landing was used before here',
-        )
-      }
-      return false
-    })
+    await startOnVps('landing')
+    await until('vps refused it', () =>
+      shown('vps did not take app/landing: app/landing was used before here'),
+    )
     const file = await readTaskFile(home, 'app/landing')
     expect(file?.parked).toBe(false)
     expect(await client.events({ types: ['task_moved'] })).toEqual([])

@@ -62,7 +62,6 @@ function methodNames(): string[] {
       'host-replay.ts',
       'host-queue.ts',
       'host-notes.ts',
-      'host-remotes.ts',
     ].flatMap((file) => keys(read(file), 4)),
   ]
 }
@@ -140,7 +139,7 @@ describe('what a remote turn may reach', () => {
     // A phone with full access is the person: every gate as local, the record
     // still the device's, and the words under the heading their own go under.
     const yours: Arm = { how: 'owner', device: 'a1b2c3d4e5f60718', theirs: true }
-    for (const tool of ['bash', 'tade_setting_change', 'tade_run_start', 'tade_remote_tell']) {
+    for (const tool of ['bash', 'tade_setting_change', 'tade_run_start']) {
       expect(allowTool(tool, yours)).toEqual({ ok: true })
     }
     expect(allowMethod('config/change', { path: 'checks.before' }, yours)).toEqual({ ok: true })
@@ -177,34 +176,6 @@ describe('what a remote turn may reach', () => {
     const refused = allowTool('tade_project_sync', everything)
     expect(refused.ok).toBe(false)
     if (!refused.ok) expect(refused.said).toContain('on a device they paired')
-  })
-
-  it('never passes a narrowed phone’s words on to another machine, where they would be its owner’s', () => {
-    // This machine is an owner of another (`tade remote
-    // add`), so what it passes there runs with that machine's keyboard's
-    // reach. A turn here that came from a paired device is narrowed; passing
-    // its words on through the owner session would launder the phone's
-    // request into full authority there. So the tool and its method are both
-    // `local`, whatever the phone was granted, and every project it may see.
-    const phone = arm({ may: ['answer', 'steer'], projects: null })
-    expect(REMOTE_TOOLS.tade_remote_tell?.kind).toBe('local')
-    expect(REMOTE_METHODS['remote/tell']?.reaching.kind).toBe('local')
-    const tool = allowTool('tade_remote_tell', phone)
-    expect(tool.ok).toBe(false)
-    if (!tool.ok) {
-      expect(tool.said).toContain('another machine’s Tade as its owner')
-      expect(tool.said).toContain('needs the person at the machine')
-    }
-    const method = allowMethod('remote/tell', { machine: 'vps', said: 'start the release' }, phone)
-    expect(method.ok).toBe(false)
-    if (!method.ok) expect(method.said).toContain('no narrowing goes with them')
-    // The person at the keyboard, an owner of this machine, and the person's
-    // own phone — whose words are theirs, so nothing is laundered — pass it on.
-    expect(allowTool('tade_remote_tell', LOCAL)).toEqual({ ok: true })
-    const owner: Arm = { how: 'owner', device: 'a1b2c3d4e5f60718' }
-    expect(allowMethod('remote/tell', { machine: 'vps' }, owner)).toEqual({ ok: true })
-    const yours: Arm = { ...owner, theirs: true }
-    expect(allowTool('tade_remote_tell', yours)).toEqual({ ok: true })
   })
 
   it('refuses a setting change however the request is worded', () => {
@@ -325,7 +296,6 @@ describe('what a remote turn may reach', () => {
       'worker/start',
       'task/create',
       'config/change',
-      'remote/act',
       // Security audit S2: a steer is typed into an agent here that has a
       // shell, and a note is told to every agent here as the person's words.
       'worker/steer',

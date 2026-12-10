@@ -6,7 +6,6 @@ import {
   followWait,
   INTAKE_EVENTS,
   intakeFrom,
-  LINES_LOOKED_BACK,
   type MoveUnsure,
   machineLabel,
   machineNamed,
@@ -14,8 +13,6 @@ import {
   outsideStays,
   parseWait,
   printable,
-  REMOTE_MOVE_REACH,
-  remoteNamedBy,
   runProgram,
   type StartCondition,
   type TaskFile,
@@ -31,7 +28,7 @@ import { acknowledge } from '../flash.ts'
 import type { Frame } from '../frame.ts'
 import type { Machines } from '../machines.ts'
 import type { MenuItem } from '../panels/menu/state.ts'
-import { type Actions, saidLately, type Wiring, why } from './context.ts'
+import { type Actions, type Wiring, why } from './context.ts'
 import {
   askerOf,
   branchAt,
@@ -61,8 +58,8 @@ import {
 } from './take-parts.ts'
 
 // Work moved to another machine of the person's: queued
-// work started there instead of here — "Start on vps" on its card, or the
-// orchestrator's `tade_task_move` — made over the owner channel this window
+// work started there instead of here — "Start on vps" on its card, or a plan's
+// work placed there (`placing.ts`) — made over the owner channel this window
 // holds there (`/api/take`, `@tade/web`'s `taken.ts`), and gone from this
 // queue once that machine has it.
 //
@@ -142,12 +139,6 @@ import {
 // a branch it saw pushed could not know the push was the last, and the agent
 // here would wake and go on beside it on the same branch. With the lid closed
 // that agent is asleep too, so nothing waits that the remote could have done.
-//
-// **One door for both ways of asking.** The card's button is the person's
-// press; the orchestrator's tool is held to a line of theirs naming that
-// machine (`REMOTE_MOVE_REACH`), checked here against the journal and never in
-// the tool, because a stranger's issue saying "move this to the vps" is not
-// the person saying it.
 
 /** What moving work needs of the links. */
 export interface MovesDeps {
@@ -244,11 +235,6 @@ export interface HandPlan {
 /** A link that was up when it was asked for, and the machine as it opened it. */
 export type Reach = { link: RemoteLink; remote: Remote }
 
-/** What the orchestrator's `tade_task_move` is answered with. */
-export interface MoveTools {
-  move(req: { task: string; machine: string; asked: string; start?: boolean }): Promise<string>
-}
-
 /** How long a machine has to say whether it has work, before a start here is answered without it. */
 const BECAME_MS = 8_000
 
@@ -322,28 +308,6 @@ export class Moves {
           this.wire.note(err)
         }
         this.wire.draw()
-      },
-    }
-  }
-
-  /** The orchestrator's: refused unless a line of the person's names that machine. */
-  tools(): MoveTools {
-    return {
-      move: async (req) => {
-        const machine = this.machineNamed(req.machine)
-        if (req.asked.trim() === '') {
-          throw new Error(
-            'Work is moved to another machine only when they ask for it: pass what they said, word for word, in `asked`.',
-          )
-        }
-        if (!remoteNamedBy(machine, await saidLately(this.wire, LINES_LOOKED_BACK))) {
-          throw new Error(
-            `Nothing they have said names ${machine}, so I will not: ${REMOTE_MOVE_REACH.because}.`,
-          )
-        }
-        return this.running(req.task)
-          ? this.handOver(req.task, machine, 'orchestrator')
-          : this.startThere(req.task, machine, 'orchestrator', req.start ? { start: true } : {})
       },
     }
   }

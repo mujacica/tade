@@ -520,8 +520,7 @@ export function conflictSays(conflict: Conflict, told: ConflictTold): string {
 /**
  * The same, for this machine's branch and another machine's in one repository:
  * the side here is the one told, because the other is that machine's to steer
- * — reached only through its own orchestrator, and only where the person names
- * it (`tade_remote_tell`) — and it is told where the other branch can be
+ * — reached only through its own orchestrator — and it is told where the other branch can be
  * fetched from, because "merge the other one in" is not something an agent
  * can do with a branch that is not on this machine.
  */
@@ -543,7 +542,7 @@ function elsewhereSays(
       : `The person decides, as they set it (queue.holds): tell them what collides and what you would do — that call — and do what they choose.`
   return [
     `${here} and ${elsewhereSaid(there)} would conflict in ${files} if both were merged: git merge-tree says so of ${here}'s branch and ${there.machine}'s branch ${there.branch} as this machine last fetched it.`,
-    `The other side is ${there.machine}'s to steer: nothing there has been told or held, and it is reached only through its own orchestrator where the person names that machine (tade_remote_tell).`,
+    `The other side is ${there.machine}'s to steer: nothing there has been told or held, and it is reached only through its own orchestrator.`,
     `The one call here: ${steer(`${elsewhereSaid(there)} (its branch ${there.branch} there) changes ${files} too, and merging the two would conflict: merge it into your branch now — ${from} — and resolve ${them}, keeping what both meant, then carry on.`)}.`,
     who,
     'It is a forecast: nothing has been held or stopped on either machine, and the next look says whether it is still true.',

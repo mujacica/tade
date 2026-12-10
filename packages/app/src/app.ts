@@ -54,7 +54,7 @@ import { Plans } from './wire/plans.ts'
 import type { Projects, ProjectTools } from './wire/projects.ts'
 import type { Queue, QueueTools } from './wire/queue.ts'
 import { Races } from './wire/race-panel.ts'
-import type { Remotes, RemoteTools } from './wire/remotes.ts'
+import type { Remotes } from './wire/remotes.ts'
 import { Routes } from './wire/routes.ts'
 import type { Schedules, WatchTools } from './wire/schedules.ts'
 import { Screens } from './wire/screens.ts'
@@ -912,9 +912,6 @@ export class App {
   machineActs(): MachineActs {
     return this.heart.machineActs()
   }
-
-  /** What the orchestrator's `tade_remote_tell` does, over this window's links. */
-  readonly remoteTools = (): RemoteTools => this.remotes.tools()
 
   /** Ask every face for a frame: this window's, and each attached one (`Heart.draw`). */
   private draw(): void {

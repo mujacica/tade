@@ -3,7 +3,6 @@ import type { Arm, Workspace } from '@tade/core'
 import type { Workbench } from '@tade/workbench'
 import { afterEach, describe, expect, it } from 'vitest'
 import { mkrepo, type Repo, tmp } from '../../../test/fixtures/mkrepo.ts'
-import { personOf } from '../src/host-remotes.ts'
 import { ToolHost } from '../src/tool-host.ts'
 
 // The start tier (`startsWork` in `@tade/core`): what another machine's outbox
@@ -203,19 +202,5 @@ describe('what should happen before the orchestrator starts an agent', () => {
     await host.act('worker/start', { task: 'app/lint' }, HERE)
     expect(asked).toBe(0)
     expect(started).toHaveLength(1)
-  })
-})
-
-describe('who an act sent to another machine says asked for it', () => {
-  it('is the keyboard, or a device of the person’s, and nothing a machine link or a narrowed arm says', () => {
-    expect(personOf({ how: 'local' })).toBe('you')
-    expect(personOf({ how: 'owner', device: 'a1b2c3d4e5f60718', theirs: true })).toBe(
-      'device a1b2c3d4e5f60718',
-    )
-    expect(personOf({ how: 'owner', device: 'machine mac' })).toBeUndefined()
-    expect(
-      personOf({ how: 'owner', device: 'a1b2c3d4e5f60718', theirs: true, typed: true }),
-    ).toBeUndefined()
-    expect(personOf(TIDY)).toBeUndefined()
   })
 })

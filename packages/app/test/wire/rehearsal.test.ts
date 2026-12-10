@@ -358,25 +358,6 @@ describe.skipIf(cannot !== null)(
       // Each knows this Mac is up: its link beats there, and the first beat is a line.
       expect(vps1.journal()).toMatch(/"type":"machine_seen"[^\n]*"way":"from","state":"up"/)
 
-      // 2b. A question passed on by this machine's orchestrator is answered here with vps1's words.
-      await wired.client.log.append({
-        type: 'said',
-        detail: { text: 'ask vps1 to start the audit' },
-      })
-      const answer = await window.remoteTools().tell({
-        machine: 'vps1',
-        said: 'start app/audit: audit the refunds log',
-        asked: 'ask vps1 to start the audit',
-      })
-      // Answered at once: what vps1 says comes to this machine's orchestrator as a message.
-      expect(answer).toContain('Passed on to the orchestrator on vps1')
-      await until(
-        'what vps1 answered',
-        () => told.some((text) => text.includes('The orchestrator on vps1 answered')),
-        60_000,
-      )
-      expect(vps1.journal()).toContain('"task":"app/audit"')
-
       // 3. The window closed while more work finishes there, and a note is
       // taken on vps2; opened again, each says what happened since.
       await say('vps1', 'start app/ledger: reconcile the ledger nightly')
@@ -433,19 +414,9 @@ describe.skipIf(cannot !== null)(
         async () => (await readTaskFile(wired.home, 'app/pricing')) === null,
       )
       expect(vps1.journal()).toContain('"type":"task_taken"')
-
-      // 5. What each says of itself, read from here.
-      const tools = window.remoteTools()
-      const status = JSON.parse(await tools.status('vps1')) as Record<string, unknown>
-      expect(JSON.stringify(status)).toContain('app/refunds')
-      expect(await tools.documents({ machine: 'vps2' })).toContain(
-        'No document was produced there.',
-      )
-      const checks = await tools.tool({ machine: 'vps1', tool: 'checks_list', input: {} })
-      expect(checks).toContain('app')
       expect(tabs()).toBeDefined()
 
-      // 6. vps2's Tade closes: this machine hears its goodbye, and a window
+      // 5. vps2's Tade closes: this machine hears its goodbye, and a window
       // opened while it is closed still draws what it last said, as of then.
       vps2.serving.kill('SIGTERM')
       await until(

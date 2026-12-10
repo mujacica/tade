@@ -150,7 +150,7 @@ describe('the other machines, as the orchestrator is told them', () => {
       clock,
     )
     expect(told).toBe(
-      `Machines that link to this one: laptop up since ${clock(NOW)}. This machine cannot call them, so tade_remote_tell and tade_task_move do not reach them; to have something done on one, use tade_remote_act, which it takes from here when its window next asks.`,
+      `Machines that link to this one: laptop up since ${clock(NOW)}. This machine cannot call them.`,
     )
   })
 })
