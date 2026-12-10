@@ -27,7 +27,7 @@ suite, so `intake`, `recheck` and `reply` are declared capabilities on it, honou
 | `packages/extensions/core/src/watch.ts` | the watch half of the port: `Finding.intake`, `Recheck`, `ReplyRequest`, `ReplyReceipt`, `ExtensionWatch.intake`/`recheck`/`reply` |
 | `packages/extensions/core/src/shape.ts` | `intakeProblem`: what a source must have to be turned on at all |
 | `packages/extensions/core/src/watching.ts` | `askLook`, `askRecheck`, `askReply`, and the deadline all three are held to |
-| `packages/extensions/intake/` | the local door (the spool, the `cli` watch) and the `github` watch beside it |
+| `packages/extensions/intake/` | the local door (the spool, the `cli` watch), the `github` watch (a labelled issue) and `github-commands` (a `/tade` comment) beside it |
 | `packages/core/src/hooks.ts` | the doorbell: `HOOK_SOURCES`, `HOOK_SECRETS`, `HookAddress`, `WatchDoorbell`/`doorbellRings`, the `hook_rung` line (`HookRung`, `rungFrom`), and the hourly poll (`Bell`, `bellStands`, `bellWhen`, `bellDue`, `bellSaid`) |
 | `packages/web/src/hooks.ts` · `hooked.ts` | each source's signature over the raw body and its window, the address (`checkDelivery`); the door's order — rate, cap, signature, ring, `200`, wake (`HookDoor`) |
 | `packages/app/src/wire/doorbell.ts` | the window's half: the secret, which schedules a delivery is for (`doorbellFor`), waking them (`Schedules.wake`) |
@@ -36,7 +36,7 @@ suite, so `intake`, `recheck` and `reply` are declared capabilities on it, honou
 | `packages/extensions/intake/src/linear-app.ts` · `packages/app/src/wire/linear-tokens.ts` | the app Connect Linear makes (`LINEAR_APP`, the manifest, `linearAuthorizeUrl`, `linearInstalled`, `linearRefreshed`, `linearWho`); the window holding its tokens (`LinearTokens`), lent to every extension as `ctx.connected` (`useConnected`) |
 | `packages/extensions/intake/src/slack*.ts` | the Slack door: the methods it needs (`slack-api.ts`, `oauth.v2.access` among them), the pure half that reads a message as an envelope (`slack-message.ts`), the watch, and the app Connect Slack makes (`slack-app.ts`: `SLACK_APP`, the manifest, `slackInstallUrl`, `slackInstalled`) |
 | `test/fixtures/slack/` | a Slack that answers from a file: `auth.test`, cursors, `has_more`, a 429 with a `Retry-After`, an edit, a deletion, metadata, a reaction already there |
-| `packages/forges/core/src/tickets.ts` | the things people *file*: `Ticket`, `Labelling`, `TicketQuery`, `capabilities.tickets` |
+| `packages/forges/core/src/tickets.ts` | the things people *file*: `Ticket`, `Labelling`, `TicketQuery`, and what they write on them (`TicketRemark`, `RemarkQuery`, `Forge.ticketRemarks`), all under `capabilities.tickets` |
 | `packages/status/src/forges.ts` | `forgeAt`/`remoteAt`: which forge serves a checkout and as whom, for anybody |
 | `packages/workbench/src/intake.ts` | the doors: `takeIntake`, `intakeStands`, `sayBackAbout`, `intakeGrant` |
 | `packages/workbench/src/workbench.ts` | `watchFound` branches on `finding.intake` and writes down only what settled |
@@ -116,7 +116,23 @@ suite, so `intake`, `recheck` and `reply` are declared capabilities on it, honou
   names an issue the list answered about and the detail could not — which is what a repository this
   sign-in has lost access to looks like, and must never read as "nothing is there".
 
-**The loop is bounded by there being no way back.** The GitHub watch implements no `reply`, so Tade
+**A second GitHub door is a second watch, never a mode of the first.** `github-commands` takes in a
+comment on an issue or a pull request whose first word is the command it is told (`/tade` suggested,
+required, no "any comment"), and differs from the labelled-issue watch only in these:
+
+- **It reads through the same capability**: `Forge.ticketRemarks`, under `capabilities.tickets` with
+  its conformance section — the comments that moved since the watch was turned on, newest first, one
+  conditional request with the `etag` in `since`, at most `MOST_REMARKS` a look and the rest named.
+- **The commenter is the requester**, because writing the command is the act that asked and GitHub
+  names a comment's author; a comment that merely *mentions* the command selects nothing, since that
+  is what quoting somebody looks like. GitHub's word about the commenter's role is **not** read: the
+  grant's `from` is the one answer to who may start work here.
+- **A comment's id and `updatedAt` are its key** (`acme/api#412/c901`, `commandRefOf`), so an edit
+  is a new revision and `recheck` answers `still: false`, as it does for a comment it cannot find
+  again or that no longer begins with the command. Only the words after the command reach the agent,
+  as material.
+
+**The loop is bounded by there being no way back.** Neither GitHub watch implements `reply`, so Tade
 cannot write a word into GitHub and nothing it reads there can be something it wrote. The bot filter
 by actor is the second line, not the first, and what is left is why `propose` is the default forever:
 an agent runs as you and could label an issue itself, and then somebody is looking at a proposal.
