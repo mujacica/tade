@@ -547,6 +547,19 @@ describe('the desk', () => {
     expect((await fetch(`${url}/v1/devices`)).status).toBe(401)
   })
 
+  it('draws in its stylesheet’s classes: its script writes no inline style for the page to beat with !important', async () => {
+    const home = tmp('tade-server-link-')
+    const server = await openServer(home)
+    const url = `http://127.0.0.1:${server.port}`
+    const desk = await (await fetch(`${url}/desk/desk.js`)).text()
+    expect(desk).not.toMatch(/\bstyle\s*:/)
+    expect(desk).not.toMatch(/\.style\b/)
+    const html = await (await fetch(`${url}/`)).text()
+    // `[hidden]` is the one rule that must win over whatever a class says about display.
+    const important = html.split('\n').filter((line) => line.includes('!important'))
+    expect(important).toEqual(['[hidden] { display: none !important; }'])
+  })
+
   it('serves every font its page names, and nothing else under its fonts', async () => {
     const home = tmp('tade-server-link-')
     const server = await openServer(home)
