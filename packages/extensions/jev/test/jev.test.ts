@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import type { ExtensionWorkbench } from '@tade/extensions-core'
 import { extensionConformance } from '@tade/extensions-core/conformance'
 import { describe, expect, it } from 'vitest'
 import { mkrepo, runGit, tmp } from '../../../../test/fixtures/mkrepo.ts'
@@ -298,6 +299,39 @@ describe('reading a change', () => {
     const own = await loaded.call('jev_review', {}, caller)
     expect(own.text).toMatch(/shop\/add-refunds/)
     expect(existsSync(ran)).toBe(false)
+  })
+
+  it('brings a boxed agent’s branch out of its box before reading it, and tells it so', async () => {
+    // Its branch reaches the project's repository as a turn ends, and an agent
+    // asks before it says it is finished: mid-turn, with nothing brought yet.
+    const repo = mkrepo()
+    const worktree = repo.addTask('add-refunds', { project: 'shop', intent: 'add refunds' })
+    const box = join(tmp('tade-box-'), 'w')
+    runGit(repo.root, 'clone', '-q', '--no-hardlinks', repo.root, box)
+    const loaded = await host({
+      home: repo.home,
+      projects: { shop: { root: repo.root } },
+      env: { TYPESAFE_API_KEY: 'k' },
+      fetch: typesafe({ shell_injection: 0.93 }),
+    })
+    const brought: string[] = []
+    const tade = {
+      bringBack: async (task: string) => {
+        brought.push(task)
+        repo.commit('refund by id', { 'src/refund.ts': 'exec("refund " + id)\n' }, worktree)
+      },
+    } as unknown as ExtensionWorkbench
+    const caller = { kind: 'agent', task: 'shop/add-refunds', project: 'shop', cwd: box } as const
+    const own = await loaded.call('jev_review', {}, { caller, tade })
+    expect(brought).toEqual(['shop/add-refunds'])
+    expect(own.text).toMatch(/\| shell_injection \| 0\.93 \| src\/refund\.ts \|/)
+
+    const shop = { name: 'shop', root: repo.root }
+    expect(loaded.agentPrompt(shop)).toContain('jev_grep finds the lines in a log or a file')
+    const boxed = loaded.agentPrompt(shop, { boxed: true })
+    expect(boxed).toContain('In your box, call it naming no ref')
+    expect(boxed).toContain('it reads no file in your box, so paste what is in one in as text')
+    expect(boxed).not.toContain('in a log or a file')
   })
 
   it('says there is nothing to read rather than answering cheerfully about nothing', async () => {
