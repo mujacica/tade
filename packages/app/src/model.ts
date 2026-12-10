@@ -94,8 +94,6 @@ export interface AgentPane {
   servers?: readonly number[]
   /** What it would collide with, as the last look forecast it (`conflictsOn`). */
   conflicts?: readonly ConflictOn[]
-  /** Asked to start on another machine, which has not said it did (`starting.ts`): the word for it. */
-  starting?: string
   /** A running turn that has said nothing for a while, as status flags it (`deriveState`). */
   stalled?: boolean
 }

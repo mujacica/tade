@@ -350,11 +350,6 @@ export interface CreateTaskRequest {
   parked?: boolean
   /** Made as a proposal for the orchestrator to decide (`proposals.ts`), called this. */
   proposed?: { title: string }
-  /**
-   * The machine a take hands it from, as that machine calls itself: its own use
-   * of the name is this same task travelling, and not a second use of it.
-   */
-  takenFrom?: string
   /** The press from another device that made it, by its own key: what a press sent again finds it by. */
   asked?: string
 }

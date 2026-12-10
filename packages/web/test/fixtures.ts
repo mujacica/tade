@@ -183,7 +183,6 @@ export function project(over: Partial<ProjectIn> = {}): ProjectIn {
       how: 'now' as const,
     })),
     cannot: [{ verb: 'open', why: 'it is open' }],
-    watching: [],
     desk: desk(),
     ...over,
   }

@@ -116,7 +116,7 @@ const PaneSchema = z.object({
   conflicts: z
     .array(
       z.object({
-        kind: z.enum(['branches', 'base', 'hunks', 'elsewhere']),
+        kind: z.enum(['branches', 'base', 'hunks']),
         with: NAME,
         files: z.array(TEXT).max(500),
       }),

@@ -1,4 +1,4 @@
-import { MACHINE_NAMED, PICKS_MOST, TaskId, THINKING_LEVELS } from '@tade/core'
+import { PICKS_MOST, TaskId, THINKING_LEVELS } from '@tade/core'
 import { z } from 'zod'
 import {
   BOUNDS,
@@ -102,17 +102,6 @@ const AnswerBody = z.strictObject({
   /** The approval, by the harness's own id for it. Compared, never parsed. */
   approval: z.string().min(1).max(200),
   allow: z.boolean(),
-  /**
-   * Who pressed it, where another machine's page did and that machine's own link
-   * carried it here: its word, for this machine's record. No page sends one
-   * now. `carryOut` takes it from such a link alone, and it decides nothing.
-   */
-  pressed: z
-    .strictObject({
-      machine: z.string().regex(MACHINE_NAMED),
-      device: z.string().regex(/^[0-9a-f]{16}$/),
-    })
-    .optional(),
 })
 
 const ReplyBody = z.strictObject({
@@ -297,8 +286,6 @@ export interface Asked {
   payload: string
   /** Tade's own words for what this asks for. The journal's and the receipt's. */
   said: string
-  /** Who pressed it and where, for a press another machine's link carries (`AnswerBody`). */
-  via?: string
   /**
    * Do it. The only thing in this package that reaches a `WebActing`.
    *
@@ -406,9 +393,6 @@ export const ANSWER: Verb = {
         rev: call.rev,
         payload: `approval=${call.approval}\nallow=${call.allow}`,
         said: call.allow ? 'allowed' : 'denied',
-        ...(call.pressed === undefined
-          ? {}
-          : { via: `device ${call.pressed.device} on ${call.pressed.machine}` }),
         run: (acting, from) =>
           acting.answer(
             { task: call.task, was: call.was, approval: call.approval, allow: call.allow },

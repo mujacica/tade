@@ -121,7 +121,7 @@ describe('the projection', () => {
   it('counts what a project’s queue holds as its queued work, parked included', () => {
     // Parked queued work is `parked` to `deriveState` but still in its queue,
     // which is how a closed project's is counted (every task file with
-    // `start`); another machine's queued work is that machine's to count.
+    // `start`).
     const snapshot = snapshotOf(
       input({
         reach: reach(),
@@ -134,18 +134,6 @@ describe('the projection', () => {
           queued({
             task: 'sentry/held',
             state: { kind: 'paused', all: false, parked: true },
-            waitsOn: [],
-          }),
-          queued({
-            task: 'mac:sentry/far',
-            state: {
-              kind: 'there',
-              machine: 'mac',
-              heardAt: null,
-              silentDays: null,
-              parked: false,
-              why: '',
-            },
             waitsOn: [],
           }),
           queued({ task: 'tade/other', project: 'tade', state: { kind: 'ready' }, waitsOn: [] }),

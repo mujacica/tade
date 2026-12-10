@@ -83,47 +83,10 @@ describe('restarting from the person’s own phone', () => {
     expect(half.standing()).toEqual({ stops: 0 })
   })
 
-  it('reloads every machine on a person’s press, as the strip’s reload does', async () => {
-    vi.useFakeTimers()
-    const { wire, did } = wiring(true)
-    const half = restartingFrom(
-      wire,
-      () => 0,
-      async () => {
-        did.push('every machine')
-      },
-    )
-    half.restart('00112233445566aa', false)
-    await vi.runAllTimersAsync()
-    expect(did.slice(1)).toEqual(['every machine'])
-  })
-
-  it('reloads this machine alone when another machine’s reload of every machine asks', async () => {
-    // Fanning out again would ask the machine that is waiting for this one to come back.
-    vi.useFakeTimers()
-    const { wire, did } = wiring(true)
-    const half = restartingFrom(
-      wire,
-      () => 0,
-      async () => {
-        did.push('every machine')
-      },
-    )
-    half.restart('owner-link', true)
-    await vi.runAllTimersAsync()
-    expect(did.slice(1)).toEqual(['reload'])
-  })
-
   it('restarts nothing anywhere where nothing would start this one again', async () => {
     vi.useFakeTimers()
     const { wire, did } = wiring(false)
-    const half = restartingFrom(
-      wire,
-      () => 0,
-      async () => {
-        did.push('every machine')
-      },
-    )
+    const half = restartingFrom(wire, () => 0)
     half.restart('00112233445566aa', false)
     await vi.runAllTimersAsync()
     expect(did).toEqual([])

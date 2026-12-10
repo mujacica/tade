@@ -372,11 +372,6 @@ export const ProjectRowSchema = z.strictObject({
    */
   checks: z.array(CheckTreeOutSchema).nullable(),
   /**
-   * The watches on outside sources this machine looks with in it, as
-   * `<extension>.<watch>`.
-   */
-  watching: z.array(z.string()),
-  /**
    * What the Desk's project screen draws past the tasks (`desk.ts`). Null for a
    * closed project, or where the window has not looked yet.
    */
@@ -418,17 +413,6 @@ export const QueueStateOutSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('scheduled'), at: z.string() }),
   z.strictObject({ kind: z.literal('paused'), all: z.boolean(), parked: z.boolean() }),
   z.strictObject({ kind: z.literal('ready') }),
-  /** Another machine's queued work: only that machine starts it, so it waits for that machine. */
-  z.strictObject({
-    kind: z.literal('there'),
-    machine: z.string(),
-    heardAt: z.string().nullable(),
-    silentDays: z.int().nonnegative().nullable(),
-    /** Put aside there, rather than waiting its turn. */
-    parked: z.boolean(),
-    /** What it waits for there. Tade's words, and names of tasks and machines. */
-    why: z.string(),
-  }),
 ])
 export type QueueStateOut = z.infer<typeof QueueStateOutSchema>
 
@@ -851,11 +835,6 @@ export const MachineRowSchema = z.strictObject({
   since: z.string(),
   /** Its figures as it last told this machine, or null where it never has. */
   host: HostSchema.nullable(),
-  /**
-   * This page may answer what its agents wait on: said by nothing now, since no
-   * page answers another machine's commands. Absent where it may not.
-   */
-  answers: z.literal(true).optional(),
 })
 export type MachineRow = z.infer<typeof MachineRowSchema>
 

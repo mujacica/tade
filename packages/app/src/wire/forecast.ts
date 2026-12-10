@@ -22,8 +22,7 @@ import type { Wiring } from './context.ts'
 // `conflict_forecast` line before it is told, so a window opened again does not
 // tell it again; a collision that has gone is written down too, so the next
 // time it appears it is news. Evidence may only ever tell or hold: nothing here
-// starts, stops or changes any work — and a collision with another machine's
-// branch (`elsewhere`) is told here and never there: that side is its own.
+// starts, stops or changes any work.
 
 /** What telling needs from the rest of the window. */
 export interface ForecastDeps {
@@ -126,7 +125,6 @@ export class Forecast {
         kind: conflict.kind,
         tasks: conflict.tasks,
         ...(conflict.base ? { base: conflict.base } : {}),
-        ...(conflict.elsewhere ? { elsewhere: conflict.elsewhere } : {}),
         files: conflict.files,
         ...(gone ? { gone: true } : {}),
       },

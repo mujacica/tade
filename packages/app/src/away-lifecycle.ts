@@ -143,7 +143,7 @@ export function closedIn(
   const out: ProjectIn[] = []
   for (const [name, line] of lines) {
     if (line.closedFrom === null || open.has(name)) continue
-    const closed = { name, title: '', open: false, changes: line.changes, watching: [] }
+    const closed = { name, title: '', open: false, changes: line.changes }
     // How many of its tasks wait to start, where they were counted (`closed-queue.ts`).
     const waiting = queued.get(name)
     out.push({

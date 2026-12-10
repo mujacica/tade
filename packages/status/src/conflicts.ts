@@ -149,8 +149,6 @@ function keyOf(ask: Ask): string {
 /** What a merge that could not be asked was to answer, in the words of its warning. */
 function unaskedSays(conflict: Ask['conflict']): string {
   if (conflict.kind === 'base') return `it would merge into ${conflict.base}`
-  const there = conflict.elsewhere
-  if (there) return `it would merge with ${there.task} on ${there.machine}`
   return 'they would merge'
 }
 

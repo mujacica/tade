@@ -318,7 +318,7 @@ export function answer(deps: ActingDeps, call: AnswerCall, from: From): Promise<
     }
     await deps.tade.decideApproval(one.run, one.requestId, {
       allow: call.allow,
-      ...(call.allow ? {} : { reason: `denied from ${whoFrom(from)}` }),
+      ...(call.allow ? {} : { reason: `denied from ${byOf(from)}` }),
     })
     const left = deps.tade.pendingApprovals(call.task).length
     return {
@@ -372,12 +372,6 @@ export async function reply(deps: ActingDeps, call: ReplyCall, from: From): Prom
       said: `answered: ${picksSaid(up, call.picks)}`,
     }
   })
-}
-
-/** Who answered: the device, and whose press it was where another machine's link carried it. */
-function whoFrom(from: From): string {
-  const by = byOf(from)
-  return from.how === 'remote' && from.via !== undefined ? `${by}, for ${from.via}` : by
 }
 
 /**

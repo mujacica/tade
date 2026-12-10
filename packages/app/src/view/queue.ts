@@ -108,7 +108,6 @@ function queueSays(pane: AgentPane & { queued: QueuedView }): string {
 }
 
 function queueSaid(pane: AgentPane & { queued: QueuedView }): string {
-  if (pane.starting !== undefined) return pane.starting
   const mark = askedMark(pane.by)
   const from = [...mark].length === 1 ? `${mark} ` : `${mark} · `
   const state = pane.queued.state

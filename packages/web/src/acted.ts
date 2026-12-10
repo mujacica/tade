@@ -82,7 +82,7 @@ export interface Did {
   /** The other machine an answer went to, and the task there: none now, read in older lines. */
   machine?: string
   about?: string
-  /** Who pressed it and on which machine, for an act a machine's link carried here. */
+  /** Who pressed it and on which machine, for an act a machine's link carried: none now, read in older lines. */
   via?: string
   /** Tade's own word for what was asked, or `refused`. */
   state: string
@@ -143,11 +143,6 @@ export async function carryOut(route: Route, body: unknown, ctx: Acted): Promise
   const reading = verb.read(sent)
   if (!reading.ok) return nothing(ctx, refuse('malformed'), route.verb ?? '')
   const asked = reading.asked
-
-  // Whose press this is may be said by the machine that carried it, and by nobody else.
-  if (asked.via !== undefined && ctx.owner !== true) {
-    return nothing(ctx, refuse('malformed'), asked.verb)
-  }
 
   // A person's alone: the link is another machine, whatever it says was pressed there.
   if (verb.person === true && ctx.owner === true) return no(ctx, asked, refuse('out_of_scope'))
@@ -221,11 +216,7 @@ export async function carryOut(route: Route, body: unknown, ctx: Acted): Promise
       // **Remote, by this device**, carried in rather than assumed: the window
       // writes it into the journal line, and `historyFrom` reads a `by` that is
       // not `you` as *not something you did*.
-      asked.run(ctx.acting, {
-        how: 'remote',
-        device: ctx.device,
-        ...(asked.via === undefined ? {} : { via: asked.via }),
-      }),
+      asked.run(ctx.acting, { how: 'remote', device: ctx.device }),
     )
   } catch (error) {
     // **Seven failures, seven answers, and none of them is a retry.** The
@@ -289,12 +280,9 @@ function did(ctx: Acted, asked: Asked, outcome: Outcome, why: string): Answered 
   }
 }
 
-/** The project, on the line of a verb about a whole one, and who pressed it there, where it was carried. */
-function projectOf(asked: Asked): { project?: string; via?: string } {
-  return {
-    ...(asked.task === '' && asked.project !== '' ? { project: asked.project } : {}),
-    ...(asked.via === undefined ? {} : { via: asked.via }),
-  }
+/** The project, on the line of a verb about a whole one. */
+function projectOf(asked: Asked): { project?: string } {
+  return asked.task === '' && asked.project !== '' ? { project: asked.project } : {}
 }
 
 /**

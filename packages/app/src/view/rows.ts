@@ -173,8 +173,6 @@ export function secondRow(
  * words, so they are drawn as text (`printable`).
  */
 export function doing(pane: AgentPane): string {
-  // Asked to, and not said to have: never drawn as more than that.
-  if (pane.starting !== undefined) return printable(pane.starting)
   const reason = printable(pane.reason ?? '')
   switch (markOf(pane)) {
     case 'working':

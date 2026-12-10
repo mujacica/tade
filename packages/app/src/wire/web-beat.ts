@@ -5,7 +5,6 @@ import type {
   PlanStanding,
   Queued,
   QueueFacts,
-  Schedule,
   Spend,
   TadeEvent,
   Watched,
@@ -242,8 +241,6 @@ export function partsFrom(
       spendSince: startOfToday(wire.now()),
       checks: kept.records.heldNow(wire.opts.home, world),
       findings: heldFindings(wire),
-      // The schedules in hand and the looks `Live` folded: no file read here.
-      watching: watchingIn(wire.opts.client.schedules(), wire.opts.extensions?.watches() ?? []),
       desks: desksHeld(wire, live, world, () => knownHere(wire, wire.opts.config)),
       merges: mergesIn(wire.opts.config),
     },
@@ -450,7 +447,6 @@ export function beatParts(
     closedQueued: live.queuedClosed ?? new Map(),
     checks: live.checks,
     findings: live.findings ? live.findings.map(findingIn) : null,
-    watching: live.watching ?? new Map(),
     desks: live.desks ?? new Map(),
     merges: live.merges ?? false,
   }
@@ -477,7 +473,7 @@ export interface Held extends DeskRead {
   queued: readonly Queued[]
   notes(project: string | null): readonly NoteShown[]
   tasks: readonly { task: string; waiting?: boolean }[]
-  /** What each watch did: whose newest look left it to another machine (`watchingIn`). */
+  /** What each watch did. */
   watchedOf(schedule: string): Watched
   /** When a task's agent last began a state, out of the whole journal (`StateSince`). */
   stateSince?(task: string): number | null
@@ -533,8 +529,6 @@ export interface Beatable {
   checks: readonly CheckTreeIn[] | null
   /** What the judges last said (`heldFindings`), or null where none reads anything. */
   findings?: readonly JudgeFinding[] | null
-  /** The outside watches this machine looks with, by project (`watchingIn`); none where unsaid. */
-  watching?: ReadonlyMap<string, readonly string[]>
   /** What the Desk draws of each project past its tasks (`desksHeld`). */
   desks?: ReadonlyMap<string, DeskIn>
   /** Whether a review may be merged at all (`mergesIn`). */
@@ -648,26 +642,4 @@ export function doingOut(
 ): DoingIn | null {
   if (raw === undefined) return null
   return { tool: raw.tool, about: raw.about === '' ? '' : clean(raw.about), at: raw.at, ok: raw.ok }
-}
-
-/**
- * The outside watches this machine looks with, by project, for its projection
- * (`ProjectRow.watching`): on, its extension able to look, and about the
- * repository — what this machine is doing, out of its own schedules.
- */
-function watchingIn(
-  schedules: readonly { project: string; paused: boolean; does: Schedule['does'] }[],
-  offers: readonly { id: string; about: 'repository' | 'machine'; problem: string | null }[],
-): Map<string, string[]> {
-  const out = new Map<string, string[]>()
-  for (const one of schedules) {
-    if (one.paused || one.does.kind !== 'watch') continue
-    const watch = one.does.watch
-    const offer = offers.find((each) => each.id === watch)
-    if (offer?.about !== 'repository' || offer.problem !== null) continue
-    const mine = out.get(one.project) ?? []
-    if (!mine.includes(watch)) mine.push(watch)
-    out.set(one.project, mine.sort())
-  }
-  return out
 }

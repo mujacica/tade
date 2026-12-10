@@ -108,7 +108,7 @@ export type ProjectsFace = Pick<ProjectsDeps, 'rememberWindow'>
 /** The conversation's screen: where it is scrolled, what is said aloud, the line it was typed on. */
 export type OrchestratorFace = Omit<OrchestratorDeps, 'useConfig' | 'nobodyHere'>
 /** The pairing link's `Copy`, which is a clipboard; a restart's two halves; the plain screens. */
-export type AwayFace = Pick<AwayDeps, 'copy' | 'reloadStops' | 'reloadAll' | 'plain'>
+export type AwayFace = Pick<AwayDeps, 'copy' | 'reloadStops' | 'plain'>
 
 /**
  * What the linked servers borrow of a face: its browser, for a server's

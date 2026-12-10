@@ -138,29 +138,23 @@ describe('what is told', () => {
   })
 })
 
-describe('another machine’s branch on the other side', () => {
-  const there: Conflict = {
+describe('a line about another machine’s branch, from when machines linked', () => {
+  const there = {
     kind: 'elsewhere',
     tasks: ['app/a'],
     elsewhere: { machine: 'vps', task: 'app/a', branch: 'tade/a' },
     files: ['x.ts'],
   }
 
-  it('is named as that machine’s task, never as one of this machine’s', () => {
-    expect(conflictsOn('app/a', [there])).toEqual([
-      { kind: 'elsewhere', with: 'app/a on vps', files: ['x.ts'] },
-    ])
+  it('is read and passed over: neither told again nor said to have gone', () => {
+    expect(conflictsToTell('app', [], [told(there)])).toEqual({ tell: [], gone: [] })
   })
 
-  it('has the side here give way, since the other is that machine’s to steer', () => {
-    expect(whoYields(there, new Map())).toEqual({ yields: 'app/a', keeps: null })
-  })
-
-  it('is told once, and again for another machine’s task of the same name', () => {
-    const events = [told({ ...there })]
-    expect(conflictsToTell('app', [there], events)).toEqual({ tell: [], gone: [] })
-    const lab = { ...there, elsewhere: { machine: 'lab', task: 'app/a', branch: 'tade/a' } }
-    expect(conflictsToTell('app', [lab], events)).toEqual({ tell: [lab], gone: [there] })
+  it('leaves what was told of this machine’s own work as it was', () => {
+    const pair: Conflict = { kind: 'branches', tasks: ['app/a', 'app/b'], files: ['x.ts'] }
+    const events = [told(there), told({ ...pair })]
+    expect(conflictsToTell('app', [pair], events)).toEqual({ tell: [], gone: [] })
+    expect(conflictsToTell('app', [], events)).toEqual({ tell: [], gone: [pair] })
   })
 })
 

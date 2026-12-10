@@ -22,21 +22,7 @@ export type ToolState = 'running' | 'ok' | 'failed' | 'unknown'
 /** Who is speaking: the model you talk to, or Tade answering from its own grammar and its own work. */
 export type Speaker = 'orchestrator' | 'tade'
 
-/**
- * A line of a turn that ran on another of the person's machines: which
- * machine, its line's own id there, and the call's id in the record where it
- * is a tool. Drawn with the machine's name as its mark; never written
- * anywhere, never a `said`. Nothing here folds one in any more.
- */
-export interface There {
-  machine: string
-  line: string
-  call?: string
-}
-
 export type Entry = EntryOf & {
-  /** Present only on a line of another machine's turn. */
-  there?: There
   /**
    * Read back out of the harness's record (`withEarlier`) rather
    * than said here as it happened: it may have been said on any machine, so
@@ -505,7 +491,7 @@ export function fromThinker(transcript: Transcript, event: ThinkerEvent, at: num
   const last = entries.at(-1)
   switch (event.type) {
     case 'delta':
-      if (last?.kind === 'said' && last.streaming && last.there === undefined) {
+      if (last?.kind === 'said' && last.streaming) {
         return replaceLast(transcript, { ...last, text: last.text + event.text })
       }
       return push(thinking(transcript, at), {
@@ -517,7 +503,7 @@ export function fromThinker(transcript: Transcript, event: ThinkerEvent, at: num
       })
     case 'message':
       // The whole block, which is the truth about what the parts added up to.
-      if (last?.kind === 'said' && last.streaming && last.there === undefined) {
+      if (last?.kind === 'said' && last.streaming) {
         return replaceLast(transcript, { ...last, text: event.text, streaming: false })
       }
       return push(transcript, {
@@ -708,8 +694,7 @@ function replaceLast(transcript: Transcript, entry: Entry): Transcript {
 
 function settleStreaming(transcript: Transcript): Transcript {
   const last = transcript.entries.at(-1)
-  // Another machine's line is settled by that machine's projection, never by a turn here.
-  return last?.kind === 'said' && last.streaming && last.there === undefined
+  return last?.kind === 'said' && last.streaming
     ? replaceLast(transcript, { ...last, streaming: false })
     : transcript
 }

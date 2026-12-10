@@ -132,12 +132,6 @@ export interface FarEnd {
   /** Every ask of `/api/disk` it was answered, oldest first. */
   readonly diskAsked: DiskAsk[]
   /**
-   * The outside watches its window says it looks with, by project, as its
-   * projection carries them (`ProjectRow.watching`). A test sets it; a project
-   * not in it watches nothing there.
-   */
-  readonly watching: Map<string, readonly string[]>
-  /**
    * What its window answers an owner asking what that machine is
    * (`/api/machine`): a test sets it; null, a machine with nothing to say —
    * no public name, no problem, no schedule and no document.
@@ -244,7 +238,6 @@ class Far implements FarEnd {
   readonly sideAsked: SideAsk[] = []
   disk: WebDisk | null = null
   readonly diskAsked: DiskAsk[] = []
-  readonly watching = new Map<string, readonly string[]>()
   machine: MachineAnswer | null = null
   machineAsked = 0
   readonly inventories: { machine: string; device: string }[] = []
@@ -538,9 +531,7 @@ class Far implements FarEnd {
     return {
       lifetime: { epoch: this.epoch, rev: this.projectorRev(reach), openedAt: 0 },
       reach,
-      projects: this.projects.map((name) =>
-        projectIn(name, this.titles[name] ?? '', this.watching.get(name) ?? []),
-      ),
+      projects: this.projects.map((name) => projectIn(name, this.titles[name] ?? '')),
       tasks: this.agents.map((agent) => farTask(agent, this.shownAt)),
       queue: [],
       findings: null,
@@ -563,9 +554,9 @@ class Far implements FarEnd {
 }
 
 /** An open project, saying what a real one says may be asked of it (`projectAble(true)`). */
-function projectIn(name: string, title: string, watching: readonly string[]): ProjectIn {
+function projectIn(name: string, title: string): ProjectIn {
   const can = [{ verb: 'close', how: 'now' as const }]
-  return { name, title, open: true, changes: 0, can, cannot: [], watching }
+  return { name, title, open: true, changes: 0, can, cannot: [] }
 }
 
 /** A machine with nothing to say about itself: what the far end answers until a test says more. */

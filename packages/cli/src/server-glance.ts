@@ -92,8 +92,6 @@ function stateOf(state: QueueRow['state']): QueueStateNow {
         changed: state.changed,
         by: state.by.slice(0, 16).map((one) => cut(one, 300)),
       }
-    case 'there':
-      return { ...state, machine: cut(state.machine, 120), why: cut(state.why, 300) }
     default:
       return state
   }
@@ -122,8 +120,6 @@ export function glanceOf(snapshot: Snapshot | null): Glance | string {
     .sort((a, b) => a.rank - b.rank || a.at - b.at)
     .map(({ one }) => taskOf(one))
   const queue = snapshot.queue
-    // Another machine's queued work is that machine's to say.
-    .filter((one) => one.state.kind !== 'there')
     .map(queuedOf)
     .sort(
       (a, b) =>

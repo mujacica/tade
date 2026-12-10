@@ -10,9 +10,9 @@ import type { Conflict, Task, TaskState } from './model.ts'
 // and the look is `status/src/conflicts.ts`. In a shared checkout nothing is a
 // merge yet — it is two agents with uncommitted hunks in one file, which git
 // cannot attribute and so is read off what each agent's harness said it wrote
-// (`Wrote`), kept only while no commit has touched the file since. An
-// `elsewhere` collision, with another machine's branch, is read in older
-// lines only: no look forecasts one now.
+// (`Wrote`), kept only while no commit has touched the file since. A line
+// about an `elsewhere` collision, with another machine's branch, is from when
+// machines linked, and is passed over (`toldOf`).
 //
 // A forecast is evidence, and evidence may only ever hold or tell: nothing here
 // starts, stops or changes work. What is done about one is the orchestrator's
@@ -49,22 +49,14 @@ export function liveBranchOf(task: Pick<Task, 'workspace' | 'state' | 'git'>): b
 /** One side's view of a conflict: who or what is on the other side, and over which files. */
 export interface ConflictOn {
   kind: Conflict['kind']
-  /** The other task, the base branch for `base`, or `<task> on <machine>` for `elsewhere`. */
+  /** The other task, or the base branch for `base`. */
   with: string
   files: readonly string[]
-}
-
-/** Another machine's task, in the words every line about it uses: `tade/fix on vps`. */
-export function elsewhereSaid(other: { machine: string; task: string }): string {
-  return `${other.task} on ${other.machine}`
 }
 
 /** Who or what is on the other side of a conflict from `task`, in words; null where nothing is. */
 export function otherSide(conflict: Conflict, task: string): string | null {
   if (conflict.kind === 'base') return conflict.base ?? 'its base'
-  if (conflict.kind === 'elsewhere') {
-    return conflict.elsewhere ? elsewhereSaid(conflict.elsewhere) : 'another machine'
-  }
   return conflict.tasks.find((t) => t !== task) ?? null
 }
 
@@ -160,11 +152,8 @@ export function sortConflicts(conflicts: readonly Conflict[]): Conflict[] {
 }
 
 /** Which collision this is, whatever files it is over now. */
-export function conflictKey(
-  conflict: Pick<Conflict, 'kind' | 'tasks' | 'base' | 'elsewhere'>,
-): string {
-  const there = conflict.elsewhere ? `${conflict.elsewhere.machine}:${conflict.elsewhere.task}` : ''
-  return [conflict.kind, ...conflict.tasks, conflict.base ?? '', there].join('\0')
+export function conflictKey(conflict: Pick<Conflict, 'kind' | 'tasks' | 'base'>): string {
+  return [conflict.kind, ...conflict.tasks, conflict.base ?? ''].join('\0')
 }
 
 /**
@@ -181,8 +170,8 @@ export function whoYields(
   tasks: ReadonlyMap<string, { state: TaskState; created: string }>,
 ): { yields: string; keeps: string | null } {
   const [one = '', other] = conflict.tasks
-  // The other machine's agent is that machine's to steer: the side here gives way.
-  if (conflict.kind !== 'branches' && conflict.kind !== 'hunks') return { yields: one, keeps: null }
+  // Against its base there is nobody else to give way.
+  if (conflict.kind === 'base') return { yields: one, keeps: null }
   if (other === undefined) return { yields: one, keeps: null }
   const a = tasks.get(one)
   const b = tasks.get(other)
@@ -194,15 +183,7 @@ export function whoYields(
   return { yields: later, keeps: later === one ? other : one }
 }
 
-const KINDS = ['branches', 'base', 'hunks', 'elsewhere'] as const
-
-/** The other machine's side of an `elsewhere` line, as it was written, or null. */
-function elsewhereIn(value: unknown): Conflict['elsewhere'] | null {
-  if (typeof value !== 'object' || value === null) return null
-  const { machine, task, branch } = value as Record<string, unknown>
-  if (typeof machine !== 'string' || typeof task !== 'string') return null
-  return { machine, task, branch: typeof branch === 'string' ? branch : '' }
-}
+const KINDS = ['branches', 'base', 'hunks'] as const
 
 /** What the last `conflict_forecast` line said about each collision, by key. */
 function toldOf(project: string, events: readonly TadeEvent[]): Map<string, Conflict | null> {
@@ -210,15 +191,16 @@ function toldOf(project: string, events: readonly TadeEvent[]): Map<string, Conf
   for (const event of events) {
     if (event.type !== 'conflict_forecast' || event.detail.project !== project) continue
     const detail = event.detail
+    // Another machine's branch, from when machines linked: nothing forecasts
+    // one now, so it is neither told again nor said to have gone.
+    if (detail.kind === 'elsewhere') continue
     const tasks = Array.isArray(detail.tasks) ? detail.tasks.map(String) : []
     const kind = KINDS.find((one) => one === detail.kind) ?? 'branches'
     const base = typeof detail.base === 'string' ? detail.base : undefined
-    const there = elsewhereIn(detail.elsewhere)
     const one: Conflict = {
       kind,
       tasks,
       ...(base ? { base } : {}),
-      ...(there ? { elsewhere: there } : {}),
       files: Array.isArray(detail.files) ? detail.files.map(String) : [],
     }
     told.set(conflictKey(one), detail.gone === true ? null : one)

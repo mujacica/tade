@@ -20,8 +20,7 @@ import { readBody } from './request.ts'
 //
 // **No credential in it.** What names each repository is `repositoryNamed`'s
 // answer — `github.com/owner/name` — never the remote URL, which may hold one.
-// It changes nothing in a project. `mirror`, where an older Tade said where its
-// mirror of the project was, is said by nothing now.
+// It changes nothing in a project.
 
 /** How many projects, and branches in each, one answer carries; past that, the rest wait. */
 export const REPOSITORIES_MOST = 64
@@ -60,11 +59,6 @@ const RepositorySchema = z.object({
    */
   baseHead: z.string().regex(HEAD).nullable().optional(),
   branches: z.array(BranchSchema).max(BRANCHES_MOST),
-  /**
-   * This machine's mirror of the project, in its home, ready to be pushed
-   * into; absent from an older Tade, or where it could not be made.
-   */
-  mirror: z.string().min(1).max(4096).optional(),
 })
 
 /**

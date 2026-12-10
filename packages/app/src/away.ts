@@ -324,7 +324,6 @@ export function projectIn(
   project: Project,
   titles: Readonly<Record<string, string>>,
   line: ProjectLine | undefined = undefined,
-  watching: readonly string[] = [],
   desk: DeskIn | null = null,
   merges = false,
 ): ProjectIn {
@@ -335,7 +334,6 @@ export function projectIn(
     title,
     open: true,
     changes: line?.changes ?? 0,
-    watching,
     desk,
     ...projectAble(true, merges),
   }
@@ -612,8 +610,6 @@ export interface AwayParts {
   closedQueued?: ReadonlyMap<string, number>
   /** Every tree's run record as last read (`wire/web-checks.ts`), or null before the first read. */
   checks: readonly CheckTreeIn[] | null
-  /** The outside watches this machine looks with, by project (`watchingIn`); none where unsaid. */
-  watching?: ReadonlyMap<string, readonly string[]>
   /** What the Desk draws of each project past its tasks (`away-desk.ts`); none where not looked. */
   desks?: ReadonlyMap<string, DeskIn>
   /** Whether the person's merge setting lets anything merge (`extensions.review.merge`). */
@@ -686,7 +682,6 @@ export function awayCollections(parts: AwayParts): AwayCollections {
           project,
           parts.titles,
           parts.projectLines.get(project.name),
-          parts.watching?.get(project.name),
           parts.desks?.get(project.name) ?? null,
           parts.merges ?? false,
         ),
@@ -787,10 +782,7 @@ export function chatLines(transcript: Transcript): ChatIn[] {
       ...saidWith(entry, n),
       id: `${new Date(entry.at).toISOString()}#${n}`,
       at: entry.at,
-      // Where it came from, when not said here as it happened: another
-      // machine's turn, or the record — which another machine leaves out of
-      // its fold, so nothing it said comes back to it as this machine's.
-      ...(entry.there === undefined ? {} : { there: entry.there.machine }),
+      // Read back out of the record, rather than said here as it happened.
       ...(entry.read === true ? { read: true } : {}),
       ...(entry.kind === 'you' && entry.waits === true ? { waits: true } : {}),
     })
@@ -867,15 +859,7 @@ function chatLine(entry: Entry): Omit<ChatIn, 'id' | 'at'> {
           // The call's own id in the orchestrator's record: opening it on a
           // page reads its whole answer from there (`callAnswer`). One you ran
           // yourself is in no record, so its answer goes with the row.
-          // Another machine's call is asked for by its id in the record, which
-          // the conversation carries here too once it is exchanged.
-          ...(entry.yours === true
-            ? {}
-            : entry.there !== undefined
-              ? entry.there.call === undefined
-                ? {}
-                : { id: entry.there.call }
-              : { id: entry.id }),
+          ...(entry.yours === true ? {} : { id: entry.id }),
           input: entry.input ?? null,
           result: entry.state === 'running' ? null : entry.result,
         },

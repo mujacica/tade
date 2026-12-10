@@ -422,8 +422,6 @@ export interface ProjectIn {
   /** What may be asked of the whole project, and what may not with why: `TaskIn.can`'s rule. */
   can: readonly Can[]
   cannot: readonly Cannot[]
-  /** The watches on outside sources this machine looks with in it (`watchingIn`). Tade's names. */
-  watching: readonly string[]
   /** What the Desk draws of it past its tasks (`desk.ts`). Null or absent is not looked yet. */
   desk?: DeskIn | null
   /**
@@ -472,20 +470,6 @@ export type QueueStateIn =
   | { kind: 'scheduled'; at: number }
   | { kind: 'paused'; all: boolean; parked: boolean }
   | { kind: 'ready' }
-  /**
-   * Another machine's queued work, which only that machine starts
-   * (`@tade/core`'s `QueuedThere`): when it was last heard, or that it has
-   * been silent for days, and what it waits for there in Tade's words. Names
-   * of machines and tasks, and moments; nothing an agent wrote.
-   */
-  | {
-      kind: 'there'
-      machine: string
-      heardAt: number | null
-      silentDays: number | null
-      parked: boolean
-      why: string
-    }
 
 /** A wait on another machine, as the away view is told it (`@tade/core`'s `WaitThere`). */
 export interface ThereIn {

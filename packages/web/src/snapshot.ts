@@ -137,15 +137,6 @@ function queueStateOf(state: QueueStateIn): QueueStateOut {
       return { kind: 'scheduled', at: ISO(state.at) }
     case 'paused':
       return { kind: 'paused', all: state.all, parked: state.parked }
-    case 'there':
-      return {
-        kind: 'there',
-        machine: state.machine,
-        heardAt: ISO_OR(state.heardAt),
-        silentDays: state.silentDays,
-        parked: state.parked,
-        why: state.why,
-      }
     default:
       return { kind: 'ready' }
   }
@@ -823,15 +814,12 @@ function projectRow(
       working: mine.filter((task) => task.state === 'working' && !task.stalled).length,
       // What its queue here holds, as a closed one's is every task file with
       // `start` (`closedQueued`): never `state === 'queued'`, which parked
-      // queued work is not to `deriveState`. Another machine's (`there`) is
-      // that machine's to count. A closed project's is counted at the machine.
+      // queued work is not to `deriveState`. A closed project's is counted at the machine.
       queued: project.open
-        ? queue.filter((item) => item.project === project.name && item.state.kind !== 'there')
-            .length
+        ? queue.filter((item) => item.project === project.name).length
         : (project.queued ?? 0),
     },
     checks: project.open ? checkTreesOf(trees, project.name) : null,
-    watching: [...project.watching],
     desk: project.desk ? deskRow(project.desk, budget, spendOf) : null,
   }
 }

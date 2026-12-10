@@ -54,11 +54,6 @@ export interface WindowDeps {
   stop(): Promise<void>
   /** A frame for news (`TimedScreen.requestNews`): what the spinner's clock asks for. */
   news(): void
-  /**
-   * The reload itself, once nothing is left to ask: every machine this one is
-   * an owner of, then this window (`fleet-reload.ts`). Absent, this window alone.
-   */
-  reloadAll?: () => Promise<void>
 }
 
 /** The lanes ending this Tade now would end, counting `besides` beside the agents' own. */
@@ -202,12 +197,10 @@ export class Window implements Subject {
   }
 
   /**
-   * The reload, asked nothing more: every linked machine and then this window
-   * where the window was handed that, this window alone otherwise. What went
-   * wrong is said, never dropped.
+   * The reload, asked nothing more. What went wrong is said, never dropped.
    */
   async reloadNow(): Promise<void> {
-    const reload = this.deps.reloadAll ?? this.wire.opts.reloadWindow
+    const reload = this.wire.opts.reloadWindow
     await reload?.().catch((err: unknown) => {
       this.wire.note(err)
       this.wire.draw()

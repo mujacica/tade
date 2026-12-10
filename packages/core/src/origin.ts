@@ -58,12 +58,8 @@ import type { Asker } from './events.ts'
 export type Who =
   /** The keyboard, the voice, the window's own controls. */
   | { how: 'local' }
-  /**
-   * A paired device, by the id the machine gave it. Never its label. `via` is
-   * who pressed it and on which machine, where that device is another machine's
-   * link carrying a press: its word, for a record, and `byOf` never reads it.
-   */
-  | { how: 'remote'; device: string; via?: string }
+  /** A paired device, by the id the machine gave it. Never its label. */
+  | { how: 'remote'; device: string }
 
 /**
  * What goes in a record's `by`, for either provenance.
