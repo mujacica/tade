@@ -3,7 +3,6 @@ import {
   ACTS,
   ASKS,
   CONNECTS,
-  HOOKS,
   LIFECYCLE,
   OWNED,
   PUSHES,
@@ -274,38 +273,18 @@ describe('the three tables a setting turns on', () => {
 })
 
 describe('the doorbells', () => {
-  // A webhook is a source's server reaching this one over the internet, which
-  // is what a public name is for and nothing else here is.
-  it('is one path a source, under /hooks and never /api, built only where a public name is', () => {
-    expect(HOOKS.map((route) => `${route.method} ${route.path}`)).toEqual([
-      'POST /hooks/github',
-      'POST /hooks/slack',
-      'POST /hooks/linear',
-      'POST /hooks/sentry',
-    ])
-    expect(routesFor({ ...OFF, enabled: true })).not.toContain(HOOKS[0])
-    const named = routesFor({ ...OFF, enabled: true, publicName: 'tade.example.com' })
-    for (const route of HOOKS) expect(named, route.path).toContain(route)
-  })
-
-  it('needs no session and no scope above read, and does none of the five jobs', () => {
-    for (const route of HOOKS) {
-      expect(route.public, route.path).toBe(true)
-      expect(route.mutates, route.path).toBe(true)
-      expect(route.needs, route.path).toBe('read')
-      expect(route.opens, route.path).toBeUndefined()
-      expect(route.here, route.path).toBeUndefined()
-      const jobs = [route.verb, route.says, route.notifies]
-      expect(
-        jobs.filter((one) => one !== undefined),
-        route.path,
-      ).toEqual([])
-      expect(route.path.split('/').at(-1), route.path).toBe(route.rings)
-    }
-    // And no other table has a route that rings, so no other door is one.
-    for (const route of [...ROUTES, ...ACTS, ...ASKS, ...PUSHES, ...OWNED]) {
-      expect(route.rings, route.path).toBeUndefined()
-    }
+  // A webhook is a Tade Server's (design §16): no table here answers one,
+  // whatever the surface, a public name included.
+  it('are no path of the away view', () => {
+    const every = routesFor({
+      ...OFF,
+      enabled: true,
+      acting: true,
+      talking: true,
+      pushing: true,
+      publicName: 'tade.example.com',
+    })
+    expect(every.filter((route) => route.path.startsWith('/hooks'))).toEqual([])
   })
 })
 
@@ -415,7 +394,6 @@ describe('the connect pages', () => {
       expect(route.needs, route.path).toBe('read')
       expect(route.public, route.path).toBeUndefined()
       expect(route.opens, route.path).toBeUndefined()
-      expect(route.rings, route.path).toBeUndefined()
       const jobs = [route.verb, route.says, route.notifies]
       expect(
         jobs.filter((one) => one !== undefined),

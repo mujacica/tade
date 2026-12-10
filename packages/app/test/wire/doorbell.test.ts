@@ -12,8 +12,9 @@ import { type Repo, until, windowUnderTest } from './harness.ts'
 // A webhook delivery in this window: which schedules one is
 // for, that it makes them look through the look their clock uses — once more
 // after a look under way, however many ring — and that the window then polls
-// hourly and says why. The door in front of this is `@tade/web`'s
-// `hooked.test.ts`; which delivery rings which watch is `hooks.test.ts` in core.
+// hourly and says why. The door in front of this is a Tade Server's
+// (`hook-door.test.ts` in `@tade/web`); which delivery rings which watch is
+// `hooks.test.ts` in core.
 
 /** A watch on the repository's issues that rings for GitHub, and one on a channel that rings for Slack. */
 function weather(

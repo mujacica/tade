@@ -276,8 +276,6 @@ export async function start(
       | 'shellActs'
       | 'voice'
     >
-    /** The window's half of the doorbells, for a test of a webhook delivery. */
-    hooks?: ServerOptions['hooks']
     /** The window's half of the connect pages, for a test of connecting a source. */
     connecting?: ServerOptions['connecting']
     /** This machine's interfaces, for a test of what a bind asks of them. */
@@ -336,7 +334,6 @@ export async function start(
     ...(opts.acts === undefined ? {} : { acts: opts.acts }),
     ...(opts.repositories === undefined ? {} : { repositories: opts.repositories }),
     ...(opts.side === undefined ? {} : { side: opts.side }),
-    ...(opts.hooks === undefined ? {} : { hooks: opts.hooks }),
     ...(opts.connecting === undefined ? {} : { connecting: opts.connecting }),
     ...(opts.interfaces === undefined ? {} : { interfaces: opts.interfaces }),
     ...opts.owned,

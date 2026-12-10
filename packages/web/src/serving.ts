@@ -17,7 +17,6 @@ import type { WebDuties } from './duties.ts'
 import type { WebEarlier } from './earlier.ts'
 import type { WebFinding } from './finding.ts'
 import type { WebSaidPicture } from './handed.ts'
-import type { WebHooks } from './hooked.ts'
 import type { WebHubWords } from './hub-words.ts'
 import type { WebInventoryTold } from './inventory-told.ts'
 import type { WebMachine } from './machine.ts'
@@ -411,12 +410,6 @@ export interface ServerOptions {
    * out here (`opened.ts`). Absent, the route is the `404` of a path nobody wired.
    */
   opening?: WebOpening
-  /**
-   * The doorbells, where this machine has a public name (`hooked.ts`): the
-   * secret each source signs with, which schedules a delivery is for, and
-   * waking them. Absent, every delivery is the `404` of a path nobody wired.
-   */
-  hooks?: WebHooks
   /**
    * What connecting a source is (`connected.ts`): each source's page as it
    * stands, the forge's form, and keeping what the source hands back. Absent,

@@ -8,10 +8,8 @@ import { HOOK_BODY_MAX } from '../src/hooks.ts'
 import type { Told } from '../src/serving.ts'
 
 // The doorbell's door by itself, on a real HTTP server: what is answered, what
-// is written down and what is woken. `hooked.test.ts` holds the same door
-// behind Caddy's socket and the guard, which takes a setgid folder that not
-// every machine allows (`setgid.ts`); the door needs none, so it is held
-// wherever the suite runs.
+// is written down and what is woken. A Tade Server's listener is the one that
+// opens it (`server/test/hooks.test.ts`); the away view answers no delivery.
 
 const SECRET = 'a webhook secret'
 const ISSUE = JSON.stringify({

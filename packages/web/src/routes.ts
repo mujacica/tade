@@ -4,8 +4,6 @@ import {
   type ConnectBack,
   type ConnectPress,
   type ConnectSource,
-  HOOK_SOURCES,
-  type HookSource,
 } from '@tade/core'
 import { SAYINGS } from './asked.ts'
 import { PUSHINGS } from './pushed.ts'
@@ -113,17 +111,11 @@ export interface Route {
    * that creates them. What authorises it is the keypress at the machine.
    */
   opens?: true
-  /** Whether it may be answered with no session: the bootstrap, and a delivery (`rings`). */
-  public?: true
   /**
-   * The source whose deliveries this route takes, where it is one of `HOOKS`.
-   *
-   * Carried rather than read back out of the path, for the reason `verb` is.
-   * The guard answers such a route on the public listener alone and asks none
-   * of a browser's layers of it, because no browser sends one: what
-   * authenticates a delivery is its signature (`hooked.ts`).
+   * Whether it may be answered with no session: the bootstrap. A webhook
+   * delivery is a Tade Server's (design §16), never this listener's.
    */
-  rings?: HookSource
+  public?: true
   /**
    * Whether only this machine may reach it: the loopback listener and a
    * loopback `Host` (`thisMachine`), which from anywhere else is a person over
@@ -147,7 +139,7 @@ export interface Route {
    * one-time word a press minted.
    */
   connects?: 'page' | 'press' | 'back'
-  /** The source a press or a callback is about, carried for the reason `rings` is. */
+  /** The source a press or a callback is about, carried rather than read back out of the path. */
   source?: ConnectSource
   /** Which press it is, where it is one: carried, so nothing reads it back out of the name. */
   press?: ConnectPress
@@ -1024,32 +1016,6 @@ export const CONNECTS: readonly Route[] = [
 ]
 
 /**
- * The doorbells: **one path per source a delivery may come
- * from**, and the table is `HOOK_SOURCES`.
- *
- * A third kind of table beside `ROUTES` and the five a setting turns on, and
- * built only where a public name is (`routesFor`): a webhook is a source's
- * server reaching this one over the internet, which is what a public name is
- * for and nothing else here is. Each is answered only while its source has a
- * secret, read at the delivery (`hooked.ts`), so a source nobody connected is
- * the `404` of a path nobody built — absence is the enforcement, as it is for
- * acting. Public, because no delivery has a session; mutating, because one
- * leaves a line and makes a look; and none of the five jobs, because what it
- * does is wake a schedule and never anything a device asks for.
- *
- * `/hooks/...` and not `/api/...`, which is the page's.
- */
-export const HOOKS: readonly Route[] = HOOK_SOURCES.map((source) => ({
-  method: 'POST' as const,
-  path: `/hooks/${source}`,
-  name: `hook ${source}`,
-  needs: 'read' as Scope,
-  mutates: true,
-  public: true as const,
-  rings: source,
-}))
-
-/**
  * The one act on a terminal (`shells.ts`): opened, typed into, resized, closed.
  * Built only where acting is on.
  */
@@ -1082,7 +1048,6 @@ export function routesFor(surface: Surface): readonly Route[] {
     ...(surface.pushing ? PUSHES : []),
     ...OWNED,
     ...CONNECTS,
-    ...(surface.publicName === null ? [] : HOOKS),
   ]
 }
 

@@ -329,10 +329,9 @@ export class Away implements Subject {
 
   /**
    * The doorbells for a Tade Server's own listener (design §8.6): this Tade's
-   * secrets, which of its watches a delivery is for, and waking them — the
-   * away view's own (`hooksFor`), so a delivery to the server wakes a watch
-   * exactly as one to a public away view does. Null where nothing here can
-   * wake a schedule.
+   * secrets, which of its watches a delivery is for, and waking them
+   * (`hooksFor`). The away view answers none itself: a delivery is a server's
+   * (§16). Null where nothing here can wake a schedule.
    */
   serverHooks(): WebHooks | null {
     return this.deps.doorbell ? hooksFor(this.wire, () => this.config(), this.deps.doorbell) : null
@@ -468,10 +467,6 @@ export class Away implements Subject {
       looking: (device, at) => this.push.looking(device, at),
       since: this.presences.since(),
       carrying: carryingFor(this.wire, this.deps.settings),
-      // The doorbells, answered only on a public listener and only for a source with a secret.
-      ...(this.deps.doorbell && {
-        hooks: hooksFor(this.wire, () => this.config(), this.deps.doorbell),
-      }),
       ...(this.deps.side && { side: sideFrom(this.wire, this.deps.side) }),
       // What is on disk in a project the side drew, pressed there: confined to its tree.
       ...(this.deps.side && { disk: diskFrom(this.wire) }),

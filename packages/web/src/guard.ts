@@ -53,9 +53,8 @@ import {
 //    proof younger than `passkey_hours` (`proven`), so a session copied off a
 //    phone reads and cannot act.
 //
-// A webhook delivery (`HOOKS`) is asked the first and no other, and only on
-// the public listener: it is a source's server and not a browser, and its
-// signature is what `hooked.ts` checks. The pages that connect a source
+// A webhook delivery is never this listener's: it is a Tade Server's (design
+// §16), whose own door checks its signature. The pages that connect a source
 // (`CONNECTS`) are asked the first three and the fourth, and in place of a
 // session on this machine's own door, a press carries a connect ticket
 // (`connect-tickets.ts`), since loopback is every account here; where a source
@@ -352,19 +351,6 @@ export function allowed(asking: Asking, route: Route, guarding: Guarding): Verdi
   const away = route.here === true && !thisMachine(origin)
   if (away && guarding.session === null) {
     return no('no_such', `${route.name} is answered on this machine alone`)
-  }
-  // **A delivery is not a browser's request** (`hooked.ts`): no browser sends
-  // one, so none of the cross-site layers below can apply to it and there is
-  // no session to ask for — what authenticates one is its signature over the
-  // raw body, checked before anything in it is parsed. The `Host` above still
-  // applies, and a delivery is answered on the public listener alone: it is a
-  // source's server on the internet, and anywhere else it is the `404` of a
-  // path nobody built.
-  if (route.rings !== undefined) {
-    if (origin.listener !== 'public') {
-      return no('no_such', `${route.name} is answered on the public listener alone`)
-    }
-    return { ok: true, device: '', origin }
   }
   // **Off this machine's door a connect page or press is a paired device's**
   // (let through above for a session alone), so it is
