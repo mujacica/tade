@@ -382,10 +382,15 @@ export function unheard(name: string, said: string | null): Machine {
 }
 
 function projectsIn(projection: Record<string, unknown>, skew: number): RemoteProject[] {
+  // What its queue holds is its queued work: the window there's own answer
+  // (a task file's `start`, never started), sent beside the rows.
+  const inQueue = new Set<string>()
   const paused = new Set<string>()
   for (const row of listIn(projection.queue)) {
     const task = stringIn(row, 'task')
-    if (task !== null && stringIn(objectIn(row.state), 'kind') === 'paused') paused.add(task)
+    if (task === null) continue
+    inQueue.add(task)
+    if (stringIn(objectIn(row.state), 'kind') === 'paused') paused.add(task)
   }
   type Named = Omit<RemoteProject, 'name' | 'agents'> & { agents: RemoteAgent[] }
   const byName = new Map<string, Named>()
@@ -431,7 +436,7 @@ function projectsIn(projection: Record<string, unknown>, skew: number): RemotePr
     const id = stringIn(row, 'id')
     const project = text(row.project, NAME_MOST)
     if (id === null || project === '') continue
-    const agent = agentOf(row, id, paused.has(id), skew)
+    const agent = agentOf(row, id, { queued: inQueue.has(id), paused: paused.has(id) }, skew)
     if (agent !== null) named(project).agents.push(agent)
   }
   return [...byName].map(([name, one]) => ({ name, ...one }))
@@ -440,14 +445,19 @@ function projectsIn(projection: Record<string, unknown>, skew: number): RemotePr
 function agentOf(
   row: Record<string, unknown>,
   id: string,
-  paused: boolean,
+  queue: { queued: boolean; paused: boolean },
   skew: number,
 ): RemoteAgent | null {
   const name = text(row.name, NAME_MOST)
   if (name === '') return null
   const raw = stringIn(row, 'mark')
   const mark: AgentMark = AGENT_MARKS.find((one) => one === raw) ?? 'stopped'
-  const queued = row.state === 'queued'
+  const paused = queue.paused
+  // In its queue, or `queued` by status where an older Tade sent no queue. Not
+  // by state alone: parked queued work is `parked` to `deriveState`, and read
+  // that way it was an agent whenever this projection was newer than the
+  // side's answer and queued work again when the answer came (`newerOf`).
+  const queued = queue.queued || row.state === 'queued'
   const moved = Date.parse(stringIn(row, 'movedAt') ?? '')
   return {
     id: printable(id),

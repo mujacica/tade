@@ -188,6 +188,53 @@ describe('a remote’s projection, read for the window', () => {
     ])
   })
 
+  it('reads parked queued work there as queued work, as its queue says, not as a parked agent', () => {
+    // Status calls it `parked`, which is ahead of `queued` in `deriveState`;
+    // the queue there still holds it. Read by its state alone, it was an agent
+    // whenever the projection was newer than the side's answer, and queued
+    // work again when the answer came: a row blinking between the two lists.
+    const [project] = machineOf(
+      held(
+        {},
+        projection({
+          tasks: [
+            {
+              id: 'tade/leftover',
+              project: 'tade',
+              name: 'leftover',
+              mark: 'parked',
+              state: 'parked',
+              parked: true,
+              reason: 'parked by you',
+              movedAt: null,
+              title: null,
+              spend: null,
+            },
+            {
+              id: 'tade/stopped-then-parked',
+              project: 'tade',
+              name: 'stopped-then-parked',
+              mark: 'parked',
+              state: 'parked',
+              parked: true,
+              reason: 'parked by you',
+              movedAt: null,
+              title: null,
+              spend: null,
+            },
+          ],
+          queue: [{ task: 'tade/leftover', state: { kind: 'paused', all: false, parked: true } }],
+        }),
+      ),
+      0,
+    ).projects
+    expect(project?.agents.map((one) => [one.name, one.queued, one.counts])).toEqual([
+      ['leftover', true, 'parked'],
+      // An agent that ran and was parked is not in the queue: an agent still.
+      ['stopped-then-parked', false, 'parked'],
+    ])
+  })
+
   it('leaves out a project closed there, and says how many tasks the remote held back', () => {
     const machine = machineOf(
       held(

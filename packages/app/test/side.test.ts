@@ -132,7 +132,7 @@ describe('a project there, answered for, while its projection moves on', () => {
     rev: 'r1',
     lane: 'running',
   })
-  const machine = (rev: number, tasks: unknown[]) =>
+  const machine = (rev: number, tasks: unknown[], queue: unknown[] = []) =>
     machineOf(
       {
         ...heldFor('vps'),
@@ -143,7 +143,7 @@ describe('a project there, answered for, while its projection moves on', () => {
           fresh: { at: new Date(NOW).toISOString(), epoch: 'e1', rev },
           projects: [{ name: 'tade', open: true }],
           tasks,
-          queue: [],
+          queue,
         } as unknown as Snapshot,
       },
       0,
@@ -217,6 +217,32 @@ describe('a project there, answered for, while its projection moves on', () => {
       [TASK, null, 'working'],
       ['tade/new', null, 'working'],
     ])
+  })
+
+  it('keeps parked queued work in the queue whichever of the two is newer', () => {
+    // `deriveState` calls it `parked`, and its queue there still holds it: read
+    // by its state, it was an agent while the projection was newer and queued
+    // work again once the side answered, a second later — over and over.
+    const parked = pane({
+      state: 'parked',
+      lane: null,
+      queued: {
+        state: { kind: 'paused', all: false, parked: true },
+        after: [],
+        prompt: '',
+        touches: [],
+        at: null,
+      },
+    })
+    const projected = machine(
+      4,
+      [{ ...row('parked', 'parked'), parked: true, lane: 'none' }],
+      [{ task: TASK, state: { kind: 'paused', all: false, parked: true } }],
+    )
+    for (const asked of [3, 4]) {
+      const [now] = drawn(side([parked]), asked, projected)
+      expect(now?.queued, `asked at ${asked}`).toEqual(parked.queued)
+    }
   })
 
   it('hands back the same panes while neither moves', () => {
