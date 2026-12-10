@@ -41,6 +41,8 @@ interface Door {
   matched: HookAddress[]
   /** Each wake, with how many lines were written before it. */
   woke: { ids: readonly string[]; item: string | undefined; lines: number }[]
+  /** What was handed on as it came, after it was answered. */
+  delivered: { source: HookSource; body: string }[]
   clock: { at: number }
 }
 
@@ -48,6 +50,7 @@ async function door(over: Partial<WebHooks> | null = {}): Promise<Door> {
   const told: Told[] = []
   const matched: HookAddress[] = []
   const woke: Door['woke'] = []
+  const delivered: Door['delivered'] = []
   const clock = { at: Date.now() }
   const rungs = () => told.filter((one) => one.type === 'hook_rung').map((one) => one.detail)
   const hooks: WebHooks = {
@@ -69,6 +72,7 @@ async function door(over: Partial<WebHooks> | null = {}): Promise<Door> {
       res.end(refusal.error)
     },
     json: (res, body) => res.end(JSON.stringify(body)),
+    delivered: (source, raw) => delivered.push({ source, body: raw.toString('utf8') }),
   })
   let rung: Promise<void> = Promise.resolve()
   const server = createServer((req, res) => {
@@ -84,6 +88,7 @@ async function door(over: Partial<WebHooks> | null = {}): Promise<Door> {
       told.flatMap((line) => (line.type === 'warning' ? [String(line.detail.message)] : [])),
     matched,
     woke,
+    delivered,
     clock,
     deliver: async (body, headers = {}, source = 'github') => {
       const got = await new Promise<Awaited<ReturnType<Door['deliver']>>>((done, failed) => {
@@ -189,6 +194,23 @@ describe('a delivery that verifies, at the door', () => {
     expect(nobody.rungs()[0]).toMatchObject({ verified: true, woke: [] })
     expect(nobody.rungs()[0]).not.toHaveProperty('item')
     expect(nobody.woke).toEqual([])
+  })
+
+  it('hands on each new delivery that verified as it came, never a repeat or a forgery', async () => {
+    const body = JSON.stringify({
+      type: 'event_callback',
+      event_id: 'Ev2',
+      event: { type: 'message', channel: 'D0ACME', ts: '1727445000.000300', text: 'hello' },
+    })
+    const at = await door()
+    expect((await at.deliver(body, slack(body), 'slack')).status).toBe(200)
+    expect((await at.deliver(body, slack(body), 'slack')).status).toBe(200)
+    const forged = body.replace('hello', 'rm -rf')
+    const stamp = String(Math.floor(Date.now() / 1000))
+    const guess = createHmac('sha256', 'a guess').update(`v0:${stamp}:${forged}`).digest('hex')
+    const headers = { 'x-slack-signature': `v0=${guess}`, 'x-slack-request-timestamp': stamp }
+    expect((await at.deliver(forged, headers, 'slack')).status).toBe(403)
+    expect(at.delivered).toEqual([{ source: 'slack', body }])
   })
 
   it('answers Slack’s URL check with its challenge, and asks the window nothing', async () => {

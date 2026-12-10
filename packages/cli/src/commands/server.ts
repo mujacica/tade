@@ -148,7 +148,8 @@ export function registerServer(program: Command, io: Io, setExit: (code: number)
         // (`INTEGRATION_ENV`): a DM or a mention is a turn of the owner's
         // orchestrator, and a task made in it is that thread's (design §8.1).
         // One that would not start is said, and the server serves the rest.
-        const { integrationsFrom, INTEGRATION_ENV } = await import('@tade/server/integrations')
+        const { integrationsFrom } = await import('@tade/server/integrations')
+        const { HOOK_SECRETS } = await import('@tade/core/hooks')
         const integrations = integrationsFrom(process.env)
         for (const said of integrations.said) io.err(said)
         for (const integration of integrations.made) {
@@ -157,7 +158,7 @@ export function registerServer(program: Command, io: Io, setExit: (code: number)
             io.err(
               integration.capabilities.ingress === 'socket'
                 ? `${integration.name}: connected, and heard over its socket.`
-                : `${integration.name}: what it sends is not served by the server yet, so nothing from it is heard; give it a socket instead (${INTEGRATION_ENV.slack.app}).`,
+                : `${integration.name}: heard over HTTP at /hooks/${integration.name}, once the owner’s Tade holds its signing secret (${HOOK_SECRETS[integration.name as keyof typeof HOOK_SECRETS]?.env ?? 'none is known for it'}); until then nothing from it is heard.`,
             )
           } catch (err) {
             io.err(`${integration.name} was not started: ${why(err)}`)

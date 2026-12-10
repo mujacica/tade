@@ -457,6 +457,48 @@ describe('Slack’s Stop on a thread with no task', () => {
   })
 })
 
+describe('Slack over HTTP', () => {
+  it('hears what the door verified at /hooks/slack as the owner’s turn, and nothing it refused', async () => {
+    const fake = await new FakeSlack({ retries: 0 }).start()
+    open.push({ close: () => fake.stop() })
+    const s = await Server.open({
+      home: tmp('tade-surfaces-'),
+      socket: false,
+      journal: { batch: { events: 64, ms: 1 } },
+      link: { port: 0 },
+    })
+    open.push(s)
+    ownersTade(s)
+    let secret = 'not the signing secret'
+    s.holdHooks({
+      secret: (source) => (source === 'slack' ? secret : null),
+      match: async () => [],
+      wake: () => {},
+    })
+    fake.webhook = `http://127.0.0.1:${s.port}/hooks/slack`
+    const integration = fake.integration()
+    expect(integration.capabilities.ingress).toBe('webhook')
+    await s.linkIdentity('u_1', `slack:${TEAM}:${PERSON}`)
+    await s.surfaces.add(integration)
+
+    // Signed with a secret the door does not hold: refused there, never heard.
+    fake.dm('this is not Slack')
+    await until('refused', async () =>
+      (await lines(s, 'hook_rung')).some((one) => one.detail.verified === false),
+    )
+    await s.surfaces.settled()
+    expect(await lines(s, 'said')).toEqual([])
+
+    secret = fake.signing
+    const asked = fake.dm('what is running?')
+    const at: ConversationRef = { integration: 'slack', place: DM, thread: asked.ts }
+    await until('the answer', () =>
+      fake.shownIn(at).some((one) => one.text === 'You said: what is running?'),
+    )
+    expect((await lines(s, 'said')).map((one) => one.detail.text)).toEqual(['what is running?'])
+  })
+})
+
 describe('the pieces', () => {
   it('makes Slack from the environment’s tokens, says a token of the wrong kind, and nothing without one', () => {
     const names = INTEGRATION_ENV.slack

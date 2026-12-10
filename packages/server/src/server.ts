@@ -485,6 +485,9 @@ export class Server {
         res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' })
         res.end(JSON.stringify(body))
       },
+      // A Slack message over HTTP, once the door verified it: the surfaces
+      // read it as they would off a socket (`Surfaces.delivered`).
+      delivered: (source, raw) => this.surfaces.delivered(source, raw.toString('utf8')),
     })
     let desk: Desk | null = null
     const link = await LinkServer.open({

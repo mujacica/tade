@@ -247,6 +247,25 @@ export class Surfaces {
     for (const envelope of envelopes) this.hear(envelope)
   }
 
+  /**
+   * A delivery the server's door verified (`HookDoor`'s `delivered`), as it
+   * came: read by the integration of that name that is heard over HTTP, and
+   * heard. A source no integration here reads that way is only a doorbell,
+   * and one whose body the integration could not read is said, never dropped.
+   */
+  delivered(source: string, body: string): void {
+    const integration = this.integrations.get(source)
+    if (integration?.capabilities.ingress !== 'webhook') return
+    let envelopes: readonly Envelope[]
+    try {
+      envelopes = integration.read(body).envelopes
+    } catch (cause) {
+      this.warn(`${source} sent something that verified and could not be read: ${words(cause)}`)
+      return
+    }
+    this.heard(envelopes)
+  }
+
   async close(): Promise<void> {
     this.unsubscribe?.()
     this.undo?.()

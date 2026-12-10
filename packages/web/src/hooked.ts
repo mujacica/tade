@@ -28,6 +28,9 @@ import type { Told } from './serving.ts'
 // its `wake` makes each look now, and the look reads the source under the
 // grant like any other — so nothing here can make work, and a forged one,
 // were it to get past every check above, could only make Tade look sooner.
+// Where the source is somewhere people talk (Slack), a new delivery that
+// verified is also handed on as it came (`delivered`), after it is answered:
+// one door, so what reads the message never checks a signature itself.
 //
 // **What the journal is told is bounded where it is written.** A new delivery
 // that verified is a line each, because its source sent it. One that did not
@@ -73,6 +76,12 @@ export class HookDoor {
     tell: (told: Told) => void
     answer: (res: ServerResponse, refusal: Refusal) => void
     json: (res: ServerResponse, body: unknown) => void
+    /**
+     * A new delivery that verified, its raw bytes, once it is answered: for
+     * whoever reads the source's own messages from it (a Tade Server's Slack,
+     * `Surfaces.delivered`). Never a repeat, never one that did not verify.
+     */
+    delivered?: (source: HookSource, raw: Buffer) => void
   }
   private readonly tries = new Window(HOOK_TRIES, HOOK_WINDOW_MS)
   /** Digests of the deliveries seen, per source, oldest first. */
@@ -142,6 +151,8 @@ export class HookDoor {
       return this.opts.json(res, {})
     }
     this.opts.json(res, checked.answer)
+    const delivered = this.opts.delivered
+    if (delivered) this.asked(() => delivered(source, raw), undefined)
     if (checked.address === null) return this.line({ ...said, woke: [] })
     const address = checked.address
     const woke = await inTime(
