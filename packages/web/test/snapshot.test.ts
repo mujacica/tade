@@ -2,7 +2,7 @@ import { IDLE_REASON, type PlanStanding } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import { BUDGET, type Budget, pageOf, textOf } from '../src/page.ts'
 import { reasonOf, snapshotOf, wantsYou } from '../src/snapshot.ts'
-import { finding, input, NOW, note, plan, project, reach, task } from './fixtures.ts'
+import { finding, input, NOW, note, plan, project, queued, reach, task } from './fixtures.ts'
 
 const budget = (over: Partial<Budget> = {}): Budget => ({ ...BUDGET, ...over })
 
@@ -114,7 +114,48 @@ describe('the projection', () => {
   it('counts each project’s tasks, and how many of them are here', () => {
     const snapshot = snapshotOf(input({ reach: reach() }), NOW)
     const sentry = snapshot.projects.find((one) => one.name === 'sentry')
-    expect(sentry?.counts).toEqual({ tasks: 3, shown: 3, wantsYou: 1, working: 2, queued: 0 })
+    // `queued` is what its queue holds: the fixture's one queued item.
+    expect(sentry?.counts).toEqual({ tasks: 3, shown: 3, wantsYou: 1, working: 2, queued: 1 })
+  })
+
+  it('counts what a project’s queue holds as its queued work, parked included', () => {
+    // Parked queued work is `parked` to `deriveState` but still in its queue,
+    // which is how a closed project's is counted (every task file with
+    // `start`); another machine's queued work is that machine's to count.
+    const snapshot = snapshotOf(
+      input({
+        reach: reach(),
+        tasks: [
+          task({ id: 'sentry/next', state: 'queued' }),
+          task({ id: 'sentry/held', state: 'parked' }),
+        ],
+        queue: [
+          queued({ task: 'sentry/next', state: { kind: 'ready' }, waitsOn: [] }),
+          queued({
+            task: 'sentry/held',
+            state: { kind: 'paused', all: false, parked: true },
+            waitsOn: [],
+          }),
+          queued({
+            task: 'mac:sentry/far',
+            state: {
+              kind: 'there',
+              machine: 'mac',
+              heardAt: null,
+              silentDays: null,
+              parked: false,
+              why: '',
+            },
+            waitsOn: [],
+          }),
+          queued({ task: 'tade/other', project: 'tade', state: { kind: 'ready' }, waitsOn: [] }),
+        ],
+      }),
+      NOW,
+    )
+    const counts = (name: string) => snapshot.projects.find((one) => one.name === name)?.counts
+    expect(counts('sentry')?.queued).toBe(2)
+    expect(counts('tade')?.queued).toBe(1)
   })
 
   it('turns a scheduled queue hold into a moment, not a duration', () => {
@@ -380,7 +421,7 @@ describe('the budget', () => {
       shown: 2,
       wantsYou: 0,
       working: 8,
-      queued: 0,
+      queued: 1,
     })
   })
 

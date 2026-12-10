@@ -744,7 +744,13 @@ export function snapshotOf(
       workflows: { total: 0, omitted: 0, next: null, restarted: false },
     },
     projects: projectPage.rows.map((project) =>
-      projectRow(project, budget, tasks, shownPerProject.get(project.name) ?? 0, input.checks),
+      projectRow(
+        project,
+        budget,
+        { tasks, queue },
+        shownPerProject.get(project.name) ?? 0,
+        input.checks,
+      ),
     ),
     tasks: taskPage.rows.map((task) => taskRow(task, budget)),
     queue: queuePage.rows.map((item) => queueRow(item, budget)),
@@ -796,7 +802,7 @@ function info<T>(from: Page<T>): Snapshot['pages']['tasks'] {
 function projectRow(
   project: SnapshotInput['projects'][number],
   budget: Budget,
-  tasks: readonly TaskIn[],
+  { tasks, queue }: { tasks: readonly TaskIn[]; queue: readonly QueueIn[] },
   shown: number,
   trees: SnapshotInput['checks'],
 ): ProjectRow {
@@ -815,9 +821,13 @@ function projectRow(
       wantsYou: mine.filter((task) => wantsYou(task)).length,
       // Running, as the window counts it: an agent mid-turn and not gone quiet.
       working: mine.filter((task) => task.state === 'working' && !task.stalled).length,
-      // A closed project has no tasks here: its queued work is counted at the machine.
+      // What its queue here holds, as a closed one's is every task file with
+      // `start` (`closedQueued`): never `state === 'queued'`, which parked
+      // queued work is not to `deriveState`. Another machine's (`there`) is
+      // that machine's to count. A closed project's is counted at the machine.
       queued: project.open
-        ? mine.filter((task) => task.state === 'queued').length
+        ? queue.filter((item) => item.project === project.name && item.state.kind !== 'there')
+            .length
         : (project.queued ?? 0),
     },
     checks: project.open ? checkTreesOf(trees, project.name) : null,
