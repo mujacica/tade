@@ -480,7 +480,7 @@ describe('a document that is open', () => {
 })
 
 describe('the list of documents', () => {
-  it('reads every machine’s, and the rest on a press', async () => {
+  it('reads the machine’s, and the rest on a press', async () => {
     const here = machine()
     const screens = screensOf(here.ctx)
     const node = screens.node as StillElement
@@ -511,7 +511,6 @@ describe('the list of documents', () => {
     const hrefs = screen.querySelectorAll('a.row').map((one) => one.getAttribute('href'))
     expect(hrefs[0]).toBe('/?v=docs&t=doc:atlas-docs/search-plan:plan.md')
     expect(here.asked.filter((one) => one.path === '/api/documents?from=0')).toHaveLength(1)
-    expect(screen.textContent).toContain('attic is not answering')
   })
 
   it('closes several undecided ones with one press, each by its own act', async () => {

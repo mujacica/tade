@@ -23,14 +23,11 @@ import {
   queueView,
 } from '../src/assets/next/work.js'
 import { dropOf, pressOn, queueActs, standingOn, waitersOn } from '../src/assets/next/work-acts.js'
-import { applyCopy, applySnapshot, emptyStore } from '../src/assets/store.js'
-import { copyFrame } from '../src/copies.ts'
+import { applySnapshot, emptyStore } from '../src/assets/store.js'
 import type { DeskIn } from '../src/desk.ts'
 import type { SnapshotInput } from '../src/input.ts'
-import { PROTOCOL_VERSION } from '../src/protocol.ts'
 import { projector } from '../src/reading.ts'
-import { deskCopies, deskInput, deskQueue } from './desk-world.ts'
-import { fakeTade, noTade } from './fake-tade.ts'
+import { deskInput, deskQueue } from './desk-world.ts'
 import { checkTree, clock, desk, NOW, project, queued, reach, spend, task } from './fixtures.ts'
 
 // What the Queue, the Projects and a project's screen draw, and what they press:
@@ -42,9 +39,6 @@ const DEVICE = { device: 'dev_7f3a9c21' }
 function storeOf(over: Partial<SnapshotInput> = {}) {
   const store = emptyStore()
   applySnapshot(store, projector(deskInput({ reach: reach(), ...over }), NOW).snapshot())
-  for (const { machine, snapshot } of deskCopies()) {
-    applyCopy(store, copyFrame({ v: PROTOCOL_VERSION, machine, kind: 'whole', snapshot }).data)
-  }
   return store
 }
 
@@ -269,25 +263,12 @@ describe('what a row of a queue offers', () => {
     expect(acts(view, 'b').at(-1)?.sure).toBe('Remove it? Press again')
   })
 
-  it('offers nothing on another machine but what that machine takes, and says why', () => {
+  it('offers what the machine takes, and nothing where it said nothing of the project', () => {
     const store = storeOf()
-    const rows = everyRow(store)
-    const host = hostsOf(store, HOME).find((one) => one.machine === 'cellar') as Host
-    expect(standingOn(host, 'queues', DEVICE)).toEqual({
-      kind: 'no',
-      why: 'Talking to Tade is turned off for this device, so this cannot be asked from here',
-    })
-    const tade = fakeTade()
-    expect(standingOn(host, 'queues', DEVICE)).toMatchObject({ kind: 'yes', via: 'tade' })
-    expect(standingOn(host, 'comment', DEVICE).kind).toBe('no')
-    noTade()
-    expect(tade.sent).toEqual([])
-    expect(standingOn({ ...host, up: false }, 'add', DEVICE).why).toBe('cellar is not answering')
     const here = hostsOf(store, HOME).find((one) => one.machine === '') as Host
     expect(standingOn(here, 'add', DEVICE).kind).toBe('yes')
     expect(standingOn({ ...here, desk: null }, 'add', DEVICE).kind).toBe('no')
     expect(standingOn(here, 'add', { device: 'x', clear: true }).kind).not.toBe('yes')
-    expect(queueView(host, rows, NOW).lead).toBe('The queue is empty.')
   })
 
   it('drops a row where it was let go, and nowhere it already is', () => {
@@ -352,7 +333,6 @@ describe('the Queue screen', () => {
     expect(countsSaid(all)).toBe('8 queued, 3 held or parked, 2 working, 1 waits for you')
     const some = queuesOf(store, rows, { ...HOME, projects: ['parcel-api'] }, NOW)
     expect(some.views.map((one) => one.host.project)).toEqual(['parcel-api'])
-    expect(queuesOf(store, rows, { ...HOME, machines: ['cellar'] }, NOW).views).toEqual([])
     expect(deskQueue().length).toBe(11)
   })
 
@@ -378,10 +358,7 @@ describe('the Queue screen', () => {
     expect(agentsOf(host, over).wait).toBe(0)
   })
 
-  it('counts what it cannot show: a machine that is not answering', () => {
-    const store = storeOf()
-    const away = queuesOf(store, everyRow(store), HOME, NOW).away
-    expect(away).toBe(1)
+  it('says an empty queue as that', () => {
     expect(countsSaid({ queued: 0, aside: 0, agents: { work: 0, wait: 0, idle: 0 } })).toBe(
       'nothing queued, nobody working',
     )
@@ -405,11 +382,9 @@ describe('a project’s screen', () => {
     expect(gone).toMatchObject({ here: false, quiet: true, hosts: [] })
   })
 
-  it('has one half for each machine that has it, and the filter’s machines only', () => {
-    const both = projectView(store, rows, 'tally-billing', HOME, NOW)
-    expect(both.hosts.map((one) => one.host.machine)).toEqual(['', 'cellar'])
-    const one = projectView(store, rows, 'tally-billing', { ...HOME, machines: ['cellar'] }, NOW)
-    expect(one.hosts.map((each) => each.host.machine)).toEqual(['cellar'])
+  it('is drawn as the machine has it', () => {
+    const here = projectView(store, rows, 'tally-billing', HOME, NOW)
+    expect(here.hosts.map((one) => one.host.machine)).toEqual([''])
     // The project filter is about the list: a project that was opened is drawn.
     const other = projectView(
       store,
@@ -418,7 +393,7 @@ describe('a project’s screen', () => {
       { ...HOME, projects: ['lumen-cli'] },
       NOW,
     )
-    expect(other.hosts).toHaveLength(2)
+    expect(other.hosts).toHaveLength(1)
   })
 
   it('says its facts, and what is not known as not known', () => {
@@ -541,8 +516,8 @@ describe('the Projects list', () => {
     const needs = view.map((one) => one.need)
     expect(needs).toEqual([...needs].sort((a, b) => b - a))
     const tally = view.find((one) => one.name === 'tally-billing')
-    expect(tally?.where).toBe('this machine and cellar')
-    // Neither machine has a cost on record, and none is made up.
+    expect(tally?.where).toBe('this machine')
+    // It has no cost on record, and none is made up.
     expect(tally?.said).toBe('1 queued, 1 held or parked')
     expect(tally?.paused).toBe(true)
     expect(view.find((one) => one.name === 'harbor-web')?.red).toBe('Red: tests')

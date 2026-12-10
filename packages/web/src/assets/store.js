@@ -59,14 +59,9 @@ export function emptyStore() {
     pages: {},
     fresh: null,
     you: null,
-    machines: [],
     host: null,
     rev: -1,
     had: false,
-    // Every other machine's copy, a store each, by its name in `machines`.
-    copies: new Map(),
-    // In a copy: what is said of the starts asked of that machine, never its own answer; null for none.
-    starting: null,
   }
 }
 
@@ -87,8 +82,8 @@ export function applySnapshot(store, snapshot) {
   store.pages = { ...snapshot.pages }
   store.fresh = snapshot.fresh
   store.you = snapshot.you
-  // The person's other machines, as this one has seen them; an older Tade sends none.
-  store.machines = snapshot.machines ?? []
+  // `machines` is on every snapshot and always empty: this page draws the
+  // machine it talks to, and no other.
   // This machine's own figures; an older Tade sends none, which is none and not nought.
   store.host = snapshot.host ?? null
   store.rev = snapshot.fresh.rev
@@ -119,79 +114,9 @@ export function applyDelta(store, delta) {
   if (delta.pages !== undefined) store.pages = { ...store.pages, ...delta.pages }
   if (delta.fresh !== null && delta.fresh !== undefined) store.fresh = delta.fresh
   if (delta.you !== undefined) store.you = delta.you
-  if (delta.machines !== undefined) store.machines = delta.machines
   if (delta.host !== undefined) store.host = delta.host
   store.rev = delta.rev
   return null
-}
-
-/** Another machine's copy as the door passes it on (`copies.ts`); a change it is not at marks it `behind`. */
-export function applyCopy(store, frame) {
-  if (frame.v !== SPEAKS) return refuse(frame.v)
-  if (typeof frame.machine !== 'string') return 'a machine frame named no machine'
-  if (frame.kind === 'gone') {
-    store.copies.delete(frame.machine)
-    return null
-  }
-  if (frame.kind === 'whole') {
-    const copy = emptyStore()
-    const refused = applySnapshot(copy, frame.snapshot)
-    if (refused !== null) return refused
-    copy.behind = false
-    store.copies.set(frame.machine, copy)
-    return null
-  }
-  const copy = store.copies.get(frame.machine)
-  if (copy === undefined) return null
-  if (frame.kind === 'starting') copy.starting = frame.tasks
-  if (frame.kind !== 'change') return null
-  if (copy.rev !== frame.from) {
-    copy.behind = true
-    return null
-  }
-  return applyDelta(copy, frame.delta)
-}
-
-/** How many copies are `behind`: one more after a frame is the page's cue to reopen its stream, which sends it whole. */
-export function copiesBehind(store) {
-  let behind = 0
-  for (const copy of store.copies.values()) if (copy.behind === true) behind += 1
-  return behind
-}
-
-/**
- * A machine frame taken, and whether the page must open its stream again.
- *
- * Only a stream opened again, whose address leaves a copy that fell behind out
- * of what it holds (`streamPath`), is sent that copy whole: kept open, it stays
- * frozen. So `reopen` is one more copy behind than before the frame — never a
- * copy already behind falling further, which would reopen on every change.
- */
-export function takeCopy(store, frame) {
-  const was = copiesBehind(store)
-  const refused = applyCopy(store, frame)
-  return { refused, reopen: copiesBehind(store) > was }
-}
-
-/** Every other machine's copy the page holds, by name, in the order they were first heard. */
-export function copiesOf(store) {
-  return [...store.copies].map(([machine, copy]) => ({ machine, copy }))
-}
-
-/** How many copies a page says it holds when it opens its stream: the door reads no more. */
-const HELD_MOST = 32
-
-/** The stream's address, with the revision of each copy held (`copiesHeldOf`); one `behind`, or with work said to be starting, is not claimed: it comes whole. */
-export function streamPath(store) {
-  const query = new URLSearchParams()
-  for (const [machine, copy] of store.copies) {
-    if (query.getAll('held').length >= HELD_MOST) break
-    if (copy.behind || copy.starting || copy.fresh === null || typeof copy.rev !== 'number')
-      continue
-    query.append('held', `${copy.fresh.epoch}:${copy.rev}:${machine}`)
-  }
-  const said = query.toString()
-  return said === '' ? '/api/stream' : `/api/stream?${said}`
 }
 
 function refuse(version) {
@@ -241,20 +166,6 @@ export function projectsOf(store) {
 export function queueIn(store, project) {
   const rows = rowsOf(store, 'queue').filter((row) => project === null || row.project === project)
   return rows.sort((a, b) => order(a) - order(b) || byText(a.task, b.task))
-}
-
-/**
- * This machine's queue as the Desk counts it. A row `there` stands for
- * another machine's queued work, read out of its journal; where the page holds
- * that machine's own copy, its real rows are counted from that copy instead
- * (ONE-AWAY-VIEW §5 step 4). One whose machine the page holds no copy of
- * stays, since it is the only place that work is seen.
- */
-export function queuedHere(store) {
-  const held = new Set(copiesOf(store).map(({ machine }) => machine))
-  return queueIn(store, null).filter(
-    (row) => row.state.kind !== 'there' || !held.has(row.state.machine),
-  )
 }
 
 // A written `order` is **only ever a preference among the ready**, so a row

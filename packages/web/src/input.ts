@@ -4,7 +4,7 @@ import type { Places } from './command.ts'
 import type { CallWaiting } from './conversation.ts'
 import type { DeskIn } from './desk.ts'
 import type { IntakeIn, RunIn, SourceIn } from './factory.ts'
-import type { CHAT_LINE_KINDS, Host, MachineState, MachineWay } from './protocol.ts'
+import type { CHAT_LINE_KINDS, Host } from './protocol.ts'
 import type { Reach } from './reach.ts'
 
 // What the away view is handed, and the reason it is handed this and not more.
@@ -775,33 +775,9 @@ export interface SnapshotInput {
    */
   checks: readonly CheckTreeIn[] | null
   /**
-   * The person's other machines as this one has seen them: each with its
-   * state and since when. The window keeps no such record now that machines
-   * do not link to each other, so it hands none over, which projects as none.
-   * Kept on the protocol for the away page that still draws one.
-   */
-  machines?: readonly MachineIn[]
-  /**
    * This machine's own figures, as its watch last looked
    * (`@tade/extension-resources`). Absent or null is a machine that has not
    * looked, which projects as none rather than as nought.
    */
   host?: Host | null
-}
-
-/** One of the person's other machines, as the window hands it over. */
-export interface MachineIn {
-  /** Its name here. */
-  name: string
-  way: MachineWay
-  state: MachineState
-  /** Since when, in this machine's clock. */
-  since: number
-  /**
-   * Its figures as it last told this machine, as that machine sent them: read for their shape
-   * when they are projected (`hostFigures`), so a figure out of bounds is none.
-   */
-  host?: unknown
-  /** This page may answer what its agents wait on: said by nothing now (`MachineRowSchema.answers`). */
-  answers?: boolean
 }

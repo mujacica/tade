@@ -124,10 +124,9 @@ export function deltaBetween(was: Snapshot, is: Snapshot): Delta | null {
   }
   const fresh = freshMoved(was.fresh, is.fresh)
   const you = !same(was.you, is.you)
-  const machines = !same(was.machines, is.machines)
   const settled = !same(was.settled ?? [], is.settled ?? [])
   const host = !same(was.host ?? null, is.host ?? null)
-  if (!moved && !fresh && !you && !machines && !settled && !host) return null
+  if (!moved && !fresh && !you && !settled && !host) return null
 
   // Six row types, one shape: the maps are built loosely and named once here.
   // The schema is what holds them (`DeltaSchema`), and the test that parses
@@ -148,7 +147,6 @@ export function deltaBetween(was: Snapshot, is: Snapshot): Delta | null {
   }
   if (Object.keys(pages).length > 0) delta.pages = pages
   if (you) delta.you = is.you
-  if (machines) delta.machines = is.machines
   if (settled) delta.settled = is.settled ?? []
   if (host) delta.host = is.host ?? null
   return delta
@@ -230,7 +228,7 @@ export function applyDelta(snapshot: Snapshot, delta: Delta): Snapshot {
     // Always empty: an older Tade still sends its stored workflows, and nothing
     // here reads them (`COLLECTIONS` in `protocol.ts`).
     workflows: [],
-    machines: delta.machines ?? snapshot.machines,
+    machines: [],
     // An older Tade's snapshot has no figures, which is none rather than missing.
     host: delta.host === undefined ? (snapshot.host ?? null) : delta.host,
   }

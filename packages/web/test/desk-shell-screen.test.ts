@@ -367,10 +367,7 @@ describe('a terminal on another machine', () => {
     expect(it.find('.plain-said').hidden).toBe(true)
   })
 
-  it('is said of no machine in particular where one is linked, and not where none is', () => {
-    expect(thereSaid('', true)).toBe(
-      'For a terminal on another machine, open the Desk on that machine itself.',
-    )
-    expect(thereSaid('', false)).toBe('')
+  it('is said of no machine on this machine’s own terminals', () => {
+    expect(thereSaid('')).toBe('')
   })
 })

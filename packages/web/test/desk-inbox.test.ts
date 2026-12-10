@@ -29,19 +29,14 @@ import {
   siblingsOf,
 } from '../src/assets/next/settings-groups.js'
 import { standingView } from '../src/assets/next/standing.js'
-import { applyCopy, applySnapshot, emptyStore } from '../src/assets/store.js'
-import { copyFrame } from '../src/copies.ts'
-import { PROTOCOL_VERSION } from '../src/protocol.ts'
+import { applySnapshot, emptyStore } from '../src/assets/store.js'
 import { projector } from '../src/reading.ts'
-import { deskCopies, deskInput } from './desk-world.ts'
+import { deskInput } from './desk-world.ts'
 import { NOW, reach } from './fixtures.ts'
 
 function storeOf() {
   const store = emptyStore()
   applySnapshot(store, projector(deskInput({ reach: reach() }), NOW).snapshot())
-  for (const { machine, snapshot } of deskCopies()) {
-    applyCopy(store, copyFrame({ v: PROTOCOL_VERSION, machine, kind: 'whole', snapshot }).data)
-  }
   return store
 }
 
@@ -247,7 +242,7 @@ describe('a machine’s overview', () => {
   it('stands everything together where nothing is open', () => {
     const store = storeOf()
     const rows = everyRow(store)
-    const view = standingView(rows, machinesIn(store, rows, true), limitsOf(store), NOW)
+    const view = standingView(rows, machinesIn(rows, true), limitsOf(store), NOW)
     expect(view.waits).toBe(needCount(rows))
     expect(view.machines[0]?.name).toBe('This machine')
   })

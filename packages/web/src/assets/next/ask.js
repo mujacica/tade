@@ -1,8 +1,8 @@
 // The Desk's one way of asking the machine anything, and the stream it listens
-// to: the session's routes, reopened with the copies already held.
+// to: the session's routes, reopened where it drops.
 
 import { backoffAt, outsideOf } from '../live.js'
-import { applyDelta, applySnapshot, streamPath, takeCopy } from '../store.js'
+import { applyDelta, applySnapshot } from '../store.js'
 import { beatOver, partsIn } from './talk-lines.js'
 
 /**
@@ -81,9 +81,8 @@ export function stream(store, ask, on) {
 
   function open() {
     source?.close()
-    const path = streamPath(store)
     // Words as they are written, between two beats (`src/parts.ts`).
-    const mine = new EventSource(`${path}${path.includes('?') ? '&' : '?'}parts=1`)
+    const mine = new EventSource('/api/stream?parts=1')
     source = mine
     mine.addEventListener('open', () => {
       alive()
@@ -111,17 +110,6 @@ export function stream(store, ask, on) {
         return null
       }),
     )
-    mine.addEventListener('machine', (event) => {
-      let reopen = false
-      took(event, (frame) => {
-        const taken = takeCopy(store, frame)
-        reopen = taken.reopen
-        return taken.refused
-      })
-      if (!reopen) return
-      mine.close()
-      later()
-    })
     mine.addEventListener('resync', () => alive())
     mine.addEventListener('notice', (event) => {
       mine.close()

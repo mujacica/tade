@@ -368,8 +368,7 @@ body:has(> .outside) {
   border: 2px solid var(--st-idle);
   border-radius: 50%;
 }
-.mk-queue,
-.mk-asked {
+.mk-queue {
   border: 1.5px dashed var(--st-idle);
   border-radius: 50%;
 }

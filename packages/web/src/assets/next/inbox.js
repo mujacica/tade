@@ -37,8 +37,6 @@ export function inboxGroupOf(row) {
   if (row.up === false) return null
   if (row.kind === 'doc') return 'decide'
   if (row.kind === 'ask' || row.kind === 'review') return 'proposed'
-  // Work another machine was asked to start (`asked-rows.js`): on its way to running.
-  if (row.kind === 'asked') return 'running'
   if (row.kind !== 'task') return null
   if (row.group === 'need') return 'asks'
   if (row.group === 'fail') return 'stuck'

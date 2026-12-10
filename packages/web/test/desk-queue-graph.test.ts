@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { everyRow, queuedIn } from '../src/assets/next/folds.js'
+import { everyRow } from '../src/assets/next/folds.js'
 import { factsOf } from '../src/assets/next/pane.js'
 import { HOME } from '../src/assets/next/place.js'
 import { chainsOf, graphSaid, placed, SIZES, stepsOf } from '../src/assets/next/queue-graph.js'
@@ -9,13 +9,10 @@ import {
   type Host,
   hostsOf,
   projectView,
-  queuesOf,
   queueView,
 } from '../src/assets/next/work.js'
-import { applyCopy, applySnapshot, emptyStore } from '../src/assets/store.js'
-import { copyFrame } from '../src/copies.ts'
+import { applySnapshot, emptyStore } from '../src/assets/store.js'
 import type { SnapshotInput } from '../src/input.ts'
-import { PROTOCOL_VERSION } from '../src/protocol.ts'
 import { projector } from '../src/reading.ts'
 import { deskInput } from './desk-world.ts'
 import { desk, NOW, project, queued, reach, task } from './fixtures.ts'
@@ -245,45 +242,6 @@ describe('a project at a glance', () => {
     const red = { word: 'Red', said: 'tests, lint.', group: 'fail' }
     const checks = glanceOf(view, NOW, [red]).find((one) => one.key === 'checks')
     expect(checks).toMatchObject({ shown: 'Red', said: 'tests, lint', tone: 'fail' })
-  })
-})
-
-describe('another machine’s copy of this machine’s queue', () => {
-  it('is never counted, so the badge says what the screens draw', () => {
-    const { store } = only([ready('mine')])
-    // Another machine (`cellar`, up) reports a queued task in a project it does
-    // not have open — ipax listing the laptop's closed vrolta, before the window
-    // folds those out (`copiesFolded`): it is not drawn, so it is not counted.
-    const ipax = projector(
-      deskInput({
-        reach: reach(),
-        projects: [project({ name: 'agewright', title: '', desk: desk({}) })],
-        tasks: [],
-        queue: [
-          queued({
-            task: 'agewright/gate',
-            project: 'agewright',
-            state: { kind: 'ready' },
-            waitsOn: [],
-          }),
-          queued({
-            task: 'vrolta/lesson',
-            project: 'vrolta',
-            state: { kind: 'ready' },
-            waitsOn: [],
-          }),
-        ],
-      }),
-      NOW,
-    ).snapshot()
-    applyCopy(
-      store,
-      copyFrame({ v: PROTOCOL_VERSION, machine: 'cellar', kind: 'whole', snapshot: ipax }).data,
-    )
-    const rows = everyRow(store)
-    const all = queuesOf(store, rows, HOME, NOW)
-    expect(queuedIn(rows, HOME)).toBe(all.queued + all.aside)
-    expect(all.views.map((one) => one.host.project).sort()).toEqual(['agewright', 'app'])
   })
 })
 

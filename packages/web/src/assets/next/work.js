@@ -9,9 +9,8 @@
 
 import { money, onPlan, shortClockOf } from '../figures.js'
 import { joined, queueSaid } from '../glyphs.js'
-import { storesDrawn } from '../machines.js'
 import { projectsOf, rowsOf } from '../store.js'
-import { keyOf, nameOf, sorted } from './folds.js'
+import { HERE, keyOf, nameOf, sorted } from './folds.js'
 import { inFilter, machineNamed } from './place.js'
 
 const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
@@ -42,14 +41,11 @@ export function momentSaid(at, now) {
  */
 export function closedWaiting(store, place) {
   const out = []
-  for (const one of storesDrawn(store, null)) {
-    if (!one.up) continue
-    for (const row of rowsOf(one.store, 'projects')) {
-      const n = row.counts?.queued ?? 0
-      if (row.open !== false || n === 0) continue
-      if (!inFilter(place, { project: row.name, machine: one.machine })) continue
-      out.push({ key: keyOf(one.machine, row.name), project: row.name, machine: one.machine, n })
-    }
+  for (const row of rowsOf(store, 'projects')) {
+    const n = row.counts?.queued ?? 0
+    if (row.open !== false || n === 0) continue
+    if (!inFilter(place, { project: row.name, machine: HERE })) continue
+    out.push({ key: keyOf(HERE, row.name), project: row.name, machine: HERE, n })
   }
   return out.sort((a, b) => b.n - a.n || a.key.localeCompare(b.key))
 }
@@ -60,23 +56,21 @@ export const closedWaitingSaid = (one) =>
     one.n
   } ${one.n === 1 ? 'waits' : 'wait'} until it is opened`
 
-/** Every project on every machine, inside the filter: what each machine says of it. */
+/** Every project open on the machine, inside the filter: what the machine says of it. */
 export function hostsOf(store, place) {
   const hosts = []
-  for (const one of storesDrawn(store, null)) {
-    for (const row of projectsOf(one.store)) {
-      const host = {
-        key: keyOf(one.machine, row.name),
-        project: row.name,
-        machine: one.machine,
-        up: one.up,
-        row,
-        desk: row.desk ?? null,
-      }
-      if (inFilter(place, host)) hosts.push(host)
+  for (const row of projectsOf(store)) {
+    const host = {
+      key: keyOf(HERE, row.name),
+      project: row.name,
+      machine: HERE,
+      up: true,
+      row,
+      desk: row.desk ?? null,
     }
+    if (inFilter(place, host)) hosts.push(host)
   }
-  return hosts.sort((a, b) => byText(a.project, b.project) || byText(a.machine, b.machine))
+  return hosts.sort((a, b) => byText(a.project, b.project))
 }
 
 /** Queued work that takes no turn until a person, or what stopped it, lets it: held or parked. */

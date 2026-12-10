@@ -7,10 +7,9 @@
 // `machineView` is pure (`test/desk-inbox.test.ts`).
 
 import { el, into, keyed, textIn } from '../dom.js'
-import { shortClockOf, signInLabel } from '../figures.js'
-import { machinesOf, storesDrawn } from '../machines.js'
+import { signInLabel } from '../figures.js'
 import { rowsOf } from '../store.js'
-import { projectsIn, sectionsOf } from './folds.js'
+import { HERE, projectsIn, sectionsOf } from './folds.js'
 import { inboxGroupOf } from './inbox.js'
 import { listOf } from './list.js'
 import { HOME, machineNamed, pathOf, shellPlace, shellsThere } from './place.js'
@@ -57,14 +56,6 @@ export function healthOf(host) {
   return facts
 }
 
-/** How a machine stands, in words: up, or since when it is not. */
-function stateSaid(machine, row, live) {
-  if (machine === '') return live ? 'Up, answering this page' : 'Not answering this page'
-  if (row === undefined) return 'Not heard from'
-  if (row.state === 'up') return 'Up'
-  return `${row.state[0].toUpperCase()}${row.state.slice(1)} since ${shortClockOf(row.since)}`
-}
-
 /** The sign-ins a machine runs agents as, each with what is left or why it cannot say. */
 export function signInsOf(store) {
   const plans = rowsOf(store, 'plans')
@@ -87,32 +78,29 @@ export function signInsOf(store) {
 }
 
 /**
- * Everything the overview of one machine draws: `machine` is its name, this
- * machine's empty. Null where no such machine is known here.
+ * Everything the overview of the machine draws: `machine` is its name, this
+ * machine's empty. Null for any other, which this page knows nothing of.
  */
 export function machineView(store, rows, machine, live) {
-  const drawn = storesDrawn(store, machine)[0]
-  const row = machinesOf(store).find((one) => one.name === machine)
-  if (drawn === undefined && row === undefined) return null
+  if (machine !== HERE) return null
   const mine = rows.filter((one) => one.machine === machine)
   const count = (group) => mine.filter((one) => one.group === group).length
   const waits = mine.filter((one) => {
     const group = inboxGroupOf(one)
     return group !== null && group !== 'running'
   }).length
-  const up = machine === '' ? live : row?.state === 'up'
   return {
     machine,
-    name: machine === '' ? 'This machine' : machine,
-    up,
-    said: stateSaid(machine, row, live),
+    name: 'This machine',
+    up: live,
+    said: live ? 'Up, answering this page' : 'Not answering this page',
     waits,
     working: count('work'),
     idle: count('idle'),
     queued: mine.filter((one) => one.queued !== null).length,
     red: mine.filter((one) => one.task?.checks?.state === 'fail').length,
-    health: healthOf(machine === '' ? store.host : (row?.host ?? null)),
-    signIns: drawn === undefined ? [] : signInsOf(drawn.store),
+    health: healthOf(store.host),
+    signIns: signInsOf(store),
     projects: projectsIn(store, rows, [machine]),
     sections: sectionsOf(mine, { ...HOME, machines: [machine] }),
   }

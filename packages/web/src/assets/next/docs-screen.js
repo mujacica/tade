@@ -1,12 +1,12 @@
-// Every document on every machine, the undecided first: what waits on a person
+// Every document on the machine, the undecided first: what waits on a person
 // is live, and what was decided is read when the screen is opened. Old ones
 // that nothing follows from are closed several at a time, with one press.
 
 import { keyOf } from '../controls.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
-import { machinesOf, storesDrawn } from '../machines.js'
 import { docPath, docSections } from './docs.js'
 import { CLOSE_WORD } from './docs-pane.js'
+import { HERE } from './folds.js'
 import { handedFrom, handSaid, handTo } from './hand.js'
 import { handLineOf } from './hand-line.js'
 import { askInTime, LATE } from './in-time.js'
@@ -71,9 +71,7 @@ export function docsScreen(ctx, shell, bar) {
 
   /** Read again where a machine came or went, or what waits on a person moved. */
   function due(rows) {
-    const up = storesDrawn(ctx.store(), null)
-      .filter((one) => one.up)
-      .map((one) => one.machine)
+    const up = [HERE]
     const waits = rows.filter((row) => row.kind === 'doc').map((row) => `${row.key}${row.doc.rev}`)
     const is = JSON.stringify([up, waits])
     if (is === was) return
@@ -265,17 +263,14 @@ export function docsScreen(ctx, shell, bar) {
       const rest = left().reduce((sum, [, one]) => sum + one.all - one.documents.length, 0)
       more.hidden = rest === 0
       textIn(more.querySelector('.btn-words'), `Show ${rest} more`)
-      const down = machinesOf(store)
-        .filter((one) => one.state !== 'up')
-        .map((one) => `${one.name} is not answering, so its documents are not here.`)
       const bad = [...held]
         .filter(([, one]) => one.why !== null)
         .map(([machine, one]) => {
           const said = `The documents on ${machineNamed(machine)} could not be read`
           return one.why === 'late' ? `${said}: ${LATE}` : `${said}: ${whySaid(one.why)}.`
         })
-      textIn(quiet, [...bad, ...down].join(' '))
-      quiet.hidden = bad.length + down.length === 0
+      textIn(quiet, bad.join(' '))
+      quiet.hidden = bad.length === 0
       again.hidden = bad.length === 0
     },
   }

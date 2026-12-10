@@ -28,7 +28,7 @@ describe('the projection', () => {
   })
 
   it('says whether this machine’s agents outlive its window, and nothing where it was not told', () => {
-    // What another machine's page reads once this one goes quiet (`machines.js`'s `wasDoingSaid`).
+    // Said on the wire for a page to read; the page draws nothing of it now.
     expect(snapshotOf(input({ reach: reach(), detach: false }), NOW).fresh.detach).toBe(false)
     expect(snapshotOf(input({ reach: reach(), detach: true }), NOW).fresh.detach).toBe(true)
     expect('detach' in snapshotOf(input({ reach: reach() }), NOW).fresh).toBe(false)

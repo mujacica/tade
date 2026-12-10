@@ -17,7 +17,7 @@ import { restarter } from '../restart.js'
 import { roomOn } from '../room.js'
 import { barsFor, endingBar } from '../shell.js'
 import { shellBars } from '../shell-bars.js'
-import { copiesOf, emptyStore, talkOf } from '../store.js'
+import { emptyStore, talkOf } from '../store.js'
 import { typing } from '../switch.js'
 import { forgetUnsent } from '../unsent.js'
 import { headActs, press } from './acts.js'
@@ -408,7 +408,7 @@ function findable() {
       group: 'Do',
       does: () => go({ ...HOME, projects: [one.name] }, 'push'),
     })),
-    ...machinesIn(held.store, rows, live()).flatMap((one) => [
+    ...machinesIn(rows, live()).flatMap((one) => [
       {
         key: `machine:${one.machine}`,
         name: one.name,
@@ -570,30 +570,11 @@ function paint() {
   })
 }
 
-let asking = null
-/** Work other machines were asked to start (`asked-rows.js`). */
-function askedOf() {
-  if (!copiesOf(held.store).some(({ copy }) => copy.starting)) return []
-  if (asking?.askedRows) return asking.askedRows(held.store, rows)
-  asking ??= readAsked()
-  return []
-}
-async function readAsked() {
-  try {
-    asking = await import('./asked-rows.js')
-    paint()
-  } catch (err) {
-    asking = null
-    broke = err.message
-  }
-}
-
 function draw() {
   const now = Date.now()
   rows = everyRow(held.store)
   offered.due(now)
   rows.push(...offered.rows(rows))
-  const asked = askedOf()
   const open = opened()
   const how = standing()
   const screen = onScreen()
@@ -612,7 +593,7 @@ function draw() {
   const limits = limitsOf(held.store)
   // What needs you in each is the Inbox's count, so a badge never says less than it.
   const needIn = (key, name) => needCount(rows.filter((row) => row[key] === name))
-  const machines = machinesIn(held.store, rows, how === 'live').map((one) => ({
+  const machines = machinesIn(rows, how === 'live').map((one) => ({
     ...one,
     need: needIn('machine', one.machine),
   }))
@@ -638,7 +619,7 @@ function draw() {
     outside: all.need - counts.need,
   })
   list.update({
-    sections: inboxOf([...rows, ...asked], place, seen, now),
+    sections: inboxOf(rows, place, seen, now),
     place,
     open: read?.key ?? open?.key ?? null,
     now,

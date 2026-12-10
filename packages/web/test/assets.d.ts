@@ -75,14 +75,6 @@ declare module '*/assets/store.js' {
   export function emptyStore(): Store
   export function applySnapshot(store: Store, snapshot: unknown): string | null
   export function applyDelta(store: Store, delta: unknown): string | null
-  export function applyCopy(store: Store, frame: unknown): string | null
-  export function copiesBehind(store: Store): number
-  export function takeCopy(
-    store: Store,
-    frame: unknown,
-  ): { refused: string | null; reopen: boolean }
-  export function copiesOf(store: Store): readonly { machine: string; copy: Store }[]
-  export function streamPath(store: Store): string
   export function rowsOf(store: Store, collection: string): readonly any[]
   export function projectsOf(store: Store): readonly any[]
   export function queueIn(store: Store, project: string | null): readonly any[]
@@ -471,22 +463,6 @@ declare module '*/assets/trouble.js' {
   export function troubleSaid(trouble: Trouble): string
 }
 
-declare module '*/assets/machines.js' {
-  interface MachineRowIn {
-    name: string
-    way: 'to' | 'from' | 'here'
-    state: 'up' | 'asleep' | 'closed' | 'lost'
-    since: string | null
-  }
-  type Seen = { machines?: readonly MachineRowIn[]; copies?: Map<string, unknown> } | null
-  export function machinesOf(store: { machines?: readonly MachineRowIn[] } | null): MachineRowIn[]
-  export const HERE: string
-  export function storesDrawn(
-    store: Seen | Record<string, unknown>,
-    picked?: string | null,
-  ): { machine: string; store: Record<string, any>; up: boolean }[]
-}
-
 declare module '*/assets/room.js' {
   interface RoomRoot {
     classList: { toggle: (name: string, on: boolean) => boolean }
@@ -715,11 +691,6 @@ declare module '*/assets/next/list.js' {
 /** The Desk's entry: it starts the page, and gives nothing back. */
 declare module '*/assets/next/boot.js' {}
 
-declare module '*/assets/next/asked-rows.js' {
-  import type { Row } from '*/assets/next/folds.js'
-  export function askedRows(store: unknown, rows: readonly Row[]): Row[]
-}
-
 declare module '*/assets/next/folds.js' {
   import type { Place } from '*/assets/next/place.js'
   import type { Store } from '*/assets/store.js'
@@ -738,6 +709,7 @@ declare module '*/assets/next/folds.js' {
     rest?: readonly Row[]
   }
   export function groupOf(task: unknown, queued?: unknown): string
+  export const HERE: string
   export function everyRow(store: Store): Row[]
   export function keyOf(machine: string, id: string): string
   export function sectionsOf(rows: readonly Row[], place: Place): Section[]
@@ -756,7 +728,6 @@ declare module '*/assets/next/folds.js' {
     machines?: readonly string[],
   ): (Counted & { rows: number })[]
   export function machinesIn(
-    store: Store,
     rows: readonly Row[],
     live: boolean,
   ): (Counted & { machine: string; up: boolean; said: string })[]
@@ -1666,7 +1637,7 @@ declare module '*/assets/next/shells.js' {
 
 declare module '*/assets/next/shell-screen.js' {
   export const NO_ACTS: { clear: string; off: string }
-  export function thereSaid(machine: string, linked: boolean): string
+  export function thereSaid(machine: string): string
   export function shellScreen(
     ctx: unknown,
     shell: unknown,

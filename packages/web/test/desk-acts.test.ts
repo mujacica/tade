@@ -1,19 +1,14 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { headActs, press, standing } from '../src/assets/next/acts.js'
 import { everyRow } from '../src/assets/next/folds.js'
 import { pressOn } from '../src/assets/next/work-acts.js'
-import { applyCopy, applySnapshot, emptyStore } from '../src/assets/store.js'
+import { applySnapshot, emptyStore } from '../src/assets/store.js'
 import { TROUBLES } from '../src/assets/trouble.js'
-import { copyFrame } from '../src/copies.ts'
-import { PROTOCOL_VERSION } from '../src/protocol.ts'
 import { projector } from '../src/reading.ts'
-import { deskCopies, deskInput } from './desk-world.ts'
-import { fakeTade, noTade } from './fake-tade.ts'
+import { deskInput } from './desk-world.ts'
 import { NOW, reach } from './fixtures.ts'
-
-afterEach(() => noTade())
 
 // What the Desk offers to press, and what a press sends: over rows the machine
 // really projects, so a verb it never offers is never drawn here.
@@ -25,9 +20,6 @@ const UNKNOWN = ['unsure', 'broke']
 function rowNamed(name: string) {
   const store = emptyStore()
   applySnapshot(store, projector(deskInput({ reach: reach() }), NOW).snapshot())
-  for (const { machine, snapshot } of deskCopies()) {
-    applyCopy(store, copyFrame({ v: PROTOCOL_VERSION, machine, kind: 'whole', snapshot }).data)
-  }
   const row = everyRow(store).find((one) => one.name === name)
   if (row === undefined) throw new Error(`no row ${name}`)
   return row
@@ -83,42 +75,6 @@ describe('what may be pressed', () => {
     expect(words({ kind: 'paused' })).toContain('Resume in queue')
     expect(words({ kind: 'paused' })).not.toContain('Start when there is room')
   })
-
-  it('is nothing on another machine with no Tade to ask, and says why', () => {
-    const row = rowNamed('tax-rounding')
-    expect(headActs(row, DEVICE).map((one) => one.verb)).toEqual([])
-    expect(standing(row, 'steer', DEVICE)).toEqual({
-      kind: 'no',
-      why: 'Talking to Tade is turned off for this device, so this cannot be asked from here',
-    })
-    expect(standing({ ...row, up: false }, 'stop', DEVICE).why).toBe('cellar is not answering')
-  })
-
-  it('on another machine, offers everything through Tade, since it is pressed only at its own screen', async () => {
-    const tade = fakeTade()
-    const row = rowNamed('tax-rounding')
-    expect(standing(row, 'steer', DEVICE)).toMatchObject({
-      kind: 'yes',
-      via: 'tade',
-      why: 'cellar takes it at its own screen, so it goes to Tade',
-    })
-    const sent: unknown[] = []
-    const ctx = {
-      ask: async (...asked: unknown[]) => sent.push(asked),
-      revOf: () => 7,
-      sentence: () => 'It said no',
-    }
-    const came = await press(ctx, row, 'steer', { said: 'use the second way' })
-    expect(sent).toEqual([])
-    expect(came).toMatchObject({ ok: true, handed: 'k1' })
-    expect(tade.sent).toEqual([
-      `From the Desk, on cellar, in ${row.project}: Tell ${row.id}: “use the second way”. cellar takes this only at its own screen, so please carry it there and tell me what came of it.`,
-    ])
-    // A stop too: nothing is carried to another machine from this page.
-    await press(ctx, row, 'stop', {})
-    expect(sent).toEqual([])
-    expect(tade.sent).toHaveLength(2)
-  })
 })
 
 describe('a press', () => {
@@ -132,12 +88,6 @@ describe('a press', () => {
     expect(no.sent[0]?.body.allow).toBe(false)
     // Nothing said is never yes.
     expect((await pressed('webhook-retries', 'answer')).sent[0]?.body.allow).toBe(false)
-  })
-
-  it('sends nothing to another machine that it does not take from here', async () => {
-    const { sent, came } = await pressed('tax-rounding', 'steer', { said: 'use round half even' })
-    expect(sent).toEqual([])
-    expect(came.ok).toBe(false)
   })
 
   it('says it was refused where it was', async () => {

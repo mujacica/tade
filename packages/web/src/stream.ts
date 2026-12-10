@@ -86,9 +86,6 @@ export const STREAM_EVENTS = [
   // Its own code changed under such a listener, which nothing reloads, so the
   // page is told Tade has to be restarted.
   'restart',
-  // Another of the person's machines, as a door held a copy of it
-  // (`copies.ts`): sent by nothing now; the page's store still reads one.
-  'machine',
   // Part of something being written — the conversation with Tade today — sent
   // between beats to a page that asked (`parts.ts`). Moves no revision.
   'part',

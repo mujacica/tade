@@ -249,7 +249,6 @@ describe('the real folder', () => {
     )
     const later = new Set(desk.filter((name) => !first.has(name) && name !== 'next/pair.js'))
     expect([...later].sort()).toEqual([
-      'next/asked-rows.js',
       'next/machine-screen.js',
       'next/plain-own.js',
       'next/plain-screen.js',

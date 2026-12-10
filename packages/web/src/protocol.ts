@@ -753,17 +753,6 @@ export const YouSchema = z.strictObject({
 })
 export type You = z.infer<typeof YouSchema>
 
-/**
- * One of the person's other machines, as this machine has seen it: one it
- * links to (`to`) or one that links to it
- * (`from`), up, asleep, closed or lost, and since when in this machine's
- * clock — so a phone looking at the VPS is told the Mac is closed.
- *
- * **Not a collection**: a person has a handful of machines, so the whole list
- * rides on a snapshot and, where it moved, whole on a delta (`delta.machines`),
- * the way `you` does. A name and a state are metadata, sent to every device.
- * An older Tade sends none, which a reader takes as an empty list.
- */
 /** How many of a machine's newest looks a sparkline is drawn from. */
 export const HOST_TRAIL = 36
 
@@ -814,30 +803,6 @@ export const HostSchema = z.strictObject({
 })
 export type Host = z.infer<typeof HostSchema>
 
-/** Another machine's figures as this one may pass them on: read for their shape, or none. */
-export function hostFigures(value: unknown): Host | null {
-  const read = HostSchema.safeParse(value)
-  return read.success ? read.data : null
-}
-
-/** How a machine stands: up, asleep, closed or lost. */
-export const MACHINE_STATES = ['up', 'asleep', 'closed', 'lost'] as const
-export type MachineState = (typeof MACHINE_STATES)[number]
-
-/** Whether this machine links to it (`to`) or it links to this one (`from`). */
-export const MACHINE_WAYS = ['to', 'from'] as const
-export type MachineWay = (typeof MACHINE_WAYS)[number]
-
-export const MachineRowSchema = z.strictObject({
-  name: z.string(),
-  way: z.enum(MACHINE_WAYS),
-  state: z.enum(MACHINE_STATES),
-  since: z.string(),
-  /** Its figures as it last told this machine, or null where it never has. */
-  host: HostSchema.nullable(),
-})
-export type MachineRow = z.infer<typeof MachineRowSchema>
-
 export const SnapshotSchema = z.strictObject({
   v: z.literal(PROTOCOL_VERSION),
   fresh: FreshnessSchema,
@@ -870,7 +835,12 @@ export const SnapshotSchema = z.strictObject({
   runs: z.array(RunRowSchema),
   /** Always empty (`COLLECTIONS` says why it is still here). */
   workflows: z.array(z.never()),
-  machines: z.array(MachineRowSchema),
+  /**
+   * **Always empty, and still here**, as `workflows` is: the person's other
+   * machines rode here while machines linked to each other, and an older page
+   * reads a snapshot without them as one it cannot read.
+   */
+  machines: z.array(z.never()),
   /** This machine's own figures, or null before its first look or where it cannot look. */
   host: HostSchema.nullable(),
 })
@@ -936,8 +906,6 @@ export const DeltaSchema = z.strictObject({
     })
     .optional(),
   you: YouSchema.optional(),
-  /** Every machine, whole, whenever any of them moved. */
-  machines: z.array(MachineRowSchema).optional(),
   /** The settled findings' counts, whole, whenever any of them moved. */
   settled: z.array(SettledSchema).optional(),
   /** This machine's figures, whole, whenever they moved. */

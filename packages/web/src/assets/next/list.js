@@ -102,10 +102,7 @@ export function listOf(ctx) {
     const [link, press] = item.children
     const [mark, first, time, said, deadline] = link.children
     // Filed under stuck, so it holds still rather than spinning (`inboxGroupOf`).
-    markIn(
-      mark,
-      row.group === 'work' && row.task?.stalled === true ? 'stall' : (row.mark ?? row.group),
-    )
+    markIn(mark, row.group === 'work' && row.task?.stalled === true ? 'stall' : row.group)
     textIn(first.firstChild, row.name)
     // Under a project's own heading the project is said already; the machine never is.
     const where = [
@@ -133,8 +130,6 @@ export function listOf(ctx) {
     classOn(link, 'on', on)
     if (on) link.setAttribute('aria-current', 'true')
     else link.removeAttribute('aria-current')
-    // What its machine has not reported is nowhere to go.
-    if (row.mark) return link.removeAttribute('href')
     const href = pathOf(
       row.tree === undefined
         ? { ...drawn.place, task: row.id, machine: row.machine }

@@ -5,13 +5,11 @@ import { agentRows } from '../src/assets/next/agent-row.js'
 import { everyRow, keyOf } from '../src/assets/next/folds.js'
 import { MAYBE_WENT, paneOf } from '../src/assets/next/pane.js'
 import { boxName, unsentOf } from '../src/assets/next/unsent.js'
-import { applyCopy, applySnapshot, emptyStore } from '../src/assets/store.js'
-import { copyFrame } from '../src/copies.ts'
-import { PROTOCOL_VERSION } from '../src/protocol.ts'
+import { applySnapshot, emptyStore } from '../src/assets/store.js'
 import { projector } from '../src/reading.ts'
 import type { WorkOut } from '../src/work.ts'
 import { DeskRecord, deskHelper, deskWork, deskWorkOf } from './desk-work-world.ts'
-import { deskCopies, deskInput } from './desk-world.ts'
+import { deskInput } from './desk-world.ts'
 import { NOW, reach } from './fixtures.ts'
 
 // The nodes of an agent's screen on the Desk, in the stand-in document. How it
@@ -320,8 +318,6 @@ describe('an item of an agent’s work', () => {
 const DEVICE = { device: 'dev_7f3a9c21' }
 const store = emptyStore()
 applySnapshot(store, projector(deskInput({ reach: reach() }), NOW).snapshot())
-for (const { machine, snapshot } of deskCopies())
-  applyCopy(store, copyFrame({ v: PROTOCOL_VERSION, machine, kind: 'whole', snapshot }).data)
 const rowNamed = (name: string) => {
   const row = everyRow(store).find((one) => one.name === name)
   if (row === undefined) throw new Error(`no row ${name}`)
@@ -1305,30 +1301,12 @@ describe('its menu', () => {
     expect([dialog.open, page.saidIn('.head-came')]).toEqual([false, 'done'])
   })
 
-  it('has them where the machine’s own is not answered, or is another machine’s', async () => {
+  it('has them where the machine’s own is not answered', async () => {
     low = true
     const none = await menu({ items: [], why: 'the machine took too long' })
     expect(items(none.dialog)).toEqual(['Changes', 'Shells', 'Done', 'Set aside'])
     expect(none.dialog.textContent).toContain('the machine took too long.')
-    const { page, dialog } = none
-    await page.open('tax-rounding')
-    const more = page.node
-      .querySelectorAll('button')
-      .find((one) => one.getAttribute('aria-label') === 'More about this agent')
-    expect(more?.hidden).toBe(false)
-    const before = page.asked.filter((one) => one.path.endsWith('/menu')).length
-    page.it.menu()
-    await settled()
-    expect(items(dialog)[0]).toBe('Changes')
-    // Another machine's leads to the words that say where it is opened.
-    const there = dialog.querySelectorAll('a').find((one) => one.textContent === 'Shells')
-    expect(there?.getAttribute('href')).toMatch(/^\/\?v=terminals&wm=./)
-    expect(page.asked.filter((one) => one.path.endsWith('/menu'))).toHaveLength(before)
     low = false
-    for (const hear of turned) hear()
-    // Upright, with no Tade to carry a press there, another machine's has nothing more.
-    expect(more?.hidden).toBe(true)
-    expect(onHead(page.node)).toEqual([])
   })
 
   it('names who its box is to only where the name fits whole, never cut mid-word', async () => {

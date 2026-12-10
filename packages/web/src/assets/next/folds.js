@@ -1,5 +1,6 @@
 // What the Desk draws, worked out from what the stream sent: one row for every
-// agent, queued task and request on every machine, and the groups they go in.
+// agent, queued task and request on the machine this page talks to, and the
+// groups they go in.
 //
 // **Nothing here decides what state work is in.** The window did (`markOf`), and
 // its answer is on the row; this puts each answer in a group and in words. And
@@ -8,8 +9,7 @@
 
 import { shortClockOf, signInLabel } from '../figures.js'
 import { queueSaid } from '../glyphs.js'
-import { machineShort, machinesOf, storesDrawn } from '../machines.js'
-import { intakeWaiting, projectsOf, queuedHere, rowsOf } from '../store.js'
+import { intakeWaiting, projectsOf, queueIn, rowsOf } from '../store.js'
 import { docIdOf, inFilter } from './place.js'
 import { agentDoing, docWants } from './words.js'
 
@@ -40,7 +40,6 @@ export const MARK_WORDS = {
   done: 'finished',
   off: 'not running',
   away: 'its machine is not answering',
-  asked: 'asked to start',
   stall: 'quiet for a while',
   pass: 'passed',
 }
@@ -71,79 +70,76 @@ export function groupOf(task, queued = null) {
 /** The last part of a task's id, which is what a person calls it. */
 export const nameOf = (id) => id.slice(id.indexOf('/') + 1)
 
-/** Every row on every machine, unfiltered and unsorted. */
+/** This machine's own name on a row: the page draws no other. */
+export const HERE = ''
+
+/** Every row, unfiltered and unsorted. */
 export function everyRow(store) {
   const rows = []
-  // One that is linked both ways is held by the way that may be answered.
-  const ways = machinesOf(store).sort((a, b) => (a.way === 'to') - (b.way === 'to'))
-  const linked = new Map(ways.map((one) => [one.name, one]))
-  for (const one of storesDrawn(store, null)) {
-    const queue = new Map(queuedHere(one.store).map((row) => [row.task, row]))
-    // A project that machine has open: only there is its queue drawn, and counted.
-    const open = new Set(projectsOf(one.store).map((project) => project.name))
-    const docs = projectsOf(one.store).flatMap((project) =>
-      (project.desk?.documents?.waiting ?? []).map((doc) => docRow(one.machine, doc, one.up)),
-    )
-    rows.push(...docs)
-    for (const task of rowsOf(one.store, 'tasks')) {
-      const queued = queue.get(task.id) ?? null
-      queue.delete(task.id)
-      const group = one.up ? groupOf(task, queued) : 'away'
-      rows.push({
-        kind: 'task',
-        key: keyOf(one.machine, task.id),
-        id: task.id,
-        machine: one.machine,
-        // How this machine holds that one, and whether this page may answer there.
-        linked: linked.get(one.machine) ?? null,
-        up: one.up,
-        project: task.project,
-        hosted: open.has(task.project),
-        name: task.name ?? nameOf(task.id),
-        group,
-        task,
-        queued,
-        at: sinceOf(task),
-        what: agentDoing(task, queued, group),
-        // What it wrote that nobody has decided about.
-        docs: docs.filter((each) => each.doc.task === task.id),
-      })
-    }
-    // Queued work whose task is not on this device: still in the queue, and said.
-    for (const queued of queue.values()) {
-      rows.push({
-        kind: 'queue',
-        key: keyOf(one.machine, queued.task),
-        id: queued.task,
-        machine: one.machine,
-        up: one.up,
-        project: queued.project,
-        hosted: open.has(queued.project),
-        name: nameOf(queued.task),
-        group: one.up ? 'queue' : 'away',
-        task: null,
-        queued,
-        at: null,
-        what: capital(queueSaid(queued.state, shortClockOf)),
-      })
-    }
-    for (const asked of intakeWaiting(one.store)) {
-      rows.push({
-        kind: 'ask',
-        key: keyOf(one.machine, `ask:${asked.item}`),
-        id: `ask:${asked.item}`,
-        machine: one.machine,
-        up: one.up,
-        project: asked.project,
-        name: asked.title?.words ?? asked.externalId,
-        group: one.up ? 'need' : 'away',
-        task: null,
-        queued: null,
-        asked,
-        at: timeOf(asked.at),
-        what: `Request: ${asked.because}`,
-      })
-    }
+  const queue = new Map(queueIn(store, null).map((row) => [row.task, row]))
+  // A project the machine has open: only there is its queue drawn, and counted.
+  const open = new Set(projectsOf(store).map((project) => project.name))
+  const docs = projectsOf(store).flatMap((project) =>
+    (project.desk?.documents?.waiting ?? []).map((doc) => docRow(HERE, doc, true)),
+  )
+  rows.push(...docs)
+  for (const task of rowsOf(store, 'tasks')) {
+    const queued = queue.get(task.id) ?? null
+    queue.delete(task.id)
+    const group = groupOf(task, queued)
+    rows.push({
+      kind: 'task',
+      key: keyOf(HERE, task.id),
+      id: task.id,
+      machine: HERE,
+      linked: null,
+      up: true,
+      project: task.project,
+      hosted: open.has(task.project),
+      name: task.name ?? nameOf(task.id),
+      group,
+      task,
+      queued,
+      at: sinceOf(task),
+      what: agentDoing(task, queued, group),
+      // What it wrote that nobody has decided about.
+      docs: docs.filter((each) => each.doc.task === task.id),
+    })
+  }
+  // Queued work whose task is not on this device: still in the queue, and said.
+  for (const queued of queue.values()) {
+    rows.push({
+      kind: 'queue',
+      key: keyOf(HERE, queued.task),
+      id: queued.task,
+      machine: HERE,
+      up: true,
+      project: queued.project,
+      hosted: open.has(queued.project),
+      name: nameOf(queued.task),
+      group: 'queue',
+      task: null,
+      queued,
+      at: null,
+      what: capital(queueSaid(queued.state, shortClockOf)),
+    })
+  }
+  for (const asked of intakeWaiting(store)) {
+    rows.push({
+      kind: 'ask',
+      key: keyOf(HERE, `ask:${asked.item}`),
+      id: `ask:${asked.item}`,
+      machine: HERE,
+      up: true,
+      project: asked.project,
+      name: asked.title?.words ?? asked.externalId,
+      group: 'need',
+      task: null,
+      queued: null,
+      asked,
+      at: timeOf(asked.at),
+      what: `Request: ${asked.because}`,
+    })
   }
   return rows
 }
@@ -198,7 +194,7 @@ export function sorted(a, b) {
   return (oldest ? by : -by) || byText(a.key, b.key)
 }
 
-const KIND_ORDER = ['ready', 'scheduled', 'waiting', 'held', 'paused', 'there']
+const KIND_ORDER = ['ready', 'scheduled', 'waiting', 'held', 'paused']
 const queueOrder = (row) => {
   const at = KIND_ORDER.indexOf(row.queued?.state?.kind)
   const order = row.queued?.order ?? 9_999
@@ -267,9 +263,8 @@ const none = () => ({ need: 0, work: 0, queue: 0, rows: 0 })
 /** Every project anybody has open or has work in, with what needs you and what is working in it. */
 export function projectsIn(store, rows, machines = []) {
   const counts = new Map()
-  for (const one of storesDrawn(store, null)) {
-    if (machines.length > 0 && !machines.includes(one.machine)) continue
-    for (const row of projectsOf(one.store)) counts.set(row.name, none())
+  if (machines.length === 0 || machines.includes(HERE)) {
+    for (const row of projectsOf(store)) counts.set(row.name, none())
   }
   for (const row of rows) {
     if (machines.length > 0 && !machines.includes(row.machine)) continue
@@ -285,22 +280,19 @@ export function projectsIn(store, rows, machines = []) {
     .sort((a, b) => byText(a.name, b.name))
 }
 
-/** Every machine: the one answering this page, then the others, each with how it is in a few words. */
-export function machinesIn(store, rows, live) {
-  const of = (machine) => ({
-    need: rows.filter((row) => row.machine === machine && row.group === 'need').length,
-    work: rows.filter((row) => row.machine === machine && row.group === 'work').length,
-    queue: rows.filter((row) => row.machine === machine && row.group === 'queue').length,
-  })
+/** The machine answering this page, with how it is in a few words. */
+export function machinesIn(rows, live) {
+  const of = (group) => rows.filter((row) => row.group === group).length
   return [
-    { machine: '', name: 'This machine', up: live, said: live ? 'up' : 'not answering', ...of('') },
-    ...machinesOf(store).map((row) => ({
-      machine: row.name,
-      name: row.name,
-      up: row.state === 'up',
-      said: machineShort(row),
-      ...of(row.name),
-    })),
+    {
+      machine: HERE,
+      name: 'This machine',
+      up: live,
+      said: live ? 'up' : 'not answering',
+      need: of('need'),
+      work: of('work'),
+      queue: of('queue'),
+    },
   ]
 }
 
@@ -313,19 +305,17 @@ export const pressureOf = (used) =>
   used >= PLAN_TIGHT ? 'fail' : used >= PLAN_WARM ? 'need' : 'done'
 
 /**
- * The plan limits: one entry for each sign-in, once however many machines use
+ * The plan limits: one entry for each sign-in, once however many harnesses use
  * it, with the newest answer about it. One that could not say is said so.
  */
 export function limitsOf(store) {
   const newest = new Map()
-  for (const one of storesDrawn(store, null)) {
-    const plans = rowsOf(one.store, 'plans').filter((row) => row.pays === 'plan')
-    for (const row of plans) {
-      const key = row.identity ?? keyOf(one.machine, row.id)
-      const held = newest.get(key)
-      if (held !== undefined && (timeOf(held.row.at) ?? 0) >= (timeOf(row.at) ?? 0)) continue
-      newest.set(key, { key, row, name: harnessNamed(signInLabel(row, plans)) })
-    }
+  const plans = rowsOf(store, 'plans').filter((row) => row.pays === 'plan')
+  for (const row of plans) {
+    const key = row.identity ?? keyOf(HERE, row.id)
+    const held = newest.get(key)
+    if (held !== undefined && (timeOf(held.row.at) ?? 0) >= (timeOf(row.at) ?? 0)) continue
+    newest.set(key, { key, row, name: harnessNamed(signInLabel(row, plans)) })
   }
   return [...newest.values()]
     .sort((a, b) => byText(a.name, b.name) || byText(a.key, b.key))

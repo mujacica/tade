@@ -1,7 +1,6 @@
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Outcome, WebActing } from '../src/acting.ts'
-import type { MachineIn } from '../src/input.ts'
 import type { Reach } from '../src/reach.ts'
 import { projector } from '../src/reading.ts'
 import { webServer } from '../src/server.ts'
@@ -116,15 +115,7 @@ const acting: WebActing = {
   branch: (call) => did('branch', call),
 }
 
-/** A machine in each state one can have, beside those of the world, and a name as long as one may be. */
-const MACHINES: MachineIn[] = [
-  { name: 'loft', way: 'to', state: 'lost', since: NOW - 40 * 60_000 },
-  { name: 'garage-workstation', way: 'from', state: 'lost', since: NOW - 3_600_000 },
-  { name: 'porch', way: 'from', state: 'closed', since: NOW - 7_200_000 },
-  { name: 'office-mac-mini', way: 'from', state: 'asleep', since: NOW - 7_200_000 },
-]
-
-/** The world, with those machines and a command of many screens. */
+/** The world, with a command of many screens. */
 function worldIn(reach: Reach) {
   const world = deskInput({ reach })
   const held = world.tasks.find((one) => one.approval !== null)
@@ -132,7 +123,6 @@ function worldIn(reach: Reach) {
   const command = Array.from({ length: 160 }, (_, at) => `echo "line ${at + 1}" >> notes.txt`)
   return {
     ...world,
-    machines: [...(world.machines ?? []), ...MACHINES],
     tasks: [
       ...world.tasks,
       {

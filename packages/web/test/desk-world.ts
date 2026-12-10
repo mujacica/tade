@@ -1,8 +1,6 @@
 import type { AgentIn } from '../src/agent.ts'
 import type { DeskIn } from '../src/desk.ts'
 import type { QueueIn, SnapshotInput, TaskIn } from '../src/input.ts'
-import type { Snapshot } from '../src/protocol.ts'
-import { projector } from '../src/reading.ts'
 import {
   checkRun,
   checkTree,
@@ -14,12 +12,11 @@ import {
   plan,
   project,
   queued,
-  reach,
   spend,
   task,
 } from './fixtures.ts'
 
-// A made-up world for the Desk: ten projects, three machines, and work
+// A made-up world for the Desk: ten projects, and work
 // in every state at once, so a picture of the page and a measure of what it
 // costs are both of a busy day. Every name and word in it is invented.
 
@@ -291,48 +288,8 @@ export function deskInput(over: Partial<SnapshotInput> = {}): SnapshotInput {
       }),
       plan({ harness: 'codex', account: null, windows: [], cannotTell: 'codex was not asked yet' }),
     ],
-    machines: [
-      { name: 'cellar', way: 'to', state: 'up', since: ago(600), answers: true },
-      { name: 'attic', way: 'from', state: 'asleep', since: ago(90) },
-    ],
     ...over,
   })
-}
-
-/** What another machine last told this one, as the page is handed it. */
-export function deskCopies(): { machine: string; snapshot: Snapshot }[] {
-  const of = (tasks: TaskIn[], projects: string[]) =>
-    projector(
-      input({
-        reach: reach(),
-        projects: projects.map((name) =>
-          project({ name, title: '', desk: factsOf(`${name} there`) }),
-        ),
-        tasks,
-        checks: [],
-        queue: [],
-        intake: [],
-        plans: [],
-        machines: [],
-      }),
-      NOW,
-    ).snapshot()
-  return [
-    {
-      machine: 'cellar',
-      snapshot: of(
-        [
-          asks('tally-billing', 'tax-rounding', 16, 'psql -f migrations/0042_round.sql'),
-          work('atlas-docs', 'search-index', 5, { doing: doing('Bash', 'pnpm build:index') }),
-        ],
-        ['tally-billing', 'atlas-docs'],
-      ),
-    },
-    {
-      machine: 'attic',
-      snapshot: of([work('kestrel-etl', 'dedupe-orders', 200)], ['kestrel-etl']),
-    },
-  ]
 }
 
 /** A conversation with every kind of turn in it, long enough to scroll. */

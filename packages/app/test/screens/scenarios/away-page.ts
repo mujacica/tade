@@ -763,11 +763,7 @@ const trail = (base: number, swing: number) =>
     (_, at) => Math.round((base + swing * Math.sin(at / 4) + (at % 5) * 0.8) * 10) / 10,
   )
 
-/**
- * The machines' own figures: the Mac the page talks to, comfortable; the VPS
- * it links to, its disk nearly full — the one thing on the page that is red
- * for a reason no agent gave.
- */
+/** The machine's own figures: the Mac the page talks to, comfortable. */
 const HERE_FIGURES = {
   at: new Date(NOW).toISOString(),
   cores: 10,
@@ -779,21 +775,9 @@ const HERE_FIGURES = {
   trail: { cpu: trail(24, 9), memory: trail(68, 2) },
 }
 
-const VPS_FIGURES = {
-  at: new Date(ago(0.1)).toISOString(),
-  cores: 4,
-  cpu: 61,
-  load: 2.9,
-  memory: { used: 6.1 * GB, total: 8 * GB },
-  tade: { cpu: 148, memory: 1.9 * GB, processes: 14 },
-  disk: { free: 6.2 * GB, total: 80 * GB, volumes: 1 },
-  trail: { cpu: trail(55, 14), memory: trail(74, 3) },
-}
-
 function input(reach: Reach): SnapshotInput {
   return {
     host: HERE_FIGURES,
-    machines: [{ name: 'vps', way: 'to', state: 'up', since: ago(240), host: VPS_FIGURES }],
     lifetime: { epoch: '0f9e1c2a-0000-4000-8000-000000000000', rev: 1, openedAt: ago(180) },
     reach,
     projects: PROJECTS,

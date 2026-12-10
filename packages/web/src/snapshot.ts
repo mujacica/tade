@@ -6,7 +6,6 @@ import { type CallWaiting, callFor } from './conversation.ts'
 import { deskRow } from './desk.ts'
 import { intakeRow, runRow, sourceRow } from './factory.ts'
 import { withoutPaths } from './fields.ts'
-import type { MachineIn } from './input.ts'
 import {
   type ChatIn,
   type CheckRunIn,
@@ -44,7 +43,7 @@ import type {
   SpendOut,
   TaskRow,
 } from './protocol.ts'
-import { hostFigures, PROTOCOL_VERSION } from './protocol.ts'
+import { PROTOCOL_VERSION } from './protocol.ts'
 
 // The projection. One pure function of what it is handed and the moment.
 //
@@ -763,27 +762,10 @@ export function snapshotOf(
     sources: sourcePage.rows.map((one) => sourceRow(one)),
     runs: runPage.rows.map((one) => runRow(one, budget)),
     workflows: [],
-    machines: machineRows(input.machines ?? []),
+    // Always empty (`SnapshotSchema.machines` says why it is still here).
+    machines: [],
     host: input.host ?? null,
   }
-}
-
-/** The person's other machines, each named once a way, in name order, every name as text and bounded. */
-function machineRows(machines: readonly MachineIn[]): Snapshot['machines'] {
-  return machines
-    .map((one) => ({
-      name: [...one.name].slice(0, 60).join(''),
-      way: one.way,
-      state: one.state,
-      since: new Date(one.since).toISOString(),
-      host: hostFigures(one.host ?? null),
-      // Only one this machine links to: one that links here is never answered from here.
-      ...(one.answers === true && one.way === 'to' && one.state === 'up'
-        ? { answers: true as const }
-        : {}),
-    }))
-    .filter((one) => one.name !== '')
-    .sort((a, b) => byText(`${a.way} ${a.name}`, `${b.way} ${b.name}`))
 }
 
 function info<T>(from: Page<T>): Snapshot['pages']['tasks'] {

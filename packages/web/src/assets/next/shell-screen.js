@@ -7,7 +7,6 @@
 import { actsOf } from '../acts.js'
 import { keyOf } from '../controls.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
-import { machinesOf } from '../machines.js'
 import { button, sureButton } from './make.js'
 import { HOME, pathOf, shellPlace } from './place.js'
 import { gridOf } from './shell-grid.js'
@@ -392,7 +391,7 @@ export function shellScreen(ctx, shell) {
     title.textContent !== 'Shells' && textIn(title, 'Shells')
     const shells = list?.shells ?? []
     textIn(sub, shells.length === 0 ? '' : shells.length === 1 ? '1 open' : `${shells.length} open`)
-    const said = thereSaid(place.on, machinesOf(view.store).length > 0)
+    const said = thereSaid(place.on)
     there.hidden = said === ''
     textIn(there, said)
     const mine = hostsOf(view.store, HOME).filter((host) => host.machine === '')
@@ -542,10 +541,6 @@ export function shellScreen(ctx, shell) {
 const noneSaid = (why) =>
   why === null ? '' : why === 'off' ? 'This Tade does not show its terminals here.' : why
 
-/** Where a terminal on another machine is opened: that machine's own Desk, and never here. */
-export const thereSaid = (machine, linked) =>
-  machine !== ''
-    ? `For a terminal on ${machine}, open the Desk on ${machine} itself.`
-    : linked
-      ? 'For a terminal on another machine, open the Desk on that machine itself.'
-      : ''
+/** Where a terminal on another machine is opened, for an address naming one: that machine's own Desk, and never here. */
+export const thereSaid = (machine) =>
+  machine !== '' ? `For a terminal on ${machine}, open the Desk on ${machine} itself.` : ''
