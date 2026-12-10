@@ -8,6 +8,7 @@ import {
   intakeTitle,
   newerRevision,
 } from '@tade/core'
+import { SLACK_TOKENS } from '@tade/core/slack-tokens'
 import type { TadeExtension } from '@tade/extensions-core'
 import { githubIssues } from './github.ts'
 import { githubCommands } from './github-commands.ts'
@@ -105,6 +106,12 @@ export const intakeExtension: TadeExtension = {
       env: [SLACK_TOKEN_ENV],
       means:
         'a Slack bot token (xoxb-…) for the channel watch: channels:history for a public channel or groups:history for a private one, plus chat:write and reactions:write only if Tade may say a status back — kept by Connect Slack (/connect), which makes the app with all of them',
+    },
+    {
+      key: SLACK_TOKENS.app.key,
+      kind: 'secret',
+      env: [...SLACK_TOKENS.app.env],
+      means: SLACK_TOKENS.app.means,
     },
     {
       key: LINEAR_KEY,

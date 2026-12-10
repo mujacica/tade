@@ -13,6 +13,7 @@ import {
   writeSetting,
 } from '@tade/core'
 import type { EventInput } from '@tade/core/event-input'
+import { SLACK_TOKENS } from '@tade/core/slack-tokens'
 import type { Forge } from '@tade/forges-core'
 import { bodyOf, send } from '@tade/protocol/serve'
 import { changeOf, heldIn } from '@tade/workbench/config-changes'
@@ -115,6 +116,8 @@ export interface SetupFacts {
   jev: boolean
   /** Which sources hold a secret their deliveries are checked against: written, or its variable. */
   hooks: Readonly<Record<HookSource, boolean>>
+  /** Which of the Slack app's tokens the server holds, written or its variable (`SLACK_TOKENS`). */
+  slack?: Readonly<{ bot: boolean; app: boolean }>
   /** The name a named Cloudflare tunnel was made for on the desk; none where none was. */
   tunnel?: string | null
 }
@@ -130,12 +133,18 @@ export interface HookGuide {
   how: string[]
   /** The desk's write for its secret (`WRITES`), or null where it is kept another way. */
   write: string | null
+  /**
+   * The other credentials kept in the same write, by their write (`WRITES`):
+   * Slack's tokens, which the server speaks to Slack with. Empty for the rest.
+   */
+  tokens: Array<{ write: string; title: string; set: boolean }>
 }
 
 /** Each source's webhook, from where the server is and which secrets it holds. Pure. */
 export function hookGuides(
   origin: string,
   hooks: Readonly<Record<HookSource, boolean>>,
+  slack: Readonly<{ bot: boolean; app: boolean }> = { bot: false, app: false },
 ): HookGuide[] {
   const named = !isLoopback(origin)
   const at = (source: HookSource) => (named ? `${origin}/hooks/${source}` : null)
@@ -152,6 +161,7 @@ export function hookGuides(
         `Copy its Client Secret into the field below (or set $${HOOK_SECRETS.sentry.env} on the server).`,
       ],
       write: 'hooks.sentry',
+      tokens: [],
     },
     {
       source: 'github',
@@ -166,6 +176,7 @@ export function hookGuides(
               : 'Made with the GitHub App (step 4) once the server has a name: an App made before then has no webhook, so make it again.',
           ],
       write: null,
+      tokens: [],
     },
     {
       source: 'slack',
@@ -175,8 +186,14 @@ export function hookGuides(
       how: [
         `In your Slack app (api.slack.com/apps): Event Subscriptions on, Request URL ${where('slack')} — Slack checks it there and the server answers — and subscribe to the bot events app_mention and message.channels.`,
         `Copy Basic Information › Signing Secret into the field below (or set $${HOOK_SECRETS.slack.env}).`,
+        `So the server can answer there: OAuth & Permissions › Bot User OAuth Token (xoxb-…) into the field below (or set $${SLACK_TOKENS.bot.env[0]}).`,
+        `To hear Slack with no public name: Socket Mode on, and an app-level token (xapp-…, connections:write) into the field below (or set $${SLACK_TOKENS.app.env[0]}). Either is used the next time the server starts.`,
       ],
       write: 'hooks.slack',
+      tokens: [
+        { write: 'slack.bot', title: 'Slack’s bot token', set: slack.bot },
+        { write: 'slack.app', title: 'Slack’s app-level token', set: slack.app },
+      ],
     },
     {
       source: 'linear',
@@ -188,6 +205,7 @@ export function hookGuides(
         `Copy its signing secret into the field below (or set $${HOOK_SECRETS.linear.env}).`,
       ],
       write: 'hooks.linear',
+      tokens: [],
     },
   ]
 }
@@ -338,6 +356,20 @@ const WRITES = {
     shape: /^\S{16,256}$/,
     secret: true,
   },
+  // What the server's Slack speaks and listens with (`integration-keys.ts`),
+  // kept beside the signing secret its deliveries are checked with.
+  'slack.bot': {
+    step: 'hooks',
+    config: `extensions.intake.${SLACK_TOKENS.bot.key}`,
+    shape: /^xoxb-[A-Za-z0-9-]{10,256}$/,
+    secret: true,
+  },
+  'slack.app': {
+    step: 'hooks',
+    config: `extensions.intake.${SLACK_TOKENS.app.key}`,
+    shape: /^xapp-[A-Za-z0-9-]{10,256}$/,
+    secret: true,
+  },
 } as const satisfies Record<
   string,
   { step: SetupStepId; config: string; shape: RegExp; secret: boolean }
@@ -405,6 +437,13 @@ export class Setup {
         env: process.env,
         variables: [HOOK_SECRETS[source].env],
       }) !== null
+    const token = (one: (typeof SLACK_TOKENS)[keyof typeof SLACK_TOKENS]) =>
+      findSecret({
+        settings: extensions.intake,
+        key: one.key,
+        env: process.env,
+        variables: one.env,
+      }) !== null
     const set = (value: unknown) => typeof value === 'string' && value.trim() !== ''
     const nodeKeys = this.opts.nodeHome === null ? null : readNodeKeys(keysPath(this.opts.nodeHome))
     return {
@@ -433,6 +472,7 @@ export class Setup {
         HookSource,
         boolean
       >,
+      slack: { bot: token(SLACK_TOKENS.bot), app: token(SLACK_TOKENS.app) },
       tunnel: readTunnel(this.opts.home)?.name ?? null,
     }
   }
@@ -449,7 +489,7 @@ export class Setup {
       send(res, 200, {
         steps: setupSteps(facts),
         routes: routesSaid(),
-        hooks: hookGuides(facts.origin, facts.hooks),
+        hooks: hookGuides(facts.origin, facts.hooks, facts.slack),
       })
       return true
     }

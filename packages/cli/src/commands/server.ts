@@ -144,13 +144,17 @@ export function registerServer(program: Command, io: Io, setExit: (code: number)
         const stopReporting = yours
           ? reportJournal(report, yours.client)
           : reportLines(report, running.journal)
-        // Slack, and whatever else the environment holds credentials for
-        // (`INTEGRATION_ENV`): a DM or a mention is a turn of the owner's
-        // orchestrator, and a task made in it is that thread's (design §8.1).
-        // One that would not start is said, and the server serves the rest.
+        // Slack, and whatever else the environment or the home's config holds
+        // credentials for (`INTEGRATION_ENV`, `integrationEnv`: the environment
+        // winning): a DM or a mention is a turn of the owner's orchestrator,
+        // and a task made in it is that thread's (design §8.1). One that would
+        // not start is said, and the server serves the rest.
         const { integrationsFrom } = await import('@tade/server/integrations')
+        const { integrationEnv } = await import('@tade/server/integration-keys')
         const { HOOK_SECRETS } = await import('@tade/core/hooks')
-        const integrations = integrationsFrom(process.env)
+        const integrations = integrationsFrom(
+          await integrationEnv(join(home, 'config.yaml'), process.env),
+        )
         for (const said of integrations.said) io.err(said)
         for (const integration of integrations.made) {
           try {

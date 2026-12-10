@@ -417,6 +417,51 @@ describe('the wizard on the desk', () => {
     expect(shape.status).toBe(400)
   })
 
+  it('keeps Slack’s tokens beside its signing secret, where the server’s Slack reads them', async () => {
+    const { home, server, person } = await open()
+    await person.makePasskey(home)
+    await person.signIn()
+    const guide = (await person.steps()).json.hooks.find(
+      (one: Loose) => one.source === 'slack',
+    ) as Loose
+    expect(guide.tokens.map((one: Loose) => one.write)).toEqual(['slack.bot', 'slack.app'])
+    expect(guide.how.join(' ')).toContain('$TADE_SLACK_BOT_TOKEN')
+    expect(guide.how.join(' ')).toContain('$TADE_SLACK_APP_TOKEN')
+
+    const BOT = 'xoxb-1111-2222-FAKEFAKEFAKE'
+    const APP = 'xapp-1-A111-2222-FAKEFAKEFAKE'
+    const kept = await person.prove('/v1/setup/hooks', '/v1/setup/hooks/challenge', {
+      values: { 'slack.bot': BOT, 'slack.app': APP },
+    })
+    expect(kept.status).toBe(200)
+    expect(kept.json.applies).toBe('the next time the server starts')
+    expect(configOf(home).extensions.intake).toEqual({
+      slack_token: BOT,
+      slack_app_token: APP,
+    })
+    expect(statSync(join(home, 'config.yaml')).mode & 0o777).toBe(0o600)
+    const said = await changes(server)
+    expect(said.map((one) => one.path)).toEqual([
+      'extensions.intake.slack_token',
+      'extensions.intake.slack_app_token',
+    ])
+    expect(JSON.stringify(said)).not.toContain('FAKE')
+    const after = (await person.steps()).json.hooks.find(
+      (one: Loose) => one.source === 'slack',
+    ) as Loose
+    expect(after.tokens.map((one: Loose) => one.set)).toEqual([true, true])
+
+    // A token of the other kind, in either box, is refused whole.
+    const swapped = await person.prove('/v1/setup/hooks', '/v1/setup/hooks/challenge', {
+      values: { 'slack.bot': APP },
+    })
+    expect(swapped.status).toBe(400)
+    const other = await person.prove('/v1/setup/jev', '/v1/setup/jev/challenge', {
+      values: { 'slack.app': APP },
+    })
+    expect(other.status).toBe(400)
+  })
+
   it('tries a model key once against its provider, and keeps it for the node only where it was taken', async () => {
     const { home, nodeHome, server, person, providers } = await open()
     await person.makePasskey(home)

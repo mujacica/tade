@@ -8,6 +8,7 @@ import {
   slackItemOf,
   slackTs,
 } from '@tade/core'
+import { SLACK_TOKENS } from '@tade/core/slack-tokens'
 import type { ExtensionWatch, WatchContext } from '@tade/extensions-core'
 import { object, string } from '@tade/extensions-core'
 import { SlackApi, SlackError, type SlackMessage, TADE_STATUS } from './slack-api.ts'
@@ -85,8 +86,8 @@ import {
 // it is never slept through, because a look has a minute before the window gives
 // up on it.
 
-/** Where the bot token is read from. `ctx.secret`, so the environment wins. */
-export const SLACK_TOKEN = 'slack_token'
+/** Where the bot token is read from — Tade Server's Slack reads the same one. `ctx.secret`, so the environment wins. */
+export const SLACK_TOKEN = SLACK_TOKENS.bot.key
 
 /** The variable that wins over it, as every key's does. */
 export const SLACK_TOKEN_ENV = 'SLACK_BOT_TOKEN'
