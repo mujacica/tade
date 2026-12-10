@@ -156,7 +156,7 @@ import {
 } from './queue-changes.ts'
 import { type LaneRecord, LaneRegistry, type SpawnRequest } from './registry.ts'
 import { settleRuns } from './run-files.ts'
-import { type KeptSchedule, Schedules } from './schedules.ts'
+import { type KeptSchedule, type ScheduleScope, Schedules } from './schedules.ts'
 import { type Scratch, Scratches, scratchOf, type Untold } from './scratch.ts'
 import { recordSettled, type SettledReview, settlingIn } from './settling.ts'
 import { continueRun as continueAgent } from './sleep.ts'
@@ -247,8 +247,12 @@ export interface WorkbenchOptions {
    *
    * `agents`, where the holder has them: every agent starts in a box on the
    * server's nodes rather than in a lane here (`boxed.ts`), and stops there.
+   *
+   * `user`, whose Tade this is on the server: only that user's schedules and
+   * watches are listed and run here, and the ones it makes are theirs
+   * (`ScheduleScope`). Absent, every schedule in the home is this one's.
    */
-  held?: { journal: EventStore; agents?: BoxedAgents }
+  held?: { journal: EventStore; agents?: BoxedAgents; user?: ScheduleScope }
 }
 
 /** A lock somebody else holds: let go of by them. */
@@ -447,6 +451,7 @@ export class Workbench {
     machine: MachineFile
     boxed?: BoxedAgents
     answerTool?: (call: ExtensionCall) => Promise<string>
+    scope?: ScheduleScope
   }) {
     this.boxed = opts.boxed ?? null
     this.answerTool = opts.answerTool ?? null
@@ -477,7 +482,7 @@ export class Workbench {
     this.config = opts.config
     this.lock = opts.lock
     this.memory = Memory.open(opts.home)
-    this.kept = Schedules.open(opts.home)
+    this.kept = Schedules.open(opts.home, opts.scope ?? null)
     this.extensions = opts.extensions ?? null
     // What the briefing and the queue's waits read of other machines' journals
     // is kept past a restart (`copy-lines.ts`): where that fails, it is said.
@@ -642,6 +647,7 @@ export class Workbench {
         ...(opts.extensions ? { extensions: opts.extensions } : {}),
         machine: machine.file,
         ...(opts.held?.agents ? { boxed: opts.held.agents } : {}),
+        ...(opts.held?.user ? { scope: opts.held.user } : {}),
         // The same answer for an agent in a box, whose call comes over its node's link.
         answerTool: (call) => answerAgentTool({ ...opts, log, tasks: () => workbench }, call),
       })

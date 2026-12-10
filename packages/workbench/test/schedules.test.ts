@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { type Schedule, startFrom, taskDir, watchedFrom } from '@tade/core'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { mkrepo, tmp } from '../../../test/fixtures/mkrepo.ts'
-import { foldSchedules, readEverMade, readSchedules } from '../src/schedules.ts'
+import { foldSchedules, readEverMade, readSchedules, Schedules } from '../src/schedules.ts'
 import { beginFrom, readTaskFile } from '../src/tasks.ts'
 import { Workbench } from '../src/workbench.ts'
 
@@ -439,5 +439,41 @@ describe('schedules', () => {
     // What lifts it is a decision (`decideProposal`), through the one door any park goes through.
     await client.parkTask(task, false)
     expect((await readTaskFile(home, task))?.parked).toBe(false)
+  })
+})
+
+// On a Tade Server each user's Tade runs that user's schedules alone (design
+// §3): one with no `for` is the owner's, as every one carried over is.
+describe('schedules with a scope', () => {
+  it('lists, runs and changes only its own user’s, and makes new ones theirs', () => {
+    const home = tmp('tade-schedules-scope-')
+    const owners = Schedules.open(home, { user: 'u_1', owner: true })
+    const bea = Schedules.open(home, { user: 'u_2', owner: false })
+    const unscoped = Schedules.open(home)
+    unscoped.set(deps({ id: 'from-a-laptop' }), 'you')
+    owners.set(deps({ id: 'nightly' }), 'orchestrator')
+    expect(owners.get('nightly')?.for).toBe('u_1')
+    // Bea's Tade re-reads the file at its next write; the fold is the same file.
+    const beas = Schedules.open(home, { user: 'u_2', owner: false })
+    beas.set(deps({ id: 'her-own' }), 'orchestrator')
+    expect(beas.all().map((one) => one.id)).toEqual(['her-own'])
+    expect(() => beas.set(deps({ id: 'nightly' }), 'orchestrator')).toThrow(
+      /somebody else's schedule/,
+    )
+    expect(() => beas.set(deps({ id: 'x', for: 'u_1' }), 'orchestrator')).toThrow(
+      /somebody else's schedule/,
+    )
+    expect(() => beas.pause('nightly', true, 'u_2')).toThrow(/no schedule called nightly/)
+    expect(beas.get('from-a-laptop')).toBeNull()
+    const again = Schedules.open(home, { user: 'u_1', owner: true })
+    expect(again.all().map((one) => one.id)).toEqual(['from-a-laptop', 'nightly'])
+    expect(bea.all()).toEqual([])
+    // Without a scope — local Tade, or a question asked without the window — every one.
+    expect(readSchedules(home).map((one) => one.id)).toEqual([
+      'from-a-laptop',
+      'nightly',
+      'her-own',
+    ])
+    expect(readSchedules(home).find((one) => one.id === 'from-a-laptop')?.for).toBeUndefined()
   })
 })

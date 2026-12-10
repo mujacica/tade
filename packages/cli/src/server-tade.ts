@@ -154,6 +154,10 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     home,
     held: {
       journal: journalFor(server, user),
+      // Its schedules and watches are this user's alone, and what they make is
+      // parked for this user's orchestrator (design §3): the owner's Tade also
+      // runs those that name nobody, as every one carried over from a laptop does.
+      user: { user, owner: user === server.owner },
       agents: opts.agents ?? {
         start: async (agent) => {
           // By the GitHub App's bot, with the person as co-author, where it pushes (§8.3).
@@ -368,6 +372,17 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     // A task's pull request, off the forge, for the surfaces to link where it
     // was asked for (§8.2): Slack's plan, Linear's session.
     const unreviewed = server.holdReviews((task) => reviewOfTask(extensions, task))
+    // How its tasks stand and which projects it has, for the API and the MCP
+    // server (§6.1): what its last look derived (`deriveState`), never a guess.
+    const untasked = server.holdTasks(user, {
+      projects: () => standing.projects(),
+      standing: (task) => {
+        const facts = heart.live?.queueFacts()
+        const row = facts?.tasks.get(task)
+        if (!facts || !row) return null
+        return { state: row.state, reason: row.reason, finished: facts.finished.has(task) }
+      },
+    })
     // The tools its boxed agents call, run here as a host agent's are. A test
     // that scripts the boxes has no node to call them over.
     const unanswered = opts.agents
@@ -394,6 +409,7 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
         unlooked()
         unrung()
         unreviewed()
+        untasked()
         unanswered()
       },
     })

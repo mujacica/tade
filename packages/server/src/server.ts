@@ -26,7 +26,9 @@ import {
   Window,
 } from '@tade/web'
 import { type HomeLock, lockHome } from '@tade/workbench/lock'
+import { readTaskFile } from '@tade/workbench/tasks'
 import { ServerActs, type Standing } from './acting.ts'
+import { Api, type HeldTasks } from './api.ts'
 import { CONVERSATION_TYPES, Conversations } from './conversations.ts'
 import { Desk } from './desk.ts'
 import {
@@ -65,7 +67,7 @@ import { Turns } from './turns.ts'
 
 /** What `tade server run` serves today, said first in its log. */
 export const SERVES =
-  'the journal in sealed segments with one writer, its index, the nodes’ journals held as feeds, notes per user, every conversation, tade/1 with the desk, and nodes that link in to run the agents its queue starts, in boxes'
+  'the journal in sealed segments with one writer, its index, the nodes’ journals held as feeds, notes per user, every conversation, tade/1 with the desk, its API and MCP server, and nodes that link in to run the agents its queue starts, in boxes'
 
 /** What it does not serve yet, said beside it, because a person reading the log is deciding whether it is enough. */
 export const NOT_YET = 'Not served yet: an orchestrator for anybody but the owner.'
@@ -155,6 +157,8 @@ export class Server {
   private desk: Desk | null = null
   /** The acts devices ask for, once it listens for them. */
   private acts: ServerActs | null = null
+  /** The API and the MCP server (`api.ts`), once it listens for devices. */
+  private api: Api | null = null
   /**
    * The doorbells, as the user's own Tade answers them (`holdHooks`): which
    * secret each source signs with, which of its watches a delivery is for,
@@ -501,6 +505,26 @@ export class Server {
       // read it as they would off a socket (`Surfaces.delivered`).
       delivered: (source, raw) => this.surfaces.delivered(source, raw.toString('utf8')),
     })
+    // The API and the MCP server (design §6.1, §14.2): a device's session acts
+    // as its person, through the very verbs, conversations and reads the desk uses.
+    const api = new Api({
+      sessionOf: (token) => this.link?.sessionOf(token) ?? null,
+      act: (asker, verb, body) => acts.act(asker, verb, body),
+      projectRev: (user, project) => acts.projectRev(user, project),
+      say: (conversation, text, from) => this.conversations.say(conversation, text, from),
+      taskFile: (task) => readTaskFile(this.home, task),
+      made: async (key, by) => {
+        const made = await this.journal.range({
+          where: { types: ['task_created'] },
+          order: 'desc',
+          limit: 5_000,
+        })
+        return made.find((one) => one.detail.asked === key && one.detail.by === by)?.task ?? null
+      },
+      reviewOf: (task) => this.reviews?.(task) ?? Promise.resolve(null),
+      origins: () => [...(this.link ? [this.link.originNow] : []), ...(opts.origins ?? [])],
+    })
+    this.api = api
     let desk: Desk | null = null
     const link = await LinkServer.open({
       backend,
@@ -531,6 +555,7 @@ export class Server {
           }
           return true
         }
+        if (await api.route(req, res, url)) return true
         return desk ? desk.route(req, res, url) : false
       },
       clock,
@@ -587,6 +612,15 @@ export class Server {
     return () => {
       if (this.reviews === reviewOf) this.reviews = null
     }
+  }
+
+  /**
+   * A user's own Tade answers the API and the MCP server (`api.ts`) how its
+   * tasks stand and which projects it has. Answers the way to let go; nothing
+   * to hold where the server takes no devices.
+   */
+  holdTasks(user: string, tasks: HeldTasks): () => void {
+    return this.api?.hold(user, tasks) ?? (() => {})
   }
 
   /**

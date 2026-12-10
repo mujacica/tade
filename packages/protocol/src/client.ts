@@ -513,6 +513,26 @@ export class LinkClient {
 
   // --- the session, over HTTPS ---
 
+  /** The session `bearer` last minted, apart from the socket's own. */
+  private forRequests: Session | null = null
+
+  /**
+   * A session token for this device's own HTTP requests to the server — its
+   * API and MCP server, `Authorization: Bearer` — signed for with the device's
+   * key as the socket's is, and minted again a minute before it ends — or now,
+   * `fresh`, where the server refused the last one (a restart ends every
+   * session). Needs no socket. Throws `LinkEnded` where the server no longer
+   * knows the device.
+   */
+  async bearer(fresh = false): Promise<string> {
+    const held = this.forRequests
+    if (!fresh && held && Date.parse(held.until) - 60_000 > this.clock()) return held.token
+    const session = await this.mint()
+    if (session === null) throw new LinkEnded('the server no longer knows this device')
+    this.forRequests = session
+    return session.token
+  }
+
   private origin(): string {
     return this.opts.origin ?? new URL(this.opts.url).origin
   }

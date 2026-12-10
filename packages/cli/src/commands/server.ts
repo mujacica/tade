@@ -649,6 +649,34 @@ function registerLinked(server: Command, io: Io, setExit: (code: number) => void
     })
 
   server
+    .command('mcp')
+    .description(
+      'Serve a linked server’s MCP server over stdio, as this machine, for an MCP client on it: claude mcp add tade -- tade server mcp',
+    )
+    .option('--server <name>', 'which linked server (default: the only one)')
+    .action(async (opts: { server?: string }) => {
+      const linked = await oneLinked(opts.server, io, setExit)
+      if (!linked) return
+      const { clientOf } = await import('@tade/protocol/linked')
+      const { bridgeMcp } = await import('../server-mcp.ts')
+      // No socket: only sessions are signed for, as each request needs one.
+      const client = clientOf(linked)
+      try {
+        await bridgeMcp({
+          link: { url: linked.url, bearer: (fresh) => client.bearer(fresh) },
+          input: process.stdin,
+          write: (line) => process.stdout.write(`${line}\n`),
+          trouble: (message) => io.err(message),
+        })
+      } catch (err) {
+        io.err(why(err))
+        setExit(Exit.error)
+      } finally {
+        await client.close()
+      }
+    })
+
+  server
     .command('attach <lane>')
     .description(
       'Take the keyboard of a lane on a linked server in this terminal — <project>/<task>/agent for a task’s agent; ctrl+] lets go',

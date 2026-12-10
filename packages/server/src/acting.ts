@@ -208,6 +208,15 @@ export class ServerActs {
     }
   }
 
+  /**
+   * A project's revision as this user's own Tade has it — the `was` an `add`
+   * compares — or null where none of theirs holds the server or it has no
+   * such project.
+   */
+  projectRev(user: string, project: string): string | null {
+    return this.held.get(user)?.standing?.project(project) ?? null
+  }
+
   async act(
     asker: { user: string; device: string },
     name: string,

@@ -129,35 +129,71 @@ export function idsEverIn(text: string): Set<string> {
   return ever
 }
 
+/**
+ * Whose schedules a workbench keeps, on a Tade Server (design §3): one user's
+ * Tade runs that user's alone, and its work is parked for that user's
+ * orchestrator. A schedule that names nobody (`for` absent) is the server
+ * owner's — every schedule made before there was a scope, and every one
+ * carried over from a local Tade, which has one person.
+ */
+export interface ScheduleScope {
+  /** The user whose Tade this is: `u_…`. */
+  user: string
+  /** Whether that user owns the server, and so the schedules that name nobody. */
+  owner: boolean
+}
+
+/** Whether a schedule is this scope's: its own user's, or nobody's where it is the owner's Tade. */
+export function inScope(schedule: Pick<Schedule, 'for'>, scope: ScheduleScope | null): boolean {
+  if (scope === null) return true
+  return schedule.for === undefined ? scope.owner : schedule.for === scope.user
+}
+
 export class Schedules {
   private readonly path: string
+  private readonly scope: ScheduleScope | null
   private kept: KeptSchedule[]
 
-  private constructor(path: string, kept: KeptSchedule[]) {
+  private constructor(path: string, kept: KeptSchedule[], scope: ScheduleScope | null) {
     this.path = path
+    this.scope = scope
     this.kept = kept
   }
 
-  static open(home: string): Schedules {
+  /**
+   * The schedules in a home. With a scope (a Tade Server's user's Tade), only
+   * that user's are listed, run or changed here; without one, every one is.
+   */
+  static open(home: string, scope: ScheduleScope | null = null): Schedules {
     mkdirSync(home, { recursive: true })
-    return new Schedules(join(home, FILE), readSchedules(home))
+    return new Schedules(join(home, FILE), readSchedules(home), scope)
   }
 
   all(): KeptSchedule[] {
-    return this.kept.map((one) => ({ ...one }))
+    return this.mine().map((one) => ({ ...one }))
   }
 
   get(id: string): KeptSchedule | null {
-    const found = this.kept.find((one) => one.id === id)
+    const found = this.mine().find((one) => one.id === id)
     return found ? { ...found } : null
   }
 
   /**
    * Make a schedule, or change one that has its id: a paused one stays paused.
-   * Refused, with why, when its rule cannot be kept.
+   * Refused, with why, when its rule cannot be kept. With a scope, it is made
+   * that user's, and one of somebody else's — by its `for`, or by an id their
+   * schedule already has — is refused rather than taken over.
    */
   set(schedule: Schedule, by: string, now = Date.now()): KeptSchedule {
-    const checked = Schedule.parse(schedule)
+    const scope = this.scope
+    const checked = Schedule.parse(
+      scope === null || schedule.for !== undefined ? schedule : { ...schedule, for: scope.user },
+    )
+    if (scope !== null) {
+      const theirs = this.kept.find((one) => one.id === checked.id && !inScope(one, scope))
+      if (!inScope(checked, scope) || theirs)
+        throw new Error(`${checked.id} is somebody else's schedule on this server`)
+    }
     const problem = whenProblem(checked.when)
     if (problem) throw new Error(`${checked.name}: ${problem}`)
     this.write({ op: 'set', schedule: checked, by, at: new Date(now).toISOString() })
@@ -183,10 +219,15 @@ export class Schedules {
     this.write({ op: 'remove', id, by, at: new Date(now).toISOString() })
   }
 
+  /** The schedules this workbench keeps: every one, or its scope's. */
+  private mine(): KeptSchedule[] {
+    return this.scope === null ? this.kept : this.kept.filter((one) => inScope(one, this.scope))
+  }
+
   private require(id: string): KeptSchedule {
-    const found = this.kept.find((one) => one.id === id)
+    const found = this.mine().find((one) => one.id === id)
     if (!found) {
-      const names = this.kept.map((one) => one.id)
+      const names = this.mine().map((one) => one.id)
       throw new Error(
         `there is no schedule called ${id}${names.length > 0 ? ` (there is ${names.join(', ')})` : ''}`,
       )

@@ -132,6 +132,15 @@ export const Schedule = z.object({
   /** Who made it, as `TaskOrigin` says it. */
   by: z.string().default('you'),
   created: z.string(),
+  /**
+   * Whose it is on a Tade Server (design §3): the user whose Tade runs it and
+   * whose orchestrator its work is parked for. Absent is the server's owner,
+   * and on local Tade, where there is one person, it is never written.
+   */
+  for: z
+    .string()
+    .regex(/^u_[a-z0-9]{1,32}$/)
+    .optional(),
 })
 export type Schedule = z.infer<typeof Schedule>
 

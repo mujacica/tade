@@ -1200,3 +1200,16 @@ first.** What breaks quietly:
   without its `env` and `headers`, written by the node where the box sees them read-only. Its
   branch is fetched back into the project's repository by the master after every turn it ends and
   before its box stops (`Workbench.bringBack`), fast-forward only.
+- **The server's API and MCP server are the same verbs over HTTPS** (`packages/server/src/api.ts`,
+  design §6.1, §14.2): `POST /api/v1/tasks` is the `add` verb through `ServerActs.act`, its
+  `Idempotency-Key` the act's own key (so its receipts make the work once, and the task it made is
+  read back off `task_created`'s `asked`); `GET /api/v1/tasks/<task>` is the task file, the state the
+  user's Tade derived (`Server.holdTasks`, `unknown` while none runs — never its last state) and its
+  review; `POST …/say` is a say into `agent:<task>`, marked `api`. `/mcp` is MCP's Streamable HTTP
+  answered with plain JSON, one message a POST, **its tools those routes and nothing else** — a tool
+  is added as a route first. **Who asks is a device's session as `Authorization: Bearer`** (the same
+  hour-long session, `LinkServer.sessionOf`), never a cookie, a node never, and `/mcp` refuses a
+  browser `Origin` that is not the desk's. **There is no long-lived token**: a client on a linked
+  machine runs `tade server mcp` (`cli/src/server-mcp.ts`), which signs for sessions with that
+  machine's key (`LinkClient.bearer`) and carries stdio lines to `/mcp`, so revoking the machine
+  ends it. `knowledge_ask` is phase 3's, declared when it is built.
