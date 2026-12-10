@@ -41,6 +41,12 @@ describe('the slash command over the Events API', () => {
       },
       { user: PERSON, text: 'Nothing is running.', type: 'ephemeral', via: 'response_url' },
     ])
+    // Slack takes five answers at one response_url, and refuses a sixth.
+    for (let more = 1; more < 5; more++)
+      await far.integration.answer(command, { text: `Answer ${more + 1}.` })
+    await expect(far.integration.answer(command, { text: 'One too many.' })).rejects.toMatchObject({
+      said: 'used_url',
+    })
     // A message after it is still heard: the command threw nothing on the way.
     await far.direct('after the command')
     await until('the message', () => heard.some((one) => one.kind === 'message'))

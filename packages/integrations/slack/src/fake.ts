@@ -151,8 +151,12 @@ export class FakeSlack {
     /** How it was answered: at once, as the command's request was (`immediate`), or later at its `response_url`. */
     via: 'immediate' | 'response_url'
   }[] = []
-  /** Each command's `response_url`, by its path, to whom an answer there is shown. */
-  private readonly respondTo = new Map<string, string>()
+  /**
+   * Each command's `response_url`, by its path: to whom an answer there is
+   * shown, how many times it was used, and when it was made. Slack takes five
+   * answers within thirty minutes (`RESPONSE_USES`, `RESPONSE_MS`).
+   */
+  private readonly respondTo = new Map<string, { user: string; used: number; at: number }>()
   /** The bodies the webhook answered with, newest last. */
   readonly answered: string[] = []
   /** What a webhook delivery failed with, before Slack sent it again. */
@@ -335,7 +339,7 @@ export class FakeSlack {
    */
   command(text: string, channel: string, user = PERSON): void {
     const path = `/respond/${randomBytes(8).toString('hex')}`
-    this.respondTo.set(path, user)
+    this.respondTo.set(path, { user, used: 0, at: Date.now() })
     this.deliver('slash_commands', {
       token: 'verification-token-unused',
       team_id: TEAM,
@@ -605,13 +609,16 @@ export class FakeSlack {
     const method = (req.url ?? '').replace(/^\/api\//, '').split('?')[0] ?? ''
     let text = ''
     for await (const chunk of req) text += chunk
-    // A command's `response_url`: JSON, no token; ASSUMED to answer `ok` as text.
+    // A command's `response_url`: JSON, no token; ASSUMED to answer `ok` as
+    // text, and a URL used up or past its time `404 used_url` / `expired_url`.
     if ((req.url ?? '').startsWith('/respond/')) {
-      const user = this.respondTo.get(req.url ?? '')
-      if (user === undefined) {
-        res.writeHead(404, { 'content-type': 'text/plain' }).end('invalid_url')
-        return
-      }
+      const way = this.respondTo.get(req.url ?? '')
+      const no = (word: string) => res.writeHead(404, { 'content-type': 'text/plain' }).end(word)
+      if (way === undefined) return void no('invalid_url')
+      if (Date.now() - way.at > RESPONSE_MS) return void no('expired_url')
+      if (way.used >= RESPONSE_USES) return void no('used_url')
+      way.used += 1
+      const user = way.user
       const body = JSON.parse(text) as Record<string, unknown>
       this.responses.push({
         user,
@@ -824,6 +831,12 @@ export class FakeSlack {
  * `@tade/web`'s `checkDelivery('slack', …)`, which a test passes in, so the
  * fake never carries a second copy of the check.
  */
+/** How many answers Slack takes at one command's `response_url`. */
+export const RESPONSE_USES = 5
+
+/** How long a command's `response_url` takes answers: thirty minutes. */
+export const RESPONSE_MS = 30 * 60_000
+
 /** The paths the manifest sends Slack's requests to: its events, its presses, its command. */
 const SLACK_PATHS = ['/hooks/slack', '/hooks/slack/interactive', '/hooks/slack/commands']
 
