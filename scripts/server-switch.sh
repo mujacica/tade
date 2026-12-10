@@ -68,10 +68,36 @@ home_of() {
   if [ -n "$line" ]; then printf '%s' "$line" | cut -d: -f6; else printf '/home/%s' "$1"; fi
 }
 
-# The old Tade's agents, as its tmux has them: nothing, once drained.
-lanes_running() {
-  [ -z "$R" ] || return 1
-  runuser -u "$old_user" -- tmux -L tade list-sessions 2>/dev/null | sed -n '1,20p' | grep . || return 1
+ask_tmux() {
+  if [ "$(id -un)" = "$old_user" ]; then
+    tmux -L tade list-panes -a -F '#{@tade-lane} #{pane_dead}' 2>&1
+  else
+    runuser -u "$old_user" -- tmux -L tade list-panes -a -F '#{@tade-lane} #{pane_dead}' 2>&1
+  fi
+}
+
+# The old Tade's agents that are still alive, as its tmux has them: a pane
+# whose lane (`@tade-lane`, set by the tmux driver) is an agent's, `…/agent`,
+# and whose program has not exited. Lanes, not sessions: the session and the
+# window that keeps it (`makeSession`) outlive every lane, so a drained machine
+# still has a session. Prints them and answers 0; 1 for none, and no tmux
+# server is none; 2 when it could not ask — only root or the old user can — which
+# is never read as none. Under TADE_SERVER_ROOT the machine's tmux is the file
+# `tmux-panes` there, in the same format.
+agents_running() {
+  if [ -n "$R" ]; then
+    panes="$(cat "$R/tmux-panes" 2>/dev/null || true)"
+  elif [ "$(id -un)" != "$old_user" ] && [ "$(id -u)" != 0 ]; then
+    return 2
+  elif ! panes="$(ask_tmux)"; then
+    case "$panes" in
+      *'no server running'* | *'error connecting to'*) return 1 ;;
+      *) return 2 ;;
+    esac
+  fi
+  found="$(printf '%s\n' "$panes" | awk '$2 == "0" && $1 ~ /\/agent$/ { print $1 }' | sort -u | sed -n '1,20p' | paste -sd ' ' -)"
+  [ -n "$found" ] || return 1
+  printf '%s' "$found"
 }
 
 paths() {
@@ -100,9 +126,15 @@ go() {
   if [ -e "$import" ] && [ -n "$(ls -A "$import" 2>/dev/null)" ]; then
     die "$import has something in it already: move it aside, or --back first."
   fi
-  if running="$(lanes_running)"; then
-    die "$old_user's Tade still has agents in its tmux — drain first (design §10.5, step 1): finish or park them. Still there: $running"
-  fi
+  looked=0
+  running="$(agents_running)" || looked=$?
+  case "$looked" in
+    0) die "$old_user's Tade still has agents running in its tmux — drain first (design §10.5, step 1): finish or park them. Still there: $running" ;;
+    2)
+      [ -n "$dry" ] || die "could not ask $old_user's tmux whether its agents have all stopped, so nothing was changed."
+      say "(Whether $old_user's agents have all stopped is asked as root or as $old_user, so it was not asked here; --go asks before it changes anything.)"
+      ;;
+  esac
   as_root
 
   say "Switching from $old_user's Tade ($old_home) to the Tade Server in $server_home."

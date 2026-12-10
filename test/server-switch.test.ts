@@ -13,10 +13,10 @@ import { afterAll, describe, expect, it } from 'vitest'
 // runs is `tade server migrate`, held by `packages/server/test/migrate.test.ts`
 // and rehearsed against copies of ipax's home.
 //
-// **What this cannot hold:** the drain check (`lanes_running`), which asks the
-// old user's live tmux as that user — root's `runuser`, which no unprivileged
-// test can do — so under `TADE_SERVER_ROOT` it says nothing is running. That
-// refusal is shown on the machine, by `--go --dry-run` before the switch.
+// The drain check (`agents_running`) reads the machine's tmux from the file
+// `tmux-panes` under `TADE_SERVER_ROOT`, so what it counts is held here. **What
+// this cannot hold** is the asking itself — root's `runuser` into the old
+// user's live tmux — which is shown on the machine by `sudo … --go --dry-run`.
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const SCRIPT = join(ROOT, 'scripts/server-switch.sh')
@@ -118,6 +118,29 @@ describe('the switch', () => {
       expect(ran.out).not.toContain('+ ')
     }
     expect(run(['--dry-run']).err).toContain('say --go or --back')
+  })
+
+  it('counts live agents, not sessions: a drained machine still has its session and passes', () => {
+    // As `tmux -L tade list-panes -a -F '#{@tade-lane} #{pane_dead}'` prints it:
+    // the window that keeps the session (no lane), a person's shell, an agent
+    // whose program exited, and the same live agent twice (a viewer's session).
+    const drained = machine()
+    writeFileSync(join(drained, 'tmux-panes'), ' 0\ntade/terminals-1 0\ntade/old-task/agent 1\n')
+    const passed = run(['--go', '--dry-run'], drained)
+    expect(passed.err).toBe('')
+    expect(passed.status).toBe(0)
+
+    const busy = machine()
+    writeFileSync(
+      join(busy, 'tmux-panes'),
+      ' 0\ntade/still-going/agent 0\ntade/still-going/agent 0\nhello/other/agent 0\ntade/done/agent 1\n',
+    )
+    const refused = run(['--go', '--dry-run'], busy)
+    expect(refused.status).not.toBe(0)
+    expect(refused.err).toContain('drain first')
+    expect(refused.err).toContain('Still there: hello/other/agent tade/still-going/agent')
+    expect(refused.err).not.toContain('tade/done/agent')
+    expect(refused.out).not.toContain('+ ')
   })
 })
 
