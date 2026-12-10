@@ -215,6 +215,9 @@ export const FLOOR: Record<string, number> = {
   'packages/web': 97,
   'packages/telemetry': 98,
   'packages/checks/local': 99,
+  // A runner over a box's shell, run against a real `none` box: every line,
+  // where the floor leaves room for one the full run reads differently.
+  'packages/checks/box': 99,
   'packages/judges/scripted': 99,
   'packages/mcp/scripted': 99,
   'packages/remotes/scripted': 98,

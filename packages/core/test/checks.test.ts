@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
-  CHECK_IT_YOURSELF,
   ConfigSchema,
   checksFor,
   checksTold,
-  checksToldInBox,
   OVERRIDE_LIMIT_MS,
   overrideFor,
   overrideProblem,
@@ -183,19 +181,5 @@ describe('what an agent is told about them', () => {
     expect(told).toContain('what you ran and what it said')
     // No rule at all is still nothing to say: there is no project in hand.
     expect(checksTold(null, ['tests'], true)).toBeNull()
-  })
-
-  it('tells an agent in a box that its checks are its own to run there, never through checks_run', () => {
-    // checks_run and deps_* refuse a box's checkout, and nothing runs them in
-    // the box instead: told the host's sentence it would call a tool that
-    // always refuses and be left with no way to check at all.
-    const told = checksToldInBox(['pre-commit', 'tests'])
-    expect(told).toContain('`pre-commit`, `tests`')
-    expect(told).toContain('refuse your checkout')
-    expect(told).toContain('Run them yourself, in your box')
-    expect(told).toContain('what you ran and what it said')
-    expect(told).not.toContain('Run them with checks_run')
-    expect(told).not.toContain('checks_override')
-    expect(checksToldInBox([])).toBe(CHECK_IT_YOURSELF)
   })
 })

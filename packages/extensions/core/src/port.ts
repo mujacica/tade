@@ -403,6 +403,27 @@ export interface ExtensionWorkbench {
     task: string,
     review: { state: 'merged' | 'closed'; url: string; number?: number },
   ): Promise<void>
+  /**
+   * A way to run a line in a task's box, in its checkout, through the node
+   * that holds it: how a tool does for an agent in a box what it would do in
+   * the agent's folder here — run the project's own checks — without the
+   * box's code ever running outside it. Null where no box here holds the task;
+   * a window with no boxes may leave it out.
+   */
+  inBox?(task: string): Promise<BoxShell | null>
+}
+
+/** A task's box, as a tool may run a line in it (`ExtensionWorkbench.inBox`). */
+export interface BoxShell {
+  /** Where its lines run, as a record names it. */
+  readonly host: string
+  /** Its checkout, as a path in the box: what a line's `cwd` is under. */
+  readonly root: string
+  /** A line run to its end by a shell in the box, and how it ended. Throws only where the box cannot be asked. */
+  run(
+    line: string,
+    options: { cwd?: string; ms: number; env?: Readonly<Record<string, string>> },
+  ): Promise<{ code: number | null; timedOut: boolean; output: string; cut: number }>
 }
 
 /** A short word or figure with its own colour: the only painted thing a row has. */

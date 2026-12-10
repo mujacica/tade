@@ -306,6 +306,19 @@ describe('agents in boxes, over tade/1', () => {
         /no node holds tade\/nobody's agent/,
       )
 
+      // A line asked for over the link runs in its box's working folder, as a
+      // project's checks do for an agent in a box; one for a task nobody holds is said.
+      const ran = await server.nodes.run('tade/e2e', {
+        line: 'pwd; echo "$TADE_CHECK" >&2; exit 4',
+        ms: 10,
+        env: { TADE_CHECK: 'tests' },
+      })
+      expect(ran).toMatchObject({ code: 4, timedOut: false, cut: 0 })
+      expect(ran.output).toBe(`${await server.nodes.workdirOf('tade/e2e')}\ntests\n`)
+      await expect(server.nodes.run('tade/nobody', { line: 'true', ms: 1_000 })).rejects.toThrow(
+        /no node holds tade\/nobody's box/,
+      )
+
       // Stopped: the box is gone, and whoever watched is told.
       let ended: string | null = null
       await laptop.open('tade/e2e/agent', 'watch', {

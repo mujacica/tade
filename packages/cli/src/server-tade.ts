@@ -216,6 +216,14 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
           })
         },
         workdirOf: (task) => server.nodes.workdirOf(task),
+        // A project's own checks, run in the box its agent works in (`tade/1`'s `run`).
+        run: (task, line) =>
+          server.nodes.run(task, {
+            line: line.line,
+            ms: line.ms,
+            ...(line.cwd ? { cwd: line.cwd } : {}),
+            ...(line.env ? { env: { ...line.env } } : {}),
+          }),
       },
     },
     extensions: workbenchExtensions(extensions, home, () => forExtensions),

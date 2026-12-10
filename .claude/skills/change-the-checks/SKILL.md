@@ -35,6 +35,7 @@ and that record.
 | `packages/checks/core/src/outcome.ts` | `readOutcome`: what a run *printed*, read back — `CheckCount`, `CheckPlace` |
 | `packages/checks/core/src/say.ts` | `checkLine`, `glyphOf`, `carriedNote`, `whereOf`, `pendingWords`: one wording, wherever a run is read |
 | `packages/checks/{local,scripted}` | `makeLocalRunner` (the commands, here) · `makeScriptedRunner` (a table, for tests and demos) |
+| `packages/checks/box` | `makeBoxRunner`: a boxed agent's checks, each line run in its box by its node (`RunnerOptions.shell`, `Workbench.inBox`, `tade/1`'s `run`). Read from the project's checkout here, recorded as the task's, `readTree: false` (no git in the box's tree here), `cancel: false` |
 | `packages/workbench/src/runners.ts` | `RUNNERS`, `makeRunner`: the one registry |
 | `packages/workbench/src/checks.ts` | `checksAt`, `runProjectChecks`, `checksGate`, `quickLook`, `pushOrCommit` |
 | `packages/core/src/batches.ts` | `batchDue`, `nextToTry`, `culpritOf`: when a batch runs, and whose commit broke a red one — pure |

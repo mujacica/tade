@@ -127,6 +127,33 @@ export interface BoxedAgents {
    * inside and out — as whatever holds the box says; null where nothing does.
    */
   workdirOf?(task: string): Promise<string | null>
+  /**
+   * A line run to its end in a task's box, in its checkout, by whatever holds
+   * the box — inside it, as its user — and how it ended: how a project's own
+   * checks are run for an agent in a box, rather than its code run here.
+   * Throws where nothing holds the task's box.
+   */
+  run?(task: string, line: BoxedLine): Promise<BoxedRan>
+}
+
+/** A line to run in a box (`BoxedAgents.run`). */
+export interface BoxedLine {
+  /** Run by a shell, as the project writes it. */
+  line: string
+  /** A folder inside the checkout; the checkout itself unless said. */
+  cwd?: string
+  /** Stopped past this, and answered as timed out. */
+  ms: number
+  env?: Readonly<Record<string, string>>
+}
+
+/** How a line run in a box ended, and the end of what it printed. */
+export interface BoxedRan {
+  code: number | null
+  timedOut: boolean
+  output: string
+  /** How many characters were left off the front of `output`. */
+  cut: number
 }
 
 /** What `runs()` lists for an agent in a box: its lane is the node's, and its session the box's. */

@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { chmod, lstat, mkdir, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { readRunsWithoutTails } from '@tade/checks-core'
+import { readRunsWithoutTails, type Shell } from '@tade/checks-core'
 import {
   AccountName,
   type Asker,
@@ -2364,6 +2364,7 @@ export class Workbench {
       project,
       cwd,
       task,
+      !!inBox,
     )
     return composeAgentPrompt({
       task,
@@ -2384,8 +2385,8 @@ export class Workbench {
       // push its branch and open one (`mergeProposal`).
       push: replay || merges ? 'never' : pushFor(this.config, project, workspace).mode,
       ...(configured?.test_command ? { testCommand: configured.test_command } : {}),
-      // In a box its checks are its own to run there: Tade's refuse its checkout.
-      ...(checks ? { checks: inBox ? { ...checks, inBox: true } : checks } : {}),
+      // In a box too: checks_run runs them there, through its node (`inBox`).
+      ...(checks ? { checks } : {}),
       ...(await setupTold(this.home, task)),
       // The resolved path, not the name: the agent is told the one place to
       // write it, and a hand-edited name Tade would not have written is left
@@ -3170,6 +3171,31 @@ export class Workbench {
   boxedDoings(): BoxedDoing[] {
     if (!this.boxed?.doings) return []
     return this.boxed.doings().filter((one) => this.inBoxes.has(one.task))
+  }
+
+  /**
+   * A way to run a line in a task's box, in its checkout, through whatever
+   * holds the box (`BoxedAgents.run`): how a tool runs a project's own checks
+   * for an agent in a box rather than running the box's code here. Null where
+   * nothing here holds the task's box, or what holds them cannot run a line.
+   */
+  async inBox(task: string): Promise<Shell | null> {
+    const boxed = this.boxed
+    if (!boxed?.run || !boxed.workdirOf) return null
+    const root = await boxed.workdirOf(task)
+    if (!root) return null
+    const run = boxed.run.bind(boxed)
+    return {
+      host: `${task}'s box`,
+      root,
+      run: (line, options) =>
+        run(task, {
+          line,
+          ms: options.ms,
+          ...(options.cwd ? { cwd: options.cwd } : {}),
+          ...(options.env ? { env: options.env } : {}),
+        }),
+    }
   }
 
   /**

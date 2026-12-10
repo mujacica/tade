@@ -9,6 +9,7 @@
     "./*": "./src/*.ts"
   },
   "dependencies": {
+    "@tade/checks-box": "workspace:*",
     "@tade/checks-core": "workspace:*",
     "@tade/checks-local": "workspace:*",
     "@tade/checks-scripted": "workspace:*",

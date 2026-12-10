@@ -20,7 +20,16 @@ import type { PermissionDecision, RunId } from '@tade/harnesses-core'
 import { DEFAULT_INDEX, FeedServer, type Given, Journal, openIndex } from '@tade/journal'
 import type { JournalIndex } from '@tade/journal-index-core'
 import type { NodeTerminal, NodeUplink } from '@tade/protocol/client'
-import { type BoxExtras, type BoxHeld, type LaneDoing, ToolCall } from '@tade/protocol/node'
+import {
+  type BoxExtras,
+  type BoxHeld,
+  type BoxRun,
+  type LaneDoing,
+  type NodeAnswer,
+  RUN_OUTPUT_BYTES,
+  RUN_OUTPUT_MOST,
+  ToolCall,
+} from '@tade/protocol/node'
 import type { Sandbox, SandboxLimits, SandboxProvider } from '@tade/sandboxes-core'
 import { ask } from '@tade/server/socket'
 import { type Carried, carriedOf, noReporter, type Reporter, type Span } from '@tade/telemetry'
@@ -171,6 +180,22 @@ interface NodeFile {
  * machine's own and older than the type stripping this repository runs on.
  */
 const RELAY = createRequire(import.meta.url).resolve('@tade/egress/relay')
+
+/**
+ * What a line printed, as its answer carries it (`run`): standard output and
+ * then standard error — a box's `exec` keeps them apart, so how they were
+ * interleaved is lost — cut from the front to its end, which is where a
+ * failure is said, until it fits a frame once written as JSON.
+ */
+export function ranOutput(stdout: string, stderr: string): { output: string; cut: number } {
+  const whole =
+    stderr === '' ? stdout : stdout === '' ? stderr : `${stdout.replace(/\n?$/, '\n')}${stderr}`
+  let output = whole.length > RUN_OUTPUT_MOST ? whole.slice(-RUN_OUTPUT_MOST) : whole
+  while (Buffer.byteLength(JSON.stringify(output)) > RUN_OUTPUT_BYTES) {
+    output = output.slice(Math.ceil(output.length / 8))
+  }
+  return { output, cut: whole.length - output.length }
+}
 
 /**
  * Where a box with no boundary keeps its lanes' tmux socket: `<home>/t/<hash>`,
@@ -845,6 +870,30 @@ export class NodeAgent {
   async steer(lane: string, message: string): Promise<void> {
     const { run, held } = this.runOn(lane)
     await held.supervision.steer(run, message)
+  }
+
+  /**
+   * A line run to its end in a box's checkout, inside the box as its user
+   * (`tade/1`'s `run`): how its server runs a project's own checks where its
+   * agent's work is, rather than running the box's code outside it. Only a box
+   * started here — one found again after a restart has no checkout this node
+   * knows — and a line that fails is its exit, never a throw.
+   */
+  async run(request: BoxRun): Promise<NodeAnswer<'run'>> {
+    const held = this.boxes.get(request.box)
+    if (!held) throw new Error(`this node holds no box ${request.box} to run anything in`)
+    const at = this.cwdOf(held)
+    const ran = await held.box.exec(['sh', '-c', request.line], {
+      cwd: request.cwd ? join(at, request.cwd) : at,
+      timeoutMs: request.ms,
+      ...(request.env ? { env: request.env } : {}),
+    })
+    return {
+      box: request.box,
+      code: ran.code,
+      timedOut: ran.timedOut,
+      ...ranOutput(ran.stdout, ran.stderr),
+    }
   }
 
   /** What a lane's agent has up in its lane, answered by the options picked, as `by`'s, through its harness's keys. */

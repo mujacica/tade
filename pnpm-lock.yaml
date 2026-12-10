@@ -264,6 +264,19 @@ importers:
         specifier: workspace:*
         version: link:../voice/stt
 
+  packages/checks/box:
+    dependencies:
+      '@tade/checks-core':
+        specifier: workspace:*
+        version: link:../core
+    devDependencies:
+      '@tade/sandboxes-core':
+        specifier: workspace:*
+        version: link:../../sandboxes/core
+      '@tade/sandboxes-none':
+        specifier: workspace:*
+        version: link:../../sandboxes/none
+
   packages/checks/core:
     dependencies:
       '@tade/core':
@@ -1233,6 +1246,9 @@ importers:
 
   packages/workbench:
     dependencies:
+      '@tade/checks-box':
+        specifier: workspace:*
+        version: link:../checks/box
       '@tade/checks-core':
         specifier: workspace:*
         version: link:../checks/core

@@ -19,6 +19,7 @@ import {
   rollup,
   runChecks,
   runningIn,
+  type Shell,
   stoodAside,
 } from '@tade/checks-core'
 import {
@@ -50,15 +51,19 @@ export function sharesCheckout(config: Config, project: string, worktree: string
  *
  * Asked of the directory rather than of the task, because that is what a run
  * is about: `checks_run` from four agents in one checkout must reach one lock.
+ * A task whose agent is in a box is the exception: its runs are in its box's
+ * tree, never the checkout read for what the project checks, so they are its own.
  */
 function whose(opts: {
   config: Config
   project: string
   worktree: string
   task?: string | null
+  inBox?: boolean
 }): string | null {
-  if (!opts.task || sharesCheckout(opts.config, opts.project, opts.worktree)) return null
-  return opts.task
+  if (!opts.task) return null
+  if (opts.inBox) return opts.task
+  return sharesCheckout(opts.config, opts.project, opts.worktree) ? null : opts.task
 }
 
 // Running a project's own checks, and the rule about pushing without them.
@@ -112,6 +117,12 @@ interface ChecksAtOptions {
   tadeHome: string
   /** The task whose worktree this is, where it has one of its own. */
   task?: string | null
+  /**
+   * The task's agent works in a box (`Workbench.inBox`): what ran is in its own
+   * records, run in its box's tree, and `worktree` is only where what the
+   * project checks is read.
+   */
+  inBox?: boolean
   commit: string | null
   changed?: readonly string[]
   /**
@@ -159,7 +170,9 @@ export async function checksAt(opts: ChecksAtOptions): Promise<ProjectChecks<Che
     related: relatedAt(read.checks, runs, at),
     batched: batchedFor(
       rule,
-      sharesCheckout(opts.config, opts.project, opts.worktree) ? 'checkout' : 'worktree',
+      !opts.inBox && sharesCheckout(opts.config, opts.project, opts.worktree)
+        ? 'checkout'
+        : 'worktree',
       read.checks.some((check) => check.related),
     ),
     rule,
@@ -181,6 +194,8 @@ export async function checksTold(
   project: string,
   cwd: string,
   task: string,
+  /** Its agent works in a box, whose tree is its own whatever the project's agents share. */
+  inBox = false,
 ): Promise<{
   checks?: { ids: string[]; rule: ChecksConfig; hold: boolean; batch?: { related: string | null } }
 }> {
@@ -191,6 +206,7 @@ export async function checksTold(
       worktree: cwd,
       tadeHome: at.home,
       task,
+      inBox,
       commit: null,
     })
     return {
@@ -240,6 +256,13 @@ export async function runProjectChecks(opts: {
    */
   runIn?: string
   runner?: Runner
+  /**
+   * Where the commands run where that is the task's box, through its node
+   * (`Workbench.inBox`): its `box` runner, its own records, and nothing of the
+   * box's tree looked at here — `worktree` is only where what the project
+   * checks is read.
+   */
+  shell?: Shell
   signal?: AbortSignal
   waitMs?: number
   /** Told who has the machine, while this run waits for its turn. */
@@ -270,11 +293,14 @@ export async function runProjectChecks(opts: {
   // whichever of them asked, because what decides is what the work is.
   const runner =
     opts.runner ??
-    makeRunner('local', { parallel: rule.parallel, giveWay: opts.config.agents.give_way })
+    (opts.shell
+      ? makeRunner('box', { parallel: rule.parallel, shell: opts.shell })
+      : makeRunner('local', { parallel: rule.parallel, giveWay: opts.config.agents.give_way }))
   return runChecks({
     runner,
     project: { name: opts.project, root: opts.runIn ?? opts.worktree },
-    records: recordsDir(opts.tadeHome, opts.project, whose(opts)),
+    records: recordsDir(opts.tadeHome, opts.project, whose({ ...opts, inBox: !!opts.shell })),
+    ...(opts.shell ? { readTree: false } : {}),
     checks: plan,
     commit: opts.commit,
     by: opts.by,

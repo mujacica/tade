@@ -324,6 +324,33 @@ export interface Runner {
   run(project: ProjectRef, checks: readonly Check[], ctx: RunContext): Promise<readonly CheckLog[]>
 }
 
+/**
+ * A way to run a command line somewhere that is not this machine — a task's
+ * box, through the node that holds it — for a runner whose commands run
+ * there. Nothing of this machine reaches it: no environment but what a line is
+ * handed, and no file it can read back here.
+ */
+export interface Shell {
+  /** Where its lines run, as a run's record names it. */
+  readonly host: string
+  /** The folder its lines run in, as a path there: what a check's `cwd` is under. */
+  readonly root: string
+  run(
+    line: string,
+    options: { cwd?: string; ms: number; env?: Readonly<Record<string, string>> },
+  ): Promise<ShellRan>
+}
+
+/** How a line run by a `Shell` ended, and the end of what it printed. */
+export interface ShellRan {
+  /** Its exit code; null where it was killed, or ran out of time. */
+  code: number | null
+  timedOut: boolean
+  output: string
+  /** How many characters were left off the front of `output` to bring it back. */
+  cut: number
+}
+
 /** What a runner is made with: how many at once, and how much of a log to keep. */
 export interface RunnerOptions {
   /** How many checks may run at once here. A check marked `alone` still runs by itself. */
@@ -346,5 +373,7 @@ export interface RunnerOptions {
    * timeout, so enough of them turns a slow green run into a `timed out` one.
    */
   giveWay?: number
+  /** Where the commands run, for a runner whose commands do not run here (`box`). */
+  shell?: Shell
   now?: () => number
 }

@@ -106,6 +106,8 @@ export function nodeHandler(
           const { id, code } = NODE_BODIES['sign-in-code'].parse(body)
           return node.signInCode(id, code)
         }
+        case 'run':
+          return node.run(NODE_BODIES.run.parse(body))
       }
     },
     // Linked again: what it tells its server unasked — its lanes' agents, and their tool calls.

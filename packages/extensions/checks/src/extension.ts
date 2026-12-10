@@ -24,6 +24,7 @@ import {
   overrideProblem,
 } from '@tade/core'
 import {
+  type BoxShell,
   boolean,
   type ExtensionContext,
   list,
@@ -129,6 +130,7 @@ export const checksExtension: TadeExtension = {
           worktree: where.worktree,
           tadeHome: ctx.home,
           task: where.task,
+          inBox: where.box !== null,
           commit: where.commit,
         })
         if (stood.read.checks.length === 0) {
@@ -206,12 +208,14 @@ export const checksExtension: TadeExtension = {
       async run(input, ctx) {
         const where = await workingIn(input, ctx)
         if (!where.commit) {
-          throw new Error(`${where.worktree} has no commit to check: commit something first`)
+          throw new Error(
+            `${where.box?.root ?? where.worktree} has no commit to check: commit something first`,
+          )
         }
         const only = Array.isArray(input.only) ? input.only.map(String) : []
         const wait = Number(input.wait) > 0 ? Math.min(600, Number(input.wait)) * 1_000 : 0
         const related = input.related === true
-        const paths = pathsOf(input.paths, related, where.worktree)
+        const paths = pathsOf(input.paths, related, where.box?.root ?? where.worktree)
         const by = ctx.caller.kind === 'agent' ? ctx.caller.task : ctx.caller.kind
         const onWait = (ahead: Holders) =>
           ctx.progress(`waiting for the machine: ${holdersSaid(ahead)} ahead of this run`)
@@ -228,11 +232,16 @@ export const checksExtension: TadeExtension = {
         // recorded as the checkout's, so the rollup at HEAD reads it. A related
         // run of named paths runs there too, at HEAD and those paths: picked by
         // them and run in the checkout, its tests still read everybody's files.
+        // A box's tree is already the task's own, and the one place its code
+        // may run: never a tree of Tade's here.
         const pathsAlone =
-          paths.length > 0 && sharesCheckout(where.config, where.project, where.worktree)
+          !where.box &&
+          paths.length > 0 &&
+          sharesCheckout(where.config, where.project, where.worktree)
         const ownTree =
           pathsAlone ||
-          (!related &&
+          (!where.box &&
+            !related &&
             (
               await checksAt({
                 config: where.config,
@@ -240,6 +249,7 @@ export const checksExtension: TadeExtension = {
                 worktree: where.worktree,
                 tadeHome: ctx.home,
                 task: where.task,
+                inBox: where.box !== null,
                 commit: where.commit,
               })
             ).batched)
@@ -278,6 +288,7 @@ export const checksExtension: TadeExtension = {
               only,
               related,
               paths,
+              ...(where.box ? { shell: where.box } : {}),
               signal: ctx.signal,
               waitMs: wait,
               onWait,
@@ -312,12 +323,14 @@ export const checksExtension: TadeExtension = {
               worktree: where.worktree,
               tadeHome: ctx.home,
               task: where.task,
+              inBox: where.box !== null,
               commit: where.commit,
             })
           ).batched
         const lines = [
           `## ${where.project} at ${(ran[0]?.commit ?? where.commit).slice(0, 8)}${related ? ' — the related run' : ''}`,
           '',
+          ...(where.box ? [`Run in ${where.box.host}, through the node that holds it.`, ''] : []),
           ...(ownTree
             ? [
                 pathsAlone
@@ -391,6 +404,7 @@ export const checksExtension: TadeExtension = {
           worktree: where.worktree,
           tadeHome: ctx.home,
           task: where.task,
+          inBox: where.box !== null,
           commit: where.commit,
         })
         const wanted = String(input.check)
@@ -513,12 +527,21 @@ export const checksExtension: TadeExtension = {
 
 interface Working {
   project: string
+  /** Where what the project checks is read, and — unless the caller is in a box — where its checks run. */
   worktree: string
   /** The task whose worktree this is, when the caller is an agent in its own. */
   task: string | null
   commit: string | null
   config: Config
+  /**
+   * The task's box, where the caller is an agent in one: its checks run there,
+   * through its node, and are written down as its task's (`Workbench.inBox`).
+   */
+  box: BoxShell | null
 }
+
+/** A commit id, as git prints one: what a box's answer is taken as only when it is one. */
+const COMMIT = /^[0-9a-f]{40}([0-9a-f]{24})?$/
 
 /** Where a tool works: an agent's own worktree, or a project's checkout. */
 async function workingIn(input: Record<string, unknown>, ctx: ToolContext): Promise<Working> {
@@ -533,7 +556,21 @@ async function workingIn(input: Record<string, unknown>, ctx: ToolContext): Prom
   // somebody else's commit, and the task's branch is the box's code all the same.
   const own = !named && caller.kind === 'agent' ? await ownCheckout(ctx, root, caller.cwd) : root
   if (own === null && caller.kind === 'agent') {
-    throw new Error(notOwnCheckout(caller.cwd, project, 'its checks are not run or read'))
+    // An agent in a box: its checks run in the box, through the node that
+    // holds it, and what the project checks is read from its checkout here —
+    // never from the box's files, and no git is run in the box's tree here.
+    const box = (await ctx.tade?.inBox?.(caller.task)) ?? null
+    if (!box) throw new Error(notOwnCheckout(caller.cwd, project, 'its checks are not run or read'))
+    const head = await box.run('git rev-parse HEAD', { ms: 15_000 })
+    const commit = head.code === 0 ? head.output.trim() : ''
+    return {
+      project,
+      worktree: root,
+      task: caller.task,
+      commit: COMMIT.test(commit) ? commit : null,
+      config: await configOf(ctx),
+      box,
+    }
   }
   const worktree = own ?? root
   const head = await ctx.exec('git', ['-C', worktree, 'rev-parse', 'HEAD'], { timeoutMs: 5_000 })
@@ -545,6 +582,7 @@ async function workingIn(input: Record<string, unknown>, ctx: ToolContext): Prom
     task: !named && caller.kind === 'agent' ? caller.task : null,
     commit: head.code === 0 ? head.stdout.trim() : null,
     config: await configOf(ctx),
+    box: null,
   }
 }
 

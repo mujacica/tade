@@ -219,28 +219,6 @@ export function checksTold(
 }
 
 /**
- * What an agent in a Tade Server's box is told about its project's checks, in
- * place of `checksTold`: that they are its own to run, in its box.
- *
- * `checks_run`, `checks_list` and `deps_*` refuse a box's checkout
- * (`ownCheckout`), because its hook, tests and `.git/config` are the box's to
- * write and running them on the master is the box reaching out of itself — and
- * no `tade/1` verb runs them in the box instead. So the one place they can run
- * is where the agent already is, and, as with `CHECK_IT_YOURSELF`, with no run
- * recorded the agent's own account is the evidence. Told the host's sentence,
- * it would call a tool that always refuses and be left with no way to check.
- */
-export function checksToldInBox(ids: readonly string[]): string {
-  if (ids.length === 0) return CHECK_IT_YOURSELF
-  return [
-    `This project's checks are ${ids.map((id) => `\`${id}\``).join(', ')}. You work in a box, and Tade runs nothing of a box's outside it, so checks_run, checks_list, deps_check and deps_update refuse your checkout and nothing runs the checks for you.`,
-    'Run them yourself, in your box, before you commit and before you push: the commands its commit hook and its CI workflows run, as they stand in your checkout.',
-    'A red check is something to fix, not something to mention.',
-    'Say in your last message what you ran and what it said: nothing records a run made in a box, so your word is the evidence there is.',
-  ].join(' ')
-}
-
-/**
  * The rule as an agent is told it where the full checks are batched: what
  * "passes its checks" means before it commits and calls its work done, that
  * the full suite is not its to run, and that a push still needs one.

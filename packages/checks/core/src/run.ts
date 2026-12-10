@@ -58,6 +58,12 @@ export interface RunRequest {
   onWait?: (ahead: Holders) => void
   onRun?: (run: CheckRun) => void
   onOutput?: (check: string, chunk: string) => void
+  /**
+   * Whether what the checks read can be looked at here (`coverageOf`): false
+   * for a tree in a box, whose `.git` is the box's to write and is never run
+   * git in outside it. Such a run says nothing about any commit but its own.
+   */
+  readTree?: boolean
   now?: () => number
 }
 
@@ -92,7 +98,7 @@ export async function runChecks(request: RunRequest): Promise<CheckLog[]> {
   for (const run of skipped) request.onRun?.(run)
   const toRun = plan.filter((check) => !check.skip)
   if (toRun.length === 0) {
-    const all = covering(skipped, await coverageOf(project.root, commit), plan)
+    const all = covering(skipped, await coveredBy(request), plan)
     return await record(records, all, request)
   }
 
@@ -191,7 +197,7 @@ export async function runChecks(request: RunRequest): Promise<CheckLog[]> {
   // lets the commit made right after this one still count as checked, and it
   // is taken before rather than after, because what is asked later is whether
   // the bytes that were committed are the bytes that were read.
-  const covered = await coverageOf(project.root, commit)
+  const covered = await coveredBy(request)
 
   const controller = new AbortController()
   request.signal?.addEventListener('abort', () => controller.abort(), { once: true })
@@ -272,6 +278,13 @@ export async function runChecks(request: RunRequest): Promise<CheckLog[]> {
     if (slot && !('held' in slot)) await slot.release()
     if (lock && !('held' in lock)) await lock.release()
   }
+}
+
+/** What a run is about to read, where that tree can be looked at here (`readTree`). */
+function coveredBy(request: RunRequest): Promise<Covered | null> {
+  return request.readTree === false
+    ? Promise.resolve(null)
+    : coverageOf(request.project.root, request.commit)
 }
 
 /**

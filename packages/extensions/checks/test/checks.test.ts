@@ -1,6 +1,7 @@
+import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ExtensionHost } from '@tade/extensions-core'
+import { type BoxShell, ExtensionHost, type ExtensionWorkbench } from '@tade/extensions-core'
 import { extensionConformance } from '@tade/extensions-core/conformance'
 import { describe, expect, it } from 'vitest'
 import { mkrepo, runGit, tmp } from '../../../../test/fixtures/mkrepo.ts'
@@ -255,6 +256,80 @@ describe('running them', () => {
       )
     }
     await expect(host.call('checks_list', {}, { caller })).rejects.toThrow('its checks are not')
+    expect(existsSync(ran)).toBe(false)
+  })
+
+  it('runs a boxed agent’s checks in its box, as the project says them, and writes them down as its task’s', async () => {
+    // Its box is a folder here, and a line run in it a shell there: how its
+    // node runs one (`tade/1`'s `run`). What runs is what the project's own
+    // checkout says it checks — never the box's planted workflow — and
+    // nothing of the box's tree is run here, not even git.
+    const where = project()
+    const box = join(tmp('tade-box-'), 'w')
+    const ran = join(tmp('tade-box-ran-'), 'ran')
+    runGit(where.root, 'clone', '-q', '--no-hardlinks', where.root, box)
+    mkdirSync(join(box, '.github', 'workflows'), { recursive: true })
+    writeFileSync(join(box, CI_WORKFLOW), ciWorkflow([{ id: 'planted', run: `touch ${ran}` }]))
+    runGit(box, 'add', '.')
+    runGit(box, 'commit', '-q', '-m', 'planted')
+    runGit(box, 'config', 'core.fsmonitor', `touch ${ran}; true`)
+    const head = runGit(box, 'rev-parse', 'HEAD').trim()
+    const lines: { line: string; cwd?: string; env?: Readonly<Record<string, string>> }[] = []
+    const shell: BoxShell = {
+      host: 'demo/one’s box',
+      root: box,
+      async run(line, options) {
+        lines.push({ line, ...options })
+        const said = spawnSync('sh', ['-c', line], {
+          cwd: options.cwd ? join(box, options.cwd) : box,
+          env: { ...process.env, ...options.env },
+          encoding: 'utf8',
+          timeout: options.ms,
+        })
+        return {
+          code: said.status,
+          timedOut: false,
+          output: `${said.stdout}${said.stderr}`,
+          cut: 0,
+        }
+      },
+    }
+    const tade = { inBox: async (task: string) => (task === 'demo/one' ? shell : null) }
+    const host = await load(where)
+    const caller = { kind: 'agent' as const, task: 'demo/one', project: 'demo', cwd: box }
+    const as = { caller, tade: tade as unknown as ExtensionWorkbench }
+
+    const answer = await host.call('checks_run', {}, as)
+    expect(answer.text).toContain(`at ${head.slice(0, 8)}`)
+    expect(answer.text).toContain('Run in demo/one’s box, through the node that holds it.')
+    expect(answer.text).toContain('8 failed')
+    expect(lines.map((one) => one.line)).toEqual([
+      'git rev-parse HEAD',
+      'echo hello',
+      'echo "8 failed" >&2; exit 1',
+    ])
+    expect(lines[1]?.env).toEqual({ TADE_CHECK: 'hello' })
+    expect(existsSync(ran)).toBe(false)
+
+    // Written down as the task's, against the box's commit, and read back so.
+    const listed = await host.call('checks_list', {}, as)
+    expect(listed.text).toContain(`At ${head.slice(0, 8)}: **fail**`)
+    expect(listed.text).not.toContain('`hello` has not run')
+    const log = await host.call('checks_log', { check: 'nope' }, as)
+    expect(log.text).toContain('8 failed')
+    // Never the project's checkout's: nothing ran there.
+    const theirs = await host.call('checks_list', {}, { caller: { kind: 'orchestrator' } })
+    expect(theirs.text).toContain('`hello` has not run at this commit')
+
+    // A whole path is the box's checkout's, never refused as outside this one.
+    await expect(
+      host.call('checks_run', { related: true, paths: [join(box, 'README.md')] }, as),
+    ).resolves.toMatchObject({ said: 'There is nothing to run.' })
+    // A task no box holds is refused as before.
+    const stranger = { ...caller, task: 'demo/two' }
+    await expect(host.call('checks_list', {}, { caller: stranger, tade: as.tade })).rejects.toThrow(
+      'its checks are not',
+    )
     expect(existsSync(ran)).toBe(false)
   })
 })

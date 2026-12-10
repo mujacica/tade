@@ -388,6 +388,7 @@ export function extensionWorkbench(
       })),
     ],
     bringBack: (task) => tade.bringBack(task),
+    inBox: (task) => tade.inBox(task),
     settling: (project) => tade.settling(project),
     settled: async (task, review) => {
       await tade.reviewSettled(task, review)

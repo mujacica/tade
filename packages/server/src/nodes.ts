@@ -3,12 +3,15 @@ import type { EventInput } from '@tade/core/event-input'
 import {
   type BoxExtras,
   type BoxHeld,
+  type BoxRun,
   type BoxStart,
   type Called,
   type LaneDoing,
   type Launch,
+  type NodeAnswer,
   ROUTE_KINDS,
   type RouteKind,
+  RUN_MOST_MS,
   type ToolCall,
 } from '@tade/protocol/node'
 import { packExtras } from '@tade/protocol/packed'
@@ -45,6 +48,9 @@ const WHERE_MS = 5_000
 
 /** How long a box's start may take where its repository is cloned into it. */
 const CLONE_MS = 10 * 60_000
+
+/** How much longer than a line run in a box may take its node is given to say how it ended (`run`). */
+const RUN_SLACK_MS = 30_000
 
 /** A task's agent lane, as every surface names it. */
 export const agentLane = (task: string) => `${task}/agent`
@@ -427,6 +433,20 @@ export class Nodes implements Lanes {
     const node = await this.holding(task)
     if (!node) throw new Error(`no node holds ${task}'s agent`)
     await node.ask('decide', { lane: agentLane(task), request, ...decision })
+  }
+
+  /**
+   * A line run to its end in a task's box, in its checkout, by the node that
+   * holds it (`tade/1`'s `run`): a project's own checks run where its agent's
+   * work is. Waited for as long as the line may take, and a moment over for
+   * the node to say so. Throws where no node holds the task's box.
+   */
+  async run(task: string, line: Omit<BoxRun, 'box'>): Promise<NodeAnswer<'run'>> {
+    const node = await this.holding(task)
+    if (!node) throw new Error(`no node holds ${task}'s box, so nothing can be run in it`)
+    // Within what a node takes: a second at least, and never past the longest a line may run.
+    const ms = Math.min(RUN_MOST_MS, Math.max(1_000, Math.round(line.ms)))
+    return node.ask('run', { box: boxFor(task), ...line, ms }, ms + RUN_SLACK_MS)
   }
 
   /** The node holding a task's box, as the nodes say; null where none does. */

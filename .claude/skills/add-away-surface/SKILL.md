@@ -1173,7 +1173,7 @@ first.** What breaks quietly:
 
 - **A node is a device that is asked** (`node.ts`): linked as kind `node` (`tade node link`), it says
   `node` in its hello and a server whose backend takes nodes (`capabilities.node`, `LinkBackend.node`)
-  sends it `ask` (`start`, `launch`, `stop`, `boxes`, each body and answer a strict schema both ends
+  sends it `ask` (`start`, `launch`, `stop`, `boxes`, `run`, each body and answer a strict schema both ends
   read before believing) and `attach` for a lane's terminal, whose bytes run the other way. **One
   channel space per socket, handed out by the server**, reserved while a terminal is still opening,
   and what a lane shows before `opened` is held, not dropped: a second watcher sees the screen so far.
@@ -1199,7 +1199,11 @@ first.** What breaks quietly:
   MCP configs ride `launch` as files (`BoxExtras`, `workbench/src/carried.ts`), each MCP server
   without its `env` and `headers`, written by the node where the box sees them read-only. Its
   branch is fetched back into the project's repository by the master after every turn it ends and
-  before its box stops (`Workbench.bringBack`), fast-forward only.
+  before its box stops (`Workbench.bringBack`), fast-forward only. **Its checks run in its box**:
+  `run` is a line run to its end by `sh -c` in its checkout, inside the box (`BoxRun`, a folder
+  inside the checkout, a limit, a few variables), answered with its exit and the end of what it
+  printed cut to fit a frame (`ranOutput`); `Nodes.run` → `Workbench.inBox` → the checks' `box`
+  runner. Nothing of the box's tree is run or read on the master, not even git.
 - **The server's API and MCP server are the same verbs over HTTPS** (`packages/server/src/api.ts`,
   design §6.1, §14.2): `POST /api/v1/tasks` is the `add` verb through `ServerActs.act`, its
   `Idempotency-Key` the act's own key (so its receipts make the work once, and the task it made is

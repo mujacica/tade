@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { isChatTask } from './chat.ts'
-import { checksTold, checksToldInBox } from './checks.ts'
+import { checksTold } from './checks.ts'
 import type { AgentWorkspace, ChecksConfig, Config, QueueHolds } from './config.ts'
 import { PLAN_TIGHT } from './limits.ts'
 import { type Note, scopesOf } from './memory.ts'
@@ -568,8 +568,6 @@ export interface AgentPromptInput {
     hold: boolean
     /** The full run is batched for this agent (`batchedFor`), and its related check, if any. */
     batch?: { related: string | null }
-    /** It works in a box, whose checkout Tade's checks refuse: they are its own to run there (`checksToldInBox`). */
-    inBox?: boolean
   }
   /** Its harness gives it a way to say its task is finished (`tade_done`). */
   canSayDone?: boolean
@@ -646,15 +644,12 @@ export function composeAgentPrompt(input: AgentPromptInput): string {
     // happens in: commit, check, push, and then CI has something to say.
     pushTold(input.push ?? 'never', input.workspace ?? 'worktree'),
     (input.push ?? 'never') === 'never' ? null : CI_AFTER_PUSH,
-    (input.checks?.inBox
-      ? checksToldInBox(input.checks.ids)
-      : checksTold(
-          input.checks?.rule ?? null,
-          input.checks?.ids ?? [],
-          input.checks?.hold ?? false,
-          input.checks?.batch,
-        )) ??
-      (input.testCommand ? `This project checks its work with \`${input.testCommand}\`.` : null),
+    checksTold(
+      input.checks?.rule ?? null,
+      input.checks?.ids ?? [],
+      input.checks?.hold ?? false,
+      input.checks?.batch,
+    ) ?? (input.testCommand ? `This project checks its work with \`${input.testCommand}\`.` : null),
     input.context
       ? `Whoever started this task left what you need to know in ${input.context}, with links to where the work came from. Read it before anything else.`
       : null,

@@ -30,6 +30,7 @@ export const NODE_VERBS = [
   'answer',
   'sign-in',
   'sign-in-code',
+  'run',
 ] as const
 export type NodeVerb = (typeof NODE_VERBS)[number]
 
@@ -242,6 +243,44 @@ export const AnswerInLane = z.strictObject({
   by: z.string().min(1).max(200),
 })
 export type AnswerInLane = z.infer<typeof AnswerInLane>
+
+/** The longest a line run in a box (`run`) may take: a check's limit is never more. */
+export const RUN_MOST_MS = 4 * 60 * 60_000
+
+/**
+ * The most of what a line printed that its answer carries, in characters: its
+ * end, which is where a failure is said. A frame is `MAX_FRAME` whole, and a
+ * character can take six bytes once it is escaped, so the node cuts by bytes
+ * as well (`ranOutput`).
+ */
+export const RUN_OUTPUT_MOST = 24_000
+
+/** The bytes of a line's output its answer may carry once written as JSON: room in a frame for the rest. */
+export const RUN_OUTPUT_BYTES = 40_000
+
+/**
+ * A command line run to its end in a box's checkout, the way a person types
+ * one there: what a server asks for to run a project's own checks where its
+ * agent's work is (`@tade/checks-box`), because running them anywhere outside
+ * the box is the box's code running outside it. Run inside the box as its
+ * user, by `sh -c`, and answered with its exit and the end of what it printed.
+ */
+export const BoxRun = z.strictObject({
+  box: BoxId,
+  /** The line, as the project writes it: a shell runs it. */
+  line: z.string().min(1).max(20_000),
+  /** A folder inside the checkout to run it in; the checkout itself unless said. */
+  cwd: InsidePath.optional(),
+  /** Stopped past this and answered as timed out: the check's own limit. */
+  ms: z.int().min(1_000).max(RUN_MOST_MS),
+  /** Added to the box's own environment for this line: names and values, never a key. */
+  env: z
+    .record(z.string().regex(/^[A-Z_][A-Z0-9_]{0,63}$/), z.string().max(1_000))
+    .refine((env) => Object.keys(env).length <= 16, 'at most 16 variables')
+    .optional(),
+})
+export type BoxRun = z.infer<typeof BoxRun>
+
 export const Boxes = z.strictObject({})
 
 /**
@@ -314,6 +353,7 @@ export const NODE_BODIES = {
   answer: AnswerInLane,
   'sign-in': SignIn,
   'sign-in-code': SignInCode,
+  run: BoxRun,
 } as const satisfies Record<NodeVerb, z.ZodType>
 
 /** Each verb's answer, read by the server before it believes one. */
@@ -341,6 +381,16 @@ export const NODE_ANSWERS = {
   }),
   /** The name the token is kept under on the node: never the token. */
   'sign-in-code': z.strictObject({ kept: z.string().regex(/^subscription(:u_[a-z0-9]{1,32})?$/) }),
+  run: z.strictObject({
+    box: BoxId,
+    /** Its exit code; null where it was killed, or ran out of time. */
+    code: z.int().nullable(),
+    timedOut: z.boolean(),
+    /** The end of what it printed, standard output and then standard error. */
+    output: z.string().max(RUN_OUTPUT_MOST),
+    /** How many characters of it were left off the front to fit. */
+    cut: z.int().min(0),
+  }),
 } as const satisfies Record<NodeVerb, z.ZodType>
 
 export type NodeAnswer<V extends NodeVerb> = z.infer<(typeof NODE_ANSWERS)[V]>

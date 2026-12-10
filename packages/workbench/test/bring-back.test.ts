@@ -1,8 +1,9 @@
+import { spawnSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { mkrepo, runGit, tmp } from '../../../test/fixtures/mkrepo.ts'
-import type { BoxedAgents, BoxedStart, BoxedTold } from '../src/boxed.ts'
+import type { BoxedAgents, BoxedLine, BoxedStart, BoxedTold } from '../src/boxed.ts'
 import { EventLog } from '../src/events.ts'
 import { Workbench } from '../src/workbench.ts'
 
@@ -24,6 +25,7 @@ let client: Workbench
 let settle: ((task: string) => void) | null
 let stops: { task: string; branch: string | null }[]
 let started: BoxedStart[]
+let ran: ({ task: string } & BoxedLine)[]
 
 const branchIn = (dir: string, branch = BRANCH): string | null => {
   try {
@@ -55,6 +57,7 @@ beforeEach(async () => {
   settle = null
   stops = []
   started = []
+  ran = []
   const agents: BoxedAgents = {
     start: async (agent) => {
       started.push(agent)
@@ -65,7 +68,24 @@ beforeEach(async () => {
       stops.push({ task, branch: branchIn(repo.root) })
       return true
     },
-    workdirOf: async () => box,
+    workdirOf: async (task) => (task === TASK ? box : null),
+    // A box here is a folder, so a line run in it is a shell in that folder.
+    run: async (task, line) => {
+      if (task !== TASK) throw new Error(`nothing holds ${task}'s box`)
+      ran.push({ task, ...line })
+      const said = spawnSync('sh', ['-c', line.line], {
+        cwd: line.cwd ? join(box, line.cwd) : box,
+        env: { ...process.env, ...line.env },
+        encoding: 'utf8',
+        timeout: line.ms,
+      })
+      return {
+        code: said.status,
+        timedOut: said.error !== undefined,
+        output: `${said.stdout}${said.stderr}`,
+        cut: 0,
+      }
+    },
     onSettled: (listener) => {
       settle = listener
       return () => {}
@@ -146,15 +166,35 @@ describe('a boxed agent’s work', () => {
   })
 })
 
+describe('a line run in a boxed agent’s box', () => {
+  it('runs through whatever holds the box, in its checkout, for its task alone', async () => {
+    const shell = await client.inBox(TASK)
+    expect(shell?.root).toBe(box)
+    const head = await shell?.run('git rev-parse HEAD', { ms: 5_000 })
+    expect(head).toMatchObject({ code: 0, timedOut: false })
+    expect(head?.output.trim()).toBe(runGit(box, 'rev-parse', 'HEAD').trim())
+    await shell?.run('echo "$TADE_CHECK"', { cwd: '.', ms: 5_000, env: { TADE_CHECK: 'tests' } })
+    expect(ran.at(-1)).toEqual({
+      task: TASK,
+      line: 'echo "$TADE_CHECK"',
+      cwd: '.',
+      ms: 5_000,
+      env: { TADE_CHECK: 'tests' },
+    })
+    // A task no box holds has no shell: its tools work where it is, or refuse.
+    expect(await client.inBox('demo/elsewhere')).toBeNull()
+  })
+})
+
 describe('what a boxed agent is given', () => {
-  it('is told its checks are its own to run in its box, since checks_run refuses its checkout', async () => {
+  it('is told to run its checks with checks_run, which runs them in its box', async () => {
     mkdirSync(join(repo.root, '.githooks'), { recursive: true })
     writeFileSync(join(repo.root, '.githooks', 'pre-commit'), '#!/bin/sh\nexit 0\n')
     await client.startAgent({ task: TASK as never, cwd: repo.root, prompt: 'go', pastLimit: true })
     const told = (await started[0]?.told?.(box)) as BoxedTold
     expect(told.instructions).toContain("This project's checks are `pre-commit`.")
-    expect(told.instructions).toContain('Run them yourself, in your box')
-    expect(told.instructions).not.toContain('Run them with checks_run')
+    expect(told.instructions).toContain('Run them with checks_run')
+    expect(told.instructions).not.toContain('Run them yourself')
   })
 
   it('carries its skills, native extensions and MCP configs, without a key', async () => {
