@@ -266,6 +266,11 @@ describe('moving the server to the old Tade’s name (--origin)', () => {
     expect(existsSync(`${caddyfile}.before-switch`)).toBe(false)
     expect(readFileSync(join(ran.root, 'etc/tade-server/install.env'), 'utf8')).toBe(BESIDE_AT_NEXT)
     // Without it, Caddy and the unit are not touched.
+    const named = caddied()
+    const itsUnit = join(named, 'var/lib/tade-server/.config/systemd/user/tade-server.service')
+    mkdirSync(join(itsUnit, '..'), { recursive: true })
+    writeFileSync(itsUnit, 'ExecStart=tade server run --origin https://next.tade.example\n')
+    expect(run(['--go', '--dry-run', '--origin', 'https://tade.example'], named).status).toBe(0)
     const plain = run(['--go', '--dry-run'], caddied())
     expect(plain.out).not.toContain('Caddyfile')
     expect(plain.out).not.toContain('owner-link')
@@ -288,6 +293,15 @@ describe('moving the server to the old Tade’s name (--origin)', () => {
         /Caddy has no site for next\.tade\.example/,
       ],
     ]
+    const elsewhere = caddied()
+    const unit = join(elsewhere, 'var/lib/tade-server/.config/systemd/user/tade-server.service')
+    mkdirSync(join(unit, '..'), { recursive: true })
+    writeFileSync(unit, 'ExecStart=tade server run --origin https://other.example\n')
+    refusals.push([
+      'https://tade.example',
+      elsewhere,
+      /does not name https:\/\/next\.tade\.example/,
+    ])
     const begun = caddied()
     writeFileSync(join(begun, 'etc/caddy/Caddyfile.before-switch'), CADDY)
     refusals.push(['https://tade.example', begun, /Caddyfile\.before-switch is there already/])

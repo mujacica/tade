@@ -165,6 +165,15 @@ plan_origin() {
     die "Caddy would refuse its file with $new_name moved to the server, so nothing was changed: the site would be $site"
   fi
   unit="$server_home/.config/systemd/user/tade-server.service"
+  # The unit is the one place the server reads its origin from: one that does
+  # not name the old origin would be rewritten to nothing, and the server
+  # would start at the old name without a word.
+  if [ -r "$unit" ]; then
+    grep -qF -- "$was_origin" "$unit" || die "$unit does not name $was_origin, so its origin cannot be moved: install again at $origin instead."
+  else
+    [ -n "$dry" ] || die "could not read $unit, so its origin cannot be moved and nothing was changed."
+    say "($unit could not be read here, so whether it names $was_origin was not asked; --go asks before it changes anything.)"
+  fi
 }
 
 paths() {
