@@ -4,6 +4,7 @@ import { createServer, type Server } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawn as openPty } from '@lydell/node-pty'
+import { declarationProblems } from '@tade/core/programs'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import type { Sandbox, SandboxProvider, SandboxSpec } from './port.ts'
 
@@ -113,6 +114,12 @@ export function testSandboxProvider(
       for (const one of lacking) {
         expect(caps.why[one as keyof typeof caps.why], `why ${one}`).toMatch(/\w{3,}/)
       }
+    })
+
+    it('declares the programs it runs in a way anything can look up and ask', () => {
+      // Declaring none is an answer — a provider that runs nothing of the
+      // machine's. Declaring one nobody could find or ask is not.
+      expect(declarationProblems(provider.programs)).toEqual([])
     })
 
     it('runs a program and hands back its output and exit code', async (ctx) => {

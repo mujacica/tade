@@ -16,6 +16,8 @@
 // R2: nothing here is a runtime's word. It is `exec`, `terminal`, `pause` —
 // never `runsc exec`, a bundle or a gofer.
 
+import type { RequiredProgram } from '@tade/core/programs'
+
 /** Whether a provider can make boxes here, and if not, which of the three ways it cannot. */
 export type Availability =
   | { ok: true; detail?: string }
@@ -197,6 +199,12 @@ export interface SandboxProvider {
   /** Its registry name: `gvisor`, `none`. */
   readonly name: string
   readonly capabilities: SandboxCapabilities
+  /**
+   * The programs this provider runs on the machine (runsc), and how to ask
+   * each its version, declared as every port declares them
+   * (`WorkspaceDriver.programs`). One that runs nothing says nothing.
+   */
+  readonly programs?: readonly RequiredProgram[]
   probe(): Promise<Availability>
   create(spec: SandboxSpec): Promise<Sandbox>
   /** Every box this provider holds, whoever made it: a node started again finds its boxes. */

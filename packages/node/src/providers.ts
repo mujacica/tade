@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Declared, RequiredProgram } from '@tade/core/programs'
+import type { Declared } from '@tade/core/programs'
 import type { SandboxProvider } from '@tade/sandboxes-core'
 import { GvisorProvider } from '@tade/sandboxes-gvisor'
 import { NoneProvider } from '@tade/sandboxes-none'
@@ -14,20 +14,8 @@ export interface ProviderOpening {
   root: string
 }
 
-/**
- * A provider as the registry hands it out: the port, and the programs it runs
- * on the machine, declared as every port declares them
- * (`WorkspaceDriver.programs`) so the Programs list names them
- * (`sandboxesDeclared`). Said here rather than on the port because
- * `@tade/sandboxes-core` depends on nothing of Tade's to name the type with;
- * one that runs nothing says nothing.
- */
-export type DeclaringProvider = SandboxProvider & {
-  readonly programs?: readonly RequiredProgram[]
-}
-
 export const SANDBOX_PROVIDERS: Readonly<
-  Record<string, (opts: ProviderOpening) => DeclaringProvider>
+  Record<string, (opts: ProviderOpening) => SandboxProvider>
 > = {
   gvisor: (opts) => new GvisorProvider({ root: opts.root }),
   none: (opts) => new NoneProvider({ root: opts.root }),
