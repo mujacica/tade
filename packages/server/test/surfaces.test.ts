@@ -470,6 +470,47 @@ describe('a task’s thread', () => {
   })
 })
 
+describe('a server that stopped mid-turn', () => {
+  it('draws the thread it left working idle once it starts again and holds the platform', async () => {
+    const fake = await new FakeSlack().start()
+    open.push({ close: () => fake.stop() })
+    const home = tmp('tade-surfaces-')
+    const conversation = 'orchestrator:u_1' as ConversationId
+    const before = await Server.open({
+      home,
+      socket: true,
+      journal: { batch: { events: 64, ms: 1 } },
+    })
+    // The owner's Tade begins a turn and never ends it: the server stops under it.
+    const held = before.turns.hold('u_1', async () => true)
+    before.conversations.onSaid(() => held.moved(true))
+    await before.linkIdentity('u_1', `slack:${TEAM}:${PERSON}`)
+    await before.surfaces.add(fake.integration())
+    const asked = fake.dm('think about this for a long time')
+    const at: ConversationRef = { integration: 'slack', place: DM, thread: asked.ts }
+    await until(
+      'the turn',
+      () =>
+        before.turns.inFlight(conversation) !== null && before.turns.inFlight(conversation)! > 0,
+    )
+    await until('drawn working', () => fake.progressIn(at) === 'working')
+    await before.close()
+    expect(fake.progressIn(at)).toBe('working')
+    // As `tade server` starts: the owner's Tade holds its turns (ending the
+    // one left open, in words) before Slack is added.
+    const after = await server(home)
+    const again = after.turns.hold('u_1', async () => true)
+    open.push({ close: () => again.release() })
+    await until('the turn ended in words', async () =>
+      (await lines(after, 'orchestrator_turn')).some(
+        (one) => one.detail.why === 'the server started again',
+      ),
+    )
+    await after.surfaces.add(fake.integration())
+    await until('drawn idle', () => fake.progressIn(at) === 'idle')
+  })
+})
+
 describe('Slack’s Stop on a thread with no task', () => {
   it('stops the orchestrator’s turn, and draws it idle again', async () => {
     const fake = await new FakeSlack().start()
