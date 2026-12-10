@@ -19,6 +19,7 @@ import { Workbench } from '@tade/workbench'
 import type { BoxedAgents, BoxedDoing } from '@tade/workbench/boxed'
 import { type Orchestrating, orchestrating } from './orchestrating.ts'
 import { closeAll } from './quitting.ts'
+import { asTheApp } from './server-github.ts'
 import { standingOf } from './server-standing.ts'
 
 // Your Tade, on a server (design §4): today's whole Tade with no screen — the
@@ -153,8 +154,13 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
     held: {
       journal: journalFor(server, user),
       agents: opts.agents ?? {
-        start: (agent) =>
-          server.nodes.start({
+        start: async (agent) => {
+          // By the GitHub App's bot, with the person as co-author, where it pushes (§8.3).
+          const made = agent.repo
+            ? await asTheApp(agent.repo, agent.task, { config, env: process.env })
+            : null
+          if (made?.warning) trouble(made.warning)
+          return server.nodes.start({
             task: agent.task,
             person,
             harness: agent.harness,
@@ -162,8 +168,9 @@ export async function openServerTade(opts: ServerTadeOptions): Promise<ServerTad
             prompt: agent.prompt,
             ...(agent.model ? { model: agent.model } : {}),
             ...(agent.told ? { told: agent.told } : {}),
-            ...(agent.repo ? { repo: agent.repo } : {}),
-          }),
+            ...(made ? { repo: made.repo } : {}),
+          })
+        },
         stop: (task) => server.nodes.stop(task),
         reopen: (agent) =>
           server.nodes.reopen({

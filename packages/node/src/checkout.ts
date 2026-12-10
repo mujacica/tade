@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdir, rm } from 'node:fs/promises'
+import { chmod, mkdir, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { runProgram } from '@tade/core'
 
@@ -39,6 +39,11 @@ export interface Checkout {
   base: string
   /** Who its commits are by, written into the checkout's own config. */
   author?: { name: string; email: string }
+  /**
+   * What every commit carries at its end — `Co-authored-by: …`, `Tade-Task: …`
+   * — added by a `commit-msg` hook written into the checkout (`trailersHook`).
+   */
+  trailers?: readonly string[]
 }
 
 /** A box's checkout: `<home>/w/<hash>`, short, because sockets live under the node's home too. */
@@ -89,4 +94,37 @@ export async function checkOut(dir: string, repo: Checkout): Promise<void> {
     await git(['config', 'user.name', repo.author.name], { cwd: dir })
     await git(['config', 'user.email', repo.author.email], { cwd: dir })
   }
+  if (repo.trailers?.length) {
+    const hooks = join(dir, '.git', 'hooks')
+    await mkdir(hooks, { recursive: true })
+    await writeFile(join(hooks, 'commit-msg'), trailersHook(repo.trailers), { mode: 0o755 })
+    // Whatever the node's umask, it runs.
+    await chmod(join(hooks, 'commit-msg'), 0o755)
+  }
+}
+
+/** A word for a POSIX shell, in single quotes: nothing in it is read as anything but itself. */
+const quoted = (word: string) => `'${word.replace(/'/g, `'\\''`)}'`
+
+/**
+ * The `commit-msg` hook that ends every commit with `trailers` (design §8.3:
+ * the App's commits carry the requester as co-author, and the task): git's own
+ * `interpret-trailers`, which adds one only where the message does not already
+ * end with it, so an agent that wrote one itself is not given two.
+ *
+ * **Attribution, never a gate**: the hook is the checkout's, in a box whose
+ * agent may change it, and a project that points `core.hooksPath` elsewhere
+ * runs its own instead. What makes a commit attributable is still its
+ * `Tade-Task:` trailer, read where it is pushed; this is what puts it there
+ * without an agent having to remember.
+ */
+export function trailersHook(trailers: readonly string[]): string {
+  return [
+    '#!/bin/sh',
+    "# Written by Tade's node: what every commit made here ends with.",
+    `exec git interpret-trailers --in-place --if-exists addIfDifferent ${trailers
+      .map((one) => `--trailer ${quoted(one)}`)
+      .join(' ')} "$1"`,
+    '',
+  ].join('\n')
 }
