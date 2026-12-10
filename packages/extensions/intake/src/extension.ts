@@ -97,7 +97,7 @@ export const intakeExtension: TadeExtension = {
     'With `mode: propose`, which is the default, a task is made and parked: a person approves it and the queue starts it.',
     'At the moment of starting it is checked again — closed, relabelled, deleted or rewritten holds the work.',
     'Nothing is posted anywhere unless `reply` is on. GitHub and Linear have no way back at all; Slack gets a reaction and one of Tade’s own seven sentences in the request’s own thread — never a word an agent wrote.',
-    'Linear agents — Tade as an app user you @-mention or assign in Linear — and Jira are not supported and are not switches somebody has to find: `tade intake status` says what each would need.',
+    'Linear agents — Tade as an app user you @-mention or delegate to in Linear — are Tade Server’s, not a source here, and Jira is not supported: neither is a switch somebody has to find, and `tade intake status` says why.',
     'Where this machine has a public name, a webhook delivery to /hooks/github, /hooks/slack or /hooks/linear is a doorbell: once its signature verifies it makes the matching watch look now, which still reads the source under the grant — and the poll slows to hourly while deliveries arrive.',
   ],
   settings: [

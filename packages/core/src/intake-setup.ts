@@ -97,21 +97,24 @@ export const INTAKE_SETUP: Readonly<Record<IntakeSource, readonly string[]>> = {
  * Both of these were looked at properly, which is why they are one sentence
  * each rather than a table. What used to stop Linear's was **a laptop cannot
  * promise to be awake**, and a server with a public name now can: Connect
- * Linear's app delivers its webhook there. What still
- * stops Linear's agents is their own — a first activity inside ten seconds of
- * every session, a Developer Preview, and a subscription that shows the agent
- * to the whole workspace at once — so they are a later stage and their own
- * switch (V17). Jira's is an obligation Tade has no daemon to meet. Nothing
- * in Tade is half-built towards either: there is no name in `INTAKE_SOURCES`,
- * no grant, no setting, no input and no code path — which is the only honest
- * way to say "not supported", because a disabled switch is a promise.
+ * Linear's app delivers its webhook there. Linear's agents are not a source
+ * either, but for their own reasons — a first activity inside ten seconds of
+ * every session, a Developer Preview, and an app that shows the agent to the
+ * whole workspace at once — and they are no longer unbuilt: **Tade Server is
+ * one** (`@tade/integrations-linear`, made at its desk's step 8), a
+ * conversation rather than a watch, so they are named here as the server's
+ * and never as a switch on this one. Jira's is an obligation Tade has no
+ * daemon to meet, and nothing in Tade is half-built towards it: there is no
+ * name in `INTAKE_SOURCES`, no grant, no setting, no input and no code path —
+ * which is the only honest way to say "not supported", because a disabled
+ * switch is a promise.
  *
  * Read in full by `tade intake status`, which is where somebody asks. The
  * Settings page gets the short clause below instead, because a surface is
  * options and values and a paragraph under a heading is not one.
  */
 export const INTAKE_NOT_SUPPORTED = [
-  'Linear agents — @-mentioning or assigning Tade as an app user in Linear — are not supported and are not a labelled issue with a delay either: they are a different thing. Each session must be answered within 5 seconds and sent a first activity within 10, Linear’s Agents API is still a Developer Preview, and turning it on shows the agent to everyone in the workspace at once. What Tade does instead is read one team’s labelled issues: on a clock, and at once where this machine has a publicly accessible HTTPS name the Linear app made at /connect delivers to — a laptop with none is polled.',
+  'Linear agents — @-mentioning Tade as an app user in Linear, or delegating an issue to it — are not an intake source and are not a labelled issue with a delay either: they are a different thing, and Tade Server is one. Each session must be answered within 5 seconds and sent a first activity within 10, Linear’s Agents API is still a Developer Preview, and installing the app shows the agent to everyone in the workspace at once, so it is a server’s, always awake, made at its desk’s step 8 — never a switch on this machine. What this watch does instead is read one team’s labelled issues: on a clock, and at once where this machine has a publicly accessible HTTPS name the Linear app made at /connect delivers to — a laptop with none is polled.',
   'Jira is not supported at all, and there is no Jira source to switch on. Only Connect and OAuth apps may register a Jira webhook, 5 per app per user per tenant all to the same URL, and they expire 30 days from creation unless something keeps calling "Extend webhook life" — an operational obligation Tade has no daemon to meet. Polling by JQL would be this file’s shape with a different query, and is deferred on demand rather than started and left half-done.',
 ] as const
 
@@ -144,4 +147,4 @@ export function intakeUnfinished(grant: {
  * second, friendlier claim.
  */
 export const INTAKE_NO_REALTIME =
-  'Linear agents and Jira are not sources: there is nothing here to switch on for either, and `tade intake status` says why.'
+  'Linear agents and Jira are not sources: there is nothing here to switch on for either — a Linear agent is Tade Server’s — and `tade intake status` says why.'

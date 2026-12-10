@@ -49,8 +49,8 @@ import type { Template } from './templates.ts'
  * describe it as the other thing. `linear` is **one team's labelled issues,
  * read over GraphQL** on a clock, or at once where the Linear app delivers to
  * a public name — not Linear's agents, which must answer every session inside
- * seconds, are a Developer Preview, and are a later stage of their own
- * (`INTAKE_NOT_SUPPORTED`).
+ * seconds, are a Developer Preview, and are Tade Server's Linear integration
+ * rather than a source (`INTAKE_NOT_SUPPORTED`).
  *
  * **Jira is not in this list and is not a source that exists.** That is the
  * list's whole job: a name here with nothing implementing it would be a grant

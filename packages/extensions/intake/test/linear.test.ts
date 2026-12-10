@@ -927,8 +927,12 @@ describe('what somebody is told about turning it on, and about what is not there
     // would need and that nothing here is half-built towards it.
     expect(said).toContain('Jira is not supported')
     // What a public name changed: the app's deliveries make the look happen
-    // at once there. What it did not: Linear's agents, a stage of their own.
+    // at once there. What it did not: Linear's agents, which are not a source
+    // here but Tade Server's own, and are never called unsupported.
     expect(said).toContain('Linear agents')
+    expect(said).toContain('Tade Server is one')
+    expect(said).not.toContain('Linear agents are not supported')
+    expect(INTAKE_NOT_SUPPORTED[0]).not.toContain('are not supported')
     expect(said).toContain('Developer Preview')
     expect(said).toContain('publicly accessible HTTPS')
     expect(said).toContain('5 seconds')

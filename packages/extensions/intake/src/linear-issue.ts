@@ -49,11 +49,11 @@ import type { LinearAsk, LinearBot, LinearChange, LinearIssue, LinearUser } from
 //   ways to attribute the wrong person, for no case the label does not cover.
 // - **Assigning Tade in Linear *is* the realtime path.** An agent there is "a
 //   workspace user that can be @mentioned, assigned issues as a delegate", and
-//   that path is deferred for reasons about a laptop being awake. Selecting on
-//   assignment would be the half-built version of exactly that: the gesture
-//   people would read as "Tade is answering" answered, if at all, ten minutes
-//   later. A deferral that quietly supports the gesture is worse than no
-//   support, so there is no `assignee` input and no route to one.
+//   that path is Tade Server's (`@tade/integrations-linear`), which is awake to
+//   answer a session in seconds. Selecting on assignment here would be a
+//   second, slower answer to exactly that gesture: the one people read as
+//   "Tade is answering" answered, if at all, ten minutes later by a machine
+//   that may be asleep. So there is no `assignee` input and no route to one.
 //
 // **The person who applied the label (or moved the issue into the state) is
 // the requester**, and that is the whole of why this is safe to have at all:

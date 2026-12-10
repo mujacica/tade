@@ -27,9 +27,9 @@ import {
 // answers in a thread — and it is **not what this is**, is not a slower version
 // of it, and is not half-built here: it must send a first activity inside 10
 // seconds of every session, its API is a Developer Preview, and subscribing
-// shows the agent to the whole workspace at once, so it is a later stage and a
-// switch of its own, and `INTAKE_NOT_SUPPORTED` says
-// so where somebody is deciding. **Jira is not here at all**, and is likewise
+// shows the agent to the whole workspace at once, so it is Tade Server's
+// (`@tade/integrations-linear`), never a switch here, and
+// `INTAKE_NOT_SUPPORTED` says so where somebody is deciding. **Jira is not here at all**, and is likewise
 // not a switch somebody has to find.
 //
 // What a public name changes is how soon it looks, never what it reads: where
