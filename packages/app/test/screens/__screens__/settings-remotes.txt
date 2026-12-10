@@ -32,7 +32,7 @@
    p│  Accounts              ● 3 ▕│                   may read and never write                                    █│    
     │                            ▕│                     Make another                                              █│    
     │▌ Remotes                   ▕│                   ○ Install it on your repositories — installed nowhere yet:  █│    
-    │▌                           ▕│                   pick which repositories it may read                         ▕│    
+    │▌                           ▕│                   pick which repositories it may read                         █│    
     │  Updates                   ▕│                     Install it on GitHub                                      ▕│    
     │                            ▕│                   ○ Deliveries arrive — waiting for the first: GitHub         ▕│    
     │                            ▕│                   delivers to https://tade.example.com/hooks/github, and the  ▕│    

@@ -28,18 +28,18 @@
    │  Telemetry     ▕│     ● 27 days left          ▕│   
    │                ▕│   This machine’s            ▕│   
    │  Shortcuts     ▕│     projects                ▕│   
-   │                ▕│   Move projects             ▕│   
-   │  Accounts  ● 3 ▕│     1 of 2 here is on vps   ▕│   
-   │                ▕│       Hide                  ▕│   
-   │▌ Remotes       ▕│   Move checkout             ▕│   
-   │▌               ▕│     on vps as checkout · n… ▕│   
-   │  Updates       ▕│       Close it here…        ▕│   
-   │                ▕│   Not there yet             ▕│   
-   │                ▕│     search                  ▕│   
-   │                ▕│       Hide                  ▕│5. 
-   │                ▕│   search                    ▕│ds 
-   │                ▕│       Open it on vps        ▕│   
    │                ▕│       Carry again           ▕│   
+   │  Accounts  ● 3 ▕│                             ▕│   
+   │                ▕│                             ▕│   
+   │▌ Remotes       ▕│                             ▕│   
+   │▌               ▕│                             ▕│   
+   │  Updates       ▕│                             ▕│   
+   │                ▕│                             ▕│   
+   │                ▕│                             ▕│   
+   │                ▕│                             ▕│5. 
+   │                ▕│                             ▕│ds 
+   │                ▕│                             ▕│   
+   │                ▕│                             ▕│   
    │                ▕│                             ▕│+12
    │                ▕│                             ▕│   
    │                ▕│                             ▕│   
