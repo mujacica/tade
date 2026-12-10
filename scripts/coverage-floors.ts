@@ -150,7 +150,9 @@ export const FLOOR: Record<string, number> = {
   // run against the scripted server and the client both. The gap is the
   // client's reconnecting under a socket that errors rather than closes.
   'packages/protocol': 89,
-  'packages/harnesses/pi': 89,
+  // 89 -> 92 at 93.3 once the conversation replication went with the machine
+  // links (80a50ae3): its take/reload paths were the least-covered part.
+  'packages/harnesses/pi': 92,
   // 89 -> 91 when macOS runners read 93.0. Not 92: `askCwds` reads `/proc` on
   // Linux and `lsof` everywhere else, so ubuntu covers three lines fewer.
   // 91 -> 93 when macOS runners read 95.2 and a laptop 94.7: 1.7 under the
