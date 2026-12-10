@@ -488,6 +488,9 @@ export class Setup {
         installed: `${home}/setup/github/installed`,
         state,
         name: `Tade (${new URL(home).hostname.split('.')[0] ?? 'server'})`,
+        // A server's App writes (design §8.3): its reviews go out as its bot,
+        // where nobody is signed in, and a person's sign-in never reaches it.
+        writes: true,
         ...(typeof body?.organisation === 'string' && /^[A-Za-z0-9-]{1,39}$/.test(body.organisation)
           ? { organisation: body.organisation }
           : {}),

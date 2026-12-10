@@ -464,8 +464,15 @@ describe('the wizard on the desk', () => {
     const form = await person.prove('/v1/setup/github/form', '/v1/setup/github/challenge')
     expect(form.status).toBe(200)
     expect(form.json.url).toMatch(/^https:\/\/github\.example\/settings\/apps\/new\?state=/)
-    const want = github.forms[0] as { state: string; made: string; hook: string | null }
+    const want = github.forms[0] as {
+      state: string
+      made: string
+      hook: string | null
+      writes?: boolean
+    }
     expect(want.made).toBe(`${person.url}/setup/github/made`)
+    // Made to write: the server's reviews go out as its bot (design §8.3).
+    expect(want.writes).toBe(true)
     // On loopback there is no public name for GitHub to deliver to.
     expect(want.hook).toBeNull()
     expect(
