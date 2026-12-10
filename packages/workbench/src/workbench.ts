@@ -2387,6 +2387,7 @@ export class Workbench {
         ? { produces: producesPath(this.home, task, produces) }
         : {}),
       canSayDone,
+      settles: said.settles,
     })
   }
 

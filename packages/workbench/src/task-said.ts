@@ -16,6 +16,8 @@ export interface TaskSaid {
   replay: boolean
   /** It merges two machines' copies of a branch: pushed onto it in its own words, never put up for review. */
   merges: boolean
+  /** Its done rule is `settled`: it finishes when the review it opened is merged or closed. */
+  settles: boolean
 }
 
 const NONE: TaskSaid = {
@@ -25,6 +27,7 @@ const NONE: TaskSaid = {
   workspace: 'worktree',
   replay: false,
   merges: false,
+  settles: false,
 }
 
 /** What a task's file says: what was asked, and the name a person chose, if any. */
@@ -39,6 +42,7 @@ export async function taskSaid(home: string, task?: string): Promise<TaskSaid> {
       workspace?: unknown
       replay?: unknown
       merges?: unknown
+      done?: unknown
     } | null
     return {
       intent: typeof file?.intent_spoken === 'string' ? file.intent_spoken : '',
@@ -47,6 +51,7 @@ export async function taskSaid(home: string, task?: string): Promise<TaskSaid> {
       workspace: file?.workspace === 'checkout' ? 'checkout' : 'worktree',
       replay: typeof file?.replay === 'string',
       merges: typeof file?.merges === 'string',
+      settles: file?.done === 'settled',
     }
   } catch {
     // No task file: an agent opened on a worktree Tade did not make.

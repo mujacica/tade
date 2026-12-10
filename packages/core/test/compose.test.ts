@@ -342,6 +342,23 @@ describe('composeAgentPrompt', () => {
     expect(composeAgentPrompt(base)).not.toContain('leftovers')
   })
 
+  it('tells an agent whose task finishes when its review settles not to say it is done once it has opened one', () => {
+    const told = composeAgentPrompt({ ...base, canSayDone: true, settles: true })
+    expect(told).toContain('finishes by itself when the review you open for it is merged or closed')
+    expect(told).toContain('Once you have opened one, do not call tade_done')
+    expect(told).toContain('Call tade_done only if you finish without opening a review.')
+    expect(told).not.toContain('When your task is finished')
+    const line = told.split('\n').filter((one) => one.includes('as leftovers'))
+    expect(line).toEqual([
+      '- Report what you found wrong and did not fix as leftovers — with tade_leftovers, or tade_done if you finish without a review — and never just mention it: the orchestrator decides whether each gets fixed.',
+    ])
+    // Every other rule keeps the ordinary sentence, and no tade_done at all says nothing of it.
+    expect(composeAgentPrompt({ ...base, canSayDone: true })).toContain(
+      'When your task is finished',
+    )
+    expect(composeAgentPrompt({ ...base, settles: true })).not.toContain('tade_done')
+  })
+
   it('does not ask for a trailer from an agent told never to commit', () => {
     const told = composeAgentPrompt({ ...base, workspace: 'worktree', commit: 'never' })
     expect(told).not.toContain('Tade-Task:')
