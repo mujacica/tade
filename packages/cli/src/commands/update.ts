@@ -8,6 +8,7 @@ import {
 } from '@tade/workbench/programs'
 import type { Command } from 'commander'
 import { Exit, type Io } from '../io.ts'
+import { serverDeclared } from './setup-facts.ts'
 
 // What Tade runs, and whether it is current.
 //
@@ -87,7 +88,7 @@ export function registerUpdate(program: Command, io: Io, setExit: (code: number)
       const home = tadeHome()
       const look = await lookAtUpdates(cfg.config, home, {
         ask: opts.check === true,
-        also: voiceDeclared(cfg.config.surfaces.voice),
+        also: [...voiceDeclared(cfg.config.surfaces.voice), ...(await serverDeclared())],
       })
       // Kept for the window's chip; one that could not be written is asked again there.
       await rememberUpdates(home, look).catch(() => {})

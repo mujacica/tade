@@ -1,7 +1,7 @@
-import { chmodSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { refusedName } from '@tade/core'
-import type { RequiredProgram } from '@tade/core/programs'
+import type { Declared, RequiredProgram } from '@tade/core/programs'
 
 // The address a server with no public name of its own is given (design
 // §10.1 step 4, §10.2 step 3): a Cloudflare tunnel, run by cloudflared.
@@ -43,6 +43,26 @@ export const CLOUDFLARED: RequiredProgram = {
 
 /** What the tunnel step needs of the machine. */
 export const TUNNEL_PROGRAMS: readonly RequiredProgram[] = [CLOUDFLARED]
+
+/**
+ * What the tunnel step needs, in the shape the ports' declarations are folded
+ * in (`programsNeeded`, as `also`): so cloudflared is a row on the Programs
+ * list a person reads rather than a declaration nothing folds in.
+ *
+ * In use where the server's home has a named tunnel the desk made — what the
+ * install's `--tunnel` runs. A quick tunnel leaves nothing in the home, so it
+ * reads as not in use; cloudflared is optional either way. A home this user
+ * cannot read is a server that is not theirs to set up, which reads the same.
+ */
+export function tunnelDeclared(home: string): Declared[] {
+  return [
+    {
+      what: 'the Cloudflare tunnel',
+      inUse: existsSync(join(home, TUNNEL_MADE)),
+      programs: TUNNEL_PROGRAMS,
+    },
+  ]
+}
 
 /** Where the token cloudflared runs a named tunnel with is kept, as `TUNNEL_TOKEN=…`: its unit's environment file. */
 export const TUNNEL_ENV = 'tunnel.env'

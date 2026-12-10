@@ -43,7 +43,7 @@ import { closeAll, endSoon, hangingUp, leftBehind, onSignals } from '../quitting
 import { callAnswers, recordAt, recordSearch } from '../record-search.ts'
 import { startAgain } from '../reloading.ts'
 import { reporterLater, reportJournal } from '../telemetry.ts'
-import { gather } from './setup-facts.ts'
+import { gather, serverDeclared } from './setup-facts.ts'
 
 /** Run the wizard attached to this terminal, and report how it went. */
 async function runSetup(): Promise<number> {
@@ -277,8 +277,11 @@ export function registerApp(program: Command, io: Io, setExit: (code: number) =>
           },
           // Asked on a clock too, which only a real window is handed: a test's
           // never reaches the network it runs on.
-          updates: (config, at, ask) =>
-            lookAtUpdates(config, at, { ask, also: voiceDeclared(config.surfaces.voice) }),
+          updates: async (config, at, ask) =>
+            lookAtUpdates(config, at, {
+              ask,
+              also: [...voiceDeclared(config.surfaces.voice), ...(await serverDeclared())],
+            }),
           // Run from its repository, a change to Tade's own code there is a
           // reload owed; an installed Tade has no checkout and owes none.
           ...ownCheckoutOption(),

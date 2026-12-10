@@ -63,7 +63,9 @@ and setting up ends by actually opening a lane — because every other check is 
    list anywhere else: the point of the declaration is that a new harness arrives with its own
    requirement and **no other file changes**. The speech ports are folded in by whoever has them
    (`voiceDeclared`, handed to `programsNeeded`/`lookAtUpdates` as `also` by the CLI), because
-   `@tade/voice-core`'s manifest names the workbench and walking them from there is a cycle.
+   `@tade/voice-core`'s manifest names the workbench and walking them from there is a cycle. Tade
+   Server's are too — a sandbox provider's `programs` (`DeclaringProvider`, `sandboxesDeclared`, `@tade/node`) and the tunnel's
+   (`tunnelDeclared`) — through the CLI's `serverDeclared`, only where a server or node home is here.
 2. Say all five things. `command` as it is run (`tmux`, `gh`), `title` as a person reads it (`GitHub
    CLI`), `why` as a clause that finishes "it is needed for…", `versionArgs` that make it print its
    version and nothing else, and `optional` where Tade works without it.

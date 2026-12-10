@@ -14,6 +14,7 @@ import {
   type Unattended,
   type WantedKey,
 } from '@tade/core'
+import type { Declared } from '@tade/core/programs'
 import type { DeclaredSecret } from '@tade/extensions-core'
 import { loggedInProviders } from '@tade/harnesses-pi'
 import { loadExtensions } from '@tade/orchestrator'
@@ -100,7 +101,13 @@ export async function lookHere(home = tadeHome()): Promise<Look> {
   const box = unattendedHere()
   const [programs, native, harnesses, extensions, unattended] = await Promise.all([
     config
-      ? programsNeeded(config, home, speechDeclared(config.surfaces.voice, box))
+      ? serverDeclared()
+          .then((server) =>
+            programsNeeded(config, home, [
+              ...speechDeclared(config.surfaces.voice, box),
+              ...server,
+            ]),
+          )
           .then((needs) => lookAtPrograms(needs))
           .catch(() => [])
       : Promise.resolve([]),
@@ -134,6 +141,26 @@ export function speechDeclared(
   unattended: Unattended | null,
 ): ReturnType<typeof voiceDeclared> {
   return unattended ? [] : voiceDeclared(voice)
+}
+
+/**
+ * What Tade Server's own steps declare — gVisor's runsc for the node's boxes,
+ * cloudflared for its tunnel — folded into the same Programs list as every
+ * port's, where Tade Server is installed: its home or its node's is on this
+ * machine. Elsewhere nothing, as speech is nothing on a server: a laptop has
+ * no box to run and no tunnel to keep. Imported only when asked, so neither
+ * package is loaded for a question about anything else.
+ */
+export async function serverDeclared(env: NodeJS.ProcessEnv = process.env): Promise<Declared[]> {
+  const [{ nodeHome, sandboxesDeclared }, { serverHome }, { tunnelDeclared }] = await Promise.all([
+    import('@tade/node'),
+    import('@tade/server/home'),
+    import('@tade/server/tunnel'),
+  ])
+  const server = serverHome(env)
+  const node = nodeHome(env)
+  if (!existsSync(server) && !existsSync(node)) return []
+  return [...sandboxesDeclared(node), ...tunnelDeclared(server)]
 }
 
 /**

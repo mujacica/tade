@@ -12,6 +12,7 @@ import {
   TUNNEL_ENV,
   TUNNEL_PROGRAMS,
   TunnelRefused,
+  tunnelDeclared,
   tunnelNameProblem,
 } from '../src/tunnel.ts'
 
@@ -289,5 +290,14 @@ describe('what is kept', () => {
 
   it('declares cloudflared as Tade declares every program it runs', () => {
     expect(declarationProblems(TUNNEL_PROGRAMS)).toEqual([])
+  })
+
+  it('folds cloudflared in as needed once a named tunnel is made in the home', () => {
+    const home = mkdtempSync(join(dir, 'declared-'))
+    const before = tunnelDeclared(home)
+    expect(before.map((one) => one.programs.map((p) => p.command))).toEqual([['cloudflared']])
+    expect(before[0]?.inUse).toBe(false)
+    writeFileSync(join(home, 'tunnel.json'), '{}')
+    expect(tunnelDeclared(home)[0]?.inUse).toBe(true)
   })
 })

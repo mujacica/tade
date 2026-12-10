@@ -1,0 +1,42 @@
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { neededPrograms } from '@tade/core/programs'
+import { afterAll, describe, expect, it } from 'vitest'
+import { tmp } from '../../../test/fixtures/mkrepo.ts'
+import { serverDeclared } from '../src/commands/setup-facts.ts'
+
+// Tade Server's own programs — runsc for the node's boxes, cloudflared for
+// its tunnel — reach the Programs list `tade setup`, `tade update` and the
+// Updates page read, where Tade Server is installed, and nowhere else.
+
+const root = tmp('tade-server-programs-')
+afterAll(() => rmSync(root, { recursive: true, force: true }))
+
+const env = (server: string, node: string) => ({
+  TADE_SERVER_HOME: join(root, server),
+  TADE_NODE_HOME: join(root, node),
+})
+
+describe('serverDeclared', () => {
+  it('declares nothing on a machine with no server and no node', async () => {
+    expect(await serverDeclared(env('no-server', 'no-node'))).toEqual([])
+  })
+
+  it('folds runsc and cloudflared in beside the ports, in use as the homes say', async () => {
+    mkdirSync(join(root, 'server'))
+    mkdirSync(join(root, 'node'))
+    const installed = neededPrograms(await serverDeclared(env('server', 'node')))
+    expect(installed.map((one) => [one.command, one.inUse])).toEqual([
+      ['runsc', false],
+      ['cloudflared', false],
+    ])
+
+    mkdirSync(join(root, 'node', 'master'))
+    writeFileSync(join(root, 'server', 'tunnel.json'), '{}')
+    const running = neededPrograms(await serverDeclared(env('server', 'node')))
+    expect(running.map((one) => [one.command, one.inUse])).toEqual([
+      ['runsc', true],
+      ['cloudflared', true],
+    ])
+  })
+})
