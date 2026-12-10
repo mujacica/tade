@@ -31,8 +31,7 @@ import { settingsHome } from './settings-home.js'
 /** The screens with something to look for in them. */
 const FINDS = ['settings', 'notes', 'search', 'branches']
 
-const fileOf = ({ project, path }) =>
-  pathOf(treePlace(HOME, { project, of: '', on: '' }, 'files', path))
+const fileOf = ({ project, path }) => pathOf(treePlace(HOME, { project, of: '' }, 'files', path))
 
 export function plainScreen(ctx, shell) {
   const tabs = el('nav', { class: 'tree-nav', attrs: { 'aria-label': 'Which part' } })

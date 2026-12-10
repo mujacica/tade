@@ -196,7 +196,7 @@ export function queuePart(ctx) {
       el('a', {
         class: 'btn qb',
         text: `Read ${doc.name}`,
-        attrs: { href: pathOf({ ...HOME, task: doc.id, machine: doc.machine }) },
+        attrs: { href: pathOf({ ...HOME, task: doc.id }) },
       }),
     )
     if (one.you && docs.length === 0 && one.n !== null)
@@ -208,10 +208,7 @@ export function queuePart(ctx) {
         }),
       )
     const open = el('a', { class: 'btn qb', text: docs.length === 0 ? 'Read it' : 'Read the task' })
-    open.setAttribute(
-      'href',
-      pathOf({ ...ctx.place(), task: one.row.id, machine: one.row.machine }),
-    )
+    open.setAttribute('href', pathOf({ ...ctx.place(), task: one.row.id }))
     const off = acts.find((act) => act.off && act.why !== '')
     box.replaceChildren(open, ...reads, ...presses)
     if (off !== undefined) box.append(el('p', { class: 'quiet qa-why', text: `${off.why}.` }))
@@ -230,7 +227,7 @@ export function queuePart(ctx) {
     const open = opened === one.key
     classOn(item, 'open', open)
     main.setAttribute('aria-expanded', open ? 'true' : 'false')
-    const drags = one.n !== null && one.row.machine === '' && fine()
+    const drags = one.n !== null && fine()
     if (item.draggable !== drags) item.draggable = drags
     if (open || item.tadeActs !== undefined) actsIn(item, one)
   }

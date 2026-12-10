@@ -51,8 +51,6 @@ export function agentMenuOf(ctx, on) {
     const head = own.map(ownOf)
     body.replaceChildren(...head)
     say('')
-    // Another machine's menu is asked for there.
-    if (row.machine !== '') return
     into(body, el('p', { class: 'quiet wmenu-line', text: 'Asking the machine…' }))
     const path = row.id.split('/').map(encodeURIComponent).join('/')
     const got = await askInTime(ctx.ask, `/api/agent/${path}/menu`)
@@ -128,7 +126,7 @@ export function agentMenuOf(ctx, on) {
       kind: 'wide',
       does() {
         const want = wantSaid('item', { label: item.label }, { task: of.id })
-        const got = handTo(handSaid({ machine: of.machine, project: of.project, want }))
+        const got = handTo(handSaid({ project: of.project, want }))
         handedFrom(of.key, got.key)
         say(got.said, !got.ok)
         if (got.ok) on.done(got.said, 'item', of)
@@ -168,9 +166,7 @@ export function agentMenuOf(ctx, on) {
           class: `btn ${kind}`,
           text: item.label,
           attrs: {
-            href: pathOf(
-              treePlace(HOME, { project: row.project, of: row.id, on: row.machine }, 'changes'),
-            ),
+            href: pathOf(treePlace(HOME, { project: row.project, of: row.id }, 'changes')),
           },
         })
       default:

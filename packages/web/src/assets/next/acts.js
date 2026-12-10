@@ -1,44 +1,18 @@
 // What can be pressed about one row, and the pressing. A verb (`../acts.js`) is
 // offered only where the row says so, and the machine asks again at the act.
-// Another machine's row is pressed in words to Tade (`hand.js`): no press is
-// carried to another machine from this page.
 
 import { actsOf, afterAnswer, bodyFor, NOT_WHOLE, shownWhole, standingOf } from '../acts.js'
 import { keyOf } from '../controls.js'
 import { felt } from '../dom.js'
 import { unheard } from '../trouble.js'
-import { handing, handSaid, handTo, TADE_OFF, wantSaid } from './hand.js'
 
 /** The presses on a row's head, in order. `answer` and `steer` have places of their own. */
 const HEAD = ['start', 'done', 'park', 'stop', 'remove']
 
-/**
- * Whether one verb can be pressed on a row from here: yes, or why not. A press
- * on another machine's row is a yes `via: 'tade'`: it goes to Tade in words
- * (`hand.js`), rather than a sentence saying it cannot.
- */
+/** Whether one verb can be pressed on a row from here: yes, or why not. */
 export function standing(row, verb, session) {
   if (row?.task === null || row?.task === undefined) return { kind: 'no', why: '' }
-  const said = standingOf(verb, row.task, actsOf(session))
-  if (row.machine === '' || said.kind !== 'yes') return said
-  if (!row.up) return { kind: 'no', why: `${row.machine} is not answering` }
-  return viaTade(said, row.machine)
-}
-
-/** A press that goes to Tade, or why it cannot where talking to it is off. */
-export function viaTade(said, machine) {
-  if (!handing()) return { kind: 'no', why: TADE_OFF.replace(/\.$/, '') }
-  return { ...said, via: 'tade', why: `${machine} takes it at its own screen, so it goes to Tade` }
-}
-
-/**
- * Hand one press to Tade: `{ ok, said, handed }`, `handed` the key its message
- * is known by in the conversation.
- */
-export function handPress(row, verb, typed = {}) {
-  const want = wantSaid(verb, typed, { task: row.id, project: row.project })
-  const got = handTo(handSaid({ machine: row.machine, project: row.project, want }))
-  return { ok: got.ok, said: got.said, handed: got.key }
+  return standingOf(verb, row.task, actsOf(session))
 }
 
 /** The presses a row's head offers, each with its words. */
@@ -119,7 +93,7 @@ export async function deliver(ctx, verb, body) {
 /** Send one about a row, with the key of the same press before it where that got no answer. */
 export async function act(ctx, row, verb, typed, key) {
   const body = bodyFor(verb, row, '', 0, typed)
-  const is = JSON.stringify([ctx.machine, verb, body])
+  const is = JSON.stringify([verb, body])
   const was = keys.get(is)
   body.key = key ?? (maybes.has(was) ? was : keyOf())
   body.rev = ctx.revOf()
@@ -136,11 +110,5 @@ export async function act(ctx, row, verb, typed, key) {
 export async function press(ctx, row, verb, typed = {}, key = undefined) {
   if (verb === 'answer' && typed.allow === true && !shownWhole(row.task))
     return { ok: false, said: NOT_WHOLE }
-  if (row.machine !== '' && !row.up) return { ok: false, said: `${row.machine} is not answering.` }
-  // What another machine does is asked of Tade in words.
-  if (row.machine !== '') {
-    const command = row.task?.approval?.command?.text ?? ''
-    return handPress(row, verb, verb === 'answer' ? { ...typed, command } : typed)
-  }
   return act(ctx, row.task, verb, typed, key)
 }

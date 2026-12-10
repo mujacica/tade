@@ -8,7 +8,7 @@ import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { docsScreen } from './docs-screen.js'
 import { laterScreen } from './later.js'
 import { button, topHeading } from './make.js'
-import { filtered, filterSaid, HOME, machineNamed, pathOf, TREE_VIEWS } from './place.js'
+import { filtered, filterSaid, HOME, pathOf, TREE_VIEWS } from './place.js'
 import { PLAIN_VIEWS, PLAIN_WORDS } from './plain.js'
 import { closedWaiting, closedWaitingSaid, parts, projectsView } from './work.js'
 import { pressOn } from './work-acts.js'
@@ -77,7 +77,7 @@ export function screensOf(ctx) {
     project: later('project-screen', '', readProject, (place) => place.project),
     docs: docsScreen(ctx, shellOf('docs-screen', 'Documents'), filterBar(ctx)),
     terminals: later('terminals-screen', 'Shells', readShells, () => 'Shells'),
-    machine: later('machine-screen', '', readMachine, (place) => machineNamed(place.on)),
+    machine: later('machine-screen', '', readMachine, () => 'This machine'),
     tree: later('tree-screen', '', readTree, (place) => place.project),
     plain: later('plain-screen', '', readPlain, (place) => PLAIN_WORDS[place.view].name),
   }
@@ -152,8 +152,8 @@ function filterBar(ctx) {
   const clear = button('', {
     kind: 'bare clear',
     icon: 'close',
-    label: 'Show all projects and machines',
-    does: () => ctx.filter({ projects: [], machines: [] }),
+    label: 'Show all projects',
+    does: () => ctx.filter({ projects: [] }),
   })
   into(node, pick, clear)
   return {
@@ -167,7 +167,7 @@ function filterBar(ctx) {
 }
 
 const projectPath = (place, name) =>
-  pathOf({ ...place, view: 'project', project: name, task: null, machine: '' })
+  pathOf({ ...place, view: 'project', project: name, task: null })
 
 function noneSaid(store, place, words) {
   if (!store.had) return 'Asking the machine…'
@@ -220,12 +220,7 @@ function projectsScreen(ctx) {
           const item = el('li')
           const link = el('a', { class: 'prow' })
           const first = el('span', { class: 'q1' })
-          into(
-            first,
-            el('b'),
-            el('span', { class: 'pj' }),
-            el('span', { class: 'nx', text: 'paused' }),
-          )
+          into(first, el('b'), el('span', { class: 'nx', text: 'paused' }))
           into(
             link,
             first,
@@ -239,8 +234,7 @@ function projectsScreen(ctx) {
         (item, one) => {
           const [first, needs, said, red] = item.firstChild.children
           textIn(first.children[0], one.name)
-          textIn(first.children[1], `on ${one.where}`)
-          first.children[2].hidden = !one.paused
+          first.children[1].hidden = !one.paused
           textIn(needs, one.need === 0 ? '' : needSaid(one.need))
           textIn(said, one.said)
           textIn(red, one.red)

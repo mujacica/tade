@@ -5,7 +5,7 @@ import { el, into, keyed, textIn } from '../dom.js'
 import { standing } from './acts.js'
 import { nameOf } from './folds.js'
 import { button, markIn, markOf } from './make.js'
-import { HOME, machineNamed, pathOf, TREE_VIEWS, TREE_WORDS, treePlace } from './place.js'
+import { HOME, pathOf, TREE_VIEWS, TREE_WORDS, treePlace } from './place.js'
 import { checksPart, runPress, standPart } from './tree-checks.js'
 import { filesPart, textPart } from './tree-files.js'
 import { findingsPart } from './tree-findings.js'
@@ -102,18 +102,12 @@ export function treeScreen(ctx, shell) {
       }
       if (was === null || was.path !== pathOf(place)) shell.scroll.scrollTop = 0
       was = { tree, path: pathOf(place) }
-      const host =
-        hostsOf(store, HOME).find(
-          (one) => one.machine === tree.on && one.project === tree.project,
-        ) ?? null
-      const row =
-        tree.of === ''
-          ? null
-          : (rows.find((one) => one.machine === tree.on && one.id === tree.of) ?? null)
+      const host = hostsOf(store, HOME).find((one) => one.project === tree.project) ?? null
+      const row = tree.of === '' ? null : (rows.find((one) => one.id === tree.of) ?? null)
       const name = tree.of === '' ? tree.project : (row?.name ?? nameOf(tree.of))
       textIn(shell.title, name)
       agent.hidden = tree.of === ''
-      agent.setAttribute('href', pathOf({ ...HOME, task: tree.of, machine: tree.on }))
+      agent.setAttribute('href', pathOf({ ...HOME, task: tree.of }))
       project.setAttribute('href', pathOf({ ...HOME, view: 'project', project: tree.project }))
       for (const [key, link] of links) {
         const on = key === place.view
@@ -145,11 +139,10 @@ export function treeScreen(ctx, shell) {
         page: reads ? checks.held() : null,
         failed: checks.failed(),
       })
-      const on = tree.on === '' ? '' : `on ${machineNamed(tree.on)}`
       const head = said?.tree ?? checks.held()?.tree ?? null
       textIn(
         shell.sub,
-        [tree.of === '' ? '' : tree.project, head?.branch ?? '', on]
+        [tree.of === '' ? '' : tree.project, head?.branch ?? '']
           .filter((one) => one !== '')
           .join(', '),
       )
@@ -281,7 +274,7 @@ function changesPart(ctx, checks) {
       textIn(head, held === null || held.why !== null || shared ? '' : changesSaid(held))
       head.hidden = head.textContent === ''
       ask.hidden = row === null
-      ask.setAttribute('href', pathOf({ ...HOME, task: tree.of, machine: tree.on }))
+      ask.setAttribute('href', pathOf({ ...HOME, task: tree.of }))
       files.update({
         tree,
         kind: 'diff',
@@ -498,27 +491,22 @@ export function projectChecks(ctx) {
   return {
     node: part.node,
     update(host, place, now) {
-      const tree = { project: host.project, of: '', on: host.machine }
-      if (!host.up) checks.close()
-      else {
-        checks.open(tree)
-        const held = checks.held()
-        const going = held !== null && (held.running !== null || held.waiting !== '')
-        checks.fresh(now, going ? RUNNING_MS : undefined)
-      }
+      const tree = { project: host.project, of: '' }
+      checks.open(tree)
+      const held = checks.held()
+      const going = held !== null && (held.running !== null || held.waiting !== '')
+      checks.fresh(now, going ? RUNNING_MS : undefined)
       const page = checks.held()
       top.hidden = page === null
       stand.update(page, now)
       run.update({ tree, host, page })
       textIn(part.count, (page?.checks.length ?? 0) === 0 ? '' : `${page.checks.length}`)
       part.say(
-        !host.up
-          ? 'Not known.'
-          : checks.failed() && page === null
-            ? 'The machine did not answer.'
-            : page === null
-              ? 'Reading…'
-              : '',
+        checks.failed() && page === null
+          ? 'The machine did not answer.'
+          : page === null
+            ? 'Reading…'
+            : '',
       )
       keyed(
         part.list,

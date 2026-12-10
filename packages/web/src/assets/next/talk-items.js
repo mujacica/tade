@@ -131,14 +131,11 @@ export function briefSaid(brief) {
 
 /** Who said a line, where it was not typed on this device; empty where it was. */
 export function fromSaid(line, device) {
-  const there = typeof line.there === 'string' && line.there !== '' ? line.there : null
   const from = line.from ?? ''
-  if (from === 'you') return there === null ? 'At the machine' : `At ${there}`
-  if (from === '' || from === device || from === `device ${device}`)
-    return there === null ? '' : `On ${there}`
+  if (from === 'you') return 'At the machine'
+  if (from === '' || from === device || from === `device ${device}`) return ''
   // The name the person gave it, where this machine knows which device it was.
-  const name = line.device ?? 'another device'
-  return there === null ? `From ${name}` : `From ${name}, on ${there}`
+  return `From ${line.device ?? 'another device'}`
 }
 
 /**

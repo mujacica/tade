@@ -6,7 +6,7 @@ import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { icon } from '../icons.js'
 import { pressureOf } from './folds.js'
 import { button, kbd } from './make.js'
-import { filtered, filterSaid, HOME, machinePlace, onPlain, pathOf } from './place.js'
+import { filtered, filterSaid, HOME, MACHINE, onPlain, pathOf } from './place.js'
 import { keepTheme, nextTheme, THEMES, themeKept } from './theme.js'
 import { untilSaid } from './words.js'
 
@@ -56,8 +56,8 @@ export function frameOf(ctx) {
   const clear = button('', {
     kind: 'bare clear',
     icon: 'close',
-    label: 'Show all projects and machines',
-    does: () => ctx.filter({ projects: [], machines: [] }),
+    label: 'Show all projects',
+    does: () => ctx.filter({ projects: [] }),
   })
   const by = button('By project', { kind: 'by', does: () => ctx.byProject() })
   into(tools, pick, clear, by)
@@ -110,7 +110,6 @@ const HOME_OF = (view, place) =>
     ...HOME,
     view,
     projects: place.projects,
-    machines: place.machines,
     byProject: place.byProject,
   })
 
@@ -213,12 +212,12 @@ function sideOf(ctx) {
       )
       machines.in(
         view.machines.map((one) => ({
-          key: one.machine,
+          key: 'here',
           name: one.name,
           need: one.need,
           said: one.said,
-          href: MACHINE_AT(one.machine),
-          here: view.place.view === 'machine' && view.place.on === one.machine,
+          href: pathOf(MACHINE),
+          here: view.place.view === 'machine',
         })),
       )
       limits.update(view.limits, view.now)
@@ -273,11 +272,7 @@ function saidIn(node, one) {
 }
 
 /** Where a project's screen is, with the filter as it is. */
-const PROJECT_AT = (place, name) =>
-  pathOf({ ...place, view: 'project', project: name, task: null, machine: '' })
-
-/** Where a machine's overview is. */
-const MACHINE_AT = (machine) => pathOf(machinePlace(machine))
+const PROJECT_AT = (place, name) => pathOf({ ...place, view: 'project', project: name, task: null })
 
 /**
  * The plan limits: a bar for each window of each sign-in, with its share in
@@ -324,21 +319,16 @@ export function limitsOf() {
   }
 }
 
-/**
- * Sign-ins with their names told apart: one name twice is said with the machine
- * it was read on (a key `machine<mark>id`), and otherwise numbered.
- */
+/** Sign-ins with their names told apart: one name twice is numbered. */
 export function namedApart(limits) {
   const count = new Map()
   for (const one of limits) count.set(one.name, (count.get(one.name) ?? 0) + 1)
   const nth = new Map()
   return limits.map((one) => {
     if (count.get(one.name) < 2) return one
-    const cut = one.key.indexOf('\u001f')
     const n = (nth.get(one.name) ?? 0) + 1
     nth.set(one.name, n)
-    const where = cut > 0 ? `on ${one.key.slice(0, cut)}` : cut === 0 ? 'here' : `#${n}`
-    return { ...one, name: `${one.name} (${where})` }
+    return { ...one, name: `${one.name} (#${n})` }
   })
 }
 

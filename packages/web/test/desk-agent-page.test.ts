@@ -528,12 +528,11 @@ describe('an agent’s screen', () => {
     await page.open('camera-crash')
     const box = () => page.node.querySelector('.decide') as StillElement
     expect(box().querySelectorAll('button.opt')).toHaveLength(2)
-    // Queued work that is not on this device, as another machine's copy has it: no conversation.
+    // Queued work whose task is not on this device: no conversation.
     const queued = {
       kind: 'queue',
-      key: 'ipax\u001ffieldnotes-ios/later',
+      key: '\u001ffieldnotes-ios/later',
       id: 'fieldnotes-ios/later',
-      machine: 'ipax',
       name: 'later',
       group: 'queue',
       task: null,
@@ -739,8 +738,6 @@ describe('what is up in its own lane', () => {
     await page.open(asks, upOn(plan, {}, false))
     expect(page.saidIn('.lane-reply .quiet')).toBe('Approve it there.')
     expect(presses(page)).toEqual([])
-    await page.open(asks, upOn(yesNo, { machine: 'ipax' }))
-    expect(page.saidIn('.lane-reply .quiet')).toContain('ipax')
     expect(page.posts()).toEqual([])
   })
 })
@@ -851,10 +848,6 @@ describe('what is typed to it and not sent', () => {
     expect(page.posts()).toEqual([])
     await page.open('camera-crash')
     expect(page.input.value).toBe('')
-    // The same name on another machine is another agent.
-    await page.open('refill-limiter', { key: 'cellar\u001fparcel-api/refill-limiter' })
-    expect(page.input.value).toBe('')
-    type(page, 'for the other machine')
     const last = await open()
     expect(last.input.value).toBe('half a thou')
   })
@@ -862,17 +855,17 @@ describe('what is typed to it and not sent', () => {
   it('has what was said of a line after it, for that agent, and sends nothing', async () => {
     const page = await open()
     type(page, 'half a thou\n')
-    page.it.put(keyOf('', WORKING), 'src/a.ts:12: Why this?')
+    page.it.put(keyOf(WORKING), 'src/a.ts:12: Why this?')
     expect(page.input.value).toBe('half a thou\nsrc/a.ts:12: Why this?')
     // One that is not open has it once it is.
-    page.it.put(keyOf('', 'fieldnotes-ios/camera-crash'), 'src/b.ts:3: And this?')
+    page.it.put(keyOf('fieldnotes-ios/camera-crash'), 'src/b.ts:3: And this?')
     expect(page.input.value).toBe('half a thou\nsrc/a.ts:12: Why this?')
     await page.open('camera-crash')
     expect(page.input.value).toBe('src/b.ts:3: And this?')
     expect(page.posts()).toEqual([])
     // In a browser that keeps nothing too, while the page is open.
     full = true
-    page.it.put(keyOf('', 'fieldnotes-ios/camera-crash'), 'src/b.ts:4: This?')
+    page.it.put(keyOf('fieldnotes-ios/camera-crash'), 'src/b.ts:4: This?')
     expect(page.input.value).toBe('src/b.ts:3: And this?\nsrc/b.ts:4: This?')
     expect(warns()).toBe(true)
   })
@@ -1031,11 +1024,8 @@ describe('what is typed to it and not sent', () => {
       expect(one.words()).toEqual(['', 'tomorrow'])
       const two = await start(record('q1'))
       expect(two.words()).toEqual(['', 'tomorrow'])
-      // The message box is its own, and so is the same name on another machine.
+      // The message box is its own.
       expect(two.page.input.value).toBe('')
-      const key = 'cellar\u001ffieldnotes-ios/camera-crash'
-      await two.page.open('camera-crash', { key })
-      expect(two.words()).toEqual(['', ''])
       expect(two.page.posts()).toEqual([])
       expect(one.page.posts()).toEqual([])
     })
@@ -1215,7 +1205,7 @@ describe('its menu', () => {
       page.input.dispatchEvent(new StillEvent('input'))
     }
     type('to one that is closed')
-    const under = boxName(keyOf('', WORKING), 'line', 'a.ts:1: ')
+    const under = boxName(keyOf(WORKING), 'line', 'a.ts:1: ')
     unsentOf(under, () => DEVICE.device).setDraft('of a line of its work', 0)
     await page.open('camera-crash')
     type('to one that stays')
@@ -1249,17 +1239,13 @@ describe('its menu', () => {
     expect(page.node.querySelector('.to-changes')?.hidden).toBe(true)
   })
 
-  it('goes to a terminal where it works, and of another machine to where that is opened', async () => {
+  it('goes to a terminal where it works', async () => {
     const { page } = await menu()
     const link = () => page.node.querySelectorAll('a').find((one) => one.textContent === 'Shells')
     expect(link()?.getAttribute('href')).toBe(
       '/?v=terminals&j=parcel-api&w=parcel-api/refill-limiter',
     )
     expect(link()?.hidden).toBe(false)
-    // Another machine's shells are typed into at that machine.
-    await page.open('refill-limiter', { machine: 'attic' })
-    expect(link()?.hidden).toBe(false)
-    expect(link()?.getAttribute('href')).toBe('/?v=terminals&wm=attic')
     await page.open('refill-limiter', { kind: 'asked' })
     expect(link()?.hidden).toBe(true)
   })

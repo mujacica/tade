@@ -377,7 +377,6 @@ export function chatRows(
     call: null,
     streaming: line.streaming,
     ask: line.ask === undefined || line.ask === '' ? null : chatWords(line.ask, known),
-    ...(line.there === undefined || line.there === '' ? {} : { there: line.there }),
     ...(line.read === true ? { read: true } : {}),
     ...(line.key === undefined ? {} : { key: line.key }),
     ...(line.files === undefined || line.files.length === 0
@@ -541,7 +540,6 @@ function freshnessOf(input: SnapshotInput, now: number, budget: Budget): Freshne
     // in it. `withoutPaths` is why *the away view adds no path of its own*
     // stays true of a sentence this package did not write.
     warnings: warningsIn(input.warnings, budget),
-    ...(input.detach === undefined ? {} : { detach: input.detach }),
   }
 }
 

@@ -1,15 +1,14 @@
 // One project's screen, read at a glance: a tile each for what needs you, who
 // works, what is queued and starts next, what finished today, the checks, the
 // reviews and the documents; then that work, the queue drawn as what waits on
-// what, the checks, what finished, the clocks, and the facts last — on every
-// machine that has it. Built once and patched from one view (`work.js`), and
+// what, the checks, what finished, the clocks, and the facts last. Built once and patched from one view (`work.js`), and
 // read once somebody opens a project (`screens.js`).
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { listOf } from './list.js'
 import { button, markOf } from './make.js'
 import { dialogOf } from './over.js'
-import { HOME, machineNamed, pathOf, shellPlace, shellsThere } from './place.js'
+import { HOME, pathOf, shellPlace } from './place.js'
 import { addPart, headOf, queuePart } from './queue-part.js'
 import { projectChecks, treeLinks } from './tree-screen.js'
 import { glanceOf, glanceSplit, projectView } from './work.js'
@@ -40,7 +39,7 @@ export function projectScreen(ctx, shell) {
   const hosts = el('div', { class: 'parts' })
   const over = listOf(ctx)
   for (const one of [work, over]) one.node.classList.add('in-work')
-  /** Where the work is drawn when it is not one machine's. */
+  /** Where the work is drawn when the project is not open here. */
   const own = el('div', { class: 'slot' })
   into(shell.col, glance.node, own, hosts, over.node)
   let name = null
@@ -105,10 +104,9 @@ export function projectScreen(ctx, shell) {
           part.node.tade = part
           return part.node
         },
-        (part, one) => part.tade.update(one, view.hosts.length > 1),
+        (part, one) => part.tade.update(one),
       )
-      // What needs you and who works come after the facts; with two machines they
-      // are both machines', so they come before either.
+      // What needs you and who works come after the facts, where it is open here.
       const at = view.hosts.length === 1 ? hosts.firstChild.tade.slot : own
       if (work.node.parentNode !== at) into(at, work.node, quiet)
       work.update({ sections: view.sections, place, open: null, now, none: '' })
@@ -167,20 +165,18 @@ function projectMenuOf(onlyThis) {
 function subSaid(store, view) {
   if (!store.had) return 'Asking the machine…'
   if (view.here) return ''
-  return 'No machine here has it open now.'
+  return 'It is not open here now.'
 }
 
-/** One machine's half of a project: its facts, its queue, its clocks, its checks, what finished. */
+/** A project open here: its facts, its queue, its clocks, its checks, what finished. */
 function hostPart(ctx) {
   const node = el('div', { class: 'host' })
-  const name = el('h3', { class: 'host-name' })
   const facts = el('dl', { class: 'wfacts' })
   const slot = el('div', { class: 'slot' })
   const queue = queuePart(ctx)
   const clocks = secOf('Schedules and watches')
   const checks = projectChecks(ctx)
   const links = treeLinks()
-  // Another machine's leads to where it is opened: at that machine (`shellsThere`).
   const terminals = el('a', { class: 'btn', text: 'Shells' })
   links.node.append(terminals)
   const finished = secOf('Finished today')
@@ -190,7 +186,7 @@ function hostPart(ctx) {
   const about = el('section', { class: 'sec about' })
   const aboutHead = headOf('About it')
   into(about, aboutHead.node, facts, links.node)
-  into(node, name, slot, queue.node, checks.node, finished.node, clocks.node, about)
+  into(node, slot, queue.node, checks.node, finished.node, clocks.node, about)
   let host = null
 
   async function turn(clock, change) {
@@ -208,10 +204,8 @@ function hostPart(ctx) {
     checks: checks.node,
     finished: finished.node,
     standing: () => checks.standing(),
-    update(one, several) {
+    update(one) {
       host = one.host
-      name.hidden = !several
-      textIn(name, `On ${machineNamed(host.machine)}`)
       keyed(
         facts,
         // How the checks stand is their own section's, and the tile's over it.
@@ -263,11 +257,8 @@ function hostPart(ctx) {
         },
       )
 
-      links.update(ctx.place(), { project: host.project, of: '', on: host.machine })
-      terminals.setAttribute(
-        'href',
-        pathOf(host.machine === '' ? shellPlace(host.project) : shellsThere(host.machine)),
-      )
+      links.update(ctx.place(), { project: host.project, of: '' })
+      terminals.setAttribute('href', pathOf(shellPlace(host.project)))
       checks.update(host, ctx.place(), ctx.now())
 
       textIn(finished.count, one.finished.length === 0 ? '' : String(one.finished.length))
@@ -301,10 +292,7 @@ function finishedIn(node, row, place) {
   }
   if (node.firstElementChild === null) node.replaceChildren(el('a'))
   textIn(node.firstElementChild, row.name)
-  node.firstElementChild.setAttribute(
-    'href',
-    pathOf({ ...place, task: row.row.id, machine: row.row.machine }),
-  )
+  node.firstElementChild.setAttribute('href', pathOf({ ...place, task: row.row.id }))
 }
 
 function secOf(word) {

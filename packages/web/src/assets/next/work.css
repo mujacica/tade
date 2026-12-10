@@ -26,14 +26,6 @@
 .slot {
   gap: var(--s2);
 }
-.host + .host {
-  border-top: 1px solid var(--line2);
-  padding-top: var(--s5);
-}
-.host-name {
-  font-size: 18px;
-  font-weight: 650;
-}
 .work .empty {
   padding: 0;
 }
@@ -170,10 +162,6 @@
 }
 .q1 b {
   font-weight: 600;
-}
-.q1 .pj {
-  color: var(--dim);
-  font-size: 13px;
 }
 .q2 {
   color: var(--dim);

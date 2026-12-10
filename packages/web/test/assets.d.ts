@@ -479,12 +479,9 @@ declare module '*/assets/next/place.js' {
     view: string
     project: string | null
     of: string
-    on: string
     at: string
     task: string | null
-    machine: string
     projects: readonly string[]
-    machines: readonly string[]
     byProject: boolean
   }
   export const DESK: string
@@ -494,22 +491,20 @@ declare module '*/assets/next/place.js' {
   export function pathOf(place: Place): string
   export function toggled(list: readonly string[], one: string): string[]
   export function filtered(place: Place): boolean
-  export function inFilter(place: Place, row: { project: string; machine: string }): boolean
+  export function inFilter(place: Place, row: { project: string }): boolean
   export function filterSaid(place: Place): string
   export function docIdOf(task: string, name: string): string
   export function docOf(id: string | null): { task: string; name: string } | null
-  export function machinePlace(machine: string): Place
+  export const MACHINE: Place
   export interface Tree {
     project: string
     of: string
-    on: string
   }
   export const TREE_VIEWS: readonly string[]
   export function onTree(place: Place): boolean
   export function treePlace(place: Place, tree: Tree, view: string, at?: string): Place
   export function onShells(place: Place): boolean
   export function shellPlace(project: string, of?: string, at?: string): Place
-  export function shellsThere(machine: string): Place
 }
 
 declare module '*/assets/next/plain.js' {
@@ -649,7 +644,6 @@ declare module '*/assets/next/trees.js' {
     page: Body,
     may: { kind: string; why?: string },
     checks: Body | null,
-    where?: string,
   ): { kind: 'no' | 'red' | 'ready'; word: string; said: string }
   export function crumbsOf(path: string): { name: string; at: string }[]
   export function opensFirst(files: readonly Body[], most?: number): Set<string>
@@ -709,9 +703,8 @@ declare module '*/assets/next/folds.js' {
     rest?: readonly Row[]
   }
   export function groupOf(task: unknown, queued?: unknown): string
-  export const HERE: string
   export function everyRow(store: Store): Row[]
-  export function keyOf(machine: string, id: string): string
+  export function keyOf(id: string): string
   export function sectionsOf(rows: readonly Row[], place: Place): Section[]
   export function queuedIn(rows: readonly Row[], place: Place): number
   export function docsIn(rows: readonly Row[], place: Place): number
@@ -722,15 +715,11 @@ declare module '*/assets/next/folds.js' {
     work: number
     queue: number
   }
-  export function projectsIn(
-    store: Store,
-    rows: readonly Row[],
-    machines?: readonly string[],
-  ): (Counted & { rows: number })[]
+  export function projectsIn(store: Store, rows: readonly Row[]): (Counted & { rows: number })[]
   export function machinesIn(
     rows: readonly Row[],
     live: boolean,
-  ): (Counted & { machine: string; up: boolean; said: string })[]
+  ): (Counted & { up: boolean; said: string })[]
   export function limitsOf(store: Store): {
     key: string
     name: string
@@ -751,8 +740,6 @@ declare module '*/assets/next/work.js' {
   export interface Host {
     key: string
     project: string
-    machine: string
-    up: boolean
     row: Record<string, any>
     desk: Record<string, any> | null
   }
@@ -794,7 +781,6 @@ declare module '*/assets/next/work.js' {
     queued: number
     aside: number
     agents: Agents
-    away: number
   }
   export function queuesOf(store: Store, rows: readonly Row[], place: Place, now: number): Queues
   export function countsSaid(all: { queued: number; aside: number; agents: Agents }): string
@@ -811,7 +797,6 @@ declare module '*/assets/next/work.js' {
   export interface Closed {
     key: string
     project: string
-    machine: string
     n: number
   }
   export function closedWaiting(store: unknown, place: unknown): Closed[]
@@ -1100,9 +1085,15 @@ declare module '*/assets/next/machine-screen.js' {
   export function machineView(
     store: Store,
     rows: readonly Row[],
-    machine: string,
     live: boolean,
-  ): { name: string; up: boolean; waits: number; sections: Section[]; health: Fact[] } | null
+  ): {
+    name: string
+    up: boolean
+    said: string
+    waits: number
+    sections: Section[]
+    health: Fact[]
+  }
 }
 
 declare module '*/assets/next/standing.js' {
@@ -1240,7 +1231,7 @@ declare module '*/assets/next/hand.js' {
     typed?: Record<string, unknown>,
     of?: { task?: string | null; project?: string | null },
   ): string
-  export function handSaid(at: { machine?: string; project?: string | null; want: string }): string
+  export function handSaid(at: { project?: string | null; want: string }): string
   export function handTo(words: string): { ok: boolean; said: string; key: string | null }
   export function handedIn(
     is: { state: string; said: string; answer?: string; busy?: boolean } | null,
@@ -1388,10 +1379,7 @@ declare module '*/assets/next/talk-items.js' {
   export function runOf(calls: readonly any[]): { folded: any[]; shown: any[] }
   export function runSaid(calls: readonly { outcome: string | null }[]): string
   export function callSaid(tool: string, outcome: string | null): string
-  export function fromSaid(
-    line: { from: string | null; there?: string | null },
-    device: string,
-  ): string
+  export function fromSaid(line: { from: string | null }, device: string): string
   export function refsIn(words: string, rows: readonly any[]): any[]
   export function wordsOf(line: any): string
 }
@@ -1637,7 +1625,6 @@ declare module '*/assets/next/shells.js' {
 
 declare module '*/assets/next/shell-screen.js' {
   export const NO_ACTS: { clear: string; off: string }
-  export function thereSaid(machine: string): string
   export function shellScreen(
     ctx: unknown,
     shell: unknown,
@@ -1707,9 +1694,9 @@ declare module '*/assets/next/docs.js' {
   export function decidedSaid(doc: unknown, now: number): string
   export function sizeSaid(bytes: number | null): string
   export function wroteSaid(doc: unknown, now: number): string
-  export function startsOf(rows: readonly unknown[], doc: unknown, machine: string): string[]
+  export function startsOf(rows: readonly unknown[], doc: unknown): string[]
   export function docSections(
-    held: Map<string, { documents: readonly unknown[] }>,
+    documents: readonly unknown[],
     rows: readonly unknown[],
     place: unknown,
     now: number,
@@ -1721,7 +1708,7 @@ declare module '*/assets/next/docs.js' {
     changed: () => void,
   ): {
     held(): any
-    open(one: { machine: string; task: string; name: string }): void
+    open(one: { task: string; name: string }): void
     close(): void
     more(): void
     retry(): void

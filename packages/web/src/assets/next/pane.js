@@ -14,12 +14,12 @@ import { agentMenuOf } from './agent-menu.js'
 import { agentWork } from './agent-work.js'
 import { askFormOf, isOne, pressable } from './asking.js'
 import { NOT_KEPT } from './composer.js'
-import { GROUPS, MARK_WORDS } from './folds.js'
+import { GROUPS } from './folds.js'
 import { handedFrom, handing, handSaid, handTo, wantSaid } from './hand.js'
 import { handButtonOf, handLineOf } from './hand-line.js'
 import { laneReplyOf } from './lane-reply.js'
 import { button, foldable, markIn, markOf, sureButton, topHeading } from './make.js'
-import { HOME, machineNamed, pathOf, shellPlace, shellsThere, treePlace } from './place.js'
+import { HOME, pathOf, shellPlace, treePlace } from './place.js'
 import { boxesOf, boxName } from './unsent.js'
 import { agoSaid, STEER_MOST } from './words.js'
 
@@ -159,8 +159,6 @@ export function paneOf(ctx) {
     saidIn(where, 'Sending…', true)
     const mine = row.key
     const came = await press(ctx, row, verb, typed, key)
-    // Handed to Tade: what comes of it is said under the head, and follows.
-    if (came.handed !== undefined) handedFrom(mine, came.handed)
     // Said on the agent it was about, and nowhere else.
     if (row?.key === mine) saidIn(where, came.said, came.ok)
     // Nobody could clear what was typed to one that is gone.
@@ -247,19 +245,7 @@ export function paneOf(ctx) {
     const came = el('p', { class: 'came', attrs: { role: 'status' } })
     came.hidden = true
     const allow = (ok) => {
-      if (row?.task?.approval && !line.hidden) void answers(ok)
-    }
-    /** Another machine's goes to Tade in words, said once another row may be open. */
-    async function answers(ok) {
-      if (row.machine === '') return does('answer', { allow: ok }, came)
-      const key = row.key
-      const got = await press(ctx, row, 'answer', { allow: ok })
-      if (got.handed !== undefined) handedFrom(key, got.handed)
-      if (row?.key !== key) return
-      textIn(came, got.said)
-      classOn(came, 'is-bad', !got.ok)
-      came.hidden = false
-      draw()
+      if (row?.task?.approval && !line.hidden) void does('answer', { allow: ok }, came)
     }
     const yes = button('Allow once', { kind: 'main', key: 'Y', does: () => allow(true) })
     const no = button('Deny', { key: 'N', does: () => allow(false) })
@@ -333,7 +319,6 @@ export function paneOf(ctx) {
         notes.push(
           'Not all of it is shown here, so it is allowed only once you have seen it whole.',
         )
-      else if (approval !== null && can.via === 'tade') notes.push(`${can.why}.`)
       if (row.kind === 'ask') notes.push('What it says is somebody else’s words.')
       if (open !== null) {
         notes.push(
@@ -359,14 +344,8 @@ export function paneOf(ctx) {
       if (hand !== null) textIn(tade.node.querySelector('.btn-words'), hand.label)
     }
 
-    /**
-     * Whether this device answers what is up in a lane from here: on this
-     * machine, as its row says; another machine's is answered at its own page.
-     */
+    /** Whether this device answers what is up in a lane from here, as its row says. */
     function laneCan(row) {
-      if (row.machine !== '') {
-        return { kind: 'no', why: `Answer it on ${row.machine}’s own page, or at its screen.` }
-      }
       const can = standing(row, 'reply', ctx.session())
       return can.kind === 'yes' ? can : { kind: 'no', why: can.why === '' ? '' : `${can.why}.` }
     }
@@ -374,7 +353,7 @@ export function paneOf(ctx) {
     /** The one thing about this row the Desk hands to Tade, or null. */
     function handOf(approval, can, whole, open, type) {
       if (!handing() || row === null) return null
-      const said = (want) => handSaid({ machine: row.machine, project: row.project, want })
+      const said = (want) => handSaid({ project: row.project, want })
       if (approval !== null && can.kind === 'yes' && !whole)
         return {
           what: 'show',
@@ -435,7 +414,7 @@ export function paneOf(ctx) {
       const why = asleep()
       if (why !== null) {
         const want = `${wantSaid('steer', { said: words }, { task: to.id })}. It cannot take a message from the Desk now (${why}), so start it again with this, or tell me why it cannot be`
-        const got = handTo(handSaid({ machine: to.machine, project: to.project, want }))
+        const got = handTo(handSaid({ project: to.project, want }))
         handedFrom(to.key, got.key)
         saidIn(came, got.said, got.ok)
         if (got.ok) {
@@ -503,22 +482,19 @@ export function paneOf(ctx) {
         box.hidden = row === null || row.kind !== 'task' || (can.kind !== 'yes' && can.why === '')
         const tade = asleep() !== null
         field.hidden = can.kind !== 'yes' && !tade
-        const via = can.via === 'tade'
-        why.hidden = can.kind === 'yes' && !via
+        why.hidden = can.kind === 'yes'
         textIn(
           why,
-          via
-            ? `${row.machine} takes messages at its own screen, so yours goes to Tade, which passes it on.`
-            : can.kind === 'yes'
-              ? ''
-              : tade
-                ? `It takes no message from here now (${can.why}), so yours goes to Tade, which starts it again with it.`
-                : `You cannot message it from here: ${can.why}.`,
+          can.kind === 'yes'
+            ? ''
+            : tade
+              ? `It takes no message from here now (${can.why}), so yours goes to Tade, which starts it again with it.`
+              : `You cannot message it from here: ${can.why}.`,
         )
         // Where it goes through Tade the box says so too, so a screen too low for
         // the line under it (`is-via`, agent.css) still says where words go.
-        classOn(why, 'is-via', via || tade)
-        const through = via || tade ? ' through Tade' : ''
+        classOn(why, 'is-via', tade)
+        const through = tade ? ' through Tade' : ''
         const words = row?.task?.approval
           ? `Or say what to do instead${through}`
           : row?.group === 'need'
@@ -601,8 +577,8 @@ export function paneOf(ctx) {
   handLine.node.classList.add('head-came')
   headSaid.after(handLine.node)
 
-  /** Whether its own menu can be asked for: an agent on this machine. */
-  const menuOf = (one) => one.kind === 'task' && one.machine === ''
+  /** Whether its own menu can be asked for: an agent's. */
+  const menuOf = (one) => one.kind === 'task'
 
   const stateMark = markOf('off')
   const stateWord = el('b')
@@ -700,9 +676,8 @@ export function paneOf(ctx) {
       }
       if (row !== null) {
         textIn(title, row.name)
-        const on = row.machine === '' ? '' : ` on ${machineNamed(row.machine)}`
-        textIn(sub, `${row.project}${on}`)
-        textIn(who, `${row.project}${on}`)
+        textIn(sub, row.project)
+        textIn(who, row.project)
         placeIn(agent)
         factsIn()
         const words = wantedSaid(row)
@@ -712,13 +687,10 @@ export function paneOf(ctx) {
         tabs.hidden = !agent
         changes.hidden = !agent
         if (agent) changes.setAttribute('href', changesOf(row))
-        // A shell where it works. Another machine's is opened at that machine.
+        // A shell where it works.
         terminal.hidden = !agent
         if (agent) {
-          terminal.setAttribute(
-            'href',
-            pathOf(row.machine === '' ? shellPlace(row.project, row.id) : shellsThere(row.machine)),
-          )
+          terminal.setAttribute('href', pathOf(shellPlace(row.project, row.id)))
           terminal.setAttribute('aria-label', `Shells in ${row.project}`)
         }
       } else tabs.hidden = true
@@ -791,26 +763,21 @@ const PRIMARY = {
 }
 
 /** What its work has changed, on the screen for that. */
-const changesOf = (row) =>
-  pathOf(treePlace(HOME, { project: row.project, of: row.id, on: row.machine }, 'changes'))
+const changesOf = (row) => pathOf(treePlace(HOME, { project: row.project, of: row.id }, 'changes'))
 
 /** What a row needs from you, as the heading over the presses. */
 function askedSaid(row) {
   if (row.kind === 'ask') return 'A request from outside'
   if (row.task?.approval) {
     const { tool } = row.task.approval
-    const on = row.machine === '' ? '' : ` on ${row.machine}`
-    return tool === 'Bash' ? `Run this command${on}?` : `Allow ${toolNamed(tool)}${on}?`
+    return tool === 'Bash' ? 'Run this command?' : `Allow ${toolNamed(tool)}?`
   }
   return row.what
 }
 
 /** The state in words, with how long it has been that way. */
 function stateSaid(row, now) {
-  const word =
-    row.group === 'away'
-      ? MARK_WORDS.away
-      : (GROUPS.find((one) => one.key === row.group)?.word ?? '')
+  const word = GROUPS.find((one) => one.key === row.group)?.word ?? ''
   const ago = agoSaid(row.at, now)
   const said = word === '' ? '' : word[0].toUpperCase() + word.slice(1)
   return ago === '' ? said : `${said}, ${ago === 'now' ? 'just now' : `for ${ago}`}`
@@ -843,7 +810,7 @@ export function factsOf(row, now) {
   }
   if (row.group !== 'need' && row.group !== 'work') add('Why', row.what)
   for (const [at, one] of (row.docs ?? []).entries()) {
-    const href = pathOf({ ...HOME, task: one.id, machine: one.machine })
+    const href = pathOf({ ...HOME, task: one.id })
     add(at === 0 ? 'Wrote' : `Wrote (${at + 1})`, `${one.name}, to decide`, { href })
   }
   if (row.queued !== null) {
@@ -860,9 +827,7 @@ export function factsOf(row, now) {
       add(
         `Waits for ${name}`,
         open.includes(one.task) ? why : `finished: ${why}`,
-        one.task.includes(':')
-          ? {}
-          : { href: pathOf({ ...HOME, task: one.task, machine: row.machine }) },
+        one.task.includes(':') ? {} : { href: pathOf({ ...HOME, task: one.task }) },
       )
     }
   }

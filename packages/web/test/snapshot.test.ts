@@ -27,13 +27,6 @@ describe('the projection', () => {
     ])
   })
 
-  it('says whether this machine’s agents outlive its window, and nothing where it was not told', () => {
-    // Said on the wire for a page to read; the page draws nothing of it now.
-    expect(snapshotOf(input({ reach: reach(), detach: false }), NOW).fresh.detach).toBe(false)
-    expect(snapshotOf(input({ reach: reach(), detach: true }), NOW).fresh.detach).toBe(true)
-    expect('detach' in snapshotOf(input({ reach: reach() }), NOW).fresh).toBe(false)
-  })
-
   it('says how many more could not be read rather than carrying all of them', () => {
     // The freshness rides on every frame, so this is the one collection whose
     // budget is about what a connected phone pays for ever rather than about

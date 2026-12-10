@@ -100,10 +100,10 @@ export function agentWork(ctx, on) {
     },
   })
 
-  /** Where a picture it was sent is asked for, by where it was said. Another machine's are not. */
+  /** Where a picture it was sent is asked for, by where it was said. */
   function pictureAt(n, at) {
     const record = feed.held.record()
-    if (row.machine !== '' || !record || untold()) return null
+    if (!record || untold()) return null
     return `${workPath(row.id)}/picture/${n}-${at}?record=${encodeURIComponent(record)}`
   }
 
@@ -113,7 +113,7 @@ export function agentWork(ctx, on) {
       ask: ctx.ask,
       path: workPath(row.id),
       thread,
-      streams: thread === null && row.machine === '',
+      streams: thread === null,
       changed: () => {
         if (mine === opened) soon()
       },
@@ -150,7 +150,7 @@ export function agentWork(ctx, on) {
 
   let asking = false
   async function look() {
-    if (asking || !looked() || row.machine !== '' || !untold()) return
+    if (asking || !looked() || !untold()) return
     asking = true
     const mine = opened
     const path = `/api/agent/${row.id.split('/').map(encodeURIComponent).join('/')}`

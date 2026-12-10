@@ -595,13 +595,7 @@ export interface ChatIn {
   streaming: boolean
   /** What a `suggestion` offers to ask. Absent or empty on every other line. */
   ask?: string
-  /**
-   * The machine whose turn it was, where it ran on another of the person's
-   * machines and was folded in here as it happened there: that machine's
-   * name, a host name's letters. Absent or empty for a line said here.
-   */
-  there?: string
-  /** Read back out of the conversation's record rather than said here, so it may have been said on any machine. */
+  /** Read back out of the conversation's record rather than said here as it happened. */
   read?: boolean
   /**
    * The key of the press that said it (`AskCall.key`), where a device did: what
@@ -731,12 +725,6 @@ export interface SnapshotInput {
   warnings: readonly string[]
   /** When the machine came up, or null where it could not be read: `unknown`, not nought. */
   machineUpSince: number | null
-  /**
-   * Whether this machine's agents outlive its window: its driver's
-   * `capabilities.detach`. Absent says nothing, which a page reads as
-   * *as of its last word* when this machine goes quiet.
-   */
-  detach?: boolean
   /**
    * The moment every `TaskIn.spend` is folded from, or null for nothing folded.
    *

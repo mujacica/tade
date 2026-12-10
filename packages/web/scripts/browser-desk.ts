@@ -55,14 +55,7 @@ const LOOKS = [
   { name: 'question', path: '/?t=fieldnotes-ios/camera-crash' },
   { name: 'working', path: '/?t=parcel-api/refill-limiter' },
   { name: 'find', path: '/', key: 'Control+k' },
-  { name: 'filter', path: '/?p=harbor-web&m=~', key: 'f' },
-  {
-    name: 'filter-machines',
-    path: '/',
-    key: 'f',
-    last: '.filter .picks:last-child .pick:last-child',
-  },
-  { name: 'find-machine', path: '/', key: 'Control+k', type: 'show only this machine' },
+  { name: 'filter', path: '/?p=harbor-web', key: 'f' },
   { name: 'very-long', path: '/?t=lumen-cli/very-long' },
   { name: 'very-long-end', path: '/?t=lumen-cli/very-long', last: '.cmdline' },
   { name: 'gone', path: '/?t=parcel-api/not-here' },
@@ -195,10 +188,6 @@ async function run(): Promise<void> {
             }
             if ('key' in look) {
               await page.keyboard.press(look.key)
-              await page.waitForTimeout(200)
-            }
-            if ('type' in look) {
-              await page.keyboard.type(look.type)
               await page.waitForTimeout(200)
             }
             if ('last' in look) {

@@ -2,17 +2,16 @@
 // and under it what can be decided about it. What is decided is about the
 // writing that was read: written again since, it is read again first.
 
-import { actsOf } from '../acts.js'
 import { keyOf } from '../controls.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { markdownIn } from '../markdown.js'
-import { standing, viaTade } from './acts.js'
+import { standing } from './acts.js'
 import { decidedSaid, docPath, readerOf, startsOf, wroteSaid } from './docs.js'
 import { nameOf } from './folds.js'
 import { handedFrom, handing, handSaid, handTo, wantSaid } from './hand.js'
 import { handLineOf } from './hand-line.js'
 import { button, foldable, sureButton, topHeading } from './make.js'
-import { HOME, machineNamed, pathOf } from './place.js'
+import { HOME, pathOf } from './place.js'
 import { whySaid } from './words.js'
 import { hostsOf, parts } from './work.js'
 import { pressOn, standingOn } from './work-acts.js'
@@ -128,7 +127,7 @@ export function docsPaneOf(ctx) {
     const line = el('span', { class: 'quiet', text: `Picture: ${words}` })
     into(box, line)
     said.replaceWith(box)
-    const of = { machine: row.machine, task: row.of.task, name: row.of.name }
+    const of = { task: row.of.task, name: row.of.name }
     const load = async () => {
       const path = docPath('picture', { task: of.task, name: of.name, src })
       const answer = await ctx.ask('GET', path)
@@ -238,23 +237,21 @@ export function docsPaneOf(ctx) {
       if (of === null || is === null || sending || said.length > NOTE_MOST) return
       if (decision === 'answer' && said === '') return
       const host = hostOf()
-      if (host === null && of.machine === '') return
+      if (host === null) return
       const same =
         lost !== null && lost.of === of.key && lost.decision === decision && lost.said === said
       const key = same ? lost.key : keyOf()
       sending = true
       say('Sending…', true)
       update()
-      const starts = startsOf(view.rows, is, of.machine).join(', ')
+      const starts = startsOf(view.rows, is).join(', ')
       const typed = { doc: is, decision, said, starts }
-      // Another machine's is decided there, and an agent that is not running hears an
-      // answer only by being opened again: both are Tade's to carry out.
+      // An agent that is not running hears an answer only by being opened again,
+      // which is Tade's to carry out.
       const got =
         decision === 'answer' && !hearsNow(is)
           ? viaWords(of, typed, '. Its agent is not running, so open it again with this')
-          : of.machine !== ''
-            ? viaWords(of, typed, '')
-            : await pressOn(ctx, host, 'decide', typed, key)
+          : await pressOn(ctx, host, 'decide', typed, key)
       if (got.handed !== undefined) handedFrom(of.key, got.handed)
       sending = false
       lost = got.lost === true ? { of: of.key, decision, said, key } : null
@@ -269,26 +266,20 @@ export function docsPaneOf(ctx) {
 
     /** Whether its agent takes words now, from here or through Tade. */
     function hearsNow(is) {
-      const task = view.rows.find(
-        (one) => one.kind === 'task' && one.machine === row.machine && one.id === is.task,
-      )
+      const task = view.rows.find((one) => one.kind === 'task' && one.id === is.task)
       return task !== undefined && standing(task, 'steer', ctx.session()).kind === 'yes'
     }
 
     /** A decision handed to Tade in words, with what more it needs to know. */
     function viaWords(of, typed, more) {
       const want = `${wantSaid('decide', typed)}${more}`
-      const got = handTo(handSaid({ machine: of.machine, project: of.project, want }))
+      const got = handTo(handSaid({ project: of.project, want }))
       return { ok: got.ok, said: got.said, handed: got.key }
     }
 
-    /** Its project on its machine: what a decision about it is sent to. */
+    /** Its project: what a decision about it is sent to. */
     function hostOf() {
-      return (
-        hostsOf(ctx.store(), HOME).find(
-          (one) => one.machine === row.machine && one.project === row.project,
-        ) ?? null
-      )
+      return hostsOf(ctx.store(), HOME).find((one) => one.project === row.project) ?? null
     }
 
     function update() {
@@ -297,15 +288,12 @@ export function docsPaneOf(ctx) {
       if (box.hidden) return
       const decided = is.decided
       const host = hostOf()
-      // Another machine's goes to Tade, which needs nothing of it held here.
       const can =
-        row.machine !== '' && actsOf(ctx.session()).ask && row.up !== false
-          ? viaTade({ kind: 'yes', why: '' }, row.machine)
-          : host === null
-            ? { kind: 'no', why: `${row.project} is not open there now` }
-            : standingOn(host, 'decide', ctx.session())
+        host === null
+          ? { kind: 'no', why: `${row.project} is not open now` }
+          : standingOn(host, 'decide', ctx.session())
       const may = can.kind === 'yes' && !written()
-      const starts = startsOf(view.rows, is, row.machine)
+      const starts = startsOf(view.rows, is)
       textIn(
         asks,
         decided !== null ? 'Decided' : is.asked === null ? 'Decide about it' : 'It asks you',
@@ -317,19 +305,13 @@ export function docsPaneOf(ctx) {
       asked.hidden = text === ''
       words.say(text)
       const file = is.state === 'written'
-      const task = view.rows.find(
-        (one) => one.kind === 'task' && one.machine === row.machine && one.id === is.task,
-      )
+      const task = view.rows.find((one) => one.kind === 'task' && one.id === is.task)
       const hears = task !== undefined && standing(task, 'steer', ctx.session()).kind === 'yes'
       const open = may && decided === null
       const agree = may && file && decided?.approved !== true
       const reply = open && file && (hears || handing())
       const lines = [decidedSaid(is, view.now)]
       if (can.kind !== 'yes' && can.why !== '') lines.push(`It cannot be decided now: ${can.why}`)
-      if (can.via === 'tade' && (open || agree))
-        lines.push(
-          `${row.machine} decides about its documents at its own screen, so what you choose goes to Tade, which carries it there`,
-        )
       if (starts.length > 0 && decided?.approved !== true)
         lines.push(`Waiting for your approval: ${starts.join(', ')}`)
       const others = is.followed.filter((id) => !starts.includes(nameOf(id)))
@@ -401,14 +383,11 @@ export function docsPaneOf(ctx) {
 
   function draw() {
     const is = doc()
-    const on = row.machine === '' ? '' : ` on ${machineNamed(row.machine)}`
     textIn(title, row.of.name)
-    textIn(sub, `${row.project}, by ${nameOf(row.of.task)}${on}`)
-    const known = view.rows.some(
-      (one) => one.kind === 'task' && one.machine === row.machine && one.id === row.of.task,
-    )
+    textIn(sub, `${row.project}, by ${nameOf(row.of.task)}`)
+    const known = view.rows.some((one) => one.kind === 'task' && one.id === row.of.task)
     agent.hidden = !known
-    agent.setAttribute('href', pathOf({ ...view.place, task: row.of.task, machine: row.machine }))
+    agent.setAttribute('href', pathOf({ ...view.place, task: row.of.task }))
     all.setAttribute('href', pathOf({ ...HOME, view: 'docs' }))
     textIn(meta, is === null ? '' : parts([wroteSaid(is, view.now)]))
     meta.hidden = is === null
@@ -436,7 +415,7 @@ export function docsPaneOf(ctx) {
         scroll.scrollTop = 0
         pages.replaceChildren()
         decide.reset()
-        reader.open({ machine: row.machine, ...row.of })
+        reader.open(row.of)
       }
       // Decided elsewhere, or written again: it is asked how it stands now.
       const is = `${row.key}|${row.live}|${row.doc?.rev ?? ''}`

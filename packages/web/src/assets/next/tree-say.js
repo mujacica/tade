@@ -289,7 +289,7 @@ export function sayOf(ctx, again) {
   return {
     node,
     open(tree, review, thread) {
-      const id = `${tree.on} ${tree.project} ${review.number} ${thread?.id ?? ''}`
+      const id = `${tree.project} ${review.number} ${thread?.id ?? ''}`
       open = { id, tree, review, thread }
       if (!all.has(id)) all.set(id, { words: '', step: 'write', shown: null, said: '' })
       // What the last press came to is said once.

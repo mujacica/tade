@@ -1,7 +1,6 @@
 // What the Desk cannot carry out itself is handed to Tade in words: what the
 // person pressed, on what, and where, sent as their own message in the
-// conversation, so Tade does it — here, or on the machine that owns it, which
-// only its own orchestrator reaches. Nothing a press asks for dead-ends on a
+// conversation, so Tade does it. Nothing a press asks for dead-ends on a
 // sentence saying it is somebody else's: it becomes the message that asks them.
 //
 // **It is the person's message and nothing more.** It goes through the same
@@ -114,19 +113,13 @@ function decideSaid(typed, doc) {
 }
 
 /**
- * The message: where it is, what was pressed, and why it is Tade's. `machine` is
- * '' for this one. One sentence a person reading the conversation later follows.
+ * The message: where it is, what was pressed, and why it is Tade's. One
+ * sentence a person reading the conversation later follows.
  */
-export function handSaid({ machine = '', project = null, want }) {
-  const where = [machine === '' ? '' : `on ${machine}`, project ? `in ${project}` : '']
-    .filter((one) => one !== '')
-    .join(', ')
+export function handSaid({ project = null, want }) {
+  const where = project ? `, in ${project}` : ''
   const what = `${want[0]?.toUpperCase() ?? ''}${want.slice(1)}`.replace(/\.$/, '')
-  const why =
-    machine === ''
-      ? 'The Desk cannot do this from here, so please do it and tell me what came of it.'
-      : `${machine} takes this only at its own screen, so please carry it there and tell me what came of it.`
-  return `From the Desk${where === '' ? '' : `, ${where}`}: ${what}. ${why}`
+  return `From the Desk${where}: ${what}. The Desk cannot do this from here, so please do it and tell me what came of it.`
 }
 
 /**

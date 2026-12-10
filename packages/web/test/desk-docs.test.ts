@@ -125,9 +125,9 @@ describe('what the page works out', () => {
 
   it('names a document in the address, and reads it back', () => {
     const id = docIdOf('app/plan', 'deep/a b.md')
-    const at = { ...HOME, task: id, machine: 'cellar' }
-    expect(pathOf(at)).toBe('/?t=doc:app/plan:deep/a+b.md&on=cellar')
-    expect(placeOf('?t=doc:app/plan:deep/a+b.md&on=cellar')).toEqual(at)
+    const at = { ...HOME, task: id }
+    expect(pathOf(at)).toBe('/?t=doc:app/plan:deep/a+b.md')
+    expect(placeOf('?t=doc:app/plan:deep/a+b.md')).toEqual(at)
     expect(docOf(id)).toEqual({ task: 'app/plan', name: 'deep/a b.md' })
     for (const other of [null, 'app/plan', 'ask:x', 'doc:app:plan.md'])
       expect(docOf(other)).toBeNull()
@@ -153,7 +153,7 @@ describe('what the page works out', () => {
   it('lists every one, the undecided first and as they are now', () => {
     const rows = everyRow(storeOf())
     const old = { ...row(UNDECIDED[0] ?? aDocument()), decided: null, asked: null }
-    const held = new Map([['', { documents: [old, ...DECIDED.map(row)] }]])
+    const held = [old, ...DECIDED.map(row)]
     const [open, over] = docSections(held, rows, HOME, NOW)
     expect([open?.word, over?.word]).toEqual(['To decide', 'Decided'])
     expect(open?.rows.map((one) => one.name)).toEqual(['plan.md', 'what-is-wrong.md', 'labels.md'])
@@ -183,9 +183,7 @@ describe('what the page works out', () => {
   it('offers on a queued row what it waits for a person to approve', () => {
     const store = storeOf()
     const rows = everyRow(store)
-    const host = hostsOf(store, { ...HOME, projects: ['atlas-docs'] }).find(
-      (one) => one.machine === '',
-    )
+    const host = hostsOf(store, { ...HOME, projects: ['atlas-docs'] })[0]
     if (host === undefined) throw new Error('no project')
     const view = queueView(host, rows, NOW)
     const item = view.items[0]
@@ -198,15 +196,12 @@ describe('what the page works out', () => {
       typed: { decision: 'approve', said: '', doc: { name: 'plan.md' } },
     })
     expect(act?.sure).toBe('Go ahead with plan.md? Press again')
-    expect(startsOf(rows, row(UNDECIDED[0] ?? aDocument()), '')).toEqual([item?.row.name])
-    // On another machine it is said to be decided there.
-    const far = queueActs({ ...view, host: { ...host, machine: 'cellar' } }, item, DEVICE)
-    expect(far.find((one) => one.verb === 'decide')).toMatchObject({ off: true })
+    expect(startsOf(rows, row(UNDECIDED[0] ?? aDocument()))).toEqual([item?.row.name])
   })
 })
 
 describe('reading one', () => {
-  const at = { machine: '', task: 'atlas-docs/search-plan', name: 'plan.md' }
+  const at = { task: 'atlas-docs/search-plan', name: 'plan.md' }
   function reading() {
     const here = machine()
     let moved = 0
@@ -297,7 +292,6 @@ async function paneWith(id: string, over: object = {}) {
     const row = {
       key: id,
       id,
-      machine: '',
       project: of.task.split('/')[0],
       doc: null,
       ...live,
@@ -407,7 +401,7 @@ describe('a document that is open', () => {
     const one = await paneWith(PLAN)
     expect(one.button('Answer its agent')?.hidden).toBe(true)
     expect(one.text()).toContain('Its agent is not running')
-    const agent = { kind: 'task', machine: '', id: 'atlas-docs/search-plan', up: true }
+    const agent = { kind: 'task', id: 'atlas-docs/search-plan' }
     one.rows.push({ ...agent, task: { can: [{ verb: 'steer', how: 'now' }], cannot: [] } })
     await one.open()
     expect(one.button('Answer its agent')).toMatchObject({ hidden: false, disabled: true })
@@ -461,20 +455,20 @@ describe('a document that is open', () => {
     expect(one.posts()).toMatchObject([{ path: '/api/act/decide', body: { decision: 'nothing' } }])
   })
 
-  it('on another machine is decided through Tade, and says what came of it', async () => {
+  it('answered where its agent is not running goes to Tade, and says what came of it', async () => {
     const tade = fakeTade()
-    const one = await paneWith(PLAN, { machine: 'cellar', doc: row(aDocument()) })
-    expect(one.text()).toContain('cellar decides about its documents at its own screen')
-    await one.press('Close, nothing to do')
+    const one = await paneWith(PLAN)
+    await one.note('Every hour')
+    await one.press('Answer its agent')
     expect(one.posts()).toEqual([])
     expect(tade.sent).toHaveLength(1)
-    expect(tade.sent[0]).toMatch(/^From the Desk, on cellar, in atlas-docs: Close plan\.md by /)
-    expect(tade.sent[0]).toContain('cellar takes this only at its own screen')
+    expect(tade.sent[0]).toMatch(/^From the Desk, in atlas-docs: /)
+    expect(tade.sent[0]).toContain('Its agent is not running, so open it again with this')
     await one.open()
     expect(one.text()).toContain('Tade has it.')
-    tade.answer = 'Closed plan.md on cellar.'
+    tade.answer = 'Opened search-plan again with your answer.'
     await one.open()
-    expect(one.text()).toContain('Tade: Closed plan.md on cellar.')
+    expect(one.text()).toContain('Tade: Opened search-plan again with your answer.')
     expect(one.button('Open the conversation')?.hidden).toBe(false)
   })
 })

@@ -10,12 +10,12 @@ import { hostsOf } from './work.js'
 export const REVIEWS_MS = 120_000
 
 export function reviewRows(ctx) {
-  /** What each project said last, by machine and project. */
+  /** What each project said last, by project. */
   const held = new Map()
 
   async function read(host, mine) {
     mine.reading = true
-    const tree = { project: host.project, of: '', on: host.machine }
+    const tree = { project: host.project, of: '' }
     const answer = await ctx.ask('GET', treePath(tree, 'reviews'))
     mine.reading = false
     const body = answer.status === 200 ? answer.body : null
@@ -26,10 +26,10 @@ export function reviewRows(ctx) {
   }
 
   return {
-    /** Ask again where it is time to. One that is not answering keeps what it said. */
+    /** Ask again where it is time to. One that could not be read keeps what it said. */
     due(now) {
       if (globalThis.document?.visibilityState === 'hidden') return
-      const hosts = hostsOf(ctx.store(), HOME).filter((one) => one.up)
+      const hosts = hostsOf(ctx.store(), HOME)
       const keys = new Set(hosts.map((one) => one.key))
       for (const key of [...held.keys()]) if (!keys.has(key)) held.delete(key)
       for (const host of hosts) {
@@ -42,15 +42,12 @@ export function reviewRows(ctx) {
     },
     /** A row for each that is no task's among `rows`. */
     rows(rows) {
-      const tasks = new Set(
-        rows.filter((one) => one.kind === 'task').map((one) => `${one.machine} ${one.id}`),
-      )
-      // Two machines that have the project have the same reviews: one row, this machine's first.
+      const tasks = new Set(rows.filter((one) => one.kind === 'task').map((one) => one.id))
+      // A review read under two projects is one row.
       const seen = new Set()
       const said = [...held.values()].filter((one) => one.tree !== null)
-      said.sort((a, b) => Number(a.tree.on !== '') - Number(b.tree.on !== ''))
-      for (const { reviews, tree } of said)
-        for (const one of reviews) if (tasks.has(`${tree.on} ${one.task}`)) seen.add(one.url)
+      for (const { reviews } of said)
+        for (const one of reviews) if (tasks.has(one.task)) seen.add(one.url)
       const first = (one) => {
         if (one.url === '') return true
         if (seen.has(one.url)) return false
@@ -59,13 +56,11 @@ export function reviewRows(ctx) {
       }
       return said.flatMap(({ reviews, tree }) =>
         reviews
-          .filter((one) => !tasks.has(`${tree.on} ${one.task}`) && first(one))
+          .filter((one) => !tasks.has(one.task) && first(one))
           .map((one) => ({
             kind: 'review',
-            key: `review ${tree.on} ${tree.project} ${one.number}`,
+            key: `review ${tree.project} ${one.number}`,
             id: `review:${tree.project}:${one.number}`,
-            machine: tree.on,
-            up: true,
             project: tree.project,
             name: `${one.said} ${one.title}`,
             group: 'review',

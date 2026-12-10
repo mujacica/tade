@@ -288,7 +288,6 @@ describe('who said it, and what Tade runs on', () => {
     const row = rowFor(asked({ from: 'device 0123456789abcdef' }), devices)
     expect(row.device).toBe('Kitchen iPad')
     expect(fromSaid(row, 'another')).toBe('From Kitchen iPad')
-    expect(fromSaid({ ...row, there: 'studio' }, 'another')).toBe('From Kitchen iPad, on studio')
     // This device's own line is nobody else's.
     expect(fromSaid(row, '0123456789abcdef')).toBe('')
     const bare = rowFor(asked({ from: 'device 0123456789abcdef' }))
@@ -510,11 +509,6 @@ describe('who said it', () => {
     expect(fromSaid({ from: null }, DEVICE)).toBe('')
     expect(fromSaid({ from: 'you' }, DEVICE)).toBe('At the machine')
     expect(fromSaid({ from: 'device other' }, DEVICE)).toBe('From another device')
-    expect(fromSaid({ from: 'you', there: 'cellar' }, DEVICE)).toBe('At cellar')
-    expect(fromSaid({ from: null, there: 'cellar' }, DEVICE)).toBe('On cellar')
-    expect(fromSaid({ from: 'device other', there: 'cellar' }, DEVICE)).toBe(
-      'From another device, on cellar',
-    )
   })
 })
 

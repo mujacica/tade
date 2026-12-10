@@ -1,18 +1,17 @@
-// One machine's overview, opened from its name in the sidebar: how it is, what
+// The machine's overview, opened from its name in the sidebar: how it is, what
 // waits on you there, its agents by what they are doing, its projects, the
 // sign-ins it runs agents as, and its health. Read when it is first opened
-// (`screens.js`); where things stand across every machine is `standing.js`.
+// (`screens.js`); where things stand is `standing.js`.
 //
-// Filtering by machine is the Inbox's (its filter); this only ever opens.
 // `machineView` is pure (`test/desk-inbox.test.ts`).
 
 import { el, into, keyed, textIn } from '../dom.js'
 import { signInLabel } from '../figures.js'
 import { rowsOf } from '../store.js'
-import { HERE, projectsIn, sectionsOf } from './folds.js'
+import { projectsIn, sectionsOf } from './folds.js'
 import { inboxGroupOf } from './inbox.js'
 import { listOf } from './list.js'
-import { HOME, machineNamed, pathOf, shellPlace, shellsThere } from './place.js'
+import { HOME, pathOf, shellPlace } from './place.js'
 import { factsIn, partOf } from './standing.js'
 import { untilSaid } from './words.js'
 
@@ -77,32 +76,26 @@ export function signInsOf(store) {
   }))
 }
 
-/**
- * Everything the overview of the machine draws: `machine` is its name, this
- * machine's empty. Null for any other, which this page knows nothing of.
- */
-export function machineView(store, rows, machine, live) {
-  if (machine !== HERE) return null
-  const mine = rows.filter((one) => one.machine === machine)
-  const count = (group) => mine.filter((one) => one.group === group).length
-  const waits = mine.filter((one) => {
+/** Everything the overview of the machine draws. */
+export function machineView(store, rows, live) {
+  const count = (group) => rows.filter((one) => one.group === group).length
+  const waits = rows.filter((one) => {
     const group = inboxGroupOf(one)
     return group !== null && group !== 'running'
   }).length
   return {
-    machine,
     name: 'This machine',
     up: live,
     said: live ? 'Up, answering this page' : 'Not answering this page',
     waits,
     working: count('work'),
     idle: count('idle'),
-    queued: mine.filter((one) => one.queued !== null).length,
-    red: mine.filter((one) => one.task?.checks?.state === 'fail').length,
+    queued: rows.filter((one) => one.queued !== null).length,
+    red: rows.filter((one) => one.task?.checks?.state === 'fail').length,
     health: healthOf(store.host),
     signIns: signInsOf(store),
-    projects: projectsIn(store, rows, [machine]),
-    sections: sectionsOf(mine, { ...HOME, machines: [machine] }),
+    projects: projectsIn(store, rows),
+    sections: sectionsOf(rows, HOME),
   }
 }
 
@@ -128,7 +121,6 @@ export function machineScreen(ctx, shell) {
   })
   into(shell.acts, inbox, terminals, settings)
   const said = el('p', { class: 'quiet machine-said' })
-  const none = el('p', { class: 'empty' })
   const work = partOf('Agents')
   const list = listOf(ctx)
   list.node.classList.add('in-work')
@@ -142,40 +134,22 @@ export function machineScreen(ctx, shell) {
   const health = partOf('Health')
   const healthList = el('dl', { class: 'machine-facts' })
   health.body.append(healthList)
-  into(shell.col, said, none, work.node, projects.node, signIns.node, health.node)
-  let was = null
+  into(shell.col, said, work.node, projects.node, signIns.node, health.node)
+  inbox.setAttribute('href', pathOf(HOME))
+  terminals.setAttribute('href', pathOf(shellPlace(null)))
 
   return {
     node: shell.node,
     title: shell.title,
     close() {},
-    update({ store, rows, place, now }) {
-      const machine = place.on
-      const view = machineView(store, rows, machine, ctx.live?.() ?? true)
-      if (was !== machine) {
-        was = machine
-        shell.scroll.scrollTop = 0
-      }
-      textIn(shell.title, view?.name ?? machineNamed(machine))
-      none.hidden = view !== null
-      textIn(
-        none,
-        store.had ? `${machineNamed(machine)} is not known here.` : 'Asking the machine…',
-      )
-      for (const part of [work, projects, signIns, health]) part.node.hidden = view === null
-      if (view === null) return
+    update({ store, rows, now }) {
+      const view = machineView(store, rows, ctx.live?.() ?? true)
+      textIn(shell.title, view.name)
       textIn(said, `${view.said}. ${figuresSaid(view)}.`)
       textIn(inbox, view.waits === 0 ? 'Inbox here' : `Inbox here: ${view.waits}`)
-      inbox.setAttribute('href', pathOf({ ...HOME, machines: [machine] }))
-      // A shell is typed into on its own machine's Desk (`shellsThere`).
-      terminals.setAttribute(
-        'href',
-        pathOf(machine === '' ? shellPlace(null) : shellsThere(machine)),
-      )
-      settings.hidden = machine !== ''
       list.update({
         sections: view.sections,
-        place: { ...HOME, machines: [machine] },
+        place: HOME,
         open: null,
         now,
         none: 'No agent and nothing queued here.',

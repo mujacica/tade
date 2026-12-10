@@ -2,22 +2,18 @@
 // from what the stream sent. Pure, like `folds.js`: rows in, words and lists
 // out, held by `test/desk-work.test.ts`, the time it takes included.
 //
-// **A project is drawn once for each machine that has it**: each has its own
-// queue, its own branch and its own bill, and adding them up would make a
-// queue nobody has. What a machine did not say — an older Tade there, a look
-// not made yet — is said as not known, never as nothing.
+// What the machine did not say — an older Tade, a look not made yet — is said
+// as not known, never as nothing.
 
 import { money, onPlan, shortClockOf } from '../figures.js'
 import { joined, queueSaid } from '../glyphs.js'
 import { projectsOf, rowsOf } from '../store.js'
-import { HERE, keyOf, nameOf, sorted } from './folds.js'
-import { inFilter, machineNamed } from './place.js'
+import { nameOf, sorted } from './folds.js'
+import { inFilter } from './place.js'
 
 const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
 const capital = (said) => (said === '' ? '' : said[0].toUpperCase() + said.slice(1))
 const dayOf = (at) => new Date(at).toDateString()
-/** A machine at the start of a line: `This machine`, and another by its own name, never capitalised. */
-const machineCalled = (machine) => (machine === '' ? 'This machine' : machine)
 
 /** A moment in words: the time today, the day as well on any other. */
 export function momentSaid(at, now) {
@@ -34,37 +30,32 @@ export function momentSaid(at, now) {
 }
 
 /**
- * The projects closed on a machine that still have queued work, inside the
+ * The projects closed on the machine that still have queued work, inside the
  * filter: that work is in no queue until the project is opened, so each is one
- * line rather than nothing at all. Only what the machine counted
- * (`counts.queued`), and only machines that answer.
+ * line rather than nothing at all. Only what the machine counted (`counts.queued`).
  */
 export function closedWaiting(store, place) {
   const out = []
   for (const row of rowsOf(store, 'projects')) {
     const n = row.counts?.queued ?? 0
     if (row.open !== false || n === 0) continue
-    if (!inFilter(place, { project: row.name, machine: HERE })) continue
-    out.push({ key: keyOf(HERE, row.name), project: row.name, machine: HERE, n })
+    if (!inFilter(place, { project: row.name })) continue
+    out.push({ key: row.name, project: row.name, n })
   }
   return out.sort((a, b) => b.n - a.n || a.key.localeCompare(b.key))
 }
 
 /** One closed project's waiting work, in a sentence. */
 export const closedWaitingSaid = (one) =>
-  `${one.project} is closed ${one.machine === '' ? 'here' : `on ${machineNamed(one.machine)}`}: ${
-    one.n
-  } ${one.n === 1 ? 'waits' : 'wait'} until it is opened`
+  `${one.project} is closed here: ${one.n} ${one.n === 1 ? 'waits' : 'wait'} until it is opened`
 
 /** Every project open on the machine, inside the filter: what the machine says of it. */
 export function hostsOf(store, place) {
   const hosts = []
   for (const row of projectsOf(store)) {
     const host = {
-      key: keyOf(HERE, row.name),
+      key: row.name,
       project: row.name,
-      machine: HERE,
-      up: true,
       row,
       desk: row.desk ?? null,
     }
@@ -83,14 +74,12 @@ const byPlace = (a, b) =>
   byText(a.key, b.key)
 
 /**
- * The agents one project has going on one machine, by what each is doing. Every
+ * The agents one project has going, by what each is doing. Every
  * one counts against its limit (`desk.running`), so what neither works nor waits
  * on somebody is the rest of that count, and a machine that does not say it has none.
  */
 export function agentsOf(host, rows) {
-  const mine = rows.filter(
-    (row) => row.task !== null && row.project === host.project && row.machine === host.machine,
-  )
+  const mine = rows.filter((row) => row.task !== null && row.project === host.project)
   const work = mine.filter((row) => row.group === 'work').length
   const wait = mine.filter(
     (row) => row.group === 'need' && row.task.lane === 'running' && row.task.finished !== true,
@@ -107,14 +96,12 @@ export const agentsSaid = ({ work, wait, idle }) =>
   ]) || 'nobody working'
 
 /**
- * One project's queue on one machine: what waits, in the order it starts, then
+ * One project's queue: what waits, in the order it starts, then
  * what is held or parked, then why nothing starts where nothing can.
  */
 export function queueView(host, rows, now) {
   const mine = rows
-    .filter(
-      (row) => row.queued !== null && row.project === host.project && row.machine === host.machine,
-    )
+    .filter((row) => row.queued !== null && row.project === host.project)
     .sort(byPlace)
   const held = mine.filter(isAside)
   const list = mine.filter((row) => !isAside(row))
@@ -170,9 +157,7 @@ export function queueView(host, rows, now) {
 function docsFor(row, rows) {
   const on = row.queued.state.approval ?? []
   if (on.length === 0) return []
-  return rows.filter(
-    (one) => one.kind === 'doc' && one.machine === row.machine && on.includes(one.doc.task),
-  )
+  return rows.filter((one) => one.kind === 'doc' && on.includes(one.doc.task))
 }
 
 /** Why one piece has not started, in one line. */
@@ -236,7 +221,6 @@ export function pausedSaid(view, now, press) {
 /** The Queue screen: every project's queue that has anything in it, or is paused. */
 export function queuesOf(store, rows, place, now) {
   const views = hostsOf(store, place)
-    .filter((host) => host.up)
     .map((host) => queueView(host, rows, now))
     .filter((view) => view.items.length + view.aside.length > 0 || view.paused !== null)
   const of = (pick) => views.reduce((sum, view) => sum + view[pick].length, 0)
@@ -253,7 +237,6 @@ export function queuesOf(store, rows, place, now) {
       }),
       { work: 0, wait: 0, idle: 0 },
     ),
-    away: hostsOf(store, place).filter((host) => !host.up).length,
   }
 }
 
@@ -334,15 +317,18 @@ export function costSaid(spend, when = '') {
   return plan === null ? `${said}${when}` : `${said}${when} · ${covered} on plans, not billed`
 }
 
-/** The four facts at the top of a project's screen, for one machine. */
+/** The four facts at the top of a project's screen. */
 export function factsFor(host, rows, now) {
   const { desk } = host
-  const older = `${machineCalled(host.machine)} runs an older Tade, which does not say`
   if (desk === null) {
-    const none = host.up ? older : `${machineCalled(host.machine)} is not answering`
     return [
-      { key: 'Branch', said: 'Not known', under: none, bad: false },
-      { key: 'Machine', said: machineCalled(host.machine), under: '', bad: false },
+      {
+        key: 'Branch',
+        said: 'Not known',
+        under: 'This machine runs an older Tade, which does not say',
+        bad: false,
+      },
+      { key: 'Machine', said: 'This machine', under: '', bad: false },
       checkFact(host, now),
       { key: 'Cost', said: 'Not known', under: '', bad: false },
     ]
@@ -351,7 +337,7 @@ export function factsFor(host, rows, now) {
     branchFact(desk.branch),
     {
       key: 'Machine',
-      said: machineCalled(host.machine),
+      said: 'This machine',
       under: capital(
         `${agentsSaid(agentsOf(host, rows))}, ${desk.limit === null ? 'no limit' : `${desk.limit} at most`}`,
       ),
@@ -435,12 +421,12 @@ export function finishedOf(host, rows, now) {
     name: nameOf(one.task),
     at: one.at,
     said: `${momentSaid(one.at, now)}, said by ${one.by}`,
-    row: rows.find((row) => row.id === one.task && row.machine === host.machine) ?? null,
+    row: rows.find((row) => row.id === one.task) ?? null,
   }))
 }
 
 /**
- * One project at a glance, on every machine that has it: what needs you, who
+ * One project at a glance: what needs you, who
  * works, what is queued and starts next, what finished today, how its checks
  * stand, the reviews open and the documents to decide — a figure each, with
  * where to look. A figure nobody could say is `null`, drawn as `—`, never 0.
@@ -561,8 +547,8 @@ export function glanceSplit(tiles) {
 const STAND_TONES = { fail: 'fail', pass: 'pass', work: 'work', idle: 'quiet' }
 
 /**
- * The checks' tile: how the list of them under it stands (`standSaid`, each
- * machine's), so the two never disagree — red on one machine is red. Before
+ * The checks' tile: how the list of them under it stands (`standSaid`), so
+ * the two never disagree. Before
  * that list is read, what the runs on record say, and that it is the record.
  */
 function checkTile(hosts, stands) {
@@ -590,7 +576,7 @@ function checkTile(hosts, stands) {
   return { ...tile, shown: '—', said: 'Reading…', tone: 'quiet' }
 }
 
-/** The newest of what finished today on any machine, with when. */
+/** The newest of what finished today, with when. */
 function lastFinished(hosts, now) {
   const all = hosts.flatMap((one) => one.finished)
   const top = all.reduce((best, one) => (best === null || one.at > best.at ? one : best), null)
@@ -606,14 +592,13 @@ const WORK = [
   { key: 'idle', word: 'Idle' },
 ]
 
-/** One project, whole: its own work on every machine, then each machine's half. */
+/** One project, whole: its own work, then what the machine says of it. */
 export function projectView(store, rows, name, place, now) {
   const mine = rows
     .filter((row) => row.project === name && inFilter({ ...place, projects: [] }, row))
     .sort(sorted)
   const hosts = hostsOf(store, { ...place, projects: [name] })
   const over = mine.filter((row) => row.group === 'done' || row.group === 'off')
-  const away = mine.filter((row) => row.group === 'away')
   return {
     name,
     rows: mine,
@@ -626,13 +611,6 @@ export function projectView(store, rows, name, place, now) {
         project: true,
         rows: mine.filter((row) => row.group === group.key),
       })),
-      {
-        key: 'w:away',
-        word: 'On machines that are not answering',
-        open: false,
-        project: true,
-        rows: away,
-      },
     ].filter((section) => section.rows.length > 0),
     over: [
       {
@@ -667,7 +645,7 @@ export function projectsView(store, rows, place, now) {
   return [...held]
     .map(([name, hosts]) => {
       const mine = rows.filter((row) => row.project === name && inFilter(place, row))
-      const views = hosts.filter((host) => host.up).map((host) => queueView(host, rows, now))
+      const views = hosts.map((host) => queueView(host, rows, now))
       const of = (group) => mine.filter((row) => row.group === group).length
       const sum = (pick) => views.reduce((n, view) => n + view[pick].length, 0)
       const red = hosts.filter((host) => checksOf(host, now).bad)
@@ -684,18 +662,11 @@ export function projectsView(store, rows, place, now) {
         name,
         need,
         paused: views.some((view) => view.paused !== null),
-        where: joined(hosts.map((host) => machineNamed(host.machine))),
         red: red.length > 0 ? checksOf(red[0], now).said : '',
         said: [
           said === '' ? 'Nobody is working and nothing is queued' : said,
-          // Two machines' bills are two figures, so more than one is each said with its own.
-          ...hosts.map((host, at) =>
-            today[at] === null || costSaid(today[at]) === NO_COST
-              ? ''
-              : costSaid(
-                  today[at],
-                  ` today${hosts.length > 1 ? ` on ${machineNamed(host.machine)}` : ''}`,
-                ),
+          ...today.map((spend) =>
+            spend === null || costSaid(spend) === NO_COST ? '' : costSaid(spend, ' today'),
           ),
         ]
           .filter((one) => one !== '')

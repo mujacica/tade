@@ -19,15 +19,15 @@ export function dialogOf(klass, label) {
 }
 
 /**
- * The filter: every project and every machine, each with what needs you there.
- * One, several or all; a tick is in the address as soon as it is made.
+ * The filter: every project, each with what needs you there. One, several or
+ * all; a tick is in the address as soon as it is made.
  */
 export function filterOf(ctx) {
-  const node = dialogOf('filter', 'Filter by project and machine')
+  const node = dialogOf('filter', 'Filter by project')
   const head = el('div', { class: 'over-head' })
   const close = button('Done', { kind: 'main', does: () => node.close() })
   const all = button('Show all', {
-    does: () => ctx.filter({ projects: [], machines: [] }),
+    does: () => ctx.filter({ projects: [] }),
   })
   into(head, el('h2', { text: 'Filter' }), all, close)
   const body = el('div', { class: 'over-body' })
@@ -35,11 +35,7 @@ export function filterOf(ctx) {
     const place = ctx.place()
     ctx.filter({ projects: toggled(place.projects, name) })
   })
-  const machines = groupOf('Machines', (name) => {
-    const place = ctx.place()
-    ctx.filter({ machines: toggled(place.machines, name) })
-  })
-  into(body, projects.node, machines.node)
+  into(body, projects.node)
   into(node, head, body)
 
   function groupOf(word, does) {
@@ -76,7 +72,7 @@ export function filterOf(ctx) {
     open() {
       if (!node.open) node.showModal()
     },
-    update({ place, projects: names, machines: rows }) {
+    update({ place, projects: names }) {
       if (!node.open) return
       const said = (one) =>
         [
@@ -90,17 +86,7 @@ export function filterOf(ctx) {
         names.map((one) => ({ key: one.name, name: one.name, said: said(one) })),
         place.projects,
       )
-      machines.in(
-        rows.map((one) => ({
-          key: one.machine,
-          name: one.name,
-          said: [one.up && one.said === 'up' ? '' : one.said, said(one)]
-            .filter((part) => part !== '')
-            .join(', '),
-        })),
-        place.machines,
-      )
-      all.disabled = place.projects.length === 0 && place.machines.length === 0
+      all.disabled = place.projects.length === 0
     },
   }
 }

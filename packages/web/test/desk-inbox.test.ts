@@ -19,7 +19,7 @@ import {
 } from '../src/assets/next/inbox.js'
 import { bytesSaid, healthOf, machineView } from '../src/assets/next/machine-screen.js'
 import { documentsFound, findIn, KIND_RANK, settingsFound } from '../src/assets/next/over.js'
-import { HOME, machinePlace, pathOf, placeOf } from '../src/assets/next/place.js'
+import { HOME, MACHINE, pathOf, placeOf } from '../src/assets/next/place.js'
 import { PLAIN_WORDS } from '../src/assets/next/plain.js'
 import {
   ELSEWHERE,
@@ -44,8 +44,6 @@ const row = (over: Partial<Row> & { key: string }): Row =>
   ({
     kind: 'task',
     id: over.key,
-    machine: '',
-    up: true,
     project: 'app',
     name: over.key,
     group: 'work',
@@ -85,7 +83,6 @@ describe('the Inbox', () => {
     expect(inboxGroupOf(row({ key: 's', group: 'work', task: quiet }))).toBe('stuck')
     expect(inboxGroupOf(row({ key: 'w', group: 'work' }))).toBe('running')
     expect(inboxGroupOf(row({ key: 'q', kind: 'queue', group: 'queue' }))).toBeNull()
-    expect(inboxGroupOf(row({ key: 'x', group: 'need', up: false }))).toBeNull()
     expect(inboxGroupOf(row({ key: 'o', group: 'done', task: red }))).toBeNull()
   })
 
@@ -205,22 +202,22 @@ describe('Settings, in sections', () => {
 })
 
 describe('a machine’s overview', () => {
-  it('has its own address, this machine’s too', () => {
-    expect(pathOf(machinePlace('ipax'))).toBe('/?v=machine&wm=ipax')
-    expect(pathOf(machinePlace(''))).toBe('/?v=machine&wm=~')
-    expect(placeOf('?v=machine&wm=~')).toMatchObject({ view: 'machine', on: '' })
-    expect(placeOf('?v=machine&wm=ipax')).toMatchObject({ view: 'machine', on: 'ipax' })
+  it('has its own address', () => {
+    expect(pathOf(MACHINE)).toBe('/?v=machine')
+    expect(placeOf('?v=machine')).toEqual(MACHINE)
+    // An older address naming a machine is this one's overview: the page draws no other.
+    expect(placeOf('?v=machine&wm=ipax')).toEqual(MACHINE)
   })
 
-  it('draws what is on one machine and nothing of another', () => {
+  it('draws what is on the machine', () => {
     const store = storeOf()
     const rows = everyRow(store)
-    const view = machineView(store, rows, '', true)
-    expect(view?.name).toBe('This machine')
-    const listed = view?.sections.flatMap((one) => one.rows) ?? []
+    const view = machineView(store, rows, true)
+    expect(view.name).toBe('This machine')
+    const listed = view.sections.flatMap((one) => one.rows)
     expect(listed.length).toBeGreaterThan(0)
-    expect(listed.every((one) => one.machine === '')).toBe(true)
-    expect(machineView(store, rows, 'nowhere', true)).toBeNull()
+    expect(view.said).toBe('Up, answering this page')
+    expect(machineView(store, rows, false).said).toBe('Not answering this page')
   })
 
   it('says its health in words, only what it said', () => {
@@ -292,10 +289,10 @@ describe('Find', () => {
 })
 
 describe('the sidebar’s plan rows', () => {
-  it('tells two sign-ins of one name apart by where they are', () => {
+  it('tells two sign-ins of one name apart', () => {
     const one = (key: string) => ({ key, name: 'Codex', why: null, windows: [] })
-    expect(namedApart([one('ipax\u001fcodex/1'), one('id-2')]).map((x) => x.name)).toEqual([
-      'Codex (on ipax)',
+    expect(namedApart([one('codex/1'), one('id-2')]).map((x) => x.name)).toEqual([
+      'Codex (#1)',
       'Codex (#2)',
     ])
     expect(namedApart([one('a')]).map((x) => x.name)).toEqual(['Codex'])
@@ -339,18 +336,17 @@ describe('the press beside a row', () => {
       'Look',
     )
     expect(rowPress(ctx, row({ key: 'w', group: 'work' }), () => {})).toBeNull()
-    // Another machine's yes/no is answered on its own page: here it is reviewed.
+    // A yes/no in its lane is answered here where this device may reply, and reviewed where not.
     const up = {
       approval: null,
       inLane: { id: 'u', kind: 'permission', says: 'ls', questions: [] },
     }
-    const there = row({
+    const refused = row({
       key: 't',
       group: 'need',
-      machine: 'vps',
-      task: { ...up, can: [{ verb: 'reply' }] },
+      task: { ...up, can: [], cannot: [{ verb: 'reply', why: 'acting is off' }] },
     })
-    expect(rowPress(ctx, there, () => {})?.word).toBe('Review')
+    expect(rowPress(ctx, refused, () => {})?.word).toBe('Review')
     const here = row({
       key: 'h',
       group: 'need',

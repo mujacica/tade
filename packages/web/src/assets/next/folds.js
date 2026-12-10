@@ -26,7 +26,6 @@ export const GROUPS = [
   { key: 'queue', word: 'Next in the queue', open: true },
   { key: 'done', word: 'Finished', open: false },
   { key: 'off', word: 'Stopped or set aside', open: false },
-  { key: 'away', word: 'On machines that are not answering', open: false },
 ]
 
 /** What each group's mark is called: a shape is never the only statement of a state. */
@@ -39,7 +38,6 @@ export const MARK_WORDS = {
   queue: 'waiting in the queue',
   done: 'finished',
   off: 'not running',
-  away: 'its machine is not answering',
   stall: 'quiet for a while',
   pass: 'passed',
 }
@@ -70,9 +68,6 @@ export function groupOf(task, queued = null) {
 /** The last part of a task's id, which is what a person calls it. */
 export const nameOf = (id) => id.slice(id.indexOf('/') + 1)
 
-/** This machine's own name on a row: the page draws no other. */
-export const HERE = ''
-
 /** Every row, unfiltered and unsorted. */
 export function everyRow(store) {
   const rows = []
@@ -80,7 +75,7 @@ export function everyRow(store) {
   // A project the machine has open: only there is its queue drawn, and counted.
   const open = new Set(projectsOf(store).map((project) => project.name))
   const docs = projectsOf(store).flatMap((project) =>
-    (project.desk?.documents?.waiting ?? []).map((doc) => docRow(HERE, doc, true)),
+    (project.desk?.documents?.waiting ?? []).map(docRow),
   )
   rows.push(...docs)
   for (const task of rowsOf(store, 'tasks')) {
@@ -89,11 +84,9 @@ export function everyRow(store) {
     const group = groupOf(task, queued)
     rows.push({
       kind: 'task',
-      key: keyOf(HERE, task.id),
+      key: keyOf(task.id),
       id: task.id,
-      machine: HERE,
       linked: null,
-      up: true,
       project: task.project,
       hosted: open.has(task.project),
       name: task.name ?? nameOf(task.id),
@@ -110,10 +103,8 @@ export function everyRow(store) {
   for (const queued of queue.values()) {
     rows.push({
       kind: 'queue',
-      key: keyOf(HERE, queued.task),
+      key: keyOf(queued.task),
       id: queued.task,
-      machine: HERE,
-      up: true,
       project: queued.project,
       hosted: open.has(queued.project),
       name: nameOf(queued.task),
@@ -127,10 +118,8 @@ export function everyRow(store) {
   for (const asked of intakeWaiting(store)) {
     rows.push({
       kind: 'ask',
-      key: keyOf(HERE, `ask:${asked.item}`),
+      key: keyOf(`ask:${asked.item}`),
       id: `ask:${asked.item}`,
-      machine: HERE,
-      up: true,
       project: asked.project,
       name: asked.title?.words ?? asked.externalId,
       group: 'need',
@@ -145,17 +134,15 @@ export function everyRow(store) {
 }
 
 /** One document as a row, as an agent is one: the address opens it by its id. */
-export function docRow(machine, doc, up) {
+export function docRow(doc) {
   const id = docIdOf(doc.task, doc.name)
   return {
     kind: 'doc',
-    key: keyOf(machine, id),
+    key: keyOf(id),
     id,
-    machine,
-    up,
     project: doc.task.slice(0, doc.task.indexOf('/')),
     name: doc.name,
-    group: up ? 'need' : 'away',
+    group: 'need',
     task: null,
     queued: null,
     doc,
@@ -164,13 +151,16 @@ export function docRow(machine, doc, up) {
   }
 }
 
-/** A row's key: its machine and its id, with a mark between that neither can hold. */
-export const keyOf = (machine, id) => `${machine}\u001f${id}`
-
 const timeOf = (at) => {
   const was = typeof at === 'string' ? Date.parse(at) : Number.NaN
   return Number.isNaN(was) ? null : was
 }
+
+/**
+ * A row's key: its id, after the mark a machine's name once went before. Kept,
+ * so what this browser kept under a row's key (`unsent.js`) is found again.
+ */
+export const keyOf = (id) => `\u001f${id}`
 
 /** When a row last changed, or null where nothing says. */
 export function sinceOf(task) {
@@ -242,14 +232,13 @@ const OPEN = new Set(GROUPS.filter((group) => group.open).map((group) => group.k
  * so the badge and the screen it opens never disagree.
  */
 export function queuedIn(rows, place) {
-  return rows.filter(
-    (row) => row.queued !== null && row.up && row.hosted === true && inFilter(place, row),
-  ).length
+  return rows.filter((row) => row.queued !== null && row.hosted === true && inFilter(place, row))
+    .length
 }
 
-/** How many documents nobody has decided about, on machines that answer. */
+/** How many documents nobody has decided about. */
 export function docsIn(rows, place) {
-  return rows.filter((row) => row.kind === 'doc' && row.up && inFilter(place, row)).length
+  return rows.filter((row) => row.kind === 'doc' && inFilter(place, row)).length
 }
 
 /** How many rows of a group there are, in the filter or anywhere. */
@@ -261,13 +250,10 @@ export function countOf(rows, group, place = null) {
 const none = () => ({ need: 0, work: 0, queue: 0, rows: 0 })
 
 /** Every project anybody has open or has work in, with what needs you and what is working in it. */
-export function projectsIn(store, rows, machines = []) {
+export function projectsIn(store, rows) {
   const counts = new Map()
-  if (machines.length === 0 || machines.includes(HERE)) {
-    for (const row of projectsOf(store)) counts.set(row.name, none())
-  }
+  for (const row of projectsOf(store)) counts.set(row.name, none())
   for (const row of rows) {
-    if (machines.length > 0 && !machines.includes(row.machine)) continue
     if (!counts.has(row.project)) counts.set(row.project, none())
     const held = counts.get(row.project)
     held.rows += 1
@@ -285,7 +271,6 @@ export function machinesIn(rows, live) {
   const of = (group) => rows.filter((row) => row.group === group).length
   return [
     {
-      machine: HERE,
       name: 'This machine',
       up: live,
       said: live ? 'up' : 'not answering',
@@ -312,7 +297,7 @@ export function limitsOf(store) {
   const newest = new Map()
   const plans = rowsOf(store, 'plans').filter((row) => row.pays === 'plan')
   for (const row of plans) {
-    const key = row.identity ?? keyOf(HERE, row.id)
+    const key = row.identity ?? row.id
     const held = newest.get(key)
     if (held !== undefined && (timeOf(held.row.at) ?? 0) >= (timeOf(row.at) ?? 0)) continue
     newest.set(key, { key, row, name: harnessNamed(signInLabel(row, plans)) })
@@ -336,7 +321,7 @@ const harnessNamed = (label) => label.replace(/^claude-code/, 'Claude').replace(
 /** The row a place has open, or null where nothing of that name is here. */
 export function openedIn(rows, place) {
   if (place.task === null) return null
-  const key = keyOf(place.machine, place.task)
+  const key = keyOf(place.task)
   return rows.find((row) => row.key === key) ?? null
 }
 

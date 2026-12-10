@@ -1,13 +1,13 @@
-// Where things stand across every machine, in the pane's place on a wide screen
+// Where things stand, in the pane's place on a wide screen
 // with nothing open, so the first thing the page shows is never an agent
 // somebody did not pick: what needs you, what finished in the last day, red
-// checks, the plan with the least room, and each machine in a line that opens
+// checks, the plan with the least room, and the machine in a line that opens
 // its overview. `standingView` is pure (`test/desk-inbox.test.ts`).
 
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { pressureOf } from './folds.js'
 import { inboxGroupOf } from './inbox.js'
-import { machinePlace, pathOf } from './place.js'
+import { MACHINE, pathOf } from './place.js'
 
 /** A part of a screen: a heading, and what is under it. */
 export function partOf(title) {
@@ -37,8 +37,8 @@ export function factsIn(dl, facts) {
 const DAY_MS = 86_400_000
 
 /**
- * Where things stand everywhere, for a wide screen with nothing open: each
- * machine in a line, what needs you, what finished in the last day, red checks
+ * Where things stand, for a wide screen with nothing open: the machine in a
+ * line, what needs you, what finished in the last day, red checks
  * on live work, and the plan with the least room left.
  */
 export function standingView(rows, machines, limits, now) {
@@ -67,10 +67,10 @@ export function standingView(rows, machines, limits, now) {
             tone: pressureOf(room.used),
           },
     machines: machines.map((one) => ({
-      key: one.machine,
-      href: pathOf(machinePlace(one.machine)),
+      key: 'here',
+      href: pathOf(MACHINE),
       name: one.name,
-      said: one.up ? (one.machine === '' ? 'up' : one.said) : one.said,
+      said: one.said,
       // Each count with the mark its rows have, so how many are at work is seen before it is read.
       counts: [
         { mark: 'need', said: `${one.need} ${one.need === 1 ? 'needs' : 'need'} you`, n: one.need },

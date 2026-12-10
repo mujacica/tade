@@ -2,7 +2,7 @@
 // answered — what an agent asks, documents to decide, proposals and requests,
 // red checks on live work, agents that failed or went quiet — with what is
 // merely running folded at the foot. Working, idle and queued work is drawn in
-// each project and each machine; here it would bury what needs you.
+// each project and on the machine's overview; here it would bury what needs you.
 //
 // **Rows never move under a finger.** Within a group a row keeps the place it
 // was first drawn in (`seenIn`): what was there at the first paint is oldest
@@ -33,8 +33,6 @@ const LIVE = new Set(['work', 'idle', 'review'])
 
 /** The group a row goes in, or null where it is not the Inbox's at all. */
 export function inboxGroupOf(row) {
-  // A machine that is not answering is said on its own overview, frozen.
-  if (row.up === false) return null
   if (row.kind === 'doc') return 'decide'
   if (row.kind === 'ask' || row.kind === 'review') return 'proposed'
   if (row.kind !== 'task') return null

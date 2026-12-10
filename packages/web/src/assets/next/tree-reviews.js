@@ -6,9 +6,8 @@
 import { keyOf } from '../controls.js'
 import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { markdownIn } from '../markdown.js'
-import { draftToTade, handing } from './hand.js'
 import { button, kbd, markIn, markOf, sureButton } from './make.js'
-import { machineNamed, pathOf, treePlace } from './place.js'
+import { pathOf, treePlace } from './place.js'
 import { filesPart } from './tree-files.js'
 import { listReader, readySaid, reviewGroup, reviewSaid, whySaid } from './trees.js'
 import { momentSaid } from './work.js'
@@ -35,7 +34,7 @@ export function mergeBand(ctx, again) {
   let kind = 'no'
   let lost = null
   let sending = false
-  const about = () => `${view.tree.on} ${view.tree.project} ${view.page.review.number}`
+  const about = () => `${view.tree.project} ${view.page.review.number}`
 
   async function go() {
     if (sending || view.host === null) return
@@ -92,12 +91,11 @@ export function mergeBand(ctx, again) {
       if (node.hidden) return
       const may =
         host === null
-          ? { kind: 'no', why: 'its project is not open there now' }
+          ? { kind: 'no', why: 'its project is not open now' }
           : standingOn(host, 'merge', ctx.session())
-      const where = next.tree.on === '' ? 'here' : `on ${machineNamed(next.tree.on)}`
       const is = next.read
-        ? readySaid(page, may, next.checks, where)
-        : { kind: 'no', word: '', said: `Reading the checks ${where}…` }
+        ? readySaid(page, may, next.checks)
+        : { kind: 'no', word: '', said: 'Reading the checks here…' }
       kind = page.review.state === 'merged' ? 'no' : is.kind
       textIn(word, is.word)
       word.hidden = is.word === ''
@@ -217,19 +215,8 @@ function reviewPart(ctx) {
   files.list.replaceWith(changed.node)
   into(talk.node, more)
   const comment = button('Comment', { does: () => void say(null) })
-  // Another machine's review is commented on through Tade: the words are the person's, typed to it.
-  const viaTade = button('Comment through Tade', {
-    does: () => {
-      const { tree, page } = view
-      const review = page.review
-      const where = `on ${tree.on}, in ${tree.project}`
-      draftToTade(
-        `From the Desk, ${where}: post this comment on review #${review.number} (${review.title}), word for word: `,
-      )
-    },
-  })
   const mute = el('p', { class: 'quiet lead', attrs: { role: 'status' } })
-  into(whole.head, into(el('span', { class: 'r' }), comment, viaTade))
+  into(whole.head, into(el('span', { class: 'r' }), comment))
   whole.head.after(mute)
   /** Where a comment is written, read once there is one to write (`tree-say.js`). */
   let saying = null
@@ -350,7 +337,7 @@ function reviewPart(ctx) {
       retry.hidden = !(reader.failed() || (page !== null && page.why !== null))
       if (row === null) own.close()
       else {
-        own.open({ project: tree.project, of: row.task, on: tree.on })
+        own.open({ project: tree.project, of: row.task })
         own.fresh(now)
       }
       const stood = own.held()
@@ -404,16 +391,7 @@ function reviewPart(ctx) {
       )
       const silent = muteWhy(next.host, page)
       comment.hidden = silent !== ''
-      const there = next.tree.on !== '' && next.host !== null && handing()
-      viaTade.hidden = !there
-      textIn(
-        mute,
-        silent === ''
-          ? unread
-          : there
-            ? `${next.tree.on} posts comments at its own screen: write yours to Tade, which posts it.`
-            : `You cannot comment here: ${silent}`,
-      )
+      textIn(mute, silent === '' ? unread : `You cannot comment here: ${silent}`)
       mute.hidden = mute.textContent === ''
       const remarks = page.remarks ?? null
       whole.say(

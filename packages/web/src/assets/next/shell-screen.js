@@ -47,8 +47,7 @@ export function shellScreen(ctx, shell) {
   shell.head.after(tabs, came)
   const groups = el('div', { class: 'parts' })
   const none = el('p', { class: 'empty' })
-  const there = el('p', { class: 'plain-said' })
-  into(col, there, none, groups)
+  into(col, none, groups)
 
   const panel = el('div', { class: 'term' })
   panel.hidden = true
@@ -385,16 +384,13 @@ export function shellScreen(ctx, shell) {
   const shut = sureButton('Close', () => void close(), { sure: 'Close? What runs in it stops' })
   into(acts, another, shut)
 
-  const named = (task) => ctx.rows().find((row) => row.id === task && row.machine === '')?.name
+  const named = (task) => ctx.rows().find((row) => row.id === task)?.name
 
   function listIn(view) {
     title.textContent !== 'Shells' && textIn(title, 'Shells')
     const shells = list?.shells ?? []
     textIn(sub, shells.length === 0 ? '' : shells.length === 1 ? '1 open' : `${shells.length} open`)
-    const said = thereSaid(place.on)
-    there.hidden = said === ''
-    textIn(there, said)
-    const mine = hostsOf(view.store, HOME).filter((host) => host.machine === '')
+    const mine = hostsOf(view.store, HOME)
     none.hidden = list !== null && list.why === null && mine.length > 0
     textIn(none, list === null ? 'Asking the machine…' : noneSaid(list.why))
     keyed(
@@ -487,7 +483,6 @@ export function shellScreen(ctx, shell) {
       list === null ? 'Asking the machine…' : noneSaid(list.why) || 'No terminal is open here.',
     )
     keyed(groups, [], () => '')
-    there.hidden = true
     another.hidden = no !== '' || list === null
     textIn(
       another.querySelector('.btn-words'),
@@ -540,7 +535,3 @@ export function shellScreen(ctx, shell) {
 
 const noneSaid = (why) =>
   why === null ? '' : why === 'off' ? 'This Tade does not show its terminals here.' : why
-
-/** Where a terminal on another machine is opened, for an address naming one: that machine's own Desk, and never here. */
-export const thereSaid = (machine) =>
-  machine !== '' ? `For a terminal on ${machine}, open the Desk on ${machine} itself.` : ''

@@ -47,7 +47,7 @@ import {
   filtered,
   HOME,
   inFilter,
-  machinePlace,
+  MACHINE,
   onPlain,
   onShells,
   onTree,
@@ -117,12 +117,12 @@ const ctx = {
   live: () => live(),
   rows: () => rows,
   go: (next, how) => go(next, how),
-  filter: (part) => go({ ...place, ...part, task: null, machine: '' }, 'replace'),
+  filter: (part) => go({ ...place, ...part, task: null }, 'replace'),
   byProject: () => go({ ...place, byProject: !place.byProject }, 'replace'),
-  screen: (view) => go({ ...place, view, task: null, machine: '' }, 'push'),
+  screen: (view) => go({ ...place, view, task: null }, 'push'),
   back: () => {
     if (history.state?.opened === true) history.back()
-    else if (place.task !== null) go({ ...place, task: null, machine: '' }, 'replace')
+    else if (place.task !== null) go({ ...place, task: null }, 'replace')
     else if (onTree(place)) go(outOf(place), 'replace')
     else if (onShells(place)) go(outOfShells(place), 'replace')
     else if (onPlain(place) && place.at !== '') go({ ...place, at: '' }, 'replace')
@@ -141,7 +141,7 @@ const ctx = {
   /** Words about an agent's work, put in its box and shown there. Nothing is sent. */
   tell: (row, words) => {
     pane.put(row.key, words)
-    go({ ...HOME, task: row.id, machine: row.machine }, 'push')
+    go({ ...HOME, task: row.id }, 'push')
     // Once it is drawn: what is hidden takes no focus.
     requestAnimationFrame(() => requestAnimationFrame(() => pane.type()))
   },
@@ -223,7 +223,7 @@ function go(next, how) {
 /** One step out of a tree's screen: its list, then its agent or its project. */
 function outOf(from) {
   if (from.at !== '') return { ...from, at: '' }
-  if (from.of !== '') return { ...HOME, task: from.of, machine: from.on }
+  if (from.of !== '') return { ...HOME, task: from.of }
   return { ...HOME, view: 'project', project: from.project }
 }
 
@@ -281,7 +281,7 @@ function wireKeys() {
     else if (after && key === 'd') ctx.screen('docs')
     else if (key === 'g') g = performance.now()
     else if (key === '/') find.open()
-    else if (key === 'f' && event.shiftKey) ctx.filter({ projects: [], machines: [] })
+    else if (key === 'f' && event.shiftKey) ctx.filter({ projects: [] })
     else if (key === 'f') ctx.openFilter()
     else if (key === 'p') ctx.byProject()
     else if (key === 'j' || event.key === 'ArrowDown') moving().move(1)
@@ -306,7 +306,7 @@ function wireKeys() {
         onShells(place) ||
         onPlain(place)
       if (place.task !== null || out) ctx.back()
-      else if (filtered(place)) ctx.filter({ projects: [], machines: [] })
+      else if (filtered(place)) ctx.filter({ projects: [] })
       return
     } else return
     event.preventDefault()
@@ -314,9 +314,6 @@ function wireKeys() {
 }
 
 // ── everything there is to find ─────────────────────────────────────────────
-
-/** Where something is, as one row of Find says it: its project, and the machine where it is not this one. */
-const whereOf = (project, machine) => (machine === '' ? project : `${project} · ${machine}`)
 
 /** What each kind of row is called in Find. */
 const KINDS = { task: 'Agent', queue: 'Queue', ask: 'Request', doc: 'Document', review: 'Review' }
@@ -352,18 +349,13 @@ function findable() {
     ...acts,
     ...[...rows].sort(sorted).map((row) => ({
       key: `row:${row.key}`,
-      id: row.machine === '' ? row.id : null,
+      id: row.id,
       name: row.name,
-      said: `${row.project}${row.machine === '' ? '' : ` on ${row.machine}`}, ${row.what}`,
-      where: whereOf(row.project, row.machine),
+      said: `${row.project}, ${row.what}`,
+      where: row.project,
       group: KINDS[row.kind],
       does: () =>
-        go(
-          row.tree === undefined
-            ? { ...HOME, task: row.id, machine: row.machine }
-            : { ...HOME, ...row.tree },
-          'push',
-        ),
+        go(row.tree === undefined ? { ...HOME, task: row.id } : { ...HOME, ...row.tree }, 'push'),
     })),
     ...hostsOf(held.store, HOME)
       .filter((host) => standingOn(host, 'queues', held.session).kind === 'yes')
@@ -373,7 +365,7 @@ function findable() {
           key: `queue:${host.key}`,
           name: `${paused ? 'Resume' : 'Pause'} ${host.project}’s queue`,
           said: paused ? `Paused by ${host.desk.queue.paused.by}` : '',
-          where: whereOf(host.project, host.machine),
+          where: host.project,
           group: 'Do',
           does: () =>
             void screens
@@ -393,11 +385,10 @@ function findable() {
       TREE_VIEWS.map((view) => ({
         key: `tree:${view}:${host.key}`,
         name: `${TREE_WORDS[view]} of ${host.project}`,
-        said: `${TREE_SAYS[view]}${host.machine === '' ? '' : `, on ${host.machine}`}`,
-        where: whereOf(host.project, host.machine),
+        said: TREE_SAYS[view],
+        where: host.project,
         group: 'Project',
-        does: () =>
-          go(treePlace(HOME, { project: host.project, of: '', on: host.machine }, view), 'push'),
+        does: () => go(treePlace(HOME, { project: host.project, of: '' }, view), 'push'),
       })),
     ),
     ...projectsIn(held.store, rows).map((one) => ({
@@ -408,24 +399,14 @@ function findable() {
       group: 'Do',
       does: () => go({ ...HOME, projects: [one.name] }, 'push'),
     })),
-    ...machinesIn(rows, live()).flatMap((one) => [
-      {
-        key: `machine:${one.machine}`,
-        name: one.name,
-        said: `Its overview, ${one.said}`,
-        where: one.said,
-        group: 'Machine',
-        does: () => go(machinePlace(one.machine), 'push'),
-      },
-      {
-        key: `only:${one.machine}`,
-        name: `Inbox: only ${one.name}`,
-        said: 'Show only this machine in the Inbox',
-        where: '',
-        group: 'Do',
-        does: () => go({ ...HOME, machines: [one.machine] }, 'push'),
-      },
-    ]),
+    ...machinesIn(rows, live()).map((one) => ({
+      key: 'machine:here',
+      name: one.name,
+      said: `Its overview, ${one.said}`,
+      where: one.said,
+      group: 'Machine',
+      does: () => go(MACHINE, 'push'),
+    })),
     {
       key: 'go:you',
       name: 'Inbox',
@@ -461,15 +442,13 @@ function findable() {
       group: 'Screen',
       does: () => go({ ...HOME, view: 'terminals' }, 'push'),
     },
-    ...hostsOf(held.store, HOME)
-      .filter((host) => host.machine === '')
-      .map((host) => ({
-        key: `terminals:${host.key}`,
-        name: `Shells of ${host.project}`,
-        said: 'Open a shell in it',
-        group: 'Project',
-        does: () => go(shellPlace(host.project), 'push'),
-      })),
+    ...hostsOf(held.store, HOME).map((host) => ({
+      key: `terminals:${host.key}`,
+      name: `Shells of ${host.project}`,
+      said: 'Open a shell in it',
+      group: 'Project',
+      does: () => go(shellPlace(host.project), 'push'),
+    })),
     ...PLAIN_VIEWS.map((view) => ({
       key: `go:${view}`,
       name: PLAIN_WORDS[view].name,
@@ -480,10 +459,10 @@ function findable() {
     })),
     {
       key: 'go:all',
-      name: 'Show every project and machine',
+      name: 'Show every project',
       said: '',
       group: 'Do',
-      does: () => ctx.filter({ projects: [], machines: [] }),
+      does: () => ctx.filter({ projects: [] }),
     },
     ...themeActions(),
     ...talk.findable((id) => {
@@ -537,11 +516,9 @@ function docOpen(open) {
   const of = docOf(place.task)
   if (of === null) return null
   const project = of.task.slice(0, of.task.indexOf('/'))
-  const { machine } = place
   return {
     kind: 'doc',
-    key: keyOf(machine, place.task),
-    machine,
+    key: keyOf(place.task),
     project,
     of,
     live: false,
@@ -555,7 +532,7 @@ const onScreen = () => PANE_VIEWS.includes(place.view) && place.task === null
 const onTalk = () => place.view === 'tade' && place.task === null
 /** What up and down move through. */
 const moving = () => (onScreen() ? screens : list)
-const NOTHING = { task: null, machine: '' }
+const NOTHING = { task: null }
 
 let painting = false
 let ticking = 0
@@ -595,7 +572,7 @@ function draw() {
   const needIn = (key, name) => needCount(rows.filter((row) => row[key] === name))
   const machines = machinesIn(rows, how === 'live').map((one) => ({
     ...one,
-    need: needIn('machine', one.machine),
+    need: needCount(rows),
   }))
   const projects = projectsIn(held.store, rows).map((one) => ({
     ...one,
@@ -629,7 +606,7 @@ function draw() {
   // A row counting down to its harness giving up is drawn again each second, and only then.
   clearTimeout(ticking)
   if (rows.some((row) => deadlineOf(row, now)?.lapsed === false)) ticking = setTimeout(paint, 1_000)
-  filter.update({ place, projects, machines })
+  filter.update({ place, projects })
   screens.node.hidden = !screen
   const alone = narrow()
   // Wide, with nothing waiting on you open: where things stand, never an agent nobody picked.

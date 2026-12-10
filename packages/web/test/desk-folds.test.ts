@@ -6,7 +6,6 @@ import {
   everyRow,
   GROUPS,
   groupOf,
-  keyOf,
   limitsOf,
   MARK_WORDS,
   machinesIn,
@@ -47,7 +46,8 @@ describe('the For you list', () => {
 
   it('has one row for everything on the machine', () => {
     expect(new Set(rows.map((row) => row.key)).size).toBe(rows.length)
-    expect(rows.every((row) => row.machine === '' && row.up)).toBe(true)
+    // Nothing on a row says which machine: the page draws one.
+    expect(rows.some((row) => 'machine' in row || 'up' in row)).toBe(false)
     expect(names(rows)).toContain('card-errors')
     for (const row of rows) expect(MARK_WORDS[row.group], row.key).toBeDefined()
   })
@@ -101,12 +101,11 @@ describe('the For you list', () => {
     expect(countOf(rows, 'need')).toBe(4)
   })
 
-  it('opens the row the address names, and none on a machine it is not', () => {
-    const at = { ...HOME, task: 'parcel-api/webhook-retries', machine: '' }
+  it('opens the row the address names, and none it does not', () => {
+    const at = { ...HOME, task: 'parcel-api/webhook-retries' }
     expect(openedIn(rows, at)?.name).toBe('webhook-retries')
-    expect(openedIn(rows, { ...at, machine: 'cellar' })).toBeNull()
+    expect(openedIn(rows, { ...at, task: 'parcel-api/nobody' })).toBeNull()
     expect(openedIn(rows, HOME)).toBeNull()
-    expect(keyOf('', 'a/b')).not.toBe(keyOf('a', '/b'))
   })
 })
 
@@ -148,14 +147,11 @@ describe('the sidebar', () => {
       queue: 3,
     })
     expect(list.find((one) => one.name === 'kestrel-etl')).toBeDefined()
-    expect(projectsIn(store, rows, ['']).map((one) => one.name)).toEqual(
-      list.map((one) => one.name),
-    )
   })
 
   it('says how the machine is, and nothing of any other', () => {
     expect(machinesIn(rows, false)).toEqual([
-      expect.objectContaining({ machine: '', up: false, said: 'not answering' }),
+      expect.objectContaining({ name: 'This machine', up: false, said: 'not answering' }),
     ])
     expect(machinesIn(rows, true)).toEqual([
       expect.objectContaining({ up: true, said: 'up', need: countOf(rows, 'need') }),

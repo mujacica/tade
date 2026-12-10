@@ -1288,8 +1288,6 @@ export class Away implements Subject {
       talk: parts.talk === null ? null : { ...parts.talk, mine: this.mayAsk(reach.device) },
       // This machine's own figures: its processors, memory and disk, and Tade's share of them.
       host: this.deps.host?.() ?? null,
-      // Whether its agents outlive this window, for another machine's page once this one goes quiet.
-      detach: this.wire.opts.client.driver.capabilities.detach,
       reach,
       lifetime: {
         // The **server's** epoch, so a snapshot's freshness and a delta's `id`

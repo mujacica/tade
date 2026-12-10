@@ -31,10 +31,9 @@ export function whySaid(why) {
 }
 
 /** The tree a place is about. */
-export const treeOf = (place) =>
-  onTree(place) ? { project: place.project, of: place.of, on: place.on } : null
+export const treeOf = (place) => (onTree(place) ? { project: place.project, of: place.of } : null)
 export const sameTree = (a, b) =>
-  a !== null && b !== null && a.project === b.project && a.of === b.of && a.on === b.on
+  a !== null && b !== null && a.project === b.project && a.of === b.of
 
 // ── reading ─────────────────────────────────────────────────────────────────
 
@@ -409,22 +408,22 @@ export function reviewFor(page, tree, branch) {
 }
 
 /**
- * How the checks stand on the machine the work is on: `{ side, said, names }`.
+ * How the checks stand here: `{ side, said, names }`.
  * `side` is `red` where anything required failed, and `green` only where all of
  * it is known to have passed. `page` is null where nothing could be read.
  */
-function hereSaid(page, where) {
-  if (page === null || page.why !== null) return { side: '', said: `not known ${where}`, names: [] }
+function hereSaid(page) {
+  if (page === null || page.why !== null) return { side: '', said: 'not known here', names: [] }
   const names = page.checks
     .filter((one) => one.required && checkGroup(one.state) === 'fail')
     .map((one) => one.title)
   if (page.state === 'fail' || names.length > 0) {
-    return { side: 'red', said: `red ${where}`, names }
+    return { side: 'red', said: 'red here', names }
   }
-  if (page.running !== null) return { side: '', said: `still running ${where}`, names }
-  if (page.state === 'pass') return { side: 'green', said: `green ${where}`, names }
+  if (page.running !== null) return { side: '', said: 'still running here', names }
+  if (page.state === 'pass') return { side: 'green', said: 'green here', names }
   const none = page.checks.every((one) => one.state === 'not run')
-  return { side: '', said: `${none ? 'not run' : 'not all run'} ${where}`, names }
+  return { side: '', said: `${none ? 'not run' : 'not all run'} here`, names }
 }
 
 /** The same at the forge, by the name a person knows it by. */
@@ -440,11 +439,11 @@ function thereSaid(review) {
  * the forge would take it and a required check is red where the work is, and
  * `ready`. Both sides are named wherever they do not both say green.
  */
-export function readySaid(page, may, checks, where = 'here') {
+export function readySaid(page, may, checks) {
   const { review } = page
   if (review === null) return { kind: 'no', word: '', said: '' }
   if (review.state === 'merged') return { kind: 'no', word: '', said: 'It is merged.' }
-  const here = hereSaid(checks, where)
+  const here = hereSaid(checks)
   const there = thereSaid(review)
   const both = `The checks are ${there} and ${here.said}.`
   // Not ready because checks are red, here or at the forge: the band is red when its words are.
@@ -456,7 +455,7 @@ export function readySaid(page, may, checks, where = 'here') {
   }
   if (may.kind !== 'yes') return no(may.why === '' ? 'You cannot merge it here.' : whySaid(may.why))
   if (here.side === 'red') {
-    const said = here.names.length === 0 ? '' : `Failed ${where}: ${here.names.join(', ')}.`
+    const said = here.names.length === 0 ? '' : `Failed here: ${here.names.join(', ')}.`
     return { kind: 'red', word: capital(`${here.said}, ${there}`), said }
   }
   const said = here.side === 'green' ? review.title : both

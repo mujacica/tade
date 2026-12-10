@@ -247,7 +247,7 @@ describe('what a row of a queue offers', () => {
 
   it('offers what the machine takes, and nothing where it said nothing of the project', () => {
     const store = storeOf()
-    const here = hostsOf(store, HOME).find((one) => one.machine === '') as Host
+    const here = hostsOf(store, HOME)[0] as Host
     expect(standingOn(here, 'add', DEVICE).kind).toBe('yes')
     expect(standingOn({ ...here, desk: null }, 'add', DEVICE).kind).toBe('no')
     expect(standingOn(here, 'add', { device: 'x', clear: true }).kind).not.toBe('yes')
@@ -366,7 +366,7 @@ describe('a project’s screen', () => {
 
   it('is drawn as the machine has it', () => {
     const here = projectView(store, rows, 'tally-billing', HOME, NOW)
-    expect(here.hosts.map((one) => one.host.machine)).toEqual([''])
+    expect(here.hosts.map((one) => one.host.project)).toEqual(['tally-billing'])
     // The project filter is about the list: a project that was opened is drawn.
     const other = projectView(
       store,
@@ -404,9 +404,6 @@ describe('a project’s screen', () => {
       'Cost: Not read yet today | Not read yet in 7 days',
     )
     expect(facts(null)[0]).toContain('Branch: Not known | This machine runs an older Tade')
-    expect(factsFor({ ...only([], null).host, up: false }, [], NOW)[0]?.under).toBe(
-      'This machine is not answering',
-    )
   })
 
   it('never says a cost nobody recorded is nought', () => {
@@ -498,7 +495,6 @@ describe('the Projects list', () => {
     const needs = view.map((one) => one.need)
     expect(needs).toEqual([...needs].sort((a, b) => b - a))
     const tally = view.find((one) => one.name === 'tally-billing')
-    expect(tally?.where).toBe('this machine')
     // It has no cost on record, and none is made up.
     expect(tally?.said).toBe('1 queued, 1 held or parked')
     expect(tally?.paused).toBe(true)
@@ -531,16 +527,16 @@ describe('queued work in a closed project', () => {
   it('is one line a project, with the count the machine read, and never in a queue', () => {
     const store = world(closed(133), closed(2, 'riftwright'))
     const lines = closedWaiting(store, HOME)
-    expect(lines.map((one) => [one.project, one.machine, one.n])).toEqual([
-      ['vrolta', '', 133],
-      ['riftwright', '', 2],
+    expect(lines.map((one) => [one.project, one.n])).toEqual([
+      ['vrolta', 133],
+      ['riftwright', 2],
     ])
     expect(lines.map(closedWaitingSaid)).toEqual([
       'vrolta is closed here: 133 wait until it is opened',
       'riftwright is closed here: 2 wait until it is opened',
     ])
-    expect(closedWaitingSaid({ ...lines[0]!, n: 1, machine: 'ipax' })).toBe(
-      'vrolta is closed on ipax: 1 waits until it is opened',
+    expect(closedWaitingSaid({ ...lines[0]!, n: 1 })).toBe(
+      'vrolta is closed here: 1 waits until it is opened',
     )
     // Not one of the projects, whose rows are the open ones.
     expect(projectsView(store, everyRow(store), HOME, NOW).map((one) => one.name)).not.toContain(

@@ -9,7 +9,7 @@ import { classOn, el, into, keyed, textIn } from '../dom.js'
 import { icon } from '../icons.js'
 import { deadlineOf, deadlineSaid } from './inbox.js'
 import { markIn, markOf } from './make.js'
-import { machineNamed, pathOf } from './place.js'
+import { pathOf } from './place.js'
 import { agoSaid } from './words.js'
 
 /** The list, drawn into `node`. `go` opens a place; `more` is a section's own link. */
@@ -104,12 +104,8 @@ export function listOf(ctx) {
     // Filed under stuck, so it holds still rather than spinning (`inboxGroupOf`).
     markIn(mark, row.group === 'work' && row.task?.stalled === true ? 'stall' : row.group)
     textIn(first.firstChild, row.name)
-    // Under a project's own heading the project is said already; the machine never is.
-    const where = [
-      section.project ? '' : row.project,
-      row.machine === '' ? '' : machineNamed(row.machine),
-    ]
-    textIn(first.lastChild, where.filter((one) => one !== '').join(' on '))
+    // Under a project's own heading the project is said already.
+    textIn(first.lastChild, section.project ? '' : row.project)
     textIn(time, agoSaid(row.at, drawn.now))
     textIn(said, row.what)
     const due = deadlineOf(row, drawn.now)
@@ -131,9 +127,7 @@ export function listOf(ctx) {
     if (on) link.setAttribute('aria-current', 'true')
     else link.removeAttribute('aria-current')
     const href = pathOf(
-      row.tree === undefined
-        ? { ...drawn.place, task: row.id, machine: row.machine }
-        : { ...drawn.place, ...row.tree },
+      row.tree === undefined ? { ...drawn.place, task: row.id } : { ...drawn.place, ...row.tree },
     )
     if (link.getAttribute('href') !== href) link.setAttribute('href', href)
   }

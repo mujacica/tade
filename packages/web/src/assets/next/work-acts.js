@@ -1,24 +1,11 @@
 // What can be pressed about a piece of queued work, a whole queue and a
-// schedule, as about an agent (`acts.js`). Another machine takes these at its
-// own screen, so a press on one of its goes to Tade in words (`hand.js`).
+// schedule, as about an agent (`acts.js`).
 
 import { actsOf, standingOf } from '../acts.js'
-import { act, standing, viaTade } from './acts.js'
-import { handSaid, handTo, wantSaid } from './hand.js'
-import { machineNamed } from './place.js'
-
-/** What another machine's page has a door of its own for, which this page cannot hand on. */
-const OWN_DOOR = new Set(['comment'])
+import { act, standing } from './acts.js'
 
 /** Whether a verb about the whole project can be pressed from here: yes, or why not. */
 export function standingOn(host, verb, session) {
-  if (!host.up) return { kind: 'no', why: `${machineNamed(host.machine)} is not answering` }
-  if (host.machine !== '') {
-    if (OWN_DOOR.has(verb))
-      return { kind: 'no', why: `${host.machine} takes that at its own screen` }
-    const said = standingOf(verb, host.row, actsOf(session))
-    return said.kind === 'yes' ? viaTade(said, host.machine) : said
-  }
   if (host.desk === null) return { kind: 'no', why: 'it has not been looked at yet' }
   return standingOf(verb, host.row, actsOf(session))
 }
@@ -113,12 +100,8 @@ export function dropOf(view, key, over, below) {
  * is the press's own: the same press sent again keeps it, so work put in over a
  * bad connection is put in once.
  */
-export async function pressOn(ctx, host, verb, typed = {}, key = undefined) {
-  if (host.machine === '') return act(ctx, host.row, verb, typed, key)
-  const task = typed.doc?.task ?? typed.tree?.task ?? null
-  const want = wantSaid(verb, typed, { task, project: host.project })
-  const got = handTo(handSaid({ machine: host.machine, project: host.project, want }))
-  return { ok: got.ok, said: got.said, handed: got.key }
+export function pressOn(ctx, host, verb, typed = {}, key = undefined) {
+  return act(ctx, host.row, verb, typed, key)
 }
 
 /** The first words of a sentence that does something to work already there, rather than ask for new work. */

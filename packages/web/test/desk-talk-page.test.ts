@@ -99,7 +99,6 @@ describe('a line of the conversation', () => {
         '.by-line',
       )
     expect(by({ waits: true })?.textContent).toBe('Waiting')
-    expect(by({ waits: true, there: 'vps' })?.textContent).toBe('On vps · Waiting')
     expect(by({})?.hidden).toBe(true)
   })
 

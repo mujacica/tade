@@ -97,8 +97,8 @@ const settled = async () => {
 }
 const click = (node: StillElement | null | undefined) =>
   node?.dispatchEvent(new StillEvent('click'))
-const TREE = { project: PROJECT, of: TASK, on: '' }
-const OWN = { project: PROJECT, of: '', on: '' }
+const TREE = { project: PROJECT, of: TASK }
+const OWN = { project: PROJECT, of: '' }
 
 function storeOf(merges = true) {
   const store = emptyStore()
@@ -221,7 +221,7 @@ describe('what the page works out', () => {
     for (const view of ['changes', 'commits', 'checks', 'reviews', 'files']) {
       expect(PANE_VIEWS).toContain(view)
       for (const at of ['', 'src/a b.ts', 'tests abc-1.log', '412']) {
-        const place = treePlace(HOME, { project: 'app', of: 'app/fix', on: 'cellar' }, view, at)
+        const place = treePlace(HOME, { project: 'app', of: 'app/fix' }, view, at)
         expect(placeOf(pathOf(place).slice('/'.length))).toEqual(place)
         expect(onTree(place)).toBe(true)
       }
@@ -413,9 +413,10 @@ describe('what the page works out', () => {
       said: 'Failed here: tests.',
     })
     // Red still, while another runs, whatever they add up to by then.
-    expect(
-      readySaid(ready, yes, { ...red, state: 'unknown', running: {} }, 'on cellar'),
-    ).toMatchObject({ kind: 'red', word: 'Red on cellar, green on GitHub' })
+    expect(readySaid(ready, yes, { ...red, state: 'unknown', running: {} })).toMatchObject({
+      kind: 'red',
+      word: 'Red here, green on GitHub',
+    })
     expect(readySaid(ready, yes, at({ state: 'fail' }))).toMatchObject({ kind: 'red', said: '' })
     // One nobody requires is not in the way.
     const extra = { ...CHECKS[0]!, required: false }
@@ -1032,13 +1033,6 @@ describe('the checks screen', () => {
     await all.at()
     expect(all.one('.text-body')?.textContent).toBe('one\ntwo\n')
   })
-
-  it('has no press for another machine, and says nothing it does not know', async () => {
-    const all = page()
-    await all.at(treePlace(HOME, { ...TREE, on: 'cellar' }, 'checks'))
-    expect(all.all('button').map((one) => one.textContent)).not.toContain('Run the checks')
-    expect(all.one('.overrule')).toBeNull()
-  })
 })
 
 describe('the reviews screen', () => {
@@ -1237,7 +1231,7 @@ describe('a line told to its agent', () => {
     say(all, 'What stops it?')
     expect(dialog(all).open).toBe(false)
     const path = all.all('.file-fold code')[0]?.textContent
-    expect(all.told).toEqual([{ key: keyOf('', TASK), words: `${path}:${number}: What stops it?` }])
+    expect(all.told).toEqual([{ key: keyOf(TASK), words: `${path}:${number}: What stops it?` }])
     expect(all.posts).toEqual([])
   })
 
@@ -1383,7 +1377,7 @@ describe('a line told to its agent', () => {
     first.type('and this')
     const names = () => Object.keys(JSON.parse(stored.get('tade.next.unsent') ?? '').talks)
     expect(names()).toHaveLength(2)
-    for (const name of names()) expect(name).toContain(`agent:${keyOf('', TASK)}\u001fline\u001f`)
+    for (const name of names()) expect(name).toContain(`agent:${keyOf(TASK)}\u001fline\u001f`)
     const again = await start()
     tap(again.lines[2])
     expect(again.input.value).toBe('')
@@ -1801,10 +1795,6 @@ describe('writing on a review', () => {
     reads.may(false)
     await reads.at(treePlace(HOME, OWN, 'reviews', '412'))
     expect(none(reads)).toEqual([])
-    // Another machine's is written there.
-    const there = page()
-    await there.at(treePlace(HOME, { ...OWN, on: 'cellar' }, 'reviews', '412'))
-    expect(none(there)).toEqual([])
   })
 
   it('goes no further where the review cannot be read again', async () => {

@@ -145,7 +145,6 @@ const nameOf = () => into(el('span', { class: 'file' }), icon('file'), el('span'
 
 function answerOf() {
   const node = el('div', { class: 'say-tade' })
-  const from = el('p', { class: 'by-line' })
   const words = el('div')
   const refs = el('div', { class: 'refs' })
   const more = el('details', { class: 'refs-more' })
@@ -154,15 +153,12 @@ function answerOf() {
   into(more, summary, el('div', { class: 'refs' }))
   refs.hidden = true
   more.hidden = true
-  return into(node, from, words, refs, more)
+  return into(node, words, refs, more)
 }
 
 function answerIn(node, item, view) {
   const { line } = item
-  const [from, words, refs, more] = node.children
-  const there = typeof line.there === 'string' && line.there !== '' ? `On ${line.there}` : ''
-  from.hidden = there === ''
-  textIn(from, there)
+  const [words, refs, more] = node.children
   wordsIn(words, line.text, true)
   // A name is looked for once the answer is whole: half of one is another name.
   const said = line.streaming === true ? '' : (line.text?.words ?? '')
@@ -194,7 +190,7 @@ function refIn(node, rows) {
       ),
     (link, row) => {
       const [mark, name, what] = link.children
-      link.setAttribute('href', pathOf({ ...HOME, task: row.id, machine: row.machine }))
+      link.setAttribute('href', pathOf({ ...HOME, task: row.id }))
       markIn(mark, row.group)
       textIn(name, row.name)
       textIn(what, row.what)

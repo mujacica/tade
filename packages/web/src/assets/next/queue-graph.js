@@ -61,7 +61,7 @@ function queuedTone(item) {
 }
 
 /**
- * Every chain in one project's queue on one machine (`queueView`), and the
+ * Every chain in one project's queue (`queueView`), and the
  * queued work that waits on nothing and that nothing waits on.
  *
  * A chain is the work joined by waits — queued, and what it waits on — with its
@@ -71,7 +71,6 @@ function queuedTone(item) {
 export function chainsOf(view, rows) {
   const items = [...view.items, ...view.aside]
   const queued = new Map(items.map((item) => [item.row.id, item]))
-  const machine = view.host.machine
   const nodes = new Map()
   const waits = []
   const seen = new Set()
@@ -100,7 +99,7 @@ export function chainsOf(view, rows) {
       nodes.set(id, boxOfQueued(item))
       continue
     }
-    nodes.set(id, boxOfOther(id, machine, rows, waits))
+    nodes.set(id, boxOfOther(id, rows, waits))
   }
   const chains = componentsOf([...nodes.keys()], waits).map((ids) => {
     const own = new Set(ids)
@@ -138,8 +137,8 @@ function boxOfQueued(item) {
 }
 
 /** Work a chain waits on that is not in this queue: an agent, one that finished, one gone. */
-function boxOfOther(id, machine, rows, waits) {
-  const row = rows.find((one) => one.id === id && one.machine === machine && one.kind === 'task')
+function boxOfOther(id, rows, waits) {
+  const row = rows.find((one) => one.id === id && one.kind === 'task')
   if (row !== undefined) {
     const tone = GROUP_TONES[row.group] ?? 'idle'
     return {
@@ -479,7 +478,7 @@ export function graphPart(ctx) {
     // Named by what it draws; what it waits for is its title, read as its description.
     link.setAttribute('title', `${box.name}: ${box.said}`)
     if (box.row === null) link.removeAttribute('href')
-    else link.setAttribute('href', pathOf({ ...place, task: box.row.id, machine: box.row.machine }))
+    else link.setAttribute('href', pathOf({ ...place, task: box.row.id }))
   }
 
   return {

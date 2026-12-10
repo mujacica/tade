@@ -47,31 +47,22 @@ export function wroteSaid(doc, now) {
     .join(', ')
 }
 
-/** The queued work on its machine that waits for one to be approved, by name. */
-export function startsOf(rows, doc, machine) {
+/** The queued work that waits for one to be approved, by name. */
+export function startsOf(rows, doc) {
   return rows
-    .filter(
-      (row) =>
-        row.machine === machine && (row.queued?.state?.approval ?? []).includes(doc.task) === true,
-    )
+    .filter((row) => (row.queued?.state?.approval ?? []).includes(doc.task) === true)
     .map((row) => row.name)
 }
 
-/** The undecided documents of one task, out of the rows: what a queue row can approve. */
-export const docsOf = (rows, task, machine) =>
-  rows.filter((row) => row.kind === 'doc' && row.machine === machine && row.doc.task === task)
-
 /**
- * The list, undecided first. `held` is what each machine's list said; `rows` has
- * the undecided ones as they are now, so one that came since is in it already.
+ * The list, undecided first. `documents` is what the machine's list said; `rows`
+ * has the undecided ones as they are now, so one that came since is in it already.
  */
-export function docSections(held, rows, place, now) {
+export function docSections(documents, rows, place, now) {
   const all = new Map()
-  for (const [machine, list] of held) {
-    for (const doc of list.documents) {
-      const row = rowOf(machine, doc, now)
-      all.set(row.key, row)
-    }
+  for (const doc of documents) {
+    const row = rowOf(doc, now)
+    all.set(row.key, row)
   }
   for (const row of rows) if (row.kind === 'doc') all.set(row.key, row)
   const shown = [...all.values()].filter((row) => inFilter(place, row))
@@ -85,8 +76,8 @@ export function docSections(held, rows, place, now) {
 }
 
 /** A document's row in the list, said as it was decided where it was. */
-function rowOf(machine, doc, now) {
-  const row = docRow(machine, doc, true)
+function rowOf(doc, now) {
+  const row = docRow(doc)
   if (doc.decided === null) return row
   return { ...row, group: 'done', what: decidedSaid(doc, now) }
 }
@@ -152,8 +143,7 @@ export function readerOf(ctx, changed) {
     held: () => held,
     /** Open one, where it is not the one open already. */
     open(one) {
-      const same =
-        of !== null && one.machine === of.machine && one.task === of.task && one.name === of.name
+      const same = of !== null && one.task === of.task && one.name === of.name
       if (same) return
       of = one
       again()

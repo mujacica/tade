@@ -14,12 +14,7 @@ export function rowPress(ctx, row, type, now = null) {
   const one = rowPressOf(row, now)
   if (one === null) return null
   const open = () =>
-    ctx.go(
-      row.tree === undefined
-        ? { ...HOME, task: row.id, machine: row.machine }
-        : { ...HOME, ...row.tree },
-      'push',
-    )
+    ctx.go(row.tree === undefined ? { ...HOME, task: row.id } : { ...HOME, ...row.tree }, 'push')
   const said = (words) => ctx.announce(words)
   if (one.kind === 'allow') {
     if (standing(row, 'answer', ctx.session()).kind !== 'yes' || !shownWhole(row.task))
@@ -30,9 +25,7 @@ export function rowPress(ctx, row, type, now = null) {
     }
   }
   if (one.kind === 'reply') {
-    // Only this machine's agents are answered in their lane from here (`reply`).
-    if (row.machine !== '' || standing(row, 'reply', ctx.session()).kind !== 'yes')
-      return { word: 'Review', does: open }
+    if (standing(row, 'reply', ctx.session()).kind !== 'yes') return { word: 'Review', does: open }
     const typed = { asked: one.asked, picks: one.picks }
     return {
       word: one.word,
@@ -57,11 +50,11 @@ export function rowPress(ctx, row, type, now = null) {
       'if you can, or tell me exactly what it asks'
     return {
       word: one.word,
-      does: () => said(handTo(handSaid({ machine: row.machine, project: row.project, want })).said),
+      does: () => said(handTo(handSaid({ project: row.project, want })).said),
     }
   }
   if (one.kind === 'checks') {
-    const tree = { project: row.project, of: row.id, on: row.machine }
+    const tree = { project: row.project, of: row.id }
     return { word: one.word, does: () => ctx.go(treePlace(HOME, tree, 'checks'), 'push') }
   }
   return { word: one.word, does: open }
