@@ -157,22 +157,6 @@ describe('the patch reader', () => {
     expect(chip.composing?.to).toEqual({ agent: 'shop/pay' })
   })
 
-  it('writes on another machine’s change as on one here, to its agent there, and opens no editor', () => {
-    const there = reader({ there: 'vps', at: 3 })
-    const toThere: PanelInputs = {
-      patch,
-      commentTo: [{ to: { agent: 'shop/pay' }, label: 'pay on vps' }],
-    }
-    const open = press(there, ['c'], toThere).panel as DiffPanel
-    expect(open.composing).toMatchObject({ line: 2, to: { agent: 'shop/pay' } })
-    expect(press(open, ['enter'], toThere)).toMatchObject({ submit: true, choice: 'comment' })
-    expect((panelClick(there, 'line:2', toThere).panel as DiffPanel).composing).not.toBeNull()
-    expect(panelClick(there, 'send', toThere)).toMatchObject({ submit: true, choice: 'send' })
-    expect(press(there, ['s'], { ...toThere, drafted: 1 })).toMatchObject({ choice: 'send' })
-    expect(panelClick(there, 'editor', toThere).submit).toBe(false)
-    expect(panelClick(there, 'ask', toThere)).toMatchObject({ submit: true, choice: 'ask' })
-  })
-
   it('lets go of the line and the box on another file', () => {
     const open = press(reader({ at: 3 }), ['c']).panel as DiffPanel
     const next = panelKey({ ...open, composing: null }, 'right', '', inputs).panel as DiffPanel
@@ -230,35 +214,5 @@ describe('the file viewer', () => {
       submit: true,
       choice: 'send',
     })
-  })
-  it('writes on another machine’s file for its agent there, and on a checkout there not at all', () => {
-    const there: FilePanel = { ...changed, there: 'vps' }
-    const toThere: PanelInputs = {
-      ...given,
-      commentTo: [{ to: { agent: 'shop/pay' }, label: 'pay on vps' }],
-    }
-    const open = panelKey(there, 'c', 'c', toThere).panel as FilePanel
-    expect(open.asking).toMatchObject({
-      kind: 'comment',
-      box: { line: 2, to: { agent: 'shop/pay' } },
-    })
-    expect(panelKey(open, 'enter', '\r', toThere)).toMatchObject({
-      submit: true,
-      choice: 'comment',
-    })
-    const typing: FilePanel = { ...there, edit: editFrom(text, 0, 0) }
-    expect((panelKey(typing, 'ctrl+r', '\x12', toThere).panel as FilePanel).asking).toMatchObject({
-      kind: 'comment',
-    })
-    expect((panelClick(there, 'comment:3', toThere).panel as FilePanel).asking).not.toBeNull()
-    expect(panelKey(there, 's', 's', { ...toThere, drafted: 1 })).toMatchObject({ choice: 'send' })
-    // Still no editor of this machine's.
-    expect(panelKey(there, 'e', 'e', toThere).submit).toBe(false)
-    // A checkout there: nobody is offered, so nothing opens and nothing is sent.
-    const nobody: PanelInputs = { ...given, commentTo: [] }
-    expect((panelKey(there, 'c', 'c', nobody).panel as FilePanel).asking).toBeNull()
-    expect((panelKey(typing, 'ctrl+r', '\x12', nobody).panel as FilePanel).asking).toBeNull()
-    expect((panelClick(there, 'comment:3', nobody).panel as FilePanel).asking).toBeNull()
-    expect(panelKey(there, 's', 's', { ...nobody, drafted: 1 }).submit).toBe(false)
   })
 })

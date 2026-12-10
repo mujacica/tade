@@ -30,7 +30,7 @@ import { type BranchRow, branchPanel, promptPanel } from '../panels/small/state.
 import type { Panel } from '../panels.ts'
 import type { Ui } from '../screen.ts'
 import type { Skin } from '../skin.ts'
-import { editedText, shownByItsApp, type ViewedFile } from '../viewer.ts'
+import { shownByItsApp } from '../viewer.ts'
 import type { Shown } from './comments.ts'
 import {
   type Actions,
@@ -95,16 +95,6 @@ export class Files implements Subject {
   private readonly viewed = new Viewed()
   /** The diff the diff panel is showing, once git has answered. */
   private diff: ParsedDiff | null = null
-  /**
-   * The file open from another machine, as its path there and as git there
-   * names it from its tree's root (`openThere`): what a comment on it calls it.
-   */
-  private namedThere: { path: string; relative: string } | null = null
-  /** How the patch reader open on another machine's change reads each file there (`patchThere`). */
-  private readThere: {
-    machine: string
-    read: (path: string) => Promise<ParsedDiff | null>
-  } | null = null
   /** The project checkout's branches, for the Switch branch panel. */
   private branchRows: BranchRow[] = []
   private readonly here: Here
@@ -225,11 +215,6 @@ export class Files implements Subject {
       branch: (_panel, choice) => this.switchBranch(choice ?? ''),
       confirm: (panel) => this.discard(panel.task, panel.path),
       file: async (panel, choice) => {
-        // Read there: copying its path is all that is this window's to do with it.
-        if (panel.there !== undefined) {
-          if (choice === 'copy-path') await this.deps.copy(panel.path)
-          return
-        }
         if (choice === 'comment' || choice === 'send') return this.deps.comment(panel, choice)
         if (choice === 'editor') {
           this.wire.put({ ...this.wire.state, panel: null })
@@ -419,78 +404,6 @@ export class Files implements Subject {
   }
 
   /**
-   * A file read on another machine (`remote-disk.ts`), in the very viewer a
-   * file here opens in — at a line, or with what git there says changed in it
-   * drawn in and opened on its first change, as a change here is — marked as
-   * that machine's (`FilePanel.there`), so nothing here types into it, saves
-   * it, opens it in an editor or asks this machine's git about it.
-   */
-  openThere(
-    file: ViewedFile,
-    machine: string,
-    opened: {
-      line: number | null
-      diff: ParsedDiff | null
-      task: string | null
-      /** Opened as a change: with git's answer drawn in, on its first change. */
-      inline: boolean
-      /** The file from the root of its tree there, as git there names it. */
-      relative: string
-    },
-  ): void {
-    this.namedThere = { path: file.path, relative: opened.relative }
-    this.viewed.hold(file, !this.deps.skin.colour)
-    const inline = opened.inline && opened.diff !== null && opened.line === null
-    if (opened.diff !== null) this.viewed.tell(file.path, opened.task, opened.diff)
-    this.wire.put({
-      ...this.wire.state,
-      panel: {
-        ...filePanel(file.path, opened.line, this.viewed.markdown(), inline),
-        there: machine,
-      },
-    })
-    this.wire.draw()
-    if (inline) this.landOnChange(this.wire.state.panel)
-  }
-
-  /**
-   * What a file there would hold, saved, and what it was when it was read —
-   * for `remote-disk.ts` to carry to that machine, whose far half refuses it
-   * where the file moved since. Null where nothing typed is that panel's file.
-   */
-  editedThere(panel: FilePanel): { text: string; size: number; mtimeMs: number } | null {
-    const file = this.viewed.file()
-    if (!panel.edit || panel.there === undefined || !file || !this.viewed.has(panel.path)) {
-      return null
-    }
-    return { text: editedText(panel.edit, file), size: file.size, mtimeMs: file.mtimeMs }
-  }
-
-  /**
-   * A file there, saved there and read again: held as what is on that disk now,
-   * with what git there says of it, and the panel as a save here leaves it —
-   * nothing unsaved, the caret where it was typing. `sent` is the panel as it
-   * was saved from: what was typed while the save was on its way stays, unsaved,
-   * over the file as it now is there.
-   */
-  savedThere(sent: FilePanel, file: ViewedFile, diff: ParsedDiff | null): void {
-    const now = this.wire.state.panel
-    if (now?.kind !== 'file' || now.path !== sent.path || now.there !== sent.there) return
-    const task = this.viewed.about()
-    this.viewed.hold(file, !this.deps.skin.colour)
-    if (diff !== null) this.viewed.tell(file.path, task, diff)
-    const said = `Saved ${basename(file.path)} on ${sent.there}.`
-    const typedSince = now.edit !== null && now.edit !== sent.edit
-    const panel =
-      typedSince && now.edit
-        ? // Its lines no longer come from the file as held: each is coloured again.
-          { ...now, said, warned: false, edit: { ...now.edit, from: now.edit.from.map(() => -1) } }
-        : savedFile(now, this.viewed.text(file.path), said)
-    this.wire.put({ ...this.wire.state, panel: { ...panel, path: file.path } })
-    this.wire.draw()
-  }
-
-  /**
    * A file handed to the app that shows it. Where that could not happen the
    * viewer is what is left, with its button for your editor and the reason in it:
    * said in the conversation, it would be behind the panel.
@@ -533,8 +446,7 @@ export class Files implements Subject {
    */
   async saveFile(panel: FilePanel): Promise<void> {
     const edit = panel.edit
-    // Another machine's file is never written here, where its path may name one of ours.
-    if (!edit || !this.viewed.has(panel.path) || panel.there !== undefined) return
+    if (!edit || !this.viewed.has(panel.path)) return
     const about = this.viewed.about()
     try {
       const lines = this.viewed.save(edit, !this.deps.skin.colour)
@@ -746,25 +658,11 @@ export class Files implements Subject {
       this.wire.draw()
     }
   }
-  /**
-   * The Switch branch panel on another machine's checkout, with the branches
-   * that machine listed (`remote-disk.ts`): drawn as the one here is.
-   */
-  branchesThere(machine: string, rows: readonly BranchRow[]): void {
-    this.branchRows = [...rows]
-    this.wire.put({ ...this.wire.state, panel: { ...branchPanel(), there: machine } })
-    this.wire.draw()
-  }
-
   /** Switch the project's checkout to a branch, or to a new one. */
   async switchBranch(choice: string): Promise<void> {
     const panel = this.wire.state.panel
     const [verb, ...rest] = choice.split(':')
     const name = rest.join(':')
-    // Another machine's checkout is switched there (`remote-disk.ts`, which the
-    // router hands a panel marked as that machine's): never this machine's
-    // checkout, which its path may also name.
-    if (panel?.kind === 'branch' && panel.there !== undefined) return
     const here = this.hereOnDisk()
     if (!here || !name || panel?.kind !== 'branch') return
     const out = await switchIn(here, name, verb === 'create')
@@ -846,9 +744,6 @@ export class Files implements Subject {
    * a task's, and otherwise the checkout in front of you.
    */
   async loadFileDiff(task: string | null, path: string): Promise<void> {
-    // What git says of a file there came with it: this machine's git knows nothing of it.
-    const shown = this.wire.state.panel
-    if (shown?.kind === 'file' && shown.there !== undefined) return
     const live = this.wire.live
     const root = (task ? live?.worktreeOf(task) : null) ?? this.hereOnDisk()
     const open = this.resolvePath(path)
@@ -882,9 +777,6 @@ export class Files implements Subject {
   async loadDiff(task: string, path: string): Promise<void> {
     this.diff = null
     this.wire.draw()
-    const shown = this.wire.state.panel
-    // Another machine's change is read there, by whoever opened it: this machine's git knows nothing of it.
-    if (shown?.kind === 'diff' && shown.there !== undefined) return this.loadDiffThere(shown, path)
     const live = this.wire.live
     const root = live?.worktreeOf(task)
     const text =
@@ -895,43 +787,6 @@ export class Files implements Subject {
       this.diff = text ? parseDiff(text) : parseDiff('')
       this.wire.draw()
     }
-  }
-
-  /**
-   * Another machine's change in the patch reader (`remote-disk.ts`), on one of
-   * its changed files with the rest a step away, as a task's here is — each
-   * file's diff read there by `read`, which says why where it could not be,
-   * and answers null.
-   */
-  patchThere(
-    machine: string,
-    task: string,
-    files: readonly string[],
-    at: number,
-    read: (path: string) => Promise<ParsedDiff | null>,
-  ): void {
-    this.readThere = { machine, read }
-    this.deps.applyPanel({ panel: diffPanel(task, files, at, machine), submit: false })
-  }
-
-  /** A comment on a change or a file there, kept or sent by the same comments as one here (`Comments`). */
-  commentThere(panel: FilePanel | DiffPanel, choice: 'comment' | 'send'): Promise<void> {
-    return this.deps.comment(panel, choice)
-  }
-
-  /**
-   * One file of a change there, read there: drawn only while the panel is still
-   * on it, and left unread — never drawn as no differences — where that machine
-   * could not say.
-   */
-  private async loadDiffThere(sent: DiffPanel, path: string): Promise<void> {
-    const reading = this.readThere?.machine === sent.there ? this.readThere : null
-    const diff = reading ? await reading.read(path) : null
-    const panel = this.wire.state.panel
-    if (diff === null || panel?.kind !== 'diff' || panel.there !== sent.there) return
-    if (panel.task !== sent.task || panel.files[panel.file] !== path) return
-    this.diff = diff
-    this.wire.draw()
   }
 
   /**
@@ -957,27 +812,13 @@ export class Files implements Subject {
    */
   shown(): Shown | null {
     const panel = this.wire.state.panel
-    // A change there is commented on for its agent there, the file as git there names it.
     if (panel?.kind === 'diff') {
       const path = panel.files[panel.file]
       if (!path) return null
-      return {
-        task: panel.task,
-        path,
-        diff: this.diff,
-        ...(panel.there === undefined ? {} : { there: panel.there }),
-      }
+      return { task: panel.task, path, diff: this.diff }
     }
     if (panel?.kind !== 'file') return null
     const task = this.viewed.about()
-    // A file there is commented on for the agent there whose change it is, and
-    // on that machine's checkout for nobody: no agent there did that work.
-    if (panel.there !== undefined) {
-      if (!task) return null
-      const named = this.namedThere
-      const path = named?.path === panel.path ? named.relative : panel.path
-      return { task, path, diff: this.viewed.diff(), there: panel.there }
-    }
     const root = (task ? this.wire.live?.worktreeOf(task) : null) ?? this.hereOnDisk()
     const inside = root ? relative(root, panel.path) : ''
     const path =

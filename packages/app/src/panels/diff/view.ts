@@ -38,8 +38,6 @@ export function diff(panel: DiffPanel, ctx: PanelContext): Drawn {
   const name = panel.task.split('/').at(-1) ?? panel.task
   const rows: Line[] = []
   const parsed = ctx.diff
-  // Another machine's change is read and commented on as one here is, and opened in no editor here.
-  const there = panel.there !== undefined
   const here = ctx.comments?.here ?? []
 
   if (!parsed) {
@@ -125,13 +123,12 @@ export function diff(panel: DiffPanel, ctx: PanelContext): Drawn {
   const buttons =
     1 +
     (drafted > 0 ? `Send ${drafted}`.length + 5 : 0) +
-    (there ? 0 : 'Open in editor'.length + 5) +
+    'Open in editor'.length +
+    5 +
     'Ask the agent about this'.length +
     4
   const room = inner - buttons - (panel.files.length > 1 ? stepper.length + 4 : 0) - 2
   const keys = (changes.length > 0 ? STEPS : KEYS).find((one) => one.length <= room) ?? ''
-  const editor = (r: Row) =>
-    there ? r : r.button('Open in editor', { kind: 'control', id: 'editor' }).space()
   const drawn = column(
     {
       body: {
@@ -143,7 +140,9 @@ export function diff(panel: DiffPanel, ctx: PanelContext): Drawn {
       },
       foot: [
         said,
-        editor(sendFirst(row().space(), drafted))
+        sendFirst(row().space(), drafted)
+          .button('Open in editor', { kind: 'control', id: 'editor' })
+          .space()
           .button('Ask the agent about this', { kind: 'control', id: 'ask' })
           .right((r) => {
             if (panel.files.length > 1) {
@@ -164,8 +163,7 @@ export function diff(panel: DiffPanel, ctx: PanelContext): Drawn {
     parsed && !parsed.binary
       ? `${skin.done(`+${parsed.added}`)} ${skin.bad(`−${parsed.removed}`)} `
       : ''
-  const whose = there ? `${name} on ${printable(panel.there ?? '')}` : name
-  return box(`${printable(path)} · ${whose}`, drawn.rows, width, skin, { corner: `${counts}esc` })
+  return box(`${printable(path)} · ${name}`, drawn.rows, width, skin, { corner: `${counts}esc` })
 }
 
 /** What the foot says of the keys, longest first: the first that fits is drawn. */

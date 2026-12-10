@@ -182,12 +182,6 @@ export class Servers implements Subject {
     this.deps.go(place)
   }
 
-  /** Words said to an agent on a server, as its own `steer`: what it answered, or thrown. */
-  async steerThere(machine: string, agent: string, said: string): Promise<string> {
-    if (this.agents === null) throw new Error('this window tells no agent on a server anything')
-    return this.agents.steerThere(machine, agent, said)
-  }
-
   /** Where a row of a server's goes (`there.ts`): the agents there, which carry every press. */
   there(): ThereDoor | null {
     return this.agents

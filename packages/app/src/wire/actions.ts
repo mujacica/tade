@@ -248,7 +248,7 @@ export class Router {
    * still in it and the reason underneath.
    */
   private async savePrompt(panel: PromptPanel, choice?: string): Promise<void> {
-    const does = (panel.there === undefined ? this.prompts() : this.promptsThere())[panel.purpose]
+    const does = this.prompts()[panel.purpose]
     if (!does) return
     try {
       await does(panel, panel.text.trim(), choice)
@@ -308,14 +308,6 @@ export class Router {
     let table: Submits = {}
     for (const subject of this.deps.subjects()) {
       if (subject.submitsThere) table = { ...table, ...subject.submitsThere() }
-    }
-    return table
-  }
-
-  private promptsThere(): Prompts {
-    let table: Prompts = {}
-    for (const subject of this.deps.subjects()) {
-      if (subject.promptsThere) table = { ...table, ...subject.promptsThere() }
     }
     return table
   }

@@ -153,48 +153,6 @@ export function forAgent(comments: readonly LineComment[], agent: string): strin
   ].join('\n\n')
 }
 
-/**
- * A review's comments to one agent, as the fewest messages each no longer than
- * `bound` — the most another machine's `steer` takes in one (`BOUNDS.said`),
- * which refuses a longer one rather than cutting it. In the order written; a
- * comment too long on its own is a message of its own, for that machine to
- * refuse in its words, because nothing here cuts what somebody wrote.
- */
-export function packed(
-  comments: readonly LineComment[],
-  agent: string,
-  bound: number,
-): LineComment[][] {
-  const messages: LineComment[][] = []
-  for (const comment of comments) {
-    const last = messages.at(-1)
-    if (last && forAgent([...last, comment], agent).length <= bound) last.push(comment)
-    else messages.push([comment])
-  }
-  return messages
-}
-
-/**
- * The hunk a comment carries to an agent whose messages are bounded: the
- * widest, up to `HUNK_REACH` either side, with which the comment alone fits in
- * one — the context is git's and can be narrowed, the words are theirs and
- * cannot — or the line alone where even that does not.
- */
-export function hunkWithin(
-  diff: ParsedDiff | null,
-  at: { side: 'new' | 'old'; git: number | null },
-  text: string,
-  comment: Omit<LineComment, 'hunk'>,
-  bound: number,
-): string[] {
-  const agent = comment.to === 'tade' ? '' : comment.to.agent
-  for (let reach = HUNK_REACH; reach > 0; reach--) {
-    const hunk = hunkFor(diff, at, text, reach)
-    if (forAgent([{ ...comment, hunk }], agent).length <= bound) return hunk
-  }
-  return hunkFor(diff, at, text, 0)
-}
-
 /** What the conversation shows of comments sent to Tade: each line and its words. */
 export function saidOf(comments: readonly LineComment[]): string {
   return comments.map((comment) => `${anchorOf(comment)} · ${comment.words}`).join('\n')

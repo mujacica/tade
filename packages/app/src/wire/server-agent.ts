@@ -629,14 +629,6 @@ export class ServerAgents implements Subject, ThereDoor {
   }
 
   /**
-   * Words said to an agent there, as that server's own `steer` — the line
-   * comments on its change (`Comments`) — what it answered, or thrown with why.
-   */
-  steerThere(machine: string, agent: string, said: string): Promise<string> {
-    return this.carryTo(there(machine, agent), 'steer', { said })
-  }
-
-  /**
    * One verb carried to the server an agent named by the id its row carries
    * (`there.ts`) is on, with the `was` it last sent: what it answered, in its
    * words as text; throws with the sentence where it did not.

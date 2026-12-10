@@ -412,9 +412,7 @@ export function branches(panel: BranchPanel, ctx: PanelContext): Drawn {
     },
     ctx,
   )
-  // Another machine's checkout is said to be, so a switch there is never taken for one here.
-  const title = panel.there === undefined ? 'Switch branch' : `Switch branch on ${panel.there}`
-  return box(printable(title), drawn.rows, width, skin, { corner: 'esc' })
+  return box('Switch branch', drawn.rows, width, skin, { corner: 'esc' })
 }
 
 /** Finding in a terminal: the box, how many, and older and newer. */
@@ -470,9 +468,7 @@ export function confirm(panel: ConfirmPanel, ctx: PanelContext): Drawn {
       )
       .build(),
   ]
-  const title =
-    panel.there === undefined ? 'Discard changes?' : `Discard changes on ${panel.there}?`
-  return box(printable(title), rows, width, skin, { corner: 'esc' })
+  return box('Discard changes?', rows, width, skin, { corner: 'esc' })
 }
 
 export function confirmRemove(panel: ConfirmRemovePanel, ctx: PanelContext): Drawn {
