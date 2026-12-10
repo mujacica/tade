@@ -44,7 +44,7 @@ import {
   type Wiring,
   why,
 } from './context.ts'
-import type { ThereDoor } from './remote-agent.ts'
+import type { ThereDoor } from './server-agent.ts'
 import { type Waker, wakerOf } from './sleep.ts'
 
 // The agents: making one, opening one again, stopping it, answering it, and

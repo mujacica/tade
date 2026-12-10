@@ -3,7 +3,6 @@ import { printable } from '@tade/core'
 import { inTime, verbFor } from '@tade/web'
 import type { Machines } from '../machines.ts'
 import type { ServerSource, StandingHeld } from '../servers.ts'
-import { PRESS_MS } from './press-there.ts'
 
 // A press in this window carried to a linked Tade Server (`tade server link`,
 // design §8.4): one of the away view's verbs, asked over `tade/1` by whatever
@@ -21,6 +20,9 @@ import { PRESS_MS } from './press-there.ts'
 // **"Nothing was done" is said only where nothing can have been asked**: a
 // server that is not linked now. One that does not answer in time may have
 // done it, and is said to.
+
+/** How long an act is asked about before it is said not to be known: a passkey's press included. */
+export const PRESS_MS = 120_000
 
 export interface ServerActsDeps {
   /** Whatever speaks `tade/1` for the window. */

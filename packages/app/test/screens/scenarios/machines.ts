@@ -4,7 +4,6 @@ import {
   goElsewhere,
   type Machine,
   type Machines,
-  type Missed,
   NO_DETAIL,
   type RemoteAgent,
   type RemoteTalk,
@@ -20,14 +19,14 @@ import { menuPanel, projectsMenuItems } from '../../../src/panels/menu/state.ts'
 import { showTalk, talkSays, talkTab, talkTabsOf, talkTranscript } from '../../../src/talk-tab.ts'
 import { frame, NOW, type Scenario, tasks } from './fixtures.ts'
 
-// Other machines' projects in this window: a tab per
-// project under the name of the machine it is on, the side listing a remote
-// project's agents with the marks and ages that machine gave them, and what
-// the window says while the link to one is down.
+// Linked Tade Servers' projects in this window: a tab per project under the
+// name of the server it is on, the side listing a server project's agents
+// with the marks and ages that server gave them, and what the window says
+// while the link to one is down.
 //
-// The machines are drawn as `machines.ts` folds them — text, marks this Tade
-// knows, moments in this machine's clock — which is what reaches the drawing
-// whatever the remote sent; `test/machines.test.ts` is where what it sent is.
+// The servers are drawn in the shapes `machines.ts` declares — text, marks
+// this Tade knows, moments in this machine's clock — which `servers.ts` folds
+// whatever a server sent; `test/servers.test.ts` is where what it sent is.
 
 const MINUTE = 60_000
 
@@ -40,9 +39,7 @@ const agent = (over: Partial<RemoteAgent> & Pick<RemoteAgent, 'name' | 'mark'>):
   reason: '',
   movedAt: NOW - 4 * MINUTE,
   rev: 'r1',
-  approval: null,
   parked: false,
-  lane: over.mark === 'done' || over.mark === 'stopped' ? 'stopped' : 'running',
   can: [],
   cannot: [],
   ...over,
@@ -56,8 +53,6 @@ const vps = (over: Partial<Machine> = {}): Machine => ({
   said: null,
   asOf: NOW - 3_000,
   heard: true,
-  closed: false,
-  seen: [],
   projects: [
     {
       name: 'tade',
@@ -66,7 +61,6 @@ const vps = (over: Partial<Machine> = {}): Machine => ({
       rev: 'p1',
       can: ['close'],
       cannot: [],
-      watching: null,
       agents: [
         agent({
           name: 'intake-webhooks',
@@ -74,16 +68,7 @@ const vps = (over: Partial<Machine> = {}): Machine => ({
           mark: 'needs-you',
           reason: 'wants approval: gh api',
           movedAt: NOW - 12 * MINUTE,
-          approval: {
-            id: 'call-1',
-            tool: 'gh api',
-            // As the VPS sent it: its paths shortened there, whole.
-            command: {
-              text: 'repos/acme/checkout/hooks --method POST -f name=web -f events[]=push -f config[url]=https://vps.example.com/hooks/github -f config[secret]=•••',
-              notShown: 0,
-            },
-          },
-          can: ['park', 'answer', 'steer', 'stop'],
+          can: ['park', 'steer', 'stop'],
         }),
         agent({
           name: 'remote-link',
@@ -121,40 +106,11 @@ const vps = (over: Partial<Machine> = {}): Machine => ({
       rev: 'p1',
       can: ['close'],
       cannot: [],
-      watching: null,
       agents: [agent({ name: 'og-images', mark: 'done', movedAt: NOW - 3 * 60 * MINUTE })],
     },
   ],
-  spend: {
-    usd: 4.18,
-    usdExact: 4.18,
-    usdEstimated: 0,
-    usdListed: 0,
-    usdOnPlan: 0,
-    tokens: 2_310_000,
-    hasCost: true,
-    partial: false,
-  },
   talk: null,
-  detail: {
-    ...NO_DETAIL,
-    // Its own subscription there, by its own numbers: drawn under its row on Spend.
-    plans: [
-      {
-        id: 'claude-code/',
-        harness: 'claude-code',
-        account: null,
-        pays: 'plan',
-        identity: null,
-        windows: [
-          { label: '5h', used: 64, resetsAt: NOW + 2 * 3_600_000 + 10 * MINUTE },
-          { label: '7d', used: 21, resetsAt: NOW + 4 * 86_400_000 },
-        ],
-        at: NOW - 3 * MINUTE,
-        cannotTell: null,
-      },
-    ],
-  },
+  detail: NO_DETAIL,
   ...over,
 })
 
@@ -166,8 +122,6 @@ const lab: Machine = {
   said: null,
   asOf: NOW - 9_000,
   heard: true,
-  closed: false,
-  seen: [],
   projects: [
     {
       name: 'firmware',
@@ -176,95 +130,40 @@ const lab: Machine = {
       rev: 'p1',
       can: ['close'],
       cannot: [],
-      watching: null,
       agents: [],
     },
   ],
-  spend: null,
   talk: null,
   detail: NO_DETAIL,
 }
 
 const machines = (...remotes: Machine[]): Machines => ({ here: 'this Mac', remotes })
 
-/** What was said to the VPS's orchestrator last night, from this Mac, as its projection carries it. */
+/** What was said to the VPS's orchestrator last night, as its stream carries it. */
 const TALK: RemoteTalk = {
   lines: [
     {
       id: 'l0041',
       at: NOW - 13 * 60 * MINUTE,
       kind: 'asked',
-      from: 'device mac',
       text: 'overnight: land the deps bump, and get the webhook doorbell as far as you can',
-      tool: null,
-      outcome: null,
-      streaming: false,
-      there: null,
-      read: false,
-      call: null,
-    },
-    {
-      id: 'l0042',
-      at: NOW - 13 * 60 * MINUTE + 20_000,
-      kind: 'tool',
-      from: null,
-      text: '',
-      tool: 'tade_plan',
-      outcome: 'ok',
-      streaming: false,
-      there: null,
-      read: false,
-      call: null,
     },
     {
       id: 'l0043',
       at: NOW - 13 * 60 * MINUTE + 40_000,
       kind: 'reply',
-      from: null,
       text: 'Planned both: the deps bump runs first, and intake-webhooks starts once it lands.',
-      tool: null,
-      outcome: null,
-      streaming: false,
-      there: null,
-      read: false,
-      call: null,
+    },
+    {
+      id: 'l0044',
+      at: NOW - 9 * 60 * MINUTE,
+      kind: 'tade',
+      text: 'tade/deps-bump is done: its rule was met',
     },
   ],
   rev: 'b0',
   busy: false,
-  whose: null,
-  mine: true,
   more: 0,
-}
-
-/** What the VPS said happened since the person was last there, as its link came back this morning. */
-const MISSED: Missed = {
-  machine: 'vps',
-  since: NOW - 12 * 60 * MINUTE,
-  waiting: {
-    rows: [{ task: 'tade/intake-webhooks', at: NOW, said: 'wants an answer about Bash' }],
-    more: 0,
-  },
-  finished: {
-    rows: [
-      { task: 'tade/deps-bump', at: NOW - 9 * 60 * MINUTE, said: 'its rule was met' },
-      { task: 'web/landing-copy', at: NOW - 7 * 60 * MINUTE, said: 'its agent said so' },
-    ],
-    more: 0,
-  },
-  documents: { rows: [], more: 0 },
-  held: {
-    rows: [
-      {
-        task: 'tade/release-notes',
-        at: NOW - 6 * 60 * MINUTE,
-        said: 'waiting on tade/intake-webhooks',
-      },
-    ],
-    more: 0,
-  },
-  proposed: { rows: [], more: 0 },
-  spend: { usd: 6.4, tokens: 3_900_000, hasCost: true },
 }
 
 /**
@@ -361,9 +260,8 @@ export const MACHINE_SCREENS: Scenario[] = [
     name: 'an-agent-on-another-machine',
     about:
       'An agent on the VPS pressed down the side: the pane says what it is and how it stands there, ' +
-      'offers what the VPS says may be asked of it — type into it, steer it, park it, stop it, and ' +
-      'allow or deny the `gh api` call it is held on, with the whole command as the VPS sent it — ' +
-      'and shows its screen there, read-only, as the VPS last read it.',
+      'offers what the VPS says may be asked of it — steer it, park it, stop it — and shows its ' +
+      'conversation there, read-only, as the VPS last sent it.',
     state: looking(),
     frame: wide({
       machines: machines(vps(), lab),
@@ -380,9 +278,8 @@ export const MACHINE_SCREENS: Scenario[] = [
     name: 'typing-into-an-agent-on-another-machine',
     about:
       'Enter on it: a terminal here that is the agent there, in front of the lower pane with the ' +
-      'room to read it — the VPS’s own tmux, a view of its own so two agents side by side stay two ' +
-      'agents, over ssh, or mosh where both machines have it. Closing the tab ends the terminal, ' +
-      'never the agent.',
+      'room to read it — `tade server attach`, which takes the keyboard of its lane on the VPS. ' +
+      'Closing the tab ends the terminal, never the agent.',
     state: {
       ...withTerminals(looking(), [
         { id: 'remotes/vps/1', project: '', name: 'vps · intake-webhooks', agentThere: true },
@@ -399,19 +296,17 @@ export const MACHINE_SCREENS: Scenario[] = [
   {
     name: 'another-machines-orchestrator',
     about:
-      'The laptop opened: beside this Mac’s orchestrator, a tab for the VPS’s, marked with ' +
-      'something unread. On it, what was said to it last night, then what the VPS says happened ' +
-      'since the person was last there — what waits on them, what finished, what is held, what ' +
-      'it cost — and where a sentence typed here goes: to the orchestrator on the VPS.',
+      'The laptop opened: beside this Mac’s orchestrator, a tab for the VPS’s. On it, what was ' +
+      'said to it last night and what the VPS told it since, and where a sentence typed here ' +
+      'goes: to the orchestrator on the VPS.',
     state: { ...showTalk(onThisMac(), talkTab('vps')), sizes: { stripHeight: 16 } },
     frame: wide({
       machines: machines(vps({ talk: TALK }), lab),
       talkTabs: talkTabsOf(machines(vps({ talk: TALK }), lab), [], NOW),
       talk: {
         machine: 'vps',
-        transcript: talkTranscript(TALK, 'device mac', []),
-        missed: MISSED,
-        says: talkSays(vps({ talk: TALK }), 'device mac', false),
+        transcript: talkTranscript(TALK, []),
+        says: talkSays(vps({ talk: TALK }), false),
       },
     }),
   },

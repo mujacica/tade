@@ -278,17 +278,17 @@ export const PICTURES: readonly Picture[] = [
       'what it can be given, every tool it brings, and what it offers to watch.',
   },
   {
-    // This machine takes no work from outside, so the one request page the
-    // window still draws is another machine's, read-only: what the README's
-    // picture of a request shows until that section is rewritten.
+    // The window draws no request page any more — another machine's was the
+    // last, and no machine reads another's — so the README's picture of
+    // intake is where a source is turned on and answered for, until that
+    // section is rewritten.
     file: 'intake-request.svg',
-    scenario: 'a-request-on-another-machine',
+    scenario: 'settings-intake',
     crop: 'panel',
     about:
-      'One request on another machine, opened here: where it stands there and why, what let it ' +
-      'in and what it was stamped from, what approving it would start there, and the request ' +
-      'itself under the label that says whose words those are — read-only, because approving ' +
-      'it is that machine’s.',
+      'Settings › Intake, one source at a time: the switch every source is behind, where the ' +
+      'guided page that connects it is, and that source’s own answers — where it may make work, ' +
+      'whose requests count, whether an accepted one is proposed or queued, and what is said back.',
   },
   {
     file: 'accounts.svg',

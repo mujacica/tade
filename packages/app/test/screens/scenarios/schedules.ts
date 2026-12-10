@@ -133,8 +133,6 @@ const vpsLinked: Machines = {
       said: null,
       asOf: Date.parse('2026-09-14T09:00:00Z'),
       heard: true,
-      closed: false,
-      seen: [],
       projects: [
         {
           name: 'checkout',
@@ -143,11 +141,9 @@ const vpsLinked: Machines = {
           rev: 'p1',
           can: ['close'],
           cannot: [],
-          watching: ['sentry.new-errors'],
           agents: [],
         },
       ],
-      spend: null,
       talk: null,
       detail: NO_DETAIL,
     },

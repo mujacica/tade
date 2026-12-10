@@ -7,16 +7,12 @@ import { blank, box, type Drawn, Row } from '../../ui.ts'
 import { cap, padTo } from '../cells.ts'
 import type { PanelContext } from '../context.ts'
 import { BAR, column, type Line, panelSize, tabRow } from '../frame.ts'
-import { cardsElsewhere } from './cards-there.ts'
-import { judgeElsewhere } from './elsewhere.ts'
 import { cardLine, cellsOf, figuresFor, GAP, HEADS, labelOf, nameWidth } from './figures.ts'
 import { replaysTab } from './replays.ts'
 import type { EvaluationsPanel } from './state.ts'
 
 // What the Evaluations panel looks like: one table of scorecards per way of
-// grouping the work, and the judge's own calibration on a tab beside them —
-// and under this machine's table, each other machine's own, in the same
-// columns and never added into this one's (`cards-there.ts`).
+// grouping the work, and the judge's own calibration on a tab beside them.
 //
 // Counts before rates on every cell (`rateCell`, `figures.ts`). A figure
 // nothing could say is drawn as what it is — `—`, `not read` — and never as
@@ -58,7 +54,6 @@ export function evaluations(panel: EvaluationsPanel, ctx: PanelContext): Drawn {
     rows.push(row().space(3).text('…', skin.hint).build())
   } else if (panel.tab === 'judge') {
     judge(evals.calibration, { row, skin, head, rows })
-    rows.push(...judgeElsewhere(ctx.machines, { row, skin, date: ctx.date }))
   } else if (panel.tab === 'replays') {
     replaysTab(ctx.replays, { row, skin, rows, inner })
   } else {
@@ -69,22 +64,6 @@ export function evaluations(panel: EvaluationsPanel, ctx: PanelContext): Drawn {
     for (const figure of shown)
       heading.space(GAP).text(figure.head.padStart(figure.width), skin.label)
     head.push(heading.build())
-    const elsewhere = cardsElsewhere(ctx.machines, panel.tab, {
-      row,
-      skin,
-      date: ctx.date,
-      shown,
-      name,
-    })
-    // With another machine's below, this one's is headed as this machine's own.
-    if (elsewhere.length > 0) {
-      rows.push(
-        row()
-          .space()
-          .text(`ON ${(ctx.machines?.here ?? 'here').toUpperCase()}`, skin.label)
-          .build(),
-      )
-    }
     if (cards.length === 0) rows.push(row().space(3).text(`No work ${over}.`, skin.hint).build())
     for (const card of cards) {
       const known = card.key !== UNRECORDED && card.key !== WITHOUT
@@ -106,7 +85,6 @@ export function evaluations(panel: EvaluationsPanel, ctx: PanelContext): Drawn {
       rows.push(blank(inner))
       rows.push(row().space().text(`${moved} moved after their first run`, skin.hint).build())
     }
-    rows.push(...elsewhere)
   }
 
   const drawn = column(

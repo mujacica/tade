@@ -120,9 +120,6 @@ const deps = (did: Did[]) => ({
     if (value === 'work') throw new Error('"work" is already a claude-code account')
     return 'Saved. It applies now.'
   },
-  signInThere: async (machine: string) => {
-    did.push({ what: 'signInThere', with: [machine] })
-  },
   restartOrchestrator: () => did.push({ what: 'restartOrchestrator', with: [] }),
 })
 
@@ -540,10 +537,11 @@ describe('/login on the orchestrator’s line', () => {
     )
   })
 
-  it('on another machine’s tab, signs that machine’s orchestrator in there and nothing here', async () => {
+  it('on a linked server’s tab, signs nothing in and says that one signs in on the server', async () => {
     const { world, subject } = signingIn()
     world.wire.put({ ...world.at(), bottom: talkTab('ipax') } as AppState)
     await subject.logIn()
-    expect(world.did).toEqual([{ what: 'signInThere', with: ['ipax'] }])
+    expect(world.did).toEqual([])
+    expect(world.at().notice).toBe("ipax's orchestrator is signed in on ipax, not from here")
   })
 })

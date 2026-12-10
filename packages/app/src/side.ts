@@ -1,4 +1,3 @@
-import { markOf, printable } from '@tade/core/pure'
 import type { SideAnswer, SideAsk } from '@tade/web'
 import type { FileEntry } from './files.ts'
 import type { ActionsView, Change, Frame, NoteShown, TaskSpent } from './frame.ts'
@@ -10,7 +9,6 @@ import {
   type Place,
   type ProjectChecks,
   placeIn,
-  type RemoteAgent,
   type RemoteProject,
 } from './machines.ts'
 import type { AgentPane, AppState, ScheduleView } from './model.ts'
@@ -67,73 +65,6 @@ export interface SideThere {
   } | null
   /** What the agent in front has done, as its ACTIONS tab draws it there; null where not asked or not looked at. */
   actions: ActionsView | null
-}
-
-/** What the frame holds of the project there you are standing in: the answer, or why none yet. */
-export interface SideShown {
-  machine: string
-  project: string
-  /** The last answer about it; kept while a new one is asked, so nothing blinks. */
-  there: SideThere | null
-  /** Why there is none, where there is none: as text. */
-  said: string | null
-  /** The revision of that machine's projection when this was asked, or null where none was held. */
-  rev: number | null
-}
-
-/** Every string in a value, reduced to text: what another machine wrote is never a key. */
-function texted<T>(value: T): T {
-  if (typeof value === 'string') return printable(value) as T
-  if (Array.isArray(value)) return value.map((one) => texted(one)) as T
-  if (value !== null && typeof value === 'object') {
-    const out: Record<string, unknown> = {}
-    for (const [key, one] of Object.entries(value)) out[key] = texted(one)
-    return out as T
-  }
-  return value
-}
-
-/**
- * The answer there, as this machine's views take it. Read for its shape by
- * `@tade/web`; here every string becomes text, and the lists the wire carries
- * as pairs become the records the views read.
- */
-export function sideThere(answer: SideAnswer): SideThere {
-  const said = texted(answer)
-  return {
-    project: said.project,
-    looking: said.looking,
-    panes: said.panes.map((pane) => ({
-      ...pane,
-      lanes: pane.lanes.map((lane) => ({ ...lane })),
-      servers: pane.servers,
-    })) as AgentPane[],
-    spent:
-      said.spent === null
-        ? null
-        : Object.fromEntries(said.spent.map(({ task, ...spent }) => [task, spent])),
-    changes: said.changes,
-    base: said.base,
-    files: said.files,
-    marks: Object.fromEntries(said.marks.map((one) => [one.path, one.mark])),
-    where: said.where,
-    notes: said.notes,
-    retired: said.retired,
-    // A request there is not drawn here: an older Tade there may still send
-    // its requests, and they are read for their shape and left out, as this
-    // machine draws none of its own.
-    schedules: said.schedules as ScheduleView[],
-    agent:
-      said.agent === null
-        ? null
-        : {
-            task: said.agent.task,
-            route: said.agent.route,
-            vitals: said.agent.vitals,
-            offers: said.agent.offers as AgentOffers | null,
-          },
-    actions: (said.actions ?? null) as ActionsView | null,
-  }
 }
 
 /** What this machine's window has of one project, for the far half of `/api/side` to answer. */
@@ -299,17 +230,10 @@ export function seenThere(
   const place = elsewhereOf(state)
   if (place === null) return null
   const found = placeIn(frame.machines, place)
-  const answered =
-    frame.side?.machine === place.machine && frame.side.project === place.project
-      ? frame.side.there
-      : null
-  // A Tade there too old to answer for its side is drawn from what its
-  // projection says — its agents, its queued work, its schedules — through
-  // the same views, every other section as not looked at yet.
-  const side = answered ?? (found?.project ? projected(found.machine, found.project) : null)
-  const shown =
-    answered !== null && found?.project ? newerOf(answered, found, frame.side?.rev) : side
-  const panes = shown === null ? [] : lanedPanes(shown, place.agent, place.lane)
+  // Drawn from what the server said — its agents, its queued work, its
+  // schedules — through the same views, every other section as not looked at.
+  const side = found?.project ? projected(found.machine, found.project) : null
+  const panes = side === null ? [] : lanedPanes(side, place.agent, place.lane)
   const focused =
     place.agent !== undefined && panes.some((pane) => pane.task === place.agent)
       ? place.agent
@@ -331,14 +255,13 @@ export function seenThere(
   // What the agent in front runs on, as that machine's header says it — or,
   // from a Tade there too old to say, as its row in the projection does —
   // never this machine's own route, which is about agents here.
-  const ran = found?.project?.agents.find((one) => one.id === focused)
   const agent =
     side?.agent?.task === focused && focused !== null
       ? side.agent
       : focused !== null
         ? {
             task: focused,
-            route: { harness: ran?.harness ?? 'agent', model: ran?.model ?? null, provider: null },
+            route: { harness: 'agent', model: null, provider: null },
             vitals: null,
             offers: null,
           }
@@ -472,77 +395,6 @@ function checksPage(machine: string, project: RemoteProject, task: string): Acti
   }
   of.set(task, page)
   return page
-}
-
-const NEWER = new WeakMap<SideThere, { project: RemoteProject; newer: boolean; side: SideThere }>()
-
-/**
- * What a machine answered for its side, with how its agents stand as its
- * projection says: the projection is pushed as it moves, and the answer is
- * asked for once a second, a round trip ago. Where the projection is newer
- * than the asking, its word on each agent is the one drawn; where it is not,
- * only what this window asked to start (`starting.ts`) is said over it.
- */
-function newerOf(
-  side: SideThere,
-  found: { machine: Machine; project: RemoteProject | null },
-  asked: number | null | undefined,
-): SideThere {
-  const project = found.project
-  if (project === null) return side
-  const newer =
-    asked !== null && asked !== undefined && found.machine.rev !== null
-      ? found.machine.rev > asked
-      : false
-  const was = NEWER.get(side)
-  if (was !== undefined && was.project === project && was.newer === newer) return was.side
-  const rows = new Map(project.agents.map((agent) => [agent.id, agent]))
-  const known = new Set(side.panes.map((pane) => pane.task))
-  let moved = false
-  const panes = side.panes.flatMap((pane) => {
-    const row = rows.get(pane.task)
-    // A row it did not send is one its budget left out, unless it sent them all.
-    if (row === undefined) {
-      if (!newer || project.more > 0) return [pane]
-      moved = true
-      return []
-    }
-    const now = standingOf(pane, row, project, newer)
-    if (now !== pane) moved = true
-    return [now]
-  })
-  for (const row of project.agents) {
-    if (known.has(row.id) || (!newer && row.starting === undefined)) continue
-    moved = true
-    panes.push(row.queued ? queuedOf(row, project) : paneOf(row, project))
-  }
-  // The same object where nothing differs, so nothing drawn from it is drawn again.
-  const out = moved ? { ...side, panes } : side
-  NEWER.set(side, { project, newer, side: out })
-  return out
-}
-
-/** One pane as its machine answered it, standing as its row says. */
-function standingOf(
-  pane: AgentPane,
-  row: RemoteAgent,
-  project: RemoteProject,
-  newer: boolean,
-): AgentPane {
-  const said = row.starting === undefined ? pane : { ...pane, starting: row.starting }
-  if (!newer) return said
-  const queued = pane.queued != null
-  if (markOf(pane) === row.mark && queued === row.queued) return said
-  const now = row.queued ? queuedOf(row, project) : paneOf(row, project)
-  return {
-    ...said,
-    state: now.state,
-    ...(now.reason === undefined ? {} : { reason: now.reason }),
-    waiting: now.waiting,
-    approval: now.approval,
-    finished: row.mark === 'done' ? (pane.finished ?? null) : null,
-    queued: row.queued ? (now.queued ?? null) : null,
-  }
 }
 
 const LANED = new WeakMap<SideThere, { agent?: string; lane?: string; panes: AgentPane[] }>()

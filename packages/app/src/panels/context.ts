@@ -24,7 +24,6 @@ import type { ExtensionView, McpServerOffer, WrittenToolView } from './extension
 import { extensionSetup, extensions, extensionView } from './extensions/view.ts'
 import type { InlineRow } from './file/inline.ts'
 import { fileView } from './file/view.ts'
-import { requestThereView } from './intake/there.ts'
 import type { MenuItem } from './menu/state.ts'
 import { menu } from './menu/view.ts'
 import type { ModelChoice } from './models/state.ts'
@@ -37,7 +36,6 @@ import type { AccountShown } from './settings/accounts.ts'
 import type { ConnectView } from './settings/connect.ts'
 import type { DomainView } from './settings/domain.ts'
 import type { MachinesShown } from './settings/machines.ts'
-import type { RemoteShown } from './settings/remotes.ts'
 import type { Choice, UpdatesShown } from './settings/state.ts'
 import { settings } from './settings/view.ts'
 import type { BranchRow } from './small/state.ts'
@@ -140,8 +138,6 @@ export interface PanelContext {
   updates: UpdatesShown | null
   /** A check is going: the network half, which only ever runs because it was pressed. */
   updatesBusy: boolean
-  /** The other machines' Tades this one is an owner of, for the Remotes page; empty for none. */
-  remotes?: readonly RemoteShown[]
   /** What each of the person's machines has, for the Machines page; null before the first look. */
   inventories?: MachinesShown | null
   /**
@@ -333,8 +329,6 @@ export function drawPanel(panel: Panel, ctx: PanelContext): PanelDrawing {
       return { panel: extensionView(panel, ctx), popups: [] }
     case 'row-summary':
       return { panel: rowSummary(panel, ctx), popups: [] }
-    case 'request-there':
-      return { panel: requestThereView(panel, ctx), popups: [] }
     case 'workflow':
       return { panel: workflow(panel, ctx), popups: [] }
     case 'model':

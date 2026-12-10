@@ -6,41 +6,25 @@ import {
   printable,
   windowLabel,
 } from '@tade/core'
-import type { Answer } from '@tade/remotes-core'
-import {
-  type AccountAway,
-  type AccountsAnswer,
-  type AccountsCall,
-  type AccountsTab,
-  accountsAnswerOf,
-  forwardedCall,
-  type WebAccounts,
-} from '@tade/web'
+import type { AccountAway, AccountsAnswer, AccountsCall, AccountsTab, WebAccounts } from '@tade/web'
 import type { AccountView } from '@tade/workbench'
 import { takeAccountRequests } from '@tade/workbench/account-requests'
 import { withTranscript } from '../model.ts'
 import { problem } from '../transcript.ts'
 import { type Wiring, why } from './context.ts'
-import type { LinkReach } from './remotes.ts'
 
-// Settings › Accounts for this machine and every one it links to, as this
-// window answers it (`@tade/web`'s `accounts.ts`) — for the person's own phone,
-// and for another of their machines' window drawing this machine's tab — and
-// what a terminal beside this window asked of the accounts (`tade accounts add`
+// Settings › Accounts for this machine, as this window answers it
+// (`@tade/web`'s `accounts.ts`) — for the person's own phone — and what a
+// terminal beside this window asked of the accounts (`tade accounts add`
 // beside `tade serve`, `account-requests.ts`), done on the beat.
 //
-// **This machine's**, through the workbench's own acts — the ones the window's
-// Accounts page calls — each followed by the config the window holds being
-// the one written, and the page read again. **Another machine's**, asked over
-// this machine's link to it as its owner (`link.call`), and answered with what
-// it said: the far side does it with its own workbench, and nothing of it is
-// kept here.
+// Through the workbench's own acts — the ones the window's Accounts page
+// calls — each followed by the config the window holds being the one written,
+// and the page read again. A call naming another machine is refused in words:
+// no machine is linked here to carry it to.
 //
 // **Written down as the device's**: a `web_did` line for every press, its verb
 // and how it went, never a name typed or a key.
-
-/** The far side's door (`@tade/web`'s `routes.ts`). */
-const ACCOUNTS_DOOR = '/api/accounts'
 
 /** What the window gives it. */
 export interface AccountsHereDeps {
@@ -53,7 +37,6 @@ export interface AccountsHereDeps {
 export class AccountsHere implements WebAccounts {
   private readonly wire: Wiring
   private readonly deps: AccountsHereDeps
-  private reach: LinkReach | null = null
   /** One take of the spool at a time: an act can take longer than a beat. */
   private taking = false
   /** What stopped the last take, so a beat that finds it again says nothing. */
@@ -64,24 +47,18 @@ export class AccountsHere implements WebAccounts {
     this.deps = deps
   }
 
-  /** How another machine is reached, once the window's links are made. */
-  withReach(reach: LinkReach): void {
-    this.reach = reach
-  }
-
-  /** Every machine with a tab: this one first, then each it links to, as the config names them. */
+  /** The one tab: this machine's. */
   tabs(): AccountsTab[] {
-    return [
-      { id: null, label: machineLabel() },
-      ...Object.keys(this.wire.opts.config.remotes).map((name) => ({ id: name, label: name })),
-    ]
+    return [{ id: null, label: machineLabel() }]
   }
 
   async carry(call: AccountsCall, device: string): Promise<AccountsAnswer> {
     const machine = call.machine ?? null
     if (machine !== null) {
       return {
-        ...(await this.there(machine, call)),
+        accounts: null,
+        said: `No machine called ${printable(machine)} is linked here.`,
+        trouble: true,
         machine,
         machines: this.tabs(),
         keys: KEYS_AND_AGENTS,
@@ -204,34 +181,6 @@ export class AccountsHere implements WebAccounts {
     )
   }
 
-  /** A look or a press, asked of another machine over this one's link to it. */
-  private async there(
-    machine: string,
-    call: AccountsCall,
-  ): Promise<Omit<AccountsAnswer, 'machine' | 'machines' | 'keys'>> {
-    const asked = await this.askThere(machine, ACCOUNTS_DOOR, forwardedCall(call))
-    if (typeof asked === 'string') return { accounts: null, said: asked, trouble: true }
-    const answer = accountsAnswerOf(asked.body)
-    if (asked.status !== 200 || answer === null) {
-      return { accounts: null, said: answeredBadly(machine, asked), trouble: true }
-    }
-    return answer
-  }
-
-  /** What that machine answered, or why it could not be asked, in words. */
-  private async askThere(machine: string, door: string, body: unknown): Promise<Answer | string> {
-    if (!(machine in this.wire.opts.config.remotes)) {
-      return `No machine called ${printable(machine)} is linked here.`
-    }
-    const held = this.reach?.(machine) ?? null
-    if (held === null) return `${machine} is not linked from this Tade: its link is not open.`
-    try {
-      return await held.link.call(held.remote, door, body)
-    } catch (err) {
-      return `${machine} could not be asked: ${why(err)}`
-    }
-  }
-
   /** Written down as the device's: that it pressed, and how it went — never a name or a key. */
   private record(device: string, verb: string, state: string): void {
     void this.wire.opts.client.log
@@ -243,16 +192,6 @@ export class AccountsHere implements WebAccounts {
 /** A harness as people call it. */
 function titleOf(harness: string): string {
   return HARNESS_CHOICES.find((one) => one.id === harness)?.title ?? harness
-}
-
-/** What a machine answered that is not an answer, said: a Tade there too old, or trouble. */
-function answeredBadly(machine: string, asked: Answer): string {
-  if (asked.status === 404) {
-    return `${machine}'s Tade is older than this one and cannot be asked for its accounts from here: upgrade it from Settings › Remotes.`
-  }
-  const body = asked.body as { error?: unknown } | null
-  const error = typeof body?.error === 'string' ? `: ${body.error.slice(0, 200)}` : ''
-  return `${machine} answered ${asked.status}${error}.`
 }
 
 /** One account as the page draws it, out of what its harness said. */

@@ -1,23 +1,20 @@
 import type { CostPart, EvalBy, Scorecard } from '@tade/core'
 import { duration, ENOUGH, perLanded, perLandedCost, UNRECORDED, WITHOUT } from '@tade/core/pure'
-import type { CardThere } from '../../machine-looks.ts'
 import type { Skin } from '../../skin.ts'
 import type { Row } from '../../ui.ts'
 import { widthOf } from '../../width.ts'
 import { cap, padTo } from '../cells.ts'
 import type { Line } from '../frame.ts'
 
-// The columns of a scorecard table, over one shape both machines' rows are
-// read into (`Cells`): this machine's own scorecards (`cellsOf`), and another
-// machine's as it sent them (`cellsThere`) — so the two are drawn in the same
-// columns, one under the other, and never added into one row.
+// The columns of a scorecard table, over the one shape its rows are read into
+// (`Cells`, `cellsOf`).
 //
 // Counts before rates on every cell (`rateCell`): `3/4` until there are
 // `ENOUGH` of something, and the percentage after the counts once there are,
 // never instead of them. A figure nothing could say is drawn as what it is —
 // `—`, `not read` — and never as nought.
 
-/** One row's figures, whichever machine folded them. */
+/** One row's figures. */
 export interface Cells {
   tasks: number
   done: { count: number; of: number }
@@ -44,21 +41,6 @@ export function cellsOf(card: Scorecard): Cells {
     findings: card.findings,
     cost: perLandedCost(card),
     tokens: perLanded(card, (spend) => spend.tokens),
-    toDoneMs: card.toDoneMs,
-  }
-}
-
-/** A scorecard another machine folded over its own journal and sent. */
-export function cellsThere(card: CardThere): Cells {
-  return {
-    tasks: card.tasks,
-    done: card.done,
-    landed: card.landed,
-    firstPush: card.firstPushGreen,
-    reds: card.redsHere,
-    findings: card.findings,
-    cost: card.cost,
-    tokens: card.tokensPerLanded,
     toDoneMs: card.toDoneMs,
   }
 }

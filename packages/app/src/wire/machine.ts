@@ -40,8 +40,6 @@ export interface MachineDeps {
    * it went; a value the config refuses is put back and thrown.
    */
   writeSetting(path: string, value: string): Promise<string>
-  /** Another machine's orchestrator signed in there, through its link (`Carries.signInOrchestrator`). */
-  signInThere(machine: string): Promise<void>
   /** Start this machine's orchestrator again, on what it is signed in as now. */
   restartOrchestrator(): void
   /**
@@ -205,7 +203,8 @@ export class Machine implements Subject {
   async logIn(): Promise<void> {
     const there = talkingTo(this.wire.state)
     if (there !== null) {
-      await this.deps.signInThere(there)
+      // A Tade Server's orchestrator signs in on the server, never over `tade/1`.
+      notify(this.wire, `${there}'s orchestrator is signed in on ${there}, not from here`)
       return
     }
     const config = this.wire.opts.config

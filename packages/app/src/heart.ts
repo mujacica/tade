@@ -54,8 +54,8 @@ import { OwnCode } from './wire/own-code.ts'
 import { type ProjectSync, projectSyncFor } from './wire/project-sync.ts'
 import { Projects, type ProjectsDeps, type ProjectTools } from './wire/projects.ts'
 import { Queue, type QueueTools } from './wire/queue.ts'
-import { type Remotes, remotesFor } from './wire/remotes.ts'
 import { Schedules, type WatchTools } from './wire/schedules.ts'
+import { type Servers, serversFor } from './wire/servers.ts'
 import { Settings, type SettingsDeps, type SettingTools } from './wire/settings.ts'
 import { TaskRequests } from './wire/task-requests.ts'
 import { Updates, type UpdateTools } from './wire/updates.ts'
@@ -111,13 +111,10 @@ export type OrchestratorFace = Omit<OrchestratorDeps, 'useConfig' | 'nobodyHere'
 export type AwayFace = Pick<AwayDeps, 'copy' | 'reloadStops' | 'reloadAll' | 'plain'>
 
 /**
- * What the links to other machines borrow of a face: its screens for a flow
- * that needs one, its viewer for a file or a change there, its clipboard.
- * Absent with no screen, where the links go on without them.
+ * What the linked servers borrow of a face: its browser, for a server's
+ * passkey page. Absent with no screen, where they go on without it.
  */
-export type RemotesFace = Partial<
-  Pick<Parameters<typeof remotesFor>[1], 'screens' | 'files' | 'copy' | 'copyQuietly'>
->
+export type ServersFace = NonNullable<Parameters<typeof serversFor>[1]>
 
 /** What a face adds to the heart. */
 export interface Face {
@@ -144,13 +141,12 @@ export interface Face {
    */
   serversMoved(): void
   /**
-   * What the face holds of the machines this one links to, for what each has
-   * (`inventory.ts`), and whether its Machines page is open. Absent with no
+   * Whether the face's Machines page is open (`inventory.ts`). Absent with no
    * screen: this machine's own, and what machines that link here told it.
    */
-  inventories?: Pick<InventoriesDeps, 'remotes' | 'settingsOpen'>
-  /** What the links borrow of the face; absent with no screen. */
-  remotes?: RemotesFace
+  inventories?: Pick<InventoriesDeps, 'settingsOpen'>
+  /** What the linked servers borrow of the face; absent with no screen. */
+  servers?: ServersFace
   settings: SettingsFace
   agents: AgentsFace
   projects: ProjectsFace
@@ -313,7 +309,6 @@ export function screenless(heart: () => Beating): Face {
       openSetup: () => false,
       silence: () => {},
       accountAction: nothing,
-      remoteAction: nothing,
       updateAction: nothing,
       testMicrophone: nothing,
       openFile: nothing,
@@ -464,11 +459,11 @@ export class Heart {
   /** The person's other machines as this one has seen them: up, asleep, closed, lost (`machines-seen.ts`). */
   readonly machinesSeen: MachinesSeen
   /**
-   * The links to the machines this one links to (`tade remote`), on the
+   * The Tade Servers this machine is linked to (`tade server link`), on the
    * heart's own beat so a machine with no screen — a `tade serve` Mac — still
-   * follows them, tells each its projection and is one conversation with them.
+   * reads them.
    */
-  readonly remotes: Remotes
+  readonly servers: Servers
   /** Each project's branch kept in step with origin (`project-sync.ts`). */
   readonly sync: ProjectSync
   /** What this machine has, and what each of the person's others said it has (`inventory.ts`). */
@@ -638,17 +633,7 @@ export class Heart {
       // Every machine's accounts, from the phone and another machine's Settings.
       accounts: this.accounts,
     })
-    this.remotes = remotesFor(this.wire, {
-      ...face.remotes,
-      seen: (held) => this.machinesSeen.linked(held),
-      figures: () => this.machinesSeen.host(),
-      inventory: () => this.inventory.latest(),
-      settings: () => this.settings,
-      fold: () => this.foldConfig(true),
-      waiting: this.waitingThere,
-    })
-    // And every machine's accounts, for Settings › Accounts here and on the phone.
-    this.accounts.withReach((name) => this.remotes.reachFor(name))
+    this.servers = serversFor(this.wire, face.servers)
   }
 
   /**
@@ -816,10 +801,10 @@ export class Heart {
     void this.machinesSeen.seed()
     // What Tade's own checkout is as it starts, before an agent can commit to it.
     void this.ownCode.begin()
-    // Who each sign-in is, once, where another machine reads its plans: the
-    // mark that says one subscription on two machines is one plan
-    // (`identityOf`). Asked again whenever somebody looks at the accounts.
-    if (Object.keys(config.remotes).length > 0 || config.surfaces.web.enabled) {
+    // Who each sign-in is, once, where the away view reads its plans: the
+    // mark that says one subscription is one plan (`identityOf`). Asked again
+    // whenever somebody looks at the accounts.
+    if (config.surfaces.web.enabled) {
       void this.wire.opts.client.accounts().catch((err: unknown) => {
         this.told.note(`Who each sign-in is could not be asked: ${why(err)}`)
       })
@@ -862,7 +847,7 @@ export class Heart {
         void this.foldConfig()
         void this.taskRequests.beat()
         this.accounts.beat()
-        this.remotes.beat()
+        this.servers.beat()
         face.beat(tasks, moved)
       },
       onEvent: (event) => {
@@ -1093,7 +1078,7 @@ export class Heart {
     return [
       { name: 'the away view', close: () => this.away.stop() },
       { name: 'the status look', close: async () => this.looked?.stop() },
-      { name: 'the remote links', close: () => this.remotes.stop() },
+      { name: 'the linked servers', close: () => this.servers.stop() },
     ]
   }
 

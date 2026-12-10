@@ -1,10 +1,9 @@
 import { join } from 'node:path'
 import { ProcessTerminal, type Terminal } from '@earendil-works/pi-tui'
-import { type Arming, attentionFor, closeBy, hubOf, type Unclosed } from '@tade/core'
+import { type Arming, attentionFor, closeBy, type Unclosed } from '@tade/core'
 import type { ExtensionWorkbench } from '@tade/extensions-core'
 import { VoiceSurface } from '@tade/voice-core'
 import { Speaker } from '@tade/voice-tts'
-import { runningVersion } from '@tade/workbench/programs'
 import { type FaceCapabilities, NOBODY_LOOKING, ON_THIS_MACHINE } from './faces.ts'
 import { Heart, type Said } from './heart.ts'
 import { freeViewportKeys } from './keys.ts'
@@ -22,7 +21,6 @@ import {
   copySaying,
   copySpanSaying,
   copyText,
-  notify,
   type Subject,
   type Thinker,
   type Wiring,
@@ -33,7 +31,6 @@ import { Evaluations } from './wire/evaluations.ts'
 import { Extensions } from './wire/extensions.ts'
 import { FaceScreen } from './wire/face-screen.ts'
 import { Files } from './wire/files.ts'
-import { FleetReload } from './wire/fleet-reload.ts'
 import { frameOf } from './wire/frame.ts'
 import { Images } from './wire/images.ts'
 import type { Intake } from './wire/intake.ts'
@@ -51,18 +48,17 @@ import { Plans } from './wire/plans.ts'
 import type { Projects, ProjectTools } from './wire/projects.ts'
 import type { Queue, QueueTools } from './wire/queue.ts'
 import { Races } from './wire/race-panel.ts'
-import type { Remotes } from './wire/remotes.ts'
 import { Routes } from './wire/routes.ts'
 import type { Schedules, WatchTools } from './wire/schedules.ts'
 import { Screens } from './wire/screens.ts'
 import { Search } from './wire/search.ts'
+import type { Servers } from './wire/servers.ts'
 import type { Settings, SettingTools } from './wire/settings.ts'
 import { Spend } from './wire/spend.ts'
 import { unseenTerminal } from './wire/unseen.ts'
 import { Updates, type UpdateTools } from './wire/updates.ts'
 import { spokenLine, Voice, vocabulary } from './wire/voice.ts'
 import type { Away } from './wire/web.ts'
-import { MACHINE } from './wire/web-panel.ts'
 import { Window } from './wire/window.ts'
 
 // The window: every project down the side, the agent you are watching in the
@@ -121,7 +117,7 @@ export class App {
   /** The away view: who may read Tade from off this machine, while this window is open. */
   private readonly away: Away
   /** Other machines' Tades this one is an owner of, linked while this window is open. */
-  private readonly remotes: Remotes
+  private readonly servers: Servers
   /** The anti-sleep hold, while Tade is open and no longer. */
   private readonly awake: Awake
   /** Pictures, and the clipboard they usually arrive on. */
@@ -132,8 +128,6 @@ export class App {
   private readonly machine: Machine
   /** What Tade runs and whether it is current: the Updates page, the check, the chip, the run. */
   private readonly updates: Updates
-  /** Reload every machine this one is an owner of, then this window; and when one is due. */
-  private readonly fleet: FleetReload
   /** Where you were, how big it all is, and what the title says. */
   private readonly window: Window
   /** What `ctrl+k` finds, inside files and out, and where a result goes. */
@@ -199,15 +193,12 @@ export class App {
           void this.routes.learnHarnesses(tasks)
         },
         beat: (_tasks, moved) => {
-          // The links beat on the heart's own beat, before this.
-          this.fleet.beat()
           this.updates.beat()
           if (moved) this.draw() // a beat that found what the last did is not news
         },
         heard: (event) => this.news(event.urgency === 'blocking'),
         serversMoved: () => this.extensions.askAgain(),
         inventories: {
-          remotes: () => this.remotes.inventories(),
           settingsOpen: () => settingsOpen(this.wire.state.panel),
         },
         settings: {
@@ -218,7 +209,6 @@ export class App {
           openSetup: (extension) => this.extensions.openSetup(extension),
           silence: () => void this.voice.silence(),
           accountAction: (choice) => this.machine.accountAction(choice),
-          remoteAction: (choice) => this.remotes.action(choice),
           updateAction: (choice) => this.updates.action(choice),
           testMicrophone: () => this.voice.testMicrophone(),
           openFile: (path) => this.files.openPlace({ path }),
@@ -232,7 +222,7 @@ export class App {
           openPlace: (target) => this.files.openPlace(target),
           copyToClipboard: (text) => this.toClipboard(text),
           routes: () => this.routes,
-          there: () => this.remotes.there(),
+          there: () => this.servers.there(),
         },
         projects: { rememberWindow: () => this.window.remember() },
         orchestrator: {
@@ -247,14 +237,12 @@ export class App {
           },
           remember: (said, at) => this.keyboard.remember(said, at),
           credentialProblem: (provider) => this.machine.credentialProblem(provider),
-          machines: () => this.remotes.machines(),
+          machines: () => this.servers.machines(),
         },
         away: {
           copy: (text) => this.toClipboard(text),
           // A restart from the person's own phone ends what this window would.
           reloadStops: () => this.window.reloadStops(),
-          // And reloads every machine, as the strip's reload does.
-          reloadAll: () => this.fleet.reload(),
           // The window itself, for a phone that draws its own copy of it.
           // What only a window has of the Desk's plain screens, asked when one is read.
           plain: {
@@ -273,13 +261,7 @@ export class App {
             showChat: (id) => this.lanes.showTerminal(id),
           },
         },
-        remotes: {
-          screens: () => this.screens,
-          files: () => this.files,
-          copy: (text) => copySaying(this.wire, text, (data) => this.terminal.write(data)),
-          // Another machine's pairing link: copied as this machine's is, and said nowhere.
-          copyQuietly: (text) => this.toClipboard(text),
-        },
+        servers: { files: () => this.files },
       },
       // What the window would have drawn in the conversation, where nobody looks at it.
       unseen?.said ?? null,
@@ -315,14 +297,13 @@ export class App {
       showTerminal: (id) => this.lanes.showTerminal(id),
       quit: () => this.window.quit(),
       run: (action) => this.router.run(action),
-      machines: () => this.remotes.machines(),
+      machines: () => this.servers.machines(),
       plans: () => this.plans.rows(),
     })
     this.window = new Window(this.wire, {
       setTitle: (title) => this.terminal.setTitle(title),
       stop: () => this.stop(),
       news: () => this.news(),
-      reloadAll: () => this.fleet.reload(),
     })
     this.machine = new Machine(this.wire, {
       reload: () => this.window.reload(),
@@ -331,19 +312,13 @@ export class App {
       onScreenWith: (flow) => this.screens.onScreenWith(flow),
       refreshModels: () => this.routes.refreshModels(),
       writeSetting: (path, value) => this.settings.write(path, value),
-      signInThere: (machine) => this.remotes.signInOrchestrator(machine),
       restartOrchestrator: () => this.orchestrator.moveAccount(false),
       // Every machine's Accounts tab, through the heart's door, which the phone uses too.
       accountsThere: () => this.heart.accounts,
-      // An account's own sign-in there, in a terminal over the link: the Remotes page's press.
-      signInAccountThere: (machine, harness, account) =>
-        this.remotes.action(`remote:sign-in:${machine}:${harness}:${account ?? ''}`),
     })
     this.updates = new Updates(this.wire, {
       reload: () => this.window.reload(),
       reloadNow: () => this.window.reloadNow(),
-      fleetDue: () => this.fleet.due(),
-      alsoReloads: () => this.remotes.inventories().map((one) => one.name),
       reloadStops: () => this.window.reloadStops(),
       arm: () => this.orchestrator.arm(),
       terminal: (name) => this.machine.watched(name),
@@ -362,27 +337,7 @@ export class App {
       soonTick: () => this.looks.soonTick(),
       answering: () => this.orchestrator.attached(),
     })
-    this.remotes = this.heart.remotes
-    this.fleet = new FleetReload({
-      home: opts.home,
-      names: () => this.remotes.inventories().map((one) => one.name),
-      reach: (name) => this.remotes.reachFor(name),
-      held: (name) => this.remotes.held().find((one) => one.remote === name) ?? null,
-      answer: (name) => this.remotes.asked()?.held(name) ?? null,
-      ask: async (name) => await this.remotes.asked()?.ask(name),
-      hub: () => hubOf(this.wire.opts.config).hub?.name ?? null,
-      oneWith: () => null,
-      here: () => this.heart.standing(),
-      version: () => runningVersion(),
-      hereName: MACHINE,
-      onScreenWith: (flow) => this.screens.onScreenWith(flow),
-      ...(opts.reloadWindow && { reloadHere: opts.reloadWindow }),
-      say: (said) => {
-        notify(this.wire, said)
-        this.draw()
-      },
-      now: () => this.wire.now(),
-    })
+    this.servers = this.heart.servers
     this.voice = new Voice(this.wire, {
       submit: () => this.keyboard.submit(),
       say: (said) => this.orchestrator.say(said),
@@ -428,7 +383,7 @@ export class App {
       offered: () => this.mouse.offered(),
       openSearch: () => this.search.open(),
       run: (action) => void this.router.run(action),
-      interrupt: () => void (this.remotes.interrupt() || this.orchestrator.interrupt()),
+      interrupt: () => void (this.servers.interrupt() || this.orchestrator.interrupt()),
       quit: () => this.window.quit(),
       soonTick: () => this.looks.soonTick(),
       settle: () => this.mouse.settle(),
@@ -437,7 +392,7 @@ export class App {
       litText: () => this.mouse.litText(),
       copy: (text) => copySpanSaying(this.wire, text, (data) => this.terminal.write(data)),
       act: (said) => void this.router.act(said),
-      say: (said) => this.remotes.say(said) || this.orchestrator.say(said),
+      say: (said) => this.servers.say(said) || this.orchestrator.say(said),
     })
     this.lanes = new Lanes(this.wire, {
       size: () => this.room(),
@@ -468,7 +423,7 @@ export class App {
       credential: (provider) => this.machine.credential(provider),
       paidBy: (provider) => this.machine.paidBy(provider),
       accounts: () => this.machine.accounts,
-      there: () => this.remotes.there(),
+      there: () => this.servers.there(),
     })
     this.files = new Files(this.wire, {
       size: () => this.faceRoom(),
@@ -487,7 +442,7 @@ export class App {
       ask: (words, about) => this.orchestrator.ask(words, about),
       listening: () => this.orchestrator.started,
       remember: (words) => this.keyboard.remember(words),
-      steerThere: (machine, agent, said) => this.remotes.steerThere(machine, agent, said),
+      steerThere: (machine, agent, said) => this.servers.steerThere(machine, agent, said),
     })
     this.mouse = new Mouse(this.wire, {
       stopped: () => this.stopped,
@@ -540,15 +495,11 @@ export class App {
       this.settings,
       this.machine,
       this.updates,
-      this.remotes,
+      this.servers,
       newWhereFor(this.wire, {
-        machines: () => this.remotes.machines(),
+        machines: () => this.servers.machines(),
         newHere: () => this.agents.newAgent(''),
-        lanes: () => this.lanes,
-        shellThere: (machine, project) => this.remotes.shellThere(machine, project),
-        go: (place) => this.remotes.go(place),
-        server: (machine) => this.remotes.isServer(machine),
-        addThere: (machine, project, words) => this.remotes.addOnServer(machine, project, words),
+        addThere: (machine, project, words) => this.servers.addOnServer(machine, project, words),
       }),
       this.heart.inventory,
       this.projects,

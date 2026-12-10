@@ -10,7 +10,6 @@ import type { PanelContext } from './panels/context.ts'
 import type { AgentOffers, ThinkerOffers } from './panels/menu/state.ts'
 import type { PlanRow } from './plans.ts'
 import type { HeldLines } from './scroll.ts'
-import type { SideShown } from './side.ts'
 import type { Skin } from './skin.ts'
 import type { SpendView } from './spend.ts'
 import type { TalkShown, TalkTab } from './talk-tab.ts'
@@ -448,20 +447,13 @@ export interface Frame {
    */
   machines?: Machines
   /**
-   * The project on another machine you are standing in, as that machine's own
-   * window would draw it (`side.ts`): the side and the pane are drawn from it
-   * by the views a project here is drawn by. Asked while you stand there
-   * (`wire/remote-side.ts`).
-   */
-  side?: SideShown
-  /**
    * The screen of the agent on another machine you are looking at, as its
-   * away view last answered — read only while you look (`wire/remote-agent.ts`).
+   * server last said — read only while you look (`wire/server-agent.ts`).
    */
   remoteScreen?: RemoteScreen
   /** Each other machine's orchestrator, a tab beside this one's (`talk-tab.ts`). */
   talkTabs?: readonly TalkTab[]
-  /** That machine's conversation, while its orchestrator's tab is in front (`wire/remote-talk.ts`). */
+  /** That machine's conversation, while its orchestrator's tab is in front (`wire/server-talk.ts`). */
   talk?: TalkShown
   /**
    * Every race the window can see: the entrants given one request, in the
@@ -493,7 +485,6 @@ export interface Frame {
       | 'accountsSaid'
       | 'updates'
       | 'updatesBusy'
-      | 'remotes'
       | 'awayTabs'
       | 'awayThere'
       | 'inventories'

@@ -2,7 +2,6 @@ import { noRuntime } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import type { Frame } from '../src/frame.ts'
 import type { Hit } from '../src/hits.ts'
-import { type Machine, NO_DETAIL } from '../src/machines.ts'
 import { initialState, withProjects, withTasks } from '../src/model.ts'
 import { COLOUR } from '../src/skin.ts'
 import { draw } from '../src/view.ts'
@@ -10,8 +9,8 @@ import { draw } from '../src/view.ts'
 // The away view, in the strip at the foot.
 //
 // What is held here is that the chip says what is *listening* and not what the
-// config wishes — how many of the person's machines can be reached from their
-// phone now, or this one's alone where no other is linked — that it is drawn
+// config wishes — whether this machine can be reached from the person's phone
+// now — that it is drawn
 // at its own width with nothing kept after it, and that it costs the strip
 // nothing it would rather have kept: `away off` is the default, so it is the
 // first thing given up, while an away view that is up outlasts the figures.
@@ -36,14 +35,8 @@ const spending = {
 /** The jev line as the extension now says it: read over flagged, then the money. */
 const JEV = { extension: 'jev', text: 'jev 173/315 $0.47', tone: 'quiet', viewable: true } as const
 
-const drawn = (
-  width: number,
-  remote: Frame['remote'],
-  skin = false,
-  remotes: readonly Machine[] = [],
-) =>
+const drawn = (width: number, remote: Frame['remote'], skin = false) =>
   draw(state(), {
-    ...(remotes.length > 0 ? { machines: { here: 'this Mac', remotes } } : {}),
     width,
     height: 24,
     screen: '',
@@ -66,39 +59,6 @@ const pressing = (one: { rows: string[]; hits: Hit[] }, name: string) =>
 
 const OFF = { on: false, devices: 0 }
 
-/** Another machine, linked or not, whose away view said it is on or off. */
-const machine = (name: string, link: Machine['link'], on: boolean | null): Machine => ({
-  name,
-  link,
-  rev: 1,
-  said: null,
-  asOf: 0,
-  heard: true,
-  projects: [],
-  spend: null,
-  talk: null,
-  closed: false,
-  seen: [],
-  detail: {
-    ...NO_DETAIL,
-    about:
-      on === null
-        ? null
-        : {
-            at: 0,
-            roundTrip: null,
-            version: '0.0.0',
-            newer: null,
-            commit: null,
-            public: null,
-            away: { on, paired: 1, connected: 0 },
-            problems: [],
-            schedules: [],
-            documents: [],
-          },
-  },
-})
-
 describe('the away view, in the strip', () => {
   it('says away off while nothing listens, and opens the switch in Settings', () => {
     const one = drawn(160, OFF)
@@ -117,38 +77,20 @@ describe('the away view, in the strip', () => {
     expect(foot(drawn(160, { on: true, devices: 0 }))).toContain('away on')
   })
 
-  it('counts every machine whose away view is up, this one among them, once another is linked', () => {
-    const ipax = machine('ipax', 'live', true)
-    expect(foot(drawn(160, { on: true, devices: 0 }, false, [ipax]))).toContain('away 2/2 up')
-    expect(foot(drawn(160, OFF, false, [ipax]))).toContain('away 1/2 up')
-    // Down is never up, whatever it last said; a Tade that says nothing is not counted.
-    const down = machine('vps', 'down', true)
-    const quiet = machine('box', 'live', null)
-    expect(foot(drawn(160, { on: true, devices: 0 }, false, [ipax, down, quiet]))).toContain(
-      'away 2/4 up',
-    )
-    // Off here with another machine linked is still the panel, where its tab is.
-    const none = drawn(160, OFF, false, [down])
-    expect(foot(none)).toContain('away 0/2 up')
-    expect(pressing(none, '/away').length).toBeGreaterThan(0)
-  })
-
   it('is green while anything is up and the grey of a quiet status while nothing is', () => {
     const row = (one: { rows: string[] }) => one.rows[one.rows.length - 1] ?? ''
     expect(row(drawn(160, { on: true, devices: 2 }, true))).toContain(COLOUR.done('away on'))
     expect(row(drawn(160, OFF, true))).toContain(COLOUR.hint('away off'))
-    const down = machine('vps', 'down', true)
-    expect(row(drawn(160, OFF, true, [down]))).toContain(COLOUR.hint('away 0/2 up'))
   })
 
   it('is drawn at its own width, with nothing kept after its word', () => {
-    const said: Array<[Frame['remote'], readonly Machine[], string]> = [
-      [OFF, [], 'away off'],
-      [{ on: true, devices: 0 }, [], 'away on'],
-      [{ on: true, devices: 12 }, [machine('ipax', 'live', true)], 'away 2/2 up'],
+    const said: Array<[Frame['remote'], string]> = [
+      [OFF, 'away off'],
+      [{ on: true, devices: 0 }, 'away on'],
+      [{ on: true, devices: 12 }, 'away on'],
     ]
-    for (const [remote, remotes, words] of said) {
-      expect(foot(drawn(160, remote, false, remotes))).toContain(`$0.47 │ ${words} │ `)
+    for (const [remote, words] of said) {
+      expect(foot(drawn(160, remote))).toContain(`$0.47 │ ${words} │ `)
     }
   })
 

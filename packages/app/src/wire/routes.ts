@@ -41,7 +41,7 @@ import {
   type Wiring,
   why,
 } from './context.ts'
-import type { ThereDoor } from './remote-agent.ts'
+import type { ThereDoor } from './server-agent.ts'
 
 // What an agent runs on, and who pays for it: its harness, the account of that
 // harness it runs as, its model, and how hard it thinks.
@@ -272,11 +272,11 @@ export class Routes implements Subject {
   private openThinking(task: string, from?: Pressed): void {
     const project = task.split('/')[0]
     const orchestrator = task === ORCHESTRATOR_TAB
-    const header = isThere(task) ? (this.deps.there?.()?.header(task) ?? null) : null
+    // A server's agent says nothing of how hard it thinks over `tade/1`.
     const current = orchestrator
       ? (this.wire.opts.config.orchestrator.thinking ?? null)
-      : header !== null
-        ? (header.vitals?.thinking ?? header.route.thinking ?? null)
+      : isThere(task)
+        ? null
         : (this.wire.live?.vitals(task)?.thinking ??
           resolveRoute(this.wire.opts.config, project ? { project } : {}).thinking ??
           null)
@@ -296,7 +296,7 @@ export class Routes implements Subject {
    * them all, as the window always did.
    */
   private levelsFor(task: string): readonly string[] | undefined {
-    if (isThere(task)) return this.deps.there?.()?.header(task)?.offers?.levels
+    if (isThere(task)) return undefined
     return task === ORCHESTRATOR_TAB
       ? this.wire.opts.thinker?.offers?.levels
       : this.offersFor(task)?.levels
@@ -445,8 +445,6 @@ export class Routes implements Subject {
 
   /** The harness a task's agent is shown as running in: its own, else its route's. */
   harnessShown(task: string): string {
-    const header = isThere(task) ? this.deps.there?.()?.header(task) : null
-    if (header) return header.offers?.harness ?? header.route.harness
     return (
       this.offersByTask.get(task)?.harness ??
       resolveRoute(this.wire.opts.config, { project: task.split('/')[0] ?? '' }).harness

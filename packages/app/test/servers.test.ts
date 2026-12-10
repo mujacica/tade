@@ -118,16 +118,16 @@ describe('a linked server, as a machine', () => {
         ],
       }),
     ).talk
-    expect(talk?.lines.map((one) => [one.kind, one.from, one.text])).toEqual([
-      ['asked', null, 'what is running?'],
-      ['reply', null, 'two agents\non shop'],
-      ['tade', null, 'shop/refund asks'],
-      ['asked', null, '(no longer kept)'],
-      ['reply', null, 'evil␛ reply'],
+    expect(talk?.lines.map((one) => [one.kind, one.text])).toEqual([
+      ['asked', 'what is running?'],
+      ['reply', 'two agents\non shop'],
+      ['tade', 'shop/refund asks'],
+      ['asked', '(no longer kept)'],
+      ['reply', 'evil␛ reply'],
     ])
     expect(talk?.lines.every((one) => typeof one.at === 'number')).toBe(true)
     // Words may be sent whenever it is linked: nothing there refuses them against a turn.
-    expect([talk?.mine, talk?.busy, talk?.rev, talk?.more]).toEqual([true, false, null, 0])
+    expect([talk?.busy, talk?.rev, talk?.more]).toEqual([false, null, 0])
   })
 
   it('offers nothing to do to a task or project whose standing the server has not said, and says why', () => {

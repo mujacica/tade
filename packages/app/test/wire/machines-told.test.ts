@@ -30,16 +30,14 @@ function agent(name: string, reason = ''): RemoteAgent {
     reason,
     movedAt: null,
     rev: 'r1',
-    approval: null,
     parked: false,
-    lane: 'running',
     can: [],
     cannot: [],
   }
 }
 
 function project(name: string, agents: readonly RemoteAgent[], more = 0): RemoteProject {
-  return { name, title: null, agents, more, rev: null, can: [], cannot: [], watching: null }
+  return { name, title: null, agents, more, rev: null, can: [], cannot: [] }
 }
 
 /** `n` agents named `<prefix>1` … `<prefix>n`. */
@@ -55,10 +53,7 @@ function machine(name: string, projects: readonly RemoteProject[]): Machine {
     said: null,
     asOf: NOW,
     heard: true,
-    closed: false,
-    seen: [],
     projects,
-    spend: null,
     talk: null,
     detail: NO_DETAIL,
   }

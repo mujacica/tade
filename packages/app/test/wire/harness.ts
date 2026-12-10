@@ -552,3 +552,25 @@ export function windowUnderTest(bind?: (wired: Wired) => void): Wired {
 
   return wired
 }
+
+/**
+ * Press an agent's row down the side, where the pane beside it may say its
+ * name too. A miss says what the screen showed, as `wired.find` does.
+ */
+export function pressRow(wired: Wired, label: string): void {
+  const lines = screenOf(wired.terminal.written)
+  for (let at = 1; at < lines.length; at++) {
+    const line = lines[at] ?? ''
+    const edge = Math.max(line.indexOf('│'), line.indexOf('┃'))
+    const col = line.indexOf(label)
+    if (col >= 0 && (edge < 0 || col < edge)) {
+      wired.click(col + 1, at)
+      return
+    }
+  }
+  throw new Error(
+    lines.every((line) => line.trim() === '')
+      ? `no row down the side says "${label}": nothing has been drawn yet`
+      : `no row down the side says "${label}", where the screen shows:\n${lines.join('\n')}`,
+  )
+}

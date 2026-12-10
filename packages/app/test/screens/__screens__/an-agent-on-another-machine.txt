@@ -1,26 +1,26 @@
- ▄▀   T A D E      checkout !⠋    search ●      +      vps    tade !⠋◌   ×  ≡   web ✓     lab    firmware   ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
+ ▄▀   T A D E      checkout !⠋    search ●      +      vps    tade !⠋◌   ≡   web ✓     lab    firmware      ! 1  ⠋ 1   in checkout      ctrl   +   space   talk 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ AGENTS  4         H  X     +    █│ tade › Webhooks ring the doorbell    agent    actions     +        agent ▾     its default model ▾     thinking ▾     ×   
                                    █│───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  ▌ ! Webhooks ring the d…          █│                                                                                                                           
- ▌   wants you to approve repos…   █│                                                                                                                           
-                                   █│> wire the GitHub webhook to the doorbell, then prove a delivery wakes the watch                                           
-   ⠋ remote-link                   █│                                                                                                                           
-     working · running the suite   █│● I will register the hook on acme/checkout and send a test delivery.                                                      
+ ▌   wants approval: gh api        █│                                                                                                                           
                                    █│                                                                                                                           
-   ⠋ mirror-branches               █│● Bash(gh api repos/acme/checkout/hooks --method POST -f name=web …)                                                       
+   ⠋ remote-link                   █│                                                                                                                           
+     working · running the suite   █│                                                                                                                           
+                                   █│                                                                                                                           
+   ⠋ mirror-branches               █│                                                                                                                           
      working                       █│                                                                                                                           
-                                   █│  Do you want to proceed?                                                                                                  
-   ✓ Notes are shared bo…          █│  ❯ 1. Yes                                                                                                                 
-     finished: set union, tombs…   █│    2. Yes, and don’t ask again for gh api commands                                                                        
-                                   █│    3. No, and tell Claude what to do differently                                                                          
- ▾ SMART QUEUE  1                  █│  ╭─ wants approval ─────────────────────────────────────────────╮                                                         
-                                   ▕│  │ gh api  repos/acme/checkout/hooks --method POST -f name=web  │                                                         
-   ◌ linear-door                   ▕│  │         -f events[]=push -f config[url]=https://vps.example.c│                                                         
-     ❯ after                       ▕│  │         om/hooks/github -f config[secret]=•••                │                                                         
-                                   ▕│  │   Allow once     Deny                                        │                                                         
- ▸ SCHEDULES    nothing on a clock ▕│  ╰──────────────────────────────────────────────────────────────╯                                                         
- ▾ CHANGES                         ▕│                                                                                                                           
+                                   █│                                                                                                                           
+   ✓ Notes are shared bo…          █│> wire the GitHub webhook to the doorbell, then prove a delivery wakes the watch                                           
+     finished: set union, tombs…   █│                                                                                                                           
+                                   █│● I will register the hook on acme/checkout and send a test delivery.                                                      
+ ▾ SMART QUEUE  1                  █│                                                                                                                           
+                                   ▕│● Bash(gh api repos/acme/checkout/hooks --method POST -f name=web …)                                                       
+   ◌ linear-door                   ▕│                                                                                                                           
+     ❯ after                       ▕│  Do you want to proceed?                                                                                                  
+                                   ▕│  ❯ 1. Yes                                                                                                                 
+ ▸ SCHEDULES    nothing on a clock ▕│    2. Yes, and don’t ask again for gh api commands                                                                        
+ ▾ CHANGES                         ▕│    3. No, and tell Claude what to do differently                                                                          
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕
@@ -31,4 +31,4 @@
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
  Ask Tade anything                                                                                                          type, or hold    ctrl   +   space   
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Mute     Keep awake                       away 0/3 up │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ $1.40 today ▾ 
+   Extensions     Settings     Mute     Keep awake                          away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ $1.40 today ▾ 

@@ -1,10 +1,9 @@
 import { visibleWidth } from '@earendil-works/pi-tui/dist/utils.js'
 import type { OnPlan, Priced, Runtime } from '@tade/core'
-import { duration, MONEY_MARK, noSpend, planPressure, pricedOf, workedOf } from '@tade/core/pure'
-import type { Machine, MachineSpend } from '../../machines.ts'
+import { duration, MONEY_MARK, planPressure, workedOf } from '@tade/core/pure'
 import { type AgentPane, glyph, MARK_TONES, markOf } from '../../model.ts'
 import type { Skin } from '../../skin.ts'
-import { type PlanRow, SPEND_BY, SPEND_WINDOWS, type SpendBy } from '../../spend.ts'
+import { SPEND_BY, SPEND_WINDOWS, type SpendBy } from '../../spend.ts'
 import { blank, box, type Drawn, Row } from '../../ui.ts'
 import { cap, pad, padTo, wrapTo } from '../cells.ts'
 import type { PanelContext } from '../context.ts'
@@ -154,8 +153,6 @@ export function spend(panel: SpendPanel, ctx: PanelContext): Drawn {
     }
   }
 
-  rows.push(...machineRows(ctx, inner, row, view?.plan ?? []))
-
   // What a subscription has left, under what it cost: money and a plan are
   // different currencies with no rate between them, so this is its own list
   // and nothing here is added to anything above it. Always now, whichever
@@ -285,16 +282,6 @@ export function spend(panel: SpendPanel, ctx: PanelContext): Drawn {
     // default somebody looks for when a plan is nearly gone.
     if (standing.uses?.orchestrator) {
       drawn.push(row().space(LEAD).text('orchestrator', skin.hint).build())
-    }
-    // The same subscription signed in on other machines: one plan, drawn here once.
-    const elsewhere = sharedWith(standing, ctx.machines?.remotes ?? [])
-    if (elsewhere.length > 0) {
-      drawn.push(
-        row()
-          .space(LEAD)
-          .text(`also on ${elsewhere.join(', ')}`, skin.hint)
-          .build(),
-      )
     }
     rows.push(...drawn)
   }
@@ -605,205 +592,6 @@ function costTone(
 
 const MARK = MONEY_MARK
 
-/**
- * A row per machine, this one first: what each machine's agents spent today,
- * by that machine's own clock — the window's midnight here, the remote's
- * there, which is the only day a remote's projection counts (`spendSince`).
- *
- * Agents, on every row alike: a remote's orchestrator is on none of its tasks,
- * so its figure leaves that out, and this machine's does too, so the rows are
- * one kind of claim. `≥` is a remote that held some of its tasks back, and a
- * remote that is not up says as of when, or why there is nothing.
- *
- * **Then the bottom line, every machine added** (ONE-AWAY-VIEW §2.6, Amir's
- * decision): each kind of money to its own kind, so it says what it is made
- * of, and never a silent sum — `≥` wherever a machine could not say all of
- * it, and those machines named after it (`everyMachine`). Whether a machine
- * is heard is its link's own word, never when a file last moved.
- */
-function machineRows(
-  ctx: PanelContext,
-  inner: number,
-  row: () => Row,
-  here: readonly PlanRow[],
-): Line[] {
-  const machines = ctx.machines
-  if (machines === undefined || machines.remotes.length === 0) return []
-  const { skin } = ctx
-  const lines: Line[] = [
-    blank(inner),
-    row()
-      .space()
-      .text('MACHINES', skin.label)
-      .right((r) => r.text('their agents, today', skin.hint).space())
-      .build(),
-  ]
-  const named = Math.min(17, Math.max(8, Math.floor(inner / 4)))
-  const line = (name: string, money: string, tokens: string, note: string) =>
-    row()
-      .space()
-      .text(padTo(name, named))
-      .space(SPEND_GAP)
-      .text(money.padStart(9), money === '—' ? skin.hint : undefined)
-      .space(SPEND_GAP)
-      .text(padTo(tokens, 12), skin.hint)
-      .text(note, skin.hint)
-      .build()
-  let usd = 0
-  let tokens = 0
-  for (const spent of Object.values(ctx.today?.byTask ?? {})) {
-    usd += spent.usd
-    tokens += spent.tokens
-  }
-  lines.push(
-    ctx.today === undefined
-      ? line(machines.here, '—', '', 'not read yet')
-      : line(machines.here, ctx.today.hasCost ? money(usd) : '—', tokenCount(tokens), ''),
-  )
-  for (const machine of machines.remotes) {
-    const spent = machine.spend
-    const note =
-      machine.link === 'ended'
-        ? 'signed out'
-        : machine.link === 'live' || machine.asOf === null
-          ? ''
-          : `as of ${ctx.date(machine.asOf)}`
-    if (spent === null) {
-      lines.push(line(machine.name, '—', '', machine.heard ? note : 'nothing heard yet'))
-      continue
-    }
-    // Core's own rule over the three kinds of dollar a remote's rows carried.
-    const priced = pricedOf({ ...noSpend(), ...spent })
-    const said = priced === 'none' ? '—' : `${spent.partial ? '≥' : ''}${cost(priced, spent.usd)}`
-    lines.push(line(machine.name, said, tokenCount(spent.tokens), note))
-    lines.push(...plansThere(machine, ctx, row, here))
-  }
-  const all = everyMachine(ctx.today, machines.remotes)
-  if (all === null) lines.push(line('every machine', '—', '', 'not read yet'))
-  else {
-    const priced = pricedOf({ ...noSpend(), ...all.spend })
-    const floor = all.short.length > 0 ? '≥' : ''
-    const said = priced === 'none' ? '—' : `${floor}${cost(priced, all.spend.usd)}`
-    const note = all.short.length === 0 ? '' : `not all of ${all.short.join(', ')}`
-    lines.push(line('every machine', said, tokenCount(all.spend.tokens), note))
-  }
-  return lines
-}
-
-/**
- * Every machine's agents today, added: this machine's own and each remote's,
- * each kind of money to its own kind — or null before this machine's own
- * journal is read, when no total can be said at all. `short` names each
- * machine that makes it a floor: one that held some of its tasks back, one
- * whose link is not up (what it said may have moved since), and one never
- * heard, which adds nothing it can vouch for.
- */
-export function everyMachine(
-  today: PanelContext['today'],
-  remotes: readonly Machine[],
-): { spend: Omit<MachineSpend, 'partial'>; short: string[] } | null {
-  if (today === undefined) return null
-  const spend = {
-    usd: 0,
-    usdExact: 0,
-    usdEstimated: 0,
-    usdListed: 0,
-    usdOnPlan: today.usdOnPlan ?? 0,
-    tokens: 0,
-    hasCost: today.hasCost,
-  }
-  for (const one of Object.values(today.byTask)) {
-    spend.usd += one.usd
-    spend.usdExact += one.usdExact ?? 0
-    spend.usdEstimated += one.usdEstimated ?? 0
-    spend.usdListed += one.usdListed ?? 0
-    spend.tokens += one.tokens
-  }
-  const short: string[] = []
-  for (const machine of remotes) {
-    const spent = machine.spend
-    if (spent === null || spent.partial || machine.link !== 'live') short.push(machine.name)
-    if (spent === null) continue
-    spend.usd += spent.usd
-    spend.usdExact += spent.usdExact
-    spend.usdEstimated += spent.usdEstimated
-    spend.usdListed += spent.usdListed
-    spend.usdOnPlan += spent.usdOnPlan
-    spend.tokens += spent.tokens
-    spend.hasCost ||= spent.hasCost
-  }
-  return { spend, short }
-}
-
-/**
- * What each of a remote's sign-ins has used of its plan, under its row: its own
- * windows by its own numbers, never added to this machine's PLAN list below —
- * a plan there is that machine's subscription, and as fresh as its last word.
- */
-function plansThere(
-  machine: Machine,
-  ctx: PanelContext,
-  row: () => Row,
-  here: readonly PlanRow[],
-): Line[] {
-  const { skin } = ctx
-  const lines: Line[] = []
-  for (const plan of machine.detail.plans) {
-    const who = plan.account === null ? plan.harness : `${plan.harness} · ${plan.account}`
-    // One subscription signed in here as well is one plan (ONE-AWAY-VIEW §2.6
-    // rule 4): drawn once, in the PLAN list, and named here rather than again.
-    const same =
-      plan.identity === null ? undefined : here.find((one) => one.identity === plan.identity)
-    if (same !== undefined) {
-      lines.push(
-        row()
-          .space(3)
-          .text(padTo(cap(who, 22), 22))
-          .text(cap(`the same plan as ${same.label} here, under PLAN`, 48), skin.hint)
-          .build(),
-      )
-      continue
-    }
-    if (plan.windows.length === 0) {
-      const why = plan.cannotTell ?? 'cannot tell'
-      lines.push(
-        row()
-          .space(3)
-          .text(padTo(cap(who, 22), 22))
-          .text(cap(why, 40), skin.hint)
-          .build(),
-      )
-      continue
-    }
-    let top = true
-    for (const window of plan.windows) {
-      const used = Math.round(window.used)
-      const pressure = planPressure(used)
-      const tone = pressure === 'tight' ? skin.bad : pressure === 'warm' ? skin.waiting : skin.done
-      const resets =
-        window.resetsAt === null
-          ? 'no reset given'
-          : window.resetsAt <= ctx.now
-            ? 'started over since'
-            : `resets in ${duration(window.resetsAt - ctx.now)}`
-      lines.push(
-        row()
-          .space(3)
-          .text(padTo(top ? cap(who, 22) : '', 22))
-          .text(pad(window.label, 5), skin.hint)
-          .meter(Math.min(1, used / 100), 10, tone)
-          .space()
-          .text(`${used}%`.padStart(4), tone)
-          .space(2)
-          .text(resets, skin.hint)
-          .build(),
-      )
-      top = false
-    }
-  }
-  return lines
-}
-
 function toneOf(pane: AgentPane, skin: Skin): (text: string) => string {
   return skin[MARK_TONES[markOf(pane)]]
 }
@@ -821,12 +609,4 @@ function tokenCount(count: number, unit = true): string {
 
 function shortModel(model: string): string {
   return model.split('/').at(-1) ?? model
-}
-
-/** The other machines whose sign-in is the same subscription as this one, by name. */
-export function sharedWith(plan: Pick<PlanRow, 'identity'>, remotes: readonly Machine[]): string[] {
-  if (plan.identity === null) return []
-  return remotes
-    .filter((machine) => machine.detail.plans.some((one) => one.identity === plan.identity))
-    .map((machine) => machine.name)
 }

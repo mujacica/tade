@@ -34,11 +34,6 @@ import {
 } from './panels/extensions/state.ts'
 import type { InlineRow } from './panels/file/inline.ts'
 import { type FilePanel, fileClick, fileDismiss, fileKey } from './panels/file/state.ts'
-import {
-  type RequestTherePanel,
-  requestThereClick,
-  requestThereKey,
-} from './panels/intake/there.ts'
 import { type MenuItem, type MenuPanel, menuClick, menuKey } from './panels/menu/state.ts'
 import { type ModelChoice, type ModelPanel, modelClick, modelKey } from './panels/models/state.ts'
 import { close, type PanelOutcome, stay } from './panels/outcome.ts'
@@ -47,7 +42,6 @@ import { type RacePanel, raceClick, raceKey } from './panels/race/state.ts'
 import { type SearchPanel, searchClick, searchKey } from './panels/search/state.ts'
 import type { AccountAction } from './panels/settings/accounts.ts'
 import type { MachineAction } from './panels/settings/machines.ts'
-import type { RemoteAction } from './panels/settings/remotes.ts'
 import {
   type Choice,
   DONE,
@@ -129,7 +123,6 @@ export type Panel =
   | ExtensionViewPanel
   | ModelPanel
   | RowSummaryPanel
-  | RequestTherePanel
   | WorkflowPanel
   | ChatsPanel
   | WaitsPanel
@@ -145,8 +138,6 @@ export interface PanelInputs {
   accountTabs?: readonly string[]
   /** What can be done on the Updates page, in the order the keyboard walks it. */
   updateActions?: readonly UpdateAction[]
-  /** What can be pressed on the Remotes page, in the order the keyboard walks it. */
-  remoteActions?: readonly RemoteAction[]
   /** What can be pressed on the Machines page, in the order the keyboard walks it. */
   machineActions?: readonly MachineAction[]
   /** The Open project list, as it stands for the query. */
@@ -264,7 +255,6 @@ export function panelKey(
   }
   if (panel.kind === 'extensions') return extensionsKey(panel, key, data, inputs)
   if (panel.kind === 'row-summary') return rowSummaryKey(panel, key)
-  if (panel.kind === 'request-there') return requestThereKey(panel, key)
   if (panel.kind === 'workflow') {
     return workflowKey(panel, key, data, {
       fields: inputs.workflowFields ?? [],
@@ -324,7 +314,6 @@ export function panelClick(panel: Panel, control: string, inputs: PanelInputs = 
   if (panel.kind === 'extension-setup') return setupClick(panel, control, inputs.setupFields ?? [])
   if (panel.kind === 'extensions') return extensionsClick(panel, control, inputs)
   if (panel.kind === 'row-summary') return rowSummaryClick(panel, control)
-  if (panel.kind === 'request-there') return requestThereClick(panel, control)
   if (panel.kind === 'workflow') {
     return workflowClick(panel, control, {
       fields: inputs.workflowFields ?? [],

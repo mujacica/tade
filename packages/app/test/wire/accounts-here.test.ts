@@ -1,5 +1,4 @@
 import { ConfigSchema, KEYS_AND_AGENTS } from '@tade/core'
-import type { Answer } from '@tade/remotes-core'
 import { awaitAccount, requestAccount } from '@tade/workbench/account-requests'
 import { describe, expect, it } from 'vitest'
 import { tmp } from '../../../../test/fixtures/mkrepo.ts'
@@ -7,16 +6,13 @@ import { type AppState, initialState } from '../../src/model.ts'
 import { AccountsHere } from '../../src/wire/accounts-here.ts'
 import type { Wiring } from '../../src/wire/context.ts'
 
-// Settings › Accounts for this machine and every one it links to, as this
-// window answers its door (`/api/accounts`): for the person's own phone, and
-// for another of their machines' window drawing this one's tab. This
-// machine's through the workbench's own acts; another's asked over the link
-// to it and answered with what it said; and what a terminal beside a running
-// `tade serve` asked, done on the beat.
+// Settings › Accounts for this machine, as this window answers its door
+// (`/api/accounts`) for the person's own phone: through the workbench's own
+// acts, and what a terminal beside a running `tade serve` asked, done on the
+// beat. A call naming another machine is refused in words.
 //
 // Built by hand, as `web-sign-in.test.ts` beside it is: what this subject does
-// is ask the client and the link, and a real window answers that with a real
-// PTY and a real machine.
+// is ask the client, and a real window answers that with a real PTY.
 
 const VIEW = {
   harness: 'claude-code',
@@ -36,17 +32,8 @@ const VIEW = {
   install: null,
 }
 
-const IPAX = {
-  ssh: 'ipax',
-  tade: 'tade',
-  device: '00112233445566aa',
-  session: `00112233445566aa.${'s'.repeat(20)}`,
-  csrf: 'c'.repeat(20),
-  host: 'localhost:7654',
-}
-
-/** A window linked to ipax, and everything it asked of the world. */
-function world(over: { refuse?: string; answer?: Answer | Error; noReach?: boolean } = {}) {
+/** A window, and everything it asked of the world. */
+function world(over: { refuse?: string } = {}) {
   const did: { what: string; with: unknown[] }[] = []
   const journal: unknown[] = []
   const home = tmp('tade-accounts-here-')
@@ -76,7 +63,6 @@ function world(over: { refuse?: string; answer?: Answer | Error; noReach?: boole
     opts: {
       config: ConfigSchema.parse({
         projects: { shop: { root: '/tmp/shop' } },
-        remotes: { ipax: IPAX },
       }),
       home,
       client,
@@ -95,28 +81,6 @@ function world(over: { refuse?: string; answer?: Answer | Error; noReach?: boole
     use: () => did.push({ what: 'use', with: [] }),
     reread: () => did.push({ what: 'reread', with: [] }),
   })
-  if (!over.noReach) {
-    subject.withReach((name) =>
-      name === 'ipax'
-        ? {
-            live: true,
-            remote: { name: 'ipax' } as never,
-            link: {
-              call: async (_remote: unknown, path: string, body: unknown) => {
-                did.push({ what: 'call', with: [path, body] })
-                if (over.answer instanceof Error) throw over.answer
-                return (
-                  over.answer ?? {
-                    status: 200,
-                    body: { accounts: [], said: 'ok there', trouble: false },
-                  }
-                )
-              },
-            } as never,
-          }
-        : null,
-    )
-  }
   return {
     subject,
     did,
@@ -129,11 +93,11 @@ function world(over: { refuse?: string; answer?: Answer | Error; noReach?: boole
 const settle = () => new Promise((done) => setTimeout(done, 0))
 
 describe('this machine’s accounts, at its door', () => {
-  it('says every harness’s sign-ins with the plan used, and every machine with a tab', async () => {
+  it('says every harness’s sign-ins with the plan used, on this machine’s one tab', async () => {
     const { subject } = world()
     const answer = await subject.carry({ do: 'look' }, 'phone1')
     expect(answer.machine).toBeNull()
-    expect(answer.machines.map((one) => one.id)).toEqual([null, 'ipax'])
+    expect(answer.machines.map((one) => one.id)).toEqual([null])
     expect(answer.said).toBeNull()
     expect(answer.keys).toBe(KEYS_AND_AGENTS)
     expect(answer.accounts).toEqual([
@@ -202,58 +166,17 @@ describe('this machine’s accounts, at its door', () => {
   })
 })
 
-describe('another machine’s accounts, through this one’s door', () => {
-  it('asks it over the link as its own call, naming no machine, and answers with this machine’s tabs', async () => {
-    const { subject, did } = world({
-      answer: { status: 200, body: { accounts: null, said: 'refused there', trouble: true } },
-    })
-    const answer = await subject.carry(
-      { machine: 'ipax', do: 'sign-out', harness: 'claude-code', account: null },
-      'phone1',
-    )
-    expect(did).toEqual([
-      {
-        what: 'call',
-        with: ['/api/accounts', { do: 'sign-out', harness: 'claude-code', account: null }],
-      },
-    ])
-    expect(answer).toEqual({
+describe('another machine’s accounts, asked at this one’s door', () => {
+  it('is refused in words: no machine is linked here to carry it to', async () => {
+    const { subject, did } = world()
+    const answer = await subject.carry({ machine: 'ipax', do: 'look' }, 'p')
+    expect(answer).toMatchObject({
       machine: 'ipax',
-      machines: [
-        { id: null, label: expect.any(String) },
-        { id: 'ipax', label: 'ipax' },
-      ],
       accounts: null,
-      said: 'refused there',
+      said: 'No machine called ipax is linked here.',
       trouble: true,
-      keys: KEYS_AND_AGENTS,
     })
-  })
-
-  it('says why it could not be asked, rather than drawing it with nothing', async () => {
-    const older = await world({ answer: { status: 404, body: null } }).subject.carry(
-      { machine: 'ipax', do: 'look' },
-      'p',
-    )
-    expect(older.said).toContain('older than this one')
-    expect(older.trouble).toBe(true)
-    const down = await world({ answer: new Error('timed out') }).subject.carry(
-      { machine: 'ipax', do: 'look' },
-      'p',
-    )
-    expect(down.said).toBe('ipax could not be asked: timed out')
-    const stranger = await world().subject.carry({ machine: 'nope', do: 'look' }, 'p')
-    expect(stranger.said).toBe('No machine called nope is linked here.')
-    const unlinked = await world({ noReach: true }).subject.carry(
-      { machine: 'ipax', do: 'look' },
-      'p',
-    )
-    expect(unlinked.said).toContain('its link is not open')
-    // An answer in a shape Tade does not write is not passed on as one.
-    const odd = await world({
-      answer: { status: 200, body: { accounts: 'all of them' } },
-    }).subject.carry({ machine: 'ipax', do: 'look' }, 'p')
-    expect(odd).toMatchObject({ accounts: null, trouble: true, said: 'ipax answered 200.' })
+    expect(did).toEqual([])
   })
 })
 

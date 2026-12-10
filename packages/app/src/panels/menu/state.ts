@@ -54,7 +54,7 @@ export type MenuSubject =
    */
   | { kind: 'model-there'; id: string }
   /** Where the `+` opens what it opens, once there is a second machine: this one first. */
-  | { kind: 'new-where'; what: 'agent' | 'below' }
+  | { kind: 'new-where'; what: 'agent' }
   /**
    * A file, a folder, a change or the branch in a project on another machine
    * you stand in: its FILES, CHANGES and GIT, as the side there named them
@@ -238,33 +238,27 @@ export function projectMenuItems(opts: {
 }
 
 /**
- * What a project's tab on another machine offers: the same menu a project
+ * What a project's tab on a linked server offers: the same menu a project
  * here has, item for item, so nothing is missing from it — and each act that
- * cannot cross the link is there and off, saying where it is done instead.
+ * is the server's own is there and off, saying where it is done instead.
  *
- * Two of them reach that machine. **Ask** puts its orchestrator's tab in
- * front, which is how work is started or planned there: nothing here makes an
- * agent on another machine but that machine. **Close** is that machine's own
- * `close` (`/api/act/close`), offered only where its row says it may be asked
- * now (`can`), and off with its own sentence where it said not (`cannot`).
- * Renaming it, where its tab sits and its settings are that machine's config,
- * which no verb reaches, so each says so rather than going missing.
+ * **Ask** reaches it: it puts the server's orchestrator's tab in front, which
+ * is how work is started or planned there. Renaming it, where its tab sits,
+ * its settings and closing it are the server's, which no verb over `tade/1`
+ * reaches, so each says so rather than going missing.
  */
 export function remoteProjectMenuItems(opts: {
   machine: string
-  /** The link is up: nothing is asked of a machine that cannot hear it. */
+  /** The link is up: nothing is asked of a server that cannot hear it. */
   live: boolean
-  /** Its orchestrator may be talked to from another screen (`Machine.talk`). */
+  /** Its orchestrator may be talked to from here (`Machine.talk`). */
   talks: boolean
-  /** How many agents are running in it there. */
-  running: number
-  /** The close it offers, or why not, as that machine said. */
-  close: { ok: true } | { ok: false; why: string }
 }): MenuItem[] {
-  const there = `on ${opts.machine}’s own window`
+  const there = `on ${opts.machine}`
   const down = opts.live ? undefined : `${opts.machine} is not linked right now`
-  const ask = down ?? (opts.talks ? undefined : `talking to it from another screen is off there`)
-  const closeOff = down ?? (opts.close.ok ? undefined : opts.close.why)
+  const ask =
+    down ??
+    (opts.talks ? undefined : `${opts.machine} has not said whose conversation is yours yet`)
   return [
     {
       id: 'ask',
@@ -289,13 +283,9 @@ export function remoteProjectMenuItems(opts: {
     {
       id: 'close',
       label: `Close on ${opts.machine}`,
-      note:
-        opts.running > 0
-          ? `${opts.running === 1 ? 'an agent keeps' : `${opts.running} agents keep`} working`
-          : 'nothing is deleted',
       danger: true,
       divider: true,
-      ...(closeOff ? { off: closeOff } : {}),
+      off: `closed ${there}`,
     },
   ]
 }

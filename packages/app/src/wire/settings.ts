@@ -28,7 +28,6 @@ import type { Frame } from '../frame.ts'
 import { checkTalkKey } from '../keys.ts'
 import { withTranscript } from '../model.ts'
 import { LOOK_AGAIN } from '../panels/settings/domain.ts'
-import { REMOTES } from '../panels/settings/remotes.ts'
 import {
   actsOf,
   DONE,
@@ -100,8 +99,6 @@ export interface SettingsDeps {
   silence(): void
   /** Add, sign into or forget an account, from the Accounts page. */
   accountAction(choice: string): Promise<void>
-  /** Send keys, send this machine's value, sign in or carry again, from the Remotes page. */
-  remoteAction(choice: string): Promise<void>
   /** Install or reload, from the Updates page. */
   updateAction(choice: string): Promise<void>
   /** Look again, or move the keys into one file, from the Machines page (`inventory.ts`). */
@@ -202,10 +199,6 @@ export class Settings implements Subject {
       'away-settings': async () => {
         await this.open('away')
       },
-      // Another machine's tab on the AWAY VIEW panel, not linked or down: links are made and dialled here.
-      'remotes-settings': async () => {
-        await this.open(REMOTES)
-      },
     }
   }
 
@@ -266,7 +259,6 @@ export class Settings implements Subject {
       // which account new agents run as read the config the window holds.
       this.use(this.wire.opts.client.config)
     }
-    if (choice.startsWith('remote:')) await this.deps.remoteAction(choice)
     if (choice.startsWith('updates:')) await this.deps.updateAction(choice)
     if (choice.startsWith('machine:')) await this.deps.machineAction(choice)
     if (choice === 'mic-test') await this.deps.testMicrophone()

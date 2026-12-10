@@ -83,20 +83,8 @@ export function paneOf(agent: RemoteAgent, project: RemoteProject): AgentPane {
     // Its lane is that machine's: nothing here can draw it but through the link.
     lane: null,
     ...asMarked(agent),
-    approval: agent.approval
-      ? {
-          tool: agent.approval.tool,
-          summary: agent.approval.command?.text ?? agent.approval.tool,
-          id: agent.approval.id,
-          ...(agent.approval.command === null
-            ? { notSent: true }
-            : agent.approval.command.notShown > 0 && {
-                notShown: agent.approval.command.notShown,
-              }),
-        }
-      : null,
+    approval: null,
     lanes: [],
-    ...(agent.starting === undefined ? {} : { starting: agent.starting }),
   }
 }
 
@@ -172,38 +160,6 @@ export function scheduleOf(one: ScheduleThere, machine: string): ScheduleView {
     by: machine,
     missed: 'once',
     runs: [],
-    ...(one.watch
-      ? {
-          watch: {
-            id: one.watch.id,
-            turnedOnBy: machine,
-            found: 'agent' as const,
-            // Not sent: `0` is the card's "not said", never drawn as a budget of nought.
-            most: 0,
-            looks: one.watch.looks.map((look) => ({
-              at: look.at ?? 0,
-              found: look.found,
-              fresh: look.fresh,
-              left: 0,
-              problem: look.problem,
-              trouble: null,
-              until: null,
-              said: look.said,
-              ...(look.on === null ? {} : { on: look.on }),
-            })),
-            findings: one.watch.found.map((it) => ({
-              at: it.at ?? 0,
-              key: it.key,
-              title: it.title ?? it.key,
-              task: it.task,
-              // What that machine did with one it started nothing for is its own to
-              // say, and it did not: said as its, never as "could not start".
-              told: it.task === null ? machine : null,
-              problem: null,
-            })),
-          },
-        }
-      : {}),
   }
 }
 
@@ -271,7 +227,7 @@ export function thereItems(
     ? queueMenuItems(queuedThere(agent, project, machine).queued)
     : menuItems(
         {
-          lane: agent.lane === 'running' ? 'there' : null,
+          lane: null,
           state: asMarked(agent).state,
           finished: agent.mark === 'done' ? { by: machine.name } : null,
         },

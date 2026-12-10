@@ -17,18 +17,18 @@
 ━   orchestrator     vps     lab     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕
-❯ overnight: land the deps bump, and get the webhook doorbell as far as you can                                                                                ▕
-  ✓ plan                                                                                                                                                       ▕
-◆ Planned both: the deps bump runs first, and intake-webhooks starts once it lands.                                                                            ▕
                                                                                                                                                                ▕
- Since you were here at 02:00 — on vps:                                                                                                                        ▕
-   waiting on you: tade/intake-webhooks wants an answer about Bash                                                                                             ▕
-   finished: tade/deps-bump — its rule was met · web/landing-copy — its agent said so                                                                          ▕
-   held: tade/release-notes — waiting on tade/intake-webhooks                                                                                                  ▕
-   spent: $6.40 over 3.9M tok                                                                                                                                  ▕
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+                                                                                                                                                               ▕
+❯ overnight: land the deps bump, and get the webhook doorbell as far as you can                                                                                ▕
+◆ Planned both: the deps bump runs first, and intake-webhooks starts once it lands.                                                                            ▕
+● tade/deps-bump is done: its rule was met                                                                                                                     ▕
                                                                                                                                                                ▕
  ◇ what you type here goes to the orchestrator on vps                                                                                                          ▕
 ───────────────────────────────────────────────────────────────────────────────────────────────────────  enter sends · shift+enter new line · ↑ ctrl+r history ─
  ▏                                                                                                                                                              
 ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-   Extensions     Settings     Mute     Keep awake                       away 0/3 up │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ $1.40 today ▾ 
+   Extensions     Settings     Mute     Keep awake                          away off │ claude-opus-5 ▾ · openrouter │ high ▾ │ 1.9M tok │ 2h 5m │ $1.40 today ▾ 

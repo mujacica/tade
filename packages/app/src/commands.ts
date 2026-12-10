@@ -52,13 +52,14 @@ export function actions(state: AppState): Action[] {
     { name: '/settings', about: 'see and change what Tade has been told', ready: true },
     {
       // The orchestrator's harness runs headless, where its own commands never
-      // arrive: this is its sign-in, on the machine whose line it is (`Machine.logIn`).
+      // arrive: this is its sign-in, here (`Machine.logIn`). A linked server's
+      // orchestrator is signed in on the server, never over `tade/1`.
       name: '/login',
       about:
         there === null
           ? "sign the orchestrator in: its harness's own sign-in, in a terminal here"
-          : `sign ${there}'s orchestrator in, on ${there}, through its link`,
-      ready: true,
+          : `${there}'s orchestrator is signed in on ${there}`,
+      ready: there === null,
     },
     { name: '/away', about: 'pair a phone, and see which devices are let in', ready: true },
     {

@@ -1,8 +1,6 @@
-import { heldFor } from '@tade/remotes-core'
 import type { RunStepIn } from '@tade/web'
 import { describe, expect, it } from 'vitest'
-import { machineThere } from '../src/machine-there.ts'
-import { goElsewhere, machineOf, screenOf } from '../src/machines.ts'
+import { goElsewhere } from '../src/machines.ts'
 import {
   focusTask,
   initialState,
@@ -12,16 +10,12 @@ import {
   withProjects,
   withTasks,
 } from '../src/model.ts'
-import { evaluationsPanel } from '../src/panels/evaluations/state.ts'
 import { extensionViewPanel } from '../src/panels/extensions/setup.ts'
 import { extensionsPanel } from '../src/panels/extensions/state.ts'
-import { requestTherePanel } from '../src/panels/intake/there.ts'
-import { settingsPanel } from '../src/panels/settings/state.ts'
 import { notePanel } from '../src/panels/small/state.ts'
-import { spendPanel } from '../src/panels/spend/state.ts'
 import { rowSummaryPanel } from '../src/panels/summary/state.ts'
 import { waitsPanel } from '../src/panels/waits/state.ts'
-import { there } from '../src/there.ts'
+import { type ServerHeld, serverMachine, serverScreen } from '../src/servers.ts'
 import { windowTitle } from '../src/title.ts'
 import {
   deviceSaid,
@@ -36,7 +30,6 @@ import {
 import { planRowsOf } from '../src/wire/plans.ts'
 import { listsShown, summaryShown } from '../src/wire/rows.ts'
 import { expectNoEscapes, expectOnlyText, hostile, notText, see } from './outside-text.ts'
-import { evals } from './screens/scenarios/evaluations.ts'
 import { base, NOW } from './screens/scenarios/fixtures.ts'
 
 // Text that arrives from outside, drawn as text: an agent's own words,
@@ -358,333 +351,72 @@ describe('notes, which are kept word for word', () => {
   })
 })
 
-describe('an agent on another machine, opened here', () => {
-  it('draws its title, what it waits on and its screen there as text', () => {
-    const held = {
-      ...heldFor('vps'),
-      link: { kind: 'live' as const, since: NOW },
-      heardAt: NOW,
-      projection: {
-        v: 1,
-        fresh: { at: new Date(NOW).toISOString(), epoch: 'e1', rev: 3 },
-        projects: [{ name: 'tade', open: true }],
-        tasks: [
-          {
-            id: 'tade/door',
-            project: 'tade',
-            name: 'door',
-            mark: 'needs-you',
-            reason: hostile('waitsthere'),
-            title: { words: hostile('doortitle'), more: false },
-            rev: 'r1',
-            lane: 'running',
-            approval: { id: 'call-1', tool: hostile('ghapi') },
-            can: [{ verb: 'answer' }],
-          },
-        ],
-        queue: [],
-      } as never,
-    }
-    const machines = { here: 'this Mac', remotes: [machineOf(held, 0)] }
-    const remoteScreen = screenOf(
-      'tade/door',
-      { screen: { lines: [hostile('screenrow')], at: new Date(NOW).toISOString(), above: 0 } },
-      0,
-    )
-    const looking = goElsewhere(withProjects(initialState(), ['checkout']), {
-      machine: 'vps',
-      project: 'tade',
-      agent: 'tade/door',
-    })
-    // Drawn as an agent here is: its row says the approval it waits on rather
-    // than its clause, and its screen is where its lane would be.
-    expectOnlyText(see(looking, { machines, remoteScreen }), 'doortitle', 'ghapi', 'screenrow')
-  })
-
-  it('draws the command an approval there is for whole, and as text', () => {
-    const held = {
-      ...heldFor('vps'),
-      link: { kind: 'live' as const, since: NOW },
-      heardAt: NOW,
-      projection: {
-        v: 1,
-        fresh: { at: new Date(NOW).toISOString(), epoch: 'e1', rev: 3 },
-        projects: [{ name: 'tade', open: true }],
-        tasks: [
-          {
-            id: 'tade/door',
-            project: 'tade',
-            name: 'door',
-            mark: 'needs-you',
-            rev: 'r1',
-            lane: 'running',
-            approval: {
-              id: 'call-1',
-              tool: 'Bash',
-              command: { text: `npm i ${hostile('stripe')}`, notShown: 0 },
-            },
-            can: [{ verb: 'answer' }],
-          },
-        ],
-        queue: [],
-      } as never,
-    }
-    const looking = goElsewhere(withProjects(initialState(), ['checkout']), {
-      machine: 'vps',
-      project: 'tade',
-      agent: 'tade/door',
-    })
-    // Read whole, as the card here reads its own: a sequence's words are drawn, as text.
-    expectNoEscapes(
-      see(looking, { machines: { here: 'this Mac', remotes: [machineOf(held, 0)] } }),
-      'npm i',
-      'stripe',
-    )
-  })
-})
-
-describe('everything else another machine says, drawn here', () => {
-  it('draws its requests, watches, documents, problems and plans as text', () => {
-    const at = new Date(NOW).toISOString()
-    const held = {
-      ...heldFor('vps'),
-      link: { kind: 'live' as const, since: NOW },
-      heardAt: NOW,
-      projection: {
-        v: 1,
-        fresh: { at, epoch: 'e1', rev: 3, warnings: [hostile('gitwarned')] },
-        projects: [
-          {
-            name: 'tade',
-            open: true,
-            checks: [
-              {
-                task: null,
-                checks: [
-                  {
-                    check: hostile('suitename'),
-                    required: true,
-                    runs: [{ at, state: 'fail', ms: 1 }],
-                    by: null,
-                    streak: { state: 'fail', since: at, runs: 1 },
-                  },
-                ],
-              },
-            ],
-          },
-        ],
-        tasks: [
-          {
-            id: 'tade/plan',
-            project: 'tade',
-            name: 'plan',
-            mark: 'done',
-            produces: { name: hostile('docname'), written: true },
-          },
-        ],
-        intake: [
-          {
-            item: 'github:1',
-            source: 'github',
-            project: 'tade',
-            state: 'proposed',
-            because: hostile('waitingbecause'),
-            title: { words: hostile('requesttitle'), more: false },
-            who: { words: hostile('filer'), more: false },
-            at,
-            externalId: hostile('requestid'),
-            grant: hostile('grantpath'),
-            url: `https://example.invalid/${hostile('page')}`,
-            material: { words: `first line\n${hostile('requestbody')}`, more: true },
-            would: {
-              starts: [
-                {
-                  task: 'tade/fix',
-                  workspace: 'worktree',
-                  done: 'review',
-                  produces: null,
-                  after: [{ task: 'tade/first', why: { words: hostile('waitwhy'), more: false } }],
-                  parked: true,
-                },
-              ],
-              grant: [hostile('grantsaid')],
-              limits: [],
-              problems: [],
-              warnings: [],
-            },
-          },
-        ],
-        sources: [
-          { source: 'linear', state: 'trouble', because: hostile('doorshut'), found: 0, fresh: 0 },
-        ],
-        plans: [
-          {
-            id: 'claude-code/',
-            harness: 'claude-code',
-            account: { words: hostile('me'), more: false },
-            pays: 'plan',
-            windows: [{ label: '5h', used: 40, resetsAt: null }],
-            at,
-            cannotTell: null,
-          },
-        ],
-        queue: [],
-      } as never,
-    }
-    const machine = machineThere(held, 0, {
-      answer: {
-        at,
-        version: hostile('version'),
-        newer: null,
-        public: {
-          name: 'tade.example.com',
-          up: true,
-          health: [{ said: hostile('certsaid'), loud: true }],
-        },
-        problems: [{ from: 'journal', at, said: hostile('problemsaid') }],
-        schedules: [
-          {
-            id: 'w',
-            name: hostile('watchname'),
-            project: 'tade',
-            kind: 'watch',
-            when: 'every hour',
-            paused: false,
-            next: null,
-            watch: {
-              id: 'sentry.new-errors',
-              looks: [
-                {
-                  at,
-                  found: 1,
-                  fresh: 0,
-                  left: 0,
-                  problem: hostile('lookfailed'),
-                  said: null,
-                  on: null,
-                },
-              ],
-              found: [{ at, key: hostile('issuekey'), title: hostile('issuetitle'), task: null }],
-            },
-          },
-        ],
-        documents: [],
-      },
-      at: NOW,
-      roundTrip: 30,
+describe('an agent on a linked server, opened here', () => {
+  it('draws its title, what it is doing, its schedules and its screen there as text', () => {
+    const ts = new Date(NOW).toISOString()
+    const held: ServerHeld = {
+      name: 'vps',
+      link: 'live',
       said: null,
-      records: {
-        answer: {
-          at,
-          name: 'tade.example.com',
-          head: hostile('zonehead'),
-          lines: [
-            {
-              record: 'CAA',
-              state: 'missing',
-              said: hostile('recordsaid'),
-              add: hostile('addrecord'),
-              remove: [],
-              loud: false,
-            },
-          ],
-          cannot: null,
+      asOf: NOW,
+      lines: [
+        {
+          seq: 1,
+          ts,
+          type: 'task_created',
+          task: 'tade/door',
+          detail: { title: hostile('doortitle') },
         },
-        at: NOW,
-        said: null,
-        busy: false,
-      },
-      cards: {
-        answer: {
-          read: true,
-          mergedFrom: 'journal',
-          judge: 'none here',
-          total: null,
-          by: {
-            harness: [
-              {
-                key: 'x',
-                label: hostile('harnessthere'),
-                named: true,
-                tasks: 1,
-                done: { count: 1, of: 1, said: '1 of 1' },
-                landed: { count: 1, of: 1, said: '1 of 1' },
-                merged: 1,
-                firstPushGreen: { count: 0, of: 0, said: '—' },
-                redsHere: null,
-                findings: null,
-                cost: [{ said: hostile('$1'), kind: 'billed' }],
-                tokensPerLanded: null,
-                toDoneMs: null,
-                moved: 0,
-              },
-            ],
-            model: [],
-            persona: [],
-            template: [],
+        {
+          seq: 2,
+          ts,
+          type: 'said',
+          task: 'tade/door',
+          detail: {},
+          message: {
+            conversation: 'agent:tade/door',
+            role: 'person',
+            author: hostile('author'),
+            surface: 'desk',
+            text: hostile('screenrow'),
           },
         },
-        at: NOW,
-        said: null,
-        busy: false,
-      },
-    })
-    const machines = { here: 'this Mac', remotes: [machine] }
-    const standing = goElsewhere(withProjects(initialState(), ['checkout']), {
+      ],
+      standing: new Map([
+        [
+          'tade',
+          {
+            queued: [],
+            queuedMore: 0,
+            schedules: [
+              {
+                id: 'w',
+                name: hostile('watchname'),
+                kind: 'watch',
+                when: hostile('everyday'),
+                paused: false,
+                next: null,
+                clock: 'c',
+                timer: 't',
+              },
+            ],
+            schedulesMore: 0,
+            checks: null,
+            checksSaid: null,
+          },
+        ],
+      ]),
+    }
+    const machines = { here: 'this Mac', remotes: [serverMachine(held)] }
+    const remoteScreen = serverScreen(held, 'tade/door')
+    const looking = goElsewhere(withProjects(initialState(), ['checkout']), {
       machine: 'vps',
       project: 'tade',
+      agent: 'tade/door',
     })
-    // The side there is the side here: its watches in SCHEDULES — and its
-    // doors and checks are read where they are read here, never as sections
-    // of their own. Its requests are not drawn down the side: this machine
-    // draws none of its own, and a request there is read on its own page below.
-    expectOnlyText(see(standing, { machines }), 'watchname', 'lookfailed')
-    // What a watch there found is on its card, as one here's is: drawn as text there too.
-    expectOnlyText(
-      see({ ...standing, schedule: there('vps', 'w') }, { machines }),
-      'watchname',
-      'issuetitle',
-    )
-    const remotes = [
-      {
-        name: 'vps',
-        address: 'vps',
-        link: '● linked',
-        live: true,
-        list: null,
-        at: null,
-        busy: false,
-        machine,
-      },
-    ]
-    expectOnlyText(
-      see({ ...base(), panel: { ...settingsPanel('remotes'), row: 0 } }, { panel: { remotes } }),
-      'version',
-      'certsaid',
-      'zonehead',
-      'recordsaid',
-      'addrecord',
-      'problemsaid',
-      'gitwarned',
-    )
-    // One of its requests, opened: every word of it as text, its own under this machine's label.
-    expectOnlyText(
-      see({ ...standing, panel: requestTherePanel('vps', 'github:1', 'its row') }, { machines }),
-      'requestid',
-      'filer',
-      'grantpath',
-      'waitwhy',
-      'grantsaid',
-      'page',
-      'requestbody',
-    )
-    // Its scorecards on /evals, under its own name.
-    expectOnlyText(
-      see({ ...base(), panel: evaluationsPanel('harness') }, { machines, evaluations: evals }),
-      'harnessthere',
-      '$1',
-    )
-    expectOnlyText(see({ ...base(), panel: spendPanel() }, { machines }), 'claude-code · ', 'me')
+    // Drawn as an agent here is: its screen is where its lane would be.
+    expectOnlyText(see(looking, { machines, remoteScreen }), 'doortitle', 'screenrow')
+    expectOnlyText(see(looking, { machines }), 'watchname')
   })
 })
 

@@ -63,12 +63,12 @@ import { type Tellable, tellOrKeep } from './handed.ts'
 import { decideProposal, type ProposalRequest } from './proposals.ts'
 import { intakeSays, planHold, plansFor, probingNow } from './queue-holds.ts'
 import { type RaceTools, raceTools } from './races.ts'
-import type { ThereDoor } from './remote-agent.ts'
 import { type ReplayTools, replaysLook, replayTools } from './replays.ts'
 // Type-only, so it is erased and no module edge exists between the two
 // subjects: the queue's tools answer for schedules as well, and this is the
 // shape of what `queue_schedule` takes. What it *does* is the schedules'.
 import type { ScheduleRequest } from './schedules.ts'
+import type { ThereDoor } from './server-agent.ts'
 
 // Queued work is a task that has not started, and this is what starts it.
 //

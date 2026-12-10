@@ -328,9 +328,7 @@ export function serverMachine(held: ServerHeld): Machine {
       reason: waiting ? QUEUED_THERE : REASON_OF[task.mark],
       movedAt: task.movedAt,
       rev,
-      approval: null,
       parked: waiting?.parked ?? false,
-      lane: 'none',
       can: rev === null ? [] : TASK_VERBS,
       cannot: [
         ...(rev === null ? TASK_VERBS.map((verb) => ({ verb, why: NOT_SAID_THERE })) : []),
@@ -350,7 +348,6 @@ export function serverMachine(held: ServerHeld): Machine {
         title: null,
         agents,
         more: 0,
-        watching: null,
         rev,
         can: rev === null ? [] : ['add'],
         cannot: rev === null ? [{ verb: 'add', why: NOT_SAID_THERE }] : [],
@@ -365,11 +362,8 @@ export function serverMachine(held: ServerHeld): Machine {
     asOf: held.asOf,
     heard: held.asOf !== null || held.lines.length > 0,
     projects,
-    spend: null,
     talk: talkOf(held),
-    closed: false,
-    seen: [],
-    detail: standing.size === 0 ? NO_DETAIL : { ...NO_DETAIL, schedules: schedulesIn(standing) },
+    detail: standing.size === 0 ? NO_DETAIL : { schedules: schedulesIn(standing) },
   }
   FOLDED.set(held, machine)
   return machine
@@ -416,7 +410,6 @@ function schedulesIn(standing: ReadonlyMap<string, StandingHeld>): ScheduleThere
         when: text(schedule.when, SAID_MOST),
         paused: schedule.paused,
         next: Number.isFinite(next) ? next : null,
-        watch: null,
       }
     }),
   )
@@ -455,14 +448,7 @@ function talkOf(held: ServerHeld): RemoteTalk | null {
       id: `${line.seq}`,
       at: Number.isFinite(at) ? at : null,
       kind: KIND_OF[said.role] ?? 'tade',
-      from: null,
       text: said.text === null ? '(no longer kept)' : paragraphs(said.text, TALK_LINE_MOST),
-      tool: null,
-      outcome: null,
-      streaming: false,
-      there: null,
-      read: false,
-      call: null,
     })
   }
   const shown = lines.slice(-TALK_MOST)
@@ -471,8 +457,6 @@ function talkOf(held: ServerHeld): RemoteTalk | null {
     lines: shown,
     rev: turn === null ? null : `${turn.seq}`,
     busy: held.link === 'live' && turn?.busy === true,
-    whose: null,
-    mine: true,
     more: lines.length - shown.length,
   }
 }

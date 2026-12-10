@@ -107,7 +107,6 @@ function world(over: { there?: AccountAway[] | null; said?: string; trouble?: bo
     onScreenWith: async () => {},
     refreshModels: async () => {},
     writeSetting: async () => 'Saved.',
-    signInThere: async () => {},
     restartOrchestrator: () => {},
     accountsThere: () => ({
       tabs: () => [

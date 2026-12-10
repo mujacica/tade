@@ -1,7 +1,6 @@
 import {
   caseDetail,
   type EvalFinding,
-  evaluationsFrom,
   noSpend,
   type ReplayCase,
   type ReplayEntrantFacts,
@@ -10,65 +9,9 @@ import {
   type Spend,
   type TadeEvent,
 } from '@tade/core'
-import { EvaluationsAnswerSchema, evaluationsFor } from '@tade/web'
 import { type EvalsView, evalsView } from '../../../src/evaluations.ts'
-import { cardsOf } from '../../../src/machine-looks.ts'
-import type { FindingThere } from '../../../src/machine-there.ts'
 import { evaluationsPanel } from '../../../src/panels/evaluations/state.ts'
 import { base, frame, NOW, type Scenario } from './fixtures.ts'
-import { elsewhere } from './machines.ts'
-
-/** What the VPS's judge flagged about its own agents, and what came of each there. */
-const vpsFindings: FindingThere[] = [
-  {
-    key: 'tade/remote-link:missing_test',
-    question: 'missing_test',
-    project: 'tade',
-    tasks: ['tade/remote-link'],
-    at: NOW - 3 * 3_600_000,
-    probability: 0.88,
-    file: 'packages/remotes/core/src/follow.ts',
-    stillThere: true,
-    account: null,
-    verdict: null,
-  },
-  {
-    key: 'tade/intake-door:swallowed_error',
-    question: 'swallowed_error',
-    project: 'tade',
-    tasks: ['tade/intake-door'],
-    at: NOW - 40 * 60_000,
-    probability: 0.71,
-    file: 'packages/extensions/intake/src/slack.ts',
-    stillThere: true,
-    account: { did: 'not real' },
-    verdict: null,
-  },
-  {
-    key: 'tade/linear:missing_test',
-    question: 'missing_test',
-    project: 'tade',
-    tasks: ['tade/linear'],
-    at: NOW - 26 * 3_600_000,
-    probability: 0.64,
-    file: 'packages/extensions/intake/src/linear.ts',
-    stillThere: false,
-    account: { did: 'fixed' },
-    verdict: 'confirmed',
-  },
-  {
-    key: 'tade/linear:secret_in_diff',
-    question: 'secret_in_diff',
-    project: 'tade',
-    tasks: ['tade/linear'],
-    at: NOW - 26 * 3_600_000,
-    probability: 0.52,
-    file: 'test/fixtures/linear.json',
-    stillThere: true,
-    account: { did: 'not real' },
-    verdict: 'false positive',
-  },
-]
 
 // The Evaluations panel: which harness, model, persona and template lands work,
 // and the judge's own calibration beside them. Folded by core's own rule out of
@@ -286,61 +229,6 @@ export const evals: EvalsView = evalsView(journal, {
   merged: new Set(),
 })
 
-/**
- * The VPS's scorecards, as it folds them over its own journal and sends them
- * (`GET /api/evaluations`), read here the one way the window reads them: the
- * same models as this machine's, and never added into this machine's rows.
- */
-const vpsJournal: TadeEvent[] = [
-  ['tade/remote-link', 'claude-code', 'claude-opus-5', 'merged'],
-  ['tade/intake-door', 'claude-code', 'claude-opus-5', 'merged'],
-  ['tade/mirror-branches', 'codex', 'gpt-5.1-codex', 'committed'],
-  ['tade/notes-shared', 'claude-code', 'claude-opus-5', null],
-].flatMap(([task, harness, model, landed], index): TadeEvent[] => [
-  line({ type: 'task_created', task, ts: at(60 - index * 5) }),
-  line({
-    type: 'run_started',
-    task,
-    run: `${task}/agent`,
-    ts: at(60 - index * 5),
-    detail: { harness, model },
-  }),
-  ...(landed === 'committed'
-    ? [line({ type: 'commit_seen', task, ts: at(58 - index * 5), detail: { sha: task } })]
-    : []),
-  line({
-    type: 'task_done',
-    task,
-    ts: at(57 - index * 5),
-    detail: { by: 'rule', ...(landed === 'merged' ? { rule: 'merged' } : {}) },
-  }),
-])
-
-const vpsCards = cardsOf({
-  answer: EvaluationsAnswerSchema.parse(
-    JSON.parse(
-      JSON.stringify(
-        evaluationsFor((projects) =>
-          evaluationsFrom(vpsJournal, {
-            since: 0,
-            projects,
-            spent: {
-              'tade/remote-link': money(3.1, 4_200_000),
-              'tade/intake-door': money(1.4, 2_000_000),
-              'tade/mirror-branches': money(0.6, 900_000),
-            },
-            findings: null,
-          }),
-        ),
-      ),
-    ),
-  ),
-  at: NOW - 30_000,
-  said: null,
-  busy: false,
-})
-
-/** One case that landed, as a replay took it: its words, what it ran on, cost and changed. */
 const original = (task: string, over: Partial<ReplayCase> = {}): ReplayCase => ({
   task,
   project: 'checkout',
@@ -471,45 +359,6 @@ export const EVALUATION_SCREENS: Scenario[] = [
       'probability, out of verdicts alone, with the counts said and a rate only from five.',
     state: { ...base(), panel: evaluationsPanel('judge') },
     frame: frame({ evaluations: evals }),
-  },
-  {
-    name: 'evaluations-the-judge-on-another-machine',
-    about:
-      'The Judge tab with the VPS linked: this machine’s own record, then what the VPS’s judge ' +
-      'flagged about its agents — every question with how often it fired and what was decided ' +
-      'there, and what still waits on a verdict, oldest first, the probability grey and the ' +
-      'judge’s — under its own name, as of when it last said.',
-    state: { ...base(), panel: evaluationsPanel('judge') },
-    frame: frame({
-      evaluations: evals,
-      machines: {
-        ...elsewhere.down(),
-        remotes: elsewhere
-          .down()
-          .remotes.map((one) =>
-            one.name !== 'vps' ? one : { ...one, detail: { ...one.detail, findings: vpsFindings } },
-          ),
-      },
-    }),
-  },
-  {
-    name: 'evaluations-on-two-machines',
-    about:
-      'By harness with the VPS linked: this Mac’s own scorecards, then the VPS’s as it folded ' +
-      'them over its own journal — the same harnesses in the same columns, one under the other, ' +
-      'its own `all` row its total, over all its work whatever range this page is on, and as of ' +
-      'when it said — and nothing of the one added into the other.',
-    state: { ...base(), panel: evaluationsPanel('harness') },
-    frame: frame({
-      evaluations: evals,
-      machines: {
-        ...elsewhere.up(),
-        remotes: elsewhere
-          .up()
-          .remotes.filter((one) => one.name === 'vps')
-          .map((one) => ({ ...one, detail: { ...one.detail, cards: vpsCards } })),
-      },
-    }),
   },
   {
     name: 'evaluations-replays',

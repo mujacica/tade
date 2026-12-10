@@ -12,7 +12,6 @@ import {
 import type { Frame } from '../frame.ts'
 import { type Hit, pointingIn, rowHit, sameTarget, shift, type Target } from '../hits.ts'
 import { linkedRow } from '../links.ts'
-import { awayOn } from '../machines.ts'
 import {
   type AppState,
   activeTerminal,
@@ -152,8 +151,6 @@ export function bottomTabs(
   now = 0,
   unread = false,
   talks: readonly TalkTab[] = [],
-  /** Another machine is linked, whether or not it has a tab here. */
-  another = talks.length > 0,
 ): { text: string; hits: Hit[] } {
   const edge: Target = { kind: 'divider', edge: 'bottom' }
   const lit = state.resizing === 'bottom' || sameTarget(state.hover, edge)
@@ -215,20 +212,9 @@ export function bottomTabs(
   // of thing now — a shell, and an agent with no task to talk to — and one
   // button cannot mean both. ctrl+t still opens a terminal without asking,
   // which is why the menu says so beside it.
-  // With another machine linked, it asks where first: this one's own items,
-  // then a terminal in each project there (`new-where.ts`). Asked of the
-  // machines and not of the tabs: the hub this conversation is one with has no
-  // tab of its own (`sharesWith`), and its projects take a terminal all the same.
   row
     .space()
-    .button(
-      '+',
-      {
-        kind: 'menu',
-        subject: another ? { kind: 'new-where', what: 'below' } : { kind: 'bottom-new' },
-      },
-      'add',
-    )
+    .button('+', { kind: 'menu', subject: { kind: 'bottom-new' } }, 'add')
     .space()
 
   const controls = (r: Row) => {
@@ -798,20 +784,14 @@ function seams(skin: Skin) {
 }
 
 /**
- * What the strip's away chip says: **how many of the person's machines can be
- * reached from their phone now** — `away 2/2 up` — because that is what the
- * chip is looked at for, and what the panel it opens has a tab per machine
- * of. With no other machine linked it is this one's alone, `away on` or
- * `away off`. It used to be `remote 0`, the count of pages open on this
- * machine, which read as *no remotes* to the person who had one up: a page
- * open is the least of what it can say, and the panel lists each device.
- * Null before anything looked.
+ * What the strip's away chip says: whether this machine can be reached from
+ * the person's phone now, `away on` or `away off`. It used to be `remote 0`,
+ * the count of pages open on this machine, which read as *no remotes* to the
+ * person who had one up: a page open is the least of what it can say, and the
+ * panel lists each device. Null before anything looked.
  */
 export function awaySaid(frame: Frame): { said: string; on: boolean; panel: boolean } | null {
   if (!frame.remote) return null
   const here = frame.remote.on
-  const others = frame.machines?.remotes ?? []
-  if (others.length === 0) return { said: here ? 'away on' : 'away off', on: here, panel: here }
-  const up = (here ? 1 : 0) + others.filter((one) => awayOn(one) === true).length
-  return { said: `away ${up}/${others.length + 1} up`, on: up > 0, panel: true }
+  return { said: here ? 'away on' : 'away off', on: here, panel: here }
 }

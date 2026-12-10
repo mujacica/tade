@@ -732,24 +732,18 @@ function remoteGroup(
     const standing = remoteStanding(project)
     const label = tabLabel(project.title ?? project.name, standing, how.tabs, how.now)
     const target: Target = { kind: 'remote-project', machine: machine.name, project: project.name }
-    // Its `×` and `≡` as a tab here has them, by the same rung of the ladder:
-    // closing is that machine's own act over the link, and the menu is what
-    // it lets be done, with what cannot cross the link said there.
+    // Its `≡` as a tab here has it, by the same rung of the ladder: what the
+    // server lets be done, with what is the server's own said there. No `×`:
+    // a server's project is closed on the server.
     const menu: Target = {
       kind: 'menu',
       subject: { kind: 'remote-project', machine: machine.name, project: project.name },
     }
-    const close: Target = {
-      kind: 'action',
-      name: `remote-close:${machine.name} ${project.name}`,
-    }
     const lit = here(project.name)
     const buttons = how.manage === 'every' || (how.manage === 'here' && lit)
-    const within = buttons
-      ? pointingIn(how.hover, [target, menu, close])
-      : sameTarget(how.hover, target)
+    const within = buttons ? pointingIn(how.hover, [target, menu]) : sameTarget(how.hover, target)
     r.tab(label, target, lit, within)
-    if (buttons) r.icon('×', close, 'danger').icon('≡', menu)
+    if (buttons) r.icon('≡', menu)
   }
 }
 

@@ -1,13 +1,6 @@
-import {
-  type Machine,
-  type Machines,
-  type Missed,
-  machineMark,
-  type RemoteTalk,
-} from './machines.ts'
+import { type Machine, type Machines, machineMark, type RemoteTalk } from './machines.ts'
 import { type AppState, markGlyph, openLine } from './model.ts'
 import { type Entry, emptyTranscript, type Transcript } from './transcript.ts'
-import { dollars, tokens } from './view/text.ts'
 
 // Another machine's orchestrator, in this window's lower pane:
 // a tab per machine beside this one's own, its conversation as that
@@ -61,8 +54,6 @@ export interface TalkShown {
   machine: string
   /** Its conversation, with what this window said about it (`talkTranscript`). */
   transcript: Transcript
-  /** What it said happened while you were away, once its link came back; null for nothing. */
-  missed: Missed | null
   /** Where a message typed here stands (`talkSays`). */
   says: { said: string; tone: 'hint' | 'waiting' }
 }
@@ -96,18 +87,13 @@ export function talkTabsOf(
 }
 
 /**
- * That machine's conversation as this window draws one, with what this window
- * itself said about it beside its lines in time order — a message refused,
- * a machine that could not be reached. `own` is this machine's device there
- * (`device <id>`), so what was typed here reads as the person's.
+ * A server's conversation as this window draws one, with what this window
+ * itself said about it beside its lines in time order — a message refused, a
+ * server that could not be reached.
  */
-export function talkTranscript(
-  talk: RemoteTalk | null,
-  own: string | null,
-  notes: readonly Entry[],
-): Transcript {
+export function talkTranscript(talk: RemoteTalk | null, notes: readonly Entry[]): Transcript {
   const lines = talk?.lines ?? []
-  const entries = [...lines.map((line) => entryOf(line, own)), ...notes].sort(
+  const entries = [...lines.map((line) => entryOf(line)), ...notes].sort(
     (one, other) => one.at - other.at,
   )
   const asked = lines.findLast((line) => line.kind === 'asked')
@@ -118,47 +104,21 @@ export function talkTranscript(
   }
 }
 
-function entryOf(line: RemoteTalk['lines'][number], own: string | null): Entry {
+function entryOf(line: RemoteTalk['lines'][number]): Entry {
   const at = line.at ?? 0
   switch (line.kind) {
     case 'asked':
-      return {
-        kind: 'you',
-        text: line.text,
-        images: [],
-        at,
-        // The person at that machine's keyboard, or at this one through its
-        // link, is the person; anybody else is said as who they are.
-        from: line.from === null || line.from === own ? 'you' : line.from,
-      }
+      return { kind: 'you', text: line.text, images: [], at, from: 'you' }
     case 'reply':
-      return { kind: 'said', text: line.text, streaming: line.streaming, by: 'orchestrator', at }
-    case 'own':
-      return { kind: 'said', text: line.text, streaming: line.streaming, by: 'tade', at }
-    case 'routed':
-      return { kind: 'routed', text: line.text, at }
-    case 'tool':
-      return {
-        kind: 'tool',
-        id: line.id,
-        tool: line.tool ?? 'a tool',
-        detail: '',
-        state: line.outcome ?? 'ok',
-        result: '',
-        progress: null,
-        at,
-      }
-    case 'tade':
-      return { kind: 'tade', text: line.text, at }
+      return { kind: 'said', text: line.text, streaming: false, by: 'orchestrator', at }
     default:
-      return { kind: 'problem', text: line.text, at }
+      return { kind: 'tade', text: line.text, at }
   }
 }
 
-/** Where a message typed on a machine's tab stands, in a sentence, and how loudly to say it. */
+/** Where a message typed on a server's tab stands, in a sentence, and how loudly to say it. */
 export function talkSays(
   machine: Machine,
-  own: string | null,
   sending: boolean,
 ): { said: string; tone: 'hint' | 'waiting' } {
   const name = machine.name
@@ -168,49 +128,17 @@ export function talkSays(
       tone: 'waiting',
     }
   }
-  const talk = machine.talk
-  if (talk === null) {
+  if (machine.talk === null) {
     return {
       said: machine.heard
-        ? `${name} takes no message from another screen: talking to Tade from away is off there (surfaces.web.orchestrator) — Settings › Remotes turns it on`
+        ? `${name} has not said whose conversation is yours yet`
         : `nothing heard from ${name} yet`,
       tone: 'waiting',
     }
   }
-  if (!talk.mine) {
-    return { said: `${name} no longer lets this machine ask it anything (ask)`, tone: 'waiting' }
-  }
   if (sending) return { said: `sending to ${name}…`, tone: 'hint' }
-  if (talk.busy) {
-    const whose = talk.whose === null || talk.whose === own ? 'you' : talk.whose
-    return { said: `${name}'s orchestrator is answering ${whose} · esc stops it`, tone: 'hint' }
+  if (machine.talk.busy) {
+    return { said: `${name}'s orchestrator is answering you · esc stops it`, tone: 'hint' }
   }
   return { said: `what you type here goes to the orchestrator on ${name}`, tone: 'hint' }
-}
-
-/**
- * The card a machine's tab draws once its link came back: what that machine
- * says happened since the person was last there, a line a list and only the
- * lists with something in them. `clock` says a moment the way the window does.
- */
-export function missedLines(missed: Missed, clock: (at: number) => string): string[] {
-  const lines = [`Since you were here at ${clock(missed.since)} — on ${missed.machine}:`]
-  const list = (label: string, one: Missed['finished'], join: string) => {
-    if (one.rows.length === 0 && one.more === 0) return
-    const rows = one.rows.map((row) =>
-      row.said === '' ? row.task : `${row.task}${join}${row.said}`,
-    )
-    const more = one.more > 0 ? [`${one.more} more`] : []
-    lines.push(`  ${label}: ${[...rows, ...more].join(' · ')}`)
-  }
-  list('waiting on you', missed.waiting, ' ')
-  list('finished', missed.finished, ' — ')
-  list('to read', missed.documents, ' — ')
-  list('held', missed.held, ' — ')
-  list('put to its orchestrator', missed.proposed, ' — ')
-  if (missed.spend !== null) {
-    const money = missed.spend.hasCost ? `${dollars(missed.spend.usd)} over ` : ''
-    lines.push(`  spent: ${money}${tokens(missed.spend.tokens)}`)
-  }
-  return lines
 }

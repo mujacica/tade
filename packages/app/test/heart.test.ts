@@ -5,8 +5,6 @@ import { fileURLToPath } from 'node:url'
 import { readRuns } from '@tade/checks-core'
 import { ConfigSchema, recordsDir, type TaskId } from '@tade/core'
 import { ExtensionHost } from '@tade/extensions-core'
-import { startFarEnd } from '@tade/remotes-core/far'
-import { makeScriptedLink, type ScriptedRemote } from '@tade/remotes-scripted'
 import { makeCollector, type StatusCollector } from '@tade/status'
 import { AUTH_BYTES, appendPush, generateVapid, P256DH_BYTES, scriptedPusher } from '@tade/web'
 import { BATCH_BY, readTaskFile, Workbench } from '@tade/workbench'
@@ -269,35 +267,6 @@ describe('the heart, with no screen', () => {
   // the server off the way the Extensions page's own switch does — then and
   // there, not at a restart — and the orchestrator is started again on what it
   // can still call.
-  it('follows a machine it links to, its away view off', async () => {
-    // A `tade serve` Mac with its own page off: the phone reaches it through
-    // ipax's door, so ipax must hear what the Mac is doing from the Mac.
-    const far = await startFarEnd({ projects: ['hello'] })
-    onTestFinished(() => far.close())
-    far.show(['hello'])
-    const session = await far.pair('mac')
-    const ipax = {
-      ssh: 'ipax',
-      tade: 'tade',
-      device: session.device,
-      session: session.cookie,
-      csrf: session.csrf,
-      host: session.host,
-    }
-    const settings = { projects: { app: { root: repo.root } }, remotes: { ipax } }
-    writeFileSync(join(home, 'config.yaml'), stringify(settings))
-    const table = new Map<string, ScriptedRemote>([['ipax', far]])
-    const one = await alone({
-      config: ConfigSchema.parse(settings),
-      remoteLinks: { ssh: (options) => makeScriptedLink({ ...options, remotes: table }) },
-    })
-    await until(
-      'ipax’s projection, followed with no screen',
-      () => one.remotes.held().some((held) => held.remote === 'ipax' && held.projection !== null),
-      20_000,
-    )
-  })
-
   it('keeps a project in step with origin by itself, and writes it down', async () => {
     // Origin is a clone a commit ahead, as a push from anywhere else leaves it.
     const there = join(tmp('tade-there-'), 'repo')

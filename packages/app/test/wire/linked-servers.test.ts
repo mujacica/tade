@@ -3,8 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { ServerActed, ServerHeld, ServerSource, ServerTerminal } from '../../src/servers.ts'
-import { type FakeTerminal, screenOf, until, windowUnderTest } from './harness.ts'
-import { pressRow } from './standing-there.ts'
+import { type FakeTerminal, pressRow, screenOf, until, windowUnderTest } from './harness.ts'
 
 // A Tade Server this machine is linked to, in the window's project list
 // (design §8.5), through the whole window: its name and its projects along
