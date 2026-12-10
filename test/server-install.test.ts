@@ -21,7 +21,7 @@ const scratch = mkdtempSync(join(tmpdir(), 'tade-server-install-'))
 afterAll(() => rmSync(scratch, { recursive: true, force: true }))
 
 let machines = 0
-/** A machine: systemd, CPUs, memory and disk enough, and whatever else is asked for. */
+/** A Linux machine: systemd, CPUs, memory and disk enough, and whatever else is asked for. */
 function machine(
   opts: { cpus?: number; memKib?: number; freeKib?: number; files?: string[] } = {},
 ) {
@@ -46,7 +46,15 @@ function machine(
     `#!/bin/sh\necho 'Filesystem 1024-blocks Used Available Capacity Mounted on'\necho "/dev/x 999999999 1 ${opts.freeKib ?? 500_000_000} 1% /"\n`,
   )
   writeFileSync(join(bin, 'caddy'), '#!/bin/sh\nexit 0\n')
-  for (const one of ['df', 'caddy']) chmodSync(join(bin, one), 0o755)
+  // A Linux machine wherever the suite runs: the script dies on any other
+  // `uname -s`, and macOS has no `getent`, which here finds nothing, as on a
+  // machine nothing was installed on.
+  writeFileSync(
+    join(bin, 'uname'),
+    '#!/bin/sh\ncase "$1" in -s) echo Linux ;; -m) echo x86_64 ;; *) echo Linux ;; esac\n',
+  )
+  writeFileSync(join(bin, 'getent'), '#!/bin/sh\nexit 2\n')
+  for (const one of ['df', 'caddy', 'uname', 'getent']) chmodSync(join(bin, one), 0o755)
   return { root, bin }
 }
 
