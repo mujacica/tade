@@ -63,11 +63,13 @@ export interface WorkspaceCapabilities {
 /** Who an attach command is for. */
 export interface AttachOptions {
   /**
-   * A pane of another window — Tade's, on another machine — and not a person
-   * at a terminal of their own. That window draws the frame, owns the keys
-   * that leave and decides what the wheel does, so nothing of the backend's
-   * own is drawn around the lane, no key is kept back from it, and the pointer
-   * is the lane's.
+   * A pane of a window that draws its own frame, and not a person at a
+   * terminal of their own. That window owns the keys that leave and decides
+   * what the wheel does, so nothing of the backend's own is drawn around the
+   * lane, no key is kept back from it, and the pointer is the lane's. Nothing
+   * in Tade asks for one since another machine's window stopped embedding
+   * lanes; the attaching suite does, because a pane with no status line is
+   * the one whose size it can hold a lane to.
    */
   embedded?: boolean
 }

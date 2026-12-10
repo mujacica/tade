@@ -165,7 +165,7 @@ export function renderStrip(
 
   // A column down the right of the conversation belongs to its scrollbar.
   const inner = width - BAR
-  // Another machine's orchestrator's tab in front: its conversation in place
+  // A linked server's orchestrator's tab in front: its conversation in place
   // of this one's, and the same line to type on (`talk-tab.ts`).
   const there = frame.talk !== undefined && talkingTo(state) === frame.talk.machine
   const talk = there ? frame.talk : undefined

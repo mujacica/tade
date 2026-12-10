@@ -100,10 +100,10 @@ export interface ParkedBy {
  * **The hole this closes, said out loud because it is not obvious.** A
  * proposed intake *is* a parked task — that is the shape the queue fix chose,
  * and approving one is `parkTask(id, false)`. So a device that could lift any
- * park could approve a stranger's ticket into an agent on this machine, which
- * is *accept work from an outside source* by a longer route.
- * Only a person approves one — `approveIntake`, which reads the grant again
- * at the press — and no verb from away reaches it.
+ * park could approve a stranger's ticket into an agent, which is *accept work
+ * from an outside source* by a longer route. Intake runs only in a Tade
+ * Server's held Tade, so this is where such a task can be: only the person
+ * lifts one, and no verb from away reaches it.
  *
  * Only ever the **lift**: adding a hold is always safe, and a device parking
  * one of these is a person saying *not this one yet*.

@@ -451,7 +451,7 @@ export interface Frame {
    * server last said — read only while you look (`wire/server-agent.ts`).
    */
   remoteScreen?: RemoteScreen
-  /** Each other machine's orchestrator, a tab beside this one's (`talk-tab.ts`). */
+  /** Each linked server's orchestrator, a tab beside this one's (`talk-tab.ts`). */
   talkTabs?: readonly TalkTab[]
   /** That machine's conversation, while its orchestrator's tab is in front (`wire/server-talk.ts`). */
   talk?: TalkShown

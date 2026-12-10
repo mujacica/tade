@@ -1,17 +1,18 @@
 import type { LaneRecord } from './registry.ts'
 
-// Terminals that are another machine's agents: a lane here running the line
-// that machine gave for one of its agents, over `ssh -t` or mosh
-// — what pressing enter on an agent there opens.
+// Terminals that are a linked Tade Server's lanes: a lane here running the
+// command `tade/1` hands over for one of its agents (`tade server attach`,
+// `@tade/app`'s `wire/server-terminals.ts`) — what pressing enter on an agent
+// there opens.
 //
 // A lane like any terminal: the driver runs it, the registry keeps it, the
 // lower pane draws it, and under tmux it outlives the window. What makes one
-// an attachment is its id, `remotes/<machine>/<n>` in a task `remotes/<machine>`.
-// `remotes` is a name no project may have (checked where one is opened, as
-// `chats` is), so none can ever be a repository's — and `terminalsFrom` lists
-// none of them: the orchestrator's terminal tools type into shells here, and
-// nothing gets into another machine's agent but a person at this one or that
-// machine's own owner channel.
+// an attachment is its id, `remotes/<server>/<n>` in a task `remotes/<server>`
+// — a prefix older registries carry, so it stays. `remotes` is a name no
+// project may have (checked where one is opened, as `chats` is), so none can
+// ever be a repository's — and `terminalsFrom` lists none of them: the
+// orchestrator's terminal tools type into shells here, and nothing gets into a
+// server's agent but a person at this one or that server's own door.
 //
 // Its title is the task there, which is how the one already open for an agent
 // is put in front again rather than a second opened beside it.
@@ -23,7 +24,7 @@ export const ATTACHED = 'remotes'
 export interface AttachedInfo {
   /** Its lane: `remotes/vps/1`. */
   id: string
-  /** The machine it is a terminal to, as this one's config names it. */
+  /** The server it is a terminal to, as this one names it. */
   machine: string
   /** The task there whose agent it shows, as its title has it. */
   task: string

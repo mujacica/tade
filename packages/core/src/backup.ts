@@ -12,7 +12,7 @@ import { IN_CONFIG } from './secrets.ts'
 // backup without anybody remembering to add it, and each thing left out is
 // left out for a reason said beside it. Beside the home go the folders each
 // harness keeps its conversations in (`WorkerAdapter.records`), which are what
-// let an agent restored on another machine pick its conversation back up.
+// let an agent restored on a new machine pick its conversation back up.
 //
 // **restic does the keeping**, and Tade wraps it rather than owning an archive
 // format, as it leaves sandboxing to what does it properly. Encrypted, because
@@ -93,23 +93,22 @@ export const LEFT_OUT: readonly { path: string; why: string }[] = [
     why: 'running agents’ sockets and run files, which mean nothing after a restart',
   },
   { path: 'checks', why: 'which check runs hold this machine now' },
-  {
-    path: 'conversation-read',
-    why: 'what was read of the conversation’s records, which a restored copy is never trusted for',
-  },
-  {
-    path: 'copies-read',
-    why: 'what was read of the copies of other machines’ journals, which a restored copy is never trusted for',
-  },
   { path: 'tade.lock', why: 'which process holds the home now' },
   { path: 'updates.json', why: 'what was current when somebody last asked, asked again' },
   { path: 'models', why: 'the speech model, downloaded again when speech is turned on' },
   { path: 'mcp', why: 'what MCP servers said they offer, and their scratch folders' },
-  { path: 'projects/*/mirror.git', why: 'another machine’s branches, fetched again over the link' },
+  // What an older Tade kept of the machines it linked, which nothing reads now:
+  // left out rather than carried into a restore that could never use it.
   {
-    path: 'remotes/*/documents',
-    why: 'copies of another machine’s documents, read again from there',
+    path: 'conversation-read',
+    why: 'what an older Tade had read of one conversation shared between machines',
   },
+  {
+    path: 'copies-read',
+    why: 'what an older Tade had read of other machines’ journals',
+  },
+  { path: 'projects/*/mirror.git', why: 'other machines’ branches an older Tade fetched' },
+  { path: 'remotes/*/documents', why: 'other machines’ documents an older Tade copied' },
 ]
 
 /** The file a backup writes into the home first, so a restore knows what each path was. */

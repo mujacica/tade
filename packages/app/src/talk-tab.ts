@@ -2,25 +2,23 @@ import { type Machine, type Machines, machineMark, type RemoteTalk } from './mac
 import { type AppState, markGlyph, openLine } from './model.ts'
 import { type Entry, emptyTranscript, type Transcript } from './transcript.ts'
 
-// Another machine's orchestrator, in this window's lower pane:
-// a tab per machine beside this one's own, its conversation as that
-// machine's away view carries it, and the line you type on sending there.
+// A linked Tade Server's orchestrator, in this window's lower pane: a tab per
+// server beside this one's own, its conversation as the server carries it, and
+// the line you type on sending there.
 //
 // **A tab, not a second pane** (`change-the-window`'s lower pane): the
-// orchestrator, the terminals, the chats and now each machine's orchestrator
-// share one row, and everything the strip does — the line, scrolling back,
-// selecting — works on whichever is in front. Its id is `talk:<machine>`,
+// orchestrator, the terminals, the chats and each server's orchestrator share
+// one row, and everything the strip does — the line, scrolling back,
+// selecting — works on whichever is in front. Its id is `talk:<server>`,
 // which no lane id can be (a lane is `<task>/<name>`, and a task has a
 // project half).
 //
-// **What you type on its tab goes to that machine's orchestrator and nowhere
-// else**, over the owner channel this machine holds there (`wire/remote-talk.ts`):
-// never to this machine's own, even when that machine is down or refuses —
-// a sentence meant for one orchestrator answered by another is the one
-// mistake this tab may not make. Each orchestrator keeps its own one
-// conversation (`ORCHESTRATOR_SESSION` is per home).
+// **What you type on its tab goes to that server's orchestrator and nowhere
+// else**, over `tade/1` (`wire/server-talk.ts`): never to this machine's own,
+// even when that server is down or refuses — a sentence meant for one
+// orchestrator answered by another is the one mistake this tab may not make.
 //
-// Pure: the machines and the state in, rows of words out.
+// Pure: the servers and the state in, rows of words out.
 
 const TALK = 'talk:'
 
