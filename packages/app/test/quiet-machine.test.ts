@@ -363,8 +363,13 @@ describe('a quiet machine', () => {
     reads.from()
     programs.from()
     await start()
-    measured.secondStartBytes = reads.bytes
-    measured.secondStartReads = reads.byPath()
+    // What a start reads of the machine itself — a `cmdline` for every process
+    // on the host (`proc-table.ts`) — is as big as whatever else is running
+    // here, not anything Tade kept, so it is not this budget's.
+    measured.secondStartReads = new Map(
+      [...reads.byPath()].filter(([path]) => !LIVE.some((live) => path.startsWith(live))),
+    )
+    measured.secondStartBytes = [...measured.secondStartReads.values()].reduce((a, b) => a + b, 0)
   })
 
   afterAll(async () => {
