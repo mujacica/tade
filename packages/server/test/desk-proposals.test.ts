@@ -141,6 +141,33 @@ describe('the desk, where somebody else asked the owner’s Tade for something',
     expect(await s.journal.read({ types: ['said'] })).toEqual([])
   })
 
+  it('answers at once and starts the turn while the owner’s DM is still being tried again', async () => {
+    const { s, platform, waiting, answer } = await deskOf()
+    const at = platform.direct('please fix the refund test', 'P2')
+    const receipt = await until('the proposal', () => platform.told.at(-1))
+    await until('the asker told', () => platform.shown(at)[0])
+    await s.surfaces.settled()
+    const [one] = (await waiting()).json
+    // The edit of the owner's DM is refused, so it waits `RETRY_MS[0]` before it is tried again.
+    platform.refuseNext('internal_error')
+    expect(await answer(one.id, true)).toEqual({ status: 200, json: { answered: one.id } })
+    expect(platform.shown(receipt.at)[0]?.edits).toBe(0)
+    const [said] = await until('the owner’s turn', async () => {
+      const lines = await s.journal.read({ types: ['said'] })
+      return lines.length > 0 ? lines : null
+    })
+    expect(String(said?.detail.text)).toContain('> please fix the refund test')
+    const warned = await until('the retry said', async () => {
+      const lines = await s.journal.read({ types: ['warning'] })
+      const found = lines.find((line) =>
+        String(line.detail.message).includes('did not take what the owner decided'),
+      )
+      return found ? String(found.detail.message) : null
+    })
+    expect(warned).toContain('trying again in')
+    expect(platform.shown(receipt.at)[0]?.edits).toBe(0)
+  })
+
   it('takes off the desk what the owner pressed on the platform, and lists nothing to anybody but the owner', async () => {
     const { s, platform, waiting } = await deskOf()
     platform.direct('please fix the refund test', 'P2')

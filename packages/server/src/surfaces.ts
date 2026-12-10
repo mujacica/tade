@@ -1230,10 +1230,12 @@ export class Surfaces {
       ? `${proposal.name ?? 'Somebody'} asked for something here, and the owner said yes.`
       : `${proposal.name ?? 'Somebody'} asked for something here, and the owner declined: nothing was started.`
     // Put to the owner in their own DM, the asker was told where they asked: both say what was decided.
+    // Queued, not awaited: a platform that is down retries for minutes (`RETRY_MS`), and neither the
+    // desk's answer nor the turn waits on it — the turn's own messages queue behind these, in order.
     const told = this.posted.get(toldKey(`${PROPOSED}${id}`))
     if (proposal.receipt) {
       const receipt = proposal.receipt
-      await this.queue(receipt.at, 'what the owner decided', () =>
+      void this.queue(receipt.at, 'what the owner decided', () =>
         this.say(
           receipt.at,
           `${PROPOSED}${id}:${yes ? 'yes' : 'no'}`,
@@ -1251,7 +1253,7 @@ export class Surfaces {
       )
     }
     if (told)
-      await this.queue(told.at, 'what the owner decided, where it was asked', () =>
+      void this.queue(told.at, 'what the owner decided, where it was asked', () =>
         this.say(
           told.at,
           `${PROPOSED}${id}:told:${yes ? 'yes' : 'no'}`,
@@ -1335,8 +1337,9 @@ export class Surfaces {
     const text = restarted
       ? `That was asked before this server last started, and ${why}: nothing was started. Ask them to say it again.`
       : `Nothing was started: ${why}.`
+    // Queued, not awaited: the desk is told why at once, whatever the platform's retries take.
     if (at !== null)
-      await this.queue(at, 'that a proposal was forgotten', () =>
+      void this.queue(at, 'that a proposal was forgotten', () =>
         this.say(at, key, { text }, { user }),
       )
     return text
