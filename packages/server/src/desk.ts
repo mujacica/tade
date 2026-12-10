@@ -397,13 +397,15 @@ export class Desk {
     const font = path.startsWith('/desk/fonts/') ? path.slice('/desk/fonts/'.length) : null
     if (font !== null && DESK_FONTS.has(font)) {
       // The Desk's own type, from the away view's files: by name, never a path a browser chose.
+      // Read before answering, so a file that is gone is the server's 500 rather than an empty 200.
       const fonts = join(dirname(require.resolve('@tade/web')), 'assets', 'next', 'fonts')
+      const bytes = await readFile(join(fonts, font))
       res.writeHead(200, {
         'content-type': 'font/woff2',
         'cache-control': 'public, max-age=86400',
         'x-content-type-options': 'nosniff',
       })
-      res.end(await readFile(join(fonts, font)))
+      res.end(bytes)
       return true
     }
     return false
