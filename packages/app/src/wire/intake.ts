@@ -83,8 +83,14 @@ export class Intake implements Subject {
    * next — often the task finishing, which says `Finished` instead. Status
    * hands back a new world per look, so comparing it is free, and only a new
    * one costs a walk of its tasks.
+   *
+   * **Nor does a task's derived state moving to `review`** — `deriveState` is
+   * a query, and the plain `Up for review.` to every other source is read off
+   * the panes — so the panes in review are compared the same way, from the
+   * same look's new array.
    */
   private reviewsOf: unknown = null
+  private panesOf: unknown = null
   private reviewsWere = ''
   /**
    * The factory floor as the away view takes it, and when it was last built.
@@ -256,14 +262,20 @@ export class Intake implements Subject {
    * Whether the reviews status reports changed since the last look compared
    * them: a review opened is a status that just became true, and is said now
    * rather than on the next line the journal happens to get. A closed one moves
-   * it too, which is one fold that finds nothing due.
+   * it too, which is one fold that finds nothing due. A task whose state became
+   * `review` is the same news for a source that is not GitHub; only `review`,
+   * because no other state changes a saying and working ↔ blocked flips often.
    */
   private reviewsMoved(): boolean {
     const world = this.wire.live?.world ?? null
-    if (world === this.reviewsOf) return false
+    const panes = this.wire.state.panes
+    if (world === this.reviewsOf && panes === this.panesOf) return false
     this.reviewsOf = world
-    const were = [...this.reviews()]
-      .map(([task, url]) => `${task} ${url}`)
+    this.panesOf = panes
+    const were = [
+      ...[...this.reviews()].map(([task, url]) => `${task} ${url}`),
+      ...panes.filter((pane) => pane.state === 'review').map((pane) => `${pane.task} review`),
+    ]
       .sort()
       .join('\n')
     if (were === this.reviewsWere) return false

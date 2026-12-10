@@ -62,7 +62,14 @@ async function watching() {
   }
   /** What the window said: a fold that failed says so here, and draws too. */
   const said = () => state.transcript.entries.length
-  return { live, look, said }
+  /** Status's panes, as each look rebuilds them: a task and the state it derived. */
+  const panes = (states: Record<string, string>) => {
+    state = {
+      ...state,
+      panes: Object.entries(states).map(([task, one]) => ({ task, state: one })),
+    } as unknown as AppState
+  }
+  return { live, look, said, panes }
 }
 
 describe('a review opening refolds the inbox', () => {
@@ -93,6 +100,18 @@ describe('a review opening refolds the inbox', () => {
       b: { url: 'https://github.com/o/r/pull/2', state: 'open' },
     })
     expect(await look()).toBe(1)
+  })
+
+  it('refolds when a task’s derived state becomes review, which writes no line either', async () => {
+    const { look, panes } = await watching()
+    panes({ 'app/fix': 'working' })
+    await look()
+    panes({ 'app/fix': 'blocked' })
+    expect(await look()).toBe(0) // no other state changes what is said back
+    panes({ 'app/fix': 'review' })
+    expect(await look()).toBe(1) // `Up for review.` is due now, not on the next line
+    panes({ 'app/fix': 'review' })
+    expect(await look()).toBe(0) // the same state on a new look is not news
   })
 
   it('still refolds on a line the inbox folds, with no review moving', async () => {
