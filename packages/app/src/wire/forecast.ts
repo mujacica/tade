@@ -2,7 +2,6 @@ import {
   type Conflict,
   conflictKey,
   conflictsToTell,
-  mirrorDir,
   type Queued,
   sameOrInside,
   type Task,
@@ -81,7 +80,7 @@ export class Forecast {
       for (const conflict of tell) {
         if (!(await this.write(project.name, conflict, false))) continue
         this.deps.said(conflictLine(conflict))
-        const says = this.says(conflict, project.name, project.tasks, live.queued)
+        const says = this.says(conflict, project.tasks, live.queued)
         void this.deps.tell(says).catch((err) => {
           // Written down above, so no later pass tells it again: kept, or lost.
           this.deps.news(says)
@@ -92,12 +91,7 @@ export class Forecast {
   }
 
   /** The message, with what only the window knows: who it is to, their branches, the queue. */
-  private says(
-    conflict: Conflict,
-    project: string,
-    tasks: readonly Task[],
-    queued: readonly Queued[],
-  ): string {
+  private says(conflict: Conflict, tasks: readonly Task[], queued: readonly Queued[]): string {
     const byId = new Map(tasks.map((task) => [task.id, task]))
     const { yields, keeps } = whoYields(conflict, byId)
     const touches = (item: Queued) =>
@@ -116,7 +110,6 @@ export class Forecast {
         )
         .map((item) => item.task)
         .sort(),
-      ...(conflict.kind === 'elsewhere' ? { mirror: mirrorDir(this.wire.opts.home, project) } : {}),
     })
   }
 

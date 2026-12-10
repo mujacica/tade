@@ -2,7 +2,6 @@ import { isAbsolute, relative } from 'node:path'
 import {
   type Conflict,
   contested,
-  type Elsewhere,
   hunksFrom,
   LIVE_STATES,
   liveBranchOf,
@@ -30,13 +29,6 @@ import { pooled } from './pool.ts'
 // from the window on the liveness table), and only where two of them claim one
 // changed file is git asked anything — when each such file was last committed,
 // because a commit of that file took whatever was in it (`hunksFrom`).
-//
-// Where the same repository is a project on another machine too, its live
-// branches are in this home's mirror (`mirror.ts`, `core/src/elsewhere.ts`),
-// and each of this project's live branches is merged with each of them there,
-// in the same pass and out of the same keep: a pair of commit ids is the same
-// merge in any repository that holds both. The mirror is where it runs, since
-// only it holds the other machine's commits; the checkout is never asked to.
 //
 // Never throws, and every spawn has a deadline: a pair that could not be asked
 // is named in a warning and left out, never answered as clean.
@@ -86,8 +78,6 @@ export async function forecastConflicts(req: {
   wrote: (task: string) => Promise<Wrote[]>
   pool: number
   held?: ConflictsHeld | undefined
-  /** Other machines' live branches in this repository, in this home's mirror of it. */
-  elsewhere?: Elsewhere | undefined
 }): Promise<{ conflicts: Conflict[]; warnings: string[] }> {
   const held = req.held ?? newConflictsHeld()
   const warnings: string[] = []
@@ -118,19 +108,6 @@ async function branchConflicts(
         ours: a.git?.head ?? '',
         theirs: b.git?.head ?? '',
         root: req.root,
-      })
-    }
-    // Each branch another machine is working on in this repository: merged in the mirror.
-    for (const there of req.elsewhere?.branches ?? []) {
-      asks.push({
-        conflict: {
-          kind: 'elsewhere',
-          tasks: [one.id],
-          elsewhere: { machine: there.machine, task: there.task, branch: there.branch },
-        },
-        ours: one.git?.head ?? '',
-        theirs: there.head,
-        root: req.elsewhere?.mirror ?? req.root,
       })
     }
     // A base that has not moved since the branch left it merges by fast-forward;

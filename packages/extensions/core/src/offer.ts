@@ -24,7 +24,7 @@ export interface WatchOffer {
   standing: boolean
   /** Whether its look reaches off this machine, so an offline machine may hold it. */
   network: boolean
-  /** What it looks at: the repository's outside services (`watchWhere`), or this machine's. */
+  /** What it looks at: the repository's outside services, or this machine's. */
   about: 'repository' | 'machine'
   /** How many of one look's findings to act on, where the watch says two is wrong for it. */
   most: number | null

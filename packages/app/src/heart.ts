@@ -1,7 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { type Arming, loadConfig, printable, type TadeEvent, titlesOf } from '@tade/core'
 import { machineWatch } from '@tade/extension-resources'
-import type { StatusAsk } from '@tade/status'
 import type { OrchestratorStanding } from '@tade/web'
 import {
   type FaceCapabilities,
@@ -43,7 +42,6 @@ import {
   why,
   wiringFor,
 } from './wire/context.ts'
-import { FleetDuties } from './wire/duties.ts'
 import { Earlier } from './wire/earlier.ts'
 import { type Tellable, tellNow, tellOrKeep } from './wire/handed.ts'
 import { requireHighlighter } from './wire/highlighter.ts'
@@ -53,7 +51,6 @@ import { type MachinesSeen, machinesSeenFor } from './wire/machines-seen.ts'
 import { WaitingThere } from './wire/notes-shared.ts'
 import { Orchestrator, type OrchestratorDeps } from './wire/orchestrator.ts'
 import { OwnCode } from './wire/own-code.ts'
-import { type ProjectSync, projectSyncFor } from './wire/project-sync.ts'
 import { Projects, type ProjectsDeps, type ProjectTools } from './wire/projects.ts'
 import { Queue, type QueueTools } from './wire/queue.ts'
 import { type Remotes, remotesFor } from './wire/remotes.ts'
@@ -61,7 +58,6 @@ import { Schedules, type WatchTools } from './wire/schedules.ts'
 import { Settings, type SettingsDeps, type SettingTools } from './wire/settings.ts'
 import { TaskRequests } from './wire/task-requests.ts'
 import { Updates, type UpdateTools } from './wire/updates.ts'
-import { noTwins, type WatchTwinsHere } from './wire/watch-where.ts'
 import { Away, type AwayDeps } from './wire/web.ts'
 import { talkingThrough } from './wire/web-asking.ts'
 import { knownHere } from './wire/web-lanes.ts'
@@ -134,16 +130,6 @@ export interface Face {
   layout(): LayoutPrefs
   /** A reader found a look due: look soon. */
   due(): void
-  /** What the links know of other machines' watches on one project's repository. */
-  twins(project: string): WatchTwinsHere
-  /**
-   * What another machine a watch is left to has already found with it
-   * (`watch-seen.ts`), as it answered: asked over the link. Null where it has
-   * nothing to say about it (an older Tade); throws where it could not be asked.
-   */
-  watchThere?(machine: string, project: string, watch: string): Promise<unknown>
-  /** What only the face's links know, handed to every look: other machines' branches here. */
-  asked(): Pick<StatusAsk, 'elsewhere'>
   /** A beat's tasks, taken into the state, before the queue and the schedules have them. */
   sawTasks(tasks: readonly TaskSnapshot[]): void
   /** The same beat after them, with whether it found anything the last did not. */
@@ -314,8 +300,6 @@ export function screenless(heart: () => Beating): Face {
     // With no screen there is no look on a clock of its own: the heart looks
     // on its beat, and as soon as a reader asks.
     due: () => heart().look(),
-    twins: () => noTwins(),
-    asked: () => ({}),
     sawTasks: () => {},
     beat: () => heart().look(),
     heard: () => {},
@@ -484,8 +468,6 @@ export class Heart {
    * follows them, tells each its projection and is one conversation with them.
    */
   readonly remotes: Remotes
-  /** Each project's branch kept in step with origin and the person's other machines (`project-sync.ts`). */
-  readonly sync: ProjectSync
   /** What this machine has, and what each of the person's others said it has (`inventory.ts`). */
   readonly inventory: Inventories
   /**
@@ -499,8 +481,6 @@ export class Heart {
     state: 'starting',
     said: null,
   }
-  /** Whose each duty is where one repository is a project on several machines (`duties.ts`). */
-  readonly duties: FleetDuties
   /**
    * What was said to the orchestrator before what the conversation holds, read
    * back out of its record: by a face scrolled to the top, and by a page on a
@@ -579,27 +559,14 @@ export class Heart {
         runNow: (id, asked) => this.schedules.runNow(id, asked),
       },
     })
-    this.duties = new FleetDuties(this.wire, {
-      seen: () => this.machinesSeen?.all() ?? [],
-      say: (said) => {
-        this.put(notice(this.current, said, this.now()))
-        this.draw()
-      },
-    })
     this.schedules = new Schedules(this.wire, {
       there: () => face.agents.there(),
       news: (words) => this.told.note(words),
-      duties: this.duties,
       orchestrator: () => this.told,
       advanceQueue: () => void this.advanceQueue(),
-      twins: (project) => face.twins(project),
-      ...(face.watchThere && {
-        watchThere: (machine: string, project: string, watch: string) =>
-          face.watchThere?.(machine, project, watch) ?? Promise.resolve(null),
-      }),
     })
     this.intake = new Intake(this.wire)
-    this.batches = new Batches(this.wire, () => this.told, this.duties)
+    this.batches = new Batches(this.wire, () => this.told)
     this.projects = new Projects(this.wire, {
       ...face.projects,
       useConfig: (loaded) => this.settings.use(loaded),
@@ -626,7 +593,6 @@ export class Heart {
     })
     this.earlier = new Earlier(this.wire)
     this.machinesSeen = machinesSeenFor(this.wire)
-    this.sync = projectSyncFor(this.wire, () => this.told, this.duties)
     this.inventory = new Inventories(this.wire, {
       news: (words) => this.told.note(words),
       ...(face.inventories ?? {}),
@@ -637,7 +603,6 @@ export class Heart {
       inventory: this.inventory,
       waiting: this.waitingThere,
       standing: () => this.standing(),
-      duties: this.duties,
       earlier: () => this.earlier.more(),
       theirs: () => this.earlier.said(),
       ...face.away,
@@ -674,19 +639,12 @@ export class Heart {
       seen: (held) => this.machinesSeen.linked(held),
       figures: () => this.machinesSeen.host(),
       inventory: () => this.inventory.latest(),
-      synced: (project) => this.sync.poke(project),
       settings: () => this.settings,
       fold: () => this.foldConfig(true),
       waiting: this.waitingThere,
     })
-    // Whose each duty is, asked of the hub over the links (`duties.ts`).
-    this.duties.withReach((name) => this.remotes.reachFor(name))
     // And every machine's accounts, for Settings › Accounts here and on the phone.
     this.accounts.withReach((name) => this.remotes.reachFor(name))
-    // And a parting is fetched afresh over them before a merge is proposed for it.
-    this.sync.withLookAgain(
-      async (project, machines) => await this.remotes.mirrored()?.lookAgain(project, machines),
-    )
   }
 
   /**
@@ -852,8 +810,6 @@ export class Heart {
     this.put(withProjects(this.current, Object.keys(config.projects), titlesOf(config)))
     // Which machines were up when this one last looked, read back before anything links.
     void this.machinesSeen.seed()
-    // Which repository each project is, for whose each duty is (`duties.ts`).
-    void this.duties.begin()
     // What Tade's own checkout is as it starts, before an agent can commit to it.
     void this.ownCode.begin()
     // Who each sign-in is, once, where another machine reads its plans: the
@@ -890,9 +846,7 @@ export class Heart {
         void this.orchestrator.reflect(tasks)
         void this.batches.beat()
         this.machinesSeen.beat()
-        void this.sync.beat()
         this.inventory.beat()
-        this.duties.beat()
         this.away.beat()
         // Once a minute at most, and never again once owed: the strip, the
         // away bar and `tade_updates` all read it from here.
@@ -923,7 +877,6 @@ export class Heart {
         this.put(withTerminals(this.current, terminals))
         this.draw()
       },
-      asked: () => face.asked(),
     })
     this.looked = live
     void live.looked.then(() => this.agents.reopenLost())
@@ -1042,11 +995,7 @@ export class Heart {
 
   /** What the orchestrator's settings and project tools do, answered here. */
   configTools(): SettingTools & ProjectTools {
-    return {
-      ...this.settings.tools(),
-      ...this.projects.tools(),
-      syncProject: (req) => this.sync.now(req),
-    }
+    return { ...this.settings.tools(), ...this.projects.tools() }
   }
 
   /** What the `ToolHost` asks at every call. `Away.arming` has the argument. */

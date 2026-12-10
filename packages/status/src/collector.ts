@@ -1,10 +1,4 @@
-import {
-  type Config,
-  type Elsewhere,
-  type LivenessTable,
-  livenessOf,
-  type Workspace,
-} from '@tade/core'
+import { type Config, type LivenessTable, livenessOf, type Workspace } from '@tade/core'
 import { newTranscriptReads, type TranscriptReads } from './adoption.ts'
 import { type ConflictsHeld, newConflictsHeld } from './conflicts.ts'
 import { keepIndexesFresh } from './fresh-index.ts'
@@ -45,8 +39,6 @@ export interface StatusAsk {
   lanes: LivenessTable
   /** Look at which ports each live lane listens on: two spawns, so asked for. */
   ports?: boolean
-  /** Other machines' live branches in each project, by its name: what only the window's links know. */
-  elsewhere?: Readonly<Record<string, Elsewhere>>
   /**
    * The window's own pid: its processes, and its lanes', are read fresh every
    * look and handed back (`StatusAnswer.processes`), so what Tade is using is

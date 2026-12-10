@@ -10,10 +10,9 @@ import type { Conflict, Task, TaskState } from './model.ts'
 // and the look is `status/src/conflicts.ts`. In a shared checkout nothing is a
 // merge yet — it is two agents with uncommitted hunks in one file, which git
 // cannot attribute and so is read off what each agent's harness said it wrote
-// (`Wrote`), kept only while no commit has touched the file since. And where
-// one repository is a project on two machines, it is a merge again: this
-// machine's live branches against the other's, fetched into this home's mirror
-// (`elsewhere.ts`) — told here, and never anything held or said there.
+// (`Wrote`), kept only while no commit has touched the file since. An
+// `elsewhere` collision, with another machine's branch, is read in older
+// lines only: no look forecasts one now.
 //
 // A forecast is evidence, and evidence may only ever hold or tell: nothing here
 // starts, stops or changes work. What is done about one is the orchestrator's

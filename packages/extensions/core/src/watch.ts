@@ -353,10 +353,7 @@ export interface ExtensionWatch {
    * same from every machine with a checkout of it; or this machine's own work.
    *
    * Declared, never read off `network`: a judge reaches a model somewhere else
-   * and reads this machine's agents. `repository` makes it one machine's where
-   * the repository is a project on another of the person's machines too, so
-   * one red build is one finding there and not one on each (`watchWhere`).
-   * Unsaid is `machine`, which looks on every machine.
+   * and reads this machine's agents. Unsaid is `machine`.
    */
   about?: 'repository' | 'machine'
   /**

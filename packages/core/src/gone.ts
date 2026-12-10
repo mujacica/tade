@@ -101,6 +101,15 @@ export const MACHINE_LINKS_GONE =
   'machine links are gone: link to a Tade Server with `tade server link`'
 
 /**
+ * What became of keeping a project's branch in step by itself
+ * (`projects.<name>.sync`): fast-forwarding the checkout to origin's branch
+ * and the person's other machines', and proposing a merge where they parted.
+ * Nothing moves a project's branch but a person or an agent now.
+ */
+export const BRANCH_MOVES_BY_HAND =
+  'Tade no longer moves a project’s branch by itself: pull it yourself, or ask an agent to'
+
+/**
  * Keys Tade used to read and does not any more, and what to say about each.
  *
  * A setting somebody wrote down is a sentence they meant. Refusing the whole
@@ -129,6 +138,10 @@ const GONE: readonly (readonly [pattern: string, said: string])[] = [
   ['surfaces.intake.sources.cli', INTAKE_DOOR_IS_GONE],
   ['surfaces.intake.sources.slack', SLACK_IS_NOT_INTAKE],
   ['machine.orchestrator', MACHINE_LINKS_GONE],
+  ['projects.*.sync', BRANCH_MOVES_BY_HAND],
+  ['machine.hub_may', MACHINE_LINKS_GONE],
+  ['projects.*.watches', MACHINE_LINKS_GONE],
+  ['projects.*.batches', MACHINE_LINKS_GONE],
   // Not a key that went, but a name that never was one: a remote called what
   // `watches` calls this machine, from before `tade remote add` refused it.
   [

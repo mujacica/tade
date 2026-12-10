@@ -7,7 +7,6 @@ import type {
   QueueState,
   Schedule,
   Watched,
-  WatchWhere,
 } from '@tade/core'
 import {
   bellSaid,
@@ -18,7 +17,6 @@ import {
   describeWhen,
   elsewhereSaid,
   joined,
-  mirrorRef,
   ONLY_TELLS,
   otherSide,
   queueStateOf,
@@ -464,8 +462,6 @@ export interface ConflictTold {
   branches: ReadonlyMap<string, string>
   /** Queued work planned to change these files that does not wait on `keeps` yet. */
   queued: readonly string[]
-  /** For `elsewhere`: this home's mirror of the repository, which holds the other machine's branch. */
-  mirror?: string
 }
 
 /**
@@ -533,9 +529,7 @@ function elsewhereSays(
 ): string {
   const here = conflict.tasks[0] ?? ''
   const there = conflict.elsewhere ?? { machine: 'another machine', task: '', branch: '' }
-  const from = told.mirror
-    ? `git fetch ${told.mirror} ${mirrorRef(there.machine, there.branch)}, then git merge FETCH_HEAD`
-    : `fetch it from ${there.machine}`
+  const from = `fetch it from ${there.machine}`
   const who =
     told.holds === 'orchestrator'
       ? `Resolving it is yours (queue.holds), without asking them: make that call, or another on this side — retell queued work, stop ${here} — if you judge it better. Then tell them what you did and why, in a sentence.`
@@ -803,8 +797,6 @@ export function watchesListed(req: {
   offers: readonly WatchOffer[]
   projects: readonly string[]
   watching: (watch: string, project: string) => { paused: boolean } | null
-  /** Which machine looks with it there (`watchWhere`); here where unsaid. */
-  where?: (watch: string, project: string) => WatchWhere
   find: string
 }): string {
   const words = req.find.trim().toLowerCase().split(/\s+/).filter(Boolean)
@@ -814,9 +806,6 @@ export function watchesListed(req: {
     if (!words.every((word) => text.includes(word))) continue
     const where = req.projects.map((project) => {
       const one = req.watching(offer.id, project)
-      const there = req.where?.(offer.id, project)
-      // Another machine's to look with: what is turned on here does not look.
-      if (there && !there.here) return `${project}: on ${there.on}, not here — ${there.said}`
       return `${project}: ${one ? (one.paused ? 'off, paused' : 'on') : 'off'}`
     })
     lines.push(

@@ -300,7 +300,7 @@ describe('the owner’s table', () => {
     // this machine's window draws it, paths in it (`side.ts`); what is on disk in
     // it, the one owner's route that takes a path (`disk.ts`); what this machine
     // is, Tade started again on the code on disk now
-    // (`restarted.ts`) or its orchestrator alone, what one of its watches has already found (`watch-seen.ts`), whose each duty is where a repository is a project on several machines (`duties.ts`), one of
+    // (`restarted.ts`) or its orchestrator alone, one of
     // its documents, and one of its tools that only reads, run with this
     // machine's own keys (`machine.ts`, `document.ts`, `tool-read.ts`); what
     // another machine of the person's has, kept here as a copy
@@ -329,8 +329,6 @@ describe('the owner’s table', () => {
       'POST /api/orchestrator/sign-in',
       'POST /api/accounts',
       'POST /api/inventory',
-      'POST /api/watch/seen',
-      'POST /api/duties',
       'POST /api/document',
       'POST /api/tool',
       'POST /api/records',

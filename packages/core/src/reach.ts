@@ -250,17 +250,6 @@ const NEVER: readonly (readonly [string, string])[] = [
  * nothing about what any of them may do. `close_when_done` ends a lane whose
  * task is finished, which `tade_run_stop` can do already, and loses nothing.
  *
- * `watches` is which machine's clock looks with the project's watches on
- * outside sources (`watch-where.ts`): naming a remote there sends that machine
- * nothing and reaches it in no new way, and `here` cannot start a second
- * machine watching, because a remote already looking holds this one whatever
- * the key says. What it can do is turn this machine's watches off for the
- * project, which `WATCH_REACH` already lets the person's own words do one
- * watch at a time — so `asked`, like turning one off, and not `never`.
- * `batches` is the same shape for the batched full checks: a rank among the
- * machines that already have the commit, which sends nobody anything new and
- * starts no second run, since a batch is granted to one machine at a time.
- *
  * A route is the same shape: its model, how hard it thinks and which harness
  * it opens are ordinary settings, and `provider` is the one left that a
  * sentence I read must not reach, because it is where the work is sent. So
@@ -321,14 +310,6 @@ const NEVER: readonly (readonly [string, string])[] = [
  * agent's row's word too. Moving it starts it again on that sign-in once the
  * turn that asked is over (`moveAccount`), its conversation carried along.
  *
- * **Whether a checkout is kept in step (`sync`)**, which only ever moves it by
- * a fast-forward nobody's uncommitted work is in the way of (`sync.ts`), and
- * proposes a merge rather than making one — except under `merge`, where a merge
- * of two of the person's own machines that git finds no conflict in and the
- * checks pass is made in Tade's own tree and fast-forwarded to, never pushed.
- * Only the person's own words name it: turning it on or off changes when
- * Tade moves a branch, never what an agent may do or where anything is sent.
- *
  * **Two of the away view's, and only the two that hand a device nothing.**
  * `install` puts the static page on a device already paired — the same bytes
  * for every device, no projection, no way to read one without a session — and
@@ -344,9 +325,6 @@ const ALLOWED_UNDER: readonly RegExp[] = [
   /^projects\.[a-z0-9-]+\.workspace$/,
   /^projects\.[a-z0-9-]+\.max_parallel$/,
   /^projects\.[a-z0-9-]+\.close_when_done$/,
-  /^projects\.[a-z0-9-]+\.watches$/,
-  /^projects\.[a-z0-9-]+\.batches$/,
-  /^projects\.[a-z0-9-]+\.sync$/,
   /^projects\.[a-z0-9-]+\.accounts\.[a-z0-9-]+$/,
   /^workers\.routes\.[a-z0-9-]+\.(model|thinking|harness)$/,
   /^workers\.routes\.[a-z0-9-]+\.harnesses\.[a-z0-9-]+\.(model|thinking)$/,

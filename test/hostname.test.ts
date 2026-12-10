@@ -26,17 +26,12 @@ vi.mock('node:os', async (original) => {
 })
 
 const {
-  formerLabel,
   hostNameIn,
   INTAKE_SAYINGS,
   intakeSays,
   loadConfig,
   machineLabel,
   machineNameByDefault,
-  mergeMessage,
-  mergeProposal,
-  mergeSlugStem,
-  mirrorMachine,
   nameThisMachine,
 } = await import('../packages/core/src/index.ts')
 const { intakeMachine } = await import('../packages/workbench/src/intake.ts')
@@ -49,8 +44,8 @@ afterEach(() => nameThisMachine(undefined))
 
 describe("a machine's host name", () => {
   it('is what the placeholder host is, so every check below is about it', () => {
-    expect(hostNameIn(formerLabel())).toBe(true)
-    expect(hostNameIn(mirrorMachine(formerLabel()))).toBe(true)
+    expect(hostNameIn(HOST)).toBe(true)
+    expect(hostNameIn(machineLabel(HOST))).toBe(true)
     expect(hostNameIn('serial7q2x')).toBe(true)
     expect(hostNameIn("Merge ipax's main into main")).toBe(false)
   })
@@ -74,32 +69,6 @@ describe("a machine's host name", () => {
     }
   })
 
-  it('is in no branch, title, prompt or commit message of a merge proposed for a machine that dialled in', () => {
-    // What the server's mirror files this machine's branches under: the name it hands over.
-    const from = mirrorMachine(machineLabel())
-    const made = mergeProposal({
-      project: 'tade',
-      branch: 'main',
-      from,
-      head: 'a'.repeat(40),
-      target: 'b'.repeat(40),
-      ahead: 3,
-      behind: 10,
-      pushes: true,
-    })
-    const published = [
-      `tade/${made.slug}`,
-      made.title,
-      made.prompt,
-      made.context,
-      mergeMessage(from, 'main'),
-      mergeSlugStem('main'),
-    ]
-    for (const text of published) expect(hostNameIn(text), text).toBe(false)
-    // And no machine at all in what becomes a branch: git's merge message names it.
-    expect(made.slug).toBe(`merge-main-${'b'.repeat(7)}`)
-  })
-
   it('is in no status posted back to a tracker, even one allowed to name the machine', () => {
     for (const saying of INTAKE_SAYINGS) {
       const text = intakeSays(saying, { names: true, task: 'tade/fix', machine: intakeMachine() })
@@ -118,7 +87,7 @@ describe("a machine's host name", () => {
     expect(hostNameIn('tade/merge-main-016b01a')).toBe(false)
   })
 
-  it('is read in one file, and only to find what this machine was once called', () => {
+  it('is read in one file, and only to refuse it', () => {
     const readers: string[] = []
     const walk = (dir: string): void => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {

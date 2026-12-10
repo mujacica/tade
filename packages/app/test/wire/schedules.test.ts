@@ -648,11 +648,10 @@ describe('the window, and what it watches', () => {
     expect(client.schedules()).toMatchObject([{ id: 'rain', paused: false }])
   })
 
-  it('looks once, not every beat, with a watch whose project is not open while another machine has its duty', async () => {
-    // ipax, 24–26 Nov: `hello` closed there, the hub's duty for its outside
-    // watch with another machine. The quiet "nothing to watch" look leaves it
-    // nowhere, so it was "handed over" again at every beat — seven million
-    // looks written down, and a journal too big to open.
+  it('looks once, not every beat, with a watch whose project is not open', async () => {
+    // ipax, 24–26 Nov: `hello` closed there, and its outside watch was looked
+    // at again at every beat — seven million looks written down, and a journal
+    // too big to open. The quiet "nothing to watch" look is said once.
     let checked = 0
     const extensions = await ExtensionHost.load({
       builtin: [
@@ -678,10 +677,8 @@ describe('the window, and what it watches', () => {
       config: { extensions: {}, projects: { app: { root: repo.root } } },
       home,
     })
-    const window = await start({ extensions, thinker: { ask: async () => 'ok' } })
+    await start({ extensions, thinker: { ask: async () => 'ok' } })
     await until('the first frame', () => terminal.written.includes('refunds'))
-    const heart = (window as unknown as { heart: { duties: { watch: () => unknown } } }).heart
-    heart.duties.watch = () => ({ here: false, on: 'vps', said: 'vps has its duty' })
     // Made while `hello` was open, which it no longer is: a closed project
     // keeps its watches, so this is what the window holds — written where
     // `setSchedule` would, past the check that the project is open now.

@@ -1,6 +1,5 @@
 import { appendFileSync, createWriteStream } from 'node:fs'
 import { join } from 'node:path'
-import { mergesKnown, type TadeEvent } from '@tade/core'
 import { runProgram } from '@tade/core/run'
 import { SpendRead } from '@tade/harnesses-claude/transcript'
 import { describe, expect, it } from 'vitest'
@@ -16,25 +15,6 @@ import { tmp } from '../../../test/fixtures/mkrepo.ts'
 // not either.
 
 const HELD_MS = 50
-
-let seq = 0
-const event = (type: string, task: string | null, detail: Record<string, unknown> = {}) => ({
-  seq: ++seq,
-  ts: '2026-12-02T10:00:00.000Z',
-  type,
-  urgency: 'routine',
-  task,
-  lane: null,
-  run: null,
-  detail,
-})
-
-const OF = {
-  project: 'tade',
-  repository: 'github.com/acme/tade',
-  branch: 'main',
-  stems: ['merge-main', 'merge-ipax-main'],
-}
 
 /** An agent's transcript of about 40 MB. */
 async function transcriptIn(dir: string): Promise<string> {
@@ -88,33 +68,6 @@ async function best(work: () => Promise<unknown>): Promise<number> {
 }
 
 describe('how long a home as big as a hub’s holds the thread', () => {
-  it('is far under going through a copy’s lines each time', async () => {
-    const lines: TadeEvent[] = []
-    for (let at = 0; at < 85_000; at++) {
-      const task = at % 1_000 === 0 ? `tade/merge-main-${at}` : `tade/t${at}`
-      lines.push(event(at % 4 === 0 ? 'task_created' : 'queue_started', task) as TadeEvent)
-    }
-    const machine = (given: readonly TadeEvent[]) => [{ name: 'laptop', heardAt: 1, lines: given }]
-    const spent = (work: () => void) => {
-      const from = process.cpuUsage()
-      work()
-      const used = process.cpuUsage(from)
-      return used.user + used.system
-    }
-    // A list nobody has asked about yet is gone through whole, once.
-    const whole = spent(() => {
-      for (let n = 0; n < 10; n++) mergesKnown([], machine([...lines]), OF)
-    })
-    mergesKnown([], machine(lines), OF)
-    const again = spent(() => {
-      for (let n = 0; n < 10; n++) {
-        lines.push(event('task_created', `tade/merge-main-y${n}`) as TadeEvent)
-        mergesKnown([], machine(lines), OF)
-      }
-    })
-    expect(again).toBeLessThan(whole / 2)
-  })
-
   it(`is under ${HELD_MS} ms for what a 40 MB transcript spent: the first look, and a turn’s end`, async () => {
     const path = await transcriptIn(tmp('tade-big-home-'))
     const first = await best(async () => {

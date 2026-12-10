@@ -20,10 +20,8 @@ import { readBody } from './request.ts'
 //
 // **No credential in it.** What names each repository is `repositoryNamed`'s
 // answer — `github.com/owner/name` — never the remote URL, which may hold one.
-// It changes nothing in a project. Where it can, it says where this machine's
-// mirror of the project is (`mirror`), made ready in this home if it was not:
-// the bare repository another machine pushes its own branches into, under its
-// own name, for this machine to keep its checkout in step from (`sync.ts`).
+// It changes nothing in a project. `mirror`, where an older Tade said where its
+// mirror of the project was, is said by nothing now.
 
 /** How many projects, and branches in each, one answer carries; past that, the rest wait. */
 export const REPOSITORIES_MOST = 64

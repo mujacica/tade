@@ -1,10 +1,4 @@
-import {
-  LINES_LOOKED_BACK,
-  type Schedule,
-  WATCH_REACH,
-  type WatchWhere,
-  watchNamedBy,
-} from '@tade/core'
+import { LINES_LOOKED_BACK, type Schedule, WATCH_REACH, watchNamedBy } from '@tade/core'
 import { watchesListed } from '../queue.ts'
 import { saidLately, type Wiring } from './context.ts'
 
@@ -19,11 +13,9 @@ export interface WatchTools {
   change(req: { watch: string; project: string; on: boolean; said: string }): Promise<string>
 }
 
-/** What the tools need of the schedules: what is watching where, and the one act that turns a watch. */
+/** What the tools need of the schedules: what is watching, and the one act that turns a watch. */
 export interface WatchTurning {
   watching(watch: string, project: string): (Schedule & { paused: boolean }) | null
-  /** Which machine looks with a watch in a project now (`watchWhere`). */
-  where(project: string, watch: string, id: string): WatchWhere
   turnWatch(watch: string, project: string, on: boolean, by: string, said?: string): Promise<string>
 }
 
@@ -43,8 +35,6 @@ export function watchTools(wire: Wiring, schedules: WatchTurning): WatchTools {
         offers: wire.opts.extensions?.watches() ?? [],
         projects: Object.keys(wire.opts.config.projects),
         watching: (watch, project) => schedules.watching(watch, project),
-        where: (watch, project) =>
-          schedules.where(project, watch, schedules.watching(watch, project)?.id ?? ''),
         find,
       }),
     change: async (req) => askedWatch(wire, schedules, req),

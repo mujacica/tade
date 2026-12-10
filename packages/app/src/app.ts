@@ -192,9 +192,6 @@ export class App {
         typed: () => this.looks.typed(),
         layout: () => this.window.layout(),
         due: () => this.looks.soonTick(),
-        twins: (project) => this.remotes.watchTwins(project),
-        watchThere: (machine, project, watch) => this.remotes.watchThere(machine, project, watch),
-        asked: () => ({ elsewhere: this.remotes.mirrored()?.elsewhere() ?? {} }),
         sawTasks: (tasks) => {
           // Focus can only be restored once there are panes to restore it to,
           // and only the first time: after that it is wherever you moved to.

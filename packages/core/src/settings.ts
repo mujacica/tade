@@ -7,7 +7,6 @@ import {
   type ThinkingLevel,
 } from './config.ts'
 import { GIVE_WAY_DEFAULT, GIVE_WAY_MAX, GIVE_WAY_MEANS } from './give-way.ts'
-import { HUB_MAY, HUB_MAY_UNSET } from './placement.ts'
 import { PUSH_BY_DEFAULT, PUSH_MODES, pushDefault } from './project.ts'
 import { machineNameByDefault } from './remotes.ts'
 import { KEYS_AND_AGENTS, SEEN_BY_AGENTS } from './secrets.ts'
@@ -367,28 +366,6 @@ export function settingsOf(
           type: { kind: 'choice', options: ['', 'here', ...Object.keys(config.remotes)] } as const,
           live: true,
           keywords: ['hub', 'queue', 'queued', 'later', 'lid', 'vps', 'server', 'machine', 'night'],
-        },
-        {
-          // Read as each act is taken from the hub's outbox (`outboxArm`), so
-          // it is live. `never` to the orchestrator with the rest of `machine`.
-          path: 'machine.hub_may',
-          title: 'What the hub may do here',
-          means:
-            'when the hub’s orchestrator, which your phone talks to, is asked to do something here. everything, unless you choose otherwise: whatever an orchestrator here could, starting agents and opening terminals included — so whatever gets hold of the hub can run commands on this machine, as you. tidy: only stop, park and pause work here, and start what is already queued here when you press or ask for it there',
-          value: config.machine.hub_may ?? '',
-          fallback: HUB_MAY_UNSET,
-          type: { kind: 'choice', options: [...HUB_MAY] },
-          live: true,
-          keywords: [
-            'hub',
-            'act',
-            'permission',
-            'allow',
-            'tidy',
-            'start',
-            'orchestrator',
-            'machine',
-          ],
         },
         {
           // The machine's, beside each project's on its own tab: every

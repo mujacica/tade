@@ -6,14 +6,11 @@ import { GIVE_WAY_DEFAULT, GIVE_WAY_MAX } from './give-way.ts'
 import { expandHome } from './home.ts'
 import { IntakeSurface } from './intake.ts'
 import { NotesConfigSchema } from './memory.ts'
-import { HUB_MAY } from './placement.ts'
 import { PrepareConfigSchema } from './prepare.ts'
 import { ModelPriceSchema } from './prices.ts'
 import { PUSH_MODES } from './project.ts'
 import { MachineName, RemotesSchema } from './remotes.ts'
-import { PROJECT_SYNC } from './sync.ts'
 import { THINKING_LEVELS, type ThinkingLevel } from './thinking.ts'
-import { WatchesOn } from './watch-where.ts'
 
 export { THINKING_LEVELS, type ThinkingLevel }
 
@@ -233,20 +230,6 @@ export const ProjectConfigSchema = z.strictObject({
   checks: ChecksConfigSchema.omit({ suites: true }).partial().optional(),
   /** What a new worktree is given before its agent starts, over what the project says (`prepare.ts`). */
   prepare: PrepareConfigSchema.optional(),
-  /** Which machine looks with its watches on outside sources: `here` or a remote (`watch-where.ts`). */
-  watches: WatchesOn.optional(),
-  /**
-   * Which machine runs the batched full checks at a commit it has (`checks.full`,
-   * `duties.ts`): `here` or a remote; unset, the hub. Read as a rank only, like
-   * `watches`, so a machine without the commit is never handed the batch.
-   */
-  batches: WatchesOn.optional(),
-  /**
-   * Whether this checkout is kept in step with origin and the person's other
-   * machines (`sync.ts`): fast-forwarded by itself when every rule passes,
-   * the machines' own branches merged too, asked first, or never. This checkout's own answer, so never carried.
-   */
-  sync: z.enum(PROJECT_SYNC).optional(),
   /**
    * Which account this project's new agents run as, by harness, over
    * `workers.accounts`: a personal repository on your own sign-in and a
@@ -854,14 +837,6 @@ export const ConfigSchema = z
          * the one it names; a server that links to another says `here`.
          */
         hub: z.string().min(1).optional(),
-        /**
-         * What the hub's orchestrator may do here — the one talked to from
-         * the away view: `everything` or unset, whatever this machine's own
-         * could — code from the hub running here, said where it is chosen
-         * (Settings) — or `tidy`: stop, park and pause, and start what is
-         * already queued here on the person's own press there (`outboxArm`).
-         */
-        hub_may: z.enum(HUB_MAY).optional(),
         /**
          * What this machine is called on the person's other machines
          * (`machineLabel`, `remotes.ts`): never its host name, which the

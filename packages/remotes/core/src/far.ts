@@ -27,7 +27,6 @@ import {
   type Surface,
   Tickets,
   type ToolReadAnswer,
-  type WatchSeenAnswer,
   type WebAway,
   type WebConnecting,
   type WebDisk,
@@ -174,12 +173,6 @@ export interface FarEnd {
   readonly documents: Map<string, { at: string; text: string }>
   /** Its extension tools that only read, by name, as its window runs them for an owner (`/api/tool`). */
   readonly tools: Map<string, (input: Record<string, unknown>) => ToolReadAnswer>
-  /**
-   * What its watches have already found, as its window answers an owner taking
-   * one back (`/api/watch/seen`), by `<project> <extension>.<watch>`. A test
-   * sets it; a watch not in it is one it has not got.
-   */
-  readonly found: Map<string, WatchSeenAnswer>
   /** What machines that link to it said of themselves (`/api/seen`), oldest first, by their label. */
   readonly seen: { label: string; word: SeenWord }[]
   /**
@@ -266,7 +259,6 @@ class Far implements FarEnd {
   readonly documents = new Map<string, { at: string; text: string }>()
   readonly tools = new Map<string, (input: Record<string, unknown>) => ToolReadAnswer>()
   readonly acted: FarAct[] = []
-  readonly found = new Map<string, WatchSeenAnswer>()
   readonly seen: { label: string; word: SeenWord }[] = []
   restartStops: number | { cannot: string } = 0
   readonly restarted: string[] = []
@@ -390,15 +382,6 @@ class Far implements FarEnd {
       seen: (device, word) => {
         this.seen.push({ label: device.label, word })
       },
-      watchSeen: async ({ project, watch }) =>
-        this.found.get(`${project} ${watch}`) ?? {
-          at: new Date().toISOString(),
-          found: false,
-          since: null,
-          input: '',
-          seen: [],
-          more: 0,
-        },
       // Started again as its window does on the press: the answer first, then
       // another server lifetime on the same port.
       restarting: {

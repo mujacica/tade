@@ -54,29 +54,6 @@ export function hubOf(config: Pick<Config, 'machine' | 'remotes'>): {
   return { hub: null }
 }
 
-/** What the hub's orchestrator may do on this machine while it is the one talked to (`machine.hub_may`). */
-export const HUB_MAY = ['tidy', 'everything'] as const
-
-/** What the hub may do here where nobody wrote `machine.hub_may`. */
-export const HUB_MAY_UNSET: (typeof HUB_MAY)[number] = 'everything'
-
-/**
- * The hub whose orchestrator may act here, and how far (`machine.hub_may`):
- * `owned` where the caller names one, else the one `hubOf` names. Null where
- * there is no hub.
- *
- * Unset is `everything`: the person's phone talks to the hub, and a hub that
- * can only tidy cannot start the work they ask it for there. `tidy` is the
- * narrower choice, written by a person here (Settings says what each costs).
- */
-export function hubMayOf(
-  config: Pick<Config, 'machine' | 'remotes'>,
-  owned: string | null,
-): { hub: string; may: (typeof HUB_MAY)[number] } | null {
-  const hub = owned ?? hubOf(config).hub?.name ?? null
-  return hub === null ? null : { hub, may: config.machine.hub_may ?? HUB_MAY_UNSET }
-}
-
 /** What placing one piece of queued work is decided on. */
 export interface PlaceFacts {
   hub: Hub | null

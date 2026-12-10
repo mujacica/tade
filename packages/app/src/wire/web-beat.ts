@@ -5,6 +5,7 @@ import type {
   PlanStanding,
   Queued,
   QueueFacts,
+  Schedule,
   Spend,
   TadeEvent,
   Watched,
@@ -16,7 +17,6 @@ import {
   planStandings,
   startOfToday,
   titlesOf,
-  watchingIn,
   writtenOrder,
 } from '@tade/core'
 import type { JudgeFinding } from '@tade/extensions-core'
@@ -243,11 +243,7 @@ export function partsFrom(
       checks: kept.records.heldNow(wire.opts.home, world),
       findings: heldFindings(wire),
       // The schedules in hand and the looks `Live` folded: no file read here.
-      watching: watchingIn(
-        wire.opts.client.schedules(),
-        wire.opts.extensions?.watches() ?? [],
-        (schedule) => live.watchedOf(schedule).looks[0]?.on ?? null,
-      ),
+      watching: watchingIn(wire.opts.client.schedules(), wire.opts.extensions?.watches() ?? []),
       desks: desksHeld(wire, live, world, () => knownHere(wire, wire.opts.config)),
       merges: mergesIn(wire.opts.config),
     },
@@ -652,4 +648,26 @@ export function doingOut(
 ): DoingIn | null {
   if (raw === undefined) return null
   return { tool: raw.tool, about: raw.about === '' ? '' : clean(raw.about), at: raw.at, ok: raw.ok }
+}
+
+/**
+ * The outside watches this machine looks with, by project, for its projection
+ * (`ProjectRow.watching`): on, its extension able to look, and about the
+ * repository — what this machine is doing, out of its own schedules.
+ */
+function watchingIn(
+  schedules: readonly { project: string; paused: boolean; does: Schedule['does'] }[],
+  offers: readonly { id: string; about: 'repository' | 'machine'; problem: string | null }[],
+): Map<string, string[]> {
+  const out = new Map<string, string[]>()
+  for (const one of schedules) {
+    if (one.paused || one.does.kind !== 'watch') continue
+    const watch = one.does.watch
+    const offer = offers.find((each) => each.id === watch)
+    if (offer?.about !== 'repository' || offer.problem !== null) continue
+    const mine = out.get(one.project) ?? []
+    if (!mine.includes(watch)) mine.push(watch)
+    out.set(one.project, mine.sort())
+  }
+  return out
 }

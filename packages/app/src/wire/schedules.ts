@@ -8,14 +8,11 @@ import {
   joined,
   madeByWords,
   newFindings,
-  nothingToWatch,
   type Schedule,
   type ScheduleDoes,
   scheduleIdOf,
   sinceSaid,
   standingSchedules,
-  type Watched,
-  type WatchWhere,
   type When,
   watchedFrom,
 } from '@tade/core'
@@ -41,15 +38,13 @@ import {
   whenShort,
   why,
 } from './context.ts'
-import type { FleetDuties, Hand } from './duties.ts'
 import { type Tellable, tellOrKeep } from './handed.ts'
 import { Kept } from './kept.ts'
 import { mayRun, type Network, networkOf, wasOffline } from './network.ts'
 import { actOnFound, offerRun } from './proposals.ts'
 import type { ThereDoor } from './remote-agent.ts'
-import { type FoundThere, foundThereOf, inputDigest } from './watch-seen.ts'
 import { mayWatch, type WatchTools, watchTools } from './watch-tools.ts'
-import { noTwins, notLooking, type WatchTwinsHere, whereNow } from './watch-where.ts'
+import { notLooking } from './watch-where.ts'
 
 export type { WatchTools } from './watch-tools.ts'
 
@@ -109,16 +104,6 @@ export interface SchedulesDeps {
   orchestrator(): Tellable
   /** Start whatever the queue can now start. */
   advanceQueue(): void
-  /** What the links know of other machines' watches on one project's repository; none without. */
-  twins?(project: string): WatchTwinsHere
-  /** What another machine a watch is left to has already found with it (`watch-seen.ts`). */
-  watchThere?(machine: string, project: string, watch: string): Promise<unknown>
-  /**
-   * Whose a watch on the repository is, where one repository is a project on
-   * several machines (`duties.ts`): asked before the older rule, which answers
-   * only where this says nothing.
-   */
-  duties?: Pick<FleetDuties, 'watch' | 'began' | 'ended'>
 }
 
 export class Schedules implements Subject {
@@ -142,8 +127,6 @@ export class Schedules implements Subject {
   private readonly network: Network
   /** What `views` last made, kept: the fold asks for it every frame. */
   private readonly shown = new Kept<readonly ScheduleView[]>()
-  /** Why a machine a watch is left to could not be asked what it found, by watch: said once. */
-  private readonly handTrouble = new Map<string, string>()
 
   constructor(wire: Wiring, deps: SchedulesDeps) {
     this.wire = wire
@@ -283,106 +266,6 @@ export class Schedules implements Subject {
     return this.fire(one, { run: true, due: this.wire.now(), missed: 0 }, { asked })
   }
 
-  /** Which machine looks with a watch in a project now (`watchWhere`): schedule `id`'s newest look, and the links. */
-  /**
-   * What the machine a watch is left to had already found with it, as this
-   * machine takes it (`watch-seen.ts`) — or null where it could not say, which
-   * is said once in the strip rather than at every look.
-   */
-  private async foundThere(
-    machine: string,
-    project: string,
-    watch: string,
-    input: Readonly<Record<string, unknown>>,
-    watched: Watched,
-  ): Promise<FoundThere | null> {
-    const ask = this.deps.watchThere
-    if (ask === undefined) return null
-    try {
-      const answer = await ask(machine, project, watch)
-      this.handTrouble.delete(`${machine} ${project} ${watch}`)
-      return answer === null ? null : foundThereOf(answer, watched, input)
-    } catch (err) {
-      const key = `${machine} ${project} ${watch}`
-      const said = `what ${machine} has already found with ${watch} in ${project} could not be asked (${why(err)}): if the watch comes back here, what ${machine} found since it was last asked may be offered again`
-      if (this.handTrouble.get(key) !== said) this.deps.news(said)
-      this.handTrouble.set(key, said)
-      return null
-    }
-  }
-
-  /**
-   * A watch handed here by the hub (`duties.ts`), before its first look:
-   * what the machine that had it found is written as seen — a line like any
-   * look left elsewhere (`handed`) — and its cursor taken where both watches
-   * look at the same thing; otherwise this look starts from the moment that
-   * machine was last heard, so nothing it did not see is skipped.
-   */
-  private async takenOver(
-    id: string,
-    hand: Hand,
-    input: Readonly<Record<string, unknown>>,
-    watched: Watched,
-  ): Promise<Watched> {
-    const same = hand.since !== null && hand.input === inputDigest(input)
-    const keys = hand.found.filter((key) => !watched.seen.has(key))
-    const since = same ? hand.since : null
-    await this.wire.opts.client.watchChecked(id, {
-      found: 0,
-      fresh: [],
-      left: 0,
-      since,
-      said: `taken over from ${hand.from}`,
-      on: hand.from,
-      ...(keys.length > 0 ? { handed: keys } : {}),
-    })
-    return {
-      ...watched,
-      seen: new Set([...watched.seen, ...keys]),
-      since,
-      ...(same ? {} : { elsewhereAt: new Date(this.wire.now() - hand.agoMs).toISOString() }),
-    }
-  }
-
-  where(
-    project: string,
-    watch: string,
-    id: string,
-    watched?: Watched,
-  ): WatchWhere & { duty?: string; hand?: Hand } {
-    const looks = () => watched ?? this.wire.live?.watchedOf(id) ?? null
-    const one = this.wire.opts.client.schedules().find((each) => each.id === id)
-    const outside =
-      this.wire.opts.extensions?.watches().find((each) => each.id === watch)?.about === 'repository'
-    if (outside && this.deps.duties && one?.does.kind === 'watch') {
-      const decided = this.deps.duties.watch(
-        { id, project, watch, input: one.does.input },
-        looks() ?? watchedFrom([], id),
-        !one.paused,
-        { wake: () => this.wake(id), looking: () => this.lookingWith.has(id) },
-      )
-      if (decided !== null) return decided
-    }
-    return whereNow(this.wire, project, watch, looks, this.deps.twins?.(project) ?? noTwins())
-  }
-
-  /**
-   * A watch another machine now looks with, whose newest look here did not
-   * leave it there. Never one whose project is not open here: its look is the
-   * quiet "nothing to watch", which leaves it nowhere, so it would never stop
-   * being handed over — a look every beat, each written down (ipax's journal
-   * took seven million of them in a day and a half, and then would not open).
-   */
-  private handedOver(one: Schedule): boolean {
-    if (one.does.kind !== 'watch' || this.lookingWith.has(one.id)) return false
-    if (nothingToWatch(one.project, Object.keys(this.wire.opts.config.projects)) !== null) {
-      return false
-    }
-    const where = this.where(one.project, one.does.watch, one.id)
-    if (where.here) return false
-    return this.wire.live?.watchedOf(one.id).looks[0]?.on !== where.on
-  }
-
   /** The schedule watching one watch in one project, or null when none is. */
   watching(watch: string, project: string): (Schedule & { paused: boolean }) | null {
     return (
@@ -431,10 +314,6 @@ export class Schedules implements Subject {
     const offer = this.wire.opts.extensions?.watches().find((one) => one.id === watch)
     if (!offer) throw new Error(`there is no watch called ${watch}`)
     const already = this.watching(watch, project)
-    const where = this.where(project, watch, already?.id ?? '')
-    if (on && already?.paused && !where.here) {
-      throw new Error(`${offer.title} stays off in ${project}: ${where.said}`)
-    }
     if (already) {
       if (already.paused !== on) {
         return `${already.name} is already ${on ? 'on' : 'off'} in ${project}`
@@ -469,26 +348,10 @@ export class Schedules implements Subject {
    * while none was. One pass at a time, so nothing runs twice.
    */
   runDue(): Promise<void> {
-    this.claimWatches()
     this.pass ??= this.doRunDue().finally(() => {
       this.pass = null
     })
     return this.pass
-  }
-
-  /**
-   * Every watch that is on keeps its claim on its duty fresh on every beat,
-   * due or not (`duties.ts`): a watch that looks once an hour would otherwise
-   * claim once an hour, and its claim lapse in between — and one whose holder
-   * has gone is taken over within the lease, not at its next turn.
-   */
-  private claimWatches(): void {
-    if (!this.deps.duties) return
-    const projects = this.wire.opts.config.projects
-    for (const one of this.wire.opts.client.schedules()) {
-      if (one.paused || one.does.kind !== 'watch' || !Object.hasOwn(projects, one.project)) continue
-      this.where(one.project, one.does.watch, one.id)
-    }
   }
 
   /**
@@ -511,17 +374,11 @@ export class Schedules implements Subject {
     // already in hand, this is a set lookup and after the first look it comes
     // back empty — so the file behind the second question is read only on the
     // looks where something might actually be written.
-    // One another machine looks with is not written: written, it would be
-    // turned on here; unwritten, it is written the day it is this machine's.
-    const ours = (made: readonly Schedule[]) =>
-      made.filter(
-        (one) => one.does.kind !== 'watch' || this.where(one.project, one.does.watch, one.id).here,
-      )
     const there = new Set(this.wire.opts.client.schedules().map((one) => one.id))
     const now = this.wire.now()
-    if (ours(standingSchedules(watches, projects, (id) => there.has(id), now)).length === 0) return
+    if (standingSchedules(watches, projects, (id) => there.has(id), now).length === 0) return
     const ever = readEverMade(this.wire.opts.home)
-    const standing = ours(standingSchedules(watches, projects, (id) => ever.has(id), now))
+    const standing = standingSchedules(watches, projects, (id) => ever.has(id), now)
     for (const schedule of standing) {
       try {
         const kept = await this.wire.opts.client.setSchedule(schedule, schedule.by)
@@ -557,11 +414,7 @@ export class Schedules implements Subject {
       // A watch a doorbell rings polls hourly while it does (`bellDue`, `hooks.ts`).
       const watched = one.does.kind === 'watch' ? live.watchedOf(one.id) : undefined
       const due = bellDue(one, Number.isFinite(last) ? last : null, ran, now, watched)
-      if (!due) {
-        // Another machine started looking with it: said now, not at its next look.
-        if (this.handedOver(one)) await this.lookWith(one).catch((err) => this.wire.note(err))
-        continue
-      }
+      if (!due) continue
       if (due.run && !(await mayRun(this.network, one.does, watches, now))) continue
       await this.fire(one, due).catch((err) => {
         this.wire.put(
@@ -675,7 +528,7 @@ export class Schedules implements Subject {
     const does = one.does
     if (does.kind !== 'watch') return ''
     const client = this.wire.opts.client
-    let watched = this.wire.live?.watchedOf(one.id) ?? watchedFrom([], one.id)
+    const watched = this.wire.live?.watchedOf(one.id) ?? watchedFrom([], one.id)
     const say = (said: string, bad = false) => {
       this.deps.news(said)
       this.wire.put(
@@ -689,20 +542,11 @@ export class Schedules implements Subject {
       this.wire.draw()
       return said
     }
-    // Its project is not open, or another machine looks with it: written down
-    // as the quiet look it is rather than thrown as trouble, and said once
-    // rather than a line every ten minutes (`watch-where.ts`).
-    const where = this.where(one.project, does.watch, one.id, watched)
-    // Whose it is was the hub's word (`duties.ts`): what the machine that had
-    // it found comes with the grant, never by asking it.
-    const quiet = await notLooking(this.wire, one, watched, where, asked, (machine) =>
-      where.duty === undefined
-        ? this.foundThere(machine, one.project, does.watch, does.input, watched)
-        : Promise.resolve(null),
-    )
+    // Its project is not open: written down as the quiet look it is rather
+    // than thrown as trouble, and said once rather than a line every ten
+    // minutes (`watch-where.ts`).
+    const quiet = await notLooking(this.wire, one, watched, asked)
     if (quiet) return quiet.news ? say(quiet.said) : quiet.said
-    if (where.hand) watched = await this.takenOver(one.id, where.hand, does.input, watched)
-    if (where.duty) this.deps.duties?.began(where.duty)
     let looked: Awaited<ReturnType<ExtensionHost['look']>>
     // What deliveries named that no look has read: the fold's, out of the
     // journal, and what came with a wake whose line it may not have read yet.
@@ -748,12 +592,6 @@ export class Schedules implements Subject {
     this.wire.put(unhush(this.wire.state, one.id))
     for (const item of given) handed.delete(item)
     const { fresh, acting, left } = newFindings(looked.found, watched.seen, does.most)
-    // What it acts on goes to the hub at once, before anything could take it over.
-    if (where.duty)
-      this.deps.duties?.ended(
-        where.duty,
-        acting.map((finding) => finding.key),
-      )
     await client.watchChecked(one.id, {
       found: looked.found.length,
       fresh: fresh.map((finding) => finding.key),
@@ -868,10 +706,6 @@ export class Schedules implements Subject {
       // because it reads like a promise. Nothing here gates an agent or an
       // ask schedule — those are the queue's, and always were.
       if ((req.by ?? 'orchestrator') === 'orchestrator') await mayWatch(this.wire, offer, true)
-      // And one machine per repository: another one looking with it means this one's stays off.
-      const where = existing ? null : this.where(req.project, req.watch, id)
-      if (where && !where.here)
-        throw new Error(`${offer.title} stays off in ${req.project}: ${where.said}`)
       if (req.most !== undefined && !(Number.isInteger(req.most) && req.most > 0)) {
         throw new Error('most is how many new things one look acts on: a whole number, 1 or more')
       }

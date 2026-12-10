@@ -12,7 +12,6 @@ import type { WebConnecting } from './connected.ts'
 import type { WebDisk } from './disk.ts'
 import type { WebDocument } from './document.ts'
 import type { WebDocuments } from './documents.ts'
-import type { WebDuties } from './duties.ts'
 import type { WebEarlier } from './earlier.ts'
 import type { WebFinding } from './finding.ts'
 import type { WebSaidPicture } from './handed.ts'
@@ -38,7 +37,6 @@ import type { Tickets } from './tickets.ts'
 import type { WebToolRead } from './tool-read.ts'
 import type { WebTrees } from './trees.ts'
 import type { WebVoice } from './voice.ts'
-import type { WebWatchSeen } from './watch-seen.ts'
 import type { WebWorkFinding } from './work-find.ts'
 
 // What the window hands the away view, and what it hands back.
@@ -198,17 +196,6 @@ export interface ServerOptions {
    * machine's clock. Absent, the route is the `404` of a path nobody wired.
    */
   seen?: WebSeen
-  /**
-   * What one of this machine's watches has already found, for another machine
-   * taking it back (`watch-seen.ts`). Absent, the route is the `404` of a path
-   * nobody wired.
-   */
-  watchSeen?: WebWatchSeen
-  /**
-   * Whose each duty is, answered by the board this machine keeps as the hub
-   * (`duties.ts`). Absent, the route is the `404` of a path nobody wired.
-   */
-  duties?: WebDuties
   /**
    * What another machine of the person's has, told here to be kept
    * (`inventory-told.ts`). Absent, the route is the `404` of a path nobody wired.

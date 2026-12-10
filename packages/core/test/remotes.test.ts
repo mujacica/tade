@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { parseConfig } from '../src/config-file.ts'
-import { ConfigSchema, carryOf, hubMayOf, settingReach } from '../src/index.ts'
 import { remotePort } from '../src/remotes.ts'
 
 // `remotes.<name>`: another machine's Tade this one is an owner of. Every value
@@ -78,43 +77,5 @@ describe('remotes in the config', () => {
     )
     expect(read.ok && read.unknown).toEqual(['remotes.vps.port'])
     expect(read.ok && read.config.remotes.vps?.host).toBe('localhost:7654')
-  })
-})
-
-// What the hub may do here (`machine.hub_may`): this machine's alone, and never
-// the orchestrator's to turn.
-describe('what the hub may do here', () => {
-  const remote = {
-    ssh: 'vps',
-    tade: 'tade',
-    device: 'aaaaaaaaaaaaaaaa',
-    session: `${'a'.repeat(16)}.${'b'.repeat(32)}`,
-    csrf: 'c'.repeat(32),
-    host: 'localhost:4173',
-  }
-
-  it('lets the hub do what a person here said', () => {
-    const of = (machine: object, owned: string | null = null, remotes: object = { vps: remote }) =>
-      hubMayOf(ConfigSchema.parse({ machine, remotes }), owned)
-    // Unset, the hub may do here what one of this machine's own could: the
-    // person's phone talks to it, and it starts the work they ask for.
-    expect(of({})).toEqual({ hub: 'vps', may: 'everything' })
-    expect(of({ hub_may: 'tidy' })).toEqual({ hub: 'vps', may: 'tidy' })
-    expect(of({ hub_may: 'everything' })).toEqual({ hub: 'vps', may: 'everything' })
-    expect(of({ hub_may: 'everything' }, 'vps')).toEqual({
-      hub: 'vps',
-      may: 'everything',
-    })
-    // No hub, or one that is not one: nothing more for anybody.
-    expect(of({ hub_may: 'everything', hub: 'here' })).toBeNull()
-    expect(of({ hub_may: 'everything' }, null, {})).toBeNull()
-    expect(of({ hub_may: 'everything' }, null, { vps: remote, nas: remote })).toBeNull()
-  })
-
-  it('is never the orchestrator’s to change', () => {
-    for (const path of ['machine.hub_may']) {
-      expect(settingReach(path).reach, path).toBe('never')
-      expect(carryOf(path).carry, path).toBe('here')
-    }
   })
 })

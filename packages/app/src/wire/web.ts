@@ -463,7 +463,6 @@ export class Away implements Subject {
       orchestratorSignIn: this.signIn,
       // Settings › Accounts for every machine, and an account's sign-in from away.
       ...(this.deps.accounts && { accounts: this.deps.accounts }),
-      ...(this.deps.duties && { duties: this.deps.duties.door() }),
       // The guided page that connects GitHub (`web-connect.ts`): this
       // machine's own door and an owner's, and the callbacks it sends a browser to.
       connecting: connectingFor({

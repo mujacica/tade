@@ -183,11 +183,6 @@ describe('what no words reach', () => {
     // Closing a finished agent's lane loses nothing, and `tade_run_stop` can already.
     expect(settingReach('projects.checkout.close_when_done').reach).toBe('asked')
     expect(settingReach('agents.close_when_done').reach).toBe('asked')
-    // Which machine's clock looks with its watches: one per repository, and a
-    // remote already looking holds this one whatever the key says.
-    expect(settingReach('projects.checkout.watches').reach).toBe('asked')
-    // Which machine runs the batched full checks: a rank among those with the commit.
-    expect(settingReach('projects.checkout.batches').reach).toBe('asked')
     expect(settingReach('checks.suites').reach).toBe('asked')
   })
 
@@ -468,8 +463,6 @@ describe('the shape of the rule', () => {
       // of the ones it shares: where Tade sends something, and whose word
       // reaches it from the person's other machines.
       'machine.hub',
-      // What the hub's orchestrator may do here: what widens what an agent may do.
-      'machine.hub_may',
       // What this machine is called on the others, and so the namespace its
       // branches are pushed under in their mirrors: named another machine's,
       // its commits land as that machine's branches, which a hub

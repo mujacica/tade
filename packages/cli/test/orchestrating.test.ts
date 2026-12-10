@@ -137,7 +137,6 @@ function holding(asked: Asked, whole = true) {
       'renameProject',
       'reorderProjects',
       'configureProject',
-      'syncProject',
     ]),
     ownModelAsked: async () => {
       asked.push(['settings.ownModelAsked', null])
@@ -282,7 +281,6 @@ describe('the orchestrator for whatever holds the home', () => {
       ['project/rename', { project: 'app', name: 'web' }, 'settings.renameProject'],
       ['project/reorder', { order: ['app'] }, 'settings.reorderProjects'],
       ['project/configure', { project: 'app', setting: 's' }, 'settings.configureProject'],
-      ['project/sync', { project: 'app' }, 'settings.syncProject'],
       ['watch/list', {}, 'watches.watches'],
       ['watch/change', { watch: 'w', project: 'app', on: true }, 'watches.change'],
       ['race/start', { project: 'app', name: 'r', entrants: [] }, 'race.start'],

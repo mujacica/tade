@@ -456,7 +456,7 @@ export type Task = z.infer<typeof Task>
  * `base`: one branch would no longer merge into its base cleanly. `hunks`: in a
  * shared checkout, both agents wrote `files` and neither write has been
  * committed since. `elsewhere`: this machine's branch and another machine's
- * in the same repository, merged in this home's mirror of it (`elsewhere.ts`).
+ * in the same repository — read in older lines only; no look forecasts one now.
  * A forecast, and only ever a reason to tell somebody.
  */
 export const Conflict = z.object({

@@ -20,7 +20,6 @@ import {
   signInUse,
   workspaceFor,
 } from '../src/project.ts'
-import { WATCHES_HERE } from '../src/watch-where.ts'
 
 describe('parseConfig', () => {
   it('fills defaults for an empty file', () => {
@@ -230,27 +229,26 @@ projects:
     expect(r.warnings.join('\n')).toContain(
       'machine.orchestrator is ignored: machine links are gone: link to a Tade Server with `tade server link`',
     )
+    expect(r.warnings.join('\n')).toContain('machine.hub_may is ignored: machine links are gone')
     expect('orchestrator' in r.config.machine).toBe(false)
-    expect(r.config.machine.hub_may).toBe('tidy')
+    expect('hub_may' in r.config.machine).toBe(false)
   })
 
   it('ignores a remote called here and says so, rather than refusing the file', () => {
-    // `here` is what `projects.<name>.watches` calls this machine, so a remote
+    // `here` is what `machine.hub` calls this machine, so a remote
     // by that name would make the setting name two. `tade remote add` refuses
     // it now; one written before is dropped and said, and the rest stands.
     const remote =
       '    ssh: vps\n    device: 0123abcd\n    session: 0123abcd.abcdefghijklmnop\n' +
       '    csrf: abcdefghijklmnop\n    host: localhost:7654\n'
-    const r = parseConfig(
-      `remotes:\n  here:\n${remote}  vps:\n${remote}projects:\n  demo:\n    root: /tmp/demo\n    watches: here\n`,
-    )
+    const r = parseConfig(`remotes:\n  here:\n${remote}  vps:\n${remote}machine:\n  hub: here\n`)
     expect(r.ok).toBe(true)
     if (!r.ok) return
     expect(r.warnings).toHaveLength(1)
     expect(r.warnings[0]).toContain('remotes.here is ignored')
-    expect(r.warnings[0]).toContain('what projects.<name>.watches calls this machine')
+    expect(r.warnings[0]).toContain('what machine.hub calls this machine')
     expect(Object.keys(r.config.remotes)).toEqual(['vps'])
-    expect(r.config.projects.demo?.watches).toBe(WATCHES_HERE)
+    expect(r.config.machine.hub).toBe('here')
   })
 
   it('lets one project answer the checks rules for itself', () => {
@@ -279,15 +277,20 @@ projects:
     expect(bad.issues[0]?.path).toBe('projects.demo.checks.on_red')
   })
 
-  it('lets one project say which machine runs its batched full checks', () => {
-    const none = parseConfig('projects:\n  demo:\n    root: /tmp/demo\n')
-    expect(none.ok && none.config.projects.demo?.batches).toBe(undefined)
-    const here = parseConfig('projects:\n  demo:\n    root: /tmp/demo\n    batches: here\n')
-    expect(here.ok && here.config.projects.demo?.batches).toBe(WATCHES_HERE)
-    const bad = parseConfig('projects:\n  demo:\n    root: /tmp/demo\n    batches: Not A Name\n')
-    expect(bad.ok).toBe(false)
-    if (bad.ok) return
-    expect(bad.issues[0]?.path).toBe('projects.demo.batches')
+  it('ignores which machine watched a project or ran its batch, and says machine links are gone', () => {
+    const r = parseConfig(
+      'projects:\n  demo:\n    root: /tmp/demo\n    watches: vps\n    batches: here\n',
+    )
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.warnings.join('\n')).toContain(
+      'projects.demo.watches is ignored: machine links are gone',
+    )
+    expect(r.warnings.join('\n')).toContain(
+      'projects.demo.batches is ignored: machine links are gone',
+    )
+    expect('watches' in (r.config.projects.demo ?? {})).toBe(false)
+    expect('batches' in (r.config.projects.demo ?? {})).toBe(false)
   })
 
   it('names a bad enum value by its dotted key', () => {

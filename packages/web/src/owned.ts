@@ -1,5 +1,4 @@
 import type { IncomingMessage } from 'node:http'
-import type { DutiesAnswer } from '@tade/core'
 import { type AccountsAnswer, accountsHere } from './accounts.ts'
 import { type AttachAnswer, attachHere } from './attached.ts'
 import { type AwayAnswer, awayThereHere } from './away-there.ts'
@@ -7,7 +6,6 @@ import { type Answering, type CarryAnswer, carryHere } from './carried.ts'
 import type { Device } from './devices.ts'
 import { type DiskAnswer, diskHere } from './disk.ts'
 import { type DocumentAnswer, documentHere } from './document.ts'
-import { dutiesHere } from './duties.ts'
 import type { Refusal } from './errors.ts'
 import { type InventoryToldAnswer, inventoryToldHere } from './inventory-told.ts'
 import { carryLooking } from './looking.ts'
@@ -28,7 +26,6 @@ import { type SideAnswer, sideHere } from './side.ts'
 import { type SignInStanding, signInHere } from './signing-in.ts'
 import { type SinceAnswer, sinceHereFor } from './since.ts'
 import { type ToolReadAnswer, toolHere } from './tool-read.ts'
-import { type WatchSeenAnswer, watchSeenHere } from './watch-seen.ts'
 
 // What only an owner device may ask of this machine, and only at its own door
 // (`here` in `routes.ts`): that the person is at another of their screens
@@ -42,7 +39,7 @@ import { type WatchSeenAnswer, watchSeenHere } from './watch-seen.ts'
 // `tool-read.ts`), Tade started again on the code on disk now
 // (`restarted.ts`) or its orchestrator alone, its orchestrator's sign-in driven
 // from the phone (`signing-in.ts`), Settings › Accounts for this machine and
-// every one it links to (`accounts.ts`), what another machine of theirs has (`inventory-told.ts`), what one of its watches has already found (`watch-seen.ts`), and its public name's records looked at now (`records.ts`).
+// every one it links to (`accounts.ts`), what another machine of theirs has (`inventory-told.ts`), and its public name's records looked at now (`records.ts`).
 // One door in `server.ts` for all of them (`OWNED_DOOR`),
 // because each is the SSH key's word — and a paired phone's, on every one of
 // them, because every paired device is the person's own and may do what they
@@ -71,8 +68,6 @@ export const OWNED_DOOR: ReadonlySet<string> = new Set([
   'orchestrator sign-in',
   'accounts',
   'inventory',
-  'watch seen',
-  'duties',
   'document',
   'tool',
   'records',
@@ -88,8 +83,6 @@ export async function carryOwned(
     ServerOptions,
     | 'present'
     | 'seen'
-    | 'watchSeen'
-    | 'duties'
     | 'looking'
     | 'carrying'
     | 'attaching'
@@ -127,8 +120,6 @@ export async function carryOwned(
         | SignInStanding
         | AccountsAnswer
         | InventoryToldAnswer
-        | WatchSeenAnswer
-        | DutiesAnswer
         | DocumentAnswer
         | ToolReadAnswer
         | RecordsAnswer
@@ -151,8 +142,6 @@ export async function carryOwned(
   if (route === 'orchestrator sign-in') return signInHere(req, device, opts.orchestratorSignIn)
   if (route === 'accounts') return accountsHere(req, device, opts.accounts)
   if (route === 'inventory') return inventoryToldHere(req, device, opts.inventoryTold, now)
-  if (route === 'watch seen') return watchSeenHere(req, opts.watchSeen)
-  if (route === 'duties') return dutiesHere(req, opts.duties)
   if (route === 'seen') return seenHere(req, device, now, opts.seen)
   if (route === 'document') return documentHere(req, opts.document)
   if (route === 'tool') return toolHere(req, device, opts.tool)

@@ -1,6 +1,5 @@
 import type { OrchestratorStanding, WebAccounts } from '@tade/web'
 import type { Waking } from './doorbell.ts'
-import type { FleetDuties } from './duties.ts'
 import type { Inventories } from './inventory.ts'
 import type { MachinesSeen } from './machines-seen.ts'
 import type { WaitingThere } from './notes-shared.ts'
@@ -41,12 +40,6 @@ export interface AwayDeps {
   waiting?: WaitingThere
   /** How the orchestrator here stands, for the machine that reloads every machine. */
   standing?: () => OrchestratorStanding
-  /**
-   * Whose each duty is, where one repository is a project on several machines
-   * (`duties.ts`): the far half of `/api/duties`, the board this machine keeps
-   * as the hub. Absent, the route is the `404` of a path nobody wired.
-   */
-  duties?: Pick<FleetDuties, 'door'>
   /** What the approve/deny keys do when no device is waiting to be let in. */
   decided(allow: boolean): void | Promise<void>
   /** Said in the strip, where somebody who was not looking at the panel sees it. */

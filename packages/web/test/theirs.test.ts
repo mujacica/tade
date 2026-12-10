@@ -20,8 +20,6 @@ afterEach(closeAll)
 const THEIRS = [
   'presence',
   'seen',
-  'watch seen',
-  'duties',
   'carry',
   'attach',
   'since',
@@ -301,8 +299,6 @@ async function wired(): Promise<{ one: Running; asked: string[] }> {
         accounts: { carry: heard('accounts') },
         inventoryTold: heard('inventory'),
         seen: heard('seen'),
-        watchSeen: heard('watch seen'),
-        duties: heard('duties'),
         document: heard('document'),
         tool: heard('tool'),
         records: heard('records'),

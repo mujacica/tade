@@ -380,8 +380,7 @@ export const ProjectRowSchema = z.strictObject({
   checks: z.array(CheckTreeOutSchema).nullable(),
   /**
    * The watches on outside sources this machine looks with in it, as
-   * `<extension>.<watch>`: what another machine of the person's with the same
-   * repository reads so that only one of them watches it (`watchWhere`).
+   * `<extension>.<watch>`.
    */
   watching: z.array(z.string()),
   /**

@@ -396,8 +396,8 @@ export function renderSchedule(
       const acts = watch.found === 'agent' ? (watch.most === 1 ? 'agent' : 'agents') : 'told'
       // Not said is not nought: another machine's watch sends no budget (`there.ts`).
       if (watch.most > 0) fact('AT MOST', `${watch.most} ${acts} a look`)
-      // Which machine looks with it, wherever this one links to another: one per
-      // repository (`watchWhere`), and the newest look says which and why.
+      // Which machine looks with it, where an older look left it to another
+      // one: the newest look says which and why.
       const left = watch.looks[0]
       if (left?.on || (frame.machines?.remotes.length ?? 0) > 0) {
         fact('RUNS ON', left?.on ?? 'here')

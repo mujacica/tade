@@ -15,8 +15,8 @@
   A │                            █│     ○ batched                                                                 █│    
   M │  Voice                     █│                                                                               █│    
     │                            █│ Push to talk                        ctrl   +   space       Change…            █│    
- ▾ F│  Window                    █│                                                                               ▕│    
-   ▾│                            █│ Notification signing key          generated when it is first needed           ▕│    
+ ▾ F│  Window                    █│                                                                               █│    
+   ▾│                            █│ Notification signing key          generated when it is first needed           █│    
     │  Away view                 █│                                                                               ▕│    
     │                            █│ A PAIRED DEVICE MAY                                                           ▕│    
    ▸│  Intake                    █│ Act                              ────████ on                                  ▕│    

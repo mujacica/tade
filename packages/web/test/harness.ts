@@ -243,8 +243,6 @@ export async function start(
       | 'accounts'
       | 'inventoryTold'
       | 'seen'
-      | 'watchSeen'
-      | 'duties'
       | 'document'
       | 'tool'
       | 'records'

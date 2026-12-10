@@ -707,29 +707,6 @@ export const OWNED: readonly Route[] = [
     mutates: true,
     here: true,
   },
-  // What one of this machine's watches has already found (`watch-seen.ts`):
-  // its keys and its cursor, for another machine of the person's taking back
-  // a watch it left here, so nothing this machine acted on is offered twice.
-  // A read of what `watch_found` wrote here, which an `ssh` already allows.
-  {
-    method: 'POST',
-    path: '/api/watch/seen',
-    name: 'watch seen',
-    needs: 'read',
-    mutates: true,
-    here: true,
-  },
-  // Whose each duty is, where one repository is a project on several of the
-  // person's machines (`duties.ts`): a claim can make a watch here hold off,
-  // which an edit to this box's config over SSH could do too.
-  {
-    method: 'POST',
-    path: '/api/duties',
-    name: 'duties',
-    needs: 'read',
-    mutates: true,
-    here: true,
-  },
   {
     method: 'POST',
     path: '/api/document',

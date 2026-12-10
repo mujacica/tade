@@ -3,7 +3,6 @@ import type { OrchestratorStanding } from '@tade/web'
 import type { Wiring } from './context.ts'
 import type { Inventories } from './inventory.ts'
 import { notesFor, WaitingThere } from './notes-shared.ts'
-import { watchSeenFrom } from './watch-seen.ts'
 import { attachingFor } from './web-attach.ts'
 import { documentFrom, machineFrom, toolFrom } from './web-machine.ts'
 import { type PanelFacts, publicOf } from './web-panel.ts'
@@ -16,10 +15,8 @@ import { repositoriesFrom } from './web-repositories.ts'
 // a fetch over the same SSH, and what this machine is, one of its documents
 // and one of its tools that only reads (`web-machine.ts`) — the first out of
 // the away view's own facts, which only it holds — its public name's records
-// looked at now (`web-records.ts`), what one of its watches has already
-// found, for a machine taking it back (`watch-seen.ts`), and what another
-// machine of theirs has, kept here
-// (`inventory.ts`). One place, so the away view's wiring names them once.
+// looked at now (`web-records.ts`), and what another machine of theirs has,
+// kept here (`inventory.ts`). One place, so the away view's wiring names them once.
 
 export function ownedFor(
   wire: Wiring,
@@ -34,14 +31,7 @@ export function ownedFor(
   return {
     attaching: attachingFor(wire.opts.client),
     notes: notesFor(wire, waiting),
-    repositories: repositoriesFrom(
-      () => wire.live?.world ?? null,
-      wire.opts.home,
-      (message) =>
-        void wire.opts.client.log
-          .append({ type: 'warning', detail: { message } })
-          .catch((err: unknown) => wire.note(err)),
-    ),
+    repositories: repositoriesFrom(() => wire.live?.world ?? null),
     machine: machineFrom(wire, {
       public: () => {
         const shown = publicOf(away())
@@ -63,7 +53,6 @@ export function ownedFor(
     document: documentFrom(wire),
     tool: toolFrom(wire),
     records: recordsFrom(wire),
-    watchSeen: watchSeenFrom(wire),
     // What another machine of the person's has, kept here (`inventory.ts`).
     ...(inventory && {
       inventoryTold: (told: Inventory, device: string) => inventory.heard(told, device),

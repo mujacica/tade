@@ -93,10 +93,10 @@ export interface ExtensionsDeps {
   watchCommand(kind: 'install', line: string): Promise<void>
   /**
    * The watches, which are schedules: which way a press turns one, what it
-   * takes, and which machine looks with it are all theirs to say — this page
+   * takes and what is watching are theirs to say — this page
    * only says which button was pressed.
    */
-  watches: Pick<Schedules, 'toggleWatch' | 'watching' | 'where'>
+  watches: Pick<Schedules, 'toggleWatch' | 'watching'>
   /** A line as a voice would say it, for an answer that had no said form of its own. */
   spoken(text: string): string
 }
@@ -457,7 +457,6 @@ export class Extensions implements Subject {
             .filter((offer) => offer.extension === one.name)
             .map((offer) => {
               const watching = project ? watches.watching(offer.id, project) : null
-              const where = project && watches.where(project, offer.id, watching?.id ?? '')
               return {
                 id: offer.id.slice(one.name.length + 1),
                 title: offer.title,
@@ -466,7 +465,6 @@ export class Extensions implements Subject {
                 project,
                 on: watching?.id ?? null,
                 paused: watching?.paused === true,
-                elsewhere: where && !where.here ? { on: where.on, said: where.said } : null,
               }
             }),
           server: servers.find((each) => `mcp-${each.name}` === one.name),

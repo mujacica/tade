@@ -67,7 +67,7 @@ export interface WatchLook {
    * failure to look at one.
    */
   said: string | null
-  /** The machine it left the watch to instead of looking, where one is looking (`watchWhere`). */
+  /** The machine it left the watch to instead of looking: older lines only, none leaves one now. */
   on?: string
 }
 
@@ -235,7 +235,7 @@ export class Cursors {
 
 /**
  * The keys a `watch_checked` line says another machine had already found
- * (`handed`), written while the watch was left to it (`wire/watch-where.ts`).
+ * (`handed`), written while a watch could be left to it: older lines only.
  * Only strings, and only from a line that names the machine it was left to.
  */
 export function handedKeys(event: TadeEvent): string[] {

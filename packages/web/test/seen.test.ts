@@ -3,11 +3,10 @@ import { describe, expect, it } from 'vitest'
 import { applyDelta, deltaBetween } from '../src/delta.ts'
 import type { MachineIn } from '../src/input.ts'
 import { DeltaSchema, HOST_TRAIL, type Host, SnapshotSchema } from '../src/protocol.ts'
-import { OWNED, ROUTES } from '../src/routes.ts'
+import { ROUTES } from '../src/routes.ts'
 import { seenOf } from '../src/seen.ts'
 import { snapshotOf } from '../src/snapshot.ts'
 import { STALE_AFTER_MS } from '../src/stream.ts'
-import { WATCH_SEEN_MOST, type WatchSeenAnswer, watchSeenFor } from '../src/watch-seen.ts'
 import { input, NOW } from './fixtures.ts'
 
 // Another machine of the person's saying it is up or closing, the machines a
@@ -109,7 +108,6 @@ describe('a machine saying it is up, or closing', () => {
 
   it('is this machine’s door only, and a machine is lost after the slack a page gives its stream', () => {
     expect(ROUTES.find((one) => one.name === 'seen')).toMatchObject({ here: true, method: 'POST' })
-    expect(OWNED.find((one) => one.name === 'watch seen')).toMatchObject({ here: true })
     expect(LOST_AFTER_MS).toBe(STALE_AFTER_MS)
   })
 })
@@ -187,29 +185,5 @@ describe('the machines a projection names', () => {
     expect(DeltaSchema.parse(delta).machines).toEqual(is.machines)
     expect(applyDelta(was, delta as NonNullable<typeof delta>)).toEqual(is)
     expect(deltaBetween(was, was)).toBeNull()
-  })
-})
-
-describe('what a watch hands back', () => {
-  const all: WatchSeenAnswer = {
-    at: new Date(NOW).toISOString(),
-    found: true,
-    since: 'cursor-41',
-    input: 'abc',
-    seen: ['k3', 'k2', 'k1'],
-    more: 0,
-  }
-
-  it('carries what the watch found', () => {
-    expect(watchSeenFor(all)).toEqual(all)
-    expect(watchSeenFor({ ...all, found: false })).toMatchObject({ found: false, seen: [] })
-  })
-
-  it('carries the newest keys within its bound and counts the rest', () => {
-    const many = Array.from({ length: WATCH_SEEN_MOST + 5 }, (_, at) => `k${at}`)
-    const out = watchSeenFor({ ...all, seen: many })
-    expect(out.seen).toHaveLength(WATCH_SEEN_MOST)
-    expect(out.seen[0]).toBe('k0')
-    expect(out.more).toBe(5)
   })
 })

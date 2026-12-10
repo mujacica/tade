@@ -154,11 +154,6 @@ export interface WatchOfferView {
   on: string | null
   /** Whether that schedule is paused, which is what turning a watch off leaves behind. */
   paused: boolean
-  /**
-   * The machine that looks with it in that project instead of this one, and
-   * the sentence why (`watchWhere`). Absent or null: it is this machine's.
-   */
-  elsewhere?: { on: string; said: string } | null
 }
 
 /** A tool Tade wrote for itself: one file, for you to read and turn on. */
@@ -457,7 +452,7 @@ export function watchOn(watch: WatchOfferView): boolean {
 export function watchControls(extension: string, watch: WatchOfferView): string[] {
   return [
     ...(watch.on ? [`watching:${watch.on}`] : []),
-    ...(watch.project && !watch.elsewhere ? [`watch:${extension}:${watch.id}`] : []),
+    ...(watch.project ? [`watch:${extension}:${watch.id}`] : []),
   ]
 }
 

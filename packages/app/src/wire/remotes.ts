@@ -85,7 +85,6 @@ import {
 import { checkoutAt } from './fleet-checkout.ts'
 import type { CheckoutHere } from './fleet-reload.ts'
 import type { InventoryThere } from './inventory.ts'
-import { type Mirrors, mirrorsFor } from './mirrors.ts'
 import {
   HELD_DOES,
   heldSaid,
@@ -109,7 +108,6 @@ import {
 } from './server-acts.ts'
 import type { Settings } from './settings.ts'
 import { type Asking, StartingThere } from './starting-there.ts'
-import type { WatchTwinsHere } from './watch-where.ts'
 import { MACHINE } from './web-panel.ts'
 
 /** A machine this window links to, reached by its name here: its link, and whether it is up. */
@@ -143,9 +141,7 @@ export type LinkReach = (name: string) => LinkReached | null
 // when a link comes up, when the config moves, and hourly, and the presses on
 // Settings › Remotes — which is the page this subject draws. **And the
 // person's notes shared with each, both ways** (`notes-shared.ts`), so both
-// orchestrators and every agent hear what they said to either. **And each
-// one's branches fetched into a mirror** of every project here that is the
-// same repository (`mirrors.ts`), for the forecast.
+// orchestrators and every agent hear what they said to either.
 //
 // **What each remote holds is drawn as its projects** (`facts`, folded by
 // `machines.ts`, which is where everything another machine wrote is reduced
@@ -296,8 +292,6 @@ export class Remotes implements Subject {
   private talks: RemoteTalks | null = null
   /** The person's notes, shared with each machine (`notes-shared.ts`), where the window has them. */
   private notes: SharedNotes | null = null
-  /** Each machine's branches, mirrored here (`mirrors.ts`), where the window has them. */
-  private mirrors: Mirrors | null = null
   /** What each machine says it is, asked as its owner (`remote-machine.ts`), where the window asks. */
   private about: RemoteMachines | null = null
   /** Each machine's away view, on its tab of the AWAY VIEW panel (`remote-away.ts`). */
@@ -533,12 +527,6 @@ export class Remotes implements Subject {
     return this
   }
 
-  /** Hand it what mirrors each machine's branches here, which reaches the links through it. */
-  withMirrors(make: (remotes: Remotes) => Mirrors): this {
-    this.mirrors = make(this)
-    return this
-  }
-
   /** Hand it what asks each machine what it is, which reaches the links through it. */
   withMachines(make: (remotes: Remotes) => RemoteMachines): this {
     this.about = make(this)
@@ -586,11 +574,6 @@ export class Remotes implements Subject {
               : null),
       }
     })
-  }
-
-  /** Each machine's branches as mirrored here, or null where the window keeps no mirrors. */
-  mirrored(): Mirrors | null {
-    return this.mirrors
   }
 
   /** The link holding one remote, the remote as opened, and whether it is up — or null. */
@@ -705,30 +688,6 @@ export class Remotes implements Subject {
         : { ...machines, remotes: [...machines.remotes, ...shown.map((one) => serverMachine(one))] }
     this.folded = { names, helds, about, servers, machines: all }
     return all
-  }
-
-  /**
-   * What the links know of other machines for one project here's watches
-   * (`watchWhere`): every remote, the ones that have said what their projects
-   * are and whose projection is held, and their projects that are this one's
-   * repository with the watches each says it looks with there.
-   */
-  watchTwins(project: string): WatchTwinsHere {
-    const machines = this.machines().remotes
-    const mirrors = this.mirrors
-    const told = new Set(
-      machines
-        .filter((one) => one.heard && mirrors?.toldBy(one.name) === true)
-        .map((one) => one.name),
-    )
-    const twins = (mirrors?.sameAs(project) ?? []).map((one) => ({
-      ...one,
-      watching:
-        machines
-          .find((machine) => machine.name === one.machine)
-          ?.projects.find((there) => there.name === one.project)?.watching ?? null,
-    }))
-    return { remotes: machines.map((one) => one.name), told, twins }
   }
 
   /** How far apart the two clocks are, asked once per projection (`skewOf`). */
@@ -983,7 +942,6 @@ export class Remotes implements Subject {
     }
     this.carries.beat([...this.holder.keys()])
     void this.notes?.beat([...this.holder.keys()])
-    void this.mirrors?.beat([...this.holder.keys()])
     this.about?.beat([...this.holder.keys()])
     // The away view of the machine whose tab is in front, while it is.
     const shown = this.deps.panel?.()
@@ -1034,30 +992,6 @@ export class Remotes implements Subject {
     }
   }
 
-  /**
-   * What another machine a watch is left to has already found with it, as it
-   * answered (`/api/watch/seen`): asked over its link, in its own project that
-   * is this one's repository. Null where it has nothing to say about it — an
-   * older Tade there — and a throw, in words, where it could not be asked.
-   */
-  async watchThere(machine: string, project: string, watch: string): Promise<unknown> {
-    const there = this.mirrors?.sameAs(project).find((one) => one.machine === machine)
-    if (there === undefined) {
-      throw new Error(
-        `${machine} has said of no project of its own that it is ${project}'s repository`,
-      )
-    }
-    const reach = this.reach(machine)
-    if (reach === null || !reach.live) throw new Error(`${machine} is not linked now`)
-    const answer = await reach.link.request(machine, '/api/watch/seen', {
-      project: there.project,
-      watch,
-    })
-    if (answer.status === 404) return null
-    if (answer.status !== 200) throw new Error(`${machine} answered ${answer.status}`)
-    return answer.body
-  }
-
   /** Open what the config names, and close what it no longer does. */
   private follow(remotes: Readonly<Record<string, RemoteConfig>>): void {
     for (const [name, kind] of this.holder) {
@@ -1070,7 +1004,6 @@ export class Remotes implements Subject {
       this.carries.forget(name)
       this.talks?.forget(name)
       this.notes?.forget(name)
-      this.mirrors?.forget(name)
       this.about?.forget(name)
       this.aways?.forget(name)
       void this.links.get(kind)?.close(name)
@@ -1116,7 +1049,6 @@ export class Remotes implements Subject {
     if (held !== null) this.talks?.moved(name, held)
     if (held !== null) this.agents?.moved(name, held)
     if (held !== null) this.notes?.moved(name, held)
-    if (held !== null) this.mirrors?.moved(name, held)
     this.deps.draw()
     if (held !== null) {
       const word = wordOf(held)
@@ -1132,7 +1064,6 @@ export class Remotes implements Subject {
         }
         if (word === 'up') this.carries.up(name)
         if (word === 'up') this.notes?.up(name)
-        if (word === 'up') this.mirrors?.up(name)
         if (word === 'up') this.about?.up(name)
       }
     }
@@ -1223,8 +1154,6 @@ export function remotesFor(
     figures?: () => unknown
     /** What this machine has, as its last look found it: told each remote that asks (`inventory.ts`). */
     inventory?: () => Inventory | null
-    /** A remote's branches in one project's mirror moved: that project's branch is looked at again. */
-    synced?: (project: string) => void
     /** The one door a setting is written by, for one that came back newer from another machine. */
     settings: () => Pick<Settings, 'writeKey'>
     /** A terminal's changes to the config, folded into the journal now and awaited (`Heart.foldConfig`). */
@@ -1341,9 +1270,6 @@ export function remotesFor(
     )
     .withNotes((remotes) =>
       sharedNotesFor(wire, (name) => remotes.reachFor(name), say, subjects.waiting),
-    )
-    .withMirrors((remotes) =>
-      mirrorsFor(wire, (name) => remotes.reachFor(name), say, subjects.synced),
     )
     .withAways(
       (remotes) =>
