@@ -19,6 +19,12 @@ import type { Tellable } from './handed.ts'
 // Only the lane goes. `stopAgent` leaves the task, its branch or worktree, its
 // conversation and its documents, and takes the `lost` mark off the lane, so the
 // next window has nothing to bring back and a press of Open carries on.
+//
+// **On a server a finished agent's box goes whatever the setting says** (design
+// §8.3): a box is a machine's worth of somebody's money, and nothing is in it
+// that `stopAgent` does not bring back first. There is no lane here to ask
+// after — its node holds it — so the box is stopped through the nodes, which
+// answer for one a server that restarted no longer knows it started.
 
 /** How long before something that failed here is tried again, and how long nobody to tell goes unsaid. */
 export const CLOSE_RETRY_MS = 60_000
@@ -135,13 +141,18 @@ export class CloseWhenDone {
     this.said.delete(`close:${task}`)
     // After it happened: a line for a close that then failed is worse than none.
     const own = this.wire.opts.config.projects[projectOf(task)]?.close_when_done
+    const setting = closeWhenDoneFor(this.wire.opts.config, projectOf(task))
+      ? own
+        ? `projects.${projectOf(task)}.close_when_done`
+        : 'agents.close_when_done'
+      : 'boxed'
     await client.log
       .append({
         type: 'agent_closed',
         task,
         detail: {
           done_by: String(done.detail.by ?? 'unknown'),
-          setting: own ? `projects.${projectOf(task)}.close_when_done` : 'agents.close_when_done',
+          setting,
           lost,
         },
       })
@@ -197,12 +208,14 @@ export class CloseWhenDone {
   }
 
   private on(task: string): boolean {
-    return closeWhenDoneFor(this.wire.opts.config, projectOf(task))
+    return this.wire.opts.client.boxes || closeWhenDoneFor(this.wire.opts.config, projectOf(task))
   }
 
   /** Whether the setting says so and there is a lane to close: one running, or one the window lost. */
   private closes(task: string): boolean {
     if (!this.on(task)) return false
+    // A box is its node's to say about, and stopping one that is gone is nothing.
+    if (this.wire.opts.client.boxes) return true
     const lane = this.wire.opts.client.lane(laneOf(task))
     return lane?.alive === true || lane?.lost === true
   }

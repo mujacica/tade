@@ -388,6 +388,21 @@ export interface ExtensionWorkbench {
    * warning, never thrown.
    */
   bringBack?(task: string): Promise<void>
+  /**
+   * The tasks in a project whose rule is `settled` — finished when the review
+   * each opened is merged or closed — and that have not finished yet: what a
+   * look at a forge is for, and none is a look that spends nothing.
+   */
+  settling?(project: string): Promise<readonly string[]>
+  /**
+   * That a forge said a task's review was merged or closed, written down once
+   * (`review_settled`). A fact and nothing more: the task's own rule is what
+   * finishes it, in the window, as every rule does.
+   */
+  settled?(
+    task: string,
+    review: { state: 'merged' | 'closed'; url: string; number?: number },
+  ): Promise<void>
 }
 
 /** A short word or figure with its own colour: the only painted thing a row has. */

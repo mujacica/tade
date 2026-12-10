@@ -21,6 +21,15 @@ State is derived by one pure function, `deriveState(bundle)` in
 - **A task sharing the checkout (`bundle.shared`) goes through `deriveShared`**, which never reads
   the files or commits: they are every agent's. Its state is its agent's alone — a rule about dirty
   files or commits belongs in `deriveState` only.
+- **Finished is not a state, and a review closed unmerged is not one either.** `merged` is read
+  off git or the review; what ends a task is `task_done`, by its own done rule (`ruleMet`,
+  `core/src/done.ts`). A task that ends when its review is merged *or closed* has the `settled`
+  rule: the review extension's standing `settled` watch asks the forge — the only thing holding
+  the credential, a server's App included — about the tasks `settling` lists, and writes a
+  `review_settled` line through `ExtensionWorkbench.settled`; the window's rule reads it
+  (`settledFrom`) and writes `task_done`. On a server it is a task's default (`createTask` where
+  the workbench is boxed), and a finished boxed agent's box goes whatever `close_when_done` says
+  (`app/src/wire/close-when-done.ts`), its work brought back first (design §8.3).
 
 ## Steps
 

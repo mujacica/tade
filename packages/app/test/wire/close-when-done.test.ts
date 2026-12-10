@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ConfigSchema, type TaskId, taskDir } from '@tade/core'
 import { readTaskFile, reportLeftovers, Workbench } from '@tade/workbench'
@@ -295,5 +295,33 @@ describe('agents that close when done', () => {
     } finally {
       await after.close()
     }
+  })
+
+  it('on a server, finishes a task when its review closes, and closes its agent with the setting off', async () => {
+    // A server's workbench holds its agents in boxes, and says so (`boxes`);
+    // stopping the box behind `stopAgent`, its work brought back first, is
+    // the workbench's own (`bring-back.test.ts`). Here the agent is in a lane
+    // so that what is seen to close is the one thing a window can see.
+    Object.defineProperty(client, 'boxes', { get: () => true })
+    const file = join(taskDir(home, T), 'task.yaml')
+    writeFileSync(file, `${readFileSync(file, 'utf8')}done: settled\n`)
+    await working({ agents: {} })
+    await client.log.append({ type: 'turn_started', task: T, detail: {} })
+    await client.log.append({ type: 'turn_done', task: T, detail: { status: 'ok' } })
+    await beats(3)
+    expect(await client.events({ types: ['task_done'] })).toEqual([])
+
+    // Closed without merging, as its forge said: the task's own rule is met.
+    await client.reviewSettled(T, { state: 'closed', url: 'https://github.com/acme/app/pull/9' })
+    await until(
+      'the rule written down',
+      async () => (await client.events({ types: ['task_done'] })).length === 1,
+      15_000,
+    )
+    const [done] = await client.events({ types: ['task_done'] })
+    expect(done).toMatchObject({ task: T, detail: { by: 'rule', rule: 'settled' } })
+    await until('the close', async () => (await closedLines()).length === 1, SPAWNING_MS)
+    expect((await closedLines())[0]?.detail).toMatchObject({ done_by: 'rule', setting: 'boxed' })
+    expect(lane()?.alive).not.toBe(true)
   })
 })

@@ -388,6 +388,10 @@ export function extensionWorkbench(
       })),
     ],
     bringBack: (task) => tade.bringBack(task),
+    settling: (project) => tade.settling(project),
+    settled: async (task, review) => {
+      await tade.reviewSettled(task, review)
+    },
     async startAgent(request) {
       const base = branchSlug(request.title)
       let slug = base

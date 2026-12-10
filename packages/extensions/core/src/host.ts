@@ -1521,6 +1521,8 @@ function asExtension(tade: ExtensionWorkbench, name: string): ExtensionWorkbench
     agents: () => tade.agents(),
     startAgent: (request) => tade.startAgent({ ...request, by: `extension:${name}` }),
     ...(tade.bringBack ? { bringBack: tade.bringBack.bind(tade) } : {}),
+    ...(tade.settling ? { settling: tade.settling.bind(tade) } : {}),
+    ...(tade.settled ? { settled: tade.settled.bind(tade) } : {}),
   }
 }
 

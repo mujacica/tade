@@ -66,6 +66,8 @@ export const FEED_TYPES: readonly EventType[] = [
   'replay_stopped',
   'state_change',
   'task_done',
+  // Why a task finished by its `settled` rule, beside the `task_done` it led to.
+  'review_settled',
   'agent_closed',
   'document_ready',
   'document_triaged',

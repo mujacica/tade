@@ -64,7 +64,7 @@ export type LaneId = z.infer<typeof LaneId>
 export const TASK_KINDS = ['change', 'operate'] as const
 export type TaskKind = (typeof TASK_KINDS)[number]
 
-export const DONE_RULES = ['said', 'idle', 'committed', 'merged', 'manual'] as const
+export const DONE_RULES = ['said', 'idle', 'committed', 'merged', 'settled', 'manual'] as const
 export type DoneRule = (typeof DONE_RULES)[number]
 
 /** What each rule means, in the words the orchestrator is offered them in. */
@@ -73,6 +73,7 @@ export const DONE_RULE_MEANS: Readonly<Record<DoneRule, string>> = {
   idle: 'its agent ends a turn with nothing waiting',
   committed: 'its agent stops with everything committed',
   merged: 'its branch is merged into the base',
+  settled: 'the review it opened is merged or closed',
   manual: 'somebody marks it finished',
 }
 

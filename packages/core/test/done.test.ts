@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { finishedFrom, ruleMet, turnsFrom, workedFrom } from '../src/done.ts'
+import { finishedFrom, ruleMet, settledFrom, turnsFrom, workedFrom } from '../src/done.ts'
 import type { EventType, TadeEvent } from '../src/events.ts'
 import { IDLE_REASON } from '../src/state.ts'
 
@@ -87,5 +87,38 @@ describe('when a task is finished', () => {
     // Nothing Tade sees can say these: they are said.
     expect(ruleMet('said', review)).toBe(false)
     expect(ruleMet('manual', { ...review, state: 'merged' })).toBe(false)
+  })
+
+  it('meets `settled` on its review merged or closed, once its turn has ended', () => {
+    const open = {
+      state: 'review' as const,
+      reason: 'committed, review open',
+      workspace: 'checkout' as const,
+      worked: true,
+      turning: false,
+    }
+    // Its branch merged under it is not what this rule asks: the forge is.
+    expect(ruleMet('settled', { ...open, state: 'merged' })).toBe(false)
+    expect(ruleMet('settled', { ...open, settled: false })).toBe(false)
+    expect(ruleMet('settled', { ...open, settled: true })).toBe(true)
+    // Nor whether its agent ever ended a turn: a review closed unmerged ends it all the same.
+    expect(ruleMet('settled', { ...open, worked: false, settled: true })).toBe(true)
+    expect(ruleMet('settled', { ...open, settled: true, turning: true })).toBe(false)
+    // And no other rule is met by it.
+    expect(ruleMet('said', { ...open, settled: true })).toBe(false)
+    expect(ruleMet('merged', { ...open, settled: true })).toBe(false)
+  })
+
+  it('reads a review as settled until its agent is started again', () => {
+    const events = [
+      event('run_started', 'app/refunds'),
+      event('review_settled', 'app/refunds', { state: 'closed', url: 'https://x/1' }),
+      event('run_started', 'app/search'),
+      event('review_settled', 'app/search', { state: 'merged', url: 'https://x/2' }),
+      // Somebody opened it again after its review closed: it has work to do.
+      event('run_started', 'app/search'),
+      event('review_settled', 'app/docs', { state: 'merged', url: 'https://x/3' }),
+    ]
+    expect([...settledFrom(events)].sort()).toEqual(['app/docs', 'app/refunds'])
   })
 })

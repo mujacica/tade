@@ -63,6 +63,8 @@ export const RINGS = {
    * push is still the poll's.
    */
   pushed: { source: 'github', events: ['push'] },
+  /** A review merged or closed: an action of `pull_request`, which is what rings. */
+  settled: { source: 'github', events: ['pull_request'] },
 } as const
 
 /**

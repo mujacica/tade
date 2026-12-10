@@ -72,7 +72,7 @@ files, `schedules.jsonl` and the journal on every look at the tasks, and writes 
   task with nothing committed reads `failed` once its lane has gone, so anything reading `failed`
   asks `finished` too (`taskNews`, `reopenStopped`).
 - **A task is finished when the journal says so** (`task_done`), and the rule is the task's own:
-  `done` in its task file — `said`, `idle`, `committed`, `merged`, `manual` (`DONE_RULES` and
+  `done` in its task file — `said`, `idle`, `committed`, `merged`, `settled`, `manual` (`DONE_RULES` and
   `DONE_RULE_MEANS` in `core/src/model.ts`) — chosen by whoever made the task. Its agent says it
   (`tade_done`), a person or the orchestrator marks it, or the window sees the rule met and writes
   that down once. Never infer it from a turn ending, because an agent that asked a question looks

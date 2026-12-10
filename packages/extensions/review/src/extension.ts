@@ -50,6 +50,7 @@ import { attemptsUnder, found } from './record.ts'
 import { grantedNow, reviewerSettings, reviewerTools } from './reviewer.ts'
 import { reviewFix, toReview } from './reviewer-watch.ts'
 import { GRANTS_ARE_LOCAL, oursAlready } from './reviewing.ts'
+import { settled } from './settled.ts'
 
 // Reviews: the work you have offered other people, and what they and their
 // robots say about it.
@@ -1256,6 +1257,7 @@ export const reviewExtension: TadeExtension = {
     },
     toReview,
     reviewFix,
+    settled,
     {
       id: 'pushed',
       title: 'Branches pushed with no review',

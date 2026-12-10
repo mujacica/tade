@@ -284,6 +284,8 @@ export function describeEvent(event: TadeEvent): string {
       return `was come back to in its box on ${String(event.detail.node ?? 'a node')}`
     case 'box_stopped':
       return 'had its box stopped'
+    case 'review_settled':
+      return `had its review ${event.detail.state === 'merged' ? 'merged' : 'closed without merging'}`
     case 'proposal_decided':
       return `was proposed, and the decision was ${String(event.detail.decision ?? 'made')}`
     case 'leftovers_reported': {

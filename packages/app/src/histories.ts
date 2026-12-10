@@ -7,6 +7,7 @@ import {
   REPLAY_EVENTS,
   type ReadableEventType,
   RUNTIME_EVENTS,
+  SETTLED_READS,
   type TadeEvent,
   UsageFold,
 } from '@tade/core'
@@ -88,7 +89,13 @@ export const QUEUE_READS = [
 export const RUNTIME_READS = RUNTIME_EVENTS
 
 /** Finishing, read whole: whether a task is done cannot depend on how busy the journal has been since. */
-export const TOLD_READS = ['task_done', 'run_started', 'turn_done', ...CLOSE_READS] as const
+export const TOLD_READS = [
+  'task_done',
+  'run_started',
+  'turn_done',
+  ...CLOSE_READS,
+  ...SETTLED_READS,
+] as const
 
 /**
  * What the inbox folds (`inboxFrom`, `titlesOf`, the replies it says): what

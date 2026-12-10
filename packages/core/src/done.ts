@@ -44,6 +44,8 @@ export interface RuleFacts {
   worked: boolean
   /** An agent of its is in the middle of a turn now. */
   turning: boolean
+  /** Its forge said the review it opened was merged or closed, since its agent last started (`settledFrom`). */
+  settled?: boolean
 }
 
 /**
@@ -67,6 +69,11 @@ export function ruleMet(rule: DoneRule, facts: RuleFacts): boolean {
       // answering a review or mid-merge is not finished because a branch
       // reads merged under it, and finishing it takes its lane away.
       return facts.state === 'merged' && !facts.turning
+    case 'settled':
+      // Merged or closed, the forge's word for both (design §8.3): a review
+      // closed unmerged leaves nothing for the task to do either. It waits for
+      // the turn to end for the same reason `merged` does.
+      return facts.settled === true && !facts.turning
     default:
       return false
   }
@@ -84,6 +91,25 @@ export function workedFrom(events: readonly TadeEvent[]): Set<string> {
     if (event.type === 'turn_done') worked.add(event.task)
   }
   return worked
+}
+
+/** What `settledFrom` reads, out of the whole journal: a review may settle long after its agent last spoke. */
+export const SETTLED_READS = ['run_started', 'review_settled'] as const
+
+/**
+ * The tasks whose review their forge has said is merged or closed since their
+ * agent last started, from the journal (`review_settled`). An agent started
+ * again after that — somebody reopened the work — has something to do, so the
+ * line no longer stands for it, as `workedFrom` forgets a turn.
+ */
+export function settledFrom(events: readonly TadeEvent[]): Set<string> {
+  const settled = new Set<string>()
+  for (const event of events) {
+    if (!event.task) continue
+    if (event.type === 'run_started') settled.delete(event.task)
+    if (event.type === 'review_settled') settled.add(event.task)
+  }
+  return settled
 }
 
 /** What a run's turn signals are journalled as, for whoever reads `turnsFrom` out of the file. */

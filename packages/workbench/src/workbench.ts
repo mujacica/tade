@@ -158,6 +158,7 @@ import { type LaneRecord, LaneRegistry, type SpawnRequest } from './registry.ts'
 import { settleRuns } from './run-files.ts'
 import { type KeptSchedule, Schedules } from './schedules.ts'
 import { type Scratch, Scratches, scratchOf, type Untold } from './scratch.ts'
+import { recordSettled, type SettledReview, settlingIn } from './settling.ts'
 import { continueRun as continueAgent } from './sleep.ts'
 import { takeTitle, taskSaid, titleForWork } from './task-said.ts'
 import {
@@ -1330,6 +1331,17 @@ export class Workbench {
         `a task in ${req.project}'s checkout cannot finish when ${req.done}: agents there share one branch. Use said, idle or manual`,
       )
     }
+    // A boxed agent works on a branch of its own in its box, whatever the
+    // project says, so only off a server does a shared checkout rule it out.
+    if (req.done === 'settled' && workspace !== 'worktree' && !this.boxed) {
+      throw new Error(
+        `a task in ${req.project}'s checkout cannot finish when settled: agents there share one branch and open no review of their own. Use said, idle or manual`,
+      )
+    }
+    // On a server a task's own review is how it ends (design §8.3): merged or
+    // closed, it is finished and its box goes. Its rule all the same, so one
+    // made with another keeps it.
+    const done = req.done ?? (this.boxed ? ('settled' as const) : undefined)
     // Whatever an older Tade added to this project's ignore rules for a
     // folder that is not there any more.
     await takeBackOwnIgnore(this.log, req.project, root)
@@ -1345,7 +1357,7 @@ export class Workbench {
       ...(req.context ? { context: req.context } : {}),
       ...(req.links ? { links: req.links } : {}),
       ...(req.by ? { by: req.by } : {}),
-      ...(req.done ? { done: req.done } : {}),
+      ...(done ? { done } : {}),
       ...(req.produces ? { produces: req.produces } : {}),
       ...(req.kind ? { kind: req.kind } : {}),
       ...(req.start ? { start: req.start } : {}),
@@ -1373,7 +1385,7 @@ export class Workbench {
         ...(req.replay ? { replay: req.replay } : {}),
         ...(req.by ? { by: req.by } : {}),
         ...(req.asked ? { asked: req.asked } : {}),
-        ...(req.done ? { done: req.done } : {}),
+        ...(done ? { done } : {}),
         ...(req.produces ? { produces: req.produces } : {}),
         ...(req.kind && req.kind !== 'change' ? { kind: req.kind } : {}),
         ...(req.proposed ? { proposed: true, title: req.proposed.title } : {}),
@@ -3052,6 +3064,21 @@ export class Workbench {
     const found = await this.adapterFor(harness).resolveModel(said)
     if (!found.ok) throw new Error(found.reason)
     return { provider: found.provider, id: found.id }
+  }
+
+  /** The tasks in a project waiting on their review to be merged or closed (`settled`), unfinished. */
+  settling(project: string): Promise<string[]> {
+    return settlingIn(this.home, this.log, project)
+  }
+
+  /** Write down that a task's review was merged or closed, once (`recordSettled`). */
+  reviewSettled(task: string, review: SettledReview): Promise<boolean> {
+    return recordSettled(this.log, task, review)
+  }
+
+  /** Whether this workbench's agents run in boxes on a server's nodes. */
+  get boxes(): boolean {
+    return this.boxed !== null
   }
 
   /** Stop an agent: the lane ends, the task and its worktree stay. */

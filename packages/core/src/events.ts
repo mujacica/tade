@@ -149,8 +149,15 @@ export const EventType = z.enum([
    */
   'task_done',
   /**
+   * The review a task opened was merged or closed, as its forge said
+   * (`review.settled`): `state`, `url`, `number`. What the `settled` done rule
+   * is met by (`settledFrom`); it finishes nothing by itself.
+   */
+  'review_settled',
+  /**
    * A finished agent's lane was closed by `close_when_done`: `done_by`, who
-   * finished it; `setting`, the key that said to; `lost`, that its process had
+   * finished it; `setting`, the key that said to, or `boxed` for a server's
+   * box, which goes with its task whatever the key says; `lost`, that its process had
    * already gone with the window. What is closed is the lane and nothing else.
    */
   'agent_closed',
@@ -849,6 +856,8 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   replay_stopped: 'notable',
   state_change: 'notable',
   task_done: 'notable',
+  // Routine: what it means is the `task_done` the rule writes after it.
+  review_settled: 'routine',
   // Notable: an agent ending, by rule, with nobody having pressed anything.
   agent_closed: 'notable',
   // Blocking: an agent has stopped until the person decides. One that hands a

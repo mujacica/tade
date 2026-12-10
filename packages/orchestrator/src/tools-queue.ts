@@ -94,9 +94,9 @@ export const PLAN_CONTEXT =
  */
 export const done = {
   type: 'string',
-  enum: ['said', 'idle', 'committed', 'merged', 'manual'],
+  enum: ['said', 'idle', 'committed', 'merged', 'settled', 'manual'],
   description:
-    'how this task counts as finished, which is what work waiting on it waits for. said: its agent says it has finished (the usual choice); idle: its agent ends a turn with nothing waiting on anyone, for small jobs done in one go; committed: its agent stopped with its work committed (worktree mode only); merged: its branch is merged into the base (worktree mode only); manual: only when someone marks it finished. Anyone can also mark any task finished by hand.',
+    'how this task counts as finished, which is what work waiting on it waits for. said: its agent says it has finished (the usual choice); idle: its agent ends a turn with nothing waiting on anyone, for small jobs done in one go; committed: its agent stopped with its work committed (worktree mode only); merged: its branch is merged into the base (worktree mode only); settled: the review it opened is merged or closed, what tasks on a Tade Server finish on unless told otherwise; manual: only when someone marks it finished. Anyone can also mark any task finished by hand.',
 }
 
 export function queueTools(

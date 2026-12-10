@@ -27,6 +27,7 @@ import {
   type RuntimeReport,
   ruleMet,
   type SpendReport,
+  settledFrom,
   spendFrom,
   startOfToday,
   summariseWork,
@@ -278,6 +279,8 @@ export class Live {
   private closes = new Map<string, CloseFacts>()
   /** Which tasks' agents have ended a turn since they last started. */
   private worked = new Set<string>()
+  /** Which tasks' reviews their forge said were merged or closed since they last started (`settledFrom`). */
+  private settled = new Set<string>()
   /** Tasks whose own rule is met and not yet written down, as the last refresh saw. */
   private met: { task: string; rule: DoneRule }[] = []
   /** Tasks whose agent has ever started: queued work that has started is not queued. */
@@ -383,6 +386,7 @@ export class Live {
     this.finished = finishedFrom(read.told)
     this.closes = closeFactsFrom(read.told)
     this.worked = workedFrom(read.told)
+    this.settled = settledFrom(read.told)
     for (const event of read.runs) {
       this.runtime.add(event)
       this.began.add(event)
@@ -1222,6 +1226,7 @@ export class Live {
             workspace:
               task.workspace === 'checkout' ? ('checkout' as const) : ('worktree' as const),
             worked: this.worked.has(task.id),
+            settled: this.settled.has(task.id),
             turning: task.agents.some((a) => a.turn === 'running' && a.alive !== false),
           }
           if (ruleMet(rule, facts)) this.met.push({ task: task.id, rule })
@@ -1357,8 +1362,10 @@ export class Live {
       for (const [task, done] of finishedFrom([event])) this.finished.set(task, done)
     }
     closeStep(this.closes, event)
+    for (const task of settledFrom([event])) this.settled.add(task)
     if (event.task && event.type === 'run_started') {
       this.worked.delete(event.task)
+      this.settled.delete(event.task)
       this.started.add(event.task)
     }
     if (event.task && event.type === 'turn_done') this.worked.add(event.task)
