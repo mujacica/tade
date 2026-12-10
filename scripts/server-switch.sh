@@ -24,7 +24,10 @@
 #   4. stops the server and keeps its home as it is, as
 #      `/var/lib/tade-server.before-migrate`;
 #   5. imports, as the server's user: `tade server migrate --dry-run`, then the
-#      import itself;
+#      import itself. `--finishes TASK` names the switch's own task, which the
+#      import carries as finished, so whatever waits on it starts on the
+#      server (carried parked, the way any started task is, it would wait for
+#      ever);
 #   6. renames the old home `.tade.before-server` — **never deletes it**;
 #   7. starts the server again, and writes in its install record that it is
 #      no longer beside another Tade.
@@ -60,6 +63,7 @@ usage() {
   say '  --go          stop today'"'"'s Tade, hand its home over, import it into the server, and run the server alone'
   say '  --back        undo whatever of a switch was done: today'"'"'s Tade back as it was, the server beside it again'
   say '  --user NAME   whose Tade it is (default: tade)'
+  say '  --finishes TASK  the switch'"'"'s own task, project/name: the import finishes it, so what waits on it starts on the server'
   say '  --dry-run     print the plan and change nothing'
 }
 
@@ -148,8 +152,8 @@ go() {
   run systemctl --user -M "$USER_NAME@" stop tade-node tade-server
   run cp -a "$server_home" "$backup"
   say '4. The import, as the server'"'"'s user: the plan, then the import.'
-  run runuser -u "$USER_NAME" -- env HOME=/var/lib/tade-server "$tade" server migrate --from "$import/home" --home "$server_home" --dry-run
-  run runuser -u "$USER_NAME" -- env HOME=/var/lib/tade-server "$tade" server migrate --from "$import/home" --home "$server_home"
+  run runuser -u "$USER_NAME" -- env HOME=/var/lib/tade-server "$tade" server migrate --from "$import/home" --home "$server_home" ${finishes:+--finishes "$finishes"} --dry-run
+  run runuser -u "$USER_NAME" -- env HOME=/var/lib/tade-server "$tade" server migrate --from "$import/home" --home "$server_home" ${finishes:+--finishes "$finishes"}
   say '5. The old home keeps everything, under another name.'
   run mv "$old_home" "$before"
   say '6. The server runs alone.'
@@ -206,10 +210,19 @@ main() {
   mode=''
   dry=''
   old_user='tade'
+  finishes=''
   while [ $# -gt 0 ]; do
     case "$1" in
       --go) mode=go ;;
       --back) mode=back ;;
+      --finishes)
+        [ $# -ge 2 ] || die '--finishes needs a task, project/name'
+        case "$2" in
+          */*) finishes="$2" ;;
+          *) die "--finishes takes a task as project/name, not $2" ;;
+        esac
+        shift
+        ;;
       --user)
         [ $# -ge 2 ] || die '--user needs a name'
         old_user="$2"

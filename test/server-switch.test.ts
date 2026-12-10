@@ -120,6 +120,19 @@ describe('the switch', () => {
     expect(run(['--dry-run']).err).toContain('say --go or --back')
   })
 
+  it('hands the switch’s own task to both the import’s plan and the import, so it is finished there', () => {
+    const ran = run(['--go', '--dry-run', '--finishes', 'tade/server-switch-ipax'])
+    expect(ran.status).toBe(0)
+    const migrations = ran.out.split('\n').filter((one) => one.includes(' server migrate '))
+    expect(migrations).toHaveLength(2)
+    for (const one of migrations) expect(one).toContain('--finishes tade/server-switch-ipax')
+    // Without it, neither carries one.
+    expect(run(['--go', '--dry-run']).out).not.toContain('--finishes')
+    const bare = run(['--go', '--dry-run', '--finishes', 'server-switch-ipax'])
+    expect(bare.status).not.toBe(0)
+    expect(bare.err).toContain('project/name')
+  })
+
   it('counts live agents, not sessions: a drained machine still has its session and passes', () => {
     // As `tmux -L tade list-panes -a -F '#{@tade-lane} #{pane_dead}'` prints it:
     // the window that keeps the session (no lane), a person's shell, an agent

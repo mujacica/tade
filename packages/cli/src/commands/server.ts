@@ -469,42 +469,62 @@ export function registerServer(program: Command, io: Io, setExit: (code: number)
     )
     .requiredOption('--from <dir>', 'a copy of the local Tade’s home, made by its own user')
     .option(...homeOption)
+    .option(
+      '--finishes <task...>',
+      'the switch’s own task, as project/name: carried as finished, so what waits on it starts on the server rather than waiting on a task carried parked',
+    )
     .option('--dry-run', 'say what would move, what stays behind and what stops it; change nothing')
     .option('--json', 'the plan, and what was done, as JSON')
-    .action(async (opts: { from: string; home?: string; dryRun?: boolean; json?: boolean }) => {
-      const { resolve } = await import('node:path')
-      const { serverHome } = await import('@tade/server')
-      const { migrate, planMigration } = await import('@tade/server/migrate')
-      const from = resolve(opts.from)
-      const home = resolve(opts.home ?? serverHome())
-      if (from === home) {
-        io.err('--from is the local Tade’s home and --home the server’s: they cannot be one folder')
-        setExit(Exit.invalidInput)
-        return
-      }
-      try {
-        if (opts.dryRun) {
-          const plan = await planMigration({ from, home })
-          if (opts.json) io.out(JSON.stringify(plan, null, 2))
-          else for (const line of planLines(plan)) io.out(line)
-          if (plan.blockers.length > 0) setExit(Exit.error)
+    .action(
+      async (opts: {
+        from: string
+        home?: string
+        finishes?: string[]
+        dryRun?: boolean
+        json?: boolean
+      }) => {
+        const { resolve } = await import('node:path')
+        const { serverHome } = await import('@tade/server')
+        const { migrate, planMigration } = await import('@tade/server/migrate')
+        const from = resolve(opts.from)
+        const home = resolve(opts.home ?? serverHome())
+        if (from === home) {
+          io.err(
+            '--from is the local Tade’s home and --home the server’s: they cannot be one folder',
+          )
+          setExit(Exit.invalidInput)
           return
         }
-        const done = await migrate({ from, home, version: version(), trouble: (m) => io.err(m) })
-        if (opts.json) io.out(JSON.stringify(done, null, 2))
-        else {
-          for (const line of planLines(done.plan)) io.out(line)
-          io.out(
-            done.carried
-              ? `Imported: the journal’s lines are ${done.carried.first}–${done.carried.last} here, and its epoch is ${done.epoch} now.`
-              : `Imported, with no journal lines to carry; its epoch is ${done.epoch} now.`,
-          )
+        try {
+          if (opts.dryRun) {
+            const plan = await planMigration({ from, home, finishes: opts.finishes ?? [] })
+            if (opts.json) io.out(JSON.stringify(plan, null, 2))
+            else for (const line of planLines(plan)) io.out(line)
+            if (plan.blockers.length > 0) setExit(Exit.error)
+            return
+          }
+          const done = await migrate({
+            from,
+            home,
+            finishes: opts.finishes ?? [],
+            version: version(),
+            trouble: (m) => io.err(m),
+          })
+          if (opts.json) io.out(JSON.stringify(done, null, 2))
+          else {
+            for (const line of planLines(done.plan)) io.out(line)
+            io.out(
+              done.carried
+                ? `Imported: the journal’s lines are ${done.carried.first}–${done.carried.last} here, and its epoch is ${done.epoch} now.`
+                : `Imported, with no journal lines to carry; its epoch is ${done.epoch} now.`,
+            )
+          }
+        } catch (err) {
+          io.err(why(err))
+          setExit(Exit.error)
         }
-      } catch (err) {
-        io.err(why(err))
-        setExit(Exit.error)
-      }
-    })
+      },
+    )
 
   server
     .command('handover')
@@ -572,6 +592,8 @@ function planLines(plan: import('@tade/server/migrate').MigratePlan): string[] {
   out.push(
     `  tasks: ${fates.map((fate) => `${plan.tasks.filter((one) => one.fate === fate).length} ${fate}`).join(', ')} (finished ones stay behind; their lines are in the journal)`,
   )
+  for (const task of plan.finishes)
+    out.push(`  ${task}: finished by this import, so what waits on it starts here`)
   for (const one of plan.projects)
     out.push(
       one.theirs
