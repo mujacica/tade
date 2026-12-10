@@ -164,7 +164,7 @@ const STAYS: Record<string, string> = {
   accounts:
     'subscriptions and sign-ins are signed in to again on the server, never copied (design §10.5)',
   machines:
-    'other machines’ journals: machine links end at the switch, and these stay with the old home until `tade machines forget` (§8.4)',
+    'copies of other machines’ journals: machine links are gone, and these stay with the old home, which nothing reads any more (§8.4)',
   'machine.json': 'which machine this was; the server is its own',
   remotes: 'what other machines said of themselves: machine links end at the switch (§8.4)',
   servers: 'servers this machine is linked to, as a device: the server is not its own device',
