@@ -17,8 +17,7 @@ import {
 } from '@tade/workbench/inventory'
 import { adapterFor } from './accounts.ts'
 
-// This machine's inventory, looked at from a shell (`tade machine`, `tade
-// machine setup --from`, `tade remote add`): the same look the window takes on
+// This machine's inventory, looked at from a shell (`tade machine`): the same look the window takes on
 // its beat (`@tade/workbench`'s `inventory.ts`), out of the config, the
 // harnesses' own word and the extensions' declared keys — without opening the
 // workbench, so it answers with a window open on this home or not.
