@@ -579,12 +579,6 @@ export interface Subject {
   submits?(): Submits
   /** The one-line panels it carries out, by what each is for. */
   prompts?(): Prompts
-  /**
-   * The panels marked as another machine's (`there`) it carries out. Looked up
-   * **instead of** `submits` for such a panel, never before it: one nobody
-   * carries there is nothing, rather than the same press done here.
-   */
-  submitsThere?(): Submits
 }
 
 /**

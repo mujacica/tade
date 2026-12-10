@@ -110,8 +110,6 @@ export function deviceLines(
   chosen: boolean,
   ctx: PanelContext,
   inner: number,
-  /** Whether Sign out can be carried out: not on a machine whose link is down. */
-  signOut = true,
 ): Line[] {
   const { skin } = ctx
   const row = () => new Row(inner, skin, ctx.pointer)
@@ -128,7 +126,6 @@ export function deviceLines(
   const lines: Line[] = []
   // **Sign out is never what gets cut**: where the name leaves it no room, it
   // takes a line of its own rather than being dropped with the right group.
-  if (!signOut) return [head.build(), ...aboutLines(device, ctx, inner)]
   const one = head.right(out).build()
   if (one.hits.some((hit) => sameTarget(hit.target, revoke))) {
     lines.push(one)

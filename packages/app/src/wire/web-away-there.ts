@@ -13,8 +13,8 @@ import {
 import { deviceViews, type PanelFacts, publicOf } from './web-panel.ts'
 import { revokeEvery, revokeOne, type Sessions } from './web-sessions.ts'
 
-// This machine's away view, answered for a tab of another machine's AWAY VIEW
-// panel (`@tade/web`'s `away-there.ts` is the route and carries the argument).
+// This machine's away view, answered for the page's own AWAY screen
+// (`@tade/web`'s `away-there.ts` is the route and carries the argument).
 //
 // **Every press is this machine's own door, and nothing new.** A code is the
 // one `tade web pair` writes (`writeCode`): the digest in the device list, the
@@ -22,8 +22,8 @@ import { revokeEvery, revokeOne, type Sessions } from './web-sessions.ts'
 // the press there was the yes, as the command over SSH is. A sign-out is the
 // panel's `revokeOne`, everything its `revokeEvery`, so the stream a revoked
 // device holds closes here at once. What is answered is the panel's own facts
-// (`PanelFacts`, `deviceViews`, `publicOf`), so the tab there and the panel
-// here draw one machine the same way.
+// (`PanelFacts`, `deviceViews`, `publicOf`), so the page's screen and the
+// panel here draw one machine the same way.
 //
 // **Written down as the device's**, a `web_did` line a press, its verb and
 // whether it was done — never the link, never the secret.

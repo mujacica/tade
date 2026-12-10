@@ -297,12 +297,11 @@ export const PICTURES: readonly Picture[] = [
   },
   {
     file: 'away-machines.svg',
-    scenario: 'away-on-another-machine',
+    scenario: 'away-at-its-public-name',
     crop: 'panel',
     about:
-      'The AWAY VIEW panel with a tab per machine — this Mac, ipax and vps — on ipax’s: on, and ' +
-      'reached at its public name with its certificate, the code ipax wrote carrying its public ' +
-      'https link, and the devices paired there, each with Sign out.',
+      'The AWAY VIEW panel: on, and reached at its public name with its certificate, the code ' +
+      'carrying its public https link, and the devices paired here, each with Sign out.',
   },
 ]
 
