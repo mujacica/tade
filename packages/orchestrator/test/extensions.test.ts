@@ -196,6 +196,7 @@ describe('an agent an extension starts', () => {
       'deps.updates': 'repository',
       'intake.cli': 'machine',
       'intake.github': 'repository',
+      'intake.github-commands': 'repository',
       'intake.slack': 'repository',
       'intake.linear': 'repository',
       // A judge reaches a model somewhere else, and reads this machine's agents.

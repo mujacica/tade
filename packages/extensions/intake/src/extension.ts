@@ -10,6 +10,7 @@ import {
 } from '@tade/core'
 import type { TadeExtension } from '@tade/extensions-core'
 import { githubIssues } from './github.ts'
+import { githubCommands } from './github-commands.ts'
 import { LINEAR_KEY, linearIssues } from './linear.ts'
 import { LINEAR_APP } from './linear-app.ts'
 import { SLACK_TOKEN, SLACK_TOKEN_ENV, slackMessages } from './slack.ts'
@@ -266,6 +267,7 @@ export const intakeExtension: TadeExtension = {
       },
     },
     githubIssues,
+    githubCommands,
     slackMessages,
     linearIssues,
   ],
