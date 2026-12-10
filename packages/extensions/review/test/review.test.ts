@@ -401,6 +401,25 @@ describe('opening one', () => {
     const sent = replay.bodies.find((body) => (body as { head?: string }).head === work.branch)
     expect((sent as { title?: string } | undefined)?.title).toBe('retry refunds twice')
   })
+
+  it('never takes an agent’s folder for its project when that project is not set up here', async () => {
+    // An agent whose project this window does not hold is refused, rather than
+    // its folder standing in for the project's root: that is where `whereOf`
+    // would run git, and a folder no project lists has a config nobody here wrote.
+    const repo = checkout(opening().api)
+    const box = join(tmp('tade-box-'), 'w')
+    runGit(repo.root, 'clone', '-q', '--no-hardlinks', repo.root, box)
+    runGit(box, 'remote', 'set-url', 'origin', repo.remote ?? '')
+    runGit(box, 'checkout', '-q', 'shop/new')
+    const { host, replay } = load({ projects: { api: { root: repo.root } } })
+    const caller = { kind: 'agent', task: 'shop/new', project: 'shop', cwd: box } as const
+    await expect((await host).call('review_open', {}, { caller })).rejects.toThrow(
+      /no project called shop/,
+    )
+    expect(replay.calls.some((call) => call.includes('POST') && call.endsWith('/pulls'))).toBe(
+      false,
+    )
+  })
 })
 
 describe('what Tade will not do', () => {

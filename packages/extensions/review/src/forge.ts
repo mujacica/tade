@@ -429,17 +429,18 @@ export function credentialProblem(ctx: ExtensionContext): string | null {
  * Here rather than beside the tools because it is the same question as
  * `whereOf` — which forge serves the work in front of us — asked from a tool's
  * input instead of from a project.
+ *
+ * An agent's project only as it is configured here, and refused otherwise:
+ * its own folder is never taken for the project's root, because `whereOf`
+ * runs git there, and a folder no project lists — a box's clone — has a
+ * `.git/config` somebody else wrote.
  */
 export async function workingIn(input: Record<string, unknown>, ctx: ToolContext): Promise<Where> {
   const named = input.project ? String(input.project) : null
   const caller = ctx.caller
-  const project: ProjectRef =
-    !named && caller.kind === 'agent'
-      ? (ctx.projects.find((one) => one.name === caller.project) ?? {
-          name: caller.project,
-          root: caller.cwd,
-        })
-      : ctx.project(named)
+  const project: ProjectRef = ctx.project(
+    !named && caller.kind === 'agent' ? caller.project : named,
+  )
   const where = await whereOf(ctx, project)
   if ('problem' in where) throw new Error(where.problem)
   return where
