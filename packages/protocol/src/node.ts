@@ -343,14 +343,19 @@ export const SignIn = z.strictObject({
 })
 export type SignIn = z.infer<typeof SignIn>
 
-/** The code the vendor's page gave the person, for the sign-in `id`. */
+/**
+ * The sign-in `id` finished: with the code the vendor's page gave the person,
+ * or — for a device sign-in, whose code the person entered on that page — with
+ * none, once they say they have.
+ */
 export const SignInCode = z.strictObject({
   id: BoxId,
   code: z
     .string()
     .min(1)
     .max(1_024)
-    .regex(/^[A-Za-z0-9_#.~-]+$/),
+    .regex(/^[A-Za-z0-9_#.~-]+$/)
+    .optional(),
 })
 export type SignInCode = z.infer<typeof SignInCode>
 
@@ -394,6 +399,12 @@ export const NODE_ANSWERS = {
       .string()
       .max(4_096)
       .regex(/^https:\/\/\S+$/),
+    /** For a device sign-in: the one-time code the person enters on that page. */
+    code: z
+      .string()
+      .max(64)
+      .regex(/^[A-Za-z0-9-]+$/)
+      .optional(),
   }),
   /**
    * The name the credential is kept under on the node, never the credential:

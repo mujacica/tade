@@ -64,6 +64,23 @@ describe('the steps', () => {
       setupSteps({ ...FACTS, models: null }).find((one) => one.id === 'models')?.says,
     ).toContain('keys.env')
   })
+
+  it('counts a subscription as a model, whichever vendor’s, and says which', () => {
+    const models = (facts: Partial<SetupFacts>) =>
+      setupSteps({ ...FACTS, ...facts }).find((one) => one.id === 'models')
+    expect(models({})).toMatchObject({ done: false })
+    expect(models({})?.says).toContain('sign in to your Claude or ChatGPT subscription')
+    expect(models({ subscriptions: ['codex'] })).toMatchObject({
+      done: true,
+      says: 'subscriptions: ChatGPT (Codex)',
+    })
+    // Claude's is the `subscription` key, signed in to or pasted, and said once.
+    expect(
+      models({ models: ['anthropic', 'subscription'], subscriptions: ['claude-code', 'codex'] })
+        ?.says,
+    ).toBe('keys for anthropic; subscriptions: Claude, ChatGPT (Codex)')
+    expect(models({ models: ['subscription'] })?.says).toBe('subscriptions: Claude')
+  })
 })
 
 describe('the webhooks step', () => {
@@ -537,7 +554,9 @@ describe('the wizard on the desk', () => {
     expect(subscription.json).toEqual({ kept: true, tried: false })
     expect(providers.asked).toHaveLength(2)
     const steps = (await person.steps()).json.steps as Array<{ id: string; says: string }>
-    expect(steps.find((one) => one.id === 'models')?.says).toBe('keys for openrouter, subscription')
+    expect(steps.find((one) => one.id === 'models')?.says).toBe(
+      'keys for openrouter; subscriptions: Claude',
+    )
     const said = await changes(server)
     expect(said.map((one) => [one.path, one.now])).toEqual([
       ['node.openrouter', 'set'],

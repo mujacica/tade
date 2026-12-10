@@ -10,11 +10,12 @@ import { type SignInAsk, SignIns } from '../src/sign-in.ts'
 
 // Wizard steps 3 and 5 on a real server over HTTP (design §10.2): a named
 // Cloudflare tunnel made from the desk, and the owner's subscription signed
-// in to in a box on this machine's node. Cloudflare is a fake of its v4 API
-// and the node a fake that answers the two sign-in verbs as `@tade/node` does
-// (whose own half runs a fake `claude setup-token` in a box:
-// `packages/node/test/sign-in.test.ts`) — never a real account, token or
-// subscription.
+// in to in a box on this machine's node — Claude's, or ChatGPT's for Codex.
+// Cloudflare is a fake of its v4 API and the node a fake that answers the two
+// sign-in verbs as `@tade/node` does (whose own half runs a fake `claude
+// setup-token` and a fake `codex login --device-auth` in a box:
+// `packages/node/test/sign-in.test.ts`, `sign-in-codex.test.ts`) — never a
+// real account, token or subscription.
 
 // biome-ignore lint/suspicious/noExplicitAny: JSON answers, read field by field as the test reads them
 type Loose = any
@@ -22,6 +23,8 @@ type Loose = any
 const CF_TOKEN = 'cf-FAKE-token-0123456789abcdefghijklmn'
 const RUN_WITH = 'eyJhIjoiRkFLRSIsInQiOiJGQUtFIiwicyI6IkZBS0UifQ=='
 const OAT = 'sk-ant-oat01-FAKEfakeFAKE_token-0123456789abcdef'
+/** What the node keeps of a Codex sign-in: `auth.json`, as one line. */
+const CODEX_AUTH = JSON.stringify({ tokens: { access_token: 'at', refresh_token: 'rt_FAKE' } })
 
 /** The person, with their passkey, at the desk. */
 class Person {
@@ -127,7 +130,19 @@ function fakeCloudflare() {
 function fakeNode(nodeHome: string) {
   const ask = (async (verb: string, body: Loose) => {
     if (verb === 'sign-in')
-      return { id: 'signin-0123456789ab', link: 'https://claude.ai/oauth/authorize?state=s' }
+      return body.harness === 'codex'
+        ? {
+            id: 'signin-0123456789ac',
+            link: 'https://auth.openai.com/codex/device',
+            code: 'FAKE-0K7Q2',
+          }
+        : { id: 'signin-0123456789ab', link: 'https://claude.ai/oauth/authorize?state=s' }
+    // A device sign-in is given no code: it finishes once the person entered its own on the page.
+    if (body.id === 'signin-0123456789ac') {
+      if ('code' in body) throw new Error('this sign-in takes no code')
+      writeNodeKey(keysPath(nodeHome), 'subscription.openai', CODEX_AUTH)
+      return { kept: 'subscription.openai' }
+    }
     if (body.code !== 'good#s')
       throw new Error('claude setup-token ended (1) before a token: OAuth error')
     writeNodeKey(keysPath(nodeHome), 'subscription', OAT)
@@ -247,7 +262,7 @@ describe('step 5, signing in to a subscription in a box', () => {
     expect(done.json).toEqual({ kept: true })
     expect(readNodeKeys(keysPath(nodeHome)).get('TADE_NODE_KEY_SUBSCRIPTION')).toBe(OAT)
     const models = (await person.steps()).find((one) => one.id === 'models')
-    expect(models).toMatchObject({ done: true, says: 'keys for subscription' })
+    expect(models).toMatchObject({ done: true, says: 'subscriptions: Claude' })
     expect(await changes()).toContainEqual({
       path: 'node.subscription',
       was: '',
@@ -255,5 +270,47 @@ describe('step 5, signing in to a subscription in a box', () => {
       by: 'desk',
     })
     expect(JSON.stringify(await changes())).not.toContain('sk-ant')
+  })
+})
+
+describe('step 5, signing in to Codex’s subscription in a box', () => {
+  it('offers Claude and Codex, hands on the link and the code to enter there, and shows the sign-in kept', async () => {
+    const { nodeHome, person, changes } = await open()
+    const said = await fetch(new URL('/v1/setup', person.url), {
+      headers: { authorization: `Bearer ${person.token}` },
+    }).then((response) => response.json() as Promise<Loose>)
+    expect(said.signIns).toEqual([
+      { harness: 'claude-code', title: 'Claude' },
+      { harness: 'codex', title: 'ChatGPT (Codex)' },
+    ])
+    const nobody = await person.prove('/v1/setup/models/sign-in', '/v1/setup/models/challenge', {
+      harness: 'pi',
+    })
+    expect(nobody.status).toBe(400)
+
+    const begun = await person.prove('/v1/setup/models/sign-in', '/v1/setup/models/challenge', {
+      harness: 'codex',
+    })
+    expect(begun.status).toBe(200)
+    expect(begun.json).toMatchObject({
+      link: 'https://auth.openai.com/codex/device',
+      code: 'FAKE-0K7Q2',
+    })
+    // Finished with no code: the person entered it on OpenAI's page.
+    const done = await person.post('/v1/setup/models/sign-in/code', { handle: begun.json.handle })
+    expect(done.status).toBe(200)
+    expect(done.json).toEqual({ kept: true })
+    expect(readNodeKeys(keysPath(nodeHome)).get('TADE_NODE_KEY_SUBSCRIPTION_OPENAI')).toBe(
+      CODEX_AUTH,
+    )
+    const models = (await person.steps()).find((one) => one.id === 'models')
+    expect(models).toMatchObject({ done: true, says: 'subscriptions: ChatGPT (Codex)' })
+    expect(await changes()).toContainEqual({
+      path: 'node.subscription.openai',
+      was: '',
+      now: 'set',
+      by: 'desk',
+    })
+    expect(JSON.stringify(await changes())).not.toContain('rt_FAKE')
   })
 })

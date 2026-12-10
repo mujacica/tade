@@ -8,7 +8,9 @@ import type { NodeSession } from '@tade/protocol/serve'
 // (design §10.2 step 5): the desk's half. The node runs the vendor's own
 // program in a box of its own and keeps the token it prints
 // (`NodeAgent.signIn`); the server only hands the owner the link it printed
-// and carries the code back. **The token never reaches the server or the
+// and carries the code back — or, for a device sign-in (`codex login
+// --device-auth`), hands on the code to enter on that page as well, and says
+// when the owner has. **The token never reaches the server or the
 // desk**: the node answers with the name it kept it under, and the step's fold
 // reads that the node's `keys.env` has it.
 //
@@ -51,8 +53,15 @@ export class SignIns {
     this.clock = opts.clock ?? Date.now
   }
 
-  /** A sign-in begun on this machine's node: the link for the owner to open, and the handle to finish it with. */
-  async begin(user: string, harness: string): Promise<{ handle: string; link: string }> {
+  /**
+   * A sign-in begun on this machine's node: the link for the owner to open,
+   * the one-time code to enter there for a device sign-in, and the handle to
+   * finish it with.
+   */
+  async begin(
+    user: string,
+    harness: string,
+  ): Promise<{ handle: string; link: string; code?: string }> {
     const node = await this.node()
     if (node === null)
       throw new Error(
@@ -62,11 +71,15 @@ export class SignIns {
     this.forget()
     const handle = randomBytes(18).toString('base64url')
     this.held.set(handle, { box: begun.id, user, until: this.clock() + HELD_MS })
-    return { handle, link: begun.link }
+    return { handle, link: begun.link, ...(begun.code ? { code: begun.code } : {}) }
   }
 
-  /** The code the owner was given, carried to their sign-in: the name the node kept the token under. */
-  async code(user: string, handle: string, code: string): Promise<{ kept: string }> {
+  /**
+   * The code the owner was given, carried to their sign-in — or, for a device
+   * sign-in, none, once they say they entered its code on the vendor's page:
+   * the name the node kept what it signed in to under.
+   */
+  async code(user: string, handle: string, code?: string): Promise<{ kept: string }> {
     const held = this.held.get(handle)
     // Burned before anything is asked: a replay and a race both find nothing.
     this.held.delete(handle)
@@ -75,7 +88,8 @@ export class SignIns {
     const node = await this.node()
     if (node === null)
       throw new Error('the node on this machine is not linked now, and its sign-in went with it')
-    return node('sign-in-code', { id: held.box, code })
+    // As long as a begin: a device sign-in's program is waited for to finish.
+    return node('sign-in-code', { id: held.box, ...(code ? { code } : {}) }, SIGN_IN_ASK_MS)
   }
 
   private forget(): void {

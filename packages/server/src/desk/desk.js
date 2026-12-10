@@ -716,41 +716,62 @@ async function deskPage(start = 'talk') {
   }
 
   /**
-   * Step 5, personal: the owner's Claude subscription, signed in to inside a
-   * box on this machine's node. The node runs `claude setup-token` there and
-   * keeps the token; this page only opens the link it printed and carries the
-   * code back.
+   * Step 5, personal: the owner's subscription — Claude's, or ChatGPT's for
+   * Codex — signed in to inside a box on this machine's node. The node runs
+   * the vendor's own program there and keeps what it signs in to; this page
+   * only opens the link it printed and carries the code back, or — for a
+   * device sign-in — shows the code to enter on that page and says when the
+   * owner has.
    */
-  function signInForm() {
-    const begin = h(
-      'button',
-      { class: 'primary', type: 'button' },
-      'Sign in to your Claude subscription, in a box',
-    )
-    const held = h('div', { class: 'held' }, begin)
-    begin.addEventListener('click', async () => {
+  function signInForm(signIns) {
+    const held = h('div', { class: 'held' })
+    const choices = (signIns ?? []).map(({ harness, title }) => {
+      const begin = h(
+        'button',
+        { class: 'primary', type: 'button' },
+        `Sign in to your ${title} subscription, in a box`,
+      )
+      begin.addEventListener('click', () => begun(harness, title, begin))
+      return begin
+    })
+    const again = () => {
+      held.replaceChildren(...choices)
+      for (const one of choices) one.disabled = false
+    }
+    async function begun(harness, title, begin) {
       setupSaid.textContent = ''
-      begin.disabled = true
+      for (const one of choices) one.disabled = true
       try {
-        const begun = await setupWrite('models', '/v1/setup/models/sign-in', {})
-        const code = field('code', 'The code Claude’s page gives you', '', false)
-        const finish = h('button', { class: 'primary', type: 'submit' }, 'Finish signing in')
-        const form = h(
-          'form',
-          {},
-          h(
-            'p',
-            {},
-            h(
-              'a',
-              { href: begun.link, target: '_blank', rel: 'noopener noreferrer' },
-              'Open Claude’s sign-in page',
-            ),
-            ', sign in, and paste the code it shows here. It waits ten minutes.',
-          ),
-          code.row,
-          finish,
+        const begun = await setupWrite('models', '/v1/setup/models/sign-in', { harness })
+        const page = h(
+          'a',
+          { href: begun.link, target: '_blank', rel: 'noopener noreferrer' },
+          `Open the ${title} sign-in page`,
         )
+        const finish = h('button', { class: 'primary', type: 'submit' }, 'Finish signing in')
+        // A device sign-in shows its code to enter there; any other gives one back to paste here.
+        const code = begun.code ? null : field('code', 'The code the page gives you', '', false)
+        const form = begun.code
+          ? h(
+              'form',
+              {},
+              h('p', {}, page, ', sign in, and enter this code there:'),
+              h('p', { class: 'code' }, h('code', {}, begun.code)),
+              h('p', { class: 'muted' }, 'Then finish here. It waits ten minutes.'),
+              finish,
+            )
+          : h(
+              'form',
+              {},
+              h(
+                'p',
+                {},
+                page,
+                ', sign in, and paste the code it shows here. It waits ten minutes.',
+              ),
+              code.row,
+              finish,
+            )
         form.addEventListener('submit', async (event) => {
           event.preventDefault()
           setupSaid.textContent = ''
@@ -759,33 +780,36 @@ async function deskPage(start = 'talk') {
             const token = await sessionOf(me)
             const done = await post(
               '/v1/setup/models/sign-in/code',
-              { handle: begun.handle, code: code.input.value.trim() },
+              {
+                handle: begun.handle,
+                ...(code ? { code: code.input.value.trim() } : {}),
+              },
               token,
             )
             if (done.status >= 300) throw new Error(done.json?.why ?? 'Not signed in.')
-            setupSaid.textContent =
-              'Signed in: the node keeps the token, and its boxes run on your subscription.'
+            setupSaid.textContent = `Signed in: the node keeps your ${title} sign-in, and its boxes run on your subscription.`
             await drawSetup()
           } catch (error) {
-            // A code that was not taken ends that sign-in: begin again.
+            // A sign-in that did not finish is over: begin again.
             setupSaid.textContent = error.message
-            held.replaceChildren(begin)
-            begin.disabled = false
+            again()
           }
         })
         held.replaceChildren(form)
       } catch (error) {
         setupSaid.textContent = error.message
-        begin.disabled = false
+        again()
+        begin.focus()
       }
-    })
+    }
+    again()
     return held
   }
 
   const STEP_FORMS = {
     address: () => tunnelForm(),
     github: () => githubForm(),
-    models: ({ routes }) => h('div', {}, modelsForm(routes), signInForm()),
+    models: ({ routes, signIns }) => h('div', {}, modelsForm(routes), signInForm(signIns)),
     hooks: ({ hooks }) => hooksForm(hooks),
     sentry: () =>
       keysForm('sentry', [

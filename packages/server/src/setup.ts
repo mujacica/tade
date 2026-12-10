@@ -55,7 +55,10 @@ import { isQuickTunnel, keepTunnel, makeTunnel, readTunnel, TunnelRefused } from
 // (`sign-in.ts`): the vendor's own program, unmodified, prints a link the
 // owner opens on their device, and the code that page gives is typed back
 // into it; the node keeps the token, which never reaches the server or the
-// desk. A token made with `claude setup-token` elsewhere may still be pasted,
+// desk — or, for a device sign-in (`codex login --device-auth`), prints a
+// code the owner enters on that page and writes its sign-in once they have,
+// which the node keeps. Which vendor's is chosen on the desk (`SIGN_INS`).
+// A token made with `claude setup-token` elsewhere may still be pasted,
 // and is never tried from here: a subscription is only ever used through its
 // vendor's own program. Team mode (phase 6) is not built.
 //
@@ -106,6 +109,18 @@ export const MODEL_ROUTES = {
 } as const
 export type ModelRoute = keyof typeof MODEL_ROUTES
 
+/**
+ * The subscriptions the desk signs the owner in to, by the harness whose
+ * vendor's own program does it on the node, and the name the node keeps each
+ * under (`subscriptionSecret` in `@tade/egress`, which a node test holds
+ * these to): Claude's is the `subscription` a pasted token is kept as too.
+ */
+export const SIGN_INS = {
+  'claude-code': { title: 'Claude', kept: 'subscription' },
+  codex: { title: 'ChatGPT (Codex)', kept: 'subscription.openai' },
+} as const
+export type SignInHarness = keyof typeof SIGN_INS
+
 /** What the wizard reads off the home. */
 export interface SetupFacts {
   passkey: boolean
@@ -114,6 +129,8 @@ export interface SetupFacts {
   github: { id: string; slug: string | null } | null
   /** The routes a key is kept for on this machine's node; null where the server knows of no node here. */
   models: ModelRoute[] | null
+  /** The owner's subscriptions the node keeps, by the harness that signs in to each (`SIGN_INS`). */
+  subscriptions?: readonly SignInHarness[]
   sentry: { dsn: boolean; token: boolean }
   jev: boolean
   /** Which sources hold a secret their deliveries are checked against: written, or its variable. */
@@ -269,6 +286,13 @@ function addressSays(origin: string, tunnel: string | null): string {
 /** The eight steps, from what is there. Pure. */
 export function setupSteps(facts: SetupFacts): SetupStep[] {
   const models = facts.models
+  // Claude's subscription is the `subscription` key, whether signed in to or pasted.
+  const keyed = (models ?? []).filter((route) => route !== 'subscription')
+  const subscribed = (Object.keys(SIGN_INS) as SignInHarness[]).filter(
+    (one) =>
+      facts.subscriptions?.includes(one) ||
+      (SIGN_INS[one].kept === 'subscription' && models?.includes('subscription')),
+  )
   return [
     {
       id: 'owner',
@@ -303,13 +327,20 @@ export function setupSteps(facts: SetupFacts): SetupStep[] {
     {
       id: 'models',
       title: '5. Models',
-      done: models !== null && models.length > 0,
+      done: models !== null && models.length + subscribed.length > 0,
       says:
         models === null
           ? 'no node on this machine is known to the server (TADE_NODE_HOME): put keys in its keys.env'
-          : models.length === 0
-            ? 'no model key yet: an Anthropic or OpenRouter key, or your subscription’s token'
-            : `keys for ${models.join(', ')}`,
+          : models.length + subscribed.length === 0
+            ? 'no model key or subscription yet: an Anthropic or OpenRouter key, or sign in to your Claude or ChatGPT subscription'
+            : [
+                keyed.length > 0 ? `keys for ${keyed.join(', ')}` : null,
+                subscribed.length > 0
+                  ? `subscriptions: ${subscribed.map((one) => SIGN_INS[one].title).join(', ')}`
+                  : null,
+              ]
+                .filter((part) => part !== null)
+                .join('; '),
     },
     {
       id: 'sentry',
@@ -527,6 +558,12 @@ export class Setup {
           : (Object.keys(MODEL_ROUTES) as ModelRoute[]).filter((route) =>
               nodeKeys.has(keyVariable(route)),
             ),
+      subscriptions:
+        nodeKeys === null
+          ? []
+          : (Object.keys(SIGN_INS) as SignInHarness[]).filter((one) =>
+              nodeKeys.has(keyVariable(SIGN_INS[one].kept)),
+            ),
       sentry: {
         dsn: loaded.ok && loaded.config.telemetry.dsn.trim() !== '',
         token: set(sentry.token),
@@ -558,6 +595,10 @@ export class Setup {
       send(res, 200, {
         steps: setupSteps(facts),
         routes: routesSaid(),
+        signIns: (Object.keys(SIGN_INS) as SignInHarness[]).map((harness) => ({
+          harness,
+          title: SIGN_INS[harness].title,
+        })),
         hooks: hookGuides(facts.origin, facts.hooks, facts.slack, facts.linear),
       })
       return true
@@ -681,14 +722,17 @@ export class Setup {
           const harness = body?.harness ?? 'claude-code'
           if (typeof harness !== 'string' || !/^[a-z0-9][a-z0-9-]{0,39}$/.test(harness))
             return deny(res, 400, 'malformed')
+          if (!(harness in SIGN_INS))
+            return deny(res, 400, `there is no sign-in for ${harness} on the desk`)
           send(res, 200, await signIns.begin(user, harness))
           return true
         }
         const handle = typeof body?.handle === 'string' ? body.handle : ''
+        // None for a device sign-in, whose code the owner entered on the vendor's page.
         const code = typeof body?.code === 'string' ? body.code.trim() : ''
         const before = readNodeKeys(keysPath(nodeHome))
         // The name the node kept it under says whose and which vendor's it is.
-        const { kept } = await signIns.code(user, handle, code)
+        const { kept } = await signIns.code(user, handle, code === '' ? undefined : code)
         await this.noted(`node.${kept}`, before.has(keyVariable(kept)) ? 'set' : '', 'set', user)
         send(res, 200, { kept: true })
         return true

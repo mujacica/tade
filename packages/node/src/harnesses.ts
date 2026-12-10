@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { type BoxRoute, PLACEHOLDER } from '@tade/egress'
+import { type BoxRoute, PLACEHOLDER, subscriptionOf } from '@tade/egress'
 import { ClaudeAdapter } from '@tade/harnesses-claude'
 import { CodexAdapter, toml } from '@tade/harnesses-codex'
 import type { RunId, WorkerAdapter } from '@tade/harnesses-core'
@@ -73,11 +73,34 @@ export interface BoxedHarness {
 /**
  * A subscription signed in to by the vendor's own program, run unmodified in
  * a box of its own (`NodeAgent.signIn`): it prints a link the person opens on
- * their own device, takes the code that page gives back, and prints a token
- * the node keeps — never the server, the desk or the box after it ends.
+ * their own device, and what it signs in to is kept by the node — never the
+ * server, the desk or the box after it ends. Two shapes, as the vendors' own
+ * programs are:
+ *
+ * - **a printed token** (`claude setup-token`): the page gives the person a
+ *   code, which is typed back into the program, and it prints a token;
+ * - **a device sign-in** (`codex login --device-auth`): it prints a one-time
+ *   code for the person to enter on the page, is given nothing back, and
+ *   writes its sign-in into its home (`SignInHome`) once they have.
  */
-export interface SignInWay {
-  /** The vendor it signs in to: whose subscription what it prints is kept as (`subscriptionSecret`). */
+export type SignInWay = SignInCommon &
+  (
+    | {
+        /** What the token it prints looks like. */
+        token: RegExp
+        userCode?: undefined
+        home?: undefined
+      }
+    | {
+        token?: undefined
+        /** What the one-time code it prints for the person to enter on the vendor's page looks like. */
+        userCode: RegExp
+        home: SignInHome
+      }
+  )
+
+interface SignInCommon {
+  /** The vendor it signs in to: whose subscription what it signs in to is kept as (`subscriptionSecret`). */
   vendor: string
   /** The program, as run in the box. */
   argv: readonly string[]
@@ -87,8 +110,22 @@ export interface SignInWay {
   hosts: readonly string[]
   /** Where the link a person is handed may point: one of these, or a name under one. */
   linkHosts: readonly string[]
-  /** What the token it prints looks like. */
-  token: RegExp
+}
+
+/**
+ * Where a program that prints no token keeps what it signed in to: a folder
+ * the node makes for it and shows its box, read once the program has finished
+ * and gone with the box. What is in its `credential` file is what the node
+ * keeps, as one line, and only where the vendor's credential port can read it
+ * (`REFRESHABLE`).
+ */
+export interface SignInHome {
+  /** The variable the program reads its home from. */
+  variable: string
+  /** Files it is given there, by path: what makes it keep its sign-in in a file, where it has a choice. */
+  files: Readonly<Record<string, string>>
+  /** The file it writes its sign-in to, by path in its home. */
+  credential: string
 }
 
 /** Claude Code's config folder for a box: its sign-in state, settings, transcripts. */
@@ -102,6 +139,22 @@ export const codexHome = (folder: string) => join(folder, 'codex')
 
 /** The model provider a boxed Codex is told to use, by its name in `config.toml`. */
 const CODEX_PROVIDER = 'tade'
+
+/**
+ * Where a boxed Codex's provider is, at the proxy: the OpenAI route on a key,
+ * and on its owner's ChatGPT subscription the vendor's route
+ * (`SUBSCRIPTIONS.openai`), whose current access token the node attaches.
+ */
+function codexBase(route: BoxRoute, base: string): string {
+  if (route.kind !== 'subscription') return `${base}/openai/v1`
+  const held = subscriptionOf(route.vendor)
+  if (held.held !== 'proxy')
+    throw new Error(`Codex cannot run on a subscription to ${route.vendor}: ${CODEX_WHY}`)
+  return `${base}/${held.route}`
+}
+
+const CODEX_WHY =
+  'Codex runs on an OpenAI key, through the proxy’s OpenAI route, or its owner’s ChatGPT subscription'
 
 export const BOXED_HARNESSES: Readonly<Record<string, BoxedHarness>> = {
   'claude-code': {
@@ -204,23 +257,26 @@ export const BOXED_HARNESSES: Readonly<Record<string, BoxedHarness>> = {
       }),
   },
   codex: {
-    routes: ['openai'],
-    why: 'Codex runs on an OpenAI key, through the proxy’s OpenAI route',
+    routes: ['openai', 'subscription'],
+    why: CODEX_WHY,
+    subscription: 'openai',
     env: () => ({}),
     // Codex's own configuration of where its model is (`config.toml`), in its
-    // home: a provider of its own at the proxy's OpenAI route, speaking the
+    // home: a provider of its own at the proxy (`codexBase`), speaking the
     // Responses API, whose key is read from `OPENAI_API_KEY` — the placeholder,
-    // which the proxy strips and replaces. A provider of its own rather than
-    // its built-in `openai`, which wants a sign-in in its home before it
-    // starts; and nothing it checks for itself — updates — has a route.
-    files: (_route, base) => ({
+    // which the proxy strips and replaces with a key or with the owner's
+    // current ChatGPT access token. A provider of its own rather than its
+    // built-in `openai`, which wants a sign-in in its home before it starts —
+    // and a box never holds one — and nothing it checks for itself, updates,
+    // has a route.
+    files: (route, base) => ({
       'codex/config.toml': [
         `model_provider = ${toml(CODEX_PROVIDER)}`,
         'check_for_update_on_startup = false',
         '',
         `[model_providers.${CODEX_PROVIDER}]`,
         `name = ${toml('Tade')}`,
-        `base_url = ${toml(`${base}/openai/v1`)}`,
+        `base_url = ${toml(codexBase(route, base))}`,
         `env_key = ${toml('OPENAI_API_KEY')}`,
         `wire_api = ${toml('responses')}`,
         '',
@@ -248,6 +304,24 @@ export const BOXED_HARNESSES: Readonly<Record<string, BoxedHarness>> = {
           key: `printf %s ${PLACEHOLDER}`,
         },
       })
+    },
+    // `codex login --device-auth`, which Codex itself says to use on a machine
+    // with no browser: a link to OpenAI and a one-time code the person enters
+    // there, then its ChatGPT sign-in written to `auth.json` in its home —
+    // refreshable, so kept by the node and never by a box (`REFRESHABLE`).
+    // Told to keep it in that file rather than a keyring the box has none of.
+    signIn: {
+      vendor: 'openai',
+      argv: ['codex', 'login', '--device-auth'],
+      env: {},
+      hosts: ['auth.openai.com:443'],
+      linkHosts: ['openai.com'],
+      userCode: /\b[A-Z0-9]{4,}-[A-Z0-9]{4,}\b/,
+      home: {
+        variable: 'CODEX_HOME',
+        files: { 'config.toml': 'cli_auth_credentials_store = "file"\n' },
+        credential: 'auth.json',
+      },
     },
   },
 }

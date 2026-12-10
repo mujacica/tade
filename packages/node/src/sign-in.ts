@@ -10,8 +10,12 @@ import type { SignInWay } from './harnesses.ts'
 // server hands the person; they open it on their own device and are given a
 // code, which comes back the same way and is typed into the program; the
 // program prints a token, which the node keeps as its owner's subscription
-// (`NodeOptions.keep`) and answers only *that* it kept one. The box is gone
-// as soon as it has, or has failed, or the person never came back.
+// (`NodeOptions.keep`) and answers only *that* it kept one. A device
+// sign-in (`codex login --device-auth`) goes the other way round: it prints a
+// code the person enters on the page, nothing comes back, and once they have
+// it writes its sign-in into a home the node made for it (`SignInHome`), and
+// the node keeps that file. The box is gone as soon as it has, or has failed,
+// or the person never came back.
 //
 // What the program says is a terminal's — colour, cursor moves, a frame drawn
 // again — so it is read without them (`plain`), and a link is handed on only
@@ -47,6 +51,19 @@ export function linkIn(said: string, hosts: readonly string[]): string | null {
     if (hosts.some((at) => host === at || host.endsWith(`.${at}`))) return url.toString()
   }
   return null
+}
+
+/**
+ * The one-time code a device sign-in printed for the person to enter at
+ * `link`: the first thing shaped like `code` after the link, so nothing it
+ * said before — its version, a banner — is taken for it. Null where there is
+ * none yet.
+ */
+export function codeIn(said: string, link: string, code: RegExp): string | null {
+  const text = plain(said)
+  const at = text.indexOf(link)
+  if (at < 0) return null
+  return code.exec(text.slice(at + link.length))?.[0] ?? null
 }
 
 /** The last of what it said, for a person to read where it failed — any token in it taken out. */
@@ -95,6 +112,11 @@ export class SigningIn {
       this.exited = { code }
       for (const wake of this.waking) wake()
     })
+  }
+
+  /** How its program ended — its exit code, null where it was killed — or undefined while it runs. */
+  get ended(): number | null | undefined {
+    return this.exited === null ? undefined : this.exited.code
   }
 
   /** The code typed into the program, as a person at its terminal would. */

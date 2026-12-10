@@ -269,9 +269,17 @@ master runs no agent code. What makes that work, and what an adapter must keep t
   (`packages/node/src/subscriptions.ts`, `REFRESHABLE`), and the proxy's route attaches a current
   access token. A box never holds a refresh token, because a box refreshing one signs every other
   box out.
+- **A sign-in (`SignInWay`) takes one of two shapes, the same as the vendor's own program.** A
+  printed token (`claude setup-token`): the code from the page is typed back into the program,
+  and it prints the token. A device sign-in (`codex login --device-auth`): the program prints a
+  one-time code for the page and gets nothing back. It writes its credential into a home the node
+  made (`SignInHome`). The node reads that credential through `REFRESHABLE` before it keeps it,
+  and deletes the home together with the box. The desk's choices are `SIGN_INS` in
+  `server/src/setup.ts`.
 - Held by `packages/node/test/conformance.test.ts` (the suite, on the adapter as a box makes it),
-  `link.test.ts` (signals, gate and spend through the folder) and `boxed-claude.test.ts` (the real
-  binary, unattended, on `none` and gVisor).
+  `link.test.ts` (signals, gate and spend through the folder), `boxed-claude.test.ts` (the real
+  binary, unattended, on `none` and gVisor), `boxed-codex.test.ts` (a fake `codex` on a key and on
+  a subscription) and `sign-in.test.ts` / `sign-in-codex.test.ts` (fake sign-in programs).
 
 ## What Claude Code taught (`packages/harnesses/claude`)
 

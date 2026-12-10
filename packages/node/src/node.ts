@@ -48,6 +48,7 @@ import { BoxLane } from './lanes.ts'
 import { openProvider } from './providers.ts'
 import { BATCH_BYTES } from './push.ts'
 import {
+  codeIn,
   linkIn,
   SIGN_IN_CODE,
   SIGN_IN_HELD_MS,
@@ -56,7 +57,12 @@ import {
   SIGN_IN_TOKEN_MS,
   SigningIn,
 } from './sign-in.ts'
-import { Subscriptions, type SubscriptionsOptions } from './subscriptions.ts'
+import {
+  REFRESHABLE,
+  type RefreshableCredential,
+  Subscriptions,
+  type SubscriptionsOptions,
+} from './subscriptions.ts'
 import {
   canSupervise,
   carriedFolder,
@@ -237,6 +243,11 @@ const shortFor = (box: string) => createHash('sha256').update(box).digest('hex')
  */
 export function egressFolder(home: string, box: string): string {
   return join(home, 'e', shortFor(box))
+}
+
+/** The home a device sign-in's program writes what it signed in to, shown to its box (`SignInHome`). */
+export function signInHome(home: string, id: string): string {
+  return join(home, 'sign-in', id)
 }
 
 /**
@@ -1133,18 +1144,22 @@ export class NodeAgent {
     await this.keep(id)
   }
 
-  /**
-   * A subscription's sign-in begun (`sign-in.ts`): a box of its own whose
-   * only way out is a tunnel to the harness's vendor, its sign-in program on a
-   * terminal there, and the link it printed for a person to open. The box is
-   * let go of if nobody comes back with the code (`SIGN_IN_HELD_MS`).
-   */
   /** The vendor whose subscription `harness` runs on, refused in its own words where it runs on none. */
   subscriptionOf(harness: string): string {
     return boxedHarness(harness, 'subscription', this.opts.harnesses).subscription as string
   }
 
-  async signIn(harness: string, person: string | null): Promise<{ id: string; link: string }> {
+  /**
+   * A subscription's sign-in begun (`sign-in.ts`): a box of its own whose
+   * only way out is a tunnel to the harness's vendor, its sign-in program on a
+   * terminal there, and the link it printed for a person to open — and, for a
+   * device sign-in, the one-time code they enter there. The box is let go of
+   * if nobody comes back (`SIGN_IN_HELD_MS`).
+   */
+  async signIn(
+    harness: string,
+    person: string | null,
+  ): Promise<{ id: string; link: string; code?: string }> {
     const way = (this.opts.harnesses ?? BOXED_HARNESSES)[harness]?.signIn
     if (!way)
       throw new Error(
@@ -1152,6 +1167,8 @@ export class NodeAgent {
       )
     if (!this.opts.keep)
       throw new Error('this node cannot keep a credential, so a sign-in here would come to nothing')
+    // Before a box: what it writes must be something this node can keep current.
+    if (way.home) this.credentialFor(way.vendor)
     const id = `signin-${randomBytes(6).toString('hex')}`
     const socket = egressSocket(this.opts.home, id)
     await mkdir(egressFolder(this.opts.home, id), { recursive: true, mode: 0o700 })
@@ -1168,12 +1185,25 @@ export class NodeAgent {
     })
     let box: Sandbox | null = null
     try {
+      // A program that writes its sign-in rather than printing it is given a
+      // home of its own, the node's, which its box sees at the same path.
+      const home = way.home ? signInHome(this.opts.home, id) : null
+      if (home && way.home) {
+        await mkdir(home, { recursive: true, mode: 0o700 })
+        for (const [path, text] of Object.entries(way.home.files))
+          await writeFile(join(home, path), text, { mode: 0o600 })
+      }
       box = await this.provider.create({
         id,
         task: SIGN_IN_TASK,
-        env: { ...way.env, ...proxyEnv(port) },
+        env: {
+          ...way.env,
+          ...(home && way.home ? { [way.home.variable]: home } : {}),
+          ...proxyEnv(port),
+        },
         egress: { socket },
         limits: { cpus: 1, memoryBytes: 1024 * 1024 * 1024, pids: 256 },
+        ...(home ? { shared: [{ path: home, writable: true }] } : {}),
       })
       await this.relay(box, port)
       const one = new SigningIn({
@@ -1196,7 +1226,13 @@ export class NodeAgent {
         SIGN_IN_LINK_MS,
         'a link to sign in at',
       )
-      return { id, link }
+      if (!way.userCode) return { id, link }
+      const code = await one.until(
+        (said) => codeIn(said, link, way.userCode),
+        SIGN_IN_LINK_MS,
+        'a code to enter there',
+      )
+      return { id, link, code }
     } catch (cause) {
       await this.endSignIn(id, box).catch((err: Error) => {
         ;(cause as Error).message += ` (and its box could not be taken down: ${err.message})`
@@ -1206,21 +1242,36 @@ export class NodeAgent {
   }
 
   /**
-   * The code a person was given, typed into their sign-in's program, and the
-   * token it prints kept as their subscription to its vendor (`subscriptionSecret`): the
-   * name it is kept under is the answer, never the token. The box is gone
-   * afterwards whichever way it went; a code that was not taken is begun again.
+   * A sign-in finished, and what it signed in to kept as its person's
+   * subscription to its vendor (`subscriptionSecret`): the name it is kept
+   * under is the answer, never the credential. For a printed token, the code
+   * the person was given is typed into the program and the token it prints is
+   * kept; for a device sign-in, given no code, the program is waited for and
+   * the file it wrote is kept (`signedInFile`). The box is gone afterwards
+   * whichever way it went; one that did not sign in is begun again.
    */
-  async signInCode(id: string, code: string): Promise<{ kept: string }> {
+  async signInCode(id: string, code?: string): Promise<{ kept: string }> {
     const held = this.signingIn.get(id)
     if (!held) throw new Error('nothing is signing in by that here: begin again')
-    if (!SIGN_IN_CODE.test(code)) throw new Error('that is not the shape of a sign-in code')
     const { one } = held
+    if (one.way.home) {
+      if (code !== undefined)
+        throw new Error(
+          'this sign-in takes no code: its code is entered on the vendor’s page, and it finishes by itself',
+        )
+      try {
+        return await this.signedInFile(one)
+      } finally {
+        await this.endSignIn(id)
+      }
+    }
+    if (code === undefined || !SIGN_IN_CODE.test(code))
+      throw new Error('that is not the shape of a sign-in code')
     const keep = this.opts.keep as NonNullable<NodeOptions['keep']>
     try {
       one.type(code)
       const token = await one.until(
-        (said) => one.way.token.exec(said)?.[0] ?? null,
+        (said) => one.way.token?.exec(said)?.[0] ?? null,
         SIGN_IN_TOKEN_MS,
         'a token',
       )
@@ -1230,6 +1281,46 @@ export class NodeAgent {
     } finally {
       await this.endSignIn(id)
     }
+  }
+
+  /**
+   * A device sign-in's program waited for until it has finished, and the
+   * sign-in it wrote in its home kept as one line — read by its vendor's
+   * credential port first, so what is kept is a credential this node can keep
+   * current, and nothing else.
+   */
+  private async signedInFile(one: SigningIn): Promise<{ kept: string }> {
+    const home = one.way.home as NonNullable<SigningIn['way']['home']>
+    await one.until(() => (one.ended === 0 ? true : null), SIGN_IN_TOKEN_MS, 'it was signed in')
+    const path = join(signInHome(this.opts.home, one.id), home.credential)
+    let text: string
+    try {
+      text = await readFile(path, 'utf8')
+    } catch (cause) {
+      if ((cause as NodeJS.ErrnoException).code !== 'ENOENT') throw cause
+      throw new Error(
+        `${one.way.argv.join(' ')} finished but wrote no ${home.credential}: begin again`,
+      )
+    }
+    let line: string
+    try {
+      line = JSON.stringify(JSON.parse(text))
+    } catch {
+      throw new Error(`what ${one.way.argv.join(' ')} wrote in ${home.credential} is not JSON`)
+    }
+    // Throws, in the vendor's words, where it is not a sign-in at all.
+    this.credentialFor(one.way.vendor).current(line, Date.now())
+    const name = subscriptionSecret(one.person, one.way.vendor)
+    ;(this.opts.keep as NonNullable<NodeOptions['keep']>)(name, line)
+    return { kept: name }
+  }
+
+  /** How this node keeps a vendor's refreshable subscription current, refused in words where it has no way. */
+  private credentialFor(vendor: string): RefreshableCredential {
+    const credential = (this.opts.subscriptions?.credentials ?? REFRESHABLE)[vendor]
+    if (!credential)
+      throw new Error(`this node has no way to keep a subscription to ${vendor} current`)
+    return credential
   }
 
   /** A sign-in's program hung up, its box gone and its way out closed. Safe twice. */
@@ -1254,6 +1345,8 @@ export class NodeAgent {
     }
     await this.proxy.close(egressSocket(this.opts.home, id))
     await rm(egressFolder(this.opts.home, id), { recursive: true, force: true })
+    // And whatever it signed in to, which is kept by now or never will be.
+    await rm(signInHome(this.opts.home, id), { recursive: true, force: true })
   }
 
   /** Where the master's copy of this journal ends, as it last said. */

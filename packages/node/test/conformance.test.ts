@@ -1,7 +1,9 @@
+import { randomUUID } from 'node:crypto'
 import { copyFileSync, mkdirSync, realpathSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { filedAs } from '@tade/harnesses-claude/scratch'
 import { sessionIdFor as claudeSession } from '@tade/harnesses-claude/transcript'
+import { rememberThread } from '@tade/harnesses-codex'
 import { testHarness } from '@tade/harnesses-core/conformance'
 import { sessionIdFor as piSession } from '@tade/harnesses-pi/adapter'
 import { sessionDirFor } from '@tade/harnesses-pi/sessions'
@@ -13,6 +15,7 @@ import {
   type BoxedAt,
   type BoxedHarness,
   claudeConfig,
+  codexHome,
   piAgentDir,
 } from '../src/harnesses.ts'
 
@@ -76,5 +79,21 @@ testHarness('pi, as a box runs it', {
       name,
     )
     return worked(file, transcript('pi/1.7/work.jsonl'), 2)
+  },
+})
+
+const codexFolder = tmp('tade-boxed-codex-')
+
+testHarness('codex, as a box runs it', {
+  // No `codex` to run: the suite asks nothing of a real one.
+  make: () =>
+    boxed('codex').adapter({ ...at(codexFolder, { kind: 'openai' }), bin: '/nonexistent/codex' }),
+  cwd: () => tmp('tade-boxed-codex-cwd-'),
+  worked: async (task) => {
+    const thread = randomUUID()
+    await rememberThread(task, join(codexFolder, 'run'), thread)
+    const day = join(codexHome(codexFolder), 'sessions', '2026', '11', '30')
+    const file = join(day, `rollout-2026-11-30T09-47-18-${thread}.jsonl`)
+    return worked(file, transcript('codex/0.154/work.jsonl'), 3)
   },
 })
