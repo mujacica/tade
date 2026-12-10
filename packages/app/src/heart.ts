@@ -1,13 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
-import {
-  type Arming,
-  hubMayOf,
-  loadConfig,
-  machineLabel,
-  printable,
-  type TadeEvent,
-  titlesOf,
-} from '@tade/core'
+import { type Arming, loadConfig, printable, type TadeEvent, titlesOf } from '@tade/core'
 import { machineWatch } from '@tade/extension-resources'
 import type { StatusAsk } from '@tade/status'
 import type { OrchestratorStanding } from '@tade/web'
@@ -37,11 +29,8 @@ import {
 } from './model.ts'
 import { type Entry, REPEAT_MS, tadeDid } from './transcript.ts'
 import { AccountsHere } from './wire/accounts-here.ts'
-import { ActReceipts } from './wire/act-receipts.ts'
-import { MachineActs } from './wire/acts.ts'
 import { agentMenuDoors } from './wire/agent-doors.ts'
 import { Agents, type AgentsDeps } from './wire/agents.ts'
-import { answersThereFor } from './wire/answer-there.ts'
 import { Batches } from './wire/batches.ts'
 import { CloseWhenDone } from './wire/close-when-done.ts'
 import {
@@ -65,10 +54,9 @@ import { WaitingThere } from './wire/notes-shared.ts'
 import { Orchestrator, type OrchestratorDeps } from './wire/orchestrator.ts'
 import { OwnCode } from './wire/own-code.ts'
 import { type ProjectSync, projectSyncFor } from './wire/project-sync.ts'
-import { copiesFolded, copiesJoined, ProjectionsHeld } from './wire/projection-shared.ts'
 import { Projects, type ProjectsDeps, type ProjectTools } from './wire/projects.ts'
 import { Queue, type QueueTools } from './wire/queue.ts'
-import { projectHomes, type Remotes, remotesFor } from './wire/remotes.ts'
+import { type Remotes, remotesFor } from './wire/remotes.ts'
 import { Schedules, type WatchTools } from './wire/schedules.ts'
 import { Settings, type SettingsDeps, type SettingTools } from './wire/settings.ts'
 import { TaskRequests } from './wire/task-requests.ts'
@@ -78,7 +66,6 @@ import { Away, type AwayDeps } from './wire/web.ts'
 import { talkingThrough } from './wire/web-asking.ts'
 import { knownHere } from './wire/web-lanes.ts'
 import { reloadStopsOf } from './wire/window.ts'
-import { workThereFor } from './wire/work-there.ts'
 
 // The part of the window that runs with no screen: the beat, and on it the
 // queue, schedules and watches, intake, and the full checks once a batch where
@@ -492,8 +479,6 @@ export class Heart {
   readonly ownCode: OwnCode
   /** The person's other machines as this one has seen them: up, asleep, closed, lost (`machines-seen.ts`). */
   readonly machinesSeen: MachinesSeen
-  /** What every machine that links here told this one of its projection, for the page (`projection-shared.ts`). */
-  readonly projections: ProjectionsHeld
   /**
    * The links to the machines this one links to (`tade remote`), on the
    * heart's own beat so a machine with no screen — a `tade serve` Mac — still
@@ -517,8 +502,6 @@ export class Heart {
   }
   /** Whose each duty is where one repository is a project on several machines (`duties.ts`). */
   readonly duties: FleetDuties
-  /** Its tool calls run on another machine through that machine's own gate, and theirs here (`acts.ts`). */
-  readonly acts: MachineActs
   /**
    * What was said to the orchestrator before what the conversation holds, read
    * back out of its record: by a face scrolled to the top, and by a page on a
@@ -644,38 +627,14 @@ export class Heart {
     })
     this.earlier = new Earlier(this.wire)
     this.machinesSeen = machinesSeenFor(this.wire)
-    this.projections = new ProjectionsHeld({
-      home: this.wire.opts.home,
-      now: () => this.now(),
-      say: (said) => this.told.note(said),
-      // Constructed below; a copy read back off the disk before then is folded at the first beat.
-      moved: () => this.away?.copiesMoved(),
-    })
     this.sync = projectSyncFor(this.wire, () => this.told, this.duties)
     this.inventory = new Inventories(this.wire, {
       news: (words) => this.told.note(words),
       ...(face.inventories ?? {}),
     })
-    this.acts = new MachineActs(this.wire, {
-      say: (said) => {
-        this.put(notice(this.current, said, this.now()))
-        this.draw()
-      },
-      seen: () => this.machinesSeen.all(),
-      receipts: new ActReceipts(this.opts.home, () => this.now()),
-      // The hub: `machine.hub_may` is what a person here said its orchestrator
-      // may do here, and from the away view it is the one talked to.
-      ownedBy: () => hubMayOf(this.wire.opts.config, null),
-      // Where each project is, so "install agewright" names the one machine it is on.
-      homes: () => [
-        { machine: machineLabel(), projects: Object.keys(this.wire.opts.config.projects) },
-        ...projectHomes(this.remotes),
-      ],
-    })
     this.ownCode = new OwnCode(this.opts.checkout ?? null)
     this.away = new Away(this.wire, {
       machines: this.machinesSeen,
-      acts: this.acts,
       inventory: this.inventory,
       waiting: this.waitingThere,
       standing: () => this.standing(),
@@ -712,66 +671,19 @@ export class Heart {
       restartOrchestrator: () => this.orchestrator.moveAccount(true),
       // Every machine's accounts, from the phone and another machine's Settings.
       accounts: this.accounts,
-      // Every other machine's projection on the person's own page: what this
-      // window's links hold, and what each machine that links here told it.
-      projections: this.projections,
-      // A command on a machine this one links to, answered from a page here.
-      answersThere: answersThereFor({
-        reach: (name) => this.remotes.reachFor(name),
-        held: () => this.remotes.held(),
-      }),
-      // What an agent there has said and done, read for a page here.
-      workThere: workThereFor({ reach: (name) => this.remotes.reachFor(name) }),
-      // Each copy without what it says of this machine's queue, or another's
-      // the page draws already: a task once, on the machine that owns it.
-      copies: () =>
-        copiesFolded(
-          copiesJoined(
-            this.projections.copies(),
-            this.remotes.held().map((held) => {
-              const starting = this.remotes.startingOn(held.remote)
-              return {
-                name: held.remote,
-                projection: held.projection,
-                ...(starting !== undefined && { starting }),
-              }
-            }),
-          ),
-          [machineLabel()],
-        ),
     })
     this.remotes = remotesFor(this.wire, {
       ...face.remotes,
-      startsMoved: () => this.away.copiesMoved(),
-      seen: (held) => {
-        this.machinesSeen.linked(held)
-        // And its agents, on every page open here.
-        this.away.copiesMoved()
-        // An `outbox` frame from a hub: what waits there for this machine is collected now.
-        this.acts.heard(held)
-      },
+      seen: (held) => this.machinesSeen.linked(held),
       figures: () => this.machinesSeen.host(),
-      // What each machine that links here told this one, for the projects on it.
-      told: () =>
-        this.projections.copies().map((copy) => ({
-          name: copy.name,
-          projection: copy.projection,
-          heardAt: this.projections.heardAt(copy.name),
-        })),
       inventory: () => this.inventory.latest(),
       synced: (project) => this.sync.poke(project),
       settings: () => this.settings,
       fold: () => this.foldConfig(true),
       waiting: this.waitingThere,
-      acts: () => this.acts,
-      // This machine's own work, told every machine it links to for their pages.
-      own: () => this.away.own(),
     })
     // Whose each duty is, asked of the hub over the links (`duties.ts`).
     this.duties.withReach((name) => this.remotes.reachFor(name))
-    // And so do acts on another machine (`acts.ts`).
-    this.acts.withReach((name) => this.remotes.reachFor(name))
-    this.acts.withStarting((machine, task, word) => this.remotes.startAsked(machine, task, word))
     // And every machine's accounts, for Settings › Accounts here and on the phone.
     this.accounts.withReach((name) => this.remotes.reachFor(name))
     // And a parting is fetched afresh over them before a merge is proposed for it.
@@ -943,8 +855,6 @@ export class Heart {
     this.put(withProjects(this.current, Object.keys(config.projects), titlesOf(config)))
     // Which machines were up when this one last looked, read back before anything links.
     void this.machinesSeen.seed()
-    // And what each machine that links here last said it was doing, drawn as of then.
-    void this.projections.open()
     // Which repository each project is, for whose each duty is (`duties.ts`).
     void this.duties.begin()
     // What Tade's own checkout is as it starts, before an agent can commit to it.
@@ -986,8 +896,6 @@ export class Heart {
         void this.sync.beat()
         this.inventory.beat()
         this.duties.beat()
-        this.acts.beat(Object.keys(this.wire.opts.config.remotes))
-        this.projections.beat()
         this.away.beat()
         // Once a minute at most, and never again once owed: the strip, the
         // away bar and `tade_updates` all read it from here.
@@ -1164,11 +1072,6 @@ export class Heart {
       joined: null,
       model: this.wire.opts.config.orchestrator.model || null,
     }
-  }
-
-  /** Its tool calls run on another machine, and other machines' run here (`acts.ts`). */
-  machineActs(): MachineActs {
-    return this.acts
   }
 
   /**

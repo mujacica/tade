@@ -3,7 +3,6 @@ import type { HookRung, NetworkAddress } from '@tade/core'
 import type { WebAccounts } from './accounts.ts'
 import type { WebActing } from './acting.ts'
 import type { WebMenus } from './agent-menu.ts'
-import type { WebAnswersThere } from './answer-there.ts'
 import type { WebAnswers } from './answered.ts'
 import type { WebAsking } from './asking.ts'
 import type { WebAttaching } from './attached.ts'
@@ -22,8 +21,6 @@ import type { WebMachine } from './machine.ts'
 import type { WebOpening } from './opened.ts'
 import type { Streams } from './peers.ts'
 import type { WebPlain } from './plain.ts'
-import type { WebPressThere } from './pressed-there.ts'
-import type { Pieces, WebProjectionTold } from './projection-told.ts'
 import type { WebPushing } from './pushing.ts'
 import type { Reach } from './reach.ts'
 import type { WebReading } from './reading.ts'
@@ -32,7 +29,6 @@ import type { WebRepositories } from './repositories.ts'
 import type { WebOrchestratorRestart, WebRestarting } from './restarted.ts'
 import type { WebSeen } from './seen.ts'
 import type { WebSentPicture } from './sent-picture.ts'
-import type { WebActs } from './shared-acts.ts'
 import type { WebNotes } from './shared-notes.ts'
 import type { WebShellActing, WebShells } from './shells.ts'
 import type { WebSide } from './side.ts'
@@ -46,7 +42,6 @@ import type { WebTrees } from './trees.ts'
 import type { WebVoice } from './voice.ts'
 import type { WebWatchSeen } from './watch-seen.ts'
 import type { WebWorkFinding } from './work-find.ts'
-import type { WebWorkThere } from './work-there.ts'
 
 // What the window hands the away view, and what it hands back.
 //
@@ -157,12 +152,6 @@ export interface ServerOptions {
    */
   acting?: WebActing
   /**
-   * A command an agent on another machine waits on, answered from this page
-   * over the owner link this machine holds (`answer-there.ts`). Absent, the
-   * route is the `404` of a path nobody wired.
-   */
-  answersThere?: WebAnswersThere
-  /**
    * What a paired device may *say to Tade*, where a person turned talking on.
    *
    * **Optional, and its absence is the guarantee**, exactly as `acting` is: a
@@ -228,13 +217,6 @@ export interface ServerOptions {
    */
   inventoryTold?: WebInventoryTold
   /**
-   * Another machine's whole projection, told here in pieces for this
-   * machine's page to draw (`projection-told.ts`): the pieces put back
-   * together, and the window's half that keeps each revision. Absent, the
-   * route is the `404` of a path nobody wired.
-   */
-  projectionTold?: { pieces: Pieces; take: WebProjectionTold }
-  /**
    * A paired device saying its own page is in front of somebody, as a moment
    * in this machine's clock (`looking.ts`): only ever about what that device
    * is sent. Absent, the route is the `404` of a path nobody wired.
@@ -262,19 +244,6 @@ export interface ServerOptions {
    * (`shared-notes.ts`). Absent, the route is the `404` of a path nobody wired.
    */
   notes?: WebNotes
-  /**
-   * Another machine of the person's acting here through this machine's own
-   * gate, and the outbox a machine that links here asks for what this one's
-   * orchestrator wants done there (`shared-acts.ts`). Absent, both routes are
-   * the `404` of a path nobody wired.
-   */
-  acts?: WebActs
-  /**
-   * A press on another machine's row, put in the outbox for that machine and
-   * answered once it has run it (`pressed-there.ts`). Absent, the route is the
-   * `404` of a path nobody wired.
-   */
-  pressThere?: WebPressThere
   /**
    * Where each project is checked out here and the branches its work is on,
    * for an owner's window on another machine to fetch (`repositories.ts`).
@@ -357,8 +326,6 @@ export interface ServerOptions {
   voice?: WebVoice
   /** What a project's work has come to (`trees.ts`). Absent, every answer says it is not read. */
   trees?: WebTrees
-  /** The same of an agent on another machine (`work-there.ts`). Absent, no other machine is asked. */
-  workThere?: WebWorkThere
   /**
    * One agent's menu as the window's own row offers it, built when a device
    * opens it (`agent-menu.ts`). Absent, the route answers with no items and

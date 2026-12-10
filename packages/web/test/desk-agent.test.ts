@@ -12,7 +12,6 @@ import {
 } from '../src/assets/next/agent-items.js'
 import { holds, restSaid } from '../src/assets/next/agent-row.js'
 import { WORK_WHYS } from '../src/work.ts'
-import { WORK_THERE_WHYS } from '../src/work-there.ts'
 
 // An agent's work on the Desk, without a page: the events held, the items made
 // of them, how they are asked for and how something in them is found.
@@ -114,8 +113,7 @@ describe('the events held', () => {
   })
 
   it('has a sentence for every reason there can be nothing', () => {
-    for (const why of [...Object.keys(WORK_WHYS), ...Object.keys(WORK_THERE_WHYS)])
-      expect(WHY[why], why).toBeTypeOf('string')
+    for (const why of Object.keys(WORK_WHYS)) expect(WHY[why], why).toBeTypeOf('string')
     for (const why of PASSES) expect(WHY[why], why).toBeTypeOf('string')
   })
 })
@@ -459,9 +457,8 @@ function fed(answers: (path: string) => Answer | Promise<Answer>, over: object =
 const ns = (feed: ReturnType<typeof feedOf>) => feed.held.all().map((one) => one.n)
 
 describe('following an agent', () => {
-  it('asks by the agent’s own address, here or on another machine', () => {
+  it('asks by the agent’s own address', () => {
     expect(workPath('shop/a b')).toBe('/api/agent/shop/a%20b/work')
-    expect(workPath('shop/x', 'cell/ar')).toBe('/api/there/agent/cell%2Far/shop/x/work')
   })
 
   it('reads the newest page and carries on from its end', async () => {
@@ -564,16 +561,16 @@ describe('following an agent', () => {
     let over: object = { record: '' }
     const it = fed((path) => page(path.includes('after') ? events : [], over), {
       streams: false,
-      path: workPath('shop/x', 'cellar'),
+      path: workPath('shop/x'),
       thread: 'T',
     })
     it.feed.look(true)
     await it.settled()
-    expect(it.asked[0]).toBe('/api/there/agent/cellar/shop/x/work?thread=T&limit=100')
+    expect(it.asked[0]).toBe('/api/agent/shop/x/work?thread=T&limit=100')
     events = [reply(0, 'a')]
     over = { more: true }
     expect(await it.next()).toBe(POLL_MS)
-    expect(it.asked[1]).toBe('/api/there/agent/cellar/shop/x/work?thread=T&after=-1&limit=500')
+    expect(it.asked[1]).toBe('/api/agent/shop/x/work?thread=T&after=-1&limit=500')
     expect(ns(it.feed)).toEqual([0])
     // There is more there already: it is asked for at once.
     events = [reply(1, 'b')]

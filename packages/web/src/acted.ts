@@ -79,7 +79,7 @@ export interface Did {
    * task read a task by that name. `project` is in telemetry's `KEPT` list.
    */
   project?: string
-  /** The other machine an answer went to, and the task there (`answer-there.ts`). */
+  /** The other machine an answer went to, and the task there: none now, read in older lines. */
   machine?: string
   about?: string
   /** Who pressed it and on which machine, for an act a machine's link carried here. */

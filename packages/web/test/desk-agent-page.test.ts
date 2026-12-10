@@ -606,29 +606,6 @@ describe('an agent’s screen', () => {
     expect((page.node.querySelector('.wfind') as StillElement).hidden).toBe(true)
   })
 
-  it('is read over the link from another machine, with only what may be done there', async () => {
-    const page = pane({ 'tally-billing/tax-rounding': deskWork() })
-    await page.open('tax-rounding')
-    expect(page.asked[0]?.path).toMatch(
-      /^\/api\/there\/agent\/cellar\/tally-billing\/tax-rounding\/work/,
-    )
-    expect(made).toEqual([])
-    expect(page.node.querySelectorAll('.ti').length).toBeGreaterThan(5)
-    // It asks, so it is answered where it asks: its head has no press, and its menu has the rest.
-    const words = page.node.querySelectorAll('.acts button').map((one) => one.textContent)
-    expect(words).toEqual([])
-    expect(page.saidIn('.dock-why')).toContain('You cannot message it from here')
-    page.it.menu()
-    expect(page.asked.some((one) => one.path.includes('/menu'))).toBe(false)
-    const listed = page.node
-      .querySelectorAll('.wmenu-item')
-      .map((one) => one.firstElementChild?.textContent)
-    expect(listed).toEqual(['Set aside', 'Stop'])
-    vi.advanceTimersByTime(3_000)
-    await settled()
-    expect(page.asked.at(-1)?.path).toContain('after=')
-  })
-
   it('searches the whole of it, and goes to what was found', async () => {
     const page = pane({ [WORKING]: deskWork() })
     await page.open('refill-limiter')
@@ -1349,8 +1326,8 @@ describe('its menu', () => {
     expect(page.asked.filter((one) => one.path.endsWith('/menu'))).toHaveLength(before)
     low = false
     for (const hear of turned) hear()
-    // Upright it still has what its head does not: Set aside and Stop, while it asks.
-    expect(more?.hidden).toBe(false)
+    // Upright, with no Tade to carry a press there, another machine's has nothing more.
+    expect(more?.hidden).toBe(true)
     expect(onHead(page.node)).toEqual([])
   })
 

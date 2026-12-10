@@ -132,9 +132,7 @@ describe('what the page works out', () => {
     for (const other of [null, 'app/plan', 'ask:x', 'doc:app:plan.md'])
       expect(docOf(other)).toBeNull()
     expect(placeOf('?v=docs').view).toBe('docs')
-    expect(docPath('cel lar', 'picture', { src: 'a b' })).toBe(
-      '/api/there/documents/cel%20lar/picture?src=a+b',
-    )
+    expect(docPath('picture', { src: 'a b' })).toBe('/api/document/picture?src=a+b')
   })
 
   it('puts the undecided in what needs a person, and nowhere else', () => {
@@ -461,13 +459,6 @@ describe('a document that is open', () => {
     const one = await paneWith(PLAN)
     await one.press('Close, nothing to do')
     expect(one.posts()).toMatchObject([{ path: '/api/act/decide', body: { decision: 'nothing' } }])
-  })
-
-  it('on another machine is read, and with no Tade to ask says it cannot be decided', async () => {
-    const one = await paneWith(PLAN, { machine: 'cellar', doc: row(aDocument()) })
-    expect(one.asked[0]?.path).toMatch(/^\/api\/there\/documents\/cellar\/piece\?/)
-    expect(one.text()).toContain('It cannot be decided now: Talking to Tade is turned off')
-    expect(one.button('Close, nothing to do')?.hidden).toBe(true)
   })
 
   it('on another machine is decided through Tade, and says what came of it', async () => {

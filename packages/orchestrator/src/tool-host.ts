@@ -747,10 +747,9 @@ export class ToolHost {
   }
 
   /**
-   * One of this host's methods, asked for by another machine of the person's
-   * (an act from its outbox, `@tade/app`'s `acts.ts`), under the arm that act
-   * came with: judged by the same gate every call here is, so it reaches
-   * exactly what this machine's own orchestrator would under that arm.
+   * One of this host's methods, called in-process under an arm: judged by the
+   * same gate every call over the socket is, so it reaches exactly what this
+   * machine's own orchestrator would under that arm.
    */
   async act(method: string, params: Record<string, unknown>, arm: Arm): Promise<unknown> {
     const handler = this.methods[method]

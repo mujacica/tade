@@ -13,7 +13,6 @@ import { type AppState, addTurn, focusTask, setQuestion } from './model.ts'
 import { FRAME_MS } from './pace.ts'
 import { pointerSequence, pointerShapes, type Skin, skinFor } from './skin.ts'
 import { Router } from './wire/actions.ts'
-import type { MachineActs } from './wire/acts.ts'
 import type { Agents } from './wire/agents.ts'
 import { Awake, caffeineHold } from './wire/awake.ts'
 import { Checks } from './wire/checks.ts'
@@ -550,7 +549,6 @@ export class App {
         machines: () => this.remotes.machines(),
         newHere: () => this.agents.newAgent(''),
         lanes: () => this.lanes,
-        acts: () => this.heart.acts,
         shellThere: (machine, project) => this.remotes.shellThere(machine, project),
         go: (place) => this.remotes.go(place),
         server: (machine) => this.remotes.isServer(machine),
@@ -888,11 +886,6 @@ export class App {
   /** What the orchestrator's `tade_machines` and `tade_env_move` do. */
   inventoryTools(): InventoryTools {
     return this.heart.inventoryTools()
-  }
-
-  /** Its tool calls run on another machine, and other machines' run here. */
-  machineActs(): MachineActs {
-    return this.heart.machineActs()
   }
 
   /** Ask every face for a frame: this window's, and each attached one (`Heart.draw`). */

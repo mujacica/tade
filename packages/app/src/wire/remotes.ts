@@ -11,20 +11,12 @@ import {
   type Inventory,
   loadConfig,
   machineLabel,
-  type ProjectsOn,
   printable,
   type RemoteConfig,
   type Waking,
   writtenAt,
 } from '@tade/core'
-import {
-  type Held,
-  heldFor,
-  type MakeRemoteLink,
-  type Remote,
-  type RemoteLink,
-} from '@tade/remotes-core'
-import type { Snapshot, StartSaid } from '@tade/web'
+import type { Held, MakeRemoteLink, Remote, RemoteLink } from '@tade/remotes-core'
 import type { TakenWrite } from '@tade/workbench/carry'
 import { heldIn } from '@tade/workbench/config-changes'
 import type { HeldChange, NoteChange } from '@tade/workbench/memory'
@@ -78,7 +70,6 @@ import {
 import { showTalk, talkTab } from '../talk-tab.ts'
 import { remoteStanding } from '../view/standing.ts'
 import { projectSays } from '../view/top.ts'
-import type { MachineActs } from './acts.ts'
 import { Carries, type CarriesDeps } from './carry.ts'
 import { recordChange } from './config-written.ts'
 import {
@@ -105,7 +96,6 @@ import {
   waitingSaid,
 } from './notes-shared.ts'
 import type { ProjectDoor } from './project-moves.ts'
-import { ProjectionShared } from './projection-shared.ts'
 import { type RemoteAgentDeps, RemoteAgents, type ThereDoor } from './remote-agent.ts'
 import { RemoteAways } from './remote-away.ts'
 import { RemoteMachines } from './remote-machine.ts'
@@ -129,37 +119,6 @@ export type LinkReached = { link: RemoteLink; remote: Remote; live: boolean }
 
 /** How a part of the window reaches a machine it links to, by its name here. */
 export type LinkReach = (name: string) => LinkReached | null
-
-/** What a machine that links here last told this one of itself (`ProjectionsHeld`). */
-export interface ToldCopy {
-  name: string
-  projection: Held['projection']
-  /** When it was told, in this machine's clock; null where it cannot be said. */
-  heardAt: number | null
-}
-
-/**
- * Every other machine of the person's and the projects open on it, as each
- * last told this one — linked to, or linking here — once per name: what
- * `remoteNamedBy` reads a project naming its one machine from.
- */
-export function projectHomes(remotes: {
-  machines(): Machines
-  told?(): readonly ToldCopy[]
-}): ProjectsOn[] {
-  const homes = new Map<string, Set<string>>()
-  const add = (machine: Machine) => {
-    const projects = homes.get(machine.name) ?? new Set<string>()
-    for (const project of machine.projects) projects.add(project.name)
-    homes.set(machine.name, projects)
-  }
-  for (const machine of remotes.machines().remotes) add(machine)
-  for (const copy of remotes.told?.() ?? []) {
-    const held: Held = { ...heldFor(copy.name), projection: copy.projection, heardAt: copy.heardAt }
-    add(machineThere(held, skewOf(held) ?? 0, null))
-  }
-  return [...homes].map(([machine, projects]) => ({ machine, projects: [...projects] }))
-}
 
 // The window's links to other machines' Tades it is an owner of: one link per
 // `remotes.<name>`, held while the window is open.
@@ -277,17 +236,11 @@ export interface RemotesDeps {
    * written of it.
    */
   seen?: (held: Held) => void
-  /** What was asked of another machine to start moved: the pages open here are told. */
-  startsMoved?: () => void
   /**
    * This machine's own figures (`host-figures.ts`), said to every remote with
    * this machine's word that it is up. Absent, none are said.
    */
   figures?: () => unknown
-  /** The hub that owns this machine's conversation, none of which is written down here. */
-  ownedBy?: () => string | null
-  /** What each machine that links here told this one of itself, for the projects on it. */
-  told?: () => readonly ToldCopy[]
 }
 
 /** How often a checkout there is held against HEAD here again, while it says the same commit. */
@@ -339,7 +292,6 @@ export class Remotes implements Subject {
     draw: () => {
       if (this.stopped) return
       this.deps.draw()
-      this.deps.startsMoved?.()
     },
   })
   /** How far this clock is ahead of each remote's, as of the projection it was told with. */
@@ -356,8 +308,6 @@ export class Remotes implements Subject {
   private about: RemoteMachines | null = null
   /** Work moved to another machine (`moves.ts`), where the window moves any. */
   private moves: Moves | null = null
-  /** This machine's projection, told every machine it links to (`projection-shared.ts`). */
-  private projection: ProjectionShared | null = null
   /** Each machine's away view, on its tab of the AWAY VIEW panel (`remote-away.ts`). */
   private aways: RemoteAways | null = null
 
@@ -592,13 +542,6 @@ export class Remotes implements Subject {
     return this
   }
 
-  /** Hand it the heart's journals of other machines, shared with each machine this one links to. */
-  /** Tell every machine linked here this one's projection, so a page there draws it. */
-  withProjection(shared: ProjectionShared): this {
-    this.projection = shared
-    return this
-  }
-
   /** Hand it what mirrors each machine's branches here, which reaches the links through it. */
   withMirrors(make: (remotes: Remotes) => Mirrors): this {
     this.mirrors = make(this)
@@ -733,19 +676,9 @@ export class Remotes implements Subject {
     }
   }
 
-  /** What each machine that links here told this one of itself (`ProjectionsHeld`): none, absent. */
-  told(): readonly ToldCopy[] {
-    return this.deps.told?.() ?? []
-  }
-
   /** What every remote holds, folded, in the order the config names them. */
   machines(): Machines {
     return this.starts.over(this.heard())
-  }
-
-  /** What is said of the starts asked of one machine, by task id: what a page here is told of it. */
-  startingOn(machine: string): Record<string, StartSaid> | undefined {
-    return this.starts.on(machine, this.heard())
   }
 
   /**
@@ -1081,7 +1014,6 @@ export class Remotes implements Subject {
     }
     this.carries.beat([...this.holder.keys()])
     void this.notes?.beat([...this.holder.keys()])
-    this.projection?.beat([...this.holder.keys()], (name) => this.reachFor(name))
     void this.mirrors?.beat([...this.holder.keys()])
     this.about?.beat([...this.holder.keys()])
     // The away view of the machine whose tab is in front, while it is.
@@ -1114,7 +1046,6 @@ export class Remotes implements Subject {
    * twice.
    */
   async stop(): Promise<void> {
-    this.projection?.stop()
     if (!this.stopped) await Promise.all([...this.links.values()].map((link) => link.goodbye()))
     this.stopped = true
     await Promise.all([
@@ -1201,8 +1132,6 @@ export class Remotes implements Subject {
       home: this.deps.home,
       now: this.deps.now,
       ...(this.deps.figures && { figures: this.deps.figures }),
-      keeps: (name, projection) =>
-        this.deps.ownedBy?.() === name ? { ...projection, chat: [] } : projection,
     })
     link.watch((name) => this.changed(link, name))
     this.links.set(kind, link)
@@ -1322,14 +1251,8 @@ export function remotesFor(
     copyQuietly?: (text: string) => Promise<boolean>
     /** The record of which machines are up (`machines-seen.ts`), which a link's moves are written to. */
     seen?: (held: Held) => void
-    /** What was asked of another machine to start moved: the pages open here are told. */
-    startsMoved?: () => void
     /** This machine's own figures, said to every remote with its word that it is up. */
     figures?: () => unknown
-    /** The hub that owns this machine's conversation, none of which is written down here. */
-    ownedBy?: () => string | null
-    /** What each machine that links here told this one of itself, for the projects on it. */
-    told?: () => readonly ToldCopy[]
     /** What this machine has, as its last look found it: told each remote that asks (`inventory.ts`). */
     inventory?: () => Inventory | null
     /** A remote's branches in one project's mirror moved: that project's branch is looked at again. */
@@ -1344,10 +1267,6 @@ export function remotesFor(
     oneWith?: () => string | null
     /** The hub whose turns are this conversation's, link up or not: its tab folds into the strip (`sharesWith`). */
     sharesWith?: () => string | null
-    /** Another machine's own tool calls, through its gate (`acts.ts`): what a press on a schedule there is. */
-    acts?: () => Pick<MachineActs, 'pressed'>
-    /** This machine's own projection, told every machine it links to so a page there draws it. */
-    own?: () => Snapshot | null
   },
 ): Remotes {
   const say = (said: string) => {
@@ -1429,17 +1348,13 @@ export function remotesFor(
     lastInputAt: () => wire.state.lastKeyAt,
     now: () => wire.now(),
     ...(subjects.seen && { seen: subjects.seen }),
-    ...(subjects.startsMoved && { startsMoved: subjects.startsMoved }),
     ...(subjects.figures && { figures: subjects.figures }),
-    ...(subjects.ownedBy && { ownedBy: subjects.ownedBy }),
-    ...(subjects.told && { told: subjects.told }),
     log: async (told) => {
       await wire.opts.client.log.append(told)
     },
     say,
   })
     .withAgents((remotes) => {
-      const acts = subjects.acts
       const copy = subjects.copy
       return new RemoteAgents(wire, {
         ...reachingOf(remotes),
@@ -1450,7 +1365,6 @@ export function remotesFor(
         serverAct: (machine, verb, body) => remotes.serverAct(machine, verb, body),
         serverNote: (machine, project, words) => remotes.serverNote(machine, project, words),
         serverPress: (machine, press) => remotes.serverPress(machine, press),
-        ...(acts && { pressed: (req) => acts().pressed(req) }),
         // A file, a change or the branches there, read and opened in this window's own panels.
         ...(subjects.files && { files: subjects.files }),
         ...(copy && { copy }),
@@ -1468,9 +1382,6 @@ export function remotesFor(
     )
     .withNotes((remotes) =>
       sharedNotesFor(wire, (name) => remotes.reachFor(name), say, subjects.waiting),
-    )
-    .withProjection(
-      new ProjectionShared({ own: subjects.own ?? (() => null), now: () => wire.now(), say }),
     )
     .withMirrors((remotes) =>
       mirrorsFor(wire, (name) => remotes.reachFor(name), say, subjects.synced),

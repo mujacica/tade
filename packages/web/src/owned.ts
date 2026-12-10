@@ -14,8 +14,6 @@ import { carryLooking } from './looking.ts'
 import { type MachineAnswer, machineHere } from './machine.ts'
 import { type OpenAnswer, openHere } from './opened.ts'
 import { carryPresence } from './presence.ts'
-import { type PressedThere, pressThereHere } from './pressed-there.ts'
-import { type ProjectionAnswer, projectionHere } from './projection-told.ts'
 import { type RecordsAnswer, recordsHere } from './records.ts'
 import { type RepositoriesAnswer, repositoriesHere } from './repositories.ts'
 import {
@@ -26,7 +24,6 @@ import {
 } from './restarted.ts'
 import { seenHere } from './seen.ts'
 import type { ServerOptions } from './serving.ts'
-import { type ActBody, type ActDone, actHere, outboxHere } from './shared-acts.ts'
 import { type NotesShareAnswer, shareHere } from './shared-notes.ts'
 import { type SideAnswer, sideHere } from './side.ts'
 import { type SignInStanding, signInHere } from './signing-in.ts'
@@ -47,9 +44,8 @@ import { type WatchSeenAnswer, watchSeenHere } from './watch-seen.ts'
 // `tool-read.ts`), Tade started again on the code on disk now
 // (`restarted.ts`) or its orchestrator alone, its orchestrator's sign-in driven
 // from the phone (`signing-in.ts`), Settings › Accounts for this machine and
-// every one it links to (`accounts.ts`), what another machine of theirs has (`inventory-told.ts`), its whole projection for this machine's page to draw (`projection-told.ts`), what one of its watches has already found (`watch-seen.ts`), its public name's records looked at now (`records.ts`),
-// work it hands this machine to start here (`taken.ts`), a press on another
-// machine's row put in its outbox (`pressed-there.ts`), and
+// every one it links to (`accounts.ts`), what another machine of theirs has (`inventory-told.ts`), what one of its watches has already found (`watch-seen.ts`), its public name's records looked at now (`records.ts`),
+// work it hands this machine to start here (`taken.ts`), and
 // a project it is moving here, opened (`opened.ts`). One door in `server.ts` for all of them (`OWNED_DOOR`),
 // because each is the SSH key's word — and a paired phone's, on every one of
 // them, because every paired device is the person's own and may do what they
@@ -68,9 +64,6 @@ export const OWNED_DOOR: ReadonlySet<string> = new Set([
   'attach',
   'since',
   'share notes',
-  'acts',
-  'acts outbox',
-  'press there',
   'repositories',
   'side',
   'disk',
@@ -81,7 +74,6 @@ export const OWNED_DOOR: ReadonlySet<string> = new Set([
   'orchestrator sign-in',
   'accounts',
   'inventory',
-  'projection',
   'watch seen',
   'duties',
   'document',
@@ -108,8 +100,6 @@ export async function carryOwned(
     | 'attaching'
     | 'since'
     | 'notes'
-    | 'acts'
-    | 'pressThere'
     | 'repositories'
     | 'side'
     | 'disk'
@@ -119,7 +109,6 @@ export async function carryOwned(
     | 'orchestratorSignIn'
     | 'accounts'
     | 'inventoryTold'
-    | 'projectionTold'
     | 'document'
     | 'tool'
     | 'records'
@@ -136,9 +125,6 @@ export async function carryOwned(
         | AttachAnswer
         | SinceAnswer
         | NotesShareAnswer
-        | ActDone
-        | { acts: ActBody[] }
-        | PressedThere
         | RepositoriesAnswer
         | SideAnswer
         | DiskAnswer
@@ -148,7 +134,6 @@ export async function carryOwned(
         | SignInStanding
         | AccountsAnswer
         | InventoryToldAnswer
-        | ProjectionAnswer
         | WatchSeenAnswer
         | DutiesAnswer
         | DocumentAnswer
@@ -164,9 +149,6 @@ export async function carryOwned(
   if (route === 'attach') return attachHere(req, opts.attaching)
   if (route === 'since') return sinceHereFor(req, now, opts.since)
   if (route === 'share notes') return shareHere(req, device, opts.notes)
-  if (route === 'acts') return actHere(req, device, opts.acts)
-  if (route === 'acts outbox') return outboxHere(req, device, opts.acts)
-  if (route === 'press there') return pressThereHere(req, device, opts.pressThere)
   if (route === 'repositories') return repositoriesHere(req, opts.repositories)
   if (route === 'side') return sideHere(req, opts.side)
   if (route === 'disk') return diskHere(req, opts.disk)
@@ -178,7 +160,6 @@ export async function carryOwned(
   if (route === 'orchestrator sign-in') return signInHere(req, device, opts.orchestratorSignIn)
   if (route === 'accounts') return accountsHere(req, device, opts.accounts)
   if (route === 'inventory') return inventoryToldHere(req, device, opts.inventoryTold, now)
-  if (route === 'projection') return projectionHere(req, device, opts.projectionTold)
   if (route === 'watch seen') return watchSeenHere(req, opts.watchSeen)
   if (route === 'duties') return dutiesHere(req, opts.duties)
   if (route === 'seen') return seenHere(req, device, now, opts.seen)

@@ -427,7 +427,7 @@ export function findOf(ctx) {
 
   /** This machine's documents, decided ones too: once each time Find opens. */
   async function lookDocuments() {
-    const answer = await askInTime(ctx.ask, docPath('', 'list', { from: '0' }))
+    const answer = await askInTime(ctx.ask, docPath('list', { from: '0' }))
     if (!node.open || answer.status !== 200) return
     documents = documentsFound(answer.body)
     if (!saying) search()

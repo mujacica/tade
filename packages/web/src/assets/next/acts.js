@@ -1,33 +1,27 @@
 // What can be pressed about one row, and the pressing. A verb (`../acts.js`) is
 // offered only where the row says so, and the machine asks again at the act.
-// Another machine's row is pressed through its outbox (`../there.js`); a command
-// there is answered over a link of its own (`answer-there.js`).
+// Another machine's row is pressed in words to Tade (`hand.js`): no press is
+// carried to another machine from this page.
 
 import { actsOf, afterAnswer, bodyFor, NOT_WHOLE, shownWhole, standingOf } from '../acts.js'
 import { keyOf } from '../controls.js'
 import { felt } from '../dom.js'
-import { carriedThere, thereCtx } from '../there.js'
 import { unheard } from '../trouble.js'
-import { answersThere, answerThere } from './answer-there.js'
 import { handing, handSaid, handTo, TADE_OFF, wantSaid } from './hand.js'
 
 /** The presses on a row's head, in order. `answer` and `steer` have places of their own. */
 const HEAD = ['start', 'done', 'park', 'stop', 'remove']
 
 /**
- * Whether one verb can be pressed on a row from here: yes, or why not. `typed`
- * is what the press would send, for another machine that takes some changes to
- * queued work and not others. A press another machine takes only at its own
- * screen is a yes `via: 'tade'`: it goes to Tade in words (`hand.js`), which
- * carries it there, rather than a sentence saying it cannot.
+ * Whether one verb can be pressed on a row from here: yes, or why not. A press
+ * on another machine's row is a yes `via: 'tade'`: it goes to Tade in words
+ * (`hand.js`), rather than a sentence saying it cannot.
  */
-export function standing(row, verb, session, typed = {}) {
+export function standing(row, verb, session) {
   if (row?.task === null || row?.task === undefined) return { kind: 'no', why: '' }
   const said = standingOf(verb, row.task, actsOf(session))
   if (row.machine === '' || said.kind !== 'yes') return said
   if (!row.up) return { kind: 'no', why: `${row.machine} is not answering` }
-  if (carriedThere(verb, typed)) return said
-  if (verb === 'answer' && answersThere(row).kind === 'yes') return said
   return viaTade(said, row.machine)
 }
 
@@ -56,7 +50,7 @@ export function headActs(row, session) {
     typed: {},
   }))
   // Queued work is let go through the queue's own door, which keeps the queue's rules.
-  if (standing(row, 'queue', session, { change: 'start' }).kind === 'yes') {
+  if (standing(row, 'queue', session).kind === 'yes') {
     const paused = row.queued?.state?.kind === 'paused' && row.queued.state.all !== true
     if (!paused)
       said.unshift({ verb: 'queue', word: 'Start when there is room', typed: { change: 'start' } })
@@ -138,18 +132,15 @@ export async function act(ctx, row, verb, typed, key) {
 /**
  * Press one, and say what came of it (`deliver`). Every button and key that
  * allows a command comes through here, and one not shown whole is never allowed.
- * `told` hears what is said of an answer to another machine before it is known.
  */
-export async function press(ctx, row, verb, typed = {}, told = () => {}, key = undefined) {
+export async function press(ctx, row, verb, typed = {}, key = undefined) {
   if (verb === 'answer' && typed.allow === true && !shownWhole(row.task))
     return { ok: false, said: NOT_WHOLE }
   if (row.machine !== '' && !row.up) return { ok: false, said: `${row.machine} is not answering.` }
-  if (verb === 'answer' && row.machine !== '' && answersThere(row).kind === 'yes')
-    return answerThere(ctx, row, typed.allow === true, told)
-  // What that machine takes only at its own screen is asked of Tade, which carries it there.
-  if (row.machine !== '' && !carriedThere(verb, typed)) {
+  // What another machine does is asked of Tade in words.
+  if (row.machine !== '') {
     const command = row.task?.approval?.command?.text ?? ''
     return handPress(row, verb, verb === 'answer' ? { ...typed, command } : typed)
   }
-  return act(row.machine === '' ? ctx : thereCtx(ctx, row.machine), row.task, verb, typed, key)
+  return act(ctx, row.task, verb, typed, key)
 }

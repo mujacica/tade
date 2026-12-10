@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { type Machine, type Machines, NO_DETAIL } from '../src/machines.ts'
-import { createdIn, placesOffered, startThere } from '../src/wire/new-where.ts'
+import { placesOffered } from '../src/wire/new-where.ts'
 import { shellIn } from '../src/wire/remote-terminals.ts'
 
 // Where the `+` opens what it opens once there is a second machine: this
@@ -83,73 +83,6 @@ describe('where the + opens something', () => {
       ['Terminal on box', 'no project is open there'],
       ['Terminal on new', 'new is not linked right now'],
     ])
-  })
-})
-
-describe('an agent started on another machine', () => {
-  it('is a task there named for its words, and its agent told them', async () => {
-    const asked: { method: string; params: Record<string, unknown> }[] = []
-    const task = await startThere(
-      async (_machine, method, params) => {
-        asked.push({ method, params })
-        return method === 'task/create'
-          ? JSON.stringify({ id: 'hello/fix-the-bell', worktree: '/srv/hello/fix-the-bell' })
-          : 'started'
-      },
-      'ipax',
-      'hello',
-      'fix the bell',
-    )
-    expect(task).toBe('hello/fix-the-bell')
-    expect(asked).toEqual([
-      {
-        method: 'task/create',
-        params: { project: 'hello', slug: 'fix-the-bell', intent: 'fix the bell' },
-      },
-      {
-        method: 'worker/start',
-        params: {
-          task: 'hello/fix-the-bell',
-          cwd: '/srv/hello/fix-the-bell',
-          prompt: 'fix the bell',
-        },
-      },
-    ])
-  })
-
-  it('takes the next name where one was used there before, and says any other refusal', async () => {
-    const slugs: unknown[] = []
-    await startThere(
-      async (_machine, method, params) => {
-        if (method !== 'task/create') return 'started'
-        slugs.push(params.slug)
-        if (params.slug === 'bell') throw new Error('ipax: task hello/bell already exists')
-        return JSON.stringify({ id: `hello/${String(params.slug)}`, worktree: '/w' })
-      },
-      'ipax',
-      'hello',
-      'bell',
-    )
-    expect(slugs).toEqual(['bell', 'bell-2'])
-    await expect(
-      startThere(
-        async () => {
-          throw new Error('ipax: no project hello')
-        },
-        'ipax',
-        'hello',
-        'bell',
-      ),
-    ).rejects.toThrow('no project hello')
-    await expect(startThere(async () => 'made it', 'ipax', 'hello', 'bell')).rejects.toThrow(
-      'did not say where it works',
-    )
-  })
-
-  it('reads the task a create answered, and nothing that is not one', () => {
-    expect(createdIn('{"id":"a/b","worktree":"/w"}')).toEqual({ id: 'a/b', worktree: '/w' })
-    expect(createdIn('{"id":"a/b"}')).toBeNull()
-    expect(createdIn('task created')).toBeNull()
   })
 })
 

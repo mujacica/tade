@@ -1,4 +1,3 @@
-import { type CopyFrame, copyFrame } from './copies.ts'
 import type { Part } from './parts.ts'
 import type { Delta, Snapshot } from './protocol.ts'
 import type { Told } from './serving.ts'
@@ -80,17 +79,6 @@ export interface OpenRequest {
    * one worth being cheap.
    */
   snapshot: () => Snapshot
-  /**
-   * The other machines' copies, as the frames a stream opens with
-   * (`Copies.opening`) — written after the door's own projection, and again
-   * after a snapshot owed to a page that fell behind. Handed what the page
-   * said it holds (`held`) on opening, and null after a resync, when every
-   * copy goes whole. Absent is none: only the person's own device is sent
-   * any (`sentCopies`, `wire/web.ts`).
-   */
-  copies?: (held: ReadonlyMap<string, Cursor> | null) => readonly string[]
-  /** Which revision of each copy the page says it holds (`copiesHeldOf`), so one it has is not sent again. */
-  held?: ReadonlyMap<string, Cursor>
   /** Whether the page asked to be sent what is being written between beats (`parts.ts`). */
   parts?: boolean
   /**
@@ -241,8 +229,6 @@ export class Streams {
     const ring = this.ringFor(req.device)
     const held = new Held(req.device, req.until, req.sink, req.now, {
       snapshot: req.snapshot,
-      copies: req.copies ?? (() => []),
-      held: req.held ?? null,
       parts: req.parts === true,
     })
     this.peers.push(held)
@@ -259,9 +245,7 @@ export class Streams {
       // A client that was already level gets nothing but the keep-alive
       // rhythm, which is correct and is the case a test has to cover: the
       // tempting shape — always open with a snapshot — is a whole projection
-      // down a phone's connection every time a tunnel blinks. The other
-      // machines' copies are not in the ring, so they go whole.
-      held.sendCopies(req.now, true)
+      // down a phone's connection every time a tunnel blinks.
       return { kind: 'open', peer: held }
     }
     if (resume.kind === 'resync') {
@@ -275,32 +259,7 @@ export class Streams {
       this.warn(`a stream resynced: ${resume.why}`, req.device)
     }
     held.sendWhole(sseFrame(snapshotFrame(req.snapshot())), req.now)
-    held.sendCopies(req.now, resume.kind !== 'resync')
     return { kind: 'open', peer: held }
-  }
-
-  /**
-   * The other machines' copies moved: each frame to every stream of the
-   * devices named, which are the ones sent copies at all. Not in a ring — a
-   * stream that opens is sent every copy whole — and not to anybody else.
-   *
-   * A copy sent whole (a machine first heard, restarted, or the first beat
-   * after a page opened) replaces what the page held of it, so it goes as a
-   * snapshot does (`sendWhole`); a change is counted like a delta.
-   */
-  pushCopies(devices: ReadonlySet<string>, frames: readonly CopyFrame[], now: number): void {
-    if (this.stopping || frames.length === 0) return
-    const written = frames.map((frame) => ({
-      text: sseFrame(copyFrame(frame)),
-      whole: frame.kind !== 'change',
-    }))
-    for (const peer of this.peers) {
-      if (!devices.has(peer.device)) continue
-      for (const { text, whole } of written) {
-        if (whole) peer.sendWhole(text, now)
-        else peer.send(text, now)
-      }
-    }
   }
 
   /**
@@ -411,17 +370,6 @@ export class Streams {
   }
 
   /**
-   * A machine that links here is told its outbox holds something, on the
-   * streams its owner link follows, so it collects at once rather than on its
-   * next beat (ONE-AWAY-VIEW §2.5). Only a nudge: what it takes is still asked
-   * for and read as text (`shared-acts.ts`), and an older Tade ignores it.
-   */
-  wake(device: string): void {
-    const frame = sseFrame({ event: 'outbox', data: {} })
-    for (const peer of [...this.peers]) if (peer.device === device) peer.send(frame, peer.wroteAt)
-  }
-
-  /**
    * Every open page is told its own files changed, and goes on streaming.
    *
    * Only ever called by a listener running from the repository, when the
@@ -494,11 +442,9 @@ export class Streams {
 }
 
 /** One connection, and everything known about how well it is keeping up. */
-/** What a peer is sent whole: the door's projection, the other machines' copies, and which the page held. */
+/** What a peer is sent whole: the door's projection. */
 interface Whole {
   snapshot: () => Snapshot
-  copies: (held: ReadonlyMap<string, Cursor> | null) => readonly string[]
-  held: ReadonlyMap<string, Cursor> | null
   /** Whether it is sent what is being written between beats. */
   parts: boolean
 }
@@ -515,7 +461,7 @@ class Held implements Peer {
   private pending: Pending = { frames: 0, bytes: 0 }
   /** Whether it owes a `resync` once it catches up. */
   private owed = false
-  /** What it is sent whole: the door's projection, and the other machines' copies. */
+  /** What it is sent whole: the door's projection. */
   private readonly whole: Whole
   /** Whether it is sent what is being written between beats (`parts.ts`). */
   readonly parts: boolean
@@ -527,17 +473,6 @@ class Held implements Peer {
     this.wroteAt = now
     this.whole = whole
     this.parts = whole.parts
-  }
-
-  /**
-   * Every other machine's copy: on opening, the ones the page does not hold
-   * at the revision they were last sent; after a resync, every one whole —
-   * what it held was said before it fell behind.
-   */
-  sendCopies(now: number, opening = false): void {
-    for (const frame of this.whole.copies(opening ? this.whole.held : null)) {
-      this.sendWhole(frame, now)
-    }
   }
 
   renew(until: number): void {
@@ -557,8 +492,8 @@ class Held implements Peer {
   }
 
   /**
-   * Write a frame that replaces what the page holds — a snapshot, the
-   * `resync` before it, a copy whole — whatever the budget, and without
+   * Write a frame that replaces what the page holds — a snapshot, or the
+   * `resync` before it — whatever the budget, and without
    * counting it. Everything queued before it is what it replaces, so it is
    * never "behind"; and counted, a snapshot over the budget was behind by
    * itself, and every `drain` owed the next one (`PEER_BYTES`). It still
@@ -575,8 +510,8 @@ class Held implements Peer {
 
   private hand(text: string, now: number, whole: boolean): void {
     if (!this.open) return
-    // A copy pushed whole while a resync is owed is one that resync sends
-    // again, so a page that stopped reading is not handed it twice, uncounted.
+    // A whole frame handed over while a resync is owed is one that resync
+    // sends again, so a page that stopped reading is not handed it twice, uncounted.
     if (whole && this.owed) return
     if (!whole && overBudget(this.pending)) {
       this.owed = true
@@ -606,7 +541,7 @@ class Held implements Peer {
 
   /**
    * Hand over the `resync` a dropped run of deltas owes, once it can be sent —
-   * and the snapshot it promises, then every copy whole. A `resync` says a
+   * and the snapshot it promises. A `resync` says a
    * snapshot follows (`boot.js` waits for it): without one, the deltas after
    * it would be applied to a tree that missed the ones dropped.
    */
@@ -621,7 +556,6 @@ class Held implements Peer {
       now,
     )
     this.sendWhole(sseFrame(snapshotFrame(this.whole.snapshot())), now)
-    this.sendCopies(now)
   }
 
   /** How long it has not been keeping up, which is nought while it is. */

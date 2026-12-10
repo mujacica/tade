@@ -123,7 +123,6 @@ function holding(asked: Asked, whole = true) {
   const kept: unknown[] = []
   const moved: Array<[unknown, string]> = []
   const refused: Array<[string, string]> = []
-  let runner: ((method: string, params: Record<string, unknown>, arm: Arm) => unknown) | null = null
   const queue = {
     ...recorder(asked, 'queue', ['describe', 'change', 'plan', 'schedule', 'decide']),
     race: recorder(asked, 'race', ['start', 'standing', 'pick']),
@@ -177,12 +176,6 @@ function holding(asked: Asked, whole = true) {
   const optional = {
     updateTools: () => recorder(asked, 'updates', ['read', 'run', 'reload']),
     inventoryTools: () => recorder(asked, 'inventory', ['read', 'move']),
-    machineActs: () => ({
-      ...recorder(asked, 'acts', ['act']),
-      useRunner: (given: typeof runner) => {
-        runner = given
-      },
-    }),
   }
   const held = (whole ? { ...parts, ...optional } : parts) as unknown as Holding
   return {
@@ -192,7 +185,6 @@ function holding(asked: Asked, whole = true) {
     kept,
     moved,
     refused,
-    runner: () => runner,
   }
 }
 
@@ -277,7 +269,6 @@ describe('the orchestrator for whatever holds the home', () => {
     const asked: Asked = []
     const it = holding(asked)
     tools.hold(it.held)
-    const local: Arm = { how: 'local' }
     const calls: Array<[string, Record<string, unknown>, string]> = [
       ['queue/list', {}, 'queue.describe'],
       ['queue/change', { task: 'app/one', change: 'remove' }, 'queue.change'],
@@ -318,8 +309,6 @@ describe('the orchestrator for whatever holds the home', () => {
     )
     expect(it.refused.map(([tool]) => tool)).toEqual(['tade_config_change'])
 
-    // Another machine's act is run through this machine's own gate.
-    expect(await it.runner()?.('queue/list', {}, local)).toBe('queue.describe done')
     // A local look that could not be had is said, never an empty workspace.
     await expect(over(tools, 'status/read', {})).rejects.toThrow(
       'the scripted look has nothing to say',

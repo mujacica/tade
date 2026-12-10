@@ -10,10 +10,9 @@ export const joined = (list) => list.filter((one) => one !== '').join(', ')
 /** What is asked of a project, whichever of its trees is open. */
 const OF_PROJECT = new Set(['reviews', 'review', 'patch'])
 
-/** Where one thing is asked for: this machine's route, or another's through this one. */
+/** Where one thing is asked for: this machine's route, the only one a page reads. */
 export function treePath(tree, kind, asked = {}) {
-  const path =
-    tree.on === '' ? `/api/tree/${kind}` : `/api/there/tree/${encodeURIComponent(tree.on)}/${kind}`
+  const path = `/api/tree/${kind}`
   const query = new URLSearchParams({ project: tree.project })
   if (tree.of !== '' && !OF_PROJECT.has(kind)) query.set('task', tree.of)
   for (const [name, said] of Object.entries(asked)) if (said !== '') query.set(name, String(said))

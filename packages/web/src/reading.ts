@@ -10,7 +10,6 @@ import type { SnapshotInput } from './input.ts'
 import { BUDGET, type Budget } from './page.ts'
 import type { AgentOut, ChatPage, Delta, Snapshot } from './protocol.ts'
 import { type Cursors, chatBefore } from './snapshot.ts'
-import type { Cursor } from './stream.ts'
 
 // The whole of what the away view may read, declared in one place.
 //
@@ -56,13 +55,6 @@ export interface WebReading {
    * `snapshot().fresh.rev` would build one every time to find that out.
    */
   readonly rev: number
-  /**
-   * The other machines' copies this device is sent, as the frames a stream
-   * opens with (`copies.ts`): none for a device that is not the person's own,
-   * and absent where this door holds none. Handed which revision of each the
-   * page said it holds, so one it has is not sent again; null for every one.
-   */
-  copies?(held: ReadonlyMap<string, Cursor> | null): readonly string[]
   /**
    * The lines of the conversation with Tade said before the line `before`
    * names, oldest first (`chatBefore`): what a page reads as somebody scrolls

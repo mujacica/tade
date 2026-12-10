@@ -3,14 +3,11 @@ import { join } from 'node:path'
 import { crc32, deflateSync } from 'node:zlib'
 import type { Outcome, WebActing } from '../src/acting.ts'
 import type { MenuItemIn } from '../src/agent-menu.ts'
-import { copyFrame } from '../src/copies.ts'
 import { devicesPath } from '../src/devices.ts'
 import { Streams } from '../src/peers.ts'
-import { PROTOCOL_VERSION } from '../src/protocol.ts'
 import type { Reach } from '../src/reach.ts'
 import { projector } from '../src/reading.ts'
 import { webServer } from '../src/server.ts'
-import { sseFrame } from '../src/stream.ts'
 import { OFF } from '../src/surface.ts'
 import { Tickets } from '../src/tickets.ts'
 import { exitFor, said, sayReport, worstOf } from '../test/browser-plan.ts'
@@ -23,7 +20,7 @@ import {
   longWork,
   step,
 } from '../test/desk-work-world.ts'
-import { deskAgent, deskCopies, deskInput } from '../test/desk-world.ts'
+import { deskAgent, deskInput } from '../test/desk-world.ts'
 import { NOW } from '../test/fixtures.ts'
 import {
   contextOf,
@@ -50,7 +47,6 @@ import {
 const WORKING = 'parcel-api/refill-limiter'
 const ASKS = 'fieldnotes-ios/camera-crash'
 const APPROVE = 'parcel-api/webhook-retries'
-const there = 'tally-billing/tax-rounding'
 
 /** A picture of `wide` by `high`, as a file of its own. */
 function pictureOf(wide: number, high: number): Buffer {
@@ -188,39 +184,11 @@ async function serve(home: string) {
       return is === undefined ? null : { type: 'image/png', bytes: is }
     },
     menus: { menu: async () => ({ items: MENU }) },
-    workThere: {
-      // The other machine's own answer, as it comes over the link.
-      read: async (_machine, path, signal) => {
-        const url = new URL(path, 'http://there')
-        const query = url.searchParams
-        const record = records.get(there)
-        if (record === undefined || record === null) return 'down'
-        const made = deskWorkOf(() => record)
-        const number = (name: string) => (query.has(name) ? Number(query.get(name)) : null)
-        const body = await made.page(
-          there,
-          {
-            thread: null,
-            record: query.get('record'),
-            before: number('before'),
-            after: number('after'),
-            limit: number('limit') ?? 100,
-          },
-          signal,
-        )
-        return { status: 200, body: JSON.parse(body) }
-      },
-    },
     readingFor: (reach: Reach) => {
       const made =
         held.get(reach.device) ?? projector(deskInput({ reach }), NOW, { agent: () => deskAgent() })
       held.set(reach.device, made)
-      return Object.assign(Object.create(made) as typeof made, {
-        copies: () =>
-          deskCopies().map(({ machine, snapshot }) =>
-            sseFrame(copyFrame({ v: PROTOCOL_VERSION, machine, kind: 'whole', snapshot })),
-          ),
-      })
+      return made
     },
     tickets,
     tell: () => {},
@@ -237,7 +205,6 @@ function world(): void {
   records.set(WORKING, deskWork({ going: true }))
   records.set(ASKS, deskWork({ question: true }))
   records.set(APPROVE, deskWork())
-  records.set(there, deskWork())
   asked.length = 0
   refuse = null
 }
@@ -307,7 +274,6 @@ const LOOKS: {
   { name: 'agent-about', path: WORKING, does: (page) => press(page, '.about > summary') },
   { name: 'agent-asks', path: ASKS },
   { name: 'agent-approve', path: APPROVE },
-  { name: 'agent-there', path: `${there}&on=cellar` },
   {
     name: 'agent-find',
     path: WORKING,
@@ -660,7 +626,6 @@ async function pictures(made: Engine, origin: string, state: object): Promise<vo
       { kind: 'reply', message: null, text: 'I see it.', part: null },
     ]
     records.set(WORKING, new DeskRecord('pics', said))
-    records.set(there, new DeskRecord('pics', said))
     const { context, page, noise } = await open(made, origin, state, size)
     const where = `pictures ${size.name}`
     await page.waitForTimeout(600)
@@ -686,11 +651,6 @@ async function pictures(made: Engine, origin: string, state: object): Promise<vo
     await uncut(page, where)
     await spoken(page, where)
     if (shots !== null) await page.screenshot({ path: join(shots, `pictures-${size.name}.png`) })
-    await page.goto(`${origin}/?t=${there}&on=cellar`)
-    await page.waitForSelector('.work .ti-you', { state: 'attached', timeout: 8_000 })
-    await page.waitForTimeout(400)
-    const far = Number(await page.evaluate(`document.querySelectorAll('.work img').length`))
-    note('not another machine’s', where, far === 0 && picked.length === 4, `${far} drawn there`)
     // The one that is gone is an answer the browser writes down by itself.
     const real = noise.filter((one) => !one.includes('404'))
     note('quiet', where, real.length === 0, real.join('; ') || 'nothing thrown')

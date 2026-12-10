@@ -12,7 +12,6 @@ import { icon } from '../icons.js'
 import { headActs, maybes, press, standing } from './acts.js'
 import { agentMenuOf } from './agent-menu.js'
 import { agentWork } from './agent-work.js'
-import { answeredThere } from './answer-there.js'
 import { askFormOf, isOne, pressable } from './asking.js'
 import { NOT_KEPT } from './composer.js'
 import { GROUPS, MARK_WORDS } from './folds.js'
@@ -159,7 +158,7 @@ export function paneOf(ctx) {
   async function does(verb, typed, where, key = undefined) {
     saidIn(where, 'Sending…', true)
     const mine = row.key
-    const came = await press(ctx, row, verb, typed, undefined, key)
+    const came = await press(ctx, row, verb, typed, key)
     // Handed to Tade: what comes of it is said under the head, and follows.
     if (came.handed !== undefined) handedFrom(mine, came.handed)
     // Said on the agent it was about, and nowhere else.
@@ -250,20 +249,17 @@ export function paneOf(ctx) {
     const allow = (ok) => {
       if (row?.task?.approval && !line.hidden) void answers(ok)
     }
-    /** An answer there may be known minutes later, with another row open by then. */
+    /** Another machine's goes to Tade in words, said once another row may be open. */
     async function answers(ok) {
       if (row.machine === '') return does('answer', { allow: ok }, came)
       const key = row.key
-      const here = (said) => {
-        if (row?.key !== key) return
-        textIn(came, said.said)
-        classOn(came, 'is-bad', !said.ok)
-        came.hidden = false
-        draw()
-      }
-      const got = await press(ctx, row, 'answer', { allow: ok }, here)
+      const got = await press(ctx, row, 'answer', { allow: ok })
       if (got.handed !== undefined) handedFrom(key, got.handed)
-      here(got)
+      if (row?.key !== key) return
+      textIn(came, got.said)
+      classOn(came, 'is-bad', !got.ok)
+      came.hidden = false
+      draw()
     }
     const yes = button('Allow once', { kind: 'main', key: 'Y', does: () => allow(true) })
     const no = button('Deny', { key: 'N', does: () => allow(false) })
@@ -355,14 +351,7 @@ export function paneOf(ctx) {
       // Its words only say how to answer what has its answers to press: where the
       // room is the conversation's, they and the heading are a screen reader's.
       classOn(box, 'only-how', open !== null && type && pressable(open) && notes.length === 1)
-      // One answered from this page already says so, and has no press beside it.
-      const answered = answeredThere(row)
-      if (answered !== null) {
-        textIn(came, answered.said)
-        classOn(came, 'is-bad', !answered.ok)
-        came.hidden = false
-      }
-      line.hidden = approval === null || can.kind !== 'yes' || answered !== null
+      line.hidden = approval === null || can.kind !== 'yes'
       yes.hidden = !whole
       // What the Desk cannot do itself here, asked of Tade in words.
       const hand = handOf(approval, can, whole, open, type)

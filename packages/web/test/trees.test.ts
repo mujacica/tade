@@ -13,8 +13,6 @@ import {
   type TreeKind,
   treeWanted,
 } from '../src/trees.ts'
-import { TreesThere } from '../src/trees-there.ts'
-import { type WebWorkThere, WORK_THERE_WHYS } from '../src/work-there.ts'
 import { treesWorld } from './desk-trees-world.ts'
 import { ask, closeAll, pair, start } from './harness.ts'
 
@@ -197,145 +195,10 @@ describe('a piece of a big text', () => {
   })
 })
 
-describe('another machine’s', () => {
-  const gone = () => new AbortController().signal
-
-  /** A machine that answers this, and what it was asked. */
-  function cellar(answer: unknown, status = 200) {
-    const asked: string[] = []
-    const there: WebWorkThere = {
-      read: async (machine, path) => {
-        asked.push(`${machine} ${path}`)
-        return typeof answer === 'string' ? (answer as 'down') : { status, body: answer }
-      },
-    }
-    const read = async (kind: string, query: string, machine = 'cellar') => {
-      const got = await new TreesThere().read(
-        kind,
-        machine,
-        new URLSearchParams(query),
-        there,
-        gone(),
-      )
-      return got === null ? null : JSON.parse(got)
-    }
-    return { asked, read }
-  }
-
-  it('passes on every kind as that machine answers it', async () => {
-    const world = treesWorld()
-    for (const kind of KINDS) {
-      const answer = await world.read(kind, wanted(kind, ASKS[kind]) as never)
-      const one = cellar(answer)
-      expect(await one.read(kind, ASKS[kind]), kind).toEqual(JSON.parse(JSON.stringify(answer)))
-      expect(one.asked).toHaveLength(1)
-      const [path = '', query = ''] = (one.asked[0] ?? '').split('?')
-      expect(path).toBe(`cellar /api/tree/${kind}`)
-      // Asked there in the same words, so it is read there by the same rules.
-      expect(wanted(kind, query)).toEqual(wanted(kind, ASKS[kind]))
-    }
-  })
-
-  it('asks nothing for an ask that is not one, or a machine that is no name', async () => {
-    const one = cellar(NOTHING.changes(null))
-    expect(await one.read('merge', 'project=shop')).toBeNull()
-    expect(await one.read('changes', 'project=shop&task=other/a')).toBeNull()
-    expect(await one.read('changes', 'project=shop', '../x')).toBeNull()
-    expect(one.asked).toEqual([])
-  })
-
-  it('says why where there is nothing', async () => {
-    const why = async (answer: unknown, status = 200) =>
-      (await cellar(answer, status).read('checks', 'project=shop'))?.why
-    expect(await why('not linked')).toBe(WORK_THERE_WHYS['not linked'])
-    expect(await why('down')).toBe(WORK_THERE_WHYS.down)
-    expect(await why({}, 404)).toBe(WORK_THERE_WHYS.older)
-    expect(await why({}, 500)).toBe('unread')
-    const none = await new TreesThere().read(
-      'checks',
-      'cellar',
-      new URLSearchParams('project=shop'),
-      undefined,
-      gone(),
-    )
-    expect(JSON.parse(none ?? '').why).toBe(WORK_THERE_WHYS['not linked'])
-  })
-
-  it('reads so many at once and no more', async () => {
-    const stuck = new TreesThere()
-    const held: (() => void)[] = []
-    const there: WebWorkThere = {
-      read: () => new Promise((done) => held.push(() => done('down'))),
-    }
-    const one = () =>
-      stuck.read('checks', 'cellar', new URLSearchParams('project=shop'), there, gone())
-    const going = Array.from({ length: 8 }, one)
-    expect(JSON.parse((await one()) ?? '').why).toBe('busy')
-    for (const done of held) done()
-    await Promise.all(going)
-    const after = one()
-    held.at(-1)?.()
-    expect(JSON.parse((await after) ?? '').why).toBe(WORK_THERE_WHYS.down)
-  })
-
-  it('reads a review of a machine whose Tade is older, and says nobody looked', async () => {
-    const { remarks: _r, older: _o, saying: _s, ...before } = NOTHING.review(null)
-    const got = await cellar(before).read('review', ASKS.review)
-    expect(got).toMatchObject({ why: null, remarks: null, older: false, saying: { as: '' } })
-    const now = { ...NOTHING.review(null), remarks: null }
-    expect(await cellar(now).read('review', ASKS.review)).toMatchObject({ why: null })
-  })
-
-  it('passes on nothing with another shape', async () => {
-    const checks = NOTHING.checks(null)
-    const review = NOTHING.review(null)
-    const bad: [TreeKind, unknown][] = [
-      ['checks', null],
-      ['checks', ['words']],
-      ['checks', { ...checks, why: 4 }],
-      ['checks', { ...checks, state: 4 }],
-      ['checks', { ...checks, running: 'yes' }],
-      ['checks', { ...checks, unread: [4] }],
-      ['checks', { ...checks, checks: 'none' }],
-      ['checks', { ...checks, checks: [{ state: 'passed' }] }],
-      ['checks', { ...checks, checks: [null] }],
-      ['checks', { ...checks, rev: null }],
-      ['changes', { ...NOTHING.changes(null), tree: 'a' }],
-      ['changes', { ...NOTHING.changes(null), all: -1 }],
-      ['changes', { ...NOTHING.changes(null), files: [{ path: 4 }] }],
-      ['review', { ...review, threads: [{ id: 'a', path: '', comments: [{ body: 4 }] }] }],
-      ['review', { ...review, threads: [{ id: 'a', path: '', comments: 4 }] }],
-      ['review', { ...review, remarks: 'none' }],
-      ['review', { ...review, remarks: [{ id: 'a', by: 'sam', at: '', body: 4 }] }],
-      ['review', { ...review, older: 'yes' }],
-      ['file', { ...NOTHING.file(null), next: 'later' }],
-      ['file', { ...NOTHING.file(null), words: 'x'.repeat(4 * 1024 * 1024) }],
-      ['file', { words: 'x' }],
-      ['reviews', { ...NOTHING.reviews(null), reviews: [{ title: 'a', url: '', state: 'open' }] }],
-    ]
-    for (const [kind, body] of bad) {
-      const got = await cellar(body).read(kind, ASKS[kind])
-      expect(got?.why, `${kind} ${JSON.stringify(body)?.slice(0, 80)}`).toBe('unread')
-    }
-  })
-})
-
 describe('the routes', () => {
-  it('are a paired device’s reads, here and there', async () => {
+  it('are a paired device’s reads, and another machine’s are not here', async () => {
     const world = treesWorld()
-    const asked: string[] = []
-    const made = await start(
-      {},
-      {
-        trees: { read: (kind, what) => world.read(kind, what) },
-        workThere: {
-          read: async (machine, path) => {
-            asked.push(`${machine} ${path}`)
-            return { status: 200, body: NOTHING.checks(null) }
-          },
-        },
-      },
-    )
+    const made = await start({}, { trees: { read: (kind, what) => world.read(kind, what) } })
     const phone = await pair(made)
     const get = (path: string, cookie = phone.cookie) => ask(made, path, { headers: { cookie } })
     const here = await get('/api/tree/checks?project=shop')
@@ -344,11 +207,7 @@ describe('the routes', () => {
     expect((await get('/api/tree/merge?project=shop')).status).toBe(404)
     expect((await get('/api/tree/file?project=shop&path=../x')).status).toBe(400)
     expect((await get('/api/tree/checks?project=shop', '')).status).toBe(401)
-    const there = '/api/there/tree/cellar/checks'
-    expect((await get(`${there}?project=shop`)).status).toBe(200)
-    expect((await get(`${there}?project=shop&from=1`)).status).toBe(400)
-    expect((await get(`${there}?project=shop`, '')).status).toBe(401)
-    expect(asked).toEqual(['cellar /api/tree/checks?project=shop'])
+    expect((await get('/api/there/tree/cellar/checks?project=shop')).status).toBe(404)
     // None of it can be posted to.
     const post = await ask(made, '/api/tree/checks?project=shop', {
       method: 'POST',

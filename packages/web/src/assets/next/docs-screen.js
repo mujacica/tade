@@ -49,7 +49,7 @@ export function docsScreen(ctx, shell, bar) {
     if (mine.reading) return
     held.set(machine, mine)
     mine.reading = true
-    const answer = await askInTime(ctx.ask, docPath(machine, 'list', { from: String(from) }))
+    const answer = await askInTime(ctx.ask, docPath('list', { from: String(from) }))
     mine.reading = false
     mine.read = true
     const body = answer.status === 200 ? answer.body : null

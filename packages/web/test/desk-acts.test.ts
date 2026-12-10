@@ -84,9 +84,9 @@ describe('what may be pressed', () => {
     expect(words({ kind: 'paused' })).not.toContain('Start when there is room')
   })
 
-  it('is less on another machine with no Tade to ask, and says why', () => {
+  it('is nothing on another machine with no Tade to ask, and says why', () => {
     const row = rowNamed('tax-rounding')
-    expect(headActs(row, DEVICE).map((one) => one.verb)).toEqual(['park', 'stop'])
+    expect(headActs(row, DEVICE).map((one) => one.verb)).toEqual([])
     expect(standing(row, 'steer', DEVICE)).toEqual({
       kind: 'no',
       why: 'Talking to Tade is turned off for this device, so this cannot be asked from here',
@@ -94,7 +94,7 @@ describe('what may be pressed', () => {
     expect(standing({ ...row, up: false }, 'stop', DEVICE).why).toBe('cellar is not answering')
   })
 
-  it('on another machine, offers what it takes only at its own screen through Tade', async () => {
+  it('on another machine, offers everything through Tade, since it is pressed only at its own screen', async () => {
     const tade = fakeTade()
     const row = rowNamed('tax-rounding')
     expect(standing(row, 'steer', DEVICE)).toMatchObject({
@@ -114,9 +114,10 @@ describe('what may be pressed', () => {
     expect(tade.sent).toEqual([
       `From the Desk, on cellar, in ${row.project}: Tell ${row.id}: “use the second way”. cellar takes this only at its own screen, so please carry it there and tell me what came of it.`,
     ])
-    // What that machine's outbox takes still goes there, never through Tade.
+    // A stop too: nothing is carried to another machine from this page.
     await press(ctx, row, 'stop', {})
-    expect(tade.sent).toHaveLength(1)
+    expect(sent).toEqual([])
+    expect(tade.sent).toHaveLength(2)
   })
 })
 
@@ -131,12 +132,6 @@ describe('a press', () => {
     expect(no.sent[0]?.body.allow).toBe(false)
     // Nothing said is never yes.
     expect((await pressed('webhook-retries', 'answer')).sent[0]?.body.allow).toBe(false)
-  })
-
-  it('goes to another machine through this one’s door', async () => {
-    const { sent } = await pressed('tax-rounding', 'stop')
-    expect(sent[0]?.path).toBe('/api/there/press')
-    expect(sent[0]?.body).toMatchObject({ machine: 'cellar', verb: 'stop' })
   })
 
   it('sends nothing to another machine that it does not take from here', async () => {
@@ -182,20 +177,19 @@ describe('an answer that is not Tade’s own', () => {
   }
 
   it('is not known to be a no: it may have been done, and it goes again only on a press', async () => {
-    for (const name of ['webhook-retries', 'tax-rounding'])
-      for (const [why, answer] of Object.entries(NOT_TADES)) {
-        const { ctx, keys } = door(answer)
-        const row = rowNamed(name)
-        const came = await press(ctx, row, 'stop')
-        expect(came, why).toMatchObject({ ok: false, lost: true })
-        expect(came.said, why).toContain('may have been done already')
-        expect(keys, why).toHaveLength(1)
-        // The same press has the same key, and what was answered is another's.
-        expect((await press(ctx, row, 'stop')).ok, why).toBe(name === 'webhook-retries')
-        await press(ctx, row, 'park')
-        expect(keys[1], why).toBe(keys[0])
-        expect(keys[2], why).not.toBe(keys[0])
-      }
+    for (const [why, answer] of Object.entries(NOT_TADES)) {
+      const { ctx, keys } = door(answer)
+      const row = rowNamed('webhook-retries')
+      const came = await press(ctx, row, 'stop')
+      expect(came, why).toMatchObject({ ok: false, lost: true })
+      expect(came.said, why).toContain('may have been done already')
+      expect(keys, why).toHaveLength(1)
+      // The same press has the same key, and what was answered is another's.
+      expect((await press(ctx, row, 'stop')).ok, why).toBe(true)
+      await press(ctx, row, 'park')
+      expect(keys[1], why).toBe(keys[0])
+      expect(keys[2], why).not.toBe(keys[0])
+    }
   })
 
   it('is one of Tade’s where it refuses, whatever the status', async () => {

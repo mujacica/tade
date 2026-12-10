@@ -120,17 +120,6 @@ export interface RemoteAgentDeps {
   machines(): Machines
   /** How far this clock is ahead of a machine's, as its projection last said. */
   skew(machine: string): number
-  /**
-   * One of that machine's own tool calls, through its own gate with a key of
-   * its own (`MachineActs.pressed`): what no verb of its away view reaches —
-   * its schedules, and what queued work is told.
-   */
-  pressed?(req: {
-    machine: string
-    key: string
-    method: string
-    params: Record<string, unknown>
-  }): Promise<string>
   /** Work there asked to start, drawn as starting until its machine says how it went. */
   starting?(machine: string, task: string, word: string): Asking
   /** The viewer and the branch panel, which what is read from that machine's disk opens in. */
@@ -891,7 +880,7 @@ export class RemoteAgents implements Subject, ThereDoor {
     this.wire.draw()
   }
 
-  /** One of that machine's tool calls, through its own gate, with a key of its own. */
+  /** One of a linked server's verbs, pressed from here; any other machine's is its own. */
   private async pressedOn(
     machine: string,
     method: string,
@@ -905,17 +894,8 @@ export class RemoteAgents implements Subject, ThereDoor {
       if (press !== null && this.deps.serverPress) return this.deps.serverPress(machine, press)
       throw new Error(`${machine}: ${notSentThere(sentOf(method, params))}`)
     }
-    const pressed = this.deps.pressed
-    if (!pressed) throw new Error(`this window cannot act on ${machine}`)
-    const reach = this.deps.reach(machine)
-    if (reach === null || !reach.live) throw new Error(`${machine} is not linked right now`)
-    const said = await pressed({
-      machine,
-      key: randomBytes(12).toString('base64url'),
-      method,
-      params,
-    })
-    return `${machine}: ${printable(said).split('\n')[0] || 'done'}`
+    // Any other machine's tool calls are its own: nothing here carries one there.
+    throw new Error(`${machine} does that only at its own screen`)
   }
 
   /** What is being looked at, or null: an agent on another machine, as the frame has it now. */

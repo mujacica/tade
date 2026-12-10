@@ -236,13 +236,11 @@ describe('what the page works out', () => {
     expect(sameTree(null, TREE)).toBe(false)
   })
 
-  it('asks this machine or another, and a project’s reviews for the project', () => {
+  it('asks this machine, and a project’s reviews for the project', () => {
     expect(treePath(TREE, 'diff', { path: 'a b.ts', sha: '' })).toBe(
       `/api/tree/diff?project=${PROJECT}&task=${encodeURIComponent(TASK)}&path=a+b.ts`,
     )
-    expect(treePath({ ...TREE, on: 'cel lar' }, 'reviews')).toBe(
-      `/api/there/tree/cel%20lar/reviews?project=${PROJECT}`,
-    )
+    expect(treePath(TREE, 'reviews')).toBe(`/api/tree/reviews?project=${PROJECT}`)
   })
 
   it('reads a diff line by line, its numbers carried from one piece to the next', () => {

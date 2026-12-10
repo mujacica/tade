@@ -280,13 +280,12 @@ describe('another machine’s agents, over a link with a 300 ms round trip', () 
 
   it('says brand-new work is starting before its machine reports it, and stops once it runs there', async () => {
     const { here, row, took } = await linked()
-    const said = () => here.remotes.startingOn('vps')?.['app/new-one']
     const ms = await took(
       'starting',
       () => {
         here.remotes.startAsked('vps', 'app/new-one', 'starting')
       },
-      () => said()?.how === 'asked',
+      () => row('app/new-one')?.starting === 'starting',
     )
     expect(ms).toBeLessThan(PRESSED_MS)
     expect(row('app/new-one')).toMatchObject({ starting: 'starting', lane: 'none', can: [] })
@@ -299,8 +298,7 @@ describe('another machine’s agents, over a link with a 300 ms round trip', () 
       run: 'app/new-one/agent' as never,
       harness: 'fake',
     })
-    await until('it running there', () => said() === undefined)
-    expect(row('app/new-one')?.starting).toBeUndefined()
+    await until('it running there', () => row('app/new-one')?.starting === undefined)
   })
 
   it('is taken back, and said, where that machine refuses', async () => {

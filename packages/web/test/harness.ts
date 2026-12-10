@@ -16,7 +16,6 @@ import {
   webServer,
 } from '../src/server.ts'
 import type { ServerOptions } from '../src/serving.ts'
-import type { WebActs } from '../src/shared-acts.ts'
 import type { WebNotes } from '../src/shared-notes.ts'
 import type { WebSide } from '../src/side.ts'
 import type { WebSince } from '../src/since.ts'
@@ -212,13 +211,10 @@ export async function start(
     confirmMs?: number
     streams?: Streams
     acting?: WebActing
-    /** The window's half of an answer sent to another machine (`answer-there.ts`). */
-    answersThere?: ServerOptions['answersThere']
     work?: ServerOptions['work']
     documents?: ServerOptions['documents']
     trees?: ServerOptions['trees']
     plain?: ServerOptions['plain']
-    workThere?: ServerOptions['workThere']
     home?: string
     /** Where the public listener's socket goes, for a test that sets a public name. */
     publicSocket?: string
@@ -234,8 +230,6 @@ export async function start(
     since?: WebSince
     /** The window's half of sharing notes, for a test of an owner sharing them. */
     notes?: WebNotes
-    /** The window's half of sharing journals, for a test of an owner sharing them. */
-    acts?: WebActs
     /** The window's projects and branches, for a test of an owner asking where they are. */
     repositories?: WebRepositories
     side?: WebSide
@@ -249,7 +243,6 @@ export async function start(
       | 'orchestratorSignIn'
       | 'accounts'
       | 'inventoryTold'
-      | 'projectionTold'
       | 'seen'
       | 'watchSeen'
       | 'duties'
@@ -259,7 +252,6 @@ export async function start(
       | 'taking'
       | 'opening'
       | 'awayThere'
-      | 'pressThere'
       | 'carrying'
       | 'answers'
       | 'earlier'
@@ -310,12 +302,10 @@ export async function start(
     // with no `acting` there is no verb to reach, whatever the route table
     // says.
     ...(opts.acting === undefined ? {} : { acting: opts.acting }),
-    ...(opts.answersThere === undefined ? {} : { answersThere: opts.answersThere }),
     ...(opts.work === undefined ? {} : { work: opts.work }),
     ...(opts.documents === undefined ? {} : { documents: opts.documents }),
     ...(opts.trees === undefined ? {} : { trees: opts.trees }),
     ...(opts.plain === undefined ? {} : { plain: opts.plain }),
-    ...(opts.workThere === undefined ? {} : { workThere: opts.workThere }),
     ...(opts.confirmMs === undefined ? {} : { confirmMs: opts.confirmMs }),
     ...(opts.publicSocket === undefined ? {} : { publicSocket: opts.publicSocket }),
     ...(opts.now === undefined ? {} : { now: opts.now }),
@@ -324,7 +314,6 @@ export async function start(
     ...(opts.attaching === undefined ? {} : { attaching: opts.attaching }),
     ...(opts.since === undefined ? {} : { since: opts.since }),
     ...(opts.notes === undefined ? {} : { notes: opts.notes }),
-    ...(opts.acts === undefined ? {} : { acts: opts.acts }),
     ...(opts.repositories === undefined ? {} : { repositories: opts.repositories }),
     ...(opts.side === undefined ? {} : { side: opts.side }),
     ...(opts.connecting === undefined ? {} : { connecting: opts.connecting }),

@@ -47,10 +47,10 @@ export const HEARTBEAT_MS = 15_000
  * `evictLeastUrgent`: a projection delta is never the only record of itself.
  *
  * **What it counts is what queued behind a write the socket had not taken**,
- * and never a frame that replaces what the page holds: a snapshot, the
- * `resync` before it, a copy sent whole (`Held.sendWhole` in `peers.ts`).
+ * and never a frame that replaces what the page holds: a snapshot, or the
+ * `resync` before it (`Held.sendWhole` in `peers.ts`).
  * Those are handed over whatever the budget and leave it as it was. Counted,
- * one snapshot over 64 KB was "behind" all by itself: the copies after it were
+ * one snapshot over 64 KB was "behind" all by itself: the deltas after it were
  * dropped, a resync was owed, and every `drain` sent another snapshot that was
  * behind again, so the page's "This page fell behind." bar blinked several
  * times a second.
@@ -86,11 +86,9 @@ export const STREAM_EVENTS = [
   // Its own code changed under such a listener, which nothing reloads, so the
   // page is told Tade has to be restarted.
   'restart',
-  // Another of the person's machines, as this door holds a copy of it
-  // (`copies.ts`): only ever sent to the person's own device.
+  // Another of the person's machines, as a door held a copy of it
+  // (`copies.ts`): sent by nothing now; the page's store still reads one.
   'machine',
-  // An owner link's outbox holds something here (`Streams.wake`): collect it now.
-  'outbox',
   // Part of something being written — the conversation with Tade today — sent
   // between beats to a page that asked (`parts.ts`). Moves no revision.
   'part',

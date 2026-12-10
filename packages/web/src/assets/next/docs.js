@@ -9,14 +9,13 @@ import { momentSaid } from './work.js'
 
 const capital = (said) => (said === '' ? '' : said[0].toUpperCase() + said.slice(1))
 
-/** Where one is asked for: this machine's own route, or another's through this one. */
-export function docPath(machine, kind, asked) {
-  const path =
-    machine === ''
-      ? { list: '/api/documents', piece: '/api/document/read', picture: '/api/document/picture' }[
-          kind
-        ]
-      : `/api/there/documents/${encodeURIComponent(machine)}/${kind}`
+/** Where one is asked for: this machine's own route, the only one a page reads. */
+export function docPath(kind, asked) {
+  const path = {
+    list: '/api/documents',
+    piece: '/api/document/read',
+    picture: '/api/document/picture',
+  }[kind]
   return `${path}?${new URLSearchParams(asked)}`
 }
 
@@ -120,7 +119,7 @@ export function readerOf(ctx, changed) {
     held.reading = true
     held.failed = false
     const asked = { task: of.task, name: of.name, from: String(from), file: held.file }
-    const answer = await askInTime(ctx.ask, docPath(of.machine, 'piece', asked))
+    const answer = await askInTime(ctx.ask, docPath('piece', asked))
     if (mine !== turn) return
     held.reading = false
     const body = answer.status === 200 ? answer.body : null

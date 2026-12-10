@@ -14,9 +14,7 @@ import {
   mintOwner,
   type Open,
   type OpenAnswer,
-  Pieces,
   type ProjectIn,
-  type ProjectionTold,
   type Projector,
   projector,
   type Reach,
@@ -90,22 +88,8 @@ export interface FarEnd {
   ): void
   /** Every verb an owner asked of it, oldest first, as its window was handed each. */
   readonly acted: FarAct[]
-  /**
-   * Every tool call another machine asked its tool host to run (`/api/acts`),
-   * oldest first. Each is answered as its tool host answers: `task/create`
-   * with the task it made, anything else with that it was done — or as a test
-   * says (`answering`), which may throw to refuse it.
-   */
-  readonly toolCalls: { method: string; params: Record<string, unknown>; quoted: string[] }[]
-  answering: ((method: string, params: Record<string, unknown>) => string) | null
   /** Its orchestrator's conversation, what was said to it, and the journal its catch-up reads (`far-talk.ts`). */
   readonly talk: FarTalk
-  /**
-   * Every projection another machine told it (`/api/projection`), each
-   * revision once it was whole, oldest first, with the label it was told by;
-   * each is kept, as a window there keeps one.
-   */
-  readonly projectionsTold: { told: ProjectionTold; label: string }[]
   /** The newest presence any owner carried, in its clock, or null. */
   readonly presentAt: number | null
   /** How many streams are open to it. */
@@ -305,15 +289,12 @@ class Far implements FarEnd {
   readonly opened: { open: Open; device: string }[] = []
   opening: ((open: Open) => OpenAnswer) | null = null
   readonly acted: FarAct[] = []
-  readonly toolCalls: { method: string; params: Record<string, unknown>; quoted: string[] }[] = []
-  answering: ((method: string, params: Record<string, unknown>) => string) | null = null
   readonly found = new Map<string, WatchSeenAnswer>()
   readonly seen: { label: string; word: SeenWord }[] = []
   restartStops: number | { cannot: string } = 0
   readonly restarted: string[] = []
   onRestart: (() => void) | null = null
   readonly talk = new FarTalk()
-  readonly projectionsTold: { told: ProjectionTold; label: string }[] = []
   private agents: readonly FarAgent[] = []
   /** When the agents were last shown: their moments, fixed, so a beat finds nothing moved. */
   private shownAt = Date.now()
@@ -370,30 +351,8 @@ class Far implements FarEnd {
       },
       acting: farActing(this.acted),
       menus: farMenus(() => this.agents),
-      acts: {
-        take: async (act) => {
-          this.toolCalls.push({ method: act.method, params: act.params, quoted: act.quoted })
-          try {
-            return { key: act.key, ok: true, text: this.toolAnswer(act.method, act.params) }
-          } catch (err) {
-            return {
-              key: act.key,
-              ok: false,
-              text: err instanceof Error ? err.message : String(err),
-            }
-          }
-        },
-        outbox: async () => ({ acts: [] }),
-      },
       asking: this.talk.asking(),
       since: async (cut) => this.talk.since(cut, Date.now()),
-      projectionTold: {
-        pieces: new Pieces(),
-        take: async (told, _device, label) => {
-          this.projectionsTold.push({ told, label })
-          return 'kept'
-        },
-      },
       readingFor: (reach) => this.readingFor(reach),
       tickets: new Tickets(),
       streams,
@@ -665,16 +624,6 @@ class Far implements FarEnd {
       spendSince: null,
       checks: null,
     }
-  }
-
-  /** What its tool host answers a call with: a task made is the task, as `createTask` returns it. */
-  private toolAnswer(method: string, params: Record<string, unknown>): string {
-    if (this.answering) return this.answering(method, params)
-    if (method === 'task/create') {
-      const id = `${String(params.project)}/${String(params.slug)}`
-      return JSON.stringify({ id, worktree: join(this.home, 'worktrees', id) })
-    }
-    return `${method} done there`
   }
 
   private projectorRev(reach: Reach): number {

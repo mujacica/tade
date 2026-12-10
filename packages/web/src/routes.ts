@@ -92,8 +92,6 @@ export interface Route {
    * `WebAsking` one, and `test/routes.test.ts` says so.
    */
   says?: string
-  /** Whether it is the one route that carries an answer to another machine (`answer-there.ts`). */
-  answersThere?: true
   /** Whether it is the one act on a terminal (`shells.ts`). */
   shells?: true
   /**
@@ -344,46 +342,6 @@ export const ROUTES: readonly Route[] = [
   { method: 'GET', path: '/api/shell/lines', name: 'shell lines', needs: 'read', mutates: false },
   // Whether this machine can hear, and why not (`voice.ts`). It listens to nothing.
   { method: 'GET', path: '/api/voice', name: 'voice', needs: 'read', mutates: false },
-  {
-    method: 'GET',
-    path: '/api/there/tree/:machine/:kind',
-
-    name: 'tree there',
-    needs: 'read',
-    mutates: false,
-  },
-  // The same of another machine's, read there (`documents-there.ts`).
-  {
-    method: 'GET',
-    path: '/api/there/documents/:machine/:kind',
-    name: 'documents there',
-    needs: 'read',
-    mutates: false,
-  },
-  // **The same of an agent on another machine** (`work-there.ts`): read there,
-  // over the link this machine holds as its owner, and passed on. Never asked
-  // of a machine that links here, and never by another machine.
-  {
-    method: 'GET',
-    path: '/api/there/agent/:machine/:project/:task/work',
-    name: 'agent work there',
-    needs: 'read',
-    mutates: false,
-  },
-  {
-    method: 'GET',
-    path: '/api/there/agent/:machine/:project/:task/work/at/:n',
-    name: 'agent work text there',
-    needs: 'read',
-    mutates: false,
-  },
-  {
-    method: 'GET',
-    path: '/api/there/agent/:machine/:project/:task/work/find',
-    name: 'agent work find there',
-    needs: 'read',
-    mutates: false,
-  },
   // **One of the orchestrator's calls' whole answer, read when somebody opens
   // it** (`answered.ts`): out of the orchestrator's record. A conversation's
   // rows say whether a call answered and carry none of it, so nothing is cut
@@ -515,22 +473,6 @@ export const ACTS: readonly Route[] = VERBS.map((verb) => ({
 }))
 
 /**
- * A command an agent on another machine waits on, answered from this page
- * (`answer-there.ts`): built only where acting is on, and asked what an answer
- * here is asked. Not a verb: nothing here is changed by it.
- */
-export const ANSWERS_THERE: readonly Route[] = [
-  {
-    method: 'POST',
-    path: '/api/there/answer',
-    name: 'answer there',
-    needs: 'steer',
-    mutates: true,
-    answersThere: true,
-  },
-]
-
-/**
  * The asking routes: **one path per thing a device may say**, and the table is
  * `SAYINGS`.
  *
@@ -657,50 +599,6 @@ export const OWNED: readonly Route[] = [
     method: 'POST',
     path: '/api/notes/share',
     name: 'share notes',
-    needs: 'read',
-    mutates: true,
-    here: true,
-  },
-  // Another machine's whole projection, told here in pieces (`projection-told.ts`):
-  // kept as a copy in this home for this machine's page to draw that machine —
-  // so an owner's, as an edit to a file in this home over SSH is.
-  {
-    method: 'POST',
-    path: '/api/projection',
-    name: 'projection',
-    needs: 'read',
-    mutates: true,
-    here: true,
-  },
-  // Another machine of the person's acting here through this machine's own
-  // gate (`shared-acts.ts`): what it reaches is what this machine's own
-  // orchestrator reaches, which the SSH key to this box reaches already.
-  {
-    method: 'POST',
-    path: '/api/acts',
-    name: 'acts',
-    needs: 'read',
-    mutates: true,
-    here: true,
-  },
-  // What this machine's orchestrator wants done on a machine that links here,
-  // which this one can never call: handed over when that one asks.
-  {
-    method: 'POST',
-    path: '/api/acts/outbox',
-    name: 'acts outbox',
-    needs: 'read',
-    mutates: true,
-    here: true,
-  },
-  // A press on another machine's row from this door's page — the Mac's agent
-  // on ipax's — put in the outbox for that machine and answered once it ran it
-  // through its own gate (`pressed-there.ts`): the person's own device's, as
-  // every other machine's row on the page is.
-  {
-    method: 'POST',
-    path: '/api/there/press',
-    name: 'press there',
     needs: 'read',
     mutates: true,
     here: true,
@@ -1006,7 +904,7 @@ export const SHELL: readonly Route[] = [
 export function routesFor(surface: Surface): readonly Route[] {
   return [
     ...ROUTES,
-    ...(surface.acting ? [...ACTS, ...ANSWERS_THERE, ...SHELL] : []),
+    ...(surface.acting ? [...ACTS, ...SHELL] : []),
     ...(surface.talking ? ASKS : []),
     ...(surface.pushing ? PUSHES : []),
     ...OWNED,

@@ -1,17 +1,14 @@
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Outcome, WebActing } from '../src/acting.ts'
-import { copyFrame } from '../src/copies.ts'
 import type { MachineIn } from '../src/input.ts'
-import { PROTOCOL_VERSION } from '../src/protocol.ts'
 import type { Reach } from '../src/reach.ts'
 import { projector } from '../src/reading.ts'
 import { webServer } from '../src/server.ts'
-import { sseFrame } from '../src/stream.ts'
 import { OFF } from '../src/surface.ts'
 import { Tickets } from '../src/tickets.ts'
 import { exitFor, said, sayReport, worstOf } from '../test/browser-plan.ts'
-import { deskAgent, deskCopies, deskInput } from '../test/desk-world.ts'
+import { deskAgent, deskInput } from '../test/desk-world.ts'
 import { NOW } from '../test/fixtures.ts'
 import { DUO_SHAPE } from './browser-snippets.ts'
 import {
@@ -57,7 +54,6 @@ const LOOKS = [
   { name: 'approve', path: '/?t=parcel-api/webhook-retries' },
   { name: 'long-command', path: '/?t=orbit-infra/cert-renewal' },
   { name: 'question', path: '/?t=fieldnotes-ios/camera-crash' },
-  { name: 'there', path: '/?t=tally-billing/tax-rounding&on=cellar' },
   { name: 'working', path: '/?t=parcel-api/refill-limiter' },
   { name: 'find', path: '/', key: 'Control+k' },
   { name: 'filter', path: '/?p=harbor-web&m=~', key: 'f' },
@@ -161,12 +157,7 @@ async function serve(home: string) {
       const made =
         held.get(reach.device) ?? projector(worldIn(reach), NOW, { agent: () => deskAgent() })
       held.set(reach.device, made)
-      return Object.assign(Object.create(made) as typeof made, {
-        copies: () =>
-          deskCopies().map(({ machine, snapshot }) =>
-            sseFrame(copyFrame({ v: PROTOCOL_VERSION, machine, kind: 'whole', snapshot })),
-          ),
-      })
+      return made
     },
     tickets,
     tell: () => {},

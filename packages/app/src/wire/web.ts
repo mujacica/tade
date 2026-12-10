@@ -9,7 +9,6 @@ import {
   agentOf,
   type Confirmed,
   type ConnectWhere,
-  Copies,
   chatBefore,
   chatRows,
   connectWhere,
@@ -17,7 +16,6 @@ import {
   DevicesUnread,
   factsOf,
   type Host,
-  type MachineIn,
   nameDevice,
   PARTS_EVERY_MS,
   PARTS_OF,
@@ -66,12 +64,9 @@ import type { AwayView } from '../panels/away/view.ts'
 import type { PanelInputs } from '../panels.ts'
 import { scheduleViews } from '../queue.ts'
 import { shortModel } from '../view/text.ts'
-import type { ActAnswer } from './acts.ts'
-import { answerableIn } from './answer-there.ts'
 import { type Actions, notify, type Subject, type Submits, type Wiring, why } from './context.ts'
 import { hooksFor } from './doorbell.ts'
 import { evaluationsAnswer } from './evaluations.ts'
-import { seenName } from './machines-seen.ts'
 import type { RecordDoor } from './record-door.ts'
 import { vocabulary } from './voice.ts'
 import { armingFor, type Paired, seenFrom } from './web-asking.ts'
@@ -145,9 +140,6 @@ const PUBLIC_AGAIN_MS = 15_000
 /** How often this machine's own projection is built while its listener is off and nothing beats it. */
 const OWN_EVERY_MS = 500
 
-/** How often another machine's copy moves on for the pages open here, at most, between beats. */
-const COPIES_EVERY_MS = 150
-
 /**
  * What this machine's own projection is built for when it is told another
  * machine of the person's: everything, as every device is sent — never a
@@ -172,10 +164,6 @@ export class Away implements Subject {
   private readonly deps: AwayDeps
   private server: WebServer | null = null
   private readonly streams = new Streams({ tell: (told) => void this.log(told) })
-  /** What every page of the person's own has been sent of each other machine (`copies.ts`). */
-  private readonly copies = new Copies()
-  /** The owner link each machine that links here last asked its outbox as, by its name: who a wake goes to. */
-  private readonly outboxAsker = new Map<string, string>()
   /** The epoch this machine's own projection is told under while no listener has one (`own`). */
   private readonly offEpoch = randomUUID()
   private readonly tickets = new Tickets()
@@ -189,8 +177,6 @@ export class Away implements Subject {
   /** What was last sent of the newest lines between beats, and when the next are due. */
   private readonly parts = new Parts()
   private partsDue: ReturnType<typeof setTimeout> | null = null
-  /** The other machines' copies moving on before the next beat (`copiesMoved`). */
-  private copiesDue: ReturnType<typeof setTimeout> | null = null
   /** The device waiting to be let in, and how to answer it. */
   private asking: {
     ask: PairingAsk
@@ -241,12 +227,6 @@ export class Away implements Subject {
       news: (said) => deps.news(said),
       draw: () => wire.draw(),
       now: () => wire.now(),
-    })
-    // An act put in the outbox for a machine that links here wakes its link's
-    // stream, so that machine collects it now rather than on its next beat.
-    deps.acts?.wakes((name) => {
-      const device = this.outboxAsker.get(name)
-      if (device !== undefined) this.streams.wake(device)
     })
     this.signIn = new OrchestratorSignIn(wire, {
       ...(deps.restartOrchestrator && { restart: deps.restartOrchestrator }),
@@ -484,34 +464,7 @@ export class Away implements Subject {
       orchestratorSignIn: this.signIn,
       // Settings › Accounts for every machine, and an account's sign-in from away.
       ...(this.deps.accounts && { accounts: this.deps.accounts }),
-      ...(this.deps.projections && { projectionTold: this.deps.projections.web() }),
       ...(this.deps.duties && { duties: this.deps.duties.door() }),
-      ...(this.deps.acts && {
-        acts: {
-          take: (act, _device, label) =>
-            this.deps.acts?.take({ ...act, from: label }) as Promise<ActAnswer>,
-          outbox: async (answers, device, label) => {
-            this.outboxAsker.set(seenName(label), device)
-            return { acts: this.deps.acts?.outboxFor(label, answers) ?? [] }
-          },
-        },
-        // A press on another machine's row from this door's page: sent as this
-        // window's own press is, and what that machine said — or why it was
-        // not done — handed back as words the page shows.
-        pressThere: {
-          press: async (req) => {
-            const acts = this.deps.acts
-            if (!acts) return { ok: false, said: 'this window acts on no other machine' }
-            try {
-              return { ok: true, said: await acts.pressed(req) }
-            } catch (err) {
-              return { ok: false, said: why(err) }
-            }
-          },
-        },
-      }),
-      ...(this.deps.answersThere && { answersThere: this.deps.answersThere }),
-      ...(this.deps.workThere && { workThere: this.deps.workThere }),
       // The guided page that connects GitHub (`web-connect.ts`): this
       // machine's own door and an owner's, and the callbacks it sends a browser to.
       connecting: connectingFor({
@@ -605,8 +558,6 @@ export class Away implements Subject {
     this.asking = null
     if (this.partsDue !== null) clearTimeout(this.partsDue)
     this.partsDue = null
-    if (this.copiesDue !== null) clearTimeout(this.copiesDue)
-    this.copiesDue = null
     this.parts.clear()
     if (server === null) return
     await server.close()
@@ -655,7 +606,6 @@ export class Away implements Subject {
       this.caughtUp.set(device, now)
       if (delta !== null) this.streams.push(device, delta, now)
     }
-    this.beatCopies(now)
     // Heartbeats, clients that stopped reading, sessions that ran out: all of
     // it on this beat and nowhere else, which is what "no unbounded timers"
     // means mechanically.
@@ -681,12 +631,10 @@ export class Away implements Subject {
   }
 
   /**
-   * This machine's own projection as an owner of it is sent: what it tells
-   * every machine it links to (`projection-shared.ts`), so a page there draws
-   * this machine's work. Built at most once a beat, by a projector of its own,
-   * and only when asked — **whether or not this machine's own page is on**: the
-   * phone may well reach every machine through another's door, and this one's
-   * work is drawn there all the same. With the listener off there is no beat
+   * This machine's own projection as an owner of it is sent: what a Tade
+   * Server's held Tade glances at (`glanceOf`). Built at most once a beat, by a
+   * projector of its own, and only when asked — **whether or not this
+   * machine's own page is on**. With the listener off there is no beat
    * here to build it on, so it is built at most once a second; its projector's
    * epoch is the cursor it is told under, and a listener starting or stopping
    * here is a new one, told whole.
@@ -724,43 +672,6 @@ export class Away implements Subject {
       this.streams.part(this.parts.of(rows), this.wire.now())
     }, PARTS_EVERY_MS)
     this.partsDue.unref()
-  }
-
-  /**
-   * Another machine's copy moved: every page sent the copies is sent this one
-   * in a moment rather than on the beat, at most every `COPIES_EVERY_MS`
-   * however fast they move. Where no page is open, nothing is compared.
-   */
-  copiesMoved(): void {
-    if (this.copiesDue !== null || this.server === null) return
-    if (this.streams.projected().length === 0) return
-    this.copiesDue = setTimeout(() => {
-      this.copiesDue = null
-      if (this.server !== null) this.beatCopies(this.wire.now())
-    }, COPIES_EVERY_MS)
-    this.copiesDue.unref()
-  }
-
-  /**
-   * The other machines' copies, moved on for every page of the person's own
-   * that is open — and for nobody else. With none open, nothing is compared:
-   * what was sent is let go, so the next page to open is sent each copy whole
-   * on the beat after it does.
-   */
-  private beatCopies(now: number): void {
-    const to = new Set(this.streams.projected().filter((device) => this.sentCopies(device)))
-    if (to.size === 0) {
-      this.copies.beat([])
-      return
-    }
-    const frames = this.copies.beat(this.deps.copies?.() ?? [])
-    this.streams.pushCopies(to, frames, now)
-  }
-
-  /** Whether this device is sent the other machines' copies: a paired device, and not a link. */
-  private sentCopies(device: string): boolean {
-    const held = this.paired(device)
-    return held !== undefined && !held.owner
   }
 
   /**
@@ -1154,7 +1065,6 @@ export class Away implements Subject {
       get rev() {
         return held.rev
       },
-      copies: (held) => (this.sentCopies(reach.device) ? this.copies.opening(held) : []),
       agent: (task, seen = null) => {
         // The collections are the ones this beat built, memoised, never a look.
         const answer = agentOf(this.collections().tasks, task, this.agentIn(task), AGENT, seen)
@@ -1421,18 +1331,6 @@ export class Away implements Subject {
     return row === undefined ? null : factsOf(row)
   }
 
-  /**
-   * The person's other machines, each marked where this device may answer there.
-   * Never for another machine's link: it may not, and an older Tade reading the
-   * row would refuse a word it does not know.
-   */
-  private machinesFor(device: string): readonly MachineIn[] {
-    const rows = this.deps.machines?.rows() ?? []
-    const there = this.deps.answersThere
-    if (there === undefined || !this.sentCopies(device)) return rows
-    return answerableIn(rows, there)
-  }
-
   /** The collections, with this device's reach and the server's own lifetime. */
   private inputFor(reach: Reach): SnapshotInput {
     const parts = this.collections()
@@ -1446,7 +1344,7 @@ export class Away implements Subject {
       talk: parts.talk === null ? null : { ...parts.talk, mine: this.mayAsk(reach.device) },
       // The person's other machines as this one has seen them: a phone looking at the VPS is told
       // the Mac is closed.
-      machines: this.machinesFor(reach.device),
+      machines: this.deps.machines?.rows() ?? [],
       // And this machine's own figures: its processors, memory and disk, and Tade's share of them.
       host: this.deps.machines?.host() ?? null,
       // Whether its agents outlive this window, for another machine's page once this one goes quiet.

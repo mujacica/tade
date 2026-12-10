@@ -1,13 +1,10 @@
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { type Outcome, Unsure, type WebActing } from '../src/acting.ts'
-import { copyFrame } from '../src/copies.ts'
 import { Streams } from '../src/peers.ts'
-import { PROTOCOL_VERSION } from '../src/protocol.ts'
 import type { Reach } from '../src/reach.ts'
 import { projector } from '../src/reading.ts'
 import { webServer } from '../src/server.ts'
-import { sseFrame } from '../src/stream.ts'
 import { OFF } from '../src/surface.ts'
 import { Tickets } from '../src/tickets.ts'
 import { VERBS } from '../src/verbs.ts'
@@ -18,11 +15,9 @@ import {
   PROJECT,
   REVIEWS,
   TASK,
-  treeAsked,
   treesInput,
   treesWorld,
 } from '../test/desk-trees-world.ts'
-import { deskCopies } from '../test/desk-world.ts'
 import { NOW } from '../test/fixtures.ts'
 import {
   contextOf,
@@ -83,17 +78,10 @@ async function serve(home: string) {
     acting,
     streams: new Streams(),
     trees: { read: (kind, wanted) => trees.read(kind, wanted) },
-    // The other machine's own answer, as it comes over the link.
-    workThere: { read: async (_machine, path) => treeAsked(trees, path) },
     readingFor: (reach: Reach) => {
       const made = held.get(reach.device) ?? projector(treesInput(true, { reach }), NOW)
       held.set(reach.device, made)
-      return Object.assign(Object.create(made) as typeof made, {
-        copies: () =>
-          deskCopies().map(({ machine, snapshot }) =>
-            sseFrame(copyFrame({ v: PROTOCOL_VERSION, machine, kind: 'whole', snapshot })),
-          ),
-      })
+      return made
     },
     tickets,
     tell: () => {},
@@ -206,7 +194,6 @@ const LOOKS: { name: string; path: string; before?(): void; does?(page: Page): P
         .then(() => {}),
   },
   { name: 'tree-own', path: `?v=changes&${OWN}` },
-  { name: 'tree-there', path: `?v=changes&${MINE}&wm=cellar` },
   { name: 'tree-commits', path: `?v=commits&${MINE}` },
   { name: 'tree-commit', path: `?v=commits&${MINE}&at=${'1'.padStart(40, 'c')}` },
   { name: 'tree-checks', path: `?v=checks&${MINE}` },

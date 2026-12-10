@@ -104,8 +104,8 @@ const AnswerBody = z.strictObject({
   allow: z.boolean(),
   /**
    * Who pressed it, where another machine's page did and that machine's own link
-   * carries it here (`answer-there.ts`): its word, for this machine's record.
-   * `carryOut` takes it from such a link alone, and it decides nothing.
+   * carried it here: its word, for this machine's record. No page sends one
+   * now. `carryOut` takes it from such a link alone, and it decides nothing.
    */
   pressed: z
     .strictObject({

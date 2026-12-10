@@ -251,11 +251,6 @@ export interface MachineOptions {
   agentHistory?: (task: string, ask: HistoryAsk) => Promise<HistoryPage>
   /** The person's other machines, where a test has one link here (`/api/seen`). */
   machines?: AwayDeps['machines']
-  /** A command on another machine answered from a page here, where a test links to one. */
-  answersThere?: AwayDeps['answersThere']
-  workThere?: AwayDeps['workThere']
-  /** Every other machine's projection as this one holds it, where a test has some. */
-  copies?: AwayDeps['copies']
   /** What only a window has of the plain screens, where a test presses one. */
   plain?: AwayDeps['plain']
 }
@@ -486,10 +481,7 @@ export async function machine(over: MachineOptions = {}): Promise<Machine> {
   const away = new Away(wire, {
     ...(over.history === undefined ? {} : { earlier: () => earlier.more() }),
     ...(over.machines === undefined ? {} : { machines: over.machines }),
-    ...(over.copies === undefined ? {} : { copies: over.copies }),
     ...(over.plain === undefined ? {} : { plain: over.plain }),
-    ...(over.answersThere === undefined ? {} : { answersThere: over.answersThere }),
-    ...(over.workThere === undefined ? {} : { workThere: over.workThere }),
     decided: () => {},
     news: (one) => news.push(one),
     talk: {

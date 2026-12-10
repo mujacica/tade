@@ -487,12 +487,6 @@ declare module '*/assets/machines.js' {
   ): { machine: string; store: Record<string, any>; up: boolean }[]
 }
 
-declare module '*/assets/there.js' {
-  export const THERE_VERBS: string[]
-  export function carriedThere(verb: string, typed?: Record<string, unknown>): boolean
-  export function thereCtx(ctx: any, machine: string): any
-}
-
 declare module '*/assets/room.js' {
   interface RoomRoot {
     classList: { toggle: (name: string, on: boolean) => boolean }
@@ -1224,7 +1218,6 @@ declare module '*/assets/next/acts.js' {
     row: unknown,
     verb: string,
     session: unknown,
-    typed?: Record<string, unknown>,
   ): { kind: string; why: string; via?: 'tade' }
   export function headActs(
     row: unknown,
@@ -1239,7 +1232,6 @@ declare module '*/assets/next/acts.js' {
     row: unknown,
     verb: string,
     typed?: Record<string, unknown>,
-    told?: (said: { ok: boolean; said: string }) => void,
     key?: string,
   ): Promise<{
     ok: boolean
@@ -1308,7 +1300,7 @@ declare module '*/assets/next/agent-feed.js' {
   import type { heldOf } from '*/assets/next/agent-held.js'
   export const POLL_MS: number
   export const PAGE: number
-  export function workPath(id: string, machine?: string): string
+  export function workPath(id: string): string
   export function feedOf(opts: {
     ask(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<any>
     path: string
@@ -1379,20 +1371,6 @@ declare module '*/assets/next/agent-find.js' {
     heard: (state: any) => void,
     wait?: (ms: number) => Promise<void>,
   ): { more(): Promise<void>; stop(): void }
-}
-
-declare module '*/assets/next/answer-there.js' {
-  type Said = { ok: boolean; said: string }
-  export const AGAIN_MS: number
-  export function answeredThere(row: unknown): Said | null
-  export function answersThere(row: unknown): { kind: string; why: string }
-  export function answerThere(
-    ctx: unknown,
-    row: unknown,
-    allow: boolean,
-    told?: (said: Said) => void,
-    pause?: (ms: number) => Promise<void>,
-  ): Promise<Said>
 }
 
 declare module '*/assets/next/talk-lines.js' {
@@ -1754,7 +1732,7 @@ declare module '*/assets/next/talk-row.js' {
 }
 
 declare module '*/assets/next/docs.js' {
-  export function docPath(machine: string, kind: string, asked: Record<string, string>): string
+  export function docPath(kind: string, asked: Record<string, string>): string
   export function decidedSaid(doc: unknown, now: number): string
   export function sizeSaid(bytes: number | null): string
   export function wroteSaid(doc: unknown, now: number): string

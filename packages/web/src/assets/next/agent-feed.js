@@ -18,12 +18,10 @@ const AROUND = 60
 const AGAIN_MS = 1_000
 const AGAIN_MOST = 20_000
 
-/** Where an agent's events are asked for; `''` is this machine. */
-export function workPath(id, machine = '') {
+/** Where an agent's events are asked for: this machine's, the only one a page reads. */
+export function workPath(id) {
   const task = id.split('/').map(encodeURIComponent).join('/')
-  return machine === ''
-    ? `/api/agent/${task}/work`
-    : `/api/there/agent/${encodeURIComponent(machine)}/${task}/work`
+  return `/api/agent/${task}/work`
 }
 
 /**

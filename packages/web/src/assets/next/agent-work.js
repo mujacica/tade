@@ -111,7 +111,7 @@ export function agentWork(ctx, on) {
     const mine = opened
     return feedOf({
       ask: ctx.ask,
-      path: workPath(row.id, row.machine),
+      path: workPath(row.id),
       thread,
       streams: thread === null && row.machine === '',
       changed: () => {

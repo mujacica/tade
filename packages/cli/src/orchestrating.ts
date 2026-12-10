@@ -65,7 +65,7 @@ export type Holding = Pick<
   | 'thinkerMovedTo'
   | 'thinkerFailed'
 > &
-  Partial<Pick<App, 'updateTools' | 'inventoryTools' | 'handOff' | 'showTerminal' | 'machineActs'>>
+  Partial<Pick<App, 'updateTools' | 'inventoryTools' | 'handOff' | 'showTerminal'>>
 
 export interface OrchestratingOptions {
   client: Workbench
@@ -133,7 +133,6 @@ interface Held {
   watches: ReturnType<Holding['watchTools']>
   updates: ReturnType<NonNullable<Holding['updateTools']>> | undefined
   inventory: ReturnType<NonNullable<Holding['inventoryTools']>> | undefined
-  acts: ReturnType<NonNullable<Holding['machineActs']>> | undefined
   away: ReturnType<Holding['awayTools']>
 }
 
@@ -570,12 +569,8 @@ export async function orchestrating(o: OrchestratingOptions): Promise<Orchestrat
         watches: holding.watchTools(),
         updates: holding.updateTools?.(),
         inventory: holding.inventoryTools?.(),
-        acts: holding.machineActs?.(),
         away: holding.awayTools(),
       }
-      // What another machine of the person's asks done here goes through this
-      // machine's own gate: the same methods, judged the same way.
-      held.acts?.useRunner((method, params, arm) => tools.act(method, params, arm))
     },
     start: () => {
       // The window does not wait for it: it is a model in another process and

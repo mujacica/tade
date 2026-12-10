@@ -852,8 +852,8 @@ export const MachineRowSchema = z.strictObject({
   /** Its figures as it last told this machine, or null where it never has. */
   host: HostSchema.nullable(),
   /**
-   * This page may answer what its agents wait on (`answer-there.ts`): this
-   * machine links to it as its owner and the link is up. Absent where it may not.
+   * This page may answer what its agents wait on: said by nothing now, since no
+   * page answers another machine's commands. Absent where it may not.
    */
   answers: z.literal(true).optional(),
 })

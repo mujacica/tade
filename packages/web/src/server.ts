@@ -4,13 +4,11 @@ import { networkInterfaces } from 'node:os'
 import { AWAY_REQUEST_SAID, publicSocket, routesOf } from '@tade/core'
 import { carryOut, type Did } from './acted.ts'
 import { type MenuStanding, menuHere } from './agent-menu.ts'
-import { AnswersThere } from './answer-there.ts'
 import { answerHere } from './answering.ts'
 import { carryAsk } from './asked.ts'
 import { assetsDir } from './assets.ts'
 import { connectTicketHolds } from './connect-tickets.ts'
 import { ConnectStates, carryConnect, connectHere } from './connected.ts'
-import { copiesHeldOf } from './copies.ts'
 import {
   appendDevice,
   type Device,
@@ -26,7 +24,6 @@ import {
   noDocuments,
   noPicture,
 } from './documents.ts'
-import { DocumentsThere } from './documents-there.ts'
 import { chatHere } from './earlier.ts'
 import { bodyOf, type Refusal, refuse, refuseUnread } from './errors.ts'
 import { filesFor } from './files.ts'
@@ -81,13 +78,11 @@ import { carryShell, shellBefore, shellCursor, shellNamed } from './shells.ts'
 import { cursorOf } from './stream.ts'
 import { type Listener, type Origin, reachOf, sameHost } from './surface.ts'
 import { isTreeKind, NOTHING, treeWanted } from './trees.ts'
-import { TreesThere } from './trees-there.ts'
 import { carryVoice, NO_VOICE } from './voice.ts'
 import { wholeOnly } from './whole.ts'
 import { noPiece, noWork, workCursor, workTextWanted, workWanted } from './work.ts'
 import { noFound, workFindWanted } from './work-find.ts'
 import { followWork } from './work-follow.ts'
-import { WorkThere } from './work-there.ts'
 
 // The away view's own HTTP server: `node:http`, one handler, the table in
 // `routes.ts`, and nothing else listening.
@@ -199,10 +194,6 @@ export function webServer(opts: ServerOptions): WebServer {
   const passkeys = new Passkeys({ home: opts.home, surface: opts.surface, now, tell })
   // The one-time words a connect press mints, in this window's memory alone.
   const states = new ConnectStates()
-  const answersThere = new AnswersThere()
-  const workThere = new WorkThere()
-  const documentsThere = new DocumentsThere()
-  const treesThere = new TreesThere()
 
   async function handle(req: IncomingMessage, res: Res, listener: Listener): Promise<void> {
     const request = randomUUID()
@@ -470,12 +461,6 @@ export function webServer(opts: ServerOptions): WebServer {
         const task = taskIn(found.params)
         return pictured(res, await sentPictureHere(task, wanted, opts.sentPicture, goneSignal(res)))
       }
-      case 'agent work there':
-        return workFrom('page', req, res, device, found.params)
-      case 'agent work text there':
-        return workFrom('piece', req, res, device, found.params)
-      case 'agent work find there':
-        return workFrom('find', req, res, device, found.params)
       case 'agent work stream':
         return workStream(req, res, device, taskIn(found.params))
       case 'documents':
@@ -484,12 +469,8 @@ export function webServer(opts: ServerOptions): WebServer {
         return documents('piece', req, res)
       case 'document picture':
         return documents('picture', req, res)
-      case 'documents there':
-        return documentsFrom(req, res, device, found.params)
       case 'tree':
         return treeOf(req, res, found.params)
-      case 'tree there':
-        return treeFrom(req, res, device, found.params)
       case 'plain':
         return plainPage(req, res, device, found.params)
       case 'shells':
@@ -560,7 +541,6 @@ export function webServer(opts: ServerOptions): WebServer {
           const said = await carryOwned(found.route.name, req, device, now(), opts, res)
           return 'refusal' in said ? answer(res, said.refusal) : json(res, said.body)
         }
-        if (found.route.answersThere === true) return answerThere(res, device, at)
         if (found.route.verb !== undefined) return act(res, found.route, device, at)
         if (found.route.says !== undefined) return say(res, found.route.says, device, at)
         if (found.route.notifies !== undefined) {
@@ -618,8 +598,6 @@ export function webServer(opts: ServerOptions): WebServer {
       cursor: cursorOf(header(req, 'last-event-id')),
       sink,
       snapshot: () => reading.snapshot(),
-      copies: (held) => reading.copies?.(held) ?? [],
-      held: copiesHeldOf(req.url ?? '/'),
       parts: wantsParts(req.url ?? '/'),
       rev: reading.rev,
       now: now(),
@@ -763,22 +741,6 @@ export function webServer(opts: ServerOptions): WebServer {
     return got === null ? answer(res, refuse('malformed')) : json(res, got)
   }
 
-  /** Another machine's documents (`DocumentsThere`): a person's device, and no machine's. */
-  async function documentsFrom(
-    req: IncomingMessage,
-    res: Res,
-    device: Device,
-    { machine = '', kind = '' }: Readonly<Record<string, string>>,
-  ): Promise<void> {
-    if (device.owner) return answer(res, refuse('out_of_scope'))
-    if (kind !== 'list' && kind !== 'piece' && kind !== 'picture') {
-      return answer(res, refuse('no_such'))
-    }
-    const query = queryOf(req.url ?? '/')
-    const got = await documentsThere.read(kind, machine, query, opts.workThere, goneSignal(res))
-    return got === null ? answer(res, refuse('malformed')) : jsonText(res, got)
-  }
-
   /** A picture as its own bytes, never kept by a browser, or that there is none. */
   function pictured(res: Res, picture: SaidPicture | null): void {
     if (picture === null) {
@@ -815,33 +777,6 @@ export function webServer(opts: ServerOptions): WebServer {
     return json(res, (await opts.trees?.read(kind, wanted)) ?? NOTHING[kind]('off'))
   }
 
-  /** The same of another machine (`TreesThere`): a person's device, and no machine's. */
-  async function treeFrom(
-    req: IncomingMessage,
-    res: Res,
-    device: Device,
-    { machine = '', kind = '' }: Readonly<Record<string, string>>,
-  ): Promise<void> {
-    if (device.owner) return answer(res, refuse('out_of_scope'))
-    const query = queryOf(req.url ?? '/')
-    const got = await treesThere.read(kind, machine, query, opts.workThere, goneSignal(res))
-    return got === null ? answer(res, refuse('malformed')) : jsonText(res, got)
-  }
-
-  /** An agent's work on another machine (`WorkThere`): a person's device, and no machine's. */
-  async function workFrom(
-    kind: 'page' | 'piece' | 'find',
-    req: IncomingMessage,
-    res: Res,
-    device: Device,
-    params: Readonly<Record<string, string>>,
-  ): Promise<void> {
-    if (device.owner) return answer(res, refuse('out_of_scope'))
-    const query = queryOf(req.url ?? '/')
-    const got = await workThere.read(kind, params, query, opts.workThere, goneSignal(res))
-    return got === null ? answer(res, refuse('malformed')) : jsonText(res, got)
-  }
-
   /**
    * One act: `carryOut`, through `door`.
    *
@@ -867,31 +802,6 @@ export function webServer(opts: ServerOptions): WebServer {
           ...standing(device, at, () => acting.unlocked()),
         }),
       ({ task, ...detail }) => ({ type: 'web_did', ...(task === '' ? {} : { task }), detail }),
-    )
-  }
-
-  /** One answer to what an agent on another machine waits on: `AnswersThere`, through `door`. */
-  async function answerThere(res: Res, device: Device, at: At): Promise<void> {
-    const there = opts.answersThere
-    const acting = opts.acting
-    if (there === undefined || acting === undefined) return answer(res, refuse('no_such'))
-    await readReceipts()
-    const didLine = ({ task: _task, ...detail }: Did): Told => ({ type: 'web_did', detail })
-    return door(
-      res,
-      at,
-      (body) =>
-        answersThere.answer(body, {
-          there,
-          ...standing(device, at, () => acting.unlocked()),
-          later: (did, warning) => {
-            if (warning !== null) {
-              tell({ type: 'warning', detail: { message: warning, request: at.request } })
-            }
-            tell(didLine(did))
-          },
-        }),
-      didLine,
     )
   }
 

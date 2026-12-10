@@ -1,21 +1,16 @@
 import { mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Outcome, WebActing } from '../src/acting.ts'
-import { copyFrame } from '../src/copies.ts'
-import { type DocumentsKind, documentsWanted } from '../src/documents.ts'
 import { Streams } from '../src/peers.ts'
-import { PROTOCOL_VERSION } from '../src/protocol.ts'
 import type { Reach } from '../src/reach.ts'
 import { projector } from '../src/reading.ts'
 import { webServer } from '../src/server.ts'
-import { sseFrame } from '../src/stream.ts'
 import { OFF } from '../src/surface.ts'
 import { Tickets } from '../src/tickets.ts'
 import { VERBS } from '../src/verbs.ts'
 import { exitFor, said, sayReport, worstOf } from '../test/browser-plan.ts'
 import { aDocument, docsInput, documentsWorld, UNDECIDED, WORDS } from '../test/desk-docs-world.ts'
 import { DeskRecord, deskWork, deskWorkOf } from '../test/desk-work-world.ts'
-import { deskCopies } from '../test/desk-world.ts'
 import { NOW } from '../test/fixtures.ts'
 import {
   contextOf,
@@ -75,34 +70,10 @@ async function serve(home: string) {
       piece: (wanted) => documents.piece(wanted),
       picture: (wanted) => documents.picture(wanted),
     },
-    workThere: {
-      // The other machine's own answer, as it comes over the link.
-      read: async (_machine, path) => {
-        const url = new URL(path, 'http://there')
-        const kind = (
-          { '/api/documents': 'list', '/api/document/read': 'piece' } as Record<
-            string,
-            DocumentsKind
-          >
-        )[url.pathname]
-        if (kind === undefined) return 'down'
-        const wanted = documentsWanted(kind, url.searchParams)
-        const body =
-          kind === 'list'
-            ? await documents.list(wanted as { from: number })
-            : await documents.piece(wanted as Parameters<typeof documents.piece>[0])
-        return { status: 200, body }
-      },
-    },
     readingFor: (reach: Reach) => {
       const made = held.get(reach.device) ?? projector(docsInput({ reach }), NOW)
       held.set(reach.device, made)
-      return Object.assign(Object.create(made) as typeof made, {
-        copies: () =>
-          deskCopies().map(({ machine, snapshot }) =>
-            sseFrame(copyFrame({ v: PROTOCOL_VERSION, machine, kind: 'whole', snapshot })),
-          ),
-      })
+      return made
     },
     tickets,
     tell: () => {},
@@ -197,7 +168,6 @@ const LOOKS: { name: string; path: string; before?(): void; does?(page: Page): P
   },
   { name: 'doc-missing', path: '?t=doc:parcel-api/labels:labels.md' },
   { name: 'doc-gone', path: '?t=doc:pantry-app/none:none.md' },
-  { name: 'doc-there', path: `?t=${PLAN}&on=cellar` },
   {
     name: 'doc-long',
     path: '?t=doc:harbor-web/safari-export:what-is-wrong.md',

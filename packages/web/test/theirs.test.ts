@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { appendDevice } from '../src/devices.ts'
 import { type Asking, allowed, type Guarding } from '../src/guard.ts'
-import { Pieces } from '../src/projection-told.ts'
 import { CSRF_HEADER } from '../src/request.ts'
 import { CONNECTS, OWNED, ROUTES, type Route } from '../src/routes.ts'
 import type { Surface } from '../src/surface.ts'
@@ -27,10 +26,6 @@ const THEIRS = [
   'attach',
   'since',
   'share notes',
-  'projection',
-  'acts',
-  'acts outbox',
-  'press there',
   'repositories',
   'side',
   'disk',
@@ -291,7 +286,6 @@ async function wired(): Promise<{ one: Running; asked: string[] }> {
       },
       since: heard('since'),
       notes: heard('share notes'),
-      acts: { take: heard('acts'), outbox: heard('acts outbox') },
       repositories: heard('repositories'),
       side: heard('side'),
       owned: {
@@ -308,7 +302,6 @@ async function wired(): Promise<{ one: Running; asked: string[] }> {
         },
         accounts: { carry: heard('accounts') },
         inventoryTold: heard('inventory'),
-        projectionTold: { pieces: new Pieces(), take: heard('projection') },
         seen: heard('seen'),
         watchSeen: heard('watch seen'),
         duties: heard('duties'),
@@ -318,7 +311,6 @@ async function wired(): Promise<{ one: Running; asked: string[] }> {
         taking: heard('take'),
         opening: heard('open'),
         awayThere: heard('away'),
-        pressThere: { press: heard('press there') },
         // Never reached: its body is read before anything of it is.
         carrying: {} as never,
       },

@@ -28,10 +28,10 @@ export function queueActs(view, item, session) {
   const { row } = item
   const list = view.items
   const at = list.indexOf(item)
-  const can = (verb, typed) => standing(row, verb, session, typed)
+  const can = (verb) => standing(row, verb, session)
   const made = []
   const add = (verb, word, typed, more = {}) => {
-    const said = can(verb, typed)
+    const said = can(verb)
     if (said.kind !== 'yes' && said.why === '') return
     made.push({ verb, word, typed, off: said.kind !== 'yes', why: said.why, ...more })
   }

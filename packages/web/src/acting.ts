@@ -766,7 +766,7 @@ export interface Cannot {
 export const BOUNDS = {
   /** A message into a running turn. Longer than a sentence, shorter than a brief. */
   said: 2_000,
-  /** A note pressed on another machine's row (`pressed-there.ts`), told rather than derived. */
+  /** A note, told rather than derived. */
   text: 4_000,
   /** What a task finished as. A headline, not a report. */
   summary: 500,

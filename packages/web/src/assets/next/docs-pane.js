@@ -130,7 +130,7 @@ export function docsPaneOf(ctx) {
     said.replaceWith(box)
     const of = { machine: row.machine, task: row.of.task, name: row.of.name }
     const load = async () => {
-      const path = docPath(of.machine, 'picture', { task: of.task, name: of.name, src })
+      const path = docPath('picture', { task: of.task, name: of.name, src })
       const answer = await ctx.ask('GET', path)
       const got = answer.status === 200 ? answer.body : null
       if (got === null || got.why !== null) {

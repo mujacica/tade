@@ -307,7 +307,7 @@ describe('an agent’s work, over a real listener', () => {
       expect(route?.public).toBeUndefined()
       expect(routeFor('POST', path)).toBeNull()
     }
-    expect(ROUTES.filter((route) => route.path.includes('/work'))).toHaveLength(8)
+    expect(ROUTES.filter((route) => route.path.includes('/work'))).toHaveLength(5)
     expect((await ask(one, WORK)).status).toBe(401)
     expect((await ask(one, `${WORK}/at/5?record=R`)).status).toBe(401)
     // A browser told 401 on a stream never asks again, and one told 204 stops.

@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { type CopyFrame, copyFrame } from '../src/copies.ts'
 import type { Peer, Sink } from '../src/peers.ts'
 import { Streams } from '../src/peers.ts'
-import { type Delta, PROTOCOL_VERSION, type Snapshot } from '../src/protocol.ts'
+import type { Delta, Snapshot } from '../src/protocol.ts'
 import { projector } from '../src/reading.ts'
 import type { Told } from '../src/serving.ts'
 import {
@@ -12,7 +11,6 @@ import {
   PEER_FRAMES,
   PER_DEVICE,
   STALL_MS,
-  sseFrame,
   TOTAL,
 } from '../src/stream.ts'
 import { input, NOW, note, reach } from './fixtures.ts'
@@ -213,19 +211,6 @@ describe('who gets what', () => {
     expect(live.listening().sort()).toEqual(['aaaa0000bbbb1111', 'cccc2222dddd3333'])
     live.gone(one.opened.kind === 'open' ? one.opened.peer : (null as never))
     expect(live.listening().sort()).toEqual(['aaaa0000bbbb1111', 'cccc2222dddd3333'])
-  })
-
-  it('wakes every stream of the machine link whose outbox holds something, and nobody else', () => {
-    const live = streams()
-    const mac = [
-      open(live, { device: 'aaaa0000bbbb1111' }),
-      open(live, { device: 'aaaa0000bbbb1111' }),
-    ]
-    const phone = open(live, { device: 'cccc2222dddd3333' })
-    live.wake('aaaa0000bbbb1111')
-    for (const one of mac) expect(events(one.sink)).toEqual(['snapshot', 'outbox'])
-    expect(events(phone.sink)).toEqual(['snapshot'])
-    for (const one of [...mac, phone]) expect(one.sink.ended).toBe(false)
   })
 })
 
@@ -480,101 +465,9 @@ describe('a sink that throws on the way out', () => {
   })
 })
 
-describe('the other machines’ copies', () => {
-  const COPY = 'event: machine\ndata: {"machine":"ipax"}\n\n'
-  const PUSHED: CopyFrame = { v: PROTOCOL_VERSION, machine: 'ipax', kind: 'gone' }
-
-  function openWith(live: Streams, device: string, copies: () => readonly string[]) {
-    const sink = fake()
-    const opened = live.open({
-      device,
-      until: NOW + 86_400_000,
-      cursor: null,
-      sink,
-      snapshot: snapshotOf,
-      copies,
-      rev: 0,
-      now: NOW,
-    })
-    return { sink, opened }
-  }
-
-  it('opens with every copy whole, after the door’s own snapshot', () => {
-    const live = streams()
-    const { sink } = openWith(live, 'aaaa0000bbbb1111', () => [COPY])
-    expect(events(sink)).toEqual(['snapshot', 'machine'])
-  })
-
-  it('sends them whole after a replay too, because they are not in the ring', () => {
-    const live = streams()
-    open(live)
-    live.push('aaaa0000bbbb1111', delta(5), NOW)
-    const sink = fake()
-    live.open({
-      device: 'aaaa0000bbbb1111',
-      until: NOW + 86_400_000,
-      cursor: { epoch: EPOCH, rev: 4 },
-      sink,
-      snapshot: snapshotOf,
-      copies: () => [COPY],
-      rev: 5,
-      now: NOW,
-    })
-    expect(events(sink)).toEqual(['delta', 'machine'])
-  })
-
-  it('pushes a change only to the devices named', () => {
-    const live = streams()
-    const mine = openWith(live, 'aaaa0000bbbb1111', () => [])
-    const theirs = openWith(live, 'cccc2222dddd3333', () => [])
-    live.pushCopies(new Set(['aaaa0000bbbb1111']), [PUSHED], NOW)
-    expect(events(mine.sink)).toEqual(['snapshot', 'machine'])
-    expect(events(theirs.sink)).toEqual(['snapshot'])
-  })
-
-  it('sends them again with the snapshot a page that fell behind is owed', () => {
-    const live = streams()
-    const { sink, opened } = openWith(live, 'aaaa0000bbbb1111', () => [COPY])
-    if (opened.kind !== 'open') throw new Error('it should have opened')
-    sink.keeping = false
-    for (let rev = 1; rev <= 200; rev++) live.push('aaaa0000bbbb1111', delta(rev), NOW)
-    sink.keeping = true
-    live.drained(opened.peer, NOW)
-    expect(events(sink).slice(-3)).toEqual(['resync', 'snapshot', 'machine'])
-  })
-
-  it('is handed what the page holds on opening, and nothing held after a resync', () => {
-    const live = streams()
-    const asked: (ReadonlyMap<string, { epoch: string; rev: number }> | null)[] = []
-    const held = new Map([['ipax', { epoch: EPOCH, rev: 7 }]])
-    const sink = fake()
-    const opened = live.open({
-      device: 'aaaa0000bbbb1111',
-      until: NOW + 86_400_000,
-      cursor: null,
-      sink,
-      snapshot: snapshotOf,
-      copies: (said) => {
-        asked.push(said)
-        return [COPY]
-      },
-      held,
-      rev: 0,
-      now: NOW,
-    })
-    if (opened.kind !== 'open') throw new Error('it should have opened')
-    expect(asked).toEqual([held])
-    sink.keeping = false
-    for (let rev = 1; rev <= 200; rev++) live.push('aaaa0000bbbb1111', delta(rev), NOW)
-    sink.keeping = true
-    live.drained(opened.peer, NOW)
-    expect(asked).toEqual([held, null])
-  })
-})
-
 describe('a page that keeps up, over many beats', () => {
   // The away page blinked "This page fell behind." several times a second: a
-  // snapshot over `PEER_BYTES` was counted as behind by itself, so the copies
+  // snapshot over `PEER_BYTES` was counted as behind by itself, so the deltas
   // written after it were dropped, a resync was owed, and every `drain` sent
   // another snapshot that was behind again. These count resyncs beat by beat
   // over a socket that pushes back as Node's `res` does, read by a client that
@@ -634,13 +527,6 @@ describe('a page that keeps up, over many beats', () => {
       NOW,
     ).snapshot()
 
-  const copyWhole = (): CopyFrame => ({
-    v: PROTOCOL_VERSION,
-    machine: 'mac',
-    kind: 'whole',
-    snapshot: fat(),
-  })
-
   function overview(live: Streams) {
     const sock = socket()
     const opened = live.open({
@@ -649,7 +535,6 @@ describe('a page that keeps up, over many beats', () => {
       cursor: null,
       sink: sock,
       snapshot: fat,
-      copies: () => [sseFrame(copyFrame(copyWhole()))],
       rev: 0,
       now: NOW,
     })
@@ -657,23 +542,17 @@ describe('a page that keeps up, over many beats', () => {
     return { sock, peer: opened.peer }
   }
 
-  /** One of the window's beats, as `Away.beat` runs it: the projection, the copies, then the streams. */
+  /** One of the window's beats, as `Away.beat` runs it: the projection, then the streams. */
   function beat(live: Streams, at: number): number {
     const now = NOW + at * BEAT_MS
     live.push(DEVICE, delta(at), now)
-    // A whole copy every tenth beat (a machine restarting there), a change on the rest.
-    const copy: CopyFrame =
-      at % 10 === 0
-        ? copyWhole()
-        : { v: PROTOCOL_VERSION, machine: 'mac', kind: 'change', from: at - 1, delta: delta(at) }
-    live.pushCopies(new Set([DEVICE]), [copy], now)
     live.beat(now)
     return now
   }
 
   const resyncs = (sock: Socket) => events(sock).filter((name) => name === 'resync').length
 
-  it('is never resynced, though its snapshot and copies are each over the budget', () => {
+  it('is never resynced, though its snapshot is over the budget', () => {
     expect(JSON.stringify(fat()).length).toBeGreaterThan(PEER_BYTES)
     const live = streams()
     const page = overview(live)
@@ -710,18 +589,6 @@ describe('a page that keeps up, over many beats', () => {
       readAll(live, page.peer, page.sock, now)
     }
     expect(resyncs(page.sock)).toBe(1)
-  })
-
-  it('is not pushed a copy whole while it owes a resync, which sends every copy whole again', () => {
-    const live = streams()
-    const page = overview(live)
-    page.sock.waiting = HIGH_WATER
-    for (let at = 1; at <= PEER_FRAMES + 5; at++) live.push(DEVICE, delta(at), NOW)
-    const before = page.sock.wrote.length
-    live.pushCopies(new Set([DEVICE]), [copyWhole()], NOW)
-    expect(page.sock.wrote.length).toBe(before)
-    readAll(live, page.peer, page.sock, NOW)
-    expect(events(page.sock).slice(-3)).toEqual(['resync', 'snapshot', 'machine'])
   })
 
   it('is closed if it reads none of a snapshot, which is not counted but still starts the stall', () => {

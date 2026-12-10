@@ -6,14 +6,11 @@ import {
   documentsWanted,
   noDocument,
   noDocuments,
-  noPicture,
   pictureType,
   pieceEnd,
   type WebDocuments,
 } from '../src/documents.ts'
-import { DocumentsThere } from '../src/documents-there.ts'
 import { cleanPiece } from '../src/screen.ts'
-import type { WebWorkThere } from '../src/work-there.ts'
 import { type Answer, ask, closeAll, pair, start } from './harness.ts'
 
 // What a page may ask of the documents, what one answer is, and what is passed
@@ -212,104 +209,5 @@ describe('the routes', () => {
       '/api/document/picture?task=app/plan&name=plan.md&src=a.png',
     ])
       expect(read(await ask(one, path, { headers })), path).toMatchObject({ why: 'off' })
-  })
-
-  it('pass another machine’s on', async () => {
-    const there: WebWorkThere = {
-      read: async (machine, path) => ({
-        status: 200,
-        body: { ...noDocuments(null), documents: [], said: `${machine} ${path}` },
-      }),
-    }
-    const one = await start({}, { workThere: there })
-    const phone = await pair(one)
-    const headers = { cookie: phone.cookie }
-    expect(
-      read(await ask(one, '/api/there/documents/cellar/list?from=2', { headers })),
-    ).toMatchObject({ said: 'cellar /api/documents?from=2' })
-    expect((await ask(one, '/api/there/documents/cellar/other', { headers })).status).toBe(404)
-    expect((await ask(one, '/api/there/documents/cellar/piece', { headers })).status).toBe(400)
-  })
-})
-
-describe('another machine’s documents', () => {
-  const gone = () => new AbortController().signal
-  const PIECE = 'task=app/plan&name=a b.md'
-  async function there(kind: 'list' | 'piece' | 'picture', body: unknown, status = 200, says = '') {
-    const asked: string[] = []
-    const link: WebWorkThere = {
-      read: async (machine, path) => {
-        asked.push(`${machine} ${path}`)
-        return typeof body === 'string' ? (body as 'down') : { status, body }
-      },
-    }
-    const got = await new DocumentsThere().read(
-      kind,
-      'cellar',
-      query(says || { list: '', piece: PIECE, picture: `${PIECE}&src=c.png` }[kind]),
-      link,
-      gone(),
-    )
-    return { asked, got: got === null ? null : JSON.parse(got) }
-  }
-  const piece = { ...noDocument(null, row()), words: 'hello' }
-
-  it('is asked for by that machine’s own routes', async () => {
-    expect((await there('piece', piece)).asked).toEqual([
-      'cellar /api/document/read?task=app%2Fplan&name=a+b.md&file=&from=0',
-    ])
-    expect((await there('picture', noPicture('none'))).asked).toEqual([
-      'cellar /api/document/picture?task=app%2Fplan&name=a+b.md&src=c.png',
-    ])
-  })
-
-  it('asks nothing for an ask that is not one', async () => {
-    expect(await there('piece', piece, 200, 'task=app/plan&name=../x')).toEqual({
-      asked: [],
-      got: null,
-    })
-    const none = await new DocumentsThere().read('list', '../x', query(''), undefined, gone())
-    expect(none).toBeNull()
-  })
-
-  it('says why where there is nothing', async () => {
-    const why = async (body: unknown, status?: number) =>
-      (await there('piece', body, status)).got.why
-    expect(await why('not linked')).toBe('this machine cannot ask that one')
-    expect(await why('down')).toBe('that machine is not answering')
-    expect(await why({}, 404)).toBe('the Tade on that machine does not send this yet')
-    expect(await why({}, 500)).toBe('unread')
-    expect(await why({ ...piece, words: 'x'.repeat(5_000_000) })).toBe('unread')
-    const unlinked = await new DocumentsThere().read('list', 'cellar', query(''), undefined, gone())
-    expect(JSON.parse(unlinked ?? '').why).toBe('this machine cannot ask that one')
-    const busy = new DocumentsThere()
-    const never: WebWorkThere = { read: () => new Promise(() => {}) }
-    for (let n = 0; n < 8; n += 1) void busy.read('list', 'cellar', query(''), never, gone())
-    expect(
-      JSON.parse((await busy.read('list', 'cellar', query(''), never, gone())) ?? '').why,
-    ).toBe('busy')
-  })
-
-  it('passes on nothing that is not the answer asked for', async () => {
-    const list = {
-      ...noDocuments(null),
-      documents: [row({ decided: { by: 'you', words: '', at: 1, approved: false } })],
-    }
-    expect((await there('list', list)).got).toEqual(list)
-    expect((await there('piece', piece)).got).toEqual(piece)
-    const bad: ['list' | 'piece' | 'picture', unknown][] = [
-      ['list', null],
-      ['list', { ...list, why: 3 }],
-      ['list', { ...list, documents: [{ ...row(), name: 1 }] }],
-      ['list', { ...list, documents: [{ ...row(), decided: { by: 1 } }] }],
-      ['list', { ...list, all: 'many' }],
-      ['piece', { ...piece, words: 1 }],
-      ['piece', { ...piece, next: -1 }],
-      ['piece', { ...piece, row: { ...row(), asked: 'x' } }],
-      ['picture', { type: 'image/svg+xml', data: 'AAAA', why: null }],
-      ['picture', { type: 'image/png', data: '"onerror=x', why: null }],
-    ]
-    for (const [kind, body] of bad)
-      expect((await there(kind, body)).got.why, JSON.stringify(body)).toBe('unread')
   })
 })

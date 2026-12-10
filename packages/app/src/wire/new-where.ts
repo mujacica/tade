@@ -1,9 +1,6 @@
-import { randomBytes } from 'node:crypto'
-import { slugify } from '@tade/voice-core'
 import type { Machine, Machines, Place } from '../machines.ts'
 import { type MenuItem, menuPanel } from '../panels/menu/state.ts'
 import { promptPanel } from '../panels/small/state.ts'
-import { nameTaken } from '../starting.ts'
 import {
   type Actions,
   flash,
@@ -24,12 +21,11 @@ import {
 // `newAgent`, the lower pane's items are the `bottom-new` menu's own — so
 // nothing about opening one here changed but the question in front of it.
 //
-// **Another machine's is that machine's own act**, asked over the link:
-// - an agent there is its `task/create` and its `worker/start`, run by its own
-//   tool host through its gate (`acts.ts`, `pressed`), in a project of that
-//   machine. That machine never starts an agent told nothing, so the words come
-//   first, on a line (`new-there`): they are its task's intent, verbatim, and
-//   what its agent is told first.
+// **Another machine's is asked over the link:**
+// - an agent there is words put in that project's queue on a linked server
+//   (`addThere`), whose own rule starts an agent on them; it never starts one
+//   told nothing, so the words come first, on a line (`new-there`). Any other
+//   machine starts new work only at its own screen.
 // - a terminal there is a shell in that project's checkout on that machine,
 //   in a lane here over the link (`remote-terminals.ts`, `shell`) — the pacing,
 //   scrolling and selection of a terminal come with it.
@@ -48,8 +44,6 @@ export interface NewWhereDeps {
   /** What the lower pane's `+` offers here, and what choosing one does (`bottom-new`). */
   belowItems(): readonly MenuItem[]
   belowHere(item: string): Promise<void>
-  /** One of that machine's own tool methods, run there through its gate; its answer as text. */
-  actThere(machine: string, method: string, params: Record<string, unknown>): Promise<string>
   /** A shell in that machine's project, in a lane here. */
   shellThere(machine: string, project: string): Promise<void>
   /** Stand in a project there, looking at one of its agents. */
@@ -103,50 +97,6 @@ export function placesOffered(
     }
   }
   return [{ id: 'here', ...here }, ...rows]
-}
-
-/**
- * Start an agent on another machine: a task there named for the words, the
- * first free name, and its agent told them. The task id there, or a throw
- * with that machine's reason.
- */
-export async function startThere(
-  act: NewWhereDeps['actThere'],
-  machine: string,
-  project: string,
-  said: string,
-): Promise<string> {
-  const stem = slugify(said) || 'agent'
-  for (let n = 1; n <= 20; n++) {
-    const slug = n === 1 ? stem : `${stem}-${n}`
-    let made: string
-    try {
-      made = await act(machine, 'task/create', { project, slug, intent: said })
-    } catch (err) {
-      // A name used there before is never used again: the next one.
-      if (nameTaken(why(err))) continue
-      throw err
-    }
-    const task = createdIn(made)
-    if (task === null) throw new Error(`${machine} made the task but did not say where it works`)
-    await act(machine, 'worker/start', { task: task.id, cwd: task.worktree, prompt: said })
-    return task.id
-  }
-  throw new Error(`every name like ${stem} is taken in ${project} on ${machine}`)
-}
-
-/** The task a `task/create` there answered, as text: its id and where it works, or null. */
-export function createdIn(text: string): { id: string; worktree: string } | null {
-  try {
-    const task = JSON.parse(text) as unknown
-    if (typeof task !== 'object' || task === null) return null
-    const { id, worktree } = task as Record<string, unknown>
-    return typeof id === 'string' && typeof worktree === 'string' ? { id, worktree } : null
-  } catch (err) {
-    // An answer that is not JSON is not a task; anything else is a fault here.
-    if (err instanceof SyntaxError) return null
-    throw err
-  }
 }
 
 export class NewWhere implements Subject {
@@ -216,11 +166,7 @@ export class NewWhere implements Subject {
           this.wire.draw()
           return
         }
-        const task = await startThere(this.deps.actThere, machine, project, text)
-        this.wire.put({ ...this.wire.state, panel: null })
-        this.deps.go({ machine, project, agent: task })
-        flash(this.wire, `${task} is starting on ${machine}`)
-        this.wire.draw()
+        throw new Error(`${machine} starts new work only at its own screen`)
       },
     }
   }
@@ -256,16 +202,6 @@ interface BelowHere {
   menus(): Menus
 }
 
-/** The acts that reach another machine's tool host (`acts.ts`). */
-interface PressesThere {
-  pressed(req: {
-    machine: string
-    key: string
-    method: string
-    params: Record<string, unknown>
-  }): Promise<string>
-}
-
 /** The subject, over the window's own doors: its agents, its lower pane, the links and their acts. */
 export function newWhereFor(
   wire: Wiring,
@@ -273,7 +209,6 @@ export function newWhereFor(
     machines: () => Machines
     newHere: () => Promise<void>
     lanes: () => BelowHere
-    acts: () => PressesThere
     shellThere: (machine: string, project: string) => Promise<void>
     go: (place: Place) => void
     server?: (machine: string) => boolean
@@ -288,8 +223,6 @@ export function newWhereFor(
     belowHere: async (item) => {
       await below()?.choose({ kind: 'bottom-new' }, item)
     },
-    actThere: (machine, method, params) =>
-      doors.acts().pressed({ machine, key: randomBytes(12).toString('base64url'), method, params }),
     shellThere: doors.shellThere,
     go: doors.go,
     ...(doors.server && { server: doors.server }),

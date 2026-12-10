@@ -45,8 +45,8 @@ describe('the + with another machine linked', () => {
     expect(menu).toContain('tade')
   })
 
-  it('starts an agent on that machine on the words given, and stands looking at it', async () => {
-    const far = await linked()
+  it('says a machine that is not a server starts new work only at its own screen', async () => {
+    await linked()
     pressAgentsPlus()
     await until(said('where it asks'), () => shown('New agent on ipax'))
     // Down past this machine to ipax's first project, hello.
@@ -55,25 +55,7 @@ describe('the + with another machine linked', () => {
     await until(said('what it is for'), () => shown('New agent on ipax in hello'))
     terminal.press('ring the bell')
     terminal.press('\r')
-    await until(
-      () => `the agent asked of ipax, where it was asked: ${JSON.stringify(far.toolCalls)}`,
-      () => far.toolCalls.some((one) => one.method === 'worker/start'),
-      20_000,
-    )
-    expect(far.toolCalls.map((one) => [one.method, one.params])).toEqual([
-      ['task/create', { project: 'hello', slug: 'ring-the-bell', intent: 'ring the bell' }],
-      [
-        'worker/start',
-        {
-          task: 'hello/ring-the-bell',
-          cwd: expect.stringContaining('hello/ring-the-bell'),
-          prompt: 'ring the bell',
-        },
-      ],
-    ])
-    // A press here is the person's own hand: nothing of what they typed here is carried as words.
-    expect(far.toolCalls.every((one) => one.quoted.length === 0)).toBe(true)
-    await until(said('the start said'), () => shown('hello/ring-the-bell is starting on ipax'))
+    await until(said('why not'), () => shown('ipax starts new work only at its own screen'))
   })
 
   it('opens the lower pane’s own menu with a terminal in each project there after it', async () => {

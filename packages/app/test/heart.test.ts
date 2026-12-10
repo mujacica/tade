@@ -283,7 +283,7 @@ describe('the heart, with no screen', () => {
     return runGit(there, 'rev-parse', 'HEAD').trim()
   }
 
-  it('follows a machine it links to and tells it its projection, its away view off', async () => {
+  it('follows a machine it links to, its away view off', async () => {
     // A `tade serve` Mac with its own page off: the phone reaches it through
     // ipax's door, so ipax must hear what the Mac is doing from the Mac.
     const far = await startFarEnd({ projects: ['hello'] })
@@ -310,12 +310,6 @@ describe('the heart, with no screen', () => {
       () => one.remotes.held().some((held) => held.remote === 'ipax' && held.projection !== null),
       20_000,
     )
-    await until('the Mac’s projection, told ipax', () => far.projectionsTold.length > 0, 20_000)
-    const [first] = far.projectionsTold
-    expect(first?.told.kind).toBe('whole')
-    expect(
-      JSON.parse(first?.told.text ?? '{}').projects.map((p: { name: string }) => p.name),
-    ).toEqual(['app'])
   })
 
   it('leaves a commit only another machine has for the person, by default', async () => {

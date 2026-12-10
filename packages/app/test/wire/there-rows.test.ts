@@ -99,7 +99,7 @@ describe('another machine’s rows, answering as rows here do', () => {
     })
   })
 
-  it('draws a schedule there as one here, and pauses it through that machine’s own gate', async () => {
+  it('draws a schedule there as one here, and says its pause is that machine’s own', async () => {
     const far = await startFarEnd({ projects: ['tade'] })
     fars.push(far)
     far.show(['tade'], {}, [LINK])
@@ -132,14 +132,6 @@ describe('another machine’s rows, answering as rows here do', () => {
     await until(screen('its card'), () => shown('Run now'), 20_000)
     const pause = wired.find('‖ Pause')
     wired.click(pause.col + 1, pause.row)
-    await until(screen('the pause there'), () =>
-      far.toolCalls.some((one) => one.method === 'queue/change'),
-    )
-    expect(far.toolCalls.find((one) => one.method === 'queue/change')?.params).toEqual({
-      schedule: 'nightly',
-      change: 'pause',
-    })
-    // A press here, not words: nothing of the person's is quoted with it.
-    expect(far.toolCalls.find((one) => one.method === 'queue/change')?.quoted).toEqual([])
+    await until(screen('why not'), () => shown('vps does that only at its own screen'))
   })
 })

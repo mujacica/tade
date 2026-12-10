@@ -1,17 +1,9 @@
-import type {
-  CopyIn,
-  OrchestratorStanding,
-  WebAccounts,
-  WebAnswersThere,
-  WebWorkThere,
-} from '@tade/web'
-import type { MachineActs } from './acts.ts'
+import type { OrchestratorStanding, WebAccounts } from '@tade/web'
 import type { Waking } from './doorbell.ts'
 import type { FleetDuties } from './duties.ts'
 import type { Inventories } from './inventory.ts'
 import type { MachinesSeen } from './machines-seen.ts'
 import type { WaitingThere } from './notes-shared.ts'
-import type { ProjectionsHeld } from './projection-shared.ts'
 import type { Settings } from './settings.ts'
 import type { Talking } from './web-asking.ts'
 import type { FactoryHeld } from './web-beat.ts'
@@ -35,20 +27,6 @@ export interface AwayDeps {
    */
   machines?: Pick<MachinesSeen, 'heard' | 'rows' | 'host'>
   /**
-   * Every other machine's projection, as this machine holds a copy of it: what
-   * its links follow (`Remotes.held`), each by the name its row in `machines`
-   * has. Handed to the person's own devices as frames of their own
-   * (`@tade/web`'s `copies.ts`), never folded into this machine's. Absent,
-   * the page draws this machine alone.
-   */
-  copies?: () => readonly CopyIn[]
-  /**
-   * What each machine that links here tells this one of its projection
-   * (`/api/projection`, `projection-shared.ts`): the route's half. Absent,
-   * the route is the `404` of a path nobody wired.
-   */
-  projections?: Pick<ProjectionsHeld, 'web'>
-  /**
    * What this machine has, as its last look found it, for `/api/machine`; and
    * what another machine of the person's tells it it has, kept here
    * (`/api/inventory`). Methods, never the subject. Absent, `/api/machine`
@@ -69,26 +47,6 @@ export interface AwayDeps {
    * as the hub. Absent, the route is the `404` of a path nobody wired.
    */
   duties?: Pick<FleetDuties, 'door'>
-  /**
-   * Another machine of the person's acting here through this machine's own
-   * gate (`acts.ts`): `/api/acts`, and the outbox a machine that links here
-   * asks for what this one's orchestrator wants done there. Absent, both are
-   * the `404` of a path nobody wired. And a press on another machine's row
-   * from this door's page, sent there as this window's own press would be
-   * (`pressed`): into the outbox for a machine that links here.
-   */
-  acts?: Pick<MachineActs, 'take' | 'outboxFor' | 'pressed' | 'wakes'>
-  /**
-   * A command an agent on another machine waits on, answered from a page here
-   * over the link this machine holds there (`answer-there.ts`). Absent, the
-   * route is the `404` of a path nobody wired and no machine's row offers it.
-   */
-  answersThere?: WebAnswersThere
-  /**
-   * An agent's own words and work on another machine, read over the link this
-   * machine holds there (`work-there.ts`). Absent, no other machine is asked.
-   */
-  workThere?: WebWorkThere
   /** What the approve/deny keys do when no device is waiting to be let in. */
   decided(allow: boolean): void | Promise<void>
   /** Said in the strip, where somebody who was not looking at the panel sees it. */
