@@ -165,7 +165,7 @@ go() {
   say 'Switched. What is left is yours (design §10.5, steps 5 and 7):'
   say '  - the names and the apps: point tade.<domain> at the server, or keep next.; make the dev Slack, GitHub and Linear apps the only ones'
   say '  - a passkey is held to the name it was made at, so moving the name means making the owner'"'"'s passkey again there'
-  say '  - on the laptop: tade server link https://<the server>; tade machines unpair <this machine>'
+  say '  - on the laptop: tade server link https://<the server>; tade remote remove <this machine>'
   say "Nothing was deleted: $before, $backup and $import stay until you remove them."
   say "The way back is one command: sudo sh $0 --back"
 }
