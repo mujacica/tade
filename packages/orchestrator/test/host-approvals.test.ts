@@ -1,7 +1,6 @@
 import { join } from 'node:path'
 import { type Arm, LOCAL } from '@tade/core'
 import { EventLog, type PendingApproval, type Workbench } from '@tade/workbench'
-import { actingFor } from '@tade/workbench/carried-words'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { tmp } from '../../../test/fixtures/mkrepo.ts'
 import { NOT_CONFIRMED } from '../src/host-approvals.ts'
@@ -199,24 +198,6 @@ describe('allowing a dangerous command from the orchestrator', () => {
       await expect(host.act('worker/decide', params(), arm)).rejects.toThrow(NOT_CONFIRMED)
     }
     expect(decided).toEqual([])
-  })
-})
-
-describe('the same, sent from another machine', () => {
-  const owner: Arm = { how: 'owner', device: 'mac' }
-  const sent = (quoted: string[]) =>
-    actingFor(quoted, 'mac', () => host.act('worker/decide', params(), owner))
-
-  it('is refused on words it carried, which say nothing of when they were said', async () => {
-    await expect(sent([])).rejects.toThrow(NOT_CONFIRMED)
-    await expect(sent(['confirm force push'])).rejects.toThrow(NOT_CONFIRMED)
-    expect(decided).toEqual([])
-  })
-
-  it('is done on a phrase they said on this machine', async () => {
-    await said('confirm force push')
-    expect(await sent([])).toEqual({ ok: true })
-    expect(decided).toHaveLength(1)
   })
 })
 

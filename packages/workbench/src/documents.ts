@@ -19,7 +19,6 @@ import {
   taskDocumentsDir,
   type Wait,
 } from '@tade/core'
-import { quotedWords } from './carried-words.ts'
 import { oneAtATime } from './one-at-a-time.ts'
 import { producedDetail, readTaskFile } from './tasks.ts'
 
@@ -173,9 +172,6 @@ export async function theirLine(
       ? [event.detail.text]
       : [],
   )
-  // And, for an act another machine of theirs sent here, what they said there (`carried-words.ts`).
-  // Not where the line has to be newer than something here: when it was said is not carried.
-  if (since === null) theirs.push(...quotedWords())
   const line = theirs.find((one) => plain(one).includes(want))
   if (!line) {
     throw new Error(
