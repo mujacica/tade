@@ -7,6 +7,7 @@ import {
   type Integration,
   type IntegrationCapabilities,
   IntegrationRefused,
+  IntegrationUnreachable,
   type Progress,
   type Question,
   type Read,
@@ -71,6 +72,15 @@ const SEEN_MOST = 5_000
 /** How many keys' receipts are remembered; older ones are the caller's to have kept. */
 const KEYS_MOST = 5_000
 
+/**
+ * The `metadata` event type a message Tade posts carries its key under, so a
+ * post whose answer was lost can be found in its thread rather than posted twice.
+ */
+export const SAID_EVENT = 'tade_said'
+
+/** How many pages of a thread are read looking for a post whose answer was lost. */
+const READ_BACK_PAGES = 5
+
 /** Where Slack's `response_url`s are: a command's answer goes nowhere else. */
 export const SLACK_RESPONSES = 'https://hooks.slack.com/'
 
@@ -114,6 +124,8 @@ export class SlackIntegration implements Integration {
   private known: Self | null = null
   private readonly seen = new Remembered<true>(SEEN_MOST)
   private readonly keys = new Remembered<Promise<Receipt>>(KEYS_MOST)
+  /** Keys whose post could not tell whether Slack took it: read back before posting again. */
+  private readonly unsure = new Remembered<true>(KEYS_MOST)
   /** Each command's `response_url`, by its envelope's id, until it is answered. */
   private readonly responses = new Remembered<string>(KEYS_MOST)
 
@@ -273,13 +285,7 @@ export class SlackIntegration implements Integration {
             text,
             blocks: blocks ?? [],
           })
-        : this.api.call('chat.postMessage', this.opts.bot, {
-            channel: at.place,
-            thread_ts: at.thread,
-            text,
-            blocks,
-            unfurl_links: false,
-          })
+        : this.post(at, key, text, blocks)
     ).then(
       (body) => ({ at, external: String(body.ts ?? said.replaces?.external ?? ''), key }),
       (cause: unknown) => {
@@ -290,6 +296,83 @@ export class SlackIntegration implements Integration {
     )
     this.keys.set(key, made)
     return made
+  }
+
+  /**
+   * Post a message once per key, though `chat.postMessage` takes no
+   * idempotency key. Each post carries its key in Slack's `metadata`
+   * (`SAID_EVENT`); one that could not tell whether Slack took it — a timeout
+   * or a dropped connection, which may come after Slack posted — leaves its
+   * key `unsure`, and the next try reads the thread back first and answers
+   * with the post it finds rather than posting it again.
+   */
+  private async post(
+    at: ConversationRef,
+    key: string,
+    text: string,
+    blocks: ReturnType<typeof blocksOf>,
+  ): Promise<Record<string, unknown>> {
+    if (this.unsure.get(key)) {
+      const found = await this.postedIn(at, key)
+      if (found !== null) {
+        this.unsure.delete(key)
+        return { ts: found }
+      }
+    }
+    try {
+      const body = await this.api.call('chat.postMessage', this.opts.bot, {
+        channel: at.place,
+        thread_ts: at.thread,
+        text,
+        blocks,
+        unfurl_links: false,
+        metadata: { event_type: SAID_EVENT, event_payload: { key } },
+      })
+      this.unsure.delete(key)
+      return body
+    } catch (cause) {
+      // Refused is Slack's answer, so nothing was posted; unreachable cannot say.
+      if (cause instanceof IntegrationUnreachable) this.unsure.set(key, true)
+      else this.unsure.delete(key)
+      throw cause
+    }
+  }
+
+  /**
+   * The `ts` of the message posted under `key` in its thread, or `null` where
+   * it is not there. Slack not reached throws, so the post waits for a look
+   * that can tell; a read Slack refuses (a scope the app lacks) cannot look at
+   * all, and is `null`, so the reply is said rather than lost.
+   */
+  private async postedIn(at: ConversationRef, key: string): Promise<string | null> {
+    let cursor: string | undefined
+    for (let page = 0; page < READ_BACK_PAGES; page++) {
+      let body: Record<string, unknown>
+      try {
+        body = await this.api.call('conversations.replies', this.opts.bot, {
+          channel: at.place,
+          ts: at.thread,
+          include_all_metadata: true,
+          limit: 200,
+          cursor,
+        })
+      } catch (cause) {
+        if (cause instanceof IntegrationRefused) return null
+        throw cause
+      }
+      const messages = Array.isArray(body.messages) ? body.messages : []
+      for (const one of messages as { ts?: unknown; metadata?: unknown }[]) {
+        const meta = one.metadata as
+          | { event_type?: unknown; event_payload?: { key?: unknown } }
+          | undefined
+        if (meta?.event_type === SAID_EVENT && meta.event_payload?.key === key)
+          return typeof one.ts === 'string' ? one.ts : null
+      }
+      const next = (body.response_metadata as { next_cursor?: unknown } | undefined)?.next_cursor
+      if (typeof next !== 'string' || next === '') return null
+      cursor = next
+    }
+    return null
   }
 
   async answer(command: Extract<Envelope, { kind: 'command' }>, said: Said): Promise<void> {

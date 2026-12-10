@@ -34,7 +34,9 @@ import { SlackIntegration, type SlackOptions } from './index.ts'
 //   - **Methods**: `auth.test`, `apps.connections.open`, `chat.postMessage`
 //     (`channel_not_found`, `no_text`; about one message a second per channel,
 //     with a short burst allowed), `chat.update` (`message_not_found`,
-//     `cant_update_message`), `agents.sessions.setStatus` (`status` ∈
+//     `cant_update_message`), `conversations.replies` (a thread, oldest
+//     first, a message's `metadata` only with `include_all_metadata`; paged by
+//     `limit` and `cursor`), `agents.sessions.setStatus` (`status` ∈
 //     active|processing|suspended|closed; a session is `channel_id` +
 //     `thread_ts`), `reactions.add` (`already_reacted`), `users.info`
 //     (`user_not_found`).
@@ -82,6 +84,8 @@ export interface FakeMessage {
   /** Its buttons: `action_id` and `value`, as its blocks gave them. */
   buttons: { action_id: string; value: string; url?: string }[]
   reactions: string[]
+  /** What it was posted with as `metadata`: `event_type` and `event_payload`. */
+  metadata?: { event_type: string; event_payload: Record<string, unknown> }
 }
 
 export interface Seen {
@@ -162,6 +166,8 @@ export class FakeSlack {
   /** What a webhook delivery failed with, before Slack sent it again. */
   readonly undelivered: string[] = []
   private refusing: string | null = null
+  /** Methods to do and then not answer, the connection dropped, as an answer lost on the way. */
+  private readonly losing = new Set<string>()
   private readonly opts: Required<FakeSlackOptions>
   private readonly lastPosts = new Map<string, number[]>()
   private readonly sockets = new Set<WebSocket>()
@@ -364,6 +370,11 @@ export class FakeSlack {
   /** The next write is refused with this word. */
   refuseNext(word: string): void {
     this.refusing = word
+  }
+
+  /** The next call of this method is done, and its answer lost: the connection drops before it. */
+  loseNextAnswer(method: string): void {
+    this.losing.add(method)
   }
 
   // --- Socket Mode ---
@@ -645,6 +656,7 @@ export class FakeSlack {
       const one: Seen = { method, status, ok: body.ok === true, at: Date.now(), args }
       if (typeof body.error === 'string') one.error = body.error
       this.seen.push(one)
+      if (this.losing.delete(method)) return void res.destroy()
       this.send(res, status, body, headers)
     }
     const fail = (error: string) => answer(200, { ok: false, error })
@@ -731,6 +743,10 @@ export class FakeSlack {
         recent.push(now)
         this.lastPosts.set(channel, recent)
         const thread = str('thread_ts')
+        const metadata =
+          typeof args.metadata === 'string'
+            ? (JSON.parse(args.metadata) as FakeMessage['metadata'])
+            : (args.metadata as FakeMessage['metadata'])
         const m: FakeMessage = {
           ts: this.ts(),
           user: BOT_USER,
@@ -739,6 +755,7 @@ export class FakeSlack {
           buttons: buttonsOf(),
           reactions: [],
           ...(thread ? { thread_ts: thread } : {}),
+          ...(metadata ? { metadata } : {}),
         }
         list.push(m)
         return answer(200, {
@@ -770,6 +787,30 @@ export class FakeSlack {
           ts: m.ts,
           text: m.text,
           message: { text: m.text, user: BOT_USER },
+        })
+      }
+      case 'conversations.replies': {
+        const list = this.messages.get(str('channel'))
+        if (list === undefined) return fail('channel_not_found')
+        const thread = list.filter((one) => (one.thread_ts ?? one.ts) === str('ts'))
+        if (thread.length === 0) return fail('thread_not_found')
+        const limit = Math.max(1, Number(str('limit') || 1000))
+        const from = Number(str('cursor') || 0)
+        const page = thread.slice(from, from + limit)
+        const all = str('include_all_metadata') === 'true'
+        const more = from + limit < thread.length
+        return answer(200, {
+          ok: true,
+          messages: page.map((one) => ({
+            type: 'message',
+            user: one.user,
+            text: one.text,
+            ts: one.ts,
+            ...(one.thread_ts ? { thread_ts: one.thread_ts } : {}),
+            ...(all && one.metadata ? { metadata: one.metadata } : {}),
+          })),
+          has_more: more,
+          response_metadata: { next_cursor: more ? String(from + limit) : '' },
         })
       }
       case 'reactions.add': {

@@ -154,6 +154,42 @@ describe('the Slack integration', () => {
     expect(await slack.who(PERSON)).toMatchObject({ id: `${TEAM}:${PERSON}`, outside: false })
   })
 
+  it('posts once though the answer to a post was lost, finding it in the thread by its key', async () => {
+    const fake = await fakeSlack()
+    const slack = fake.integration()
+    const at = { integration: 'slack', place: DM, thread: fake.dm('hi').ts }
+    const reads = () => fake.seen.filter((one) => one.method === 'conversations.replies').length
+
+    // Slack posted, and the answer never came: the try cannot tell, and says so.
+    fake.loseNextAnswer('chat.postMessage')
+    await expect(slack.say(at, { text: 'done' }, 'k1')).rejects.toBeInstanceOf(
+      IntegrationUnreachable,
+    )
+    expect(fake.shownIn(at)).toHaveLength(1)
+    // Tried again, it reads the thread back and answers with that post.
+    const receipt = await slack.say(at, { text: 'done' }, 'k1')
+    expect(fake.shownIn(at)).toHaveLength(1)
+    expect(receipt.external).toBe(fake.shownIn(at)[0]?.external)
+    expect(reads()).toBe(1)
+
+    // Where the look finds nothing under the key, it posts.
+    fake.loseNextAnswer('chat.postMessage')
+    await expect(slack.say(at, { text: 'again' }, 'k2')).rejects.toBeInstanceOf(
+      IntegrationUnreachable,
+    )
+    fake.messages.get(DM)?.pop()
+    await slack.say(at, { text: 'again' }, 'k2')
+    expect(fake.shownIn(at).map((one) => one.text)).toEqual(['done', 'again'])
+    expect(reads()).toBe(2)
+
+    // A refusal is Slack's answer that nothing was posted: no look first.
+    fake.refuseNext('no_text')
+    await expect(slack.say(at, { text: 'third' }, 'k3')).rejects.toMatchObject({ said: 'no_text' })
+    await slack.say(at, { text: 'third' }, 'k3')
+    expect(fake.shownIn(at)).toHaveLength(3)
+    expect(reads()).toBe(2)
+  })
+
   it('reads what the door verified: nothing of Slack’s URL check, and throws on a body that is not Slack’s', () => {
     const slack = new SlackIntegration({ bot: 'xoxb-1' })
     expect(slack.read(JSON.stringify({ type: 'url_verification', challenge: 'abc' }))).toEqual({
