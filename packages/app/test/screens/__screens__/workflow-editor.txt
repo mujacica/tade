@@ -10,16 +10,16 @@
     │▌                             │ Produces                                                                     █│    
  ▸ S│   read                       │                 a document it writes in the task’s own folder, never in      █│    
  ▸ S│                              │                 the repository                                               █│    
- ▾ I│ release-notes                │ Touches          src/export.ts                                               █│    
-    │                              │ Reads                                                                        █│    
-   !│                              │ Leaves checks     green ▾                                                    █│    
-    │                              │ After reproduce ■ yes                                                        █│    
+ ▾ C│ release-notes                │ Touches          src/export.ts                                               █│    
+  M │                              │ Reads                                                                        █│    
+  A │                              │ Leaves checks     green ▾                                                    █│    
+  M │                              │ After reproduce ■ yes                                                        █│    
     │                              │   why it waits   there is no fix until the failure is reproduced             █│    
-   ⠋│                              │ After read      □ no                                                         █│    
-    │                              │                                                                              █│    
+ ▾ F│                              │ After read      □ no                                                         █│    
+   ▾│                              │                                                                              █│    
     │                              │ WHAT IT WOULD MAKE ───────────────────────────────────────────────────────── █│    
-   ○│                              │  reproduce                                                                   █│    
-    │                              │  ╰─fix                                                                       █│    
+    │                              │  reproduce                                                                   █│    
+   ▸│                              │  ╰─fix                                                                       █│    
     │                              │    │after reproduce — there is no fix until the failure is reproduced        █│    
 ━   │                              │    ╰─read                                                                    █│   ━
     │                              │  after fix — no reason given, and a wait with no reason is one nobody can…   ▕│    

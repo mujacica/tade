@@ -10,17 +10,17 @@
     │  Orchestrator              █│                                                                               ▕│    
  ▸ S│                            █│▌Speech to text   whisper · base.en · on this machine  ▾          ↻ on restart ▕│    
  ▸ S│  Queue                     █│▌                ╭─  ───────────────────────────────────── ▴ ─╮                ▕│    
- ▸ I│                            █│ Microphone      │  ▏                                         │   ↻ on restart ▕│    
- ▾ C│  Checks                    █│                 │ ON THIS MACHINE            private, no key │                ▕│    
-  M │                            █│                 │▌ whisper · base.en · on this machine     ✓ │                ▕│    
-  A │▌ Voice                     █│ Muted           │ IN THE CLOUD                   needs a key │                ▕│    
-  M │▌                           █│                 │  OpenAI · whisper-1                        │                ▕│    
-    │  Window                    █│ Spoken replies  │  Groq · whisper-large-v3                   │                ▕│    
- ▾ F│                            █│                 ╰────────────────────────────────────────────╯                ▕│    
-   ▾│  Away view                 █│ Interruptions     ‹   6   ›                                      ↻ on restart ▕│    
+ ▾ C│                            █│ Microphone      │  ▏                                         │   ↻ on restart ▕│    
+  M │  Checks                    █│                 │ ON THIS MACHINE            private, no key │                ▕│    
+  A │                            █│                 │▌ whisper · base.en · on this machine     ✓ │                ▕│    
+  M │▌ Voice                     █│ Muted           │ IN THE CLOUD                   needs a key │                ▕│    
+    │▌                           █│                 │  OpenAI · whisper-1                        │                ▕│    
+ ▾ F│  Window                    █│ Spoken replies  │  Groq · whisper-large-v3                   │                ▕│    
+   ▾│                            █│                 ╰────────────────────────────────────────────╯                ▕│    
+    │  Away view                 █│ Interruptions     ‹   6   ›                                      ↻ on restart ▕│    
     │                            █│                                                                               ▕│    
-    │  Intake                    █│ Quiet hours      22:00    to  07:00                              ↻ on restart ▕│    
-   ▸│                            █│                                                                               ▕│    
+   ▸│  Intake                    █│ Quiet hours      22:00    to  07:00                              ↻ on restart ▕│    
+    │                            █│                                                                               ▕│    
 ━   │  Projects              ● 1 █│                                                                               ▕│   ━
     │                            ▕│                                                                               ▕│    
     │  Journal                   ▕│                                                                               ▕│   ▕

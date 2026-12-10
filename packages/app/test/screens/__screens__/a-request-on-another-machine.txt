@@ -28,16 +28,8 @@
    ‖ Nightly dependency … paused│ │ Under load the webhook endpoint drops deliveries: GitHub shows 502s for about one in      ▕│                                
      every day at 03:00   agents│ │ twenty during a burst of pushes.                                                          ▕│                                
                                 │ │                                                                                           ▕│                                
- ▾ INTAKE  2             1 waiti│ │ Steps: push ten commits in a minute and watch the                                         ▕│                                
-                                │ │ deliveries page.                                                                          ▕│                                
-   ! acme/checkout#412  proposed│                                                                                             ▕│                                
-     @kim · github · triage@3   │                                                                                             ▕│                                
-                                │                                                                                             ▕│                                
-   ⠋ C04/1712            started│                                                                                             ▕│                                
-     @amir · slack · one task   │                                                                                             ▕│                                
-                                │                                                                                             ▕│                                
- ▾ CHANGES                      │                                                                                             ▕│                                
-   no checkout here             │                                                                                             ▕│                                
+ ▾ CHANGES                      │ │ Steps: push ten commits in a minute and watch the                                         ▕│                                
+   no checkout here             │ │ deliveries page.                                                                          ▕│                                
                                 │                                                                                             ▕│                                
  ▾ FILES                        │                                                                                             ▕│                                
    …                            │                                                                                             ▕│                                
@@ -45,6 +37,14 @@
  ▸ NOTES                      + │                                                                                             ▕│                                
  ▾ GIT                          │                                                                                             ▕│                                
    —                            │                                                                                             ▕│                                
+                                │                                                                                             ▕│                                
+                                │                                                                                             ▕│                                
+                                │                                                                                             ▕│                                
+                                │                                                                                             ▕│                                
+                                │                                                                                             ▕│                                
+                                │                                                                                             ▕│                                
+                                │                                                                                             ▕│                                
+                                │                                                                                             ▕│                                
                                 │                                                                                             ▕│                                
                                 │                                                                                             ▕│                                
 ━   orchestrator     +   ━━━━━━━│                                                                                             ▕│━━━━━━━━━━━━━━━━━━   ↑     ↓   ━

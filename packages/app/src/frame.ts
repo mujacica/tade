@@ -1,8 +1,4 @@
 import type {
-  InboxAct,
-  InboxFact,
-  InboxMaterial,
-  InboxRow,
   OnPlan,
   PlanStanding,
   QueuedThere,
@@ -12,7 +8,6 @@ import type {
   WorkflowPlace,
 } from '@tade/core'
 import type { LanePointing, LaneScrolling } from '@tade/drivers-core'
-import type { IntakeWouldRun } from '@tade/workbench'
 import type { EvalsView, ReplaysView } from './evaluations.ts'
 import type { FileEntry } from './files.ts'
 import type { LayoutPrefs } from './layout.ts'
@@ -114,26 +109,6 @@ export interface ListRowView {
    * project rather than in none.
    */
   project?: string
-}
-
-/**
- * One request from outside this machine, opened: its provenance, the request
- * itself, what approving it would start, and what may be done to it.
- *
- * The four are separate fields on purpose. `facts` is this machine's own
- * record and `material` is somebody else's words — a drawing that merged them
- * would be one layout change away from presenting a stranger's sentences as
- * Tade's. `acts` carries the refusal sentence for each act it cannot do, read
- * from the same rule the door itself refuses by, so a button can never offer
- * what pressing it would refuse.
- */
-export interface IntakeOpenView {
-  row: InboxRow
-  facts: readonly InboxFact[]
-  material: InboxMaterial
-  /** What approving it would start, once that has been worked out. */
-  would: IntakeWouldRun | null
-  acts: readonly { act: InboxAct; off: string | null }[]
 }
 
 /**
@@ -426,21 +401,6 @@ export interface Frame {
   actions?: ActionsView | null
   /** The sections extensions keep in the sidebar, as they last answered. */
   lists?: readonly ListSectionView[]
-  /**
-   * What has been handed to this machine from outside, every project's,
-   * narrowed to the one you are standing in by whoever draws it (`inboxHere`).
-   *
-   * Derived: the journal says what arrived and what was decided, the task
-   * files say what became of the work. Nothing is kept, so there is no inbox
-   * to get out of step with the journal.
-   */
-  intake?: readonly InboxRow[]
-  /**
-   * What an empty INTAKE section says, in the words of the reason it is empty
-   * — which is read from the grant, because much the commonest reason is that
-   * the surface is off, and that is the default rather than a fault.
-   */
-  intakeEmpty?: { short: string; long: string }
   /** The branch those changes are counted against. */
   base?: string | null
   /** Notes about this project and everything, oldest first: named by when they were said. */
@@ -592,7 +552,6 @@ export interface Frame {
       | 'setup'
       | 'extensionView'
       | 'summary'
-      | 'intake'
       | 'workflow'
       | 'away'
       | 'domain'

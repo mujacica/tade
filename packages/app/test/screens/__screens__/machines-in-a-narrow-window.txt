@@ -7,14 +7,14 @@
                          █│                    ██     ████████  ██    ██  ██████                    
  ▸ SMART QUEUE      none █│                    ██     ██    ██  ██   ▄██  ██                        
  ▸ SCHEDULES        none █│                    ██     ██    ██  ██████▀   ████████                  
- ▸ INTAKE           none █│                                                                         
- ▾ CHANGES               █│                             said, and done.                             
-   no checkout here      █│                                                                         
-                         █│                 + New agent      Open project     in web                
- ▾ FILES                 █│                                                                         
+ ▾ CHANGES               █│                                                                         
+   no checkout here      █│                             said, and done.                             
+                         █│                                                                         
+ ▾ FILES                 █│                 + New agent      Open project     in web                
    …                     █│                                                                         
-                         ▕│                                                                         
+                         █│                                                                         
  ▸ NOTES            +    ▕│                                                                         
+ ▾ GIT                   ▕│                                                                         
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                     
                                                                                                    ▕

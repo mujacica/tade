@@ -1,4 +1,4 @@
-import { expandHome, type InboxRow, resolveRoute } from '@tade/core'
+import { expandHome, resolveRoute } from '@tade/core'
 import type { WebSide } from '@tade/web'
 import type { ScheduleView } from '../model.ts'
 import { agentOffers } from '../panels/menu/state.ts'
@@ -13,9 +13,10 @@ import { hereOf } from './here.ts'
 // **Out of what the window already holds, and the same readers its own side
 // uses**: the panes are its state's, the checkout is `hereOf` — the very
 // function its FILES, CHANGES and GIT are read by — the notes are `Live`'s,
-// the schedules and the requests the subjects' own, the header is what
-// `Routes` says of an agent here, and its ACTIONS tab is `Live`'s look at its
-// work, as the window's own is. So a project drawn there is drawn from the
+// the schedules their subject's own, the header is what `Routes` says of an
+// agent here, and its ACTIONS tab is `Live`'s look at its work, as the
+// window's own is. Requests are answered as none: this machine takes no work
+// from outside (`sideAnswerOf`). So a project drawn there is drawn from the
 // values it would be drawn from here, and nothing is a second reading of them.
 //
 // A tree nobody here has open is asked for by the asking (`Live.files`
@@ -26,8 +27,6 @@ import { hereOf } from './here.ts'
 export interface SideDeps {
   /** Every schedule, as SCHEDULES draws them here. */
   schedules: () => readonly ScheduleView[]
-  /** Every request handed to this machine, and what an empty INTAKE says. */
-  intake: () => { intake?: readonly InboxRow[]; intakeEmpty?: { short: string; long: string } }
 }
 
 /** How long what a task's harness offers is kept before it is asked again: an ask reads its task file. */
@@ -72,7 +71,6 @@ export function sideFrom(wire: Wiring, deps: SideDeps): WebSide {
       configured ? expandHome(configured.root) : null,
       { files: ask.files },
     )
-    const told = deps.intake()
     return sideAnswerOf({
       ask,
       panes: state.panes,
@@ -82,11 +80,6 @@ export function sideFrom(wire: Wiring, deps: SideDeps): WebSide {
       notes: live?.notes(ask.project) ?? [],
       retired: live?.retiredNotes(ask.project) ?? [],
       schedules: deps.schedules(),
-      intake: told.intake ?? [],
-      intakeEmpty: told.intakeEmpty ?? {
-        short: 'off',
-        long: 'Work from outside this machine is off.',
-      },
       agent: focused === null ? null : await agentOf(focused, ask.project),
       // The agent's ACTIONS tab, only where the asking screen shows it: a look
       // at its work is git, and it is asked of the same `Live` this window's

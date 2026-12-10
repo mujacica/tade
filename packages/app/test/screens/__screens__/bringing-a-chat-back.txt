@@ -10,10 +10,9 @@
             │    why is my fan running at night                                                           ▕│            
  ▸ SMART QUE│                                                                                             ▕│            
  ▸ SCHEDULES│ Other conversations, kept by their harness                                                  ▕│            
- ▸ INTAKE   │  Claude Code  ~                                                            Fri 11 Sep 09:15 ▕│            
- ▾ CHANGES  │    My disk usage is huge from unknown sources - can you analyze what is using it            ▕│            
-  M package.│ ▲ could not read codex's conversations in ~: EACCES: permission denied                      ▕│            
-  A …/webhoo│                                                                                             ▕│            
+ ▾ CHANGES  │  Claude Code  ~                                                            Fri 11 Sep 09:15 ▕│            
+  M package.│    My disk usage is huge from unknown sources - can you analyze what is using it            ▕│            
+  A …/webhoo│ ▲ could not read codex's conversations in ~: EACCES: permission denied                      ▕│            
   M src/webh│                                                                                             ▕│            
             │                                                                                             ▕│            
  ▾ FILES    │                                                                                             ▕│            
@@ -21,6 +20,7 @@
        webho│                                                                                             ▕│            
        webho│                                                                                             ▕│            
    ▸ test/  │                                                                                             ▕│            
+     package│                                                                                             ▕│            
 ━   orchestr│                                                                                             ▕│ ↑     ↓   ━
             │                                                                                             ▕│            
             │                                                                                             ▕│           ▕

@@ -10,17 +10,17 @@
     │  Orchestrator          │                        ctrl   +   r                        │                       ▕│    
  ▸ S│                        │                                                            │          ↻ on restart ▕│    
  ▸ S│  Queue                 │ ▲ Pi and most shells search history with ctrl+r.           │                       ▕│    
- ▸ I│                        │   While Tade holds it, your agents never see it.           │          ↻ on restart ▕│    
- ▾ C│  Checks                │                                                            │                       ▕│    
-  M │                        │ Suggested:    ctrl   +   space      F5      ctrl   +   t   │                       ▕│    
-  A │▌ Voice                 │ Not a key that types a character.                          │                       ▕│    
-  M │▌                       │                                                            │                       ▕│    
-    │  Window                │                        Try another     Use ctrl+r anyway   │                       ▕│    
- ▾ F│                        ╰────────────────────────────────────────────────────────────╯                       ▕│    
-   ▾│  Away view                 █│ Interruptions     ‹   6   ›                                      ↻ on restart ▕│    
+ ▾ C│                        │   While Tade holds it, your agents never see it.           │          ↻ on restart ▕│    
+  M │  Checks                │                                                            │                       ▕│    
+  A │                        │ Suggested:    ctrl   +   space      F5      ctrl   +   t   │                       ▕│    
+  M │▌ Voice                 │ Not a key that types a character.                          │                       ▕│    
+    │▌                       │                                                            │                       ▕│    
+ ▾ F│  Window                │                        Try another     Use ctrl+r anyway   │                       ▕│    
+   ▾│                        ╰────────────────────────────────────────────────────────────╯                       ▕│    
+    │  Away view                 █│ Interruptions     ‹   6   ›                                      ↻ on restart ▕│    
     │                            █│                                                                               ▕│    
-    │  Intake                    █│ Quiet hours      22:00    to  07:00                              ↻ on restart ▕│    
-   ▸│                            █│                                                                               ▕│    
+   ▸│  Intake                    █│ Quiet hours      22:00    to  07:00                              ↻ on restart ▕│    
+    │                            █│                                                                               ▕│    
 ━   │  Projects              ● 1 █│                                                                               ▕│   ━
     │                            ▕│                                                                               ▕│    
     │  Journal                   ▕│                                                                               ▕│   ▕

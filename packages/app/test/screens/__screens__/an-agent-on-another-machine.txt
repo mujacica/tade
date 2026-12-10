@@ -14,13 +14,13 @@
    ✓ Notes are shared bo…          █│  ❯ 1. Yes                                                                                                                 
      finished: set union, tombs…   █│    2. Yes, and don’t ask again for gh api commands                                                                        
                                    █│    3. No, and tell Claude what to do differently                                                                          
- ▾ SMART QUEUE  1                  ▕│  ╭─ wants approval ─────────────────────────────────────────────╮                                                         
+ ▾ SMART QUEUE  1                  █│  ╭─ wants approval ─────────────────────────────────────────────╮                                                         
                                    ▕│  │ gh api  repos/acme/checkout/hooks --method POST -f name=web  │                                                         
    ◌ linear-door                   ▕│  │         -f events[]=push -f config[url]=https://vps.example.c│                                                         
      ❯ after                       ▕│  │         om/hooks/github -f config[secret]=•••                │                                                         
                                    ▕│  │   Allow once     Deny                                        │                                                         
  ▸ SCHEDULES    nothing on a clock ▕│  ╰──────────────────────────────────────────────────────────────╯                                                         
- ▸ INTAKE                     none ▕│                                                                                                                           
+ ▾ CHANGES                         ▕│                                                                                                                           
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕

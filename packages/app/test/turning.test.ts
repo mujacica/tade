@@ -1,4 +1,3 @@
-import type { InboxRow, InboxWork } from '@tade/core'
 import { describe, expect, it } from 'vitest'
 import type { ActionsView, CheckView } from '../src/frame.ts'
 import { initialState, SPIN_MS, spinner, withTasks } from '../src/model.ts'
@@ -61,9 +60,9 @@ describe('whether anything on screen turns', () => {
     ).toBe(true)
   })
 
-  // Two that are not the state's, and turned only when something else drew:
-  // the ACTIONS page and the side's INTAKE section each draw a spinner of
-  // their own, out of what the frame was handed.
+  // One that is not the state's, and turned only when something else drew:
+  // the ACTIONS page draws a spinner of its own, out of what the frame was
+  // handed.
   it('is true while a check runs on the ACTIONS page, or a run is going', () => {
     const quiet = initialState()
     expect(turning(quiet, { actions: page() })).toBe(false)
@@ -73,18 +72,6 @@ describe('whether anything on screen turns', () => {
     // tenths of a second, with every check still saying what it said before.
     const asked = { since: 1_000, by: 'you', done: 0, total: 1 }
     expect(turning(quiet, { actions: page({ running: asked }) })).toBe(true)
-  })
-
-  it('is true while a request down INTAKE in the project in front has work going', () => {
-    const here = { ...initialState(), project: 'shop' }
-    const going = request('started', [work({ started: true })])
-    expect(turning(here, { intake: [going] })).toBe(true)
-    // Finished, it wears the finished mark; proposed, it waits on a person.
-    expect(turning(here, { intake: [request('started', [work({ finished: true })])] })).toBe(false)
-    expect(turning(here, { intake: [request('proposed', [work({})])] })).toBe(false)
-    // The side draws only the project in front's, and a folded heading none.
-    expect(turning({ ...here, project: 'elsewhere' }, { intake: [going] })).toBe(false)
-    expect(turning({ ...here, folded: ['intake'] }, { intake: [going] })).toBe(false)
   })
 })
 
@@ -178,47 +165,5 @@ function page(over: Partial<ActionsView> = {}): ActionsView {
     running: null,
     notes: [],
     ...over,
-  }
-}
-
-function work(over: Partial<InboxWork>): InboxWork {
-  return {
-    task: 'shop/req-7',
-    parked: false,
-    started: false,
-    finished: false,
-    held: null,
-    state: null,
-    ...over,
-  }
-}
-
-function request(state: InboxRow['state'], work: InboxWork[]): InboxRow {
-  return {
-    item: 'cli:req-7',
-    source: 'cli',
-    externalId: 'req-7',
-    requester: 'kim',
-    project: 'shop',
-    grant: 'surfaces.intake.sources.cli',
-    said: [],
-    unsent: [],
-    template: null,
-    revision: '1',
-    taken: '1',
-    hash: 'sha256:9f2c',
-    ref: 'req-7.0001.json',
-    url: '',
-    watch: 'intake.cli',
-    schedule: 'intake-cli',
-    mode: 'propose',
-    tasks: work.map((one) => one.task),
-    work,
-    state,
-    because: '',
-    attempts: 0,
-    tries: 3,
-    replies: 0,
-    at: 1_000,
   }
 }

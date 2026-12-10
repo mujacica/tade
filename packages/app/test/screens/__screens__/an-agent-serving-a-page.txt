@@ -10,17 +10,17 @@
                              █│                                                                                         
  ▸ SMART QUEUE          none █│                                                                                         
  ▸ SCHEDULES            none █│                                                                                         
- ▸ INTAKE                off █│  ● Upgrading stripe to v15. The webhook signature API changed,                          
- ▸ CHANGES  3        vs main █│    so src/webhooks.ts needs the new constructEvent signature.                           
- ▸ FILES                     █│                                                                                         
- ▸ NOTES  4             +    █│  ▸ Read src/webhooks.ts                                                                 
- ▾ GIT                       █│  ▸ Edit src/webhooks.ts  +12 −4                                                         
-   repo     ~/src/checkout   █│  ▸ bash npm i stripe@15                                                                 
-   branch   …de/stripe-v15   █│  ╭─ wants approval ─────────────────────────────────────────────╮                       
-   from     main             ▕│  │ bash  npm i stripe@15                                        │                       
-   serving  localhost:5173 ↗ ▕│  │   Allow once     Deny                                        │                       
-   serving  localhost:6006 ↗ ▕│  ╰──────────────────────────────────────────────────────────────╯                       
-   worktree …kout-stripe-v15 ▕│                                                                                         
+ ▸ CHANGES  3        vs main █│  ● Upgrading stripe to v15. The webhook signature API changed,                          
+ ▸ FILES                     █│    so src/webhooks.ts needs the new constructEvent signature.                           
+ ▸ NOTES  4             +    █│                                                                                         
+ ▾ GIT                       █│  ▸ Read src/webhooks.ts                                                                 
+   repo     ~/src/checkout   █│  ▸ Edit src/webhooks.ts  +12 −4                                                         
+   branch   …de/stripe-v15   █│  ▸ bash npm i stripe@15                                                                 
+   from     main             █│  ╭─ wants approval ─────────────────────────────────────────────╮                       
+   serving  localhost:5173 ↗ █│  │ bash  npm i stripe@15                                        │                       
+   serving  localhost:6006 ↗ ▕│  │   Allow once     Deny                                        │                       
+   worktree …kout-stripe-v15 ▕│  ╰──────────────────────────────────────────────────────────────╯                       
+   path     /Users/me/.tade/ ▕│                                                                                         
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

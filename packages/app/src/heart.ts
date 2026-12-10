@@ -632,7 +632,7 @@ export class Heart {
           face.watchThere?.(machine, project, watch) ?? Promise.resolve(null),
       }),
     })
-    this.intake = new Intake(this.wire, { advanceQueue: () => void this.advanceQueue() })
+    this.intake = new Intake(this.wire)
     this.batches = new Batches(this.wire, () => this.told, this.duties)
     this.projects = new Projects(this.wire, {
       ...face.projects,
@@ -777,7 +777,7 @@ export class Heart {
       },
       doorbell: { wake: (id, item) => this.schedules.wake(id, item) },
       // One project as this window draws it, for another of the person's machines.
-      side: { schedules: () => this.schedules.views(), intake: () => this.intake.facts() },
+      side: { schedules: () => this.schedules.views() },
       // A sign-in made here from another machine's `/login`, once any turn is over.
       restartOrchestrator: () => this.orchestrator.moveAccount(true),
       // Every machine's accounts, from the phone and another machine's Settings.

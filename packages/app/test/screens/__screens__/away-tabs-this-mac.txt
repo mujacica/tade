@@ -10,17 +10,17 @@
                        │ ● On — only this Mac can reach it                            port 7654 │                       
  ▸ SMART QUEUE         │                                                                        │                       
  ▸ SCHEDULES           │ PAIR A DEVICE                                                New code  │                       
- ▸ INTAKE              │                                                                        │                       
- ▾ CHANGES  3        vs│ DEVICES  2 paired · 1 connected                                        │                       
-  M package.json       │                                                                        │                       
-  A …/webhooks.test.ts │  ● iPhone  connected now                                     Sign out  │                       
-  M src/webhooks.ts   +│    phone · from your network · paired Fri 11 Sep 09:12                 │                       
-                       │                                                                        │                       
- ▾ FILES               │  ○ MacBook  not connected                                    Sign out  │                       
-   ▾ src/              │    computer · from this Mac · paired Fri 11 Sep 09:40                  │                       
-       webhooks.test.ts│                                                                        │                       
-       webhooks.ts     │ an agent on this machine could pair itself     Disconnect everything   │                       
-   ▸ test/             ╰────────────────────────────────────────────────────────────────────────╯                       
+ ▾ CHANGES  3        vs│                                                                        │                       
+  M package.json       │ DEVICES  2 paired · 1 connected                                        │                       
+  A …/webhooks.test.ts │                                                                        │                       
+  M src/webhooks.ts   +│  ● iPhone  connected now                                     Sign out  │                       
+                       │    phone · from your network · paired Fri 11 Sep 09:12                 │                       
+ ▾ FILES               │                                                                        │                       
+   ▾ src/              │  ○ MacBook  not connected                                    Sign out  │                       
+       webhooks.test.ts│    computer · from this Mac · paired Fri 11 Sep 09:40                  │                       
+       webhooks.ts     │                                                                        │                       
+   ▸ test/             │ an agent on this machine could pair itself     Disconnect everything   │                       
+     package.json      ╰────────────────────────────────────────────────────────────────────────╯                       
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

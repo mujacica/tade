@@ -78,10 +78,7 @@ function window(asked: string[]) {
       },
     },
   } as unknown as Wiring
-  return sideFrom(wire, {
-    schedules: () => [],
-    intake: () => ({ intake: [], intakeEmpty: { short: 'off', long: 'off' } }),
-  })
+  return sideFrom(wire, { schedules: () => [] })
 }
 
 describe('one project as this window draws it, for another machine', () => {

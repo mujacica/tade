@@ -1,8 +1,6 @@
-import { type InboxRow, inboxProvenance } from '@tade/core'
 import { heldFor } from '@tade/remotes-core'
 import type { RunStepIn } from '@tade/web'
 import { describe, expect, it } from 'vitest'
-import type { Frame, IntakeOpenView } from '../src/frame.ts'
 import { machineThere } from '../src/machine-there.ts'
 import { goElsewhere, machineOf, screenOf } from '../src/machines.ts'
 import {
@@ -17,7 +15,6 @@ import {
 import { evaluationsPanel } from '../src/panels/evaluations/state.ts'
 import { extensionViewPanel } from '../src/panels/extensions/setup.ts'
 import { extensionsPanel } from '../src/panels/extensions/state.ts'
-import { intakePanel } from '../src/panels/intake/state.ts'
 import { requestTherePanel } from '../src/panels/intake/there.ts'
 import { settingsPanel } from '../src/panels/settings/state.ts'
 import { notePanel } from '../src/panels/small/state.ts'
@@ -42,113 +39,9 @@ import { expectNoEscapes, expectOnlyText, hostile, notText, see } from './outsid
 import { evals } from './screens/scenarios/evaluations.ts'
 import { base, NOW } from './screens/scenarios/fixtures.ts'
 
-// Text that arrives from outside, drawn as text: a ticket, an agent's own words,
+// Text that arrives from outside, drawn as text: an agent's own words,
 // the conversation, what an extension keeps and says, and a note. The shared
 // hostile string and the screen check are in `outside-text.ts`.
-
-describe('intake, which is a stranger’s words from end to end', () => {
-  const row = (over: Partial<InboxRow> = {}): InboxRow => ({
-    item: 'github:acme/web#7',
-    source: 'github',
-    externalId: hostile('req7'),
-    requester: hostile('mallory'),
-    project: 'checkout',
-    grant: 'surfaces.intake.sources.github',
-    said: [],
-    unsent: [{ saying: 'started', attempts: 2, problem: hostile('replyfailed') }],
-    template: null,
-    revision: hostile('rev2'),
-    taken: '1',
-    hash: 'sha256:9f2c',
-    ref: hostile('nodeid'),
-    url: `https://example.invalid/${hostile('page')}`,
-    watch: 'intake.github',
-    schedule: 'intake-github',
-    mode: 'propose',
-    tasks: [],
-    work: [],
-    state: 'failure',
-    because: `carrying ${hostile('req7')} out failed: ${hostile('gone')}`,
-    attempts: 3,
-    tries: 3,
-    replies: 0,
-    at: NOW - 4 * 60_000,
-    ...over,
-  })
-
-  it('draws the rows down the side as text', () => {
-    expectOnlyText(see(base(), { intake: [row()] }), 'req7', 'mallory')
-  })
-
-  it('draws the page a row opens as text: the id, the facts, the reasons and the body', () => {
-    const shown = row()
-    const opened = (would: IntakeOpenView['would']): Partial<Frame> => ({
-      intake: [shown],
-      panel: {
-        intake: {
-          row: shown,
-          facts: inboxProvenance(shown),
-          material: {
-            ref: shown.ref,
-            hash: shown.hash,
-            where: hostile('wherefile'),
-            heading: 'What follows came from outside this machine.',
-            body: `first ${hostile('para')}\n\n${hostile('second')} line\r\n\tindented ${hostile('third')}`,
-            problem: null,
-          },
-          would,
-          acts: [
-            { act: 'approve', off: null },
-            { act: 'refuse', off: null },
-          ],
-        },
-      },
-    })
-    const page = {
-      ...base(),
-      panel: { ...intakePanel(shown.item, hostile('title')), said: hostile('saidback') },
-    }
-    const would = {
-      row: shown,
-      starts: [
-        {
-          task: 'checkout/github-req7',
-          project: 'checkout',
-          workspace: 'worktree' as const,
-          done: 'said' as const,
-          produces: null,
-          touches: [],
-          after: [{ task: 'checkout/first', why: hostile('becausewhy') }],
-          parked: true,
-        },
-      ],
-      grant: [hostile('grantline')],
-      limits: [hostile('limitline')],
-      problems: [],
-      warnings: [hostile('warnline')],
-    }
-    expectOnlyText(
-      see(page, { ...opened(would), height: 120 }),
-      'req7',
-      'mallory',
-      'replyfailed',
-      'nodeid',
-      'wherefile',
-      'para',
-      'second',
-      'third',
-      'becausewhy',
-      'grantline',
-      'limitline',
-      'warnline',
-      'saidback',
-    )
-    expectOnlyText(
-      see(page, { ...opened({ ...would, problems: [hostile('planproblem')] }), height: 120 }),
-      'planproblem',
-    )
-  })
-})
 
 describe('an agent’s own words', () => {
   const agents = (
@@ -741,10 +634,11 @@ describe('everything else another machine says, drawn here', () => {
       machine: 'vps',
       project: 'tade',
     })
-    // The side there is the side here: its requests in INTAKE by what their
-    // source calls them, its watches in SCHEDULES — and its doors and checks
-    // are read where they are read here, never as sections of their own.
-    expectOnlyText(see(standing, { machines }), 'requestid', 'watchname', 'lookfailed')
+    // The side there is the side here: its watches in SCHEDULES — and its
+    // doors and checks are read where they are read here, never as sections
+    // of their own. Its requests are not drawn down the side: this machine
+    // draws none of its own, and a request there is read on its own page below.
+    expectOnlyText(see(standing, { machines }), 'watchname', 'lookfailed')
     // What a watch there found is on its card, as one here's is: drawn as text there too.
     expectOnlyText(
       see({ ...standing, schedule: there('vps', 'w') }, { machines }),

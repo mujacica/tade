@@ -1,7 +1,7 @@
 import { realpathSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { ConfigSchema, IDLE_REASON, type InboxRow } from '@tade/core'
+import { ConfigSchema, IDLE_REASON } from '@tade/core'
 import type { RemoteLink } from '@tade/remotes-core'
 import { type FarEnd, startFarEnd } from '@tade/remotes-core/far'
 import { makeScriptedLink, type ScriptedRemote } from '@tade/remotes-scripted'
@@ -22,7 +22,7 @@ import { draw } from '../src/view.ts'
 import { viewedThere } from '../src/wire/remote-disk.ts'
 import { Viewed } from '../src/wire/viewed.ts'
 import { diskOf } from '../src/wire/web-disk.ts'
-import { actions, frame, NOW, tasks } from './screens/scenarios/fixtures.ts'
+import { actions, frame, tasks } from './screens/scenarios/fixtures.ts'
 import { queueSchedules, queueTasks } from './screens/scenarios/queue.ts'
 
 // **The definition of an agent on another machine looking like one here.** The
@@ -52,42 +52,13 @@ function local(): { state: AppState; frame: Frame } {
     ]),
     'checkout/stripe-v15',
   )
-  const request: InboxRow = {
-    item: 'github:acme/checkout#42',
-    source: 'github',
-    externalId: 'acme/checkout#42',
-    requester: 'octo',
-    project: 'checkout',
-    grant: 'intake.github',
-    template: null,
-    revision: 'r1',
-    taken: 'r1',
-    hash: 'h',
-    ref: 'ref',
-    url: '',
-    watch: 'github.issues',
-    schedule: 'github-issues',
-    mode: 'propose',
-    tasks: [],
-    work: [],
-    state: 'proposed',
-    because: 'waiting for you to approve it',
-    attempts: 0,
-    tries: 0,
-    replies: 0,
-    said: [],
-    unsent: [],
-    at: NOW - 60_000,
-  } as InboxRow
   return {
-    state: { ...state, folded: [], opened: ['schedules', 'intake', 'retired-notes', 'queue'] },
+    state: { ...state, folded: [], opened: ['schedules', 'retired-notes', 'queue'] },
     frame: frame({
       skin: PLAIN,
       width: 160,
       height: 110,
       schedules: queueSchedules,
-      intake: [request],
-      intakeEmpty: { short: 'none', long: 'Nothing has been handed to this machine.' },
       retiredNotes: [
         {
           text: 'the old staging host',
@@ -132,8 +103,6 @@ function answering(here: {
       notes: f.notes ?? [],
       retired: f.retiredNotes ?? [],
       schedules: f.schedules ?? [],
-      intake: f.intake ?? [],
-      intakeEmpty: f.intakeEmpty ?? { short: '', long: '' },
       agent:
         ask.agent === null || f.route === undefined
           ? null
@@ -228,7 +197,6 @@ describe('a project on another machine, drawn as one here', () => {
           notes: [],
           retiredNotes: [],
           schedules: [],
-          intake: [],
           where: null,
           route: { harness: 'claude-code', model: 'elsewhere', provider: null },
           vitals: null,
@@ -260,7 +228,6 @@ describe('a project on another machine, drawn as one here', () => {
       'AGENTS',
       'SMART QUEUE',
       'SCHEDULES',
-      'INTAKE',
       'CHANGES',
       'FILES',
       'NOTES',

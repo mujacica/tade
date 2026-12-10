@@ -278,16 +278,17 @@ export const PICTURES: readonly Picture[] = [
       'what it can be given, every tool it brings, and what it offers to watch.',
   },
   {
+    // This machine takes no work from outside, so the one request page the
+    // window still draws is another machine's, read-only: what the README's
+    // picture of a request shows until that section is rewritten.
     file: 'intake-request.svg',
-    scenario: 'intake-one-request',
+    scenario: 'a-request-on-another-machine',
     crop: 'panel',
     about:
-      'One request in front of you: where it came from — the source, their own id, the ' +
-      'revision, who asked, the key that allowed it, the mode, the published template version ' +
-      'it is stamped from, the raw material and its hash — then what approving it would ' +
-      'start, the wait between the two tasks with the reason for it, a warning that one of them ' +
-      'and an agent already working both change the same file, and the keys to approve, approve ' +
-      'and start, or refuse.',
+      'One request on another machine, opened here: where it stands there and why, what let it ' +
+      'in and what it was stamped from, what approving it would start there, and the request ' +
+      'itself under the label that says whose words those are — read-only, because approving ' +
+      'it is that machine’s.',
   },
   {
     file: 'accounts.svg',

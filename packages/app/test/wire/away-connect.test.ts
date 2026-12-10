@@ -1,6 +1,7 @@
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { ConfigSchema } from '@tade/core'
+import { ExtensionHost } from '@tade/extensions-core'
 import { CONNECT_OFF } from '@tade/web'
 import { describe, expect, it } from 'vitest'
 import { type FakeTerminal, type Repo, screenOf, until, windowUnderTest } from './harness.ts'
@@ -11,6 +12,10 @@ import { type FakeTerminal, type Repo, screenOf, until, windowUnderTest } from '
 // behind, and Open hands this machine's own address to the desktop — the same
 // answer `tade web connect` prints (`@tade/web`'s `connectWhere`). Nothing is
 // spawned: the harness records what would have opened.
+//
+// Settings › Intake is drawn only where a loaded watch declares a source
+// (`Settings.rows`), so the window is started with one, as a window that
+// loads intake's own extension is.
 
 /** A port nothing is on: `surfaces.web.port` is a person's bookmark, never "whatever is free". */
 async function freePort(): Promise<number> {
@@ -21,12 +26,40 @@ async function freePort(): Promise<number> {
   return port
 }
 
+/** A host with one watch that reads a source: what puts Intake on the Settings page. */
+function intakeWatching(home: string, root: string): Promise<ExtensionHost> {
+  return ExtensionHost.load({
+    builtin: [
+      {
+        name: 'intake',
+        title: 'Intake',
+        description: 'Requests from outside.',
+        watches: [
+          {
+            id: 'github',
+            title: 'labelled issues',
+            means: 'takes in each labelled issue',
+            every: '1d',
+            intake: 'github',
+            check: async () => ({ found: [] }),
+            agent: (finding) => ({ title: finding.title, prompt: 'A request came in.' }),
+          },
+        ],
+      },
+    ],
+    config: { extensions: {}, projects: { app: { root } } },
+    home,
+  })
+}
+
 describe('the connect pages, from Settings › Intake', () => {
   let terminal: FakeTerminal
   let repo: Repo
+  let home: string
   const wired = windowUnderTest((one) => {
     terminal = one.terminal
     repo = one.repo
+    home = one.home
   })
   const { start, click, find } = wired
   const screen = () => screenOf(terminal.written)
@@ -37,6 +70,7 @@ describe('the connect pages, from Settings › Intake', () => {
     terminal.rows = 60
     await start({
       config: ConfigSchema.parse({ projects: { app: { root: repo.root } }, surfaces: { web } }),
+      extensions: await intakeWatching(home, repo.root),
     })
     const button = find('Settings ')
     click(button.col + 1, button.row)

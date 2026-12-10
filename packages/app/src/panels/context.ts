@@ -2,7 +2,7 @@ import type { Race, SettingGroup } from '@tade/core'
 import type { LineComment } from '../comments.ts'
 import type { ParsedDiff } from '../diff.ts'
 import type { EvalsView, ReplaysView } from '../evaluations.ts'
-import type { Change, IntakeOpenView, RowSummaryView, Spend, WorkflowView } from '../frame.ts'
+import type { Change, RowSummaryView, Spend, WorkflowView } from '../frame.ts'
 import type { ScrollArea } from '../hits.ts'
 import type { Machines } from '../machines.ts'
 import type { AgentPane } from '../model.ts'
@@ -25,7 +25,6 @@ import { extensionSetup, extensions, extensionView } from './extensions/view.ts'
 import type { InlineRow } from './file/inline.ts'
 import { fileView } from './file/view.ts'
 import { requestThereView } from './intake/there.ts'
-import { intake } from './intake/view.ts'
 import type { MenuItem } from './menu/state.ts'
 import { menu } from './menu/view.ts'
 import type { ModelChoice } from './models/state.ts'
@@ -229,13 +228,6 @@ export interface PanelContext {
    */
   summary: RowSummaryView | null
   /**
-   * The request being read in front of you, once the journal, the task files
-   * and the context file have been read. Null while it is being read, and when
-   * the read failed — the panel's own `problem` is the reason, because a reason
-   * that lives in the facts goes the moment the facts are asked for again.
-   */
-  intake: IntakeOpenView | null
-  /**
    * The stored workflow being written, once its draft has been read. Null
    * while it is being read, and when there is no draft — the page's own
    * `problem` is the reason.
@@ -341,8 +333,6 @@ export function drawPanel(panel: Panel, ctx: PanelContext): PanelDrawing {
       return { panel: extensionView(panel, ctx), popups: [] }
     case 'row-summary':
       return { panel: rowSummary(panel, ctx), popups: [] }
-    case 'intake':
-      return { panel: intake(panel, ctx), popups: [] }
     case 'request-there':
       return { panel: requestThereView(panel, ctx), popups: [] }
     case 'workflow':

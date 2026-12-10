@@ -25,7 +25,7 @@
    ↻ deps weekly     09:00   █│  Mon 14 Sep 08:00  found 1, nothing new                                                 
      every Monday … agents   █│                                                                                         
                              █│                                                                                         
- ▌ ◎ New Sentry err… 10:00   ▕│                                                                                         
+ ▌ ◎ New Sentry err… 10:00   █│                                                                                         
  ▌   every hour     agents   ▕│                                                                                         
  ▌   09:00 · on vps          ▕│                                                                                         
                              ▕│                                                                                         

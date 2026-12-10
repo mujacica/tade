@@ -10,17 +10,17 @@
                        │                                                                        │                       
  ▸ SMART QUEUE         │ DEVICES  3 paired · 1 connected                                        │                       
  ▸ SCHEDULES           │                                                                        │                       
- ▸ INTAKE              │  ● iPhone  connected now                                     Sign out  │                       
- ▾ CHANGES  3        vs│    phone · from your network · paired Fri 11 Sep 09:12 · passkey made  │                       
-  M package.json       │    Fri 11 Sep 09:13, used Sat 12 Sep 07:30                             │                       
-  A …/webhooks.test.ts │                                                                        │                       
-  M src/webhooks.ts   +│  ○ studio  not connected                                     Sign out  │                       
-                       │    owner · over SSH · paired Fri 11 Sep 09:40                          │                       
- ▾ FILES               │                                                                        │                       
-   ▾ src/              │  ○ kitchen screen  not connected                             Sign out  │                       
-       webhooks.test.ts│    from your network · paired Thu 10 Sep 18:02 · reads only: paired in │                       
-       webhooks.ts     │    the clear                                                           │                       
-   ▸ test/             │                                                                        │                       
+ ▾ CHANGES  3        vs│  ● iPhone  connected now                                     Sign out  │                       
+  M package.json       │    phone · from your network · paired Fri 11 Sep 09:12 · passkey made  │                       
+  A …/webhooks.test.ts │    Fri 11 Sep 09:13, used Sat 12 Sep 07:30                             │                       
+  M src/webhooks.ts   +│                                                                        │                       
+                       │  ○ studio  not connected                                     Sign out  │                       
+ ▾ FILES               │    owner · over SSH · paired Fri 11 Sep 09:40                          │                       
+   ▾ src/              │                                                                        │                       
+       webhooks.test.ts│  ○ kitchen screen  not connected                             Sign out  │                       
+       webhooks.ts     │    from your network · paired Thu 10 Sep 18:02 · reads only: paired in │                       
+   ▸ test/             │    the clear                                                           │                       
+     package.json      │                                                                        │                       
 ━   orchestrator     + │ an agent on this machine could pair itself     Disconnect everything   │━━━━━━━━━   ↑     ↓   ━
                        ╰────────────────────────────────────────────────────────────────────────╯                       
                                                                                                                        ▕

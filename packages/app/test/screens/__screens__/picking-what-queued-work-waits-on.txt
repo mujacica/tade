@@ -10,17 +10,17 @@
           │▌   why  setup has to pass first                                                                 ▕│          
  ▸ SMART Q│                                                                                                 ▕│          
  ▸ SCHEDUL│ AGENTS AT WORK                                                                                  ▕│          
- ▸ INTAKE │  □ remote-backups-and-upgrades                                                  tade  needs you ▕│          
- ▾ CHANGES│    Remote backups, and upgrading a remote from the Mac                                          ▕│          
-  M packag│  □ pagination                                                                 checkout  working ▕│          
-  A …/webh│    Paginate the order history                                                                   ▕│          
-  M src/we│                                                                                                 ▕│          
-          │ QUEUED                                                                                          ▕│          
- ▾ FILES  │  □ release-notes                                                                   tade  parked ▕│          
-   ▾ src/ │    Write the release notes for 0.9                                                              ▕│          
-       web│                                                                                                 ▕│          
+ ▾ CHANGES│  □ remote-backups-and-upgrades                                                  tade  needs you ▕│          
+  M packag│    Remote backups, and upgrading a remote from the Mac                                          ▕│          
+  A …/webh│  □ pagination                                                                 checkout  working ▕│          
+  M src/we│    Paginate the order history                                                                   ▕│          
+          │                                                                                                 ▕│          
+ ▾ FILES  │ QUEUED                                                                                          ▕│          
+   ▾ src/ │  □ release-notes                                                                   tade  parked ▕│          
+       web│    Write the release notes for 0.9                                                              ▕│          
        web│                                                                                                 ▕│          
    ▸ test/│                                                                                                 ▕│          
+     packa│                                                                                                 ▕│          
 ━   orches│                                                                                                 ▕│     ↓   ━
           │                                                                                                 ▕│          
           │                                                                                                 ▕│         ▕

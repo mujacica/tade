@@ -1,4 +1,3 @@
-import type { InboxRow } from '@tade/core'
 import { markOf, printable } from '@tade/core/pure'
 import type { SideAnswer, SideAsk } from '@tade/web'
 import type { FileEntry } from './files.ts'
@@ -23,7 +22,7 @@ import type { Drawn } from './ui.ts'
 //
 // **There is no remote layout.** The machine there answers what its own
 // window would draw the project from (`/api/side`, `@tade/web`'s `side.ts`):
-// its `AgentPane`s, what each spent, its schedules and requests, what changed
+// its `AgentPane`s, what each spent, its schedules, what changed
 // in its checkout, its files, its notes, where its work is, and the header of
 // the agent in front of you. Standing in that project, the side and the pane
 // are drawn by `renderSidebar` and `renderMain` exactly as for a project here,
@@ -59,8 +58,6 @@ export interface SideThere {
   notes: readonly NoteShown[]
   retired: readonly NoteShown[]
   schedules: readonly ScheduleView[]
-  intake: readonly InboxRow[]
-  intakeEmpty: { short: string; long: string }
   /** The header of the agent in front of you there: what it runs on, as its own header says. */
   agent: {
     task: string
@@ -122,9 +119,10 @@ export function sideThere(answer: SideAnswer): SideThere {
     where: said.where,
     notes: said.notes,
     retired: said.retired,
+    // A request there is not drawn here: an older Tade there may still send
+    // its requests, and they are read for their shape and left out, as this
+    // machine draws none of its own.
     schedules: said.schedules as ScheduleView[],
-    intake: said.intake.map(requestOf),
-    intakeEmpty: said.intakeEmpty,
     agent:
       said.agent === null
         ? null
@@ -136,32 +134,6 @@ export function sideThere(answer: SideAnswer): SideThere {
           },
     actions: (said.actions ?? null) as ActionsView | null,
   }
-}
-
-/**
- * A request there as a row of INTAKE here: what the side draws of it, and the
- * rest as nothing — a request opened from it is read from that machine's own
- * answer about it (`machine-there.ts`), never from this.
- */
-function requestOf(one: SideAnswer['intake'][number]): InboxRow {
-  return {
-    ...one,
-    grant: '',
-    revision: '',
-    taken: '',
-    hash: '',
-    ref: '',
-    url: '',
-    watch: '',
-    schedule: '',
-    mode: null,
-    tasks: one.work.map((work) => work.task),
-    attempts: 0,
-    tries: 0,
-    replies: 0,
-    said: [],
-    unsent: [],
-  } as InboxRow
 }
 
 /** What this machine's window has of one project, for the far half of `/api/side` to answer. */
@@ -176,12 +148,16 @@ export interface SideFacts {
   notes: readonly NoteShown[]
   retired: readonly NoteShown[]
   schedules: readonly ScheduleView[]
-  intake: readonly InboxRow[]
-  intakeEmpty: { short: string; long: string }
   agent: SideThere['agent']
   /** The agent in front's ACTIONS tab, where the ask said it is shown. */
   actions: ActionsView | null
 }
+
+/** What an older Tade there draws for this machine's requests: there are none. */
+const NO_REQUESTS = {
+  short: 'none',
+  long: 'This machine takes no work from outside.',
+} as const
 
 /** How many of a list go: the wire's own bound, so an answer is never refused for its length. */
 function most<T>(list: readonly T[], at: number): T[] {
@@ -267,22 +243,10 @@ export function sideAnswerOf(facts: SideFacts): SideAnswer {
       facts.schedules.filter((one) => one.project === project),
       200,
     ) as SideAnswer['schedules'],
-    intake: most(
-      facts.intake.filter((one) => one.project === project),
-      400,
-    ).map((one) => ({
-      item: one.item,
-      source: one.source,
-      externalId: one.externalId,
-      requester: one.requester,
-      project: one.project,
-      state: one.state,
-      because: one.because,
-      template: one.template,
-      work: one.work.map((work) => ({ ...work })),
-      at: one.at,
-    })),
-    intakeEmpty: facts.intakeEmpty,
+    // None: this machine takes no work from outside. The fields stay on the
+    // wire for an older Tade reading this answer, which requires them.
+    intake: [],
+    intakeEmpty: NO_REQUESTS,
     agent:
       facts.agent === null || !ids.has(facts.agent.task)
         ? null
@@ -405,8 +369,6 @@ export function seenThere(
     notes: side?.notes ?? [],
     retiredNotes: side?.retired ?? [],
     schedules: side?.schedules ?? [],
-    intake: side?.intake ?? [],
-    intakeEmpty: side?.intakeEmpty ?? frame.intakeEmpty,
     lists: [],
     queuedThere: [],
     actions:
@@ -813,23 +775,6 @@ function fromProjection(machine: Machine, project: RemoteProject): SideThere {
     schedules: schedulesOf(machine.detail)
       .filter((one) => one.project === project.name)
       .map((one) => scheduleOf(one, machine.name)),
-    intake: machine.detail.requests
-      .filter((one) => one.project === project.name)
-      .map((one) =>
-        requestOf({
-          item: one.item,
-          source: one.source,
-          externalId: one.externalId,
-          requester: one.who ?? '',
-          project: one.project,
-          state: one.state,
-          because: one.because,
-          template: one.stamp,
-          work: one.work.map((work) => ({ ...work, state: null })),
-          at: one.at ?? 0,
-        }),
-      ),
-    intakeEmpty: { short: 'none', long: `${machine.name} has handed this project nothing.` },
     agent: null,
     actions: null,
   }

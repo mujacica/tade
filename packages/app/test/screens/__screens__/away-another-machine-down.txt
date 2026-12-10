@@ -10,17 +10,17 @@
                        │                                                                        │                       
  ▸ SMART QUEUE         │ ○ vps is down: no answer over ssh · as of Sat 28 Nov 06:42             │                       
  ▸ SCHEDULES           │                                                   Settings › Remotes   │                       
- ▸ INTAKE              │                                                                        │                       
- ▾ CHANGES  3        vs│ DEVICES  1 paired                                                      │                       
-  M package.json       │                                                                        │                       
-  A …/webhooks.test.ts │  ○ iPad  not connected                                                 │                       
-  M src/webhooks.ts   +│    tablet · from Tailscale · paired Thu 12 Nov 19:05                   │                       
-                       │                                                                        │                       
- ▾ FILES               │ an agent on vps could pair itself              Disconnect everything   │                       
-   ▾ src/              ╰────────────────────────────────────────────────────────────────────────╯                       
-       webhooks.test.ts      ▕│  │   Allow once     Deny                                        │                       
-       webhooks.ts           ▕│  ╰──────────────────────────────────────────────────────────────╯                       
-   ▸ test/                   ▕│                                                                                         
+ ▾ CHANGES  3        vs│                                                                        │                       
+  M package.json       │ DEVICES  1 paired                                                      │                       
+  A …/webhooks.test.ts │                                                                        │                       
+  M src/webhooks.ts   +│  ○ iPad  not connected                                                 │                       
+                       │    tablet · from Tailscale · paired Thu 12 Nov 19:05                   │                       
+ ▾ FILES               │                                                                        │                       
+   ▾ src/              │ an agent on vps could pair itself              Disconnect everything   │                       
+       webhooks.test.ts╰────────────────────────────────────────────────────────────────────────╯                       
+       webhooks.ts           ▕│  │   Allow once     Deny                                        │                       
+   ▸ test/                   ▕│  ╰──────────────────────────────────────────────────────────────╯                       
+     package.json            ▕│                                                                                         
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕

@@ -28,14 +28,6 @@
    ‖ Nightly dependency … paused   ▕│                                                                                                                           
      every day at 03:00   agents   ▕│                                                                                                                           
                                    ▕│                                                                                                                           
- ▾ INTAKE  2             1 waiting ▕│                                                                                                                           
-                                   ▕│                                                                                                                           
-   ! acme/checkout#412  proposed   ▕│                                                                                                                           
-     @kim · github · triage@3      ▕│                                                                                                                           
-                                   ▕│                                                                                                                           
-   ⠋ C04/1712            started   ▕│                                                                                                                           
-     @amir · slack · one task      ▕│                                                                                                                           
-                                   ▕│                                                                                                                           
  ▾ CHANGES                         ▕│                                                                                                                           
    no checkout here                ▕│                                                                                                                           
                                    ▕│                                                                                                                           
@@ -45,6 +37,14 @@
  ▸ NOTES                      +    ▕│                                                                                                                           
  ▾ GIT                             ▕│                                                                                                                           
    —                               ▕│                                                                                                                           
+                                   ▕│                                                                                                                           
+                                   ▕│                                                                                                                           
+                                   ▕│                                                                                                                           
+                                   ▕│                                                                                                                           
+                                   ▕│                                                                                                                           
+                                   ▕│                                                                                                                           
+                                   ▕│                                                                                                                           
+                                   ▕│                                                                                                                           
                                    ▕│                                                                                                                           
                                    ▕│                                                                                                                           
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━

@@ -10,8 +10,8 @@
                          ▕│  ╭─ wants approval ──────────────────────────────╮  
  ▸ SMART QUEUE      none ▕│  │ bash  npm i stripe@15                         │  
  ▸ SCHEDULES        none ▕│  │   Allow once     Deny                         │  
- ▸ INTAKE            off ▕│  ╰───────────────────────────────────────────────╯  
- ▾ CHANGES  3    vs main ▕│                                                     
+ ▾ CHANGES  3    vs main ▕│  ╰───────────────────────────────────────────────╯  
+  M package.json   +2 −1 ▕│                                                     
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                 
                                                                                ▕

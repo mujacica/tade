@@ -10,27 +10,27 @@
     │  Orchestrator              ▕│                                                              mac     vps      ▕│    
  ▸ S│                            ▕│   vps: as of Sun 13 Sep 13:59                                                 ▕│    
  ▸ S│  Queue                     ▕│ Sign-ins                                                                      ▕│    
- ▸ I│                            ▕│   claude-code                                                ✓ 27d   ✓ 3d     ▕│    
- ▾ C│  Checks                    ▕│ Keys                                                                          ▕│    
-  M │                            ▕│   Jev’s API key                                              ✓       ≠        ▕│    
-  A │  Voice                     ▕│     config.yaml                                                               ▕│    
-  M │                            ▕│ Environment keys                                                              ▕│    
-    │  Window                    ▕│   OPENROUTER_API_KEY                                         ✓       ✗        ▕│    
- ▾ F│                            ▕│     ~/.zshenv:14                                                              ▕│    
-   ▾│  Away view                 ▕│ Git                                                                           ▕│    
+ ▾ C│                            ▕│   claude-code                                                ✓ 27d   ✓ 3d     ▕│    
+  M │  Checks                    ▕│ Keys                                                                          ▕│    
+  A │                            ▕│   Jev’s API key                                              ✓       ≠        ▕│    
+  M │  Voice                     ▕│     config.yaml                                                               ▕│    
+    │                            ▕│ Environment keys                                                              ▕│    
+ ▾ F│  Window                    ▕│   OPENROUTER_API_KEY                                         ✓       ✗        ▕│    
+   ▾│                            ▕│     ~/.zshenv:14                                                              ▕│    
+    │  Away view                 ▕│ Git                                                                           ▕│    
     │                            ▕│   git identity (user.email)                                  ✓       ✓        ▕│    
-    │  Intake                    ▕│     ~/.gitconfig                                                              ▕│    
-   ▸│                            ▕│   GitHub CLI (gh auth)                                       —       ✗        ▕│    
+   ▸│  Intake                    ▕│     ~/.gitconfig                                                              ▕│    
+    │                            ▕│   GitHub CLI (gh auth)                                       —       ✗        ▕│    
     │  Projects              ● 1 ▕│ Origin, with this machine’s credentials                                       ▕│    
     │                            ▕│   origin of checkout                                         ✓       ✓        ▕│    
-    │  Journal                   ▕│     origin                                                                    ▕│    
- ▸ N│                            ▕│                                                                               ▕│    
- ▾ G│  Telemetry                 ▕│ Keys in one file                                                              ▕│    
-   r│                            ▕│   Your shell’s files can keep their keys in ~/.config/tade/env instead: one   ▕│    
-   b│  Shortcuts                 ▕│   file your login shell and `tade serve` both read, which you keep in step    ▕│    
-   f│                            ▕│   between machines yourself (chezmoi with age, op inject, Syncthing, a        ▕│    
-   w│  Accounts              ● 3 ▕│   private dotfiles repository with sops or git-crypt). Shown first as a diff  ▕│    
-   p│                            ▕│   with every value hidden; each file is copied beside itself, a fresh login   ▕│    
+ ▸ N│  Journal                   ▕│     origin                                                                    ▕│    
+ ▾ G│                            ▕│                                                                               ▕│    
+   r│  Telemetry                 ▕│ Keys in one file                                                              ▕│    
+   b│                            ▕│   Your shell’s files can keep their keys in ~/.config/tade/env instead: one   ▕│    
+   f│  Shortcuts                 ▕│   file your login shell and `tade serve` both read, which you keep in step    ▕│    
+   w│                            ▕│   between machines yourself (chezmoi with age, op inject, Syncthing, a        ▕│    
+   p│  Accounts              ● 3 ▕│   private dotfiles repository with sops or git-crypt). Shown first as a diff  ▕│    
+    │                            ▕│   with every value hidden; each file is copied beside itself, a fresh login   ▕│    
     │▌ Machines                  ▕│   shell is asked before and after, and anything different puts every file     ▕│    
     │▌                           ▕│   back byte for byte.                                                         ▕│    
     │  Updates                   ▕│   ~/.zshenv                                                                   ▕│    

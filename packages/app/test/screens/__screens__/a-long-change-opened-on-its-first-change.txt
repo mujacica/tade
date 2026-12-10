@@ -10,13 +10,13 @@
    │+  62 │   corridor060: 15, // halved for the launch                                                            ▕│   
  ▸ │   63 │   corridor061: 50,                                                                                     ▕│   
  ▸ │   64 │   corridor062: 55,                                                                                     ▕│   
- ▸ │   65 │   corridor063: 60,                                                                                     ▕│   
- ▾ │   66 │   corridor064: 20,                                                                                     ▕│   
-  M│   67 │   corridor065: 25,                                                                                     ▐│   
-  A│   68 │   corridor066: 30,                                                                                     █│   
-  M│   69 │   corridor067: 35,                                                                                     █│   
-   │   70 │   corridor068: 40,                                                                                     ▕│   
- ▾ │   71 │   corridor069: 45,                                                                                     ▕│   
+ ▾ │   65 │   corridor063: 60,                                                                                     ▕│   
+  M│   66 │   corridor064: 20,                                                                                     ▕│   
+  A│   67 │   corridor065: 25,                                                                                     ▐│   
+  M│   68 │   corridor066: 30,                                                                                     █│   
+   │   69 │   corridor067: 35,                                                                                     █│   
+ ▾ │   70 │   corridor068: 40,                                                                                     ▕│   
+   │   71 │   corridor069: 45,                                                                                     ▕│   
    │   72 │   corridor070: 50,                                                                                     ▕│   
    │   73 │   corridor071: 55,                                                                                     ▐│   
    │   74 │   corridor072: 60,                                                                                     ▕│   

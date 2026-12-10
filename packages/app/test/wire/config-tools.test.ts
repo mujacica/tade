@@ -32,8 +32,10 @@ describe('the orchestrator, configuring Tade', () => {
   })
 
   /** The window up, and the tools the orchestrator would be calling. */
-  async function tools(): Promise<ReturnType<App['configTools']>> {
-    const app = await start()
+  async function tools(
+    over: Parameters<typeof start>[0] = {},
+  ): Promise<ReturnType<App['configTools']>> {
+    const app = await start(over)
     await until('the first frame', () => terminal.written.includes('Settings'))
     return app.configTools()
   }
@@ -736,7 +738,32 @@ describe('the orchestrator, configuring Tade', () => {
   })
 
   it('stamps a source from the template the person named, and leaves who may file work alone', async () => {
-    const config = await tools()
+    // Intake's settings are offered only where a loaded watch reads a source
+    // (`Settings.rows`), as on a Tade that loads intake's own extension.
+    const config = await tools({
+      extensions: await ExtensionHost.load({
+        builtin: [
+          {
+            name: 'intake',
+            title: 'Intake',
+            description: 'Requests from outside.',
+            watches: [
+              {
+                id: 'github',
+                title: 'labelled issues',
+                means: 'takes in each labelled issue',
+                every: '1d',
+                intake: 'github',
+                check: async () => ({ found: [] }),
+                agent: (finding) => ({ title: finding.title, prompt: 'A request came in.' }),
+              },
+            ],
+          },
+        ],
+        config: { extensions: {}, projects: {} },
+        home,
+      }),
+    })
     // Naming the source is not naming the template: a source's name names all
     // eight of its settings, and six of those no words reach.
     await theySaid('is github picking anything up?')

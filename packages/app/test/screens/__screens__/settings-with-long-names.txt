@@ -10,17 +10,17 @@
     │  Orchestrator              █│▌Crashes and warnings       ────████ on                           ↻ on restart █│    
  ▸ S│                            █│▌                           Tade’s crashes and warnings as issues, with source █│    
  ▸ S│  Queue                     █│▌                           lines from its files, never yours                  █│    
- ▸ I│                            █│▌                                                                              █│    
- ▾ C│  Checks                    █│ What happened around them  ────████ on                           ↻ on restart █│    
-  M │                            █│                                                                               █│    
-  A │  Voice                     █│ Numbers                    ────████ on                           ↻ on restart █│    
-  M │                            █│                                                                               █│    
-    │  Window                    █│ What agents do             ────████ on                           ↻ on restart █│    
- ▾ F│                            █│                                                                               █│    
-   ▾│  Away view                 █│ How much of Tade is timed    ‹   0.1   ›                         ↻ on restart ▕│    
+ ▾ C│                            █│▌                                                                              █│    
+  M │  Checks                    █│ What happened around them  ────████ on                           ↻ on restart █│    
+  A │                            █│                                                                               █│    
+  M │  Voice                     █│ Numbers                    ────████ on                           ↻ on restart █│    
+    │                            █│                                                                               █│    
+ ▾ F│  Window                    █│ What agents do             ────████ on                           ↻ on restart █│    
+   ▾│                            █│                                                                               █│    
+    │  Away view                 █│ How much of Tade is timed    ‹   0.1   ›                         ↻ on restart ▕│    
     │                            █│                                                                               ▕│    
-    │  Intake                    █│ Which Tade this is          laptop                               ↻ on restart ▕│    
-   ▸│                            █│                                                                               ▕│    
+   ▸│  Intake                    █│ Which Tade this is          laptop                               ↻ on restart ▕│    
+    │                            █│                                                                               ▕│    
 ━   │  Projects              ● 1 █│ Read Sentry back           ────████ on                           ↻ on restart ▕│   ━
     │                            ▕│                                                                               ▕│    
     │  Journal                   ▕│ Sentry organization         $SENTRY_ORG, or sentry-cli’s default              ▕│   ▕

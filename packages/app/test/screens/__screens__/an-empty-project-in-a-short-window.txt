@@ -6,8 +6,8 @@
                          ▕│      ██     ██    ██  ██   ▄██  ██          
  ▸ SMART QUEUE      none ▕│      ██     ██    ██  ██████▀   ████████    
  ▸ SCHEDULES        none ▕│                                             
- ▸ INTAKE            off ▕│  + New agent      Open project     in checko
- ▾ CHANGES               ▕│                                             
+ ▾ CHANGES               ▕│  + New agent      Open project     in checko
+   nothing changed       ▕│                                             
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                         
                                                                        ▕

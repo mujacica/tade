@@ -10,17 +10,17 @@
     │  Orchestrator              █│ Who can reach it            ◉ loopback     ○ lan                              █│    
  ▸ S│                            █│                                                                               █│    
  ▸ S│  Queue                     █│ Port                        ‹   7654   ›                                      █│    
- ▸ I│                            █│                                                                               █│    
- ▾ C│  Checks                    █│ Trusted hostnames          none                                               █│    
-  M │                            █│                                                                               █│    
-  A │  Voice                     █│ Public name                none                                               █│    
-  M │                            █│                                                                               █│    
-    │  Window                    █│ Passkey before acting       ‹   12   ›    hours                               █│    
- ▾ F│                            █│                                                                               █│    
-   ▾│▌ Away view                 █│ Notification signing key   generated when it is first needed                  █│    
+ ▾ C│                            █│                                                                               █│    
+  M │  Checks                    █│ Trusted hostnames          none                                               █│    
+  A │                            █│                                                                               █│    
+  M │  Voice                     █│ Public name                none                                               █│    
+    │                            █│                                                                               █│    
+ ▾ F│  Window                    █│ Passkey before acting       ‹   12   ›    hours                               █│    
+   ▾│                            █│                                                                               █│    
+    │▌ Away view                 █│ Notification signing key   generated when it is first needed                  █│    
     │▌                           █│                                                                               █│    
-    │  Intake                    █│ A PAIRED DEVICE MAY                                                           █│    
-   ▸│                            █│ Act                       ────████ on                                         ▕│    
+   ▸│  Intake                    █│ A PAIRED DEVICE MAY                                                           █│    
+    │                            █│ Act                       ────████ on                                         ▕│    
 ━   │  Projects              ● 1 █│                                                                               ▕│   ━
     │                            ▕│ Talk to Tade              ────████ on                                         ▕│    
     │  Journal                   ▕│                                                                               ▕│   ▕

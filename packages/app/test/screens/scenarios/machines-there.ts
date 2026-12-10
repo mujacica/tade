@@ -235,7 +235,7 @@ export const MACHINE_THERE_SCREENS: Scenario[] = [
   {
     name: 'a-request-on-another-machine',
     about:
-      'A request in the VPS’s INTAKE pressed: the page a request here opens, read-only and ' +
+      'A request on the VPS, opened here: read-only and ' +
       'labelled with the VPS — where it stands there and why, what let it in and what it was ' +
       'stamped from, what approving it would start there, and the request itself under the ' +
       'label that says whose words those are — and at its foot, that approving it is the VPS’s.',

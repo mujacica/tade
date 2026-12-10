@@ -61,7 +61,7 @@ function wiring(over: { draft?: string; fresh?: boolean } = {}) {
     draw: () => {},
     note: () => {},
   } as unknown as Wiring
-  const intake = new Intake(wire, { advanceQueue: () => {} })
+  const intake = new Intake(wire)
   return {
     home,
     intake,

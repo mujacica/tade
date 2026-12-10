@@ -10,11 +10,11 @@
                              ▕│                                                                                         
  ▸ SMART QUEUE          none ▕│  ! checkout-v2                                                                     1/4  
  ▸ SCHEDULES            none ▕│    checkout · web · v2-api working · cross-repo@3 · $1.60                               
- ▸ INTAKE                off ▕│                                                                                         
- ▸ CHANGES  3        vs main ▕│  STAGE 1                       STAGE 2                       STAGE 3                    
- ▸ FILES                     ▕│  ╭──────────────────────╮      ╭──────────────────────╮      ╭──────────────────────╮   
- ▸ NOTES  4             +    ▕│  │ ✓ schema       $0.42 │──┬──▶│ ⠋ api          $1.18 │─┬───▶│ ◌ page               │   
- ▸ GIT                       ▕│  │   checkout · finish… │  │   │   checkout · working │ │    │   web · waiting      │   
+ ▸ CHANGES  3        vs main ▕│                                                                                         
+ ▸ FILES                     ▕│  STAGE 1                       STAGE 2                       STAGE 3                    
+ ▸ NOTES  4             +    ▕│  ╭──────────────────────╮      ╭──────────────────────╮      ╭──────────────────────╮   
+ ▸ GIT                       ▕│  │ ✓ schema       $0.42 │──┬──▶│ ⠋ api          $1.18 │─┬───▶│ ◌ page               │   
+                             ▕│  │   checkout · finish… │  │   │   checkout · working │ │    │   web · waiting      │   
                              ▕│  ╰──────────────────────╯  │   ╰──────────────────────╯ │    ╰──────────────────────╯   
                              ▕│                            │                            │                               
                              ▕│                            │   ╭──────────────────────╮ │                               

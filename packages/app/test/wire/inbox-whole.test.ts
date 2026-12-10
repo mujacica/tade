@@ -12,7 +12,7 @@ import { type AppState, initialState } from '../../src/model.ts'
 import type { Wiring } from '../../src/wire/context.ts'
 import { Intake } from '../../src/wire/intake.ts'
 
-// The inbox — the window's INTAKE, the away view's requests and doors, and the
+// The inbox — the away view's requests and doors, and the
 // statuses said back to a source — is a fold of the journal, and of the
 // *whole* of it. `Live.events` is the last 500 lines, and a busy machine puts
 // more than that after a request in an afternoon: folded from them, a request
@@ -166,11 +166,11 @@ async function longAgo(
     draw: () => {},
     note: () => {},
   } as unknown as Wiring
-  return { client, live, task, said, intake: new Intake(wire, { advanceQueue: () => {} }) }
+  return { client, live, task, said, intake: new Intake(wire) }
 }
 
 describe('the inbox, folded out of the whole journal', () => {
-  it('lists a request handed over before the last 500 lines, everywhere it is drawn', async () => {
+  it('lists a request handed over before the last 500 lines, on the away view', async () => {
     const { live, intake } = await longAgo({})
     // The trap is set: the window's tail is nothing but a busy machine.
     expect(live.events.some((line) => line.type.startsWith('intake_'))).toBe(false)
@@ -178,17 +178,10 @@ describe('the inbox, folded out of the whole journal', () => {
 
     intake.look()
     await vi.waitFor(() => expect(intake.factory().intake).toHaveLength(1), { timeout: 10_000 })
-    // Down the side of the window.
-    expect(intake.facts().intake?.map((row) => row.externalId)).toEqual(['req-1'])
-    // On the away view, with the title its watch found it under.
+    // With the title its watch found it under.
     expect(intake.factory().intake[0]?.title).toBe('Export button 500s')
     // And its door has looked, and found it: not a door that never looked.
     expect(intake.factory().sources.find((one) => one.source === 'linear')?.state).toBe('found')
-
-    // A row down the side opens: the page reads the same lines the side did.
-    const item = intake.facts().intake?.[0]?.item ?? ''
-    await intake.open(item)
-    expect(intake.panel()?.intake?.row.externalId).toBe('req-1')
   })
 
   it('tells the source its work finished, however long ago it was handed over', async () => {

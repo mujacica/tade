@@ -318,7 +318,13 @@ export class Settings implements Subject {
       const can = this.wire.opts.client.capabilitiesOf(harness.id)
       if (can) levels[harness.id] = can.thinkingLevels
     }
-    return settingsOf(this.wire.opts.config, secrets, levels, this.wire.opts.keptBy ?? null)
+    const groups = settingsOf(this.wire.opts.config, secrets, levels, this.wire.opts.keptBy ?? null)
+    // Intake's group only where something here reads a source: a loaded watch
+    // that declares one (`WatchOffer.intake`). A Tade Server's held Tade
+    // loads them; a window that loads none takes no work from outside, and a
+    // page of grants for it would be settings it accepts and ignores.
+    const intake = (this.wire.opts.extensions?.watches() ?? []).some((one) => one.intake !== null)
+    return intake ? groups : groups.filter((group) => group.id !== 'intake')
   }
 
   /**

@@ -10,22 +10,22 @@
    │  Orchestrat…   ▕│   Carried                   ▕│   
  ▸ │                ▕│     3 settings and files, … ▕│   
  ▸ │  Queue         ▕│   Talk to Tade              ▕│   
- ▸ │                ▕│     off there: its tab her… ▕│   
- ▾ │  Checks        ▕│       Press again to tur…   ▕│   
-  M│                ▕│     Turns on Talk to Tade   ▕│   
-  A│  Voice         ▕│     on that machine: what   ▕│   
-  M│                ▕│     you type in its tab     ▕│   
-   │  Window        ▕│     here goes to its        ▕│   
- ▾ │                ▕│     orchestrator as you at  ▕│   
+ ▾ │                ▕│     off there: its tab her… ▕│   
+  M│  Checks        ▕│       Press again to tur…   ▕│   
+  A│                ▕│     Turns on Talk to Tade   ▕│   
+  M│  Voice         ▕│     on that machine: what   ▕│   
+   │                ▕│     you type in its tab     ▕│   
+ ▾ │  Window        ▕│     here goes to its        ▕│   
+   │                ▕│     orchestrator as you at  ▕│   
    │  Away view     ▕│     its keyboard, and a     ▕│   
    │                ▕│     device paired there may ▕│   
    │  Intake        ▕│     send one too — every    ▕│   
    │                ▕│     paired device talks as  ▕│   
    │  Projects  ● 1 ▕│     you. Its Settings ›     ▕│   
    │                ▕│     Away view turns it off  ▕│   
-   │  Journal       ▕│     again.                  ▕│   
- ▸ │                ▕│   claude-code               ▕│   
- ▾ │  Telemetry     ▕│     ● 27 days left          ▕│   
+ ▸ │  Journal       ▕│     again.                  ▕│   
+ ▾ │                ▕│   claude-code               ▕│   
+   │  Telemetry     ▕│     ● 27 days left          ▕│   
    │                ▕│   This machine’s            ▕│   
    │  Shortcuts     ▕│     projects                ▕│   
    │                ▕│   Move projects             ▕│   

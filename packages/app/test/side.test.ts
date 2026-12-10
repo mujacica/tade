@@ -174,8 +174,6 @@ describe('a project there, answered for, while its projection moves on', () => {
     notes: [],
     retired: [],
     schedules: [],
-    intake: [],
-    intakeEmpty: { short: '', long: '' },
     agent: null,
     actions: null,
   })

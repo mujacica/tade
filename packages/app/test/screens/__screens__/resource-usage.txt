@@ -10,17 +10,17 @@
      │                                 CPU              memory                                                   █│     
  ▸ SM│   checkout                      ████████░░   77%  █████░░░░░  369 MB                                      █│     
  ▸ SC│   Tade itself                   ██░░░░░░░░   15%  █████░░░░░  414 MB                                      █│     
- ▸ IN│                                                                                                           █│     
- ▾ CH│ By kind                                                                                                   █│     
-  M p│                                                                                                           █│     
-  A …│                                 CPU              memory                                                   █│     
-  M s│   agents                        ████████░░   76%  █████░░░░░  361 MB                                      █│     
-     │   the orchestrator              █░░░░░░░░░   12%  ████░░░░░░  293 MB                                      ▕│     
- ▾ FI│   the window                    ░░░░░░░░░░  2.5%  █░░░░░░░░░  117 MB                                      ▕│     
-   ▾ │   terminals                     ░░░░░░░░░░  0.5%  ░░░░░░░░░░    8 MB                                      ▕│     
+ ▾ CH│                                                                                                           █│     
+  M p│ By kind                                                                                                   █│     
+  A …│                                                                                                           █│     
+  M s│                                 CPU              memory                                                   █│     
+     │   agents                        ████████░░   76%  █████░░░░░  361 MB                                      █│     
+ ▾ FI│   the orchestrator              █░░░░░░░░░   12%  ████░░░░░░  293 MB                                      ▕│     
+   ▾ │   the window                    ░░░░░░░░░░  2.5%  █░░░░░░░░░  117 MB                                      ▕│     
+     │   terminals                     ░░░░░░░░░░  0.5%  ░░░░░░░░░░    8 MB                                      ▕│     
      │   helpers (git, ps, …)          ░░░░░░░░░░  0.1%  ░░░░░░░░░░    4 MB                                      ▕│     
-     │                                                                                                           ▕│     
-   ▸ │ By agent and terminal                                                                                     ▕│     
+   ▸ │                                                                                                           ▕│     
+     │ By agent and terminal                                                                                     ▕│     
 ━   o│                                                                                                           ▕│↓   ━
      │                                 CPU              memory                                                   ▕│     
      │   refunds                       ████████░░   76%  █████░░░░░  361 MB                                      ▕│    ▕

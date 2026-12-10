@@ -10,9 +10,8 @@
     │▌    claude-code · claude-sonnet-5 · finished · picked                                                       ▕│    
  ▸ S│  · dark-mode-3                                            ✓ checks  ✕ strayed  no findings    +61 −4     $— ▕│    
  ▸ S│     pi · finished · closed, branch kept                                                                     ▕│    
- ▸ I│  · dark-mode-2                                            ✕ checks    ✓ asked     ◆ 1 open   +84 −12  $0.74 ▕│    
- ▾ C│     codex · gpt-5-codex · finished · closed, branch kept                                                    ▕│    
-  M │                                                                                                             ▕│    
+ ▾ C│  · dark-mode-2                                            ✕ checks    ✓ asked     ◆ 1 open   +84 −12  $0.74 ▕│    
+  M │     codex · gpt-5-codex · finished · closed, branch kept                                                    ▕│    
   A │                                                                                                             ▕│    
   M │                                                                                                             ▕│    
     │                                                                                                             ▕│    
@@ -21,6 +20,7 @@
     │                                                                                                             ▕│    
     │                                                                                                             ▕│    
    ▸│                                                                                                             ▕│    
+    │                                                                                                             ▕│    
 ━   │                                                                                                             ▕│   ━
     │                                                                                                             ▕│    
     │                                                                                                             ▕│   ▕

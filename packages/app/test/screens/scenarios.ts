@@ -4,7 +4,6 @@ import { EVALUATION_SCREENS } from './scenarios/evaluations.ts'
 import { EXTENSION_SCREENS } from './scenarios/extensions.ts'
 import { FILE_SCREENS } from './scenarios/files.ts'
 import type { Scenario } from './scenarios/fixtures.ts'
-import { INTAKE_SCREENS } from './scenarios/intake.ts'
 import { MACHINE_SCREENS } from './scenarios/machines.ts'
 import { MACHINE_THERE_SCREENS } from './scenarios/machines-there.ts'
 import { PANEL_SCREENS } from './scenarios/panels.ts'
@@ -16,6 +15,7 @@ import { SEARCH_SCREENS } from './scenarios/search.ts'
 import { SETTINGS_SCREENS } from './scenarios/settings.ts'
 import { SPEND_SCREENS } from './scenarios/spend.ts'
 import { WINDOW_SCREENS } from './scenarios/window.ts'
+import { WORKFLOW_SCREENS } from './scenarios/workflows.ts'
 
 // The screens the window must keep looking like.
 //
@@ -49,7 +49,7 @@ export const SCENARIOS: Scenario[] = [
   ...RACE_SCREENS,
   ...FILE_SCREENS,
   ...SEARCH_SCREENS,
-  ...INTAKE_SCREENS,
+  ...WORKFLOW_SCREENS,
   ...PANEL_SCREENS,
   ...AWAY_SCREENS,
 ]

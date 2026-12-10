@@ -10,27 +10,27 @@
     │  Orchestrator              ▕│                     Upgrade Tade there                                        █│    
  ▸ S│                            ▕│   Public name     tade.example.com                                            █│    
  ▸ S│  Queue                     ▕│                   certificate: 6 days left of 45 — renewing has been failing  █│    
- ▸ I│                            ▕│                   for weeks                                                   █│    
- ▾ C│  Checks                    ▕│   Records         as of Sun 13 Sep 13:59                                      █│    
-  M │                            ▕│                   tade.example.com, in the zone example.com, answered for by  █│    
-  A │  Voice                     ▕│                   ns1.dns.example, ns2.dns.example                            █│    
-  M │                            ▕│                   ✓ A: tade.example.com → 203.0.113.7, this machine           █│    
-    │  Window                    ▕│                   ▲ AAAA: tade.example.com → 2001:db8::7, where 443 does not  █│    
- ▾ F│                            ▕│                   answer, and Let’s Encrypt tries IPv6 first: take it away,   █│    
-   ▾│  Away view                 ▕│                   or have Caddy answer there                                  █│    
+ ▾ C│                            ▕│                   for weeks                                                   █│    
+  M │  Checks                    ▕│   Records         as of Sun 13 Sep 13:59                                      █│    
+  A │                            ▕│                   tade.example.com, in the zone example.com, answered for by  █│    
+  M │  Voice                     ▕│                   ns1.dns.example, ns2.dns.example                            █│    
+    │                            ▕│                   ✓ A: tade.example.com → 203.0.113.7, this machine           █│    
+ ▾ F│  Window                    ▕│                   ▲ AAAA: tade.example.com → 2001:db8::7, where 443 does not  █│    
+   ▾│                            ▕│                   answer, and Let’s Encrypt tries IPv6 first: take it away,   █│    
+    │  Away view                 ▕│                   or have Caddy answer there                                  █│    
     │                            ▕│                     remove tade.example.com. AAAA 2001:db8::7                 █│    
-    │  Intake                    ▕│                   ✓ DNSSEC: example.com is not signed, so nothing stands in   █│    
-   ▸│                            ▕│                   the way of the CAA lookup                                   █│    
+   ▸│  Intake                    ▕│                   ✓ DNSSEC: example.com is not signed, so nothing stands in   █│    
+    │                            ▕│                   the way of the CAA lookup                                   █│    
     │  Projects              ● 1 ▕│                   · CAA: none, so any CA may issue for it: add the record     █│    
     │                            ▕│                   that names Caddy’s account                                  █│    
-    │  Journal                   ▕│                     add tade.example.com. CAA 0 issue "letsencrypt.org;       █│    
- ▸ N│                            ▕│                     accounturi=https://acme-v02.api.letsencrypt.org/acme/acct █│    
- ▾ G│  Telemetry                 ▕│                     /2104831; validationmethods=tls-alpn-01,http-01"          █│    
-   r│                            ▕│                     Look again                                                █│    
-   b│  Shortcuts                 ▕│   GitHub          1 of 3 done · as of Sun 13 Sep 13:59                        █│    
-   f│                            ▕│                   ✓ Make a GitHub App — kept here: GitHub App tade-vps, which █│    
-   w│  Accounts              ● 3 ▕│                   may read and never write                                    █│    
-   p│                            ▕│                     Make another                                              █│    
+ ▸ N│  Journal                   ▕│                     add tade.example.com. CAA 0 issue "letsencrypt.org;       █│    
+ ▾ G│                            ▕│                     accounturi=https://acme-v02.api.letsencrypt.org/acme/acct █│    
+   r│  Telemetry                 ▕│                     /2104831; validationmethods=tls-alpn-01,http-01"          █│    
+   b│                            ▕│                     Look again                                                █│    
+   f│  Shortcuts                 ▕│   GitHub          1 of 3 done · as of Sun 13 Sep 13:59                        █│    
+   w│                            ▕│                   ✓ Make a GitHub App — kept here: GitHub App tade-vps, which █│    
+   p│  Accounts              ● 3 ▕│                   may read and never write                                    █│    
+    │                            ▕│                     Make another                                              █│    
     │▌ Remotes                   ▕│                   ○ Install it on your repositories — installed nowhere yet:  █│    
     │▌                           ▕│                   pick which repositories it may read                         ▕│    
     │  Updates                   ▕│                     Install it on GitHub                                      ▕│    

@@ -1,31 +1,27 @@
 import type { Frame } from './frame.ts'
-import { inboxHere, inboxMark } from './intake-view.ts'
-import { type AppState, markOf, SPIN_MS, sectionOpen } from './model.ts'
+import { type AppState, markOf, SPIN_MS } from './model.ts'
 import { onATurn } from './transcript.ts'
 
 // Whether anything on screen turns, and when it next does.
 //
-// Its own file rather than `model.ts`'s because two of the things that turn are
-// not the state's: a check running on the ACTIONS page and work a request down
-// INTAKE started are each their own subject's, and reach the window only as
-// the frame (`Shown`). Asking the intake marks from `model.ts` would be a cycle,
-// since they are drawn in its vocabulary.
+// Its own file rather than `model.ts`'s because one of the things that turns is
+// not the state's: a check running on the ACTIONS page is its own subject's,
+// and reaches the window only as the frame (`Shown`).
 //
 // Pure, like the rest of the drawing: the window hands in the moments, and
 // `Window` (`wire/window.ts`) is what keeps the clock these answer for.
 
 /** What a frame shows turning that the state does not hold. */
-export type Shown = Pick<Frame, 'actions' | 'intake'>
+export type Shown = Pick<Frame, 'actions'>
 
 /**
  * Whether anything on screen turns: the orchestrator on a turn, one of its
  * tools running, another machine's on a turn, or an agent working in any
  * project and not stalled — every project's tab
  * wears its agents' marks, and the right of the top row counts all of them —
- * and, from the frame, a check running on the ACTIONS page or a request down
- * INTAKE whose work is going.
+ * and, from the frame, a check running on the ACTIONS page.
  *
- * Left out, those two moved only when something else drew: a running check's
+ * Left out, it moved only when something else drew: a running check's
  * spinner and its tenths of a second stood still for as long as nothing else
  * on screen changed.
  */
@@ -39,13 +35,9 @@ export function turning(state: AppState, shown: Shown = {}): boolean {
   // Another machine's orchestrator on a turn turns on its tab, in front or not.
   if (state.talkBusy.length > 0) return true
   const actions = shown.actions
-  if (actions && (actions.running || actions.checks.some((one) => one.state === 'running')))
-    return true
-  // As the side draws it: the project in front's requests, and only while the
-  // section is open — a folded heading wears no row's mark.
-  const here = inboxHere(shown.intake ?? [], state.project)
-  if (here.length === 0 || !sectionOpen(state, 'intake', false)) return false
-  return here.some((row) => inboxMark(row).mark === 'working')
+  return Boolean(
+    actions && (actions.running || actions.checks.some((one) => one.state === 'running')),
+  )
 }
 
 /**

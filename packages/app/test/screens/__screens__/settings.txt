@@ -10,17 +10,17 @@
     │  Orchestrator              █│                                                                               ▕│    
  ▸ S│                            █│ Speech to text   whisper · base.en · on this machine  ▾          ↻ on restart ▕│    
  ▸ S│  Queue                     █│                                                                               ▕│    
- ▸ I│                            █│ Microphone       MacBook Pro Microphone                          ↻ on restart ▕│    
- ▾ C│  Checks                    █│                 ▁▁▁▁▁▁▁▁▁▁▁▁▁▁    Test                                        ▕│    
-  M │                            █│                                                                               ▕│    
-  A │▌ Voice                     █│ Muted           ────████ on                                                   ▕│    
-  M │▌                           █│                                                                               ▕│    
-    │  Window                    █│ Spoken replies  ────████ on                                                   ▕│    
- ▾ F│                            █│                                                                               ▕│    
-   ▾│  Away view                 █│ Interruptions     ‹   6   ›                                      ↻ on restart ▕│    
+ ▾ C│                            █│ Microphone       MacBook Pro Microphone                          ↻ on restart ▕│    
+  M │  Checks                    █│                 ▁▁▁▁▁▁▁▁▁▁▁▁▁▁    Test                                        ▕│    
+  A │                            █│                                                                               ▕│    
+  M │▌ Voice                     █│ Muted           ────████ on                                                   ▕│    
+    │▌                           █│                                                                               ▕│    
+ ▾ F│  Window                    █│ Spoken replies  ────████ on                                                   ▕│    
+   ▾│                            █│                                                                               ▕│    
+    │  Away view                 █│ Interruptions     ‹   6   ›                                      ↻ on restart ▕│    
     │                            █│                                                                               ▕│    
-    │  Intake                    █│ Quiet hours      22:00    to  07:00                              ↻ on restart ▕│    
-   ▸│                            █│                                                                               ▕│    
+   ▸│  Intake                    █│ Quiet hours      22:00    to  07:00                              ↻ on restart ▕│    
+    │                            █│                                                                               ▕│    
 ━   │  Projects              ● 1 █│                                                                               ▕│   ━
     │                            ▕│                                                                               ▕│    
     │  Journal                   ▕│                                                                               ▕│   ▕

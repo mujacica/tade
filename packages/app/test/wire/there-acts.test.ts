@@ -197,8 +197,6 @@ describe('a project on another machine, pressed as a project here', () => {
         notes: [],
         retired: [],
         schedules: [],
-        intake: [],
-        intakeEmpty: { short: 'none', long: 'Nothing.' },
         agent: null,
         actions: null,
       })
@@ -376,8 +374,6 @@ describe('a project on another machine, pressed as a project here', () => {
         notes: [],
         retired: [],
         schedules: [],
-        intake: [],
-        intakeEmpty: { short: 'none', long: 'Nothing.' },
         agent: null,
         actions: null,
       })
@@ -506,8 +502,6 @@ describe('a project on another machine, pressed as a project here', () => {
         notes: [],
         retired: [],
         schedules: [],
-        intake: [],
-        intakeEmpty: { short: 'none', long: 'Nothing.' },
         agent: null,
         actions: null,
       })
@@ -561,8 +555,6 @@ describe('a project on another machine, pressed as a project here', () => {
         notes: [],
         retired: [],
         schedules: [],
-        intake: [],
-        intakeEmpty: { short: 'none', long: 'Nothing.' },
         agent: null,
         actions: { ...actions(), task: 'tade/door' },
       })

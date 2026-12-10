@@ -10,13 +10,13 @@
    │ QUESTION                FIRED  OPEN  PRECISION                                                                ▕│   
  ▸ │ test_missing                6     1  4 of 5 · 80%            earns its place                                  ▕│   
  ▸ │ did_what_was_asked          5     0  0 of 5 · 0%             firing and wrong                                 ▕│   
- ▸ │ secret_committed            1     0  1 of 1, too few to call under 5 verdicts                                 ▕│   
- ▾ │                                                                                                               ▕│   
-  M│ AT                      FIRED  OPEN  PRECISION                                                                ▕│   
-  A│ 0.7–0.8                     4     1  1 of 3, too few to call                                                  ▕│   
-  M│ 0.8–0.9                     4     0  1 of 4, too few to call                                                  ▕│   
-   │ 0.9–1.0                     4     0  3 of 4, too few to call                                                  ▕│   
- ▾ │                                                                                                               ▕│   
+ ▾ │ secret_committed            1     0  1 of 1, too few to call under 5 verdicts                                 ▕│   
+  M│                                                                                                               ▕│   
+  A│ AT                      FIRED  OPEN  PRECISION                                                                ▕│   
+  M│ 0.7–0.8                     4     1  1 of 3, too few to call                                                  ▕│   
+   │ 0.8–0.9                     4     0  1 of 4, too few to call                                                  ▕│   
+ ▾ │ 0.9–1.0                     4     0  3 of 4, too few to call                                                  ▕│   
+   │                                                                                                               ▕│   
    │                                                                                                               ▕│   
    │                                                                                                               ▕│   
    │                                                                                                               ▕│   

@@ -34,7 +34,6 @@ import {
 } from './panels/extensions/state.ts'
 import type { InlineRow } from './panels/file/inline.ts'
 import { type FilePanel, fileClick, fileDismiss, fileKey } from './panels/file/state.ts'
-import { type IntakePanel, intakeClick, intakeKey } from './panels/intake/state.ts'
 import {
   type RequestTherePanel,
   requestThereClick,
@@ -130,7 +129,6 @@ export type Panel =
   | ExtensionViewPanel
   | ModelPanel
   | RowSummaryPanel
-  | IntakePanel
   | RequestTherePanel
   | WorkflowPanel
   | ChatsPanel
@@ -266,7 +264,6 @@ export function panelKey(
   }
   if (panel.kind === 'extensions') return extensionsKey(panel, key, data, inputs)
   if (panel.kind === 'row-summary') return rowSummaryKey(panel, key)
-  if (panel.kind === 'intake') return intakeKey(panel, key, data)
   if (panel.kind === 'request-there') return requestThereKey(panel, key)
   if (panel.kind === 'workflow') {
     return workflowKey(panel, key, data, {
@@ -327,7 +324,6 @@ export function panelClick(panel: Panel, control: string, inputs: PanelInputs = 
   if (panel.kind === 'extension-setup') return setupClick(panel, control, inputs.setupFields ?? [])
   if (panel.kind === 'extensions') return extensionsClick(panel, control, inputs)
   if (panel.kind === 'row-summary') return rowSummaryClick(panel, control)
-  if (panel.kind === 'intake') return intakeClick(panel, control)
   if (panel.kind === 'request-there') return requestThereClick(panel, control)
   if (panel.kind === 'workflow') {
     return workflowClick(panel, control, {

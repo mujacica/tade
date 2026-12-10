@@ -14,13 +14,13 @@
    ✓ Notes are shared bo…          █│                                                      said, and done.                                                      
      finished: set union, tombs…   █│                                                                                                                           
                                    █│                                          + New agent      Open project     in tade                                        
- ▾ SMART QUEUE  1                  ▕│                                                                                                                           
+ ▾ SMART QUEUE  1                  █│                                                                                                                           
                                    ▕│                                                                                                                           
    ◌ linear-door                   ▕│                                                                                                                           
      ❯ after                       ▕│                                                                                                                           
                                    ▕│                                                                                                                           
  ▸ SCHEDULES    nothing on a clock ▕│                                                                                                                           
- ▸ INTAKE                     none ▕│                                                                                                                           
+ ▾ CHANGES                         ▕│                                                                                                                           
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                                                                 
                                                                                                                                                                ▕

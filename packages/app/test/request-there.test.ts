@@ -7,8 +7,9 @@ import { draw } from '../src/view.ts'
 import { MACHINE_THERE_SCREENS } from './screens/scenarios/machines-there.ts'
 
 // One request handed to another machine, opened here (`panels/intake/there.ts`):
-// a press on its row in that machine's INTAKE, a page that only reads and says
-// whose it is, and no act on it — approving it is that machine's.
+// a page that only reads and says whose it is, and no act on it — approving it
+// is that machine's. Its rows are not drawn down the side: this machine draws
+// no INTAKE of its own, so a project there draws none either.
 
 const scenario = (name: string) => {
   const one = MACHINE_THERE_SCREENS.find((screen) => screen.name === name)
@@ -22,15 +23,18 @@ const controls = (drawn: ReturnType<typeof draw>) =>
   drawn.hits.flatMap((hit) => (hit.target.kind === 'control' ? [hit.target.id] : []))
 
 describe('a request on another machine', () => {
-  it('is a press on its rows in that machine’s INTAKE, up or down', () => {
+  it('is not a row down the side of a project there, up or down', () => {
     for (const name of [
       'a-project-on-another-machine-all-of-it',
       'a-project-on-another-machine-all-of-it-down',
     ]) {
       const { state, frame } = scenario(name)
-      const pressed = actions(draw(state, { ...frame, skin: PLAIN }))
-      expect(pressed, name).toContain('remote-request:vps github:412')
-      expect(pressed, name).toContain('remote-request:vps slack:C04/1712')
+      const drawn = draw(state, { ...frame, skin: PLAIN })
+      expect(drawn.rows.join('\n'), name).not.toContain('INTAKE')
+      expect(
+        actions(drawn).filter((one) => one.startsWith('remote-request:')),
+        name,
+      ).toEqual([])
     }
   })
 

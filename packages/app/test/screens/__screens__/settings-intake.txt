@@ -2,7 +2,7 @@
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
  ▾ A╭─ Settings ─────────────────────────────────────────────────────────────────────── ~/.tade/config.yaml · esc ─╮×   
     │  search settings            │ Intake                                                                         │────
- ▌ !│                             │ from  Local door    GitHub    Slack    Linear                                  │    
+ ▌ !│                             │ from  GitHub    Linear                                                         │    
  ▌  │  Agents             bypass █│                                                                                │    
     │                            █│ Accept work from outside       ────████ on                                    █│    
    ⠋│  Models                    █│                                                                               █│    
@@ -10,17 +10,17 @@
     │  Orchestrator              █│   http://localhost:7654/connect                                               █│    
  ▸ S│                            █│   here, or from another machine through `ssh -L 7654:localhost:7654`          █│    
  ▸ S│  Queue                     █│                                                                               █│    
- ▸ I│                            █│▌Accept requests                ────████ on                                    █│    
- ▾ C│  Checks                    █│▌                               on: requests github hands over may become work █│    
-  M │                            █│▌                               in the projects below; off: they are read and… █│    
-  A │  Voice                     █│▌                                                                              █│    
-  M │                            █│ Projects it may make work in    checkout                                      █│    
-    │  Window                    █│                                                                               █│    
- ▾ F│                            █│ Whose requests count            kim                                           █│    
-   ▾│  Away view                 █│                                                                               █│    
+ ▾ C│                            █│▌Accept requests                ────████ on                                    █│    
+  M │  Checks                    █│▌                               on: requests github hands over may become work █│    
+  A │                            █│▌                               in the projects below; off: they are read and… █│    
+  M │  Voice                     █│▌                                                                              █│    
+    │                            █│ Projects it may make work in    checkout                                      █│    
+ ▾ F│  Window                    █│                                                                               █│    
+   ▾│                            █│ Whose requests count            kim                                           █│    
+    │  Away view                 █│                                                                               █│    
     │                            █│ What an accepted request does    ◉ propose     ○ queue                        █│    
-    │▌ Intake                    █│                                                                               █│    
-   ▸│▌                           █│ Template                        github-bug                                    █│    
+   ▸│▌ Intake                    █│                                                                               █│    
+    │▌                           █│ Template                        github-bug                                    █│    
 ━   │  Projects              ● 1 █│                                                                               █│   ━
     │                            ▕│ Which document it fills         the obvious one                               ▕│    
     │  Journal                   ▕│                                                                               ▕│   ▕

@@ -10,17 +10,17 @@
     │  Orchestrator              █│                                                                               █│    
  ▸ S│                            █│ Brief                     none                                   ↻ on restart █│    
  ▸ S│  Queue                     █│                                                                               █│    
- ▸ I│                            █│ Where agents work                                                             █│    
- ▾ C│  Checks                    █│     ◉ as all projects do (checkout)                                           █│    
-  M │                            █│     ○ checkout                                                                █│    
-  A │  Voice                     █│     ○ worktree                                                                █│    
-  M │                            █│                                                                               █│    
-    │  Window                    █│▌What is pushed            never                                ▾              ▕│    
- ▾ F│                            █│▌                         never: nothing of search reaches its remote; branch: ▕│    
-   ▾│  Away view                 █│▌                         agents push the branch they are on; branch-and-revi… ▕│    
+ ▾ C│                            █│ Where agents work                                                             █│    
+  M │  Checks                    █│     ◉ as all projects do (checkout)                                           █│    
+  A │                            █│     ○ checkout                                                                █│    
+  M │  Voice                     █│     ○ worktree                                                                █│    
+    │                            █│                                                                               █│    
+ ▾ F│  Window                    █│▌What is pushed            never                                ▾              ▕│    
+   ▾│                            █│▌                         never: nothing of search reaches its remote; branch: ▕│    
+    │  Away view                 █│▌                         agents push the branch they are on; branch-and-revi… ▕│    
     │                            █│▌                                                                              ▕│    
-    │  Intake                    █│ Worktree setup            what the project says                               ▕│    
-   ▸│                            █│                                                                               ▕│    
+   ▸│  Intake                    █│ Worktree setup            what the project says                               ▕│    
+    │                            █│                                                                               ▕│    
 ━   │▌ Projects              ● 1 █│ Setup deadline             ‹   10   ›    minutes                              ▕│   ━
     │▌                           ▕│                                                                               ▕│    
     │  Journal                   ▕│ Agents at once             ‹   as many as are started   ›                     ▕│   ▕

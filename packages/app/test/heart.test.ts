@@ -749,10 +749,7 @@ describe('the heart, with no screen', () => {
         version: 3,
       },
     })
-    await until('the inbox folded on the beat', () =>
-      (running.intake.facts().intake ?? []).some((row) => row.item === 'cli:req-1'),
-    )
-    // And the factory floor the away view reads is the same fold.
+    // Folded on the beat into the factory floor the away view reads.
     await until('the floor rebuilt from it', () =>
       JSON.stringify(running.intake.factory()).includes('cli:req-1'),
     )

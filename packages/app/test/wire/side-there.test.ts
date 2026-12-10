@@ -1,66 +1,18 @@
 import { readFile, rm } from 'node:fs/promises'
 import { remoteDocumentPath } from '@tade/core'
 import { type FarEnd, startFarEnd } from '@tade/remotes-core/far'
-import type { IntakeIn } from '@tade/web'
 import { afterEach, describe, expect, it } from 'vitest'
 import { type FakeTerminal, screenOf, until, windowUnderTest } from './harness.ts'
 import { standingThere } from './standing-there.ts'
 
-// What is pressed down the side while standing in a project on another
-// machine, through the whole window — so the press goes through the router, as
-// a person's does, rather than calling an action by its name:
+// What is reached while standing in a project on another machine, through the
+// whole window — so the keys go through the router, as a person's do, rather
+// than calling an action by its name: one of its documents, found by search as a document here is, read over the
+// link into a copy in this home and opened in the viewer. (Its requests are
+// not drawn down the side: this machine draws no INTAKE of its own.)
 //
-// - one of its requests, its row in that machine's INTAKE pressed — its id, as
-//   a request here is drawn — and the page that only reads in front, labelled
-//   with its machine, the request's own words under the label that says whose
-//   they are, and approving it said to be that machine's;
-// - one of its documents, found by search as a document here is, read over the
-//   link into a copy in this home and opened in the viewer.
-//
-// The far end is a real away view (`far.ts`) carrying both, and the link the
+// The far end is a real away view (`far.ts`) carrying it, and the link the
 // scripted one.
-
-const REQUEST: IntakeIn = {
-  item: 'github:412',
-  source: 'github',
-  externalId: 'acme/tade#412',
-  project: 'tade',
-  state: 'proposed',
-  because: 'tade/webhook-load is parked, waiting for a person to approve it',
-  grant: 'surfaces.intake.sources.github',
-  stamp: { name: 'triage', version: 3 },
-  revision: 'r2',
-  taken: 'r2',
-  hash: 'sha256:00',
-  ref: 'acme/tade#412',
-  watch: 'intake.github',
-  schedule: 'github-issues',
-  mode: 'propose',
-  attempts: 0,
-  tries: 3,
-  said: [],
-  unsent: [],
-  tasks: ['tade/webhook-load'],
-  work: [
-    {
-      task: 'tade/webhook-load',
-      parked: true,
-      started: false,
-      finished: false,
-      held: null,
-      state: 'parked',
-    },
-  ],
-  run: '',
-  at: Date.now() - 60_000,
-  // Short, so the side's narrow column draws it whole.
-  title: 'Dropped',
-  who: 'kim',
-  url: 'https://github.com/acme/tade/issues/412',
-  material: 'The hook drops deliveries under load.',
-  materialProblem: '',
-  would: null,
-}
 
 describe('pressed down the side of a project on another machine', () => {
   let terminal: FakeTerminal
@@ -80,13 +32,6 @@ describe('pressed down the side of a project on another machine', () => {
   const rows = () => screenOf(terminal.written)
   const shown = (text: string) => rows().some((row) => row.includes(text))
 
-  /** Click a label once the screen shows it, where the harness finds it. */
-  async function press(label: string): Promise<void> {
-    await until(`"${label}" on screen`, () => shown(label), 20_000)
-    const at = wired.find(label)
-    wired.click(at.col + 1, at.row)
-  }
-
   /** The window, linked to a far end called `vps` set up by `ready`, standing in its project tade. */
   async function standingOn(ready: (far: FarEnd) => void): Promise<FarEnd> {
     const far = await startFarEnd({ projects: ['tade'] })
@@ -95,28 +40,6 @@ describe('pressed down the side of a project on another machine', () => {
     await standingThere(wired, far)
     return far
   }
-
-  it('opens one of its requests from its INTAKE on a page that only reads, and says approving it is that machine’s', async () => {
-    const far = await standingOn((one) => {
-      one.intake = [REQUEST]
-    })
-    await until('its request down the side', () => shown('acme/tade#'), 20_000)
-
-    await press('acme/tade#')
-    await until('the page', () => shown('acme/tade#412 on vps'), 20_000)
-    expect(shown('Approving it is vps’s')).toBe(true)
-    // Its own words are further down the page, read by scrolling it.
-    terminal.press('\x1b[6~')
-    terminal.press('\x1b[6~')
-    await until('its own words', () => shown('The hook drops deliveries under load.'), 20_000)
-    expect(shown('THE REQUEST ITSELF')).toBe(true)
-    expect(shown('a Approve')).toBe(false)
-    // Nothing here acts on it: a letter is not an approval, and escape closes the page.
-    terminal.press('a')
-    terminal.press('\x1b')
-    await until('the page closed', () => !shown('acme/tade#412 on vps'), 20_000)
-    expect(far.acted).toEqual([])
-  })
 
   it('finds one of its documents by search, reads it into a copy here and opens it in the viewer', async () => {
     const at = new Date().toISOString()

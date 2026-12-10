@@ -10,17 +10,17 @@
                        │                                                                        │                       
  ▸ SMART QUEUE         │ ○ Off — nothing is listening                    Settings › Away view   │                       
  ▸ SCHEDULES           │                                                                        │                       
- ▸ INTAKE              │ DEVICES                                                                │                       
- ▾ CHANGES  3        vs│ No device has been paired.                                             │                       
-  M package.json       │                                                                        │                       
-  A …/webhooks.test.ts │ an agent on this machine could pair itself     Disconnect everything   │                       
-  M src/webhooks.ts   +╰────────────────────────────────────────────────────────────────────────╯                       
-                             ▕│  ▸ bash npm i stripe@15                                                                 
- ▾ FILES                     ▕│  ╭─ wants approval ─────────────────────────────────────────────╮                       
-   ▾ src/                    ▕│  │ bash  npm i stripe@15                                        │                       
-       webhooks.test.ts      ▕│  │   Allow once     Deny                                        │                       
-       webhooks.ts           ▕│  ╰──────────────────────────────────────────────────────────────╯                       
-   ▸ test/                   ▕│                                                                                         
+ ▾ CHANGES  3        vs│ DEVICES                                                                │                       
+  M package.json       │ No device has been paired.                                             │                       
+  A …/webhooks.test.ts │                                                                        │                       
+  M src/webhooks.ts   +│ an agent on this machine could pair itself     Disconnect everything   │                       
+                       ╰────────────────────────────────────────────────────────────────────────╯                       
+ ▾ FILES                     ▕│  ▸ bash npm i stripe@15                                                                 
+   ▾ src/                    ▕│  ╭─ wants approval ─────────────────────────────────────────────╮                       
+       webhooks.test.ts      ▕│  │ bash  npm i stripe@15                                        │                       
+       webhooks.ts           ▕│  │   Allow once     Deny                                        │                       
+   ▸ test/                   ▕│  ╰──────────────────────────────────────────────────────────────╯                       
+     package.json            ▕│                                                                                         
 ━   orchestrator     +   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━   ↑     ↓   ━
                                                                                                                         
                                                                                                                        ▕
