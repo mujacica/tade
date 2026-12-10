@@ -36,7 +36,7 @@ const SUMMARY = [
   '- none',
 ].join('\n')
 
-const REMOTE: Arm = { how: 'remote', device: 'phone', projects: [], may: [] }
+const REMOTE: Arm = { how: 'remote', device: 'phone' }
 
 const opened: Array<() => Promise<unknown>> = []
 afterEach(async () => {

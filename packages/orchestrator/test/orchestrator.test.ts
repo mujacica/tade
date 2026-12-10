@@ -514,7 +514,7 @@ describe('Orchestrator', () => {
     // The window's own answer to *whose turn is this*, which is what the host
     // asks at every call. Set here because the host and the orchestrator are
     // two objects in this test and one window in life.
-    arm = { how: 'remote', device: 'a1b2c3d4e5f60718', projects: null, may: [] }
+    arm = { how: 'remote', device: 'a1b2c3d4e5f60718' }
     const chat = await start({
       tool: { name: 'bash', arguments: { command: 'echo hi' } },
       finalText: 'I cannot do that.',

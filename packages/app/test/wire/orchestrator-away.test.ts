@@ -11,7 +11,7 @@ import { cannotTalk } from '../../src/wire/orchestrator-away.ts'
 const DEVICE = 'a1b2c3d4e5f60718'
 const yours: Arm = { how: 'owner', device: DEVICE, theirs: true }
 const link: Arm = { how: 'owner', device: DEVICE }
-const narrowedOne: Arm = { how: 'remote', device: DEVICE, projects: null, may: [] }
+const narrowedOne: Arm = { how: 'remote', device: DEVICE }
 
 /** A thinker on a harness that cannot be narrowed, as Claude Code's is. */
 const unarmable = {

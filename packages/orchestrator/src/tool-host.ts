@@ -9,15 +9,12 @@ import {
   inboxWaiting,
   type LaneId,
   LOCAL,
-  narrowedArm,
   OutOfReach,
   OWN_SIGN_IN,
   type Plan,
   pastLimitSays,
   planReport,
-  startsWork,
   type When,
-  type Workspace,
 } from '@tade/core'
 import type { WorkerImage } from '@tade/harnesses-core'
 import {
@@ -319,19 +316,7 @@ export class ToolHost {
           ...wouldRunSays(would),
         ].join('\n')
       },
-      'queue/change': async (p, arm) => {
-        // A narrowed arm's start (`startsWork`, the start tier) starts work that
-        // is already queued here and waiting, never parked work: picking that up
-        // is approving it, which is the person's at this machine.
-        if (narrowedArm(arm) && startsWork('queue/change', p)) {
-          const file = await readTaskFile(tade.home, String(p.task))
-          if (!file?.start) throw new Error(`${String(p.task)} is not queued work here`)
-          if (file.parked) {
-            throw new Error(
-              `${String(p.task)} is parked here, and picking it up is the person’s to do at this machine or a device paired to it`,
-            )
-          }
-        }
+      'queue/change': async (p) => {
         return queueOf(opts).change({
           ...(p.task ? { task: String(p.task) } : {}),
           ...(p.schedule ? { schedule: String(p.schedule) } : {}),
@@ -497,16 +482,13 @@ export class ToolHost {
           throw new Error('this window cannot change the orchestrator model')
         return opts.orchestratorModel(String(p.model), String(p.said ?? ''))
       },
-      'worker/start': async (p, arm) => {
+      'worker/start': async (p) => {
         // The model is settled before anything starts: one that cannot be
         // found is a question for the human, never a run on some other model.
         const prompt = String(p.prompt ?? '')
-        // The task's own folder for a narrowed arm, whatever it sent (the start
-        // tier runs what is here, where it is), and for a call that sent none: a
-        // call from another machine cannot look a folder up here.
+        // The task's own folder for a call that sent none.
         const given = typeof p.cwd === 'string' ? p.cwd : ''
-        const cwd =
-          narrowedArm(arm) || given === '' ? await whereTaskWorks(tade, String(p.task)) : given
+        const cwd = given === '' ? await whereTaskWorks(tade, String(p.task)) : given
         if (cwd === null) throw new Error(`no such task here: ${String(p.task)}`)
         // Nothing to say to an agent never told anything is an agent that sits
         // idle and reads as started (2026-11-22): refused before anything starts.
@@ -563,11 +545,10 @@ export class ToolHost {
           : { ...lane, ...unasked }
       },
       'worker/list': () => tade.runs(),
-      // Narrowed on the way out for a remote arm: the tool's name, the run and
-      // the request, and never the harness's own summary of the command. The
-      // page is shown the same (`TaskIn.approval`), for the same reason.
-      'worker/pending': (p, arm) =>
-        waiting(tade.pendingApprovals(p.task ? String(p.task) : undefined), arm),
+      // The tool's name, the run and the request, and never the harness's own
+      // summary of the command. The page is shown the same (`TaskIn.approval`),
+      // for the same reason.
+      'worker/pending': (p) => waiting(tade.pendingApprovals(p.task ? String(p.task) : undefined)),
       'worker/steer': async (p) => {
         const task = String(p.task)
         await tade.steerAgent(task, String(p.message)).catch(async (err: unknown) => {
@@ -579,7 +560,6 @@ export class ToolHost {
         await tade.stopAgent(String(p.task))
         return { ok: true }
       },
-      'worker/close': async (p) => closeFinished(tade, opts, String(p.task)),
       // Allowing a hard command takes the person's phrase: `host-approvals.ts`.
       ...approvalMethods(tade),
       // Notes: `host-notes.ts`, where the boundary is.
@@ -694,7 +674,7 @@ export class ToolHost {
    *
    * A throw out of the window's own reader is answered with `LOCAL`? No: the
    * safe answer to *whose turn is this* is the narrowest one there is, so a
-   * reader that threw is read as a remote arm granted nothing. A window that
+   * reader that threw is read as a narrowed arm, which reaches nothing. A window that
    * cannot say who is asking must not be read as saying the person is.
    */
   private armOf(): Arm {
@@ -703,7 +683,7 @@ export class ToolHost {
     try {
       return remote.arm()
     } catch {
-      return { how: 'remote', device: '', projects: [], may: [] }
+      return { how: 'remote', device: '' }
     }
   }
 
@@ -727,7 +707,7 @@ export class ToolHost {
       // judged here by the same table.
       const arm = this.armOf()
       if (arm.how === 'remote') {
-        const allowed = allowMethod(method, params, arm, this.projectFor(method, params))
+        const allowed = allowMethod(method, arm)
         if (!allowed.ok) {
           this.opts.remote?.refused(arm, method, allowed.said)
           throw new Error(allowed.said)
@@ -754,35 +734,13 @@ export class ToolHost {
     const handler = this.methods[method]
     if (!handler) throw new Error(`no such method: ${method}`)
     if (arm.how === 'remote') {
-      const allowed = allowMethod(method, params, arm, this.projectFor(method, params))
+      const allowed = allowMethod(method, arm)
       if (!allowed.ok) {
         this.opts.remote?.refused(arm, method, allowed.said)
         throw new OutOfReach(allowed.said)
       }
     }
     return handler(params, arm)
-  }
-
-  /**
-   * The project a call is about, for the one method whose project only the
-   * window can find.
-   *
-   * `worker/decide` names a run and a request, and which task a run belongs to
-   * is the supervisor's answer rather than something in the call — so a remote
-   * arm's project check for it goes through the approval it names. An approval
-   * that is not there answers `null` and the method's own re-check refuses it
-   * as gone, which is the right order: *not found* is not *out of scope*.
-   */
-  private projectFor(method: string, params: Record<string, unknown>): string | null {
-    if (method !== 'worker/decide') return null
-    const run = String(params.run ?? '')
-    const request = String(params.requestId ?? '')
-    const found = this.opts.tade
-      .pendingApprovals()
-      .find((one) => one.run === run && one.requestId === request)
-    if (!found) return null
-    const cut = found.task.indexOf('/')
-    return cut <= 0 ? null : found.task.slice(0, cut)
   }
 
   async close(): Promise<void> {
@@ -815,30 +773,6 @@ function watchesOf(opts: ToolHostOptions): NonNullable<ToolHostOptions['watches'
       'watches need the Tade window open: a watch is a schedule, and nothing runs one without it',
     )
   return opts.watches
-}
-
-/**
- * Close an agent that is not running, its task off the list — the tidy tier's
- * close (ONE-AWAY-VIEW Q3b). Unlike the window's Remove agent it is never
- * forced: work uncommitted or not merged anywhere is refused (`removeTask`),
- * so whoever asked can only ever tidy away what is already kept.
- */
-async function closeFinished(tade: Workbench, opts: ToolHostOptions, task: string) {
-  if (!opts.status) throw new Error('this Tade has no window to ask')
-  const workspace = (await opts.status()) as Workspace
-  const project = workspace.projects.find((one) => one.tasks.some((t) => t.id === task))
-  const found = project?.tasks.find((t) => t.id === task)
-  if (!project || !found) throw new Error(`there is no task called ${task}`)
-  if (found.lanes.some((lane) => lane.kind === 'agent' && lane.alive))
-    throw new Error(`${task}'s agent is running: stop it first, then close it`)
-  const result = await tade.removeTask({
-    root: project.root,
-    worktree: found.worktree,
-    branch: found.branch,
-    task,
-  })
-  if (!result.removed) throw new Error(`${task} is kept: ${result.reason}. Close it at its machine`)
-  return { ok: true, said: `closed ${task}` }
 }
 
 /** The window's queue, or why there is none to use. */

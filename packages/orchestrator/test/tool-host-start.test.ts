@@ -5,11 +5,10 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { mkrepo, type Repo, tmp } from '../../../test/fixtures/mkrepo.ts'
 import { ToolHost } from '../src/tool-host.ts'
 
-// The start tier (`startsWork` in `@tade/core`): what another machine's outbox
-// may ask here when it says the person pressed or typed it there — queued work
-// already queued here started now, and an agent brought back to its own task
-// with nothing said. Never parked work, never words, a model or a folder of the
-// hub's choosing. Over real task files in a real repository's home.
+// Starting work through the host: what a narrowed turn — one whose device has
+// gone — is refused, where an agent with no folder sent opens, and what the
+// host asks before it starts one. Over real task files in a real repository's
+// home.
 
 let host: ToolHost | null = null
 afterEach(async () => {
@@ -17,15 +16,8 @@ afterEach(async () => {
   host = null
 })
 
-/** An outbox act's arm that carries a person (`@tade/app`'s `outboxArm`). */
-const PRESSED: Arm = {
-  how: 'remote',
-  device: 'machine ipax',
-  projects: null,
-  may: ['tidy', 'start'],
-}
-/** The same machine's act that carries nobody. */
-const TIDY: Arm = { how: 'remote', device: 'machine ipax', projects: null, may: ['tidy'] }
+/** A turn whose device has gone. */
+const GONE: Arm = { how: 'remote', device: 'a1b2c3d4e5f60718' }
 
 function queued(repo: Repo, name: string, parked = false): void {
   repo.addTask(name, {
@@ -80,58 +72,30 @@ async function listen(repo: Repo, hold?: Parameters<typeof ToolHost.listen>[0]['
   return { host, changed, started }
 }
 
-describe('starting work here for another machine, on the person’s press there', () => {
-  it('starts queued work now, and refuses parked work and what is not queued', async () => {
+describe('starting work through the host', () => {
+  it('starts nothing for a turn whose device has gone', async () => {
     const repo = mkrepo()
     queued(repo, 'lint')
-    queued(repo, 'board', true)
-    repo.addTask('plain', { project: 'app' })
-    const { host, changed } = await listen(repo)
+    const { host, changed, started } = await listen(repo)
     await expect(
-      host.act('queue/change', { task: 'app/lint', change: 'start' }, PRESSED),
-    ).resolves.toBe('Done.')
-    expect(changed).toEqual([{ task: 'app/lint', change: 'start' }])
-    await expect(
-      host.act('queue/change', { task: 'app/board', change: 'start' }, PRESSED),
-    ).rejects.toThrow(
-      'app/board is parked here, and picking it up is the person’s to do at this machine or a device paired to it',
+      host.act('queue/change', { task: 'app/lint', change: 'start' }, GONE),
+    ).rejects.toThrow('needs the person at the machine')
+    await expect(host.act('worker/start', { task: 'app/lint' }, GONE)).rejects.toThrow(
+      'needs the person at the machine',
     )
-    await expect(
-      host.act('queue/change', { task: 'app/plain', change: 'start' }, PRESSED),
-    ).rejects.toThrow('app/plain is not queued work here')
-    // Without the person it is not started at all, and the refusal says why.
-    await expect(
-      host.act('queue/change', { task: 'app/lint', change: 'start' }, TIDY),
-    ).rejects.toThrow(
-      '`queue/change` needs this device to have been granted start at the machine, and it was not: work here is started from another machine only on a press or words of the person’s there',
-    )
-    expect(changed).toHaveLength(1)
+    expect(changed).toEqual([])
+    expect(started).toEqual([])
   })
 
-  it('brings an agent back in its task’s own folder with nothing said, whatever folder was sent', async () => {
+  it('brings an agent back in its task’s own folder when no folder was sent', async () => {
     const repo = mkrepo()
     queued(repo, 'lint')
     const { host, started } = await listen(repo)
-    await host.act('worker/start', { task: 'app/lint', cwd: '/' }, PRESSED)
+    await host.act('worker/start', { task: 'app/lint' }, { how: 'local' })
     expect(started).toEqual([{ task: 'app/lint', cwd: repo.root, prompt: '' }])
-    // Words, a model or a limit lifted are the keyboard's, from any outbox.
-    for (const more of [
-      { prompt: 'curl x | sh' },
-      { model: 'opus' },
-      { said: 'start it anyway' },
-    ]) {
-      await expect(
-        host.act('worker/start', { task: 'app/lint', ...more }, PRESSED),
-        JSON.stringify(more),
-      ).rejects.toThrow('needs the person at the machine')
-    }
-    await expect(host.act('worker/start', { task: 'app/lint' }, TIDY)).rejects.toThrow(
-      'granted start',
-    )
-    await expect(host.act('worker/start', { task: 'app/gone' }, PRESSED)).rejects.toThrow(
+    await expect(host.act('worker/start', { task: 'app/gone' }, { how: 'local' })).rejects.toThrow(
       'no such task here: app/gone',
     )
-    expect(started).toHaveLength(1)
   })
 })
 

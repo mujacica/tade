@@ -1,16 +1,4 @@
-import {
-  type Arm,
-  type Arming,
-  armMay,
-  armSees,
-  narrowedArm,
-  needsYouHere,
-  type RemoteGrant,
-  startsSilently,
-  startsWork,
-  type Who,
-  whoOf,
-} from '@tade/core'
+import { type Arm, type Arming, narrowedArm, needsYouHere, type Who, whoOf } from '@tade/core'
 import type { WorkerCapabilities } from '@tade/harnesses-core'
 
 // What a turn's words may reach, as two closed tables.
@@ -33,15 +21,14 @@ import type { WorkerCapabilities } from '@tade/harnesses-core'
 //    socket (`origin/allow`) — so it needs no approval mode and nothing about
 //    a local turn changes, because the answer for a local turn is always yes.
 // 2. **What may this call do?** (`allowMethod`) Tade's own tools come back out
-//    to the `ToolHost`, and a name that passed gate 1 still carries parameters:
-//    a task in a project this device may not see, a scope it was not granted, a
-//    `by` it does not get to choose. Asked at dispatch, which is also what
+//    to the `ToolHost` as methods, and a method is not a tool: one tool may
+//    reach several, and some no tool reaches at all. Asked at dispatch, which is also what
 //    stops a **direct** connection to the socket — a tool call Tade never
 //    registered, or a second process of the same agent — from going round
 //    gate 1 entirely.
 //
-// Neither stands in for the other. Gate 1 without gate 2 would let
-// `tade_steer` reach a project the device cannot see; gate 2 without gate 1
+// Neither stands in for the other. Gate 1 without gate 2 would leave the
+// socket open to whatever connects to it; gate 2 without gate 1
 // would leave `bash` wide open, which is the whole of the hole DESIGN.md's
 // Phase 3 left: it worried about `said` and about what the transcript carries,
 // and never about the model holding a shell.
@@ -67,9 +54,10 @@ import type { WorkerCapabilities } from '@tade/harnesses-core'
  * Whether a harness can run a narrowed turn at all, or why not.
  *
  * **Only a narrowed turn asks.** An owner's turn — a paired phone, every one
- * of which is the person's own, or a machine link — is answered by every gate
- * here as the keyboard's (`narrowedArm`), so there is nothing to hold and it
- * runs on any harness. A narrowed arm is what this is about.
+ * of which is the person's own — is answered by every gate here as the
+ * keyboard's (`narrowedArm`), so there is nothing to hold and it runs on any
+ * harness. A narrowed arm — a turn whose device has gone — is what this is
+ * about.
  *
  * **Two declared capabilities, and a harness that lacks either serves no
  * narrowed turn.** Never a silent unrestricted run, which is the failure mode
@@ -122,10 +110,8 @@ export type { Arming }
 
 /** What a tool or a method is reachable as. */
 export type Reaching =
-  /** Reachable from a remote turn with nothing beyond `ask`. */
+  /** Reachable from a narrowed turn: a read, narrowed itself. */
   | { kind: 'read' }
-  /** Reachable where the device was granted this. */
-  | { kind: 'needs'; grant: RemoteGrant }
   /**
    * Never from a narrowed turn, and the clause saying why. A paired phone is
    * the person's own and is not narrowed, so it reaches these as the keyboard
@@ -157,29 +143,13 @@ const DECIDES_FOR_SOMEBODY =
 // which no turn asks for, so nothing a phone says can write it.
 const NO_TURN =
   'no tool reaches it: it is the tools process saying it broke, not anything a turn asks for'
-
-/**
- * Why a grant is not something to hand a narrowed arm lightly, said after the
- * refusal where one is missing. The only narrowed arm that holds any is a hub's
- * outbox (`@tade/app`'s `outboxArm`), given `tidy` alone: whatever controls the
- * hub writes its acts, so a steer from it would type into an agent here that has
- * a shell, and a note would be told to every agent here as the person's own words
- * (a note written under a narrowed arm is `device <id>`'s and carries no `from`,
- * so `NOTES_FROM_ELSEWHERE` never frames it).
- */
-const NOT_GIVEN_BECAUSE: Partial<Record<RemoteGrant, string>> = {
-  answer: 'approving a command an agent here is waiting on is running it',
-  start:
-    'work here is started from another machine only on a press or words of the person’s there — their own device or its keyboard — and this came with neither',
-  steer:
-    'a steer reaches an agent running here, and a note every agent here, as the person’s own words, and those agents have a shell',
-}
-
-/** The refusal for a grant the arm was not given, with why where there is one. */
-function notGiven(name: string, grant: RemoteGrant): string {
-  const because = NOT_GIVEN_BECAUSE[grant]
-  return `\`${name}\` needs this device to have been granted ${grant} at the machine, and it was not${because === undefined ? '' : `: ${because}`}.`
-}
+// What a device could once be granted, before every paired device was the
+// person's own: each kept as the reason it is refused to a turn whose device
+// has gone.
+const ANSWERS = 'approving a command an agent here is waiting on is running it'
+const STEERS =
+  'a steer reaches an agent running here, and a note every agent here, as the person’s own words, and those agents have a shell'
+const TIDIES = 'it stops or sets aside work somebody started, which is the person’s to decide'
 
 /**
  * Every one of Tade's own tools, and what a remote turn may do with it.
@@ -190,11 +160,8 @@ function notGiven(name: string, grant: RemoteGrant): string {
  * capability that stops working with nobody told. At runtime an unknown name
  * is refused (`reachOfTool`), so the failure direction is safe either way.
  *
- * The shape of what is left reachable: **reading this device's own view, plus
- * the two things its own controls can already do.** Everything a device can
- * ask Tade for in words, it could already have pressed — which is the property
- * worth having, because it means talking to Tade adds no authority to a phone,
- * only a way to use what it has.
+ * The shape of what is left reachable: **reading, and nothing else** — and the
+ * read is a device's own projection, which refuses one that has gone.
  *
  * **It is a narrowed arm's table, and the person's own phone never reads
  * it.** Every paired phone is them (`Arm`'s owner variant with `theirs`), so `allowTool` and `allowMethod` answer its turn as the keyboard's
@@ -206,24 +173,23 @@ function notGiven(name: string, grant: RemoteGrant): string {
  * line the person said, which an agent's output never is (`namedBy`).
  */
 export const REMOTE_TOOLS: Readonly<Record<string, Reaching>> = {
-  // The one read, and it is narrowed rather than trusted: under a remote arm
-  // `status/read` is answered with *this device's own projection* — the same
-  // pathless, per-device, grant-honouring tree the phone already holds. So the
-  // conversation can talk about exactly what its screens show and no more,
-  // which is what keeps `ask` from being a way round every read grant.
+  // The one read, and it is narrowed rather than trusted: under a narrowed arm
+  // `status/read` is answered with *that device's own projection* — the same
+  // pathless, per-device tree the phone held — which throws for a device that
+  // has gone.
   tade_status: { kind: 'read' },
 
-  // What a device granted `answer` can already press.
-  tade_approvals: { kind: 'needs', grant: 'answer' },
-  tade_approve: { kind: 'needs', grant: 'answer' },
-  tade_deny: { kind: 'needs', grant: 'answer' },
+  // Answering what an agent is waiting on.
+  tade_approvals: { kind: 'local', because: ANSWERS },
+  tade_approve: { kind: 'local', because: ANSWERS },
+  tade_deny: { kind: 'local', because: ANSWERS },
 
   // Typing into a running agent, and a note every agent is told.
-  tade_steer: { kind: 'needs', grant: 'steer' },
-  tade_remember: { kind: 'needs', grant: 'steer' },
-  // Setting work aside and taking it back up: the tidy tier, like `task/park`.
-  tade_park: { kind: 'needs', grant: 'tidy' },
-  tade_resume: { kind: 'needs', grant: 'tidy' },
+  tade_steer: { kind: 'local', because: STEERS },
+  tade_remember: { kind: 'local', because: STEERS },
+  // Setting work aside and taking it back up, like `task/park`.
+  tade_park: { kind: 'local', because: TIDIES },
+  tade_resume: { kind: 'local', because: TIDIES },
 
   // Execution, by every route it has.
   tade_run_start: { kind: 'local', because: EXECUTES },
@@ -285,16 +251,15 @@ export const REMOTE_TOOLS: Readonly<Record<string, Reaching>> = {
   tade_run_stop: { kind: 'local', because: CONFIRMS },
   tade_run_cleanup: { kind: 'local', because: CONFIRMS },
 
-  // Reads whose answer is wider than a read grant: a lane's bytes, a journal
-  // detail, a note's words, a template's prompt, a chat's working directory.
-  // Each is a *reading* decision with its own threat model, and the away view
-  // already serves what it has decided to serve. A tool that reads round a
-  // grant is a grant that does not hold.
+  // Reads whose answer is wider than a device's own view: a lane's bytes, a
+  // journal detail, a note's words, a template's prompt, a chat's working
+  // directory. Each is a *reading* decision with its own threat model, and the
+  // away view already serves what it has decided to serve.
   tade_logs: { kind: 'local', because: READS_WIDE },
-  // Every machine's sign-ins and keys by name, and where each is set: paths on this machine.
+  // This machine's sign-ins and keys by name, and where each is set: paths on it.
   tade_machines: { kind: 'local', because: READS_WIDE },
   // A path in Tade's home, and a task id for tasks the away view no longer
-  // draws: a read wider than a read grant, like the rest of this group.
+  // draws: a read wider than a device's own view, like the rest of this group.
   tade_documents: { kind: 'local', because: READS_WIDE },
   tade_notes: { kind: 'local', because: READS_WIDE },
   tade_terminal_read: { kind: 'local', because: READS_WIDE },
@@ -361,61 +326,12 @@ export function allowTool(tool: string, arm: Arm): Allowed {
   const reaching = reachOfTool(tool)
   if (reaching.kind === 'local')
     return { ok: false, said: needsYouHere(`\`${tool}\`: ${reaching.because},`) }
-  if (reaching.kind === 'needs' && !armMay(arm, reaching.grant)) {
-    return {
-      ok: false,
-      said: `${notGiven(tool, reaching.grant)} Say so; there is no other route to it.`,
-    }
-  }
   return { ok: true }
 }
 
-/**
- * Which parameter of a `ToolHost` method names the project it is about, where
- * one does.
- *
- * A function per method rather than a field name, because the project is read
- * out of a task id in one and out of a note's scope in another — and because a
- * method whose project cannot be worked out has to say so rather than be
- * waved through. `null` means *this method is about no project in particular*,
- * which for a remote arm is only ever true of a read that is itself narrowed.
- */
-export type ProjectOf = (params: Record<string, unknown>) => string | null
-
-/** One method, what it needs, and how its project is found. */
-export interface MethodReaching {
-  reaching: Reaching
-  /**
-   * Where one method is two decisions by what it is asked to do — `queue/change`
-   * pausing work and `queue/change` starting it — the reaching for these
-   * parameters, which stands in for `reaching`. Read off the parameters the
-   * method itself reads, so a call cannot be judged as one change and run as
-   * another.
-   */
-  by?: (params: Record<string, unknown>) => Reaching
-  /** Null where the method is about no one project. */
-  project?: ProjectOf
-}
-
-/**
- * The project half of a task id, which is the per-project boundary.
- *
- * **The empty string where there is no project half**, and never `null`: a
- * `null` means *this call is deliberately about no project* — a note about
- * everything — and `armSees` answers no to the empty string, so a task id
- * nobody could parse is refused rather than waved through. Those two answers
- * being one value is a hole a bare name walks through: `task: 'orphan'` names
- * no project, and *no project* must never be read as *every project*.
- */
-function projectOfTask(value: unknown): string {
-  const task = typeof value === 'string' ? value : ''
-  const cut = task.indexOf('/')
-  return cut <= 0 ? '' : task.slice(0, cut)
-}
-
 /** The local half of the table, written once: every method that is never remote. */
-function never(because: string): MethodReaching {
-  return { reaching: { kind: 'local', because } }
+function never(because: string): Reaching {
+  return { kind: 'local', because }
 }
 
 /**
@@ -433,76 +349,25 @@ function never(because: string): MethodReaching {
  * a method may be reachable by more than one tool (`task/park`, from
  * `tade_park` and `tade_resume`). What they share is that both default to no.
  */
-export const REMOTE_METHODS: Readonly<Record<string, MethodReaching>> = {
+export const REMOTE_METHODS: Readonly<Record<string, Reaching>> = {
   // **The gate itself**, which has to be reachable from the turn it is for:
   // Tade's own tools extension asks it before every tool call, and a gate that
   // refused to answer during a remote turn would refuse every tool including
-  // the ones that arm was granted. It answers its own decision and nothing
-  // else, so what a remote turn learns from it is what the refusal would have
-  // told it.
-  'origin/allow': { reaching: { kind: 'read' } },
+  // the one read it may make. It answers its own decision and nothing else, so
+  // what a narrowed turn learns from it is what the refusal would have told it.
+  'origin/allow': { kind: 'read' },
   // The one read of Tade's own state, and the narrowing is in the handler:
-  // under a remote arm it answers this device's own projection rather than
+  // under a narrowed arm it answers that device's own projection rather than
   // `tade status`.
-  'status/read': { reaching: { kind: 'read' } },
+  'status/read': { kind: 'read' },
 
-  // Answering what is already waiting. `worker/pending` is narrowed on the way
-  // out (`waiting`) and `worker/decide` finds its project through the approval
-  // it names, because the call names a run and a run is not a task.
-  'worker/pending': { reaching: { kind: 'needs', grant: 'answer' } },
-  'worker/decide': { reaching: { kind: 'needs', grant: 'answer' } },
-
-  // The steer tier: typing into an agent that is running, and a note every
-  // agent is told. **No outbox is given it** (`NOT_GIVEN_BECAUSE` says why).
-  'worker/steer': {
-    reaching: { kind: 'needs', grant: 'steer' },
-    project: (p) => projectOfTask(p.task),
-  },
-  // A note's scope is a task id, a project name, or nothing at all — and
-  // nothing at all is a note about everything, which a device may write: it is
-  // the same note its own `note` verb writes, with the same `by`.
-  'memory/remember': {
-    reaching: { kind: 'needs', grant: 'steer' },
-    project: (p) => {
-      const scopes = (Array.isArray(p.scope) ? p.scope : [p.scope])
-        .map((one) => (typeof one === 'string' ? one.trim() : ''))
-        .filter((one) => one !== '')
-      // `null` is *about everything*, which is the one place that answer is a
-      // real one rather than a failure to parse.
-      if (scopes.length === 0) return null
-      const projects = new Set(
-        scopes.map((scope) => (scope.includes('/') ? projectOfTask(scope) : scope)),
-      )
-      // One note about two projects has no one project half: the empty
-      // string, never `null`, which would read as about everything.
-      return projects.size === 1 ? ([...projects][0] ?? '') : ''
-    },
-  },
+  'worker/pending': never(ANSWERS),
+  'worker/decide': never(ANSWERS),
+  'worker/steer': never(STEERS),
+  'memory/remember': never(STEERS),
   'memory/retire': never(DECIDES_FOR_SOMEBODY),
-
-  // **The tidy tier** (ONE-AWAY-VIEW Q3b): what the person's other machine may
-  // press here through a hub's outbox (`@tade/app`'s `outboxArm`), and no
-  // device. Each only ever makes less happen — an agent stopped keeps its
-  // lane's spec and is opened again by a person; work paused or resumed is
-  // still started by `readyToStart` and nothing else — so a hub that forges
-  // one can stop work here, and start none but what the start tier below
-  // reaches: work already queued here, or an agent brought back saying nothing.
-  'worker/stop': {
-    reaching: { kind: 'needs', grant: 'tidy' },
-    project: (p) => projectOfTask(p.task),
-  },
-  // Closing one that is not running, never forced: what is not kept elsewhere stays.
-  'worker/close': {
-    reaching: { kind: 'needs', grant: 'tidy' },
-    project: (p) => projectOfTask(p.task),
-  },
-  // Setting work aside, or taking it back up: parked work is started again by
-  // the queue's own rule or a person, never by the park.
-  'task/park': {
-    reaching: { kind: 'needs', grant: 'tidy' },
-    project: (p) => projectOfTask(p.task),
-  },
-
+  'worker/stop': never(TIDIES),
+  'task/park': never(TIDIES),
   'task/create': never(EXECUTES),
   'check/propose': never(EXECUTES),
   'task/done': never(CONFIRMS),
@@ -515,27 +380,7 @@ export const REMOTE_METHODS: Readonly<Record<string, MethodReaching>> = {
   'documents/triage': never(DECIDES_FOR_SOMEBODY),
   'documents/delete': never(CONFIRMS),
   'documents/cleanup': never(CONFIRMS),
-  // Pausing or resuming queued work — one task, a whole project's queue, or a
-  // schedule — is the tidy tier; starting one piece now is the start tier
-  // (`startsWork`), which an outbox has only for the person's own press, and the
-  // queue's door refuses it for parked work under a narrowed arm (`tool-host.ts`);
-  // every other change (order, retell, remove…) is never, as it was.
-  'queue/change': {
-    reaching: { kind: 'local', because: PUBLISHES },
-    by: (p) =>
-      p.change === 'pause' || p.change === 'resume'
-        ? { kind: 'needs', grant: 'tidy' }
-        : startsWork('queue/change', p)
-          ? { kind: 'needs', grant: 'start' }
-          : { kind: 'local', because: PUBLISHES },
-    project: (p) =>
-      p.task !== undefined
-        ? projectOfTask(p.task)
-        : typeof p.project === 'string'
-          ? p.project
-          : // A schedule names no project of its own here: about no one project.
-            null,
-  },
+  'queue/change': never(PUBLISHES),
   'queue/schedule': never(EXECUTES),
   'queue/decide': never(EXECUTES),
   'template/list': never(READS_WIDE),
@@ -566,16 +411,7 @@ export const REMOTE_METHODS: Readonly<Record<string, MethodReaching>> = {
   'worker/harness': never(GRANTS),
   'worker/account': never(GRANTS),
   'orchestrator/model': never(GRANTS),
-  // Bringing an agent back to its own task with nothing said to it is the start
-  // tier: it runs what this machine already holds, in the task's own folder
-  // (`tool-host.ts` ignores a `cwd` from a narrowed arm). Any word, model or
-  // limit lifted is the keyboard's, as it was.
-  'worker/start': {
-    reaching: { kind: 'local', because: EXECUTES },
-    by: (p) =>
-      startsSilently(p) ? { kind: 'needs', grant: 'start' } : { kind: 'local', because: EXECUTES },
-    project: (p) => projectOfTask(p.task),
-  },
+  'worker/start': never(EXECUTES),
   'updates/read': never(PUBLISHES),
   'updates/run': never(EXECUTES),
   'window/reload': never(EXECUTES),
@@ -596,44 +432,15 @@ export const REMOTE_METHODS: Readonly<Record<string, MethodReaching>> = {
   'lane/write': never(EXECUTES),
 }
 
-/**
- * Gate 2: whether this call may go through to the window.
- *
- * `project` is resolved by the caller rather than read here for the one method
- * whose project only the window can find — `worker/decide` names a run, and
- * which task a run belongs to is the supervisor's answer. Passing it in keeps
- * this function pure and keeps the reach check in one place.
- */
-export function allowMethod(
-  method: string,
-  params: Record<string, unknown>,
-  arm: Arm,
-  project: string | null = null,
-): Allowed {
+/** Gate 2: whether this call may go through to the window. */
+export function allowMethod(method: string, arm: Arm): Allowed {
   if (!narrowedArm(arm)) return { ok: true }
-  const found = REMOTE_METHODS[method]
-  if (found === undefined) {
-    return {
-      ok: false,
-      said: needsYouHere(`\`${method}\`: it is not something a paired device may reach,`),
-    }
+  const reaching = REMOTE_METHODS[method] ?? {
+    kind: 'local',
+    because: 'it is not something a paired device may reach',
   }
-  const reaching = found.by?.(params) ?? found.reaching
   if (reaching.kind === 'local') {
     return { ok: false, said: needsYouHere(`\`${method}\`: ${reaching.because},`) }
-  }
-  if (reaching.kind === 'needs' && !armMay(arm, reaching.grant)) {
-    return {
-      ok: false,
-      said: notGiven(method, reaching.grant),
-    }
-  }
-  const named = project ?? found.project?.(params) ?? null
-  if (named !== null && !armSees(arm, named)) {
-    return {
-      ok: false,
-      said: `this device was not granted ${named}, so nothing it asks for can reach that project.`,
-    }
   }
   return { ok: true }
 }
@@ -654,7 +461,7 @@ export function writtenBy(arm: Arm, said: unknown): string {
   return typeof said === 'string' && said !== '' ? said : 'tade'
 }
 
-/** One approval, as a remote turn may see it. */
+/** One approval, as the orchestrator is told it. */
 export interface WaitingOut {
   run: string
   task: string
@@ -665,39 +472,28 @@ export interface WaitingOut {
 }
 
 /**
- * The approvals a remote turn may see: whose project it reaches, and the name
- * of what is waiting.
+ * The approvals waiting, as the orchestrator is told them: on which task, and
+ * the name of what is waiting.
  *
  * **The summary is the field this exists to leave out.** `describeToolCall`
  * renders `bash: <the whole command>` and `read <an absolute path>` — it is the
- * tool call itself, which is exactly what the projection already refuses to put
- * on a phone (`TaskIn.approval` carries the tool's name and the count and
- * nothing else). So a remote turn is told the same as the page: what is waiting
- * and on which task, enough to answer it, and the command stays at the machine
- * where the lane is. `tier`, `rule` and `reason` go for the lesser version of
- * the same reason — none of them is needed to say yes or no, and `reason`
- * quotes the policy's own clause about a command.
+ * tool call itself, which is exactly what the away view refuses to put on a
+ * phone (`TaskIn.approval` carries the tool's name and the count and nothing
+ * else). `tier`, `rule` and `reason` go for the lesser version of the same
+ * reason — none of them is needed to say yes or no, and `reason` quotes the
+ * policy's own clause about a command.
  *
  * Hand-written field by field rather than a delete of three keys, because a
  * field added to `PendingApproval` next month must not arrive here by default.
  */
 export function waiting(
   approvals: readonly { run: string; task: string; requestId: string; tool: string; at: number }[],
-  arm: Arm,
 ): WaitingOut[] {
-  if (!narrowedArm(arm)) {
-    return approvals.map((one) => ({
-      run: one.run,
-      task: one.task,
-      request: one.requestId,
-      tool: one.tool,
-      at: one.at,
-    }))
-  }
-  const out: WaitingOut[] = []
-  for (const one of approvals) {
-    if (!armSees(arm, projectOfTask(one.task))) continue
-    out.push({ run: one.run, task: one.task, request: one.requestId, tool: one.tool, at: one.at })
-  }
-  return out
+  return approvals.map((one) => ({
+    run: one.run,
+    task: one.task,
+    request: one.requestId,
+    tool: one.tool,
+    at: one.at,
+  }))
 }

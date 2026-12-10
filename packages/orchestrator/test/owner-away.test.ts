@@ -22,7 +22,7 @@ function claudeShaped(): FakeAdapter {
 }
 
 const yours: Arm = { how: 'owner', device: 'a1b2c3d4e5f60718', theirs: true }
-const narrowedOne: Arm = { how: 'remote', device: 'a1b2c3d4e5f60718', projects: null, may: [] }
+const narrowedOne: Arm = { how: 'remote', device: 'a1b2c3d4e5f60718' }
 
 describe('the person’s own device, on a harness that cannot be narrowed', () => {
   const started: Orchestrator[] = []

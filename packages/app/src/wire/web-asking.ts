@@ -192,17 +192,15 @@ export interface Paired {
  * Disconnect and have it mean nothing.
  *
  * So: it can only ever **take away**. A device that is gone keeps its id — the
- * audit needs it — and loses every project and every grant, which leaves a
- * remote arm that reaches nothing but a read its own projection refuses
- * (`seen` throws for it). An owner turn keeps the keyboard's reach only while
+ * audit needs it — in a narrowed arm that reaches nothing but a read its own
+ * projection refuses (`seen` throws for it). An owner turn keeps the keyboard's reach only while
  * the record is still a phone's, never an old machine link's.
  */
 export function narrowed(arm: Arm, paired: (device: string) => Paired | null): Arm {
   if (arm.how === 'local') return arm
   const held = paired(arm.device)
-  const nothing: Arm = { how: 'remote', device: arm.device, projects: [], may: [] }
-  if (held === null) return nothing
-  if (arm.how === 'remote') return arm
+  const nothing: Arm = { how: 'remote', device: arm.device }
+  if (held === null || arm.how === 'remote') return nothing
   return stillOwner(held) ? arm : nothing
 }
 

@@ -16,15 +16,10 @@ import { armingFor, narrowed, webAsking } from '../../src/wire/web-asking.ts'
 const DEVICE = 'a1b2c3d4e5f60718'
 
 /** What a turn whose device has gone reaches: nothing, under its id. */
-const NOTHING: Arm = { how: 'remote', device: DEVICE, projects: [], may: [] }
+const NOTHING: Arm = { how: 'remote', device: DEVICE }
 
-const away = (over: Partial<Extract<Arm, { how: 'remote' }>> = {}): Arm => ({
-  how: 'remote',
-  device: DEVICE,
-  projects: null,
-  may: ['answer', 'steer'],
-  ...over,
-})
+/** The person's own phone, as a turn of theirs starts. */
+const yours: Arm = { how: 'owner', device: DEVICE, theirs: true }
 
 describe('the arm, re-checked against the record', () => {
   it('leaves a local turn alone, because there is nothing to narrow', () => {
@@ -35,17 +30,17 @@ describe('the arm, re-checked against the record', () => {
     // The id stays — the audit needs it — and everything else goes. What is
     // left reaches nothing: every gated method refuses, and the one read it
     // could make is answered by `seen`, which throws for a device that is gone.
-    expect(narrowed(away(), () => null)).toEqual(NOTHING)
+    expect(narrowed(yours, () => null)).toEqual(NOTHING)
   })
 
-  it('leaves a remote arm as it was while the device is still paired', () => {
-    expect(narrowed(away(), () => ({}))).toEqual(away())
+  it('never widens an arm that is already narrowed, paired or not', () => {
+    expect(narrowed(NOTHING, () => ({}))).toEqual(NOTHING)
+    expect(narrowed(NOTHING, () => null)).toEqual(NOTHING)
   })
 
   it('keeps the person’s own phone as them while it is paired, and nothing once revoked', () => {
     // Revoking is the safety net and it is instant: a device disconnected
     // mid-turn reaches nothing from the next call on.
-    const yours: Arm = { how: 'owner', device: DEVICE, theirs: true }
     expect(narrowed(yours, () => ({}))).toBe(yours)
     expect(narrowed(yours, () => null)).toEqual(NOTHING)
     // An old machine link reaches nothing: machine links are gone.
@@ -58,7 +53,7 @@ describe('what is handed over, and what it writes down', () => {
     const lines: Record<string, unknown>[] = []
     const seen: Arm[] = []
     const arming = armingFor({
-      arm: () => away(),
+      arm: () => yours,
       paired: () => null,
       seen: async (arm) => {
         seen.push(arm)
@@ -70,15 +65,15 @@ describe('what is handed over, and what it writes down', () => {
       },
       note: () => {},
     })
-    expect(arming.arm()).toMatchObject({ may: [] })
+    expect(arming.arm()).toEqual(NOTHING)
     await arming.seen(arming.arm())
-    expect(seen[0]).toMatchObject({ may: [] })
+    expect(seen[0]).toEqual(NOTHING)
   })
 
   it('writes a refusal down under the device, and never one for a local turn', () => {
     const lines: Record<string, unknown>[] = []
     const arming = armingFor({
-      arm: () => away(),
+      arm: () => NOTHING,
       paired: () => ({}),
       seen: async () => ({}),
       log: async (event) => {
@@ -87,7 +82,7 @@ describe('what is handed over, and what it writes down', () => {
       },
       note: () => {},
     })
-    arming.refused(away(), 'config/change', 'needs the person at the machine')
+    arming.refused(NOTHING, 'config/change', 'needs the person at the machine')
     arming.refused(LOCAL, 'config/change', 'never happens')
     expect(lines).toEqual([
       {
@@ -109,13 +104,13 @@ describe('what is handed over, and what it writes down', () => {
     // quietly stop being true.
     const said: string[] = []
     const arming = armingFor({
-      arm: () => away(),
+      arm: () => NOTHING,
       paired: () => null,
       seen: async () => ({}),
       log: () => Promise.reject(new Error('the disk is full')),
       note: (one) => said.push(one),
     })
-    arming.refused(away(), 'worker/steer', 'not granted')
+    arming.refused(NOTHING, 'worker/steer', 'needs the person at the machine')
     await Promise.resolve()
     await Promise.resolve()
     expect(said).toEqual([`a refusal from ${DEVICE} could not be written down`])
