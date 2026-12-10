@@ -312,16 +312,6 @@ describe('carrying a setup here', () => {
     expect(JSON.stringify(answer)).not.toContain('sekrit')
   })
 
-  it('neither takes nor sends back what it keeps to itself', async () => {
-    writeFileSync(config, 'machine:\n  pinned: [checks]\nchecks:\n  before: push\n')
-    changed('checks.before', 'push', at(1_000, 'vps'))
-    const answer = await carry({
-      settings: [{ path: 'checks.before', value: 'commit', hlc: at(9_000, 'mac') }],
-    })
-    expect(answer.settings).toEqual([{ path: 'checks.before', outcome: 'pinned' }])
-    expect(file()).toContain('before: push')
-  })
-
   it('takes a change to what widens agents here only where the person made it, and says so', async () => {
     const answer = await carry({
       settings: [

@@ -73,7 +73,6 @@ import { armingFor, type Paired, seenFrom } from './web-asking.ts'
 import { awayThereFrom } from './web-away-there.ts'
 import { type AwayHeld, nothingYet, partsFrom, talkFor, upSinceOf } from './web-beat.ts'
 import { Calls } from './web-calls.ts'
-import { carryingFor } from './web-carry.ts'
 import { CheckRecords } from './web-checks.ts'
 import { connectingFor } from './web-connect.ts'
 import type { AwayDeps } from './web-deps.ts'
@@ -444,7 +443,6 @@ export class Away implements Subject {
       }),
       looking: (device, at) => this.push.looking(device, at),
       since: this.presences.since(),
-      carrying: carryingFor(this.wire, this.deps.settings),
       ...(this.deps.side && { side: sideFrom(this.wire, this.deps.side) }),
       // What is on disk in a project the side drew, pressed there: confined to its tree.
       ...(this.deps.side && { disk: diskFrom(this.wire) }),

@@ -139,6 +139,7 @@ const GONE: readonly (readonly [pattern: string, said: string])[] = [
   ['surfaces.intake.sources.slack', SLACK_IS_NOT_INTAKE],
   ['machine.orchestrator', MACHINE_LINKS_GONE],
   ['machine.hub_may', MACHINE_LINKS_GONE],
+  ['machine.pinned', MACHINE_LINKS_GONE],
   ['projects.*.watches', MACHINE_LINKS_GONE],
   ['projects.*.batches', MACHINE_LINKS_GONE],
   // Not a key that went, but a name that never was one: a remote called what

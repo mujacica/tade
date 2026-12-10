@@ -3,7 +3,7 @@ import { compareStamps, lineStamp, type Stamp, stampOf, stampText } from './hlc.
 import { settingReach } from './reach.ts'
 import { heldSays } from './secrets.ts'
 
-export { conflictSays, KEYS_TO_REMOTE, TALK_TO_REMOTE } from './carry-said.ts'
+export { conflictSays } from './carry-said.ts'
 
 // What another machine's Tade is given of this one's: the decision for every
 // key, beside `settingReach` because it is the same kind of question — what a
@@ -21,8 +21,7 @@ export { conflictSays, KEYS_TO_REMOTE, TALK_TO_REMOTE } from './carry-said.ts'
 //               through its own write path as a change somebody can read and
 //               undo. The value that lost is written down and said
 //               (`settings_conflict`) where both machines had changed it
-//               without seeing the other's. A machine may keep one as its
-//               own (`machine.pinned`), and a peer's change to what widens
+//               without seeing the other's. A peer's change to what widens
 //               agents (`never` to the orchestrator) lands only where the
 //               person made it (`peerMayWrite`) — and, coming back from a
 //               machine this one links to, only on a press here
@@ -31,8 +30,7 @@ export { conflictSays, KEYS_TO_REMOTE, TALK_TO_REMOTE } from './carry-said.ts'
 //               (somebody else's code, with what it is handed), the
 //               telemetry DSN, intake's grants. Each is `never` to the
 //               orchestrator here, and sending one to a box on the internet is
-//               a decision — so it is made where somebody is deciding, with
-//               `KEYS_TO_REMOTE` said there.
+//               a decision — so it is made where somebody is deciding.
 // - `guided`  — never copied, and the person is walked through it: a
 //               harness's own sign-in. A subscription token never passes
 //               through Tade, so that machine signs in through the harness's
@@ -346,8 +344,6 @@ export type CarryOutcome =
   | 'theirs'
   /** A setting changed there later than here: theirs stands, and comes back with the answer. */
   | 'newer'
-  /** A setting that machine keeps as its own (`machine.pinned`), so neither is taken. */
-  | 'pinned'
   /** Not sent, because it waits on a press. */
   | 'waiting'
   /** That machine would not take it: `here` there, not the person's, or it would not load. */
@@ -571,11 +567,6 @@ export function takenOnlyOnAPress(path: string): boolean {
   return settingReach(path).reach === 'never' || TOLD_EVERY_AGENT.has(path)
 }
 
-/** Whether `machine.pinned` keeps this path to this machine: names it, a section it is in, or a part of it. */
-export function pinnedHere(path: string, pinned: readonly string[]): boolean {
-  return pinned.some((one) => pathsMeet(path, one.replace(/\.\*$/, '')))
-}
-
 /** One value that lost, as both machines write it down and say it. */
 export interface SettingConflict {
   path: string
@@ -758,33 +749,25 @@ export interface HandEdit {
   now: string
 }
 
-/** This machine's `machine.pinned`, as written. */
-export function pinnedIn(written: unknown): string[] {
-  const pinned = writtenAt(written, 'machine.pinned')
-  return Array.isArray(pinned) ? pinned.filter((one): one is string => typeof one === 'string') : []
-}
-
 /**
  * Every kept setting here as a register: each value written, cut where
  * `carryOf` says it is one value, and each one taken away — a line about a
  * kept path with nothing written there now — so taking one away travels as a
- * change. Never a key, never this machine's own, never what it pinned.
+ * change. Never a key, never this machine's own.
  */
 export function registersHere(
   written: unknown,
   changes: readonly ChangeSeen[],
   secrets: ReadonlySet<string>,
 ): Map<string, Register> {
-  const pinned = pinnedIn(written)
   const registers = new Map<string, Register>()
   for (const leaf of leavesOf(written, secrets)) {
-    if (leaf.carry !== 'kept' || pinnedHere(leaf.path, pinned)) continue
+    if (leaf.carry !== 'kept') continue
     registers.set(leaf.path, registerAt(leaf.path, leaf.value, changes))
   }
   for (const change of changes) {
     if (writtenAt(written, change.path) !== undefined) continue
     if (carryOf(change.path, secrets.has(change.path)).carry !== 'kept') continue
-    if (pinnedHere(change.path, pinned)) continue
     if ([...registers.keys()].some((path) => pathsMeet(path, change.path))) continue
     registers.set(change.path, registerAt(change.path, undefined, changes))
   }

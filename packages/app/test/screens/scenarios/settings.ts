@@ -352,7 +352,6 @@ function machinesShown(): MachinesShown {
     },
     busy: false,
     said: null,
-    pinned: [],
   }
 }
 

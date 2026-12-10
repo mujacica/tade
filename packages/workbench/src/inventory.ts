@@ -2,6 +2,7 @@ import { mkdir, readdir, readFile, rename, rm, rmdir, writeFile } from 'node:fs/
 import { dirname, join } from 'node:path'
 import {
   type Config,
+  type HarnessId,
   type Inventory,
   type InventoryItem,
   ITEMS_MOST,
@@ -14,7 +15,6 @@ import {
 } from '@tade/core'
 import { PROVIDER_ENV_KEYS } from '@tade/harnesses-pi'
 import type { AccountView } from './accounts.ts'
-import { harnessesInUse } from './carry.ts'
 import type { EnvPlace, EnvScan } from './env-scan.ts'
 
 // This machine's inventory (`@tade/core`'s `inventory.ts`): looked at here,
@@ -656,4 +656,14 @@ export async function keepInventory(
   const temp = `${path}.${process.pid}.tmp`
   await writeFile(temp, `${JSON.stringify({ inventory, heardAt })}\n`, { mode: 0o600 })
   await rename(temp, path)
+}
+
+/** Which harnesses this machine's agents and orchestrator run in, and the accounts beside them. */
+export function harnessesInUse(config: Config): Set<string> {
+  const used = new Set<string>([config.orchestrator.harness])
+  for (const route of Object.values(config.workers.routes)) used.add(route.harness)
+  for (const harness of Object.keys(config.workers.accounts)) used.add(harness as HarnessId)
+  for (const project of Object.values(config.projects))
+    for (const harness of Object.keys(project.accounts ?? {})) used.add(harness)
+  return used
 }

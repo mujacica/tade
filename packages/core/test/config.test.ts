@@ -57,17 +57,6 @@ describe('parseConfig', () => {
     expect(refused.issues[0]?.path).toBe('surfaces.voice.muted')
   })
 
-  it('pins nothing until somebody does, and takes only a setting’s path', () => {
-    const fresh = parseConfig('')
-    expect(fresh.ok && fresh.config.machine.pinned).toEqual([])
-    const pinned = parseConfig('machine: { pinned: [checks, queue.holds, prices.*] }')
-    expect(pinned.ok && pinned.config.machine.pinned).toEqual(['checks', 'queue.holds', 'prices.*'])
-    const refused = parseConfig('machine: { pinned: ["checks; rm -rf /"] }')
-    expect(refused.ok).toBe(false)
-    if (refused.ok) return
-    expect(refused.issues[0]?.path).toBe('machine.pinned.0')
-  })
-
   it('names no hub until somebody does, takes a name or here, and refuses an empty one', () => {
     const fresh = parseConfig('')
     expect(fresh.ok && fresh.config.machine.hub).toBeUndefined()
@@ -232,6 +221,14 @@ projects:
     expect(r.warnings.join('\n')).toContain('machine.hub_may is ignored: machine links are gone')
     expect('orchestrator' in r.config.machine).toBe(false)
     expect('hub_may' in r.config.machine).toBe(false)
+  })
+
+  it('ignores the settings a machine kept to itself, now nothing keeps machines in step', () => {
+    const r = parseConfig('machine: { pinned: [checks, queue.holds] }\n')
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.warnings.join('\n')).toContain('machine.pinned is ignored: machine links are gone')
+    expect('pinned' in r.config.machine).toBe(false)
   })
 
   it('ignores a remote called here and says so, rather than refusing the file', () => {

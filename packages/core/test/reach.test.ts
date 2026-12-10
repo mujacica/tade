@@ -162,10 +162,10 @@ describe('what no words reach', () => {
       expect(settingReach(path).reach, path).toBe('never')
   })
 
-  it('refuses pinning a setting to this machine', () => {
-    // A pin on approvals is a machine that no longer hears the person tighten
-    // them on another one: who decides what agents may do here.
-    expect(settingReach('machine.pinned').reach).toBe('never')
+  it('refuses renaming this machine, or naming the one it hands work to', () => {
+    // Its name is the namespace its branches go under: whose work is whose.
+    expect(settingReach('machine.name').reach).toBe('never')
+    expect(settingReach('machine.hub').reach).toBe('never')
   })
 
   it('refuses moving a project, and allows the rest of its block', () => {
@@ -468,7 +468,6 @@ describe('the shape of the rule', () => {
       // its commits land as that machine's branches, which a hub
       // fast-forwards its checkout to. Where Tade sends something, so never.
       'machine.name',
-      'machine.pinned',
       // A command run as you before an agent starts, and how long it may
       // run: `projects` is `never` because of `root`, and neither of these is
       // in `ALLOWED_UNDER`, because what a worktree runs is not a sentence a

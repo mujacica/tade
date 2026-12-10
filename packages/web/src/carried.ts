@@ -17,8 +17,6 @@ import {
   handEdits,
   notThePersonSays,
   peerMayWrite,
-  pinnedHere,
-  pinnedIn,
   putFile,
   type Register,
   registerAt,
@@ -65,8 +63,7 @@ export { type CarryLine, type ChangeSeen, changesIn, type HandEdit }
 // whatever arrived. A kept setting is a register, and the later stamp wins
 // (`settle`): the one that came is written here, or this machine's is newer
 // and goes back with the answer (`newer`) for the other to settle the same
-// way. One this machine keeps to itself (`machine.pinned`) is neither, and a
-// change to what widens agents here lands only where the person made it
+// way. A change to what widens agents here lands only where the person made it
 // (`peerMayWrite`). A key arrives only as a digest to compare until somebody
 // pressed to send it. Each write goes through the window's one write path,
 // which writes the `config_changed` line with the stamp it came with, the
@@ -326,7 +323,6 @@ export async function applyCarry(
     changes = await carrying.changes()
   }
   const lastAt = new Map(changes.map((one) => [one.path, one]))
-  const pinned = pinnedIn(written)
   const here = registersHere(written, changes, secrets)
   const forced = new Set(body.force)
   const settings: CarriedSetting[] = []
@@ -354,10 +350,6 @@ export async function applyCarry(
         toWrite.push({ path: leaf.path, value: leaf.value ?? undefined, carry: 'pressed', by })
       }
       settings.push({ path: leaf.path, outcome })
-      continue
-    }
-    if (pinnedHere(leaf.path, pinned)) {
-      settings.push({ path: leaf.path, outcome: 'pinned' })
       continue
     }
     const mine = here.get(leaf.path) ?? registerAt(leaf.path, current, changes)

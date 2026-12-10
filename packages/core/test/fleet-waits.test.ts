@@ -455,13 +455,14 @@ describe('where queued work waits', () => {
   }
 
   it('the hub is machine.hub, or the one remote, and none for here, several, or one gone', () => {
-    expect(hubOf({ machine: { pinned: [] }, remotes: remotes('vps') }).hub?.name).toBe('vps')
-    expect(hubOf({ machine: { pinned: [] }, remotes: remotes('vps', 'nas') }).hub).toBeNull()
-    expect(
-      hubOf({ machine: { pinned: [], hub: 'nas' }, remotes: remotes('vps', 'nas') }).hub,
-    ).toEqual({ name: 'nas', why: 'machine.hub names it' })
-    expect(hubOf({ machine: { pinned: [], hub: 'here' }, remotes: remotes('vps') }).hub).toBeNull()
-    expect(hubOf({ machine: { pinned: [], hub: 'old' }, remotes: remotes('vps') })).toEqual({
+    expect(hubOf({ machine: {}, remotes: remotes('vps') }).hub?.name).toBe('vps')
+    expect(hubOf({ machine: {}, remotes: remotes('vps', 'nas') }).hub).toBeNull()
+    expect(hubOf({ machine: { hub: 'nas' }, remotes: remotes('vps', 'nas') }).hub).toEqual({
+      name: 'nas',
+      why: 'machine.hub names it',
+    })
+    expect(hubOf({ machine: { hub: 'here' }, remotes: remotes('vps') }).hub).toBeNull()
+    expect(hubOf({ machine: { hub: 'old' }, remotes: remotes('vps') })).toEqual({
       hub: null,
       gone: 'machine.hub names old, which is not a remote here, so no queued work is sent anywhere',
     })

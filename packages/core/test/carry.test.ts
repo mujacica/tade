@@ -13,7 +13,6 @@ import {
   editedSince,
   HOME_HOLDS,
   handEdits,
-  KEYS_TO_REMOTE,
   keyDigest,
   leavesOf,
   lineStamp,
@@ -21,11 +20,9 @@ import {
   peerMayWrite,
   personBy,
   pickedByHarness,
-  pinnedHere,
   type Register,
   registerAt,
   registersHere,
-  SEEN_BY_AGENTS,
   type Stamp,
   settingReach,
   settingsOf,
@@ -134,7 +131,6 @@ describe('what is carried', () => {
       'checks.run_here',
       'journal.max_mb',
       'budget.usd_per_day',
-      'machine.pinned',
     ]) {
       expect(decided(path), path).toBe('here')
     }
@@ -453,18 +449,15 @@ describe('the latest change stands', () => {
 describe('what is kept in step, and what is not', () => {
   const at = (wall: number): Stamp => ({ wall, count: 0, machine: 'mac' })
 
-  it('is every kept setting written, every one taken away, and nothing pinned, keyed or here', () => {
+  it('is every kept setting written, every one taken away, and nothing keyed or here', () => {
     const written = {
       agents: { commit: 'as-you-go' },
-      checks: { before: 'push' },
       workspace: { driver: 'tmux' },
       extensions: { jev: { key: 'jev_x', enabled: true } },
-      machine: { pinned: ['checks'] },
     }
     const changes = changesIn([
       line('queue.holds', '', 'window', stampText(at(5))),
       line('agents.commit', 'as-you-go', 'window', stampText(at(2))),
-      line('checks.parallel', '', 'window', stampText(at(3))),
     ])
     const registers = registersHere(written, changes, new Set())
     expect([...registers.keys()].sort()).toEqual([
@@ -474,16 +467,6 @@ describe('what is kept in step, and what is not', () => {
     ])
     expect(registers.get('queue.holds')).toMatchObject({ value: undefined, stamp: at(5) })
     expect(registers.get('agents.commit')?.stamp).toEqual(at(2))
-  })
-
-  it('is pinned by a section, a path inside one, or the section written with a star', () => {
-    expect(pinnedHere('checks.before', ['checks'])).toBe(true)
-    expect(pinnedHere('checks.before', ['checks.*'])).toBe(true)
-    expect(pinnedHere('queue.holds', ['queue.holds'])).toBe(true)
-    expect(pinnedHere('queue.hold_scheduled', ['queue.holds'])).toBe(false)
-    // A table carried whole is pinned by a part of it.
-    expect(pinnedHere('prices', ['prices.gpt'])).toBe(true)
-    expect(pinnedHere('agents.commit', [])).toBe(false)
   })
 
   it('finds an edit by hand since the newest line, and never one there is no line for', () => {
@@ -571,11 +554,3 @@ describe('a conflict, said', () => {
 function line(path: string, now: string, by: string, hlc: string) {
   return { type: 'config_changed', detail: { path, now, by, hlc } }
 }
-
-describe('what is said where keys are sent', () => {
-  it('says agents read them there too, in the one clause, with the way out', () => {
-    expect(KEYS_TO_REMOTE).toContain(SEEN_BY_AGENTS)
-    expect(KEYS_TO_REMOTE).toMatch(/export its variable there instead/)
-    expect(KEYS_TO_REMOTE).not.toMatch(/only you/i)
-  })
-})

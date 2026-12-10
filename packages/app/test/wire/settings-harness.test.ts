@@ -121,18 +121,14 @@ describe('a key with no field, written by the one door', () => {
     expect(it_.asked).toHaveLength(2)
   })
 
-  it('starts the orchestrator again as an account another machine carried in, once its turn is over', async () => {
-    // A server linked to this Mac took `orchestrator.account: personal` by the
-    // carry, wrote it, and went on running as nobody — "Not logged in" — because
-    // the door wrote the file and never moved the orchestrator onto it.
+  it('starts the orchestrator again as an account written through this door, at once', async () => {
+    // Without it the file said one account and the orchestrator went on as
+    // whoever it started as: "Not logged in", on a sign-in never made.
     const it_ = world()
     await it_.settings.writeKey('accounts', { personal: { harness: 'pi' } } as never, 'not set')
     expect(it_.asked).toEqual([])
-    await it_.settings.writeKey('orchestrator.account', 'personal', '', {
-      by: 'device cfe687a7d6db9d29',
-      carried: 'the-mac',
-    })
+    await it_.settings.writeKey('orchestrator.account', 'personal', '', { by: 'connect' })
     expect(it_.config()).toContain('account: personal')
-    expect(it_.asked).toEqual(['moveThinker afterTurn=true'])
+    expect(it_.asked).toEqual(['moveThinker afterTurn=false'])
   })
 })
