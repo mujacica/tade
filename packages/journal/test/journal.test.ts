@@ -152,6 +152,59 @@ describe('segments', () => {
   })
 })
 
+describe('carrying another journal in', () => {
+  const old = (seq: number, ts: string, over: Partial<TadeEvent> = {}): TadeEvent => ({
+    seq,
+    ts,
+    type: 'usage',
+    urgency: 'routine',
+    task: 'tade/fix',
+    lane: null,
+    run: null,
+    detail: { usd: seq },
+    ...over,
+  })
+
+  it('keeps when each line happened and numbers it as its own, a month each segment', async () => {
+    let now = Date.parse('2026-12-10T09:00:00.000Z')
+    const j = await journal({ clock: () => now })
+    await j.append({ type: 'tade_opened', actor: 'system' })
+    const carried = await j.carry([
+      old(901, '2026-11-24T15:35:46.363Z'),
+      old(902, '2026-11-30T23:59:59.000Z', { type: 'task_done', urgency: 'notable' }),
+      old(903, '2026-12-09T08:00:00.000Z', { for: 'u_1' }),
+    ])
+    expect(carried.map((one) => one.seq)).toEqual([2, 3, 4])
+    expect(carried.map((one) => one.ts)).toEqual([
+      '2026-11-24T15:35:46.363Z',
+      '2026-11-30T23:59:59.000Z',
+      '2026-12-09T08:00:00.000Z',
+    ])
+    now += 1_000
+    const after = await j.append({ type: 'warning', detail: { message: 'carried' } })
+    expect(after.seq).toBe(5)
+    // December, then November coming round again, then December once more.
+    expect(j.segments.map((one) => one.month)).toEqual(['2026-12', '2026-11', '2026-12'])
+    const read = await j.read({ task: 'tade/fix' })
+    expect(read.map((one) => [one.seq, one.type, one.detail.usd])).toEqual([
+      [2, 'usage', 901],
+      [3, 'task_done', 902],
+      [4, 'usage', 903],
+    ])
+    // Whose a line is, where it said, is kept; where it said nobody, nobody is added.
+    expect(read[2]!.for).toBe('u_1')
+    expect(read[0]!.for).toBeUndefined()
+  })
+
+  it('refuses a line with no time it happened at, before anything is written', async () => {
+    const j = await journal()
+    await expect(
+      j.carry([old(1, '2026-11-24T15:35:46.363Z'), old(2, 'yesterday')]),
+    ).rejects.toThrow(/no time it happened at/)
+    expect(j.seq).toBe(0)
+  })
+})
+
 describe('opening again', () => {
   it('carries on numbering, and catches a fresh index up from the segments', async () => {
     const dir = join(tmp('tade-journal-'), 'journal')

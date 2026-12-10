@@ -299,6 +299,49 @@ export class Journal {
     })
   }
 
+  /**
+   * Carry lines another journal wrote into this one, in their order: a local
+   * Tade's, as `tade server migrate` brings its home over (design §10.5). Each
+   * keeps when it happened and everything it said, and is given this
+   * journal's next number, because `seq` is this journal's own and a cursor
+   * into it must never meet another journal's. Every fold that reads by day
+   * — spend, statistics — goes on across the move without a gap, and a month
+   * that comes round again begins a segment of its own (`sealsBefore`).
+   * Answered once every one of them is on the disk; one whose `ts` is not a
+   * time is refused before anything is written.
+   */
+  carry(events: readonly TadeEvent[]): Promise<TadeEvent[]> {
+    if (this.shut) return Promise.reject(new JournalClosedError(this.dir, 'carried lines'))
+    const bad = events.find((one) => Number.isNaN(Date.parse(one.ts)))
+    if (bad)
+      return Promise.reject(
+        new Error(`a ${bad.type} line carried into ${this.dir} has no time it happened at`),
+      )
+    return Promise.all(
+      events.map((one) => {
+        const made: TadeEvent = {
+          seq: ++this.handed,
+          ts: new Date(Date.parse(one.ts)).toISOString(),
+          type: one.type,
+          urgency: one.urgency ?? DEFAULT_URGENCY[one.type],
+          task: one.task ?? null,
+          lane: one.lane ?? null,
+          run: one.run ?? null,
+          ...(one.actor ? { actor: one.actor } : {}),
+          ...(one.for ? { for: one.for } : {}),
+          ...(one.project ? { project: one.project } : {}),
+          detail: one.detail ?? {},
+        }
+        const event = this.maxLineBytes === undefined ? made : fitted(made, this.maxLineBytes)
+        const line = lineOf(event)
+        return new Promise<TadeEvent>((resolve, reject) => {
+          this.waiting.push({ event, line, resolve, reject })
+          this.kick()
+        })
+      }),
+    )
+  }
+
   private kick(): void {
     if (this.flushing) return
     if (this.waiting.length >= this.batchEvents || this.shut) {

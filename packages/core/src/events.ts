@@ -508,6 +508,16 @@ export const EventType = z.enum([
    */
   'journal_compacted',
   /**
+   * A local Tade's home was brought into this server's (`tade server
+   * migrate`, design §10.5): which machine and journal epoch it came from, the
+   * numbers its lines were given here (`first`, `last`), the samples left
+   * behind by type, and how many notes, schedules, tasks, documents, projects
+   * and settings came with it — every setting by name, **never a value**.
+   * Written once the import is on the disk, and read by the next import of the
+   * same journal, which is refused rather than carried twice.
+   */
+  'home_migrated',
+  /**
    * What Tade has been told was changed: a setting written, a project opened
    * or closed. What it was before is in the line, because the config is one
    * file that is rewritten in place and nothing else remembers — so a change
@@ -976,6 +986,10 @@ export const DEFAULT_URGENCY: Record<EventType, Urgency> = {
   // and a window that crashed just after compacting must not come back with
   // the lines gone and nothing saying who took them.
   journal_compacted: 'notable',
+  // Notable, and fsync'd, for the reason `journal_compacted` is: the record of
+  // a whole home's history arriving, which the next import reads to refuse
+  // carrying it twice.
+  home_migrated: 'notable',
   // Notable, unlike the other things written down once: the rest are facts
   // being recorded, and this is somebody changing how Tade behaves. A person
   // who did not make the change is the one who most needs to see it.

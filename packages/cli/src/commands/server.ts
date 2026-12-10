@@ -433,7 +433,146 @@ export function registerServer(program: Command, io: Io, setExit: (code: number)
       for (const note of shared) io.out(`  ${note.at}  ${note.scope ?? 'everything'}  ${note.text}`)
     })
 
+  server
+    .command('migrate')
+    .description(
+      'Bring a local Tade’s home into this server’s, once, at the switch (design §10.5): the journal carried on, notes verbatim, schedules, queued and parked tasks, documents, projects as clones, and settings the server has none of. Reads a copy, never a live home; --dry-run says what would move and what stays, and changes nothing',
+    )
+    .requiredOption('--from <dir>', 'a copy of the local Tade’s home, made by its own user')
+    .option(...homeOption)
+    .option('--dry-run', 'say what would move, what stays behind and what stops it; change nothing')
+    .option('--json', 'the plan, and what was done, as JSON')
+    .action(async (opts: { from: string; home?: string; dryRun?: boolean; json?: boolean }) => {
+      const { resolve } = await import('node:path')
+      const { serverHome } = await import('@tade/server')
+      const { migrate, planMigration } = await import('@tade/server/migrate')
+      const from = resolve(opts.from)
+      const home = resolve(opts.home ?? serverHome())
+      if (from === home) {
+        io.err('--from is the local Tade’s home and --home the server’s: they cannot be one folder')
+        setExit(Exit.invalidInput)
+        return
+      }
+      try {
+        if (opts.dryRun) {
+          const plan = await planMigration({ from, home })
+          if (opts.json) io.out(JSON.stringify(plan, null, 2))
+          else for (const line of planLines(plan)) io.out(line)
+          if (plan.blockers.length > 0) setExit(Exit.error)
+          return
+        }
+        const done = await migrate({ from, home, version: version(), trouble: (m) => io.err(m) })
+        if (opts.json) io.out(JSON.stringify(done, null, 2))
+        else {
+          for (const line of planLines(done.plan)) io.out(line)
+          io.out(
+            done.carried
+              ? `Imported: the journal’s lines are ${done.carried.first}–${done.carried.last} here, and its epoch is ${done.epoch} now.`
+              : `Imported, with no journal lines to carry; its epoch is ${done.epoch} now.`,
+          )
+        }
+      } catch (err) {
+        io.err(why(err))
+        setExit(Exit.error)
+      }
+    })
+
+  server
+    .command('handover')
+    .description(
+      'The old home’s half of the switch, run as its own user: copy what `tade server migrate` carries into an empty folder, with a git bundle of every project’s checkout, for the server’s user to import. Accounts, other machines’ journals and the window’s own files stay where they are',
+    )
+    .requiredOption('--to <dir>', 'an empty folder the copy is made in')
+    .option('--from <dir>', 'the local Tade’s home (default: TADE_HOME, or ~/.tade)')
+    .option(
+      '--while-running',
+      'copy a home a running Tade holds: for a rehearsal, never the switch',
+    )
+    .option('--json', 'what was handed over, as JSON')
+    .action(async (opts: { to: string; from?: string; whileRunning?: boolean; json?: boolean }) => {
+      const { resolve } = await import('node:path')
+      const { tadeHome } = await import('@tade/core/home')
+      const { handOver } = await import('@tade/server/migrate')
+      try {
+        const done = await handOver({
+          from: resolve(opts.from ?? tadeHome()),
+          to: resolve(opts.to),
+          ...(opts.whileRunning ? { whileRunning: true } : {}),
+        })
+        if (opts.json) {
+          io.out(JSON.stringify(done, null, 2))
+          return
+        }
+        io.out(
+          `Handed over to ${done.to}: ${done.files} file(s), ${(done.bytes / 1_048_576).toFixed(1)} MB, in home/.`,
+        )
+        for (const one of done.bundles)
+          io.out(`  ${one.project}: ${one.bundle}${one.origin ? `, origin ${one.origin}` : ''}`)
+        io.out('Left with the old home:')
+        for (const one of done.left) io.out(`  ${one.path} — ${one.why}`)
+      } catch (err) {
+        io.err(why(err))
+        setExit(Exit.error)
+      }
+    })
+
   registerLinked(server, io, setExit)
+}
+
+/** A migration's plan, as a person reads it: what moves, what stays and why, what stops it. */
+function planLines(plan: import('@tade/server/migrate').MigratePlan): string[] {
+  const out: string[] = []
+  const mb = (bytes: number) => `${(bytes / 1_048_576).toFixed(1)} MB`
+  out.push(
+    `From ${plan.from}${plan.machine ? ` (machine ${plan.machine.id}, epoch ${plan.machine.epoch})` : ''} into ${plan.home}:`,
+  )
+  if (plan.journal) {
+    const samples = Object.entries(plan.journal.samples)
+      .map(([type, n]) => `${n} ${type}`)
+      .join(', ')
+    out.push(
+      `  journal: ${plan.journal.carried} of ${plan.journal.lines} lines carried on, ${plan.journal.first ?? '—'} to ${plan.journal.last ?? '—'}${samples ? `; samples left behind: ${samples}` : ''}${plan.journal.unreadable ? `; ${plan.journal.unreadable} unreadable line(s) left` : ''}`,
+    )
+  } else out.push('  journal: none')
+  for (const one of plan.lines)
+    out.push(
+      `  ${one.what}: ${one.carried} line(s) appended${one.already ? `, ${one.already} there already` : ''}${one.unreadable ? `, ${one.unreadable} unreadable left` : ''}`,
+    )
+  for (const one of plan.files) out.push(`  ${one.what}: ${one.files} file(s), ${mb(one.bytes)}`)
+  const fates = ['queued', 'parked', 'unfinished', 'finished'] as const
+  out.push(
+    `  tasks: ${fates.map((fate) => `${plan.tasks.filter((one) => one.fate === fate).length} ${fate}`).join(', ')} (finished ones stay behind; their lines are in the journal)`,
+  )
+  for (const one of plan.projects)
+    out.push(
+      one.theirs
+        ? `  project ${one.name}: the server’s own is kept`
+        : one.was === null
+          ? `  project ${one.name}: not in the config any more, so only its records`
+          : `  project ${one.name}: ${one.source ? `cloned from its ${one.source.kind} (${one.source.path}) into ${one.to}` : 'nothing to clone from'}${one.origin ? `, origin ${one.origin}` : ''}`,
+    )
+  for (const fate of ['carried', 'theirs', 'left'] as const) {
+    const these = plan.settings.filter((one) => one.fate === fate)
+    if (these.length === 0) continue
+    out.push(
+      `  settings ${fate === 'carried' ? 'carried' : fate === 'theirs' ? 'the server keeps its own of' : 'left behind'}:`,
+    )
+    for (const one of these) out.push(`    ${one.key}${fate === 'carried' ? '' : ` — ${one.why}`}`)
+  }
+  if (plan.left.length > 0) {
+    out.push('  left behind in the old home:')
+    for (const one of plan.left) out.push(`    ${one.path} — ${one.why}`)
+  }
+  if (plan.before.length > 0) {
+    out.push('Before the switch:')
+    for (const one of plan.before) out.push(`  ${one}`)
+  }
+  out.push(
+    plan.blockers.length === 0
+      ? 'Nothing stops the import.'
+      : `The import is refused while these stand:\n${plan.blockers.map((one) => `  ${one}`).join('\n')}`,
+  )
+  return out
 }
 
 /**
